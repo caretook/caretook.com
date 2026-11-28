@@ -14,12 +14,12 @@ Small performance fixes: speed and load. There is no PRD: this plan is the whole
 
 **Wave 2 landed 82a12072** (PR #254, 2026-11-27, `--no-review`: Codex out of credits; full CI green, run 46005700354; changed browser checks 10/11, layout-offline predates the wave: B-967). Slices 8-12 (B-956, B-958, B-959, B-960, B-963), all Opus, merged; worktrees removed.
 
-**Wave 3** (2026-11-27, reopened run-through by the dispatcher): slice 13 (B-966, public pages without the app icons chunk) then slice 14 (B-965, group the tiny helper chunks); both edit `apps/web/vite.config.ts`, so in turn. Models: both Opus. Slice 13 moved the client chunk groups into `scripts/build/chunks.mjs` (icons split app / public / marketing by which pages import them; budget `keepOut` rule); `/` −9.1 KB gz, `/sign-in` −11.7 KB; no Lighthouse (not installed). Slice 14 builds on `chunks.mjs`. Full CI on 01186a34 (run 46098993172): `file`, only `project-data.test.mjs` (prompt golden, role docs) from the pre-sync Risa pin; passes on dev and locally after the dev sync; rerun full on the synced tip.
+**Wave 3 landed aaffdfedb** (PR #302, 2026-11-27, Codex clean; full CI green, run 46099746878; changed browser checks 11/11 after `pnpm datastore:reset` for dev's migration 0049). Slice 13 (B-966, Opus) merged 341b757c7; worktree removed. Doc fold: app-shell.md (chunk groups in `scripts/build/chunks.mjs`).
 
-| Slice | Item  | State                                                          | Merge     |
-| ----- | ----- | -------------------------------------------------------------- | --------- |
-| 13    | B-966 | merged (Opus)                                                  | 341b757c7 |
-| 14    | B-965 | next wave: disk under the 10 GB stack line (ask a362, decided) |           |
+**Next (hand-over):** slice 14 (B-965, already written in _Wave 3_, Opus) is ready but not started: the disk had 5 GB free, under Risa's 10 GB stack line (`risa reclaim` frees only ~224 MB); skeptic decided to defer it (ask a362). Start it with `risa slice fixes-perf 14` once `df -h .` shows over 10 GB; if still low, file a `--waits` question asking the user to free space. Global `risa` is v0.1.7 but the repo pins v0.1.2: `risa status-trim` needs `pnpm exec risa`.
+
+| Slice | Item | State | Merge |
+| ----- | ---- | ----- | ----- |
 
 ## Wave 1
 
