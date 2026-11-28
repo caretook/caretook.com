@@ -10,15 +10,15 @@
 
 **Models:** slices 1–6 on sonnet (each edit spelled out line by line in the plan).
 
-**Where it stands:** 2026-11-28 wave 1 (slices 1–5) starting; backlog ingest found nothing new for this topic.
+**Where it stands:** 2026-11-28 wave 1 (slices 1–5) worktrees made, agents spawned (sonnet); backlog ingest found nothing new for this topic.
 
 | Slice | Wave | State   | Merge into `prd/code-health-5` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | planned |                                                |
-| 2     | 1    | planned |                                                |
-| 3     | 1    | planned |                                                |
-| 4     | 1    | planned |                                                |
-| 5     | 1    | planned |                                                |
+| 1     | 1    | working |                                                |
+| 2     | 1    | working |                                                |
+| 3     | 1    | working |                                                |
+| 4     | 1    | working |                                                |
+| 5     | 1    | working |                                                |
 | 6     | 2    | planned |                                                |
 
 **Backlog:** claim B-1060 when slice 1 starts; run `risa backlog done B-1060` when slice 6 has merged.
