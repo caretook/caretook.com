@@ -6,7 +6,11 @@
 
 **From the user:** none yet.
 
-**Where it stands:** planned 2026-11-28; no slice started.
+**Landing mode:** run everything through (dispatcher start, 2026-11-28): start every ready slice, land each green wave, ask only real questions via `risa ask`.
+
+**Models:** slices 1–6 on sonnet (each edit spelled out line by line in the plan).
+
+**Where it stands:** 2026-11-28 wave 1 (slices 1–5) starting; backlog ingest found nothing new for this topic.
 
 | Slice | Wave | State   | Merge into `prd/code-health-5` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
