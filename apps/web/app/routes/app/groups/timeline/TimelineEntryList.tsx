@@ -44,11 +44,10 @@ import { NewerEntries } from "./NewerEntries";
 import { PassLogItem } from "./PassLogItem";
 import { PeriodMarkerItem } from "./PeriodMarkerItem";
 import { COLUMN_CAP, ROWS_BOX } from "./layout";
-import { OFFSCREEN_ROWS, ROW_SIZE, settledDays } from "./offscreenRows";
+import { offscreenRowsClass, ROW_SIZE, settledDays } from "./offscreenRows";
 import { summariesByDay } from "./daySummary";
 import { DaySummaryLine } from "./DaySummaryLine";
 import { SHEET_LINK_STATE } from "./sheet";
-import { TimelineEntryCard } from "./TimelineEntryCard";
 import { dayKeyIn, shortDayLabel, withMarkers } from "~/lib/timeline/timelineDays";
 import { QuickAddPrefetch } from "./QuickAddMenu";
 import { useEntryRemoval } from "./useEntryRemoval";
@@ -90,7 +89,8 @@ export type TimelineEntryListFilters = {
 
 /**
  * The entries, a section per day under a sticky heading (with the care
- * period that covers the day: `DayHeader`), as rows or cards,
+ * period that covers the day: `DayHeader`), each entry a `TimelineEntryRow`
+ * in the view's look (cards: Full; rows: Condensed),
  * with the care periods' boundary markers at their moments (filters on or
  * off; a day with only a marker gets its own section), each day's summary
  * line in its sticky header while no filter or search is on, then `OlderEntries`,
@@ -191,7 +191,8 @@ export function TimelineEntryList({
             only: () => void navigate(appUrls.entry(groupId, entry.id), { state: ONLY_THIS_VISIT_STATE }),
           })
       : undefined;
-  const Entry = view === "cards" ? TimelineEntryCard : TimelineEntryRow;
+  // One display in both views: Full spaces the entries apart, Condensed sits them close (B-1015).
+  const look = view === "cards" ? "full" : "condensed";
   const group = useGroup();
   // The open-todo marks: one live query for the group (none in easy mode).
   const openTodos = useOpenTodoCounts(groupId, !easy);
@@ -229,7 +230,8 @@ export function TimelineEntryList({
           ...days,
         ]
       : days;
-  // Days before the newest page skip drawing their rows while off screen (`offscreenRows`).
+  // Days before the newest page (and before Today) skip drawing their rows while off screen
+  // (`offscreenRows`; never on WebKit, B-1046).
   // A restored window's rows (Back to it, `timelinePaging.ts`) are new elements with no
   // remembered size, so its first frames draw them all: the page is as tall as the one left
   // when the scroll position comes back, and each row remembers its size before it skips again.
@@ -248,7 +250,7 @@ export function TimelineEntryList({
     setDrawnBound(windowBound);
     setDrawAll(true);
   }
-  const settled = drawAll ? NO_SETTLED : settledDays(sections);
+  const settled = drawAll ? NO_SETTLED : settledDays(sections, todayKey);
   // Each day's summary line (none while a filter or search is on: `summaryEntries` is null then; none when they're off).
   const summaries =
     summaryMode !== "off" &&
@@ -303,8 +305,9 @@ export function TimelineEntryList({
   const item = (entry: TimelineEntry, marked = false) => {
     const open = entryOpen({ groupId, entry, canWrite: mayChange(entry.createdBy), search });
     return (
-      <Entry
+      <TimelineEntryRow
         key={entry.id}
+        look={look}
         entry={entry}
         authorName={data.nameOf(entry.createdBy)}
         authorImage={data.imageOf(entry.createdBy)}
@@ -333,7 +336,7 @@ export function TimelineEntryList({
         }
         liveLabel={data.liveLabelOf(entry.id)}
         providers={data.providersOf(entry.id)}
-        richText={view === "cards" && canHaveNoteDocument(entry.kind) ? data.richTextOf(entry.id) : undefined}
+        richText={look === "full" && canHaveNoteDocument(entry.kind) ? data.richTextOf(entry.id) : undefined}
         search={marked ? parsed : undefined}
         easy={easy}
         openTodos={canHaveNoteDocument(entry.kind) ? openTodos.get(entry.id) : undefined}
@@ -386,7 +389,7 @@ export function TimelineEntryList({
             />
             {day.entries.length > 0 && (
               <ol
-                className={`${LIST_CLASS[view]} ${ROW_SIZE[view]} ${settled.has(day.key) ? OFFSCREEN_ROWS : ""}`}
+                className={`${LIST_CLASS[view]} ${ROW_SIZE[view]} ${settled.has(day.key) ? offscreenRowsClass() : ""}`}
                 data-view={view}
               >
                 {/* Doses logged in one round fold into one pass log; care period markers keep their moments. */}

@@ -4,8 +4,10 @@
 // `*World.tsx` files. A real exception carries
 // `// eslint-disable-next-line caretook/<rule> -- <reason>`. Tests: rules.test.mjs.
 // The kit's guard (`no-kit-classes`, `kitGuard`) runs on the web app's source; its lists: kit-guard.mjs.
+// The role guard (`no-role-names`, `roleGuard`) runs on every source file; its lists: role-guard.mjs.
 
 import { isKitClassExempt } from "./kit-guard.mjs";
+import { GROUP_ROLE_NAMES, isRoleNameExempt } from "./role-guard.mjs";
 
 /** @typedef {import("eslint").Rule.RuleModule} RuleModule */
 /** @typedef {import("estree").Node} Node */
@@ -354,12 +356,72 @@ const noKitClasses = {
   },
 };
 
+const ROLE_NAMES = new Set(GROUP_ROLE_NAMES);
+
+/** A string literal naming a group role. */
+const isRoleLiteral = (/** @type {any} */ node) =>
+  node?.type === "Literal" && typeof node.value === "string" && ROLE_NAMES.has(node.value);
+
+/** `role`, `myRole`, `m.role`, `member.groupRole`: a name that holds a role. */
+const isRoleName = (/** @type {string} */ name) => name === "role" || name.endsWith("Role");
+const holdsRole = (/** @type {any} */ node) =>
+  (node?.type === "Identifier" && isRoleName(node.name)) ||
+  (node?.type === "MemberExpression" &&
+    !node.computed &&
+    node.property.type === "Identifier" &&
+    isRoleName(node.property.name)) ||
+  (node?.type === "ChainExpression" && holdsRole(node.expression));
+
+const EQUALITY = new Set(["===", "!==", "==", "!="]);
+
+/** @type {RuleModule} */
+const noRoleNames = {
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "No comparing a group role with a role's name outside the role module: use its checks and sets (lists: scripts/eslint/role-guard.mjs).",
+    },
+    schema: [],
+    messages: {
+      roleName:
+        "A role's name decides access only in the role module (packages/data/src/constants/roles.ts): use its check (isOwnerRole, isWriterRole, …) or set.",
+    },
+  },
+  create(context) {
+    if (isRoleNameExempt(context.filename)) return {};
+    return {
+      BinaryExpression(node) {
+        if (!EQUALITY.has(node.operator)) return;
+        const { left, right } = node;
+        if ((isRoleLiteral(left) && holdsRole(right)) || (isRoleLiteral(right) && holdsRole(left))) {
+          context.report({ node, messageId: "roleName" });
+        }
+      },
+      CallExpression(node) {
+        const { callee } = node;
+        if (
+          callee.type === "MemberExpression" &&
+          !callee.computed &&
+          callee.property.type === "Identifier" &&
+          (callee.property.name === "includes" || callee.property.name === "some") &&
+          callee.object.type === "ArrayExpression" &&
+          callee.object.elements.some(isRoleLiteral)
+        ) {
+          context.report({ node, messageId: "roleName" });
+        }
+      },
+    };
+  },
+};
+
 export const rules = {
   "no-call-timeout": noCallTimeout,
   "no-non-null-user-event": noNonNullUserEvent,
   "no-non-null-in-expect": noNonNullInExpect,
   "no-fixed-sleep": noFixedSleep,
   "no-kit-classes": noKitClasses,
+  "no-role-names": noRoleNames,
 };
 
 /** @type {import("eslint").ESLint.Plugin} */
@@ -398,6 +460,15 @@ export const kitGuard = [
         },
       ],
     },
+  },
+];
+
+/** Role names stay in the role module. For eslint.config.js. */
+export const roleGuard = [
+  {
+    files: ["**/*.{ts,tsx,js,mjs,cjs}"],
+    plugins: { caretook: plugin },
+    rules: { "caretook/no-role-names": "error" },
   },
 ];
 
