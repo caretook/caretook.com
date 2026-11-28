@@ -14,8 +14,8 @@
 
 | Slice | Wave | State   | Merge into `prd/code-health-5` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | working |                                                |
-| 2     | 1    | working |                                                |
+| 1     | 1    | merged  | 30916aaf3 (367295056)                          |
+| 2     | 1    | merged  | 49b4ab11d (12652460e)                          |
 | 3     | 1    | working |                                                |
 | 4     | 1    | working |                                                |
 | 5     | 1    | working |                                                |
