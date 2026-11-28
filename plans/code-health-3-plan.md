@@ -6,14 +6,18 @@
 
 **From the user:** none yet.
 
+**Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
+
+**Wave 1** (slices 1, 3, 4, 5, 6) starting 2026-11-28; all on opus (each has logic: a query change and counter, a type helper and guard, refactors onto shared helpers, a blame-based guard). Wave 2 (slice 2) after slice 1 merges.
+
 | Slice | Wave | State   | Merge into `prd/code-health-3` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | planned |                                                |
+| 1     | 1    | started |                                                |
 | 2     | 2    | planned |                                                |
-| 3     | 1    | planned |                                                |
-| 4     | 1    | planned |                                                |
-| 5     | 1    | planned |                                                |
-| 6     | 1    | planned |                                                |
+| 3     | 1    | started |                                                |
+| 4     | 1    | started |                                                |
+| 5     | 1    | started |                                                |
+| 6     | 1    | started |                                                |
 
 **Backlog:** claim each item when its first slice starts; `risa backlog done` it when its last slice merges.
 
