@@ -51,6 +51,58 @@ const layoutFailures = (files: Record<string, string>, exceptions: Record<string
   return failures;
 };
 
+// A service refusing input that fails its schema returns `invalid(code, error)`
+// (invalid.ts). A service defining its own `invalid` has written that error by
+// hand. The exceptions below keep theirs for the reason given, and the list only
+// shrinks: an exception that no longer defines one fails until it is taken off.
+
+const INVALID_EXCEPTIONS: Record<string, string> = {
+  "accountAdminService.ts": "swept in code-health-7",
+  "appointmentSeriesService.ts":
+    "swept in code-health-7; another topic (contract-migrations) has this file hot",
+  "assistantActionService.ts":
+    "takes the issue list it builds itself, paths already joined, beside issues of its own",
+  "calendarSettingService.ts": "swept in code-health-7",
+  "careRecipientDetailsService.ts": "swept in code-health-7",
+  "careRecipientService.ts": "swept in code-health-7",
+  "emailSuppressionService.ts": "swept in code-health-7",
+  "emergencyContactService.ts": "swept in code-health-7",
+  "entryProviderService.ts": "swept in code-health-7",
+  "entryTodoService.ts": "swept in code-health-7; another topic (contract-migrations) has this file hot",
+  "medicationConditionService.ts": "swept in code-health-7",
+  "medicationPassService.ts": "swept in code-health-7",
+  "medicationService.ts": "swept in code-health-7",
+  "memberSharingService.ts": "swept in code-health-7",
+  "noteDocumentService.ts": "swept in code-health-7",
+  "recipientAllergyService.ts": "swept in code-health-7",
+  "recipientConditionService.ts": "swept in code-health-7",
+  "recordTagService.ts": "swept in code-health-7",
+  "symptomTypeService.ts": "takes issues it builds itself, with paths already strings, not a parse's error",
+  "tagService.ts": "swept in code-health-7",
+  "timelineEntryService.ts": "swept in code-health-7; another topic (contract-migrations) has this file hot",
+  "todoService.ts": "swept in code-health-7; another topic (contract-migrations) has this file hot",
+  "userContactService.ts": "swept in code-health-7",
+};
+
+/** Whether a module defines its own `invalid`, as a const, let or function. */
+const definesInvalid = (source: string): boolean => /\b(?:const|let|var|function)\s+invalid\b/.test(source);
+
+/** What breaks the layout: a service defining `invalid` unlisted, or a listed one that no longer does. */
+const invalidFailures = (files: Record<string, string>, exceptions: Record<string, string>): string[] => {
+  const failures: string[] = [];
+  for (const [file, source] of Object.entries(files)) {
+    if (file === "invalid.ts") continue;
+    if (definesInvalid(source) && !(file in exceptions))
+      failures.push(`${file} defines its own invalid: use invalid(code, error) from invalid.ts`);
+  }
+  for (const file of Object.keys(exceptions)) {
+    const source = files[file];
+    if (source === undefined || !definesInvalid(source))
+      failures.push(`${file} no longer defines its own invalid: take it off the exceptions`);
+  }
+  return failures;
+};
+
 const serviceFiles = (): Record<string, string> =>
   Object.fromEntries(
     readdirSync(servicesDir)
@@ -83,6 +135,39 @@ describe("the services' upsert layout", () => {
     expect(layoutFailures(files, { "fixtureService.ts": "why", "goneService.ts": "why" })).toEqual([
       "fixtureService.ts no longer imports the upsert helpers: take it off the exceptions",
       "goneService.ts no longer imports the upsert helpers: take it off the exceptions",
+    ]);
+  });
+});
+
+describe("the services' one invalid", () => {
+  it("has no service but invalid.ts and the listed exceptions defining invalid", () => {
+    expect(invalidFailures(serviceFiles(), INVALID_EXCEPTIONS)).toEqual([]);
+  });
+
+  it("fails on a service defining invalid, naming the file", () => {
+    const files = {
+      "invalid.ts": "export const invalid = () => {};",
+      "fixtureService.ts": "const invalid = (error: z.ZodError) => newError({ code });",
+    };
+    expect(invalidFailures(files, {})).toEqual([
+      "fixtureService.ts defines its own invalid: use invalid(code, error) from invalid.ts",
+    ]);
+  });
+
+  it("finds a const or function invalid, not a longer name or a call", () => {
+    expect(definesInvalid("const invalid = () => x;")).toBe(true);
+    expect(definesInvalid("function invalid(error) {}")).toBe(true);
+    expect(definesInvalid("const invalidTimeZone = () => x;")).toBe(false);
+    expect(definesInvalid('import { invalid } from "./invalid";\nreturn invalid("x:invalid", e);')).toBe(
+      false,
+    );
+  });
+
+  it("fails on an exception that no longer defines one, and on one that is gone", () => {
+    const files = { "fixtureService.ts": 'import { invalid } from "./invalid";' };
+    expect(invalidFailures(files, { "fixtureService.ts": "why", "goneService.ts": "why" })).toEqual([
+      "fixtureService.ts no longer defines its own invalid: take it off the exceptions",
+      "goneService.ts no longer defines its own invalid: take it off the exceptions",
     ]);
   });
 });
