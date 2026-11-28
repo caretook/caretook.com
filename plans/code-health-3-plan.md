@@ -10,12 +10,12 @@
 
 **Wave 1** (slices 1, 3, 4, 5, 6; all on opus): landed in dev as c0cf9e6b9 through PR #365, 2026-11-28 (Codex clean; CI components green on 5c6ff934, synced recheck a flake in medicationTags.browser filed as B-1082). B-364, B-368, B-1055 done; B-369 waits on slice 2. Docs folded (data-layer, layout, loop); report filed; slice worktrees removed.
 
-**Next: wave 2**, slice 2 (the sync PATCH statement budget, B-369), ready now (slice 1 merged). Spawn on opus. At its landing fold `docs/domain/sync.md` (the statement budget, why a service's savepoint inside a sync write stays) and `countStatements` (`packages/data/test/statements.ts`) into data-layer or sync; then `risa rm code-health-3` (last wave).
+**Wave 2** (slice 2, the sync PATCH statement budget, B-369): worktree code-health-3-2 made and agent spawned on opus, 2026-11-28 (a fresh orchestrator after a restart; B-369 claimed). At its landing fold `docs/domain/sync.md` (the statement budget, why a service's savepoint inside a sync write stays) and `countStatements` (`packages/data/test/statements.ts`) into data-layer or sync; then `risa rm code-health-3` (last wave).
 
 | Slice | Wave | State                                   | Merge into `prd/code-health-3` (slice commits) |
 | ----- | ---- | --------------------------------------- | ---------------------------------------------- |
 | 1     | 1    | merged 830be1981 (51acb6094, 9f7b2b524) |                                                |
-| 2     | 2    | planned                                 |                                                |
+| 2     | 2    | in progress (agent on opus)             |                                                |
 | 3     | 1    | merged 69b78c926 (f79d9a286)            |                                                |
 | 4     | 1    | merged ee459b933 (2899f004b)            |                                                |
 | 5     | 1    | merged b5f971f48 (333ca3357)            |                                                |
