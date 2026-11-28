@@ -8,7 +8,7 @@
 
 **Landing mode:** run everything through (dispatcher start, 2026-11-28). **Models:** slices 1, 2, 3 opus.
 
-**Now:** wave 1 = slices 1, 2, 3 (2 joined: the dev sync's lockfile change needed a new full run anyway). First full run green on e8aa67de (slices 1, 3); dev synced (risa pin bump), slice 2 merged at c2960ddbb; full CI run on this tip requested. Slices 1-3 merged, worktrees kept until green. Next: PR, Codex review, land; then drain and rotate. Wave 2: slice 5; wave 3: slice 4. Docs to fold: appointments.md topUp line (no note skip), todos.md lines 15, 21 (releaseEvent, mirror, unlink clear).
+**Now:** wave 1 = slices 1, 2, 3 (2 joined: the dev sync's lockfile change needed a new full run anyway). First full run green on e8aa67de (slices 1, 3); dev synced (risa pin bump), slice 2 merged at c2960ddbb; full CI run on this tip requested. Slices 1-3 merged, worktrees kept until green. Next: PR, Codex review, land; then drain and rotate. Wave 2: slice 5; wave 3: slice 4. Wave 1 docs folded (appointments.md, todos.md). Codex out of credits (review exit 4): landing --no-review. Browser checks skipped per the plan (no screen changes).
 
 | Slice | Wave | State   | Merge into `prd/contract-migrations` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------------- |
