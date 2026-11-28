@@ -57,7 +57,22 @@ const setup = async () => {
       .where(eq(timelineEntryTodoSchema.todoId, todoId));
   const columnOf = async (todoId: string) =>
     ok(await todoModel.getById(todoId, { authUser: SYSTEM_USER, includeDeleted: true }))?.eventId;
-  return { ...world, entry, addTodo, linksOf, columnOf };
+  /** A todo as an old client left it: `todo.event_id` written as the system, and the event's link row. */
+  const oldClientTodo = async (eventId: string) => {
+    const todo = await addTodo();
+    ok(
+      await todoModel.update({
+        authUser: SYSTEM_USER,
+        filter: { id: { type: "eq", value: todo.id } },
+        data: { eventId },
+      }),
+    );
+    ok(
+      await entryTodoService.link(u.caretaker.ctx, { groupId: group.id, entryId: eventId, todoId: todo.id }),
+    );
+    return todo;
+  };
+  return { ...world, entry, addTodo, linksOf, columnOf, oldClientTodo };
 };
 
 describe("the migration's backfill", () => {
@@ -254,18 +269,18 @@ describe("the mirror of an old client's eventId", () => {
   });
 
   it("keeps a soft-deleted event's rows (releaseEvent clears only the column)", async () => {
-    const { u, entry, addTodo, linksOf, columnOf } = await setup();
+    const { u, entry, linksOf, columnOf, oldClientTodo } = await setup();
     const event = await entry("event");
-    const todo = await addTodo({ eventId: event.id });
+    const todo = await oldClientTodo(event.id);
     ok(await timelineEntryService.remove(u.caretaker.ctx, event.id));
     expect(await columnOf(todo.id)).toBeNull();
     expect(await linksOf(todo.id)).toEqual([{ id: entryTodoId(event.id, todo.id), entryId: event.id }]);
   });
 
   it("unlinking clears the column when it names that entry, and only then", async () => {
-    const { u, entry, addTodo, columnOf } = await setup();
+    const { u, entry, columnOf, oldClientTodo } = await setup();
     const [event, note] = [await entry("event"), await entry("note")];
-    const todo = await addTodo({ eventId: event.id });
+    const todo = await oldClientTodo(event.id);
     ok(
       await entryTodoService.link(u.caretaker.ctx, {
         groupId: todo.groupId,

@@ -1,4 +1,12 @@
-import { entryTodoId, getDb, timelineEntryService, todoService } from "@caretook/data";
+import {
+  entryTodoId,
+  entryTodoService,
+  getDb,
+  SYSTEM_USER,
+  timelineEntryService,
+  todoModel,
+  todoService,
+} from "@caretook/data";
 import { describe, expect, it } from "vitest";
 import { createWorld, ok } from "../../data/test/fixtures";
 import { clientFor } from "./testing";
@@ -27,11 +35,19 @@ describe("sync.upload: a reschedule's moved todo links", () => {
     const ctx = u.caretaker.ctx;
     const old = ok(await timelineEntryService.create(ctx, event(group.id, "Cardiology follow-up", 2)))!;
     const moved = ok(await timelineEntryService.create(ctx, event(group.id, "Cardiology follow-up", 5)))!;
-    // An old client's todo (its `event_id`, mirrored into a link row) and one linked by a row alone, done.
-    const legacy = ok(
-      await todoService.create(ctx, { groupId: group.id, title: "Bring the BP log", eventId: old.id }),
-    )!;
-    expect(legacy.eventId).toBe(old.id);
+    // An old client's todo (its `event_id`, written as the system, and its link row), and one
+    // linked by a row alone, done.
+    const legacy = ok(await todoService.create(ctx, { groupId: group.id, title: "Bring the BP log" }))!;
+    const [stored] =
+      ok(
+        await todoModel.update({
+          authUser: SYSTEM_USER,
+          filter: { id: { type: "eq", value: legacy.id } },
+          data: { eventId: old.id },
+        }),
+      ) ?? [];
+    expect(stored?.eventId).toBe(old.id);
+    ok(await entryTodoService.link(ctx, { groupId: group.id, entryId: old.id, todoId: legacy.id }));
     const linked = ok(await todoService.create(ctx, { groupId: group.id, title: "Book the ride" }))!;
     ok(await todoService.complete(ctx, linked.id));
     const caretaker = clientFor(ctx.authUser);
