@@ -182,7 +182,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
   /** Make a series from this entry (its first visit keeps the entry's id), with the schedule, title and place given. */
   const startSeries = useCallback(
     async (rule: string, from: { schedule: Schedule; title: string | null; place: string | null }) => {
-      if (!isLiveEntryKind(draft.kind)) return { ok: false as const, error: "Only notes and events repeat" };
+      if (draft.kind !== "event") return { ok: false as const, error: "Only events repeat" };
       const timing = draftTiming(from.schedule, {
         entryTimeZone: draft.timeZone,
         recipientTimeZone: recipient?.timeZone ?? draft.timeZone,

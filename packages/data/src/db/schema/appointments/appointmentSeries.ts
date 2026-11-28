@@ -40,8 +40,8 @@ import { parseRule, SERIES_LIMITS } from "../../../domain/appointments/repeatRul
 const timestampColumn = (name: string) =>
   timestamp(name, { precision: 3, mode: "string", withTimezone: true });
 
-/** The kinds the column stores. New and edited series are events only (`kind` below); a stored note series is left alone. */
-export const SERIES_KINDS = ["event", "note"] as const;
+/** The kinds the column stores: series are events only. */
+export const SERIES_KINDS = ["event"] as const;
 export type SeriesKind = (typeof SERIES_KINDS)[number];
 
 export const appointmentSeriesSchema = pgTable(
@@ -215,8 +215,7 @@ export type AppointmentSeriesUpdateInput = z.input<typeof appointmentSeriesUpdat
 
 /** A stored series' content, ready to merge a patch over and re-validate. */
 export const appointmentSeriesContentOf = (series: AppointmentSeries): AppointmentSeriesContentInput => ({
-  // A stored note series carries its kind, so an edit of it is refused.
-  kind: series.kind as "event",
+  kind: series.kind,
   rule: series.rule,
   startsOn: series.startsOn,
   startTime: series.startTime,

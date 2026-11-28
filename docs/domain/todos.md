@@ -12,13 +12,13 @@ PRD: [`tasks-prd`](../../plans/tasks-prd.md). A todo: title, assignee, due day a
 - **Permissions** (`PERMISSIONS.todo`): read any member; create, delete (soft) writers; update writers, viewers. **The service limits viewers and easy roles** to completing their own todos (`completionOnly`, 403). Free-text assignee: writers only.
 - **`todoService`** (`todoModel`): checks assignee and links are in the group (`todoService:badLink`). `via` is server-only ([connectors](connectors.md)).
   - **The leaver:** `releaseAssignee` (`careGroupMemberService.remove`) sets their open todos' `assignee_name` to their name ("Former member" if none).
-  - **A deleted event:** `releaseEvent` (in `timelineEntryService.remove`) clears only `event_id` on its todos (link rows stay).
+  - **A deleted event:** its link rows and `event_id` stay.
 - **Sync:** [sync](sync.md) (`care_groups`, soft-deleted too; `todoOp`).
 
 ## Entry links
 
 - ✅ **`timeline_entry_todo`** links entries and todos many-to-many: id `entryTodoId` (UUID v5 of the pair), cascading composite FKs, unique pair, hard-delete unlink; PUT/DELETE via `linkTable`. Only notes and events (`NOTE_DOCUMENT_KINDS`). Soft deletes keep link rows. Who links: `WRITERS`.
-- ✅ **`todo.event_id` is legacy** (a contract migration drops it); new clients never write it. Only `todoService` (mirrors an old client's `eventId` into link rows), `releaseEvent` and `entryTodoService.unlink` touch it.
+- ✅ **`todo.event_id` is legacy** (a contract migration drops it); no service writes it: an old client's `eventId` is ignored (no link row); it leaves Drizzle in `contract-migrations-2`, its drop in `-3`.
 - ✅ **Touched:** a next with any link row is touched (`isTouched`, `reopenTodo`).
 - ✅ **Device** (`lib/todos/entryTodos.sync.ts`): `linkTodo`, `unlinkTodo`, `entryTodoRow`; `entryTodosQuery`, `todoEntriesQuery`, `openTodoCountsQuery`. `createTodo`, `updateTodo` write link rows in their transaction; never `eventId`.
 
