@@ -5,7 +5,7 @@ import type {
   TimelineEntryUpdateInput,
   VitalReading,
 } from "@caretook/data/schema";
-import type { ActionResult } from "../core/api";
+import type { ActionResult, SchemaFailure } from "../core/api";
 import type { GroupMember, LatestVital, MyGroup, TimelineEntry } from "../core/rpc";
 import type { SyncDb } from "../sync/index";
 
@@ -17,6 +17,7 @@ import {
   timelineEntryContentZSchema,
 } from "@caretook/data/schema";
 import { and, eq, isNull } from "drizzle-orm";
+import { invalid as invalidAs } from "../core/api";
 import { changedColumns } from "../core/changedColumns";
 import { isEntryKind } from "./entryDisplay";
 import { addSymptomTypeIn } from "./symptomTypes.sync";
@@ -499,11 +500,9 @@ export const readRows = <T>(db: SyncDb, query: LocalQuery) => db.powersync.getAl
 // Writes
 // ---------------------------------------------------------------------------
 
-export const invalid = (error: { issues: { path: PropertyKey[]; message: string }[] }): ActionResult => ({
-  ok: false,
-  error: "The timeline entry is invalid",
-  issues: error.issues.map(({ path, message }) => ({ path: path.map(String).join("."), message })),
-});
+/** A failed check of a timeline entry, as the core refusal. */
+export const invalid = (error: SchemaFailure): ActionResult =>
+  invalidAs("The timeline entry is invalid", error);
 
 export const forbidden: ActionResult = {
   ok: false,
@@ -521,6 +520,12 @@ export const groupFor = async (db: SyncDb, groupId: string) => {
   const rows = await readRows<GroupRow>(db, myGroupsQuery(db.userId));
   const row = rows.find((g) => g.id === groupId);
   return row ? toMyGroup(row) : null;
+};
+
+/** Whether this device's user may change setup and anyone's data in the group (the writer roles). */
+export const canWrite = async (db: SyncDb, groupId: string) => {
+  const group = await groupFor(db, groupId);
+  return !!group?.role && WRITER_ROLES.includes(group.role);
 };
 
 /** Whether this device's user may log in the group (writers, and an Easy helper). */
