@@ -3,7 +3,7 @@ import type { GroupRoleName } from "../constants";
 import type { MemberCalendarSetting, ReminderLead, ShareLevel, Tx } from "../db";
 import type { ServiceContext } from "./types";
 
-import { SYSTEM_USER } from "../constants";
+import { isOwnerRole, SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
 import {
   calendarSettingsChangeZSchema,
@@ -202,7 +202,7 @@ export const setDetailsAllowed = (ctx: ServiceContext, groupId: string, allowed:
     if (!isSystemUser(ctx.authUser)) {
       const role = await roleIn(ctx, groupId, tx);
       if (isError(role)) return role;
-      if (role !== "owner") return newError({ code: "calendarSettingService:detailsOwnerOnly" });
+      if (!isOwnerRole(role)) return newError({ code: "calendarSettingService:detailsOwnerOnly" });
     }
     const updated = await careGroupModel.update({
       ...ctx,
