@@ -8,7 +8,7 @@ _From the user:_ (none yet in this run)
 
 **Landing mode:** run everything through (dispatcher run-through start, 2026-11-28).
 
-**Where it stands:** wave 1 started 2026-11-28. Slice 3 joins wave 1: `data-rights` is done, so it lists neither of slice 3's files. Wave 2 is slice 6 (after 4 and 5). Models: slices 1–5 opus.
+**Where it stands:** wave 1 (slices 1–5) merged 2026-11-28; its CI gate is next. Slice 6 (wave 2) started at once (4 and 5 merged); it lands after wave 1. Slice 3 joins wave 1: `data-rights` is done, so it lists neither of slice 3's files. Wave 2 is slice 6 (after 4 and 5). Models: slices 1–5 opus.
 
 **For landing docs:** slice 3: approve rechecks the link (a null or missing invite refuses as revoked); the cooldown re-ask answers with no request. It also changed one guard line each in `easyRoles.int.test.ts` and `consentEvidence.int.test.ts` (`requestId` is now optional). Slice 4: the session limit counts only outside requests (`ctx.request` set), so /rpc's own `getSession` isn't charged; it runs before `/token`'s early return; `sessionKey` drops the signature so cookie and bearer share one count. Slice 5: scopes `ip.public`, `ip.signedInCeiling` (60 s); a signed-in procedure counts the ceiling before its session check; public procedures count `public` even when signed in. Slice 6 names these.
 
@@ -16,12 +16,12 @@ _From the user:_ (none yet in this run)
 
 | Slice | Wave | State       | Merge into `prd/account-security-2` (slice commits) |
 | ----- | ---- | ----------- | --------------------------------------------------- |
-| 1     | 1    | running (opus) |                                                     |
-| 2     | 1    | handed off 38d9f618c, reviewed; merges after 1 |                                                     |
-| 4     | 1    | handed off 0c5999edd, reviewed; merges after 3 |                                                     |
-| 5     | 1    | handed off 172ff741e, reviewed; merges after 4 |                                                     |
-| 3     | 1    | handed off 623316fac, reviewed; merges after 2 |                                                     |
-| 6     | 2    | not started |                                                     |
+| 1     | 1    | merged e2879f131 (4ee21c403, 355c5bb7b) |  |
+| 2     | 1    | merged 7d7459c4a (38d9f618c) |  |
+| 4     | 1    | merged 201244482 (62ff73e06, 0c5999edd) |  |
+| 5     | 1    | merged 607d8a7b1 (172ff741e) |  |
+| 3     | 1    | merged d03a274a4 (623316fac) |  |
+| 6     | 2    | running (opus) |  |
 
 ## Architectural decisions
 
