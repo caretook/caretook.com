@@ -8,12 +8,14 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Wave 1** (slices 1, 3, 4, 5, 6): worktrees made and agents spawned 2026-11-28, all merged 2026-11-28; CI `components` green on 5c6ff934 (run 46200862969); slice worktrees removed; dev synced (d98160b3), recheck `components` flake on d98160b3 (run 46201465395: medicationTags.browser, not this branch's files); docs folded; PR 365 updated, Codex review of the new head running; then land wave 1; all on opus (each has logic: a query change and counter, a type helper and guard, refactors onto shared helpers, a blame-based guard). Wave 2 (slice 2) after slice 1 merges.
+**Wave 1** (slices 1, 3, 4, 5, 6; all on opus): landed in dev as c0cf9e6b9 through PR #365, 2026-11-28 (Codex clean; CI components green on 5c6ff934, synced recheck a flake in medicationTags.browser filed as B-1082). B-364, B-368, B-1055 done; B-369 waits on slice 2. Docs folded (data-layer, layout, loop); report filed; slice worktrees removed.
+
+**Wave 2** (slice 2, the sync PATCH statement budget, B-369): worktree code-health-3-2 made and agent spawned on opus, 2026-11-28 (a fresh orchestrator after a restart); handed off and merged 32f8404ac; B-369 done. Measured: PATCH 7, DELETE 8, replayed DELETE 8, ten-op write 52 (the savepoint costs 2 per op). Gate: CI integration green on db507686 (run 46202647363); sync needed no merge; slice worktree removed; sync.md folded. PR #366 open, Codex clean on 61e8153c6, CI integration green on it (run 46203085953); sync.md trimmed to its budget (docs only, after the clean verdict). Next: land, report, then `risa rm code-health-3`. At its landing fold `docs/domain/sync.md` (the statement budget, why a service's savepoint inside a sync write stays) and `countStatements` (`packages/data/test/statements.ts`) into data-layer or sync; then `risa rm code-health-3` (last wave).
 
 | Slice | Wave | State                                   | Merge into `prd/code-health-3` (slice commits) |
 | ----- | ---- | --------------------------------------- | ---------------------------------------------- |
 | 1     | 1    | merged 830be1981 (51acb6094, 9f7b2b524) |                                                |
-| 2     | 2    | planned                                 |                                                |
+| 2     | 2    | merged 32f8404ac (75e6ad184)            |                                                |
 | 3     | 1    | merged 69b78c926 (f79d9a286)            |                                                |
 | 4     | 1    | merged ee459b933 (2899f004b)            |                                                |
 | 5     | 1    | merged b5f971f48 (333ca3357)            |                                                |
