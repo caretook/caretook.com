@@ -15,7 +15,7 @@ _From the user:_ (none yet in this run)
 | Slice | Wave | State       | Merge into `prd/account-security-2` (slice commits) |
 | ----- | ---- | ----------- | --------------------------------------------------- |
 | 1     | 1    | running (opus) |                                                     |
-| 2     | 1    | running (opus) |                                                     |
+| 2     | 1    | handed off 38d9f618c, reviewed; merges after 1 |                                                     |
 | 4     | 1    | running (opus) |                                                     |
 | 5     | 1    | running (opus) |                                                     |
 | 3     | 1    | running (opus) |                                                     |
