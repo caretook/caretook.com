@@ -6,11 +6,15 @@
 
 **From the user:** a426 (2026-11-28): delete the note series; their notes may go too, whichever makes the simpler migration (the series-only delete, as planned); the user resets staging afterwards. a427 (2026-11-28): no backfill or conversion for rows that don't exist (production has no data; the user resets staging after): plan the schema change alone, keeping data handling to what it needs to apply. B-457 dropped.
 
+**Landing mode:** run everything through (dispatcher start, 2026-11-28). **Models:** slices 1, 2, 3 opus.
+
+**Now:** wave 1 = slices 1, 2, 3 (2 joined: the dev sync's lockfile change needed a new full run anyway). First full run green on e8aa67de (slices 1, 3); dev synced (risa pin bump), slice 2 merged at c2960ddbb; full CI run on this tip requested. Slices 1-3 merged, worktrees kept until green. Next: PR, Codex review, land; then drain and rotate. Wave 2: slice 5; wave 3: slice 4. Wave 1 docs folded (appointments.md, todos.md). Codex out of credits (review exit 4): landing --no-review. Browser checks skipped per the plan (no screen changes).
+
 | Slice | Wave | State   | Merge into `prd/contract-migrations` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------------- |
-| 1     | 1    | planned |                                                      |
-| 2     | 2    | planned |                                                      |
-| 3     | 1    | planned |                                                      |
+| 1     | 1    | merged  | b28a7095c (7ae626369)                                |
+| 2     | 1    | merged  | c2960ddbb (67456b337, 8c351ca11)                     |
+| 3     | 1    | merged  | e2789a40c (192dfd9ba, 6c3aa1ce9)                     |
 | 4     | 3    | planned |                                                      |
 | 5     | 2    | planned |                                                      |
 
