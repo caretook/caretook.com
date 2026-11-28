@@ -6,7 +6,7 @@ import type {
   ProviderType,
   ProviderUpdateInput,
 } from "@caretook/data/schema";
-import type { ActionResult } from "../core/api";
+import type { ActionResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { EntryFilters, LocalQuery } from "../timeline/timeline.sync";
 import type { ImportResult, ImportSource } from "./providerImport";
@@ -25,16 +25,16 @@ import {
   providerUpdateZSchema,
 } from "@caretook/data/schema";
 import { eq } from "drizzle-orm";
+import { invalid, refuse } from "../core/api";
 import { changedColumns } from "../core/changedColumns";
 import { noteDocuments, providers, timelineEntryProviders } from "../sync/schema";
 import {
+  canWrite,
   forbidden,
   fromLocalTimestamp,
-  groupFor,
   historyWindow,
   nowTimestamp,
   readRows,
-  WRITER_ROLES,
 } from "../timeline/timeline.sync";
 import { planImport } from "./providerImport";
 
@@ -206,16 +206,9 @@ export const linkHistoryQuery = (groupId: string): LocalQuery => ({
 // Writes
 // ---------------------------------------------------------------------------
 
-type Refusal = Extract<ActionResult, { ok: false }>;
 export type ProviderWriteResult = { ok: true; id: string } | Refusal;
 
-const refuse = (error: string, issues: Refusal["issues"] = []): Refusal => ({ ok: false, error, issues });
-
-const invalid = (error: { issues: { path: PropertyKey[]; message: string }[] }): Refusal =>
-  refuse(
-    "The provider is invalid",
-    error.issues.map(({ path, message }) => ({ path: path.map(String).join("."), message })),
-  );
+const PROVIDER_INVALID = "The provider is invalid";
 
 const providerMissing = refuse("That provider is gone. They may have been deleted.");
 const entryMissing = refuse("That entry is gone. It may have been deleted.");
@@ -254,11 +247,6 @@ export const practiceDependentsQuery = (groupId: string, practiceId: string): Lo
   params: [groupId, practiceId],
 });
 
-const canWrite = async (db: SyncDb, groupId: string) => {
-  const group = await groupFor(db, groupId);
-  return !!group?.role && WRITER_ROLES.includes(group.role);
-};
-
 const liveProvider = async (db: SyncDb, id: string) => {
   const [row] = await readRows<ProviderRow>(db, providerQuery(id));
   const provider = row ? toProvider(row) : null;
@@ -294,7 +282,7 @@ const contentColumns = (content: ProviderContent) => ({
 export const newProviderRow = async (db: SyncDb, groupId: string, input: ProviderContentInput) => {
   if (!(await canWrite(db, groupId))) return forbidden as Refusal;
   const parsed = providerContentZSchema.safeParse(input);
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) return invalid(PROVIDER_INVALID, parsed.error);
   const id = crypto.randomUUID();
   if (!(await practiceOk(db, groupId, id, parsed.data.practiceId))) return badPractice;
   const now = nowTimestamp();
@@ -337,7 +325,7 @@ export const updateProvider = async (
   if (!(await canWrite(db, existing.groupId))) return forbidden as Refusal;
 
   const shape = providerUpdateZSchema.safeParse(patch);
-  if (!shape.success) return invalid(shape.error);
+  if (!shape.success) return invalid(PROVIDER_INVALID, shape.error);
   const defined = Object.fromEntries(Object.entries(shape.data).filter(([, v]) => v !== undefined));
   const stored = {
     type: existing.type,
@@ -352,7 +340,7 @@ export const updateProvider = async (
     isPrimary: existing.isPrimary,
   };
   const merged = providerContentZSchema.safeParse({ ...stored, ...defined });
-  if (!merged.success) return invalid(merged.error);
+  if (!merged.success) return invalid(PROVIDER_INVALID, merged.error);
   if (leavesPracticeTypes(existing.type, merged.data.type)) {
     const [count] = await readRows<{ n: number }>(db, practiceDependentsQuery(existing.groupId, id));
     const inUse = practiceInUseRefusal(existing.type, merged.data.type, count?.n ?? 0);
@@ -545,7 +533,7 @@ export const importProviders = async (
   const rows: (typeof providers.$inferInsert)[] = [];
   for (const { id, content } of plan.rows) {
     const parsed = providerContentZSchema.safeParse(content);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid(PROVIDER_INVALID, parsed.error);
     rows.push({
       id,
       groupId: targetGroupId,
@@ -619,7 +607,7 @@ export const importAndLinkProvider = async (
   const rows: (typeof providers.$inferInsert)[] = [];
   for (const { id, content } of plan.rows) {
     const parsed = providerContentZSchema.safeParse(content);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid(PROVIDER_INVALID, parsed.error);
     rows.push({
       id,
       groupId: entry.groupId,
