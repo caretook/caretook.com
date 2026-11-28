@@ -368,7 +368,8 @@ describe("todoService: an old client's eventId", () => {
         groupId,
         kind,
         title: kind === "event" ? "Dermatology check" : "Pharmacy call",
-        occurredAt: new Date(Date.now() + 86_400_000).toISOString(),
+        // A note can't be in the future.
+        occurredAt: new Date(Date.now() + (kind === "event" ? 86_400_000 : -3_600_000)).toISOString(),
         timeZone: "America/Los_Angeles",
       }),
     )!;
