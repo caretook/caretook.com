@@ -7,7 +7,7 @@ import type { JoinMailer } from "./joinRequestService";
 import type { ServiceContext, ServiceSelectArgs } from "./types";
 
 import { randomBytes, randomUUID } from "node:crypto";
-import { DEFAULT_PAGE_SIZE, SYSTEM_USER } from "../constants";
+import { DEFAULT_PAGE_SIZE, isManagerRole, isOwnerRole, SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
 import { CONSENT_VERSION, emailMatches, INVITE_TTL_DAYS, inviteState, linkRoleAllowed } from "../db/schema";
 import { isError, newError } from "../errors";
@@ -112,10 +112,10 @@ const actorRole = async (ctx: ServiceContext, groupId: string, tx: Tx) => {
 
 /** Only an owner may invite (or re-invite) an owner. */
 const ensureMayInviteRole = async (ctx: ServiceContext, groupId: string, role: GroupRoleName, tx: Tx) => {
-  if (role !== "owner") return null;
+  if (!isOwnerRole(role)) return null;
   const mine = await actorRole(ctx, groupId, tx);
   if (isError(mine)) return mine;
-  return mine === "owner" ? null : newError({ code: "careGroupInviteService:ownerOnly" });
+  return isOwnerRole(mine) ? null : newError({ code: "careGroupInviteService:ownerOnly" });
 };
 
 export type InviteCreateData = {
@@ -258,7 +258,7 @@ export const createLink = (ctx: ServiceContext, data: { groupId: string } & Link
     if (!linkRoleAllowed(data.role)) return newError({ code: "careGroupInviteService:linkRole" });
     const mine = await actorRole(ctx, data.groupId, tx);
     if (isError(mine)) return mine;
-    if (mine !== "owner" && mine !== "admin") return newError({ code: "careGroupInviteService:notAllowed" });
+    if (!isManagerRole(mine)) return newError({ code: "careGroupInviteService:notAllowed" });
 
     const id = randomUUID();
     const token = newToken();
@@ -345,7 +345,7 @@ export const revoke = async (ctx: ServiceContext, id: string) => {
  * their own scope, so `createdBy` is the member).
  */
 const isStaffOwnerInvite = (invite: { kind: string; role: string; createdBy: string }) =>
-  invite.kind === "email" && invite.role === "owner" && invite.createdBy === SYSTEM_USER.id;
+  invite.kind === "email" && isOwnerRole(invite.role) && invite.createdBy === SYSTEM_USER.id;
 
 /**
  * `settings:signupClosed` while the invite's kind (email or link) is switched
