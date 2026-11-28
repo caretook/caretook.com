@@ -559,7 +559,7 @@ describe("appointmentSeriesService: events only", () => {
         recipientId: recipient.id,
         providerIds: [],
         toppedUpThrough: "2027-02-16",
-      } as never,
+      },
     });
     expect(isError(stored)).toBe(true);
     expect(constraintOf(stored)).toBe("appointment_series_kind_check");
