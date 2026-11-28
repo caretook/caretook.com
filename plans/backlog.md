@@ -43,7 +43,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `push-notifications` | hold | `calendars-2` | `packages/notifications/`, `apps/web/app/lib/app-shell/serviceWorker`, `scripts/build/service-worker`, `apps/web/app/routes/app/groups/settings/calendar/`, `apps/web/app/lib/calendars/`, `apps/web/app/lib/auth/session`, `apps/web/app/lib/sync/client`, `apps/web/app/routes/marketing/privacy/`, `apps/web/app/routes/marketing/health-data-privacy/`, `packages/data/src/db/schema/auth/legalRules`, `packages/data/src/db/schema/calendars/`, `packages/data/src/db/schema/notifications/`, `packages/data/src/services/calendar`, `packages/api/src/calendars/`, `packages/auth/src/authUser`, `ops/runbook.md` | to write (B-377): push notifications for event reminders; cut from calendars-2 to keep it small. Its planner asks about a web-push dependency and the push vendors. Builds on calendars-2 slice 3 (the outbox expiry) |
 | `code-health` | done | `check-speed`, `orchestration-2` | `packages/data/src/db/schema/`, `packages/data/src/domain/`, `packages/data/src/services/`, `packages/data/src/db/`, `packages/data/package.json`, `package.json`, `apps/web/package.json`, `packages/*/package.json`, `pnpm-lock.yaml`, `apps/web/app/lib/profiles/`, `apps/web/app/routes/app/groups/settings/calendar/`, `scripts/project/check-areas.d/`, `scripts/build/` (slice 6`, `later: import lines across apps/web/app and packages/api)` | [PRD](code-health-prd.md), [plan](code-health-plan.md) (B-361, B-365, B-366, B-367): 6 slices, waves (1, 2, 3, 5) → 4 → 6: exact pins and a test refusing ranges, unused exports removed, the backlog lock held once and a knobs page, tests on pr/ready/review/land, pure logic moved to @caretook/data/domain, then every importer switched (slice 6, alone, after simple-mode lands; it touches import lines across apps/web/app and packages/api). No behaviour change, no migration. Follow-ons: code-health-2, code-health-3 |
 | `code-health-2` | done | `code-health`, `simple-mode`, `sync-safety` | `packages/data/src/models/`, `packages/data/src/services/upserted.ts`, `packages/data/src/services/providerService.ts`, `packages/data/src/services/recipientAllergyService.ts`, `packages/data/src/services/recipientConditionService.ts`, `packages/data/src/services/carePeriodService.ts`, `packages/data/src/services/medicationService.ts`, `packages/data/src/services/medicationPassService.ts`, `packages/data/src/services/appointmentSeriesService.ts`, `packages/data/src/services/serviceLayout.test.ts` | plans/code-health-2-prd.md (B-362: soft-delete model factory, create-if-absent upsert); B-363 moved to code-health-4, the device half to code-health-3 (B-1055) |
-| `code-health-3` | — | `code-health-2`, `data-rights` | `apps/web/app/lib/`, `apps/web/app/libLayout.test.ts`, `packages/data/src/models/base/`, `packages/api/src/sync` | **On hold 2026-11-21: planning was burning too much Fable usage (nothing wrong with the topic; B-477).** to write (B-364, B-368, B-369), cut from code-health by its planner, 2026-11-21: device row types derived from the device schema and the layout guard refusing SQL outside *.sync.ts (17 files today), the list count only on request and the sync PATCH's round trips (that slice after sync-safety-2), plan-pointing comments (a count that may only fall, then a sweep) |
+| `code-health-3` | — | `code-health-2`, `data-rights` | `packages/data/src/models/base/`, `packages/data/test/statements.ts`, `packages/api/src/sync.ts`, `packages/api/src/syncStatements`, `apps/web/app/libLayout.test.ts`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/care-periods/`, `apps/web/app/routes/app/groups/period/`, `apps/web/app/lib/core/api.ts`, `apps/web/app/lib/core/refusals`, `apps/web/app/lib/timeline/timeline.sync.ts`, `apps/web/app/lib/providers/providers.sync.ts`, `packages/data/src/services/invalid.ts`, `packages/data/src/services/serviceLayout.test.ts`, `packages/data/src/services/carePeriodService.ts`, `packages/data/src/services/providerService.ts`, `scripts/build/planRefs` | **On hold 2026-11-21: planning was burning too much Fable usage (nothing wrong with the topic; B-477).** to write (B-364, B-368, B-369), cut from code-health by its planner, 2026-11-21: device row types derived from the device schema and the layout guard refusing SQL outside *.sync.ts (17 files today), the list count only on request and the sync PATCH's round trips (that slice after sync-safety-2), plan-pointing comments (a count that may only fall, then a sweep) |
+| `code-health-6` | — | `code-health-3` | — | — |
+| `code-health-7` | — | `code-health-3`, `contract-migrations` | — | — |
+| `code-health-8` | — | `code-health-3` | — | — |
 | `code-health-4` | done | `simple-mode` | `packages/data/src/constants/roles.ts`, `packages/data/src/constants/roleCopies.test.ts`, `packages/data/src/domain/todos/todoRules.ts`, `packages/data/scripts/googleSmoke.ts`, `packages/notifications/src/templates/groupInvite.tsx`, `packages/notifications/src/templates/joinRequests.tsx`, `packages/notifications/src/templates/staffGroupChange.tsx`, `apps/web/app/lib/app-shell/groupSetup.ts`, `apps/web/app/routes/app/groups/layout/setupRedirect.ts`, `apps/web/app/routes/app/groups/settings/assistants/assistants.ts`, `apps/web/app/routes/app/groups/settings/groupSettings.ts`, `apps/web/app/routes/app/groups/settings/members/invites.ts`, `apps/web/app/routes/app/groups/timeline/InviteSomeoneCard.tsx`, `apps/web/app/routes/admin/group/`, `apps/web/app/routes/connectors/connect/ConnectConsent.tsx`, `scripts/eslint/`, `eslint.config.js` | to write (B-363), cut from code-health-2 by its planner, 2026-11-28; the planner's findings are in plans/code-health-2-prd.md Notes. The call-site sweep touches data-rights' and account-security-2's hot files: that part waits for both. |
 | `code-health-5` | — | `code-health-4`, `data-rights`, `account-security-2` | — | The services' and API's role-name sweep (B-1060), cut from code-health-4 |
 | `contract-migrations` | — | `data-rights` | `packages/data/src/db/migrations/`, `packages/data/src/services/todoService.ts`, `packages/data/src/services/entryTodoService.ts`, `packages/data/src/services/timelineEntryService.ts`, `packages/data/src/services/appointmentSeriesService.ts`, `packages/data/src/db/schema/appointments/appointmentSeries.ts`, `packages/data/src/db/schema/care-groups/`, `packages/data/src/permissions/care-groups.ts`, `packages/data/src/db/roles/rolesSql.ts`, `packages/api/src/syncRegistry.ts`, `powersync/sync-config.yaml` | **On hold 2026-11-21: planning was burning too much Fable usage (nothing wrong with the topic; B-477).** Contract steps tracked from fixes-nit (B-379): B-455, B-456, B-457. Migrations: run alone in its wave. To write. |
@@ -192,8 +195,8 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-375 | chore | landed | fixes-tooling | prd/fixes-tooling | Small test fixes: calendars.int.test.ts:286 asserts code toBeTruthy (any error passes); timelineScroll.browser.test.tsx:163 carries retry: 2; check-areas maps packages/data and packages/api to no browser check; the web:unit project lacks the ~/ alias (120 deep relative imports) |
 | B-377 | feature | in-progress | push-notifications | prd/push-notifications | Push notifications for appointment reminders (B-61 shipped email only) |
 | B-378 | chore | triaged | i18n |  | File the translations PRD's promised follow-ups: Spanish quick entry, language-aware search, a human review of the Spanish; and note 48 hard-coded 'en-US' formatters and English messages in schemas and the errors catalogue |
-| B-455 | chore | triaged | contract-migrations |  | Drop the old per-member simple mode columns (simple_mode, simple_mode_locked) once Easy roles replace them |
-| B-456 | chore | ready | contract-migrations | prd/contract-migrations | Retire the leftover reminder data planner-2 left in place: the note kind on appointment_series and stored future notes and note series |
+| B-455 | chore | ready | contract-migrations | prd/contract-migrations | Drop the old per-member simple mode columns (simple_mode, simple_mode_locked) once Easy roles replace them |
+| B-456 | chore | landed | contract-migrations | prd/contract-migrations | Retire the leftover reminder data planner-2 left in place: the note kind on appointment_series and stored future notes and note series |
 | B-457 | chore | dropped | contract-migrations |  | Give groups that predate the default medication passes (Morning 08:00 and Evening 20:00) their two passes |
 | B-561 | feature | triaged | demo-site |  | Shared demo site: demo.caretook.com with a fictional care group, generic logins and a nightly reset, to link from invites |
 | B-562 | change | triaged | data-rights-3 |  | Notice before a material change to the legal pages: the privacy policy promises notice and consent where required, and nothing does this yet |
@@ -309,6 +312,14 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1071 | bug | landed | fixes-bug | prd/fixes-bug | CI: the build job fails on dev |
 | B-1072 | bug | triaged | account-security-3 |  | The /connect page and Google Calendar connect and callback carry no rate limit: they read the session in process, so neither the per-session limit nor Better Auth's count them (callLimits.ts lists them unlimited) |
 | B-1073 | chore | triaged | fixes-tooling |  | The limits manifest's betterAuth.* numbers (copied from Better Auth 1.7.25) and its hand-listed HTTP routes aren't checked against Better Auth or routes.ts, so an upgrade or a new route can drift unnoticed |
+| B-1074 | change | triaged | code-health-6 |  | Move the remaining device SQL into area *.sync.ts files (search, planner, entry, timeline, todo, provider, medication pages): empties code-health-3's device SQL guard in libLayout.test.ts |
+| B-1075 | change | triaged | code-health-6 |  | Derive the remaining hand-typed device row types (about 84) from the device schema with code-health-3's DeviceRow helper |
+| B-1076 | change | triaged | code-health-7 |  | Device writers onto the shared refuse, invalid and canWrite (medications, todos, tags, appointments, assistant, entry todos, conditions, care periods): empties code-health-3's refusals guard |
+| B-1077 | change | triaged | code-health-7 |  | Services onto the one invalid (about 23 left): empties code-health-3's invalid guard in serviceLayout.test.ts |
+| B-1078 | change | triaged | code-health-7 |  | FormData reads that skip core/form.ts formString, and the identical shouldRevalidate in the group routes, onto one helper each |
+| B-1079 | change | triaged | code-health-7 |  | todoService's upsert onto createIfAbsent (empties serviceLayout.test.ts's todoService exception) |
+| B-1080 | chore | triaged | code-health-8 |  | Rewrite the existing plan-reference comments ('slice N', PRD names; about 500 lines in 381 files) to say what the code does |
+| B-1081 | change | triaged | fixes-perf |  | Drop the savepoint a service's own transaction opens inside a sync write (two of a PATCH's round trips), keeping replayed DELETEs and nothingUpdated updates applied |
 
 ## Items
 
@@ -672,6 +683,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 - 2026-11-21 (Robert Bo Davis): Code review 2026-11-21, from a reviewer's reading, not re-verified by the backlog session. e.g. routes/app/groups/planner/upcomingQueries.ts, timeline/simpleRows.ts.
 - 2026-11-21 (plan/code-health): Moved to code-health-3 by the code-health planner, 2026-11-21: cut to keep code-health at six slices. B-369's sync PATCH part waits on sync-safety-2.
+- 2026-11-28 (plan/code-health-3): Planned by code-health-3 (2026-11-28): this topic lands the shared helper and guard; the sweeps are B-1074..B-1081 (code-health-6, -7, -8, fixes-perf).
 
 ### B-368 · chore · Comments that point at plans instead of behaviour: 198 'slice N' references in 154 source files and 262 PRD-name parentheticals
 
@@ -682,6 +694,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 - 2026-11-21 (Robert Bo Davis): Code review 2026-11-21, from a reviewer's reading, not re-verified by the backlog session. Low; sweep opportunistically.
 - 2026-11-21 (plan/code-health): Moved to code-health-3 by the code-health planner, 2026-11-21: cut to keep code-health at six slices. B-369's sync PATCH part waits on sync-safety-2.
+- 2026-11-28 (plan/code-health-3): Planned by code-health-3 (2026-11-28): this topic lands the shared helper and guard; the sweeps are B-1074..B-1081 (code-health-6, -7, -8, fixes-perf).
 
 ### B-369 · change · baseModel.list always runs a second COUNT query, and a sync PATCH costs about seven round trips (a 100-op batch about a thousand, serially)
 
@@ -692,6 +705,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 - 2026-11-21 (Robert Bo Davis): Code review 2026-11-21, from a reviewer's reading, not re-verified by the backlog session. packages/data/src/models/base/baseModel.ts:163-168. Performance design finding.
 - 2026-11-21 (plan/code-health): Moved to code-health-3 by the code-health planner, 2026-11-21: cut to keep code-health at six slices. B-369's sync PATCH part waits on sync-safety-2.
+- 2026-11-28 (plan/code-health-3): Planned by code-health-3 (2026-11-28): this topic lands the shared helper and guard; the sweeps are B-1074..B-1081 (code-health-6, -7, -8, fixes-perf).
 
 ### B-375 · chore · Small test fixes: calendars.int.test.ts:286 asserts code toBeTruthy (any error passes); timelineScroll.browser.test.tsx:163 carries retry: 2; check-areas maps packages/data and packages/api to no browser check; the web:unit project lacks the ~/ alias (120 deep relative imports)
 
@@ -728,10 +742,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-455 · chore · Drop the old per-member simple mode columns (simple_mode, simple_mode_locked) once Easy roles replace them
 
-- status: triaged
+- status: ready
 - prd: contract-migrations
-- owner:
-- commit:
+- owner: prd/contract-migrations
+- commit: f355dfb11
 
 - 2026-11-21 (slice/fixes-nit/2): Contract step for simple-mode (plans/simple-mode-plan.md line 121: slice 3 moves locked caretakers to easy_helper, locked viewers to easy_viewer and takes the two columns out of Drizzle reads and writes, sync, device schema and grants, leaving them for a later contract migration). Columns: care_group_member.simple_mode and simple_mode_locked (migration 0021_simple_mode.sql; schema packages/data/src/db/schema/care-groups/careGroupMember.ts:64-65). Today (2026-11-21) still read and written: packages/api/src/care-groups/careGroup.ts:194-223 (setMemberMode), packages/data/src/permissions/care-groups.ts:48-49, careGroupMemberService. Precondition: simple-mode slices 1-3 landed in dev and the conversion has run on staging and production; then a drop migration (expand/contract, adds a migration: run it alone). Also check care_group.simple_tiles stays (still used by group settings) and the user_preferences simpleMode key.
 - 2026-11-21 (prd/simple-mode): 2026-11-21 (prd/simple-mode landed, PR #44, bd13f73): the conversion is migration 0036. Retired and now unread everywhere: care_group_member.simple_mode, simple_mode_locked AND care_group.simple_tiles (replaced by easy_tiles, 0034) and the user.preferences.simpleMode key (copied to easyMode). setMemberMode/setMode are deleted. care_group and care_group_member are in REPLICATION_WHOLE_TABLES only because of these retired columns: drop them from that list in the contract migration.
@@ -739,7 +753,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-456 · chore · Retire the leftover reminder data planner-2 left in place: the note kind on appointment_series and stored future notes and note series
 
-- status: ready
+- status: landed
 - prd: contract-migrations
 - owner: prd/contract-migrations
 - commit: 6012534df
@@ -1770,6 +1784,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 - 2026-11-28 (plan/code-health-2): Cut from B-362 by the code-health-2 planner, 2026-11-28: code-health-2 stays at six slices (models and upserts). Touches data-rights' hot files (todoService.ts, apps/web/app/lib/ areas): waits for data-rights.
 - 2026-11-28 (prd/code-health-2): code-health-2 (2026-11-28): the guard is packages/data/src/services/serviceLayout.test.ts; moving todoService's upsert onto createIfAbsent means removing todoService.ts from its EXCEPTIONS (the test fails until then).
+- 2026-11-28 (plan/code-health-3): Planned by code-health-3 (2026-11-28): this topic lands the shared helper and guard; the sweeps are B-1074..B-1081 (code-health-6, -7, -8, fixes-perf).
 
 ### B-1056 · bug · Quick entry on a provider's page: a visit line naming no provider ("saw her yesterday") reads as a note, not the event "saw Dr. Lee yesterday" gives; the fallback event card has no providerIds
 
@@ -1945,3 +1960,75 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit:
 
 - 2026-11-28 (prd/account-security-2): Found by account-security-2 slice 6 (packages/api/src/callLimits.ts). The user reviews.
+
+### B-1074 · change · Move the remaining device SQL into area *.sync.ts files (search, planner, entry, timeline, todo, provider, medication pages): empties code-health-3's device SQL guard in libLayout.test.ts
+
+- status: triaged
+- prd: code-health-6
+- owner:
+- commit:
+
+- 2026-11-28 (plan/code-health-3): Cut from B-364 by the code-health-3 planner, 2026-11-28: the guard lands with its exception list; medications files wait for med-intervals.
+
+### B-1075 · change · Derive the remaining hand-typed device row types (about 84) from the device schema with code-health-3's DeviceRow helper
+
+- status: triaged
+- prd: code-health-6
+- owner:
+- commit:
+
+- 2026-11-28 (plan/code-health-3): Cut from B-364 by the code-health-3 planner, 2026-11-28.
+
+### B-1076 · change · Device writers onto the shared refuse, invalid and canWrite (medications, todos, tags, appointments, assistant, entry todos, conditions, care periods): empties code-health-3's refusals guard
+
+- status: triaged
+- prd: code-health-7
+- owner:
+- commit:
+
+- 2026-11-28 (plan/code-health-3): Cut from B-1055 by the code-health-3 planner, 2026-11-28.
+
+### B-1077 · change · Services onto the one invalid (about 23 left): empties code-health-3's invalid guard in serviceLayout.test.ts
+
+- status: triaged
+- prd: code-health-7
+- owner:
+- commit:
+
+- 2026-11-28 (plan/code-health-3): Cut from B-1055 by the code-health-3 planner, 2026-11-28; contract-migrations' and account-security-2's service files wait for them.
+
+### B-1078 · change · FormData reads that skip core/form.ts formString, and the identical shouldRevalidate in the group routes, onto one helper each
+
+- status: triaged
+- prd: code-health-7
+- owner:
+- commit:
+
+- 2026-11-28 (plan/code-health-3): Cut from B-1055 by the code-health-3 planner, 2026-11-28.
+
+### B-1079 · change · todoService's upsert onto createIfAbsent (empties serviceLayout.test.ts's todoService exception)
+
+- status: triaged
+- prd: code-health-7
+- owner:
+- commit:
+
+- 2026-11-28 (plan/code-health-3): Cut from B-1055 by the code-health-3 planner, 2026-11-28: todoService.ts is contract-migrations' hot file; after it lands.
+
+### B-1080 · chore · Rewrite the existing plan-reference comments ('slice N', PRD names; about 500 lines in 381 files) to say what the code does
+
+- status: triaged
+- prd: code-health-8
+- owner:
+- commit:
+
+- 2026-11-28 (plan/code-health-3): Cut from B-368 by the code-health-3 planner, 2026-11-28: code-health-3 lands the loop rule and a guard on new ones.
+
+### B-1081 · change · Drop the savepoint a service's own transaction opens inside a sync write (two of a PATCH's round trips), keeping replayed DELETEs and nothingUpdated updates applied
+
+- status: triaged
+- prd: fixes-perf
+- owner:
+- commit:
+
+- 2026-11-28 (plan/code-health-3): Cut from B-369 by the code-health-3 planner, 2026-11-28: syncRegistry answers applied after a service's notFound, which only the savepoint keeps safe (skeptic s111); needs a design. code-health-3's statement budget test measures it.
