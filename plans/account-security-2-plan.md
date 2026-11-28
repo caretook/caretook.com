@@ -8,9 +8,9 @@ _From the user:_ (none yet in this run)
 
 **Landing mode:** run everything through (dispatcher run-through start, 2026-11-28).
 
-**Where it stands:** wave 1 (slices 1–5) merged 2026-11-28; its CI gate is next. Slice 6 (wave 2) started at once (4 and 5 merged); it lands after wave 1. Slice 3 joins wave 1: `data-rights` is done, so it lists neither of slice 3's files. Wave 2 is slice 6 (after 4 and 5). Models: slices 1–5 opus.
+**Where it stands:** all six slices merged 2026-11-28. Waves 1 and 2 land together, as one PR on one CI run (slice 6 handed off while wave 1's gate was still running; the first run's only failure was a Prettier warning on this file).
 
-**For landing docs:** slice 3: approve rechecks the link (a null or missing invite refuses as revoked); the cooldown re-ask answers with no request. It also changed one guard line each in `easyRoles.int.test.ts` and `consentEvidence.int.test.ts` (`requestId` is now optional). Slice 4: the session limit counts only outside requests (`ctx.request` set), so /rpc's own `getSession` isn't charged; it runs before `/token`'s early return; `sessionKey` drops the signature so cookie and bearer share one count. Slice 5: scopes `ip.public`, `ip.signedInCeiling` (60 s); a signed-in procedure counts the ceiling before its session check; public procedures count `public` even when signed in. Slice 6 names these.
+**For landing docs:** slice 3: approve rechecks the link (a null or missing invite refuses as revoked); the cooldown re-ask answers with no request. It also changed one guard line each in `easyRoles.int.test.ts` and `consentEvidence.int.test.ts` (`requestId` is now optional). Slice 4: the session limit counts only outside requests (`ctx.request` set), so /rpc's own `getSession` isn't charged; it runs before `/token`'s early return; `sessionKey` drops the signature so cookie and bearer share one count. Slice 5: scopes `ip.public`, `ip.signedInCeiling` (60 s); a signed-in procedure counts the ceiling before its session check; public procedures count `public` even when signed in. Slice 6: the api doc's _Limits_ is a grouped list, not a table (a table broke api.md's 10 KB budget); `betterAuth.*` numbers are copied by hand from Better Auth 1.7.25; HTTP routes are listed by hand; `/connect` and Google connect/callback have no limit (follow-up).
 
 **Items:** slice 1 B-1020 · slice 2 B-1019 · slice 3 B-1017, B-1018 · slices 4, 5 and 6 B-1011 (run `risa backlog done B-1011` after slice 6).
 
@@ -21,7 +21,7 @@ _From the user:_ (none yet in this run)
 | 4     | 1    | merged 201244482 (62ff73e06, 0c5999edd) |                                                     |
 | 5     | 1    | merged 607d8a7b1 (172ff741e)            |                                                     |
 | 3     | 1    | merged d03a274a4 (623316fac)            |                                                     |
-| 6     | 2    | running (opus)                          |                                                     |
+| 6     | 2    | merged c90eace0e (3e1800b02, 0af245584) |                                                     |
 
 ## Architectural decisions
 
