@@ -14,14 +14,14 @@ _From the user:_ (none yet in this run)
 
 **Items:** slice 1 B-1020 · slice 2 B-1019 · slice 3 B-1017, B-1018 · slices 4, 5 and 6 B-1011 (run `risa backlog done B-1011` after slice 6).
 
-| Slice | Wave | State       | Merge into `prd/account-security-2` (slice commits) |
-| ----- | ---- | ----------- | --------------------------------------------------- |
-| 1     | 1    | merged e2879f131 (4ee21c403, 355c5bb7b) |  |
-| 2     | 1    | merged 7d7459c4a (38d9f618c) |  |
-| 4     | 1    | merged 201244482 (62ff73e06, 0c5999edd) |  |
-| 5     | 1    | merged 607d8a7b1 (172ff741e) |  |
-| 3     | 1    | merged d03a274a4 (623316fac) |  |
-| 6     | 2    | running (opus) |  |
+| Slice | Wave | State                                   | Merge into `prd/account-security-2` (slice commits) |
+| ----- | ---- | --------------------------------------- | --------------------------------------------------- |
+| 1     | 1    | merged e2879f131 (4ee21c403, 355c5bb7b) |                                                     |
+| 2     | 1    | merged 7d7459c4a (38d9f618c)            |                                                     |
+| 4     | 1    | merged 201244482 (62ff73e06, 0c5999edd) |                                                     |
+| 5     | 1    | merged 607d8a7b1 (172ff741e)            |                                                     |
+| 3     | 1    | merged d03a274a4 (623316fac)            |                                                     |
+| 6     | 2    | running (opus)                          |                                                     |
 
 ## Architectural decisions
 
