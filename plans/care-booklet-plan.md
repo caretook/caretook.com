@@ -4,6 +4,12 @@
 
 ## Status
 
+**Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
+
+**From the user:** (none yet)
+
+**Now (2026-11-28):** wave 1 starting: slice 1 on opus. No new backlog items to triage for this topic.
+
 | Slice | Wave | State   | Merge into `prd/care-booklet` (slice commits) |
 | ----- | ---- | ------- | --------------------------------------------- |
 | 1     | 1    | planned |                                               |
