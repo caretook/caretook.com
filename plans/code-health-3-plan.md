@@ -8,7 +8,7 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Wave 1** (slices 1, 3, 4, 5, 6) starting 2026-11-28; all on opus (each has logic: a query change and counter, a type helper and guard, refactors onto shared helpers, a blame-based guard). Wave 2 (slice 2) after slice 1 merges.
+**Wave 1** (slices 1, 3, 4, 5, 6): worktrees made and agents spawned 2026-11-28, watch running; all on opus (each has logic: a query change and counter, a type helper and guard, refactors onto shared helpers, a blame-based guard). Wave 2 (slice 2) after slice 1 merges.
 
 | Slice | Wave | State   | Merge into `prd/code-health-3` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
