@@ -8,7 +8,7 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Where it stands:** wave 1 (slices 1, 2) landed 2026-11-28 as 2f2b7361b (PR #352). Wave 2 (slices 3, 4, 5, opus each) landed 2026-11-28 through PR #355 (components green run 46187839305 on d43091e6, Codex clean; an unsynced tip, dev's one new commit shared no file); slice worktrees removed; report filed; care-groups.md already says "use its checks, never a role string", so nothing folded. The first gate run's flake (timelineTagEdit) filed as B-1068; slice 2's follow-up as B-1064 (fixes-nit). Next: wave 3, slice 6 (the role-name guard, opus), ready; sync first. Slice 5's note for it: `apps/web/app/routes/admin/groupDisplay.ts` `ROLE_ORDER` is a sort order of role literals, not a check.
+**Where it stands:** wave 1 (slices 1, 2) landed 2026-11-28 as 2f2b7361b (PR #352). Wave 2 (slices 3, 4, 5, opus each) landed 2026-11-28 through PR #355 (components green run 46187839305 on d43091e6, Codex clean; an unsynced tip, dev's one new commit shared no file); slice worktrees removed; report filed; care-groups.md already says "use its checks, never a role string", so nothing folded. The first gate run's flake (timelineTagEdit) filed as B-1068; slice 2's follow-up as B-1064 (fixes-nit). Wave 3: dev synced (723f3f6e7, forced so the guard sees dev's latest code); slice 6 (the role-name guard) started on opus. Slice 5's note for it: `apps/web/app/routes/admin/groupDisplay.ts` `ROLE_ORDER` is a sort order of role literals, not a check.
 
 | Slice | Wave | State   | Merge into `prd/code-health-4` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
@@ -17,7 +17,7 @@
 | 3     | 2    | merged  | 165e59d4e (f89bcae4f)                          |
 | 4     | 2    | merged  | f4edfff71 (362ee84d8)                          |
 | 5     | 2    | merged  | 1cc353989 (fef308324)                          |
-| 6     | 3    | planned |                                                |
+| 6     | 3    | started |                                                |
 
 **Backlog:** claim B-363 when slice 1 starts; run `risa backlog done B-363` when slice 6 has merged.
 
