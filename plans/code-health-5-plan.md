@@ -10,7 +10,7 @@
 
 **Models:** slices 1–6 on sonnet (each edit spelled out line by line in the plan).
 
-**Where it stands:** 2026-11-28 wave 1 (slices 1–5) all merged; slice 6 (wave 2) starting, then one CI run gates both waves (wave 1's sweeps keep their worktrees until green); backlog ingest found nothing new for this topic.
+**Where it stands:** 2026-11-28 wave 1 (slices 1–5) all merged; slice 6 (wave 2) agent spawned (sonnet); wave 1's CI run requested at components (`risa tier`: profileWorld.tsx) on d99fe26dd; slice 6 then reruns it on the tip; wave 1's worktrees stay until green; backlog ingest found nothing new for this topic.
 
 | Slice | Wave | State   | Merge into `prd/code-health-5` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
