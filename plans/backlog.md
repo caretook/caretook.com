@@ -322,6 +322,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1081 | change | triaged | fixes-perf |  | Drop the savepoint a service's own transaction opens inside a sync write (two of a PATCH's round trips), keeping replayed DELETEs and nothingUpdated updates applied |
 | B-1082 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx: the list's Tag filter ?tag= narro… |
 | B-1083 | feature | triaged | quick-entry-4 |  | Jot: quick entry renamed Jot, opened from a raised center button in the phone tab bar into a… |
+| B-1084 | bug | triaged | fixes-ui |  | Med time rows on the timeline (a round's folded doses, PassLogItem) have no ⋯ menu like every other… |
 
 ## Items
 
@@ -2056,3 +2057,13 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 - 2026-11-28 (Robert Bo Davis): From the inbox: Jot: quick entry renamed Jot, opened from a raised center button in the phone tab bar into a centered window; the full-app timeline drops its own entry box / Mockup (approved 2026-11-28): https://claude.ai/artifact/J6AuvXYCmSfmxrPBrT5Bno. Name: 'Jot' everywhere users see quick entry (app, marketing copy). Tab bar (phones): one glass pill 56px tall, Timeline and Providers left, Medications and Planner right, a 68px Jot circle centred and raised above the bar's top edge with its own shadow. Circle: solid deep navy in light mode, white in dark mode; a thin inner ring 3px in from the edge, 1.5px, finer than the icon; pen and squiggle icon (a slanted pen above a wavy line, custom SVG, not the edit Pencil) about 40px, the ring and icon both primary (lighter indigo on navy, the app's indigo on white). The current-section pill can't slide across the centre gap: slide within each side or fade across. Tab bar glass more see-through in both themes (about 40% surface, was 85% light, 70% dark), stronger blur. Window: centred (the kit Sheet in a centred placement, not a new overlay), starts one line, grows and shrinks with the box smoothly (--motion, none under reduced motion), moves up above the on-screen keyboard. Hints only as today: examples on focus of the empty box, usual and recent under the sparkles button; nothing else in the window. Placeholder: 'Jot down what happened…'. Header quick entry button goes on phones (wide screens keep it and the / and Cmd/Ctrl+K shortcut). Once this ships, the full-app timeline removes its inline quick entry box; easy mode keeps its box.
 - 2026-11-28 (Robert Bo Davis): Proposed quick-entry-4 (the quick entry topic). From the user 2026-11-28: 'the colors are NOT right on that mockup, but the orchestrator will fix it' - take colours from the theme tokens (primary, base), not the mockup's hexes.
+
+### B-1084 · bug · Med time rows on the timeline (a round's folded doses, PassLogItem) have no ⋯ menu like every other…
+
+- status: triaged
+- prd: fixes-ui
+- owner:
+- commit:
+
+- 2026-11-28 (Robert Bo Davis): From the inbox: Med time rows on the timeline (a round's folded doses, PassLogItem) have no ⋯ menu like every other entry: give them the shared EntryMenu with Edit (the round's pass sheet), Copy link (its day) and Delete (the whole round, writers with delete permission, undone with Undo, no confirm); viewers get Copy link only
+- 2026-11-28 (Robert Bo Davis): Proposed fixes-ui: a missing shared control on one row type (look and flow), not wrong data. From the user 2026-11-28: the menu holds Edit, Copy link, Delete. Reuse EntryMenu/EntryActions; Delete removes the round via removeDoses with the shared Undo toast.
