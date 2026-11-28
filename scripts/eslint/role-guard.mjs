@@ -12,9 +12,8 @@ export const ROLE_MODULE = "packages/data/src/constants/roles.ts";
 
 /**
  * Files that may compare a role's name, by exact path, each with its reason: "staff roles" (an account's
- * staff role, `admin` or `support`, for good) or "swept by code-health-5" (until that topic moves it to
- * the role module's checks).
- * @type {readonly { path: string; reason: "staff roles" | "swept by code-health-5" }[]}
+ * staff role, `admin` or `support`).
+ * @type {readonly { path: string; reason: "staff roles" }[]}
  */
 export const ROLE_NAMES_ALLOWED = [
   { path: "apps/web/app/routes/admin/accountDisplay.ts", reason: "staff roles" },
@@ -23,15 +22,6 @@ export const ROLE_NAMES_ALLOWED = [
   { path: "packages/data/src/models/user/userModel.ts", reason: "staff roles" },
   { path: "packages/data/src/services/accountAdminService.ts", reason: "staff roles" },
   { path: "packages/data/src/utils/adminGrantArgs.ts", reason: "staff roles" },
-  { path: "apps/web/app/routes/app/groups/settings/details/route.tsx", reason: "swept by code-health-5" },
-  { path: "packages/api/src/connectors/connect.ts", reason: "swept by code-health-5" },
-  { path: "packages/api/src/connectors/tools/groupOverview.ts", reason: "swept by code-health-5" },
-  { path: "packages/data/src/services/assistantRequestService.ts", reason: "swept by code-health-5" },
-  { path: "packages/data/src/services/calendarSettingService.ts", reason: "swept by code-health-5" },
-  { path: "packages/data/src/services/careGroupInviteService.ts", reason: "swept by code-health-5" },
-  { path: "packages/data/src/services/careGroupMemberService.ts", reason: "swept by code-health-5" },
-  { path: "packages/data/src/services/careGroupService.ts", reason: "swept by code-health-5" },
-  { path: "packages/data/src/services/groupAdminService.ts", reason: "swept by code-health-5" },
 ];
 
 const ROOT = resolve(fileURLToPath(import.meta.url), "../../..");

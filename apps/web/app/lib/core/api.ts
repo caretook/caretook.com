@@ -4,8 +4,23 @@ import { signInUrl } from "./redirect";
 
 export type FieldIssue = { path: string; message: string };
 export type ActionResult = { ok: true } | { ok: false; error: string; issues: FieldIssue[] };
+/** A refused action: what a form shows, with the fields it marks. */
+export type Refusal = Extract<ActionResult, { ok: false }>;
 /** An action that adds a row: a save gives its id, so the sheet can open what it made. */
-export type CreateResult = { ok: true; id: string } | Extract<ActionResult, { ok: false }>;
+export type CreateResult = { ok: true; id: string } | Refusal;
+
+/** A refusal with this message, marking the given fields (none by default). */
+export const refuse = (error: string, issues: FieldIssue[] = []): Refusal => ({ ok: false, error, issues });
+
+/** What a schema check fails with: its issues, each at a path of keys. */
+export type SchemaFailure = { issues: { path: PropertyKey[]; message: string }[] };
+
+/** A failed schema check as a refusal: the message, and each issue at its dotted path ("phones.0.number"). */
+export const invalid = (message: string, error: SchemaFailure): Refusal =>
+  refuse(
+    message,
+    error.issues.map(({ path, message }) => ({ path: path.map(String).join("."), message })),
+  );
 
 /**
  * Await an API call in a clientLoader. A lost session goes to sign-in;

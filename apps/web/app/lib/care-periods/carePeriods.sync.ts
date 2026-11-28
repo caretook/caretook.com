@@ -1,6 +1,7 @@
 import type { CarePeriodContent, CarePeriodContentInput, CarePeriodUpdateInput } from "@caretook/data/schema";
 import type { ActionResult } from "../core/api";
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow, careRecipients, noteUpdates } from "../sync/schema";
 import type { ProviderRow } from "../providers/providers.sync";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
@@ -13,7 +14,7 @@ import {
   isCarePeriodType,
 } from "@caretook/data/schema";
 import { eq } from "drizzle-orm";
-import { newProviderRow, providersQuery } from "../providers/providers.sync";
+import { newProviderRow, providerQuery, providersQuery } from "../providers/providers.sync";
 import { carePeriods, noteDocuments, providers } from "../sync/schema";
 import {
   forbidden,
@@ -37,22 +38,8 @@ import { DEVICE_FUTURE_SKEW_MS, periodSpans } from "@caretook/data/domain";
 // Rows
 // ---------------------------------------------------------------------------
 
-export type CarePeriodRow = {
-  id: string;
-  group_id: string | null;
-  recipient_id: string | null;
-  type: string | null;
-  label: string | null;
-  place_provider_id: string | null;
-  place_detail: string | null;
-  started_at: string | null;
-  date_only: number | null;
-  deleted_at: string | null;
-  created_at: string | null;
-  updated_at: string | null;
-  created_by: string | null;
-  updated_by: string | null;
-};
+/** A `care_period` row as `SELECT *` returns it. */
+export type CarePeriodRow = DeviceRow<typeof carePeriods>;
 
 export type LocalCarePeriod = CarePeriodContent & {
   id: string;
@@ -118,6 +105,47 @@ export const carePeriodQuery = (id: string): LocalQuery => ({
 export const placeChoicesQuery = (groupId: string): LocalQuery =>
   providersQuery(groupId, { includeDeleted: true });
 
+/** One period, unless it is deleted or not on the device. */
+const livePeriod = async (db: SyncDb, id: string) => {
+  const [row] = await readRows<CarePeriodRow>(db, carePeriodQuery(id));
+  const period = row ? toCarePeriod(row) : null;
+  return period && !period.deletedAt ? period : null;
+};
+
+/**
+ * What a period's page shows: the period, the group's track (for its end and
+ * its neighbours), its place, and its notes document with pending updates.
+ * Null for a period that isn't on the device, is deleted, or is in another
+ * group.
+ */
+export const readCarePeriodPage = async (db: SyncDb, groupId: string, periodId: string) => {
+  const period = await livePeriod(db, periodId);
+  if (!period || period.groupId !== groupId) return null;
+  const [trackRows, placeRows, [doc]] = await Promise.all([
+    readRows<CarePeriodRow>(db, carePeriodsQuery(groupId)),
+    period.placeProviderId
+      ? readRows<ProviderRow>(db, providerQuery(period.placeProviderId))
+      : Promise.resolve([]),
+    readRows<DeviceRow<typeof noteDocuments, "id" | "snapshot">>(db, {
+      sql: "SELECT id, snapshot FROM note_document WHERE id = ? AND group_id = ?",
+      params: [periodId, groupId],
+    }),
+  ]);
+  const updates = doc
+    ? await readRows<DeviceRow<typeof noteUpdates, "id" | "data">>(db, {
+        sql: "SELECT id, data FROM note_update WHERE document_id = ?",
+        params: [periodId],
+      })
+    : [];
+  return {
+    period,
+    trackRows,
+    placeRows,
+    hasDocument: !!doc,
+    initial: { snapshot: doc?.snapshot ?? null, updates },
+  };
+};
+
 // ---------------------------------------------------------------------------
 // Writes
 // ---------------------------------------------------------------------------
@@ -142,22 +170,16 @@ const writerGroup = async (db: SyncDb, groupId: string) => {
 };
 
 const recipientZone = async (db: SyncDb, groupId: string) => {
-  const [row] = await readRows<{ id: string; time_zone: string | null }>(db, {
+  const [row] = await readRows<DeviceRow<typeof careRecipients, "id" | "time_zone">>(db, {
     sql: "SELECT id, time_zone FROM care_recipient WHERE group_id = ?",
     params: [groupId],
   });
   return row ? { id: row.id, timeZone: row.time_zone ?? "UTC" } : null;
 };
 
-const livePeriod = async (db: SyncDb, id: string) => {
-  const [row] = await readRows<CarePeriodRow>(db, carePeriodQuery(id));
-  const period = row ? toCarePeriod(row) : null;
-  return period && !period.deletedAt ? period : null;
-};
-
 /** A live provider in the group (any type): see `carePeriodService`'s `checkPlace`. */
 const placeOk = async (db: SyncDb, groupId: string, id: string) => {
-  const [row] = await readRows<Pick<ProviderRow, "group_id" | "deleted_at">>(db, {
+  const [row] = await readRows<DeviceRow<typeof providers, "group_id" | "deleted_at">>(db, {
     sql: "SELECT group_id, deleted_at FROM provider WHERE id = ?",
     params: [id],
   });
@@ -318,7 +340,7 @@ export const createCarePeriodDocument = async (db: SyncDb, periodId: string): Pr
   const period = await livePeriod(db, periodId);
   if (!period) return periodMissing;
   if (!(await writerGroup(db, period.groupId))) return forbidden;
-  const existing = await readRows<{ id: string }>(db, {
+  const existing = await readRows<DeviceRow<typeof noteDocuments, "id">>(db, {
     sql: "SELECT id FROM note_document WHERE id = ?",
     params: [periodId],
   });
