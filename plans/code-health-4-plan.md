@@ -8,16 +8,16 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Where it stands:** wave 1 (slices 1, 2) landed in dev 2026-11-28 as 2f2b7361b (PR #352, integration green run 46185645554, Codex clean); report filed; care-groups.md folded. Wave 2 started 2026-11-28: dev needed no sync (`risa sync`: no shared files); worktrees code-health-4-3, -4, -5 made, one opus agent each; all three handed off and merged clean (each added the same `isOwnerRole` re-export to `permissions.ts`; one copy kept). Wave gate: components flake (run 46187226019, timelineTagEdit, a file the branch never touched); `risa sync --force` merged dev (d43091e6); components recheck running; PR #355 open, Codex review waiting. Slice 5 notes `admin/groupDisplay.ts` `ROLE_ORDER` (a sort order of role literals) for slice 6's guard. Slice 2's follow-up (the email templates' hand-written role labels) filed as B-1064 (fixes-nit, triaged).
+**Where it stands:** wave 1 (slices 1, 2) landed 2026-11-28 as 2f2b7361b (PR #352). Wave 2 (slices 3, 4, 5, opus each) landed 2026-11-28 through PR #355 (components green run 46187839305 on d43091e6, Codex clean; an unsynced tip, dev's one new commit shared no file); slice worktrees removed; report filed; care-groups.md already says "use its checks, never a role string", so nothing folded. The first gate run's flake (timelineTagEdit) filed as B-1068; slice 2's follow-up as B-1064 (fixes-nit). Wave 3: dev synced (723f3f6e7, forced so the guard sees dev's latest code); slice 6 (the role-name guard, opus) handed off (0931edcb9, slice check green) and merged as a8cc6a09a; wave 3 gate: full run 46189381963 on 14771cec was a brake: static was ours (the plan's format, fixed in 20eb68cf7), build is dev's brake B-1071 (yjs in the app bundle, filed fixes-bug). B-1071 (dev brake, quick-entry-3's yjs in the app bundle) fixed in dev by fixes-bug wave 30 (25fd267); dev synced as 753197f0e; full run 46193982222 green on d87f2a867; slice 6 worktree removed; PR #359 open, Codex clean (c8369a3); no browser checks needed; care-groups.md folded (the guard); landing wave 3, the last, then `risa rm code-health-4`, then sync, rerun full on the tip, PR, review, land. Code-health-5 must sweep these guard entries: details/route.tsx, api connectors/connect.ts and tools/groupOverview.ts, services assistantRequest, calendarSetting, careGroupInvite, careGroupMember, careGroup, groupAdmin. Slice 5's note for it: `apps/web/app/routes/admin/groupDisplay.ts` `ROLE_ORDER` is a sort order of role literals, not a check.
 
-| Slice | Wave | State   | Merge into `prd/code-health-4` (slice commits) |
-| ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | merged  | df3ba0af8 (c4c7c0275)                          |
-| 2     | 1    | merged  | 7dadcc354 (0a14230d1)                          |
-| 3     | 2    | merged  | 165e59d4e (f89bcae4f)                          |
-| 4     | 2    | merged  | f4edfff71 (362ee84d8)                          |
-| 5     | 2    | merged  | 1cc353989 (fef308324)                          |
-| 6     | 3    | planned |                                                |
+| Slice | Wave | State  | Merge into `prd/code-health-4` (slice commits) |
+| ----- | ---- | ------ | ---------------------------------------------- |
+| 1     | 1    | merged | df3ba0af8 (c4c7c0275)                          |
+| 2     | 1    | merged | 7dadcc354 (0a14230d1)                          |
+| 3     | 2    | merged | 165e59d4e (f89bcae4f)                          |
+| 4     | 2    | merged | f4edfff71 (362ee84d8)                          |
+| 5     | 2    | merged | 1cc353989 (fef308324)                          |
+| 6     | 3    | merged | a8cc6a09a (0931edcb9)                          |
 
 **Backlog:** claim B-363 when slice 1 starts; run `risa backlog done B-363` when slice 6 has merged.
 
