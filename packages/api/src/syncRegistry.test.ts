@@ -15,8 +15,12 @@ import { UPLOAD_REGISTRY } from "./syncRegistry";
 // No database: the device schema, the sync config and the registry are read
 // as they are. Prior art: scripts/project/sync-matrix.test.mjs, rolesSql.test.ts.
 
-/** Device columns that no stream carries, on purpose. None so far. */
-const DEVICE_ONLY_COLUMNS: Readonly<Record<string, readonly string[]>> = {};
+/**
+ * Device columns that no stream carries, on purpose: `todo.event_id` is
+ * legacy (always null on the device) and stays until a contract migration
+ * drops it.
+ */
+const DEVICE_ONLY_COLUMNS: Readonly<Record<string, readonly string[]>> = { todo: ["event_id"] };
 
 const WHERE =
   "Each device column must be in apps/web/app/lib/sync/schema.ts (the device schema), " +
@@ -121,14 +125,17 @@ describe("the device schema, the sync config and the upload registry", () => {
 
   it("skips a device table marked local-only, and nothing else", () => {
     const local = { table: "unsaved_change", columns: ["id", "op_data", "code"] };
-    expect(disagreements([...DEVICE, { ...local, localOnly: true }], SYNCED, UPLOAD_REGISTRY, {})).toEqual(
+    const only = DEVICE_ONLY_COLUMNS;
+    expect(disagreements([...DEVICE, { ...local, localOnly: true }], SYNCED, UPLOAD_REGISTRY, only)).toEqual(
       [],
     );
-    expect(disagreements([...DEVICE, { ...local, localOnly: false }], SYNCED, UPLOAD_REGISTRY, {})).toEqual([
-      "unsaved_change.id is in the device schema but in no stream",
-      "unsaved_change.op_data is in the device schema but in no stream",
-      "unsaved_change.code is in the device schema but in no stream",
-    ]);
+    expect(disagreements([...DEVICE, { ...local, localOnly: false }], SYNCED, UPLOAD_REGISTRY, only)).toEqual(
+      [
+        "unsaved_change.id is in the device schema but in no stream",
+        "unsaved_change.op_data is in the device schema but in no stream",
+        "unsaved_change.code is in the device schema but in no stream",
+      ],
+    );
     expect(
       deviceTables({
         t: { tableDefinition: powerSyncSchema.todos.tableDefinition, options: { localOnly: true } },
