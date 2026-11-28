@@ -10,7 +10,7 @@ _From the user:_ (none yet in this run)
 
 **Where it stands:** wave 1 started 2026-11-28. Slice 3 joins wave 1: `data-rights` is done, so it lists neither of slice 3's files. Wave 2 is slice 6 (after 4 and 5). Models: slices 1–5 opus.
 
-**For landing docs:** slice 3: approve rechecks the link (a null or missing invite refuses as revoked); the cooldown re-ask answers with no request. It also changed one guard line each in `easyRoles.int.test.ts` and `consentEvidence.int.test.ts` (`requestId` is now optional).
+**For landing docs:** slice 3: approve rechecks the link (a null or missing invite refuses as revoked); the cooldown re-ask answers with no request. It also changed one guard line each in `easyRoles.int.test.ts` and `consentEvidence.int.test.ts` (`requestId` is now optional). Slice 4: the session limit counts only outside requests (`ctx.request` set), so /rpc's own `getSession` isn't charged; it runs before `/token`'s early return; `sessionKey` drops the signature so cookie and bearer share one count. Slice 6 names these.
 
 **Items:** slice 1 B-1020 · slice 2 B-1019 · slice 3 B-1017, B-1018 · slices 4, 5 and 6 B-1011 (run `risa backlog done B-1011` after slice 6).
 
@@ -18,7 +18,7 @@ _From the user:_ (none yet in this run)
 | ----- | ---- | ----------- | --------------------------------------------------- |
 | 1     | 1    | running (opus) |                                                     |
 | 2     | 1    | handed off 38d9f618c, reviewed; merges after 1 |                                                     |
-| 4     | 1    | running (opus) |                                                     |
+| 4     | 1    | handed off 0c5999edd, reviewed; merges after 3 |                                                     |
 | 5     | 1    | running (opus) |                                                     |
 | 3     | 1    | handed off 623316fac, reviewed; merges after 2 |                                                     |
 | 6     | 2    | not started |                                                     |
