@@ -14,11 +14,11 @@ _From the user:_ (none yet in this run)
 
 | Slice | Wave | State       | Merge into `prd/account-security-2` (slice commits) |
 | ----- | ---- | ----------- | --------------------------------------------------- |
-| 1     | 1    | not started |                                                     |
-| 2     | 1    | not started |                                                     |
-| 4     | 1    | not started |                                                     |
-| 5     | 1    | not started |                                                     |
-| 3     | 1    | not started |                                                     |
+| 1     | 1    | running (opus) |                                                     |
+| 2     | 1    | running (opus) |                                                     |
+| 4     | 1    | running (opus) |                                                     |
+| 5     | 1    | running (opus) |                                                     |
+| 3     | 1    | running (opus) |                                                     |
 | 6     | 2    | not started |                                                     |
 
 ## Architectural decisions
