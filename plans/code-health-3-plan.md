@@ -6,14 +6,18 @@
 
 **From the user:** none yet.
 
-| Slice | Wave | State   | Merge into `prd/code-health-3` (slice commits) |
-| ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | planned |                                                |
-| 2     | 2    | planned |                                                |
-| 3     | 1    | planned |                                                |
-| 4     | 1    | planned |                                                |
-| 5     | 1    | planned |                                                |
-| 6     | 1    | planned |                                                |
+**Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
+
+**Wave 1** (slices 1, 3, 4, 5, 6): worktrees made and agents spawned 2026-11-28, all merged 2026-11-28; CI `components` green on 5c6ff934 (run 46200862969); slice worktrees removed; dev synced (d98160b3), recheck `components` flake on d98160b3 (run 46201465395: medicationTags.browser, not this branch's files); docs folded; PR 365 updated, Codex review of the new head running; then land wave 1; all on opus (each has logic: a query change and counter, a type helper and guard, refactors onto shared helpers, a blame-based guard). Wave 2 (slice 2) after slice 1 merges.
+
+| Slice | Wave | State                                   | Merge into `prd/code-health-3` (slice commits) |
+| ----- | ---- | --------------------------------------- | ---------------------------------------------- |
+| 1     | 1    | merged 830be1981 (51acb6094, 9f7b2b524) |                                                |
+| 2     | 2    | planned                                 |                                                |
+| 3     | 1    | merged 69b78c926 (f79d9a286)            |                                                |
+| 4     | 1    | merged ee459b933 (2899f004b)            |                                                |
+| 5     | 1    | merged b5f971f48 (333ca3357)            |                                                |
+| 6     | 1    | merged 90cbbf4f3 (48a0d8472)            |                                                |
 
 **Backlog:** claim each item when its first slice starts; `risa backlog done` it when its last slice merges.
 
