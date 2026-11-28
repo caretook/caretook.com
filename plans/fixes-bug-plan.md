@@ -10,13 +10,15 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State                                                      | Merge     |
-| ----- | ------ | ---------------------------------------------------------- | --------- |
-| 96    | B-1046 | merged: tests only, no repro in Chromium (item stays open) | 2e7ac9335 |
-| 97    | B-1056 | merged                                                     | ab844fbec |
-| 98    | B-1058 | merged                                                     | 19a8a6163 |
+| Slice | Item   | State                                            | Merge     |
+| ----- | ------ | ------------------------------------------------ | --------- |
+| 100   | B-1049 | merged (already fixed by data-rights; test only) | 490073328 |
+| 101   | B-1053 | merged                                           | 8d9a348ac |
+| 102   | B-1071 | merged (app gzip 488065 -> 351314 B)             | daed7796b |
 
-**Wave 28** (2026-11-28): dev synced (d48ce5cd0; app-shell doc conflict resolved and trimmed under budget). Slices 96-98 written and starting in parallel. Models: all three opus (the plan's Model field). All three merged in plan order; CI components run 46186862084 on a5f62d0e: flake (todayCard.browser.test.tsx, not the branch's), so it lands. Sync: none needed. Slice worktrees removed. PR #354 open, Codex reviewing; no browser checks needed (`risa browser --changed`). B-1046 not fixed: slice 96's lead is WebKit not painting `content-visibility: auto` rows (`offscreenRows.ts`, B-139); report 2 looks like the local database not answering after an iOS resume. Decided (ask a430, skeptic s105, the user may veto): wave 29 gets a slice that stops `content-visibility: auto` on WebKit or the newest days; B-1046 stays open for report 2. Wave 27 landed earlier (PR #323); its history is in the history file. Held: B-750 (only once its notes name files), B-752 (only if B-753's watchdog names a recurrence). Gotcha: run prettier on the plan after editing the Status table.
+**Wave 28 landed** (2026-11-28): PR #354 (dev 1c2b872), Codex clean, CI components flake (run 46186862084; todayCard, filed B-1065); to-test `2026-11-28-1540-fixes-bug.md`. B-1056, B-1058 done.
+
+**Wave 30 running** (sync skipped: dev shared no file): slices 100, 101 merged; CI integration green on 788a5f75 (run 46190748308). B-1071 (dev build over budget, a brake holding code-health-4's landing): code-health-4 bisected it to quick-entry-3's 9741f478a, so slice 102 takes it; message prd-code-health-4 when it lands in dev. Slice 102 merged. Full tier green on 14e3d7d4 (run 46191467761); PR #357 open, Codex review waiting; docs folded (live-notes, assistant). After landing: tell prd-code-health-4 B-1071 is in dev, then rotate (past soft context limit). B-1049 decided as a label ("Removed time"), no scrub change. B-1046 stays open for report 2 (empty after the logo, reopen fixed it: likely the local database not answering after an iOS resume); it needs a lead before a slice. Held: B-750 (only once its notes name files), B-752 (only if B-753's watchdog names a recurrence). Gotcha: prettier pads the Status table, so match rows by number, not text.
 
 ## Wave 1
 
@@ -1046,3 +1048,50 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/assistant.md, docs/domain/
 
 - Add `dialog` elements to the layer guard's selector.
 - Component test: with an open native `<dialog>` holding focus, `/` and Cmd/Ctrl+K don't open the sheet.
+
+## Wave 29
+
+One slice, for the alpha report B-1046 (decided in ask a430, skeptic s105, for the user's veto): slice 96 found no repro in Chromium, so this wave takes away the lead it named. All test data fictional. No migration.
+
+### Slice 99: WebKit and the newest days draw every timeline row (B-1046)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/timeline.md, docs/domain/components.md · Tests: unit, component · Check: apps/web/app/routes/app/groups/timeline/offscreenRows.test.ts apps/web/app/routes/app/groups/timeline/timelineBlank.browser.test.tsx apps/web/app/routes/app/groups/timeline/timelineScroll.browser.test.tsx
+
+An alpha tester on iOS Safari and the installed PWA sees the Today header with no entries below it until a scroll (`risa backlog show B-1046` has the reports and slice 96's findings). Slice 96 (`timelineBlank.browser.test.tsx`) found no data path that leaves the list empty in Chromium; its lead is WebKit not painting rows under `content-visibility: auto` (`apps/web/app/routes/app/groups/timeline/offscreenRows.ts`, from B-139, used in `TimelineEntryList.tsx` about line 233) once Today's day counts as settled (after paging, Back, or the logo on a long window).
+
+- Never contain Today's day or any later day: `settledDays` leaves them drawn whatever the tail count.
+- On WebKit (Safari, iOS browsers and the installed PWA) apply no `OFFSCREEN_ROWS` at all; detect it once, in one small helper beside `offscreenRows.ts`, with a comment saying why (B-1046). Chromium and Firefox keep B-139's behaviour for the older days.
+- Unit tests (`offscreenRows.test.ts`): Today and a later day are never settled, even with many rows after them; the WebKit check turns the offscreen class off. Component tests: keep `timelineBlank.browser.test.tsx` and `timelineScroll.browser.test.tsx` green; add one that Today's rows carry no `content-visibility` after paging an older page in.
+- B-1046 stays open after this slice for report 2 (empty after the logo, reopening fixed it: likely the local database not answering after an iOS resume): say so in the hand-off.
+
+## Wave 30
+
+Two small wrong-data fixes moved here at data-rights' close (its hot files are free now). All test data fictional. No migration.
+
+### Slice 100: an old schedule labels a deleted pass instead of showing a blank name (B-1049)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/medications.md, docs/domain/connectors.md · Tests: integration
+
+The connector's `list_medications` (`packages/api/src/connectors/tools/listMedications.ts`) reads deleted passes on purpose so an old schedule keeps its shape, but the data-rights scrub (`0051_scrub_deleted.sql`) now clears a deleted pass's name, so the schedule reads with a blank slot (`risa backlog show B-1049`).
+
+- Decision (kept small, no change to what the scrub removes): a deleted pass whose name was scrubbed reads as a fixed label (for example "Removed time") in the schedule text, never a blank or a stray separator. A live pass reads as before. The scrub is left as it is.
+- Integration test: a medication with two passes, one then deleted (so scrubbed), lists through `list_medications` with the live pass's name and the label, and no empty name.
+
+### Slice 101: a note upload that overlaps its delete is refused (B-1053)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/live-notes.md, docs/domain/data-layer.md · Tests: integration
+
+`noteDocumentService.appendUpdate` checks the owner is visible and writable without locking it, so an append in flight can land after the scrub trigger cleared the document and deleted its updates; the stream replicates it and compaction can write the content back (`risa backlog show B-1053`, Codex on PR #341).
+
+- Lock the owner row (`FOR SHARE`) inside `appendUpdate`'s transaction and recheck `deleted_at` under the lock; a deleted owner refuses the append with the same returned error a deleted owner gets today.
+- Integration test: an append racing a delete of the owning entry (two connections, the delete committing first under the lock) leaves no `note_update` row and no text on the scrubbed document.
+
+### Slice 102: yjs leaves the app shell's bundle again (B-1071)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/assistant.md, docs/domain/app-shell.md, docs/domain/components.md · Tests: unit, component
+
+Dev's build job fails its budget (`pnpm build && pnpm build:budget`; CI run 46189953770): `assets/noteYjs-*.js contains yjs/dist/yjs.mjs (forbidden: yjs)` in the `app` group, and the app group's gzip is about 488 KB against a 374604 B ceiling (`scripts/build/budget.json`). code-health-4 bisected it (`risa backlog show B-1071`): good at f8b7daa59 (app about 350 KB), first bad 9741f478a (quick-entry-3 wave 1: the quick entry sheet mounted in `routes/app/groups/layout/route.tsx` and `routes/app/layout/route.tsx`). In the built client noteYjs is reached from the entry chunk, `notes.sync`, `mentionProviders.sync`, `dueDoses.sync` and `sync`; the sheet probably reaches `notes.sync` (or the `@caretook/data/domain` barrel, which re-exports live-notes) statically.
+
+- Find the static path from the app shell to yjs (the build's chunk graph or a `vite build` with the module ids), and cut it: load the quick entry sheet's heavy part lazily (`React.lazy` or a dynamic `import()` on open), or import the pure helper from its own module instead of a barrel that drags live-notes in. Keep quick entry working from every group page, opening as fast as it does now on a warm cache.
+- `pnpm build && pnpm build:budget` passes locally: no forbidden module in `entry` or `app`, and the app group back under its ceiling. Don't raise the ceiling or edit the forbidden list.
+- Tests: keep the quick entry component tests green; add a unit test only if you add a helper. Say the app group's gzip before and after in the hand-off.
