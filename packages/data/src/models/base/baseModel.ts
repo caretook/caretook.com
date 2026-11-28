@@ -166,15 +166,20 @@ export const list =
     );
     if (isError(rows)) return rows;
 
-    const countRes = await dbMayFail(
-      () => txOrDb(args.tx).select({ count: count() }).from(getTable(schemaName)).where(where),
-      "baseModel:list",
-      { schemaName },
-    );
-    if (isError(countRes)) return countRes;
+    // Unpaged, the rows are every match, so only a page needs a COUNT for its total.
+    let total = rows.length;
+    if (args.paginate) {
+      const countRes = await dbMayFail(
+        () => txOrDb(args.tx).select({ count: count() }).from(getTable(schemaName)).where(where),
+        "baseModel:list",
+        { schemaName },
+      );
+      if (isError(countRes)) return countRes;
+      total = countRes[0]?.count ?? 0;
+    }
 
     return {
-      count: countRes[0]?.count ?? 0,
+      count: total,
       data: rows.map((row) => dbToModel((limited ? applyLimits(row as Row, limited.visible) : row) as TRow)),
     };
   };
