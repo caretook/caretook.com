@@ -6,14 +6,14 @@
 
 **From the user:** a426 (2026-11-28): delete the note series; their notes may go too, whichever makes the simpler migration (the series-only delete, as planned); the user resets staging afterwards. a427 (2026-11-28): no backfill or conversion for rows that don't exist (production has no data; the user resets staging after): plan the schema change alone, keeping data handling to what it needs to apply. B-457 dropped.
 
-**Landing mode:** run everything through (dispatcher start, 2026-11-28). **Models:** slices 1, 3 opus.
+**Landing mode:** run everything through (dispatcher start, 2026-11-28). **Models:** slices 1, 2, 3 opus.
 
-**Now:** wave 1: slice 1 handed off and merged (tests only; slice 2 gets the mirror-dependent assertions it listed); slice 3 working (opus, worktree contract-migrations-3).
+**Now:** wave 1: slice 1 handed off and merged (tests only; slice 2 gets the mirror-dependent assertions it listed); slice 3 working (opus, worktree contract-migrations-3); slice 2 started early (ready once 1 merged; opus, worktree contract-migrations-2).
 
 | Slice | Wave | State   | Merge into `prd/contract-migrations` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------------- |
 | 1     | 1    | merged  | b28a7095c (7ae626369)                                |
-| 2     | 2    | planned |                                                      |
+| 2     | 2    | started |                                                      |
 | 3     | 1    | started |                                                      |
 | 4     | 3    | planned |                                                      |
 | 5     | 2    | planned |                                                      |
