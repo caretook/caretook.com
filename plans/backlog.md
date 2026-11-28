@@ -323,6 +323,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1082 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx: the list's Tag filter ?tag= narro… |
 | B-1083 | feature | triaged | quick-entry-4 |  | Jot: quick entry renamed Jot, opened from a raised center button in the phone tab bar into a… |
 | B-1084 | bug | triaged | fixes-ui |  | Med time rows on the timeline (a round's folded doses, PassLogItem) have no ⋯ menu like every other… |
+| B-1085 | bug | triaged | fixes-ui |  | Condensed timeline rows: the kind icon on the left and the ⋯ menu and author avatar on the right… |
 
 ## Items
 
@@ -2067,3 +2068,13 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 - 2026-11-28 (Robert Bo Davis): From the inbox: Med time rows on the timeline (a round's folded doses, PassLogItem) have no ⋯ menu like every other entry: give them the shared EntryMenu with Edit (the round's pass sheet), Copy link (its day) and Delete (the whole round, writers with delete permission, undone with Undo, no confirm); viewers get Copy link only
 - 2026-11-28 (Robert Bo Davis): Proposed fixes-ui: a missing shared control on one row type (look and flow), not wrong data. From the user 2026-11-28: the menu holds Edit, Copy link, Delete. Reuse EntryMenu/EntryActions; Delete removes the round via removeDoses with the shared Undo toast.
+
+### B-1085 · bug · Condensed timeline rows: the kind icon on the left and the ⋯ menu and author avatar on the right…
+
+- status: triaged
+- prd: fixes-ui
+- owner:
+- commit:
+
+- 2026-11-28 (Robert Bo Davis): From the inbox: Condensed timeline rows: the kind icon on the left and the ⋯ menu and author avatar on the right aren't vertically aligned with the row's centre text
+- 2026-11-28 (Robert Bo Davis): Proposed fixes-ui: layout. From the user 2026-11-28: 'icons in condensed view (type icon on left, hamburger menu and user avatar on right) aren't properly aligned with the center text.' then 'aligned vertically'. TimelineEntryRow's condensed look; ⋯ and author sit in [data-entry-aside]. Do alongside B-1084 (med time rows get the ⋯) so pass log rows align too.
