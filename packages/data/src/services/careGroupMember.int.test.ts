@@ -309,9 +309,11 @@ describe("careGroupMemberModel: one lock order", () => {
   it("orders each lock helper's rows by id", async () => {
     const id = crypto.randomUUID();
     const texts = ok(
-      await withTransaction(async (tx) => {
+      await withTransaction((tx) => {
         const q = careGroupMemberModel.lockQueries;
-        return [q.owners(id, tx), q.forChange(id, tx), q.groupMembers(id, tx)].map((b) => b.toSQL().sql);
+        return Promise.resolve(
+          [q.owners(id, tx), q.forChange(id, tx), q.groupMembers(id, tx)].map((b) => b.toSQL().sql),
+        );
       }),
     );
     expect(texts).toHaveLength(3);
