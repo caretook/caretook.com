@@ -17,7 +17,7 @@ Idle hand-over: no slice in flight.
 
 **Wave 30 landed** (2026-11-28): PR #357 (dev 25fd267), Codex clean, CI full green (run 46191467761) + components recheck after a forced dev sync (run 46193386601); to-test `2026-11-28-1654-fixes-bug.md`. B-1049 (test only), B-1053, B-1071 done; prd-code-health-4 told B-1071 is in dev. Slice worktrees removed.
 
-**Next (wave 31):** `risa sync`, then `risa backlog list`. B-1046 stays open for report 2 (empty after the logo, reopen fixed it: likely the local database not answering after an iOS resume); it needs a lead before a slice. Held: B-750 (only once its notes name files), B-752 (only if B-753's watchdog names a recurrence). Gotcha: prettier pads the Status table, so match rows by number, not text.
+**Next (wave 31):** Checked 2026-11-28 after a restart: dev in sync, inbox empty, no triaged fixes-bug item but B-1046 (no lead yet), so no wave to start. `risa sync`, then `risa backlog list`. B-1046 stays open for report 2 (empty after the logo, reopen fixed it: likely the local database not answering after an iOS resume); it needs a lead before a slice. Held: B-750 (only once its notes name files), B-752 (only if B-753's watchdog names a recurrence). Gotcha: prettier pads the Status table, so match rows by number, not text.
 
 ## Wave 1
 
