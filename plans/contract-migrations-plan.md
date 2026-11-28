@@ -8,7 +8,7 @@
 
 **Landing mode:** run everything through (dispatcher start, 2026-11-28). **Models:** slices 1, 3 opus.
 
-**Now:** wave 1 (slices 1, 3) starting.
+**Now:** wave 1: slices 1 and 3 spawned on opus (worktrees contract-migrations-1, -3), working.
 
 | Slice | Wave | State   | Merge into `prd/contract-migrations` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------------- |
