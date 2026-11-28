@@ -1,7 +1,7 @@
 import type { AppointmentSeries, Tx } from "../../db";
 import type { QuerySelectArgs } from "../base/queryHelpers";
 
-import { and, asc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { dbMayFail, txOrDb } from "../../db";
 import { appointmentSeriesSchema } from "../../db/schema";
 import { softDeleteFunctions } from "../base/softDeleteModel";
@@ -39,11 +39,11 @@ export type TopUpCursor = { toppedUpThrough: string; id: string };
 
 const topUpLive = () => {
   const t = appointmentSeriesSchema;
-  return and(isNull(t.deletedAt), eq(t.kind, "event"));
+  return isNull(t.deletedAt);
 };
 
 /**
- * The zones of live event series topped up through `from` or later and
+ * The zones of live series topped up through `from` or later and
  * before `to`: the band where being due depends on the series' own zone.
  */
 export const topUpZones = (from: string, to: string, opts: { tx?: Tx } = {}) => {
@@ -59,7 +59,7 @@ export const topUpZones = (from: string, to: string, opts: { tx?: Tx } = {}) => 
 };
 
 /**
- * A page of the live event series a top-up has work for, oldest edge first,
+ * A page of the live series a top-up has work for, oldest edge first,
  * after `after`: topped up through a day before `before`, or before a later
  * edge for the zones listed with it (`edges`). A series past its UNTIL is
  * left out: one whose UNTIL is before both the day after its edge and

@@ -27,6 +27,13 @@ const WRITERS = ["owner", "admin", "caretaker"] as const;
 
 const codeOf = (res: unknown) => (isError(res) ? res.code : "ok");
 
+/** The Postgres constraint that refused a write, found down an error's causes. */
+const constraintOf = (res: unknown) => {
+  for (let at = res; at && typeof at === "object"; at = (at as { cause?: unknown }).cause)
+    if ("constraint" in at && at.constraint) return at.constraint;
+  return undefined;
+};
+
 // Every group this file makes. After each test their live series are
 // soft-deleted: the top-up reads every series in the worker's database, so
 // earlier tests' series would otherwise be topped up again by a later run
@@ -542,29 +549,20 @@ describe("appointmentSeriesService: events only", () => {
     ).toBe("appointmentSeriesService:invalid");
   });
 
-  it("refuses an edit of a stored note series and still edits an event series", async () => {
-    const { u, group, recipient, input } = world();
-    const stored = ok(
-      await appointmentSeriesModel.create({
-        ...system,
-        data: {
-          ...noteSeries(input()),
-          groupId: group.id,
-          recipientId: recipient.id,
-          providerIds: [],
-          toppedUpThrough: "2027-02-16",
-        },
-      }),
-    )!;
-    expect(
-      codeOf(await appointmentSeriesService.update(u.owner.ctx, stored.id, { title: "Order more refills" })),
-    ).toBe("appointmentSeriesService:invalid");
-    const event = ok(await appointmentSeriesService.create(u.owner.ctx, input()));
-    expect(
-      ok(await appointmentSeriesService.update(u.owner.ctx, event.id, { title: "Dialysis B" })),
-    ).toMatchObject({
-      title: "Dialysis B",
+  it("refuses a note series written as the system, past the Zod schema, by the kind check", async () => {
+    const { group, recipient, input } = world();
+    const stored = await appointmentSeriesModel.create({
+      ...system,
+      data: {
+        ...noteSeries(input()),
+        groupId: group.id,
+        recipientId: recipient.id,
+        providerIds: [],
+        toppedUpThrough: "2027-02-16",
+      } as never,
     });
+    expect(isError(stored)).toBe(true);
+    expect(constraintOf(stored)).toBe("appointment_series_kind_check");
   });
 });
 
@@ -761,38 +759,6 @@ describe("appointmentSeriesService.topUp", { timeout: VISITS_TIMEOUT }, () => {
     // Every other day has exactly one live visit.
     expect(new Set(rows.map((r) => r.seriesDay)).size).toBe(rows.length);
     expect(rows).toHaveLength(37);
-  });
-
-  it("writes no visits for a stored note series and still tops up an event series", async () => {
-    const { u, group, recipient, input } = world();
-    const stored = ok(
-      await appointmentSeriesModel.create({
-        ...system,
-        data: {
-          ...input({ startsOn: "2026-11-16", toppedUpThrough: "2026-11-20" }),
-          kind: "note",
-          title: "Order refills",
-          startTime: null,
-          allDay: true,
-          durationMinutes: null,
-          groupId: group.id,
-          recipientId: recipient.id,
-          providerIds: [],
-        } as never,
-      }),
-    )!;
-    const event = ok(
-      await appointmentSeriesService.create(
-        u.owner.ctx,
-        input({ startsOn: "2026-11-16", toppedUpThrough: "2026-11-20" }),
-      ),
-    );
-    await topUpAll();
-    expect(await days(stored.id)).toEqual([]);
-    expect(ok(await appointmentSeriesService.getById(u.owner.ctx, stored.id))).toMatchObject({
-      toppedUpThrough: "2026-11-20",
-    });
-    expect((await days(event.id)).length).toBeGreaterThan(30);
   });
 
   it("stops at COUNT and UNTIL, and ignores deleted series", async () => {
