@@ -585,7 +585,7 @@ describe("assigning the easy roles", () => {
       const asked = ok(
         await careGroupInviteService.accept(asker.ctx, { token: link.token, consent: true, legal: true }),
       );
-      if (asked.status !== "requested") throw new Error("expected a request");
+      if (asked.status !== "requested" || !asked.requestId) throw new Error("expected a request");
       ok(await joinRequestService.approve(w.u.admin.ctx, asked.requestId));
       expect(await careGroupMemberModel.getRole(w.group.id, asker.user.id)).toBe(role);
     }

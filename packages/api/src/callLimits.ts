@@ -1,0 +1,362 @@
+import type { AuthLimitName } from "@caretook/auth";
+import type { IpLimitName, UserLimitName } from "./rateLimit";
+
+import { AUTH_LIMITS, CONNECTOR_IP_LIMIT } from "@caretook/auth";
+import { FEED_RATE_LIMIT } from "./calendars/feed";
+import { MCP_RATE_LIMIT } from "./connectors/http";
+import { PUBLIC_FORM_LIMIT } from "./marketing/publicForms";
+import { IP_LIMITS, USER_LIMITS } from "./rateLimit";
+
+// The limits manifest (account-security-2 slice 6, B-1011): every call
+// anyone can make, and what limits it. oRPC procedures by dotted path,
+// Better Auth's served endpoints by their path under /api/auth, and the
+// HTTP routes outside both (by hand). callLimits.int.test.ts walks the
+// router and Better Auth: a call missing here, one here that's gone, or a
+// procedure whose per-IP and per-user limits aren't the ones listed fails it.
+// docs/domain/api.md's _Limits_ table is written from this. Every limit is
+// on only in production (check builds included) unless a test turns it on.
+
+const MINUTE_MS = 60_000;
+
+/** Who a limit counts per: `secret` is a shared secret or signature, not a count. */
+export type LimitPer = "user" | "ip" | "address" | "session" | "link" | "grant" | "token" | "secret";
+
+/** One limit: what it counts per, and (but a secret) how many in what window; `source` is where it's set. */
+export type LimitDef = { per: LimitPer; limit?: number; windowMs?: number; source: string };
+
+const userLimits = Object.fromEntries(
+  (Object.keys(USER_LIMITS) as UserLimitName[]).map((name) => [
+    `user.${name}`,
+    { per: "user", ...USER_LIMITS[name], source: `USER_LIMITS.${name}` },
+  ]),
+) as Record<`user.${UserLimitName}`, LimitDef>;
+
+const ipLimits = Object.fromEntries(
+  (Object.keys(IP_LIMITS) as IpLimitName[]).map((name) => [
+    `ip.${name}`,
+    { per: "ip", ...IP_LIMITS[name], source: `IP_LIMITS.${name}` },
+  ]),
+) as Record<`ip.${IpLimitName}`, LimitDef>;
+
+/** What each of our Better Auth limits (`AUTH_LIMITS`) counts per: a new one must say. */
+const AUTH_LIMIT_PER: Record<AuthLimitName, LimitPer> = {
+  signInEmail: "address",
+  signInCode: "address",
+  linkSignUpIp: "ip",
+  linkSignUpLink: "link",
+  connectorRegisterIp: "ip",
+  resetEmail: "address",
+  verificationEmail: "address",
+  session: "session",
+};
+
+const authLimits = Object.fromEntries(
+  (Object.keys(AUTH_LIMITS) as AuthLimitName[]).map((name) => [
+    `auth.${name}`,
+    { per: AUTH_LIMIT_PER[name], ...AUTH_LIMITS[name], source: `AUTH_LIMITS.${name}` },
+  ]),
+) as Record<`auth.${AuthLimitName}`, LimitDef>;
+
+/** Better Auth 1.7.25's own per-IP rules (its rate limiter and plugins' defaults; we set none of our own). */
+const betterAuth = (limit: number, seconds: number, source: string): LimitDef => ({
+  per: "ip",
+  limit,
+  windowMs: seconds * 1000,
+  source: `Better Auth: ${source}`,
+});
+
+/** Every limit a call can be under, by name. */
+export const LIMITS = {
+  ...userLimits,
+  ...ipLimits,
+  ...authLimits,
+  "betterAuth.default": betterAuth(100, 10, "default rule"),
+  "betterAuth.signIn": betterAuth(3, 10, "/sign-in*, /sign-up*, /change-password*, /change-email*"),
+  "betterAuth.email": betterAuth(3, 60, "/request-password-reset, /send-verification-email"),
+  "betterAuth.magicLink": betterAuth(5, 60, "magic-link plugin"),
+  "betterAuth.emailOtp": betterAuth(3, 60, "email-OTP plugin"),
+  "betterAuth.oauthAuthorize": betterAuth(30, 60, "OAuth provider, /oauth2/authorize"),
+  "betterAuth.oauthToken": betterAuth(20, 60, "OAuth provider, /oauth2/token"),
+  "betterAuth.oauthIntrospect": betterAuth(100, 60, "OAuth provider, /oauth2/introspect"),
+  "betterAuth.oauthRevoke": betterAuth(30, 60, "OAuth provider, /oauth2/revoke"),
+  "betterAuth.oauthRegister": betterAuth(5, 60, "OAuth provider, /oauth2/register"),
+  "connector.ip": { per: "ip", ...CONNECTOR_IP_LIMIT, source: "CONNECTOR_IP_LIMIT" },
+  "connector.grant": { per: "grant", limit: MCP_RATE_LIMIT, windowMs: MINUTE_MS, source: "MCP_RATE_LIMIT" },
+  "form.waitlist": {
+    per: "ip",
+    limit: PUBLIC_FORM_LIMIT,
+    windowMs: MINUTE_MS,
+    source: "PUBLIC_FORM_LIMIT (setting publicForms.perMinute)",
+  },
+  "form.contact": {
+    per: "ip",
+    limit: PUBLIC_FORM_LIMIT,
+    windowMs: MINUTE_MS,
+    source: "PUBLIC_FORM_LIMIT (setting publicForms.perMinute)",
+  },
+  "feed.ip": {
+    per: "ip",
+    limit: FEED_RATE_LIMIT.perIp,
+    windowMs: MINUTE_MS,
+    source: "FEED_RATE_LIMIT.perIp",
+  },
+  "feed.token": {
+    per: "token",
+    limit: FEED_RATE_LIMIT.perToken,
+    windowMs: MINUTE_MS,
+    source: "FEED_RATE_LIMIT.perToken",
+  },
+  "secret.cron": { per: "secret", source: "CRON_SECRET (bearer)" },
+  "secret.webhook": { per: "secret", source: "Resend's Svix signature" },
+} satisfies Record<string, LimitDef>;
+
+export type LimitName = keyof typeof LIMITS;
+
+/**
+ * What a call is: `public` (anyone), `signed-in`, `staff`, `sync`
+ * (`sync.upload`), `email-sending` (it emails someone), `connector` (an
+ * assistant's OAuth and MCP), `cron` and `webhook` (a secret, no count).
+ */
+export type CallKind =
+  "public" | "signed-in" | "staff" | "sync" | "email-sending" | "connector" | "cron" | "webhook";
+
+/**
+ * One call's entry. oRPC and Better Auth calls always have a limit; an
+ * HTTP route without one says why in `unlimited` (the table shows it).
+ */
+export type CallEntry = { kind: CallKind; limits: readonly LimitName[]; unlimited?: string };
+
+/** Where a call is served: oRPC (no leading slash), Better Auth (`/api/auth/…`) or another HTTP route. */
+export const surfaceOf = (call: string) =>
+  call.startsWith("/api/auth/") ? "auth" : call.startsWith("/") ? "http" : "rpc";
+
+// Shorthands for the common shapes.
+const signedIn: CallEntry = { kind: "signed-in", limits: ["ip.signedInCeiling", "user.default"] };
+const staff: CallEntry = { kind: "staff", limits: ["ip.signedInCeiling", "user.default"] };
+const emailing = (user: UserLimitName = "default"): CallEntry => ({
+  kind: "email-sending",
+  limits: ["ip.signedInCeiling", `user.${user}`],
+});
+const publicRpc = (...more: LimitName[]): CallEntry => ({ kind: "public", limits: ["ip.public", ...more] });
+/** A Better Auth endpoint that needs a session: our per-session count and Better Auth's rule. */
+const authSession = (rule: LimitName = "betterAuth.default"): CallEntry => ({
+  kind: "signed-in",
+  limits: ["auth.session", rule],
+});
+const authPublic = (rule: LimitName = "betterAuth.default", ...more: LimitName[]): CallEntry => ({
+  kind: "public",
+  limits: [...more, rule],
+});
+
+export const CALL_LIMITS: Record<string, CallEntry> = {
+  // ---- oRPC procedures (/rpc) ----
+  "me.get": signedIn,
+  "me.updatePreferences": signedIn,
+  "me.setAvatar": signedIn,
+  "me.contact": signedIn,
+  "me.updateContact": signedIn,
+  "careGroup.listMine": signedIn,
+  "careGroup.members": signedIn,
+  "careGroup.memberStatuses": signedIn,
+  "careGroup.update": signedIn,
+  "careGroup.recipient": signedIn,
+  "careGroup.updateRecipient": signedIn,
+  "careGroup.changeRole": signedIn,
+  "careGroup.removeMember": signedIn,
+  "careGroup.delete": signedIn,
+  "careGroup.create": signedIn,
+  "careGroup.recipientDetails": signedIn,
+  "careGroup.updateRecipientDetails": signedIn,
+  "careGroup.updateOutsideContacts": signedIn,
+  "careGroup.setEmergencyContacts": signedIn,
+  "careGroup.setPrimaryContact": signedIn,
+  "careGroup.updateMySharing": signedIn,
+  "timeline.list": signedIn,
+  "timeline.latestVitals": signedIn,
+  "timeline.create": signedIn,
+  "timeline.update": signedIn,
+  "timeline.remove": signedIn,
+  "timeline.symptomTypes.archive": signedIn,
+  "timeline.symptomTypes.unarchive": signedIn,
+  "timeline.symptomTypes.replace": signedIn,
+  "sync.upload": { kind: "sync", limits: ["ip.signedInCeiling", "user.sync"] },
+  "invite.listForGroup": signedIn,
+  "invite.createEmail": emailing("inviteEmail"),
+  "invite.resend": emailing("inviteEmail"),
+  "invite.revoke": signedIn,
+  "invite.listLinks": signedIn,
+  "invite.createLink": signedIn,
+  "invite.copyLink": signedIn,
+  "invite.preview": publicRpc(),
+  // A link's sign-up (an email invite's has its token as the limit).
+  "invite.signUp": publicRpc("auth.linkSignUpIp", "auth.linkSignUpLink"),
+  "invite.accept": emailing("joinAsk"),
+  "invite.legalNeeded": signedIn,
+  "invite.options": signedIn,
+  "invite.decline": publicRpc(),
+  "joinRequest.list": signedIn,
+  "joinRequest.mine": signedIn,
+  "joinRequest.approve": signedIn,
+  "joinRequest.decline": signedIn,
+  "joinRequest.withdraw": signedIn,
+  "accessCode.preview": publicRpc(),
+  "accessCode.signUp": publicRpc(),
+  "admin.accessCode.list": staff,
+  "admin.accessCode.get": staff,
+  "admin.accessCode.create": staff,
+  "admin.accessCode.revoke": staff,
+  "admin.careGroup.createWithOwnerInvite": { ...staff, kind: "email-sending" },
+  "admin.waitlist.list": staff,
+  "admin.waitlist.export": staff,
+  "admin.audit.list": staff,
+  "admin.users.search": staff,
+  "admin.users.get": staff,
+  "admin.users.resendVerification": { ...staff, kind: "email-sending" },
+  "admin.users.sendReset": { ...staff, kind: "email-sending" },
+  "admin.users.revokeSession": staff,
+  "admin.users.revokeAllSessions": staff,
+  "admin.users.disable": staff,
+  "admin.users.enable": staff,
+  "admin.users.setRole": staff,
+  "admin.users.groupLimit": staff,
+  "admin.users.setGroupLimit": staff,
+  "admin.groups.search": staff,
+  "admin.groups.get": staff,
+  "admin.groups.promoteOwner": staff,
+  "admin.groups.inviteOwner": { ...staff, kind: "email-sending" },
+  "admin.groups.changeRole": staff,
+  "admin.groups.removeMember": staff,
+  "admin.settings.list": staff,
+  "admin.settings.set": staff,
+  "admin.suppressions.list": staff,
+  "admin.suppressions.clear": staff,
+  "public.waitlist.join": publicRpc("form.waitlist"),
+  "public.contact.send": publicRpc("form.contact"),
+  "public.announcement": publicRpc(),
+  "search.query": signedIn,
+  "connector.listMine": signedIn,
+  "connector.listForGroup": signedIn,
+  "connector.revoke": signedIn,
+  // Emails the group's owners (once per cooldown).
+  "connector.requestEnable": emailing(),
+  "connector.myRequest": signedIn,
+  "calendars.feed.create": signedIn,
+  "calendars.feed.rotate": signedIn,
+  "calendars.feed.revoke": signedIn,
+  "calendars.overrides.get": signedIn,
+  "calendars.overrides.set": signedIn,
+  "calendars.settings.get": signedIn,
+  "calendars.settings.update": signedIn,
+  "calendars.group.setDetailsAllowed": signedIn,
+  "calendars.google.status": signedIn,
+  "calendars.google.disconnect": signedIn,
+
+  // ---- Better Auth (/api/auth/*): served endpoints, minus disabledPaths and SERVER_ONLY ----
+  // auth.session counts any request carrying a session; listed where one is needed.
+  "/api/auth/sign-in/email": {
+    kind: "public",
+    limits: ["auth.verificationEmail", "betterAuth.signIn"],
+  },
+  "/api/auth/sign-in/magic-link": {
+    kind: "email-sending",
+    limits: ["auth.signInEmail", "betterAuth.magicLink"],
+  },
+  "/api/auth/magic-link/verify": authPublic("betterAuth.magicLink"),
+  "/api/auth/sign-in/email-otp": authPublic("betterAuth.emailOtp", "auth.signInCode"),
+  "/api/auth/sign-in/social": authPublic("betterAuth.signIn"),
+  "/api/auth/callback/:id": authPublic(),
+  "/api/auth/sign-up/email": authPublic("betterAuth.signIn"),
+  "/api/auth/request-password-reset": {
+    kind: "email-sending",
+    limits: ["auth.resetEmail", "betterAuth.email"],
+  },
+  "/api/auth/reset-password/:token": authPublic(),
+  "/api/auth/reset-password": authPublic(),
+  "/api/auth/send-verification-email": {
+    kind: "email-sending",
+    limits: ["auth.verificationEmail", "betterAuth.email"],
+  },
+  "/api/auth/verify-email": authPublic(),
+  "/api/auth/get-session": authSession(),
+  "/api/auth/sign-out": authSession(),
+  "/api/auth/verify-password": authSession(),
+  "/api/auth/change-email": authSession("betterAuth.signIn"),
+  "/api/auth/change-password": authSession("betterAuth.signIn"),
+  "/api/auth/update-session": authSession(),
+  "/api/auth/delete-user": authSession(),
+  "/api/auth/delete-user/callback": authPublic(),
+  "/api/auth/list-sessions": authSession(),
+  "/api/auth/revoke-session": authSession(),
+  "/api/auth/revoke-sessions": authSession(),
+  "/api/auth/revoke-other-sessions": authSession(),
+  "/api/auth/link-social": authSession(),
+  "/api/auth/list-accounts": authSession(),
+  "/api/auth/unlink-account": authSession(),
+  "/api/auth/refresh-token": authSession(),
+  "/api/auth/get-access-token": authSession(),
+  "/api/auth/account-info": authSession(),
+  "/api/auth/token": authSession(),
+  "/api/auth/jwks": authPublic(),
+  "/api/auth/ok": authPublic(),
+  "/api/auth/error": authPublic(),
+  "/api/auth/oauth2/authorize": { kind: "connector", limits: ["betterAuth.oauthAuthorize"] },
+  "/api/auth/oauth2/consent": { kind: "connector", limits: ["auth.session", "betterAuth.default"] },
+  "/api/auth/oauth2/continue": { kind: "connector", limits: ["auth.session", "betterAuth.default"] },
+  "/api/auth/oauth2/token": { kind: "connector", limits: ["betterAuth.oauthToken"] },
+  "/api/auth/oauth2/introspect": { kind: "connector", limits: ["betterAuth.oauthIntrospect"] },
+  "/api/auth/oauth2/revoke": { kind: "connector", limits: ["betterAuth.oauthRevoke"] },
+  "/api/auth/oauth2/register": {
+    kind: "connector",
+    limits: ["auth.connectorRegisterIp", "betterAuth.oauthRegister"],
+  },
+
+  // ---- Other HTTP routes (web only; by hand: the sweep can't see them) ----
+  "/mcp": { kind: "connector", limits: ["connector.ip", "connector.grant"] },
+  "/connect": {
+    kind: "connector",
+    limits: [],
+    unlimited: "a signed-in page reached from /oauth2/authorize; its session read is in process",
+  },
+  "/.well-known/oauth-protected-resource/mcp": {
+    kind: "connector",
+    limits: [],
+    unlimited: "static metadata, no database work",
+  },
+  "/.well-known/oauth-protected-resource": {
+    kind: "connector",
+    limits: [],
+    unlimited: "static metadata, no database work",
+  },
+  "/.well-known/oauth-authorization-server/api/auth": {
+    kind: "connector",
+    limits: [],
+    unlimited: "static metadata, no database work",
+  },
+  "/.well-known/oauth-authorization-server": {
+    kind: "connector",
+    limits: [],
+    unlimited: "static metadata, no database work",
+  },
+  "/api/calendar/:file": { kind: "public", limits: ["feed.ip", "feed.token"] },
+  "/api/google/connect": {
+    kind: "signed-in",
+    limits: [],
+    unlimited: "a redirect to Google for a member; its session read is in process",
+  },
+  "/api/google/callback": {
+    kind: "signed-in",
+    limits: [],
+    unlimited: "Google's redirect back with a one-use state; its session read is in process",
+  },
+  "/api/reminders/unsubscribe/:token": {
+    kind: "public",
+    limits: [],
+    unlimited: "a signed token, checked before any row is read",
+  },
+  "/api/cron/outbox": { kind: "cron", limits: ["secret.cron"] },
+  "/api/cron/calendar": { kind: "cron", limits: ["secret.cron"] },
+  "/api/webhooks/resend": { kind: "webhook", limits: ["secret.webhook"] },
+  // The staff pages' loaders call the admin procedures in process.
+  "/admin/*": { kind: "staff", limits: ["user.default"] },
+  "/dev/*": { kind: "public", limits: [], unlimited: "a 404 in production" },
+};
