@@ -10,7 +10,7 @@
 
 **Models:** slices 1–6 on sonnet (each edit spelled out line by line in the plan).
 
-**Where it stands:** 2026-11-28 wave 1 (slices 1–5) all merged; slice 6 (wave 2) agent spawned (sonnet); wave 1's CI run requested at components (`risa tier`: profileWorld.tsx) on d99fe26dd; slice 6 then reruns it on the tip; wave 1's worktrees stay until green; backlog ingest found nothing new for this topic.
+**Where it stands:** 2026-11-28 wave 1 (slices 1–5) all merged; slice 6 merged (b95236395), every slice in; B-1060 done; wave 1's CI run requested at components (`risa tier`: profileWorld.tsx) on d99fe26dd; slice 6 then reruns it on the tip; wave 1's worktrees stay until green; backlog ingest found nothing new for this topic.
 
 | Slice | Wave | State   | Merge into `prd/code-health-5` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
@@ -19,7 +19,7 @@
 | 3     | 1    | merged  | a21425af3 (7fd05d8f1)                          |
 | 4     | 1    | merged  | 3abd4f7a8 (5b8e8df3e, 1a91a810c)               |
 | 5     | 1    | merged  | a8b68ed17 (d6386f472)                          |
-| 6     | 2    | working |                                                |
+| 6     | 2    | merged  | b95236395 (817393543)                          |
 
 **Open:** at landing, message prd-fixes-bug ("Capt Saru · prd-fixes-bug"): it holds B-1066 (careGroupService skipGroupMail) until code-health-5 lands in dev.
 
