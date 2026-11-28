@@ -16,7 +16,7 @@
 | 2     | 2    | planned |                                                |
 | 3     | 1    | started |                                                |
 | 4     | 1    | started |                                                |
-| 5     | 1    | started |                                                |
+| 5     | 1    | handed off (333ca3357) |                                                |
 | 6     | 1    | handed off (48a0d8472) |                                                |
 
 **Backlog:** claim each item when its first slice starts; `risa backlog done` it when its last slice merges.
