@@ -21,6 +21,8 @@
 | 5     | 1    | working |                                                |
 | 6     | 2    | planned |                                                |
 
+**Open:** at landing, message prd-fixes-bug ("Capt Saru · prd-fixes-bug"): it holds B-1066 (careGroupService skipGroupMail) until code-health-5 lands in dev.
+
 **Backlog:** claim B-1060 when slice 1 starts; run `risa backlog done B-1060` when slice 6 has merged.
 
 | Item                                     | Slices           |
