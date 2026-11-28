@@ -8,7 +8,7 @@
 
 **Landing mode:** run everything through (dispatcher start, 2026-11-28). **Models:** slices 1, 2, 3 opus.
 
-**Now:** wave 1 (slices 1, 2, 3) landed in dev as 933078d24 via PR #361 at tier full (run 46197124828 green); Codex out of credits, landed --no-review; report a446. B-456 done; B-625 in progress (slice 4 left). **Wave 2 (2026-11-28):** dev synced (up to date); slice 5 (B-455, opus) handed off (ffa16c78c, adds migration 0054; also dropped the brake-list glob `db/*Migration.int.test.ts` that only the deleted tests matched) and merged as f355dfb11; B-455 done. Wave CI: tier full, running. At wave 2 landing fold care-groups.md, data-layer.md, ops/runbook.md _Migrations_ (per _How to run_). **Then** wave 3 = slice 4 (B-625), opus; at its landing todos.md's sync lines.
+**Now:** wave 1 (slices 1, 2, 3) landed in dev as 933078d24 via PR #361 at tier full (run 46197124828 green); Codex out of credits, landed --no-review; report a446. B-456 done; B-625 in progress (slice 4 left). **Wave 2 (2026-11-28):** dev synced (up to date); slice 5 (B-455, opus) handed off (ffa16c78c, adds migration 0054; also dropped the brake-list glob `db/*Migration.int.test.ts` that only the deleted tests matched) and merged as f355dfb11; B-455 done. Wave CI full green (run 46198369170, on 21dc1022); docs folded (f13aa5853); slice 5 worktree removed; dev sync needed no merge. PR #362 open; Codex review waiting. At wave 2 landing fold care-groups.md, data-layer.md, ops/runbook.md _Migrations_ (per _How to run_). **Then** wave 3 = slice 4 (B-625), opus; at its landing todos.md's sync lines.
 
 | Slice | Wave | State   | Merge into `prd/contract-migrations` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------------- |
