@@ -8,15 +8,15 @@
 
 **Landing mode:** run everything through (dispatcher start, 2026-11-28). **Models:** slices 1, 2, 3 opus.
 
-**Now:** wave 1 (slices 1, 2, 3) landed in dev as 933078d24 via PR #361 at tier full (run 46197124828 green); Codex out of credits, landed --no-review; report a446. B-456 done; B-625 in progress (slice 4 left). **Wave 2 (2026-11-28):** dev synced (up to date); slice 5 (B-455, opus) handed off (ffa16c78c, adds migration 0054; also dropped the brake-list glob `db/*Migration.int.test.ts` that only the deleted tests matched) and merged as f355dfb11; B-455 done. Wave CI full green (run 46198369170, on 21dc1022); docs folded (f13aa5853); slice 5 worktree removed; dev sync needed no merge. PR #362 open; Codex review waiting. At wave 2 landing fold care-groups.md, data-layer.md, ops/runbook.md _Migrations_ (per _How to run_). **Then** wave 3 = slice 4 (B-625), opus; at its landing todos.md's sync lines.
+**Now:** waves 1 and 2 landed (933078d24 PR #361; 8fbd9c4 PR #362, Codex out of credits, --no-review). **Wave 3 (slice 4, B-625) started 2026-11-28:** dev sync was a no-op; slice 4 handed off (16ebd16c8: `event_id` moved to the todo's `serverSet` so old uploads are accepted and ignored; `DEVICE_ONLY_COLUMNS` lists it) and merged as f107211cf; B-625 ready. Full CI run 46199437820 green on a566eacd; dev sync not needed; changed browser checks pass; PR #364; Codex out of credits, so landing --no-review; todos.md folded. First land refused (dev brake B-1071, build job; unsynced tip): synced --force as a322e2a4d, components recheck 46200643154 green; landing. Gate: tier full (sync-config.yaml). At its landing fold todos.md's sync lines and the other docs listed under _How to run_, then `risa rm contract-migrations` (last wave).
 
-| Slice | Wave | State   | Merge into `prd/contract-migrations` (slice commits) |
-| ----- | ---- | ------- | ---------------------------------------------------- |
-| 1     | 1    | landed  | b28a7095c (7ae626369)                                |
-| 2     | 1    | landed  | c2960ddbb (67456b337, 8c351ca11)                     |
-| 3     | 1    | landed  | e2789a40c (192dfd9ba, 6c3aa1ce9)                     |
-| 4     | 3    | planned |                                                      |
-| 5     | 2    | merged  | f355dfb11 (ffa16c78c)                                |
+| Slice | Wave | State  | Merge into `prd/contract-migrations` (slice commits) |
+| ----- | ---- | ------ | ---------------------------------------------------- |
+| 1     | 1    | landed | b28a7095c (7ae626369)                                |
+| 2     | 1    | landed | c2960ddbb (67456b337, 8c351ca11)                     |
+| 3     | 1    | landed | e2789a40c (192dfd9ba, 6c3aa1ce9)                     |
+| 4     | 3    | merged | f107211cf (16ebd16c8)                                |
+| 5     | 2    | landed | f355dfb11 (ffa16c78c)                                |
 
 **Backlog:** claim each item when its first slice starts; `risa backlog done` when its last slice merges.
 

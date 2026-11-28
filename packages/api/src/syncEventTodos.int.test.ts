@@ -7,6 +7,7 @@ import {
   todoModel,
   todoService,
 } from "@caretook/data";
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createWorld, ok } from "../../data/test/fixtures";
 import { clientFor } from "./testing";
@@ -16,7 +17,8 @@ import { clientFor } from "./testing";
 // a DELETE of each old link and a PUT of its `entryTodoId(newId, todoId)`.
 // The server ends with one link per todo, on the new event, and leaves an
 // old client's `todo.event_id` as it was. The device side is
-// eventTodos.browser.test.tsx's.
+// eventTodos.browser.test.tsx's. An old client's todo PUT or PATCH may still
+// carry `event_id`: it is accepted and ignored.
 
 const SAVED_AT = "2026-11-17T21:45:25.229000Z";
 const DAY = 86_400_000;
@@ -97,5 +99,62 @@ describe("sync.upload: a reschedule's moved todo links", () => {
       [legacy.id]: old.id,
       [linked.id]: null,
     });
+  });
+
+  it("accepts an old client's `event_id` on a todo PUT and PATCH, and ignores it: the column stays and no link row is made", async () => {
+    const { u, group } = await createWorld({ members: ["caretaker"] });
+    const ctx = u.caretaker.ctx;
+    const old = ok(await timelineEntryService.create(ctx, event(group.id, "Dental cleaning", 3)))!;
+    const other = ok(await timelineEntryService.create(ctx, event(group.id, "Eye exam", 6)))!;
+    const legacy = ok(
+      await todoService.create(ctx, { groupId: group.id, title: "Bring the insurance card" }),
+    )!;
+    ok(
+      await todoModel.update({
+        authUser: SYSTEM_USER,
+        filter: { id: { type: "eq", value: legacy.id } },
+        data: { eventId: old.id },
+      }),
+    );
+    const id = randomUUID();
+    const caretaker = clientFor(ctx.authUser);
+
+    const res = await caretaker.sync.upload({
+      ops: [
+        {
+          op: "PUT",
+          table: "todo",
+          id,
+          data: {
+            group_id: group.id,
+            title: "Fill out the intake form",
+            event_id: other.id,
+            created_at: SAVED_AT,
+            updated_at: SAVED_AT,
+          },
+        },
+        {
+          op: "PATCH",
+          table: "todo",
+          id: legacy.id,
+          data: { title: "Bring both cards", event_id: other.id },
+        },
+        { op: "PATCH", table: "todo", id: legacy.id, data: { event_id: null } },
+      ],
+    });
+    expect(res.results.map((r) => r.status)).toEqual(["applied", "applied", "applied"]);
+
+    const todos = await getDb().$client.query<{ id: string; title: string; event_id: string | null }>(
+      "SELECT id, title, event_id FROM todo WHERE id = ANY($1)",
+      [[legacy.id, id]],
+    );
+    expect(Object.fromEntries(todos.rows.map((t) => [t.id, [t.title, t.event_id]]))).toEqual({
+      [legacy.id]: ["Bring both cards", old.id],
+      [id]: ["Fill out the intake form", null],
+    });
+    const links = await getDb().$client.query("SELECT 1 FROM timeline_entry_todo WHERE todo_id = ANY($1)", [
+      [legacy.id, id],
+    ]);
+    expect(links.rows).toEqual([]);
   });
 });
