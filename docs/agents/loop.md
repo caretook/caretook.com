@@ -4,6 +4,7 @@
 - Your stack is your own: `pnpm datastore:reset`, `pnpm test`, `docker compose …` and `pnpm dev` use your ports. Never touch the main checkout, other worktrees or other Compose projects.
 - Serve with `risa serve` (`WEB_PORT` pins the port; `--restart` after merges). After editing `powersync/sync-config.yaml`: `docker compose restart powersync`.
 - Keep shared-file edits small. Don't edit AGENTS.md or `docs/` (the orchestrator folds at landing), and change the backlog only through `risa backlog note`.
+- **Comments say what the code does:** never name a slice ("slice 3"), a PRD ("the timeline PRD") or a plan; the commit and the backlog hold that.
 - **Commit on your branch**, then check (`risa check` refuses a dirty tree; fix in more commits): Conventional Commits scoped to the topic, with the attribution line. Don't merge, rebase or push any other branch (but a fix's merge, above); never set `CARETOOK_ALLOW_PROTECTED`. Delete scratch scripts first.
 
 ## Your worktree and stack
