@@ -8,13 +8,13 @@
 
 **Landing mode:** run everything through (dispatcher start, 2026-11-28). **Models:** slices 1, 2, 3 opus.
 
-**Now:** wave 1 = slices 1, 2, 3 (2 joined: the dev sync's lockfile change needed a new full run anyway). First full run green on e8aa67de (slices 1, 3); dev synced (risa pin bump), slice 2 merged at c2960ddbb; full CI run on this tip requested. Slices 1-3 merged, worktrees kept until green. Next: PR, Codex review, land; then drain and rotate. Wave 2: slice 5; wave 3: slice 4. Wave 1 docs folded (appointments.md, todos.md). Codex out of credits (review exit 4): landing --no-review. Browser checks skipped per the plan (no screen changes).
+**Now:** wave 1 (slices 1, 2, 3) landed in dev as 933078d24 via PR #361 at tier full (run 46197124828 green); Codex out of credits, landed --no-review; browser checks skipped per the plan. Report a446 filed. Slice worktrees removed. B-456 done; B-625 in progress (slice 4 left). **Next session:** wave 2 = slice 5 (B-455: claim it), opus; then wave 3 = slice 4 (B-625), opus. Slice 5's migration goes on 0053. At wave 2 landing fold care-groups.md, data-layer.md, ops/runbook.md _Migrations_ (per _How to run_); at wave 3 todos.md's sync lines.
 
 | Slice | Wave | State   | Merge into `prd/contract-migrations` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------------- |
-| 1     | 1    | merged  | b28a7095c (7ae626369)                                |
-| 2     | 1    | merged  | c2960ddbb (67456b337, 8c351ca11)                     |
-| 3     | 1    | merged  | e2789a40c (192dfd9ba, 6c3aa1ce9)                     |
+| 1     | 1    | landed  | b28a7095c (7ae626369)                                |
+| 2     | 1    | landed  | c2960ddbb (67456b337, 8c351ca11)                     |
+| 3     | 1    | landed  | e2789a40c (192dfd9ba, 6c3aa1ce9)                     |
 | 4     | 3    | planned |                                                      |
 | 5     | 2    | planned |                                                      |
 
