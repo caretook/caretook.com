@@ -189,8 +189,8 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-358 | question | triaged | data-rights-3 |  | Should the legal drafts promise only what is built (deletion, 'permanently removed' entries, backups, at-rest encryption), and who fills the placeholders ([Company legal name], [privacy email], [backup retention period])? |
 | B-362 | change | landed | code-health-2 | prd/code-health-2 | A soft-delete model factory and a shared upsert helper: nine models are the same file, twelve upserts repeat the exists-as-system, visible-as-actor sequence, 'invalid' is defined 18 times |
 | B-363 | change | landed | code-health-4 | prd/code-health-4 | One exported role-capability table (canWrite(role), canComplete(role)) used by services, device modules and screens, before any role is added |
-| B-364 | change | in-progress | code-health-3 | prd/code-health-3 | Device reads are 164 raw SQL strings with hand-typed row types, 17 files outside *.sync.ts: derive row types from the device schema and make libLayout.test.ts refuse SQL elsewhere |
-| B-368 | chore | in-progress | code-health-3 | prd/code-health-3 | Comments that point at plans instead of behaviour: 198 'slice N' references in 154 source files and 262 PRD-name parentheticals |
+| B-364 | change | ready | code-health-3 | prd/code-health-3 | Device reads are 164 raw SQL strings with hand-typed row types, 17 files outside *.sync.ts: derive row types from the device schema and make libLayout.test.ts refuse SQL elsewhere |
+| B-368 | chore | ready | code-health-3 | prd/code-health-3 | Comments that point at plans instead of behaviour: 198 'slice N' references in 154 source files and 262 PRD-name parentheticals |
 | B-369 | change | in-progress | code-health-3 | prd/code-health-3 | baseModel.list always runs a second COUNT query, and a sync PATCH costs about seven round trips (a 100-op batch about a thousand, serially) |
 | B-375 | chore | landed | fixes-tooling | prd/fixes-tooling | Small test fixes: calendars.int.test.ts:286 asserts code toBeTruthy (any error passes); timelineScroll.browser.test.tsx:163 carries retry: 2; check-areas maps packages/data and packages/api to no browser check; the web:unit project lacks the ~/ alias (120 deep relative imports) |
 | B-377 | feature | in-progress | push-notifications | prd/push-notifications | Push notifications for appointment reminders (B-61 shipped email only) |
@@ -676,10 +676,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-364 · change · Device reads are 164 raw SQL strings with hand-typed row types, 17 files outside *.sync.ts: derive row types from the device schema and make libLayout.test.ts refuse SQL elsewhere
 
-- status: in-progress
+- status: ready
 - prd: code-health-3
 - owner: prd/code-health-3
-- commit:
+- commit: 48f9be462
 
 - 2026-11-21 (Robert Bo Davis): Code review 2026-11-21, from a reviewer's reading, not re-verified by the backlog session. e.g. routes/app/groups/planner/upcomingQueries.ts, timeline/simpleRows.ts.
 - 2026-11-21 (plan/code-health): Moved to code-health-3 by the code-health planner, 2026-11-21: cut to keep code-health at six slices. B-369's sync PATCH part waits on sync-safety-2.
@@ -687,10 +687,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-368 · chore · Comments that point at plans instead of behaviour: 198 'slice N' references in 154 source files and 262 PRD-name parentheticals
 
-- status: in-progress
+- status: ready
 - prd: code-health-3
 - owner: prd/code-health-3
-- commit:
+- commit: 5c6ff9349
 
 - 2026-11-21 (Robert Bo Davis): Code review 2026-11-21, from a reviewer's reading, not re-verified by the backlog session. Low; sweep opportunistically.
 - 2026-11-21 (plan/code-health): Moved to code-health-3 by the code-health planner, 2026-11-21: cut to keep code-health at six slices. B-369's sync PATCH part waits on sync-safety-2.
@@ -1785,6 +1785,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-28 (plan/code-health-2): Cut from B-362 by the code-health-2 planner, 2026-11-28: code-health-2 stays at six slices (models and upserts). Touches data-rights' hot files (todoService.ts, apps/web/app/lib/ areas): waits for data-rights.
 - 2026-11-28 (prd/code-health-2): code-health-2 (2026-11-28): the guard is packages/data/src/services/serviceLayout.test.ts; moving todoService's upsert onto createIfAbsent means removing todoService.ts from its EXCEPTIONS (the test fails until then).
 - 2026-11-28 (plan/code-health-3): Planned by code-health-3 (2026-11-28): this topic lands the shared helper and guard; the sweeps are B-1074..B-1081 (code-health-6, -7, -8, fixes-perf).
+- 2026-11-28 (prd/code-health-3): slices 4 and 5 merged into prd/code-health-3 (wave 1)
 
 ### B-1056 · bug · Quick entry on a provider's page: a visit line naming no provider ("saw her yesterday") reads as a note, not the event "saw Dr. Lee yesterday" gives; the fallback event card has no providerIds
 
