@@ -8,7 +8,9 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Wave 1** (slices 1, 3, 4, 5, 6): worktrees made and agents spawned 2026-11-28, all merged 2026-11-28; CI `components` green on 5c6ff934 (run 46200862969); slice worktrees removed; dev synced (d98160b3), recheck `components` flake on d98160b3 (run 46201465395: medicationTags.browser, not this branch's files); docs folded; PR 365 updated, Codex review of the new head running; then land wave 1; all on opus (each has logic: a query change and counter, a type helper and guard, refactors onto shared helpers, a blame-based guard). Wave 2 (slice 2) after slice 1 merges.
+**Wave 1** (slices 1, 3, 4, 5, 6; all on opus): landed in dev as c0cf9e6b9 through PR #365, 2026-11-28 (Codex clean; CI components green on 5c6ff934, synced recheck a flake in medicationTags.browser filed as B-1082). B-364, B-368, B-1055 done; B-369 waits on slice 2. Docs folded (data-layer, layout, loop); report filed; slice worktrees removed.
+
+**Next: wave 2**, slice 2 (the sync PATCH statement budget, B-369), ready now (slice 1 merged). Spawn on opus. At its landing fold `docs/domain/sync.md` (the statement budget, why a service's savepoint inside a sync write stays) and `countStatements` (`packages/data/test/statements.ts`) into data-layer or sync; then `risa rm code-health-3` (last wave).
 
 | Slice | Wave | State                                   | Merge into `prd/code-health-3` (slice commits) |
 | ----- | ---- | --------------------------------------- | ---------------------------------------------- |
