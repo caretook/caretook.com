@@ -48,7 +48,6 @@ import {
   getById as getSymptomType,
   lockCatalog as lockSymptomCatalog,
 } from "./symptomTypeService";
-import { releaseEvent } from "./todoService";
 import { buildNoteDoc, noteText } from "../domain/live-notes/noteYjs";
 import { canLogEntry } from "../domain/timeline/entryRules";
 import { FUTURE_DATE_MESSAGE, isTooFarAhead, SERVER_FUTURE_SKEW_MS } from "../domain/core/entryTiming";
@@ -1044,8 +1043,7 @@ const recordOwnDoseUpload = async (
 
 /**
  * Soft delete. The entry disappears from the timeline but syncs as deleted.
- * Todos linked to a deleted event lose the link in the same transaction
- * (todos PRD), as the todo table's FK does on a hard delete.
+ * Its todo links (`timeline_entry_todo`) stay: readers join live entries only.
  */
 export const remove = (ctx: ServiceContext, id: string) =>
   withTransaction(async (tx) => {
@@ -1059,8 +1057,6 @@ export const remove = (ctx: ServiceContext, id: string) =>
     const res = await timelineEntryModel.remove({ ...ctx, tx, filter: { id: { type: "eq", value: id } } });
     if (isError(res) && res.code === "baseModel:remove:nothingRemoved") return notFound();
     if (isError(res)) return res;
-    const released = await releaseEvent(tx, id);
-    if (isError(released)) return released;
     const queued = await enqueueCalendarPush(tx, { entryId: id }, "entry");
     return queued ?? res;
   }, ctx);
