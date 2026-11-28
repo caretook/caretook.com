@@ -10,16 +10,16 @@
 
 **Models:** slices 1–6 on sonnet (each edit spelled out line by line in the plan).
 
-**Where it stands:** 2026-11-28 wave 1 (slices 1–5) worktrees made, agents spawned (sonnet); backlog ingest found nothing new for this topic.
+**Where it stands:** 2026-11-28 wave 1 (slices 1–5) all merged; slice 6 (wave 2) starting, then one CI run gates both waves (wave 1's sweeps keep their worktrees until green); backlog ingest found nothing new for this topic.
 
 | Slice | Wave | State   | Merge into `prd/code-health-5` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
 | 1     | 1    | merged  | 30916aaf3 (367295056)                          |
 | 2     | 1    | merged  | 49b4ab11d (12652460e)                          |
 | 3     | 1    | merged  | a21425af3 (7fd05d8f1)                          |
-| 4     | 1    | working |                                                |
-| 5     | 1    | handed off (d6386f472), reviewed; merges after 4 |
-| 6     | 2    | planned |                                                |
+| 4     | 1    | merged  | 3abd4f7a8 (5b8e8df3e, 1a91a810c)               |
+| 5     | 1    | merged  | a8b68ed17 (d6386f472)                          |
+| 6     | 2    | working |                                                |
 
 **Open:** at landing, message prd-fixes-bug ("Capt Saru · prd-fixes-bug"): it holds B-1066 (careGroupService skipGroupMail) until code-health-5 lands in dev.
 
