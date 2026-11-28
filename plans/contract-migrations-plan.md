@@ -8,7 +8,7 @@
 
 **Landing mode:** run everything through (dispatcher start, 2026-11-28). **Models:** slices 1, 2, 3 opus.
 
-**Now:** wave 1 (slices 1, 2, 3) landed in dev as 933078d24 via PR #361 at tier full (run 46197124828 green); Codex out of credits, landed --no-review; browser checks skipped per the plan. Report a446 filed. Slice worktrees removed. B-456 done; B-625 in progress (slice 4 left). **Next session:** wave 2 = slice 5 (B-455: claim it), opus; then wave 3 = slice 4 (B-625), opus. Slice 5's migration goes on 0053. At wave 2 landing fold care-groups.md, data-layer.md, ops/runbook.md _Migrations_ (per _How to run_); at wave 3 todos.md's sync lines.
+**Now:** wave 1 (slices 1, 2, 3) landed in dev as 933078d24 via PR #361 at tier full (run 46197124828 green); Codex out of credits, landed --no-review; report a446. B-456 done; B-625 in progress (slice 4 left). **Wave 2 (2026-11-28):** dev synced (up to date); slice 5 (B-455) started on opus; its migration takes the next number after 0053. At wave 2 landing fold care-groups.md, data-layer.md, ops/runbook.md _Migrations_ (per _How to run_). **Then** wave 3 = slice 4 (B-625), opus; at its landing todos.md's sync lines.
 
 | Slice | Wave | State   | Merge into `prd/contract-migrations` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------------- |
@@ -16,7 +16,7 @@
 | 2     | 1    | landed  | c2960ddbb (67456b337, 8c351ca11)                     |
 | 3     | 1    | landed  | e2789a40c (192dfd9ba, 6c3aa1ce9)                     |
 | 4     | 3    | planned |                                                      |
-| 5     | 2    | planned |                                                      |
+| 5     | 2    | started |                                                      |
 
 **Backlog:** claim each item when its first slice starts; `risa backlog done` when its last slice merges.
 
@@ -24,7 +24,7 @@
 | ----------------------------------- | ------- |
 | B-625 `todo.event_id`, step one     | 1, 2, 4 |
 | B-456 note kind of series           | 3       |
-| B-455 simple-mode columns, step one | 6       |
+| B-455 simple-mode columns, step one | 5       |
 
 ## Architectural decisions
 
