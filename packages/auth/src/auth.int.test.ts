@@ -501,8 +501,8 @@ describe("per-address reset and verification email limits (limits on, low counts
     await post("/request-password-reset", { email: login.email });
     expect(await names(login.email)).toEqual(["resetPassword", "resetPassword"]);
 
-    // Another spelling of the address is the same address.
-    const third = await post("/request-password-reset", { email: `  ${login.email.toUpperCase()} ` });
+    // Another case of the address is the same address (Better Auth refuses spaces itself).
+    const third = await post("/request-password-reset", { email: login.email.toUpperCase() });
     expect(third.status).toBe(first.status);
     expect(await third.json()).toEqual(firstBody);
     expect(await names(login.email)).toEqual(["resetPassword", "resetPassword"]);
