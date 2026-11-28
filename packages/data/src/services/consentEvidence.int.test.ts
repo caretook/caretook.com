@@ -81,7 +81,7 @@ const joinByLink = async (
   const asked = ok(
     await careGroupInviteService.accept(joiner.ctx, { token: made.token, consent: true, legal: true }),
   );
-  if (asked.status !== "requested") throw new Error("expected a request");
+  if (asked.status !== "requested" || !asked.requestId) throw new Error("expected a request");
   ok(await joinRequestService.approve(approver.ctx, asked.requestId));
   return { joiner, invite: made.invite };
 };
