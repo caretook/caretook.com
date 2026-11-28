@@ -44,15 +44,11 @@ export const CARE_GROUPS_PERMISSIONS = {
         emergencyRank: SYSTEM_ONLY,
         isPrimaryContact: SYSTEM_ONLY,
         emergencyDroppedAt: SYSTEM_ONLY,
-        // Retired by the easy roles (simple-mode PRD): nobody writes them.
-        simpleMode: SYSTEM_ONLY,
-        simpleModeLocked: SYSTEM_ONLY,
       },
     },
     update: {
       ...groupEntry(MANAGERS),
-      // A membership can change role, never group or user. The retired
-      // easy-mode columns (`simpleMode`, `simpleModeLocked`) aren't written.
+      // A membership can change role, never group or user.
       fields: {
         groupId: SYSTEM_ONLY,
         userId: SYSTEM_ONLY,
@@ -62,8 +58,6 @@ export const CARE_GROUPS_PERMISSIONS = {
         emergencyRank: SYSTEM_ONLY,
         isPrimaryContact: SYSTEM_ONLY,
         emergencyDroppedAt: SYSTEM_ONLY,
-        simpleMode: SYSTEM_ONLY,
-        simpleModeLocked: SYSTEM_ONLY,
       },
     },
     // Managers remove members; anyone can remove themselves (leave).

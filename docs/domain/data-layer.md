@@ -27,7 +27,7 @@ The data layer area's rules and decisions (AGENTS.md's core rules still apply).
   3. Add `models/<name>/` and `services/<name>Service.ts`, and register both.
   4. If it syncs: `ALTER PUBLICATION powersync ADD TABLE …` in a migration, plus a stream query and a device schema entry.
 - **Migrations:** generated into `src/db/migrations/` and applied in-process (`src/db/migrate.ts`).
-  - **`0034` is a copy, not a rename** (simple becomes easy): `easy_tiles`/`easyMode` filled from `simple_tiles`/`simpleMode`; the `simple_*` ones stay unread until a contract migration ([care-groups](care-groups.md)).
+  - **A column leaves Drizzle a deploy before its drop** (it selects all it names): generate, comment out the `DROP COLUMN`s, keep the snapshot (`0054`).
   - **drizzle-kit can emit a unique constraint after the FK that needs it.** Read the generated SQL and reorder by hand.
 - **DB client:** the pool is created lazily. Only the **pool** survives HMR; the drizzle wrapper is rebuilt, so new tables work without a restart.
 - **Env:** `loadEnv.ts` loads `.env.<NODE_ENV>`, then `.env`, from `packages/data`. Real env vars win. `.env.test` is committed; `.env` isn't (copy `.env.example`).
