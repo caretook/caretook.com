@@ -8,7 +8,7 @@
 
 **Landing mode:** run everything through (dispatcher start, 2026-11-28). **Models:** slices 1, 2, 3 opus.
 
-**Now:** wave 1: slice 1 handed off and merged (tests only; slice 2 gets the mirror-dependent assertions it listed); slice 3 merged (adds migration 0053; touched two web files for the narrowed kind type; appointments.md's topUp line to fold at landing); slice 2 started early (ready once 1 merged; opus, worktree contract-migrations-2).
+**Now:** wave 1 CI run (full tier: a migration) requested on the merged tip; slice 1 handed off and merged (tests only; slice 2 gets the mirror-dependent assertions it listed); slice 3 merged (adds migration 0053; touched two web files for the narrowed kind type; appointments.md's topUp line to fold at landing); slice 2 started early (ready once 1 merged; opus, worktree contract-migrations-2).
 
 | Slice | Wave | State   | Merge into `prd/contract-migrations` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------------- |
