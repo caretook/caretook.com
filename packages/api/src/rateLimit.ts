@@ -1,5 +1,6 @@
 import type { RateLimiter } from "@caretook/data";
 
+import { clientIpKey } from "@caretook/auth";
 import { createRateLimiter, postgresStore } from "@caretook/data";
 
 // Our limiter (`createRateLimiter` and its stores) lives in @caretook/data,
@@ -79,6 +80,85 @@ export const createUserLimits = ({
     hit: async (name, userId) => {
       const { limiter, retryAfter } = byName[name];
       return (await limiter.hit(userId, now())) ? null : retryAfter;
+    },
+  };
+};
+
+// ---------------------------------------------------------------------------
+// Per-IP limits on /rpc (account-security-2 slice 5, B-1011)
+// ---------------------------------------------------------------------------
+
+/**
+ * Each `/rpc` call counts against one of these, per client IP (procedures.ts),
+ * before any per-user limit:
+ *   - `public`: every public procedure (the forms, invites and access codes
+ *     by token or code, the banner): 120 a minute, far past one person
+ *     following a link and short of a script walking tokens.
+ *   - `signedInCeiling`: every signed-in and staff procedure, apart from
+ *     `public` so signed-in calls never use up the public count. A ceiling
+ *     for many people behind one address (a household, an office NAT): 6,000
+ *     a minute is 20 people at their whole per-user default.
+ * In-process callers (`authUser` given) never count. Past one, a 429 with
+ * `retry-after`, like the per-user limits. On only in production unless a
+ * test turns them on.
+ */
+export const IP_LIMITS = {
+  public: { limit: 120, windowMs: MINUTE_MS },
+  signedInCeiling: { limit: 6_000, windowMs: MINUTE_MS },
+} as const;
+
+export type IpLimitName = keyof typeof IP_LIMITS;
+
+export type IpLimits = {
+  /**
+   * Count a call to `procedure` on `name` from `clientIp` (keyed through
+   * `clientIpKey`): null when allowed (always when off), else the seconds to
+   * wait, or `"noClientIp"` when production has no address to key on (a 400).
+   */
+  hit: (
+    name: IpLimitName,
+    clientIp: string | null | undefined,
+    procedure: string,
+  ) => Promise<number | "noClientIp" | null>;
+};
+
+/**
+ * The per-IP limits, on (`enabled`) or off; on, they count in Postgres,
+ * scope `ip.<name>`, so every instance shares one count. `limits` changes
+ * some for a test, `now` is the clock, `env` decides (through `clientIpKey`)
+ * whether a missing address is refused (production) or pooled (elsewhere).
+ */
+export const createIpLimits = ({
+  enabled = process.env.NODE_ENV === "production",
+  limits = {},
+  now = Date.now,
+  env = process.env,
+}: {
+  enabled?: boolean;
+  limits?: Partial<Record<IpLimitName, { limit: number; windowMs?: number }>>;
+  now?: () => number;
+  env?: Record<string, string | undefined>;
+} = {}): IpLimits => {
+  if (!enabled) return { hit: () => Promise.resolve(null) };
+  const entries = (Object.keys(IP_LIMITS) as IpLimitName[]).map((name) => {
+    const windowMs = limits[name]?.windowMs ?? IP_LIMITS[name].windowMs;
+    const limiter: RateLimiter = createRateLimiter({
+      limit: limits[name]?.limit ?? IP_LIMITS[name].limit,
+      windowMs,
+      store: postgresStore(`ip.${name}`),
+    });
+    return [name, { limiter, retryAfter: Math.ceil(windowMs / 1000) }] as const;
+  });
+  const byName = Object.fromEntries(entries) as Record<
+    IpLimitName,
+    { limiter: RateLimiter; retryAfter: number }
+  >;
+  return {
+    hit: async (name, clientIp, procedure) => {
+      const key = clientIpKey(clientIp, `rpc.${procedure}`, env);
+      if (key === null) return "noClientIp";
+      const { limiter, retryAfter } = byName[name];
+      return (await limiter.hit(key, now())) ? null : retryAfter;
     },
   };
 };
