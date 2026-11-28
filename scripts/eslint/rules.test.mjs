@@ -4,8 +4,10 @@ import { fileURLToPath } from "node:url";
 import { Linter, RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it, test } from "vitest";
+import { GROUP_ROLE_NAMES as ROLE_MODULE_NAMES } from "../../packages/data/src/constants/roles.ts";
 import { KIT_CLASSES_ALLOWED } from "./kit-guard.mjs";
-import plugin, { kitGuard, rules } from "./plugin.mjs";
+import plugin, { kitGuard, roleGuard, rules } from "./plugin.mjs";
+import { GROUP_ROLE_NAMES, ROLE_NAMES_ALLOWED } from "./role-guard.mjs";
 
 // The harness's lint rules (plugin.mjs), on TypeScript test snippets.
 
@@ -277,5 +279,66 @@ describe("the kit's guard", () => {
   test("every listed path exists", () => {
     const app = (path) => resolve(root, "apps/web/app", path);
     expect(KIT_CLASSES_ALLOWED.filter((p) => !existsSync(app(p)))).toEqual([]);
+  });
+});
+
+const GUARDED = "apps/web/app/routes/app/groups/guarded/screen.ts";
+const roleHit = (code) => ({ code, filename: GUARDED, errors: [{ messageId: "roleName" }] });
+const rolePass = (code) => ({ code, filename: GUARDED });
+
+tester.run("no-role-names", rules["no-role-names"], {
+  valid: [
+    rolePass("const owner = isOwnerRole(role);"),
+    rolePass('const linked = kind === "link";'),
+    rolePass("const same = role === other;"),
+    rolePass('const named = name === "owner";'),
+    rolePass('const easy = ["link", "email"].includes(kind);'),
+    // A sort order of role names is no check.
+    rolePass('const ORDER = ["owner", "admin"]; const at = ORDER.indexOf(role);'),
+    // The role module, tests, the test worlds, seeds and the list.
+    { code: 'const o = role === "owner";', filename: "packages/data/src/constants/roles.ts" },
+    { code: 'const o = role === "owner";', filename: "apps/web/app/routes/app/groups/x.browser.test.tsx" },
+    { code: 'const o = role === "owner";', filename: "packages/data/src/services/x.int.test.ts" },
+    { code: 'const o = role === "owner";', filename: "scripts/browser-checks/roundtrip.spec.mjs" },
+    { code: 'const o = role === "owner";', filename: "apps/web/app/routes/app/groups/todos/TodosWorld.tsx" },
+    { code: 'const o = role === "owner";', filename: "apps/web/test/device.tsx" },
+    { code: 'const o = role === "owner";', filename: "packages/data/src/db/seeds/members.ts" },
+    { code: 'const a = role === "admin";', filename: "apps/web/app/routes/admin/accountDisplay.ts" },
+  ],
+  invalid: [
+    roleHit('const o = role === "owner";'),
+    roleHit('const o = m.role !== "viewer";'),
+    roleHit('const o = myRole === "admin";'),
+    roleHit('const o = "caretaker" == member.groupRole;'),
+    roleHit('const o = group?.role === "owner";'),
+    roleHit('const o = ["owner", "admin"].includes(role);'),
+    roleHit('const o = ["easy_helper", "easy_viewer"].some((r) => r === role);'),
+  ],
+});
+
+describe("the role guard", () => {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+
+  test("its role names are the role module's", () => {
+    expect(GROUP_ROLE_NAMES).toEqual([...ROLE_MODULE_NAMES]);
+  });
+
+  test("an absolute path is read from the repo root", () => {
+    const config = [{ files: ["**/*.ts"], languageOptions }, ...roleGuard];
+    const lint = (file) =>
+      new Linter({ cwd: root })
+        .verify('export const o = role === "owner";', config, resolve(root, file))
+        .map((m) => m.ruleId);
+    expect(lint(GUARDED)).toEqual(["caretook/no-role-names"]);
+    expect(lint("packages/data/src/constants/roles.ts")).toEqual([]);
+  });
+
+  test("every listed path exists, once, with a reason", () => {
+    const paths = ROLE_NAMES_ALLOWED.map((e) => e.path);
+    expect(paths.filter((p) => !existsSync(resolve(root, p)))).toEqual([]);
+    expect(new Set(paths).size).toBe(paths.length);
+    for (const { reason } of ROLE_NAMES_ALLOWED) {
+      expect(["staff roles", "swept by code-health-5"]).toContain(reason);
+    }
   });
 });
