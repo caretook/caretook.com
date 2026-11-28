@@ -105,5 +105,4 @@ export const bookletSelection = <P extends AnyBookletPage>(
     .map((page) => ({ page, selected: ticked === null || ticked.has(page.id) }));
 };
 
-/** The `?pages=` value for these ticked ids ("" ticks none). */
-export const pagesParam = (selectedIds: readonly BookletPageId[]) => selectedIds.join(",");
+export { BOOKLET_PAGES_PARAM, pagesParam } from "./urls";
