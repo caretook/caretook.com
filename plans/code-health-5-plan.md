@@ -18,7 +18,7 @@
 | 2     | 1    | merged  | 49b4ab11d (12652460e)                          |
 | 3     | 1    | merged  | a21425af3 (7fd05d8f1)                          |
 | 4     | 1    | working |                                                |
-| 5     | 1    | working |                                                |
+| 5     | 1    | handed off (d6386f472), reviewed; merges after 4 |
 | 6     | 2    | planned |                                                |
 
 **Open:** at landing, message prd-fixes-bug ("Capt Saru · prd-fixes-bug"): it holds B-1066 (careGroupService skipGroupMail) until code-health-5 lands in dev.
