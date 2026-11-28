@@ -13,7 +13,11 @@ import { createHash } from "node:crypto";
 //     right code is one try);
 //   - link sign-up (B-333): per client IP and per link;
 //   - connector client registration (`/oauth2/register`, B-337): per client
-//     IP, as /mcp is (`CONNECTOR_IP_LIMIT`).
+//     IP, as /mcp is (`CONNECTOR_IP_LIMIT`);
+//   - password-reset and verification emails (B-1011): 5 an hour per
+//     address each, counted after the answer, as the email is queued;
+//   - every Better Auth request carrying a session (cookie or bearer):
+//     300 a minute per session (the token, hashed), past it a 429.
 // Past a limit the answer is the one an unknown address, a wrong code or a
 // used-up link gets. On only in production (check builds included) unless a
 // test turns them on.
@@ -38,6 +42,9 @@ export const AUTH_LIMITS = {
   // A link shared with a family or a care team, at most this many an hour.
   linkSignUpLink: { limit: 30, windowMs: HOUR },
   connectorRegisterIp: CONNECTOR_IP_LIMIT,
+  resetEmail: { limit: 5, windowMs: HOUR },
+  verificationEmail: { limit: 5, windowMs: HOUR },
+  session: { limit: 300, windowMs: MINUTE },
 } as const;
 
 export type AuthLimitName = keyof typeof AUTH_LIMITS;
@@ -45,6 +52,22 @@ export type AuthLimitName = keyof typeof AUTH_LIMITS;
 /** An address's key: normalized as accounts are (case, spaces), then hashed, so no address is stored. */
 export const addressKey = (email: string) =>
   createHash("sha256").update(email.trim().toLowerCase()).digest("base64url");
+
+/**
+ * A session's key: the token's hash. A cookie and a bearer header carry the
+ * token signed (`<token>.<signature>`, maybe URL-encoded); the signature is
+ * dropped, so both forms of one session share a key.
+ */
+export const sessionKey = (signedToken: string) => {
+  let value = signedToken;
+  try {
+    value = decodeURIComponent(signedToken);
+  } catch {
+    // Not URL-encoded: keyed as it is.
+  }
+  const token = value.split(".")[0] ?? value;
+  return createHash("sha256").update(token).digest("base64url");
+};
 
 export type AuthLimits = {
   /** Count a hit on `name` for `key`; false when it's over the limit. Always true when the limits are off. */

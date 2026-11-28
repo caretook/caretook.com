@@ -253,7 +253,7 @@ export const toPlanSeries = (row: FullSeriesRow): PlanSeries | null => {
     id: row.id,
     groupId: row.group_id,
     recipientId: row.recipient_id,
-    kind: row.kind === "note" ? "note" : "event",
+    kind: "event",
     rule: row.rule,
     startsOn: row.starts_on,
     startTime: row.start_time,

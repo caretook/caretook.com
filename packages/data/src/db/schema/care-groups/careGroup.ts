@@ -17,9 +17,6 @@ export const careGroupSchema = pgTable("care_group", {
   name: text("name").notNull(),
   // How easy mode picks its four tiles (easyMode.ts); null: learned from use.
   easyTiles: jsonb("easy_tiles").$type<EasyTiles>(),
-  // Retired by easy_tiles (simple-mode PRD, slice 1): no longer read or written; a later contract
-  // migration drops it.
-  simpleTiles: jsonb("simple_tiles").$type<EasyTiles>(),
   // Members may connect their own AI assistant (connectors PRD): off until
   // an owner turns it on (careGroupService.update); off revokes every grant.
   connectorsEnabled: boolean("connectors_enabled").notNull().default(false),

@@ -6,7 +6,14 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createGroup, createUser } from "../../data/test/fixtures";
 import { createRpcHandler } from "./handler";
-import { createRateLimiter, createUserLimits, postgresStore, USER_LIMITS } from "./rateLimit";
+import {
+  createIpLimits,
+  createRateLimiter,
+  createUserLimits,
+  IP_LIMITS,
+  postgresStore,
+  USER_LIMITS,
+} from "./rateLimit";
 import { clientFor, rejection, sqliteTime } from "./testing";
 
 // The shared limiter (hosting PRD, slice 3) on the real `rate_limit_hit`
@@ -174,5 +181,123 @@ describe("per-user limits on signed-in procedures", () => {
   it("is off unless turned on (outside production)", async () => {
     const limits = createUserLimits({ enabled: false, limits: { default: { limit: 0 } } });
     expect(await limits.hit("default", randomUUID())).toBeNull();
+  });
+});
+
+// The per-IP limits on /rpc (account-security-2 slice 5, B-1011), on as in
+// production, counting in Postgres. Each test's addresses are its own
+// (2001:db8::/32, the documentation range).
+
+describe("per-IP limits on /rpc", () => {
+  const ip = () => `2001:db8::${randomUUID().slice(0, 4)}:${randomUUID().slice(0, 4)}`;
+
+  const rpcCall = (
+    rpc: ReturnType<typeof createRpcHandler>,
+    path: string,
+    { authUser = null, clientIp }: { authUser?: AuthUser | null; clientIp?: string | null },
+  ) =>
+    rpc(
+      new Request(`http://localhost/rpc/${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-csrf-token": "orpc" },
+        body: JSON.stringify({ json: {} }),
+      }),
+      () => Promise.resolve(authUser),
+      { clientIp },
+    );
+
+  it("refuses a public procedure past its per-IP count with a 429 and retry-after; another IP is unaffected", async () => {
+    const ipLimits = createIpLimits({ enabled: true, limits: { public: { limit: 2 } } });
+    const rpc = createRpcHandler({ prefix: "/rpc", ipLimits });
+    const [a, b] = [ip(), ip()];
+
+    expect((await rpcCall(rpc, "public/announcement", { clientIp: a })).status).toBe(200);
+    expect((await rpcCall(rpc, "public/announcement", { clientIp: a })).status).toBe(200);
+    const refused = await rpcCall(rpc, "public/announcement", { clientIp: a });
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("retry-after")).toBe(String(IP_LIMITS.public.windowMs / 1000));
+    expect(await refused.text()).toContain("TOO_MANY_REQUESTS");
+    expect((await rpcCall(rpc, "public/announcement", { clientIp: b })).status).toBe(200);
+  });
+
+  it("caps signed-in calls per IP even for a user under their own limit", async () => {
+    const userLimits = createUserLimits({ enabled: true });
+    const ipLimits = createIpLimits({ enabled: true, limits: { signedInCeiling: { limit: 2 } } });
+    const rpc = createRpcHandler({ prefix: "/rpc", userLimits, ipLimits });
+    const { ctx } = await createUser("ip-ceiling");
+    const [a, b] = [ip(), ip()];
+
+    expect((await rpcCall(rpc, "me/get", { authUser: ctx.authUser, clientIp: a })).status).toBe(200);
+    expect((await rpcCall(rpc, "me/get", { authUser: ctx.authUser, clientIp: a })).status).toBe(200);
+    const refused = await rpcCall(rpc, "me/get", { authUser: ctx.authUser, clientIp: a });
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("retry-after")).toBe(String(IP_LIMITS.signedInCeiling.windowMs / 1000));
+    // The same user from another address is under both limits.
+    expect((await rpcCall(rpc, "me/get", { authUser: ctx.authUser, clientIp: b })).status).toBe(200);
+  });
+
+  it("never counts signed-in calls against the public limit", async () => {
+    const ipLimits = createIpLimits({ enabled: true, limits: { public: { limit: 1 } } });
+    const rpc = createRpcHandler({ prefix: "/rpc", ipLimits });
+    const { ctx } = await createUser("ip-public");
+    const a = ip();
+
+    const statuses: number[] = [];
+    for (let batch = 0; batch < 10; batch++) {
+      const answers = await Promise.all(
+        Array.from({ length: 20 }, () => rpcCall(rpc, "me/get", { authUser: ctx.authUser, clientIp: a })),
+      );
+      statuses.push(...answers.map((r) => r.status));
+    }
+    expect(statuses).toHaveLength(200);
+    expect(statuses.filter((status) => status !== 200)).toEqual([]);
+    // The public count is untouched: its one call still goes through.
+    expect((await rpcCall(rpc, "public/announcement", { clientIp: a })).status).toBe(200);
+    expect((await rpcCall(rpc, "public/announcement", { clientIp: a })).status).toBe(429);
+  });
+
+  it("counts a staff call against the signed-in ceiling", async () => {
+    const ipLimits = createIpLimits({ enabled: true, limits: { signedInCeiling: { limit: 1 } } });
+    const rpc = createRpcHandler({ prefix: "/rpc", ipLimits });
+    const staff = await createUser("ip-staff", "admin");
+    const a = ip();
+
+    expect(
+      (await rpcCall(rpc, "admin/settings/list", { authUser: staff.ctx.authUser, clientIp: a })).status,
+    ).toBe(200);
+    expect(
+      (await rpcCall(rpc, "admin/settings/list", { authUser: staff.ctx.authUser, clientIp: a })).status,
+    ).toBe(429);
+    expect((await rpcCall(rpc, "me/get", { authUser: staff.ctx.authUser, clientIp: a })).status).toBe(429);
+  });
+
+  it("never counts an in-process call (authUser given)", async () => {
+    const ipLimits = createIpLimits({
+      enabled: true,
+      limits: { public: { limit: 0 }, signedInCeiling: { limit: 0 } },
+    });
+    const { user, ctx } = await createUser("ip-in-process");
+    const a = ip();
+
+    expect((await clientFor(ctx.authUser, a, { ipLimits }).me.get()).id).toBe(user.id);
+    await clientFor(ctx.authUser, a, { ipLimits }).public.announcement();
+    await clientFor(null, a, { ipLimits }).public.announcement();
+  });
+
+  it("answers 400 to a call with no client IP in production", async () => {
+    const ipLimits = createIpLimits({ enabled: true, env: { NODE_ENV: "production" } });
+    const rpc = createRpcHandler({ prefix: "/rpc", ipLimits });
+    const { ctx } = await createUser("ip-missing");
+
+    expect((await rpcCall(rpc, "public/announcement", { clientIp: null })).status).toBe(400);
+    expect((await rpcCall(rpc, "me/get", { authUser: ctx.authUser, clientIp: "  " })).status).toBe(400);
+    // With an address, the same calls go through.
+    expect((await rpcCall(rpc, "public/announcement", { clientIp: ip() })).status).toBe(200);
+    expect((await rpcCall(rpc, "me/get", { authUser: ctx.authUser, clientIp: ip() })).status).toBe(200);
+  });
+
+  it("is off unless turned on (outside production)", async () => {
+    const ipLimits = createIpLimits({ enabled: false, limits: { public: { limit: 0 } } });
+    expect(await ipLimits.hit("public", null, "public.announcement")).toBeNull();
   });
 });

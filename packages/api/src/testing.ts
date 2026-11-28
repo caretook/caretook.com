@@ -2,7 +2,7 @@
 // sync.upload as a device's queue posts it. Never imported by app code.
 // The /mcp helpers are in connectors/testing.ts.
 import type { AuthUser } from "@caretook/data";
-import type { UserLimits } from "./rateLimit";
+import type { IpLimits, UserLimits } from "./rateLimit";
 import type { CrudOp } from "./sync";
 
 import { createRouterClient, ORPCError } from "@orpc/server";
@@ -11,12 +11,13 @@ import { router } from "./router";
 /**
  * The router as `authUser` (null: signed out), in process. `clientIp` for
  * the per-IP limits; `userLimits` turns the per-user limits on (they're off
- * outside production).
+ * outside production), and `ipLimits` gives /rpc's per-IP ones, which never
+ * count an in-process call.
  */
 export const clientFor = (
   authUser: AuthUser | null,
   clientIp?: string,
-  opts: { userLimits?: UserLimits } = {},
+  opts: { userLimits?: UserLimits; ipLimits?: IpLimits } = {},
 ) =>
   createRouterClient(router, {
     context: { authUser, ...(clientIp ? { clientIp } : {}), ...opts },

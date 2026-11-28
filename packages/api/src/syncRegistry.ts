@@ -393,9 +393,11 @@ const appointmentSeries = softDelete({
 // todo: the done fields map to complete and reopen, so a viewer's offline
 // tick uploads; the server sets `done_by` to the uploader. The anchor and
 // chain (`repeat_starts_on`, `repeat_id`) follow the rule and due day on the
-// server (`repeatColumnsFor`), as on the device.
+// server (`repeatColumnsFor`), as on the device. `event_id` is legacy: no
+// stream carries it, and an old client's is accepted and ignored (links are
+// `timeline_entry_todo` rows).
 const TODO_CONTENT = each(
-  "title assignee_id assignee_name due_on due_time provider_id medication_id event_id repeat_rule",
+  "title assignee_id assignee_name due_on due_time provider_id medication_id repeat_rule",
   text,
 );
 
@@ -415,7 +417,7 @@ const todo = softDelete({
   // A subtask's parent (todo-subtasks): on create only; the service checks it.
   createOnly: { parent_id: text },
   handled: ["done_at", "repeat_id", "repeat_starts_on"],
-  serverSet: ["done_by", "via"],
+  serverSet: ["done_by", "via", "event_id"],
   // A repeating todo's later occurrence (its chain is another todo's): the
   // twin of the row the server makes on the tick (flagged: it never creates,
   // B-387), or a device's skip.
