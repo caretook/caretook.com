@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { createWorld, ok } from "../../test/fixtures";
 import { SYSTEM_USER } from "../constants";
 import { isError } from "../errors";
-import { timelineEntryModel } from "../models";
+import { timelineEntryModel, todoModel } from "../models";
 import {
   careGroupMemberService,
   medicationService,
@@ -24,6 +24,20 @@ const issuesOf = (res: unknown) =>
   isError(res)
     ? ((res.meta as { issues?: { path: string }[] } | undefined)?.issues ?? []).map((i) => i.path)
     : [];
+
+/** An old client's `todo.event_id`, written to the column as the system. */
+const setEventColumn = async (todoId: string, eventId: string) => {
+  const [todo] =
+    ok(
+      await todoModel.update({
+        authUser: SYSTEM_USER,
+        filter: { id: { type: "eq", value: todoId } },
+        data: { eventId },
+      }),
+    ) ?? [];
+  if (!todo) throw new Error("todo not updated");
+  return todo;
+};
 
 const setup = async () => {
   const { u, group, recipient } = await createWorld({ extras: ["outsider", "staff"] });
@@ -232,7 +246,7 @@ describe("todoService: content", () => {
         timeZone: "America/Los_Angeles",
       }),
     )!;
-    const linked = await addTodo({ providerId: provider.id, eventId: event.id });
+    const linked = await setEventColumn((await addTodo({ providerId: provider.id })).id, event.id);
     expect(linked).toMatchObject({ providerId: provider.id, eventId: event.id });
 
     expect(issuesOf(await todoService.create(u.caretaker.ctx, input({ eventId: note.id })))).toEqual([
@@ -323,10 +337,13 @@ describe("todoService: links over time (todos slice 3)", () => {
     const { u, group, addTodo } = await setup();
     const event = await eventIn(u.caretaker.ctx, group.id);
     const other = await eventIn(u.caretaker.ctx, group.id);
-    const open = await addTodo({ title: "Bring the insurance card", eventId: event.id });
-    const done = await addTodo({ title: "Print the BP log", eventId: event.id });
+    const open = await setEventColumn((await addTodo({ title: "Bring the insurance card" })).id, event.id);
+    const done = await setEventColumn((await addTodo({ title: "Print the BP log" })).id, event.id);
     ok(await todoService.complete(u.caretaker.ctx, done.id));
-    const elsewhere = await addTodo({ title: "Ask about the stress test", eventId: other.id });
+    const elsewhere = await setEventColumn(
+      (await addTodo({ title: "Ask about the stress test" })).id,
+      other.id,
+    );
 
     // A viewer can't delete the event, so nothing changes.
     expect(codeOf(await timelineEntryService.remove(u.viewer.ctx, event.id))).not.toBe("ok");
@@ -346,7 +363,7 @@ describe("todoService: links over time (todos slice 3)", () => {
   it("drops the link when the event row itself goes (the FK's ON DELETE SET NULL)", async () => {
     const { u, group, addTodo } = await setup();
     const event = await eventIn(u.caretaker.ctx, group.id);
-    const todo = await addTodo({ eventId: event.id });
+    const todo = await setEventColumn((await addTodo()).id, event.id);
     ok(
       await timelineEntryModel.purge({
         authUser: SYSTEM_USER,
