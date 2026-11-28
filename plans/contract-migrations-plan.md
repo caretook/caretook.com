@@ -8,11 +8,11 @@
 
 **Landing mode:** run everything through (dispatcher start, 2026-11-28). **Models:** slices 1, 3 opus.
 
-**Now:** wave 1: slices 1 and 3 spawned on opus (worktrees contract-migrations-1, -3), working.
+**Now:** wave 1: slice 1 handed off and merged (tests only; slice 2 gets the mirror-dependent assertions it listed); slice 3 working (opus, worktree contract-migrations-3).
 
 | Slice | Wave | State   | Merge into `prd/contract-migrations` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------------- |
-| 1     | 1    | started |                                                      |
+| 1     | 1    | merged  | b28a7095c (7ae626369)                                |
 | 2     | 2    | planned |                                                      |
 | 3     | 1    | started |                                                      |
 | 4     | 3    | planned |                                                      |
