@@ -8,15 +8,15 @@
 
 **Landing mode:** run everything through (dispatcher start, 2026-11-28). **Models:** slices 1, 2, 3 opus.
 
-**Now:** waves 1 and 2 landed (933078d24 PR #361; 8fbd9c4 PR #362, Codex out of credits, --no-review). **Wave 3 (slice 4, B-625) started 2026-11-28:** dev sync was a no-op; worktree contract-migrations-4 made, opus agent spawned, B-625 claimed; watch running. Gate: tier full (sync-config.yaml). At its landing fold todos.md's sync lines and the other docs listed under _How to run_, then `risa rm contract-migrations` (last wave).
+**Now:** waves 1 and 2 landed (933078d24 PR #361; 8fbd9c4 PR #362, Codex out of credits, --no-review). **Wave 3 (slice 4, B-625) started 2026-11-28:** dev sync was a no-op; slice 4 handed off (16ebd16c8: `event_id` moved to the todo's `serverSet` so old uploads are accepted and ignored; `DEVICE_ONLY_COLUMNS` lists it) and merged as f107211cf; B-625 ready. Full CI run requested. Gate: tier full (sync-config.yaml). At its landing fold todos.md's sync lines and the other docs listed under _How to run_, then `risa rm contract-migrations` (last wave).
 
-| Slice | Wave | State   | Merge into `prd/contract-migrations` (slice commits) |
-| ----- | ---- | ------- | ---------------------------------------------------- |
-| 1     | 1    | landed  | b28a7095c (7ae626369)                                |
-| 2     | 1    | landed  | c2960ddbb (67456b337, 8c351ca11)                     |
-| 3     | 1    | landed  | e2789a40c (192dfd9ba, 6c3aa1ce9)                     |
-| 4     | 3    | started |                                                      |
-| 5     | 2    | landed  | f355dfb11 (ffa16c78c)                                |
+| Slice | Wave | State  | Merge into `prd/contract-migrations` (slice commits) |
+| ----- | ---- | ------ | ---------------------------------------------------- |
+| 1     | 1    | landed | b28a7095c (7ae626369)                                |
+| 2     | 1    | landed | c2960ddbb (67456b337, 8c351ca11)                     |
+| 3     | 1    | landed | e2789a40c (192dfd9ba, 6c3aa1ce9)                     |
+| 4     | 3    | merged | f107211cf (16ebd16c8)                                |
+| 5     | 2    | landed | f355dfb11 (ffa16c78c)                                |
 
 **Backlog:** claim each item when its first slice starts; `risa backlog done` when its last slice merges.
 
