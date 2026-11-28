@@ -1,3 +1,6 @@
+import type { InferSelectModel } from "drizzle-orm";
+import type { SQLiteTable } from "drizzle-orm/sqlite-core";
+
 import { getTableName } from "drizzle-orm";
 import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
@@ -8,6 +11,25 @@ import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 // SQLite has no uuid, timestamptz or jsonb: ids are text, timestamps are
 // PowerSync's ISO text ("2026-11-17T10:00:00.000000Z", see `toLocalTimestamp`),
 // and JSON is text. Every table needs a text `id` primary key.
+
+type ColumnsOf<T extends SQLiteTable> = T["_"]["columns"];
+
+/** A table's column names as SQLite holds them (snake_case): what a raw query selects. */
+export type DeviceColumn<T extends SQLiteTable> = ColumnsOf<T>[keyof ColumnsOf<T>]["_"]["name"];
+
+/**
+ * The row a raw query (`readRows`, `useLiveQuery`) returns from a table:
+ * snake_case keys, each typed and nullable as the table declares it. Name
+ * the columns the query selects, or none for `SELECT *`. A computed column
+ * (`… AS place_name`) is added with `&`.
+ */
+export type DeviceRow<T extends SQLiteTable, C extends DeviceColumn<T> = DeviceColumn<T>> = {
+  [
+    K in keyof ColumnsOf<T> & keyof InferSelectModel<T> as ColumnsOf<T>[K]["_"]["name"] extends C
+      ? ColumnsOf<T>[K]["_"]["name"]
+      : never
+  ]: InferSelectModel<T>[K];
+};
 
 export const careGroups = sqliteTable("care_group", {
   id: text("id").primaryKey(),
