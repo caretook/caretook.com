@@ -1,4 +1,3 @@
-import type { z } from "zod";
 import type { ProviderCreateInput, ProviderUpdateInput, ProviderUpsertInput, Tx } from "../db";
 import type { IncludeDeleted } from "../models/provider";
 import type { ServiceContext } from "./types";
@@ -16,6 +15,7 @@ import {
 import { isError, newError } from "../errors";
 import { careGroupModel, providerModel } from "../models";
 import { rejectError } from "../permissions";
+import { invalid } from "./invalid";
 import { createIfAbsent } from "./upserted";
 
 // A care group's provider directory. Write through here, not the model:
@@ -23,12 +23,6 @@ import { createIfAbsent } from "./upserted";
 // practice or pharmacy in the same group, not deleted).
 
 export const schemaName = providerModel.schemaName;
-
-const invalid = (error: z.ZodError) =>
-  newError({
-    code: "providerService:invalid",
-    meta: { issues: error.issues.map(({ path, message }) => ({ path: path.join("."), message })) },
-  });
 
 const notFound = () => newError({ code: "providerService:notFound" });
 const badPractice = () =>
@@ -112,7 +106,7 @@ export const list = (ctx: ServiceContext, { groupId, ...opts }: IncludeDeleted &
 export const create = (ctx: ServiceContext, input: ProviderCreateInput) =>
   withTransaction(async (tx) => {
     const parsed = providerCreateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("providerService:invalid", parsed.error);
     const data = parsed.data;
 
     // A non-member learns nothing about the group.
@@ -133,7 +127,7 @@ export const create = (ctx: ServiceContext, input: ProviderCreateInput) =>
 export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInput) =>
   withTransaction(async (tx) => {
     const parsed = providerUpdateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("providerService:invalid", parsed.error);
     const patch = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
 
     const existing = await providerModel.getById(id, { ...ctx, tx });
@@ -153,7 +147,7 @@ export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInp
       isPrimary: existing.isPrimary,
       ...patch,
     });
-    if (!merged.success) return invalid(merged.error);
+    if (!merged.success) return invalid("providerService:invalid", merged.error);
 
     const inUse = await checkPracticeInUse(ctx, tx, {
       id,
@@ -191,7 +185,7 @@ export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInp
 export const upsert = (ctx: ServiceContext, input: ProviderUpsertInput) =>
   withTransaction(async (tx) => {
     const parsed = providerUpsertZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("providerService:invalid", parsed.error);
     const { id, groupId } = parsed.data;
 
     return createIfAbsent({

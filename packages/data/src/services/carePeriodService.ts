@@ -1,4 +1,3 @@
-import type { z } from "zod";
 import type { CarePeriodCreateInput, CarePeriodUpdateInput, CarePeriodUpsertInput, Tx } from "../db";
 import type { IncludeDeleted } from "../models/carePeriod";
 import type { ServiceContext } from "./types";
@@ -18,6 +17,7 @@ import {
 import { isError, newError } from "../errors";
 import { carePeriodModel, careGroupModel, careRecipientModel, providerModel } from "../models";
 import { rejectError } from "../permissions";
+import { invalid } from "./invalid";
 import { createIfAbsent } from "./upserted";
 import { SERVER_FUTURE_SKEW_MS } from "../domain/core/entryTiming";
 
@@ -27,12 +27,6 @@ import { SERVER_FUTURE_SKEW_MS } from "../domain/core/entryTiming";
 // ties, the current period) is derived, never stored: carePeriodTrack.ts.
 
 export const schemaName = carePeriodModel.schemaName;
-
-const issuesOf = (error: z.ZodError) =>
-  error.issues.map(({ path, message }) => ({ path: path.join("."), message }));
-
-const invalid = (error: z.ZodError) =>
-  newError({ code: "carePeriodService:invalid", meta: { issues: issuesOf(error) } });
 
 const notFound = () => newError({ code: "carePeriodService:notFound" });
 const badPlace = () =>
@@ -112,7 +106,7 @@ export const list = (ctx: ServiceContext, { groupId, ...opts }: IncludeDeleted &
 export const create = (ctx: ServiceContext, input: CarePeriodCreateInput) =>
   withTransaction(async (tx) => {
     const parsed = carePeriodCreateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("carePeriodService:invalid", parsed.error);
     const { recipientId, ...data } = parsed.data;
 
     const recipient = await resolveRecipient(ctx, tx, data.groupId, recipientId);
@@ -135,7 +129,7 @@ export const create = (ctx: ServiceContext, input: CarePeriodCreateInput) =>
 export const update = (ctx: ServiceContext, id: string, input: CarePeriodUpdateInput) =>
   withTransaction(async (tx) => {
     const parsed = carePeriodUpdateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("carePeriodService:invalid", parsed.error);
     const patch = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
 
     const existing = await carePeriodModel.getById(id, { ...ctx, tx });
@@ -144,7 +138,7 @@ export const update = (ctx: ServiceContext, id: string, input: CarePeriodUpdateI
 
     const before = carePeriodContentOf(existing);
     const merged = carePeriodContentZSchema.safeParse({ ...before, ...patch });
-    if (!merged.success) return invalid(merged.error);
+    if (!merged.success) return invalid("carePeriodService:invalid", merged.error);
 
     const startChanged =
       new Date(merged.data.startedAt).getTime() !== new Date(before.startedAt).getTime() ||
@@ -183,7 +177,7 @@ export const update = (ctx: ServiceContext, id: string, input: CarePeriodUpdateI
 export const upsert = (ctx: ServiceContext, input: CarePeriodUpsertInput) =>
   withTransaction(async (tx) => {
     const parsed = carePeriodUpsertZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("carePeriodService:invalid", parsed.error);
     const { id, groupId, recipientId } = parsed.data;
 
     return createIfAbsent({
