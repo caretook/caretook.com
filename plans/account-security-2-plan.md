@@ -4,7 +4,11 @@
 
 ## Status
 
-**Where it stands:** planned (2026-11-28), not started.
+_From the user:_ (none yet in this run)
+
+**Landing mode:** run everything through (dispatcher run-through start, 2026-11-28).
+
+**Where it stands:** wave 1 started 2026-11-28. Slice 3 joins wave 1: `data-rights` is done, so it lists neither of slice 3's files. Wave 2 is slice 6 (after 4 and 5). Models: slices 1–5 opus.
 
 **Items:** slice 1 B-1020 · slice 2 B-1019 · slice 3 B-1017, B-1018 · slices 4, 5 and 6 B-1011 (run `risa backlog done B-1011` after slice 6).
 
@@ -14,7 +18,7 @@
 | 2     | 1    | not started |                                                     |
 | 4     | 1    | not started |                                                     |
 | 5     | 1    | not started |                                                     |
-| 3     | 2    | not started |                                                     |
+| 3     | 1    | not started |                                                     |
 | 6     | 2    | not started |                                                     |
 
 ## Architectural decisions
