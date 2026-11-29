@@ -301,6 +301,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1165 | bug | in-progress | fixes-bug | prd/fixes-bug | Server search: a quoted phrase with a hyphenated word finds nothing when a word comes before it ("dentist follow-up") |
 | B-1166 | change | triaged | quick-entry-5 |  | Jot decides by the text's length whether words go in the title or the body, the same way for notes and events |
 | B-1167 | bug | triaged | fixes-bug |  | Connector dose and overview read tools (todays_doses, dose_schedule, past_doses, latest_vitals, group_overview) leave record ids out of their text (rest of B-1164) |
+| B-1168 | change | inbox |  |  | Tabs redesigned to match the phone footer nav: a floating rounded bar with the active tab as an inset tinted pill, keeping each section's accent colour for the active highlight |
 
 ## Items
 
@@ -837,6 +838,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 - 2026-11-27 (plan/med-intervals): Split from B-938 by the med-intervals planner (2026-11-27): med-intervals builds the shared interval rule, intervalSlots engine and per-medication intervals; this adds the rule to medication_pass (a migration, a synced column, the device schema and sync-config), a passTimingChanged change entry, round anchoring for from-given Med times (round ids per instance), the Med time form, and as-needed Med times (skeptic a334 deferred them here). Plan it after med-intervals lands.
 - 2026-11-29 (plan/med-intervals-2): Planned (plan/med-intervals-2, 2026-11-29): the user split interval Med times (a561 'Rework and split', after skeptic send-backs s147, s148): med-intervals-2 = storage, engine, server and device reads (B-981, 6 slices); med-intervals-3 = current-round rule, round lookups, Med time form (B-1159); med-intervals-4 = as-needed Med times (B-1160) and the as-needed minimum gap (B-1146); care-booklet-4 now after med-intervals-4.
+- 2026-11-29 (prd/med-intervals-2): Wave 1 (slice 1, the pure timing) landed as 31bbed141; slices 2 and 4 merged, landing next.
 
 ### B-1014 · feature · Per-user storage quota for document uploads: total bytes per user (and per group) on free, checked…
 
@@ -1499,6 +1501,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 - 2026-11-29 (plan/med-intervals-2): Planned (plan/med-intervals-2, 2026-11-29): the user split interval Med times (a561 'Rework and split', after skeptic send-backs s147, s148): med-intervals-2 = storage, engine, server and device reads (B-981, 6 slices); med-intervals-3 = current-round rule, round lookups, Med time form (B-1159); med-intervals-4 = as-needed Med times (B-1160) and the as-needed minimum gap (B-1146); care-booklet-4 now after med-intervals-4.
 - 2026-11-29 (prd/med-intervals-2): From med-intervals-2 slice 1: before the form can save a timing, the device must carry it: medications.sync.ts (withoutPass call), medicationPasses.sync.ts (toPass, PassRow, updatePass); and booklet/pages/schedule.tsx calls slotTimes directly, so an interval Med time would drop off that page.
+- 2026-11-29 (prd/med-intervals-2): From med-intervals-2 slice 4, known limits: (a) a dose logged late to the old round just before the next is due leaves the next round on time with no doseWarnings warning (given 13:50, round 14:05); (b) in the repeated fall-back hour a second medication's dose within the window of the repeated time reads as the later round; (c) an offline device logging an interval round after the Med time went back to a clock time can still answer that day's clock slot; (d) DoseRecordInput and DoseScheduleInput type passes without timing.
 
 ### B-1160 · feature · As-needed Med times: a Med time given as needed, its medications together (B-981's other half, split by the user a561)
 
@@ -1575,3 +1578,15 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit:
 
 - 2026-11-29 (prd/fixes-bug): Split from B-1164: todaysDoses.ts and doseSchedule.ts are med-intervals-2's hot files, so this waits until it lands; uses the shared id form slice fixes-bug/115 adds, and empties that slice's test's pending list.
+
+### B-1168 · change · Tabs redesigned to match the phone footer nav: a floating rounded bar with the active tab as an inset tinted pill, keeping each section's accent colour for the active highlight
+
+- status: inbox
+- prd:
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): From the user 2026-11-29: 'the tab system should be redesigned to match the mobile footer nav, but with the type based active hilight colors used in the current tabs'.
+What exists: one look for both kinds of tabs, components/ui/tabLook.tsx (TAB_BAR, tabClass, CURRENT_FILL), drawn by TabNav (medications, planner, sign-in) and FormTabs (medication and provider forms). Today the bar is base-100 with a soft shadow, sections edge to edge, the current fill running to the bar's rounded ends. The footer nav (B-1129; TabBar in SectionNav.tsx, --tab-bar-* and --nav-current-* in app.css) is a 48px bar with the active tab a tinted pill inset 4px, on a translucent blurred surface (--tab-bar-glass, solid where unsupported).
+Scope: change tabLook.tsx only where possible, so all five places follow. Active pill: inset as in the footer nav, in the accent's soft look (accents.ts) as now; primary where no accent is passed (sign-in, forms). Not changed: labels, icons, counts, markers, behaviour, 44px targets, sideways scroll, contrast (TabNav.browser.test.tsx). Undecided: whether tabs take the glass surface or stay solid. Check the ui-kit doc's TabNav lines ('no padding, gap or per-link rounding; the fill reaches its edges') and tabLook's comments, which this reverses.
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29 (ask tool): 'Mockup first'. The mockup covers light and dark, glass and solid; not triaged until they approve it.
