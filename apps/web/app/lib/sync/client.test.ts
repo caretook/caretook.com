@@ -33,6 +33,8 @@ vi.mock("./pageCache", () => ({ releaseSyncLocksWhenCached: () => undefined }));
 vi.mock("../search/searchTables.sync", () => ({ dropSearchTables: () => Promise.resolve() }));
 vi.mock("../auth/auth-client", () => ({ authClient: {} }));
 vi.mock("../core/rpc", () => ({ rpc: {} }));
+// The forget list clears the recent actions, whose toasts' React Aria queue can't load on the stubbed `window`.
+vi.mock("../../components/ui/toastQueue", () => ({ toast: () => "", dismissToast: () => undefined }));
 
 /** A localStorage stand-in: a Map, with `Object.keys` listing its keys as the real one does. */
 const memoryStorage = () => {
