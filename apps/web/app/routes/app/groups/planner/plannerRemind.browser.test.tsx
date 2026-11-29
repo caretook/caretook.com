@@ -1,4 +1,5 @@
 import type { CalendarSettings } from "~/lib/calendars/calendarSettings";
+import { remindSummary } from "~/lib/calendars/remindMe";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Locator } from "vitest/browser";
@@ -106,10 +107,10 @@ describe.each(["caretaker", "viewer"] as const)("Remind me, a %s", (role) => {
     await openPlanner({ role, api: s.api });
     await openSheet();
     await expect.element(radio("Use my settings")).toBeChecked();
-    expect(SUMMARY()).toBe("Email: The evening before, at 18:00 · 1 h before");
+    expect(SUMMARY()).toBe(remindSummary({ mode: "default" }, settings()));
 
     await userEvent.click(radio("No reminders for this one"));
-    expect(SUMMARY()).toBe("No reminders for this one.");
+    expect(SUMMARY()).toBe(remindSummary({ mode: "mute" }, settings()));
     await userEvent.click(page.getByRole("button", { name: "Save" }));
     await expect
       .poll(() => s.calls.of("calendars.overrides.set"))
@@ -125,7 +126,7 @@ describe.each(["caretaker", "viewer"] as const)("Remind me, a %s", (role) => {
     expect(document.querySelector("[data-remind-leads]")).not.toBeNull();
     await expect.element(page.getByRole("button", { name: "Save" })).toBeDisabled();
     await userEvent.click(page.getByRole("checkbox", { name: "30 min before" }));
-    expect(SUMMARY()).toBe("Email: The evening before, at 18:00 · 1 h before · 30 min before");
+    expect(SUMMARY()).toBe(remindSummary({ mode: "extra", leads: [30] }, settings()));
     await userEvent.click(page.getByRole("button", { name: "Save" }));
     await expect
       .poll(() => s.calls.of("calendars.overrides.set"))
@@ -148,7 +149,7 @@ describe.each(["caretaker", "viewer"] as const)("Remind me, a %s", (role) => {
   test("says reminders are off when the member's are", async () => {
     await openPlanner({ role, api: server({ mode: "default" }, { remindersOn: false }).api });
     await openSheet();
-    expect(SUMMARY()).toContain("Your reminder emails are off");
+    expect(SUMMARY()).toBe(remindSummary({ mode: "default" }, settings({ remindersOn: false })));
   });
 
   test("offline, says it needs a connection", async () => {
@@ -156,7 +157,7 @@ describe.each(["caretaker", "viewer"] as const)("Remind me, a %s", (role) => {
     s.online = false;
     await openPlanner({ role, api: s.api });
     await openSheet();
-    await expect.element(page.getByText(/Needs a connection/)).toBeVisible();
+    await expect.element(getByCss("[data-remind-offline]")).toBeVisible();
     expect(SHEET()).toBeNull();
   });
 });

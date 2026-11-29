@@ -13,6 +13,7 @@ import {
   world,
 } from "./timelineWorld";
 import { found, waitUntil } from "../../../../../test/found";
+import { endOfListText } from "~/lib/core/paging";
 
 // Back from a page outside the timeline (B-174): the entry page isn't one of
 // the timeline's child routes, so going to it unmounts the timeline, and Back
@@ -21,7 +22,7 @@ import { found, waitUntil } from "../../../../../test/found";
 // navigation to the timeline starts at one page (timelinePaging.test.ts).
 // Sheets, which keep it mounted, are timelineScroll.browser.test.tsx's.
 
-const LOADING = "Loading older…";
+const LOADING = endOfListText({ empty: false, loading: true, hasOlder: true });
 const status = () => document.querySelector("[data-older-entries] [role=status]");
 const probe = () => document.querySelector("h1")?.textContent?.startsWith("Entry page") ?? false;
 const ids = () =>

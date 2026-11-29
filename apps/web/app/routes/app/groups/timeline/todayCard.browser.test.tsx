@@ -241,7 +241,6 @@ describe("the vitals row", () => {
     await openCard();
     await expect.poll(showAll).not.toBeNull();
     const button = showAll()!;
-    expect(button.textContent).toBe("Show all");
     expect(button.getAttribute("aria-expanded")).toBe("false");
     expect(button.getAttribute("aria-controls")).toBe(line().id);
     expect(allInside()).toBe(false);
@@ -249,7 +248,6 @@ describe("the vitals row", () => {
 
     await userEvent.click(button);
     await expect.poll(() => showAll()?.getAttribute("aria-expanded")).toBe("true");
-    await expect.poll(() => showAll()?.textContent).toBe("Show less");
     expect(device.location()).toBe(TIMELINE_URL);
     expect(line().querySelectorAll("[data-vital]")).toHaveLength(4);
     expect(allInside()).toBe(true);

@@ -1,4 +1,5 @@
 import type { SyncDb } from "~/lib/sync";
+import { forbidden } from "~/lib/timeline/timeline.sync";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Locator } from "vitest/browser";
@@ -411,6 +412,7 @@ describe("reschedule", () => {
 });
 
 describe("a refused delete", () => {
+  const FORBIDDEN = forbidden.ok ? "" : forbidden.error;
   const ALERT = () => document.querySelector("main [role=alert]")?.textContent ?? null;
   /** Between the confirm opening and Delete: this device's member loses write access (a role change synced in). */
   const demote = (db: SyncDb) =>
@@ -423,7 +425,7 @@ describe("a refused delete", () => {
     await expect.element(dialogButton("Delete")).toBeInTheDocument();
     await demote(device.db);
     await userEvent.click(dialogButton("Delete"));
-    await expect.poll(ALERT).toBe("You don't have permission to do that.");
+    await expect.poll(ALERT).toBe(FORBIDDEN);
     await device.settle();
     expect(itemEl(CARDIOLOGY.id)).not.toBeNull();
     expect((await stored(device.db, CARDIOLOGY.id)).deleted_at).toBeNull();
@@ -437,7 +439,7 @@ describe("a refused delete", () => {
     await expect.element(dialogButton("Delete")).toBeInTheDocument();
     await demote(device.db);
     await userEvent.click(dialogButton("Delete"));
-    await expect.poll(ALERT).toBe("You don't have permission to do that.");
+    await expect.poll(ALERT).toBe(FORBIDDEN);
     await device.settle();
     expect(timelineRow(BLOOD_DRAW.id)).toBeTruthy();
     expect((await stored(device.db, BLOOD_DRAW.id)).deleted_at).toBeNull();

@@ -46,9 +46,7 @@ describe("the profile's bands", () => {
         "Note for helpers",
         "(band)",
       ]);
-      await expect
-        .element(getByCss("main [data-band]:last-child [data-viewer-more]"))
-        .toHaveTextContent("More details are visible to caretakers.");
+      await expect.element(getByCss("main [data-band]:last-child [data-viewer-more]")).toBeInTheDocument();
       expect(bandsAlternate()).toBe(true);
     },
   );

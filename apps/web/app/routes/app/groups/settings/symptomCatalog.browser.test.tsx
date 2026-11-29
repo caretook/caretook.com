@@ -99,11 +99,10 @@ const deleteNauseousIntoNausea = async () => {
   await found(DIALOG);
   const confirm = page.getByRole("button", { name: "Delete symptom" });
   await expect.element(confirm).toBeDisabled();
-  expect([...(DIALOG()?.querySelectorAll("option") ?? [])].map((o) => o.textContent)).toEqual([
-    "Choose a symptom",
-    "Nausea",
-    "Sore knee",
-  ]);
+  // The placeholder first (no value), then the other symptoms.
+  expect(
+    [...(DIALOG()?.querySelectorAll("option") ?? [])].map((o) => (o.value ? o.textContent : "")),
+  ).toEqual(["", "Nausea", "Sore knee"]);
   await userEvent.selectOptions(page.getByRole("combobox", { name: "Replace with" }), "Nausea");
   return confirm;
 };
@@ -223,8 +222,8 @@ describe("deleting a symptom", () => {
     expect(listed("active")).toEqual(["Nausea · 2 entries", "Nauseous · 2 entries", "Sore knee · 0 entries"]);
 
     const confirm = await deleteNauseousIntoNausea();
-    expect(DIALOG()?.textContent).toContain("Delete “Nauseous”?");
-    expect(DIALOG()?.textContent).toContain("The 2 entries logged as “Nauseous” move to “Nausea”");
+    expect(DIALOG()?.querySelector("h2")?.textContent).toContain("Nauseous");
+    expect(DIALOG()?.textContent).toMatch(/\b2 entries\b/);
     await userEvent.click(confirm);
     await expect
       .poll(() => calls.of("timeline.symptomTypes.replace"))

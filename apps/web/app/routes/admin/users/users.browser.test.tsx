@@ -41,14 +41,19 @@ const ROUTES = [
 ];
 
 const badges = (email: string) =>
-  [...document.querySelectorAll(`[data-user="${email}"] [data-badge]`)].map((b) => b.textContent);
+  [...document.querySelectorAll(`[data-user="${email}"] [data-badge]`)].map(
+    (b) => (b as HTMLElement).dataset.badge,
+  );
 
 describe("/admin/users", () => {
   test("every account with its badges: confirmed or not, disabled, staff role", async () => {
     const device = await openAdmin({ routes: ROUTES, url: "/admin/users" });
     await expect.element(device.screen.getByRole("status")).toHaveTextContent("2 accounts.");
-    expect(badges(pat.email)).toEqual(["Confirmed"]);
-    expect(badges(sam.email)).toEqual(["Not confirmed", "Disabled", "Support"]);
+    expect(badges(pat.email)).toEqual(["verified"]);
+    expect(badges(sam.email)).toEqual(["unverified", "disabled", "staff"]);
+    expect(document.querySelector(`[data-user="${sam.email}"] [data-badge="staff"]`)?.textContent).toBe(
+      "Support",
+    );
     // A nameless account is listed by its email.
     await expect.element(device.screen.getByRole("link", { name: sam.email })).toBeVisible();
   });
