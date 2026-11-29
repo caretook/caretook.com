@@ -2,6 +2,14 @@
 
 Finished-wave history moved out of [the plan](fixes-bug-plan.md)'s _Status_ by `pnpm prd status-trim fixes-bug`, the newest trim first.
 
+## Trimmed 2026-11-29
+
+**Wave 37** (2026-11-29): synced with dev; B-1109 closed (same ci-key as B-1101, its run predates the fix 50fa546d1; project-data test passes with an empty HOME). Slice 110 (B-1120) started on opus; hot files `apps/web/app/routes/app/groups/medications/print/week/`. Slice 110 merged e45940031; CI components green (run 46251027852); slice worktree removed; dev synced (69a1c4c36, seed refactors from dev); components recheck on the synced tip under way. No browser checks needed (`risa browser --changed`); `datastore:reset` was denied by the permission classifier, no stack in this worktree.
+
+| Slice | Item   | State  | Merge     |
+| ----- | ------ | ------ | --------- |
+| 110   | B-1120 | merged | e45940031 |
+
 ## Trimmed 2026-11-28
 
 **Wave 29 landed** (2026-11-28): PR #356 (dev 38d31d9), Codex clean, CI components green (run 46188882999); slice 99 merged e51817358 (Today and later days never contained; no `content-visibility` on WebKit, `timeline/webkit.ts`); to-test `2026-11-28-1603-fixes-bug.md`; landing report filed; worktree removed; doc folded into timeline (trimmed to budget).
