@@ -5,7 +5,7 @@ import { defineNotification } from "../define";
 import { greeting } from "./appPath";
 import { ButtonLink, EmailLayout, Muted, Paragraph } from "./layout";
 
-// The emails around a request to join from an invite link (invites slice 4):
+// The emails around a request to join from an invite link:
 // to the group's owners and admins when someone asks, and to the requester
 // when it's approved or declined. They name the group (as its members see
 // it), the requester and the role, and nothing else: no health details.

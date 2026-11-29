@@ -8,13 +8,13 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher). Slice agents on opus.
 
-**Now (2026-11-29):** wave 1: slice 1 merged (93c65dff8); LEFT gained callLimits.ts, care-groups/groups.ts (free-limits-2). Wave CI green (run 3; run 2 flaked in touched files feed.int, connector.int). PR + Codex review next. B-1090 stays claimed until slice 6.
+**Now (2026-11-29):** wave 3: slice 3 handed off (25d887abb, 43 lines in 37 files, `LEFT` unchanged) and merged as 62946ec88; wave gate `risa ci run integration` out. Sync before it: up to date. Running topics at its start: marketing-4, free-limits-2 (no hot prefix in slice 3's folders); data-rights-2 on hold, so `errors/care-groups.ts` is swept. Hot files set to the guard plus slice 3's seven prefixes. Wave 2 landed through PR #403 (dev 6ad781f), tier integration, no Codex review (out of credits). `LEFT` so far: `packages/auth/src/limits.ts`, `tickets.ts` (free-limits-2). Lessons: run Prettier after every _Status_ edit; integration flakes in touched files need a rerun; dev moves fast, so land right after the gate.
 
 | Slice | Wave | State   | Merge into `prd/code-health-12` (slice commits) |
 | ----- | ---- | ------- | ----------------------------------------------- |
-| 1     | 1    | merged  | 93c65dff8 (549102efd)                           |
-| 2     | 2    | planned |                                                 |
-| 3     | 3    | planned |                                                 |
+| 1     | 1    | landed  | 93c65dff8 (549102efd)                           |
+| 2     | 2    | landed  | 81ec88e1e (518daafea)                           |
+| 3     | 3    | merged  | 62946ec88 (25d887abb)                           |
 | 4     | 4    | planned |                                                 |
 | 5     | 5    | planned |                                                 |
 | 6     | 6    | planned |                                                 |

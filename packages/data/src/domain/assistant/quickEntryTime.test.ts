@@ -217,7 +217,7 @@ describe("through the parser", () => {
   });
 });
 
-// Slice 4: dates and hours. Wall times below are Los Angeles (PST, UTC-8, in November).
+// Dates and hours. Wall times below are Los Angeles (PST, UTC-8, in November).
 const pst = (date: string, time: string) => new Date(`${date}T${time}:00-08:00`).toISOString();
 const resolved = (line: string, direction: "past" | "future", now: Date) => {
   const spec = find(line)!.spec;

@@ -43,7 +43,7 @@ export const CALENDARS_PERMISSIONS = {
     update: { ...OWN, fields: { userId: SYSTEM_ONLY, groupId: SYSTEM_ONLY, entryId: SYSTEM_ONLY } },
     delete: OWN,
   },
-  // Google Calendar (slice 7): the system's only. googleConnectionService and
+  // Google Calendar: the system's only. googleConnectionService and
   // calendarSyncService check membership themselves and return a status,
   // never a token; nothing is written through a model.
   googleCalendarConnectionSchema: SYSTEM_ONLY_SCHEMA,

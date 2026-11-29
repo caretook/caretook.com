@@ -36,6 +36,16 @@ const SWEPT = [
   "apps/web/app/components/",
   "apps/web/app/lib/",
   "packages/api/",
+  "packages/auth/",
+  "packages/notifications/",
+  "packages/data/scripts/",
+  "packages/data/src/constants/",
+  "packages/data/src/domain/",
+  "packages/data/src/errors/",
+  "packages/data/src/google/",
+  "packages/data/src/models/",
+  "packages/data/src/permissions/",
+  "packages/data/src/utils/",
 ];
 
 /**
@@ -82,6 +92,8 @@ const LEFT = {
   "apps/web/app/routes/marketing/site/seo.test.ts": { topic: "fixes-ui" },
   "packages/api/src/callLimits.ts": { topic: "free-limits-2" },
   "packages/api/src/care-groups/groups.ts": { topic: "free-limits-2" },
+  "packages/auth/src/limits.ts": { topic: "free-limits-2" },
+  "packages/auth/src/tickets.ts": { topic: "free-limits-2" },
 };
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
