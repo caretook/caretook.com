@@ -12,7 +12,7 @@ import { duePasses, isPassDueNow, givePassText, medicationCountText, passTitle }
 export const EASY_NOW_UNDO = "easyNow";
 
 /**
- * Easy mode's Upcoming block (assistant PRD): what needs doing. Each pass due
+ * Easy mode's Upcoming block: what needs doing. Each pass due
  * now (named or a time of its own) as one big Given all button ("Give
  * evening meds (4)"), with Undo for about 10 s, as on the medication strip;
  * then `next` (the next appointment, given by the caller: `EasyNext`, which

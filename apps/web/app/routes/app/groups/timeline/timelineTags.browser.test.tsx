@@ -8,8 +8,8 @@ import { rescheduleEvent } from "~/lib/appointments/appointments.sync";
 import { historyWindow } from "~/lib/timeline/timeline.sync";
 import { openTimeline, rows, rowWith, SAM, setView } from "./timelineWorld";
 
-// Tags on timeline entries (tags slice 2; quick tags on rows in tags-2 slice
-// 6): every row and card shows its chips (two, then "+N") for every role and
+// Tags on timeline entries, with quick tags on rows:
+// every row and card shows its chips (two, then "+N") for every role and
 // in the easy view; for whoever may tag the entry (writers any kind, an Easy
 // helper their own) each chip has an × that untags it and "Add tag" opens the
 // picker (`QuickTags`), all without opening the entry; rows' ⋯ has no Tags.

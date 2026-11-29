@@ -7,10 +7,10 @@ import { found, waitUntil } from "../../../../../test/found";
 import { fx, hoursAgo, newId, symptomType, TEST_GROUP } from "../../../../../test/fixtures";
 import { chooseEasyMode, rowWith, TIMELINE_URL as T, openTimeline } from "./timelineWorld";
 
-// The symptom sheet's name field suggests the group's catalog (symptom-catalog
-// slice 1): a native `datalist` read from the local copy, so it works
+// The symptom sheet's name field suggests the group's catalog:
+// a native `datalist` read from the local copy, so it works
 // offline and follows what sync brings. Any other name can still be typed.
-// An archived name (symptom-catalog-2 slice 4) leaves the suggestions and the
+// An archived name leaves the suggestions and the
 // similar-name check, but its exact name still saves to its row; a tombstone
 // (merged away) is gone from both. A deleted name (a tombstone) typed in the
 // sheet or quick entry saves as its replacement (symptom-catalog-3), and the
