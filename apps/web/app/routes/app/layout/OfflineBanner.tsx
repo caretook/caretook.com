@@ -41,9 +41,9 @@ export const DEV_UNREACHABLE_GRACE_MS = 90_000;
  * while the browser says it's online (from mount or from the drop). Not
  * dismissable; it goes at once when the connection is back. A kit `Notice`
  * overlaid just under the header (B-905): its anchor takes no height, so
- * showing it never moves the page; it scrolls with the page, so it never
- * covers the header, and its layer (`z-30`) stays under the tab bar (`z-40`)
- * and sheets (`z-50`). The live region stays mounted and only its content
+ * showing it never moves the page; it scrolls with the page, under the fixed
+ * header, and its layer (`z-30`) stays under the header and the tab bar
+ * (`z-40`) and sheets (`z-50`). The live region stays mounted and only its content
  * changes, so going offline is announced once.
  */
 export function OfflineBanner() {

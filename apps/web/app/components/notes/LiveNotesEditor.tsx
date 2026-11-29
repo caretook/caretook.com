@@ -22,10 +22,10 @@ import { ProviderMention, useMentionPopup } from "./useMentionPopup";
 import { NOTE_FRAGMENT } from "@caretook/data/domain";
 
 /** The bar above the text: the toolbar, and the full-screen button. */
-const BAR = "border-base-300 bg-(--color-field)/95 sticky top-0 z-10 border-b p-1 backdrop-blur";
+const BAR = "border-base-300 bg-(--color-field)/95 sticky z-10 border-b p-1 backdrop-blur";
 
-/** The bar's corners on the page (full screen fills the screen, square). */
-const ROUNDED = "rounded-t-box";
+/** On the page: the bar's corners, and it sticks under the /app header (full screen fills the screen, square, at its top). */
+const ROUNDED = "rounded-t-box top-(--app-header-h)";
 
 /** Full screen: the bar clear of a notch (top and sides), the text clear of the sides and home bar. */
 const SAFE_BAR =
@@ -199,7 +199,7 @@ export function LiveNotesEditor({
     >
       {fullScreen && full ? (
         // Wide: one row (title, avatars, toolbar, Exit). Phone: the toolbar on its own row below.
-        <div className={`${BAR} ${SAFE_BAR} flex flex-wrap items-center gap-1`} data-note-bar="">
+        <div className={`${BAR} ${SAFE_BAR} top-0 flex flex-wrap items-center gap-1`} data-note-bar="">
           <h2 className={`${TITLE_SECTION} order-1 min-w-0 flex-1 truncate px-2`}>{fullScreen.title}</h2>
           {fullScreen.aside && <div className="order-2 flex shrink-0 items-center">{fullScreen.aside}</div>}
           {toolbar && <div className="order-4 basis-full sm:order-3 sm:basis-auto">{toolbar}</div>}
