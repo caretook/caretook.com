@@ -256,6 +256,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1123 | chore | triaged | contract-migrations-3 |  | Take todo.event_id out of the device schema (apps/web/app/lib/sync/schema.ts), TodoRow and LocalTodo in todos.sync.ts, the browser-test fixtures and DEVICE_ONLY_COLUMNS in syncRegistry.test.ts |
 | B-1124 | change | dropped | fixes-ui |  | Dark tab bar glass: at the PRD's 40% the Jot tab bar no longer stands apart from a card in dark mode (1.00:1 against base-100); decide whether dark glass goes back up |
 | B-1125 | bug | landed | fixes-bug | prd/fixes-bug | Todo Undo toast closed with its x: a tick within 10 s still joins the old offer and reads 'Done: 2 to-dos' |
+| B-1126 | bug | inbox |  |  | Jot window jumps up and cuts off its top when the keyboard opens (installed PWA only) |
 
 ## Items
 
@@ -1213,3 +1214,12 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit: 4d1904aa4
 
 - 2026-11-29 (prd/fixes-ui): From fixes-ui slice 122 (B-1052): the toast queue's public API doesn't say when a toast closes, so lib/todos/todoUndo.ts keeps the offer for its 10 s after the user dismisses it.
+
+### B-1126 · bug · Jot window jumps up and cuts off its top when the keyboard opens (installed PWA only)
+
+- status: inbox
+- prd:
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): From the inbox: Focusing the Jot input opens the iOS keyboard, and the whole centred Jot window shifts up the page so its top (the input's top edge) is clipped under the status bar. Seen only in the installed PWA (standalone), not in Safari. Screenshot 2026-11-29 08:43 on iPhone, dark theme, a vital draft 'No 130/78'. Likely the centring vs the visual viewport in standalone mode; see lib/app-shell/keyboard.ts and the Jot window from jot (B-1083). (inbox key 3beceb0a313a)
