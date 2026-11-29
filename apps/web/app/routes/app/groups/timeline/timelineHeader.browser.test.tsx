@@ -4,6 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import { at, fx, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures";
 import { TEST_NOW, fixClock, found, waitUntil } from "../../../../../test/found";
 import { deviceZone, SECOND_ZONE } from "../../../../../test/zone";
+import { closeQuickEntry, quickEntryIsOpen } from "~/lib/assistant/quickEntryOpen";
 import { EMPTY_TODAY_TEXT } from "./TimelineEntryList";
 import {
   chooseEasyMode,
@@ -523,7 +524,7 @@ describe("the empty Today", () => {
     fx.note({ text: "Quiet afternoon", occurredAt: at(pastNoon(3)) }),
   ];
 
-  test("a writer with nothing today sees the line under Today, older days below; Add an entry focuses the quick-entry field", async () => {
+  test("a writer with nothing today sees the line under Today, older days below; Add an entry opens Jot", async () => {
     await openTimeline({ role: "caretaker", fixtures: olderDays });
     await waitUntil(() => rows().length === 2, "the rows");
     const prompt = await found(emptyToday);
@@ -533,11 +534,11 @@ describe("the empty Today", () => {
     expect(dayHeaders()).toHaveLength(3);
     expect(document.querySelector("[data-empty]")).toBeNull();
 
+    // The full timeline has no quick-entry box of its own: Add an entry opens the Jot window (the group layout's).
+    expect(document.querySelector('textarea[name="quickEntry"]')).toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Add an entry" }));
-    const field = document.querySelector<HTMLTextAreaElement>('textarea[name="quickEntry"]')!;
-    await expect.poll(() => document.activeElement).toBe(field);
-    // It only focuses the field: no suggestions open.
-    expect(page.getByRole("dialog").query()).toBeNull();
+    await expect.poll(quickEntryIsOpen).toBe(true);
+    closeQuickEntry();
   });
 
   test("it sits in a bordered, rounded box like an entry row's list, and still offers Add an entry", async () => {
