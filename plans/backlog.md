@@ -13,7 +13,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | PRD | Flags | After | Hot files | Doc and notes |
 | --- | ----- | ----- | --------- | ------------- |
 | `fixes-bug` | standing | — | — | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
-| `fixes-ui` | standing | — | — | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
+| `fixes-ui` | standing | — | `apps/web/app/components/entry/`, `apps/web/app/routes/app/groups/timeline/`, `apps/web/app/components/medications/`, `apps/web/app/lib/medications/`, `apps/web/app/components/ui/FilterMenu`, `apps/web/app/routes/app/groups/settings/symptoms/`, `apps/web/app/routes/app/groups/settings/tags/`, `apps/web/app/routes/app/layout/`, `apps/web/app/routes/marketing/` | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
 | `marketing-3` | done | — | `apps/web/app/routes/marketing/sections/`, `apps/web/app/routes/marketing/home/`, `apps/web/app/routes/marketing/features/`, `apps/web/app/routes/marketing/layout/`, `apps/web/app/routes/marketing/accessibility/`, `apps/web/app/routes/marketing/contact/route.tsx`, `apps/web/app/routes/marketing/site/pages.ts`, `apps/web/app/routes/marketing/routes.ts`, `scripts/browser-checks/marketing.spec.mjs`, `docs/research/` | to write: marketing copy and site refresh (B-887, B-888, B-855, B-836, B-563, B-829); split from the held marketing topic 2026-11-28 by the user |
 | `account-security` | done | — | `packages/auth/`, `packages/api/src/rateLimit.ts`, `packages/api/src/procedures.ts`, `packages/api/src/connectors/http.ts`, `packages/api/src/calendars/feed.ts`, `packages/api/src/marketing/publicForms.ts`, `packages/data/src/services/careGroupMemberService.ts`, `packages/data/src/services/careGroupInviteService.ts`, `packages/data/src/services/joinRequestService.ts`, `packages/data/src/services/connectorGrantService.ts`, `packages/data/src/services/groupAdminService.ts`, `packages/data/src/services/accountAdminService.ts`, `packages/data/src/services/adminAuditService.ts`, `packages/data/src/db/roles/`, `packages/notifications/`, `scripts/browser-checks/session-end.spec.mjs`, `scripts/browser-checks/roundtrip.spec.mjs` | to write (B-85: two-factor required for owners, admins and staff; breached-password check) · Depends on: `invites` (done); B-80 (the Devices page) first (soft) · Hot files: `packages/auth`, account settings, group settings Members, `careGroupService` and the access-code and invite flows (owners must enrol) |
 | `free-limits` | done | — | `packages/data/src/services/careGroupService.ts`, `packages/data/src/services/groupLimitService.ts`, `packages/data/src/db/schema/admin/appSettings.ts`, `packages/data/src/db/schema/admin/staffRules.ts`, `packages/data/src/db/schema/admin/adminAudit.ts`, `packages/data/src/db/schema/auth/user.ts`, `packages/data/src/db/migrations/`, `packages/data/src/permissions/auth.ts`, `packages/api/src/admin/usersAdmin.ts`, `apps/web/app/routes/admin/user/` | — |
@@ -242,8 +242,8 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1044 | feature | triaged | quick-entry-find |  | Quick entry 'go to <provider or medication>' by name (after moving the parser's name matchers into the assistant domain) |
 | B-1045 | bug | triaged | fixes-tooling |  | Inbox handoff (risa rotate --self) didn't work |
 | B-1046 | bug | in-progress | fixes-bug | prd/fixes-bug | Timeline sometimes renders blank: only the Today header and vitals summary show, the rest of the… |
-| B-1047 | feature | triaged | fixes-ui |  | Pull down to refresh in the installed PWA (no browser reload control there; a tester had to close… |
-| B-1048 | feature | triaged | fixes-ui |  | Symptom catalog list: make each symptom's entry count a link to the timeline already filtered to… |
+| B-1047 | feature | ready | fixes-ui | prd/fixes-ui | Pull down to refresh in the installed PWA (no browser reload control there; a tester had to close… |
+| B-1048 | feature | ready | fixes-ui | prd/fixes-ui | Symptom catalog list: make each symptom's entry count a link to the timeline already filtered to… |
 | B-1049 | bug | staging | fixes-bug | prd/fixes-bug | A deleted medication pass's name is scrubbed, so the connector's listMedications shows blank pass names in an old schedule (it reads deleted passes on purpose) |
 | B-1050 | change | triaged | undo-first |  | Finishing a todo's last subtask silently completes the parent and it vanishes from the list;… |
 | B-1052 | change | triaged | fixes-ui |  | Todo tick Undo shows in the page (an inline 'Done: … Undo' line under the list) instead of the… |
@@ -259,11 +259,11 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1067 | chore | triaged | fixes-nit |  | careGroupService.remove and the Details route compare group roles as strings ('owner'), against care-groups' rule to use isOwnerRole; also the connectors check at careGroupService.ts:102 |
 | B-1068 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/timeline/timelineTagEdit.browser.test.tsx: deleting a tag an owner deletes a tag after a dialog naming its records |
 | B-1069 | chore | triaged | fixes-tooling |  | Recheck the realpath wrapper in pnpm test:tooling once Risa ships RISA-1093 |
-| B-1070 | change | triaged | fixes-ui |  | Marketing meta descriptions say 'care notebook for families' while the hero now says 'A shared care journal' |
+| B-1070 | change | ready | fixes-ui | prd/fixes-ui | Marketing meta descriptions say 'care notebook for families' while the hero now says 'A shared care journal' |
 | B-1071 | bug | staging | fixes-bug | prd/fixes-bug | CI: the build job fails on dev |
 | B-1072 | bug | triaged | account-security-3 |  | The /connect page and Google Calendar connect and callback carry no rate limit: they read the session in process, so neither the per-session limit nor Better Auth's count them (callLimits.ts lists them unlimited) |
 | B-1073 | chore | triaged | fixes-tooling |  | The limits manifest's betterAuth.* numbers (copied from Better Auth 1.7.25) and its hand-listed HTTP routes aren't checked against Better Auth or routes.ts, so an upgrade or a new route can drift unnoticed |
-| B-1074 | change | in-progress | code-health-6 | prd/code-health-6 | Move the remaining device SQL into area *.sync.ts files (search, planner, entry, timeline, todo, provider, medication pages): empties code-health-3's device SQL guard in libLayout.test.ts |
+| B-1074 | change | ready | code-health-6 | prd/code-health-6 | Move the remaining device SQL into area *.sync.ts files (search, planner, entry, timeline, todo, provider, medication pages): empties code-health-3's device SQL guard in libLayout.test.ts |
 | B-1075 | change | triaged | code-health-9 |  | Derive the remaining hand-typed device row types (about 84) from the device schema with code-health-3's DeviceRow helper |
 | B-1076 | change | triaged | code-health-7 |  | Device writers onto the shared refuse, invalid and canWrite (medications, todos, tags, appointments, assistant, entry todos, conditions, care periods): empties code-health-3's refusals guard |
 | B-1077 | change | triaged | code-health-11 |  | Services onto the one invalid (about 23 left): empties code-health-3's invalid guard in serviceLayout.test.ts |
@@ -273,14 +273,14 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1081 | change | triaged | fixes-perf |  | Drop the savepoint a service's own transaction opens inside a sync write (two of a PATCH's round trips), keeping replayed DELETEs and nothingUpdated updates applied |
 | B-1082 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx: the list's Tag filter ?tag= narro… |
 | B-1083 | feature | triaged | quick-entry-4 |  | Jot: quick entry renamed Jot, opened from a raised center button in the phone tab bar into a… |
-| B-1084 | bug | triaged | fixes-ui |  | Med time rows on the timeline (a round's folded doses, PassLogItem) have no ⋯ menu like every other… |
-| B-1085 | bug | triaged | fixes-ui |  | Condensed timeline rows: the kind icon on the left and the ⋯ menu and author avatar on the right… |
+| B-1084 | bug | ready | fixes-ui | prd/fixes-ui | Med time rows on the timeline (a round's folded doses, PassLogItem) have no ⋯ menu like every other… |
+| B-1085 | bug | in-progress | fixes-ui | prd/fixes-ui | Condensed timeline rows: the kind icon on the left and the ⋯ menu and author avatar on the right… |
 | B-1086 | change | triaged | code-health-9 |  | Move the last device SQL into area *.sync.ts files (the member looks hook, the invite card, the medication page loader, the pass route): empties code-health-3's device SQL guard in libLayout.test.ts |
 | B-1087 | bug | landed | fixes-bug | prd/fixes-bug | Settings refresh drops providersView: the background refresh in lib/app-shell/me.ts caches the server's copy without providersView, so a providers layout changed on another device never reaches this device's cache |
 | B-1088 | change | triaged | code-health-9 |  | The medications sweeps of code-health-7: the three lib/medications device writers onto the shared refuse, invalid and canWrite, medicationService onto the one invalid, medicationFormData and medicationStatusForm onto formString, and the medications sheet routes' shouldRevalidate onto the shared one |
 | B-1089 | bug | triaged | fixes-tooling |  | Browser check flake: layout-offline.spec.mjs 'online: nothing left pending' reads the pending key right after the server shows cards, before the client's clearPending runs (failed once at load 12, passed alone 3x) |
 | B-1090 | chore | triaged | code-health-12 |  | Rewrite the plan-reference comments ('slice N', PRD names) under packages/ (about 331 lines in 268 files) to say what the code does, extending the plan-reference guard's swept list; plus any files code-health-8 left over |
-| B-1091 | bug | triaged | fixes-ui |  | The filter icon is wrong everywhere: it looks like a settings icon, not a filter icon |
+| B-1091 | bug | ready | fixes-ui | prd/fixes-ui | The filter icon is wrong everywhere: it looks like a settings icon, not a filter icon |
 | B-1092 | feature | triaged | quick-entry-find |  | Jot can search and filter the timeline by symptoms, medication doses, or any other filter we can… |
 | B-1093 | feature | triaged | quick-entry-find |  | Jot can search anything, not just filter; may need a keyword to trigger search |
 | B-1094 | bug | landed | fixes-bug | prd/fixes-bug | Print blocks PrintAllergies and PrintConditions hard-code their ids (print-allergies, print-conditions): two on one page (the booklet's front page and medication list) duplicate ids and cross their aria-labelledby |
@@ -288,6 +288,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1096 | chore | triaged | fixes-nit |  | Move the medication list, weekly and emergency print sheets into a shared print feature folder so the booklet stops importing route folders |
 | B-1097 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx: quick tags on rows on a full card a ca… |
 | B-1098 | change | triaged | fixes-nit |  | readCarePeriodPage (lib/care-periods/carePeriods.sync.ts) runs the live-note start's two reads inline: move it onto readNoteStart |
+| B-1099 | bug | triaged | fixes-bug |  | Undoing a med round's delete from the timeline ⋯ writes the doses again as new rows credited to whoever undid it, not the original logger (no server restore for one's own delete) |
 
 ## Items
 
@@ -1155,20 +1156,20 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1047 · feature · Pull down to refresh in the installed PWA (no browser reload control there; a tester had to close…
 
-- status: triaged
+- status: ready
 - prd: fixes-ui
-- owner:
-- commit:
+- owner: prd/fixes-ui
+- commit: b29c9b39b
 
 - 2026-11-28 (Robert Bo Davis): From the inbox: Pull down to refresh in the installed PWA (no browser reload control there; a tester had to close and reopen the app to recover a stuck screen, B-1046)
 - 2026-11-28 (Robert Bo Davis): Small UI flow addition for the standalone PWA only (display-mode: standalone); must not fight the timeline's infinite scroll or the browser's own pull-to-refresh. Related to B-1046.
 
 ### B-1048 · feature · Symptom catalog list: make each symptom's entry count a link to the timeline already filtered to…
 
-- status: triaged
+- status: ready
 - prd: fixes-ui
-- owner:
-- commit:
+- owner: prd/fixes-ui
+- commit: 4f9dbe973
 
 - 2026-11-28 (Robert Bo Davis): From the inbox: Symptom catalog list: make each symptom's entry count a link to the timeline already filtered to that symptom, so you can find the last time it happened without scrolling; show the link only when it has entries (alpha tester)
 - 2026-11-28 (Robert Bo Davis): Timeline filtering already exists (list-filters); this links the count to a filtered-timeline URL. No link at 0 entries (user, 2026-11-28). Reuse the shared filter and link controls; if other catalogs (tags, vitals) show counts, they should link the same way.
@@ -1323,10 +1324,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1070 · change · Marketing meta descriptions say 'care notebook for families' while the hero now says 'A shared care journal'
 
-- status: triaged
+- status: ready
 - prd: fixes-ui
-- owner:
-- commit:
+- owner: prd/fixes-ui
+- commit: 5a551881f
 
 - 2026-11-28 (prd/marketing-3): From marketing-3 slice 7 (B-855): the user's exact hero descriptor says 'care journal'; home, features, FAQ and About meta descriptions still say 'care notebook for families', and site/meta.test.ts holds that phrase. Needs the user's wording call; a fix edits the four descriptions and that test.
 
@@ -1362,10 +1363,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1074 · change · Move the remaining device SQL into area *.sync.ts files (search, planner, entry, timeline, todo, provider, medication pages): empties code-health-3's device SQL guard in libLayout.test.ts
 
-- status: in-progress
+- status: ready
 - prd: code-health-6
 - owner: prd/code-health-6
-- commit:
+- commit: dbc3355d5
 
 - 2026-11-28 (plan/code-health-3): Cut from B-364 by the code-health-3 planner, 2026-11-28: the guard lands with its exception list; medications files wait for med-intervals.
 - 2026-11-28 (plan/code-health-6): code-health-6 planner, 2026-11-28: this topic moves 15 of the 19 files; the last four went to B-1086 (code-health-9).
@@ -1462,19 +1463,19 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1084 · bug · Med time rows on the timeline (a round's folded doses, PassLogItem) have no ⋯ menu like every other…
 
-- status: triaged
+- status: ready
 - prd: fixes-ui
-- owner:
-- commit:
+- owner: prd/fixes-ui
+- commit: 4f9dbe973
 
 - 2026-11-28 (Robert Bo Davis): From the inbox: Med time rows on the timeline (a round's folded doses, PassLogItem) have no ⋯ menu like every other entry: give them the shared EntryMenu with Edit (the round's pass sheet), Copy link (its day) and Delete (the whole round, writers with delete permission, undone with Undo, no confirm); viewers get Copy link only
 - 2026-11-28 (Robert Bo Davis): Proposed fixes-ui: a missing shared control on one row type (look and flow), not wrong data. From the user 2026-11-28: the menu holds Edit, Copy link, Delete. Reuse EntryMenu/EntryActions; Delete removes the round via removeDoses with the shared Undo toast.
 
 ### B-1085 · bug · Condensed timeline rows: the kind icon on the left and the ⋯ menu and author avatar on the right…
 
-- status: triaged
+- status: in-progress
 - prd: fixes-ui
-- owner:
+- owner: prd/fixes-ui
 - commit:
 
 - 2026-11-28 (Robert Bo Davis): From the inbox: Condensed timeline rows: the kind icon on the left and the ⋯ menu and author avatar on the right aren't vertically aligned with the row's centre text
@@ -1529,10 +1530,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1091 · bug · The filter icon is wrong everywhere: it looks like a settings icon, not a filter icon
 
-- status: triaged
+- status: ready
 - prd: fixes-ui
-- owner:
-- commit:
+- owner: prd/fixes-ui
+- commit: 4f9dbe973
 
 - 2026-11-28 (Robert Bo Davis): Triaged: an icon swap on the shared filter control everywhere, a UI fix (fixes-ui).
 
@@ -1596,3 +1597,12 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit:
 
 - 2026-11-28 (prd/code-health-6): Found by code-health-6 slice 1 (readNoteStart, notes.sync.ts). Not on the SQL guard list since it already lives in a .sync.ts file; same rows, no behaviour change.
+
+### B-1099 · bug · Undoing a med round's delete from the timeline ⋯ writes the doses again as new rows credited to whoever undid it, not the original logger (no server restore for one's own delete)
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-28 (prd/fixes-ui): From fixes-ui slice 116 (B-1084): relogPassLog re-logs through logDoses with new ids because mayRestoreDose refuses a restore by the deleter (updatedBy === uploader). Needs a server restore path for the deleter's own Undo (keep ids, createdBy, created_at).
