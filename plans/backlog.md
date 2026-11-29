@@ -257,6 +257,8 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1124 | change | dropped | fixes-ui |  | Dark tab bar glass: at the PRD's 40% the Jot tab bar no longer stands apart from a card in dark mode (1.00:1 against base-100); decide whether dark glass goes back up |
 | B-1125 | bug | landed | fixes-bug | prd/fixes-bug | Todo Undo toast closed with its x: a tick within 10 s still joins the old offer and reads 'Done: 2 to-dos' |
 | B-1126 | bug | triaged | fixes-ui |  | Jot window jumps up and cuts off its top when the keyboard opens (installed PWA only) |
+| B-1127 | bug | inbox |  |  | Jot is too slow to open on the first tap; quick entry has to feel instant |
+| B-1128 | bug | inbox |  |  | Jot doesn't focus its input on open; the user should be able to type at once |
 
 ## Items
 
@@ -1225,3 +1227,21 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-29 (Robert Bo Davis): From the inbox: Focusing the Jot input opens the iOS keyboard, and the whole centred Jot window shifts up the page so its top (the input's top edge) is clipped under the status bar. Seen only in the installed PWA (standalone), not in Safari. Screenshot 2026-11-29 08:43 on iPhone, dark theme, a vital draft 'No 130/78'. Likely the centring vs the visual viewport in standalone mode; see lib/app-shell/keyboard.ts and the Jot window from jot (B-1083). (inbox key 3beceb0a313a)
 - 2026-11-29 (Robert Bo Davis): Proposed fixes-ui: a layout fault in the Jot window (B-1083's, jot is closed), no data at stake; small enough for a wave.
 - 2026-11-29 (Robert Bo Davis): Proposed fixes-ui: a layout fault in the Jot window (B-1083's; jot is closed), no data at stake; small enough for a wave.
+
+### B-1127 · bug · Jot is too slow to open on the first tap; quick entry has to feel instant
+
+- status: inbox
+- prd:
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): From the inbox: User 2026-11-29: 'Jot modal is too slow to open on first click. If it is supposed to be quick entry it has to feel quick.' First open only, so likely the lazy-loaded Jot chunk (parser, cards) fetched on tap; preload it when the app is idle or on pointerdown, and show the window and input before the rest loads. (inbox key 6bd50782c12b)
+
+### B-1128 · bug · Jot doesn't focus its input on open; the user should be able to type at once
+
+- status: inbox
+- prd:
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): From the inbox: User 2026-11-29: 'need to focus on input box on open so user can immediately start typing.' On iOS the keyboard opens only when focus() runs inside the tap's own handler, so focus synchronously in the click, not after an await or a lazy load (ties in with the first-open slowness item). (inbox key e0cbf8875d26)
