@@ -419,6 +419,21 @@ describe("interval doses", () => {
     expect(atEdge).toBe(doseSlotId("iv", "2026-11-19", `@${at("08:00").toISOString()}`, "given"));
   });
 
+  it("a known instance moment keys to the minute, as one found from its time does", () => {
+    const schedule = every(4, "2026-11-19T16:00:42.123Z");
+    const known = doseSlotIdFor(
+      {
+        medicationId: M,
+        status: "given",
+        scheduledFor: "08:00",
+        occurredAt: at("08:05"),
+        slotAt: "2026-11-19T16:00:42.123Z",
+      },
+      { timeZone: LA, ...slotIdReach(schedule) },
+    );
+    expect(known).toBe(idOf(schedule, M, "08:00", at("08:05")));
+  });
+
   it("one tap on a from-given dose overdue over a day gets the slot id Given all gives it", () => {
     const schedule = every(6, at("08:00").toISOString(), "given");
     const iv = med("iv", schedule);

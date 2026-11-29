@@ -251,9 +251,12 @@ export const doseSlotIdFor = (
     byMoment?: boolean;
   },
 ) => {
-  const known = dose.slotAt ? new Date(dose.slotAt) : null;
-  if (byMoment && known && !Number.isNaN(known.getTime()))
-    return doseSlotId(dose.medicationId, dayInZone(known, timeZone), `@${known.toISOString()}`, dose.status);
+  // To the minute, as its clock time names it: the id a writer finding the moment from the time gives.
+  const known = dose.slotAt ? Math.floor(new Date(dose.slotAt).getTime() / MINUTE) * MINUTE : Number.NaN;
+  if (byMoment && !Number.isNaN(known)) {
+    const at = new Date(known);
+    return doseSlotId(dose.medicationId, dayInZone(at, timeZone), `@${at.toISOString()}`, dose.status);
+  }
   if (byMoment && dose.scheduledFor) {
     const at = doseSlotMoment({
       occurredAt: dose.occurredAt,
