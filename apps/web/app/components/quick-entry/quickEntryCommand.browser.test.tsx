@@ -7,7 +7,7 @@ import { TEST_GROUP } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 
-// Commands from the quick entry sheet (quick-entry-3, slice 5): a whole line
+// Commands from the quick entry sheet: a whole line
 // that opens a page or the timeline on a day shows one command card, and Go
 // runs it (`runCommand`), here or in a new tab, then closes the sheet. The
 // real frame around the probe (test/probe.tsx), which shows where it is.

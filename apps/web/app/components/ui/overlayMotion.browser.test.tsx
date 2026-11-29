@@ -5,7 +5,7 @@ import { cdp, page, userEvent } from "vitest/browser";
 import { renderInRouter } from "../../../test/device";
 import { ChoiceDialog, ConfirmDialog, Menu, Popover } from "./index";
 
-// Overlay motion (ui-kit-3 slice 5; 240 ms, B-613): menus, popovers and the
+// Overlay motion (240 ms, B-613): menus, popovers and the
 // native modal dialogs fade in and out on `--motion`, with no scale; under
 // "reduce motion" nothing animates and each is gone at once (toasts:
 // Toast.browser.test.tsx).
