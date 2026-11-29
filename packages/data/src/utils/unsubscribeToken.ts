@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { linkSubkey } from "./linkToken";
 
-// The one-click unsubscribe link in reminder emails (appointments-2 slice 6):
+// The one-click unsubscribe link in reminder emails:
 // `<user>.<group>.<signature>`, an HMAC-SHA256 over the user and group under
 // a key derived from INVITE_LINK_KEY. It never expires (an unsubscribe link
 // must keep working) and only turns that member's reminders off in that

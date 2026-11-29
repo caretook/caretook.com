@@ -12,12 +12,12 @@ import { CodeChallengeMethod, OAuth2Client } from "google-auth-library";
 import { newError } from "../errors";
 import { GOOGLE_CALENDAR_SCOPE, googleRedirectUri } from "./client";
 
-// The real Google Calendar client (appointments-2, slice 7), used only when
+// The real Google Calendar client, used only when
 // GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set. Errors become
 // `googleCalendar:*` codes with Google's HTTP status alone: a gaxios error
 // holds the request, Authorization header included, so it's never kept as
 // a cause or logged. Tests use the fake; `pnpm calendar:google-smoke`
-// (slice 9) checks this one against a real account.
+// checks this one against a real account.
 
 type HttpFailure = {
   status?: number;

@@ -75,7 +75,7 @@ export const AUTH_PERMISSIONS = {
 
   jwksSchema: SYSTEM_ONLY_SCHEMA,
 
-  // The OAuth provider plugin's tables (connectors PRD), likewise.
+  // The OAuth provider plugin's tables, likewise.
   oauthClientSchema: SYSTEM_ONLY_SCHEMA,
 
   oauthResourceSchema: SYSTEM_ONLY_SCHEMA,
