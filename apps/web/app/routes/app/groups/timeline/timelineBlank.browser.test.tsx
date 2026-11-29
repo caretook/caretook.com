@@ -138,6 +138,9 @@ describe("back to Today from another page of the group", () => {
     }
 
     await userEvent.click(await found(logo));
+    // The app's `ScrollRestoration` takes a new navigation to the top; the test
+    // router has none, and the fixed header's logo needs no scroll to be tapped.
+    window.scrollTo(0, 0);
     await waitUntil(() => window.scrollY === 0 && rows().length >= 90, "the top of the same window");
     await frames();
     // Today's day is past the newest page now, and still never settled: its rows are always drawn.

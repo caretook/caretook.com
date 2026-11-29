@@ -91,6 +91,8 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
   const compact = useScrolledDown();
   return (
     <>
+      {/* The header's full height in the page's flow, before it, so the announcement stays right after the header. */}
+      <div aria-hidden="true" className="h-16 print:hidden" data-app-header-space="" />
       {/* The phone's 16px gutter up to `lg`: at 640 the section links and search need the room (headerFit). */}
       {/* Fixed (z-40: over the page's sticky headings and the offline strip, under sheets) at --app-header-h. */}
       <header
@@ -122,7 +124,6 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
           <UserMenu user={user} easy={easy} severalGroups={severalGroups} />
         </div>
       </header>
-      <div aria-hidden="true" className="h-16 print:hidden" data-app-header-space="" />
       <div data-region="announcement" className="print:hidden">
         <Announcement pathname={pathname} />
       </div>
