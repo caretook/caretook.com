@@ -14,13 +14,14 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State                                                                        | Merge     |
-| ----- | ------ | ---------------------------------------------------------------------------- | --------- |
-| 113   | B-1148 | merged + fix; CI green (46303007418, synced 46303448698); PR #438, Codex out | 3fc44707f |
+| Slice | Item | State | Merge |
+| ----- | ---- | ----- | ----- |
 
 **Wave 41 landed** (2026-11-29): PR #429 (dev 4eb8397), Codex out of credits (--no-review), CI integration green (run 46284269615) + on the synced tip a32a8498 (run 46284752131); no browser checks needed; to-test `2026-11-29-1140-fixes-bug.md`. B-1135 done (slice 112 merged ff0640f11: the wipe skips `APP_APPEND_ONLY_TABLES`; the audit log has no FKs since 0052). Anchors fixed (slice 106's old inbox path reworded). Slice worktree removed.
 
-**Wave 43** (2026-11-29): ingest brought B-1148 (Jot vitals units on either side of the number); slice 113 written, hot `packages/data/src/db/schema/assistant/quickEntry`, agent on opus.
+**Wave 43 landed** (2026-11-29): PR #438 (dev fdc7e5f82), Codex out of credits (--no-review), CI integration green (run 46303007418) + on the synced tip 1ffe3d94 (run 46303448698); no browser checks needed; to-test `2026-11-29-1501-fixes-bug.md`. B-1148 done (slice 113 merged 3cd3382b1, fix 3fc44707f: the vital word lists moved to `domain/assistant/quickEntryVitalWords.ts`, off both entry points, since `schemaExports.test.ts` freezes the schema list). Assistant doc folded. Slice worktree removed.
+
+Idle hand-over after wave 43: no slice in flight.
 
 **Wave 42 check** (2026-11-29, after a restart): no journal, no slice worktrees or unmerged slices; ingest found nothing new; no triaged fixes-bug items (B-752 under ci-flakes; B-1046 held for report 2). Closing (`risa rm fixes-bug`).
 
