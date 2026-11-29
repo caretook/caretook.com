@@ -8,12 +8,12 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher). Slice agents on opus.
 
-**Now (2026-11-29):** wave 1 landed in dev through PR #401 (58075c2) at tier integration, without Codex review (out of credits). Wave 2: slice 2 handed off (518daafea, check green) and merged (81ec88e1e) ; integration gate green (run 46246655569, 8680ce3f); dev sync skipped (no shared files); PR #403 open, Codex review waiting. Running at its start: `free-limits-2` (holds `packages/auth/src/tickets.ts`, `limits.ts`: skip), `fixes-tooling`. Hot files set to the guard plus `packages/auth/`, `packages/notifications/`, `packages/data/scripts/`. Dev brake B-1103 (build job) was up at the start: check before landing. Lessons: run Prettier after every _Status_ edit (a hand edit braked CI once); integration flakes in touched files need a rerun.
+**Now (2026-11-29):** wave 2 landed in dev through PR #403 (dev 6ad781f) at tier integration (run 46247665223), without Codex review (out of credits). Two dev syncs were needed (2e3e88132, 769130a81). Next: wave 3 (slice 3). At its start re-check running topics (`risa backlog prd list`; `data-rights-2` lists `packages/data/src/errors/care-groups.ts`) and set hot files to the guard plus slice 3's prefixes. Hot files between waves: the guard alone. `LEFT` so far: `packages/auth/src/limits.ts`, `tickets.ts` (free-limits-2). Lessons: run Prettier after every _Status_ edit; integration flakes in touched files need a rerun; dev moves fast, so land right after the gate.
 
 | Slice | Wave | State   | Merge into `prd/code-health-12` (slice commits) |
 | ----- | ---- | ------- | ----------------------------------------------- |
 | 1     | 1    | landed  | 93c65dff8 (549102efd)                           |
-| 2     | 2    | merged  | 81ec88e1e (518daafea)                           |
+| 2     | 2    | landed  | 81ec88e1e (518daafea)                           |
 | 3     | 3    | planned |                                                 |
 | 4     | 4    | planned |                                                 |
 | 5     | 5    | planned |                                                 |
