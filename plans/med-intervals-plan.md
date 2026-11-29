@@ -19,7 +19,7 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now (2026-11-29):** wave 4 landed in dev as 3c81f0cee (PR #391; see history). Synced: up to date. **Wave 5 started: slice 6 (opus)**, with B-1116 and B-1110 folded into it (keep the stored amount on save; no new UX); backlog session asked, reply pending. B-938 stays in progress. Notes for later slices: `intervalSlots` needs `now` (slice 7's weekly sheet needs its own grid walk or an option); from due over 4 h, a dose 2–4 h after an overdue instance answers nothing (window rule); interval pass keys contain an ISO moment; the connector's `dose_schedule` reads no doses, so from given shows no next once given (slice 7's wording); sure answers use the current rule's gap, so on a change day an old from-given span's seed can be slightly off; `DueDoses.tomorrow` is read only by the strip.
+**Now (2026-11-29):** wave 4 landed in dev as 3c81f0cee (PR #391; see history). Synced: up to date. **Wave 5 started: slice 6 (opus): worktree med-intervals-6 made, agent spawned**, with B-1116 and B-1110 folded into it (keep the stored amount on save; no new UX); backlog session asked, reply pending. B-938 stays in progress. Notes for later slices: `intervalSlots` needs `now` (slice 7's weekly sheet needs its own grid walk or an option); from due over 4 h, a dose 2–4 h after an overdue instance answers nothing (window rule); interval pass keys contain an ISO moment; the connector's `dose_schedule` reads no doses, so from given shows no next once given (slice 7's wording); sure answers use the current rule's gap, so on a change day an old from-given span's seed can be slightly off; `DueDoses.tomorrow` is read only by the strip.
 
 ## Architectural decisions
 
