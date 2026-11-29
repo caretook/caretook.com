@@ -266,7 +266,7 @@ export const seedRows = (now = Date.now()) => {
         doneBy: todo.doneBy ?? null,
         providerId: todo.provider ? providerIdIn(groupId, todo.provider) : null,
         medicationId: todo.medication ? medicationIdIn(groupId, todo.medication) : null,
-        eventId: todo.event ? appointmentIdIn(groupId, todo.event) : null,
+        linkedEventId: todo.event ? appointmentIdIn(groupId, todo.event) : null,
         repeatRule: chain?.repeatRule ?? null,
         repeatStartsOn: chain?.repeatStartsOn ?? null,
         repeatId: chain?.repeatId ?? null,
@@ -291,7 +291,7 @@ export const seed = async () => {
   await db
     .insert(todoSchema)
     .values(
-      rows.map(({ assignee, author, doneBy, ...row }) => ({
+      rows.map(({ assignee, author, doneBy, linkedEventId: _linkedEventId, ...row }) => ({
         ...row,
         assigneeId: idOf(assignee),
         doneBy: idOf(doneBy),
@@ -304,11 +304,11 @@ export const seed = async () => {
   // Each seeded todo's event is also a link row, as the migration's
   // backfill makes for stored todos: the device reads links from rows.
   const links = rows
-    .filter((row) => row.eventId)
+    .filter((row) => row.linkedEventId)
     .map((row) => ({
-      id: entryTodoId(row.eventId!, row.id),
+      id: entryTodoId(row.linkedEventId!, row.id),
       groupId: row.groupId,
-      entryId: row.eventId!,
+      entryId: row.linkedEventId!,
       todoId: row.id,
       createdBy: idOf(row.author)!,
       updatedBy: idOf(row.author)!,
