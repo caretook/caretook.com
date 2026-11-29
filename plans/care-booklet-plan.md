@@ -8,17 +8,17 @@
 
 **From the user:** (none yet)
 
-**Now (2026-11-28):** wave 1: slice 1 (opus) merged (3eb062cbc); its fix was the area doc stub `docs/domain/booklet.md` (1227bf5d0), which later slices need too. CI `components` green on the synced tip 9c4aa981 (run 46205210173). Browser: `--changed` needs none. PR #370 open; Codex review waiting. Next: land wave 1 (`--tier components`), report, rotate. B-918 stays claimed until slice 5.
+**Now (2026-11-28):** wave 1 landed in dev through PR #370 (merge 3eb062cbc). Wave 2: slice 2 (opus) handed off (1fc283dff, check green) and merged (d0eb2fd6e); wave gate green (components, run 46207297389 on d0eb2fd6); `care-booklet-2` removed; sync skipped (no shared files). PR #373 open; Codex clean on 9d4740c. Docs folded into `docs/domain/booklet.md` (_The route_). Land refused on a live dev brake (B-1071): `risa sync --force` merged dev (9cb473e10); components CI out on the synced tip, then land again. Filed B-1094 (fixes-bug): the print blocks' hard-coded ids clash once slice 3 puts the medication list beside the front page. Backlog ingest at the boundary: nothing new for care-booklet. B-918 stays claimed until slice 5. Docs so far: `docs/domain/booklet.md` (started; complete it at the last landing) and AGENTS.md's _Area index_.
 
-| Slice | Wave | State            | Merge into `prd/care-booklet` (slice commits) |
-| ----- | ---- | ---------------- | --------------------------------------------- |
-| 1     | 1    | merged 3eb062cbc |                                               |
-| 2     | 2    | planned          |                                               |
-| 3     | 3    | planned          |                                               |
-| 4     | 3    | planned          |                                               |
-| 5     | 3    | planned          |                                               |
-| 6     | 3    | planned          |                                               |
-| 7     | 3    | planned          |                                               |
+| Slice | Wave | State                             | Merge into `prd/care-booklet` (slice commits) |
+| ----- | ---- | --------------------------------- | --------------------------------------------- |
+| 1     | 1    | landed (merge 3eb062cbc, PR #370) |                                               |
+| 2     | 2    | merged d0eb2fd6e (1fc283dff)      |                                               |
+| 3     | 3    | planned                           |                                               |
+| 4     | 3    | planned                           |                                               |
+| 5     | 3    | planned                           |                                               |
+| 6     | 3    | planned                           |                                               |
+| 7     | 3    | planned                           |                                               |
 
 **Backlog:** claim B-918 when slice 1 starts, B-1031 with slice 6, B-1024 with slice 7. `risa backlog done` B-918 after slices 1 to 5, B-1031 after 6, B-1024 after 7.
 

@@ -1,3 +1,7 @@
 # check-areas: booklet. The page contract, selection and url builders are
 # pure, with unit tests (lib/booklet/booklet.test.ts).
 apps/web/app/lib/booklet/                -
+# The booklet's page (its checklist, Print, the pages in print) and its
+# pages are component tests (routes/app/groups/booklet/booklet.browser.test.tsx).
+apps/web/app/routes/app/groups/booklet/  -
+apps/web/app/routes/app/groups/booklet/routes.ts first-sync layout-offline

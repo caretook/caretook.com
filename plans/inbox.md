@@ -15,11 +15,6 @@ Agents file each new line into the tracker ([backlog.md](backlog.md)) and add it
 
 ## Change requests
 
-- Features page "Type it the way you'd say it" section should highlight more that users can just say it with their phone's built-in dictation (B-887)
-  Move this section so it's the first item after the timeline on the features page.
-- Features page should highlight easy mode (B-888)
-- Rate-limit audit: list every public, signed-in, sync, connector and email-sending call with its limit, and give each one a reasonable per-user and per-IP limit (B-1011)
-  Builds on B-334 (no signed-in oRPC procedure is rate limited) and B-337 (/mcp limits, shared unknown IP bucket) in account-security. Output: a table in docs/domain/api.md and tests that each call is limited.
 - Finishing a todo's last subtask silently completes the parent and it vanishes from the list; instead the action message asks 'Mark <parent> done too?' with Undo there (alpha tester) (B-1050)
 - Todo tick Undo shows in the page (an inline 'Done: … Undo' line under the list) instead of the shared toast overlay; move it to the shared toast like other done actions (B-1052)
 
@@ -51,8 +46,6 @@ Agents file each new line into the tracker ([backlog.md](backlog.md)) and add it
 
 - Encrypt the device's local copy? SQLite and the cached user in `localStorage` are unencrypted, for up to 3 days offline. (B-145)
   Decide for Capacitor (SQLCipher, secure storage) against the "encryption at rest" commitment.
-- Research: compare Care Book to Caring Village (B-829)
-  Review feature sets and identify overlap, places where we can surpass them, and places where we already do.
 
 ## Chores
 
