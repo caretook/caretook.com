@@ -18,7 +18,7 @@
 | 2     | 1    | handed off |                                                 |
 | 3     | 1    | started    |                                                 |
 | 4     | 1    | started    |                                                 |
-| 5     | 1    | started    |                                                 |
+| 5     | 1    | handed off |                                                 |
 | 6     | 2    | planned    |                                                 |
 
 **Backlog:** claim B-1078 when the first slice starts and `risa backlog done` it after slice 6.
