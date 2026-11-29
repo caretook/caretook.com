@@ -53,7 +53,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `code-health-4` | done | `simple-mode` | `packages/data/src/constants/roles.ts`, `packages/data/src/constants/roleCopies.test.ts`, `packages/data/src/domain/todos/todoRules.ts`, `packages/data/scripts/googleSmoke.ts`, `packages/notifications/src/templates/groupInvite.tsx`, `packages/notifications/src/templates/joinRequests.tsx`, `packages/notifications/src/templates/staffGroupChange.tsx`, `apps/web/app/lib/app-shell/groupSetup.ts`, `apps/web/app/routes/app/groups/layout/setupRedirect.ts`, `apps/web/app/routes/app/groups/settings/assistants/assistants.ts`, `apps/web/app/routes/app/groups/settings/groupSettings.ts`, `apps/web/app/routes/app/groups/settings/members/invites.ts`, `apps/web/app/routes/app/groups/timeline/InviteSomeoneCard.tsx`, `apps/web/app/routes/admin/group/`, `apps/web/app/routes/connectors/connect/ConnectConsent.tsx`, `scripts/eslint/`, `eslint.config.js` | to write (B-363), cut from code-health-2 by its planner, 2026-11-28; the planner's findings are in plans/code-health-2-prd.md Notes. The call-site sweep touches data-rights' and account-security-2's hot files: that part waits for both. |
 | `code-health-5` | done | `code-health-4`, `data-rights`, `account-security-2` | `packages/data/src/services/careGroupMemberService.ts`, `packages/data/src/services/careGroupInviteService.ts`, `packages/data/src/services/careGroupService.ts`, `packages/data/src/services/groupAdminService.ts`, `packages/data/src/services/assistantRequestService.ts`, `packages/data/src/services/calendarSettingService.ts`, `packages/api/src/connectors/connect.ts`, `packages/api/src/connectors/tools/groupOverview.ts`, `packages/api/src/connectors/mcp.int.test.ts`, `apps/web/app/routes/app/groups/settings/details/route.tsx`, `apps/web/app/routes/app/groups/profile/profileWorld.tsx`, `scripts/eslint/role-guard.mjs`, `scripts/eslint/rules.test.mjs` | The services' and API's role-name sweep (B-1060), cut from code-health-4 |
 | `contract-migrations` | done | `data-rights` | `packages/data/src/db/migrations/`, `packages/data/src/services/todoService.ts`, `packages/data/src/services/entryTodoService.ts`, `packages/data/src/services/timelineEntryService.ts`, `packages/data/src/services/appointmentSeriesService.ts`, `packages/data/src/db/schema/appointments/appointmentSeries.ts`, `packages/data/src/db/schema/care-groups/`, `packages/data/src/permissions/care-groups.ts`, `packages/data/src/db/roles/rolesSql.ts`, `packages/api/src/syncRegistry.ts`, `powersync/sync-config.yaml` | **On hold 2026-11-21: planning was burning too much Fable usage (nothing wrong with the topic; B-477).** Contract steps tracked from fixes-nit (B-379): B-455, B-456, B-457. Migrations: run alone in its wave. To write. |
-| `contract-migrations-2` | — | `contract-migrations`, `code-health-4`, `free-limits-2` | `packages/data/src/db/migrations/`, `packages/data/src/db/roles/rolesSql.ts`, `packages/data/src/db/roles/roles.int.test.ts`, `packages/data/src/db/schema/todos/todo.ts`, `packages/data/src/domain/appointments/todoRepeat`, `packages/data/src/domain/todos/todoRules.ts`, `packages/data/src/domain/sync/scrub.ts`, `packages/data/src/db/seeds/todos.ts`, `packages/data/src/db/seeds/tedderFamily.ts`, `apps/web/app/lib/todos/todos.sync.ts`, `packages/api/src/syncEventTodos.int.test.ts` | — |
+| `contract-migrations-2` | done | `contract-migrations`, `code-health-4`, `free-limits-2` | `packages/data/src/db/migrations/`, `packages/data/src/db/roles/rolesSql.ts`, `packages/data/src/db/roles/roles.int.test.ts`, `packages/data/src/db/schema/todos/todo.ts`, `packages/data/src/domain/appointments/todoRepeat`, `packages/data/src/domain/todos/todoRules.ts`, `packages/data/src/domain/sync/scrub.ts`, `packages/data/src/db/seeds/todos.ts`, `packages/data/src/db/seeds/tedderFamily.ts`, `apps/web/app/lib/todos/todos.sync.ts`, `packages/api/src/syncEventTodos.int.test.ts` | — |
 | `contract-migrations-3` | hold (2026-11-28: starts only once contract-migrations-2 is on origin/staging) | `contract-migrations-2` | — | — |
 | `marketing-2` | done | — | `apps/web/app/routes/marketing/`, `apps/web/public/og-default.png` | Light copy wave before sharing the link (B-417) |
 | `planner-3` | done | `simple-mode` | `packages/data/src/db/schema/todos/`, `packages/data/src/db/schema/assistant/`, `packages/data/src/permissions/todos.ts`, `packages/data/src/services/entryTodoService.ts`, `packages/data/src/services/todoService.ts`, `packages/api/src/syncRegistry.ts`, `packages/api/src/connectors/tools/listTodos.ts`, `powersync/sync-config.yaml`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/todos/`, `apps/web/app/lib/timeline/timeline.sync.ts`, `apps/web/app/lib/appointments/`, `apps/web/app/lib/assistant/quickEntry.sync.ts`, `apps/web/app/components/todos/`, `apps/web/app/components/quick-entry/`, `apps/web/app/routes/app/groups/entry/`, `apps/web/app/routes/app/groups/todo/`, `apps/web/app/routes/app/groups/todos/`, `apps/web/app/routes/app/groups/timeline/TimelineEntryRow.tsx`, `scripts/browser-checks/sync-matrix.mjs` | Replanned 2026-11-23: entries and todos many to many (B-245) and quick entry repeats (B-254). |
@@ -141,10 +141,11 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `med-intervals-2` | — | `med-intervals` | — | Interval Med times and as-needed Med times; part 2 of B-938 (B-981) |
 | `tags-4` | — | `tags-3` | `apps/web/app/routes/app/groups/planner/`, `apps/web/app/lib/appointments/urls.ts`, `apps/web/app/lib/tags/tagItems`, `apps/web/app/lib/search/search.sync.ts`, `apps/web/app/routes/app/groups/search/loadSearch.ts`, `apps/web/app/routes/app/groups/search/EntryResultItem.tsx`, `apps/web/app/routes/app/groups/search/ProviderResultItem.tsx`, `packages/data/src/db/schema/app-shell/userPreferences.ts`, `packages/data/src/db/schema/schemaExports.test.ts`, `packages/api/src/app-shell/me.ts`, `packages/api/src/router.int.test.ts`, `apps/web/app/lib/app-shell/me.ts` | — |
 | `todo-links-2` | done | `todo-links` | `apps/web/app/lib/todos/todoView`, `apps/web/app/lib/todos/todoTreeView`, `apps/web/app/lib/todos/todoSheets`, `apps/web/app/routes/app/groups/todos/`, `apps/web/app/routes/app/groups/planner/` | — |
-| `free-limits-2` | — | `account-security`, `free-limits` | `packages/auth/src/tickets.ts`, `packages/auth/src/limits.ts`, `packages/data/src/db/schema/auth/`, `packages/data/src/db/schema/care-groups/inviteRules.ts`, `packages/data/src/db/migrations/`, `packages/api/src/callLimits.ts`, `packages/api/src/care-groups/groups.ts`, `scripts/browser-checks/invites.spec.mjs` | — |
+| `free-limits-2` | done | `account-security`, `free-limits` | `packages/auth/src/tickets.ts`, `packages/auth/src/limits.ts`, `packages/data/src/db/schema/auth/`, `packages/data/src/db/schema/care-groups/inviteRules.ts`, `packages/data/src/db/migrations/`, `packages/api/src/callLimits.ts`, `packages/api/src/care-groups/groups.ts`, `scripts/browser-checks/invites.spec.mjs` | — |
 | `quick-entry-3` | done | — | `apps/web/app/routes/app/layout/`, `apps/web/app/routes/app/groups/layout/`, `apps/web/app/components/quick-entry/`, `apps/web/app/lib/assistant/runCommand`, `packages/data/src/domain/assistant/`, `packages/data/src/db/schema/assistant/quickEntry.ts` | — |
-| `quick-entry-find` | — | `quick-entry-3` | — | — |
-| `undo-first` | — | `quick-entry-find` | — | — |
+| `quick-entry-find` | hold (2026-11-29: the user holds Jot's advanced commands (find, go to, undo/fix, act on existing) to discuss with alpha testers) | `quick-entry-3` | — | — |
+| `jot-search-filter` | hold (2026-11-29: User wants to think more and discuss with alpha testers) | `quick-entry-find` | — | — |
+| `undo-first` | — | `quick-entry-3` | — | — |
 | `quick-entry-4` | — | `undo-first` | — | — |
 | `onboarding-3` | — | `onboarding-2`, `quick-entry-4` | — | — |
 | `account-security-3` | — | `account-security-2` | — | — |
@@ -219,7 +220,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-938 | feature | in-progress | med-intervals | prd/med-intervals | Interval schedules for medications and Med times: every N hours, changed often (hospice: PRN, then every 6 h, 4 h, 3 h), each next dose due from the last due time or from when it was given |
 | B-977 | feature | triaged | hosting |  | Human deploy path run from GitHub: a workflow_dispatch 'Deploy to staging' (cut a release candidate from dev, run the candidate tier, promote on green) and 'Deploy to production' (staging to main PR, release gate, merge), today only the local risa ci candidate cut / promote and pnpm prd ci release |
 | B-981 | feature | triaged | med-intervals-2 |  | Interval Med times: a Med time every N hours (from due or given) so a group's frequency changes in one edit, and as-needed Med times (B-938 part 2) |
-| B-1013 | feature | ready | free-limits-2 | prd/free-limits-2 | Free plan: limit account creation per address, so one person can't make many free accounts to get… |
+| B-1013 | feature | landed | free-limits-2 | prd/free-limits-2 | Free plan: limit account creation per address, so one person can't make many free accounts to get… |
 | B-1014 | feature | triaged | documents |  | Per-user storage quota for document uploads: total bytes per user (and per group) on free, checked… |
 | B-1025 | feature | triaged | care-booklet-3 |  | Printed schedule sheet (upcoming Events and med times), as a care booklet page |
 | B-1026 | feature | triaged | care-booklet-2 |  | Connector: a member's AI reads a photo of a hand-filled printed todo sheet and applies it (ticks done, adds new todos), adding only what isn't already there |
@@ -232,14 +233,14 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1034 | feature | triaged | care-booklet-2 |  | Connector: a member's AI reads photos of the booklet's write-in sheets (Timeline sheet, as-needed dose log, visit notes, medication changes) and applies them, adding only what isn't already there; medication changes wait for a member to confirm |
 | B-1037 | change | landed | fixes-perf | prd/fixes-perf | Bring the components tier's first shard under 275 s so the components time gate can be armed |
 | B-1040 | change | triaged | undo-first |  | Act first, Undo after, app-wide: reversible actions run without a confirm, a longer Undo and a recent actions list to roll back; only irreversible or high-stakes actions still ask |
-| B-1041 | feature | triaged | undo-first |  | Quick entry undo and fix commands: 'undo', 'undo that', 'change that to …', 'delete that' |
-| B-1042 | feature | triaged | quick-entry-4 |  | Quick entry acts on existing things: 'done <todo>', 'skip <pass>', 'tag that <tag>', 'move <event> to <time>' |
+| B-1041 | feature | triaged | quick-entry-find |  | Quick entry undo and fix commands: 'undo', 'undo that', 'change that to …', 'delete that' |
+| B-1042 | feature | triaged | quick-entry-find |  | Quick entry acts on existing things: 'done <todo>', 'skip <pass>', 'tag that <tag>', 'move <event> to <time>' |
 | B-1043 | feature | triaged | quick-entry-find |  | Quick entry find, switch and contact: 'find <text>' opens search, 'switch to <group>', 'call <provider>' opens the dialer |
 | B-1044 | feature | triaged | quick-entry-find |  | Quick entry 'go to <provider or medication>' by name (after moving the parser's name matchers into the assistant domain) |
 | B-1046 | bug | in-progress | fixes-bug | prd/fixes-bug | Timeline sometimes renders blank: only the Today header and vitals summary show, the rest of the… |
 | B-1050 | change | triaged | undo-first |  | Finishing a todo's last subtask silently completes the parent and it vanishes from the list;… |
-| B-1061 | chore | triaged | contract-migrations-2 |  | Drop the simple-mode columns (care_group_member.simple_mode, simple_mode_locked, care_group.simple_tiles) and strip the user.preferences simpleMode key, after contract-migrations takes them out of the Drizzle schema |
-| B-1062 | chore | triaged | contract-migrations-2 |  | Take todo.event_id out of the Drizzle schema, the repeat occurrence, todoRules.ts, the scrub, the seeds and the server tests (the device half is B-1123) |
+| B-1061 | chore | landed | contract-migrations-2 | prd/contract-migrations-2 | Drop the simple-mode columns (care_group_member.simple_mode, simple_mode_locked, care_group.simple_tiles) and strip the user.preferences simpleMode key, after contract-migrations takes them out of the Drizzle schema |
+| B-1062 | chore | landed | contract-migrations-2 | prd/contract-migrations-2 | Take todo.event_id out of the Drizzle schema, the repeat occurrence, todoRules.ts, the scrub, the seeds and the server tests (the device half is B-1123) |
 | B-1063 | chore | triaged | contract-migrations-3 |  | Drop the todo.event_id column and take todo off REPLICATION_WHOLE_TABLES |
 | B-1072 | bug | triaged | account-security-3 |  | The /connect page and Google Calendar connect and callback carry no rate limit: they read the session in process, so neither the per-session limit nor Better Auth's count them (callLimits.ts lists them unlimited) |
 | B-1075 | change | triaged | code-health-9 |  | Derive the remaining hand-typed device row types (about 84) from the device schema with code-health-3's DeviceRow helper |
@@ -249,17 +250,17 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1079 | change | triaged | code-health-7 |  | todoService's upsert onto createIfAbsent (empties serviceLayout.test.ts's todoService exception) |
 | B-1086 | change | triaged | code-health-9 |  | Move the last device SQL into area *.sync.ts files (the member looks hook, the invite card, the medication page loader, the pass route): empties code-health-3's device SQL guard in libLayout.test.ts |
 | B-1088 | change | triaged | code-health-9 |  | The medications sweeps of code-health-7: the three lib/medications device writers onto the shared refuse, invalid and canWrite, medicationService onto the one invalid, medicationFormData and medicationStatusForm onto formString, and the medications sheet routes' shouldRevalidate onto the shared one |
-| B-1092 | feature | triaged | quick-entry-find |  | Jot can search and filter the timeline by symptoms, medication doses, or any other filter we can… |
-| B-1093 | feature | triaged | quick-entry-find |  | Jot can search anything, not just filter; may need a keyword to trigger search |
+| B-1092 | feature | triaged | jot-search-filter |  | Jot can search and filter the timeline by symptoms, medication doses, or any other filter we can… |
+| B-1093 | feature | triaged | jot-search-filter |  | Jot can search anything, not just filter; may need a keyword to trigger search |
 | B-1096 | chore | triaged | fixes-nit |  | Move the medication list, weekly and emergency print sheets into a shared print feature folder so the booklet stops importing route folders |
-| B-1109 | bug | landed | fixes-bug |  | CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d… |
+| B-1109 | bug | staging | fixes-bug |  | CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d… |
 | B-1117 | chore | landed | code-health-13 | prd/code-health-13 | Widen the plan-reference guard to comments naming a topic without the word PRD (hyphenated topic names from the PRD table, like '(appointments-2)', '(tags-2)': about 455 lines in 307 files, most in apps/), and rewrite them to say what the code does |
-| B-1120 | bug | landed | fixes-bug | prd/fixes-bug | Weekly sheet lays out each day by the present schedule only, not the timing that day had, so a mid-week schedule change (clock or interval) prints wrong lines for the earlier days |
+| B-1120 | bug | staging | fixes-bug | prd/fixes-bug | Weekly sheet lays out each day by the present schedule only, not the timing that day had, so a mid-week schedule change (clock or interval) prints wrong lines for the earlier days |
 | B-1121 | change | landed | fixes-ui | prd/fixes-ui | Name Jot in the marketing copy: the features page's quick-entry section and the home page's one-line logging line say Jot (B-1083's marketing half) |
 | B-1122 | bug | triaged | fixes-tooling |  | CI flake: packages/data/src/db/resetStaging.int.test.ts: resetStaging wipes everything but real sign-ins, reseeds, and … |
 | B-1123 | chore | triaged | contract-migrations-3 |  | Take todo.event_id out of the device schema (apps/web/app/lib/sync/schema.ts), TodoRow and LocalTodo in todos.sync.ts, the browser-test fixtures and DEVICE_ONLY_COLUMNS in syncRegistry.test.ts |
 | B-1124 | change | dropped | fixes-ui |  | Dark tab bar glass: at the PRD's 40% the Jot tab bar no longer stands apart from a card in dark mode (1.00:1 against base-100); decide whether dark glass goes back up |
-| B-1125 | bug | landed | fixes-bug | prd/fixes-bug | Todo Undo toast closed with its x: a tick within 10 s still joins the old offer and reads 'Done: 2 to-dos' |
+| B-1125 | bug | staging | fixes-bug | prd/fixes-bug | Todo Undo toast closed with its x: a tick within 10 s still joins the old offer and reads 'Done: 2 to-dos' |
 | B-1126 | bug | triaged | fixes-ui |  | Jot window jumps up and cuts off its top when the keyboard opens (installed PWA only) |
 | B-1127 | bug | landed | fixes-perf | prd/fixes-perf | Jot is too slow to open on the first tap; quick entry has to feel instant |
 | B-1128 | bug | triaged | fixes-ui |  | Jot doesn't focus its input on open; the user should be able to type at once |
@@ -268,7 +269,8 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1131 | feature | triaged | planner-slots |  | Open slots on events: a role with nobody in it ('Driver needed'), an 'I'll take it' button that fills it with you, slots per occurrence on repeating events; Planner filters 'Needs someone' and 'Assigned to me' (events I'm on plus my todos); Today card lines 'Your next' and 'N events need a driver' |
 | B-1132 | plan | triaged | shift-scheduling |  | Shift scheduling in the Planner: blocks of time to cover, members signing up for shifts, a week view of the gaps (brainstorm) |
 | B-1133 | plan | triaged | card-avatars |  | Avatars on cards: work out with the user what an avatar on an event card or timeline row means (who added it, who's assigned, who was there) and how to show each, in an interactive session |
-| B-1134 | chore | triaged | hosting |  | Before the next staging candidate cut: run free-limits-2's read-only shared-inbox-key count on staging (the query in ask a507); above 0, the user picks which account keeps each inbox before migration 0055's unique index reaches staging |
+| B-1134 | chore | staging | hosting |  | Before the next staging candidate cut: run free-limits-2's read-only shared-inbox-key count on staging (the query in ask a507); above 0, the user picks which account keeps each inbox before migration 0055's unique index reaches staging |
+| B-1135 | bug | triaged | fixes-bug |  | Reset staging fails: the wipe deletes from admin_audit_log, which the app role can't DELETE since the audit log went append-only (B-332); keep APP_APPEND_ONLY_TABLES out of the wipe |
 
 ## Items
 
@@ -822,7 +824,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1013 · feature · Free plan: limit account creation per address, so one person can't make many free accounts to get…
 
-- status: ready
+- status: landed
 - prd: free-limits-2
 - owner: prd/free-limits-2
 - commit: c81e58225
@@ -956,22 +958,24 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 ### B-1041 · feature · Quick entry undo and fix commands: 'undo', 'undo that', 'change that to …', 'delete that'
 
 - status: triaged
-- prd: undo-first
+- prd: quick-entry-find
 - owner:
 - commit:
 
 - 2026-11-28 (Robert Bo Davis): User 2026-11-28: 'The ez entry box is very close to graduation from a "timeline feature" to a "alternative primary interface to the site"... Lets plan "BIG" and then slice into manageable steps'. Planned inline in the backlog session.
 - 2026-11-28 (plan/quick-entry-3): 2026-11-28: follow-on of quick-entry-3; its PRD's 'The whole plan' section sets this topic's scope and the confirms that go and stay. Plan from it.
+- 2026-11-29 (Robert Bo Davis): 2026-11-29: moved here with Jot's other advanced commands; held by the user's word ('hold all the jot advanced options').
 
 ### B-1042 · feature · Quick entry acts on existing things: 'done <todo>', 'skip <pass>', 'tag that <tag>', 'move <event> to <time>'
 
 - status: triaged
-- prd: quick-entry-4
+- prd: quick-entry-find
 - owner:
 - commit:
 
 - 2026-11-28 (Robert Bo Davis): User 2026-11-28: 'The ez entry box is very close to graduation from a "timeline feature" to a "alternative primary interface to the site"... Lets plan "BIG" and then slice into manageable steps'. Planned inline in the backlog session.
 - 2026-11-28 (plan/quick-entry-3): 2026-11-28: follow-on of quick-entry-3; its PRD's 'The whole plan' section sets this topic's scope and the confirms that go and stay. Plan from it.
+- 2026-11-29 (Robert Bo Davis): 2026-11-29: moved here with Jot's other advanced commands; held by the user's word ('hold all the jot advanced options').
 
 ### B-1043 · feature · Quick entry find, switch and contact: 'find <text>' opens search, 'switch to <group>', 'call <provider>' opens the dialer
 
@@ -1020,25 +1024,27 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1061 · chore · Drop the simple-mode columns (care_group_member.simple_mode, simple_mode_locked, care_group.simple_tiles) and strip the user.preferences simpleMode key, after contract-migrations takes them out of the Drizzle schema
 
-- status: triaged
+- status: landed
 - prd: contract-migrations-2
-- owner:
-- commit:
+- owner: prd/contract-migrations-2
+- commit: 9cd55fa55
 
 - 2026-11-28 (plan/contract-migrations): B-455 step two (contract-migrations plan). Precondition: contract-migrations on origin/staging. Hand-written custom migration; care_group and care_group_member leave REPLICATION_WHOLE_TABLES.
 - 2026-11-29 (plan/contract-migrations-2): Planned in contract-migrations-2 slice 1; the drop waits on a519.
+- 2026-11-29 (plan/contract-migrations-2): Plan landed with contract-migrations-2 (a519: drop now; a538: land unheld).
 
 ### B-1062 · chore · Take todo.event_id out of the Drizzle schema, the repeat occurrence, todoRules.ts, the scrub, the seeds and the server tests (the device half is B-1123)
 
-- status: triaged
+- status: landed
 - prd: contract-migrations-2
-- owner:
-- commit:
+- owner: prd/contract-migrations-2
+- commit: 50e7465e5
 
 - 2026-11-28 (plan/contract-migrations): B-625 step two (contract-migrations plan). Precondition: contract-migrations on origin/staging. Plain generate with its DROP replaced by a comment (--custom keeps the old snapshot). Also the releaseEvent comment in apps/web/app/lib/timeline/timeline.sync.ts.
 - 2026-11-28 (prd/contract-migrations): apps/web/app/lib/todos/todos.sync.ts still checks eventId as a link on the device (found by contract-migrations slice 2); take it out with the device schema's event_id.
 - 2026-11-28 (prd/contract-migrations): apps/web/app/lib/todos/todos.sync.ts still checks eventId as a link on the device (found by contract-migrations slice 2); take it out with the device schema's event_id.
 - 2026-11-29 (plan/contract-migrations-2): Planned in contract-migrations-2 (plans/contract-migrations-2-plan.md) slices 2-5; its device half (device schema, LocalTodo, browser fixtures, timeline.sync.ts comment, todos.sync.ts link check) moved to B-1123 in contract-migrations-3.
+- 2026-11-29 (plan/contract-migrations-2): Plan landed with contract-migrations-2 (a519: drop now; a538: land unheld).
 
 ### B-1063 · chore · Drop the todo.event_id column and take todo off REPLICATION_WHOLE_TABLES
 
@@ -1130,18 +1136,21 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 ### B-1092 · feature · Jot can search and filter the timeline by symptoms, medication doses, or any other filter we can…
 
 - status: triaged
-- prd: quick-entry-find
+- prd: jot-search-filter
 - owner:
 - commit:
 
 - 2026-11-28 (prd/care-booklet): From the inbox: Jot can search and filter the timeline by symptoms, medication doses, or any other filter we can easily make possible
+- 2026-11-29 (Robert Bo Davis): Held 2026-11-29 on the user's word: they need to think about this more and discuss it with alpha testers.
 
 ### B-1093 · feature · Jot can search anything, not just filter; may need a keyword to trigger search
 
 - status: triaged
-- prd: quick-entry-find
+- prd: jot-search-filter
 - owner:
 - commit:
+
+- 2026-11-29 (Robert Bo Davis): Held 2026-11-29 on the user's word: they need to think about this more and discuss it with alpha testers.
 
 ### B-1096 · chore · Move the medication list, weekly and emergency print sheets into a shared print feature folder so the booklet stops importing route folders
 
@@ -1154,7 +1163,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1109 · bug · CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d…
 
-- status: landed
+- status: staging
 - prd: fixes-bug
 - owner:
 - commit: 6b5e0d389
@@ -1177,7 +1186,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1120 · bug · Weekly sheet lays out each day by the present schedule only, not the timing that day had, so a mid-week schedule change (clock or interval) prints wrong lines for the earlier days
 
-- status: landed
+- status: staging
 - prd: fixes-bug
 - owner: prd/fixes-bug
 - commit: e45940031
@@ -1223,7 +1232,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1125 · bug · Todo Undo toast closed with its x: a tick within 10 s still joins the old offer and reads 'Done: 2 to-dos'
 
-- status: landed
+- status: staging
 - prd: fixes-bug
 - owner: prd/fixes-bug
 - commit: 4d1904aa4
@@ -1310,9 +1319,18 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1134 · chore · Before the next staging candidate cut: run free-limits-2's read-only shared-inbox-key count on staging (the query in ask a507); above 0, the user picks which account keeps each inbox before migration 0055's unique index reaches staging
 
-- status: triaged
+- status: staging
 - prd: hosting
 - owner:
 - commit:
 
 - 2026-11-29 (prd/free-limits-2): Moved here 2026-11-29 from free-limits-2's pre-landing gate: 0055 has been in dev since wave 1, so the risk is the staging promotion, not the wave 3 landing. Run it via the Database access action (db-access.yml, read-only, expiring) or by the user. If it's skipped, a failing index stops the deploy's migrate step and the previous deploy stays live.
+
+### B-1135 · bug · Reset staging fails: the wipe deletes from admin_audit_log, which the app role can't DELETE since the audit log went append-only (B-332); keep APP_APPEND_ONLY_TABLES out of the wipe
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): Run 46283259367 (2026-11-29 16:18Z): DELETE FROM admin_audit_log, permission denied (42501), resetStaging.ts:106. Last success 2026-11-28 13:37Z, before append-only reached staging in rc/20261129-1327. Fix: wipeStaging skips APP_APPEND_ONLY_TABLES (rolesSql.ts) like KEPT_TABLES; the audit FKs already SET NULL on user/group delete. Add a test that the wipe never names an append-only table.

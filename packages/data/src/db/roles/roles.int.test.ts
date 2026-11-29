@@ -221,6 +221,16 @@ describe("applyRoles", () => {
     expect(refused).toEqual([]);
   });
 
+  it("leaves none of the retired simple-mode columns in the database", async () => {
+    const left = await getDb().$client.query<{ table_name: string; column_name: string }>(
+      `SELECT table_name, column_name FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND table_name IN ('care_group', 'care_group_member')
+         AND column_name LIKE 'simple\\_%'`,
+    );
+    expect(left.rows).toEqual([]);
+  });
+
   it("publishes the same tables with the same column lists", () => {
     if ("code" in generated) throw new Error("not applied");
     const sorted = (lists: Record<string, string[]>) =>
