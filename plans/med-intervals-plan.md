@@ -18,7 +18,7 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now (2026-11-28):** wave 1: slice 1 merged (da2ae3b0d); CI integration run requested as the wave gate. B-938 stays in progress (med-intervals-2 finishes it). Slice 1 hand-off notes for later slices: `intervalSlots` needs `now` (the weekly sheet, slice 7, needs its own grid walk or an option); a from-given dose answers however late, so ids key by the instance's `at`. `fixes-bug` has `apps/web/app/lib/medications/` hot: sync before slice 3.
+**Now (2026-11-28):** wave 1: slice 1 merged (da2ae3b0d). CI integration on bcc40ea6: `file`, only dev's failure (project-data test, B-1101). Synced dev (b140d3207; no seeds or migrations); recheck integration run out on the synced tip; no browser checks needed; PR opened, Codex review running. B-938 stays in progress (med-intervals-2 finishes it). Slice 1 notes for later slices: `intervalSlots` needs `now` (the weekly sheet, slice 7, needs its own grid walk or an option); a from-given dose answers however late, so ids key by the instance's `at`. `fixes-bug` has `apps/web/app/lib/medications/` hot: sync before slice 3.
 
 ## Architectural decisions
 
