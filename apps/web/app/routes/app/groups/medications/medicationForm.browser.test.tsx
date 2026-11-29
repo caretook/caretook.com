@@ -886,7 +886,11 @@ describe("every few hours", () => {
     await userEvent.fill(await found(() => field("everyHours")), "30");
     await userEvent.click(submit());
     // Past the limit says something else.
-    await expect.poll(() => errorOf("everyHours")).not.toBe(missing);
-    expect(errorOf("everyHours")).toBeTruthy();
+    await expect
+      .poll(() => {
+        const now = errorOf("everyHours");
+        return !!now && now !== missing;
+      })
+      .toBe(true);
   });
 });
