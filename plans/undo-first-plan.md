@@ -6,6 +6,10 @@
 
 **From the user:** none yet in this topic.
 
+**Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-29). Slice agents on opus (real logic in every slice).
+
+**Now:** wave 1 (slices 1, 3) starting.
+
 | Slice | Wave | State   | Merge into `prd/undo-first` (slice commits) |
 | ----- | ---- | ------- | ------------------------------------------- |
 | 1     | 1    | planned |                                             |
@@ -47,7 +51,7 @@ Stack: no · Reads: docs/domain/app-shell.md, docs/domain/components.md, docs/do
 
 ### What to build
 
-`lib/app-shell/recentActions.ts` (new), as the PRD's _Implementation decisions_ (the recent-actions store) says. It provides `recordAction`, `undoAction`, `recentActions`, the subscribe/snapshot pair, `clearRecentActions`, `RECENT_UNDO_TOAST_MS` (20 s), `RECENT_ACTION_MS` (30 min) and a cap of 20 per user and group. The toast call and the clock are injected (default: `toast`/`dismissToast` from `components/ui`, `Date.now`). Fold `lib/todos/todoUndo.ts`'s joining into it as `join`: one key, the newest tick restarts the time, a tick in another group starts afresh. Keep `todoUndoLabel` (in `todoUndo.ts`, now holding only the label). `components/todos/useTodoTick.ts` records each tick through it, keeping B-1125's rule that a toast closed with its x ends the offer. `lib/auth/forgetUserData.ts` calls `clearRecentActions()`. Move `todoUndo.test.ts`'s joining cases into the new test.
+`lib/app-shell/recentActions.ts` (new), as the PRD's _Implementation decisions_ (the recent-actions store) says. It provides `recordAction`, `undoAction`, `recentActions`, the subscribe/snapshot pair, `clearRecentActions`, `RECENT_UNDO_TOAST_MS` (20 s), `RECENT_ACTION_MS` (30 min) and a cap of 20 per user and group. The toast call and the clock are injected (default: `toast`/`dismissToast` from `components/ui`, `Date.now`). Fold `lib/todos/todoUndo.ts`'s joining into it as `join`: one key, the newest tick restarts the time, a tick in another group starts afresh. Keep `todoUndoLabel` (in `todoUndo.ts`, now holding only the label). `components/todos/useTodoTick.ts` records each tick through it, keeping B-1125's rule that a toast closed with its x ends the offer. `lib/auth/forgetUserData.ts` gains a call to the store's clear (the new export above). Move `todoUndo.test.ts`'s joining cases into the new test.
 
 ### Acceptance criteria
 
