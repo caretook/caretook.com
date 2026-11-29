@@ -10,7 +10,7 @@
 
 **History:** earlier hand-offs and landed waves' rows are in [`plans/tags-4-history.md`](tags-4-history.md) (`risa status-trim`).
 
-**Now (2026-11-28):** resumed after a rotation; `risa sync` found prd/tags-4 current with dev. **Wave 4:** slice 6 handed off (check passed on e4685801c) and merged af5846588; B-972 and B-1095 marked done; CI gate `components` requested. Slice 6 (Condensed/Full) in worktree `tags-4-6`, agent on **opus**, with **B-1095** (Codex P2 from wave 3: typing or clearing the Tags box resets Show to All) folded in as an extra commit and a unit test in `tagsTabFilters.test.ts`; B-1095 claimed by prd/tags-4. Wave 3 landed in dev via PR #374 (to-test `to-test/2026-11-28-2028-tags-4.md`). Slice 5 notes: `useTagsTab`/`loadTagsTab` take a third `filter` arg; "See all" adds `?all=<kind>`. Browser checks: `--changed` only, never `--suite` unasked. Slice 6 is the last slice; its merge runs `risa backlog done B-972` (and B-1095).
+**Now (2026-11-28):** wave 4 (slice 6, opus, merged af5846588, with B-1095) is **landing**: components verdict `flake` on 6ae8d5ef (run 46211842205; the flake is `assistantAction.int.test.ts`, outside the branch's files), Codex clean on 6ae8d5e (PR #377), docs folded into `docs/domain/tags.md` (88baf76f5, docs only after the clean verdict). B-972 and B-1095 done. After the landing: report, then `risa rm tags-4` (last wave).
 
 | Slice | Wave | State                    | Merge into `prd/tags-4` (slice commits) |
 | ----- | ---- | ------------------------ | --------------------------------------- |
