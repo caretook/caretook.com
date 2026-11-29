@@ -521,7 +521,7 @@ describe("assistantActionService.run: dose ids", () => {
     const inInterval = async (startsAt: string) => {
       const world = await setup();
       const { recipient, evening, addMedication, run } = world;
-      const timing = { everyMinutes: 4 * HOUR, from: "given" as const, startsAt };
+      const timing = { type: "interval" as const, everyMinutes: 4 * HOUR, from: "given" as const, startsAt };
       await getDb()
         .update(medicationPassSchema)
         .set({ timing })
