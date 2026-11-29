@@ -10,18 +10,18 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now:** wave 1 starting 2026-11-29 (slices 1 to 5 on sonnet, 6 on opus after). Base 8385a7aeb, level with dev, has code-health-9's `lib/core/revalidate.ts`. Anchors clean but for slice 6's new test file.
+**Now:** wave 1 (slices 1 to 5, sonnet) merged; its CI run is requested. Slice 6 (opus) started, to be merged after wave 1 lands. Base 8385a7aeb, level with dev, has code-health-9's `lib/core/revalidate.ts`. Anchors clean but for slice 6's new test file.
 
 **Open:** the slice checks run no component test (no `testFile` in risa.json), so every slice's existing browser test counts as unrun until the wave's CI run at the components tier.
 
-| Slice | Wave | State      | Merge into `prd/code-health-10` (slice commits) |
-| ----- | ---- | ---------- | ----------------------------------------------- |
-| 1     | 1    | merged     | f97666722 (0d1e221c8)                           |
-| 2     | 1    | merged     | 394914f03 (0afc6650e)                           |
-| 3     | 1    | started    |                                                 |
-| 4     | 1    | handed off |                                                 |
-| 5     | 1    | handed off |                                                 |
-| 6     | 2    | planned    |                                                 |
+| Slice | Wave | State   | Merge into `prd/code-health-10` (slice commits) |
+| ----- | ---- | ------- | ----------------------------------------------- |
+| 1     | 1    | merged  | f97666722 (0d1e221c8)                           |
+| 2     | 1    | merged  | 394914f03 (0afc6650e)                           |
+| 3     | 1    | merged  | 928312fb4 (35873906c)                           |
+| 4     | 1    | merged  | 702feccdb (2a4b31cf7)                           |
+| 5     | 1    | merged  | f65d5f9c1 (894279047)                           |
+| 6     | 2    | started |                                                 |
 
 **Backlog:** claim B-1078 when the first slice starts and `risa backlog done` it after slice 6.
 
