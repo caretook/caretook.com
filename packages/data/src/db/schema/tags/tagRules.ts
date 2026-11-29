@@ -81,7 +81,7 @@ export const tagNameZSchema = z
   );
 
 // ---------------------------------------------------------------------------
-// Colors (tags-2): the avatar palette, one set of ids and tokens
+// Colors: the avatar palette, one set of ids and tokens
 // ---------------------------------------------------------------------------
 
 /**

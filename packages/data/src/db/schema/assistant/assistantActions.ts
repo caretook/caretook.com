@@ -158,7 +158,7 @@ export const ACTION_KINDS = {
 export type ActionKind = (typeof ACTION_KINDS)[AssistantActionType];
 
 // ---------------------------------------------------------------------------
-// Edits (connectors-2): a connected assistant adding to, or retitling or
+// Edits: a connected assistant adding to, or retitling or
 // moving, a note or event that already exists. Carried out only on the
 // server (`assistantActionService.run`), so they aren't quick entry's
 // actions (`assistantActionZSchema`). Each names its entry; whoever carries
@@ -206,7 +206,7 @@ export const entryEditActionZSchema = z.discriminatedUnion("type", [
 export type EntryEditAction = z.output<typeof entryEditActionZSchema>;
 
 // ---------------------------------------------------------------------------
-// Conditions (connectors-2): adding, updating and resolving one of the care
+// Conditions: adding, updating and resolving one of the care
 // recipient's conditions, through `recipientConditionService` (its rules and
 // change entries apply). Server only, like the edits. Who manages a
 // condition (provider links) isn't an assistant's to change.

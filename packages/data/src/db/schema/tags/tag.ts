@@ -26,7 +26,7 @@ export const tagSchema = pgTable(
       .references(() => careGroupSchema.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     nameKey: text("name_key").notNull(),
-    // A palette id (tags-2); null renders as the neutral chip.
+    // A palette id; null renders as the neutral chip.
     color: text("color", { enum: TAG_COLORS }),
     ...timestamps,
     ...audits,

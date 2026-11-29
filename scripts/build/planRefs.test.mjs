@@ -45,6 +45,10 @@ const SWEPT = [
 const NAMED = [
   "scripts/",
   "apps/",
+  "packages/api/",
+  "packages/auth/",
+  "packages/notifications/",
+  "packages/data/src/db/",
 ];
 
 /**

@@ -38,7 +38,7 @@ export type ConnectGroup = {
 };
 
 /**
- * A group of the member's whose switch is off (connectors-2), for the "no
+ * A group of the member's whose switch is off, for the "no
  * group allows assistants" state: a member who isn't an owner asks its
  * owners from there. `askedAt` is their last request (null: never, or an owner).
  */

@@ -25,7 +25,7 @@ import { defineTool, WRITE_ANNOTATIONS } from "../registry";
 import { asMember } from "./shared";
 import { byTagName, resolveTag } from "./tagSupport";
 
-// tag_record and untag_record (connectors-5): a member's assistant puts the
+// tag_record and untag_record: a member's assistant puts the
 // group's tags on a timeline entry, todo, provider or medication, or takes
 // them off, as the member. The record is checked first (live, in the grant's
 // group, `canTagRecord` for the member's role and its `created_by`), so a

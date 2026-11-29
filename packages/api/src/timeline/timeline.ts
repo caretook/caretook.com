@@ -79,6 +79,6 @@ export const timeline = {
     return { id: input.id };
   }),
 
-  /** The group's symptom catalog: archive and unarchive (symptom-catalog-2). */
+  /** The group's symptom catalog: archive and unarchive. */
   symptomTypes,
 };

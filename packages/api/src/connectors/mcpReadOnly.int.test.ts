@@ -13,7 +13,7 @@ import {
 } from "./testing";
 
 // An owner's read-only choice through /mcp, with tokens from the real OAuth
-// dance (assistant-access): connections stay, write tools go, a write is a
+// dance: connections stay, write tools go, a write is a
 // plain tool refusal, and switching back restores what was approved. All
 // data is fictional.
 
