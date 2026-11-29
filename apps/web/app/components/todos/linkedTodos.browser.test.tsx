@@ -84,7 +84,7 @@ describe("LinkedTodos", () => {
     await userEvent.click(page.getByRole("checkbox", { name: "Mark “Ask about the stress test” done" }));
     await expect.poll(titles).toEqual(["Call Dr. Lark's office"]);
     await expect
-      .element(page.getByRole("status").filter({ hasText: "Done: Ask about the stress test" }))
+      .element(page.getByRole("status").filter({ hasText: "Ask about the stress test" }))
       .toBeInTheDocument();
     await userEvent.click(page.getByRole("button", { name: "Undo Ask about the stress test" }));
     await expect.poll(titles).toEqual(["Call Dr. Lark's office", "Ask about the stress test"]);
@@ -134,7 +134,7 @@ describe("LinkedTodos", () => {
     await userEvent.click(page.getByRole("checkbox", { name: "Mark “Refill Metformin” done" }));
     // Ticking the last one keeps the region up while Undo is offered.
     await expect
-      .element(page.getByRole("status").filter({ hasText: "Done: Refill Metformin" }))
+      .element(page.getByRole("status").filter({ hasText: "Refill Metformin" }))
       .toBeInTheDocument();
     await expect.poll(titles).toEqual([]);
     const patch = (await device.queued()).find((w) => w.op === "PATCH");

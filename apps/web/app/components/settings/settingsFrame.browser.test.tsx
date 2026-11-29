@@ -13,6 +13,8 @@ import * as groupDetails from "~/routes/app/groups/settings/details/route";
 import * as groupIndex from "~/routes/app/groups/settings/index/route";
 import * as groupLayout from "~/routes/app/groups/settings/layout/route";
 import * as groupMembers from "~/routes/app/groups/settings/members/route";
+import { groupSettingsPages } from "~/routes/app/groups/settings/layout/settingsPages";
+import { ACCOUNT_SETTINGS } from "~/routes/app/settings/layout/settingsPages";
 import { renderWithDevice } from "../../../test/device";
 import { found } from "../../../test/found";
 import { fx, TEST_GROUP } from "../../../test/fixtures";
@@ -99,27 +101,30 @@ const backLink = (to: string, label: string) =>
   );
 
 const SETTINGS = `/app/groups/${TEST_GROUP.id}/settings`;
-/** Each frame: its routes, its index and heading, its subpages, and two of them to open. */
+/** A subpage as the tests open it: its id and its name (the nav's label, and its page's heading). */
+const opened = ({ id, label }: { id: string; label: string }) => [id, label] as const;
+const GROUP_PAGES = groupSettingsPages(TEST_GROUP.id);
+/** Each frame: its routes, its index and heading, its subpages' labels, and the two it opens. */
 const FRAMES = [
   {
     name: "account settings",
     routes: ACCOUNT_ROUTES,
     index: "/app/settings",
     heading: "Settings",
-    items: ["Units", "Timeline layout", "Account", "Contact details", "Devices", "Changes not saved"],
-    first: ["units", "Units"],
-    second: ["timeline", "Timeline layout"],
+    items: ACCOUNT_SETTINGS.map((p) => p.label),
+    first: opened(ACCOUNT_SETTINGS[0]!),
+    second: opened(ACCOUNT_SETTINGS[1]!),
   },
   {
     name: "group settings",
     routes: GROUP_ROUTES,
     index: SETTINGS,
     heading: "Group settings",
-    items: ["Details", "Members", "Assistants", "Calendar & reminders", "Tags", "Symptoms"],
-    first: ["details", "Details"],
-    second: ["members", "Members"],
+    items: GROUP_PAGES.map((p) => p.label),
+    first: opened(GROUP_PAGES[0]!),
+    second: opened(GROUP_PAGES[1]!),
   },
-] as const;
+];
 
 describe.each(FRAMES)("$name", ({ routes, index, heading, items: subpages, first, second }) => {
   const open = (width?: number) =>
@@ -160,12 +165,12 @@ describe.each(FRAMES)("$name", ({ routes, index, heading, items: subpages, first
   });
 });
 
-test("account settings: widening the window on the list opens Units in its place; Back goes to the page before the list", async () => {
+test("account settings: widening the window on the list opens the first subpage in its place; Back goes to the page before the list", async () => {
   const device = await renderWithDevice({ route: ACCOUNT_ROUTES, url: "/app/start" });
   await userEvent.click(page.getByRole("link", { name: "Open settings" }));
   await expect.poll(device.location).toBe("/app/settings");
   await page.viewport(1280, 900);
-  await expect.poll(device.location).toBe("/app/settings/units");
+  await expect.poll(device.location).toBe(ACCOUNT_SETTINGS[0]!.path);
   back();
   await expect.poll(device.location).toBe("/app/start");
 });

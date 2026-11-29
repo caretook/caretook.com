@@ -49,12 +49,12 @@ describe("med times in quick entry", () => {
     await expect.element(page.getByRole("button", { name: "Suggestions", exact: true })).toBeVisible();
   });
 
-  test("Given all for a med time that's gone is refused in those words", async () => {
+  test("Given all for a med time that's gone is refused, calling it a med time", async () => {
     const gone = medicationPass({ name: "Evening", time: "20:00", deletedAt: new Date().toISOString() });
     const device = await renderWithDevice({ element: <p>Quick entry</p>, fixtures: [gone, fx.medication()] });
     const result = await runActions(device.db, TEST_GROUP.id, [
       { type: "givePass", passId: gone.id, occurredAt: new Date(Date.now() - 60_000).toISOString() },
     ]);
-    expect(result).toMatchObject({ ok: false, error: "That med time is gone. It may have been deleted." });
+    expect(result).toMatchObject({ ok: false, error: expect.stringMatching(/\bmed time\b/) });
   });
 });

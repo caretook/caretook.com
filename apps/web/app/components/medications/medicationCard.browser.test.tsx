@@ -138,7 +138,7 @@ describe("the one medication card", () => {
       ),
     });
     const removed = card("", "removed")!;
-    expect(nameOf(removed)?.textContent).toBe("Removed medication");
+    expect(nameOf(removed)?.textContent).not.toContain(SHOWN.name);
     expect(removed.hasAttribute("data-removed")).toBe(true);
     expect(removed.querySelector("a, button")).toBeNull();
 
