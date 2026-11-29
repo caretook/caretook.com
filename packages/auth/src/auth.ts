@@ -4,7 +4,7 @@ import type { AuthLimits } from "./limits";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
-import { bearer, emailOTP, jwt, magicLink } from "better-auth/plugins";
+import { bearer, emailOTP, jwt, magicLink, twoFactor } from "better-auth/plugins";
 import {
   accountSchema,
   getDb,
@@ -13,6 +13,7 @@ import {
   rateLimitSchema,
   sessionSchema,
   SYSTEM_USER,
+  twoFactorSchema,
   USER_ROLE_NAMES,
   userSchema,
   verificationSchema,
@@ -29,7 +30,8 @@ import { sendResetPassword, sendSignInEmail, sendVerificationEmail, sendVerifica
 import { allowedOrigins, clientIpHeader, clientIpKey, clientIpOf } from "./host";
 import { addressKey, AUTH_LIMITS, CONNECTOR_IP_LIMIT, createAuthLimits, sessionKey } from "./limits";
 import { readsLiveSession } from "./liveSession";
-import { afterHooks, disconnectAssistants } from "./sessionsEnded";
+import { disconnectAssistants, endAssistantsAfter } from "./sessionsEnded";
+import { twoFactorGate } from "./twoFactorGate";
 
 // The email-OTP plugin's endpoints we don't use: a code only signs in.
 // Resets go through the emailed link, and verification through its own link.
@@ -76,6 +78,10 @@ const refuseDisabledSignIn = async (
 // /update-user takes any name or image, which syncs to co-members and goes
 // into the owners' emails.
 const UNUSED_USER_PATHS = ["/update-user"];
+
+// The two-factor plugin's email second factor: the authenticator app (or a
+// backup code) is the only second factor, so an inbox alone never signs in.
+const UNUSED_TWO_FACTOR_PATHS = ["/two-factor/send-otp", "/two-factor/verify-otp"];
 
 /**
  * Our per-address limits on the sign-in email and code sign-in (limits.ts).
@@ -183,6 +189,18 @@ const beforeHooks = (limits: AuthLimits) =>
   });
 
 /**
+ * After every endpoint: ending other or all sessions ends the account's
+ * assistants too (sessionsEnded.ts), and a session made by a way in the
+ * two-factor plugin doesn't gate becomes a two-factor challenge
+ * (twoFactorGate.ts). Before the plugins' after hooks, so the bearer plugin
+ * never sees a gated session's cookie.
+ */
+const afterHooks = createAuthMiddleware(async (ctx) => {
+  await endAssistantsAfter(ctx);
+  return twoFactorGate(ctx);
+});
+
+/**
  * A new Better Auth instance. The app uses `getAuth()`'s one; tests make
  * more (two instances stand for two serverless instances), and
  * `rateLimitEnabled` turns the limits on outside production: Better Auth's
@@ -227,6 +245,7 @@ export const createAuth = ({
         verification: verificationSchema,
         jwks: jwksSchema,
         rateLimit: rateLimitSchema,
+        twoFactor: twoFactorSchema,
         ...connectorAuthSchema,
       },
     }),
@@ -246,8 +265,12 @@ export const createAuth = ({
       ...(ipHeader ? { ipAddress: { ipAddressHeaders: [ipHeader] } } : {}),
       ...(originCheck === undefined ? {} : { disableOriginCheck: !originCheck }),
     },
-    disabledPaths: [...UNUSED_OTP_PATHS, ...UNUSED_USER_PATHS, ...CONNECTOR_DISABLED_PATHS],
-    // After: ending other or all sessions ends the account's assistants too (sessionsEnded.ts).
+    disabledPaths: [
+      ...UNUSED_OTP_PATHS,
+      ...UNUSED_USER_PATHS,
+      ...UNUSED_TWO_FACTOR_PATHS,
+      ...CONNECTOR_DISABLED_PATHS,
+    ],
     hooks: { before: beforeHooks(limits), after: afterHooks },
     // A disabled account never gets a session, by any path (password, link,
     // code, verification's auto sign-in): the answer is a wrong password's.
@@ -325,6 +348,14 @@ export const createAuth = ({
         storeOTP: "hashed",
         sendVerificationOTP,
       }),
+      // Two-factor sign-in with an authenticator app (TOTP) and 10 backup
+      // codes, encrypted (the default). Setup takes effect only once a code
+      // verifies (no `skipVerificationOnEnable`); enabling, new codes and
+      // turning it off need the password (no `allowPasswordless`); no trusted
+      // devices. The plugin gates password sign-in; twoFactorGate.ts the
+      // other ways in. Its own limit on /two-factor/* (3 per 10 s per IP)
+      // and its per-challenge attempt count stay.
+      twoFactor({ issuer: "Caretook" }),
       // Short-lived JWTs (and a JWKS endpoint) for PowerSync and workers.
       jwt({
         // No `set-auth-jwt` header on every get-session (nothing reads it):
