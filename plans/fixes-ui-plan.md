@@ -27,6 +27,8 @@ Notes for every wave:
 | 120   | B-1047 | merged (opus)                                          | c839dee42 |
 | 121   | B-1070 | merged (sonnet)                                        | b29c9b39b |
 
+**Wave 25 green:** CI components run 46216712626 on e5686921 (green); sync: no merge needed. PR #381; Codex review and browser `--changed --base dev` (roundtrip, sign-in, session-end, ui, marketing; no `--suite` unasked) running. Server :6273.
+
 Follow-up from slice 116: B-1099 (fixes-bug): Undo of a deleted round re-logs as new rows credited to whoever undid it.
 
 **Wave 24 landed 2026-11-28** as dev 76ff2f2 through PR #333 (Codex clean on 4b6e82f; docs fold after it), CI components green (run 46160421549, 4b6e82fb) after one fix (slice 114 broke plannerAddTodo's page Edit test; fix 126253a21, merge 3f1db7e6e); landed on an unsynced tip (dev's 3 commits shared no file). to-test/2026-11-28-1046-fixes-ui.md; report filed. Slices 114 (B-1022 shared `TodoMenu` on `list`-look rows and the todo page header, delete on the device, todo route's clientAction gone, not on Upcoming cards; opus, 99c5a2939) and 115 (B-1023 Add tag's gap is padding on the item before it; opus, fb20719d5). Browser `--changed`: none mapped. Docs folded into todos (trimmed to budget) and tags. Slice worktrees removed. No fixes-ui item waits: topic idle (slice table above: none in flight).
