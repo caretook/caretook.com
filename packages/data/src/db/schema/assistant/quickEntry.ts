@@ -306,7 +306,10 @@ const VITAL_WORDS: [string[], VitalType][] = [
   [["slept"], "sleep"],
   [["sleep"], "sleep"],
 ];
-const VITAL_SINGLE_WORDS = new Set(VITAL_WORDS.filter(([w]) => w.length === 1).map(([w]) => w[0]!));
+/** Every word of every vital keyword, longest first: what a number joined to a word splits from. */
+const VITAL_KEYWORD_WORDS = [...new Set(VITAL_WORDS.flatMap(([words]) => words))].sort(
+  (a, b) => b.length - a.length,
+);
 
 const DOSE_VERBS: Record<string, DoseStatus> = {
   give: "given",
@@ -551,16 +554,17 @@ const tokenize = (text: string): Token[] => {
       .replace(/^[("'“‘[]+/, "")
       .replace(/[)"'”’\].,!?:;]+$/, "");
     if (!w) continue;
-    // "bp130/85", "hr72": a keyword joined to its number.
-    const joined = /^([a-z/]+)(\d.*)$/.exec(w);
-    if (joined && VITAL_SINGLE_WORDS.has(joined[1]!)) {
-      tokens.push({ raw: raw.slice(0, joined[1]!.length), w: joined[1]! });
-      tokens.push({ raw: raw.slice(joined[1]!.length), w: joined[2]! });
+    // "bp130/85", "hr72", "o297": a keyword joined to its number, read as if spaced.
+    const keyword = VITAL_KEYWORD_WORDS.find((k) => w.startsWith(k) && /^\d/.test(w.slice(k.length)));
+    if (keyword) {
+      tokens.push({ raw: raw.slice(0, keyword.length), w: keyword });
+      tokens.push({ raw: raw.slice(keyword.length), w: w.slice(keyword.length) });
       continue;
     }
-    // "97o2", "97spo2": a number joined to its keyword after it (not a unit: "7hr" stays hours).
-    const trailing = /^(\d+(?:\.\d+)?)([a-z][a-z0-9]*)$/.exec(w);
-    if (trailing && VITAL_SINGLE_WORDS.has(trailing[2]!) && !(trailing[2]! in UNIT_WORDS)) {
+    // "97o2", "97hr", "140/78bp": a number joined to its keyword after it, read as if spaced
+    // ("7hr sleep" is hours, as "7 hr sleep" is). Units stay joined: `numberToken` reads them.
+    const trailing = /^(\d+(?:\.\d+)?(?:\/\d+)?)([a-z][a-z0-9/]*)$/.exec(w);
+    if (trailing && VITAL_KEYWORD_WORDS.includes(trailing[2]!)) {
       tokens.push({ raw: raw.slice(0, trailing[1]!.length), w: trailing[1]! });
       tokens.push({ raw: raw.slice(trailing[1]!.length), w: trailing[2]! });
       continue;
@@ -667,6 +671,13 @@ const IMPLYING_UNITS: Record<string, VitalType> = {
   "mmol/l": "bloodGlucose",
 };
 
+/** The words that name or imply a vital, so a table can cover every one of them. */
+export const QUICK_ENTRY_VITAL_WORDS = {
+  keywords: VITAL_WORDS,
+  units: UNIT_WORDS,
+  implying: IMPLYING_UNITS,
+} as const;
+
 const MEASURE_OF: Partial<Record<VitalType, keyof UnitChoices>> = {
   temperature: "temperature",
   weight: "weight",
@@ -683,10 +694,21 @@ const unitFor = (type: VitalType, word: string | undefined, units: UnitChoices):
   return MEASURE_OF[type] === spec.measure ? { ...units, [spec.measure]: spec.unit } : null;
 };
 
-/** A number, optionally with a unit stuck to it: "99.1", "99.1f", "65kg", "98%", "7h". */
+/**
+ * A number, optionally with a unit stuck to it after ("99.1", "99.1f", "65kg",
+ * "98%", "7h", "99°") or before ("kg65", "bpm97", "°f99"). `bare` when it has none.
+ */
 const numberToken = (w: string | undefined) => {
-  const m = w ? /^(\d+(?:\.\d+)?)(°?[a-z%/]+)?$/.exec(w) : null;
-  return m ? { value: Number(m[1]), unit: m[2] } : null;
+  const m = w ? /^([a-z°%/]+)?(\d+(?:\.\d+)?)(°?[a-z%/]+|°)?$/.exec(w) : null;
+  if (!m || (m[1] && (m[3] || !(m[1] in UNIT_WORDS)))) return null;
+  const unit = m[1] ?? m[3];
+  return { value: Number(m[2]), unit, bare: !unit };
+};
+
+/** A unit word then a plain number ("kg 65", "bpm 97"): the number, or null. */
+const numberAfterUnit = (unit: string | undefined, next: string | undefined) => {
+  const n = unit && unit in UNIT_WORDS ? numberToken(next) : null;
+  return n?.bare ? n : null;
 };
 
 const CONNECTORS = new Set([":", "=", "-", "is", "was", "of", "at", "about", "around", "~"]);
@@ -703,17 +725,19 @@ const readVitalValue = (
   const w = (k: number) => (free(k) ? tokens[k]?.w : undefined);
 
   if (type === "bloodPressure") {
-    const m = /^(\d{2,4})\/(\d{2,4})(mmhg)?$/.exec(w(i) ?? "");
-    if (m) {
-      const used = [i];
-      if (w(i + 1) === "mmhg") used.push(i + 1);
-      return { reading: { systolic: Number(m[1]), diastolic: Number(m[2]) }, units, used };
+    // "mmhg 130/85", "mmhg130/85": the unit before its number.
+    const before = w(i) === "mmhg" ? [i++] : [];
+    const m = /^(mmhg)?(\d{2,4})\/(\d{2,4})(mmhg)?$/.exec(w(i) ?? "");
+    if (m && [before.length, m[1], m[4]].filter(Boolean).length <= 1) {
+      const used = [...before, i];
+      if (!before.length && !m[1] && w(i + 1) === "mmhg") used.push(i + 1);
+      return { reading: { systolic: Number(m[2]), diastolic: Number(m[3]) }, units, used };
     }
     if (/^\d{2,4}$/.test(w(i) ?? "") && w(i + 1) === "over" && /^\d{2,4}$/.test(w(i + 2) ?? ""))
       return {
         reading: { systolic: Number(w(i)), diastolic: Number(w(i + 2)) },
         units,
-        used: [i, i + 1, i + 2],
+        used: [...before, i, i + 1, i + 2],
       };
     return null;
   }
@@ -725,9 +749,14 @@ const readVitalValue = (
       return { reading: { bristol: Number(t[1]) }, units, used: [i] };
     return { reading: { bristol: null }, units, used: [] };
   }
+  // "c 37.2", "kg 65": a unit word before its number.
+  const afterUnit = numberAfterUnit(w(i), w(i + 1));
+  const unitBefore = afterUnit && unitFor(type, w(i), units);
+  if (afterUnit && unitBefore)
+    return { reading: { value: afterUnit.value }, units: unitBefore, used: [i, i + 1] };
   const n = numberToken(w(i));
   if (!n) return type === "urineOutput" ? { reading: { value: null }, units, used: [] } : null;
-  // "37.2c", or "37.2 c", or "65 kg"; "7 hours", "fl oz" (two words).
+  // "37.2c", "c37.2", "37.2 c", or "65 kg"; "7 hours", "fl oz" (two words).
   let readUnits = units;
   const used = [i];
   if (n.unit) {
@@ -799,18 +828,21 @@ const findVitals = (tokens: readonly Token[], taken: ReadonlySet<number>, units:
     used: [...label, ...value.used],
   });
 
-  // Keywords with no number after them, to read the number before them.
-  const orphans: { type: VitalType; label: number[] }[] = [];
+  // Keywords with no number after them, to read the number before them. One
+  // that reads without a number ("bm", "urine") keeps that `blank` reading
+  // when there's none before it either ("4 bm" is type 4, as "bm 4" is).
+  type Orphan = { type: VitalType; label: number[]; blank?: Omit<FoundVital, "type"> };
+  const orphans: Orphan[] = [];
   for (let i = 0; i < tokens.length; i++) {
     if (!free(i)) continue;
-    let orphan: { type: VitalType; label: number[] } | undefined;
+    let orphan: Orphan | undefined;
     for (const [words, type] of VITAL_WORDS) {
       if (seen.has(type)) continue;
       if (!words.every((word, k) => free(i + k) && tokens[i + k]?.w === word)) continue;
       const label = words.map((_, k) => i + k);
       const value = readVitalValue(type, tokens, i + words.length, free, units);
-      if (!value) {
-        orphan ??= { type, label };
+      if (!value || !value.used.length) {
+        orphan ??= { type, label, ...(value && { blank: value }) };
         continue;
       }
       add(labelled(type, label, value));
@@ -826,6 +858,10 @@ const findVitals = (tokens: readonly Token[], taken: ReadonlySet<number>, units:
     const before = readValueBefore(o.type, tokens, start, free, units);
     if (before) {
       add(labelled(o.type, o.label, before));
+      continue;
+    }
+    if (o.blank) {
+      add(labelled(o.type, o.label, o.blank));
       continue;
     }
     // "74 hr 97 o2": the keyword before took this number, but has its own before it.
@@ -869,6 +905,20 @@ const findImplied = (tokens: readonly Token[], taken: ReadonlySet<number>, units
         found.push({ type: "bloodPressure", reading: { systolic, diastolic }, units, used: u });
         u.forEach((k) => used.add(k));
       }
+      continue;
+    }
+    // "kg 65", "bpm 97": the unit before its number.
+    const afterUnit = IMPLYING_UNITS[w] && !taken.has(i + 1) ? numberAfterUnit(w, tokens[i + 1]?.w) : null;
+    if (afterUnit) {
+      const type = IMPLYING_UNITS[w]!;
+      if (found.some((f) => f.type === type)) continue;
+      found.push({
+        type,
+        reading: { value: afterUnit.value },
+        units: unitFor(type, w, units) ?? units,
+        used: [i, i + 1],
+      });
+      used.add(i).add(i + 1);
       continue;
     }
     const n = numberToken(w);
@@ -2358,6 +2408,16 @@ const isSatAfterMember = (tokens: readonly Token[], context: QuickEntryContext, 
   });
 };
 
+/**
+ * Whether "sat" follows a number an oxygen saturation can be ("97 sat",
+ * "97sat", "95% sat"): the reading's label, not Saturday.
+ */
+const isSatAfterValue = (tokens: readonly Token[], i: number) => {
+  if (i === 0 || tokens[i]!.w !== "sat") return false;
+  const n = numberToken(tokens[i - 1]!.w);
+  return !!n && (n.bare || n.unit === "%") && n.value >= 50 && n.value <= 100;
+};
+
 /** A log reading this sure, the repeat's words aside, keeps the line a log ("gave tylenol every day"). */
 const LOG_FIRST = 0.5;
 
@@ -2413,7 +2473,8 @@ const parsePart = (
     (readsAmounts &&
       (isFractionAmount(tokens, context.medications, i, forced === "dose") ||
         isFractionAfterName(tokens, context.medications, i, forced === "dose", previousDose))) ||
-    (readsValues && (isMeasurementValue(tokens, i) || isSatAfterMember(tokens, context, i)))
+    (readsValues &&
+      (isMeasurementValue(tokens, i) || isSatAfterMember(tokens, context, i) || isSatAfterValue(tokens, i)))
       ? ""
       : t.w,
   );
