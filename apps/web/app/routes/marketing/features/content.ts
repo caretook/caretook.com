@@ -46,9 +46,9 @@ export const content = {
     {
       id: "quick-entry",
       icon: "quickEntry",
-      heading: "Log it in seconds, typed or spoken",
+      heading: "Jot it down in seconds, typed or spoken",
       paragraphs: [
-        "On a hard day, one line is all it takes. Type it, or say it with your phone's dictation, like “bp 130/85 hr 72, gave metformin, pain 4 left knee”, and Caretook turns it into separate entries: the readings, a dose and a symptom.",
+        "On a hard day, one line is all it takes. Tap Jot and type it, or say it with your phone's dictation, like “bp 130/85 hr 72, gave metformin, pain 4 left knee”, and Caretook turns it into separate entries: the readings, a dose and a symptom.",
         "Each part shows as a card before anything is saved, so you can check it, change what kind of entry it is, or remove it. One Save writes them all, with a few seconds to undo.",
       ],
       points: [

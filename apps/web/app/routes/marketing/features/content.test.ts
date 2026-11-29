@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { JOT } from "~/components/quick-entry/quickEntryCopy";
+
 import { MARKETING_ICONS } from "../sections/icons";
 import { MARKETING_LINKS } from "../site/pages";
 import { content as faq } from "../faq/content";
@@ -45,6 +47,14 @@ describe("features content", () => {
     expect(easy?.paragraphs.length).toBeGreaterThan(0);
     expect(easy?.points?.length ?? 0).toBeGreaterThan(0);
     expect(MARKETING_ICONS).toHaveProperty(easy?.icon ?? "");
+  });
+
+  // The app calls quick entry Jot, so the marketing pages do too.
+  it("names Jot in the quick entry block and home's timeline item", () => {
+    const quick = content.showcases.find((s) => s.id === "quick-entry");
+    expect([quick?.heading, ...(quick?.paragraphs ?? [])].join(" ")).toMatch(new RegExp(`\\b${JOT}\\b`));
+    const timeline = homeContent.helps.items.find((i) => i.icon === "timeline");
+    expect(timeline?.body).toMatch(new RegExp(`\\b${JOT}\\b`));
   });
 
   it("gives every section a heading, text and a known icon", () => {
