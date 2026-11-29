@@ -25,7 +25,7 @@ import { handleReminderUnsubscribe, sweepReminders } from "./reminders";
 import { createMemorySender } from "./senders";
 import { addDays, dayInZone, zonedInstant } from "@caretook/data/domain";
 
-// The reminder sweep (appointments-2 slice 6) on the test database, with the
+// The reminder sweep on the test database, with the
 // memory sender: a send goes once however often the cron runs, a moved
 // visit sends again, the wording is generic until a member consents, a
 // suppressed address is skipped, the unsubscribe link turns reminders off,
