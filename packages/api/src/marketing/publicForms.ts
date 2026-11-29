@@ -14,7 +14,7 @@ import { unwrap } from "../errors";
 import { publicProcedure } from "../procedures";
 import { createRateLimiter, defaultStore } from "../rateLimit";
 
-// `public.*` (marketing slice 4): the marketing site's forms, open to anyone.
+// `public.*`: the marketing site's forms, open to anyone.
 // Each answers a person and a bot alike: `{ ok: true }`, whether the entry
 // was stored, updated, or dropped by a spam rule (the honeypot or the
 // minimum time on the page; see publicForms.ts in @caretook/data). Past the

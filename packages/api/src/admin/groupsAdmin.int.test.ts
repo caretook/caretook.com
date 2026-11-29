@@ -26,7 +26,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createUser, ok } from "../../../data/test/fixtures";
 import { clientFor, codesOf } from "../testing";
 
-// Care groups in /admin (admin slice 4): admin.groups.* for admin, support
+// Care groups in /admin: admin.groups.* for admin, support
 // and members. Reads carry no care data; every admin write records one audit
 // entry in its own transaction, and a group always keeps an owner.
 
@@ -539,8 +539,8 @@ const membershipIdOf = async (groupId: string, userId: string) => {
   return m.id;
 };
 
-// Staff changes lock the membership before reading its role (account-security-2
-// slice 2, B-1019): a change that waited on an owner's names the role the
+// Staff changes lock the membership before reading its role
+// (B-1019): a change that waited on an owner's names the role the
 // owner left, and an owner that change demoted hears of it only if still one.
 describe("admin.groups writes racing an owner's change", () => {
   /** `tagged`'s group with a second owner, whose membership the owner changes. */

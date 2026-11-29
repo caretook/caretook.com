@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
 import { clientFor, rejection } from "../testing";
 
-// The calendars area over the API (appointments-2 slice 4): each member's
+// The calendars area over the API: each member's
 // own calendar settings (`calendars.settings.*`), the consent that details
 // record, the owners' switch (`calendars.group.setDetailsAllowed`), and a
 // member's rows going when they leave or are removed. Names are made up.

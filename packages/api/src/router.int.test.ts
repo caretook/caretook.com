@@ -385,7 +385,7 @@ describe("careGroup: group settings", () => {
     });
   });
 
-  // Members (app-shell slice 6).
+  // Members.
   type Settings = Awaited<ReturnType<typeof settingsSetup>>;
   type Role = (typeof ROLES)[number];
   const OWNER_ONLY = "Only an owner can add, change or remove owners";
