@@ -14,11 +14,11 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State                               | Merge |
-| ----- | ------ | ----------------------------------- | ----- |
-| 106   | B-1101 | done on dev (763676fc2), no commits | —     |
-| 107   | B-1100 | working (opus agent)                |       |
-| 108   | B-1099 | waits for 107                       |       |
+| Slice | Item   | State                               | Merge     |
+| ----- | ------ | ----------------------------------- | --------- |
+| 106   | B-1101 | done on dev (763676fc2), no commits | —         |
+| 107   | B-1100 | merged                              | 9b312258c |
+| 108   | B-1099 | starting (opus)                     |           |
 
 **Wave 30 landed** (2026-11-28): PR #357 (dev 25fd267), Codex clean, CI full green (run 46191467761) + components recheck after a forced dev sync (run 46193386601); to-test `2026-11-28-1654-fixes-bug.md`. B-1049 (test only), B-1053, B-1071 done; prd-code-health-4 told B-1071 is in dev. Slice worktrees removed.
 
