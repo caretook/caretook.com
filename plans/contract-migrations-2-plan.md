@@ -8,7 +8,7 @@
 
 **Landing mode:** run everything through (dispatcher start, 2026-11-29): start every ready slice, land each green wave, ask only real questions via `risa ask`.
 
-**Now:** wave 1 merged (2026-11-29); its CI run next. Slice worktrees kept until green; `free-limits-2` is in dev. Models: slices 1, 3, 4 opus; slice 2 sonnet (plan's `Model:`).
+**Now:** wave 1 green (full, run 46279457612, 5d1e2af13); slice worktrees removed; dev sync: up to date; PR and Codex review next; `free-limits-2` is in dev. Models: slices 1, 3, 4 opus; slice 2 sonnet (plan's `Model:`).
 
 | Slice | Wave | State   | Merge into `prd/contract-migrations-2` (slice commits) |
 | ----- | ---- | ------- | ------------------------------------------------------ |
