@@ -44,7 +44,7 @@ The `ui/` contracts; rules, tests: [components](components.md).
 - `Loading` (`{ label, lines? }`): a status named by `label`: spinner and label, or with `lines` a `Skeleton` (`aria-hidden` bars, `data-skeleton`).
 - `PageLoading` (`{ message, back? }`): a full-page wait: `LoadingMark`, optional Go back, a slow prompt at 10 s.
 - `Badge` (`{ tone, icon? }`): one size, soft (`badgeClass`); `neutral`, `primary`, `success`, `warning`, `danger`, `info`. **Status tones** (`STATUS_TONE`): current, now `primary`; past, stopped `neutral`; overdue `danger`; due soon `warning`; done `success`.
-- `SearchFilterBar`: search (`?q=`, `lib/core/textFilter.ts`), `FilterMenu`, chips. `Highlight` (`MARK_CLASS`).
+- `SearchFilterBar`: search (`?q=`, `lib/core/textFilter.ts`), `FilterMenu`, chips. The box refills from the URL only when `?q=` itself changes (Back, a tab), never on another navigation, which would wipe keys typed meanwhile (B-1082). `Highlight` (`MARK_CLASS`).
 
 ## Page, headings and tokens (`/app` only; marketing, print, `/admin` keep theirs)
 
