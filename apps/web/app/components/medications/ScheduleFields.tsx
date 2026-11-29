@@ -1,4 +1,5 @@
 import type { FieldIssue } from "~/lib/core/api";
+import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { MedicationSchedule, ScheduleSlot } from "@caretook/data/schema";
 
@@ -9,12 +10,14 @@ import { useGroup } from "~/lib/app-shell/group";
 import { localTimeZone } from "~/lib/core/format";
 import { FIELD } from "~/lib/medications/medicationFormData";
 import { initialSlots } from "~/lib/medications/scheduleSlots";
+import { IntervalFields } from "./IntervalFields";
 import { SetTimesFields } from "./SetTimesFields";
 
 type ScheduleType = MedicationSchedule["type"];
 
 const TYPE_OPTIONS = [
   { value: "scheduled", label: "At set times" },
+  { value: "interval", label: "Every few hours" },
   { value: "asNeeded", label: "As needed" },
 ] as const satisfies readonly { value: ScheduleType; label: string }[];
 
@@ -39,8 +42,9 @@ export function revealInSchedule(field: Element) {
 
 /**
  * The schedule: a new medication starts as needed (an existing one keeps its
- * own); at set times every day (in the recipient's time zone) or as
- * needed (with an optional most-in-a-day). Choosing At set times opens an
+ * own); at set times every day (in the recipient's time zone), every few
+ * hours (`IntervalFields`, inline) or as needed (with an optional
+ * most-in-a-day). Choosing At set times opens an
  * overlay (a native modal `<dialog>` inside the form, so its fields stay
  * mounted: they submit, and the discard prompt counts them) with the group's
  * passes to tick and times of their own (`SetTimesFields`); closing it leaves
@@ -56,6 +60,7 @@ export function ScheduleFields({
   passesHref,
   issues,
   zoneNote,
+  intervalAnchors = null,
 }: {
   initial: MedicationSchedule | null;
   /** The group's passes, deleted ones too (`useSchedulePasses`). */
@@ -67,6 +72,8 @@ export function ScheduleFields({
   issues: FieldIssue[];
   /** "Times are Los Angeles time", when the device is in another zone. */
   zoneNote: string | null;
+  /** Editing: what Every few hours' Next dose at starts from (`intervalAnchors`). */
+  intervalAnchors?: IntervalAnchors | null;
 }) {
   const [type, setType] = useState<ScheduleType>(initial?.type ?? "asNeeded");
   const [start] = useState(() => initialSlots(initial, passes));
@@ -171,6 +178,14 @@ export function ScheduleFields({
             </div>
           </dialog>
         </>
+      ) : type === "interval" ? (
+        <IntervalFields
+          initial={initial}
+          anchors={intervalAnchors}
+          zone={zone}
+          zoneNote={zoneNote}
+          issues={issues}
+        />
       ) : (
         <Field
           label="Most in a day"
