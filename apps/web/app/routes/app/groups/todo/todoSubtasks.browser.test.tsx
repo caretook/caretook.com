@@ -166,7 +166,13 @@ describe("the Subtasks band", () => {
 
     await userEvent.click(list.getByRole("checkbox", { name: "Mark “Label the boxes” done" }));
     await expect.element(PROGRESS()).toHaveTextContent("1 of 2 done");
-    await expect.element(band().getByRole("button", { name: "Undo Label the boxes" })).toBeInTheDocument();
+    await expect
+      .element(
+        page
+          .getByRole("alertdialog", { name: "Done: Label the boxes" })
+          .getByRole("button", { name: "Undo" }),
+      )
+      .toBeInTheDocument();
   });
 
   test("ticking the last open subtask shows the parent done", async () => {

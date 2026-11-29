@@ -1,17 +1,14 @@
 import type { SubtaskProgressRow, TodoRow } from "~/lib/todos/todos.sync";
 
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo } from "react";
 import { useGroup } from "~/lib/app-shell/group";
 import { useNow } from "~/lib/live-notes/editors.sync";
 import { useRememberedQuery } from "~/lib/sync/useRememberedQuery";
 import { progressByParent, subtaskProgressQuery, todoTreesQuery, toTodos } from "~/lib/todos/todos.sync";
-import { subscribeTodoUndo, type TodoUndo, todoUndoFor, todoUndoSnapshot } from "~/lib/todos/todoUndo";
 import { EASY_TODOS_CAP, easyTodoTrees } from "./easyTodoTrees";
 
 const NO_ROWS: TodoRow[] = [];
 const NO_PROGRESS: SubtaskProgressRow[] = [];
-const NO_OFFERS: readonly TodoUndo[] = [];
-const noOffers = () => NO_OFFERS;
 
 /**
  * Easy mode's "My todos" (todo-subtasks-3): my open todos as trees
@@ -19,8 +16,7 @@ const noOffers = () => NO_OFFERS;
  * order, each step of mine under its ancestors as context rows; the first
  * trees holding five of mine (every one for the easy roles, who have no
  * Todos list), and how many of mine there are. `shown` is whether the card
- * is up: when I have open todos, or while Undo is offered for a tick here
- * (so ticking my last one still offers it). Local data, so it works
+ * is up: when I have open todos (a tick's Undo is the shared toast). Local data, so it works
  * offline. Read through the tile cache: `ready` once my todos are known
  * (remembered from earlier this session or read; a skeleton until then),
  * `fresh` once read live. The group's one progress query gives a parent's
@@ -46,15 +42,13 @@ export function useEasyTodos(groupId: string) {
     () => easyTodoTrees(toTodos(rows), { userId: group.userId, now, timeZone, cap }),
     [rows, group.userId, now, timeZone, cap],
   );
-  const offers = useSyncExternalStore(subscribeTodoUndo, todoUndoSnapshot, noOffers);
-  const undoing = offers.length > 0 && todoUndoFor(groupId).length > 0;
 
   return {
     trees,
     /** How many of mine the trees show. */
     count: shown,
     total,
-    shown: total > 0 || undoing,
+    shown: total > 0,
     ready: value !== undefined,
     fresh,
     progressOf: (todoId: string) => progress.get(todoId),

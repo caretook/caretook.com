@@ -242,7 +242,11 @@ describe("the Todos tab with subtasks on their own", () => {
     await userEvent.click(page.getByRole("checkbox", { name: "Mark “Arrange the dog sitter” done" }));
     await expect.poll(() => titles(`[data-todo-section="${tomorrow}"]`)).toEqual([]);
     await expect.poll(() => titles('[data-todo-section="done"]')).toContain("Arrange the dog sitter");
-    await userEvent.click(page.getByRole("button", { name: "Undo Arrange the dog sitter" }));
+    await userEvent.click(
+      page
+        .getByRole("alertdialog", { name: "Done: Arrange the dog sitter" })
+        .getByRole("button", { name: "Undo" }),
+    );
     await expect.poll(() => titles(`[data-todo-section="${tomorrow}"]`)).toEqual(["Arrange the dog sitter"]);
   });
 
