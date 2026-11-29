@@ -6,7 +6,9 @@
 
 _From the user:_ (none yet in this run)
 
-**Where it stands:** planned; nothing started.
+**Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-29).
+
+**Where it stands:** wave 1 starting (slices 1, 2; agents on opus).
 
 **Items:** slices 1 to 4 B-338 (run `risa backlog done B-338` after slice 4; its email half is B-1142, already filed for `account-security-5`) · slices 5 and 6 B-1072 (done after slice 6).
 
