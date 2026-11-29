@@ -18,12 +18,13 @@ import { isError, newError } from "../errors";
 import { careGroupMemberModel, careGroupModel, connectorGrantModel, userModel } from "../models";
 import { isSystemUser } from "../permissions";
 
-// A member's own AI assistant connected to one care group.
-// The OAuth plugin (packages/auth) issues the tokens; a grant says which
-// group they reach and what they may do there. Every /mcp call goes through
-// `verify`, which rechecks the membership, the role and the group's switch.
-// Every write here is the system's, after checking the actor; tokens and
-// consents are revoked with their grant, in the same transaction.
+// A member's own AI assistant connected to their care groups.
+// The OAuth plugin (packages/auth) issues the tokens; a connection (a member
+// and a client) holds one grant per group it reaches, saying what it may do
+// there. Every /mcp call goes through `verify`, which rechecks the
+// membership, the role and the switch of each group. Every write here is the
+// system's, after checking the actor; ending a grant drops its consent and,
+// with the connection's last live grant, its tokens, in the same transaction.
 
 export const schemaName = connectorGrantModel.schemaName;
 
@@ -59,47 +60,77 @@ const hostOf = (uri: string) => {
   }
 };
 
-/** End grants and what the plugin issued for them, inside `tx`. */
+/**
+ * End grants and what the plugin issued for them, inside `tx`, after they're
+ * revoked: for each member and client touched, the consent goes (the next
+ * authorize comes back to /connect), and the tokens end only when no live
+ * grant is left for them (the other groups keep working).
+ */
 const endGrants = async (grants: readonly ConnectorGrant[], tx: Tx) => {
+  const connections = new Map<string, { userId: string; clientId: string }>();
   for (const grant of grants) {
-    const ended = await connectorGrantModel.revokeTokens(grant.userId, grant.oauthClientId, tx);
+    connections.set(JSON.stringify([grant.userId, grant.oauthClientId]), {
+      userId: grant.userId,
+      clientId: grant.oauthClientId,
+    });
+  }
+  for (const { userId, clientId } of connections.values()) {
+    const consent = await connectorGrantModel.endConsent(userId, clientId, tx);
+    if (consent) return consent;
+    const left = await connectorGrantModel.listLive(userId, clientId, tx);
+    if (isError(left)) return left;
+    if (left.length > 0) continue;
+    const ended = await connectorGrantModel.revokeTokens(userId, clientId, tx);
     if (ended) return ended;
   }
   return null;
 };
 
+/** A group to connect and the scope asked for it. */
+export type GrantGroup = { groupId: string; scope: ConnectorScope };
+
+/** Refuses the actor connecting `groupId` at `scope`: null when allowed. */
+const refusal = async (actor: AuthUser, { groupId, scope }: GrantGroup, tx: Tx) => {
+  if (!isConnectorScope(scope)) return newError({ code: "connectorGrantService:invalid" });
+  const role = await careGroupMemberModel.getRole(groupId, actor.id, { tx });
+  if (isError(role)) return role;
+  if (!role) return newError({ code: "connectorGrantService:notMember" });
+  const group = await careGroupModel.getById(groupId, { authUser: actor, tx });
+  if (isError(group)) return group;
+  if (!group) return newError({ code: "connectorGrantService:notMember" });
+  if (!group.connectorsEnabled) return newError({ code: "connectorGrantService:disabled" });
+  if (!scopesForRole(role).includes(scope))
+    return newError({ code: "connectorGrantService:scopeNotAllowed" });
+  if (!scopesForRole(role, group.connectorsReadOnly).includes(scope))
+    return newError({ code: "connectorGrantService:groupReadOnly" });
+  return null;
+};
+
 /**
- * Connect `clientId` to `groupId` for the actor, from the consent page. The
- * group's switch must be on, the actor a member, and `readWrite` needs a
- * writer's role. `redirectUri` is the authorize request's (one the client
- * registered); its host is shown beside the client's name. A live grant for
- * the same client is replaced, with its tokens. Records the consent version.
+ * Connect `clientId` to each of `groups` for the actor, from the consent
+ * page. Each group's switch must be on, the actor a member, and `readWrite`
+ * needs a writer's role; the first group that fails refuses the whole list
+ * (its code), and nothing changes. `redirectUri` is the authorize request's
+ * (one the client registered); its host is shown beside the client's name.
+ * The member and client's live set is replaced, with its tokens and
+ * consent, by one grant per group, each recording the consent version.
+ * Returns the new grants, in `groups`' order.
  */
-export const grant = (
+export const grantGroups = (
   ctx: ServiceContext,
-  {
-    clientId,
-    groupId,
-    scope,
-    redirectUri,
-  }: { clientId: string; groupId: string; scope: ConnectorScope; redirectUri: string },
+  { clientId, redirectUri, groups }: { clientId: string; redirectUri: string; groups: readonly GrantGroup[] },
 ) =>
   withTransaction(async (tx) => {
     const actor = ctx.authUser;
     if (!actor || isSystemUser(actor)) return newError({ code: "permissions:unauthenticated" });
-    if (!isConnectorScope(scope)) return newError({ code: "connectorGrantService:invalid" });
-
-    const role = await careGroupMemberModel.getRole(groupId, actor.id, { tx });
-    if (isError(role)) return role;
-    if (!role) return newError({ code: "connectorGrantService:notMember" });
-    const group = await careGroupModel.getById(groupId, { authUser: actor, tx });
-    if (isError(group)) return group;
-    if (!group) return newError({ code: "connectorGrantService:notMember" });
-    if (!group.connectorsEnabled) return newError({ code: "connectorGrantService:disabled" });
-    if (!scopesForRole(role).includes(scope))
-      return newError({ code: "connectorGrantService:scopeNotAllowed" });
-    if (!scopesForRole(role, group.connectorsReadOnly).includes(scope))
-      return newError({ code: "connectorGrantService:groupReadOnly" });
+    const groupIds = new Set(groups.map((g) => g.groupId));
+    if (groups.length === 0 || groupIds.size !== groups.length) {
+      return newError({ code: "connectorGrantService:invalid" });
+    }
+    for (const asked of groups) {
+      const refused = await refusal(actor, asked, tx);
+      if (refused) return refused;
+    }
 
     const client = await connectorGrantModel.getClient(clientId, tx);
     if (isError(client)) return client;
@@ -113,23 +144,47 @@ export const grant = (
     const ended = await endGrants(replaced, tx);
     if (ended) return ended;
 
-    const created = await connectorGrantModel.create({
-      authUser: SYSTEM_USER,
-      tx,
-      data: {
-        userId: actor.id,
-        groupId,
-        oauthClientId: clientId,
-        clientName: connectorClientName(client.name),
-        redirectHost: host,
-        scope,
-        consentVersion: CONNECTOR_CONSENT_VERSION,
-        consentedAt: new Date().toISOString(),
-      },
-    });
-    if (isError(created)) return created;
-    return created ? toView(created) : newError({ code: "baseModel:create:nothingCreated" });
+    const consentedAt = new Date().toISOString();
+    const views: ConnectorGrantView[] = [];
+    for (const { groupId, scope } of groups) {
+      const created = await connectorGrantModel.create({
+        authUser: SYSTEM_USER,
+        tx,
+        data: {
+          userId: actor.id,
+          groupId,
+          oauthClientId: clientId,
+          clientName: connectorClientName(client.name),
+          redirectHost: host,
+          scope,
+          consentVersion: CONNECTOR_CONSENT_VERSION,
+          consentedAt,
+        },
+      });
+      if (isError(created)) return created;
+      if (!created) return newError({ code: "baseModel:create:nothingCreated" });
+      views.push(toView(created));
+    }
+    return views;
   }, ctx);
+
+/**
+ * Connect `clientId` to one group for the actor: `grantGroups` with one
+ * group. Returns its grant.
+ */
+export const grant = async (
+  ctx: ServiceContext,
+  {
+    clientId,
+    groupId,
+    scope,
+    redirectUri,
+  }: { clientId: string; groupId: string; scope: ConnectorScope; redirectUri: string },
+) => {
+  const granted = await grantGroups(ctx, { clientId, redirectUri, groups: [{ groupId, scope }] });
+  if (isError(granted)) return granted;
+  return granted[0] ?? newError({ code: "baseModel:create:nothingCreated" });
+};
 
 /** A registered client's name (as we show it) and redirect URIs, for the consent page; null when unknown or disabled. */
 export const client = async (clientId: string) => {
@@ -143,26 +198,36 @@ export const client = async (clientId: string) => {
   };
 };
 
-/** What a verified call may do: whom it acts for, in which group, and its scope now. */
-export type VerifiedConnector = {
-  /** The member, as a plain member: staff powers never reach a connector. */
-  authUser: AuthUser;
+/** One group a verified connection reaches, as it stands now. */
+export type VerifiedGroup = {
   groupId: string;
   role: GroupRoleName;
   scope: ConnectorScope;
   /** The group's read-only setting is what stops this connection writing. */
   readOnlyByOwner: boolean;
   grantId: string;
+};
+
+/** What a verified token may do: whom it acts for, through which client, and in which groups now. */
+export type VerifiedConnection = {
+  /** The member, as a plain member: staff powers never reach a connector. */
+  authUser: AuthUser;
   clientName: string;
+  /** The connection (the member and the client), for counting its calls. */
+  connectionKey: string;
+  /** Each live grant whose group still passes the checks, oldest consent first; never empty. */
+  groups: VerifiedGroup[];
 };
 
 /**
  * The only way into /mcp. Validates `accessToken` through the plugin
- * (`validate`), loads its live grant, then rechecks on every call that the
- * account is enabled, the member still belongs to the group, the group's
- * switch is on, and narrows the scope to the member's current role, the
- * group's read-only setting and the token's own scopes. Stamps `last_used_at` (at most once a minute). Every
- * refusal is `invalidToken`: the assistant has to reconnect.
+ * (`validate`), loads the connection's live grants, then rechecks on every
+ * call that the account is enabled and, per group, that the member still
+ * belongs to it and its switch is on, narrowing each grant's scope to the
+ * member's current role, the group's read-only setting and the token's own
+ * scopes. A group that fails is left out; none left, or any other refusal,
+ * is `invalidToken`: the assistant has to reconnect. It doesn't stamp
+ * `last_used_at`: `touchGrant` does, for the grant a call used.
  */
 export const verify = async (accessToken: string, validate: ValidateToken) => {
   const refused = () => newError({ code: "connectorGrantService:invalidToken" });
@@ -170,43 +235,55 @@ export const verify = async (accessToken: string, validate: ValidateToken) => {
   if (!token) return refused();
   if (!token.scopes.includes(CONNECTOR_OAUTH_SCOPES.read)) return refused();
 
-  const found = await connectorGrantModel.getLive(token.userId, token.clientId);
+  const found = await connectorGrantModel.listLive(token.userId, token.clientId);
   if (isError(found)) return found;
-  if (!found) return refused();
+  const first = found[0];
+  if (!first) return refused();
 
-  const user = await userModel.getWholeById(found.userId, { authUser: SYSTEM_USER });
+  const user = await userModel.getWholeById(token.userId, { authUser: SYSTEM_USER });
   if (isError(user)) return user;
   if (!user || user.disabledAt) return refused();
 
-  const role = await careGroupMemberModel.getRole(found.groupId, found.userId);
-  if (isError(role)) return role;
-  const group = await careGroupModel.getById(found.groupId, { authUser: SYSTEM_USER });
-  if (isError(group)) return group;
-  if (!group?.connectorsEnabled) return refused();
-
-  const allowed = effectiveScope(found.scope, role, group.connectorsReadOnly);
-  if (!role || !allowed) return refused();
   const tokenCanWrite = token.scopes.includes(CONNECTOR_OAUTH_SCOPES.write);
-  const scope = allowed === "readWrite" && tokenCanWrite ? "readWrite" : "read";
-
-  const touched = await connectorGrantModel.touch(found.id);
-  if (touched) return touched;
+  const groups: VerifiedGroup[] = [];
+  for (const grant of found) {
+    const role = await careGroupMemberModel.getRole(grant.groupId, grant.userId);
+    if (isError(role)) return role;
+    if (!role) continue;
+    const group = await careGroupModel.getById(grant.groupId, { authUser: SYSTEM_USER });
+    if (isError(group)) return group;
+    if (!group?.connectorsEnabled) continue;
+    const allowed = effectiveScope(grant.scope, role, group.connectorsReadOnly);
+    if (!allowed) continue;
+    groups.push({
+      groupId: grant.groupId,
+      role,
+      scope: allowed === "readWrite" && tokenCanWrite ? "readWrite" : "read",
+      readOnlyByOwner: readOnlyByOwner(grant.scope, role, group.connectorsReadOnly, tokenCanWrite),
+      grantId: grant.id,
+    });
+  }
+  if (groups.length === 0) return refused();
 
   return {
-    authUser: { id: found.userId, roleNames: ["member"], groupRoles: { [found.groupId]: role } },
-    groupId: found.groupId,
-    role,
-    scope,
-    readOnlyByOwner: readOnlyByOwner(found.scope, role, group.connectorsReadOnly, tokenCanWrite),
-    grantId: found.id,
-    clientName: found.clientName,
-  } satisfies VerifiedConnector;
+    authUser: {
+      id: token.userId,
+      roleNames: ["member"],
+      groupRoles: Object.fromEntries(groups.map((g) => [g.groupId, g.role])),
+    },
+    clientName: first.clientName,
+    connectionKey: JSON.stringify([token.userId, token.clientId]),
+    groups,
+  } satisfies VerifiedConnection;
 };
+
+/** Stamp a grant's `last_used_at` (the one a call used), at most once a minute. */
+export const touchGrant = (grantId: string) => connectorGrantModel.touch(grantId);
 
 /**
  * Disconnect grant `grantId`: the member's own, or any in a group the actor
- * owns or administers. Its tokens stop working and its consent goes, in the
- * same transaction.
+ * owns or administers. Its consent goes, and its tokens stop working when it
+ * was the connection's last live grant, in the same transaction.
  */
 export const revoke = (ctx: ServiceContext, grantId: string) =>
   withTransaction(async (tx) => {
@@ -279,8 +356,9 @@ export const listForGroup = async (ctx: ServiceContext, groupId: string) => {
 };
 
 /**
- * A member left or was removed: their connections to the group end with the
- * membership. Runs as the system inside the caller's transaction.
+ * A member left or was removed: their grants for the group end with the
+ * membership (their other groups' stay). Runs as the system inside the
+ * caller's transaction.
  */
 export const revokeForMember = async (tx: Tx, groupId: string, userId: string) => {
   const revoked = await connectorGrantModel.revokeForMember(groupId, userId, SYSTEM_USER.id, tx);
@@ -288,7 +366,7 @@ export const revokeForMember = async (tx: Tx, groupId: string, userId: string) =
   return endGrants(revoked, tx);
 };
 
-/** The group's switch went off: every member's connection ends. Inside the caller's transaction. */
+/** The group's switch went off: every member's grant for it ends. Inside the caller's transaction. */
 export const revokeForGroup = async (tx: Tx, groupId: string) => {
   const revoked = await connectorGrantModel.revokeForGroup(groupId, SYSTEM_USER.id, tx);
   if (isError(revoked)) return revoked;
@@ -299,8 +377,7 @@ export const revokeForGroup = async (tx: Tx, groupId: string) => {
 /**
  * The account's sessions ended everywhere (a password reset, "sign out
  * everywhere", staff's sign-out-all or disable): every live grant of the
- * account ends, with its tokens and consent, in every group, as `revoke`
- * does for one. Runs as the system, inside `tx` when given (staff's
+ * account ends, in every group and client, with their tokens and consent. Runs as the system, inside `tx` when given (staff's
  * transactions), else its own. Returns how many grants ended.
  */
 export const revokeAllForUser = (userId: string, tx?: Tx) =>

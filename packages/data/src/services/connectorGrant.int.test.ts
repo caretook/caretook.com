@@ -6,6 +6,8 @@ import { describe, expect, it } from "vitest";
 import { createGroup, createUser, createWorld, ok, system } from "../../test/fixtures";
 import { getDb } from "../db";
 import {
+  careGroupMemberSchema,
+  careGroupSchema,
   CONNECTOR_CONSENT_VERSION,
   connectorGrantSchema,
   oauthAccessTokenSchema,
@@ -17,7 +19,7 @@ import { isError } from "../errors";
 import { careGroupMemberModel } from "../models";
 import { careGroupMemberService, careGroupService, connectorGrantService, userService } from ".";
 
-// connectorGrantService: a member's assistant bound to one group. The OAuth
+// connectorGrantService: a member's assistant bound to its groups. The OAuth
 // plugin's own flow is oauth.int.test.ts (packages/api); here the clients
 // and tokens are rows, and `validate` stands in for the plugin.
 
@@ -128,6 +130,41 @@ const connect = async (
 
 const codeOf = (value: unknown) => (isError(value) ? value.code : "ok");
 
+/** Connect one client to several groups at once (a fresh client unless given). */
+const connectGroups = async (
+  who: World["owner"],
+  groups: { groupId: string; scope: "read" | "readWrite" }[],
+  clientId?: string,
+) => {
+  const client = clientId ?? (await newClient());
+  const granted = await connectorGrantService.grantGroups(who.ctx, {
+    clientId: client,
+    redirectUri: REDIRECT,
+    groups,
+  });
+  return { clientId: client, granted };
+};
+
+/** A second group with the switch on, the caretaker a caretaker in it too. */
+const secondGroup = async (w: World) => {
+  const { group } = await createGroup(w.owner, [{ user: w.caretaker.user, role: "caretaker" }]);
+  ok(
+    await careGroupService.update(w.owner.ctx, { filter: byId(group.id), data: { connectorsEnabled: true } }),
+  );
+  return group;
+};
+
+const membershipOf = async (groupId: string, userId: string) =>
+  ok(
+    await careGroupMemberModel.get({
+      ...system,
+      filter: { groupId: { type: "eq", value: groupId }, userId: { type: "eq", value: userId } },
+    }),
+  )!;
+
+const ended = { access: false, refresh: false, consent: false };
+const live = { access: true, refresh: true, consent: true };
+
 describe("connectorGrantService.grant", () => {
   it("records the grant, the client's name and host, and the consent version", async () => {
     const w = await world();
@@ -201,22 +238,230 @@ describe("connectorGrantService.grant", () => {
   });
 });
 
-describe("connectorGrantService.verify", () => {
-  it("answers whom a call is for, in which group, as a plain member, and stamps last used", async () => {
+describe("connectorGrantService.grantGroups", () => {
+  it("makes one live grant per group, each with its scope", async () => {
     const w = await world();
-    const { clientId } = await connect(w.caretaker, w.group.id);
+    const second = await secondGroup(w);
+    const { clientId, granted } = await connectGroups(w.caretaker, [
+      { groupId: w.group.id, scope: "readWrite" },
+      { groupId: second.id, scope: "read" },
+    ]);
+    expect(ok(granted).map((g) => [g.groupId, g.scope])).toEqual([
+      [w.group.id, "readWrite"],
+      [second.id, "read"],
+    ]);
+    const rows = await getDb()
+      .select()
+      .from(connectorGrantSchema)
+      .where(eq(connectorGrantSchema.oauthClientId, clientId));
+    expect(rows.filter((r) => !r.revokedAt)).toHaveLength(2);
+  });
+
+  it("refuses the whole list when one group fails, and keeps the old set", async () => {
+    const w = await world();
+    const second = await secondGroup(w);
+    const { group: off } = await createGroup(w.owner, [{ user: w.caretaker.user, role: "caretaker" }]);
+    const { group: notMine } = await createGroup(w.owner);
+    ok(
+      await careGroupService.update(w.owner.ctx, {
+        filter: byId(notMine.id),
+        data: { connectorsEnabled: true },
+      }),
+    );
+    const viewerIn = await createGroup(w.owner, [{ user: w.caretaker.user, role: "viewer" }]);
+    ok(
+      await careGroupService.update(w.owner.ctx, {
+        filter: byId(viewerIn.group.id),
+        data: { connectorsEnabled: true },
+      }),
+    );
+
+    const { clientId, granted } = await connectGroups(w.caretaker, [{ groupId: w.group.id, scope: "read" }]);
+    await issueTokens(w.caretaker.user.id, clientId);
+    const old = ok(granted).map((g) => g.id);
+
+    for (const [bad, code] of [
+      [{ groupId: off.id, scope: "read" }, "connectorGrantService:disabled"],
+      [{ groupId: notMine.id, scope: "read" }, "connectorGrantService:notMember"],
+      [{ groupId: viewerIn.group.id, scope: "readWrite" }, "connectorGrantService:scopeNotAllowed"],
+    ] as const) {
+      const refused = await connectGroups(
+        w.caretaker,
+        [{ groupId: second.id, scope: "readWrite" }, bad],
+        clientId,
+      );
+      expect(codeOf(refused.granted)).toBe(code);
+      expect(ok(await connectorGrantService.listMine(w.caretaker.ctx)).map((g) => g.id)).toEqual(old);
+      expect(await tokensLive(w.caretaker.user.id, clientId)).toEqual(live);
+    }
+  });
+
+  it("refuses an empty list and a group named twice", async () => {
+    const w = await world();
+    expect(codeOf((await connectGroups(w.caretaker, [])).granted)).toBe("connectorGrantService:invalid");
+    const twice = { groupId: w.group.id, scope: "read" } as const;
+    expect(codeOf((await connectGroups(w.caretaker, [twice, twice])).granted)).toBe(
+      "connectorGrantService:invalid",
+    );
+  });
+
+  it("granting again replaces the set and ends the old tokens", async () => {
+    const w = await world();
+    const second = await secondGroup(w);
+    const { clientId } = await connectGroups(w.caretaker, [
+      { groupId: w.group.id, scope: "readWrite" },
+      { groupId: second.id, scope: "readWrite" },
+    ]);
+    await issueTokens(w.caretaker.user.id, clientId);
+    const { granted } = await connectGroups(w.caretaker, [{ groupId: second.id, scope: "read" }], clientId);
+    expect(ok(await connectorGrantService.listMine(w.caretaker.ctx)).map((g) => g.id)).toEqual(
+      ok(granted).map((g) => g.id),
+    );
+    expect(await tokensLive(w.caretaker.user.id, clientId)).toEqual(ended);
+  });
+});
+
+describe("ending one group's grant of several", () => {
+  /** The caretaker's client connected to both groups, with tokens. */
+  const connectedTwice = async () => {
+    const w = await world();
+    const second = await secondGroup(w);
+    const { clientId, granted } = await connectGroups(w.caretaker, [
+      { groupId: w.group.id, scope: "readWrite" },
+      { groupId: second.id, scope: "readWrite" },
+    ]);
+    await issueTokens(w.caretaker.user.id, clientId);
+    const [here, there] = ok(granted);
+    return { w, second, clientId, here: here!, there: there! };
+  };
+  const liveIds = async (w: World) =>
+    ok(await connectorGrantService.listMine(w.caretaker.ctx))
+      .map((g) => g.id)
+      .sort();
+
+  it("revoking one leaves the tokens and drops the consent; revoking the last ends the tokens", async () => {
+    const { w, clientId, here, there } = await connectedTwice();
+    ok(await connectorGrantService.revoke(w.caretaker.ctx, here.id));
+    expect(await liveIds(w)).toEqual([there.id]);
+    expect(await tokensLive(w.caretaker.user.id, clientId)).toEqual({ ...live, consent: false });
+
+    ok(await connectorGrantService.revoke(w.caretaker.ctx, there.id));
+    expect(await liveIds(w)).toEqual([]);
+    expect(await tokensLive(w.caretaker.user.id, clientId)).toEqual(ended);
+  });
+
+  it("the switch going off ends only that group's grant", async () => {
+    const { w, second, clientId, here } = await connectedTwice();
+    ok(
+      await careGroupService.update(w.owner.ctx, {
+        filter: byId(second.id),
+        data: { connectorsEnabled: false },
+      }),
+    );
+    expect(await liveIds(w)).toEqual([here.id]);
+    expect(await tokensLive(w.caretaker.user.id, clientId)).toEqual({ ...live, consent: false });
+  });
+
+  it("leaving a group ends only that group's grant", async () => {
+    const { w, clientId, there } = await connectedTwice();
+    ok(await careGroupMemberService.leave(w.caretaker.ctx, w.group.id));
+    expect(await liveIds(w)).toEqual([there.id]);
+    expect(await tokensLive(w.caretaker.user.id, clientId)).toEqual({ ...live, consent: false });
+  });
+
+  it("revokeAllForUser ends both and the tokens", async () => {
+    const { w, clientId } = await connectedTwice();
+    expect(ok(await connectorGrantService.revokeAllForUser(w.caretaker.user.id))).toEqual({ count: 2 });
+    expect(await liveIds(w)).toEqual([]);
+    expect(await tokensLive(w.caretaker.user.id, clientId)).toEqual(ended);
+  });
+});
+
+describe("connectorGrantService.verify", () => {
+  it("answers whom a call is for and its group, as a plain member, without stamping; touchGrant stamps", async () => {
+    const w = await world();
+    const { clientId, grant } = await connect(w.caretaker, w.group.id);
     const verified = ok(
       await connectorGrantService.verify(tokenFor(w.caretaker.user.id, clientId), validate),
     );
-    expect(verified).toMatchObject({
+    const { connectionKey, ...rest } = verified;
+    expect(connectionKey).toBeTruthy();
+    expect(rest).toEqual({
       authUser: { id: w.caretaker.user.id, roleNames: ["member"], groupRoles: { [w.group.id]: "caretaker" } },
-      groupId: w.group.id,
-      role: "caretaker",
-      scope: "readWrite",
       clientName: "Test Claude",
+      groups: [
+        {
+          groupId: w.group.id,
+          role: "caretaker",
+          scope: "readWrite",
+          readOnlyByOwner: false,
+          grantId: ok(grant).id,
+        },
+      ],
     });
-    const [grant] = ok(await connectorGrantService.listMine(w.caretaker.ctx));
-    expect(grant?.lastUsedAt).toBeTruthy();
+    expect(ok(await connectorGrantService.listMine(w.caretaker.ctx))[0]?.lastUsedAt).toBeNull();
+    expect(await connectorGrantService.touchGrant(ok(grant).id)).toBeNull();
+    expect(ok(await connectorGrantService.listMine(w.caretaker.ctx))[0]?.lastUsedAt).toBeTruthy();
+  });
+
+  it("lists every group of the connection, one key per member and client", async () => {
+    const w = await world();
+    const second = await secondGroup(w);
+    const { clientId, granted } = await connectGroups(w.caretaker, [
+      { groupId: w.group.id, scope: "readWrite" },
+      { groupId: second.id, scope: "read" },
+    ]);
+    const verified = ok(
+      await connectorGrantService.verify(tokenFor(w.caretaker.user.id, clientId), validate),
+    );
+    expect(verified.groups).toEqual(
+      ok(granted).map((g) => ({
+        groupId: g.groupId,
+        role: "caretaker",
+        scope: g.scope,
+        readOnlyByOwner: false,
+        grantId: g.id,
+      })),
+    );
+    expect(verified.authUser.groupRoles).toEqual({ [w.group.id]: "caretaker", [second.id]: "caretaker" });
+    const again = ok(await connectorGrantService.verify(tokenFor(w.caretaker.user.id, clientId), validate));
+    expect(again.connectionKey).toBe(verified.connectionKey);
+    const { clientId: other } = await connect(w.caretaker, w.group.id);
+    const elsewhere = ok(await connectorGrantService.verify(tokenFor(w.caretaker.user.id, other), validate));
+    expect(elsewhere.connectionKey).not.toBe(verified.connectionKey);
+  });
+
+  it("drops a group whose switch is off or that the member left, and refuses when none is left", async () => {
+    const w = await world();
+    const second = await secondGroup(w);
+    const third = await secondGroup(w);
+    const { clientId } = await connectGroups(w.caretaker, [
+      { groupId: w.group.id, scope: "read" },
+      { groupId: second.id, scope: "read" },
+      { groupId: third.id, scope: "read" },
+    ]);
+    const groupsNow = async () =>
+      ok(await connectorGrantService.verify(tokenFor(w.caretaker.user.id, clientId), validate)).groups.map(
+        (g) => g.groupId,
+      );
+    // Switched off by hand, leaving the grant live: verify alone keeps it out.
+    await getDb()
+      .update(careGroupSchema)
+      .set({ connectorsEnabled: false })
+      .where(eq(careGroupSchema.id, second.id));
+    expect(await groupsNow()).toEqual([w.group.id, third.id]);
+    // Membership removed by hand, leaving the grant live.
+    await getDb()
+      .delete(careGroupMemberSchema)
+      .where(eq(careGroupMemberSchema.id, (await membershipOf(third.id, w.caretaker.user.id)).id));
+    expect(await groupsNow()).toEqual([w.group.id]);
+    await getDb()
+      .update(careGroupSchema)
+      .set({ connectorsEnabled: false })
+      .where(eq(careGroupSchema.id, w.group.id));
+    expect(
+      codeOf(await connectorGrantService.verify(tokenFor(w.caretaker.user.id, clientId), validate)),
+    ).toBe("connectorGrantService:invalidToken");
   });
 
   it("never carries staff powers through a connector", async () => {
@@ -228,6 +473,7 @@ describe("connectorGrantService.verify", () => {
     const { clientId } = await connect(staff, group.id);
     const verified = ok(await connectorGrantService.verify(tokenFor(staff.user.id, clientId), validate));
     expect(verified.authUser.roleNames).toEqual(["member"]);
+    expect(verified.authUser.groupRoles).toEqual({ [group.id]: "owner" });
   });
 
   it("refuses an unknown or expired token, and a token whose grant was revoked", async () => {
@@ -276,7 +522,7 @@ describe("connectorGrantService.verify", () => {
     const w = await world();
     const { clientId } = await connect(w.caretaker, w.group.id);
     const readOnlyToken = tokenFor(w.caretaker.user.id, clientId, ["group:read", "offline_access"]);
-    expect(ok(await connectorGrantService.verify(readOnlyToken, validate)).scope).toBe("read");
+    expect(ok(await connectorGrantService.verify(readOnlyToken, validate)).groups[0]?.scope).toBe("read");
 
     const membership = ok(
       await careGroupMemberModel.get({
@@ -291,7 +537,7 @@ describe("connectorGrantService.verify", () => {
     const verified = ok(
       await connectorGrantService.verify(tokenFor(w.caretaker.user.id, clientId), validate),
     );
-    expect(verified).toMatchObject({ role: "viewer", scope: "read" });
+    expect(verified.groups).toMatchObject([{ role: "viewer", scope: "read" }]);
   });
 });
 
