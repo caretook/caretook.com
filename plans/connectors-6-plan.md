@@ -10,7 +10,7 @@
 
 **Landing mode:** run everything through. **Models:** every slice on opus (no `Model:` lines). **Item:** B-340.
 
-**Now (2026-11-29):** wave 1 merged; its CI run next. Slices 3 and 5 starting (ready after slice 1).
+**Now (2026-11-29):** wave 1 merged; its full CI run is out (tier full: the migration). Slices 3 and 5 working (opus agents, worktrees `-3`, `-5`). Wave 1 lands on green; then drain 3 and 5 and rotate.
 
 **Open notes:** slice 1 kept the `connectorGrantModel:getLive` error code (slice 5's `protocol.test.ts` uses it): slice 5 switches the test to `listLive` and drops it. `listLive` orders same-`consentedAt` grants by id: resolve groups by id or name, never position. `docs/domain/connectors.md` still says one grant per user and client and that verify stamps: fold at landing. Slice 2 also moved `LEGAL_VERSIONS` privacy dates (legalVersions test).
 
@@ -18,9 +18,9 @@
 | ----- | ---- | ------- | --------------------------------------------- |
 | 1     | 1    | merged  | b1fcd0458 (cb356688b, 527dda8e0)              |                                               |
 | 2     | 1    | merged  | 111733ea4 (80734287c, da0b1fcbb)              |                                               |
-| 3     | 2    | planned |                                               |
+| 3     | 2    | working |                                               |
 | 4     | 3    | planned |                                               |
-| 5     | 2    | planned |                                               |
+| 5     | 2    | working |                                               |
 | 6     | 3    | planned |                                               |
 
 ## Architectural decisions
