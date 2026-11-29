@@ -1,4 +1,4 @@
-import type { InferInsertModel, InferSelectModel, SQL } from "drizzle-orm";
+import type { InferInsertModel, InferSelectModel, SQLWrapper } from "drizzle-orm";
 import type { ProtectedField } from "../core/columns";
 import type { UserPreferences } from "../app-shell/userPreferences";
 
@@ -19,7 +19,7 @@ import { z } from "zod";
 import { USER_ROLE_NAMES } from "../../../constants/roles";
 import { AVATAR_COLORS, AVATAR_ICONS } from "../app-shell/avatar";
 import { audits, id, timestamps } from "../core/columns";
-import { EMAIL_KEY_SQL } from "./emailKey";
+import { emailKeyColumn } from "./emailKey";
 
 // Column names line up with Better Auth's user table (name, email,
 // email_verified, image) so it can adopt this table later.
@@ -31,9 +31,7 @@ export const userSchema = pgTable(
     // The address's inbox key (emailKey.ts), computed by Postgres and unique:
     // one account per inbox, whatever alias signed up. Never written by code,
     // never synced, not a public profile field.
-    emailKey: text("email_key")
-      .notNull()
-      .generatedAlwaysAs((): SQL => EMAIL_KEY_SQL(userSchema.email)),
+    emailKey: emailKeyColumn((): SQLWrapper => userSchema.email),
     emailVerified: boolean("email_verified").notNull().default(false),
     name: text("name"),
     image: text("image"),

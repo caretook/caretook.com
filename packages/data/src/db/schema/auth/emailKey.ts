@@ -7,6 +7,7 @@
 import type { SQL, SQLWrapper } from "drizzle-orm";
 
 import { sql } from "drizzle-orm";
+import { text } from "drizzle-orm/pg-core";
 
 /** The whitespace trimmed from both ends (space, tab, newline, return), the same in JS and SQL. */
 const TRIMMED_SQL = "E' \\t\\n\\r'";
@@ -52,3 +53,13 @@ export const EMAIL_KEY_SQL = (column: SQLWrapper): SQL => {
   const isGmail = sql`${domain} IN ('${sql.raw(GMAIL)}', '${sql.raw(GOOGLEMAIL)}')`;
   return sql`CASE WHEN position('@' IN ${address}) = 0 THEN ${address} WHEN ${isGmail} THEN replace(${local}, '.', '') || '@${sql.raw(GMAIL)}' ELSE ${local} || '@' || ${domain} END`;
 };
+
+/**
+ * The generated `email_key` column over the address column `email` gives
+ * (a getter, as the table refers to itself). Postgres computes and stores
+ * it; Drizzle never writes it.
+ */
+export const emailKeyColumn = (email: () => SQLWrapper) =>
+  text("email_key")
+    .notNull()
+    .generatedAlwaysAs((): SQL => EMAIL_KEY_SQL(email()));
