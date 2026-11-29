@@ -5,6 +5,7 @@ import { recordLine } from "~/lib/assistant/recentLines";
 import { renderWithDevice } from "../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
+import { JOT } from "./quickEntryCopy";
 
 // The quick entry sheet opens on the tap: its window and field are in the
 // first render, before the device's rows (held here) or the suggestions
@@ -12,8 +13,8 @@ import { PROBE } from "../../../test/probe";
 
 const PROVIDERS_URL = `/app/groups/${TEST_GROUP.id}/providers`;
 
-const quickButton = () => page.getByRole("button", { name: "Quick entry", exact: true });
-const sheet = () => page.getByRole("dialog", { name: "Quick entry" });
+const quickButton = () => page.getByRole("button", { name: JOT, exact: true });
+const sheet = () => page.getByRole("dialog", { name: JOT });
 const box = () => sheet().getByRole("textbox", { name: "What happened?" });
 const suggestions = () => sheet().getByRole("button", { name: "Suggestions", exact: true });
 const lisinopril = () => sheet().getByRole("button", { name: "Lisinopril", exact: true });
