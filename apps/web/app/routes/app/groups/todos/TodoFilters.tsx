@@ -18,7 +18,7 @@ import { setTodoView, todoViewOf, todoViewSection } from "../../../../lib/todos/
  * the tabs): the search box, and the Filter menu: "Assigned to": Everyone
  * (the default, no `?who=`: no count, no chip), Mine or Unassigned
  * (`?who=`, so a reload keeps it); then, when the group has tags, "Tag"
- * (Any, or one tag: `?tag=`; tags PRD); then "Subtasks" (In their tree,
+ * (Any, or one tag: `?tag=`); then "Subtasks" (In their tree,
  * or On their own: `?subtasks=own`; todo-links-2). Pure (relative imports),
  * so web:unit tests it.
  */

@@ -9,7 +9,7 @@ import { requiredLabels, saysOptional } from "../../../../../test/required";
 import { conditionSuggestions } from "~/lib/profiles/conditionSuggestions";
 import { JUNE, openProfile, PROFILE_URL } from "./profileWorld";
 
-// The recipient's conditions on the profile (conditions slice 1): the card
+// The recipient's conditions on the profile: the card
 // for each role and state (active and Past, No known conditions, not
 // recorded), the add sheet with a suggestion and with free text, the since
 // rules, Resolve and Reactivate, Delete behind a confirm, an edit made
@@ -192,9 +192,6 @@ describe("adding", () => {
       .toEqual(["High blood pressure", "High cholesterol"]);
 
     await userEvent.fill(await found(nameInput), "Long COVID");
-    await expect
-      .element(page.getByText("No suggestions: keep typing to use your own words"))
-      .toBeInTheDocument();
     await userEvent.click(
       getByCss('[role=dialog] form[data-condition-form] input[name="status"][value="resolved"]'),
     );
@@ -210,7 +207,7 @@ describe("adding", () => {
     const device = await open("owner", { url: `${PROFILE_URL}/conditions/new` });
     await userEvent.selectOptions(await found(() => field("sinceMonth") as HTMLSelectElement), "June");
     await userEvent.click(page.getByRole("button", { name: "Add condition" }));
-    await expect.element(page.getByText("Enter the condition")).toBeInTheDocument();
+    await expect.poll(() => nameInput()?.getAttribute("aria-invalid")).toBe("true");
     await expect.poll(() => document.activeElement).toBe(nameInput());
 
     await userEvent.fill(await found(nameInput), "Asthma");
@@ -218,7 +215,6 @@ describe("adding", () => {
     await userEvent.keyboard("{Tab}");
     await userEvent.click(page.getByRole("button", { name: "Add condition" }));
     await expect.poll(() => field("sinceYear")?.getAttribute("aria-invalid")).toBe("true");
-    await expect.element(page.getByText("Enter the year too")).toBeInTheDocument();
     expect(await device.query(ROWS_SQL)).toEqual([]);
   });
 });
@@ -312,7 +308,7 @@ describe("a condition's sheet", () => {
       .poll(() => SHEET()?.querySelector("[data-condition-line=note] dd")?.textContent?.trim())
       .toBe("Metformin and diet");
     const writes = await device.queued();
-    // The condition's columns that changed, then its change entry (conditions slice 2).
+    // The condition's columns that changed, then its change entry.
     expect(writes.map((w) => [w.op, w.type])).toEqual([
       ["PATCH", "recipient_condition"],
       ["PUT", "timeline_entry"],

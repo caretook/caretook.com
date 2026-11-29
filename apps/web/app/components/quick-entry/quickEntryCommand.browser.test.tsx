@@ -7,7 +7,7 @@ import { TEST_GROUP } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 
-// Commands from the quick entry sheet (quick-entry-3, slice 5): a whole line
+// Commands from the quick entry sheet: a whole line
 // that opens a page or the timeline on a day shows one command card, and Go
 // runs it (`runCommand`), here or in a new tab, then closes the sheet. The
 // real frame around the probe (test/probe.tsx), which shows where it is.
@@ -58,7 +58,7 @@ describe("a command from the quick entry sheet", () => {
     const opened = vi.spyOn(window, "open").mockReturnValue(null);
     const device = await open();
     await typeCommand("open the planner in a new tab", "planner");
-    expect(commandCard()?.textContent).toContain("In a new tab");
+    expect(commandCard()?.hasAttribute("data-quick-new-tab")).toBe(true);
 
     await userEvent.click(goButton());
     await expect.poll(() => opened.mock.calls).toEqual([[`${GROUP}/planner`, "_blank", "noopener"]]);

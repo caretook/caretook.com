@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createUser } from "../../../data/test/fixtures";
 import { clientFor } from "../testing";
 
-// public.announcement (admin slice 6): the /app banner, open to anyone, null
+// public.announcement: the /app banner, open to anyone, null
 // until staff post one and again once it ends; its id follows its tone and
 // text, not its end time.
 

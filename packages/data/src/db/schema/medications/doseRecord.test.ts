@@ -156,6 +156,7 @@ describe("doseRecord", () => {
     // The rounds Today showed that day, in its order.
     const today = duePasses(
       dueDoses({
+        lastAnswers: [],
         medications,
         passes: PASSES,
         doses: [],
@@ -204,6 +205,97 @@ describe("doseRecord", () => {
       ["2026-10-31", "08:00", "2026-10-31T15:00:00.000Z", "missed"],
       ["2026-11-01", "08:00", "2026-11-01T16:00:00.000Z", "missed"],
       ["2026-11-02", "08:00", "2026-11-02T16:00:00.000Z", "missed"],
+    ]);
+  });
+});
+
+describe("interval doses in the record and on the sheet", () => {
+  const every = (hours: number, from: "due" | "given", startsAt: string): DueMedication["schedule"] => ({
+    type: "interval",
+    everyMinutes: hours * 60,
+    from,
+    startsAt,
+  });
+  // Every 4 hours from 00:00 on Thursday 2026-11-19 (08:00Z).
+  const START = "2026-11-19T08:00:00.000Z";
+  const thursday = (m: DueMedication, doses: DueDose[]) => shape(record([m], doses, "2026-11-19", 1));
+
+  it("lists each dose at its own time, from due and from given", () => {
+    const fromDue = med("iv", every(4, "due", START));
+    expect(thursday(fromDue, [dose("iv", "2026-11-19T12:05:00.000Z", "given")])).toEqual([
+      {
+        day: "2026-11-19",
+        rounds: [
+          "00:00 -: iv missed",
+          "04:00 -: iv given",
+          "08:00 -: iv missed",
+          "12:00 -: iv missed",
+          "16:00 -: iv missed",
+          "20:00 -: iv missed",
+        ],
+      },
+    ]);
+    // From given: 00:10 and 04:20 given, so the next falls at 08:20 and is still open.
+    const fromGiven = med("iv", every(4, "given", START));
+    expect(
+      thursday(fromGiven, [
+        dose("iv", "2026-11-19T08:10:00.000Z", "given"),
+        dose("iv", "2026-11-19T12:20:00.000Z", "skipped"),
+      ]),
+    ).toEqual([
+      { day: "2026-11-19", rounds: ["00:00 -: iv given", "04:10 -: iv skipped", "08:20 -: iv overdue"] },
+    ]);
+  });
+
+  it("marks an interval dose like any other: add at its time, noSlot at one it isn't due", () => {
+    const iv = med("iv", every(4, "due", START));
+    const outcomes = sheetDoseOutcomes({
+      record: record([iv], [], "2026-11-19", 1),
+      marks: [
+        { medicationId: "iv", day: "2026-11-19", time: "04:00", status: "given" },
+        { medicationId: "iv", day: "2026-11-19", time: "05:00", status: "given" },
+      ],
+      now: NOW,
+      earliestDay: "2026-11-07",
+    });
+    expect(outcomes.map((o) => o.outcome)).toEqual(["add", "noSlot"]);
+    expect(outcomes[0]).toMatchObject({ slot: { at: "2026-11-19T12:00:00.000Z", passId: null } });
+  });
+
+  it("at the fall-back hour a bare 01:30 names the earlier dose, and one with at the later", () => {
+    // Every hour from 00:30 PDT on Sunday 2026-11-01: 01:30 comes twice (08:30Z, then 09:30Z in PST).
+    const hourly = med("hourly", every(1, "due", "2026-11-01T07:30:00.000Z"));
+    const now = new Date("2026-11-03T20:00:00.000Z");
+    const sunday = record([hourly], [], "2026-11-01", 1, now);
+    const times = sunday.days[0]!.rounds.flatMap((r) => r.slots.map((s) => `${s.time} ${s.at}`));
+    expect(times.slice(0, 4)).toEqual([
+      "00:30 2026-11-01T07:30:00.000Z",
+      "01:30 2026-11-01T08:30:00.000Z",
+      "01:30 2026-11-01T09:30:00.000Z",
+      "02:30 2026-11-01T10:30:00.000Z",
+    ]);
+    const outcomes = (marks: { at?: string }[]) =>
+      sheetDoseOutcomes({
+        record: sunday,
+        marks: marks.map((m) => ({
+          medicationId: "hourly",
+          day: "2026-11-01",
+          time: "01:30",
+          status: "given" as const,
+          ...m,
+        })),
+        now,
+        earliestDay: "2026-10-21",
+      }).map((o) => [o.outcome, "slot" in o ? o.slot.at : null]);
+    expect(outcomes([{}, { at: "2026-11-01T01:30:00-08:00" }])).toEqual([
+      ["add", "2026-11-01T08:30:00.000Z"],
+      ["add", "2026-11-01T09:30:00.000Z"],
+    ]);
+    // The earlier by its at too; a bare mark after it repeats it; an at no dose has is no slot.
+    expect(outcomes([{ at: "2026-11-01T01:30:00-07:00" }, {}, { at: "2026-11-01T01:45:00-08:00" }])).toEqual([
+      ["add", "2026-11-01T08:30:00.000Z"],
+      ["repeated", "2026-11-01T08:30:00.000Z"],
+      ["noSlot", null],
     ]);
   });
 });
@@ -325,6 +417,8 @@ describe("sheetDoseOutcomes", () => {
     expect(sheetDoseMarkZSchema.safeParse({ ...ok, status: "missed" }).success).toBe(false);
     expect(sheetDoseMarkZSchema.safeParse({ ...ok, time: "8am" }).success).toBe(false);
     expect(sheetDoseMarkZSchema.safeParse({ ...ok, note: "x".repeat(501) }).success).toBe(false);
+    expect(sheetDoseMarkZSchema.safeParse({ ...ok, at: "2026-11-18T08:00:00-08:00" }).success).toBe(true);
+    expect(sheetDoseMarkZSchema.safeParse({ ...ok, at: "08:00" }).success).toBe(false);
     expect(SHEET_DOSE_MARKS_MAX).toBe(200);
   });
 });

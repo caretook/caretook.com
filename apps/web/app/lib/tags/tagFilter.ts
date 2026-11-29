@@ -2,7 +2,7 @@ import type { FilterSection } from "../../components/ui/filterModel";
 
 import { activeTag, tagFromParams, withTagParam } from "@caretook/data/schema";
 
-// A list's "Tag" filter (tags PRD), pure (web:unit tests it): `?tag=<id>`
+// A list's "Tag" filter, pure (web:unit tests it): `?tag=<id>`
 // read against the group's tags (an unknown or deleted one is no filter)
 // and the Filter menu's section for it, shown only when the group has tags.
 

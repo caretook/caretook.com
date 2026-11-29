@@ -3,8 +3,8 @@ import type { PickableProvider } from "./providerPicker";
 import { describe, expect, it } from "vitest";
 import { canAddPicked, chosenLabel, fitsCondition, pickerOptions } from "./providerPicker";
 
-// The shared picker rules as a condition's pickers use them (conditions
-// slice 3): anyone but a pharmacy, without the providers already chosen, and
+// The shared picker rules as a condition's pickers use them:
+// anyone but a pharmacy, without the providers already chosen, and
 // no second "Add" for a name already waiting to be added. The medication
 // form's roles are medicationProviders.test.ts's.
 

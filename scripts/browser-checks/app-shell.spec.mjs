@@ -1,4 +1,4 @@
-// The /app frame end to end (app-shell PRD): only what needs the server, sync
+// The /app frame end to end: only what needs the server, sync
 // or a real page load. The frame's screen behaviour (the header at 420, the
 // user and group menus, the theme choice, the last group, the tab bar and the
 // section links, group settings by role and offline, members' controls and the

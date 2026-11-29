@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
+import { CONDITION_STATUS_LABELS } from "~/lib/profiles/conditions";
 import { waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { renderWithDevice } from "../../../../../test/device";
@@ -16,7 +17,7 @@ import {
   providerUrl,
 } from "../providers/providerWorld";
 
-// The provider page's Conditions region (conditions slice 3): what the
+// The provider page's Conditions region: what the
 // provider diagnosed or manages, active first, saying which; a deleted
 // condition left out; each opening its sheet over the profile; no region for
 // a provider with none, and the region going once their last one is gone.
@@ -74,7 +75,7 @@ describe("the provider page's conditions", () => {
       document.querySelector<HTMLElement>(
         `main [data-provider-conditions] a[data-condition-id="${PNEUMONIA.id}"]`,
       )?.textContent,
-    ).toContain("Resolved");
+    ).toContain(CONDITION_STATUS_LABELS.resolved);
   });
 
   test("each opens its sheet over the profile", async () => {

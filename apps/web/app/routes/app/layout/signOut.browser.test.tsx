@@ -6,6 +6,7 @@ import { renderWithDevice } from "../../../../test/device";
 import { found, waitUntil } from "../../../../test/found";
 import { TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../test/fixtures";
 import { PROBE } from "../../../../test/probe";
+import { signOutWarning } from "./useSignOut";
 
 // The account menu's Sign out (sync-safety slice 4, B-290): with nothing
 // waiting to upload it posts to /sign-out at once; with changes waiting it
@@ -65,8 +66,8 @@ describe("Sign out", () => {
     const { posts, device } = await open(2);
     await pressSignOut();
     const open_ = await found(() => document.querySelector("dialog[open]"));
-    expect(open_.textContent).toContain("2 changes haven't reached the server");
-    expect(open_.textContent).toContain("Sign out and lose them?");
+    expect(open_.textContent).toContain(signOutWarning(2).title);
+    expect(open_.textContent).toContain(signOutWarning(2).message);
     await userEvent.click(page.getByRole("button", { name: "Stay signed in" }));
     await waitUntil(() => !dialog()?.open);
     expect(posts).toEqual([]);
@@ -78,8 +79,8 @@ describe("Sign out", () => {
     const { posts } = await open(1);
     await pressSignOut();
     const open_ = await found(() => document.querySelector("dialog[open]"));
-    expect(open_.textContent).toContain("1 change hasn't reached the server");
-    expect(open_.textContent).toContain("Sign out and lose it?");
+    expect(open_.textContent).toContain(signOutWarning(1).title);
+    expect(open_.textContent).toContain(signOutWarning(1).message);
     await userEvent.click(page.getByRole("button", { name: "Sign out anyway" }));
     await expect.poll(() => posts).toEqual(["POST"]);
   });

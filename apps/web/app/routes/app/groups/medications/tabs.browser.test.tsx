@@ -57,9 +57,9 @@ const parts = () => ({
   list: !!document.querySelector<HTMLElement>('main ul[aria-label="Current medications"]'),
   passes: !!document.querySelector<HTMLElement>("main [data-passes]"),
 });
-/** The shared header: its title, the `+` and Print. */
+/** The shared header: whether it has its title, the `+` and Print. */
 const header = () => ({
-  h1: pageHeader().h1,
+  h1: !!pageHeader().h1,
   add: !!document.querySelector<HTMLElement>("main header [data-add-medication]"),
   print: [...document.querySelectorAll<HTMLElement>("main header button")].some(
     (b) => b.getAttribute("aria-label") === "Print",
@@ -118,7 +118,7 @@ describe("the tabs", () => {
       list: false,
       passes: false,
     });
-    expect(header()).toEqual({ h1: "Medications", add: true, print: true });
+    expect(header()).toEqual({ h1: true, add: true, print: true });
   });
 
   test("the list tab shows the allergies, search, Filter and list, not Today or the passes, under the same header", async () => {
@@ -133,14 +133,14 @@ describe("the tabs", () => {
       list: true,
       passes: false,
     });
-    expect(header()).toEqual({ h1: "Medications", add: true, print: true });
+    expect(header()).toEqual({ h1: true, add: true, print: true });
   });
 
-  test("the passes URL shows the Medications header with Passes current, one h1, no back link", async () => {
+  test("the passes URL shows the shared header with Passes current, one h1, no back link", async () => {
     await open(PASSES);
     await expect.poll(() => parts().passes).toBe(true);
     expect(currentTab()).toEqual(["Med times"]);
-    expect(header()).toEqual({ h1: "Medications", add: true, print: true });
+    expect(header()).toEqual({ h1: true, add: true, print: true });
     expect(document.querySelectorAll("h1")).toHaveLength(1);
     // The old page's back link ("Medications", to Schedule) is gone: only the tab bar links there.
     expect(
@@ -178,7 +178,7 @@ describe("the tabs", () => {
       .poll(() => document.querySelector<HTMLElement>(`main [data-slot^="${DUE.id}@"]`))
       .toBeTruthy();
     expect(doseButtons()).toBe(0);
-    expect(header()).toEqual({ h1: "Medications", add: false, print: true });
+    expect(header()).toEqual({ h1: true, add: false, print: true });
     await device.screen.unmount();
 
     const list = await open(LIST, "viewer");
@@ -188,7 +188,7 @@ describe("the tabs", () => {
 
     await open(PASSES, "viewer");
     await expect.poll(() => parts().passes).toBe(true);
-    expect(header()).toEqual({ h1: "Medications", add: false, print: true });
+    expect(header()).toEqual({ h1: true, add: false, print: true });
   });
 });
 
@@ -276,9 +276,16 @@ describe("the add sheet over a tab", () => {
 });
 
 describe("the page title", () => {
-  test.each([SCHEDULE, LIST, PASSES])("is one h1, Medications, on %s", async (url) => {
-    await open(url);
-    await expect.poll(() => document.querySelector("main h1")?.textContent).toBe("Medications");
-    expect(document.querySelectorAll("h1")).toHaveLength(1);
+  test("is one h1, the same on every tab", async () => {
+    const titles: (string | null)[] = [];
+    for (const url of [SCHEDULE, LIST, PASSES]) {
+      const device = await open(url);
+      const h1 = await found(() => document.querySelector("main h1"));
+      await expect.poll(() => h1.textContent).toBeTruthy();
+      expect(document.querySelectorAll("h1")).toHaveLength(1);
+      titles.push(h1.textContent);
+      await device.screen.unmount();
+    }
+    expect(new Set(titles).size).toBe(1);
   });
 });

@@ -5,7 +5,7 @@ import type { LocalQuery } from "../timeline/timeline.sync";
 import { useLiveQuery } from "../sync/index";
 import { readRows } from "../timeline/timeline.sync";
 
-// The owners' Assistants switch on the device (connectors PRD):
+// The owners' Assistants switch on the device:
 // `care_group.connectors_enabled`, synced, so group settings → Assistants
 // shows it offline and follows another owner's change. Only owners change
 // it, online, through `careGroup.update`. `connectors_read_only` is their

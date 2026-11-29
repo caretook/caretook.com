@@ -8,7 +8,7 @@ import { AuditEntryList } from "../AuditEntryList";
 import { auditPageCount, auditSearch, hasAuditFilters, parseAuditSearch } from "../auditFilters";
 import { AuditFilterForm } from "./AuditFilterForm";
 
-// /admin/audit (admin PRD): every staff action, newest first, 50 a page,
+// /admin/audit: every staff action, newest first, 50 a page,
 // filtered by staff member, account or group, action and day (all in the
 // URL). Every staff member reads it; nobody can change it.
 

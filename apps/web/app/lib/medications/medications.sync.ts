@@ -32,6 +32,7 @@ import {
   medicationUpdateZSchema,
   parseMedicationSchedule,
   schedulePassIds,
+  slotIdReach,
   timelineEntryContentZSchema,
   withoutPass,
 } from "@caretook/data/schema";
@@ -776,24 +777,39 @@ const doseRow = (
 });
 
 /**
- * The id a planned dose takes on this device: its slot's (`doseSlotIdFor`),
+ * The slot id a planned dose of `medication` asks for (`doseSlotIdFor`), with
+ * its schedule's reach (`slotIdReach`): an interval dose's is its instance's,
+ * keyed by that moment. Null for a dose naming no slot. Pure.
+ */
+export const plannedSlotId = (
+  { occurredAt, details, slotAt }: { occurredAt: string; details: DoseDetails; slotAt?: string },
+  {
+    timeZone,
+    passTime,
+    schedule,
+  }: { timeZone: string; passTime?: string | null; schedule: MedicationSchedule },
+) => doseSlotIdFor({ ...details, occurredAt, slotAt }, { timeZone, passTime, ...slotIdReach(schedule) });
+
+/**
+ * The id a planned dose takes on this device: its slot's (`plannedSlotId`),
  * unless a row here has it, live or deleted, or the batch already used it
  * (`used`); then a random one, so a deliberate extra dose or one logged again
  * after an Undo is a new row.
  */
 const plannedDoseId = async (
   db: SyncDb,
-  { occurredAt, details }: { occurredAt: string; details: DoseDetails },
-  timeZone: string,
+  dose: { occurredAt: string; details: DoseDetails; slotAt?: string },
+  { timeZone, schedule }: { timeZone: string; schedule: MedicationSchedule },
   used: ReadonlySet<string>,
 ) => {
-  const [pass] = details.passId
+  const { passId } = dose.details;
+  const [pass] = passId
     ? await readRows<{ time: string | null }>(db, {
         sql: "SELECT time FROM medication_pass WHERE id = ? AND deleted_at IS NULL",
-        params: [details.passId],
+        params: [passId],
       })
     : [];
-  const slotId = doseSlotIdFor({ ...details, occurredAt }, { timeZone, passTime: pass?.time });
+  const slotId = plannedSlotId(dose, { timeZone, passTime: pass?.time, schedule });
   if (!slotId || used.has(slotId)) return crypto.randomUUID();
   const [taken] = await readRows<{ id: string }>(db, {
     sql: "SELECT id FROM timeline_entry WHERE id = ?",
@@ -858,7 +874,7 @@ export const doseRows = async (
   const recipientZone = (await recipientOf(db, groupId))?.time_zone || "UTC";
   const used = new Set<string>();
   const rows: (typeof timelineEntries.$inferInsert)[] = [];
-  for (const { medicationId, occurredAt, timeZone, ...rest } of doses) {
+  for (const { medicationId, occurredAt, timeZone, slotAt, ...rest } of doses) {
     const medication = await liveMedication(db, medicationId);
     if (!medication || medication.groupId !== groupId) return medicationMissing;
     const parsed = doseContent(
@@ -868,8 +884,8 @@ export const doseRows = async (
     if (!parsed.success) return invalid(parsed.error, "The dose is invalid");
     const id = await plannedDoseId(
       db,
-      { occurredAt: parsed.data.occurredAt, details: parsed.data.details as DoseDetails },
-      recipientZone,
+      { occurredAt: parsed.data.occurredAt, details: parsed.data.details as DoseDetails, slotAt },
+      { timeZone: recipientZone, schedule: medication.schedule },
       used,
     );
     used.add(id);

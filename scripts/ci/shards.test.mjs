@@ -6,6 +6,7 @@ import {
   DURATIONS_FILE,
   balanceShards,
   durationsTable,
+  medianRows,
   parseShardLog,
   readDurations,
   refresh,
@@ -185,5 +186,41 @@ describe("refreshing the table", () => {
     expect(() =>
       refresh("1", { gh: () => JSON.stringify({ jobs: [] }), write: () => {}, log: () => {} }),
     ).toThrow(/no components-N jobs/);
+  });
+
+  it("takes each file's median over several runs, so one runner's pace doesn't set it", () => {
+    const row = (/** @type {string} */ file, /** @type {number} */ seconds) => ({
+      project: "web:components",
+      file,
+      seconds,
+    });
+    // a ran on a slow runner once (30) and b on a fast one (4); c is only in two runs.
+    const rows = medianRows([
+      [row("a", 10), row("b", 8), row("c", 2)],
+      [row("a", 30), row("b", 4)],
+      [row("a", 11), row("b", 9), row("c", 6)],
+    ]);
+    expect(rows).toEqual([row("a", 11), row("b", 8), row("c", 4)]);
+    expect(medianRows([])).toEqual([]);
+  });
+
+  it("refreshes from several runs' jobs into one table of medians", () => {
+    /** @type {Record<string, string>} */
+    const logs = {
+      2: "##[group]Run node scripts/ci/test-job.mjs --shard=1/1\n ✓  web:components (chromium)  app/m.browser.test.tsx (1 test) 10000ms",
+      3: "##[group]Run node scripts/ci/test-job.mjs --shard=1/1\n ✓  web:components (chromium)  app/m.browser.test.tsx (1 test) 20000ms",
+      4: "##[group]Run node scripts/ci/test-job.mjs --shard=1/1\n ✓  web:components (chromium)  app/m.browser.test.tsx (1 test) 12000ms",
+    };
+    const jobsOf = (/** @type {string} */ run) =>
+      JSON.stringify({ jobs: [{ name: "components-1", databaseId: Number(run) + 1 }] });
+    /** @type {string[]} */ const written = [];
+    refresh(["1", "2", "3"], {
+      gh: (args) => (args[0] === "run" ? jobsOf(args[2]) : logs[/jobs\/(\d+)\//.exec(args[2])?.[1] ?? ""]),
+      write: (text) => written.push(text),
+      log: () => {},
+    });
+    expect(JSON.parse(written[0])).toEqual({ "web:components": { "app/m.browser.test.tsx": 12 } });
+    expect(() => refresh([], { gh: () => "", write: () => {}, log: () => {} })).toThrow(/at least one/);
+    expect(() => refresh(["1", "x"], { gh: () => "", write: () => {}, log: () => {} })).toThrow(/a run id/);
   });
 });

@@ -81,7 +81,7 @@ export default function Providers({ loaderData, params }: Route.ComponentProps) 
   const mine = myGroupsQuery(group.userId);
   const groups = useLiveQuery<GroupRow>(mine.sql, mine.params, loaderData.groups);
   const canImport = group.canWrite && groups.some((g) => g.id !== groupId);
-  // Tags (tags PRD): the rows' chips, and the filter (an unknown or deleted tag is none).
+  // Tags: the rows' chips, and the filter (an unknown or deleted tag is none).
   const tags = useGroupTags(groupId);
   const recordTags = useGroupRecordTags(groupId, "provider");
   const tag = activeTag(filters.tag ?? null, tags)?.id ?? null;

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../data/test/fixtures";
 import { clientFor, outcomes, patchOp, upload } from "./testing";
 
-// sync.upload for the recipient's conditions (conditions slice 1): rows as a
+// sync.upload for the recipient's conditions: rows as a
 // device's SQLite holds them (integers for the since, the device's columns
 // only), an edit, a resolve and a reactivate as PATCHes, a soft delete,
 // "No known conditions" as the recipient's one-column PATCH, and refusals.
@@ -164,7 +164,7 @@ describe("sync.upload: care_recipient's No known conditions", () => {
   });
 });
 
-// Conditions slice 2: the device writes each change's entry beside the
+// A condition's change entries: the device writes each change's entry beside the
 // condition, under the id the service derives from the condition and its
 // `updated_at`; the condition's op records it, so the entry's own PUT, next
 // in the batch, lands on the same row.

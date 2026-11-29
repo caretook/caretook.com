@@ -13,7 +13,7 @@ import { at, fx, symptomType, TEST_GROUP } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
 import { NEEDS_CONNECTION } from "./groupSettings";
 
-// The Symptoms page in group settings (symptom-catalog-2 slice 5): the
+// The Symptoms page in group settings: the
 // group's symptoms A to Z with a live count of the live entries using each,
 // then an Archived section; a merged symptom (a tombstone) isn't listed.
 // Writers archive and unarchive through the API (the test's `api`
@@ -21,7 +21,7 @@ import { NEEDS_CONNECTION } from "./groupSettings";
 // lists only; offline, a tap says it needs a connection. Who may is
 // groupSettings.test.ts's `symptomCatalogAccess`; what the server decides is
 // syncSymptomTypes.int.test.ts's. Owners delete a symptom into another
-// active one (symptom-catalog-3 slice 4): the dialog names both and how many
+// active one: the dialog names both and how many
 // entries move, `replace` runs online, and the row leaves once its tombstone
 // syncs back. A symptom's count links to the timeline filtered to it
 // (plain text at 0).
@@ -99,11 +99,10 @@ const deleteNauseousIntoNausea = async () => {
   await found(DIALOG);
   const confirm = page.getByRole("button", { name: "Delete symptom" });
   await expect.element(confirm).toBeDisabled();
-  expect([...(DIALOG()?.querySelectorAll("option") ?? [])].map((o) => o.textContent)).toEqual([
-    "Choose a symptom",
-    "Nausea",
-    "Sore knee",
-  ]);
+  // The placeholder first (no value), then the other symptoms.
+  expect(
+    [...(DIALOG()?.querySelectorAll("option") ?? [])].map((o) => (o.value ? o.textContent : "")),
+  ).toEqual(["", "Nausea", "Sore knee"]);
   await userEvent.selectOptions(page.getByRole("combobox", { name: "Replace with" }), "Nausea");
   return confirm;
 };
@@ -223,8 +222,8 @@ describe("deleting a symptom", () => {
     expect(listed("active")).toEqual(["Nausea · 2 entries", "Nauseous · 2 entries", "Sore knee · 0 entries"]);
 
     const confirm = await deleteNauseousIntoNausea();
-    expect(DIALOG()?.textContent).toContain("Delete “Nauseous”?");
-    expect(DIALOG()?.textContent).toContain("The 2 entries logged as “Nauseous” move to “Nausea”");
+    expect(DIALOG()?.querySelector("h2")?.textContent).toContain("Nauseous");
+    expect(DIALOG()?.textContent).toMatch(/\b2 entries\b/);
     await userEvent.click(confirm);
     await expect
       .poll(() => calls.of("timeline.symptomTypes.replace"))

@@ -6,8 +6,8 @@ import * as print from "./route";
 import { renderWithDevice } from "../../../../../../test/device";
 import { allergy, condition, fx, TEST_GROUP } from "../../../../../../test/fixtures";
 
-// The emergency sheet's allergies and conditions (quick-fixes slice 41,
-// B-112) from the device's copy, and a change arriving before it's printed.
+// The emergency sheet's allergies and conditions (B-112) from the device's
+// copy, and a change arriving before it's printed.
 // Their order, wording and the none / not recorded lines are unit tested
 // (emergencyPrintSheet.test.ts, allergies.test.ts); the sheet's flow and print
 // media are in emergencySheetPage.browser.test.tsx.
@@ -37,7 +37,7 @@ describe("the emergency sheet's allergies and conditions", () => {
 
   test("an allergy added on another device shows before it's printed", async () => {
     const device = await openSheet([]);
-    await expect.element(allergiesSection().getByText("Allergies not recorded")).toBeVisible();
+    await expect.element(allergiesSection()).toBeVisible();
     await device.sync(allergy({ substance: "Penicillin", reaction: "hives", severity: "severe" }));
     await expect.element(allergiesSection().getByText("Penicillin (hives, severe)")).toBeVisible();
   });

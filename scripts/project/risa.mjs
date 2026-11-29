@@ -1,7 +1,7 @@
 // Caretook's own read of its project config (risa.json at a repo's root), for
 // the scripts in this folder: they run with no core present (GitHub CI, a copy
 // without the tool), so they never use the core's loader. A plain JSON read, no
-// schema: the core's loader checks the file's shape. `node risa.mjs tool prd` prints
+// schema: the core's loader checks the file's shape. `node risa.mjs tool <prd|backlog>` prints
 // the tool command's name here, for a shell script's hint.
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";

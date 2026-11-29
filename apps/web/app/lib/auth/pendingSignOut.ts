@@ -1,7 +1,7 @@
 import { authClient } from "./auth-client";
 import { NETWORK_ANSWER_MS, sessionOutcome, withTimeout } from "./sessionRules";
 
-// A sign-out the server hasn't heard about yet (sync-safety slice 4, B-290).
+// A sign-out the server hasn't heard about yet (B-290).
 // Sign out wipes the device first and then tells the server; offline that
 // second step fails, so a marker is left and the app finishes it the next
 // time it reaches the server, before any session check (`requireSession`,

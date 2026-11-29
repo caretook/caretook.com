@@ -215,7 +215,7 @@ export const queuedWrites = async (db: SyncDb) => {
   );
 };
 
-// ---- Added by check-migration slice 10 (profiles) ----------------------------
+// ---- Connection status -------------------------------------------------------
 
 /** PowerSync's status snapshot, as far as `setConnected` touches it (shared-internals 1.6). */
 type StatusSnapshot = { core: Record<string, unknown> | null; jsState: unknown; constructor: unknown };
@@ -242,7 +242,7 @@ export const setConnected = (db: SyncDb, connected: boolean) => {
   powersync.iterateListeners((listener) => listener.statusChanged?.(status));
 };
 
-// ---- Added by sync-safety slice 3 --------------------------------------------
+// ---- Upload errors -----------------------------------------------------------
 
 /**
  * Stand in for a failed upload (PowerSync's `uploadError`, which the header

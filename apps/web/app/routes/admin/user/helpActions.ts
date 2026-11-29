@@ -1,4 +1,4 @@
-// The help actions on an account's page (admin PRD, slice 2): what each is
+// The help actions on an account's page: what each is
 // called, what its dialog says, and what the page says once it's done.
 // Every one takes a reason. Pure, tested.
 

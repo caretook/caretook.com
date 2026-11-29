@@ -1,5 +1,8 @@
 import type { z } from "zod";
 import type {
+  DoseDetails,
+  DueDose,
+  DueMedication,
   TimelineEntry,
   TimelineEntryCreateInput,
   TimelineEntryKind,
@@ -7,6 +10,7 @@ import type {
   TimelineEntryUpsertInput,
   Tx,
 } from "../db";
+import type { AppError } from "../errors";
 import type { Filter } from "../models";
 import type { IncludeDeleted } from "../models/timelineEntry";
 import type { ServiceContext } from "./types";
@@ -18,6 +22,7 @@ import {
   canHaveNoteDocument,
   changeTimes,
   doseDuplicateUploadSchema,
+  intervalAnswerGapMinutes,
   isDoseDetails,
   isSymptomDetails,
   isSystemWrittenKind,
@@ -457,6 +462,46 @@ export const scheduleChanges = async (
     cursor = page.nextCursor;
   } while (cursor);
   return changes;
+};
+
+/**
+ * The interval ones of `medications`' live doses (given, skipped or refused)
+ * before `before`, from each one's latest sure answer on, as the due-doses
+ * core reads them (`dueDoses`' `lastAnswers`). No read when none is an interval.
+ */
+export const lastAnswers = async (
+  ctx: ServiceContext,
+  {
+    groupId,
+    medications,
+    before,
+  }: { groupId: string; medications: readonly Pick<DueMedication, "id" | "schedule">[]; before: string },
+): Promise<(DueDose & { details: DoseDetails })[] | AppError> => {
+  const intervals = medications.flatMap((m) =>
+    m.schedule.type === "interval"
+      ? [{ medicationId: m.id, gapMinutes: intervalAnswerGapMinutes(m.schedule.everyMinutes) }]
+      : [],
+  );
+  if (!intervals.length) return [];
+  const rows = await timelineEntryModel.answerRuns({
+    ...ctx,
+    filter: { groupId: { type: "eq", value: groupId } },
+    medications: intervals,
+    before,
+  });
+  if (isError(rows)) return rows;
+  return rows.flatMap((entry) =>
+    isDoseDetails(entry.details)
+      ? [
+          {
+            id: entry.id,
+            occurredAt: new Date(entry.occurredAt).toISOString(),
+            details: entry.details,
+            createdBy: entry.createdBy,
+          },
+        ]
+      : [],
+  );
 };
 
 /** The newest reading of each vital type in a group, with the entry it came from. */

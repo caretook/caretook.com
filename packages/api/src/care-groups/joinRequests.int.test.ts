@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createGroup, createUser } from "../../../data/test/fixtures";
 import { clientFor, codesOf } from "../testing";
 
-// Invite links and join requests (invites slice 4) through the router, with the memory sender.
+// Invite links and join requests through the router, with the memory sender.
 
 const anonymous = clientFor(null);
 

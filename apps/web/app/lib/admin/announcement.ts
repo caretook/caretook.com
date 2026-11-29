@@ -2,7 +2,7 @@ import type { AnnouncementTone } from "@caretook/data/schema";
 
 import { activeAnnouncement, ANNOUNCEMENT_TONES } from "@caretook/data/schema";
 
-// The `/app` banner on the device (admin slice 6): staff post it in
+// The `/app` banner on the device: staff post it in
 // /admin/settings, `public.announcement` serves it, and the device keeps the
 // last answer, so it still shows offline (and in the native build) until it
 // ends. A dismissal is remembered per announcement, per device. The rule

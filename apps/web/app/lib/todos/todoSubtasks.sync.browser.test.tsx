@@ -251,7 +251,7 @@ describe("the rollup on the device", () => {
   });
 });
 
-// Slice 9 (todo-subtasks-3): a subtask's due inherits its parent's and never
+// A subtask's due inherits its parent's and never
 // passes its parent's day, as todoService clamps it; the device refuses only
 // an edit that moves the day past the parent's.
 describe("subtask due dates on the device", () => {

@@ -171,9 +171,7 @@ describe("an account's page", () => {
     });
     const send = device.screen.getByRole("button", { name: "Send password reset" });
     await confirmWithReason(send, "Send it", "Locked out");
-    await expect
-      .element(device.screen.getByRole("status"))
-      .toHaveTextContent("A password reset email is on its way.");
+    await expect.element(device.screen.getByRole("status")).toHaveTextContent(helpDoneMessage("sendReset"));
     await expect.poll(openDialog).toBeNull();
     expect(posts.at(-1)).toEqual({ intent: "sendReset", reason: "Locked out" });
 
@@ -192,7 +190,9 @@ describe("an account's page", () => {
     await expect
       .element(device.screen.getByRole("button", { name: "Resend confirmation email" }))
       .toBeVisible();
-    await expect.element(device.screen.getByText("Not confirmed")).toBeVisible();
+    await expect
+      .poll(() => document.querySelector('[data-user-section="account"] [data-badge="unverified"]'))
+      .not.toBeNull();
   });
 
   test("admin: Disable takes a reason and says how many sessions it signed out", async () => {
@@ -206,7 +206,7 @@ describe("an account's page", () => {
     );
     await expect
       .element(device.screen.getByRole("status"))
-      .toHaveTextContent("Disabled. Signed out of 2 sessions.");
+      .toHaveTextContent(accountActionDoneMessage("disable", { revoked: 2 }));
     expect(posts).toEqual([{ intent: "disable", reason: "Compromised" }]);
   });
 
@@ -239,7 +239,7 @@ describe("an account's page", () => {
     );
     await expect
       .element(device.screen.getByRole("status"))
-      .toHaveTextContent("Re-enabled. They can sign in again.");
+      .toHaveTextContent(accountActionDoneMessage("enable"));
     expect(posts).toEqual([{ intent: "enable", reason: "A mistake" }]);
   });
 
@@ -254,7 +254,9 @@ describe("an account's page", () => {
     await expect.element(change).toBeDisabled();
     await userEvent.selectOptions(device.screen.getByRole("combobox", { name: /Staff role/ }), "Support");
     await confirmWithReason(change, "Make Support", "Joined support");
-    await expect.element(device.screen.getByRole("status")).toHaveTextContent("They're support now.");
+    await expect
+      .element(device.screen.getByRole("status"))
+      .toHaveTextContent(accountActionDoneMessage("setRole", { role: "support" }));
     expect(posts).toEqual([{ role: "support", intent: "setRole", reason: "Joined support" }]);
   });
 
@@ -293,13 +295,13 @@ describe("an account's page", () => {
     await expect.element(change).toBeDisabled();
     const field = device.screen.getByRole("spinbutton", { name: /Care group limit/ });
     await userEvent.fill(field, "0");
-    await expect.element(device.screen.getByText("At least 1")).toBeVisible();
+    await expect.element(field).toHaveAttribute("aria-invalid", "true");
     await expect.element(change).toBeDisabled();
     await userEvent.fill(field, "5");
     await confirmWithReason(change, "Change limit", "Cares for two families");
     await expect
       .element(device.screen.getByRole("status"))
-      .toHaveTextContent("They can start 5 care groups now.");
+      .toHaveTextContent(accountActionDoneMessage("setGroupLimit", { limit: 5, override: 5 }));
     expect(posts).toEqual([{ limit: "5", intent: "setGroupLimit", reason: "Cares for two families" }]);
     await expect
       .poll(() => section("groups")?.querySelector("[data-group-limit-count]")?.textContent)

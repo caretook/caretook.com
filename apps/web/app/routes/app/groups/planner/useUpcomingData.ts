@@ -94,7 +94,7 @@ type TagRows = { tagRows: TagRow[]; entryTagRows: GroupTagRow[]; todoTagRows: Gr
 /**
  * The group's tags and each listed record's, live (one query per type),
  * and the filter's tag (`asked`, from `?tag=`) only while the group has
- * it: a deleted tag stops filtering (tags PRD).
+ * it: a deleted tag stops filtering.
  */
 function useListTags(groupId: string, initial: TagRows, asked: string | null | undefined) {
   const tags = useGroupTags(groupId, initial.tagRows);

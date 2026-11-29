@@ -15,7 +15,7 @@ import { pickTime } from "../../../../../test/timeSelect";
 import { requiredLabels } from "../../../../../test/required";
 import { addDays, localDate } from "@caretook/data/domain";
 
-// The Planner's Todos tab (todos slice 1; tasks-2 put it under the Planner header): the list's Filter menu, sections, ticks with
+// The Planner's Todos tab (under the Planner header): the list's Filter menu, sections, ticks with
 // Undo, Done with Reopen, what viewers see, and the add and edit sheets with
 // their guards. The service's own rules are integration tests.
 

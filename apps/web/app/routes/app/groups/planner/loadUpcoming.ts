@@ -38,7 +38,7 @@ const shared = (db: SyncDb, groupId: string, documents: LocalQuery) =>
 
 /**
  * The group's tags, and `filters` with the tag one only if the group has it
- * (an unknown or deleted tag is no filter; tags PRD). The screens check it
+ * (an unknown or deleted tag is no filter). The screens check it
  * the same way against the live tags.
  */
 const withTag = async (db: SyncDb, groupId: string, filters: EntryFilters) => {

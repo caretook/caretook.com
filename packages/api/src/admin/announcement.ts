@@ -2,7 +2,7 @@ import { activeAnnouncement, appSettingService } from "@caretook/data";
 import { createHash } from "node:crypto";
 import { publicProcedure } from "../procedures";
 
-// `public.announcement` (admin slice 6): the `/app` banner, readable without
+// `public.announcement`: the `/app` banner, readable without
 // signing in (the native build and a device whose session lapsed read it
 // too). It carries nothing about anyone: the text, tone and end time staff
 // set in /admin/settings, or null once it has ended or been cleared.

@@ -1,4 +1,4 @@
-// The deploy Actions (hosting slice 5), read as YAML: they parse, the deploy
+// The deploy Actions, read as YAML: they parse, the deploy
 // runs its steps in the agreed order, every secret they name is one the
 // deploy env check knows (or a CI-only one), the CLIs come from the one
 // pinned-versions file, and inputs never reach a shell unquoted. Parsed with

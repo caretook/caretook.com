@@ -13,7 +13,7 @@ import { medicationConditions } from "../sync/schema";
 import { forbidden, groupFor, nowTimestamp, readRows, WRITER_ROLES } from "../timeline/timeline.sync";
 import { toConditions } from "./conditions.sync";
 
-// What a medication is for, on this device (conditions slice 4): the
+// What a medication is for, on this device: the
 // medication ↔ condition links (`medication_condition`), read by the
 // medication page and form and by a condition's sheet, and written by the
 // medication form. Writes queue for upload, where medicationConditionService

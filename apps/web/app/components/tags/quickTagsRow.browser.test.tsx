@@ -12,7 +12,7 @@ import { openOf, openTimeline, rowWith } from "../../routes/app/groups/timeline/
 // rest of the tag line opens the entry, as anywhere else on the row (B-970:
 // the full-width line swallowed the tap, and layout-offline's tap on the
 // row's middle never opened its edit sheet).
-// The one control everywhere (tags-3 slice 1): Add tag is an icon alone
+// The one control everywhere: Add tag is an icon alone
 // (lucide TagPlus) on rows, pages and sheets; a remove untags at once and
 // says "Removed <name>" with Undo, which puts the same one link back; whoever
 // can't tag sees the chips alone.

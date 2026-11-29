@@ -7,7 +7,7 @@ export const profileRoutes: RouteConfigEntry[] = [
     route("contact", "routes/app/groups/profile/contact/route.tsx"),
     route("insurance", "routes/app/groups/profile/insurance/route.tsx"),
     route("emergency", "routes/app/groups/profile/emergency/route.tsx"),
-    // The recipient's allergies (fixes-ui slice 34; they were a medications sheet).
+    // The recipient's allergies (they were a medications sheet).
     route("allergies", "routes/app/groups/profile/allergies/route.tsx"),
     // The recipient's conditions (conditions).
     route("conditions/new", "routes/app/groups/profile/conditions/new/route.tsx"),

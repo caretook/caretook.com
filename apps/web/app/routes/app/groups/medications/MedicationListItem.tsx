@@ -19,7 +19,7 @@ const NO_TAGS: readonly { id: string; name: string }[] = [];
  * its page): its name and strength, a badge with its type at the name's
  * right edge (none when it isn't set), its form, dose and schedule, and why
  * it's taken; a stopped one also says how and when. Writers get Log on a
- * current one: a scheduled medication opens the Dose sheet on it, over the
+ * current one: a scheduled or interval medication opens the Dose sheet on it, over the
  * list (closing or saving it comes back to the list, search kept), an
  * as-needed one logs a dose now (asking first past its maximum, once
  * today's doses are known: `dueReady`). A stopped one has no Log. Its tags

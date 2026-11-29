@@ -7,7 +7,7 @@ import { useMedicationLinkState } from "~/lib/medications/medicationOrigin";
 import { medicationTitle } from "@caretook/data/schema";
 
 /**
- * A condition's current medications (conditions slice 4): the live ones the
+ * A condition's current medications: the live ones the
  * medication form says are for it, each a link to its page. Left out when
  * there are none.
  */

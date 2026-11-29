@@ -8,6 +8,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { fx, medicationPass, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { deviceZone } from "../../../../../test/zone";
 import { clearUndo } from "~/lib/medications/passUndo";
+import { passStateText, scheduleZoneNote } from "@caretook/data/schema";
 import {
   clockAt,
   clockMoment,
@@ -131,9 +132,12 @@ describe("times of their own", () => {
     expect(slotState(DONEPEZIL.id, T1)).toBe("due");
     expect(slotState(DONEPEZIL.id, T2)).toBe("due");
     // Her times need no note where the device is too; in New York they say whose they are.
-    if (deviceZone() === TEST_TIME_ZONE)
-      await expect.poll(() => TODAY()?.textContent).not.toContain("Times are");
-    else await expect.poll(() => TODAY()?.textContent).toContain("Times are Los Angeles time");
+    const note = scheduleZoneNote(TEST_TIME_ZONE, deviceZone());
+    // Here, not the note a device elsewhere would show.
+    const elsewhere = scheduleZoneNote(TEST_TIME_ZONE, "UTC") ?? "";
+    expect(elsewhere).toBeTruthy();
+    if (note) await expect.poll(() => TODAY()?.textContent).toContain(note);
+    else await expect.poll(() => TODAY()?.textContent).not.toContain(elsewhere);
     await userEvent.click(await found(() => slot(DONEPEZIL.id, T1)?.querySelector("[data-give]")));
     await expect.poll(() => slotState(DONEPEZIL.id, T1)).toBe("given");
     expect(slotState(DONEPEZIL.id, T2)).toBe("due");
@@ -191,7 +195,9 @@ describe("times of their own", () => {
     expect(slotState(CHICAGO.id, "11:57")).toBe("due");
     // 09:54 her time was two hours ago: overdue.
     expect(slotState(CHICAGO.id, T1)).toBe("overdue");
-    await expect.poll(() => TODAY()?.textContent).toContain("Times are Chicago time");
+    const chicago = scheduleZoneNote("America/Chicago", deviceZone()) ?? "";
+    expect(chicago).toBeTruthy();
+    await expect.poll(() => TODAY()?.textContent).toContain(chicago);
   });
 
   test("a viewer sees Today and each slot's state, with no logging controls", async () => {
@@ -249,7 +255,9 @@ describe("passes", () => {
     await open(passWorld);
     expect(cardState(ROUNDS.id)).toBe("due");
     expect(card(ROUNDS.id)?.querySelector("[data-pass-name]")?.textContent).toBe("Rounds");
-    expect(card(ROUNDS.id)?.querySelector("[data-pass-badge]")?.textContent).toBe("Due");
+    expect(card(ROUNDS.id)?.querySelector("[data-pass-badge]")?.textContent).toBe(
+      passStateText({ state: "due", partly: false, open: [] }),
+    );
     expect(card(ROUNDS.id)?.querySelector("[data-given-all]")).toBeTruthy();
     await expand(ROUNDS.id);
     expect(slot(XA.id, R1, card(ROUNDS.id))?.textContent).toContain("2 tablets");
@@ -329,11 +337,13 @@ describe("passes", () => {
     );
     await device.settle();
     expect(slotState(XA.id, R1)).toBe("given");
-    expect(slot(XA.id, R1)?.querySelector("[data-logged-by]")?.textContent).toBe("by Sam Okafor");
+    expect(slot(XA.id, R1)?.querySelector("[data-logged-by]")?.textContent).toContain("Sam Okafor");
     const summary = card(ROUNDS.id)!.querySelector("[data-pass-summary]")!.textContent;
     expect(summary).toContain("Sam Okafor");
-    expect(summary).toContain("logged 2 of 3");
-    expect(card(ROUNDS.id)?.querySelector("[data-pass-badge]")?.textContent).toBe("Due · 1 left");
+    expect(summary).toContain("2 of 3");
+    expect(card(ROUNDS.id)?.querySelector("[data-pass-badge]")?.textContent).toBe(
+      passStateText({ state: "due", partly: true, open: [ZC] }),
+    );
 
     await userEvent.click(await found(() => card(ROUNDS.id)?.querySelector("[data-given-all]")));
     await expect.poll(() => cardState(ROUNDS.id)).toBe("done");
@@ -439,5 +449,60 @@ describe("passes", () => {
         card(id)?.querySelectorAll("[data-given-all], [data-give], [aria-label^='More for']"),
       ).toHaveLength(0);
     expect(document.querySelector<HTMLElement>("[data-pass-undo]")).toBeNull();
+  });
+});
+
+describe("every few hours", () => {
+  /** Due at 09:55 (5 minutes back), then every 4 hours. */
+  const MORPHINE = fx.medication({
+    name: "Morphine oral solution",
+    strength: "10 mg/5 mL",
+    dose: "2.5 mL",
+    // From the due time since 05:55 yesterday: 05:55 today is missed, 09:55 due, 13:55 next.
+    schedule: { type: "interval", everyMinutes: 240, from: "due", startsAt: clockMoment(-5 - 28 * 60) },
+  });
+  /** From when given, first due at 09:55. */
+  const LORAZEPAM = fx.medication({
+    name: "Lorazepam",
+    strength: "0.5 mg",
+    dose: "1 tablet",
+    schedule: { type: "interval", everyMinutes: 240, from: "given", startsAt: clockMoment(-5) },
+  });
+  const slotTimes = (medicationId: string) =>
+    [...(TODAY()?.querySelectorAll<HTMLElement>(`[data-slot^="${medicationId}@"]`) ?? [])].map((row) => ({
+      time: row.dataset.slot?.split("@")[1],
+      state: row.querySelector<HTMLElement>("[data-slot-state]")?.dataset.slotState,
+    }));
+
+  test("shows the dose due now and only its next one, not the day laid out ahead", async () => {
+    await open([MORPHINE]);
+    await expect
+      .poll(() => slotTimes(MORPHINE.id))
+      .toEqual([
+        { time: clockAt(-5), state: "due" },
+        { time: clockAt(4 * 60 - 5), state: "upcoming" },
+      ]);
+  });
+
+  test("Given logs the due one; the next comes due an interval after it was given", async () => {
+    const device = await open([LORAZEPAM]);
+    await expect.poll(() => slotTimes(LORAZEPAM.id)).toEqual([{ time: clockAt(-5), state: "due" }]);
+    await userEvent.click(await found(() => slot(LORAZEPAM.id, clockAt(-5))?.querySelector("[data-give]")));
+    await expect.poll(() => slotState(LORAZEPAM.id, clockAt(-5))).toBe("given");
+    const [given] = await doses(device);
+    expect(given).toMatchObject({ medicationId: LORAZEPAM.id, status: "given", amount: "1 tablet" });
+    // Four hours after the moment it was given (the clock runs on a little from 10:00).
+    const next = new Date(new Date(given!.occurredAt).getTime() + 4 * 3_600_000);
+    const nextTime = new Intl.DateTimeFormat("en-GB", {
+      timeZone: TEST_TIME_ZONE,
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(next);
+    await expect
+      .poll(() => slotTimes(LORAZEPAM.id))
+      .toEqual([
+        { time: clockAt(-5), state: "given" },
+        { time: nextTime, state: "upcoming" },
+      ]);
   });
 });

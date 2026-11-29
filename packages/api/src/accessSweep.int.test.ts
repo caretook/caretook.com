@@ -20,7 +20,7 @@ import { UPLOAD_REGISTRY } from "./syncRegistry";
 import { clientFor, codeOf, deleteOp, patchOp, putOp, upload } from "./testing";
 
 // Everyone who isn't in a group, at every entry point to its care data
-// (test-health-2 slice 2, B-373): someone outside it, a member removed
+// (B-373): someone outside it, a member removed
 // through the service whose session (and its cached group role) lives on,
 // Caretook support, and a Caretook admin who isn't a member. Staff never see
 // care data (docs/domain/admin.md), and removal ends access.

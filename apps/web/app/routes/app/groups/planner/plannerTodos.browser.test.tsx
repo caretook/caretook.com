@@ -9,14 +9,14 @@ import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../../../test/fixtures";
 import { addDays, localDate } from "@caretook/data/domain";
 
-// Todos on the Planner tab (todos slice 4): open dated todos under their day
+// Todos on the Planner tab: open dated todos under their day
 // (overdue first under Today), a tick for whoever may complete them, a link
 // to the todo, and none under a kind or author filter. Placement and order
 // are lib/todos/plannerTodos.ts's unit tests; this is what's on the screen.
 
 const PLANNER = `/app/groups/${TEST_GROUP.id}/planner`;
 
-/** Stands in for the todo page (slice 2's). */
+/** Stands in for the todo page. */
 function TodoProbe() {
   const { todoId } = useParams();
   return (
@@ -276,7 +276,7 @@ describe("trees by day on the Planner tab (todo-subtasks-3)", () => {
   });
 });
 
-// Subtasks on their own (todo-links-2 slice 2): `?subtasks=own` lists each
+// Subtasks on their own: `?subtasks=own` lists each
 // dated todo as its own card on its own day, a subtask's with "Part of <parent>";
 // the tabs carry the view; a todo at MAX_TODO_DEPTH has no quick add (B-994).
 describe("subtasks on their own on the Planner tab", () => {

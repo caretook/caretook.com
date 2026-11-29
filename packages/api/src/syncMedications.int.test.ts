@@ -396,7 +396,7 @@ describe("sync.upload: medication change entries", () => {
     expect(ok(await medicationService.getById(owner.ctx, id))).toMatchObject({ status: "current" });
   });
 
-  // medications.mjs's offline form steps (check-migration slice 9): what the
+  // medications.mjs's offline form steps: what the
   // add sheet, the edit sheet and Discontinue queue offline, uploaded together.
   it("takes an offline add with a new prescriber, an edit and a discontinue as one batch: the prescriber linked, one entry each", async () => {
     const { owner, group, recipient, changesOf } = await setup();
@@ -845,6 +845,7 @@ describe("sync.upload: two members' doses for one slot", () => {
     const rows = await doses();
     expect(rows).toHaveLength(2);
     const due = dueDoses({
+      lastAnswers: [],
       medications: [{ ...medication, createdAt: "2020-01-01T00:00:00.000Z", startedOn: null }],
       doses: rows.map((row) => ({
         id: row.id,

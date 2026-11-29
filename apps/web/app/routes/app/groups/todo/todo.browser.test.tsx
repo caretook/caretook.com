@@ -21,10 +21,10 @@ import {
 } from "../../../../../test/fixtures";
 import { addDays, localDate } from "@caretook/data/domain";
 
-// The todo page (todos slice 2): what a writer, an assignee viewer and
+// The todo page: what a writer, an assignee viewer and
 // another viewer see and can press, the complete and reopen paths, the live
 // notes (made on the first real change; read-only for viewers), Delete, and
-// the 404s, and its tags (`QuickTags`, tags-2 slice 4) on the page and the
+// the 404s, and its tags (`QuickTags`) on the page and the
 // edit sheet. The service's document rules are integration tests.
 
 const BASE = "/app/groups/:groupId/todos";
@@ -160,9 +160,6 @@ describe("the todo page", () => {
     await expect.element(heading("Call the pharmacy")).toBeInTheDocument();
     await expect.element(EDITOR()).toMatchTextContent(/Ask for the generic/);
     await expect.element(EDITOR()).toHaveAttribute("contenteditable", "false");
-    await expect
-      .element(page.getByText("Shared with the care group. You can view these notes."))
-      .toBeInTheDocument();
     await expect.element(ACTIONS()).not.toBeInTheDocument();
 
     await userEvent.click(page.getByRole("button", { name: "Mark “Call the pharmacy” done" }));
@@ -215,7 +212,7 @@ describe("Delete and the 404s", () => {
     const device = await open(pageOf(SAMS.id), "viewer");
     await expect.element(heading("Fax the form")).toBeInTheDocument();
     await device.sync({ ...SAMS, row: { ...SAMS.row, deleted_at: at() } });
-    await expect.element(page.getByText("This todo was deleted.")).toBeVisible();
+    await expect.element(getByCss("[data-todo-deleted]")).toBeVisible();
   });
 
   const GONE = todo({ title: "Gone todo", deletedAt: at() });

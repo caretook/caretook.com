@@ -6,7 +6,7 @@ import { Field } from "~/components/ui";
 import { parseGroupLimit, setGroupLimitCopy } from "./accountActions";
 import { HelpAction } from "./HelpAction";
 
-// An account's care group limit (free-limits PRD): how many groups it started
+// An account's care group limit: how many groups it started
 // (and still owns) against its limit, and, for staff with `users.limits`, a
 // Change limit control: a number (blank for the default) behind the page's
 // usual confirm with a reason.

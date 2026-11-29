@@ -12,7 +12,7 @@ import { PROBE } from "../../../test/probe";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { READER_REFUSAL } from "./quickEntryCopy";
 
-// Quick entry from any group page (quick-entry-3, slice 1): the frame's
+// Quick entry from any group page: the frame's
 // header button opens the group layout's sheet, which holds the same box as
 // the timeline's. The real frame around the probe (test/probe.tsx) at a
 // group page that isn't the timeline; the settings pages for outside a group.

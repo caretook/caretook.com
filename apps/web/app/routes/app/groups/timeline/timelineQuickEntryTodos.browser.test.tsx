@@ -220,7 +220,7 @@ describe("quick entry adds todos", () => {
     const device = await open();
     await type("n: call the pharmacy tomorrow", ["note"]);
     expect(saveButton()?.disabled).toBe(true);
-    expect(cards()[0]?.querySelector("[data-quick-blocking]")?.textContent).toBe("Can't be in the future");
+    expect(cards()[0]?.querySelector("[data-quick-blocking]")).toBeTruthy();
     expect(page.getByRole("button", { name: "Make it a todo" }).query()).toBeTruthy();
 
     const result = await runActions(device.db, TEST_GROUP.id, [

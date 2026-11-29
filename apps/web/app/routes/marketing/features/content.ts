@@ -15,7 +15,7 @@ export const content = {
   meta: {
     title: "Features",
     description:
-      "What's in Caretook, the free shared care journal: a timeline, logging in seconds, an easy mode, notes written together, medications, todos, providers and sharing.",
+      "What's in Caretook, the free shared care journal: a timeline, logging in seconds, an easy mode, a printable care booklet, notes written together, medications, todos, providers and sharing.",
   } satisfies PageMeta,
 
   intro: {
@@ -70,6 +70,22 @@ export const content = {
         "Easy helpers log care, and change only their own entries",
         "Easy viewers follow along and tick off the todos assigned to them",
         "Owners and admins can choose the four tiles for the group",
+      ],
+    },
+    {
+      id: "booklet",
+      icon: "print",
+      heading: "A care booklet, for anyone who'd rather use paper",
+      paragraphs: [
+        "Not everyone helping wants an app. Print a care booklet for the bedside, the fridge or a binder, and anyone can follow it with a pen.",
+        "Tick the pages you want and print just those, like this week's medication chart, or the whole booklet. Each page shows the day it was printed.",
+        "Connect your own Claude or ChatGPT and the paper comes back in: photograph a filled-in weekly medication chart, and your assistant logs its doses from the last two weeks, adding only what isn't logged yet and telling you about any that don't match.",
+      ],
+      points: [
+        "The profile: birthday, code status, allergies, conditions and a note for helpers",
+        "The medication list, and a weekly bedside chart with a box for each dose",
+        "An emergency sheet: code status, who to call, insurance and the care team",
+        "Providers, care team contacts, and the todos, with blank lines to write new ones",
       ],
     },
     {
@@ -231,17 +247,6 @@ export const content = {
       ],
     },
     {
-      id: "printouts",
-      icon: "print",
-      heading: "Sheets to print",
-      paragraphs: ["Some things are easier on paper. Caretook prints three sheets:"],
-      points: [
-        "The medication list: current medications by type, and recently stopped ones with why, under the allergies and conditions",
-        "The weekly bedside sheet: seven days of medications, grouped by med time",
-        "The profile sheet for emergencies: basics, contacts, insurance, medications, allergies, conditions and the care team",
-      ],
-    },
-    {
       id: "search",
       icon: "search",
       heading: "Find anything, even offline",
@@ -268,6 +273,7 @@ export const content = {
         "A viewer's assistant can read but not add",
         "Owners can make every connection read-only, or switch them all off",
         "Phone numbers, emails and addresses of family members and the person cared for are never sent",
+        "Reads a photo of the printed weekly medication chart and logs its doses, never changing one already recorded",
       ],
     },
     {

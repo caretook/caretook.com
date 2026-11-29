@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { schemaTables } from "../../data/src/db/roles/schemaTables";
 import { UPLOAD_REGISTRY } from "./syncRegistry";
 
-// The scrub spec (data-rights, slice 1) against the upload registry: every
+// The scrub spec against the upload registry: every
 // content column a device uploads has a rule saying what a delete leaves
 // of it, and every rule names a real column that isn't the row's identity.
 // No database.

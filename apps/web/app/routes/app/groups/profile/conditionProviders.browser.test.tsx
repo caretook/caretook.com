@@ -4,7 +4,7 @@ import { found } from "../../../../../test/found";
 import { at, condition, conditionManager, fx, TEST_GROUP } from "../../../../../test/fixtures";
 import { openProfile, PROFILE_URL } from "./profileWorld";
 
-// Who diagnosed a condition and who manages it (conditions slice 3): picking
+// Who diagnosed a condition and who manages it: picking
 // both on the add sheet (one of the group's providers, and a new one added
 // from the picker by name), changing them on the edit sheet, the view's
 // lines with each provider a link, and a deleted provider greyed "Removed

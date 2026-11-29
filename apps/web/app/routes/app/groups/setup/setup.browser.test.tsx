@@ -13,6 +13,7 @@ import * as timeline from "../timeline/route";
 import { GROUP_SETUP_STEPS, groupSetupFinished } from "~/lib/app-shell/groupSetup";
 import { readSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
 import * as layout from "./layout/route";
+import { SETUP_STEP_META } from "./layout/setupPages";
 import * as medications from "./medications/route";
 import * as period from "./period/route";
 import * as setupProfile from "./profile/route";
@@ -86,7 +87,7 @@ describe("the providers step", () => {
   test("the creator adds a provider on the page and sees it listed, with a fresh form", async () => {
     const device = await open(SETUP, "owner");
     await expect
-      .element(page.getByRole("heading", { name: "Who helps with their care?", level: 1 }))
+      .element(page.getByRole("heading", { name: SETUP_STEP_META.providers.title, level: 1 }))
       .toBeVisible();
     expect(addedList()).toBeNull();
     const name = page.getByRole("textbox", { name: "Name" });
@@ -146,7 +147,7 @@ describe("the whole flow", () => {
     // 2. Allergies and conditions, as on the Profile.
     await expect.poll(device.location).toBe(`${BASE}/setup/profile`);
     await expect
-      .element(page.getByRole("heading", { name: "Allergies and conditions", level: 1 }))
+      .element(page.getByRole("heading", { name: SETUP_STEP_META.profile.title, level: 1 }))
       .toBeVisible();
     expect(stepDone("profile")).toBe(false);
     await userEvent.click(await found(() => document.querySelector("[data-record-no-known]")));
