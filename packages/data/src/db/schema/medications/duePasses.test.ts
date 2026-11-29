@@ -403,6 +403,21 @@ describe("interval doses", () => {
     expect(second).toBe(idOf(schedule, "iv", "01:30", "2026-11-01T09:30:00.000Z"));
   });
 
+  it("a from-given dose overdue over a day gets one slot id, logged at the window's edge or a day later", () => {
+    // Due 08:00 on the 19th, never given: from given it stays open.
+    const schedule = every(6, at("08:00").toISOString(), "given");
+    const iv = med("iv", schedule);
+    const idWhenLogged = (now: Date) => {
+      const pass = passesAt(now, [], [iv]).find(isPassDueNow)!;
+      expect(pass.at).toBe(at("08:00").toISOString());
+      const [write] = givenAllWrites(pass, now);
+      return doseSlotIdFor(write!, { timeZone: LA, ...slotIdReach(schedule) });
+    };
+    const atEdge = idWhenLogged(at("10:00"));
+    expect(idWhenLogged(at("10:00", "2026-11-20"))).toBe(atEdge);
+    expect(atEdge).toBe(doseSlotId("iv", "2026-11-19", `@${at("08:00").toISOString()}`, "given"));
+  });
+
   it("leaves a clock slot's id as it was", () => {
     const clock = inPasses({ time: "08:00" });
     expect(slotIdReach(clock)).toEqual({});

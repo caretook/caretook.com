@@ -348,6 +348,7 @@ const SCHEMA_EXPORTS = [
   "id",
   "insurancePlanZSchema",
   "insurancePlansZSchema",
+  "intervalAnswerGapMinutes",
   "intervalRuleZSchema",
   "intervalSlotAt",
   "intervalSlots",

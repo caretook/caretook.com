@@ -46,6 +46,33 @@ const shape = (result: ReturnType<typeof doseSchedule>) =>
     ),
   }));
 
+describe("doseSchedule: interval medications", () => {
+  const every = (hours: number, from: "due" | "given", startsAt: string) =>
+    ({ type: "interval", everyMinutes: hours * 60, from, startsAt }) as DueMedication["schedule"];
+
+  it("from due lays out every dose of each day", () => {
+    // Every 8 hours from 08:00 on the 19th (16:00Z).
+    const result = plan([med("iv", every(8, "due", "2026-11-19T16:00:00.000Z"))]);
+    expect(shape(result)).toEqual([
+      { day: "2026-11-19", rounds: ["08:00 -: iv", "16:00 -: iv"] },
+      { day: "2026-11-20", rounds: ["00:00 -: iv", "08:00 -: iv", "16:00 -: iv"] },
+      { day: "2026-11-21", rounds: ["00:00 -: iv", "08:00 -: iv", "16:00 -: iv"] },
+    ]);
+    expect(result.asNeeded).toEqual([]);
+  });
+
+  it("from given has only the next due one: the rest wait on when it's given", () => {
+    // Next due 10:00 on the 20th (18:00Z).
+    const result = plan([med("iv", every(8, "given", "2026-11-20T18:00:00.000Z"))]);
+    expect(shape(result)).toEqual([
+      { day: "2026-11-19", rounds: [] },
+      { day: "2026-11-20", rounds: ["10:00 -: iv"] },
+      { day: "2026-11-21", rounds: [] },
+    ]);
+    expect(result.asNeeded).toEqual([]);
+  });
+});
+
 describe("doseSchedule", () => {
   it("gives each of the days asked for its rounds", () => {
     const result = plan([med("aspirin", slots({ passId: MORNING }, { passId: EVENING }))]);

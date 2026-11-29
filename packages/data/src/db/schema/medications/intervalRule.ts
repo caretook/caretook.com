@@ -44,6 +44,15 @@ export type IntervalRuleInput = z.input<typeof intervalRuleZSchema>;
 export const intervalWindowMinutes = (everyMinutes: number) =>
   Math.min(WINDOW_MAX_MINUTES, Math.floor(everyMinutes / 2));
 
+/**
+ * How long after an answer a dose answers the next one from given: the
+ * interval less the window. A dose with no other this long before it surely
+ * answered its chain (whatever came earlier), so a chain can be read on from
+ * it (`dueDoses`' `lastAnswers`).
+ */
+export const intervalAnswerGapMinutes = (everyMinutes: number) =>
+  everyMinutes - intervalWindowMinutes(everyMinutes);
+
 const hoursText = (everyMinutes: number) => {
   const hours = everyMinutes / 60;
   return hours === 1 ? "every hour" : `every ${hours} hours`;

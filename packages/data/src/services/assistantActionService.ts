@@ -318,7 +318,7 @@ const passDoses = async (
   const ids = await slotDoseIds(tx, setting, writes, pass.time, seen);
   if (isError(ids)) return ids;
   const rows: EntryPlan[] = [];
-  for (const [i, { occurredAt, ...details }] of writes.entries()) {
+  for (const [i, { occurredAt, slotAt: _, ...details }] of writes.entries()) {
     const id = ids[i];
     if (!id) continue;
     rows.push({
@@ -465,7 +465,7 @@ const scheduledDose = async (
   const passTime = passes.data.find((p) => p.id === slot.passId && !p.deletedAt)?.time;
   const reach = { timeZone, passTime, ...slotIdReach(schedule) };
   const slotId = doseSlotIdFor(
-    { medicationId: medication.id, status: action.status, occurredAt: when, ...named },
+    { medicationId: medication.id, status: action.status, occurredAt: when, slotAt: slot.at, ...named },
     reach,
   )!;
   // This batch's rows aren't in Postgres to compare: each action is its own dose.
@@ -531,20 +531,18 @@ const intervalSlotFor = (
 };
 
 /**
- * `dueDoses`' `lastAnswers` for these medications: each interval one's latest
- * dose before `before` (ISO 8601). No read when none is an interval.
+ * `dueDoses`' `lastAnswers` for these medications: each interval one's doses
+ * before `before` (ISO 8601) from its latest sure answer on. No read when none
+ * is an interval.
  */
-const lastAnswersOf = async (
+const lastAnswersOf = (
   ctx: ServiceContext,
   tx: Tx,
   groupId: string,
   medications: readonly DueMedication[],
   before: string,
-): Promise<DueDose[] | AppError> => {
-  const medicationIds = medications.filter((m) => m.schedule.type === "interval").map((m) => m.id);
-  if (!medicationIds.length) return [];
-  return timelineEntryService.lastAnswers({ ...ctx, tx }, { groupId, medicationIds, before });
-};
+): Promise<DueDose[] | AppError> =>
+  timelineEntryService.lastAnswers({ ...ctx, tx }, { groupId, medications, before });
 
 /** The group's live doses from `from` on, as the due-doses core reads them. */
 const dosesSince = async (ctx: ServiceContext, tx: Tx, groupId: string, from: string) => {

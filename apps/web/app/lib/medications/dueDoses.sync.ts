@@ -42,24 +42,36 @@ export const dosesSinceQuery = (groupId: string, from: Date): LocalQuery => ({
 });
 
 /**
- * Each current interval medication's latest dose (given, skipped or refused;
- * not deleted) before `before`: what a from-given chain goes on from when
- * nothing since yesterday answered it (`dueDoses`' `lastAnswers`). One row per
- * medication, never every dose.
+ * Each current interval medication's doses (given, skipped or refused; not
+ * deleted) before `before`, from its latest sure answer on: the latest dose
+ * with no other of it less than the interval's answer gap before
+ * (`intervalAnswerGapMinutes`: the interval less its window,
+ * `intervalWindowMinutes`, here in SQL). What a from-given chain goes on from
+ * when nothing since yesterday answered it (`dueDoses`' `lastAnswers`): the
+ * dose that really answered it, never an extra after it. Usually a dose or
+ * two per medication, never every dose.
  */
 export const lastAnswersQuery = (groupId: string, before: Date): LocalQuery => ({
-  sql: `SELECT * FROM (
-          SELECT e.*, ROW_NUMBER() OVER (
-                   PARTITION BY json_extract(e.details, '$.medicationId') ORDER BY e.occurred_at DESC, e.id DESC
-                 ) AS latest
+  sql: `WITH d AS (
+          SELECT e.*, m.id AS interval_medication_id,
+                 json_extract(m.schedule, '$.everyMinutes') AS every_minutes,
+                 LAG(e.occurred_at) OVER (PARTITION BY m.id ORDER BY e.occurred_at, e.id) AS previous_at
           FROM timeline_entry e
           JOIN medication m ON m.id = json_extract(e.details, '$.medicationId')
           WHERE e.group_id = ? AND e.kind = 'dose' AND e.deleted_at IS NULL AND e.occurred_at < ?
             AND m.group_id = e.group_id AND m.deleted_at IS NULL AND m.status = 'current'
             AND json_extract(m.schedule, '$.type') = 'interval'
+        ),
+        runs AS (
+          SELECT interval_medication_id, MAX(occurred_at) AS run_from FROM d
+          WHERE previous_at IS NULL
+             OR (julianday(occurred_at) - julianday(previous_at)) * 1440
+                >= every_minutes - MIN(120, every_minutes / 2)
+          GROUP BY interval_medication_id
         )
-        WHERE latest = 1
-        ORDER BY occurred_at, id`,
+        SELECT d.* FROM d JOIN runs r
+          ON r.interval_medication_id = d.interval_medication_id AND d.occurred_at >= r.run_from
+        ORDER BY d.occurred_at, d.id`,
   params: [groupId, toLocalTimestamp(before)],
 });
 
@@ -81,7 +93,7 @@ export type DueDosesRows = {
   /** The group's passes, deleted ones too (a schedule naming one keeps its time). */
   passes: PassRow[];
   doses: EntryRow[];
-  /** Interval medications' latest doses before yesterday began (`lastAnswersQuery`). */
+  /** Interval medications' doses before yesterday began, from each one's latest sure answer (`lastAnswersQuery`). */
   lastAnswers: EntryRow[];
   /** The group's medication change entries since `dueChangesFrom`, deleted ones too. */
   changes: EntryRow[];
