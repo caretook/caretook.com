@@ -8,9 +8,9 @@ _From the user:_ (none yet in this run)
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-29).
 
-**Where it stands:** wave 1 (slices 1, 2) **landed** in dev 2026-11-29 through PR #431, tier integration (run 46288450298), `--no-review` (Codex out of credits); report a550; worktrees 1 and 2 removed. Draining before rotating: slice 3 merged (948229564), slice 5 running (agent on opus, `.loops/account-security-3-5`). Once slice 5 is merged: commit _Status_ and `risa rotate`; the next session runs wave 2's CI run (it includes slices 3 and 5) and starts wave 3 (slices 4, 6).
+**Where it stands:** wave 1 (slices 1, 2) **landed** in dev 2026-11-29 through PR #431, tier integration (run 46288450298), `--no-review` (Codex out of credits); report a550; worktrees 1 and 2 removed. **Wave 2 merged, not yet run:** slice 3 (948229564), slice 5 (0a18561c6); worktrees `.loops/account-security-3-3` and `-5` kept until wave 2 is green (their agents ended with this session: a failure goes to a fresh fix agent in that worktree, `risa prompt slice account-security-3 <n> --continue`). **Next session:** `risa tier`, wave 2's CI run; start wave 3 (slices 4 after 2, 3; 6 after 5) at once, both ready; then sync, browser checks, PR, land wave 2.
 
-**Open notes:** slice 3 edited `scripts/browser-checks/roundtrip.spec.mjs` (step 6z: the avatar's controls are looked up inside its region) and couldn't run it: run `roundtrip` in wave 2's browser checks. Slice 4's password card adds a third Save button: its tests should look inside their card's region. At wave 2's landing fold `NameCard`, `saveFailure.ts` and `updateSessionUser` into app-shell and auth.
+**Open notes:** slice 5 didn't run `callLimits.int.test.ts` (unedited): the wave 2 CI run confirms it. Slice 6 calls `limitSignedInRoute(request, "/connect", …)` before the session read and with `{{ authUser }}` after; per-user counts share one Postgres scope, so each test case needs its own user. slice 3 edited `scripts/browser-checks/roundtrip.spec.mjs` (step 6z: the avatar's controls are looked up inside its region) and couldn't run it: run `roundtrip` in wave 2's browser checks. Slice 4's password card adds a third Save button: its tests should look inside their card's region. At wave 2's landing fold `NameCard`, `saveFailure.ts` and `updateSessionUser` into app-shell and auth.
 
 **Items:** slices 1 to 4 B-338 (run `risa backlog done B-338` after slice 4; its email half is B-1142, already filed for `account-security-5`) · slices 5 and 6 B-1072 (done after slice 6).
 
@@ -19,7 +19,7 @@ _From the user:_ (none yet in this run)
 | 1     | 1    | merged  | df4cbbaf5 (0273c155a)                               |
 | 2     | 1    | merged  | cc7aa1d97 (5bdc73570)                               |
 | 3     | 2    | merged  | 948229564 (350639950)                               |
-| 5     | 2    | started |                                                     |
+| 5     | 2    | merged  | 0a18561c6 (7ffd56e81..899c95269)                    |
 | 4     | 3    | planned |                                                     |
 | 6     | 3    | planned |                                                     |
 
