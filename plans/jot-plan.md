@@ -8,21 +8,25 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-29). Ask only real questions, through `risa ask` and a skeptic.
 
-**Wave 1 CI:** green on dcbd05ed (run 46253613395); dev synced as 64b9a900d, components recheck out; PR #411 open, Codex review out. Wave 2 (3, 4) merges after wave 1 lands, then rotate.
+**Wave 1 landed** 2026-11-29 in dev as `b13571134` through PR #411 (CI components green, run 46254241910; Codex out of credits, so `--no-review`). Report filed as ask a521. Worktrees jot-1, jot-2 removed. Assistant doc names Jot.
 
-**Models:** slices 1 and 2 on sonnet, agents spawned 2026-11-29 in `.loops/jot-1`, `jot-2` (the plan's `Model: sonnet`); 3, 4, 5 on opus.
+**Wave 2 (this session; rotate refused while jot-3, jot-4 exist):** `risa ci run components` requested on fc24545d8.
 
-**Anchors (2026-11-29):** fixed slice 2's `timelineWorld.tsx` path. The rest are expected: `timelineWithBox.tsx` is slice 2's new file, `useKeyboardInset` moves into `keyboard.ts` in slice 4; slice 1's file count is justified below.
+**Next, wave 2:** slices 3 and 4 are merged into prd/jot (below); worktrees jot-3 and jot-4 stay until wave 2 is green. Run `risa ci run <risa tier>` on the tip; send failures back to the slice (the agents are gone after rotation: a fresh fix agent in that slice's worktree, `risa prompt slice jot <n> --continue`). Likely failure: `quickEntrySheet`, `quickEntryCommand`, `quickEntryShortcut` find `button "Jot"`, which at the default 420px is now the tab bar circle (the header button is `max-sm:hidden`). Then sync, PR, review, land, then `risa rm jot-3`, `jot-4`; then wave 3 (slice 5, ready once 2, 3, 4 are merged: they are).
 
-| Slice | Wave | State                                                                                               | Merge into `prd/jot` (slice commits) |
-| ----- | ---- | --------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| 1     | 1    | merged                                                                                              | 6ec02e1b8 (26f4a5e14..e1723f63d)     |
-| 2     | 1    | merged                                                                                              | baa66a97d (b12874aaf)                |
-| 3     | 2    | handed off (0d0d15fa3, check green; dark glass vs cards filed as B-1124); merges after wave 1 lands |                                      |
-| 4     | 2    | handed off (e9d71c21a, check green); merges after wave 1 lands                                      |                                      |
-| 5     | 3    | planned                                                                                             |                                      |
+**Models:** 1 and 2 ran on sonnet (the plan's `Model: sonnet`); 3, 4, 5 on opus.
 
-**Backlog:** claim B-1083 when slice 1 starts; done after slice 5 merges. Its marketing half is B-1121 (Name Jot in the marketing copy, `fixes-ui`), which runs after this topic lands.
+**Open:** B-1124 (dark tab bar glass at 40% no longer stands apart from cards; slice 3 dropped `frame`'s dark card-contrast assertion) is filed under `fixes-ui` for the user's review.
+
+| Slice | Wave | State                       | Merge into `prd/jot` (slice commits) |
+| ----- | ---- | --------------------------- | ------------------------------------ |
+| 1     | 1    | landed                      | 6ec02e1b8 (26f4a5e14..e1723f63d)     |
+| 2     | 1    | landed                      | baa66a97d (b12874aaf)                |
+| 3     | 2    | merged; wave CI not yet run | deb957012 (0d0d15fa3)                |
+| 4     | 2    | merged; wave CI not yet run | 399bb7466 (e9d71c21a)                |
+| 5     | 3    | planned (ready)             |                                      |
+
+**Backlog:** B-1083 claimed by prd/jot; done after slice 5 merges. Its marketing half is B-1121 (Name Jot in the marketing copy, `fixes-ui`), which runs after this topic lands.
 
 ## Architectural decisions
 

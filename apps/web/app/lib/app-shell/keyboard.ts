@@ -1,7 +1,9 @@
 // Whether a phone's on-screen keyboard is open (B-664): the tab bar hides
 // while it is, so typing doesn't lift the bar over the content above the
 // keyboard. Browsers don't say so directly; the rule reads a focused text
-// field on a coarse pointer and a visual viewport that has shrunk.
+// field on a coarse pointer and a visual viewport that has shrunk. How much of
+// the page the keyboard covers (`useKeyboardInset`) lifts the toasts and the
+// centred sheet above it.
 
 import { useEffect, useState } from "react";
 
@@ -108,4 +110,30 @@ export function useKeyboardOpen(): boolean {
     };
   }, []);
   return open;
+}
+
+/**
+ * How far the on-screen keyboard covers the bottom of the layout viewport
+ * (iOS and Android browsers overlay it; a web view that resizes for it, such
+ * as Capacitor's, gives 0). 0 while zoomed in, where the visual viewport is
+ * small for another reason.
+ */
+export function useKeyboardInset() {
+  const [inset, setInset] = useState(0);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const update = () => {
+      const covered = window.innerHeight - viewport.height - viewport.offsetTop;
+      setInset(viewport.scale > 1.01 ? 0 : Math.max(0, Math.round(covered)));
+    };
+    update();
+    viewport.addEventListener("resize", update);
+    viewport.addEventListener("scroll", update);
+    return () => {
+      viewport.removeEventListener("resize", update);
+      viewport.removeEventListener("scroll", update);
+    };
+  }, []);
+  return inset;
 }
