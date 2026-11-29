@@ -68,7 +68,8 @@ export function usePullToRefresh(): PullState {
       setState(IDLE);
     };
     const onStart = (e: TouchEvent) => {
-      start = null;
+      // Every new touch, a rejected one too (a second finger), ends the gesture before it.
+      drop();
       const touch = e.touches.length === 1 ? e.touches.item(0) : null;
       if (!touch || window.scrollY > 0 || overlayOpen() || insideScrolled(e.target)) return;
       start = { x: touch.clientX, y: touch.clientY };

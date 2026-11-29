@@ -104,6 +104,30 @@ describe("pull to refresh in the installed app", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  test("a second finger drops an armed pull, and a later tap doesn't reload", async () => {
+    displayMode(true);
+    const reload = stubReload();
+    await show();
+    await expect.element(page.getByText("Slept well")).toBeVisible();
+    const target = pullTarget();
+    drag(target, 300, { release: false });
+    await expect.element(page.getByRole("status", { name: "Release to refresh" })).toBeVisible();
+    const fire = (type: string, touches: Touch[], changed: Touch) =>
+      target.dispatchEvent(
+        new TouchEvent(type, { touches, changedTouches: [changed], bubbles: true, cancelable: true }),
+      );
+    const first = touch(target, 500);
+    const second = new Touch({ identifier: 2, target, clientX: 260, clientY: 300 });
+    fire("touchstart", [first, second], second);
+    await expect.poll(indicator).toBeNull();
+    fire("touchend", [first], second);
+    fire("touchend", [], first);
+    const tap = touch(target, 200);
+    fire("touchstart", [tap], tap);
+    fire("touchend", [], tap);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
   test("a pull that starts scrolled down doesn't reload", async () => {
     displayMode(true);
     const reload = stubReload();
