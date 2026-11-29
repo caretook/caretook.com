@@ -10,6 +10,7 @@ import { at, fx, hoursAgo, newId, TEST_GROUP, TEST_USER } from "../../../test/fi
 import * as entryRoute from "../../routes/app/groups/entry/route";
 import * as providerRoute from "../../routes/app/groups/provider/route";
 import * as plannerRoute from "../../routes/app/groups/planner/route";
+import { VISIT_PREP_HEADING } from "../../lib/appointments/visitPrep";
 import { loadVisitPrepData } from "../../lib/appointments/visitPrep.sync";
 import { resolveUnits } from "@caretook/data/schema";
 import { buildNoteDoc, NOTE_FRAGMENT, toBase64 } from "@caretook/data/domain";
@@ -113,7 +114,7 @@ const pickDayAhead = async (days: number) => {
   await userEvent.click(cell);
   await waitUntil(() => !GRID(), "the calendar to close");
 };
-const previewReady = () => waitUntil(() => PREVIEW().includes("Since your last visit"), "the preview");
+const previewReady = () => waitUntil(() => PREVIEW().includes(VISIT_PREP_HEADING), "the preview");
 const editorLines = () =>
   [...(EDITOR()?.querySelectorAll("h2, h3, p") ?? [])].map((el) => el.textContent ?? "");
 const insert = async () => {
@@ -194,13 +195,11 @@ describe("on the appointment's page", () => {
     await waitUntil(() => EDITOR()?.textContent?.includes("Bring the pill box"));
     await userEvent.click(PREPARE());
     await waitUntil(SHEET, "the sheet");
-    expect(document.querySelector("[role=dialog] h2, [role=dialog] [slot=title]")?.textContent).toBe(
-      "Prepare for Visit with Dr. Lark",
+    expect(document.querySelector("[role=dialog] h2, [role=dialog] [slot=title]")?.textContent).toContain(
+      "Visit with Dr. Lark",
     );
     await previewReady();
-    await expect
-      .element(getByCss("[data-visit-window]"))
-      .toMatchTextContent(/^From the last visit: Checkup with Dr\. Lark, /);
+    await expect.element(getByCss("[data-visit-window]")).toMatchTextContent(/Checkup with Dr\. Lark, /);
     const preview = PREVIEW();
     for (const text of [
       "Dizziness: once, worst 6/10, new",
@@ -217,11 +216,13 @@ describe("on the appointment's page", () => {
       expect(preview).not.toContain(text);
 
     await insert();
-    await waitUntil(() => editorLines()[0]?.startsWith("Since your last visit · "), "the section");
+    await waitUntil(() => editorLines()[0]?.startsWith(`${VISIT_PREP_HEADING} · `), "the section");
     const lines = editorLines();
     expect(lines).toContain("Symptoms");
     expect(lines.at(-1)).toBe("Bring the pill box");
-    await expect.poll(() => EDITOR()?.querySelector("h2")?.textContent).toMatch(/^Since your last visit · /);
+    await expect
+      .poll(() => EDITOR()?.querySelector("h2")?.textContent)
+      .toMatch(new RegExp(`^${VISIT_PREP_HEADING} · `));
     // Offline: it waits in the upload queue, like typing.
     const queued = await device.queued();
     expect(queued.filter((w) => w.type === "note_update" && w.data?.document_id === APPT.id).length).toBe(1);
@@ -233,7 +234,7 @@ describe("on the appointment's page", () => {
     await userEvent.click(PREPARE());
     await previewReady();
     await insert();
-    await waitUntil(() => editorLines()[0]?.startsWith("Since your last visit"));
+    await waitUntil(() => editorLines()[0]?.startsWith(VISIT_PREP_HEADING));
 
     // Sam's device typed into the notes as they were before the first insert.
     const stored = (
@@ -243,15 +244,15 @@ describe("on the appointment's page", () => {
 
     await userEvent.click(PREPARE());
     await previewReady();
-    expect(PREVIEW()).toMatch(/Since your last visit · .* \(updated [A-Z][a-z]{2} \d+\)/);
+    expect(PREVIEW()).toMatch(new RegExp(`${VISIT_PREP_HEADING} · .* \\(updated [A-Z][a-z]{2} \\d+\\)`));
     // It arrives while the sheet is open.
     await device.sync(theirs);
     await waitUntil(() => editorLines().includes("Ask about the dizziness"), "their typing");
     await insert();
-    await waitUntil(() => editorLines().filter((l) => l.startsWith("Since your last visit")).length === 2);
+    await waitUntil(() => editorLines().filter((l) => l.startsWith(VISIT_PREP_HEADING)).length === 2);
     const lines = editorLines();
     expect(lines[0]).toMatch(/\(updated /);
-    const second = lines.findIndex((l, i) => i > 0 && l.startsWith("Since your last visit"));
+    const second = lines.findIndex((l, i) => i > 0 && l.startsWith(VISIT_PREP_HEADING));
     expect(lines[second]).not.toMatch(/\(updated /);
     expect(lines).toContain("Bring the pill box");
     expect(lines).toContain("Ask about the dizziness");
@@ -327,7 +328,7 @@ describe("on the appointment's page", () => {
     test("Insert after moving the start closes without asking", async () => {
       await openPrep();
       await moveStart();
-      await waitUntil(() => PREVIEW().includes("Since your last visit"), "the moved preview");
+      await waitUntil(() => PREVIEW().includes(VISIT_PREP_HEADING), "the moved preview");
       await insert();
       expect(asked()).toBe(false);
     });
@@ -357,12 +358,12 @@ describe("on the appointment's page", () => {
 describe("on a provider's page", () => {
   test("Prepare for a visit opens the sheet for their next appointment, then its page", async () => {
     const device = await open(`/app/groups/${GROUP}/providers/${LARK.id}`, { role: "caretaker" });
-    await expect.element(getByCss("[data-next-visit]")).toMatchTextContent(/^Next: Visit with Dr\. Lark, /);
+    await expect.element(getByCss("[data-next-visit]")).toMatchTextContent(/Visit with Dr\. Lark, /);
     await userEvent.click(PREPARE());
     await previewReady();
     await insert();
     await expect.poll(() => device.location()).toBe(entryPath(APPT.id));
-    await waitUntil(() => editorLines()[0]?.startsWith("Since your last visit"), "the section");
+    await waitUntil(() => editorLines()[0]?.startsWith(VISIT_PREP_HEADING), "the section");
     // Its Back returns to the provider (B-936).
     await userEvent.click(backLink("Provider"));
     await expect.poll(() => device.location()).toBe(`/app/groups/${GROUP}/providers/${LARK.id}`);

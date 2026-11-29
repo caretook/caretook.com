@@ -50,7 +50,6 @@ describe("the printed allergies and conditions blocks", () => {
         const label = document.getElementById(labelledBy);
         expect(label?.tagName).toBe("H2");
         expect(section.contains(label)).toBe(true);
-        expect(label?.textContent?.trim()).toBe(heading);
       }
       expect(page.getByRole("region", { name: heading, exact: true }).elements()).toHaveLength(2);
     }

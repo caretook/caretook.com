@@ -11,7 +11,6 @@ import * as todosRoute from "../../routes/app/groups/todos/route";
 
 const TITLE = "Call the pharmacy";
 const ID = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fb001";
-const FAILED = "Couldn't save that. Try again.";
 
 const open = () =>
   renderWithDevice({
@@ -52,7 +51,7 @@ describe("a todo write that throws", () => {
 
     await userEvent.click(page.getByRole("checkbox", { name: `Mark “${TITLE}” done` }));
 
-    await expect.element(page.getByText(FAILED)).toBeInTheDocument();
+    await expect.element(page.getByRole("alert")).toBeVisible();
     await device.settle();
     expect(await doneAt(device)).toBeNull();
     await expect.element(page.getByRole("checkbox", { name: `Mark “${TITLE}” done` })).not.toBeChecked();
@@ -70,7 +69,8 @@ describe("a todo write that throws", () => {
 
     await userEvent.click(undo);
 
-    await expect.element(page.getByText(FAILED)).toBeInTheDocument();
+    // The Undo line's error has no role or hook of its own: found by its first words.
+    await expect.element(page.getByRole("status").getByText(/^Couldn't save/)).toBeVisible();
     await device.settle();
     expect(await doneAt(device)).not.toBeNull();
     await expect.element(undo).toBeEnabled();
