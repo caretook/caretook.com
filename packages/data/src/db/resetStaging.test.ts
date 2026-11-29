@@ -58,7 +58,16 @@ describe("deleteOrder", () => {
 describe("KEPT_TABLES", () => {
   it("keeps sign-ins and configuration, never care data", () => {
     expect([...KEPT_TABLES].sort()).toEqual(
-      ["account", "app_setting", "email_suppression", "jwks", "oauth_resource", "session", "user"].sort(),
+      [
+        "account",
+        "app_setting",
+        "email_suppression",
+        "jwks",
+        "oauth_resource",
+        "session",
+        "two_factor",
+        "user",
+      ].sort(),
     );
   });
 });

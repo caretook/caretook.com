@@ -127,6 +127,7 @@ describe("syncedColumns", () => {
       "session",
       "verification",
       "jwks",
+      "two_factor",
       "care_group_invite",
       "admin_audit_log",
     ]) {
