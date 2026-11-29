@@ -8,7 +8,7 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher). Slice agents on opus.
 
-**Now (2026-11-29):** wave 5 running: slice 5 worktree `.loops/code-health-12-5` made and its opus agent spawned; hot files set to the guard plus `packages/data/src/services/`. Running topics at its start: only fixes-bug (apps/web medication print), so no service file is skipped. Waves 1–4 landed (wave 4 via PR #407, dev 74bd66d, without Codex review: out of credits). At slice 5's end, collapse to `packages/data/` only if nothing under it is left outside `LEFT`. `LEFT` so far (all free-limits-2, no longer running: slice 6 retries them): `packages/auth/src/limits.ts`, `tickets.ts`, `packages/data/src/db/schema/auth/legalAcceptance.ts`, `oauth.ts`, `user.ts`. Lessons: run Prettier after every _Status_ edit; dev moves fast, so `risa sync` can say "no merge" and `risa pr` still ask for one moments later: rerun `risa sync`; land carries a full green over a dev sync with a components recheck.
+**Now (2026-11-29):** wave 5: slice 5 handed off (825f59b63: 89 comment lines in 65 service files; `SWEPT` collapsed to `packages/data/`) and merged as 4f154fee9; wave CI run (integration) next. Hot files: the guard plus `packages/data/src/services/`. Waves 1–4 landed (wave 4 via PR #407, dev 74bd66d, without Codex review: out of credits). `LEFT` so far (all free-limits-2, no longer running: slice 6 retries them): `packages/auth/src/limits.ts`, `tickets.ts`, `packages/data/src/db/schema/auth/legalAcceptance.ts`, `oauth.ts`, `user.ts`. Lessons: run Prettier after every _Status_ edit; dev moves fast, so `risa sync` can say "no merge" and `risa pr` still ask for one moments later: rerun `risa sync`; land carries a full green over a dev sync with a components recheck.
 
 | Slice | Wave | State   | Merge into `prd/code-health-12` (slice commits) |
 | ----- | ---- | ------- | ----------------------------------------------- |
@@ -16,7 +16,7 @@
 | 2     | 2    | landed  | 81ec88e1e (518daafea)                           |
 | 3     | 3    | landed  | 62946ec88 (25d887abb)                           |
 | 4     | 4    | landed  | 5c6cf3bbb (2ff1f884b)                           |
-| 5     | 5    | running |                                                 |
+| 5     | 5    | merged  | 4f154fee9 (825f59b63)                           |
 | 6     | 6    | planned |                                                 |
 
 **Backlog:** claim B-1090 when slice 1 starts; `risa backlog done` it when slice 6 merges.
