@@ -10,6 +10,7 @@ import {
   useQuickEntryOpen,
 } from "~/lib/assistant/quickEntryOpen";
 import { QuickEntryBox } from "./QuickEntryBox";
+import { JOT } from "./quickEntryCopy";
 import { useQuickEntryShortcut } from "./useQuickEntryShortcut";
 
 // Quick entry from any group page: the shared box in a kit `Sheet`, mounted
@@ -42,7 +43,7 @@ export function QuickEntrySheet() {
   // Leaving the group (another group remounts the layout) closes it.
   useEffect(() => closeQuickEntry, []);
   return (
-    <Sheet isOpen={shown} onOpenChange={(next) => !next && closeQuickEntry()} title="Quick entry">
+    <Sheet isOpen={shown} onOpenChange={(next) => !next && closeQuickEntry()} title={JOT}>
       <QuickEntryBox groupId={group.id} units={units} fieldRef={field} />
     </Sheet>
   );

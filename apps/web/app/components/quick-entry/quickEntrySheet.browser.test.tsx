@@ -38,9 +38,9 @@ const open = (options: Parameters<typeof renderWithDevice>[0] = {}) =>
     ...options,
   });
 
-const quickButton = () => page.getByRole("button", { name: "Quick entry", exact: true });
+const quickButton = () => page.getByRole("button", { name: "Jot", exact: true });
 const searchLink = () => page.getByRole("link", { name: "Search this care group" });
-const sheet = () => page.getByRole("dialog", { name: "Quick entry" });
+const sheet = () => page.getByRole("dialog", { name: "Jot" });
 const sheetOpen = () => !!document.querySelector("[role=dialog]");
 const box = () => sheet().getByRole("textbox", { name: "What happened?" });
 const cards = () => [...document.querySelectorAll<HTMLElement>("[role=dialog] [data-quick-card]")];
