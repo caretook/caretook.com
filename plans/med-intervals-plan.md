@@ -9,7 +9,7 @@
 | 1     | 1    | landed  | da2ae3b0d (95723c510, cda78f2aa)               |
 | 2     | 2    | landed  | 5b2e4a21d (b8e17a440)                          |
 | 3     | 3    | landed  | bf3b7b9c1 (5e1e31673, 86dbe1b01)               |
-| 4     | 4    | started |                                                |
+| 4     | 4    | merged  | a452f7dd1 (b6bdbc04b, cc81c1833)               |
 | 5     | 4    | started |                                                |
 | 8     | 4    | planned |                                                |
 | 6     | 5    | planned |                                                |
@@ -19,7 +19,7 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now (2026-11-29):** wave 3 landed in dev through PR #387 (dev at add9bb2; sync at the wave 4 boundary: up to date). **Wave 4 running:** slices 4 and 5 started (worktrees med-intervals-4, -5, agents on opus); slice 8 waits on 5. Backlog session (2026-11-29): fold B-1105, B-1106, B-1108 into slice 5; add B-1107 as slice 8 in wave 4; **wave 4 lands only with all four fixed** (slice 4 is the first that can save an interval; if 5 or 8 slips, slice 4 waits). Slice 8 shares `dueDoses.ts` with slice 5, so it is blocked by 5. Backlog: B-1101 fixed on dev at 50fa546d1 (Risa v0.3.0 pin, breaking; risa.json risaVersion 0.3.0): `risa sync` before wave 4's CI run; no landing past B-1101 anymore. B-938 stays in progress. B-1104 (booklet flake) filed to fixes-tooling. Notes for later slices: `intervalSlots` needs `now` (slice 7's weekly sheet needs its own grid walk or an option); `everyMinutes: 30` gives two issues on one path (slice 4's form shows the first); from due over 4 h, a dose 2–4 h after an overdue instance answers nothing (window rule); `doseSlotsBetween` gives intervals no slots and omits `lastAnswers` (slices 5/6); interval pass keys contain an ISO moment.
+**Now (2026-11-29):** wave 3 landed in dev through PR #387 (dev at add9bb2; sync at the wave 4 boundary: up to date). **Wave 4 running:** slice 4 merged a452f7dd1 (worktree kept till green; seeds changed, so the wave tier is likely full; B-1110 filed: the form drops an interval's amount); slice 5 running (med-intervals-5, opus); slice 8 waits on 5. Backlog session (2026-11-29): fold B-1105, B-1106, B-1108 into slice 5; add B-1107 as slice 8 in wave 4; **wave 4 lands only with all four fixed** (slice 4 is the first that can save an interval; if 5 or 8 slips, slice 4 waits). Slice 8 shares `dueDoses.ts` with slice 5, so it is blocked by 5. Backlog: B-1101 fixed on dev at 50fa546d1 (Risa v0.3.0 pin, breaking; risa.json risaVersion 0.3.0): `risa sync` before wave 4's CI run; no landing past B-1101 anymore. B-938 stays in progress. B-1104 (booklet flake) filed to fixes-tooling. Notes for later slices: `intervalSlots` needs `now` (slice 7's weekly sheet needs its own grid walk or an option); `everyMinutes: 30` gives two issues on one path (slice 4's form shows the first); from due over 4 h, a dose 2–4 h after an overdue instance answers nothing (window rule); `doseSlotsBetween` gives intervals no slots and omits `lastAnswers` (slices 5/6); interval pass keys contain an ISO moment.
 
 ## Architectural decisions
 
