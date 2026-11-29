@@ -15,7 +15,7 @@
 | Slice | Wave | State   | Merge into `prd/connectors-6` (slice commits) |
 | ----- | ---- | ------- | --------------------------------------------- |
 | 1     | 1    | working |                                               |
-| 2     | 1    | working |                                               |
+| 2     | 1    | handed off (da0b1fcbb; waits on 1 to merge in order) |                                               |
 | 3     | 2    | planned |                                               |
 | 4     | 3    | planned |                                               |
 | 5     | 2    | planned |                                               |
