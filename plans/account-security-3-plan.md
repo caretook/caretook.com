@@ -8,7 +8,9 @@ _From the user:_ (none yet in this run)
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-29).
 
-**Where it stands:** wave 1 merged (slice 1 df4cbbaf5, slice 2 cc7aa1d97), integration run green (46288450298), sync needed no merge, PR #431 open, Codex out of credits (review exit 4), so wave 1 lands with --no-review; docs folded (auth, connectors, api); slices 3 and 5 (now ready) started 2026-11-29. All agents on opus; worktrees `.loops/account-security-3-<n>` kept until the wave is green.
+**Where it stands:** wave 1 (slices 1, 2) **landed** in dev 2026-11-29 through PR #431, tier integration (run 46288450298), `--no-review` (Codex out of credits); report a550; worktrees 1 and 2 removed. Draining before rotating: slice 3 merged (948229564), slice 5 running (agent on opus, `.loops/account-security-3-5`). Once slice 5 is merged: commit _Status_ and `risa rotate`; the next session runs wave 2's CI run (it includes slices 3 and 5) and starts wave 3 (slices 4, 6).
+
+**Open notes:** slice 3 edited `scripts/browser-checks/roundtrip.spec.mjs` (step 6z: the avatar's controls are looked up inside its region) and couldn't run it: run `roundtrip` in wave 2's browser checks. Slice 4's password card adds a third Save button: its tests should look inside their card's region. At wave 2's landing fold `NameCard`, `saveFailure.ts` and `updateSessionUser` into app-shell and auth.
 
 **Items:** slices 1 to 4 B-338 (run `risa backlog done B-338` after slice 4; its email half is B-1142, already filed for `account-security-5`) · slices 5 and 6 B-1072 (done after slice 6).
 
@@ -16,7 +18,7 @@ _From the user:_ (none yet in this run)
 | ----- | ---- | ------- | --------------------------------------------------- |
 | 1     | 1    | merged  | df4cbbaf5 (0273c155a)                               |
 | 2     | 1    | merged  | cc7aa1d97 (5bdc73570)                               |
-| 3     | 2    | started |                                                     |
+| 3     | 2    | merged  | 948229564 (350639950)                               |
 | 5     | 2    | started |                                                     |
 | 4     | 3    | planned |                                                     |
 | 6     | 3    | planned |                                                     |
