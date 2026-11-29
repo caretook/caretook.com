@@ -18,13 +18,12 @@ Small performance fixes: speed and load. There is no PRD: this plan is the whole
 
 **Wave 4 landed 8f466f979** (PR #392, 2026-11-29, `--no-review`: Codex out of credits; full CI green run 46236542041; changed browser checks 11/11; report a496). Slices 14-16 (B-965, B-1037, B-1081), all Opus, merged; worktrees removed. Doc fold: sync.md, data-layer.md, components.md.
 
-**Wave 5 (2026-11-29): green, landing.** Full CI green on 39a6abe1 (run 46274326965) after the dev sync and slice 17's fix (94c1eeda2; the button was renamed Jot). Changed browser checks: none needed. PR #424 open; Codex review out. Slice worktrees removed.** Slices 17 (B-1127, Jot first open), 18 (B-1037, a fifth components shard) and 19 (B-863, unit shards by time; blocked by 18). All Opus. Global `risa` and the repo pin differ: `risa status-trim` may need `pnpm exec risa`.
+**Wave 5 landed 0852e32** (PR #424, 2026-11-29, `--no-review`: Codex out of credits; full CI green run 46274326965; changed browser checks: none needed; report a537). Slices 17-19 (B-1127, B-1037, B-863), all Opus, merged; worktrees removed. Doc fold: components.md (five shards, gate armed; now ~10.23 KB).
 
-| Slice | Item   | State                  | Merge     |
-| ----- | ------ | ---------------------- | --------- |
-| 17    | B-1127 | merged (fix 94c1eeda2) | 859711b98 |
-| 18    | B-1037 | merged                 | 5ad616f98 |
-| 19    | B-863  | merged                 | 08a8b59fc |
+**Next (hand-over, idle: no slice in flight):** no fixes-perf items wait. At the next start run `risa backlog ingest` and `list` for new ones; number new slices from `pnpm exec risa status-trim fixes-perf --next`.
+
+| Slice | Item | State | Merge |
+| ----- | ---- | ----- | ----- |
 
 ## Wave 1
 

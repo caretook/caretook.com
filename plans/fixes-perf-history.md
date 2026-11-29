@@ -4,6 +4,16 @@ Finished-wave history moved out of [the plan](fixes-perf-plan.md)'s _Status_ by 
 
 ## Trimmed 2026-11-29
 
+**Wave 5 (2026-11-29): green, landing.** Full CI green on 39a6abe1 (run 46274326965) after the dev sync and slice 17's fix (94c1eeda2; the button was renamed Jot). Changed browser checks: none needed. PR #424 open; Codex review out. Slice worktrees removed.** Slices 17 (B-1127, Jot first open), 18 (B-1037, a fifth components shard) and 19 (B-863, unit shards by time; blocked by 18). All Opus. Global `risa` and the repo pin differ: `risa status-trim` may need `pnpm exec risa`.
+
+| Slice | Item   | State                  | Merge     |
+| ----- | ------ | ---------------------- | --------- |
+| 19    | B-863  | merged                 | 08a8b59fc |
+| 18    | B-1037 | merged                 | 5ad616f98 |
+| 17    | B-1127 | merged (fix 94c1eeda2) | 859711b98 |
+
+## Trimmed 2026-11-29
+
 **Wave 4** (2026-11-29): synced dev (55768d62c, app-shell.md conflict: dev's text plus the chunk-group note, trimmed under budget 31bfcf5a7). Disk now 219 GB free. Slices 14 (B-965), 15 (B-1037), 16 (B-1081), all Opus, run at once. Landing doc fold from slice 16: sync.md _Statement budget_ (PATCH 5, ten ops 32; the five safe softDelete tables run `inline`), data-layer.md's `withTransaction` line (`inline`); from slice 15: components.md `shards.mjs refresh <run>…` (median over runs). Full CI 46235861464 on 4c36b8cf: `file`, unit-1 project-data (the prompt golden; dev pinned Risa v0.3.0 after our sync). Synced dev again 2acf42c74 (seeds changed: `pnpm datastore:reset` before browser checks); full CI rerun on it. Full CI green on 2acf42c74 (run 46236542041); changed browser checks 11/11; PR #392; Codex out of credits (exit 4): landing `--no-review`. Docs folded fe2973ef7. Global `risa` is newer than the repo pin: `risa status-trim` may need `pnpm exec risa`.
 
 **Wave 3 landed aaffdfedb** (PR #302, 2026-11-27, Codex clean; full CI green, run 46099746878; changed browser checks 11/11 after `pnpm datastore:reset` for dev's migration 0049). Slice 13 (B-966, Opus) merged 341b757c7; worktree removed. Doc fold: app-shell.md (chunk groups in `scripts/build/chunks.mjs`).
