@@ -649,16 +649,13 @@ describe("sync.upload: the device's rollup (todo-subtasks)", () => {
     return { doneAt: todo.doneAt, doneBy: todo.doneBy };
   };
 
-  it("a viewer's last subtask and the flagged parent write finish the parent, done by the viewer", async () => {
+  it("a viewer's last subtask and an older device's flagged done of the parent leave the parent open", async () => {
     const { owner, viewer, top, charge } = await hospitalStay();
     expect(await outcomes(viewer.api, [tick(charge, viewer.user.id), rolled(top, viewer.user.id)])).toEqual([
       "applied",
       "applied",
     ]);
-    expect(await doneOf(owner.ctx, top)).toEqual({
-      doneAt: "2026-11-10 22:20:00+00",
-      doneBy: viewer.user.id,
-    });
+    expect(await doneOf(owner.ctx, top)).toEqual({ doneAt: null, doneBy: null });
   });
 
   it("recomputes from the server's rows: never completionOnly, a flagged done with an open child changes nothing", async () => {
@@ -672,8 +669,9 @@ describe("sync.upload: the device's rollup (todo-subtasks)", () => {
 
   it("uploaded after a server change that reopened the parent, it leaves the server's answer", async () => {
     const { owner, viewer, top, packed, charge } = await hospitalStay();
-    // The viewer's tick reached the server first (the parent finished there)…
+    // The viewer's tick reached the server first, and member@ ticked the parent…
     expect(await outcomes(viewer.api, [tick(charge, viewer.user.id)])).toEqual(["applied"]);
+    ok(await todoService.complete(owner.ctx, top));
     expect((await doneOf(owner.ctx, top)).doneAt).not.toBeNull();
     // …then member@ reopened a step, which reopens the parent.
     ok(await todoService.reopen(owner.ctx, packed));
@@ -714,22 +712,21 @@ describe("sync.upload: the device's rollup (todo-subtasks)", () => {
     });
   }
 
-  it("a late flagged write re-completes a parent someone unticked by hand while every child is done", async () => {
+  it("a late flagged write never completes a parent someone unticked by hand while every child is done", async () => {
     const { owner, viewer, top, charge } = await hospitalStay();
     expect(await outcomes(viewer.api, [tick(charge, viewer.user.id)])).toEqual(["applied"]);
+    ok(await todoService.complete(owner.ctx, top));
     ok(await todoService.reopen(owner.ctx, top));
     expect(await doneOf(owner.ctx, top)).toEqual({ doneAt: null, doneBy: null });
 
     expect(await outcomes(viewer.api, [rolled(top, viewer.user.id)])).toEqual(["applied"]);
-    expect(await doneOf(owner.ctx, top)).toEqual({
-      doneAt: "2026-11-10 22:20:00+00",
-      doneBy: viewer.user.id,
-    });
+    expect(await doneOf(owner.ctx, top)).toEqual({ doneAt: null, doneBy: null });
   });
 
   it("a flagged reopen follows the children too; an unflagged done PATCH is still a complete", async () => {
     const { owner, viewer, top, charge } = await hospitalStay();
     expect(await outcomes(viewer.api, [tick(charge, viewer.user.id)])).toEqual(["applied"]);
+    ok(await todoService.complete(owner.ctx, top));
     // Every step is done on the server, so a device's flagged reopen of the parent leaves it done.
     expect(await outcomes(viewer.api, [rolled(top, null)])).toEqual(["applied"]);
     expect((await doneOf(owner.ctx, top)).doneAt).not.toBeNull();

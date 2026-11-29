@@ -23,16 +23,17 @@ const deletedOpen = { doneAt: null, deletedAt: GONE };
 const deletedDone = { doneAt: DONE, deletedAt: GONE };
 
 describe("rollupOf", () => {
+  // Never complete (B-1050): every live child done leaves an open parent open.
   it.each([
     ["no children", [], null, null],
     ["no children, done", [], DONE, null],
     ["all open", [open, open], null, null],
     ["some done", [done, open], null, null],
-    ["all done", [done, done], null, "complete"],
+    ["all done, the parent open", [done, done], null, null],
     ["all done, already done", [done, done], DONE, null],
     ["some done, the parent done", [done, open], DONE, "reopen"],
     ["all open, the parent done", [open], DONE, "reopen"],
-    ["the open one deleted", [done, deletedOpen], null, "complete"],
+    ["the open one deleted", [done, deletedOpen], null, null],
     ["a deleted done one beside an open one", [deletedDone, open], DONE, "reopen"],
     ["a lone deleted open child", [deletedOpen], DONE, null],
     ["a lone deleted done child", [deletedDone], null, null],

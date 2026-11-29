@@ -88,6 +88,18 @@ describe("recentActions", () => {
     expect(toast.undo).toBeTypeOf("function");
   });
 
+  it("a prompt follows the label in the toast, beside its action, but isn't the entry's label", () => {
+    const onAction = vi.fn();
+    record("Done: Order the cake", "g", {
+      prompt: "Mark “Plan the birthday” done too?",
+      action: { label: "Mark done", onAction },
+    });
+    const [, toast] = onlyToast();
+    expect(toast.message).toBe("Done: Order the cake. Mark “Plan the birthday” done too?");
+    expect(toast.action?.label).toBe("Mark done");
+    expect(labels()).toEqual(["Done: Order the cake"]);
+  });
+
   it("an action expires after 30 min", () => {
     record("Note deleted");
     expect(recentActions("g", clock + RECENT_ACTION_MS - 1)).toHaveLength(1);
