@@ -9,8 +9,9 @@
 | 1     | 1    | landed  | da2ae3b0d (95723c510, cda78f2aa)               |
 | 2     | 2    | landed  | 5b2e4a21d (b8e17a440)                          |
 | 3     | 3    | landed  | bf3b7b9c1 (5e1e31673, 86dbe1b01)               |
-| 4     | 4    | planned |                                                |
+| 4     | 4    | started |                                                |
 | 5     | 4    | planned |                                                |
+| 8     | 4    | planned |                                                |
 | 6     | 5    | planned |                                                |
 | 7     | 6    | planned |                                                |
 
@@ -18,7 +19,7 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now (2026-11-29):** wave 3 landed in dev through PR #387 (components; only dev's B-1101 failed; Codex clean on 9f46e7a after 4 P2s tracked; dev at add9bb2). Slice 3 worktree removed; medications.md notes due interval doses; report filed. **Next: wave 4 (slices 4 and 5, both on opus).** Before slice 4 lands, fix B-1105 (from-given chain seeds from an extra dose) and B-1108 (overdue >1 day from-given ids vary: offline duplicates), and B-1107 (strip's next interval dose) if it fits: they're `prd=med-intervals` triaged, not yet in the plan; ask the backlog session whether they go into slice 4/5 or a fix slice first. B-1106 (clock→interval drops yesterday's clock slots) fits slice 5 (`scheduleHistory`). B-938 stays in progress. B-1104 (booklet flake) filed to fixes-tooling. Notes for later slices: `intervalSlots` needs `now` (slice 7's weekly sheet needs its own grid walk or an option); `everyMinutes: 30` gives two issues on one path (slice 4's form shows the first); from due over 4 h, a dose 2–4 h after an overdue instance answers nothing (window rule); `doseSlotsBetween` gives intervals no slots and omits `lastAnswers` (slices 5/6); interval pass keys contain an ISO moment.
+**Now (2026-11-29):** wave 3 landed in dev through PR #387 (dev at add9bb2; sync at the wave 4 boundary: up to date). **Wave 4 running:** slice 4 started (worktree med-intervals-4, agent on opus). Backlog session (2026-11-29): fold B-1105, B-1106, B-1108 into slice 5; add B-1107 as slice 8 in wave 4; **wave 4 lands only with all four fixed** (slice 4 is the first that can save an interval; if 5 or 8 slips, slice 4 waits). Slice 8 shares `dueDoses.ts` with slice 5, so it is blocked by 5. B-938 stays in progress. B-1104 (booklet flake) filed to fixes-tooling. Notes for later slices: `intervalSlots` needs `now` (slice 7's weekly sheet needs its own grid walk or an option); `everyMinutes: 30` gives two issues on one path (slice 4's form shows the first); from due over 4 h, a dose 2–4 h after an overdue instance answers nothing (window rule); `doseSlotsBetween` gives intervals no slots and omits `lastAnswers` (slices 5/6); interval pass keys contain an ISO moment.
 
 ## Architectural decisions
 
@@ -36,7 +37,7 @@
 
 Starts after `connectors-3` lands: it holds `dueDoses.ts`, `packages/data/src/db/schema/medications/index.ts`, `medicationService.ts`, `assistantActionService.ts` and the connector tools, and it creates files this plan changes (`doseRecord.ts`, `pastDoses.ts`, `addMedication.ts`, `logPastDoses.ts`, their tests). Check its row is done, then sync; if a named file moved, follow it (`prd anchors`).
 
-Waves: 1 is slice 1; 2 slice 2; 3 slice 3; 4 slices 4 and 5 (disjoint files); 5 slice 6; 6 slice 7. No migration and no synced column, so the waves land as they go green. Slice 4 is the first that can save the kind; it is blocked by slice 3, so the due engine and the dose writers are in first.
+Waves: 1 is slice 1; 2 slice 2; 3 slice 3; 4 slices 4 and 5 (disjoint files), then 8 after 5 (both edit `dueDoses.ts`); 5 slice 6; 6 slice 7. No migration and no synced column, so the waves land as they go green. Slice 4 is the first that can save the kind; it is blocked by slice 3, so the due engine and the dose writers are in first.
 
 **Hot files:** `packages/data/src/db/schema/medications/`, `apps/web/app/lib/medications/`, `apps/web/app/routes/app/groups/medications/`, `packages/data/src/services/assistantActionService.ts`, `packages/data/src/services/medicationService.ts`, `packages/api/src/connectors/tools/`.
 
@@ -139,14 +140,19 @@ Stack: no · Reads: docs/domain/medications.md · Tests: unit
 - `scheduleHistory.ts` `scheduleHistory`: interval before and after a change (old instances stop at the change; the new rule starts at its `startsAt`), and switches between kinds.
 - `dueDoses.ts` `doseSlotsBetween` and `missedDoseCounts`: interval doses through `intervalSlots`, so visit prep counts them.
 - `doseSchedule.ts` `doseSchedule`: interval medications out of its as-needed filter; from due laid out, from given only the next due one.
+- **B-1105:** the from-given chain seeds from the dose that actually answered it, not the newest dose before yesterday (an extra one): `dueDoses.ts` (`intervalDoseSlots`' last answer), `apps/web/app/lib/medications/dueDoses.sync.ts` (`lastAnswersQuery`) and `packages/data/src/models/timelineEntry/timelineEntryModel.ts` (`latestDoses`).
+- **B-1106:** a clock-to-interval switch keeps yesterday's clock slots (and their given and missed doses) in `dueDoses`, through `scheduleHistory`.
+- **B-1108:** `duePasses.ts` carries the instance's own moment (`at`) through dose planning instead of rebuilding it from `scheduledFor` and `occurredAt`, so a from-given dose overdue over a day gets one slot id whenever it's logged.
 
 **Acceptance criteria:**
 
 - Unit (`scheduleHistory.test.ts`): a 6 h to 4 h change on a day reads both rules; as needed to interval and back.
 - Unit (`dueDoses.test.ts`, `doseSlotsBetween` cases): a week with an interval change counts missed doses under each rule.
 - Unit (`doseSchedule.test.ts`): interval doses per day for both anchors.
+- Unit (`dueDoses.test.ts`): an extra dose before yesterday doesn't move an overdue from-given instance as the query window moves (B-1105); after a clock-to-interval switch today, yesterday's clock doses (given and missed) stay (B-1106).
+- Unit (`duePasses.test.ts`): a from-given dose overdue over a day gets the same slot id logged at the window's edge and a day later (B-1108).
 
-**Blocked by:** 2, 3. **Blocks:** 6, 7.
+**Blocked by:** 2, 3. **Blocks:** 6, 7, 8.
 
 ## Slice 6: Past doses through the connector
 
@@ -185,3 +191,21 @@ Stack: no · Reads: docs/domain/medications.md, docs/domain/connectors.md, docs/
 - Integration (`addMedication.int.test.ts`): an every-4-hours medication added through the tool is in `list_medications` with its text and in `todays_doses`; an interval of 0 or 25 hours is an `isError` result that writes nothing.
 
 **Blocked by:** 5, 6. **Blocks:** none.
+
+## Slice 8: The strip's next interval dose
+
+Stack: no · Reads: docs/domain/medications.md, docs/domain/timeline.md · Tests: unit · Model: opus
+
+**User stories:** US 4.
+
+**Build (B-1107):**
+
+- `dueDoses.ts`: the upcoming interval instance is kept when it falls tomorrow (today's `isToday` filter drops it), so callers get the real next dose.
+- `apps/web/app/lib/medications/medicationStrip.ts` and `apps/web/app/routes/app/groups/timeline/useMedicationStrip.ts`: an interval medication's next dose is that instance, never a daily repeat of today's first time.
+
+**Acceptance criteria:**
+
+- Unit (`medicationStrip.test.ts`): after today's last interval dose, the strip's next is the engine's next instance (every 6 h from 22:00 gives 04:00), for both anchors; a clock medication's next is unchanged.
+- Unit (`dueDoses.test.ts`): the next interval instance past midnight is returned.
+
+**Blocked by:** 5. **Blocks:** none.
