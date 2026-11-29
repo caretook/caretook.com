@@ -18,7 +18,7 @@ import { resetPublicFormLimits } from "../marketing/publicForms";
 import { clientFor, codesOf } from "../testing";
 import { MIN_FORM_MS } from "@caretook/data/domain";
 
-// The app settings (admin slice 5) through the router: admin.settings.list
+// The app settings through the router: admin.settings.list
 // and set (admins change, support reads, each change audited), and the
 // consumers obeying a change: the sign-up switches, the invite link limits
 // and the public forms' rate. Every test puts the settings back.

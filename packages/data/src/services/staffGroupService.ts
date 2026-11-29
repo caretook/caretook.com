@@ -14,7 +14,7 @@ import { addDefaults as addDefaultSymptoms } from "./symptomTypeService";
 
 export const schemaName = careGroupModel.schemaName;
 
-// Staff onboarding a family by hand (invites slice 5, /admin's New group):
+// Staff onboarding a family by hand (/admin's New group):
 // a group with its recipient and no members, plus an owner invite by email.
 // The staff member never becomes a member, so they see none of its care
 // data; the group records them as its creator and the invite as the one who

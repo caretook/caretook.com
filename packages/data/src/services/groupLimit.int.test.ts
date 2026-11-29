@@ -17,7 +17,7 @@ import {
   userService,
 } from ".";
 
-// The free plan's cap on starting care groups (free-limits slice 1): only
+// The free plan's cap on starting care groups: only
 // groups a member started and still owns count; the setting moves the cap;
 // two creates at once can't both take the last slot.
 
@@ -219,7 +219,7 @@ describe("starting care groups on the free plan", () => {
   });
 });
 
-// One account's own limit (free-limits slice 2): `user.group_limit`, set only
+// One account's own limit: `user.group_limit`, set only
 // as the system, wins over the setting; null follows it.
 describe("one account's own limit", () => {
   const ownLimit = async (who: WorldUser) =>

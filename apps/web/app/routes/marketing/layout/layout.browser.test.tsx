@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
+import { BRAND } from "~/components/brand";
 import { openMarketing, SITE_URL } from "../marketingWorld";
 import * as home from "../home/route";
 import { MARKETING_LINKS } from "../site/pages";
@@ -176,7 +177,7 @@ describe("home's head", () => {
     expect(tags.find((t) => t.rel === "canonical")?.href).toBe(`${SITE_URL}/`);
     expect(tags.find((t) => t.property === "og:url")?.content).toBe(`${SITE_URL}/`);
     const ld = tags.flatMap((t) => ("script:ld+json" in t ? [t["script:ld+json"]] : []));
-    expect(ld).toEqual([expect.objectContaining({ "@type": "Organization", name: "Caretook" })]);
+    expect(ld).toEqual([expect.objectContaining({ "@type": "Organization", name: BRAND.name })]);
     expect("links" in layoutRoute).toBe(false);
   });
 });

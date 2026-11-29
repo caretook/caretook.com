@@ -10,7 +10,7 @@ import { unwrap } from "../errors";
 import { staffProcedure } from "../procedures";
 import { GROUP_ADMIN_PAGE_SIZE, STAFF_SETTABLE_GROUP_ROLES } from "@caretook/data/domain";
 
-// `admin.groups.*` (admin slice 4): care groups for Caretook staff. Every
+// `admin.groups.*`: care groups for Caretook staff. Every
 // staff member (`groups.read`) searches groups and opens one: its name, its
 // recipient's name, members (name, email, role, who invited them, when they
 // joined), counts and dates. Never care data: nothing here selects an

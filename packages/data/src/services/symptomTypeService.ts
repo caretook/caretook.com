@@ -22,7 +22,7 @@ import { isError, newError } from "../errors";
 import { careGroupMemberModel, symptomTypeModel } from "../models";
 import { isSystemUser, rejectError } from "../permissions";
 
-// A care group's symptom catalog (symptom-catalog PRD). Write through here:
+// A care group's symptom catalog. Write through here:
 // the id and the key are derived from the group and the name
 // (`symptomTypeRow`), so adding a name the group already has, in any case
 // or spacing, returns that row. Rows are never renamed or removed; a writer
@@ -128,7 +128,7 @@ export const ensure = (ctx: ServiceContext, groupId: string, name: string) =>
   }, ctx);
 
 /**
- * A device's new name (its `symptom_type` PUT, symptom-catalog slice 3): the
+ * A device's new name (its `symptom_type` PUT): the
  * group's row for `name`, added when it has none, as `ensure` does. Only
  * someone who may log in the group gets an answer, even for a name the group
  * already has: a viewer's or Easy viewer's upload is refused, never applied.

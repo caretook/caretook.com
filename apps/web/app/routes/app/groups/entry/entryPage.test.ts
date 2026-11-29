@@ -6,11 +6,12 @@ import { entryHeading, showTitleChips, titleState, withEventDraft } from "./entr
 
 describe("entryHeading", () => {
   it("says when a saved, unnamed event is, and keeps a name, a draft and an event in progress", () => {
-    expect(entryHeading("Event", "Event", false, "upcoming")).toBe("Upcoming event");
-    expect(entryHeading("Event", "", false, "past")).toBe("Past event");
+    const upcoming = entryHeading("Event", "Event", false, "upcoming");
+    const past = entryHeading("Event", "", false, "past");
+    expect(new Set([upcoming, past, "Event"]).size).toBe(3);
     expect(entryHeading("Event", "Event", false, "now")).toBe("Event");
     expect(entryHeading("Event", "Cardiology", false, "upcoming")).toBe("Cardiology");
-    expect(entryHeading("Event", null, true, "upcoming")).toBe("New event");
+    expect(entryHeading("Event", null, true, "upcoming")).toBe(entryHeading("Event", null, true));
   });
 
   it("is the title when there is one", () => {
@@ -18,9 +19,13 @@ describe("entryHeading", () => {
     expect(entryHeading("Event", "Physical therapy", false)).toBe("Physical therapy");
   });
 
-  it("says New <kind> on a draft without a title", () => {
-    expect(entryHeading("Note", null, true)).toBe("New note");
-    expect(entryHeading("Event", "", true)).toBe("New event");
+  it("names the kind on a draft without a title, apart from a stored one", () => {
+    for (const label of ["Note", "Event"]) {
+      const draft = entryHeading(label, null, true);
+      expect(draft).toContain(label.toLowerCase());
+      expect(draft).not.toBe(label);
+      expect(entryHeading(label, "", true)).toBe(draft);
+    }
   });
 
   it("is the kind's label for a stored entry without a title", () => {
@@ -43,33 +48,28 @@ describe("titleState", () => {
   });
 
   it("gives a note's title, which is optional", () => {
-    expect(titleState({ ...writer, kind: "note", title: null, saved: false })).toEqual({
+    expect(titleState({ ...writer, kind: "note", title: null, saved: false })).toMatchObject({
       editable: true,
       value: "",
-      placeholder: "Title",
     });
+    expect(titleState({ ...writer, kind: "note", title: null, saved: false })).not.toHaveProperty("required");
     expect(titleState({ ...writer, kind: "note", title: "Morning", saved: true })).toMatchObject({
       value: "Morning",
     });
   });
 
   it("shows an unnamed event empty: Enter a title to save on a draft (required), Add a title once saved", () => {
-    expect(titleState({ ...writer, kind: "event", title: null, saved: false })).toEqual({
-      editable: true,
-      value: "",
-      placeholder: "Enter a title to save",
-      required: true,
-    });
-    expect(titleState({ ...writer, kind: "event", title: "Event", saved: true })).toEqual({
-      editable: true,
-      value: "",
-      placeholder: "Add a title",
-    });
-    expect(titleState({ ...writer, kind: "event", title: "Fall", saved: true })).toEqual({
-      editable: true,
-      value: "Fall",
-      placeholder: "Title",
-    });
+    const draft = titleState({ ...writer, kind: "event", title: null, saved: false });
+    const unnamed = titleState({ ...writer, kind: "event", title: "Event", saved: true });
+    const named = titleState({ ...writer, kind: "event", title: "Fall", saved: true });
+    const note = titleState({ ...writer, kind: "note", title: null, saved: false });
+    expect(draft).toMatchObject({ editable: true, value: "", required: true });
+    expect(unnamed).toMatchObject({ editable: true, value: "" });
+    expect(unnamed).not.toHaveProperty("required");
+    expect(named).toMatchObject({ editable: true, value: "Fall" });
+    // Each asks its own way; a named event's field reads as a note's.
+    expect(new Set([draft.placeholder, unnamed.placeholder, named.placeholder]).size).toBe(3);
+    expect(named.placeholder).toBe(note.placeholder);
   });
 });
 

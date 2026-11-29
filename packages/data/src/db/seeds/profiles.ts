@@ -14,7 +14,7 @@ import {
 import { DEV_GROUP_ID, DEV_RECIPIENT_ID } from "./careGroups";
 import { sharedContact, sharesAnything } from "../../domain/profiles/profileVisibility";
 
-// Profiles for "Dev Family" (profiles slice 1): Grandma Pat's basics and
+// Profiles for "Dev Family": Grandma Pat's basics and
 // note for helpers, her contact details and two insurance plans, an outside
 // emergency contact, contact details and sharing for member@ and
 // caretaker@, and the emergency list with a primary contact. All

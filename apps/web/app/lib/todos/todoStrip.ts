@@ -6,7 +6,7 @@ import { todoState } from "@caretook/data/domain";
 // (`todoStripText`). It counts the whole group's todos; mine come first in
 // the wording. A subtask (a step) counts and is named like any todo: one line
 // has no room for its tree, so the strip names the due step itself and its
-// link opens the Todos page, where the tree shows (todo-subtasks-3; the one
+// link opens the Todos page, where the tree shows (the one
 // exception to trees everywhere). Pure; web:unit tests it.
 
 /** `overdue`: red, something is late; `today`: amber, due today and nothing late. */

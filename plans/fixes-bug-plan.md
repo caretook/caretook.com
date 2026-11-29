@@ -14,12 +14,13 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State                               | Merge     |
-| ----- | ------ | ----------------------------------- | --------- |
-| 106   | B-1101 | done on dev (763676fc2), no commits | —         |
-| 107   | B-1100 | merged                              | 9b312258c |
-| 108   | B-1099 | merged                              | 0a94ebf20 |
-| 109   | B-1103 | merged                              | 669d80c07 |
+| Slice | Item   | State  | Merge     |
+| ----- | ------ | ------ | --------- |
+| 111   | B-1125 | merged | 4d1904aa4 |
+
+**Wave 39** (2026-11-29): synced dev (bca3da5be); slice 111 merged (4d1904aa4); CI components green (run 46264981096); sync skipped (up to date); PR #418, Codex out of credits: landing --no-review. Docs: toast `onClose` (components.md), todo Undo (todos.md).
+
+**Wave 37 landed** (2026-11-29): PR #409 (dev 3136071), Codex out of credits (--no-review), CI components green (runs 46251027852, 46251677366) + integration recheck after a forced dev sync (run 46252390637); no browser checks needed; to-test `2026-11-29-0532-fixes-bug.md`. B-1120 done (slice 110 merged e45940031); B-1109 closed as fixed by 50fa546d1 (same ci-key as B-1101). Slice worktree removed. `datastore:reset` was denied by the permission classifier this session (no stack here, so not needed).
 
 **Wave 30 landed** (2026-11-28): PR #357 (dev 25fd267), Codex clean, CI full green (run 46191467761) + components recheck after a forced dev sync (run 46193386601); to-test `2026-11-28-1654-fixes-bug.md`. B-1049 (test only), B-1053, B-1071 done; prd-code-health-4 told B-1071 is in dev. Slice worktrees removed.
 
@@ -29,7 +30,15 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 33 landed** (2026-11-28): PR #375 (dev e65b9e8), Codex clean on the synced head, CI components green (run 46209216897) + components recheck after a forced dev sync (dev brake B-1071; run 46209946598); to-test `2026-11-28-2019-fixes-bug.md`. B-1094 done. Slice worktree removed.
 
-**Wave 34 (running, 2026-11-28):** slices 106-108 (B-1101, B-1100, B-1099); restarted by the dispatcher with three triaged items after the user's "Close it out" (said while idle). 108 after 107. All three slices handed off; 107 at 9b312258c, 108 at 0a94ebf20; CI components run 46224073782: only B-1101's project-data failure (fails on dev; Risa bug, the backlog session owns it now, agreed to land past it). Backlog asked for B-1103 (build brake) as slice 109, in this wave; message Capt Rios (prd-code-health-8) and the backlog when it's on dev. PR #385 open; Codex out of credits (land --no-review, say so). Tip e25b49a5: components run 46225028246 and integration run 46225486167 green but for B-1101; build job runs only in full, full run 46225833470 green but for B-1101 (build passes: B-1103 holds). Browser roundtrip + live-notes pass. Landing (tier full, --no-review). For landing docs: a dose PATCH setting deleted_at null is now the deleter's own Undo (restoreOwnDose); removeDoses scrubs the device copy like the server. Held: B-750, B-752; B-1046 open for report 2.
+**Wave 34 landed** (2026-11-29): PR #385 (dev f578a12e4), Codex out of credits (--no-review), CI full green but for B-1101 (run 46229360107; build job passes, B-1103 brake lifted) after three forced dev syncs (med-intervals, Risa 0.2.8); browser roundtrip + live-notes pass; to-test `2026-11-29-0037-fixes-bug.md`. B-1099, B-1100, B-1103 done; B-1101 reopened (Risa renders the inbox prompt from the live store; the backlog session owns it). Backlog and Capt Rios told. Slice worktrees removed.
+
+**Wave 35 check** (2026-11-29, after a restart): no landing journal, no slice worktrees or unmerged slices; ingest found nothing new; the only triaged fixes-bug item is B-1101 (backlog session's). Nothing runnable: rotated to close.
+
+**Wave 36 check** (2026-11-29, after a restart): no journal, no slice worktrees; ingest found nothing; no triaged fixes-bug items (B-1101 has left the topic). Closing (`risa rm fixes-bug`).
+
+**Wave 38 check** (2026-11-29, after a restart): no journal, no slice worktrees or unmerged slices; ingest found nothing new; no triaged fixes-bug items (B-1046 stays in-progress, held for report 2). Closing (`risa rm fixes-bug`).
+
+**Next:** check `risa backlog list` for triaged fixes-bug items; none means rotate (a standing topic with nothing runnable closes). Held: B-750, B-752; B-1046 open for report 2.
 
 ## Wave 1
 
@@ -1186,3 +1195,30 @@ CI's build job fails on dev (run 46224088357, dev 763676fc): `pnpm build:budget`
 
 - Find what put Yjs in a chunk the `app` group counts (a static import of a live-notes module where a lazy one belongs, or a chunk now named into `app`), and move it back behind the lazy note editor boundary so `yjs`, `y-*`, `@tiptap/` and `prosemirror-` stay out of `entry` and `app`. Fix the cause; don't raise the ceiling or loosen `forbidden` (say in the hand-off what grew if the app group is still over once Yjs is out, and only then propose a ceiling with the numbers).
 - `pnpm build && pnpm build:budget` passes on the slice tip; any unit test `budget.mjs` has stays green. Nothing in how notes load or edit changes.
+
+## Wave 37
+
+One item, from med-intervals slice 7's hand-off: the weekly print sheet ignores mid-week schedule changes (B-1120).
+
+### Slice 110: the weekly sheet lays out each day by the schedule it had (B-1120)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/medications.md · Tests: unit · Check: apps/web/app/routes/app/groups/medications/print/week/weeklySheet.test.ts
+
+`loadWeeklyData` loads no schedule changes and `weeklySheet.ts` lays every day out by each medication's present `schedule` (`slotTimes(m.schedule, passes)`), so a clock or interval change mid-week prints the new lines on the days before it (`risa backlog show B-1120`). The med-intervals PRD says the sheet reads the timing each day had.
+
+- Load the group's `medicationChange` entries from the sheet's first day on (as `lib/medications/dueDoses.sync.ts` does for `scheduleHistory`) in `loadWeeklyData` and `useWeeklySheet`, and build each day's lines from `scheduleHistory(...).slotsOn(day)` (`@caretook/data/schema`'s `scheduleHistory.ts`) rather than the present schedule. A week with no change prints exactly as today. Don't edit `packages/data/src/db/` (code-health-12's hot files): use `scheduleHistory` as it is; if it can't serve the sheet, say so in the hand-off.
+- Unit test (`weeklySheet.test.ts`, fictional medications): a clock change and an interval change mid-week each give the old lines on the days before and the new lines from the change on; a week with no change is unchanged.
+
+## Wave 39
+
+One item, from fixes-ui slice 122's hand-off (B-1052): a todo Undo toast closed with its x keeps its offer alive (B-1125).
+
+### Slice 111: a closed todo Undo toast ends its offer (B-1125)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/todos.md, docs/domain/components.md · Tests: component
+
+`useTodoTick.ts` shows each tick's Undo in the shared toast, but nothing tells it when that toast closes, so after the user closes it with its x, `lib/todos/todoUndo.ts` keeps the offer for the rest of its 10 s and the next tick joins it: the new toast reads "Done: 2 to-dos" and its Undo reopens the earlier todo too (`risa backlog show B-1125`).
+
+- When the Undo toast closes without its Undo (the x, or any dismissal other than a newer tick replacing it), end its offer (`clearTodoUndo(offer.key)`), so the next tick starts a fresh "Done: <title>" offer. A toast replaced by the next tick keeps joining as today; Undo and timeout behave as today.
+- Don't edit `apps/web/app/lib/` (code-health-13's hot files): the fix lives in `components/todos/useTodoTick.ts` and, if the toast needs to say when it closes, a small addition to the shared queue in `components/ui/toastQueue.ts` (an `onClose` on `toast()` or similar, documented there), used through its public API. If it can't be done without touching `lib/`, say so in the hand-off.
+- Component test: tick a fictional todo, close its toast with the x, tick another within 10 s; the toast reads "Done: <second title>" and its Undo reopens only the second. A second tick before closing still reads "Done: 2 to-dos".

@@ -71,7 +71,7 @@ import {
 import { dayInZone, startOfDay } from "../domain/core/zonedDay";
 import type { NoteMention, NoteSectionLine } from "../domain/live-notes/noteYjs";
 
-// Carrying out assistant actions on the server (connectors PRD): the twin of
+// Carrying out assistant actions on the server: the twin of
 // the device's `runActions` (lib/assistant/quickEntry.sync.ts), for a
 // member's own AI assistant through /mcp. The whole batch is checked first
 // (the action schemas, no future time on a past-only kind against the
@@ -318,7 +318,7 @@ const passDoses = async (
   const ids = await slotDoseIds(tx, setting, writes, pass.time, seen);
   if (isError(ids)) return ids;
   const rows: EntryPlan[] = [];
-  for (const [i, { occurredAt, ...details }] of writes.entries()) {
+  for (const [i, { occurredAt, slotAt: _, ...details }] of writes.entries()) {
     const id = ids[i];
     if (!id) continue;
     rows.push({
@@ -465,7 +465,7 @@ const scheduledDose = async (
   const passTime = passes.data.find((p) => p.id === slot.passId && !p.deletedAt)?.time;
   const reach = { timeZone, passTime, ...slotIdReach(schedule) };
   const slotId = doseSlotIdFor(
-    { medicationId: medication.id, status: action.status, occurredAt: when, ...named },
+    { medicationId: medication.id, status: action.status, occurredAt: when, slotAt: slot.at, ...named },
     reach,
   )!;
   // This batch's rows aren't in Postgres to compare: each action is its own dose.
@@ -531,20 +531,18 @@ const intervalSlotFor = (
 };
 
 /**
- * `dueDoses`' `lastAnswers` for these medications: each interval one's latest
- * dose before `before` (ISO 8601). No read when none is an interval.
+ * `dueDoses`' `lastAnswers` for these medications: each interval one's doses
+ * before `before` (ISO 8601) from its latest sure answer on. No read when none
+ * is an interval.
  */
-const lastAnswersOf = async (
+const lastAnswersOf = (
   ctx: ServiceContext,
   tx: Tx,
   groupId: string,
   medications: readonly DueMedication[],
   before: string,
-): Promise<DueDose[] | AppError> => {
-  const medicationIds = medications.filter((m) => m.schedule.type === "interval").map((m) => m.id);
-  if (!medicationIds.length) return [];
-  return timelineEntryService.lastAnswers({ ...ctx, tx }, { groupId, medicationIds, before });
-};
+): Promise<DueDose[] | AppError> =>
+  timelineEntryService.lastAnswers({ ...ctx, tx }, { groupId, medications, before });
 
 /** The group's live doses from `from` on, as the due-doses core reads them. */
 const dosesSince = async (ctx: ServiceContext, tx: Tx, groupId: string, from: string) => {
@@ -1016,16 +1014,18 @@ export const logPastDoses = (
     const from = days[0];
     const last = days.at(-1);
     let record: DoseRecord = { days: [] };
+    // An interval dose's id keys by its instance's moment, as log_dose and the device give it.
     const slotIdOf = (slot: DoseSlot, status: DoseDetails["status"], passTime: string | undefined) =>
       doseSlotIdFor(
         {
           medicationId: slot.medication.id,
           status,
           occurredAt: slot.at,
+          slotAt: slot.at,
           passId: slot.passId,
           scheduledFor: slot.time,
         },
-        { timeZone, passTime },
+        { timeZone, passTime, ...slotIdReach(slot.medication.schedule) },
       );
     let passTimeOf = (_passId: string | null): string | undefined => undefined;
 

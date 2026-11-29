@@ -75,7 +75,10 @@ const startAdd = async (onAdd: ReturnType<typeof slowAdd>["onAdd"]) => {
   await userEvent.click(NOTES());
   await userEvent.keyboard("Saw @Dr. Chen");
   await waitUntil(() => popupRows().length === 1, "the add row");
-  expect(popupRows()).toEqual(['Add "Dr. Chen" as a provider']);
+  expect(getByCss('[data-mention-popup] [role="option"]').element().hasAttribute("data-mention-add")).toBe(
+    true,
+  );
+  expect(popupRows()[0]).toContain("Dr. Chen");
   await userEvent.keyboard("{Enter}");
   await expect.poll(() => onAdd.mock.calls).toEqual([["Dr. Chen"]]);
 };

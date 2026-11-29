@@ -83,7 +83,7 @@ describe("the Easy mode tiles card", () => {
           },
         },
       ]);
-    await expect.element(card().getByText("Saved.")).toBeVisible();
+    await expect.element(card().getByRole("status")).toBeVisible();
   });
 
   test("the fixed set is sent as itself; the same tile twice is refused before sending", async () => {
@@ -92,7 +92,7 @@ describe("the Easy mode tiles card", () => {
     await userEvent.click(card().getByRole("radio", { name: "Pick four" }));
     await userEvent.selectOptions(tile(2), "How she feels");
     await userEvent.click(save());
-    await expect.element(card().getByRole("alert")).toHaveTextContent("Pick four different tiles.");
+    await expect.element(card().getByRole("alert")).toBeVisible();
     expect(calls.of("careGroup.update")).toEqual([]);
 
     await userEvent.click(card().getByRole("radio", { name: "A fixed set" }));

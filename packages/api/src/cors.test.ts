@@ -2,7 +2,7 @@ import { allowedOrigins } from "@caretook/auth";
 import { describe, expect, it } from "vitest";
 import { createRpcHandler } from "./handler";
 
-// /rpc's CORS answer for the native app (hosting slice 8): its origins only
+// /rpc's CORS answer for the native app: its origins only
 // with NATIVE_APP_ORIGINS=1. A preflight never reaches a procedure or the db.
 
 const preflight = (env: Record<string, string | undefined>, origin: string) =>

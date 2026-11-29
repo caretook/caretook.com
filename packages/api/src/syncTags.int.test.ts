@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createWorld, ok } from "../../data/test/fixtures";
 import { clientFor, deleteOp, outcomes, patchOp, putOp, sqliteTime } from "./testing";
 
-// sync.upload for tags (tags slices 1 and 3): a device's `tag` PUT adds a
+// sync.upload for tags: a device's `tag` PUT adds a
 // tag (a replay returns it, even renamed), a name PATCH renames it (the
 // server derives `name_key`), an owner's DELETE removes it and its links; a
 // `record_tag` PUT links and DELETE unlinks, null targets pass as null so

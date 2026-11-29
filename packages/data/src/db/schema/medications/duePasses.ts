@@ -229,6 +229,12 @@ export const doseSlotIdFor = (
     passId?: string | null;
     scheduledFor?: string | null;
     occurredAt: string | Date;
+    /**
+     * An interval dose's instance moment, when the writer knows it (`DoseSlot.at`):
+     * its id keys by it, however late it's logged. Left out, it's found from the
+     * time and `occurredAt` (`doseSlotMoment`).
+     */
+    slotAt?: string | Date | null;
   },
   {
     timeZone,
@@ -245,6 +251,12 @@ export const doseSlotIdFor = (
     byMoment?: boolean;
   },
 ) => {
+  // To the minute, as its clock time names it: the id a writer finding the moment from the time gives.
+  const known = dose.slotAt ? Math.floor(new Date(dose.slotAt).getTime() / MINUTE) * MINUTE : Number.NaN;
+  if (byMoment && !Number.isNaN(known)) {
+    const at = new Date(known);
+    return doseSlotId(dose.medicationId, dayInZone(at, timeZone), `@${at.toISOString()}`, dose.status);
+  }
   if (byMoment && dose.scheduledFor) {
     const at = doseSlotMoment({
       occurredAt: dose.occurredAt,
@@ -290,7 +302,38 @@ export type DoseInput = Omit<DoseDetails, "medicationId"> & {
   occurredAt?: string;
   /** The device's IANA zone, when left out. */
   timeZone?: string;
+  /** An interval dose's instance moment (ISO 8601), so its slot id keys by it (`doseSlotIdFor`); never stored. */
+  slotAt?: string;
 };
+
+/**
+ * What a dose for `slot` carries so its id is its slot's (`doseSlotIdFor`):
+ * an interval slot's moment (`slotAt`), however late it's logged; nothing for
+ * a clock slot, whose id keys by its day and time. Every control that logs a
+ * slot's dose spreads it in.
+ */
+export const slotMomentOf = (slot: Pick<DoseSlot, "medication" | "at">): { slotAt?: string } =>
+  slot.medication.schedule.type === "interval" ? { slotAt: slot.at } : {};
+
+/**
+ * The dose one tap on a slot logs (Given, Skipped or Refused, with a note):
+ * its time, pass and round, the slot's amount when given, and its moment
+ * (`slotMomentOf`), so its id is the one Given all gives it. Logged now.
+ */
+export const slotDose = (
+  slot: Pick<DoseSlot, "medication" | "at" | "time" | "passId" | "amount">,
+  status: DoseDetails["status"],
+  { note, passLogId }: { note?: string | null; passLogId?: string | null } = {},
+): DoseInput => ({
+  medicationId: slot.medication.id,
+  status,
+  scheduledFor: slot.time,
+  passId: slot.passId,
+  passLogId: passLogId ?? null,
+  amount: status === "given" ? slot.amount : null,
+  note: note?.trim() || null,
+  ...slotMomentOf(slot),
+});
 
 /** One dose Given all writes, as `logDoses` takes it. */
 export type GivenAllWrite = DoseInput & { occurredAt: string; passLogId: string };
@@ -298,8 +341,10 @@ export type GivenAllWrite = DoseInput & { occurredAt: string; passLogId: string 
 /**
  * The doses Given all writes for a pass: one per open slot, given now, with
  * the slot's amount, its time (`scheduledFor`), its pass and one round
- * (`passLogId`: the round already started in the pass, else `passRoundId`).
- * Answered slots are left alone, so a dose someone else logged isn't doubled.
+ * (`passLogId`: the round already started in the pass, else `passRoundId`);
+ * an interval dose also its instance's moment (`slotAt`), so its id is the
+ * instance's however late. Answered slots are left alone, so a dose someone
+ * else logged isn't doubled.
  */
 export function givenAllWrites(
   pass: Pick<DuePass, "open" | "passLogId" | "key" | "slots">,
@@ -316,5 +361,6 @@ export function givenAllWrites(
     passId: slot.passId,
     passLogId,
     occurredAt,
+    ...slotMomentOf(slot),
   }));
 }

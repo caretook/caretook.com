@@ -12,6 +12,7 @@ import {
   isPassDueNow,
   passLogIdFor,
   passRoundId,
+  slotDose,
   slotIdReach,
 } from "./duePasses";
 import { REMOVED_PASS } from "./medicationPass";
@@ -401,6 +402,68 @@ describe("interval doses", () => {
     expect(first).not.toBe(second);
     expect(first).toBe(idOf(schedule, "iv", "01:30", "2026-11-01T08:30:00.000Z"));
     expect(second).toBe(idOf(schedule, "iv", "01:30", "2026-11-01T09:30:00.000Z"));
+  });
+
+  it("a from-given dose overdue over a day gets one slot id, logged at the window's edge or a day later", () => {
+    // Due 08:00 on the 19th, never given: from given it stays open.
+    const schedule = every(6, at("08:00").toISOString(), "given");
+    const iv = med("iv", schedule);
+    const idWhenLogged = (now: Date) => {
+      const pass = passesAt(now, [], [iv]).find(isPassDueNow)!;
+      expect(pass.at).toBe(at("08:00").toISOString());
+      const [write] = givenAllWrites(pass, now);
+      return doseSlotIdFor(write!, { timeZone: LA, ...slotIdReach(schedule) });
+    };
+    const atEdge = idWhenLogged(at("10:00"));
+    expect(idWhenLogged(at("10:00", "2026-11-20"))).toBe(atEdge);
+    expect(atEdge).toBe(doseSlotId("iv", "2026-11-19", `@${at("08:00").toISOString()}`, "given"));
+  });
+
+  it("a known instance moment keys to the minute, as one found from its time does", () => {
+    const schedule = every(4, "2026-11-19T16:00:42.123Z");
+    const known = doseSlotIdFor(
+      {
+        medicationId: M,
+        status: "given",
+        scheduledFor: "08:00",
+        occurredAt: at("08:05"),
+        slotAt: "2026-11-19T16:00:42.123Z",
+      },
+      { timeZone: LA, ...slotIdReach(schedule) },
+    );
+    expect(known).toBe(idOf(schedule, M, "08:00", at("08:05")));
+  });
+
+  it("one tap on a from-given dose overdue over a day gets the slot id Given all gives it", () => {
+    const schedule = every(6, at("08:00").toISOString(), "given");
+    const iv = med("iv", schedule);
+    const reach = { timeZone: LA, ...slotIdReach(schedule) };
+    for (const now of [at("10:00"), at("10:00", "2026-11-20"), at("09:00", "2026-11-21")]) {
+      const pass = passesAt(now, [], [iv]).find(isPassDueNow)!;
+      const [all] = givenAllWrites(pass, now);
+      const tap = slotDose(pass.open[0]!, "given");
+      expect(tap.slotAt).toBe(at("08:00").toISOString());
+      expect(doseSlotIdFor({ ...tap, occurredAt: now }, reach)).toBe(doseSlotIdFor(all!, reach));
+    }
+  });
+
+  it("one tap on a clock slot carries no moment, and keeps its fields", () => {
+    const [slot] = dueDoses({
+      medications: [med("c", inPasses({ time: "14:00" }))],
+      doses: [],
+      lastAnswers: [],
+      now: at("14:05"),
+      timeZone: LA,
+    }).slots;
+    expect(slotDose(slot!, "skipped", { note: " Asleep ", passLogId: LOG })).toEqual({
+      medicationId: "c",
+      status: "skipped",
+      scheduledFor: "14:00",
+      passId: null,
+      passLogId: LOG,
+      amount: null,
+      note: "Asleep",
+    });
   });
 
   it("leaves a clock slot's id as it was", () => {

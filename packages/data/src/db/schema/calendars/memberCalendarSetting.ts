@@ -36,7 +36,7 @@ export const memberCalendarSettingSchema = pgTable(
       .$type<ReminderLead[]>()
       .notNull()
       .default([...DEFAULT_REMINDER_LEADS]),
-    // The feed's secret (slice 5): its SHA-256 only, never the token.
+    // The feed's secret: its SHA-256 only, never the token.
     feedTokenHash: text("feed_token_hash"),
     feedRotatedAt: timestampColumn("feed_rotated_at"),
     ...timestamps,

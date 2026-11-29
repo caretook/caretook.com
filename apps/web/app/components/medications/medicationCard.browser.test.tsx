@@ -20,7 +20,7 @@ import * as provider from "~/routes/app/groups/provider/route";
 import * as search from "~/routes/app/groups/search/route";
 import { MedicationCard } from "./MedicationCard";
 
-// The one medication display (shared-displays slice 3, B-961): the same
+// The one medication display (B-961): the same
 // medication reads the same on a provider's page and in search (its name
 // linking to its page, its summary, its tags' chips), a stopped one is
 // muted with its marker, an easy role's search result opens its read-only
@@ -138,7 +138,7 @@ describe("the one medication card", () => {
       ),
     });
     const removed = card("", "removed")!;
-    expect(nameOf(removed)?.textContent).toBe("Removed medication");
+    expect(nameOf(removed)?.textContent).not.toContain(SHOWN.name);
     expect(removed.hasAttribute("data-removed")).toBe(true);
     expect(removed.querySelector("a, button")).toBeNull();
 

@@ -3,7 +3,7 @@ import type { InferSelectModel } from "drizzle-orm";
 import { bigint, index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { id } from "./columns";
 
-// Rate limits shared by every server instance (hosting PRD, slice 3). Both
+// Rate limits shared by every server instance. Both
 // tables are the system's only (see PERMISSIONS): nothing reads them through
 // a model, nothing syncs, and the outbox cron's sweep purges old rows
 // (rateLimitService.purge). Neither stores anything but a key and times; a

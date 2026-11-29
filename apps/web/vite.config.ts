@@ -35,10 +35,11 @@ const chunkModules = (): Plugin => ({
   },
 });
 
-// Client chunk groups (B-960, B-966): React, lucide-react's own code, the
+// Client chunk groups (B-960, B-966, B-965): React, lucide-react's own code, the
 // icons only the app reaches in one `icons` chunk (the public pages never load
-// it), and the public pages' icons by page. The plugin reads which icons each
-// module imports. The rules and why: scripts/build/chunks.mjs; `pnpm build:budget`
+// it), the public pages' icons by page, and the first /app load's small
+// helpers in two chunks. The plugins read which icons each module imports and
+// set the entry signatures the helper groups need. The rules and why: scripts/build/chunks.mjs; `pnpm build:budget`
 // checks the shape.
 const clientChunks = lucideChunks<Plugin, Rolldown.CodeSplittingOptions>();
 
@@ -54,7 +55,7 @@ export default defineConfig({
   // Component tests (Vitest's `web:components` project) load this config for
   // `~/`, Tailwind, daisyUI and the dedupes, but render routes in React
   // Router's test stub: the framework plugin isn't for tests.
-  plugins: [tailwindcss(), !process.env.VITEST && reactRouter(), chunkModules(), clientChunks.plugin],
+  plugins: [tailwindcss(), !process.env.VITEST && reactRouter(), chunkModules(), ...clientChunks.plugins],
   // The bundle budget reads .vite/manifest.json from the web client build.
   build: { manifest: true },
   // Both targets' client builds (the server build keeps its default split).

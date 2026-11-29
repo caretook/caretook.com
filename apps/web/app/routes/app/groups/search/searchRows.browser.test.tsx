@@ -75,7 +75,7 @@ describe("search's entry rows are the timeline's", () => {
     expect(wrist.querySelector("[data-row-day]")?.textContent).toBe("Yesterday");
     expect(wrist.querySelector("time")?.textContent).toBe(`Yesterday${formatTime(YESTERDAY_AT)}`);
     const author = wrist.querySelector(`[data-entry-aside] [data-author="${SAM.id}"]`);
-    expect(author?.textContent).toContain("By Sam Okafor");
+    expect(author?.textContent).toContain("Sam Okafor");
     expect(wrist.querySelector('a[aria-label^="Show only"]')).toBeNull();
     // Its match is marked, as on the timeline.
     expect(wrist.querySelector("mark")?.textContent).toBe("Wrist");

@@ -18,7 +18,7 @@ import {
 } from "../models";
 import { isSystemUser, rejectError } from "../permissions";
 
-// Which records carry which tags (tags PRD). Write through here: this is
+// Which records carry which tags. Write through here: this is
 // where both ends are checked (a tag and a live record, both in the link's
 // group) and the tagging rule applied (`canTagRecord`: writers on any
 // record, an Easy helper only on a timeline entry they created, read from

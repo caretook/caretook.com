@@ -23,7 +23,7 @@ import { addDefaults as addDefaultSymptoms } from "./symptomTypeService";
 
 export const schemaName = accessCodeModel.schemaName;
 
-// Access codes (invites slice 5): staff make them, print them, and revoke
+// Access codes: staff make them, print them, and revoke
 // them; anyone holding one may ask whether it works and use it to create an
 // account and their own care group (`redeem`, inside signUpWithTicket's
 // transaction). Codes are stored as printed (see db/schema/accessCode.ts).

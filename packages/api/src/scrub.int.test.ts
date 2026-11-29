@@ -19,7 +19,7 @@ import { getDb } from "../../data/src/db/client";
 import { createWorld, ok } from "../../data/test/fixtures";
 import { clientFor, deleteOp, patchOp, upload } from "./testing";
 
-// A delete scrubs, everywhere (data-rights, slice 1): migration 0051's
+// A delete scrubs, everywhere: migration 0051's
 // triggers against SCRUB_SPECS. Rows are written raw, every content column
 // filled, then deleted through the service and through a sync upload; what
 // is left is compared column by column with what was there. One world per

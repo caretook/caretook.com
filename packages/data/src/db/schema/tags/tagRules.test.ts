@@ -28,7 +28,7 @@ import {
   withTagParam,
 } from "./tagRules";
 
-// The tags' pure rules (tags slice 1). Prior art: symptomCatalog.test.ts.
+// The tags' pure rules. Prior art: symptomCatalog.test.ts.
 
 const GROUP = "0b6f3f1c-4c2e-4d7a-9a51-6e2d8c1f7a10";
 const OTHER = "0b6f3f1c-4c2e-4d7a-9a51-6e2d8c1f7a11";

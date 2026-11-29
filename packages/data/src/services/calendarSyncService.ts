@@ -34,8 +34,8 @@ import { openGoogleToken } from "../utils/googleToken";
 import type { CalendarEntryInput, CalendarItem } from "../domain/calendars/calendarItems";
 import { calendarItems, googleWindow } from "../domain/calendars/calendarItems";
 
-// Pushing Caretook's calendar to members' Google calendars (appointments-2,
-// slice 7). A write that can change a calendar item (an appointment or
+// Pushing Caretook's calendar to members' Google calendars.
+// A write that can change a calendar item (an appointment or
 // reminder, a todo, a series, a member's consent) queues a job in its own
 // transaction (`enqueue`), only when the group has a live connection. Once
 // that commits, the job runs in the background (`waitUntil` on Vercel), and

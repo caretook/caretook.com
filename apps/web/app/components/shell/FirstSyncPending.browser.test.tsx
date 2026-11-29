@@ -3,7 +3,7 @@ import { page } from "vitest/browser";
 
 import { renderInRouter, renderWithDevice } from "../../../test/device";
 import { TEST_GROUP } from "../../../test/fixtures";
-import { advanceStartup, resetStartup } from "~/lib/sync/startup";
+import { advanceStartup, resetStartup, STARTUP_BAR_LABEL, STARTUP_WORDS } from "~/lib/sync/startup";
 import { FirstSyncPending } from "./index";
 
 // A new device's slow first sync (lib/sync/firstSync.ts) shows the frame's
@@ -13,7 +13,7 @@ import { FirstSyncPending } from "./index";
 
 afterEach(resetStartup);
 
-const syncing = () => page.getByRole("status", { name: "Syncing your care groups…" });
+const syncing = () => page.getByRole("status", { name: STARTUP_WORDS.sync });
 
 describe("FirstSyncPending", () => {
   test("renders through the page loader, at the syncing step", async () => {
@@ -23,7 +23,7 @@ describe("FirstSyncPending", () => {
     expect(main).not.toBeNull();
     expect(main?.hasAttribute("data-page-loading")).toBe(true);
     expect(main?.querySelector("svg")).not.toBeNull();
-    await expect.element(page.getByRole("progressbar", { name: "Starting Caretook" })).toBeInTheDocument();
+    await expect.element(page.getByRole("progressbar", { name: STARTUP_BAR_LABEL })).toBeInTheDocument();
     // No download yet: the step only, no percentage.
     expect(document.querySelector("[data-loading-detail]")).toBeNull();
   });

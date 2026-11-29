@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createGroup, createUser, newYDoc, ok, typeParagraph } from "../../data/test/fixtures";
 import { clientFor, codeOf, patchOp, putOp, upload } from "./testing";
 
-// sync.upload a write at a time (sync-safety-3 slice 2, B-294): consecutive
+// sync.upload a write at a time (B-294): consecutive
 // ops sharing a `write` (one save on the device) run in one transaction, so
 // a save lands whole or not at all. Each test makes its own users and groups.
 

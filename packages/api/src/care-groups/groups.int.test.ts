@@ -20,7 +20,7 @@ import { createGroup, createUser } from "../../../data/test/fixtures";
 import { clientFor, codesOf } from "../testing";
 import { LEGAL_VERSIONS } from "@caretook/data/domain";
 
-// Starting care groups (invites slice 5) through the router: careGroup.create,
+// Starting care groups through the router: careGroup.create,
 // access codes (sign-up and its group in one transaction) and the staff-only
 // admin procedures, with the memory sender.
 
@@ -191,7 +191,7 @@ describe("access codes", () => {
     expect(
       isError(await userModel.remove({ ...system, filter: { id: { type: "eq", value: user!.id } } })),
     ).toBe(false);
-    // Evidence outlives the account (data-rights PRD): the row stays, by bare id.
+    // Evidence outlives the account: the row stays, by bare id.
     expect(await acceptancesOf(user!.id)).toHaveLength(1);
   });
 

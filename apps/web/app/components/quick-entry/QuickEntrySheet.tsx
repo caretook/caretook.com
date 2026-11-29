@@ -10,7 +10,8 @@ import {
   useQuickEntryOpen,
 } from "~/lib/assistant/quickEntryOpen";
 import { QuickEntryBox } from "./QuickEntryBox";
-import { useQuickEntryShortcut } from "./useQuickEntryShortcut";
+import { JOT } from "./quickEntryCopy";
+import { focusWhenThere, useQuickEntryShortcut } from "./useQuickEntryShortcut";
 
 // Quick entry from any group page: the shared box in a kit `Sheet`, mounted
 // once in the group layout (it needs the group) and opened from anywhere by
@@ -24,7 +25,9 @@ import { useQuickEntryShortcut } from "./useQuickEntryShortcut";
  * its own Undo, so it stays open after Save; Escape, Close or a tap outside
  * close it, and so does going to another page (the box's Edit, a draft).
  * Readers get it too: their lines show no Save (the box's role rule).
- * `/` and Cmd/Ctrl+K open it with the box focused (`useQuickEntryShortcut`).
+ * `/` and Cmd/Ctrl+K open it (`useQuickEntryShortcut`); from any opener it
+ * opens with the box focused. A centred card sized to the box
+ * (`placement="center"`), above the on-screen keyboard.
  */
 export function QuickEntrySheet() {
   const shown = useQuickEntryOpen();
@@ -39,10 +42,14 @@ export function QuickEntrySheet() {
     if (pathname !== opened.current) closeQuickEntry();
     opened.current = pathname;
   }, [pathname]);
+  // Whichever opener opened it, the box takes focus.
+  useEffect(() => {
+    if (shown) focusWhenThere(field);
+  }, [shown]);
   // Leaving the group (another group remounts the layout) closes it.
   useEffect(() => closeQuickEntry, []);
   return (
-    <Sheet isOpen={shown} onOpenChange={(next) => !next && closeQuickEntry()} title="Quick entry">
+    <Sheet isOpen={shown} onOpenChange={(next) => !next && closeQuickEntry()} title={JOT} placement="center">
       <QuickEntryBox groupId={group.id} units={units} fieldRef={field} />
     </Sheet>
   );

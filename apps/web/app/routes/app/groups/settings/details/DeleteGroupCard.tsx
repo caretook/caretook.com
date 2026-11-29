@@ -11,7 +11,7 @@ export const DELETE_GROUP_EXPLAINED =
   "Deleting the care group removes everything in it for every member: the timeline, medications, providers, todos and settings. Members' assistants and Google Calendar connections stop. This can't be undone.";
 
 /**
- * The owners' "Delete care group" card (data-rights): a confirm that asks
+ * The owners' "Delete care group" card: a confirm that asks
  * for the group's name (`confirmsGroupName`, the server's rule too) before
  * Delete is enabled, then `careGroup.delete` through the page's action,
  * which waits for the group to leave this device and opens `/app`. Online

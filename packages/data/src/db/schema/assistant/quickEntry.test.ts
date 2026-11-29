@@ -2359,7 +2359,7 @@ describe("repeats (B-254)", () => {
       allDay: false,
     });
     expect(warnings(readings[0]!)).toEqual([
-      "Quick entry can't make a repeating event, so this is only the first one. Make it a todo to repeat it.",
+      "Jot can't make a repeating event, so this is only the first one. Make it a todo to repeat it.",
     ]);
     expect(blocking(readings[0]!)).toEqual([]);
     expect(todoOf(readings[1]!)).toMatchObject({

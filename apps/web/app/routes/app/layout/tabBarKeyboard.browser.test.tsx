@@ -4,6 +4,7 @@ import { render } from "vitest-browser-react";
 import { createRoutesStub, useLocation } from "react-router";
 import { TEST_GROUP } from "../../../../test/fixtures";
 import { useKeyboardOpen } from "~/lib/app-shell/keyboard";
+import { JOT } from "~/components/quick-entry/quickEntryCopy";
 import { TabBar } from "./SectionNav";
 
 // B-664: the phone tab bar hides while the on-screen keyboard is open. The
@@ -115,15 +116,16 @@ function Frame() {
     <>
       <input aria-label="Note" />
       <button type="button">Elsewhere</button>
-      <TabBar groupId={G} pathname={pathname} />
+      <TabBar groupId={G} pathname={pathname} jot />
     </>
   );
 }
 
 const bar = () => document.querySelector<HTMLElement>("nav[data-tab-bar]");
+const circle = () => document.querySelector<HTMLElement>("[data-tab-bar-jot]");
 
 describe("the tab bar", () => {
-  test("hides off-screen, inert and aria-hidden, while the keyboard is open, and comes back after", async () => {
+  test("hides off-screen with its Jot circle, inert and aria-hidden, while the keyboard is open, and comes back after", async () => {
     fakePhone();
     const Stub = createRoutesStub([{ path: "/app/groups/:groupId/timeline", Component: Frame }]);
     await render(<Stub initialEntries={[TIMELINE]} />);
@@ -138,6 +140,8 @@ describe("the tab bar", () => {
     expect(page.getByRole("navigation", { name: "Group sections" }).query()).toBeNull();
     // Slid below the bottom of the window.
     await expect.poll(() => bar()?.getBoundingClientRect().top).toBeGreaterThanOrEqual(window.innerHeight);
+    // The raised circle too, whole.
+    await expect.poll(() => circle()?.getBoundingClientRect().top).toBeGreaterThanOrEqual(window.innerHeight);
 
     await userEvent.click(page.getByRole("button", { name: "Elsewhere" }));
     await expect.poll(() => bar()?.hasAttribute("data-keyboard-open")).toBe(false);
@@ -145,5 +149,6 @@ describe("the tab bar", () => {
     expect(bar()?.hasAttribute("aria-hidden")).toBe(false);
     await expect.poll(() => bar()?.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
     await expect.element(page.getByRole("navigation", { name: "Group sections" })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: JOT, exact: true })).toBeVisible();
   });
 });

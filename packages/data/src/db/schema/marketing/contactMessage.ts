@@ -6,7 +6,7 @@ import { check, pgTable, text } from "drizzle-orm/pg-core";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
 import { CONTACT_MESSAGE_MAX, CONTACT_TOPICS } from "../../../domain/marketing/publicFormRules";
 
-// A message from the marketing site's contact form (marketing slice 4). Kept
+// A message from the marketing site's contact form. Kept
 // beside the `contactMessage` email to SUPPORT_EMAIL, which is queued in the
 // same transaction (contactMessageService.send). No IP address or user agent
 // is stored. Written only by the system; staff (global admin) read it.

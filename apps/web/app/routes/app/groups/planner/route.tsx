@@ -4,7 +4,6 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 
 import { useState } from "react";
 import { useLocation } from "react-router";
-import { TodoUndoStatus } from "~/components/todos";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { loadUpcoming } from "./loadUpcoming";
@@ -81,8 +80,6 @@ export default function Planner({ loaderData, params }: Route.ComponentProps) {
           )}
         />
       )}
-      {/* Undo after ticking a todo in the list. */}
-      <TodoUndoStatus groupId={groupId} />
       <UpcomingList
         data={data}
         groupId={groupId}

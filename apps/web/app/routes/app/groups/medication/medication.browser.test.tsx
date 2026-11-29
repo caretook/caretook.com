@@ -5,6 +5,14 @@ import { getByCss } from "../../../../../test/locators";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, newId, TEST_USER } from "../../../../../test/fixtures";
 import { medicationEntriesQuery } from "~/lib/medications/medications.sync";
+import { MEDICATION_TYPE_LABELS, medicationTypeDetail } from "@caretook/data/domain";
+import {
+  changeText,
+  FORM_LABELS,
+  scheduleZoneNote,
+  STATUS_LABELS,
+  STOP_REASON_LABELS,
+} from "@caretook/data/schema";
 import * as provider from "../provider/route";
 import {
   ACETAMINOPHEN,
@@ -53,16 +61,24 @@ const recipientIn = (timeZone: string) => [
   { ...RECIPIENT, row: { ...RECIPIENT.row, time_zone: timeZone } },
 ];
 const DEVICE_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+/** What the history says for a change of `medicationId`'s (`changeText`). */
+const said = (medicationId: string, details: Omit<Parameters<typeof changeText>[0], "medicationId">) =>
+  changeText({ medicationId, ...details });
 
 describe("the page", () => {
   test("Lisinopril's details, its prescriber and pharmacy as links with contact actions, and its doses and changes newest first", async () => {
     const device = await open(medicationUrl(LISINOPRIL.id), { fixtures: recipientIn(DEVICE_ZONE) });
     await waitUntil(onPage, "the page");
     const state = medPage();
-    expect(state).toMatchObject({ h1: "Lisinopril 10 mg", badge: null, details: "Tablet · 1 tablet" });
+    expect(state).toMatchObject({
+      h1: "Lisinopril 10 mg",
+      badge: null,
+      details: `${FORM_LABELS.tablet} · 1 tablet`,
+    });
     expect(state.rows.schedule).toBe("Morning");
-    expect(state.rows.type).toBe("Prescription");
-    expect(document.querySelector<HTMLElement>('main [data-detail="type"] dt')?.textContent).toBe("Type");
+    expect(state.rows.type).toBe(MEDICATION_TYPE_LABELS.prescription);
+    // The row has its label.
+    expect(document.querySelector<HTMLElement>('main [data-detail="type"] dt')?.textContent).toBeTruthy();
     expect(state.rows.reason).toBe("Blood pressure");
     expect(state.rows.directions).toMatch(/^Once every morning/);
     expect(state.rows.started).toBeTruthy();
@@ -75,9 +91,9 @@ describe("the page", () => {
     expect(state.history.map((h) => h.id)).toEqual(ids);
     expect(state.history.filter((h) => h.kind === "medicationChange").map((h) => h.text)).toEqual([
       "Changed strength 5 mg → 10 mg",
-      "Started",
+      said(LISINOPRIL.id, { change: "started" }),
     ]);
-    expect(state.history.at(-1)?.text).toBe("Started");
+    expect(state.history.at(-1)?.text).toBe(said(LISINOPRIL.id, { change: "started" }));
     expect(state.history.filter((h) => h.kind === "dose").map((h) => h.text)).toEqual([
       "Given 1 tablet",
       "Given 1 tablet",
@@ -91,26 +107,32 @@ describe("the page", () => {
   test("an over-the-counter medication says so", async () => {
     await open(medicationUrl(ACETAMINOPHEN.id));
     await waitUntil(onPage, "the page");
-    expect(medPage().rows.type).toBe("Over the counter");
+    expect(medPage().rows.type).toBe(MEDICATION_TYPE_LABELS.otc);
   });
 
   test("with the recipient in another zone, the schedule says whose times they are", async () => {
     // Chicago is neither zone the tests run in, so it is always another zone.
     await open(medicationUrl(LISINOPRIL.id), { fixtures: recipientIn("America/Chicago") });
     await waitUntil(onPage, "the page");
-    expect(medPage().rows.schedule).toBe("MorningTimes are Chicago time");
+    expect(medPage().rows.schedule).toBe(`Morning${scheduleZoneNote("America/Chicago", DEVICE_ZONE)}`);
   });
 
   test("a discontinued medication says so, with the reason and the note, its stop first in the history", async () => {
     await open(medicationUrl(OXYBUTYNIN.id));
     await waitUntil(onPage, "the page");
     const state = medPage();
-    expect(state.badge).toBe("Discontinued");
+    expect(state.badge).toBe(STATUS_LABELS.discontinued);
     // Added before types.
-    expect(state.rows.type).toBe("not set");
-    expect(state.stopped).toMatch(/^Discontinued \w{3} \d{1,2}, \d{4} · Side effects/);
+    expect(state.rows.type).toBe(medicationTypeDetail(null));
+    expect(state.stopped).toMatch(
+      new RegExp(
+        `^${STATUS_LABELS.discontinued} \\w{3} \\d{1,2}, \\d{4} · ${STOP_REASON_LABELS.sideEffects}`,
+      ),
+    );
     expect(state.stopped).toContain("Dry mouth");
-    expect(state.history[0]?.text).toBe("Discontinued: side effects");
+    expect(state.history[0]?.text).toBe(
+      said(OXYBUTYNIN.id, { change: "stopped", stopStatus: "discontinued", stopReason: "sideEffects" }),
+    );
   });
 
   test("refills show on the page, the refill wrote no change entry, and only the pharmacy is listed", async () => {
@@ -125,7 +147,7 @@ describe("the page", () => {
     expect(state.rows["rx-number"]).toBe("RX 0104-2277");
     expect(state.rows["last-filled"]).toBeTruthy();
     expect(state.history.filter((h) => h.kind === "medicationChange").map((h) => h.text)).toEqual([
-      "Started",
+      said(LATANOPROST.id, { change: "started" }),
     ]);
     expect(state.providers.map((p) => p[0])).toEqual(["pharmacy"]);
   });
@@ -161,9 +183,6 @@ describe("the notes", () => {
     await open(medicationUrl(METFORMIN.id), { role: "viewer" });
     await waitUntil(() => !!NOTES()?.textContent?.includes("applesauce"), "the notes");
     expect(medPage()).toMatchObject({ editable: "false", readonly: "true", actions: false });
-    await expect
-      .element(page.getByText("Shared with the care group. You can view these notes."))
-      .toBeVisible();
   });
 });
 

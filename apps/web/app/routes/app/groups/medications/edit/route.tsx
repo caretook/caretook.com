@@ -27,6 +27,7 @@ import {
   setMedicationConditions,
 } from "~/lib/profiles/medicationConditions.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
+import { loadIntervalAnchors } from "~/lib/medications/dueDoses.sync";
 import { MedicationForm } from "~/components/medications";
 import { MedicationTags } from "../MedicationTags";
 import { issuesForSlotRows, medicationFromForm } from "~/lib/medications/medicationFormData";
@@ -53,10 +54,12 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
     medication: medicationRows[0] ? toMedication(medicationRows[0]) : null,
   });
   if ("redirect" in decision) throw redirect(decision.redirect);
-  const [sources, [recipient], linked] = await Promise.all([
+  const [sources, [recipient], linked, intervalAnchors] = await Promise.all([
     loadFormSources(db, group.id),
     readRows<RecipientRow>(db, recipientQuery(group.id)),
     loadMedicationConditions(db, params.medicationId),
+    // Every few hours' Next dose at starts from its last due time or answer.
+    loadIntervalAnchors(db, group.id, params.medicationId),
   ]);
   return {
     medication: decision.sheet,
@@ -65,6 +68,7 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
     // What it's for as the sheet opens (the For field's chips).
     conditionIds: linked.map((c) => c.id),
     recipientTimeZone: recipient?.time_zone ?? null,
+    intervalAnchors,
   };
 }
 
@@ -85,7 +89,12 @@ export async function clientAction({
   const status = statusRequestFromForm(form);
   if (status?.intent === "remove") return removeMedication(db, params.medicationId);
   if (status) return changeMedicationStatus(db, params.medicationId, status.change);
-  const { input, newProviders, slotRows, conditionIds } = medicationFromForm(form);
+  // The stored schedule: an interval's own amount has no field and is kept.
+  const [row] = await readRows<MedicationRow>(db, medicationQuery(params.medicationId));
+  const { input, newProviders, slotRows, conditionIds } = medicationFromForm(
+    form,
+    row ? toMedication(row)?.schedule : undefined,
+  );
   const badConditions = await checkMedicationConditions(db, group.id, conditionIds);
   if (badConditions) return badConditions;
   const result = await updateMedication(db, params.medicationId, input, newProviders, {
@@ -144,6 +153,7 @@ export default function EditMedicationSheet({ loaderData, params }: Route.Compon
         conditions={conditions}
         conditionIds={loaderData.conditionIds}
         zoneNote={zoneNote}
+        intervalAnchors={loaderData.intervalAnchors}
         onDone={() => close()}
         onCancel={() => close()}
       />

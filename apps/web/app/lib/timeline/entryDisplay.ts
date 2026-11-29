@@ -77,7 +77,7 @@ export const entrySummary = (entry: TimelineEntry, units: UnitChoices) => {
 };
 
 // ---------------------------------------------------------------------------
-// Removed names (data-rights): a delete scrubs a medication or condition, names
+// Removed names: a delete scrubs a medication or condition, names
 // too, and the summaries in its change entries with it.
 // ---------------------------------------------------------------------------
 

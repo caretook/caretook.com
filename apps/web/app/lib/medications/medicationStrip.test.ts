@@ -42,13 +42,10 @@ const MEDS = [
   med("m", [{ time: "14:00" }], "Metformin"),
 ];
 
-const stripAt = (now: string, doses: DueDose[] = [], medications = MEDS) =>
-  medicationStrip(
-    duePasses(
-      dueDoses({ lastAnswers: [], medications, passes: PASSES, doses, now: at(now), timeZone: LA }),
-      PASSES,
-    ),
-  );
+const stripAt = (now: string, doses: DueDose[] = [], medications = MEDS) => {
+  const due = dueDoses({ lastAnswers: [], medications, passes: PASSES, doses, now: at(now), timeZone: LA });
+  return medicationStrip(duePasses(due, PASSES), duePasses({ slots: due.tomorrow }, PASSES));
+};
 const textAt = (now: string, doses: DueDose[] = [], medications = MEDS) => {
   const strip = stripAt(now, doses, medications);
   return strip ? medicationStripText(strip).text : null;
@@ -100,6 +97,55 @@ describe("medicationStrip", () => {
     ];
     expect(stripAt("21:00", all)).toMatchObject({ state: "next", tomorrow: true, pass: { passId: MORNING } });
     expect(textAt("21:00", all)).toBe("Next: Morning · tomorrow 8:00 · 2 meds");
+  });
+
+  describe("an interval medication", () => {
+    // Every 6 hours from 04:00: 04:00, 10:00, 16:00 and 22:00 today.
+    const every6 = (from: "due" | "given"): DueMedication => ({
+      ...med("iv", [], "Fictional Interval"),
+      schedule: { type: "interval", everyMinutes: 360, from, startsAt: at("04:00").toISOString() },
+    });
+    const allFour = () => ["04:00", "10:00", "16:00", "22:00"].map((t) => given("iv", t, null));
+
+    it("after today's last dose, shows the engine's next one, not today's first again", () => {
+      for (const from of ["due", "given"] as const) {
+        expect(stripAt("22:30", allFour(), [every6(from)])).toMatchObject({
+          state: "next",
+          tomorrow: true,
+          pass: { time: "04:00", at: "2026-11-20T12:00:00.000Z" },
+        });
+        expect(textAt("22:30", allFour(), [every6(from)])).toBe("Next: Fictional Interval · tomorrow 4:00");
+      }
+    });
+
+    it("from given, counts the next one from a late dose", () => {
+      // 22:00's given at 23:00: the next is 05:00, not 04:00.
+      const late = [...allFour().slice(0, 3), given("iv", "23:00", null)];
+      expect(textAt("23:30", late, [every6("given")])).toBe("Next: Fictional Interval · tomorrow 5:00");
+    });
+
+    it("beside clock passes, whichever is earlier tomorrow", () => {
+      const clock = [
+        given("a", "08:05", MORNING),
+        given("b", "08:05", MORNING),
+        given("m", "14:05", null),
+        given("a", "20:05", EVENING),
+        given("b", "20:05", EVENING),
+        given("c", "20:05", EVENING),
+      ];
+      expect(textAt("22:30", [...clock, ...allFour()], [...MEDS, every6("due")])).toBe(
+        "Next: Fictional Interval · tomorrow 4:00",
+      );
+      // An interval whose next is later than Morning's: Morning, as today's repeats.
+      const every12: DueMedication = {
+        ...every6("due"),
+        schedule: { type: "interval", everyMinutes: 720, from: "due", startsAt: at("10:00").toISOString() },
+      };
+      const twice = [given("iv", "10:00", null), given("iv", "22:00", null)];
+      expect(textAt("22:30", [...clock, ...twice], [...MEDS, every12])).toBe(
+        "Next: Morning · tomorrow 8:00 · 2 meds",
+      );
+    });
   });
 
   it("splits the words for the link", () => {

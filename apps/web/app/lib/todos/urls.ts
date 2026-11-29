@@ -18,7 +18,7 @@ export type TodoPrefill = {
   providerId?: string;
   medicationId?: string;
   eventId?: string;
-  /** A live note or event to link (planner-3); an event's shows in the picker. */
+  /** A live note or event to link; an event's shows in the picker. */
   entryId?: string;
   dueOn?: string;
   title?: string;

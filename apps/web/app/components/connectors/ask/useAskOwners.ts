@@ -11,7 +11,7 @@ const failure = (e: unknown) => {
 };
 
 /**
- * The member's request to `groupId`'s owners (connectors-2, B-194): when
+ * The member's request to `groupId`'s owners (B-194): when
  * they last asked, and `ask`. Given `initial` (the server already loaded
  * it), it asks nothing until `ask`; otherwise it loads
  * `connector.myRequest` first (`askedAt` is undefined until then, and null

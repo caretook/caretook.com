@@ -13,7 +13,7 @@ import {
 } from "./blocks";
 
 export const TAGS_PERMISSIONS = {
-  // A care group's shared tag list (tags PRD). Every member reads it; anyone
+  // A care group's shared tag list. Every member reads it; anyone
   // who may log adds a tag (an Easy helper too). Owners, admins and
   // caretakers rename any tag, an Easy helper only one they created
   // (`groupOwn`; when two people add one tag offline, the first upload's

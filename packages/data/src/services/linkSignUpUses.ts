@@ -4,8 +4,8 @@ import { createHash } from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
 import { normalizeInviteEmail, verificationSchema } from "../db/schema";
 
-// A link's sign-up counts toward its `max_uses` (account-security slice 2,
-// B-333), so one link can't mint unlimited accounts. The person then asks to
+// A link's sign-up counts toward its `max_uses` (B-333), so one link can't
+// mint unlimited accounts. The person then asks to
 // join through the same link; that request mustn't count them again. The
 // sign-up leaves this marker (a `verification` row, Better Auth's short-lived
 // key-value table: no migration), keyed on the link and the hashed address,

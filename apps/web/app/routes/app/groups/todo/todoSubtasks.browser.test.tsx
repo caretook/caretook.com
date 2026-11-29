@@ -165,7 +165,13 @@ describe("the Subtasks band", () => {
 
     await userEvent.click(list.getByRole("checkbox", { name: "Mark “Label the boxes” done" }));
     await expect.element(PROGRESS()).toHaveTextContent("1 of 2 done");
-    await expect.element(band().getByRole("button", { name: "Undo Label the boxes" })).toBeInTheDocument();
+    await expect
+      .element(
+        page
+          .getByRole("alertdialog", { name: "Done: Label the boxes" })
+          .getByRole("button", { name: "Undo" }),
+      )
+      .toBeInTheDocument();
   });
 
   test("ticking the last open subtask shows the parent done", async () => {
@@ -198,7 +204,7 @@ describe("a subtask's page", () => {
     await expect.element(heading("Label the boxes")).toBeInTheDocument();
     expect((await removeTodo(device.db, TOP_FIELDS.id)).ok).toBe(true);
     await device.settle();
-    await expect.element(page.getByText("This todo was deleted.")).toBeVisible();
+    await expect.element(getByCss("[data-todo-deleted]")).toBeVisible();
   });
 
   test("a deleted parent's subtask is a 404 like any deleted todo", async () => {
