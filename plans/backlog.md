@@ -150,6 +150,8 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `care-booklet-3` | — | `care-booklet` | — | — |
 | `data-rights-3` | — | `data-rights-2` | — | — |
 | `code-health-9` | — | `code-health-6`, `med-intervals` | — | — |
+| `code-health-10` | — | `code-health-6` | — | — |
+| `code-health-11` | — | — | — | — |
 
 ## Summary
 
