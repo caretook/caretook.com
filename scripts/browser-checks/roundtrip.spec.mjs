@@ -1215,14 +1215,17 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
 
     // 6z. One member chooses an avatar; the other's device receives the two ids.
     await A.goto("/app/settings/account");
-    await A.getByRole("radiogroup", { name: "Color" })
+    const avatarCard = A.getByRole("region", { name: "Avatar" });
+    await avatarCard
+      .getByRole("radiogroup", { name: "Color" })
       .getByRole("radio", { name: "Jade" })
       .check({ force: true });
-    await A.getByRole("radiogroup", { name: "Icon" })
+    await avatarCard
+      .getByRole("radiogroup", { name: "Icon" })
       .getByRole("radio", { name: "Bird" })
       .check({ force: true });
-    await A.getByRole("button", { name: "Save" }).click();
-    await A.getByText("Saved.").waitFor();
+    await avatarCard.getByRole("button", { name: "Save" }).click();
+    await avatarCard.getByText("Saved.").waitFor();
     const look = await until(async () => {
       const [row] = await localRows(B, `SELECT avatar_color, avatar_icon FROM "user" WHERE id = ?`, [
         memberId,
