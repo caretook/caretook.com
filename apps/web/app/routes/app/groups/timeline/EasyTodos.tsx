@@ -2,7 +2,7 @@ import type { LocalTodo } from "~/lib/todos/todos.sync";
 
 import { ListChecks } from "lucide-react";
 import { Link } from "react-router";
-import { TodoTree, TodoUndoStatus, useTodoTick } from "~/components/todos";
+import { TodoTree, useTodoTick } from "~/components/todos";
 import { ICON_LG, LINK, Message, Skeleton } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
@@ -13,7 +13,7 @@ import { useEasyTodos } from "./useEasyTodos";
  * Easy mode's "My todos" card: my open todos as trees in the
  * shared `TodoTree`'s easy look (todo-subtasks-3), overdue and today first,
  * trees until five of mine show (a tree is never cut), each with a big tick
- * (Undo for about 10 s) and its title opening its page, and "See all" to the
+ * (Undo in the toast for about 10 s) and its title opening its page, and "See all" to the
  * Todos list on Mine. A step of mine shows under its ancestors, dimmed
  * context rows; a parent reads "n of m done" (its tick waits on open
  * subtasks). The easy roles, who have no Todos list, get every one of theirs
@@ -69,7 +69,6 @@ export function EasyTodos({
           progressOf={progressOf}
         />
       )}
-      <TodoUndoStatus groupId={group.id} className="text-base" />
       <Message tone="error" className="text-base!">
         {error}
       </Message>

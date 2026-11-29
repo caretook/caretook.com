@@ -6,7 +6,7 @@ import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
 import { useCallback, useState } from "react";
 import { Outlet, useLocation } from "react-router";
-import { TodoUndoStatus, useTodoTick } from "~/components/todos";
+import { useTodoTick } from "~/components/todos";
 import { sessionContext } from "~/lib/auth/session";
 import { subtaskProgressQuery, todosQuery, todoTreesQuery } from "~/lib/todos/todos.sync";
 import { membersQuery, readRows } from "~/lib/timeline/timeline.sync";
@@ -99,7 +99,6 @@ export default function Todos({ loaderData, params }: Route.ComponentProps) {
         })}
       />
 
-      <TodoUndoStatus groupId={params.groupId} />
       {error && <Message tone="error">{error}</Message>}
 
       <TodoSections

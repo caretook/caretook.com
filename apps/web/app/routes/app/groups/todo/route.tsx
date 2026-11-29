@@ -155,8 +155,6 @@ function TodoPage({ loaderData, params }: Route.ComponentProps) {
 
           {mayComplete && (
             <TodoCompletion
-              groupId={groupId}
-              todoId={todoId}
               title={todo.title}
               done={!!todo.doneAt}
               busy={tick.busy}
