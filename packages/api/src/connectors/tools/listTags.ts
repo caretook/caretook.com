@@ -3,6 +3,7 @@ import { z } from "zod";
 import { defineTool, READ_ANNOTATIONS } from "../registry";
 import { asMember } from "./shared";
 import { byTagName, liveUses, useCounts } from "./tagSupport";
+import { idSuffix } from "./textIds";
 
 /** The group's tags, A to Z, each with how many live records carry it. */
 export const listTags = defineTool({
@@ -26,7 +27,7 @@ export const listTags = defineTool({
     const text = tags.length
       ? [
           `${tags.length} tag${tags.length === 1 ? "" : "s"}:`,
-          ...tags.map((t) => `- ${t.name} (${t.items} item${t.items === 1 ? "" : "s"})`),
+          ...tags.map((t) => `- ${t.name} (${t.items} item${t.items === 1 ? "" : "s"})${idSuffix(t.id)}`),
         ].join("\n")
       : "No tags yet.";
     return { text, structured: { tags } };

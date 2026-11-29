@@ -9,6 +9,7 @@ import { z } from "zod";
 import { defineTool, READ_ANNOTATIONS } from "../registry";
 import { recipientAge } from "./readSupport";
 import { asMember, loadGroup } from "./shared";
+import { idSuffix } from "./textIds";
 import { sortConditions } from "@caretook/data/domain";
 
 const SEVERITY_RANK = { severe: 0, moderate: 1, mild: 2, unknown: 3 } as const;
@@ -111,7 +112,7 @@ export const recipientProfile = defineTool({
                 c.diagnosedBy && `diagnosed by ${c.diagnosedBy}`,
                 c.managedBy.length ? `managed by ${c.managedBy.join(", ")}` : null,
               ].filter(Boolean);
-              return `${c.name}${bits.length ? ` (${bits.join("; ")})` : ""}`;
+              return `${c.name}${bits.length ? ` (${bits.join("; ")})` : ""}${idSuffix(c.id)}`;
             })
             .join("; ")}.`
         : profile.noKnownConditions

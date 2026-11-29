@@ -15,6 +15,7 @@ import { zonedIso } from "../time";
 import { LIST_PAGE_MAX, pageOf, pagingInput } from "./readSupport";
 import { asMember, loadGroup } from "./shared";
 import { liveUses, resolveTag, tagsByRecord, tagsOf, tagsSuffix } from "./tagSupport";
+import { idSuffix, moreLines } from "./textIds";
 import { doneOrder, todoOrder, todoState } from "@caretook/data/domain";
 
 const input = z.object({
@@ -151,15 +152,15 @@ export const taggedItems = defineTool({
           : item.kind === "todo"
             ? `Todo: ${item.title} [${item.status}]${item.dueOn ? ` due ${item.dueOn}` : ""}`
             : `${item.kind === "provider" ? "Provider" : "Medication"}: ${item.title} (${item.status})`;
-      return `- ${head}${tagsSuffix(item.tags)}`;
+      return `- ${head}${idSuffix(item.id)}${tagsSuffix(item.tags)}`;
     };
     const text = page.items.length
       ? [
-          `${all.length} item${all.length === 1 ? "" : "s"} tagged ${tag.name} (${timeZone}):`,
+          `${all.length} item${all.length === 1 ? "" : "s"} tagged ${tag.name}${idSuffix(tag.id)} (${timeZone}):`,
           ...page.items.map(line),
-          ...(page.nextCursor ? ["More: call again with nextCursor."] : []),
+          ...moreLines(page.nextCursor),
         ].join("\n")
-      : `Nothing${args.kinds?.length ? ` of those kinds` : ""} carries ${tag.name}.`;
+      : `Nothing${args.kinds?.length ? ` of those kinds` : ""} carries ${tag.name}${idSuffix(tag.id)}.`;
     return {
       text,
       structured: {
