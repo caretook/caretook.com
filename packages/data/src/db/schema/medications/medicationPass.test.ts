@@ -1,18 +1,26 @@
-import type { MedicationSchedule } from "./medication";
+import type { MedicationSchedule, PassMovedDetails } from "./medication";
 
 import { describe, expect, it } from "vitest";
 import {
   canAddPass,
   medicationPassContentZSchema,
+  medicationPassCreateZSchema,
+  medicationPassUpdateZSchema,
+  medicationPassUpsertZSchema,
   medicationsInPass,
   nextSortOrder,
   passMoved,
   passMovedId,
   passNameTaken,
+  passTimingText,
+  passTimingZSchema,
+  scheduleWithPasses,
   slotTimes,
   sortPasses,
   withoutPass,
 } from "./medicationPass";
+import { medicationScheduleZSchema } from "./medication";
+import { passMovedText, scheduleText } from "./medicationDisplay";
 import { timelineEntryContentZSchema } from "../timeline/timelineEntry";
 
 const MORNING = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b9d1001";
@@ -197,6 +205,206 @@ describe("passMoved", () => {
     );
     expect(passMovedId(MORNING, "2026-11-17T21:45:25.229Z")).not.toBe(
       passMovedId(EVENING, "2026-11-17T21:45:25.229Z"),
+    );
+  });
+});
+
+const COMFORT = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b9d1004";
+const every4 = {
+  type: "interval" as const,
+  everyMinutes: 240,
+  from: "given" as const,
+  startsAt: "2026-11-19T16:00:00.000Z",
+};
+const every6 = { ...every4, everyMinutes: 360 };
+const comfort = { ...pass(COMFORT, "Comfort", "08:00", 3), timing: every4 };
+
+describe("a pass's timing", () => {
+  const issuePaths = (value: unknown) =>
+    passTimingZSchema.safeParse(value).error?.issues.map((i) => i.path.join(".")) ?? [];
+
+  it("is null or an interval; a bad rule is refused at its path", () => {
+    expect(passTimingZSchema.parse(null)).toBeNull();
+    expect(passTimingZSchema.parse({ ...every4, startsAt: "2026-11-19T08:00:00-08:00" })).toEqual(every4);
+    expect(issuePaths({ ...every4, everyMinutes: 90 })).toEqual(["everyMinutes"]);
+    expect(issuePaths({ ...every4, from: "taken" })).toEqual(["from"]);
+    expect(issuePaths({ ...every4, startsAt: "soon" })).toEqual(["startsAt"]);
+    expect(issuePaths({ ...every4, type: "clock" })).toEqual(["type"]);
+    expect(passTimingZSchema.safeParse({ ...every4, extra: 1 }).success).toBe(false);
+  });
+
+  it("is optional on create, upsert and update", () => {
+    const input = { id: COMFORT, groupId: MORNING, name: "Comfort", time: "08:00" };
+    for (const schema of [medicationPassCreateZSchema, medicationPassUpsertZSchema]) {
+      expect(schema.parse({ ...input, timing: every4 }).timing).toEqual(every4);
+      expect(schema.parse({ ...input, timing: null }).timing).toBeNull();
+      expect("timing" in schema.parse(input)).toBe(false);
+      expect(
+        schema
+          .safeParse({ ...input, timing: { ...every4, everyMinutes: 90 } })
+          .error?.issues.map((i) => i.path),
+      ).toEqual([["timing", "everyMinutes"]]);
+    }
+    expect(medicationPassUpdateZSchema.parse({ timing: every4 })).toEqual({ timing: every4 });
+    expect(medicationPassUpdateZSchema.parse({ timing: null })).toEqual({ timing: null });
+    expect(medicationPassUpdateZSchema.parse({ name: "Comfort" })).toEqual({ name: "Comfort" });
+  });
+
+  it("reads as its interval, a clock time as none", () => {
+    expect(passTimingText(every4)).toBe("every 4 hours, from when given");
+    expect(passTimingText(null)).toBeNull();
+  });
+});
+
+describe("scheduleWithPasses", () => {
+  const passes = [morning, evening, comfort];
+
+  it("reads a medication in an interval pass as its rule, with the pass and the amount", () => {
+    expect(scheduleWithPasses(scheduled({ passId: COMFORT, amount: "5 mg" }), passes)).toEqual({
+      ...every4,
+      passId: COMFORT,
+      amount: "5 mg",
+    });
+    expect(scheduleWithPasses(scheduled({ passId: COMFORT }), passes)).toEqual({
+      ...every4,
+      passId: COMFORT,
+    });
+  });
+
+  it("keeps a deleted interval pass's rule", () => {
+    const gone = { ...comfort, deletedAt: "2026-11-20T00:00:00.000Z" };
+    expect(scheduleWithPasses(scheduled({ passId: COMFORT }), [gone])).toEqual({
+      ...every4,
+      passId: COMFORT,
+    });
+  });
+
+  it("leaves clock passes, unknown passes, own intervals and as needed alone", () => {
+    const own: MedicationSchedule = { ...every6, amount: "1" };
+    for (const schedule of [
+      scheduled({ passId: MORNING }, { time: "14:00" }),
+      scheduled({ passId: NOON }),
+      own,
+      { type: "asNeeded" } as MedicationSchedule,
+    ])
+      expect(scheduleWithPasses(schedule, passes)).toBe(schedule);
+  });
+
+  it("reads a mix as the interval alone", () => {
+    expect(
+      scheduleWithPasses(
+        scheduled({ passId: MORNING }, { passId: COMFORT, amount: "2" }, { time: "14:00" }),
+        passes,
+      ),
+    ).toEqual({ ...every4, passId: COMFORT, amount: "2" });
+  });
+
+  it("sets a passId no save accepts", () => {
+    const read = scheduleWithPasses(scheduled({ passId: COMFORT }), passes);
+    expect(medicationScheduleZSchema.safeParse(read).success).toBe(false);
+  });
+});
+
+describe("an interval pass's slots", () => {
+  it("has no clock time in slotTimes", () => {
+    expect(slotTimes(scheduled({ passId: MORNING }, { passId: COMFORT }), [morning, comfort])).toEqual([
+      { time: "08:00", passId: MORNING, amount: null },
+    ]);
+  });
+
+  it("becomes the medication's own interval schedule without the pass", () => {
+    expect(withoutPass(scheduled({ passId: COMFORT, amount: "5 mg" }), comfort)).toEqual({
+      ...every4,
+      amount: "5 mg",
+    });
+    expect(withoutPass(scheduled({ passId: COMFORT }, { passId: EVENING }), comfort)).toEqual(every4);
+    const elsewhere = scheduled({ passId: EVENING });
+    expect(withoutPass(elsewhere, comfort)).toBe(elsewhere);
+  });
+});
+
+describe("a timing change's entry", () => {
+  const clock = { ...comfort, timing: null };
+  const moved = (before: typeof comfort | typeof clock, after: typeof comfort | typeof clock) =>
+    passMoved(before, after, [MORNING]);
+
+  it("carries both timings: clock to interval, interval to interval, interval to clock", () => {
+    const details = {
+      change: "passMoved",
+      passId: COMFORT,
+      passName: "Comfort",
+      beforeTime: "08:00",
+      afterTime: "08:00",
+      medicationIds: [MORNING],
+    };
+    expect(moved(clock, comfort)).toEqual({ ...details, beforeTiming: null, afterTiming: every4 });
+    expect(passMoved({ time: "08:00" }, comfort, [MORNING])).toEqual({
+      ...details,
+      beforeTiming: null,
+      afterTiming: every4,
+    });
+    expect(moved({ ...comfort, timing: every6 }, comfort)).toEqual({
+      ...details,
+      beforeTiming: every6,
+      afterTiming: every4,
+    });
+    expect(moved(comfort, { ...clock, time: "09:00" })).toEqual({
+      ...details,
+      afterTime: "09:00",
+      beforeTiming: every4,
+      afterTiming: null,
+    });
+  });
+
+  it("is nothing for an unchanged save, the same moment written another way, or no timing given", () => {
+    expect(moved(comfort, { ...comfort, name: "Comfort meds" })).toBeNull();
+    expect(
+      moved(comfort, { ...comfort, timing: { ...every4, startsAt: "2026-11-19T08:00:00-08:00" } }),
+    ).toBeNull();
+    expect(passMoved(comfort, { id: COMFORT, name: "Comfort", time: "08:00" }, [])).toBeNull();
+  });
+
+  it("is a valid medication change entry that keeps its timings", () => {
+    const details = moved(clock, comfort);
+    const entry = timelineEntryContentZSchema.parse({
+      kind: "medicationChange",
+      occurredAt: "2026-11-17T10:00:00.000Z",
+      timeZone: "America/Los_Angeles",
+      details,
+    });
+    expect(entry.details).toEqual(details);
+  });
+
+  it("reads as the change of timing", () => {
+    const text = (...args: Parameters<typeof moved>) => passMovedText(moved(...args) as PassMovedDetails);
+    expect(text(clock, comfort)).toBe("Comfort: from 8:00 to every 4 hours, from when given");
+    expect(text({ ...comfort, timing: every6 }, comfort)).toBe(
+      "Comfort: from every 6 hours, from when given to every 4 hours, from when given",
+    );
+    expect(text(comfort, { ...clock, time: "09:00" })).toBe(
+      "Comfort: from every 4 hours, from when given to 9:00",
+    );
+    expect(text(comfort, { ...comfort, timing: { ...every4, startsAt: "2026-11-19T18:00:00.000Z" } })).toBe(
+      "Comfort: next dose time changed",
+    );
+    expect(text(clock, { ...clock, time: "08:30" })).toBe("Comfort moved 8:00 → 8:30");
+  });
+});
+
+describe("scheduleText in an interval pass", () => {
+  const passes = [morning, comfort];
+
+  it("names the pass with its timing, stored or resolved, with an amount of its own", () => {
+    const schedule = scheduled({ passId: COMFORT, amount: "5 mg" });
+    const text = "Comfort, every 4 hours, from when given";
+    expect(scheduleText(schedule, passes, "5 mg")).toBe(text);
+    expect(scheduleText(schedule, passes, "2 mg")).toBe(`${text} (5 mg)`);
+    expect(scheduleText(scheduleWithPasses(schedule, passes), passes, "5 mg")).toBe(text);
+  });
+
+  it("reads a mix as the interval alone", () => {
+    expect(scheduleText(scheduled({ passId: MORNING }, { passId: COMFORT }), passes)).toBe(
+      "Comfort, every 4 hours, from when given",
     );
   });
 });
