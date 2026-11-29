@@ -1,5 +1,6 @@
 import type { EntryResult, NamedTag } from "./loadSearch";
 import type { UnitChoices } from "@caretook/data/schema";
+import type { EntryLook } from "~/components/entry";
 import type { ParsedSearch } from "@caretook/data/domain";
 
 import { TimelineEntryRow } from "~/components/entry";
@@ -11,7 +12,8 @@ import { entryOpen } from "~/lib/timeline/entryOpen";
  * matches marked. It opens as the timeline would (`entryOpen`): a note or
  * event's page for everyone, a symptom's, vital's or dose's edit sheet for
  * writers (closing it comes back here), and nothing for a viewer's symptom.
- * No Edit or Delete: the ⋯ keeps Copy link and Print.
+ * No Edit or Delete: the ⋯ keeps Copy link and Print. `look` is the row's
+ * (Condensed, search's, unless a list chooses Full).
  */
 export function EntryResultItem({
   entry,
@@ -23,6 +25,7 @@ export function EntryResultItem({
   tagsReadOnly,
   nameOf,
   imageOf,
+  look = "condensed",
 }: {
   entry: EntryResult;
   groupId: string;
@@ -36,6 +39,7 @@ export function EntryResultItem({
   /** A member's name and picture by user id (the group's members, read once by the list). */
   nameOf: (userId: string) => string;
   imageOf: (userId: string) => string | null;
+  look?: EntryLook;
 }) {
   const open = entryOpen({ groupId, entry, canWrite, search: "" });
   return (
@@ -50,6 +54,7 @@ export function EntryResultItem({
       tags={tags}
       tagsReadOnly={tagsReadOnly}
       elsewhere
+      look={look}
       data-result="entry"
       data-result-id={entry.id}
       data-opens={open ? (open.sheet ? "sheet" : "page") : "none"}
