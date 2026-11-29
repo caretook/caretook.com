@@ -135,6 +135,40 @@ fieldset:disabled :is(.input, .select, .textarea) {
   :root {
     transition: --app-header-squeeze var(--motion) var(--motion-ease);
   }
+  :root[data-pull="settle"] {
+    transition:
+      --app-header-squeeze var(--motion) var(--motion-ease),
+      --pull-y var(--motion) var(--motion-ease);
+  }
+}
+
+/* Pull to refresh (routes/app/layout/PullToRefresh.tsx): the whole /app
+   frame (the header, every screen under it, the tab bar) moves down as one by
+   --pull-y while the page is pulled (`data-pull="drag"`, following the
+   finger), then eases back to rest (`"settle"`; at once under reduce motion).
+   A transform only, set only while a pull lasts, so the page's layout never
+   changes and fixed parts keep the viewport the rest of the time. The strip
+   the pull uncovers above the page is the primary colour; the indicator stays
+   where it is, in that strip. The installed app's own overscroll bounce is
+   off, so the page moves only with this. */
+@property --pull-y {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+:root[data-pull] :is([data-app-header-space], [data-app-header-space] ~ :not([data-pull-refresh])) {
+  transform: translateY(var(--pull-y));
+}
+:root[data-pull] [data-tab-bar] {
+  transition: none;
+}
+:root[data-pull] body {
+  background-image: linear-gradient(var(--color-primary) var(--pull-y), transparent var(--pull-y));
+}
+@media (display-mode: standalone) {
+  :root:has([data-app-header]) {
+    overscroll-behavior-y: none;
+  }
 }
 
 /* A day's sticky heading band (DayHeader): the page's own colour, opaque,
