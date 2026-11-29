@@ -84,7 +84,7 @@ describe("Today", () => {
     ]);
     const row = await found(() => TODAY()?.querySelector(`[data-slot="${DONEPEZIL.id}@${clockAt(-6)}"]`));
     await expect.poll(() => warnings(row)).toEqual([twiceText(-5, -2)]);
-    expect(row.querySelector("[data-extra-dose-badge]")?.textContent).toBe("Double dose");
+    expect(row.querySelector("[data-extra-dose-badge]")).not.toBeNull();
   });
 
   test("a pass with a medication given twice says so on the closed card, and in its row once open", async () => {
@@ -125,10 +125,11 @@ describe("Today", () => {
     await expect
       .poll(
         () =>
-          TODAY()?.querySelector(`[data-slot="${DONEPEZIL.id}@${clockAt(-6)}"] [data-slot-state]`)
-            ?.textContent,
+          TODAY()?.querySelector<HTMLElement>(
+            `[data-slot="${DONEPEZIL.id}@${clockAt(-6)}"] [data-slot-state]`,
+          )?.dataset.slotState,
       )
-      .toMatch(/^Given/);
+      .toBe("given");
     expect(TODAY()?.querySelector(`[data-as-needed="${ONDANSETRON.id}"]`)?.textContent).toContain(
       "1 of 1 today",
     );
@@ -170,7 +171,7 @@ describe("the medication page", () => {
     });
     const region = await found(PAGE);
     expect(warnings(region)).toEqual([twiceText(-5, -2)]);
-    expect(region.querySelector("[data-extra-dose-badge]")?.textContent).toBe("Double dose");
+    expect(region.querySelector("[data-extra-dose-badge]")).not.toBeNull();
   });
 
   test("a single dose shows none; a second one from another device brings it", async () => {
