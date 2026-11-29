@@ -12,7 +12,7 @@ import { at, fx, symptomType, TEST_GROUP } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
 import { NEEDS_CONNECTION } from "./groupSettings";
 
-// The Symptoms page in group settings (symptom-catalog-2 slice 5): the
+// The Symptoms page in group settings: the
 // group's symptoms A to Z with a live count of the live entries using each,
 // then an Archived section; a merged symptom (a tombstone) isn't listed.
 // Writers archive and unarchive through the API (the test's `api`
@@ -20,7 +20,7 @@ import { NEEDS_CONNECTION } from "./groupSettings";
 // lists only; offline, a tap says it needs a connection. Who may is
 // groupSettings.test.ts's `symptomCatalogAccess`; what the server decides is
 // syncSymptomTypes.int.test.ts's. Owners delete a symptom into another
-// active one (symptom-catalog-3 slice 4): the dialog names both and how many
+// active one: the dialog names both and how many
 // entries move, `replace` runs online, and the row leaves once its tombstone
 // syncs back.
 
