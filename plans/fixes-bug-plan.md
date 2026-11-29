@@ -21,6 +21,8 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 Idle hand-over after wave 41: no slice in flight.
 
+**Wave 42 check** (2026-11-29, after a restart): no journal, no slice worktrees or unmerged slices; ingest found nothing new; no triaged fixes-bug items (B-752 under ci-flakes; B-1046 held for report 2). Closing (`risa rm fixes-bug`).
+
 **Wave 40 check** (2026-11-29): no slice worktrees or unmerged slices; ingest found nothing new; no triaged fixes-bug items (B-752 parked under ci-flakes; B-1046 in-progress, held for report 2). Anchors flag slice 106 (`plans/inbox.md` not on dev): fix before the next slice is written. Nothing runnable: rotated to close.
 
 **Wave 39 landed** (2026-11-29): PR #418 (dev b74b98f), Codex out of credits (--no-review), CI components green (run 46264981096) + components on the forced-sync tip 13c32341 (run 46265893963; dev-brake notice B-1103 still up); no browser checks needed; to-test `2026-11-29-0814-fixes-bug.md`. B-1125 done (slice 111 merged 4d1904aa4: `toast()` gains `onClose`). Slice worktree removed.
