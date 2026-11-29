@@ -232,6 +232,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "admin.users.disable": staff,
   "admin.users.enable": staff,
   "admin.users.setRole": staff,
+  "admin.users.resetTwoFactor": staff,
   "admin.users.groupLimit": staff,
   "admin.users.setGroupLimit": staff,
   "admin.groups.search": staff,
