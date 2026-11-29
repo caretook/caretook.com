@@ -8,16 +8,16 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-29). Slice agents on opus (real logic in every slice).
 
-**Now:** wave 1 running: slices 1 and 3 started 2026-11-29 (worktrees `.loops/undo-first-1`, `-3`; agents on opus). B-1040 claimed. Slice 3 handed off: its registry test is `packages/api/src/syncRestoreOwn.int.test.ts`; slices 4 and 5 must send the scrubbed columns (title, body, details, place, cancel_reason) in a restore PATCH; at landing fix `restoreOwnDose` in docs/domain/medications.md and the comment in `passLogs.sync.ts:150` (slice 2).
+**Now:** wave 1 merged; its CI run (components) is out. Was: slices 1 and 3 started 2026-11-29 (worktrees `.loops/undo-first-1`, `-3`; agents on opus). B-1040 claimed. Slice 1 notes: `clearTodoUndo` kept as a one-line alias (8 component tests import it); slice 2 needs a drop-without-undo and a no-toast `place` in the store; todos.md's 10 s join line is stale (fold at landing). Slice 3 notes: its registry test is `packages/api/src/syncRestoreOwn.int.test.ts`; slices 4 and 5 must send the scrubbed columns (title, body, details, place, cancel_reason) in a restore PATCH; at landing fix `restoreOwnDose` in docs/domain/medications.md and the comment in `passLogs.sync.ts:150` (slice 2).
 
-| Slice | Wave | State                    | Merge into `prd/undo-first` (slice commits) |
-| ----- | ---- | ------------------------ | ------------------------------------------- |
-| 1     | 1    | started                  |                                             |
-| 2     | 2    | planned                  |                                             |
-| 3     | 1    | handed off (`bf9c91f3b`) |                                             |
-| 4     | 2    | planned                  |                                             |
-| 5     | 2    | planned                  |                                             |
-| 6     | 3    | planned                  |                                             |
+| Slice | Wave | State   | Merge into `prd/undo-first` (slice commits) |
+| ----- | ---- | ------- | ------------------------------------------- |
+| 1     | 1    | merged  | `0da35f7da` (`b8d8f956e`, `58e91d506`)      |
+| 2     | 2    | planned |                                             |
+| 3     | 1    | merged  | `f69657e1e` (`bf9c91f3b`)                   |
+| 4     | 2    | planned |                                             |
+| 5     | 2    | planned |                                             |
+| 6     | 3    | planned |                                             |
 
 **Backlog:** claim a slice's item when it starts; `risa backlog done` an item when its last slice merges. B-1040 is not done when this topic lands: its rest is `undo-first-2`'s item (the report names it).
 
