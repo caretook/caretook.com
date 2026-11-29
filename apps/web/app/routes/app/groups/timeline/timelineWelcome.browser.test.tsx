@@ -1,10 +1,11 @@
 import type { DeviceOptions } from "../../../../../test/device";
 import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 
-import { beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { closeQuickEntry, quickEntryIsOpen } from "~/lib/assistant/quickEntryOpen";
 import * as timeline from "./route";
 import { chooseEasyMode } from "./timelineWorld";
 
@@ -28,8 +29,10 @@ const welcome = () => document.querySelector("[data-welcome-card]");
 const heading = () => page.getByRole("heading", { name: "Timeline", level: 1 });
 const easyView = () => document.querySelector("[data-easy-timeline]");
 const easyToday = () => document.querySelector("[data-easy-today]");
+const quickField = () => document.querySelector("[data-quick-entry] textarea");
 
 beforeEach(() => localStorage.clear());
+afterEach(() => closeQuickEntry());
 
 describe("the setter", () => {
   test("a lone owner's full timeline has no setup card, and the invite card", async () => {
@@ -101,7 +104,7 @@ describe("the welcome", () => {
 
     await open(fixtures);
     await expect.element(heading()).toBeVisible();
-    await expect.poll(() => document.querySelector("[data-quick-entry] textarea")).not.toBeNull();
+    await expect.poll(() => document.querySelector("[data-empty-today]")).not.toBeNull();
     expect(welcome()).toBeNull();
   });
 
@@ -138,19 +141,18 @@ describe("the welcome", () => {
 
 // B-629: the dismiss button leaves with its card, so focus moves on instead of falling to the body.
 describe("focus after dismissing", () => {
-  const quickField = () => document.querySelector("[data-quick-entry] textarea");
   const dismissByKeyboard = async () => {
     page.getByRole("button", { name: "Dismiss welcome" }).element().focus();
     await userEvent.keyboard("{Enter}");
   };
 
-  test("a caretaker's goes to the quick-entry box", async () => {
+  test("a caretaker's goes to the Timeline heading", async () => {
     await open(invited("caretaker"));
     await expect.poll(welcome).not.toBeNull();
     await dismissByKeyboard();
     await expect.poll(welcome).toBeNull();
     expect(document.activeElement).not.toBe(document.body);
-    expect(document.activeElement).toBe(quickField());
+    expect(document.activeElement).toBe(heading().element());
   });
 
   test("a viewer's goes to the Timeline heading", async () => {
@@ -176,5 +178,24 @@ describe("focus after dismissing", () => {
     await dismissByKeyboard();
     await expect.poll(welcome).toBeNull();
     expect(document.activeElement).toBe(easyView()?.querySelector("h1"));
+  });
+});
+
+// Quick entry is the Jot window (the group layout's), not a box on the full timeline.
+describe("the full timeline and Jot", () => {
+  test("a caretaker's full timeline has no quick-entry box; Add an entry on the empty Today opens Jot", async () => {
+    await open(invited("caretaker"));
+    await expect.element(heading()).toBeVisible();
+    const add = page.getByRole("button", { name: "Add an entry" });
+    await expect.element(add).toBeVisible();
+    expect(quickField()).toBeNull();
+    expect(page.getByRole("textbox", { name: "What happened?" }).query()).toBeNull();
+    expect(quickEntryIsOpen()).toBe(false);
+
+    await userEvent.click(add);
+    await expect.poll(quickEntryIsOpen).toBe(true);
+    // The box is the Jot window's (the frame's sheet), not the page's.
+    await expect.poll(() => quickField()?.closest("dialog, [role=dialog]")).toBeTruthy();
+    expect(document.querySelector("main [data-quick-entry]")).toBeNull();
   });
 });
