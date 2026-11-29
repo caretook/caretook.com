@@ -2,8 +2,8 @@ import type { DeviceRoute } from "../../../../../../test/device";
 import type { Fixture } from "../../../../../../test/fixtures";
 
 import { describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
-import { found } from "../../../../../../test/found";
+import { page, userEvent } from "vitest/browser";
+import { found, waitUntil } from "../../../../../../test/found";
 import { renderWithDevice } from "../../../../../../test/device";
 import { at, fx, medicationPass, newId } from "../../../../../../test/fixtures";
 import * as timeline from "../route";
@@ -18,6 +18,9 @@ import * as passSheet from "./route";
 // timeline. The device never connects, so every write here is the offline
 // one too. The sheet's form rules are passSheet.test.ts's; the fold is
 // passLogs.test.ts's; the row's look is timelineStrips.browser.test.tsx's.
+// The row's ⋯ menu is the entries' (Edit, Copy link, Delete for writers;
+// Copy link for viewers): Edit opens the sheet, Delete removes the round with
+// no confirm, and its toast's Undo logs the doses again.
 
 const ROUTES: DeviceRoute[] = [
   {
@@ -191,5 +194,68 @@ describe("a pass log", () => {
     const sheet = await open("viewer", `${SHEET_URL}?kind=dose`);
     await expect.poll(() => sheet.location()).toBe(DOSE_URL);
     expect(SHEET()).toBeNull();
+  });
+});
+
+const actions = () => row()?.querySelector<HTMLButtonElement>('button[aria-label^="Actions for"]') ?? null;
+const menuItems = () => [...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent?.trim());
+const openMenu = async () => {
+  await userEvent.click(await found(actions));
+  await waitUntil(() => menuItems().length > 0, "the round's ⋯ menu");
+};
+const REMOVED_TOAST = () => document.querySelector<HTMLElement>(`[data-pass-log-removed="${LOG}"]`);
+
+describe("a pass log's ⋯ menu", () => {
+  test("a writer's has Edit, Copy link and Delete; a viewer's has Copy link only", async () => {
+    const device = await open();
+    expect(actions()?.getAttribute("aria-label")).toMatch(/^Actions for Log log at /);
+    await openMenu();
+    expect(menuItems()).toEqual(["Edit", "Copy link", "Delete"]);
+    await userEvent.keyboard("{Escape}");
+    await waitUntil(() => !document.querySelector("[role=menu]"), "the menu closed");
+    await device.screen.unmount();
+
+    await open("viewer");
+    await openMenu();
+    expect(menuItems()).toEqual(["Copy link"]);
+  });
+
+  test("Edit opens the round's pass sheet", async () => {
+    const device = await open();
+    await openMenu();
+    await userEvent.click(page.getByRole("menuitem", { name: "Edit" }));
+    await expect.poll(() => device.location()).toBe(`${SHEET_URL}?kind=dose`);
+    await expect.poll(fieldsets).toBe(3);
+  });
+
+  test("Delete removes every dose in the round with no confirm; the toast's Undo brings them back", async () => {
+    const device = await open();
+    await openMenu();
+    await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
+    await expect.poll(row).toBeNull();
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    const gone = await logRows(device);
+    expect(gone).toHaveLength(3);
+    expect(gone.every((d) => d.live === 0)).toBe(true);
+
+    const toast = await found(REMOVED_TOAST);
+    expect(toast.textContent).toContain("Log log deleted");
+    await userEvent.click(
+      await found(() =>
+        [...(REMOVED_TOAST()?.querySelectorAll("button") ?? [])].find(
+          (b) => b.textContent?.trim() === "Undo",
+        ),
+      ),
+    );
+    await expect.poll(rowText).toBe("Log: 2 given, 1 refused");
+    const back = (await logRows(device)).filter((d) => d.live === 1);
+    expect(back).toEqual(
+      expect.arrayContaining([
+        { medicationId: QA.id, status: "given", amount: "1 tablet", live: 1 },
+        { medicationId: QB.id, status: "given", amount: "1 tablet", live: 1 },
+        { medicationId: QC.id, status: "refused", amount: "1 tablet", live: 1 },
+      ]),
+    );
+    expect(back).toHaveLength(3);
   });
 });
