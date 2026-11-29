@@ -10,16 +10,16 @@
 
 **History:** earlier hand-offs and landed waves' rows are in [`plans/tags-4-history.md`](tags-4-history.md) (`risa status-trim`).
 
-**Now (2026-11-28, hand-over):** wave 3 (slice 5, opus, merged 432ea8b5b) **landed** in dev through PR #374 (components green, run 46210896214 on d32807a78; Codex clean); to-test `to-test/2026-11-28-2028-tags-4.md`; report filed. Dev brake B-1071 is cleared (backlog session), so unrelated landings no longer force `risa sync --force`. No slice worktrees left. Next session: wave 4 = slice 6 (Condensed/Full; opus) **plus B-1095** (Codex P2: typing or clearing the box resets Show to All; `tagsFilterBar` in `plannerFilters.tsx` uses `barOf`'s timeline `setQuery`, which drops the Tags `?kind=`; add a setter that keeps it and a unit test in `tagsTabFilters.test.ts`): give it to slice 6's agent as an extra or a fix agent. Slice 5 notes: `useTagsTab`/`loadTagsTab` take a third `filter` arg; "See all" adds `?all=<kind>`. Browser checks: `--changed` only, never `--suite` unasked.
+**Now (2026-11-28):** resumed after a rotation; `risa sync` found prd/tags-4 current with dev. **Wave 4 started:** slice 6 (Condensed/Full) in worktree `tags-4-6`, agent on **opus**, with **B-1095** (Codex P2 from wave 3: typing or clearing the Tags box resets Show to All) folded in as an extra commit and a unit test in `tagsTabFilters.test.ts`; B-1095 claimed by prd/tags-4. Wave 3 landed in dev via PR #374 (to-test `to-test/2026-11-28-2028-tags-4.md`). Slice 5 notes: `useTagsTab`/`loadTagsTab` take a third `filter` arg; "See all" adds `?all=<kind>`. Browser checks: `--changed` only, never `--suite` unasked. Slice 6 is the last slice; its merge runs `risa backlog done B-972` (and B-1095).
 
-| Slice | Wave | State   | Merge into `prd/tags-4` (slice commits) |
-| ----- | ---- | ------- | --------------------------------------- |
-| 1     | 1    | merged  | 7e738f7d8 (1363a73c9)                   |
-| 2     | 1    | merged  | ee10842f2 (dd68e8369)                   |
-| 3     | 1    | merged  | 9efb7b67f (12c7f2d9f)                   |
-| 4     | 2    | merged  | 6d14b245f (346d6dd5a)                   |
-| 5     | 3    | landed  | 432ea8b5b (ae88d9c6e)                   |
-| 6     | 4    | planned |                                         |
+| Slice | Wave | State                    | Merge into `prd/tags-4` (slice commits) |
+| ----- | ---- | ------------------------ | --------------------------------------- |
+| 1     | 1    | merged                   | 7e738f7d8 (1363a73c9)                   |
+| 2     | 1    | merged                   | ee10842f2 (dd68e8369)                   |
+| 3     | 1    | merged                   | 9efb7b67f (12c7f2d9f)                   |
+| 4     | 2    | merged                   | 6d14b245f (346d6dd5a)                   |
+| 5     | 3    | landed                   | 432ea8b5b (ae88d9c6e)                   |
+| 6     | 4    | running (opus, tags-4-6) |                                         |
 
 ## Architectural decisions
 
