@@ -12,7 +12,7 @@
 
 **Wave 1: landed** in dev through PR #379 (2026-11-28, tier components, Codex clean; CI run 46213805496 a flake outside the branch, filed B-1097). Slice 1 merged 6b730bdc8; its worktree removed. Docs folded (live-notes.md `readNoteStart`, layout.md shared reads). Report filed (ask a472); to-test file `to-test/2026-11-28-2111-code-health-6.md`.
 
-**Wave 2: starting** (2026-11-28, new orchestrator session): backlog ingested (B-1098 filed, fixes-nit: `readCarePeriodPage` onto `readNoteStart`), dev synced (b05a6b30d, CI lists only, no recheck). Slices 2–6 start now, each on opus. Resolve `libLayout.test.ts` `SQL_EXCEPTIONS` merges by keeping every deletion.
+**Wave 2: starting** (2026-11-28, new orchestrator session): backlog ingested (B-1098 filed, fixes-nit: `readCarePeriodPage` onto `readNoteStart`), dev synced (b05a6b30d, CI lists only, no recheck). Slices 2–6 started, worktrees `code-health-6-<n>`, agents spawned on opus; watch running. Resolve `libLayout.test.ts` `SQL_EXCEPTIONS` merges by keeping every deletion.
 
 | Slice | Wave | State   | Merge into `prd/code-health-6` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
