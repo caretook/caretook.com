@@ -107,6 +107,36 @@ fieldset:disabled :is(.input, .select, .textarea) {
     "Segoe UI Symbol", "Noto Color Emoji";
 }
 
+/* The /app header (routes/app/layout/route.tsx, B-1138): fixed at the top
+   over a 4rem spacer, 4rem tall at the top of the page and 3rem once the page
+   has scrolled (`data-compact`; `lib/app-shell/appHeader.ts` has the same
+   sizes). --app-header-h is its height now (0 outside /app): its own height,
+   the `top` of every sticky heading under it, and the scroll padding that
+   keeps a scrolled-to element clear of it. What eases (not under reduce
+   motion) is --app-header-squeeze, registered so it can, and 0 at the full
+   height, so the header and the headings under it move together and a header
+   that has just appeared doesn't grow in. */
+@property --app-header-squeeze {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+:root {
+  --app-header-h: 0px;
+}
+:root:has([data-app-header]) {
+  --app-header-h: calc(4rem - var(--app-header-squeeze));
+  scroll-padding-top: var(--app-header-h);
+}
+:root:has([data-app-header][data-compact]) {
+  --app-header-squeeze: 1rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    transition: --app-header-squeeze var(--motion) var(--motion-ease);
+  }
+}
+
 /* A day's sticky heading band (DayHeader): the page's own colour, opaque,
    so rows scroll under it unseen. Borderless and window-wide: the shadow
    paints the colour out to both edges and the clip keeps it to the band's

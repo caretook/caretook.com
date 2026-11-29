@@ -22,6 +22,7 @@ import { SyncIndicator } from "./SyncIndicator";
 import { UpdateNotice } from "./UpdateNotice";
 import { useSeveralGroups, useEasyFrame } from "./useEasyFrame";
 import { UserMenu } from "./UserMenu";
+import { useScrolledDown } from "./useScrolledDown";
 
 // Shared by web + native. Do not export a server `loader` or `action` from /app routes.
 
@@ -64,6 +65,12 @@ export function clientLoader({ context }: Route.ClientLoaderArgs) {
  *   which toasts "A new version is ready" when a new service worker waits;
  * - `PullToRefresh`: in the installed app, a pull down from the top reloads.
  *
+ * The header stays at the top of the screen (fixed, over an in-flow spacer of
+ * its full height, so it never moves the page): 64px at the top of the page,
+ * 48px once the page has scrolled a few pixels (`useScrolledDown`), its height
+ * eased by app.css's `--app-header-h`, which sticky headings below it use as
+ * their `top`. Its controls keep their size, so they stay as easy to tap.
+ *
  * Screens outside a group (`/app`, `/app/settings`) get the header without a
  * group menu, sections or tab bar. So does a timeline in easy mode
  * (`useEasyFrame`), which keeps the search magnifier and has a reduced user
@@ -81,12 +88,21 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
   const quickEntry = !!useRouteLoaderData<GroupContext>("group") && !!groupFrame;
   // Its shortcut (`/`, Cmd/Ctrl+K) works where the button shows.
   useOfferQuickEntry(quickEntry);
+  const compact = useScrolledDown();
   return (
     <>
       {/* The phone's 16px gutter up to `lg`: at 640 the section links and search need the room (headerFit). */}
-      <header className="navbar h-16 min-h-16 gap-2 border-b border-base-300 bg-base-100/95 px-4 backdrop-blur lg:px-6 print:hidden">
+      {/* Fixed (z-40: over the page's sticky headings and the offline strip, under sheets) at --app-header-h. */}
+      <header
+        data-app-header=""
+        data-compact={compact ? "" : undefined}
+        className="navbar fixed inset-x-0 top-0 z-40 h-(--app-header-h) min-h-(--app-header-h) gap-2 border-b border-base-300 bg-base-100/95 px-4 py-0 backdrop-blur lg:px-6 print:hidden"
+      >
         <div data-region="group" className="flex min-w-0 flex-1 items-center gap-2">
-          <Link to={appUrls.home()} className="shrink-0 rounded-field">
+          <Link
+            to={appUrls.home()}
+            className={`shrink-0 origin-left rounded-field motion-safe:transition-transform motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease) ${compact ? "scale-[0.85]" : ""}`}
+          >
             <FullLogo wordHiddenBelow={groupId ? "sm" : undefined} />
           </Link>
           {groupFrame && <GroupMenu groupId={groupFrame} />}
@@ -106,6 +122,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
           <UserMenu user={user} easy={easy} severalGroups={severalGroups} />
         </div>
       </header>
+      <div aria-hidden="true" className="h-16 print:hidden" data-app-header-space="" />
       <div data-region="announcement" className="print:hidden">
         <Announcement pathname={pathname} />
       </div>
