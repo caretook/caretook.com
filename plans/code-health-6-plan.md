@@ -6,9 +6,13 @@
 
 **From the user:** none yet.
 
+**Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28): start every ready slice, land each green wave, ask only real questions via `risa ask`.
+
+**Models:** every slice on opus (each moves queries and derives row types: real logic).
+
 | Slice | Wave | State   | Merge into `prd/code-health-6` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | planned |                                                |
+| 1     | 1    | started |                                                |
 | 2     | 2    | planned |                                                |
 | 3     | 2    | planned |                                                |
 | 4     | 2    | planned |                                                |
