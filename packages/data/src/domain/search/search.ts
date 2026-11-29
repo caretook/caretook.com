@@ -19,9 +19,11 @@ export const SEARCH_MAX_TERMS = 12;
  * One searched-for thing: a word, or several words that must be adjacent and
  * in order (a quoted phrase, or a typed word with punctuation inside, such
  * as "O'Brien" or "x-ray", which the tokenizers split too). `prefix`: the
- * last word may be the start of a longer one.
+ * last word may be the start of a longer one. `hyphens`: the indexes of the
+ * words typed with a hyphen right before them ("x-ray" → [1]); left out when
+ * there are none. Only the Postgres query reads it.
  */
-export type SearchTerm = { words: string[]; prefix: boolean };
+export type SearchTerm = { words: string[]; prefix: boolean; hyphens?: number[] };
 
 export type ParsedSearch = { include: SearchTerm[]; exclude: SearchTerm[] };
 
@@ -32,8 +34,19 @@ export const foldSearchText = (text: string) =>
     .replace(/\p{M}+/gu, "")
     .toLowerCase();
 
-/** The words of a piece of text, as the tokenizers see them: runs of letters and digits. */
-const wordsOf = (text: string) => foldSearchText(text).match(/[\p{L}\p{N}]+/gu) ?? [];
+/** The words of a piece of text, as the tokenizers see them (runs of letters and digits), and which follow a hyphen. */
+const wordsOf = (text: string): Pick<SearchTerm, "words" | "hyphens"> => {
+  const folded = foldSearchText(text);
+  const words: string[] = [];
+  const hyphens: number[] = [];
+  let end = -1;
+  for (const m of folded.matchAll(/[\p{L}\p{N}]+/gu)) {
+    if (words.length && folded.slice(end, m.index) === "-") hyphens.push(words.length);
+    words.push(m[0]);
+    end = m.index + m[0].length;
+  }
+  return hyphens.length ? { words, hyphens } : { words };
+};
 
 /**
  * Read what the user typed. Never fails: text it can't read as syntax is
@@ -43,10 +56,13 @@ export const parseSearch = (text: string): ParsedSearch => {
   const input = text.slice(0, SEARCH_MAX_LENGTH);
   const include: SearchTerm[] = [];
   const exclude: SearchTerm[] = [];
-  const add = (words: string[], { exclude: excluded, prefix }: { exclude: boolean; prefix: boolean }) => {
-    if (!words.length || include.length + exclude.length >= SEARCH_MAX_TERMS) return;
+  const add = (
+    term: ReturnType<typeof wordsOf>,
+    { exclude: excluded, prefix }: { exclude: boolean; prefix: boolean },
+  ) => {
+    if (!term.words.length || include.length + exclude.length >= SEARCH_MAX_TERMS) return;
     // An excluded word is excluded as typed (with its word forms), never as a prefix.
-    (excluded ? exclude : include).push({ words, prefix: prefix && !excluded });
+    (excluded ? exclude : include).push({ ...term, prefix: prefix && !excluded });
   };
 
   // A quoted phrase (with an optional leading "-"), or a run of anything but
@@ -134,10 +150,66 @@ export const toFtsMatch = (parsed: ParsedSearch, { columns }: FtsMatchOptions = 
 /** A quoted lexeme. Words are letters and digits only; quotes are doubled anyway. */
 const tsLexeme = (word: string, prefix = false) => `'${word.replace(/'/g, "''")}'${prefix ? ":*" : ""}`;
 
+/** Most spellings of one phrase tried (the plain one included), so a long phrase can't grow the query without bound. */
+const MAX_SPELLINGS = 8;
+/** Letters of a word that the hyphenated token holding it must start with. */
+const COMPOUND_PREFIX = 4;
+
+const isNumber = (word: string) => /^\p{Nd}+$/u.test(word);
+
+/**
+ * A word where the indexed text may have a hyphen. Postgres indexes
+ * "follow-up" as three tokens in a row ("follow-up", "follow", "up"), so a
+ * token starting like the word comes right before it. Only the first letters
+ * are asked for, because the parts are stemmed and the whole isn't
+ * ("dizzy-spell" holds "dizzi"), and never a final "y", which stems to "i". A
+ * stop word as the first part ("on-call") is dropped with its token, leaving
+ * a gap that any one word fills. A number after a hyphen is one token
+ * instead, with the hyphen as its sign ("covid-19" → "covid", "-19").
+ */
+const tsHyphenated = (word: string, prefix: boolean) => {
+  if (isNumber(word)) return tsLexeme(`-${word}`, prefix);
+  const start = [...word].slice(0, COMPOUND_PREFIX).join("").replace(/(.)y$/u, "$1");
+  return `${tsLexeme(start, true)} <-> ${tsLexeme(word, prefix)}`;
+};
+
+/** The sets of `size` items, in the items' order. */
+const combinations = (items: number[], size: number): number[][] =>
+  size === 0
+    ? [[]]
+    : items.flatMap((item, i) =>
+        combinations(items.slice(i + 1), size - 1).map((others) => [item, ...others]),
+      );
+
+/**
+ * The sets of a phrase's words to read as hyphenated (see `tsHyphenated`),
+ * likeliest first: none, all the typed ones, then ever larger sets, the typed
+ * ones leading. The first word needs none: what comes before it isn't part of
+ * the phrase.
+ */
+const hyphenations = ({ words, hyphens = [] }: SearchTerm): number[][] => {
+  const all = words.map((_, i) => i).slice(1);
+  // A typed run's extra token is before its first word; a number's sign is its own.
+  const typed = all.filter((i) =>
+    hyphens.includes(i) ? isNumber(words[i]!) : hyphens.includes(i + 1) && !isNumber(words[i + 1]!),
+  );
+  // No more words than spellings could use, which also bounds the combinations.
+  const order = [...typed, ...all.filter((i) => !typed.includes(i))].slice(0, MAX_SPELLINGS);
+  const sets = [[], typed, ...order.flatMap((_, i) => combinations(order, i + 1))];
+  const distinct = new Map(sets.map((set) => [[...set].sort((a, b) => a - b).join(), set]));
+  return [...distinct.values()].slice(0, MAX_SPELLINGS);
+};
+
 const tsTerm = (term: SearchTerm) => {
   if (term.words.length > 1) {
     const last = term.words.length - 1;
-    return `(${term.words.map((w, i) => tsLexeme(w, term.prefix && i === last)).join(" <-> ")})`;
+    const spellings = hyphenations(term).map((hyphenated) => {
+      const lexemes = term.words.map((word, i) =>
+        (hyphenated.includes(i) ? tsHyphenated : tsLexeme)(word, term.prefix && i === last),
+      );
+      return `(${lexemes.join(" <-> ")})`;
+    });
+    return `(${spellings.join(" | ")})`;
   }
   if (!term.prefix) return tsLexeme(term.words[0]!);
   const forms = prefixForms(term.words[0]!).map((form) => tsLexeme(form, true));

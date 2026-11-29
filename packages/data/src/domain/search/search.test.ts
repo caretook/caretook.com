@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
+import { PHRASE_CASES, PHRASE_TITLES } from "../../../test/searchPhrases";
 import {
   foldSearchText,
   isEmptySearch,
@@ -42,8 +43,18 @@ describe("parseSearch", () => {
   it("keeps a word with punctuation inside together, as the tokenizers split it", () => {
     expect(parseSearch("O'Brien x-ray").include).toEqual([
       { words: ["o", "brien"], prefix: true },
-      { words: ["x", "ray"], prefix: true },
+      { words: ["x", "ray"], prefix: true, hyphens: [1] },
     ]);
+  });
+
+  it("keeps which words of a phrase were typed with a hyphen before them", () => {
+    expect(parseSearch('"dentist follow-up x-ray" -"follow-up visit" "left - knee"')).toEqual({
+      include: [
+        { words: ["dentist", "follow", "up", "x", "ray"], prefix: false, hyphens: [2, 4] },
+        { words: ["left", "knee"], prefix: false },
+      ],
+      exclude: [{ words: ["follow", "up", "visit"], prefix: false, hyphens: [1] }],
+    });
   });
 
   it("reads operators and junk as plain text, never syntax", () => {
@@ -174,6 +185,17 @@ describe("toFtsMatch", () => {
       expect(titles("dr. o'bri")).toEqual(["Visit with Dr. O'Brien"]);
     });
 
+    it.each(PHRASE_CASES)("matches a phrase with hyphenated words: $q", ({ q, finds }) => {
+      const phrases = new DatabaseSync(":memory:");
+      phrases.exec(
+        `CREATE VIRTUAL TABLE t USING fts5(title, tokenize = 'porter unicode61 remove_diacritics 2')`,
+      );
+      const add = phrases.prepare("INSERT INTO t (title) VALUES (?)");
+      for (const title of PHRASE_TITLES) add.run(title);
+      const found = phrases.prepare("SELECT title FROM t WHERE t MATCH ?").all(toFtsMatch(parseSearch(q)));
+      expect(found.map((r) => (r as { title: string }).title).sort()).toEqual([...finds].sort());
+    });
+
     it("never fails on operators, junk or unbalanced quotes", () => {
       expect(titles("NOT ready AND")).toEqual(["Pharmacy pickup"]);
       expect(titles('(sigh) * {title}: "late')).toEqual(["Pharmacy pickup"]);
@@ -189,12 +211,45 @@ describe("toFtsMatch", () => {
 });
 
 describe("toTsQuery", () => {
+  /** Each spelling of a search's only term. */
+  const spellings = (q: string) =>
+    toTsQuery(parseSearch(q))!
+      .replace(/^\(\(|\)\)$/g, "")
+      .split(") | (");
+
   it("builds prefix lexemes, phrases and exclusions", () => {
-    expect(toTsQuery(parseSearch('pres "short of breath" -fell -"left knee"'))).toBe(
-      "'pres':* & ('short' <-> 'of' <-> 'breath') & !'fell' & !('left' <-> 'knee')",
+    expect(toTsQuery(parseSearch('pres "left knee" -fell -"left hip"'))).toBe(
+      "'pres':* & (('left' <-> 'knee') | ('left' <-> 'knee':* <-> 'knee'))" +
+        " & !'fell' & !(('left' <-> 'hip') | ('left' <-> 'hip':* <-> 'hip'))",
     );
     expect(toTsQuery(parseSearch("walki"))).toBe("('walki':* | 'walking':* | 'walkies':*)");
-    expect(toTsQuery(parseSearch("o'bri"))).toBe("('o' <-> 'bri':*)");
+    expect(spellings("o'bri")).toEqual(["'o' <-> 'bri':*", "'o' <-> 'bri':* <-> 'bri':*"]);
+  });
+
+  it("tries a phrase's words with the extra token a hyphenated word takes, typed hyphens first", () => {
+    expect(spellings('"dentist follow-up"')).toEqual([
+      "'dentist' <-> 'follow' <-> 'up'",
+      "'dentist' <-> 'foll':* <-> 'follow' <-> 'up'",
+      "'dentist' <-> 'follow' <-> 'up':* <-> 'up'",
+      "'dentist' <-> 'foll':* <-> 'follow' <-> 'up':* <-> 'up'",
+    ]);
+    expect(spellings('"dentist follow-up x-ray"')[1]).toBe(
+      "'dentist' <-> 'foll':* <-> 'follow' <-> 'up' <-> 'x':* <-> 'x' <-> 'ray'",
+    );
+    // Several words of one hyphenated word take one extra token, before the first.
+    expect(spellings('"meet mother-in-law"')[1]).toBe("'meet' <-> 'moth':* <-> 'mother' <-> 'in' <-> 'law'");
+  });
+
+  it("asks for a stem-proof start, and reads a number after a hyphen as signed", () => {
+    expect(spellings('"bad dizzy"')[1]).toBe("'bad' <-> 'dizz':* <-> 'dizzy'");
+    expect(spellings('"the body"')[1]).toBe("'the' <-> 'bod':* <-> 'body'");
+    expect(spellings('"covid-19 shot"')[1]).toBe("'covid' <-> '-19' <-> 'shot'");
+  });
+
+  it("caps a phrase's spellings, however long it is", () => {
+    const words = Array.from({ length: 90 }, (_, i) => String.fromCharCode(97 + (i % 26)));
+    expect(spellings(`"${words.join(" ")}"`)).toHaveLength(8);
+    expect(spellings(`"${words.join("-")}"`)).toHaveLength(8);
   });
 
   it("quotes every lexeme, so operators typed are plain words", () => {
