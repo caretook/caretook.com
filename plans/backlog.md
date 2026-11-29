@@ -210,7 +210,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-863 | chore | triaged | fixes-tooling |  | CI's unit shards balance by file count: widen shards.mjs's SHARD_JOB to the unit-N jobs and refresh component-durations.json from a unit run (predicted 344/288 s of file time against 316/316 balanced) |
 | B-896 | feature | triaged | quick-entry-4 |  | Quick entry cheat sheet and vocabulary pages, linked from quick entry (and onboarding), so people learn everything it understands without guessing; just before launch |
 | B-901 | plan | triaged | onboarding-3 |  | Onboarding plan for invited users, based on their user type (we already have one for care group… |
-| B-907 | change | in-progress | fixes-tooling | prd/fixes-tooling | Tests: drop assertions that pin fixed UI copy word for word |
+| B-907 | change | ready | fixes-tooling | prd/fixes-tooling | Tests: drop assertions that pin fixed UI copy word for word |
 | B-919 | feature | triaged | care-booklet-2 |  | Printed medication guide page for each medication, as booklet pages |
 | B-921 | bug | staging | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx: tagging an entry a writer applies, rem… |
 | B-938 | feature | in-progress | med-intervals | prd/med-intervals | Interval schedules for medications and Med times: every N hours, changed often (hospice: PRN, then every 6 h, 4 h, 3 h), each next dose due from the last due time or from when it was given |
@@ -218,7 +218,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-965 | change | landed | fixes-perf | prd/fixes-perf | Group the tiny shared app helper chunks on the first /app load |
 | B-977 | feature | triaged | fixes-tooling |  | Human deploy path run from GitHub: a workflow_dispatch 'Deploy to staging' (cut a release candidate from dev, run the candidate tier, promote on green) and 'Deploy to production' (staging to main PR, release gate, merge), today only the local risa ci candidate cut / promote and pnpm prd ci release |
 | B-981 | feature | triaged | med-intervals-2 |  | Interval Med times: a Med time every N hours (from due or given) so a group's frequency changes in one edit, and as-needed Med times (B-938 part 2) |
-| B-1013 | feature | in-progress | free-limits-2 | prd/free-limits-2 | Free plan: limit account creation per address, so one person can't make many free accounts to get… |
+| B-1013 | feature | ready | free-limits-2 | prd/free-limits-2 | Free plan: limit account creation per address, so one person can't make many free accounts to get… |
 | B-1014 | feature | triaged | documents |  | Per-user storage quota for document uploads: total bytes per user (and per group) on free, checked… |
 | B-1025 | feature | triaged | care-booklet-3 |  | Printed schedule sheet (upcoming Events and med times), as a care booklet page |
 | B-1026 | feature | triaged | care-booklet-2 |  | Connector: a member's AI reads a photo of a hand-filled printed todo sheet and applies it (ticks done, adds new todos), adding only what isn't already there |
@@ -254,7 +254,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1078 | change | triaged | code-health-10 |  | FormData reads that skip core/form.ts formString, and the identical shouldRevalidate in the group routes, onto one helper each |
 | B-1079 | change | triaged | code-health-7 |  | todoService's upsert onto createIfAbsent (empties serviceLayout.test.ts's todoService exception) |
 | B-1081 | change | landed | fixes-perf | prd/fixes-perf | Drop the savepoint a service's own transaction opens inside a sync write (two of a PATCH's round trips), keeping replayed DELETEs and nothingUpdated updates applied |
-| B-1082 | bug | in-progress | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx: the list's Tag filter ?tag= narro… |
+| B-1082 | bug | ready | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx: the list's Tag filter ?tag= narro… |
 | B-1083 | feature | triaged | jot |  | Jot: quick entry renamed Jot, opened from a raised center button in the phone tab bar into a… |
 | B-1086 | change | triaged | code-health-9 |  | Move the last device SQL into area *.sync.ts files (the member looks hook, the invite card, the medication page loader, the pass route): empties code-health-3's device SQL guard in libLayout.test.ts |
 | B-1088 | change | triaged | code-health-9 |  | The medications sweeps of code-health-7: the three lib/medications device writers onto the shared refuse, invalid and canWrite, medicationService onto the one invalid, medicationFormData and medicationStatusForm onto formString, and the medications sheet routes' shouldRevalidate onto the shared one |
@@ -800,10 +800,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-907 · change · Tests: drop assertions that pin fixed UI copy word for word
 
-- status: in-progress
+- status: ready
 - prd: fixes-tooling
 - owner: prd/fixes-tooling
-- commit:
+- commit: 566a5894d
 
 - 2026-11-26 (Robert Bo Davis): About 50 app test files assert exact wording. Keep the ones testing text the code builds (dose counts, repeat labels, dates) and legally versioned text (waitlist consent). Replace plain fixed-label pins with role/structure checks. User's word 2026-11-26: copy changes shouldn't mean editing tests.
 - 2026-11-27 (Robert Bo Davis): Triaged 2026-11-27: test-only change, fixes-tooling (the no-word-for-word-copy rule; legal consent text excepted)
@@ -889,10 +889,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1013 · feature · Free plan: limit account creation per address, so one person can't make many free accounts to get…
 
-- status: in-progress
+- status: ready
 - prd: free-limits-2
 - owner: prd/free-limits-2
-- commit:
+- commit: c81e58225
 
 - 2026-11-28 (Robert Bo Davis): From the inbox: Free plan: limit account creation per address, so one person can't make many free accounts to get past the per-user limits (sign-ups per email domain/alias, IP and device per window) / The user's 'household' limit means accounts per address. Normalize email aliases (plus-addressing, dots for Gmail). Overlaps B-333 (link sign-up unlimited unverified accounts) in account-security.
 - 2026-11-28 (plan/free-limits): Moved from free-limits: every part changes packages/auth/src/tickets.ts, account-security's hot file (its slice 2 adds per-IP and per-link limits to link sign-up; slice 7 the IP helper). Planner leanings: a generated, indexed user.email_key column (normalization in SQL: lowercase, strip +tag, Gmail dots and googlemail) so existing rows backfill and every insert path is covered; per-IP windows on all ticket kinds; the device part is an open scope question (a client id is trivially reset).
@@ -1258,12 +1258,14 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1082 · bug · CI flake: apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx: the list's Tag filter ?tag= narro…
 
-- status: in-progress
+- status: ready
 - prd: fixes-tooling
 - owner: prd/fixes-tooling
-- commit:
+- commit: 566a5894d
 
 - 2026-11-28 (Robert Bo Davis): [ci-key 7b8ee58fad35] Flaked (passed on its rerun); found by prd/code-health-3. First failure: Error: expected { q: 'n', …(1) } to deeply equal { q: 'lisin', …(1) } at Proxy.__VITEST_POLL_CHAIN__ (http://127.0.0.1:33215/node_modules/.vite/vitest/58cf8ec96f1f9266cf3c45bffb8a3488ce3393e3/deps/index.CZzC1gGg-CNxlpHSe.js?v=02db4dbc:5950:47) at http://127.0.0.1:33215/home/runner/work/caretook.com/caretook.com/apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx?import&browserv=1812567600000:164:43 at async http://127.0.0.1:33215/node_modules/.vite/vitest/58cf…
+- 2026-11-29 (slice/fixes-tooling/129): Cause shown: with no wait after a filter choice, repeat 9/20 failed with the field at 'isin' (a keystroke dropped). SearchFilterBar re-synced the box to ?q= on every non-box navigation, so a choice rendering after the first keystroke reset it. Fixed in SearchFilterBar (sync only when ?q= changes); the test types at once and passes 50/50 and 20/20 repeats.
+- 2026-11-29 (slice/fixes-tooling/129): Cause: SearchFilterBar re-synced the box on every non-box navigation; a filter choice rendering after the first keystroke reset it (shown: repeat 9/20 failed, field 'isin'). Fixed in the screen; test passes 50/50 and 20/20 repeats.
 
 ### B-1083 · feature · Jot: quick entry renamed Jot, opened from a raised center button in the phone tab bar into a…
 
