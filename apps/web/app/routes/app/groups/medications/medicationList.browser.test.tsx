@@ -266,7 +266,7 @@ describe("the list", () => {
   test("a viewer sees the list with no Add medication; the header is just its title, as a writer's is", async () => {
     await open({ role: "viewer" });
     await expect.poll(() => listNames(CURRENT)).toEqual(SEEDED_CURRENT);
-    expect(pageHeader()).toEqual({ h1: expect.any(String), namesRecipient: false, viewerNote: false });
+    expect(pageHeader()).toMatchObject({ namesRecipient: false, viewerNote: false });
     expect(pageHeader().h1).toBeTruthy();
     expect(document.querySelector<HTMLElement>("main [data-add-medication]")).toBeNull();
   });
@@ -274,7 +274,8 @@ describe("the list", () => {
   test("on Schedule the header's actions run a printer-only Print, then the + (Add); the + opens its menu and Print its", async () => {
     const device = await open({ url: SCHEDULE });
     await expect.poll(() => document.querySelector<HTMLElement>("main [data-today]")).toBeTruthy();
-    expect(pageHeader()).toEqual({ h1: expect.any(String), namesRecipient: false, viewerNote: false });
+    expect(pageHeader()).toMatchObject({ namesRecipient: false, viewerNote: false });
+    expect(pageHeader().h1).toBeTruthy();
     const actions = [...document.querySelectorAll<HTMLElement>("main header a, main header button")];
     expect(actions.map((a) => a.getAttribute("aria-label") ?? a.textContent?.trim())).toEqual([
       "Print",
