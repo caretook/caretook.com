@@ -304,7 +304,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1111 | change | ready | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/routes/app/groups/timeline/ (part of B-907) |
 | B-1112 | change | ready | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/components/ui/ (part of B-907) |
 | B-1113 | change | ready | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/components/ outside ui/ (part of B-907) |
-| B-1114 | change | in-progress | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/routes/app/groups/ settings, planner, profile, todos, todo (part of B-907) |
+| B-1114 | change | ready | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/routes/app/groups/ settings, planner, profile, todos, todo (part of B-907) |
 | B-1115 | change | in-progress | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in the other apps/web/app/routes/ tests, medications excepted (part of B-907) |
 | B-1116 | bug | triaged | med-intervals |  | An interval dose answered just before a range starts drops its in-range slot, so visit prep undercounts and yesterday loses an early-answered midnight dose |
 
@@ -1801,13 +1801,14 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1114 · change · Tests: drop word-for-word copy pins in apps/web/app/routes/app/groups/ settings, planner, profile, todos, todo (part of B-907)
 
-- status: in-progress
+- status: ready
 - prd: fixes-tooling
 - owner: prd/fixes-tooling
-- commit:
+- commit: 1fa629a1e
 
 - 2026-11-29 (prd/fixes-tooling): Split from B-907 (no word-for-word UI copy pins; keep built text and legally versioned text).
 - 2026-11-29 (slice/fixes-tooling/124): Slice 124 part 1 (705f0f02a): settings/ done, 15 files, 172 tests green. planner/, profile/, todos/, todo/ still to do (context hand-off).
+- 2026-11-29 (slice/fixes-tooling/124): Slice 124 part 2 (4a28fac0f): planner/, profile/, todos/, todo/ done (14 files); slice check passed. Slice complete.
 
 ### B-1115 · change · Tests: drop word-for-word copy pins in the other apps/web/app/routes/ tests, medications excepted (part of B-907)
 
