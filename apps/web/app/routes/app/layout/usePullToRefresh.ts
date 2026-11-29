@@ -69,16 +69,17 @@ export function usePullToRefresh(): PullState {
     };
     const onStart = (e: TouchEvent) => {
       start = null;
-      if (e.touches.length !== 1 || window.scrollY > 0 || overlayOpen() || insideScrolled(e.target)) return;
-      const touch = e.touches[0];
+      const touch = e.touches.length === 1 ? e.touches.item(0) : null;
+      if (!touch || window.scrollY > 0 || overlayOpen() || insideScrolled(e.target)) return;
       start = { x: touch.clientX, y: touch.clientY };
     };
     const onMove = (e: TouchEvent) => {
       if (!start) return;
-      const touch = e.touches[0];
+      const touch = e.touches.length === 1 ? e.touches.item(0) : null;
+      if (!touch) return drop();
       const dy = touch.clientY - start.y;
       const dx = Math.abs(touch.clientX - start.x);
-      if (e.touches.length !== 1 || window.scrollY > 0 || dy <= 0 || dx > dy) return drop();
+      if (window.scrollY > 0 || dy <= 0 || dx > dy) return drop();
       const distance = Math.min(dy * DAMPING, MAX_PULL);
       armed = distance >= pullRefresh.threshold;
       setState({ distance, armed, refreshing: false });

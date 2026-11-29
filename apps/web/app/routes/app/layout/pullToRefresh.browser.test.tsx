@@ -20,13 +20,13 @@ function displayMode(standalone: boolean) {
   const media = window.matchMedia.bind(window);
   const spy = vi.spyOn(window, "matchMedia").mockImplementation((q) =>
     q === STANDALONE_QUERY
-      ? (Object.assign(new EventTarget(), {
+      ? Object.assign(new EventTarget(), {
           matches: standalone,
           media: q,
           onchange: null,
           addListener: () => {},
           removeListener: () => {},
-        }) as unknown as MediaQueryList)
+        })
       : media(q),
   );
   restores.push(() => spy.mockRestore());
