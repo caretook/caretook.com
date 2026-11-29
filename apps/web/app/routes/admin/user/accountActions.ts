@@ -106,7 +106,7 @@ export const RESET_TWO_FACTOR_COPY: ActionCopy = {
   title: "Reset their two-factor?",
   message:
     "Their authenticator app and backup codes stop working, and every session is signed out now. They sign in with their password, an emailed link or a code alone until they turn it on again in settings.",
-  confirm: "Reset two-factor",
+  confirm: "Reset",
 };
 
 const ROLE_EFFECT: Record<(typeof ASSIGNABLE_ROLE_NAMES)[number], string> = {
