@@ -8,17 +8,17 @@
 
 **From the user:** (none yet)
 
-**Now (2026-11-28):** wave 3 running: slices 3 to 7 started at once (worktrees `care-booklet-3`..`7`, one background agent each, all on opus; briefs in `.loops/.briefs/care-booklet-slice-<n>.md`). B-1031 (slice 6) and B-1024 (slice 7) claimed. B-1094 (fixes-bug, `PrintAllergies`/`PrintConditions` hard-coded ids) stays with fixes-bug; slices told not to fix it. Wave 2 landed through PR #373. Slice 2's notes for pages: a page's `Sheet` brings its own `<article>` and passes a `useId` heading id to `BookletPageHeader({ title, headingId, now })`; page headers are h2. Slices 3 and 5 report that slice 2's `booklet.browser.test.tsx` asserts only the front page (picks `["front+"]`, one print page); slice 3 is now fixing it to work with any set of pages. Slice 5 keeps past providers, marked " · Past"; slice 6 leaves past providers off its call lists (both assumed). Slice 6 copies the emergency sheet's phone markup (a shared print phone block could follow later). Lesson: after a forced sync commit nothing before landing, so Codex's clean verdict carries over the plain dev merge.
+**Now (2026-11-28):** wave 3 running: slices 3 to 7 started at once (worktrees `care-booklet-3`..`7`, one background agent each, all on opus; briefs in `.loops/.briefs/care-booklet-slice-<n>.md`). B-1031 (slice 6) and B-1024 (slice 7) claimed. B-1094 (fixes-bug, `PrintAllergies`/`PrintConditions` hard-coded ids) stays with fixes-bug; slices told not to fix it. Wave 2 landed through PR #373. Slice 2's notes for pages: a page's `Sheet` brings its own `<article>` and passes a `useId` heading id to `BookletPageHeader({ title, headingId, now })`; page headers are h2. Slices 3 and 5 report that slice 2's `booklet.browser.test.tsx` asserts only the front page (picks `["front+"]`, one print page); slice 3's fix (merged) makes it hold for any set of pages. Slice 5 keeps past providers, marked " · Past"; slice 6 leaves past providers off its call lists (both assumed). Slice 6 copies the emergency sheet's phone markup (a shared print phone block could follow later). Lesson: after a forced sync commit nothing before landing, so Codex's clean verdict carries over the plain dev merge.
 
-| Slice | Wave | State                             | Merge into `prd/care-booklet` (slice commits) |
-| ----- | ---- | --------------------------------- | --------------------------------------------- |
-| 1     | 1    | landed (merge 3eb062cbc, PR #370) |                                               |
-| 2     | 2    | landed (merge d0eb2fd6e, PR #373) |                                               |
-| 3     | 3    | merged; fix out (booklet test)    | fda9c65be (3705ccb46)                         |
-| 4     | 3    | in flight (opus)                  |                                               |
-| 5     | 3    | handed off (1136df120)            |                                               |
-| 6     | 3    | handed off (f3d9f13c4)            |                                               |
-| 7     | 3    | in flight (opus)                  |                                               |
+| Slice | Wave | State                             | Merge into `prd/care-booklet` (slice commits)    |
+| ----- | ---- | --------------------------------- | ------------------------------------------------ |
+| 1     | 1    | landed (merge 3eb062cbc, PR #370) |                                                  |
+| 2     | 2    | landed (merge d0eb2fd6e, PR #373) |                                                  |
+| 3     | 3    | merged, fix merged                | fda9c65be (3705ccb46); fix eb1dcc57a (8f150a09c) |
+| 4     | 3    | in flight (opus)                  |                                                  |
+| 5     | 3    | handed off (1136df120)            |                                                  |
+| 6     | 3    | handed off (f3d9f13c4)            |                                                  |
+| 7     | 3    | in flight (opus)                  |                                                  |
 
 **Backlog:** claim B-918 when slice 1 starts, B-1031 with slice 6, B-1024 with slice 7. `risa backlog done` B-918 after slices 1 to 5, B-1031 after 6, B-1024 after 7.
 
