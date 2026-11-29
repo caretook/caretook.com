@@ -3,10 +3,13 @@
 // files and ran minutes longer than the others. The sequencer (shard-sequencer.mjs)
 // hands each shard's files to `balanceShards`, whose seconds come from a committed
 // table, component-durations.json: { "<project>": { "<file, from the project's root>": seconds } }.
-// A file with no entry (a new one) goes by count. The table is refreshed from a CI
-// run's component jobs, `node scripts/ci/shards.mjs refresh <run-id>`: it reads each
+// A file with no entry (a new one) goes by count. The table is refreshed from CI
+// runs' component jobs, `node scripts/ci/shards.mjs refresh <run-id>…`: it reads each
 // shard's test step from the job log (the default reporter's file lines name the
-// project, which the JSON report doesn't) and writes the table.
+// project, which the JSON report doesn't) and writes each file's median over the
+// runs. Give it several (B-1037): a shard's runner sets the pace of every file on
+// it (one run's shards ran 0.8× to 1.2× the table), so one run's table books the
+// files that ran on a fast runner short and the shard that gets them runs long.
 //
 // Node's own modules only (and `gh` for the refresh).
 import { execFileSync } from "node:child_process";
@@ -124,35 +127,67 @@ export function shardJobs(json) {
 }
 
 /**
- * Refresh the table from a run's shard jobs.
- * @param {string} runId
+ * Each file's median seconds over several runs' rows (a file a run lacks counts the
+ * runs it was in), so no one runner's pace sets a file's entry.
+ * @param {{ project: string, file: string, seconds: number }[][]} runs
+ * @returns {{ project: string, file: string, seconds: number }[]}
+ */
+export function medianRows(runs) {
+  /** @type {Map<string, { project: string, file: string, all: number[] }>} */
+  const byKey = new Map();
+  for (const rows of runs)
+    for (const r of rows) {
+      const key = shardKey(r.project, r.file);
+      if (!byKey.has(key)) byKey.set(key, { project: r.project, file: r.file, all: [] });
+      byKey.get(key)?.all.push(r.seconds);
+    }
+  return [...byKey.values()].map(({ project, file, all }) => {
+    const sorted = [...all].sort((a, b) => a - b);
+    const mid = sorted.length >> 1;
+    const seconds = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    return { project, file, seconds };
+  });
+}
+
+/**
+ * Refresh the table from runs' shard jobs: each file's median over the runs.
+ * @param {string | string[]} runIds
  * @param {{ gh: (args: string[]) => string, write: (text: string) => void, log: (line: string) => void }} io
  */
-export function refresh(runId, io) {
-  if (!/^\d+$/.test(runId)) throw new Error(`shards refresh: a run id, not ${JSON.stringify(runId)}`);
-  const jobs = shardJobs(io.gh(["run", "view", runId, "--json", "jobs"]));
-  if (!jobs.length) throw new Error(`shards refresh: run ${runId} has no components-N jobs`);
-  const rows = jobs.flatMap((j) => {
-    const found = parseShardLog(
-      io.gh(["api", "--allow-escape-sequences", `repos/{owner}/{repo}/actions/jobs/${j.id}/logs`]),
-    );
-    io.log(
-      `${j.name}: ${found.length} files, ${Math.round(found.reduce((s, r) => s + r.seconds, 0))} s in all`,
-    );
-    return found;
+export function refresh(runIds, io) {
+  const ids = [runIds].flat();
+  if (!ids.length) throw new Error("shards refresh: at least one run id");
+  for (const runId of ids)
+    if (!/^\d+$/.test(runId)) throw new Error(`shards refresh: a run id, not ${JSON.stringify(runId)}`);
+  const runs = ids.map((runId) => {
+    const jobs = shardJobs(io.gh(["run", "view", runId, "--json", "jobs"]));
+    if (!jobs.length) throw new Error(`shards refresh: run ${runId} has no components-N jobs`);
+    const rows = jobs.flatMap((j) => {
+      const found = parseShardLog(
+        io.gh(["api", "--allow-escape-sequences", `repos/{owner}/{repo}/actions/jobs/${j.id}/logs`]),
+      );
+      io.log(
+        `${runId} ${j.name}: ${found.length} files, ${Math.round(found.reduce((s, r) => s + r.seconds, 0))} s in all`,
+      );
+      return found;
+    });
+    if (!rows.length) throw new Error(`shards refresh: no file lines in run ${runId}'s shard logs`);
+    return rows;
   });
-  if (!rows.length) throw new Error(`shards refresh: no file lines in run ${runId}'s shard logs`);
+  const rows = medianRows(runs);
   io.write(`${JSON.stringify(durationsTable(rows), null, 2)}\n`);
-  io.log(`wrote ${rows.length} files' seconds to scripts/ci/component-durations.json`);
+  io.log(
+    `wrote ${rows.length} files' median seconds over ${ids.length} run(s) to scripts/ci/component-durations.json`,
+  );
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const [cmd, runId] = process.argv.slice(2);
-  if (cmd !== "refresh" || !runId) {
-    console.error("usage: node scripts/ci/shards.mjs refresh <run-id>");
+  const [cmd, ...runIds] = process.argv.slice(2);
+  if (cmd !== "refresh" || !runIds.length) {
+    console.error("usage: node scripts/ci/shards.mjs refresh <run-id>…");
     process.exit(2);
   }
-  refresh(runId, {
+  refresh(runIds, {
     gh: (args) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }),
     write: (text) => writeFileSync(DURATIONS_FILE, text),
     log: (line) => console.log(line),
