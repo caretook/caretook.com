@@ -147,8 +147,9 @@ describe("the condensed look's alignment", () => {
     expect(line.getBoundingClientRect().height).toBeGreaterThan(height * 1.5);
     expectCentredOnFirstLine(long);
 
-    expect(passRow()!.dataset.look).toBe("condensed");
-    expectCentredOnFirstLine(passRow()!);
+    const pass = await found(passRow);
+    expect(pass.dataset.look).toBe("condensed");
+    expectCentredOnFirstLine(pass);
   });
 
   test("Full keeps the avatar under the ⋯, on entries and pass logs", async () => {
