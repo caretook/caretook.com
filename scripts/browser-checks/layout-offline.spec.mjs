@@ -90,8 +90,10 @@ test("a layout change made offline reaches the server; units too", { tag: "@smok
     await test.step("online: the server has cards at once", async () => {
       await expect.poll(serverView).toBe("cards");
     });
+    // The server commits before its answer reaches the page, and saveSettings
+    // clears the pending key only on that answer: poll, don't read once.
     await test.step("online: nothing left pending", async () => {
-      expect(await pendingCount(page)).toBe(0);
+      await expect.poll(() => pendingCount(page)).toBe(0);
     });
     await setView(page, "Condensed");
     await test.step("online: switching back saves too", async () => {
