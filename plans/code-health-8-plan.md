@@ -26,14 +26,14 @@
 
 **Next (hand-over):** `risa rotate` refused while the slice worktrees exist (they stay until the gate is green), so this session waits on. Every slice is merged; only the landing is left. It waits on Risa's fixes for RISA-1132 and RISA-1133 pinned on dev (the `risa` pin in `package.json`, at 867f25cf now); the backlog session (Adm Ross) will message when they are. Then: `risa sync`, `risa ci run full --wait` on the synced tip (the tier `risa tier` gave: `full`, for `scripts/deploy/env.mjs`), `risa pr code-health-8`, `risa review code-health-8 --wait`, land with `--tier full`. No browser checks (comments only). Docs at landing: `docs/agents/loop.md` gets the guard's swept list. Slice worktrees 1–6 are kept until the gate is green, then `risa rm code-health-8-<n>`. Last step after the landing: `risa rm code-health-8`.
 
-| Slice | Wave | State   | Merge into `prd/code-health-8` (slice commits) |
-| ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | merged  | 221749a6c (737c16caa)                          |
-| 2     | 2    | merged  | 618d8c242 (3c5736faf)                          |
-| 3     | 3    | merged  | 98f4e82ef (d421dc123, f12d6afa3)               |
-| 4     | 4    | merged  | 1959cb4d0 (9af5a1ecc)                          |
-| 5     | 5    | merged  | 90f5d4941 (ee065b0dc)                          |
-| 6     | 6    | merged  | 4dff3d4df (4e4082839)                          |
+| Slice | Wave | State  | Merge into `prd/code-health-8` (slice commits) |
+| ----- | ---- | ------ | ---------------------------------------------- |
+| 1     | 1    | merged | 221749a6c (737c16caa)                          |
+| 2     | 2    | merged | 618d8c242 (3c5736faf)                          |
+| 3     | 3    | merged | 98f4e82ef (d421dc123, f12d6afa3)               |
+| 4     | 4    | merged | 1959cb4d0 (9af5a1ecc)                          |
+| 5     | 5    | merged | 90f5d4941 (ee065b0dc)                          |
+| 6     | 6    | merged | 4dff3d4df (4e4082839)                          |
 
 **Backlog:** claim B-1080 when slice 1 starts; `risa backlog done` it when slice 6 merges.
 
