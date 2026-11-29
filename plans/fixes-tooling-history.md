@@ -2,6 +2,16 @@
 
 Finished-wave history moved out of [the plan](fixes-tooling-plan.md)'s _Status_ by `pnpm prd status-trim fixes-tooling`, the newest trim first.
 
+## Trimmed 2026-11-29
+
+| Slice | Item   | State  | Merge     |
+| ----- | ------ | ------ | --------- |
+| 125   | B-1115 | merged | c326fc546 |
+| 124   | B-1114 | merged | f422f08ad |
+| 123   | B-1113 | merged | cfd5893c6 |
+| 122   | B-1112 | merged | 9d6274ea0 |
+| 121   | B-1111 | merged | 60db06b40 |
+
 ## Trimmed 2026-11-28
 
 | Slice | Item  | State                                                                                             | Merge     |

@@ -14,18 +14,15 @@ Small tooling fixes: scripts, checks, tests and flakes. There is no PRD: this pl
 **History:** earlier hand-offs and landed waves' rows are in [`plans/fixes-tooling-history.md`](fixes-tooling-history.md) (`risa status-trim`).
 
 - **Wave 17 landed** (2026-11-29) as 2d5130c48 through PR #389 at full (run 46232962622 green on the synced tip b609802; Codex clean on a85b135); to-test/2026-11-29-0129-fixes-tooling.md. Slices 113–120 (all opus). Real screen bugs fixed: TagEditor's delete dialog opened before its count loaded (B-1068); TagPickerSheet drew a tag that's on as off before the record's tags loaded (B-1097); the booklet lost a tick made before the URL caught up (B-1104). Test races: See all clicked while moving (B-1065), group menu reopened mid-exit (B-1102), error focus read early (B-791, out of quarantine), layout-offline pending polled (B-1089); B-1073 adds `callLimits.test.ts`. B-921 closed (fixed earlier). The first full run failed only dev's project-data test (B-1109). Browser check layout-offline 1/1; the lean suite needs the user's word first (denied unasked). Folded: tags.md, booklet.md, api.md. Lesson: Vitest 5 has no `--repeat` (use a temporary `{ repeats: n }`); a click on an element still moving can miss without failing.
-- **Wave 18** (2026-11-29): B-907 split into B-1111..B-1115, slices 121–125 (all opus; tests only), all merged (121 60db06b40, 122 9d6274ea0, 123 cfd5893c6, 124 f422f08ad, 125 c326fc546; 124 and 125 each needed a `--continue` agent after a context hand-off). Components CI green on the merged tip (run 46236854421), then synced with dev and green again on 10f2a582 (run 46237438560), synced again and green on 9fee83ab (run 46237943329); slice worktrees removed; browser checks: none needed. PR and Codex review next. B-907 keeps the medications/, medication/, booklet/ and periods/ tests for a later wave. This session passed the soft context limit: rotate after landing.
-- **Waiting triaged items for later waves:** B-1082 (after med-intervals), B-1069 (after RISA-1093 ships), B-750 and B-752 (parked, not runnable), B-863 (Risa tooling, held), B-954 (Risa's `serve`/`browser`: belongs in Risa), B-977 (a deploy-workflow feature, not a fix), B-1045 (`risa rotate --self`: Risa tooling, likely Risa's).
+- **Wave 18 landed** (2026-11-29) as 6a8e76a through PR #394 at components (run 46237943329 green on the synced tip 9fee83a; **Codex out of credits: not reviewed**, landed `--no-review`); to-test/2026-11-29-0233-fixes-tooling.md. B-907 split into B-1111..B-1115, slices 121–125 (all opus; tests only, ~107 test files): tests stop pinning fixed UI copy, checking the code's exported constants and builders, `data-*` hooks, roles or state instead; built, legal and role-and-name checks stay. 124 and 125 each needed a `--continue` agent after a context hand-off (slices of 25+ files are too big: split to ~12). Browser checks: none mapped. Folded: components.md (_No fixed copy_). Inline copy with no export ("Delete this note?", "Event saved", "No providers match", …) lost its check or became structural.
+- **Wave 19** (2026-11-29): slice 126 (B-1118, opus) merged as b0826155f; components green on b783bcb (run 46239641323); PR #396; Codex out of credits (landing `--no-review`). Land refused on a live dev brake (B-1103, already fixed in staging): `risa sync --force` merged dev (e90be58ce, med-intervals wave 5); components rerun on the synced tip, then land. B-907 keeps medications/ and medication/ (med-intervals still runs).
+- **Waiting triaged items for later waves:** B-1082 and B-907's rest (after med-intervals), B-1069 (after RISA-1093 ships), B-750 and B-752 (parked, not runnable), B-863 (Risa tooling, held), B-954 (Risa's `serve`/`browser`: belongs in Risa), B-977 (a deploy-workflow feature, not a fix), B-1045 (`risa rotate --self`: Risa tooling, likely Risa's).
 - **Watch:** wait on a check with `risa wait check`; confirm any failure alone 3x before calling it a flake. Agent shells need Node 24 first on PATH (`$HOME/.nvm/versions/node/v24.*/bin`).
 - Gotchas: this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`).
 
 | Slice | Item   | State  | Merge     |
 | ----- | ------ | ------ | --------- |
-| 121   | B-1111 | merged | 60db06b40 |
-| 122   | B-1112 | merged | 9d6274ea0 |
-| 123   | B-1113 | merged | cfd5893c6 |
-| 124   | B-1114 | merged | f422f08ad |
-| 125   | B-1115 | merged | c326fc546 |
+| 126   | B-1118 | merged | b0826155f |
 
 ## Wave 1
 
@@ -1264,5 +1261,17 @@ The rule above, for the tests under `apps/web/app/routes/app/groups/` `settings/
 Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/app-shell.md, docs/domain/admin.md · Tests: component · Blocked by: none · Check: apps/web/app/routes/
 
 The rule above, for the tests under `apps/web/app/routes/` that slices 121 and 124 don't cover: `admin/`, `account/`, `app/layout/`, `app/settings/`, `app/home/`, `app/groups/` `layout/`, `entry/`, `search/`, `providers/`, `provider/`, `setup/`, `period/`, `new/` and the group root, `connectors/`, `dev/`, `marketing/` (public copy: never pin it), `sign-in`. Never `medications/` or `medication/`.
+
+- Component tests: every changed file passes; the hand-off's per-file count.
+
+## Wave 19
+
+B-907's rest that no running topic holds, as B-1118: the `app/groups/booklet/` and `periods/` tests. The same rule as wave 18 (above), and the same bounds: tests only; never touch `apps/web/app/routes/app/groups/medications/` or `medication/` (B-907 keeps them until med-intervals lands).
+
+### Slice 126: the booklet and periods tests stop pinning fixed copy (B-1118)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/booklet.md, docs/domain/care-periods.md · Tests: component · Blocked by: none · Check: apps/web/app/routes/app/groups/
+
+Wave 18's rule, for the six tests under `apps/web/app/routes/app/groups/booklet/` (`booklet`, `contactsPage`, `medicationPages`, `providersPage`, `todosPage`) and `periods/` (`periods`). Booklet text the code builds (dose lines, dates, names from fixtures, counts) stays.
 
 - Component tests: every changed file passes; the hand-off's per-file count.
