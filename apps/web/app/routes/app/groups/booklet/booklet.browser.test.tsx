@@ -139,6 +139,18 @@ describe("the care booklet", () => {
     await expect.element(printButton()).toBeDisabled();
   });
 
+  test("two unticks before the URL catches up both count", async () => {
+    const device = await open();
+    await expect.poll(() => ticked().front).toBe(true);
+    const others = tickedOthers();
+    // Both clicks land in one task, before the first untick's navigation commits.
+    document.querySelector<HTMLInputElement>('main [data-booklet-pick="front"]')?.click();
+    document.querySelector<HTMLInputElement>(`main [data-booklet-pick="${others[0]}"]`)?.click();
+    await expect.poll(device.location).toBe(`${URL}?pages=${others.slice(1).join(",")}`);
+    await expect.poll(() => ticked().front).toBe(false);
+    expect(tickedOthers()).toEqual(others.slice(1));
+  });
+
   test("?pages=front opened directly ticks only it", async () => {
     await open({ url: `${URL}?pages=front` });
     await expect.poll(() => ticked().front).toBe(true);
