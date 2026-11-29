@@ -14,7 +14,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | --- | ----- | ----- | --------- | ------------- |
 | `med-intervals-2` | — | `med-intervals` | `packages/data/src/db/schema/medications/`, `packages/data/src/db/migrations/`, `packages/data/src/domain/sync/scrub.ts`, `packages/api/src/syncRegistry.ts`, `packages/data/src/services/medicationPassService.ts`, `packages/data/src/services/assistantActionService.ts`, `packages/api/src/connectors/tools/todaysDoses.ts`, `packages/api/src/connectors/tools/doseSchedule.ts`, `powersync/sync-config.yaml`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/medications/` | Interval Med times and as-needed Med times; part 2 of B-938 (B-981) |
 | `onboarding-3` | — | `onboarding-2` | `apps/web/app/lib/app-shell/setupNudges`, `apps/web/app/lib/app-shell/gettingStarted`, `apps/web/app/routes/app/groups/layout/`, `apps/web/app/routes/app/groups/settings/members/InviteSheet.tsx`, `apps/web/app/lib/care-groups/urls.ts`, `apps/web/app/lib/care-groups/members.sync.ts`, `packages/data/src/db/schema/app-shell/userPreferences.ts`, `packages/data/src/db/seeds/setupDismissed`, `apps/web/app/routes/app/groups/timeline/` | — |
-| `fixes-bug` | standing | — | — | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
+| `fixes-bug` | standing | — | `packages/api/src/connectors/tools/readSupport.ts`, `packages/api/src/connectors/tools/listTimeline.ts`, `packages/api/src/connectors/tools/search.ts`, `packages/api/src/connectors/tools/upcoming.ts`, `packages/api/src/connectors/tools/listTodos.ts`, `packages/api/src/connectors/tools/listMedications.ts`, `packages/api/src/connectors/tools/listProviders.ts`, `packages/api/src/connectors/tools/listTags.ts`, `packages/api/src/connectors/tools/taggedItems.ts`, `packages/api/src/connectors/tools/recipientProfile.ts`, `packages/data/src/domain/search/`, `packages/data/src/services/search.int.test.ts` | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
 | `jot` | done | — | `apps/web/app/components/quick-entry/`, `apps/web/app/routes/app/layout/`, `apps/web/app/components/ui/Sheet.tsx`, `apps/web/app/components/ui/ToastView.tsx`, `apps/web/app/lib/app-shell/keyboard.ts`, `apps/web/app/app.css`, `apps/web/app/routes/app/groups/timeline/route.tsx`, `apps/web/app/routes/app/groups/timeline/timelineWithBox`, `apps/web/app/routes/app/groups/timeline/timelineWorld`, `packages/data/src/db/schema/assistant/quickEntry` | — |
 | `fixes-ui` | standing | — | — | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
 | `marketing-3` | done | — | `apps/web/app/routes/marketing/sections/`, `apps/web/app/routes/marketing/home/`, `apps/web/app/routes/marketing/features/`, `apps/web/app/routes/marketing/layout/`, `apps/web/app/routes/marketing/accessibility/`, `apps/web/app/routes/marketing/contact/route.tsx`, `apps/web/app/routes/marketing/site/pages.ts`, `apps/web/app/routes/marketing/routes.ts`, `scripts/browser-checks/marketing.spec.mjs`, `docs/research/` | to write: marketing copy and site refresh (B-887, B-888, B-855, B-836, B-563, B-829); split from the held marketing topic 2026-11-28 by the user |
@@ -297,9 +297,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1161 | bug | triaged | fixes-ui |  | Sign-in two-factor step: a locked account (ACCOUNT_TEMPORARILY_LOCKED, 15 minutes) shows the generic 'wait a minute' message |
 | B-1162 | change | triaged | code-health-15 |  | FormData text reads onto core/form.ts formString: the local text helpers in contactForm, periodFormData, providerFormData, todoFormData, detailsFormData, basicsFormData, helpActions, accountActions, suppressionsData, and the inline typeof reads in devices, assistants, home route, memberContact, PublicForm |
 | B-1163 | chore | landed | fixes-nit | prd/fixes-nit | Leftovers of code-health-9: libLayout.test.ts's comment says files still hold SQL, and three trimmed wordings in components.md |
-| B-1164 | bug | triaged | fixes-bug |  | Connector read tools leave record ids (and nextCursor) out of their text, so an assistant that reads only text can't append, update, tag or page |
-| B-1165 | bug | triaged | fixes-bug |  | Server search: a quoted phrase with a hyphenated word finds nothing when a word comes before it ("dentist follow-up") |
+| B-1164 | bug | in-progress | fixes-bug | prd/fixes-bug | Connector read tools leave record ids (and nextCursor) out of their text, so an assistant that reads only text can't append, update, tag or page |
+| B-1165 | bug | in-progress | fixes-bug | prd/fixes-bug | Server search: a quoted phrase with a hyphenated word finds nothing when a word comes before it ("dentist follow-up") |
 | B-1166 | change | triaged | quick-entry-5 |  | Jot decides by the text's length whether words go in the title or the body, the same way for notes and events |
+| B-1167 | bug | triaged | fixes-bug |  | Connector dose and overview read tools (todays_doses, dose_schedule, past_doses, latest_vitals, group_overview) leave record ids out of their text (rest of B-1164) |
 
 ## Items
 
@@ -1537,18 +1538,18 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1164 · bug · Connector read tools leave record ids (and nextCursor) out of their text, so an assistant that reads only text can't append, update, tag or page
 
-- status: triaged
+- status: in-progress
 - prd: fixes-bug
-- owner:
+- owner: prd/fixes-bug
 - commit:
 
 - 2026-11-29 (Robert Bo Davis): Reported by the user on staging 2026-11-29: Claude through the connector could not append to an event, no read tool gave it an id. Confirmed in code: protocol.ts sends text and structuredContent, and the ids and nextCursor are only in structuredContent; whether Claude passes that on is the report, not checked. A count over tools/*.ts found an id in the text only in list_groups and todays_doses (passId), so log_dose, conditions, tags, todos and providers are affected too. Fix: every read tool lists each record id in its text in one shared form (and the real nextCursor where it says to pass it back), with a test over the registry that every id in structured is in text; keep page sizes in mind.
 
 ### B-1165 · bug · Server search: a quoted phrase with a hyphenated word finds nothing when a word comes before it ("dentist follow-up")
 
-- status: triaged
+- status: in-progress
 - prd: fixes-bug
-- owner:
+- owner: prd/fixes-bug
 - commit:
 
 - 2026-11-29 (Robert Bo Davis): Reported by the user on staging 2026-11-29. Confirmed on local Postgres (fictional title): to_tsvector(english, "Dentist follow-up visit") is dentist:1 follow-up:2 follow:3 visit:5, so the phrase query dentist <-> follow (up is a stop word) fails: the compound token takes a position. "follow-up" typed alone and x-ray alone match; "dentist follow up" matches a spaced title. domain/search/search.ts tsTerm builds it, so the app server search is affected too; the device (FTS5) was not checked. Fix options for the planner: query each hyphen-joined run as alternatives with and without the compound offset, or index hyphens as spaces (a migration and reindex, needs more care). Test both sides with the same cases.
@@ -1565,3 +1566,12 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29: "with a keyboard ready to type". A requirement, replacing the "say what it does when it cannot" above: the phone keyboard is up on arrival. iOS opens it only for a focus inside the tap, and Jot saves, navigates and loads the editor after it, so find a way that keeps it up (Jot already solved a like problem opening: B-1128, reuse that). If the installed PWA cannot do it, the planner brings that to the user. Hand check on a real iPhone, installed and in Safari.
 - 2026-11-29 (Robert Bo Davis): Where Jot lands today (useQuickEntry.ts, quickEntryCards.ts openAfterSave): one note or event opens its own page after an awaited save and navigate (outside the tap, hence the iOS limit); a provider event opens the unsaved new-event draft page instead; several things, or anything else, open nothing. The focus and keyboard rule covers both landings.
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29: "lets leave blank title for now so they can fill. I'll decide on your idea after some user testing." So: long text goes whole into the body and the title stays blank, the user landing in it with the keyboard up. The first-sentence title proposed above is parked until user testing: do not build it. The 60-character cut is a proposal the user did not rule on; planner default unless the user says otherwise. An event needs a title today: open it unsaved with the cursor in the title, text kept (also a proposal).
+
+### B-1167 · bug · Connector dose and overview read tools (todays_doses, dose_schedule, past_doses, latest_vitals, group_overview) leave record ids out of their text (rest of B-1164)
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-29 (prd/fixes-bug): Split from B-1164: todaysDoses.ts and doseSchedule.ts are med-intervals-2's hot files, so this waits until it lands; uses the shared id form slice fixes-bug/115 adds, and empties that slice's test's pending list.
