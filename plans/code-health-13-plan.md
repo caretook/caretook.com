@@ -8,6 +8,8 @@
 
 **Landing mode:** run everything through (dispatcher start, 2026-11-29). Slices on opus (Opus 5.5).
 
+**Wave 1:** slice 1 worktree made, opus agent spawned 2026-11-29.
+
 **Running topics at wave 1 start:** free-limits-2 (hot: `scripts/browser-checks/invites.spec.mjs`).
 
 | Slice | Wave | State   | Merge into `prd/code-health-13` (slice commits) |
