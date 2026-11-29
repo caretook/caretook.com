@@ -69,7 +69,8 @@ export function clientLoader({ context }: Route.ClientLoaderArgs) {
  * its full height, so it never moves the page): 64px at the top of the page,
  * 48px once the page has scrolled a few pixels (`useScrolledDown`), its height
  * eased by app.css's `--app-header-h`, which sticky headings below it use as
- * their `top`. Its controls keep their size, so they stay as easy to tap.
+ * their `top`. Its controls keep their size, each with a 44px hit area
+ * (`hitArea`) that fits the compact height, so they stay as easy to tap.
  *
  * Screens outside a group (`/app`, `/app/settings`) get the header without a
  * group menu, sections or tab bar. So does a timeline in easy mode
@@ -114,7 +115,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
         </div>
         {groupId && (
           <div data-region="search" className="flex items-center gap-1">
-            <IconButton to={appUrls.search(groupId)} icon={Search} label="Search this care group" />
+            <IconButton to={appUrls.search(groupId)} icon={Search} label="Search this care group" hitArea />
           </div>
         )}
         <div data-region="status" className="flex items-center">

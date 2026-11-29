@@ -150,4 +150,40 @@ describe("the Timeline's day headers", () => {
     const first = days[0]!.querySelector<HTMLElement>("[data-day-header]")!;
     expect(first.getBoundingClientRect().top).toBeGreaterThanOrEqual(header().getBoundingClientRect().bottom);
   });
+
+  test("a row's kind link tapped from the top, across the compact switch, filters", async () => {
+    const device = await openTimeline({ frame: true });
+    await waitUntil(() => rows().length > 3, "rows enough to scroll");
+    await scrollTo(0, APP_HEADER.full);
+    // The last row: the tap scrolls it into view, well past the compact switch.
+    const link = rows().at(-1)?.querySelector<HTMLAnchorElement>('a[href*="kind="]');
+    expect(link, "the row's kind filter").toBeTruthy();
+    if (!link) return;
+    const kind = new URL(link.href).searchParams.get("kind");
+    expect(link.getBoundingClientRect().top, "below the screen at first").toBeGreaterThan(window.innerHeight);
+
+    // Scrolled into view as a tap does, the link is on top while the header
+    // eases and after it has settled.
+    link.scrollIntoView({ block: "center" });
+    expect(window.scrollY).toBeGreaterThan(APP_HEADER.compactPast);
+    expect(onTop(link), "on top as the header starts to shrink").toBe(true);
+    await expect.poll(height).toBeCloseTo(APP_HEADER.compact, 0);
+    expect(onTop(link), "on top once the header is compact").toBe(true);
+
+    // From the top again, a real tap (which scrolls it in itself) lands on it.
+    await scrollTo(0, APP_HEADER.full);
+    const targets: boolean[] = [];
+    const record = (e: Event) => targets.push(e.target instanceof Node && link.contains(e.target));
+    window.addEventListener("pointerdown", record, true);
+    window.addEventListener("click", record, true);
+    try {
+      await userEvent.click(link);
+      await expect.poll(device.location).toContain(`kind=${kind}`);
+    } finally {
+      window.removeEventListener("pointerdown", record, true);
+      window.removeEventListener("click", record, true);
+    }
+    expect(targets.length, "the tap reached the page").toBeGreaterThan(0);
+    expect(targets.every(Boolean), "every event of the tap hit the link").toBe(true);
+  });
 });

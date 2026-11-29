@@ -1,5 +1,6 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { page } from "vitest/browser";
+import { APP_HEADER } from "~/lib/app-shell/appHeader";
 import { renderWithDevice } from "../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
 import { PROBE } from "../../../../test/probe";
@@ -30,6 +31,7 @@ const longGroup = [
 const header = () => document.querySelector("body header")!;
 const groupButton = () => page.getByRole("button", { name: /switch care group$/ });
 const userButton = () => page.getByRole("button", { name: `Account menu for ${TEST_USER.name}` });
+const searchLink = () => page.getByRole("link", { name: "Search this care group" });
 const LINKS = '[data-region="sections"] nav[aria-label="Group sections"] a';
 
 const intersects = (a: DOMRect, b: DOMRect) =>
@@ -82,5 +84,101 @@ describe("the header at medium widths", () => {
         expect(group.width, "the group menu keeps room for its name").toBeGreaterThan(80);
         expect(user.right).toBeLessThanOrEqual(viewport);
         expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(viewport);
+      });
+});
+
+// B-1143: search, the group menu and the account menu each take a tap at
+// least 44×44px (a hit area around the 32px look), at the header's full height
+// and compact, without the areas overlapping or the header growing or wrapping.
+
+const TAP = 44;
+
+/** A control's hit area: its `::before`, centred on it, at least the control's own size. */
+const hitArea = (el: Element) => {
+  const r = el.getBoundingClientRect();
+  const before = getComputedStyle(el, "::before");
+  const w = Math.max(r.width, parseFloat(before.width) || 0);
+  const h = Math.max(r.height, parseFloat(before.height) || 0);
+  const x = r.left + r.width / 2;
+  const y = r.top + r.height / 2;
+  return new DOMRect(x - w / 2, y - h / 2, w, h);
+};
+
+/** A tap at (x, y) reaches `el`. */
+const reaches = (el: Element, x: number, y: number) => {
+  const hit = document.elementFromPoint(x, y);
+  return !!hit && el.contains(hit);
+};
+
+afterEach(() => {
+  document.body.style.minHeight = "";
+  window.scrollTo(0, 0);
+});
+
+describe("the header's tap targets", () => {
+  for (const width of [320, 375, 640])
+    for (const compact of [false, true])
+      test(`at ${width}, ${compact ? "compact" : "full height"}: search and both menus take a 44px tap, apart`, async () => {
+        await renderWithDevice({
+          route: PROBE,
+          url: `/app/groups/${TEST_GROUP.id}/timeline`,
+          frame: true,
+          width,
+          fixtures: [fx.note({ text: "Slept well" })],
+        });
+        await expect.element(userButton()).toBeVisible();
+        const expected = compact ? APP_HEADER.compact : APP_HEADER.full;
+        if (compact) {
+          document.body.style.minHeight = "4000px";
+          window.scrollTo(0, 600);
+          await expect.poll(() => window.scrollY).toBe(600);
+        }
+        await expect.poll(() => header().getBoundingClientRect().height).toBeCloseTo(expected, 0);
+
+        const controls = [
+          ["search", searchLink().element()],
+          ["the group menu", groupButton().element()],
+          ["the account menu", userButton().element()],
+        ] as const;
+        const areas = controls.map(([name, el]) => {
+          const area = hitArea(el);
+          expect(area.width, `${name}'s hit area is wide enough`).toBeGreaterThanOrEqual(TAP);
+          expect(area.height, `${name}'s hit area is tall enough`).toBeGreaterThanOrEqual(TAP);
+          // Taps just inside each corner of the 44px square reach the control.
+          const r = el.getBoundingClientRect();
+          const cx = r.left + r.width / 2;
+          const cy = r.top + r.height / 2;
+          const reach = TAP / 2 - 1;
+          for (const [dx, dy] of [
+            [-reach, -reach],
+            [reach, -reach],
+            [-reach, reach],
+            [reach, reach],
+          ] as const)
+            expect(reaches(el, cx + dx, cy + dy), `a tap at ${name}'s corner (${dx}, ${dy})`).toBe(true);
+          // Inside the header, whatever its height.
+          expect(area.top, `${name} inside the header`).toBeGreaterThanOrEqual(0);
+          expect(area.bottom, `${name} inside the header`).toBeLessThanOrEqual(expected);
+          return [name, area] as const;
+        });
+        areas.forEach(([a, first], i) =>
+          areas
+            .slice(i + 1)
+            .forEach(([b, second]) => expect(intersects(first, second), `${a} and ${b} overlap`).toBe(false)),
+        );
+
+        // The header still fits on one line with no horizontal scroll.
+        const viewport = document.documentElement.clientWidth;
+        expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(viewport);
+        for (const [name, area] of areas) {
+          expect(area.left, `${name} on screen`).toBeGreaterThanOrEqual(0);
+          expect(area.right, `${name} on screen`).toBeLessThanOrEqual(viewport);
+        }
+        const tops = controls.map(([, el]) => {
+          const r = el.getBoundingClientRect();
+          return r.top + r.height / 2;
+        });
+        for (const top of tops)
+          expect(Math.abs(top - expected / 2), "one line, centred").toBeLessThanOrEqual(2);
       });
 });
