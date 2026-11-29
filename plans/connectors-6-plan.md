@@ -10,17 +10,17 @@
 
 **Landing mode:** run everything through. **Models:** every slice on opus (no `Model:` lines). **Item:** B-340.
 
-**Now (2026-11-29):** wave 1 merged; its CI run next. Slices 3 and 5 starting (ready after slice 1).
+**Now (2026-11-29):** waves 1 and 2 (slices 1, 2, 3, 5) merged; they land together on one full CI run on this tip (wave 1's own run was superseded). Then wave 3 (slices 4, 6) in a fresh session.
 
-**Open notes:** slice 1 kept the `connectorGrantModel:getLive` error code (slice 5's `protocol.test.ts` uses it): slice 5 switches the test to `listLive` and drops it. `listLive` orders same-`consentedAt` grants by id: resolve groups by id or name, never position. `docs/domain/connectors.md` still says one grant per user and client and that verify stamps: fold at landing. Slice 2 also moved `LEGAL_VERSIONS` privacy dates (legalVersions test).
+**Open notes:** slice 1 kept the `connectorGrantModel:getLive` error code (slice 5's `protocol.test.ts` uses it): slice 5 switches the test to `listLive` and drops it. `listLive` orders same-`consentedAt` grants by id: resolve groups by id or name, never position. `docs/domain/connectors.md` still says one grant per user and client and that verify stamps: fold at landing. Slice 5: only `tools/call` stamps `last_used_at` now (fold into docs); `ToolContext` lacks the connection, slice 6 threads `connection.groups` through `contextFor`. Slice 2 also moved `LEGAL_VERSIONS` privacy dates (legalVersions test).
 
 | Slice | Wave | State   | Merge into `prd/connectors-6` (slice commits) |
 | ----- | ---- | ------- | --------------------------------------------- |
-| 1     | 1    | merged  | b1fcd0458 (cb356688b, 527dda8e0)              |     |
-| 2     | 1    | merged  | 111733ea4 (80734287c, da0b1fcbb)              |     |
-| 3     | 2    | planned |                                               |
+| 1     | 1    | merged  | b1fcd0458 (cb356688b, 527dda8e0)              |
+| 2     | 1    | merged  | 111733ea4 (80734287c, da0b1fcbb)              |
+| 3     | 2    | merged  | f089ccbbc (2ce3f35f2)                         |
 | 4     | 3    | planned |                                               |
-| 5     | 2    | planned |                                               |
+| 5     | 2    | merged  | c1339eda7 (ea33d966a, be11f0e03)              |
 | 6     | 3    | planned |                                               |
 
 ## Architectural decisions
