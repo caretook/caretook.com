@@ -10,9 +10,9 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now:** wave 1 (slices 1 to 5, sonnet) merged; its CI run is requested. Slice 6 (opus) started, to be merged after wave 1 lands. Base 8385a7aeb, level with dev, has code-health-9's `lib/core/revalidate.ts`. Anchors clean but for slice 6's new test file.
+**Now:** wave 1 (slices 1 to 5, sonnet) is green: run 46320722867, components tier, on 6743c31a; no sync needed (dev's changes share no file). PR, Codex, browser checks, then land; then merge slice 6 (opus, reviewed), its own run and landing, the docs fold (the guard's mention in components.md) and `risa rm`. `verify-email` stays out (PRD).
 
-**Open:** the slice checks run no component test (no `testFile` in risa.json), so every slice's existing browser test counts as unrun until the wave's CI run at the components tier.
+**Open:** slice checks run no component test here (no `testFile` in risa.json); slice 6's period browser test counts as unrun until wave 2's CI run.
 
 | Slice | Wave | State      | Merge into `prd/code-health-10` (slice commits) |
 | ----- | ---- | ---------- | ----------------------------------------------- |
