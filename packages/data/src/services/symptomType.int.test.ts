@@ -16,7 +16,7 @@ import {
 import { isError } from "../errors";
 import { accessCodeService, staffGroupService, symptomTypeService } from ".";
 
-// The symptom catalog (symptom-catalog slice 1): every way of making a group
+// The symptom catalog: every way of making a group
 // gives it the defaults, every member reads it and nobody else does, loggers
 // add to it idempotently, and the backfill fills in groups made before it.
 // Fictional groups and names throughout.

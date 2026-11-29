@@ -16,7 +16,7 @@ import {
   userContactService,
 } from ".";
 
-// The member role matrix (test-health slice 11): every role, and a user
+// The member role matrix: every role, and a user
 // outside the group, against every member action, at the service that owns
 // the rules. Owners and admins manage members; only an owner adds, makes,
 // changes or removes an owner; the last owner stays one; anyone may leave.
@@ -302,8 +302,8 @@ describe("careGroupMemberService.updateRole: two changes at once", () => {
   });
 });
 
-// Every membership lock is taken in id order (account-security-2 slice 1,
-// B-1020): a role change (target and owners) and an emergency-list save
+// Every membership lock is taken in id order (B-1020): a role change
+// (target and owners) and an emergency-list save
 // (every member) on the same group wait on each other, never deadlock.
 describe("careGroupMemberModel: one lock order", () => {
   it("orders each lock helper's rows by id", async () => {

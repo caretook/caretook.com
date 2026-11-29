@@ -16,7 +16,7 @@ import {
 import { isError } from "../errors";
 import { assistantActionService, symptomTypeService, timelineEntryService } from ".";
 
-// Every symptom entry points at its type (symptom-catalog slice 2): the
+// Every symptom entry points at its type: the
 // entry service derives `symptom_type_id` from `details.name` on every
 // write, adding the name to the catalog when it's new; the backfill fills
 // older entries' pointers without touching their wording or `updated_at`;

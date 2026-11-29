@@ -28,8 +28,8 @@ import { careGroupMemberModel } from "../models";
 import { googleTokenKeyConfigured, openGoogleToken, sealGoogleToken } from "../utils/googleToken";
 import * as calendarSyncService from "./calendarSyncService";
 
-// A member's Google Calendar connection for one care group (appointments-2,
-// slice 7). Connect: `start` stores a state (hashed) and a PKCE verifier
+// A member's Google Calendar connection for one care group.
+// Connect: `start` stores a state (hashed) and a PKCE verifier
 // (sealed) for 10 minutes and gives Google's consent URL; the callback's
 // `complete` checks that state is the member's and fresh, seals the refresh
 // token (GOOGLE_TOKEN_KEY, the connection id as associated data), makes the

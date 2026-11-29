@@ -514,7 +514,7 @@ export const latestVitals = (ctx: ServiceContext, { groupId }: { groupId: string
 
 /**
  * Server-only write options, never from a device: `via` is the assistant an
- * entry was written through ("Claude"; connectors PRD), set only by
+ * entry was written through ("Claude"), set only by
  * `assistantActionService.run`.
  */
 export type EntryWriteOptions = { via?: string | null };

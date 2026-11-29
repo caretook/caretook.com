@@ -5,7 +5,7 @@ import { medicationConditionId } from "../db/schema";
 import { isError } from "../errors";
 import { medicationConditionService, medicationService, recipientConditionService } from ".";
 
-// What a medication is for (conditions slice 4): writers link and unlink a
+// What a medication is for: writers link and unlink a
 // medication and the recipient's conditions; viewers can't; both ends must
 // be live and in the link's group (another group's is `unauthorized`); a
 // replay lands on the same row; a deleted condition's links leave every
