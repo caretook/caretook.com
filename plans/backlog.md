@@ -13,7 +13,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | PRD | Flags | After | Hot files | Doc and notes |
 | --- | ----- | ----- | --------- | ------------- |
 | `jot` | done | — | `apps/web/app/components/quick-entry/`, `apps/web/app/routes/app/layout/`, `apps/web/app/components/ui/Sheet.tsx`, `apps/web/app/components/ui/ToastView.tsx`, `apps/web/app/lib/app-shell/keyboard.ts`, `apps/web/app/app.css`, `apps/web/app/routes/app/groups/timeline/route.tsx`, `apps/web/app/routes/app/groups/timeline/timelineWithBox`, `apps/web/app/routes/app/groups/timeline/timelineWorld`, `packages/data/src/db/schema/assistant/quickEntry` | — |
-| `fixes-bug` | standing | — | `packages/data/src/db/schema/assistant/quickEntry` | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
+| `fixes-bug` | standing | — | — | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
 | `fixes-ui` | standing | — | `apps/web/app/components/entry/`, `apps/web/app/components/ui/Sheet.tsx`, `apps/web/app/components/quick-entry/QuickEntrySheet.tsx` | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
 | `marketing-3` | done | — | `apps/web/app/routes/marketing/sections/`, `apps/web/app/routes/marketing/home/`, `apps/web/app/routes/marketing/features/`, `apps/web/app/routes/marketing/layout/`, `apps/web/app/routes/marketing/accessibility/`, `apps/web/app/routes/marketing/contact/route.tsx`, `apps/web/app/routes/marketing/site/pages.ts`, `apps/web/app/routes/marketing/routes.ts`, `scripts/browser-checks/marketing.spec.mjs`, `docs/research/` | to write: marketing copy and site refresh (B-887, B-888, B-855, B-836, B-563, B-829); split from the held marketing topic 2026-11-28 by the user |
 | `account-security` | done | — | `packages/auth/`, `packages/api/src/rateLimit.ts`, `packages/api/src/procedures.ts`, `packages/api/src/connectors/http.ts`, `packages/api/src/calendars/feed.ts`, `packages/api/src/marketing/publicForms.ts`, `packages/data/src/services/careGroupMemberService.ts`, `packages/data/src/services/careGroupInviteService.ts`, `packages/data/src/services/joinRequestService.ts`, `packages/data/src/services/connectorGrantService.ts`, `packages/data/src/services/groupAdminService.ts`, `packages/data/src/services/accountAdminService.ts`, `packages/data/src/services/adminAuditService.ts`, `packages/data/src/db/roles/`, `packages/notifications/`, `scripts/browser-checks/session-end.spec.mjs`, `scripts/browser-checks/roundtrip.spec.mjs` | to write (B-85: two-factor required for owners, admins and staff; breached-password check) · Depends on: `invites` (done); B-80 (the Devices page) first (soft) · Hot files: `packages/auth`, account settings, group settings Members, `careGroupService` and the access-code and invite flows (owners must enrol) |
@@ -274,7 +274,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1145 | change | ready | fixes-ui | prd/fixes-ui | Timeline rows: the ⋯ menu sits above the author's avatar in both looks (Condensed puts it to the… |
 | B-1146 | feature | triaged | med-intervals-2 |  | As-needed medications: a minimum hours between doses (e.g. at least 4 h), shown on Today and the… |
 | B-1147 | bug | ready | fixes-ui | prd/fixes-ui | Jot dialog: the label and close X should sit in the modal's top padding, so the 'Jot down what… |
-| B-1148 | bug | ready | fixes-bug | prd/fixes-bug | Jot symptom/vitals parsing misses a unit before the number or with no space: 'bpm 97' and 'bpm97'… |
+| B-1148 | bug | landed | fixes-bug | prd/fixes-bug | Jot symptom/vitals parsing misses a unit before the number or with no space: 'bpm 97' and 'bpm97'… |
 
 ## Items
 
@@ -1339,7 +1339,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1148 · bug · Jot symptom/vitals parsing misses a unit before the number or with no space: 'bpm 97' and 'bpm97'…
 
-- status: ready
+- status: landed
 - prd: fixes-bug
 - owner: prd/fixes-bug
 - commit: 3cd3382b1
