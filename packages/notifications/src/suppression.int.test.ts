@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { deliverDue, notify } from "./outbox";
 import { createMemorySender } from "./senders";
 
-// notify to a suppressed address (hosting slice 4): every notification is
+// notify to a suppressed address: every notification is
 // skipped (`suppressed`) except sign-in and account mail, which always goes.
 
 const run = randomUUID().slice(0, 8);

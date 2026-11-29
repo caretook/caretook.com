@@ -1,4 +1,4 @@
-// What the server trusts about where a request came from (hosting slice 8):
+// What the server trusts about where a request came from:
 // the native app's origins, and the client's address. Server only (it reads
 // env); both /rpc (apps/web/app/routes/rpc.ts) and Better Auth (auth.ts) use
 // these, so they trust the same origins and key on the same address. Env is
