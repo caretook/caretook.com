@@ -11,7 +11,9 @@ import { COLUMN_CAP } from "./TimelineEntryList";
 // the Jot window (the group layout's `QuickEntrySheet`), which these tests
 // don't mount: a quick entry box, with the route's units and group, above the
 // route's own component, for a writer in the full view (viewers get none, and
-// easy mode has its own box). The loader and the rest are the route's.
+// easy mode has its own box). The loader and the rest are the route's. The
+// box keeps the room above it that the header and Today card gave it on the
+// page (its matching names float above the field when there's room).
 export * from "./route";
 
 export default function TimelineWithBox(props: Route.ComponentProps) {
@@ -22,7 +24,7 @@ export default function TimelineWithBox(props: Route.ComponentProps) {
   return (
     <>
       {group.canWrite && !mode.easy && (
-        <div className={COLUMN_CAP}>
+        <div className={`pt-48 ${COLUMN_CAP}`}>
           <QuickEntryBox groupId={params.groupId} units={settings.units} />
         </div>
       )}
