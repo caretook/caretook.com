@@ -4,22 +4,22 @@
 
 ## Status
 
-| Slice | Wave | State   | Merge into `prd/med-intervals` (slice commits) |
-| ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | landed  | da2ae3b0d (95723c510, cda78f2aa)               |
-| 2     | 2    | landed  | 5b2e4a21d (b8e17a440)                          |
-| 3     | 3    | landed  | bf3b7b9c1 (5e1e31673, 86dbe1b01)               |
-| 4     | 4    | merged  | a452f7dd1 (b6bdbc04b, cc81c1833)               |
-| 5     | 4    | merged  | cffb7e819 (0a1dd6ac6, 8cd775052, d5b8e9b73)    |
-| 8     | 4    | merged  | 4bbca2df9 (2edc92a0d, 8a9a39ac6)               |
-| 6     | 5    | planned |                                                |
-| 7     | 6    | planned |                                                |
+| Slice | Wave | State   | Merge into `prd/med-intervals` (slice commits)                        |
+| ----- | ---- | ------- | --------------------------------------------------------------------- |
+| 1     | 1    | landed  | da2ae3b0d (95723c510, cda78f2aa)                                      |
+| 2     | 2    | landed  | 5b2e4a21d (b8e17a440)                                                 |
+| 3     | 3    | landed  | bf3b7b9c1 (5e1e31673, 86dbe1b01)                                      |
+| 4     | 4    | landed  | a452f7dd1 (b6bdbc04b, cc81c1833)                                      |
+| 5     | 4    | landed  | cffb7e819, fix d1616eba7 (0a1dd6ac6, 8cd775052, d5b8e9b73, 3de592475) |
+| 8     | 4    | landed  | 4bbca2df9 (2edc92a0d, 8a9a39ac6)                                      |
+| 6     | 5    | planned |                                                                       |
+| 7     | 6    | planned |                                                                       |
 
 **From the user:** (none yet)
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now (2026-11-29):** **wave 4 merged** (slices 4, 5, 8; B-1105–B-1108 ready), dev synced (Risa 0.3.0 pin), CI run full on da375f39 (run 46234124288): `file`, one branch failure (blame: slices 4/5): `assistantAction.int.test.ts` interval dose ids (:504). Slice 5's fix (3de592475: a new rule's span starts before its first dose; `slotAt` floored to the minute) merged d1616eba7. **Full rerun green on 13a0a654 (run 46235186926).** Slices 4, 5, 8 worktrees removed. PR #391 open; Codex review waiting; lean browser suite plus phase2 and roundtrip running. Next: on green `risa rm` slices 4, 5, 8, then PR, Codex review, land. wave 3 landed in dev through PR #387 (dev at add9bb2; sync at the wave 4 boundary: up to date). **Wave 4 running:** slice 4 merged a452f7dd1 (worktree kept till green; seeds changed, so the wave tier is likely full; B-1110 filed: the form drops an interval's amount); slice 5 merged cffb7e819 (B-1105, B-1106, B-1108 in part; its Postgres `answerRuns` has run in no integration test yet: the wave's CI run covers `assistantAction.int.test.ts` and `todays_doses`); slice 8 now also carries B-1108's rest (one-tap Given and the Dose sheet post the instance's moment). For slice 7: `dose_schedule` reads no doses, so from given shows no next once given. Known edge: sure answers use the current rule's gap, so on a change day an old from-given span's seed can be slightly off. Backlog session (2026-11-29): fold B-1105, B-1106, B-1108 into slice 5; add B-1107 as slice 8 in wave 4; **wave 4 lands only with all four fixed** (slice 4 is the first that can save an interval; if 5 or 8 slips, slice 4 waits). Slice 8 shares `dueDoses.ts` with slice 5, so it is blocked by 5. Backlog: B-1101 fixed on dev at 50fa546d1 (Risa v0.3.0 pin, breaking; risa.json risaVersion 0.3.0): `risa sync` before wave 4's CI run; no landing past B-1101 anymore. B-938 stays in progress. B-1104 (booklet flake) filed to fixes-tooling. Notes for later slices: `intervalSlots` needs `now` (slice 7's weekly sheet needs its own grid walk or an option); `everyMinutes: 30` gives two issues on one path (slice 4's form shows the first); from due over 4 h, a dose 2–4 h after an overdue instance answers nothing (window rule); `doseSlotsBetween` gives intervals no slots and omits `lastAnswers` (slices 5/6); interval pass keys contain an ISO moment.
+**Now (2026-11-29):** **wave 4 landed** in dev as 3c81f0cee through PR #391 (slices 4, 5, 8; tier full green, run 46235186926; browser suite 11/11; Codex clean on 13a0a65 with one P2 tracked as B-1116, then out of credits for the docs-only tip, so landed `--no-review`). B-1105–B-1108 fixed. Slice worktrees removed; medications.md folded and trimmed; report filed. **Next: wave 5 (slice 6, opus)**, after `risa sync`. Open for this topic: B-1110 (the form drops an interval's own amount) and B-1116 (an answer just before a range drops its in-range slot): both triaged; fold into slice 6 (it reads `doseSlotsBetween` for `past_doses`, where B-1116 bites) or a fix slice, asking the backlog session first. B-938 stays in progress. Notes for later slices: `intervalSlots` needs `now` (slice 7's weekly sheet needs its own grid walk or an option); from due over 4 h, a dose 2–4 h after an overdue instance answers nothing (window rule); interval pass keys contain an ISO moment; the connector's `dose_schedule` reads no doses, so from given shows no next once given (slice 7's wording); sure answers use the current rule's gap, so on a change day an old from-given span's seed can be slightly off; `DueDoses.tomorrow` is read only by the strip.
 
 ## Architectural decisions
 
