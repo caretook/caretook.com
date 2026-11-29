@@ -4,6 +4,7 @@ import type { ProviderRow } from "~/lib/providers/providers.sync";
 import type { EntryRow, MemberRow } from "~/lib/timeline/timeline.sync";
 
 import { data } from "react-router";
+import { readNoteStart } from "~/lib/live-notes/noteStart.sync";
 import { loadAllergies } from "~/lib/medications/allergies.sync";
 import { loadSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import {
@@ -30,16 +31,7 @@ export async function loadMedication(db: SyncDb, groupId: string, medicationId: 
     throw data("Not found", { status: 404 });
   }
 
-  const [doc] = await readRows<{ id: string; snapshot: string | null }>(db, {
-    sql: "SELECT id, snapshot FROM note_document WHERE id = ? AND group_id = ?",
-    params: [medicationId, groupId],
-  });
-  const updates = doc
-    ? await readRows<{ id: string; data: string | null }>(db, {
-        sql: "SELECT id, data FROM note_update WHERE document_id = ?",
-        params: [medicationId],
-      })
-    : [];
+  const { hasDocument, initial } = await readNoteStart(db, medicationId, groupId);
   const providerRows = (id: string | null) =>
     id ? readRows<ProviderRow>(db, providerQuery(id)) : Promise.resolve([]);
   const [
@@ -64,8 +56,8 @@ export async function loadMedication(db: SyncDb, groupId: string, medicationId: 
 
   return {
     medication,
-    hasDocument: !!doc,
-    initial: { snapshot: doc?.snapshot ?? null, updates },
+    hasDocument,
+    initial,
     // Starting rows for the live queries (stable, so they don't reset each render).
     medicationRows,
     historyRows,

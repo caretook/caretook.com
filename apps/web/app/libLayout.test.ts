@@ -91,10 +91,7 @@ describe("app/lib layout", () => {
 const app = new URL("./", import.meta.url);
 
 /** Files under app/ that may hold SQL, with why. */
-const SQL_EXCEPTIONS: Record<string, string> = {
-  "routes/app/groups/medication/loadMedication.ts": "moves in code-health-9",
-  "routes/app/groups/timeline/pass/route.tsx": "moves in code-health-9",
-};
+const SQL_EXCEPTIONS: Record<string, string> = {};
 
 /**
  * The text of every string and template literal in a TypeScript source, with
