@@ -12,7 +12,7 @@ import { rowWith, TIMELINE_URL } from "./timelineWorld";
 import { found, waitUntil } from "../../../../../test/found";
 import { addDays, localDate } from "@caretook/data/domain";
 
-// Quick entry adds todos (todos slice 7), on the test device (offline): a
+// Quick entry adds todos, on the test device (offline): a
 // `todo:` line previews as a todo card ("Todo · Due tomorrow 17:00", its
 // title and assignee), saves through the runner with the rest of the line,
 // Undo takes it back, and Edit opens the add-todo sheet filled in. A note

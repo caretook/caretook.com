@@ -21,7 +21,7 @@ import { chooseEasyMode } from "./timelineWorld";
 import { found, waitUntil } from "../../../../../test/found";
 import { addDays, localDate, dayInZone, timeInZone } from "@caretook/data/domain";
 
-// Easy mode's Upcoming block (assistant slice 7), on the test device (offline):
+// Easy mode's Upcoming block, on the test device (offline):
 // the pass due now as one big Given all (its Undo is medications/today's), and
 // the next appointment, for loggers (writers and an Easy helper); the same as
 // text for viewers and an Easy viewer. Times are relative to now in

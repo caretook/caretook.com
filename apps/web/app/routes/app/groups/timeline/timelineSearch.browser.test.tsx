@@ -20,8 +20,8 @@ import {
   world,
 } from "./timelineWorld";
 
-// The timeline's search on the test device (from search.mjs, slices 2 and 4
-// and care-periods 6): the magnifier's field narrowing the list as you type,
+// The timeline's search on the test device (from search.mjs):
+// the magnifier's field narrowing the list as you type,
 // `?q=` through a reload and Back, with the kind filter, the Matching chip's
 // ✕, the empty state and the announcement, the Today card's appointment
 // showing only a match, paging to the oldest match and a new search
