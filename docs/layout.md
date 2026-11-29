@@ -61,7 +61,8 @@ apps/web/                 @caretook/web (React Router 8, Vite 8)
                           auth, calendars, care-groups, connectors, care-periods, live-notes, marketing, medications, profiles, providers, search,
                           security-headers, timeline, todos) or core/ (api, rpc, form, contactForm, format, initials, paging,
                           redirect, zonedDay, urls); tests beside their modules; no index files: import the file
-                          <name>.sync.ts: an area's device queries (its tests .sync.test.ts, .sync.browser.test.tsx)
+                          <name>.sync.ts: an area's device queries, a screen's too (its tests .sync.test.ts, .sync.browser.test.tsx);
+                          shared reads: live-notes readNoteStart, tags taggedRecordIdsQuery
                           <area>/urls.ts: that area's URL builders and params; app-shell/appUrls.ts composes appUrls from them
                           (shared helpers in core/urls.ts)
   app/lib/sync/           plumbing only: client (lazy), index, schema, pageCache, useLiveRows, firstSync, uploader
