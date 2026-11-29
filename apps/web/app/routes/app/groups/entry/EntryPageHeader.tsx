@@ -7,12 +7,13 @@ import {
   CancelEventDialog,
   EntryActions,
   SeriesScopeDialog,
+  useEntryRemoval,
   useEventReschedule,
   useRemindMe,
   useSeriesScope,
 } from "~/components/entry";
 import { QuickTags } from "~/components/tags";
-import { ConfirmDialog, Message, ViaTag } from "~/components/ui";
+import { Message, ViaTag } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { canRemind } from "~/lib/calendars/remindMe";
 import { canReschedule } from "~/lib/appointments/eventReschedule";
@@ -31,8 +32,8 @@ import { ShareButton } from "./ShareButton";
  * The entry page's header, filled from its live entry: the title, when it
  * happened (a chip for writers), who's writing, and, once there's an entry to
  * link to, Share and the ⋯ menu (for writers, an event's Reschedule, its
- * Cancel or Undo cancel, then Print and Delete, each confirmed but Undo; for
- * viewers, Print);
+ * Cancel or Undo cancel, then Print and Delete (at once, back to where it
+ * was opened from, with the toast's Undo: `useEntryRemoval`); for viewers, Print);
  * its tags (`QuickTags`); who it was with (providers); for writers on an event that says the
  * recipient moved, a care period to start; and, for events, where it is.
  * On an upcoming series visit, the ⋯ menu's Edit, Reschedule, Cancel and
@@ -60,7 +61,7 @@ export function EntryPageHeader({
 }) {
   const { entry, canWrite, canSetUp, deleted, stored } = live;
   const noun = KIND_META[entry.kind].label.toLowerCase();
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const removal = useEntryRemoval();
   const [confirmCancel, setConfirmCancel] = useState(false);
   const rescheduling = useEventReschedule(groupId, canSetUp && entry.kind === "event");
   const remind = useRemindMe(groupId);
@@ -144,8 +145,7 @@ export function EntryPageHeader({
                   canWrite
                     ? () =>
                         scope.ask(entry, "delete", {
-                          only: () => setConfirmDelete(true),
-                          onlyChosen: () => void live.remove(),
+                          only: () => void removal.remove(entry).then((gone) => gone && live.leave()),
                           done: live.leave,
                         })
                     : undefined
@@ -211,16 +211,6 @@ export function EntryPageHeader({
           )
         }
       />
-      <ConfirmDialog
-        open={confirmDelete}
-        title={`Delete this ${noun}?`}
-        confirmLabel="Delete"
-        onConfirm={() => {
-          setConfirmDelete(false);
-          void live.remove();
-        }}
-        onClose={() => setConfirmDelete(false)}
-      />
       <CancelEventDialog
         open={confirmCancel}
         onConfirm={(reason) => {
@@ -238,7 +228,7 @@ export function EntryPageHeader({
         onChoose={live.chooseScope}
         onClose={() => live.chooseScope(null)}
       />
-      {scope.error && <Message tone="error">{scope.error}</Message>}
+      {(scope.error ?? removal.error) && <Message tone="error">{scope.error ?? removal.error}</Message>}
     </>
   );
 }

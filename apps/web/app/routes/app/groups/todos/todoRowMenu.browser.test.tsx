@@ -16,8 +16,9 @@ import { addDays, localDate } from "@caretook/data/domain";
 // A todo row's ⋯ (B-1022): the shared `TodoMenu` (Edit, Reopen once done,
 // Delete) right of the add-subtask button, on the Planner's Todos tab (open
 // trees and Done) for writers only. Edit opens the edit sheet over the list
-// and comes back to it, not to the todo's page; Delete asks the page's own
-// confirm and the row leaves while the list stays. The page's own ⋯ is
+// and comes back to it, not to the todo's page; Delete acts at once, the
+// row leaves while the list stays, and the toast's Undo brings the tree
+// back. The page's own ⋯ is
 // todo.browser.test.tsx's.
 
 const BASE = "/app/groups/:groupId/todos";
@@ -178,35 +179,40 @@ describe("Edit from a row", () => {
 });
 
 describe("Delete from a row", () => {
-  test("names every subtask that goes with it; the tree leaves and the list stays", async () => {
+  test("deletes at once with every subtask; the toast's Undo brings the tree back", async () => {
     const device = await open();
     await openMenu("Plan the party");
     await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
-    const dialog = page.getByRole("dialog", { name: "Delete this todo?" });
-    await expect.element(dialog).toBeVisible();
-    expect(document.querySelector("dialog[open]")?.textContent).toContain("its 2 subtasks");
-    await userEvent.click(dialog.getByRole("button", { name: "Delete", exact: true }));
+    expect(document.querySelector("dialog[open]")).toBeNull();
     await expect.element(rowOf(PARTY.id)).not.toBeInTheDocument();
     await expect.element(rowOf(STAMPS.id)).not.toBeInTheDocument();
-    expect(await live(device, PARTY.id)).toBe(0);
-    expect(await live(device, STAMPS.id)).toBe(0);
+    for (const gone of [PARTY, INVITES, STAMPS]) expect(await live(device, gone.id)).toBe(0);
     expect(device.location()).toBe(MINE);
     await expect.element(rowOf(BATTERIES.id)).toBeInTheDocument();
+
+    const toast = page.getByRole("alertdialog", { name: "Deleted: Plan the party and 2 subtasks" });
+    await userEvent.click(toast.getByRole("button", { name: "Undo" }));
+    // Each row back in the local database with its title, and on the list again.
+    await expect.poll(() => live(device, STAMPS.id)).toBe(1);
+    const back = await device.query<{ id: string; title: string }>(
+      "SELECT id, title FROM todo WHERE id IN (?, ?, ?) AND deleted_at IS NULL ORDER BY title",
+      [PARTY.id, INVITES.id, STAMPS.id],
+    );
+    expect(back.map((r) => r.title)).toEqual(["Buy stamps", "Plan the party", "Send the invites"]);
+    await expect.element(rowOf(PARTY.id)).toBeInTheDocument();
   });
 
-  test("a todo with no subtasks names none; Cancel keeps it", async () => {
+  test("a todo with no subtasks names none", async () => {
     const device = await open();
     await openMenu("Sort the batteries");
     await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
-    const dialog = page.getByRole("dialog", { name: "Delete this todo?" });
-    await expect.element(dialog).toBeVisible();
-    expect(document.querySelector("dialog[open]")?.textContent).not.toContain("subtask");
-    await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
-    await expect.poll(() => document.querySelector("dialog[open]")).toBeNull();
-    expect(await live(device, BATTERIES.id)).toBe(1);
+    await expect
+      .element(page.getByRole("alertdialog", { name: "Deleted: Sort the batteries" }))
+      .toBeVisible();
+    expect(await live(device, BATTERIES.id)).toBe(0);
   });
 
-  test("an open repeating one asks skip or stop; Skip this one moves it on and the list stays", async () => {
+  test("an open repeating one asks skip or stop; Skip this one moves it on with no Undo, the list stays", async () => {
     const device = await open();
     await openMenu("Put the bins out");
     await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
@@ -214,6 +220,8 @@ describe("Delete from a row", () => {
     await userEvent.click(page.getByRole("button", { name: "Skip this one" }));
     await expect.element(rowOf(BINS.id)).not.toBeInTheDocument();
     expect(await live(device, BINS.id)).toBe(0);
+    // A skip offers no Undo.
+    expect(page.getByRole("alertdialog").query()).toBeNull();
     // The next one comes, under its own day.
     await expect
       .poll(

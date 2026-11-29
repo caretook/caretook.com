@@ -11,7 +11,7 @@
 // reaching the others; and a shared link opened signed out.
 //
 // Everything a single device decides (drafts that write nothing, the URL
-// replace, title chips, the time chip and its calendar, Delete's confirm,
+// replace, title chips, the time chip and its calendar, Delete and its Undo,
 // Share, 404s, the viewer's read-only page, avatars' order, the banner's
 // wording, the dot, announcements, expiry, appointment details) is component
 // tests on the test device: apps/web/app/routes/app/groups/entry/entry.browser.test.tsx
@@ -86,8 +86,6 @@ const button = (text) =>
   `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(text)})`;
 const menuItem = (text) =>
   `[...document.querySelectorAll("[role=menuitem]")].find((m) => m.textContent.trim() === ${JSON.stringify(text)})`;
-const dialogButton = (text) =>
-  `[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent.trim() === ${JSON.stringify(text)})`;
 const bodyHas = (text) => `document.body.textContent.includes(${JSON.stringify(text)})`;
 
 const HEADER = `document.querySelector("main header")`;
@@ -688,8 +686,6 @@ test(
         await press(A, MENU);
         await wf(A, menuItem("Delete"), 5000);
         await press(A, menuItem("Delete"));
-        await wf(A, `document.querySelector("dialog[open]")`, 5000);
-        await press(A, dialogButton("Delete"));
         await wf(A, `location.pathname === ${JSON.stringify(TIMELINE)}`, 10_000);
         await check(
           "delete: soft-deleted in Postgres",
