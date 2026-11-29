@@ -281,7 +281,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1146 | feature | triaged | med-intervals-4 |  | As-needed medications: a minimum hours between doses (e.g. at least 4 h), shown on Today and the… |
 | B-1147 | bug | staging | fixes-ui | prd/fixes-ui | Jot dialog: the label and close X should sit in the modal's top padding, so the 'Jot down what… |
 | B-1148 | bug | staging | fixes-bug | prd/fixes-bug | Jot symptom/vitals parsing misses a unit before the number or with no space: 'bpm 97' and 'bpm97'… |
-| B-1149 | bug | in-progress | fixes-bug | prd/fixes-bug | Printed to-do list (care booklet): nested to-dos' indents look wrong; every depth should print a… |
+| B-1149 | bug | ready | fixes-bug | prd/fixes-bug | Printed to-do list (care booklet): nested to-dos' indents look wrong; every depth should print a… |
 | B-1150 | change | staging | fixes-ui | prd/fixes-ui | Care booklet contacts page: 'Call first' and 'Care team' side by side, Call first the left column… |
 | B-1151 | feature | triaged | account-security-6 |  | Two-factor required for owners, admins and staff (group creation, promotion, a grace period); breached-password check on sign-up, password change and reset; notice emails for two-factor on, off or reset; cut from B-85 |
 | B-1152 | feature | triaged | account-security-6 |  | QR code on the two-factor setup card (needs a new dependency, the user's approval); cut from B-85 |
@@ -1385,10 +1385,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1149 · bug · Printed to-do list (care booklet): nested to-dos' indents look wrong; every depth should print a…
 
-- status: in-progress
+- status: ready
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: c63b2ddd4
 
 - 2026-11-29 (Robert Bo Davis): From the inbox: Printed to-do list (care booklet): nested to-dos' indents look wrong; every depth should print a clear, even step under its parent (now capped at two levels) (inbox key 1dc5b6b64b1a)
 - 2026-11-29 (Robert Bo Davis): Booklet todos.tsx: INDENT stops at pl-14 (depth 2); user says indents look wrong.
