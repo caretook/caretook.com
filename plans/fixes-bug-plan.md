@@ -16,8 +16,8 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 | Slice | Item   | State   | Merge |
 | ----- | ------ | ------- | ----- |
-| 115   | B-1164 | writing |       |
-| 116   | B-1165 | writing |       |
+| 115   | B-1164 | started |       |
+| 116   | B-1165 | fixing: stop words loosen a phrase (49cd8d0cd sent back) |       |
 
 **Wave 41 landed** (2026-11-29): PR #429 (dev 4eb8397), Codex out of credits (--no-review), CI integration green (run 46284269615) + on the synced tip a32a8498 (run 46284752131); no browser checks needed; to-test `2026-11-29-1140-fixes-bug.md`. B-1135 done (slice 112 merged ff0640f11: the wipe skips `APP_APPEND_ONLY_TABLES`; the audit log has no FKs since 0052). Anchors fixed (slice 106's old inbox path reworded). Slice worktree removed.
 
