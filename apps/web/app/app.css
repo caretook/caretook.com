@@ -261,23 +261,35 @@ fieldset:disabled :is(.input, .select, .textarea) {
   }
 }
 
-/* The toast region (`ui/Toast`): 1rem above the bottom edge, or above the
-   tab bar while one shows (phones, group routes, no keyboard), or from `sm`
-   above the corner Jot button (`JotButton`: 56px, 1.5rem in plus the safe
-   area) while it shows, and lifted over the on-screen keyboard where the
-   browser overlays it (`--toast-keyboard`, from the visual viewport; the bar
-   and the button hide then, B-664). */
+/* The toast region (`ui/Toast`): bottom, centred. A small gap above the
+   bottom edge and its safe area; on phones while the tab bar shows (group
+   routes, no keyboard), that gap above the Jot circle, which rises
+   --tab-bar-jot-rise over the bar's top (a centred toast spans it); lifted
+   over the on-screen keyboard where the browser overlays it
+   (`--toast-keyboard`, from the visual viewport; it covers the safe area, and
+   the bar and the corner Jot button hide then, B-664). From `sm` its width
+   stops short of the corner Jot button (`JotButton`: 56px, 1.5rem in from the
+   right) on both sides, so it never needs to rise over it.
+
+   It sat too high (B-1139): on phones it was offset by the whole
+   --tab-bar-height, the page spacer's reserve, which adds --tab-bar-gap above
+   the circle, plus another 1rem; from `sm` it rose over the corner Jot
+   button's full height while it showed, though a centred toast only meets
+   that button when it is wide. */
 [data-toast-region] {
-  bottom: calc(1rem + var(--toast-keyboard, 0px));
+  bottom: calc(1rem + max(env(safe-area-inset-bottom, 0px), var(--toast-keyboard, 0px)));
 }
 @media (width < 40rem) {
   body:has([data-tab-bar]:not([data-keyboard-open])) [data-toast-region] {
-    bottom: calc(1rem + var(--tab-bar-height) + var(--toast-keyboard, 0px));
+    bottom: calc(
+      var(--tab-bar-bottom) + var(--tab-bar-bar) + var(--tab-bar-jot-rise) + 0.5rem +
+        var(--toast-keyboard, 0px)
+    );
   }
 }
 @media (width >= 40rem) {
-  body:has([data-jot-corner]:not([inert])) [data-toast-region] {
-    bottom: calc(1rem + 1.5rem + 3.5rem + env(safe-area-inset-bottom, 0px) + var(--toast-keyboard, 0px));
+  [data-toast-region] {
+    max-width: calc(100vw - 2 * (1.5rem + 3.5rem + 0.5rem + env(safe-area-inset-right, 0px)));
   }
 }
 
