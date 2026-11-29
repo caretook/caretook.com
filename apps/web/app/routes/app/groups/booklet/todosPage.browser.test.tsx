@@ -1,4 +1,4 @@
-import type { GroupRole } from "../../../../../test/fixtures";
+import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 
 import { describe, expect, test } from "vitest";
 import * as booklet from "./route";
@@ -31,7 +31,7 @@ const WORLD = [
   todo({ id: id(7), title: "Return the library books", deletedAt: at(new Date()) }),
 ];
 
-const open = (role: GroupRole = "owner", world: unknown[] = WORLD) =>
+const open = (role: GroupRole = "owner", world: Fixtures = WORLD) =>
   renderWithDevice({
     route: ROUTE,
     url: URL,
