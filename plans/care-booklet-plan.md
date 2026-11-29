@@ -8,17 +8,17 @@
 
 **From the user:** (none yet)
 
-**Now (2026-11-28):** wave 3: every slice merged (3 to 7) and B-918, B-1031, B-1024 done; the wave's CI run (components, run 46210851858) gave `file`: two `medicationPages.browser.test.tsx` tests assert the exact picks list (blamed on the branch). Slice 3's second fix merged (aab35271c, 5175862a7); components rerun out. Slice 4 also edited `profile/print/emergencySheetPage.browser.test.tsx` (its first test followed the old Print link). Slices 3 to 7 were started at once (worktrees `care-booklet-3`..`7`, one background agent each, all on opus; briefs in `.loops/.briefs/care-booklet-slice-<n>.md`). B-1031 (slice 6) and B-1024 (slice 7) claimed. B-1094 (fixes-bug, `PrintAllergies`/`PrintConditions` hard-coded ids) stays with fixes-bug; slices told not to fix it. Wave 2 landed through PR #373. Slice 2's notes for pages: a page's `Sheet` brings its own `<article>` and passes a `useId` heading id to `BookletPageHeader({ title, headingId, now })`; page headers are h2. Slices 3 and 5 report that slice 2's `booklet.browser.test.tsx` asserts only the front page (picks `["front+"]`, one print page); slice 3's fix (merged) makes it hold for any set of pages. Slice 5 keeps past providers, marked " · Past"; slice 6 leaves past providers off its call lists (both assumed). Slice 6 copies the emergency sheet's phone markup (a shared print phone block could follow later). Slice 7 (assumed): todos follow the Todos tab's order (`todoTrees`, `todoOrder`) rather than the PRD's "then title"; due dates print absolute; the marks line is a paragraph under the header (`BookletPageHeader` has no marks prop). Lesson: after a forced sync commit nothing before landing, so Codex's clean verdict carries over the plain dev merge.
+**Now (2026-11-28):** wave 3 (slices 3 to 7, all opus) landed in dev as dd4d3a4e8 through PR #376 (Codex clean on 581f9f8; CI components green, run 46211674296; an unsynced tip, dev's 3 commits shared no file). B-918, B-1031, B-1024 done. Two slice-3 fixes made the booklet tests hold whatever pages exist. Docs folded (`booklet.md` complete; notes in profiles and medications); filed B-1096 (fixes-nit: move the three print sheets into a shared folder after `med-intervals`). The PRD is done: `risa rm care-booklet`.
 
 | Slice | Wave | State                             | Merge into `prd/care-booklet` (slice commits)    |
 | ----- | ---- | --------------------------------- | ------------------------------------------------ |
 | 1     | 1    | landed (merge 3eb062cbc, PR #370) |                                                  |
 | 2     | 2    | landed (merge d0eb2fd6e, PR #373) |                                                  |
-| 3     | 3    | merged, fix merged                | fda9c65be (3705ccb46); fix eb1dcc57a (8f150a09c) |
-| 4     | 3    | merged                            | 39ff750c3 (79a065159)                            |
-| 5     | 3    | merged                            | 1ca6a5c75 (1136df120)                            |
-| 6     | 3    | merged                            | 9e3dea107 (f3d9f13c4)                            |
-| 7     | 3    | merged                            | 6dd4c101e (daab724e1)                            |
+| 3     | 3    | landed (PR #376)                  | fda9c65be (3705ccb46); fix eb1dcc57a (8f150a09c) |
+| 4     | 3    | landed (PR #376)                  | 39ff750c3 (79a065159)                            |
+| 5     | 3    | landed (PR #376)                  | 1ca6a5c75 (1136df120)                            |
+| 6     | 3    | landed (PR #376)                  | 9e3dea107 (f3d9f13c4)                            |
+| 7     | 3    | landed (PR #376)                  | 6dd4c101e (daab724e1)                            |
 
 **Backlog:** claim B-918 when slice 1 starts, B-1031 with slice 6, B-1024 with slice 7. `risa backlog done` B-918 after slices 1 to 5, B-1031 after 6, B-1024 after 7.
 
