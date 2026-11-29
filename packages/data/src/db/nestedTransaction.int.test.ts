@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { eq, inArray, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { createWorld } from "../../test/fixtures";
+import { countStatements } from "../../test/statements";
 import { isError, newError } from "../errors";
 import { providerService } from "../services";
 import { afterCommit, getDb, withTransaction } from "./client";
@@ -11,7 +12,8 @@ import { providerSchema } from "./schema";
 
 // sync-safety-3 slice 1: `withTransaction` given a `tx` runs in a savepoint,
 // so a nested call's failure undoes only its own writes, and `afterCommit`
-// inside it waits for the outermost commit.
+// inside it waits for the outermost commit. `inline` skips that savepoint for
+// one call.
 
 const codeOf = (res: unknown) => (isError(res) ? res.code : "ok");
 
@@ -190,5 +192,100 @@ describe("withTransaction: nested calls", () => {
     });
     expect(codeOf(res)).toBe("permissions:unauthorized");
     expect(runs).toBe(0);
+  });
+});
+
+describe("withTransaction: inline", () => {
+  const words = (sql: string[]) => sql.map((text) => text.trim().split(/\s+/, 2).join(" ").toLowerCase());
+
+  it("runs in the given transaction itself, with no savepoint", async () => {
+    const { result, sql: seen } = await countStatements(() =>
+      withTransaction(async (tx) =>
+        withTransaction(
+          async (same) => {
+            expect(same).toBe(tx);
+            await same.execute(sql`SELECT 1`);
+            return "own";
+          },
+          { tx, inline: tx },
+        ),
+      ),
+    );
+    expect(result).toBe("own");
+    expect(words(seen)).toEqual(["begin", "select 1", "commit"]);
+  });
+
+  it("gives a call nested in an inline run its savepoint: its failure undoes only its own writes", async () => {
+    const { put, stored } = await setup();
+    let kept = "";
+    let undone = "";
+    const res = await withTransaction(async (tx) =>
+      withTransaction(
+        async (same) => {
+          const written = await put(same, "Dr. Inline");
+          if (isError(written)) return written;
+          kept = written;
+          const nested = await withTransaction(
+            async (sp) => {
+              expect(sp).not.toBe(tx);
+              const again = await put(sp, "Dr. Nested");
+              if (isError(again)) return again;
+              undone = again;
+              return refused();
+            },
+            { tx: same, inline: same },
+          );
+          expect(codeOf(nested)).toBe("permissions:unauthorized");
+          return "done";
+        },
+        { tx, inline: tx },
+      ),
+    );
+    expect(res).toBe("done");
+    expect(undone).not.toBe("");
+    expect(await stored([kept, undone])).toEqual([kept]);
+  });
+
+  it("is a savepoint as usual when `inline` isn't the given transaction", async () => {
+    const res = await withTransaction(async (tx) =>
+      withTransaction(
+        async (sp) =>
+          withTransaction((inner) => Promise.resolve(inner === sp ? "inline" : "savepoint"), {
+            tx: sp,
+            inline: tx,
+          }),
+        { tx },
+      ),
+    );
+    expect(res).toBe("savepoint");
+  });
+
+  it("drops the afterCommit work of an inline call that fails, and runs that of one that succeeds", async () => {
+    let failed = 0;
+    let succeeded = 0;
+    const res = await withTransaction(async (tx) => {
+      const failure = await withTransaction(
+        async (same) => {
+          afterCommit(same, () => failed++);
+          await same.execute(sql`SELECT 1`);
+          return refused();
+        },
+        { tx, inline: tx },
+      );
+      expect(codeOf(failure)).toBe("permissions:unauthorized");
+      const success = await withTransaction(
+        async (same) => {
+          afterCommit(same, () => succeeded++);
+          await same.execute(sql`SELECT 1`);
+          return "ok";
+        },
+        { tx, inline: tx },
+      );
+      expect(success).toBe("ok");
+      return "outer";
+    });
+    expect(res).toBe("outer");
+    expect(failed).toBe(0);
+    expect(succeeded).toBe(1);
   });
 });
