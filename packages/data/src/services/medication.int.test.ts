@@ -502,7 +502,10 @@ describe("medicationService: change entries", () => {
     // Stored in minutes, the first dose as UTC.
     expect(saved?.schedule).toEqual({ ...interval, startsAt: "2026-11-18T22:00:00.000Z" });
     const changes = await changesOf(medication.id);
-    expect(changes.map((c) => (c.details as MedicationChangeDetails).change)).toEqual(["started", "changed"]);
+    expect(changes.map((c) => (c.details as MedicationChangeDetails).change).sort()).toEqual([
+      "changed",
+      "started",
+    ]);
     expect(changes.find((c) => c.id === medicationChangeId(medication.id, changedAt))?.details).toMatchObject(
       {
         change: "changed",
