@@ -2,9 +2,13 @@ import { hashPassword } from "better-auth/crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  accessCodeSchema,
+  accessCodeService,
   accountSchema,
   careGroupInviteSchema,
   careGroupInviteService,
+  careGroupMemberSchema,
+  emailKey,
   getDb,
   isError,
   notificationOutboxSchema,
@@ -688,5 +692,114 @@ describe("link sign-up (the ticket path)", () => {
     );
     expect(asked.status).toBe("requested");
     expect(await useCount(inviteId)).toBe(1);
+  });
+});
+
+describe("sign-up by inbox", () => {
+  /** `address` with a `+tag` added to its local part: another alias of the same inbox. */
+  const aliasOf = (address: string, tag = "care") => address.replace("@", `+${tag}@`);
+  /** Accounts whose inbox is `address`'s, whatever alias each signed up with. */
+  const inboxCount = async (address: string) =>
+    (
+      await getDb()
+        .select()
+        .from(userSchema)
+        .where(eq(userSchema.emailKey, emailKey(address)))
+    ).length;
+  const createLink = async () => {
+    const owner = await createUser("inbox-owner");
+    const { group } = await createGroup(owner);
+    return ok(await careGroupInviteService.createLink(owner.ctx, { groupId: group.id, role: "viewer" }))
+      .token;
+  };
+  const linkSignUp = (token: string, email: string) =>
+    signUpWithTicket(
+      { ticket: { kind: "invite", token, legal: true }, name: "Inbox Person", email, password: PASSWORD },
+      { clientIp: randomIp() },
+    );
+
+  it("answers an alias of an account's address through a link as a new account, and creates nothing", async () => {
+    const token = await createLink();
+    const existing = await createLogin();
+    const alias = aliasOf(existing.email);
+    const fresh = await linkSignUp(token, unknownEmail());
+    const known = await linkSignUp(token, alias);
+    if (isError(fresh) || isError(known)) throw new Error("sign-up failed");
+    expect(known).toEqual({ id: null, email: alias, emailVerified: false });
+    expect(fresh.emailVerified).toBe(known.emailVerified);
+    expect(await userCount(alias)).toBe(0);
+    expect(await inboxCount(existing.email)).toBe(1);
+  });
+
+  it("answers an alias through an access code as a new account: nothing created or used, and the account's owner is emailed", async () => {
+    const staff = await createUser("inbox-staff", "admin");
+    const code = ok(await accessCodeService.create(staff.ctx, { label: "Inbox test", expiresInDays: 7 }));
+    const existing = await createUser("inbox-code");
+    const alias = aliasOf(existing.user.email);
+    const answer = await signUpWithTicket({
+      ticket: {
+        kind: "accessCode",
+        code: code.code,
+        group: { recipientName: "Rowan Example", timeZone: "America/Denver" },
+        legal: true,
+      },
+      name: "Inbox Person",
+      email: alias,
+      password: PASSWORD,
+    });
+    expect(answer).toEqual({ id: null, email: alias, emailVerified: false });
+    expect(await userCount(alias)).toBe(0);
+    expect(await inboxCount(alias)).toBe(1);
+    const memberships = await getDb()
+      .select()
+      .from(careGroupMemberSchema)
+      .where(eq(careGroupMemberSchema.userId, existing.user.id));
+    expect(memberships).toEqual([]);
+    const [row] = await getDb()
+      .select({ useCount: accessCodeSchema.useCount })
+      .from(accessCodeSchema)
+      .where(eq(accessCodeSchema.id, code.id));
+    expect(row?.useCount).toBe(0);
+    await lastMail(existing.user.email, "accessCodeExistingAccount");
+  });
+
+  it("refuses an email invite to an alias of an account's address as an existing account, which then accepts it", async () => {
+    const owner = await createUser("inbox-inviter");
+    const { group } = await createGroup(owner);
+    const existing = await createLogin();
+    const alias = aliasOf(existing.email);
+    const { token } = ok(
+      await careGroupInviteService.createEmail(owner.ctx, {
+        groupId: group.id,
+        email: alias,
+        role: "caretaker",
+        attested: true,
+      }),
+    );
+    const refused = await signUpWithTicket({
+      ticket: { kind: "invite", token, legal: true },
+      name: "Inbox Person",
+      email: alias,
+      password: PASSWORD,
+    });
+    expect(isError(refused) && refused.code).toBe("ticket:accountExists");
+    expect(await userCount(alias)).toBe(0);
+
+    const authUser = { id: existing.user.id, roleNames: ["member" as const] };
+    const accepted = ok(
+      await careGroupInviteService.accept({ authUser }, { token, consent: true, legal: true }),
+    );
+    expect(accepted).toMatchObject({ status: "joined", groupId: group.id, role: "caretaker" });
+  });
+
+  it("makes one account for two link sign-ups at once with two aliases of one new inbox", async () => {
+    const token = await createLink();
+    const local = `jordan.lee.${crypto.randomUUID().slice(0, 8)}`;
+    const dotted = `${local}@gmail.com`;
+    const tagged = `${local.replaceAll(".", "")}+caretook@googlemail.com`;
+    const answers = await Promise.all([linkSignUp(token, dotted), linkSignUp(token, tagged)]);
+    expect(answers.some((a) => isError(a))).toBe(false);
+    expect(await inboxCount(dotted)).toBe(1);
+    expect(answers.filter((a) => !isError(a) && a.id !== null)).toHaveLength(1);
   });
 });
