@@ -805,7 +805,12 @@ describe("assistantActionService.run: addTodo (planner-3)", () => {
     const res = ok(await run("caretaker", [{ type: "addTodo", title: "Book a ride", eventId: visit.id }]));
     const todoId = res.byAction[0]![0]!;
     const [todo] = await todosOf();
-    expect(todo).toMatchObject({ id: todoId, eventId: null });
+    expect(todo).toMatchObject({ id: todoId });
+    const { rows } = await getDb().$client.query<{ event_id: string | null }>(
+      "SELECT event_id FROM todo WHERE id = $1",
+      [todoId],
+    );
+    expect(rows).toEqual([{ event_id: null }]);
     const links = await getDb()
       .select()
       .from(timelineEntryTodoSchema)
