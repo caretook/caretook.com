@@ -6,7 +6,7 @@ import { page, userEvent } from "vitest/browser";
 import { ADMIN_STAFF, adminFx } from "../../../../test/adminFixtures";
 import { found } from "../../../../test/found";
 import { openAdmin, postedForms } from "../adminWorld";
-import { accountActionDoneMessage } from "./accountActions";
+import { accountActionDoneMessage, RESET_TWO_FACTOR_COPY } from "./accountActions";
 import { helpDoneMessage } from "./helpActions";
 import * as user from "./route";
 
@@ -306,6 +306,54 @@ describe("an account's page", () => {
     await expect
       .poll(() => section("groups")?.querySelector("[data-group-limit-count]")?.textContent)
       .toBe("Started 2 of 5");
+  });
+
+  test("admin: two-factor off in the sign-in methods, and no Reset two-factor", async () => {
+    const { device } = await openUser();
+    await expect.element(device.screen.getByRole("button", { name: "Disable account" })).toBeVisible();
+    expect(section("account")?.querySelector("[data-two-factor]")?.getAttribute("data-two-factor")).toBe(
+      "off",
+    );
+    expect(document.querySelector('[data-help-action="resetTwoFactor"]')).toBeNull();
+  });
+
+  test("support: two-factor on in the sign-in methods, but never Reset two-factor", async () => {
+    const { device } = await openUser({
+      page: (p) => ({ ...p, signIn: { ...p.signIn, twoFactor: true } }),
+      staff: "support",
+      canDisable: false,
+      canSetRole: false,
+    });
+    await expect.element(device.screen.getByRole("button", { name: "Send password reset" })).toBeVisible();
+    expect(section("account")?.querySelector("[data-two-factor]")?.getAttribute("data-two-factor")).toBe(
+      "on",
+    );
+    expect(document.querySelector('[data-help-action="resetTwoFactor"]')).toBeNull();
+  });
+
+  test("admin: Reset two-factor takes a reason, posts it and says what it did; a refusal stays in the dialog", async () => {
+    let refuse = false;
+    const { device, posts } = await openUser({
+      page: (p) => ({ ...p, signIn: { ...p.signIn, twoFactor: true } }),
+      answer: () =>
+        refuse
+          ? { ok: false, error: "Two-factor is already off.", issues: [] }
+          : { ok: true, message: accountActionDoneMessage("resetTwoFactor", { revoked: 2 }) },
+    });
+    const reset = device.screen.getByRole("button", { name: RESET_TWO_FACTOR_COPY.button });
+    await confirmWithReason(reset, RESET_TWO_FACTOR_COPY.confirm, "Lost phone and codes");
+    await expect
+      .element(device.screen.getByRole("status"))
+      .toHaveTextContent(accountActionDoneMessage("resetTwoFactor", { revoked: 2 }));
+    await expect.poll(openDialog).toBeNull();
+    expect(posts).toEqual([{ intent: "resetTwoFactor", reason: "Lost phone and codes" }]);
+
+    refuse = true;
+    await confirmWithReason(reset, RESET_TWO_FACTOR_COPY.confirm, "Asked again");
+    await expect
+      .element(page.getByRole("dialog").getByRole("alert"))
+      .toHaveTextContent("Two-factor is already off.");
+    expect(openDialog()).not.toBeNull();
   });
 
   test("support: the help actions, but no Access card", async () => {
