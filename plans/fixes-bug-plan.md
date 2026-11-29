@@ -14,10 +14,11 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+| Slice | Item   | State           | Merge |
+| ----- | ------ | --------------- | ----- |
+| 111   | B-1125 | starting (Opus) |       |
 
-Idle hand-over after wave 37: no slice in flight.
+**Wave 39** (2026-11-29): synced dev (bca3da5be, brings B-1052's shared todo toast); slice 111 for B-1125, kept out of `apps/web/app/lib/` (code-health-13 hot).
 
 **Wave 37 landed** (2026-11-29): PR #409 (dev 3136071), Codex out of credits (--no-review), CI components green (runs 46251027852, 46251677366) + integration recheck after a forced dev sync (run 46252390637); no browser checks needed; to-test `2026-11-29-0532-fixes-bug.md`. B-1120 done (slice 110 merged e45940031); B-1109 closed as fixed by 50fa546d1 (same ci-key as B-1101). Slice worktree removed. `datastore:reset` was denied by the permission classifier this session (no stack here, so not needed).
 
@@ -1207,3 +1208,17 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/medications.md · Tests: u
 
 - Load the group's `medicationChange` entries from the sheet's first day on (as `lib/medications/dueDoses.sync.ts` does for `scheduleHistory`) in `loadWeeklyData` and `useWeeklySheet`, and build each day's lines from `scheduleHistory(...).slotsOn(day)` (`@caretook/data/schema`'s `scheduleHistory.ts`) rather than the present schedule. A week with no change prints exactly as today. Don't edit `packages/data/src/db/` (code-health-12's hot files): use `scheduleHistory` as it is; if it can't serve the sheet, say so in the hand-off.
 - Unit test (`weeklySheet.test.ts`, fictional medications): a clock change and an interval change mid-week each give the old lines on the days before and the new lines from the change on; a week with no change is unchanged.
+
+## Wave 39
+
+One item, from fixes-ui slice 122's hand-off (B-1052): a todo Undo toast closed with its x keeps its offer alive (B-1125).
+
+### Slice 111: a closed todo Undo toast ends its offer (B-1125)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/todos.md, docs/domain/components.md · Tests: component
+
+`useTodoTick.ts` shows each tick's Undo in the shared toast, but nothing tells it when that toast closes, so after the user closes it with its x, `lib/todos/todoUndo.ts` keeps the offer for the rest of its 10 s and the next tick joins it: the new toast reads "Done: 2 to-dos" and its Undo reopens the earlier todo too (`risa backlog show B-1125`).
+
+- When the Undo toast closes without its Undo (the x, or any dismissal other than a newer tick replacing it), end its offer (`clearTodoUndo(offer.key)`), so the next tick starts a fresh "Done: <title>" offer. A toast replaced by the next tick keeps joining as today; Undo and timeout behave as today.
+- Don't edit `apps/web/app/lib/` (code-health-13's hot files): the fix lives in `components/todos/useTodoTick.ts` and, if the toast needs to say when it closes, a small addition to the shared queue in `components/ui/toastQueue.ts` (an `onClose` on `toast()` or similar, documented there), used through its public API. If it can't be done without touching `lib/`, say so in the hand-off.
+- Component test: tick a fictional todo, close its toast with the x, tick another within 10 s; the toast reads "Done: <second title>" and its Undo reopens only the second. A second tick before closing still reads "Done: 2 to-dos".
