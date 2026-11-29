@@ -10,12 +10,12 @@
 
 **Landing mode:** run everything through. **Models:** every slice on opus (no `Model:` lines). **Item:** B-340.
 
-**Now (2026-11-29):** wave 1 starting: slices 1 and 2.
+**Now (2026-11-29):** wave 1 running: slices 1 and 2 (worktrees `.loops/connectors-6-1`, `-2`; opus agents spawned).
 
 | Slice | Wave | State   | Merge into `prd/connectors-6` (slice commits) |
 | ----- | ---- | ------- | --------------------------------------------- |
-| 1     | 1    | planned |                                               |
-| 2     | 1    | planned |                                               |
+| 1     | 1    | working |                                               |
+| 2     | 1    | working |                                               |
 | 3     | 2    | planned |                                               |
 | 4     | 3    | planned |                                               |
 | 5     | 2    | planned |                                               |
