@@ -12,7 +12,7 @@ import { NOW, openPlanner, PAST_URL, PLANNER_URL, TODOS_URL } from "./plannerWor
 const addButton = () => page.getByRole("button", { name: "Add", exact: true });
 const sheet = () => page.getByRole("dialog", { name: "Add a todo" });
 const tabCurrent = (label: string) =>
-  [...document.querySelectorAll<HTMLAnchorElement>('main nav[aria-label="Upcoming, past or todos"] a')]
+  [...document.querySelectorAll<HTMLAnchorElement>('main nav[aria-label="Upcoming, past, todos or tags"] a')]
     .find((a) => a.textContent?.trim() === label)
     ?.getAttribute("aria-current");
 const undatedTitles = () =>
