@@ -107,9 +107,7 @@ const sheet = () => document.querySelector("main [data-booklet-page=schedule]");
 const text = (root: Element | null | undefined, field: string) =>
   root?.querySelector(`[data-schedule-field="${field}"]`)?.textContent?.trim() ?? null;
 const medicationsOf = (slot: Element) =>
-  [...slot.querySelectorAll("[data-schedule-medication]")].map((row) =>
-    [text(row, "medication"), text(row, "amount"), text(row, "schedule")].filter(Boolean).join(" · "),
-  );
+  [...slot.querySelectorAll("[data-schedule-medication]")].map((row) => row.textContent?.trim());
 const slots = () =>
   [...(sheet()?.querySelectorAll<HTMLElement>("[data-schedule-slot]") ?? [])].map((slot) => ({
     kind: slot.dataset.scheduleSlot,
@@ -199,10 +197,5 @@ describe("the booklet's schedule sheet", () => {
     expect(days()).toEqual([]);
     expect(picked()).toBe(true);
   });
-
-  test("an easy viewer gets the page", async () => {
-    await open({ role: "easy_viewer" });
-    await expect.poll(picked).toBe(true);
-    await expect.poll(() => slots()[0]?.heading).toBe("Morning 8:00");
-  });
+  // The easy roles can't open the booklet at all (its route is "Not found" for them), so only the viewer is checked.
 });
