@@ -10,15 +10,18 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State         | Merge     |
-| ----- | ------ | ------------- | --------- |
-| 104   | B-1087 | merged (opus) | 4da127e7c |
+| Slice | Item | State | Merge |
+| ----- | ---- | ----- | ----- |
+
+Idle hand-over: no slice in flight.
 
 **Wave 30 landed** (2026-11-28): PR #357 (dev 25fd267), Codex clean, CI full green (run 46191467761) + components recheck after a forced dev sync (run 46193386601); to-test `2026-11-28-1654-fixes-bug.md`. B-1049 (test only), B-1053, B-1071 done; prd-code-health-4 told B-1071 is in dev. Slice worktrees removed.
 
 **Wave 31 landed** (2026-11-28): PR #368 (dev 7d63d9050), Codex clean, CI integration green (run 46205145978) after a forced dev sync (dev brake n290, B-1071 build job); to-test `2026-11-28-1915-fixes-bug.md`. B-1066 done. Slice worktree removed.
 
-**Wave 32** (2026-11-28): tags-4 wave 1 landed in dev (PR #369; its later slices won't touch me.ts's refresh); dev force-synced; slice 104 (B-1087) merged as 4da127e7c (opus); CI components green (run 46206667696); slice worktree removed; PR #372 open, Codex review waiting. B-1046 stays open for report 2 (needs a lead). Held: B-750, B-752. Gotcha: prettier pads the Status table, so match rows by number, not text.
+**Wave 32 landed** (2026-11-28): PR #372 (dev 5fa83e1), Codex clean, CI components green (run 46208002065) after two forced dev syncs (dev brake n290, B-1071 build job; tags-4 waves 1-2 landed meanwhile); to-test `2026-11-28-1954-fixes-bug.md`. B-1087 done. Slice worktree removed.
+
+**Next (wave 33):** nothing runnable. B-1046 stays open for report 2 (needs a lead). Held: B-750, B-752. Gotcha: prettier pads the Status table, so match rows by number, not text.
 
 ## Wave 1
 
