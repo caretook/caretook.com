@@ -4,6 +4,10 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 ## Status
 
+**From the user:**
+
+- 2026-11-28 (relayed by the backlog session, ask a471, fixes-bug idle): "Close it out"
+
 **Landing mode: run everything through** (started run-through; land each green wave, clean up, ask only real questions via `pnpm prd ask`).
 
 **History:** earlier hand-offs and landed waves' rows are in [`plans/fixes-bug-history.md`](fixes-bug-history.md) (`pnpm prd status-trim`).
