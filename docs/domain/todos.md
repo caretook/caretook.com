@@ -46,7 +46,7 @@ PRD: [`tasks-prd`](../../plans/tasks-prd.md). A todo: title, assignee, due day a
 
 - `todosQuery`/`todoQuery` read; `createTodo`, `updateTodo`, `completeTodo`, `reopenTodo`, `removeTodo` write. An unflagged done PATCH maps to `complete` or `reopen`.
 - `dueTodosQuery`, `dueTodosThrough`: the Today card; `linkedTodosQuery`, `linkOf`, `TodoLink`: provider and medication links.
-- Wording: `todoDisplay.ts`; sections: `todoList.ts`; Undo: `todoUndo.ts`, `TodoUndoStatus`.
+- Wording: `todoDisplay.ts`; sections: `todoList.ts`; Undo: one toast; ticks within 10 s join (`todoUndo.ts`) unless its toast closed.
 
 ## Screens
 

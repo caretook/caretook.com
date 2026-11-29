@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createGroup, createUser, ok } from "../../data/test/fixtures";
 import { clientFor, patchOp, putOp, upload } from "./testing";
 
-// A failing op can't block the queue (sync-safety slice 3, B-286): the
+// A failing op can't block the queue (B-286): the
 // server stops at an op it couldn't process, answers `failed` for it with
 // the results so far (a 200), and the device retries it alone. An outage
 // (the database probe failing too) is a 5xx for the whole request. A NUL

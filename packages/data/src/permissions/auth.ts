@@ -46,7 +46,7 @@ export const AUTH_PERMISSIONS = {
         disabledAt: SYSTEM_ONLY,
         disabledBy: SYSTEM_ONLY,
         disabledReason: SYSTEM_ONLY,
-        // The account's own group limit (free-limits): staff set it as the system.
+        // The account's own group limit: staff set it as the system.
         groupLimit: SYSTEM_ONLY,
       },
     },
@@ -75,7 +75,7 @@ export const AUTH_PERMISSIONS = {
 
   jwksSchema: SYSTEM_ONLY_SCHEMA,
 
-  // The OAuth provider plugin's tables (connectors PRD), likewise.
+  // The OAuth provider plugin's tables, likewise.
   oauthClientSchema: SYSTEM_ONLY_SCHEMA,
 
   oauthResourceSchema: SYSTEM_ONLY_SCHEMA,

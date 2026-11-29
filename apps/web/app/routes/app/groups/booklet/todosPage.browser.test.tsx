@@ -2,6 +2,7 @@ import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 
 import { describe, expect, test } from "vitest";
 import * as booklet from "./route";
+import { page as todosPage } from "./pages/todos";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, TEST_GROUP, TEST_TIME_ZONE, TEST_USER, todo } from "../../../../../test/fixtures";
 import { getByCss } from "../../../../../test/locators";
@@ -97,10 +98,8 @@ describe("the booklet's todo sheet", () => {
     // The write-ins come after the last todo.
     const all = [...(sheet()?.querySelectorAll("tbody tr") ?? [])];
     expect(all.slice(-8)).toEqual(writeIns());
-    expect(sheet()?.querySelector("[data-booklet-field=title]")?.textContent?.trim()).toBe("Todos");
-    expect(sheet()?.querySelector("[data-booklet-marks]")?.textContent?.trim()).toBe(
-      "Tick the box when it's done and add your initials. Write new todos on the blank lines.",
-    );
+    expect(sheet()?.querySelector("[data-booklet-field=title]")?.textContent?.trim()).toBe(todosPage.title);
+    expect(sheet()?.querySelector("[data-booklet-marks]")?.textContent?.trim()).toBe(todosPage.marks);
   });
 
   test("a viewer gets the page; with no open todos it shows the write-in rows alone", async () => {

@@ -89,7 +89,12 @@ export async function clientAction({
   const status = statusRequestFromForm(form);
   if (status?.intent === "remove") return removeMedication(db, params.medicationId);
   if (status) return changeMedicationStatus(db, params.medicationId, status.change);
-  const { input, newProviders, slotRows, conditionIds } = medicationFromForm(form);
+  // The stored schedule: an interval's own amount has no field and is kept.
+  const [row] = await readRows<MedicationRow>(db, medicationQuery(params.medicationId));
+  const { input, newProviders, slotRows, conditionIds } = medicationFromForm(
+    form,
+    row ? toMedication(row)?.schedule : undefined,
+  );
   const badConditions = await checkMedicationConditions(db, group.id, conditionIds);
   if (badConditions) return badConditions;
   const result = await updateMedication(db, params.medicationId, input, newProviders, {

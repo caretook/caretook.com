@@ -19,13 +19,13 @@ import { iso } from "../dto";
 import { unwrap } from "../errors";
 import { authedProcedure } from "../procedures";
 
-// Managing members' connected assistants (connectors slice 5): a member's
+// Managing members' connected assistants: a member's
 // own connections (Settings → Devices), every member's connections to a
 // group for its owners and admins (group settings → Assistants), and
 // disconnecting one. The switch itself is `careGroup.update`'s
 // `connectorsEnabled` (owners only). Nothing here returns a token. While the
 // switch is off, a member who isn't an owner asks the owners to turn it on
-// (connectors-2): an email to each, at most once a week.
+// with an email to each, at most once a week.
 
 const id = z.uuid();
 const inArray = (value: string[]) => ({ type: "inArray" as const, value });

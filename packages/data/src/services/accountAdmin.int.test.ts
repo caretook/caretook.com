@@ -16,7 +16,7 @@ import {
 import { ERRORS, isError } from "../errors";
 import { accountAdminService } from ".";
 
-// Disabling, re-enabling and staff roles (admin slice 3), at the service:
+// Disabling, re-enabling and staff roles, at the service:
 // the guards (not yourself, never the last admin), sessions and pending
 // links going with a disable in one transaction, and the audit entries.
 // Sign-in itself is refused in packages/auth (see the api package's

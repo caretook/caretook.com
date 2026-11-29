@@ -57,7 +57,7 @@ export const seed = async () => {
 export const SEEDED_DOMAIN = "@example.com";
 
 /**
- * Staging only (`APP_ENV=staging`; hosting slice 9, B-160): every seeded
+ * Staging only (`APP_ENV=staging`; B-160): every seeded
  * (`@example.com`) password account whose password isn't the current
  * SEED_USER_PASSWORD gets the new hash, and nothing else changes, so
  * rotating the secret and re-running the seed rotates the accounts. A second

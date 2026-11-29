@@ -2363,7 +2363,7 @@ const LOG_FIRST = 0.5;
 
 /** On an event quick entry makes from a line with a repeat: it makes only the first. */
 export const REPEATING_EVENT_MESSAGE =
-  "Quick entry can't make a repeating event, so this is only the first one. Make it a todo to repeat it.";
+  "Jot can't make a repeating event, so this is only the first one. Make it a todo to repeat it.";
 
 /** An event this sure (an appointment word, a provider named) stays first over the repeating todo. */
 const EVENT_FIRST = 0.8;

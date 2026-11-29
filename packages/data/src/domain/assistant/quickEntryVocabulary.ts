@@ -174,7 +174,7 @@ export const QUICK_ENTRY_VOCABULARY: readonly VocabularyEntry[] = [
   { phrase: "add doctor", role: "newProvider", wholeLine: true },
   { phrase: "add a doctor", role: "newProvider", wholeLine: true },
 
-  // A repeat: a todo that comes back ("bins out every monday"). Appended by planner-3 (B-254).
+  // A repeat: a todo that comes back ("bins out every monday"; B-254).
   { phrase: "every", role: "repeatWord", unlessNext: NOT_A_REPEAT },
   { phrase: "daily", role: "repeatWord" },
   { phrase: "weekly", role: "repeatWord" },

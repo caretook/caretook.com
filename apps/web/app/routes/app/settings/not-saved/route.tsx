@@ -9,7 +9,7 @@ import { formatDay, formatTime } from "~/lib/core/format";
 import { UnsavedLineText } from "./UnsavedLineText";
 import { useUnsavedChanges } from "./useUnsavedChanges";
 
-// `/app/settings/not-saved` (sync-safety, B-285): the changes from this device
+// `/app/settings/not-saved` (B-285): the changes from this device
 // the server refused or set aside, kept on the device (`unsaved_change`) so
 // nothing is lost without a word. Shared by web + native: local data only, so
 // it works offline. One line per row, newest first; Dismiss deletes a line's

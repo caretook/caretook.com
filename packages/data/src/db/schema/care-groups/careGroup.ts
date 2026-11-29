@@ -17,14 +17,14 @@ export const careGroupSchema = pgTable("care_group", {
   name: text("name").notNull(),
   // How easy mode picks its four tiles (easyMode.ts); null: learned from use.
   easyTiles: jsonb("easy_tiles").$type<EasyTiles>(),
-  // Members may connect their own AI assistant (connectors PRD): off until
+  // Members may connect their own AI assistant: off until
   // an owner turns it on (careGroupService.update); off revokes every grant.
   connectorsEnabled: boolean("connectors_enabled").notNull().default(false),
-  // An owner's choice that assistants only read (assistant-access). Grants
+  // An owner's choice that assistants only read. Grants
   // keep their stored scope, so switching back restores writing.
   connectorsReadOnly: boolean("connectors_read_only").notNull().default(false),
   // Members may opt in to titles, places and providers in their emails,
-  // feed and Google calendar (appointments-2). Owners turn it off for
+  // feed and Google calendar. Owners turn it off for
   // everyone (calendarSettingService.setDetailsAllowed); not synced.
   detailsOutsideAllowed: boolean("details_outside_allowed").notNull().default(true),
   ...timestamps,
@@ -54,7 +54,7 @@ export const careGroupUpdateZSchema = /* @__PURE__ */ createUpdateSchema(careGro
 export const careGroupNameZSchema = z.object({ name });
 
 /**
- * Whether `typed` names the group `name`, as deleting it asks (data-rights):
+ * Whether `typed` names the group `name`, as deleting it asks:
  * the same words, ignoring case, spaces at either end and doubled spaces.
  * The Delete button and the server both ask it.
  */

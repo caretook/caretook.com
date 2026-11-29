@@ -2,7 +2,7 @@ import type { ConnectorScope } from "@caretook/data";
 
 import { z } from "zod";
 
-// The connector prompts (connectors-2 PRD): ready-made starting points the
+// The connector prompts: ready-made starting points the
 // assistant lists for the member (MCP's `prompts/list` and `prompts/get`).
 // Each one is a name, a title and description the client shows, the scope
 // it needs (logging needs write), its arguments as a Zod object of strings

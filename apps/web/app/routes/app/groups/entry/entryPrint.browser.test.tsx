@@ -54,8 +54,9 @@ describe("the print view", () => {
     await waitUntil(() => !!part("text")?.includes("Recheck in May"), "the print view");
     await expect.poll(() => part("title")).toBe("Visit with Dr. Lark");
     await expect.poll(() => part("time")).toMatch(/^Event · Today, /);
-    await expect.poll(() => part("place")).toBe("Place: 12 Elm Street, Springfield (from Dr. Mira Lark)");
-    await expect.poll(() => part("with")).toBe("With: Dr. Mira Lark, Jo Park");
+    await expect.poll(() => part("place")).toContain("12 Elm Street, Springfield");
+    expect(part("place")).toContain("Dr. Mira Lark");
+    await expect.poll(() => part("with")).toContain("Dr. Mira Lark, Jo Park");
     expect(
       [...(await found(VIEW)).querySelectorAll("[data-print=text] li")].map((li) => li.textContent),
     ).toEqual(["Keep the dose", "Recheck in May"]);
@@ -72,7 +73,8 @@ describe("the print view", () => {
       fixtures: [world(), typed, fx.link(typed.id, LARK.id)],
     });
     await waitUntil(() => part("text") === "Fasting");
-    await expect.poll(() => part("place")).toBe("Place: Main St Lab");
+    await expect.poll(() => part("place")).toContain("Main St Lab");
+    expect(part("place")).not.toContain("Dr. Mira Lark");
     await device.screen.unmount();
     await renderWithDevice({ route: ROUTES, url: entryPath(NOTE.id), fixtures: world() });
     await waitUntil(() => part("text") === "Slept well");

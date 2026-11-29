@@ -10,7 +10,7 @@ import { providerService } from "../services";
 import { afterCommit, getDb, withTransaction } from "./client";
 import { providerSchema } from "./schema";
 
-// sync-safety-3 slice 1: `withTransaction` given a `tx` runs in a savepoint,
+// `withTransaction` given a `tx` runs in a savepoint,
 // so a nested call's failure undoes only its own writes, and `afterCommit`
 // inside it waits for the outermost commit. `inline` skips that savepoint for
 // one call.

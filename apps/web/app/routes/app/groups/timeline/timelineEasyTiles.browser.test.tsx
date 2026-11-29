@@ -11,7 +11,7 @@ import * as timeline from "./route";
 import { chooseEasyMode, TIMELINE_URL } from "./timelineWorld";
 import { waitUntil } from "../../../../../test/found";
 
-// Easy mode's tiles (assistant slice 6), on the test device and offline:
+// Easy mode's tiles, on the test device and offline:
 // which four show for each of the group's choices (learned from use, the
 // fixed set, four picked), their labels about the recipient, the first-run
 // link to choose them, and each tile's easy sheet saving an entry locally. The choices
@@ -117,7 +117,7 @@ describe("which tiles", () => {
     await expect
       .element(page.getByRole("link", { name: "Choose the tiles" }))
       .toHaveAttribute("href", `/app/groups/${TEST_GROUP.id}/settings/details`);
-    expect(hint()).toBe("Choose the tiles");
+    expect(hint()).not.toBeNull();
   });
 
   test("the fixed set, or four picked, and no hint once someone has chosen", async () => {

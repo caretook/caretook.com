@@ -217,7 +217,7 @@ export const loadSearch = async (
 ): Promise<SearchPageData> => {
   const status = searchIndexStatus();
   const parsed = parseSearch(query.q);
-  // A tag the text names finds the items carrying it (tags-3), so the tags are read for any text.
+  // A tag the text names finds the items carrying it, so the tags are read for any text.
   const groupTags = query.tag || query.q.trim() ? await readRows<TagRow>(db, tagsQuery(groupId)) : [];
   const tag = query.tag ? activeTag(query.tag, groupTags) : null;
   const named = new Set(matchingTagIds(groupTags, parsed));

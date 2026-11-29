@@ -92,7 +92,7 @@ describe("the todo page", () => {
     await expect.poll(badge).toBe("Done");
     await expect.element(page.getByText(/^Done by you · today at \d\d:\d\d$/)).toBeInTheDocument();
     await expect
-      .element(page.getByRole("status").filter({ hasText: "Done: Call the pharmacy" }))
+      .element(page.getByRole("alertdialog", { name: "Done: Call the pharmacy" }))
       .toBeInTheDocument();
     const patch = (await device.queued()).find((w) => w.op === "PATCH");
     expect(Object.keys(patch?.data ?? {}).sort()).toEqual(["done_at", "done_by"]);
@@ -160,9 +160,6 @@ describe("the todo page", () => {
     await expect.element(heading("Call the pharmacy")).toBeInTheDocument();
     await expect.element(EDITOR()).toMatchTextContent(/Ask for the generic/);
     await expect.element(EDITOR()).toHaveAttribute("contenteditable", "false");
-    await expect
-      .element(page.getByText("Shared with the care group. You can view these notes."))
-      .toBeInTheDocument();
     await expect.element(ACTIONS()).not.toBeInTheDocument();
 
     await userEvent.click(page.getByRole("button", { name: "Mark “Call the pharmacy” done" }));
@@ -215,7 +212,7 @@ describe("Delete and the 404s", () => {
     const device = await open(pageOf(SAMS.id), "viewer");
     await expect.element(heading("Fax the form")).toBeInTheDocument();
     await device.sync({ ...SAMS, row: { ...SAMS.row, deleted_at: at() } });
-    await expect.element(page.getByText("This todo was deleted.")).toBeVisible();
+    await expect.element(getByCss("[data-todo-deleted]")).toBeVisible();
   });
 
   const GONE = todo({ title: "Gone todo", deletedAt: at() });

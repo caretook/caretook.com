@@ -129,7 +129,8 @@ const byName = (a: { name: string; id: string }, b: { name: string; id: string }
 
 const blank = (value: string | null | undefined) => (value?.trim() ? value.trim() : null);
 
-const isZone = (timeZone: string | null | undefined): timeZone is string => {
+/** Whether `timeZone` is a zone this device knows. */
+export const isZone = (timeZone: string | null | undefined): timeZone is string => {
   if (!timeZone) return false;
   try {
     new Intl.DateTimeFormat("en-US", { timeZone });

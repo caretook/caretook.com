@@ -73,7 +73,7 @@ const withText = (ids: readonly string[], context: PreviewContext) => {
 export const actionPreview = (action: AssistantAction, context: PreviewContext): ActionPreview => {
   if (action.type === "addTodo") {
     // "Todo · Due Fri", "Call pharmacy", "Sam Rivera"; a repeat says so after
-    // the due: "Todo · Due Mon · Repeats weekly on Monday" (planner-3).
+    // the due: "Todo · Due Mon · Repeats weekly on Monday".
     const zone = context.recipientTimeZone ?? context.timeZone ?? deviceZone();
     const due = { dueOn: action.dueOn ?? null, dueTime: action.dueTime ?? null, doneAt: null };
     const dueLine = dueText(due, context.now, zone) ?? "No due date";

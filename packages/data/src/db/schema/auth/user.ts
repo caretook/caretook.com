@@ -1,14 +1,25 @@
-import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
+import type { InferInsertModel, InferSelectModel, SQLWrapper } from "drizzle-orm";
 import type { ProtectedField } from "../core/columns";
 import type { UserPreferences } from "../app-shell/userPreferences";
 
 import { sql } from "drizzle-orm";
-import { boolean, check, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  check,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema, createUpdateSchema } from "drizzle-zod";
 import { z } from "zod";
 import { USER_ROLE_NAMES } from "../../../constants/roles";
 import { AVATAR_COLORS, AVATAR_ICONS } from "../app-shell/avatar";
 import { audits, id, timestamps } from "../core/columns";
+import { emailKeyColumn } from "./emailKey";
 
 // Column names line up with Better Auth's user table (name, email,
 // email_verified, image) so it can adopt this table later.
@@ -17,6 +28,10 @@ export const userSchema = pgTable(
   {
     id: id(),
     email: text("email").notNull().unique(),
+    // The address's inbox key (emailKey.ts), computed by Postgres and unique:
+    // one account per inbox, whatever alias signed up. Never written by code,
+    // never synced, not a public profile field.
+    emailKey: emailKeyColumn((): SQLWrapper => userSchema.email),
     emailVerified: boolean("email_verified").notNull().default(false),
     name: text("name"),
     image: text("image"),
@@ -53,6 +68,7 @@ export const userSchema = pgTable(
       sql`${t.avatarIcon} IN (${sql.raw(AVATAR_ICONS.map((i) => `'${i}'`).join(", "))})`,
     ),
     check("user_group_limit_check", sql`${t.groupLimit} BETWEEN 1 AND 1000`),
+    uniqueIndex("user_email_key_unique").on(t.emailKey),
   ],
 );
 

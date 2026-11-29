@@ -32,6 +32,7 @@ import {
 import * as todosRoute from "../todos/route";
 import * as pastRoute from "./past/route";
 import * as plannerRoute from "./route";
+import { PAST_END_TEXT } from "./upcomingFilters";
 import { UPCOMING_TICK_MS } from "./useUpcomingData";
 import { localDate } from "@caretook/data/domain";
 
@@ -427,7 +428,7 @@ describe("filters", () => {
 
   test("an empty Todos list says what is on", async () => {
     await openPlanner({ url: `${PLANNER_URL}?show=todos` });
-    await expect.element(page.getByText("No upcoming todos.")).toBeVisible();
+    await expect.element(getByCss("main [data-empty]")).toBeVisible();
   });
 
   test("an author's initials show only their items, with a chip naming them that clears only the author and isn't counted; it shows on Past too", async () => {
@@ -493,7 +494,7 @@ describe("the Past tab", () => {
     expect(listed().at(-1)?.text).toContain("Older visit 29");
     await expect
       .poll(() => document.querySelector("[data-older-entries]")?.textContent)
-      .toContain("That's the first event");
+      .toContain(PAST_END_TEXT);
   });
 });
 

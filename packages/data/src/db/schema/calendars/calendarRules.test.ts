@@ -8,7 +8,7 @@ import {
   shareLevel,
 } from "./calendarRules";
 
-// The calendars area's shared rules (appointments-2).
+// The calendars area's shared rules.
 
 describe("shareLevel", () => {
   it("is details only with the member's consent and the owners' allowance", () => {

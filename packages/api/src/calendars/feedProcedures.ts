@@ -5,7 +5,7 @@ import { unwrap } from "../errors";
 import { authedProcedure } from "../procedures";
 import { feedUrl } from "./feed";
 
-// The member's calendar feed (appointments-2, slice 5): any member, viewers
+// The member's calendar feed: any member, viewers
 // included, makes, replaces and stops their own. The URL is returned only
 // by `create` and `rotate`, once: only its hash is kept.
 

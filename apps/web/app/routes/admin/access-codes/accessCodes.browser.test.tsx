@@ -74,7 +74,8 @@ describe("/admin/access-codes", () => {
       routes: { path: "/admin/access-codes", module: accessCodes, loaderData: { codes: [] } },
       url: "/admin/access-codes",
     });
-    await expect.element(page.getByText("No codes yet.")).toBeVisible();
+    await expect.element(page.getByText(/no codes/i)).toBeVisible();
+    expect(document.querySelector("table")).toBeNull();
   });
 
   test("a new code posts its label, expiry and uses; the list shows it and the status names it", async () => {
@@ -188,8 +189,6 @@ describe("a code's print page", () => {
 
   test("a code that can't be used any more warns, off the printed page", async () => {
     await openPrint("revoked");
-    await expect
-      .element(page.getByRole("alert"))
-      .toHaveTextContent("This code can't be used any more (revoked).");
+    await expect.element(page.getByRole("alert").filter({ hasText: "revoked" })).toBeVisible();
   });
 });

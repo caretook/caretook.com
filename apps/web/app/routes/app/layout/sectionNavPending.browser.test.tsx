@@ -19,7 +19,7 @@ function Frame() {
   return (
     <>
       <SectionNav groupId={G} pathname={pathname} />
-      <TabBar groupId={G} pathname={pathname} />
+      <TabBar groupId={G} pathname={pathname} jot={false} />
       <Link to={TIMELINE}>Stay here</Link>
     </>
   );

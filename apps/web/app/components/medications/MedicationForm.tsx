@@ -122,7 +122,7 @@ export function MedicationForm({
   /** The group's passes, deleted ones too (`useSchedulePasses`). */
   passes: readonly LocalPass[];
   names: readonly MedicationNameRow[];
-  /** The recipient's live conditions, for the For field (conditions slice 4). */
+  /** The recipient's live conditions, for the For field. */
   conditions?: readonly LocalCondition[];
   /** What the medication is for as the form opens. */
   conditionIds?: readonly string[];

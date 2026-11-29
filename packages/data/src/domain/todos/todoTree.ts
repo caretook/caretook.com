@@ -1,6 +1,6 @@
 import { assigneeOf } from "./todoRules";
 
-// Subtasks' pure rules (todo-subtasks, client-safe): a subtask is a todo with
+// Subtasks' pure rules (client-safe): a subtask is a todo with
 // a `parent_id`. The one place that says how deep the tree goes, which todo
 // may take a subtask, how a parent follows its children (the rollup), how
 // far along it is, and a subtask's due (never after its parent's). The service and
@@ -65,7 +65,7 @@ export const subtaskProgress = (children: readonly Pick<TodoTreeFields, "doneAt"
 export type DueFields = { dueOn: string | null; dueTime: string | null };
 
 /**
- * The due a new subtask takes when none is given (todo-subtasks-3): its
+ * The due a new subtask takes when none is given: its
  * parent's day and time. Under an undated parent, none.
  */
 export const inheritedDue = (parent: DueFields | null | undefined): DueFields =>
@@ -76,7 +76,7 @@ export const isDueAfterParent = (due: DueFields, parent: DueFields | null | unde
   !!parent?.dueOn && !!due.dueOn && due.dueOn > parent.dueOn;
 
 /**
- * A subtask's due, never after its parent's day (todo-subtasks-3): one on
+ * A subtask's due, never after its parent's day: one on
  * a later day is capped at the parent's day and takes its time; one on the
  * same day or earlier, an undated one, or any under an undated parent is
  * kept as it is. The service clamps with it rather than refusing.
@@ -121,7 +121,7 @@ export const siblingOrder = <T extends SiblingFields>(siblings: readonly T[]): T
   [...siblings].sort(compareSiblings);
 
 /**
- * Whether the connectors' `upcoming` lists a subtask (todo-subtasks-3; text
+ * Whether the connectors' `upcoming` lists a subtask (text
  * for a member's AI, not a screen, so no tree): when it's assigned, or due
  * before its parent's day (`parentDueOn`; under an undated parent any date
  * counts). One on its parent's day is the parent's step and goes with it. A

@@ -6,7 +6,7 @@ import { z } from "zod";
 import { id } from "../core/columns";
 import { STAFF_REASON_MAX } from "./staffRules";
 
-// The staff audit log (admin PRD): every staff write, every time staff
+// The staff audit log: every staff write, every time staff
 // open an account's or a group's page, and every account search (with its
 // text). Append-only: written only by
 // adminAuditService.record (as the system, inside the action's own
@@ -94,7 +94,7 @@ export const adminAuditLogSchema = pgTable(
     // keeps who acted even if their account is deleted later.
     actorId: uuid("actor_id"),
     action: text("action", { enum: AUDIT_ACTIONS }).notNull(),
-    // No FKs either (data-rights PRD): an entry keeps its target's id after
+    // No FKs either: an entry keeps its target's id after
     // the account or group is deleted.
     targetUserId: uuid("target_user_id"),
     targetGroupId: uuid("target_group_id"),

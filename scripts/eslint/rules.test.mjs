@@ -196,7 +196,7 @@ tester.run("no-kit-classes", rules["no-kit-classes"], {
     { code: '<a className="btn" />;', filename: "apps/web/app/routes/admin/access-codes-print/route.tsx" },
   ],
   invalid: [
-    // A path that was on the sweep's list until `ui-kit-5` closed it.
+    // A path no longer on the sweep's list fails.
     {
       code: '<a className="btn" />;',
       filename: "apps/web/app/routes/app/layout/route.tsx",

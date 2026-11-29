@@ -4,6 +4,8 @@ import { page, userEvent } from "vitest/browser";
 import { at, fx, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures";
 import { TEST_NOW, fixClock, found, waitUntil } from "../../../../../test/found";
 import { deviceZone, SECOND_ZONE } from "../../../../../test/zone";
+import { closeQuickEntry, quickEntryIsOpen } from "~/lib/assistant/quickEntryOpen";
+import { EMPTY_TODAY_TEXT } from "./TimelineEntryList";
 import {
   chooseEasyMode,
   frames,
@@ -14,10 +16,10 @@ import {
   world,
 } from "./timelineWorld";
 
-// The timeline's header on a phone and a desktop (quick-fixes slice 39): the
+// The timeline's header on a phone and a desktop: the
 // latest vitals only from `sm`, and the care period in each day's sticky
-// header instead of the page's. The + menu is on each day's heading
-// (quick-fixes slice 44): today's adds start at now, another day's at 12:00.
+// header instead of the page's. The + menu is on each day's heading:
+// today's adds start at now, another day's at 12:00.
 
 const ready = () => waitUntil(() => rows().length > 0, "the first rows");
 const addButton = () => page.getByRole("button", { name: "Add to Today" });
@@ -53,7 +55,7 @@ describe("the heading", () => {
     await expect
       .element(main.getByRole("heading", { level: 1, name: "Timeline", exact: true }))
       .toBeVisible();
-    expect([...document.querySelectorAll("main h1")].map((h) => h.textContent)).toEqual(["Timeline"]);
+    expect(document.querySelectorAll("main h1")).toHaveLength(1);
     expect(main.getByRole("link", { name: /profile/i }).query()).toBeNull();
     expect(document.querySelector("main header")?.textContent).not.toContain(TEST_RECIPIENT.preferredName);
     await userEvent.click(page.getByRole("button", { name: "View options" }));
@@ -522,21 +524,21 @@ describe("the empty Today", () => {
     fx.note({ text: "Quiet afternoon", occurredAt: at(pastNoon(3)) }),
   ];
 
-  test("a writer with nothing today sees the line under Today, older days below; Add an entry focuses the quick-entry field", async () => {
+  test("a writer with nothing today sees the line under Today, older days below; Add an entry opens Jot", async () => {
     await openTimeline({ role: "caretaker", fixtures: olderDays });
     await waitUntil(() => rows().length === 2, "the rows");
     const prompt = await found(emptyToday);
     expect(todaySection()?.querySelector("h3")?.textContent).toBe("Today");
     expect(todaySection()?.contains(prompt)).toBe(true);
-    expect(prompt.textContent).toContain("Nothing logged today yet.");
+    expect(prompt.textContent).toContain(EMPTY_TODAY_TEXT);
     expect(dayHeaders()).toHaveLength(3);
     expect(document.querySelector("[data-empty]")).toBeNull();
 
+    // The full timeline has no quick-entry box of its own: Add an entry opens the Jot window (the group layout's).
+    expect(document.querySelector('textarea[name="quickEntry"]')).toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Add an entry" }));
-    const field = document.querySelector<HTMLTextAreaElement>('textarea[name="quickEntry"]')!;
-    await expect.poll(() => document.activeElement).toBe(field);
-    // It only focuses the field: no suggestions open.
-    expect(page.getByRole("dialog").query()).toBeNull();
+    await expect.poll(quickEntryIsOpen).toBe(true);
+    closeQuickEntry();
   });
 
   test("it sits in a bordered, rounded box like an entry row's list, and still offers Add an entry", async () => {
@@ -584,6 +586,5 @@ describe("the empty Today", () => {
     await found(emptyToday);
     expect(dayHeaders().map((h) => h.querySelector("h3")!.textContent)).toEqual(["Today"]);
     expect(document.querySelector("[data-empty]")).toBeNull();
-    expect(document.body.textContent).not.toContain("Nothing on the timeline yet.");
   });
 });

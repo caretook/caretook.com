@@ -50,7 +50,7 @@ const bodyEmail = (body: unknown) =>
   body && typeof body === "object" && "email" in body && typeof body.email === "string" ? body.email : null;
 
 /**
- * Password and code sign-in for a disabled account (admin PRD, slice 3)
+ * Password and code sign-in for a disabled account
  * answer before Better Auth looks further, exactly as a wrong password or
  * code would: an unconfirmed account would otherwise get "not verified"
  * (and a new link), which says the password was right. The password is
@@ -258,7 +258,7 @@ export const createAuth = ({
     // call. Staff procedures, /token (above) and the app's own session check
     // also bypass the cache. See docs/domain/auth.md.
     session: { freshAge: 0, cookieCache: { enabled: true, maxAge: 180 } },
-    // Accounts come only from invitations (invites slices 3–5), never from
+    // Accounts come only from invitations, never from
     // public sign-up. An unverified account can't sign in with a password:
     // it gets a fresh verification email and EMAIL_NOT_VERIFIED instead.
     emailAndPassword: {
@@ -333,7 +333,7 @@ export const createAuth = ({
           },
         },
       }),
-      // Members' own AI assistants (connectors PRD): OAuth 2.1 for /mcp.
+      // Members' own AI assistants: OAuth 2.1 for /mcp.
       connectorOAuthProvider(baseURL ?? "http://localhost:5173"),
       connectorTokens(baseURL ?? "http://localhost:5173"),
     ],

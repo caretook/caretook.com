@@ -137,10 +137,10 @@ const checkDoseMedication = async (
 };
 
 /**
- * A symptom's catalog row (symptom-catalog), derived from `details.name` on
+ * A symptom's catalog row, derived from `details.name` on
  * every write, whatever a device sent: the group's row for the name, added
  * (as the actor, a logger) when the group has none. A deleted name (a
- * tombstone) resolves to its replacement (symptom-catalog-3): its id, and
+ * tombstone) resolves to its replacement: its id, and
  * its name for `details.name`; otherwise the name stays as written. `current`
  * is the stored pointer: when it's already the derived one and that row isn't
  * a tombstone, it's kept and nothing is added. Holds the group's catalog lock
@@ -514,7 +514,7 @@ export const latestVitals = (ctx: ServiceContext, { groupId }: { groupId: string
 
 /**
  * Server-only write options, never from a device: `via` is the assistant an
- * entry was written through ("Claude"; connectors PRD), set only by
+ * entry was written through ("Claude"), set only by
  * `assistantActionService.run`.
  */
 export type EntryWriteOptions = { via?: string | null };
@@ -564,7 +564,7 @@ export const create = (ctx: ServiceContext, input: TimelineEntryCreateInput, opt
       },
     });
     if (isError(created) || !created) return created;
-    // Appointments and reminders reach members' Google calendars (appointments-2).
+    // Appointments and reminders reach members' Google calendars.
     const queued = await enqueueCalendarPush(tx, { entryId: created.id }, "entry");
     return queued ?? created;
   }, ctx);
@@ -695,7 +695,7 @@ export const createMany = (
 
     const created = await timelineEntryModel.createMany({ ...ctx, tx, data: entries });
     if (isError(created)) return created;
-    // Appointments and reminders reach members' Google calendars (appointments-2):
+    // Appointments and reminders reach members' Google calendars:
     // the same job create queues, once per group.
     for (const groupId of new Set(created.filter((e) => e.kind === "event").map((e) => e.groupId))) {
       const queued = await enqueueCalendarPush(tx, { groupId }, "entry");

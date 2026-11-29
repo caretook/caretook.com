@@ -386,6 +386,13 @@
       "when": 1795905766795,
       "tag": "0054_simple_mode_off_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1795937133655,
+      "tag": "0055_user_email_key",
+      "breakpoints": true
     }
   ]
 }

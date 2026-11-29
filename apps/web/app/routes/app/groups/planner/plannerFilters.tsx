@@ -13,7 +13,7 @@ import { clearTagsTabFilters, setTagsTabQuery, tagsKindSection } from "./tags/ta
 // The Planner tabs' search and filter bars (the header puts each under the
 // tabs; it acts on the open tab only): the search box (`?q=`, which the tab
 // links never carry), and each tab's own Filter menu. Upcoming: Show, Tag
-// (when the group has tags) and Subtasks (`?subtasks=own`; todo-links-2), and the author as an extra chip (set from
+// (when the group has tags) and Subtasks (`?subtasks=own`), and the author as an extra chip (set from
 // a card's initials). Past: By (the author), and the tag carried from
 // Upcoming as a chip. Tags: Show (the kind of record). Todos: its own (`todos/TodoFilters`).
 

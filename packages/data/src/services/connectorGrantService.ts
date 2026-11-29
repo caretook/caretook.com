@@ -18,7 +18,7 @@ import { isError, newError } from "../errors";
 import { careGroupMemberModel, careGroupModel, connectorGrantModel, userModel } from "../models";
 import { isSystemUser } from "../permissions";
 
-// A member's own AI assistant connected to one care group (connectors PRD).
+// A member's own AI assistant connected to one care group.
 // The OAuth plugin (packages/auth) issues the tokens; a grant says which
 // group they reach and what they may do there. Every /mcp call goes through
 // `verify`, which rechecks the membership, the role and the group's switch.

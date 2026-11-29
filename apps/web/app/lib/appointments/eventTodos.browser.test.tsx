@@ -8,7 +8,7 @@ import { readRows } from "../timeline/timeline.sync";
 import { rescheduleEvent } from "./appointments.sync";
 import { applySeriesEdit } from "./series.sync";
 
-// An event's todos are link rows (planner-3), on the device: a reschedule
+// An event's todos are link rows, on the device: a reschedule
 // that keeps the old event cancelled moves its live todos' links, open and
 // done, to the new event in its local transaction (a series visit moved on
 // its own too), while a plain time change keeps them; a series edit keeps a

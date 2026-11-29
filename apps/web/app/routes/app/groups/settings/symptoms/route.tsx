@@ -18,13 +18,13 @@ import { failedSave } from "../api";
 import { symptomCatalogAccess } from "../groupSettings";
 import { SymptomCatalogRow } from "./SymptomCatalogRow";
 
-// `…/settings/symptoms` (symptom-catalog-2 slice 5). Shared by web + native.
+// `…/settings/symptoms`. Shared by web + native.
 // The group's symptom catalog from the device's copy (live, so an archive
 // arriving by sync moves its row): the active symptoms A to Z, each with how
 // many live entries use it, then the archived ones. A merged symptom (a
 // tombstone) isn't listed. Archive and Unarchive are server-set, so they go
 // through the API: online only, for writers (`symptomCatalogAccess`).
-// Delete (symptom-catalog-3 slice 4, `DeleteSymptomDialog`) is `replace`,
+// Delete (`DeleteSymptomDialog`) is `replace`,
 // for owners, online: the symptom's entries move to another active one and
 // it becomes a tombstone, which leaves the list once it syncs back.
 

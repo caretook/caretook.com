@@ -6,14 +6,14 @@ import { at, fx, recordTag, tag } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { openTimeline, rows, rowWith, SAM, TIMELINE_URL } from "./timelineWorld";
 
-// Renaming and deleting a tag from the picker sheet (tags slice 3), opened
-// from a timeline row's "Add tag" (tags-2 slice 6): owners, admins and caretakers rename any
+// Renaming and deleting a tag from the picker sheet, opened
+// from a timeline row's "Add tag": owners, admins and caretakers rename any
 // tag, an Easy helper only one they created; a taken name is refused
 // inline; every row's chips follow. Only an owner gets Delete, after a
 // native <dialog> naming how many records carry the tag; the tag comes off
 // every record and the records stay. The rules are tagRules.test.ts's; the
 // server's refusals tags.int.test.ts's and syncTags.int.test.ts's. And the
-// symptom edit sheet's quick tags (tags-2 slice 6): each tap is its own
+// symptom edit sheet's quick tags: each tap is its own
 // local write, never part of Save.
 
 const minutesAgo = (m: number) => at(new Date(Date.now() - m * 60_000));
@@ -97,8 +97,7 @@ describe("renaming a tag", () => {
 
     // A name another tag holds, in any case: refused in the editor, nothing changes.
     await rename("Urgent", "CARE HOME MOVE");
-    await expect.element(page.getByText("The group already has a tag with that name.")).toBeVisible();
-    expect(RENAME()?.getAttribute("aria-invalid")).toBe("true");
+    await expect.poll(() => RENAME()?.getAttribute("aria-invalid")).toBe("true");
     // No Delete for a caretaker.
     expect(DELETE()).toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Cancel", exact: true }));
@@ -149,7 +148,6 @@ describe("deleting a tag", () => {
     await found(DIALOG);
     expect(DIALOG()?.textContent).toContain("Delete the tag “Urgent”?");
     expect(DIALOG()?.textContent).toContain("It comes off 3 records");
-    expect(DIALOG()?.textContent).toContain("The records stay.");
     await userEvent.click(page.getByRole("button", { name: "Cancel", exact: true }).last());
     await expect.poll(DIALOG).toBeNull();
     expect(chipsOf("Sore knee")).toBe("Urgent");

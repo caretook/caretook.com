@@ -16,7 +16,7 @@ import {
 } from "./rateLimit";
 import { clientFor, rejection, sqliteTime } from "./testing";
 
-// The shared limiter (hosting PRD, slice 3) on the real `rate_limit_hit`
+// The shared limiter on the real `rate_limit_hit`
 // table: two limiters stand for two server instances.
 
 const scope = () => `test.${randomUUID().slice(0, 8)}`;
@@ -63,8 +63,8 @@ describe("postgresStore", () => {
   });
 });
 
-// The per-user limits on signed-in procedures (account-security slice 6,
-// B-334), on as in production, counting in Postgres, on a clock the test moves.
+// The per-user limits on signed-in procedures (B-334),
+// on as in production, counting in Postgres, on a clock the test moves.
 
 describe("per-user limits on signed-in procedures", () => {
   // Invite emails are delivered after the response; nothing here reads them.
@@ -184,7 +184,7 @@ describe("per-user limits on signed-in procedures", () => {
   });
 });
 
-// The per-IP limits on /rpc (account-security-2 slice 5, B-1011), on as in
+// The per-IP limits on /rpc (B-1011), on as in
 // production, counting in Postgres. Each test's addresses are its own
 // (2001:db8::/32, the documentation range).
 

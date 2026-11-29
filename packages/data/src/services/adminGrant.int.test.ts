@@ -7,7 +7,7 @@ import { isError } from "../errors";
 import { userModel } from "../models";
 import { adminGrantService } from ".";
 
-// `pnpm admin:grant` (admin slice 1): sets the role as the system and records
+// `pnpm admin:grant`: sets the role as the system and records
 // it with no actor; an unknown address is refused.
 
 const entriesFor = (userId: string) =>

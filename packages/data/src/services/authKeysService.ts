@@ -4,7 +4,7 @@ import { auditChanges, JWKS_GRACE_SECONDS, jwksSchema } from "../db/schema";
 import { isError } from "../errors";
 import * as adminAuditService from "./adminAuditService";
 
-// The JWT signing keys (hosting slice 9, `pnpm auth:rotate-jwks`). Better
+// The JWT signing keys (`pnpm auth:rotate-jwks`). Better
 // Auth's jwt plugin signs with the newest key that hasn't expired and makes
 // a new one when none is left, so rotating is expiring the live keys: the
 // next token request makes a key encrypted with the current secret. Tokens

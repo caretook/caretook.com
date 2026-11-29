@@ -67,7 +67,7 @@ export type LocalPass = PassLike & {
 
 /**
  * A local row as a pass, or null for a half-synced one. A deleted pass's
- * name is empty (a delete scrubs it, data-rights) but it stays: schedules
+ * name is empty (a delete scrubs it) but it stays: schedules
  * and missed doses still read its time. Screens name it with `passLabel`.
  */
 export const toPass = (row: PassRow): LocalPass | null => {

@@ -9,7 +9,7 @@ import {
   googleWindow,
 } from "./calendarItems";
 
-// calendarItems (appointments-2): one group's appointments and open
+// calendarItems: one group's appointments and open
 // todos as neutral items, on the appointments area's clock (Wed
 // 2026-11-18 10:00 in Los Angeles). Names and data are made up.
 

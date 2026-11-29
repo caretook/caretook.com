@@ -1,41 +1,37 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-// Comments say what the code does. A comment naming a slice ("slice 3") or a
-// PRD ("the tags PRD") points at a plan instead, and goes stale when the plan
-// does. This guard fails on such a comment line last changed after CUTOFF (or
-// not committed yet), naming the file and line; older ones pass, so a sync of
-// the trunk never brings in a failure. It blames only the files changed against
-// the merge base with `dev` and the uncommitted ones, and prints the total count
-// of such lines across the repository, which the sweep of old ones lowers.
+// Comments say what the code does. A comment naming a slice ("slice 3"), a
+// PRD ("the tags PRD") or a topic ("tags-2") points at a plan instead, and goes
+// stale when the plan does. The topic names are read when the guard runs: the
+// hyphenated first-column names of the PRD table in plans/backlog.md and the
+// topics of plans/<topic>-prd.md, -plan.md and -history.md, leaving out the
+// area docs' names (docs/domain/<area>.md) and "quick-entry", the feature's
+// name. A comment line holds one only as a whole word (not next to a letter,
+// digit, "-", "/" or ".", so a branch or a path passes), and a failure names
+// the row or file the name came from.
 //
-// A swept folder (SWEPT, path prefixes) has had its old lines rewritten, so
-// there any such line fails whatever its date, which keeps it clean when an old
-// comment is copied or moved in. A file on the left-over list (LEFT) is passed:
-// one skipped because another running topic holds it ({ topic }), or one whose
-// line can't change without a code change ({ why: "code" }). A left-over file
-// that names none any more is printed with the count, never failed on, so a
-// topic that rewrites its own file needn't edit this guard.
+// The swept trees (SWEPT, path prefixes) have had their old lines rewritten, so
+// there any such line fails whatever its date, which keeps them clean when an
+// old comment is copied or moved in. A file on the left-over list (LEFT) is
+// passed: one skipped because another running topic holds it ({ topic }), or
+// one whose line can't change without a code change ({ why: "code" }). A
+// left-over file that names none any more is printed with the count, never
+// failed on, so a topic that rewrites its own file needn't edit this guard.
+//
+// A changed file, left over or not, still fails on such a line last changed
+// after CUTOFF (or not committed yet), naming the file and line; older ones
+// pass, so a sync of the trunk never brings in a failure. The blame reads only
+// the files changed against the merge base with `dev` and the uncommitted
+// ones. The guard prints the count of such lines across the repository.
 
 /** Lines last changed at or after this instant fail; earlier ones are counted only. */
 const CUTOFF = new Date("2026-11-29T00:00:00-05:00");
 
-/** Path prefixes whose comment lines naming a slice or a PRD fail whatever their date. */
-const SWEPT = [
-  "scripts/",
-  "apps/web/test/",
-  "apps/web/react-router.config.ts",
-  "apps/web/app/routes/",
-  "apps/web/app/root.tsx",
-  "apps/web/app/root.browser.test.tsx",
-  "apps/web/app/entry.server.tsx",
-  "apps/web/app/.server/",
-  "apps/web/app/libLayout.test.ts",
-  "apps/web/app/components/",
-  "apps/web/app/lib/",
-];
+/** Path prefixes whose comment lines naming a slice, a PRD or a topic fail whatever their date. */
+const SWEPT = ["apps/", "packages/", "scripts/"];
 
 /**
  * Files under SWEPT left as they are: a running topic's hot file (`{ topic }`)
@@ -43,42 +39,13 @@ const SWEPT = [
  * @type {Record<string, { topic: string } | { why: "code" }>}
  */
 const LEFT = {
-  "apps/web/app/components/entry/TimelineEntryRow.tsx": { topic: "fixes-ui" },
-  "apps/web/app/components/entry/UpcomingEntryCard.tsx": { topic: "fixes-ui" },
-  "apps/web/app/components/entry/plannerLook.browser.test.tsx": { topic: "fixes-ui" },
-  "apps/web/app/components/medications/AllergiesRegion.tsx": { topic: "fixes-ui" },
-  "apps/web/app/components/medications/ConditionsField.tsx": { topic: "fixes-ui" },
-  "apps/web/app/components/medications/MedicationForm.tsx": { topic: "fixes-ui" },
-  "apps/web/app/components/medications/medicationCard.browser.test.tsx": { topic: "fixes-ui" },
-  "apps/web/app/lib/medications/medicationFormData.ts": { topic: "fixes-ui" },
-  "apps/web/app/lib/medications/medicationList.ts": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/groups/settings/symptoms/route.tsx": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/groups/settings/tags/route.tsx": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/groups/timeline/EasyNow.tsx": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/groups/timeline/EasyTimeline.tsx": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/groups/timeline/EasyTodos.tsx": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/groups/timeline/removeLast.ts": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/groups/timeline/SymptomGate.tsx": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/groups/timeline/timelineBlank.browser.test.tsx": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/groups/timeline/timelineConditions.browser.test.tsx": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/groups/timeline/timelineEasyLock.browser.test.tsx": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/groups/timeline/timelineEasyNow.browser.test.tsx": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/groups/timeline/timelineEasyTiles.browser.test.tsx": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/groups/timeline/timelineEasyTodos.browser.test.tsx": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/groups/timeline/TimelineEntryList.tsx": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/groups/timeline/timelineHeader.browser.test.tsx": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/groups/timeline/timelineQuickEntryTodos.browser.test.tsx": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/groups/timeline/timelineRemembered.browser.test.tsx": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/groups/timeline/timelineSearch.browser.test.tsx": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/groups/timeline/timelineSymptomCatalog.browser.test.tsx": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/groups/timeline/timelineSymptomFilter.browser.test.tsx": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/groups/timeline/timelineSymptomGate.browser.test.tsx": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/groups/timeline/timelineTagEdit.browser.test.tsx": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/groups/timeline/timelineTagFilter.browser.test.tsx": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/groups/timeline/todayCard.browser.test.tsx": { topic: "fixes-ui" },
-  "apps/web/app/routes/app/layout/signOut.browser.test.tsx": { topic: "fixes-ui" },
-  "apps/web/app/routes/marketing/site/seo.test.ts": { topic: "fixes-ui" },
+  "packages/api/src/callLimits.ts": { topic: "free-limits-2" },
+  "packages/api/src/care-groups/groups.ts": { topic: "free-limits-2" },
+  "packages/auth/src/limits.ts": { topic: "free-limits-2" },
+  "packages/auth/src/tickets.ts": { topic: "free-limits-2" },
+  "packages/data/src/db/schema/auth/legalAcceptance.ts": { topic: "free-limits-2" },
+  "packages/data/src/db/schema/auth/oauth.ts": { topic: "free-limits-2" },
+  "packages/data/src/db/schema/auth/user.ts": { topic: "free-limits-2" },
 };
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -102,9 +69,76 @@ const namesPlan = (line) => {
   return [...line.matchAll(PRD)].some((m) => !NOT_TOPICS.has((m[1] ?? "").toLowerCase()));
 };
 
-/** The 1-based numbers of a source's lines that are comments naming a slice or a PRD. */
-const planRefLines = (source) =>
-  source.split("\n").flatMap((line, i) => (namesPlan(line) ? [i + 1] : []));
+/** Names that look like a topic's but name a part of the product. */
+const NOT_TOPIC_NAMES = ["quick-entry"];
+const HYPHENATED = /^[a-z0-9]+(?:-[a-z0-9]+)+$/;
+const PLAN_FILE = /^([a-z0-9]+(?:-[a-z0-9]+)+)-(?:prd|plan|history)\.md$/;
+const BACKLOG_ROW = "the PRD table in plans/backlog.md";
+
+/**
+ * The topic names, each with where it came from: the hyphenated first-column
+ * names of the PRD table (the table headed `| PRD |` under `## PRDs`) and the
+ * topics of the plan files' names, less the area names and NOT_TOPIC_NAMES.
+ * @param {string} backlogText plans/backlog.md
+ * @param {string[]} planFiles the file names in plans/
+ * @param {string[]} areas the area docs' names (docs/domain/<area>.md basenames, no extension)
+ * @returns {Map<string, string>}
+ */
+const topicNames = (backlogText, planFiles, areas) => {
+  const skip = new Set([...areas, ...NOT_TOPIC_NAMES]);
+  const names = new Map();
+  const add = (name, from) => {
+    if (HYPHENATED.test(name) && !skip.has(name) && !names.has(name)) names.set(name, from);
+  };
+  let section = "";
+  let inTable = false;
+  for (const line of backlogText.split("\n")) {
+    if (line.startsWith("## ")) section = line.slice(3).trim();
+    const cells = line.startsWith("|") ? line.split("|").map((cell) => cell.trim()) : null;
+    if (!cells) inTable = false;
+    else if (!inTable) inTable = section === "PRDs" && cells[1] === "PRD";
+    else if (!/^-+$/.test(cells[1] ?? "")) add((cells[1] ?? "").replace(/`/g, ""), BACKLOG_ROW);
+  }
+  for (const file of [...planFiles].sort()) {
+    const topic = PLAN_FILE.exec(file)?.[1];
+    if (topic) add(topic, `plans/${file}`);
+  }
+  return names;
+};
+
+const nameRegex = new WeakMap();
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * The topic name a comment line holds as a whole word (not next to a letter,
+ * digit, "-", "/" or "."), or null.
+ * @param {string} line
+ * @param {Map<string, string>} names from topicNames
+ */
+const namesTopic = (line, names) => {
+  if (!COMMENT.test(line) || names.size === 0) return null;
+  let regex = nameRegex.get(names);
+  if (!regex) {
+    const alternatives = [...names.keys()].sort((a, b) => b.length - a.length).map(escape);
+    regex = new RegExp(`(?<![A-Za-z0-9./-])(${alternatives.join("|")})(?![A-Za-z0-9./-])`, "i");
+    nameRegex.set(names, regex);
+  }
+  return regex.exec(line)?.[1]?.toLowerCase() ?? null;
+};
+
+/** A swept list's matcher for namesPlan: the failure's detail, or null for a passing line. */
+const planMatcher = (line) => (namesPlan(line) ? "" : null);
+
+/** The swept list's matcher: namesPlan, else namesTopic with the name's origin. */
+const eitherMatcher = (names) => (line) => {
+  if (namesPlan(line)) return "";
+  const name = namesTopic(line, names);
+  return name === null ? null : ` (the topic \`${name}\`, from ${names.get(name)})`;
+};
+
+/** The 1-based numbers of a source's lines that a matcher fails (by default, comments naming a slice or a PRD). */
+const planRefLines = (source, match = planMatcher) =>
+  source.split("\n").flatMap((line, i) => (match(line) === null ? [] : [i + 1]));
 
 /**
  * `git blame --line-porcelain` read into each final line's commit time (ms), or
@@ -135,20 +169,29 @@ const newPlanRefs = (file, lines, times, cutoff) =>
       const time = times[n - 1];
       return time === null || time === undefined || time >= cutoff.getTime();
     })
-    .map((n) => `${file}:${n} names a slice or a PRD: describe what the code does instead`);
+    .map((n) => `${file}:${n} names a plan (a slice, a PRD or a topic): describe what the code does instead`);
 
 /**
- * The failures for plan-naming lines under a swept prefix, in files not left over.
- * @param {Map<string, number[]>} found each file's plan-naming line numbers
- * @param {string[]} swept path prefixes
+ * The failures for plan-naming lines under a swept list's prefixes, in files not
+ * left over. Each list brings its matcher: a line's failure detail, or null.
+ * @param {Map<string, string>} sources each file's text
+ * @param {{ prefixes: string[], match: (line: string) => string | null }[]} lists
  * @param {Record<string, unknown>} left the left-over files
  */
-const sweptFailures = (found, swept, left) =>
-  [...found].flatMap(([file, numbers]) =>
-    swept.some((prefix) => file.startsWith(prefix)) && !Object.hasOwn(left, file)
-      ? numbers.map((n) => `${file}:${n} names a slice or a PRD in a swept folder: describe what the code does instead`)
-      : [],
-  );
+const sweptFailures = (sources, lists, left) =>
+  [...sources].flatMap(([file, text]) => {
+    if (Object.hasOwn(left, file)) return [];
+    const matchers = lists.filter((list) => list.prefixes.some((p) => file.startsWith(p))).map((l) => l.match);
+    if (matchers.length === 0) return [];
+    return text.split("\n").flatMap((line, i) => {
+      const detail = matchers.map((match) => match(line)).find((d) => d !== null);
+      return detail === undefined
+        ? []
+        : [
+            `${file}:${i + 1} names a plan (a slice, a PRD or a topic)${detail} in a swept folder: describe what the code does instead`,
+          ];
+    });
+  });
 
 /** The left-over files that name no slice or PRD any more. */
 const staleLeft = (found, left) => Object.keys(left).filter((file) => (found.get(file) ?? []).length === 0);
@@ -191,17 +234,37 @@ const changedFiles = (base) => {
 
 const tracked = new Set(lines(git("ls-files")));
 
-/** Each tracked source file's plan-naming line numbers, for the files with any. */
-let foundCache = null;
-const repositoryFound = () => {
-  foundCache ??= new Map(
+/** Each tracked source file's text. */
+let sourcesCache = null;
+const repositorySources = () => {
+  sourcesCache ??= new Map(
     [...tracked]
       .filter((file) => inScope(file) && existsSync(`${root}${file}`))
-      .map((file) => [file, planRefLines(readFileSync(`${root}${file}`, "utf8"))])
+      .map((file) => [file, readFileSync(`${root}${file}`, "utf8")]),
+  );
+  return sourcesCache;
+};
+
+/** The repository's topic names. */
+let namesCache = null;
+const repositoryNames = () => {
+  namesCache ??= topicNames(
+    readFileSync(`${root}plans/backlog.md`, "utf8"),
+    readdirSync(`${root}plans`),
+    readdirSync(`${root}docs/domain`)
+      .filter((file) => file.endsWith(".md"))
+      .map((file) => file.slice(0, -3)),
+  );
+  return namesCache;
+};
+
+/** Each source file's line numbers that a matcher fails, for the files with any. */
+const linesBy = (match) =>
+  new Map(
+    [...repositorySources()]
+      .map(([file, text]) => [file, text.split("\n").flatMap((line, i) => (match(line) === null ? [] : [i + 1]))])
       .filter(([, numbers]) => numbers.length > 0),
   );
-  return foundCache;
-};
 
 const blameOf = (file) =>
   tracked.has(file) ? blameTimes(git("blame", "--line-porcelain", "--", file)) : [];
@@ -240,50 +303,141 @@ describe("comments naming a slice or a PRD", () => {
     const times = blameTimes(porcelain);
     expect(times).toEqual([before * 1000, after * 1000, null]);
     expect(newPlanRefs("f.ts", [1, 2, 3], times, cutoff)).toEqual([
-      "f.ts:2 names a slice or a PRD: describe what the code does instead",
-      "f.ts:3 names a slice or a PRD: describe what the code does instead",
+      "f.ts:2 names a plan (a slice, a PRD or a topic): describe what the code does instead",
+      "f.ts:3 names a plan (a slice, a PRD or a topic): describe what the code does instead",
     ]);
   });
 
   it("fails a swept file's line unless the file is left over, and lists stale left-over files", () => {
-    const found = new Map([
-      ["scripts/a.mjs", [3, 7]],
-      ["apps/web/app/b.ts", [2]],
-      ["scripts/left.mjs", [5]],
-      ["apps/web/test/one.ts", [1]],
+    const sources = new Map([
+      ["scripts/a.mjs", "const a = 1;\n// slice 2 adds b\n"],
+      ["apps/web/app/b.ts", "// slice 2\n"],
+      ["scripts/left.mjs", "// slice 5\n"],
+      ["apps/web/test/one.ts", "// the tags PRD\n"],
     ]);
-    const swept = ["scripts/", "apps/web/test/one.ts"];
+    const lists = [{ prefixes: ["scripts/", "apps/web/test/one.ts"], match: planMatcher }];
     const left = { "scripts/left.mjs": { topic: "tags" }, "scripts/gone.mjs": { why: "code" } };
-    expect(sweptFailures(found, swept, left)).toEqual([
-      "scripts/a.mjs:3 names a slice or a PRD in a swept folder: describe what the code does instead",
-      "scripts/a.mjs:7 names a slice or a PRD in a swept folder: describe what the code does instead",
-      "apps/web/test/one.ts:1 names a slice or a PRD in a swept folder: describe what the code does instead",
+    expect(sweptFailures(sources, lists, left)).toEqual([
+      "scripts/a.mjs:2 names a plan (a slice, a PRD or a topic) in a swept folder: describe what the code does instead",
+      "apps/web/test/one.ts:1 names a plan (a slice, a PRD or a topic) in a swept folder: describe what the code does instead",
+    ]);
+    const found = new Map([
+      ["scripts/a.mjs", [2]],
+      ["scripts/left.mjs", [5]],
     ]);
     expect(staleLeft(found, left)).toEqual(["scripts/gone.mjs"]);
   });
 
-  it("has no comment naming a slice or a PRD in a swept folder", () => {
-    expect(sweptFailures(repositoryFound(), SWEPT, LEFT)).toEqual([]);
+  const backlog = [
+    "## PRDs",
+    "",
+    "| PRD | Flags | After | Hot files | Doc and notes |",
+    "| --- | ----- | ----- | --------- | ------------- |",
+    "| `jot` | done | — | — | — |",
+    "| `tags-2` | done | `tags` | — | — |",
+    "| `app-shell` | done | — | — | — |",
+    "| `quick-entry` | done | — | — | — |",
+    "| `quick-entry-2` | — | — | — | — |",
+    "",
+    "## Summary",
+    "",
+    "| Id | Type | Status | PRD | Owner | Title |",
+    "| -- | ---- | ------ | --- | ----- | ----- |",
+    "| B-1117 | chore | open | code-health-13 | — | Comments that name a topic |",
+    "",
+    "## Items",
+    "",
+    "| Step | What |",
+    "| ---- | ---- |",
+    "| sync-safety | not a PRD row |",
+  ].join("\n");
+  const planFiles = [
+    "appointments-2-prd.md",
+    "appointments-2-plan.md",
+    "tags-2-plan.md",
+    "admin-prd.md",
+    "care-periods-plan.md",
+    "fixes-bug-history.md",
+    "fixes-rules.md",
+    "backlog.md",
+  ];
+  const names = topicNames(backlog, planFiles, ["app-shell", "care-periods", "tags"]);
+
+  it("reads the hyphenated topic names from the PRD table and the plan files, not area names", () => {
+    expect([...names]).toEqual([
+      ["tags-2", "the PRD table in plans/backlog.md"],
+      ["quick-entry-2", "the PRD table in plans/backlog.md"],
+      ["appointments-2", "plans/appointments-2-plan.md"],
+      ["fixes-bug", "plans/fixes-bug-history.md"],
+    ]);
+  });
+
+  it("matches a comment holding a topic name as a whole word, not a branch, a path or code", () => {
+    for (const line of ["// (appointments-2)", " * the tags-2 picker", "// Tags-2 adds this", "/* quick-entry-2 */"])
+      expect(namesTopic(line, names), line).not.toBeNull();
+    expect(namesTopic("// (appointments-2)", names)).toBe("appointments-2");
+    for (const line of [
+      "// prd/tags-2 lands",
+      "// components/quick-entry/",
+      "// app-shell's header",
+      'const label = "(tags-2)";',
+      "// see tags-2.md",
+      "// the tags-20 list",
+      "// care-periods-2 isn't a topic",
+    ])
+      expect(namesTopic(line, names), line).toBeNull();
+  });
+
+  it("fails a topic name only under a list with the topic matcher, naming where the name came from", () => {
+    const sources = new Map([
+      ["scripts/a.mjs", "// the tags-2 picker\n// slice 3\n"],
+      ["apps/web/app/b.ts", "// the tags-2 picker\n// slice 3\n"],
+      ["apps/web/app/c.ts", "// (appointments-2)\n"],
+    ]);
+    const lists = [
+      { prefixes: ["scripts/", "apps/"], match: planMatcher },
+      { prefixes: ["scripts/", "apps/web/app/c.ts"], match: eitherMatcher(names) },
+    ];
+    expect(sweptFailures(sources, lists, {})).toEqual([
+      "scripts/a.mjs:1 names a plan (a slice, a PRD or a topic) (the topic `tags-2`, from the PRD table in plans/backlog.md) in a swept folder: describe what the code does instead",
+      "scripts/a.mjs:2 names a plan (a slice, a PRD or a topic) in a swept folder: describe what the code does instead",
+      "apps/web/app/b.ts:2 names a plan (a slice, a PRD or a topic) in a swept folder: describe what the code does instead",
+      "apps/web/app/c.ts:1 names a plan (a slice, a PRD or a topic) (the topic `appointments-2`, from plans/appointments-2-plan.md) in a swept folder: describe what the code does instead",
+    ]);
+  });
+
+  it("has no comment naming a plan in a swept folder", () => {
+    const lists = [{ prefixes: SWEPT, match: eitherMatcher(repositoryNames()) }];
+    expect(sweptFailures(repositorySources(), lists, LEFT)).toEqual([]);
   });
 
   const why = noHistory();
-  it.skipIf(why !== null)("has no new comment naming a slice or a PRD in the changed files", () => {
+  it.skipIf(why !== null)("has no new comment naming a plan in the changed files", () => {
+    const match = eitherMatcher(repositoryNames());
     const failures = changedFiles(mergeBase()).flatMap((file) => {
-      const found = planRefLines(readFileSync(`${root}${file}`, "utf8"));
+      const found = planRefLines(readFileSync(`${root}${file}`, "utf8"), match);
       return found.length === 0 ? [] : newPlanRefs(file, found, blameOf(file), CUTOFF);
     });
     expect(failures).toEqual([]);
   });
   if (why !== null) console.log(`planRefs: skipped the blame (${why})`);
 
-  it("counts the comment lines naming a slice or a PRD", () => {
-    const found = repositoryFound();
-    const count = (files) => files.reduce((sum, [, numbers]) => sum + numbers.length, 0);
-    const total = count([...found]);
-    const swept = count([...found].filter(([file]) => SWEPT.some((prefix) => file.startsWith(prefix))));
-    const stale = staleLeft(found, LEFT);
+  it("counts the comment lines naming a slice, a PRD or a topic", () => {
+    const names = repositoryNames();
+    const plans = linesBy(planMatcher);
+    const topics = linesBy((line) => namesTopic(line, names));
+    const either = linesBy(eitherMatcher(names));
+    const count = (found, prefixes = null) =>
+      [...found]
+        .filter(([file]) => prefixes === null || prefixes.some((prefix) => file.startsWith(prefix)))
+        .reduce((sum, [, numbers]) => sum + numbers.length, 0);
+    const total = count(plans);
+    const swept = count(plans, SWEPT);
+    const stale = staleLeft(either, LEFT);
     console.log(
-      `planRefs: ${total} comment lines name a slice or a PRD, ${swept} under swept prefixes; ${Object.keys(LEFT).length} files left over` +
+      `planRefs: ${total} comment lines name a slice or a PRD, ${swept} under swept prefixes; ` +
+        `${count(topics)} name a topic (${names.size} names); ${count(either, SWEPT)} name either under swept prefixes; ` +
+        `${Object.keys(LEFT).length} files left over` +
         (stale.length > 0 ? ` (naming none any more: ${stale.join(", ")})` : ""),
     );
     expect(total).toBeGreaterThanOrEqual(0);

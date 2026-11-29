@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../data/test/fixtures";
 import { clientFor, sqliteTime } from "./testing";
 
-// sync.upload and `via` (connectors PRD): only the server's assistant runner
+// sync.upload and `via`: only the server's assistant runner
 // sets it. A device's PUT or PATCH carrying `via` neither sets it on a new
 // row nor changes it on one an assistant wrote. Each test makes its own
 // users and group. All data is fictional.

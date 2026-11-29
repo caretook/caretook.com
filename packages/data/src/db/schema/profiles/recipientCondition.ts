@@ -19,7 +19,7 @@ import { providerSchema } from "../providers/provider";
 import { careRecipientSchema } from "./careRecipient";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
 
-// The care recipient's conditions (conditions PRD): the diagnoses behind the
+// The care recipient's conditions: the diagnoses behind the
 // medications, active or resolved, with a rough "since" (a year, or a month
 // and year) and a short note. A list like recipient_allergy: `group_id` on
 // the row, ids made on the device, soft deletes. "No known conditions" is

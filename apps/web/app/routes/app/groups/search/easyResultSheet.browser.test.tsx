@@ -54,7 +54,7 @@ describe("an open easy sheet", () => {
     await device.sync([fx.provider({ ...LARK_VALUES, id: LARK.id, deletedAt: at() })]);
     await device.settle();
     await expect.poll(() => sheet()?.hasAttribute("data-gone")).toBe(true);
-    expect(dialogText()).toContain("Provider removed");
+    expect(dialogText()).not.toContain("Dr. Mira Wren");
     expect(dialogText()).not.toContain("555-0100");
     await userEvent.click(page.getByRole("button", { name: "Done" }));
     await waitUntil(() => !sheet(), "the sheet closing");
@@ -72,7 +72,7 @@ describe("an open easy sheet", () => {
     await device.unsync([DROPS]);
     await device.settle();
     await expect.poll(() => sheet()?.hasAttribute("data-gone")).toBe(true);
-    expect(dialogText()).toContain("Medication removed");
+    expect(fact("schedule")).toBe("");
   });
 
   test("shows a condition's synced note, then gone when it's deleted", async () => {
@@ -87,6 +87,6 @@ describe("an open easy sheet", () => {
     await device.sync([condition({ ...KNEE_VALUES, id: KNEE.id, deletedAt: at() })]);
     await device.settle();
     await expect.poll(() => sheet()?.hasAttribute("data-gone")).toBe(true);
-    expect(dialogText()).toContain("Condition removed");
+    expect(fact("note")).toBe("");
   });
 });

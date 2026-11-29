@@ -36,7 +36,7 @@ export const PURGE_AFTER_DAYS = 30;
 export const STALE_CLAIM_MINUTES = 10;
 
 /**
- * Sign-in and account mail, sent even to a suppressed address (hosting PRD)
+ * Sign-in and account mail, sent even to a suppressed address
  * so nobody is locked out of their account. Every other notification to a
  * suppressed address is skipped with `last_error` = `suppressed`.
  */
@@ -415,7 +415,7 @@ export const purgeSent = async ({ olderThanDays = PURGE_AFTER_DAYS } = {}) => {
 
 /**
  * One cron run: deliver what's due, then purge old sent rows and old
- * rate-limit rows (ours and Better Auth's; hosting PRD).
+ * rate-limit rows (ours and Better Auth's).
  */
 export const sweepOutbox = async (opts: { sender?: Sender; limit?: number } = {}) => {
   const delivered = await deliverDue(opts);

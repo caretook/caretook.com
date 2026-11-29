@@ -30,7 +30,7 @@ export const streamTimeout = 5_000;
 // `waitUntil` keeps a background send (sign-in email) alive until it's done.
 // Elsewhere (dev, check builds, Node) the default fire-and-forget runner stays.
 if (process.env.VERCEL) setBackgroundRunner((work) => waitUntil(work));
-// The same for a Google Calendar push right after a save (appointments-2).
+// The same for a Google Calendar push right after a save.
 if (process.env.VERCEL) setCalendarBackgroundRunner((work) => waitUntil(work));
 // And the database pool (B-342): `attachDatabasePool` keeps a suspended
 // function alive long enough to close the pool's idle clients cleanly.

@@ -6,7 +6,7 @@ import { conditionChoices, hasConditionChoices } from "~/lib/profiles/medication
 import { FIELD } from "~/lib/medications/medicationFormData";
 
 /**
- * The medication form's "For" field (conditions slice 4): any number of the
+ * The medication form's "For" field: any number of the
  * recipient's conditions, each a chip with × once chosen, picked from a
  * combo box over the live active ones (a resolved one only when the
  * medication is already for it). Posts one `conditionId` per chosen

@@ -15,7 +15,7 @@ import {
 import { z } from "zod";
 import { asMember, eq } from "./shared";
 
-// What the tag tools share (connectors-5): resolving a tag the assistant
+// What the tag tools share: resolving a tag the assistant
 // names, each record's tag names, and the live records carrying each tag.
 // Every read is the member's, in the grant's group, so the services' SQL
 // scope decides. Later slices import this module and never edit it.

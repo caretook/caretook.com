@@ -28,7 +28,7 @@ import { addDays, FUTURE_DATE_MESSAGE } from "../domain/core/entryTiming";
 import { buildNoteDoc } from "../domain/live-notes/noteYjs";
 import { dayInZone, timeInZone, zonedInstant } from "../domain/core/zonedDay";
 
-// The server's assistant runner (connectors PRD): each action writes what
+// The server's assistant runner: each action writes what
 // quick entry's device runner writes, a refused action writes nothing and
 // names its index, only writers may run a batch, and `via` is stored. Every
 // test builds its own group and users. All data is fictional.
@@ -257,7 +257,7 @@ describe("assistantActionService.run", () => {
         "assistantActionService:invalid",
         [{ path: "occurredAt", message: FUTURE_DATE_MESSAGE }],
       ],
-      // Notes are past-only (planner-2): a note ahead is refused through the service rule.
+      // Notes are past-only: a note ahead is refused through the service rule.
       [
         { type: "addNote", text: "Call the pharmacy", occurredAt: inHours(2) },
         "assistantActionService:invalid",

@@ -20,7 +20,7 @@ import { GROUP_ADMIN_PAGE_SIZE, STAFF_SETTABLE_GROUP_ROLES } from "../domain/adm
 
 export const schemaName = groupDirectoryModel.schemaName;
 
-// Care groups for Caretook staff (admin slice 4). Reads (`groups.read`,
+// Care groups for Caretook staff. Reads (`groups.read`,
 // admin and support) give names, members, counts and dates, never care data.
 // Writes (`groups.manage`, admins only) recover an owner, change a role or
 // remove a member: each runs as the system after the capability check,
@@ -28,7 +28,7 @@ export const schemaName = groupDirectoryModel.schemaName;
 // records one audit entry with the staff member's reason in the same
 // transaction. A refused change records nothing. Every change also queues a
 // `staffGroupChange` email to the group's owners through an injected
-// `StaffGroupMailer`, in the same transaction (account-security slice 3).
+// `StaffGroupMailer`, in the same transaction.
 
 const ROLE_FIELDS = ["role"] as const;
 

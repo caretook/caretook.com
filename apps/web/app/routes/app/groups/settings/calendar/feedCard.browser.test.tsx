@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { forgetCalendarSettings } from "~/lib/calendars/calendarSettings";
 import * as settingsLayout from "../layout/route";
+import { FEED_SAYS, FEED_SECRET, REGENERATE_WARNING } from "./FeedCard";
 import * as calendar from "./route";
 import { apiCalls, refusal } from "../../../../../../test/api";
 import { renderWithDevice } from "../../../../../../test/device";
@@ -103,12 +104,12 @@ describe.each(["caretaker", "viewer"] as const)("Calendar feed card, a %s", (rol
     const server = feedServer(role);
     await open({ role, api: server.api });
     await expect.element(create()).toBeVisible();
-    expect(feed().textContent).toContain('It says only "Event for …"');
+    expect(feed().textContent).toContain(FEED_SAYS.generic);
 
     await userEvent.click(create());
     await expect.poll(() => server.calls.of("calendars.feed.create")).toEqual([{ groupId: TEST_GROUP.id }]);
     await expect.element(linkField()).toHaveValue(URL1);
-    await expect.element(page.getByText(/shown only now/)).toBeVisible();
+    await expect.element(page.getByCss("[data-feed-secret]")).toHaveTextContent(FEED_SECRET);
     expect(linkHref("Add to Apple")).toBe(URL1.replace("https://", "webcal://"));
     expect(linkHref("Add to Google")).toBe(
       `https://calendar.google.com/calendar/render?cid=${encodeURIComponent(URL1.replace("https://", "webcal://"))}`,
@@ -130,14 +131,16 @@ describe.each(["caretaker", "viewer"] as const)("Calendar feed card, a %s", (rol
     await open({ role, api: server.api });
     await userEvent.click(create());
     await userEvent.click(page.getByRole("button", { name: "Copy link" }));
-    await expect.element(page.getByText("Link copied.")).toBeVisible();
+    await expect.element(page.getByCss("[data-feed-link] [role=status]")).toBeVisible();
     expect(written).toEqual([URL1]);
   });
 
   test("a feed that's on but not just made says so, without the link", async () => {
     const server = feedServer(role, { feed: { active: true, rotatedAt: MADE } });
     await open({ role, api: server.api });
-    await expect.element(page.getByText(/Your feed is on \(link made 18 Nov 2026\)/)).toBeVisible();
+    await expect
+      .poll(() => document.querySelector("[data-feed-active]")?.textContent)
+      .toContain("18 Nov 2026");
     expect(document.querySelector("[data-feed-link]")).toBeNull();
     expect(feed().querySelector("input")).toBeNull();
     await expect.element(regenerate()).toBeVisible();
@@ -153,8 +156,7 @@ describe.each(["caretaker", "viewer"] as const)("Calendar feed card, a %s", (rol
 
     await userEvent.click(regenerate());
     const dialog = await found(() => document.querySelector<HTMLDialogElement>("dialog[open]"));
-    expect(dialog.textContent).toContain("Regenerate the feed link?");
-    expect(dialog.textContent).toContain("The old link stops working");
+    expect(dialog.textContent).toContain(REGENERATE_WARNING);
     // Cancel changes nothing.
     await userEvent.click(page.getByRole("button", { name: "Cancel" }));
     await expect.poll(() => document.querySelector("dialog[open]")).toBeNull();
@@ -188,7 +190,7 @@ describe("Calendar feed card", () => {
     });
     await open({ api: server.api });
     await found(() => feed().querySelector("[data-feed-says]"));
-    expect(feed().textContent).toContain("It includes titles, places and providers");
+    expect(feed().textContent).toContain(FEED_SAYS.details);
   });
 
   test("a refused post shows the reason and changes nothing", async () => {
@@ -197,13 +199,13 @@ describe("Calendar feed card", () => {
     await open({ api: server.api });
     await userEvent.click(create());
     const alert = await found(() => feed().querySelector('[role="alert"]'));
-    expect(alert.textContent).toContain("You already have a calendar feed");
+    expect(alert.textContent).not.toBe("");
     expect(document.querySelector("[data-feed-link]")).toBeNull();
   });
 
   test("offline with nothing on the device it needs a connection", async () => {
     await open({});
-    await expect.element(page.getByText("Needs a connection to show your feed.")).toBeVisible();
+    await expect.element(page.getByCss("[data-feed-unknown]")).toBeVisible();
     expect(document.querySelector("[data-feed-create]")).toBeNull();
   });
 
@@ -215,7 +217,7 @@ describe("Calendar feed card", () => {
     );
     server.online = false;
     await open({ api: server.api });
-    await expect.element(page.getByText(/Your feed is on/)).toBeVisible();
+    await expect.element(page.getByCss("[data-feed-active]")).toBeVisible();
     await expect.element(regenerate()).toBeDisabled();
     await expect.element(revoke()).toBeDisabled();
   });

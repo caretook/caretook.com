@@ -43,7 +43,7 @@ import { rejectError } from "../permissions";
 import { createIfAbsent } from "./upserted";
 import { resolveRecipient } from "./medicationService";
 
-// The care recipient's conditions (conditions PRD). Write through here, not
+// The care recipient's conditions. Write through here, not
 // the model: content is validated here, and adding a condition clears "No
 // known conditions" (`care_recipient.no_known_conditions_at`) in the same
 // transaction. Every write runs in one transaction that has the condition
@@ -51,7 +51,7 @@ import { resolveRecipient } from "./medicationService";
 // links) goes in beside it.
 //
 // Who diagnosed it (`diagnosed_by_id`) and who manages it (`condition_manager`
-// links, slice 3) must be live providers in the condition's group when set;
+// links) must be live providers in the condition's group when set;
 // one deleted later stays, and screens grey it "(removed)". Each manager link
 // or unlink folds into the change entry of its save's time, so one save's
 // links (however many) are one entry with "Managed by: before → after".
@@ -414,7 +414,7 @@ export const setNoKnownConditions = (ctx: ServiceContext, recipientId: string, a
   }, ctx);
 
 // ---------------------------------------------------------------------------
-// Who manages it (`condition_manager`, slice 3)
+// Who manages it (`condition_manager`)
 // ---------------------------------------------------------------------------
 
 /** A condition's managers now, by id and name (deleted providers too). As the system. */

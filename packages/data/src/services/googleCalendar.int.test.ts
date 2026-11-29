@@ -32,7 +32,7 @@ import * as providerService from "./providerService";
 import * as todoService from "./todoService";
 import * as timelineEntryService from "./timelineEntryService";
 
-// Google Calendar, connect and push (appointments-2 slice 7), against the
+// Google Calendar, connect and push, against the
 // in-memory fake. Pushes run as they do in production: queued in the
 // writing service's transaction and started once it commits (the
 // background runner is captured here and awaited), with the cron's sweep
@@ -268,7 +268,7 @@ describe("pushing", () => {
 
   it("pushes no subtask, and deletes an event held for one at the next daily push", async () => {
     const { owner, group, appointment, todo } = await setup();
-    // `held` was pushed while it was top-level (as before todo-subtasks-3); `fresh` is made a subtask.
+    // `held` was pushed while it was top-level (as before subtasks were kept off Google); `fresh` is made a subtask.
     const held = ok(
       await todoService.create(owner.ctx, {
         groupId: group.id,
