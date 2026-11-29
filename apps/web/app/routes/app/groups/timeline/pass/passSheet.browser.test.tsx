@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../../test/found";
 import { renderWithDevice } from "../../../../../../test/device";
-import { at, fx, medicationPass, newId } from "../../../../../../test/fixtures";
+import { at, fx, medicationPass, newId, recordTag, tag } from "../../../../../../test/fixtures";
 import * as timeline from "../route";
 import { TIMELINE_URL } from "../timelineWorld";
 import * as passSheet from "./route";
@@ -20,7 +20,8 @@ import * as passSheet from "./route";
 // passLogs.test.ts's; the row's look is timelineStrips.browser.test.tsx's.
 // The row's ⋯ menu is the entries' (Edit, Copy link, Delete for writers;
 // Copy link for viewers): Edit opens the sheet, Delete removes the round with
-// no confirm, and its toast's Undo logs the doses again.
+// no confirm (every dose of the round, even under a filter showing only
+// some), and its toast's Undo logs the doses again.
 
 const ROUTES: DeviceRoute[] = [
   {
@@ -257,5 +258,37 @@ describe("a pass log's ⋯ menu", () => {
       ]),
     );
     expect(back).toHaveLength(3);
+  });
+
+  test("under a filter that shows part of the round, Delete still removes every dose in it, and Undo brings them all back", async () => {
+    const AM = tag("Morning");
+    const device = await renderWithDevice({
+      route: ROUTES,
+      url: `${DOSE_URL}&tag=${AM.id}`,
+      fixtures: [...ROUND, AM, recordTag(AM.id, DA.id), recordTag(AM.id, DC.id)],
+    });
+    await expect.poll(rowText).toBe("Log: 1 given, 1 refused");
+    await openMenu();
+    await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
+    await expect.poll(row).toBeNull();
+    const gone = await logRows(device);
+    expect(gone).toHaveLength(3);
+    expect(gone.every((d) => d.live === 0)).toBe(true);
+
+    await userEvent.click(
+      await found(() =>
+        [...(REMOVED_TOAST()?.querySelectorAll("button") ?? [])].find(
+          (b) => b.textContent?.trim() === "Undo",
+        ),
+      ),
+    );
+    await expect.poll(async () => (await logRows(device)).filter((d) => d.live === 1).length).toBe(3);
+    expect((await logRows(device)).filter((d) => d.live === 1)).toEqual(
+      expect.arrayContaining([
+        { medicationId: QA.id, status: "given", amount: "1 tablet", live: 1 },
+        { medicationId: QB.id, status: "given", amount: "1 tablet", live: 1 },
+        { medicationId: QC.id, status: "refused", amount: "1 tablet", live: 1 },
+      ]),
+    );
   });
 });
