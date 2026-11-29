@@ -8,13 +8,13 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-29). Slice agents on opus (real logic in every slice).
 
-**Now:** wave 1 (slices 1, 3) starting.
+**Now:** wave 1 running: slices 1 and 3 started 2026-11-29 (worktrees `.loops/undo-first-1`, `-3`; agents on opus). B-1040 claimed.
 
 | Slice | Wave | State   | Merge into `prd/undo-first` (slice commits) |
 | ----- | ---- | ------- | ------------------------------------------- |
-| 1     | 1    | planned |                                             |
+| 1     | 1    | started |                                             |
 | 2     | 2    | planned |                                             |
-| 3     | 1    | planned |                                             |
+| 3     | 1    | started |                                             |
 | 4     | 2    | planned |                                             |
 | 5     | 2    | planned |                                             |
 | 6     | 3    | planned |                                             |
