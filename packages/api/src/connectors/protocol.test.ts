@@ -1,9 +1,11 @@
+import type { VerifiedGroup } from "@caretook/data";
+import type { McpConnection } from "./protocol";
 import type { Tool, ToolContext } from "./registry";
 
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { newError } from "@caretook/data";
-import { handleMcp, JSON_RPC, MCP_PROTOCOL_VERSIONS } from "./protocol";
+import { handleMcp, JSON_RPC, MCP_PROTOCOL_VERSIONS, resolveGroup } from "./protocol";
 import { defineTool, READ_ANNOTATIONS, WRITE_ANNOTATIONS } from "./registry";
 import { CONNECTOR_TOOLS } from "./tools";
 
@@ -38,7 +40,7 @@ const broken = defineTool({
   scope: "read",
   input: z.object({}),
   annotations: READ_ANNOTATIONS,
-  handler: () => Promise.resolve(newError({ code: "connectorGrantModel:getLive" })),
+  handler: () => Promise.resolve(newError({ code: "connectorGrantModel:listLive" })),
 });
 
 const add = defineTool({
@@ -53,14 +55,31 @@ const add = defineTool({
 
 const TOOLS: Tool[] = [echo, refuse, broken, add];
 
-const ctx = (scope: ToolContext["scope"] = "readWrite"): ToolContext => ({
-  authUser: { id: "00000000-0000-4000-8000-000000000001", roleNames: ["member"] },
-  groupId: "00000000-0000-4000-8000-000000000002",
-  role: scope === "readWrite" ? "caretaker" : "viewer",
+const MEMBER_ID = "00000000-0000-4000-8000-000000000001";
+
+const group = (n: number, name: string, scope: ToolContext["scope"], extra: Partial<VerifiedGroup> = {}) => ({
+  groupId: `00000000-0000-4000-8000-00000000010${n}`,
+  name,
+  role: scope === "readWrite" ? ("caretaker" as const) : ("viewer" as const),
   scope,
+  readOnlyByOwner: false,
+  grantId: `00000000-0000-4000-8000-00000000020${n}`,
+  ...extra,
+});
+
+const connectionOf = (groups: VerifiedGroup[]): McpConnection => ({
+  authUser: {
+    id: MEMBER_ID,
+    roleNames: ["member"],
+    groupRoles: Object.fromEntries(groups.map((g) => [g.groupId, g.role])),
+  },
   clientName: "Test assistant",
+  groups,
   now: new Date("2026-11-20T12:00:00Z"),
 });
+
+/** A one-group connection, as most connections are. */
+const ctx = (scope: ToolContext["scope"] = "readWrite") => connectionOf([group(1, "Maple House", scope)]);
 
 const send = (message: unknown, scope?: ToolContext["scope"]) => handleMcp(message, ctx(scope), TOOLS);
 const request = (id: number | string, method: string, params?: unknown) => ({
@@ -122,7 +141,7 @@ describe("handleMcp", () => {
     expect(tools[0]).toMatchObject({
       inputSchema: {
         type: "object",
-        properties: { words: { type: "string", minLength: 1 } },
+        properties: { words: { type: "string", minLength: 1 }, group: { type: "string" } },
         required: ["words"],
       },
       annotations: { readOnlyHint: true },
@@ -229,7 +248,7 @@ describe("handleMcp", () => {
 
   it("throws a server fault for the HTTP layer to log, never showing it", async () => {
     await expect(send(request(5, "tools/call", { name: "broken" }))).rejects.toMatchObject({
-      code: "connectorGrantModel:getLive",
+      code: "connectorGrantModel:listLive",
     });
   });
 
@@ -262,6 +281,186 @@ describe("handleMcp", () => {
     ]) {
       expect((await bodyOf(message)).error?.code).toBe(JSON_RPC.invalidRequest);
     }
+  });
+});
+
+describe("handleMcp's group argument", () => {
+  // A read and a write that answer with the context they ran in.
+  const seen: ToolContext[] = [];
+  const whoami = defineTool({
+    name: "whoami",
+    title: "Who am I",
+    description: "Says where it ran.",
+    scope: "read",
+    input: z.strictObject({}),
+    annotations: READ_ANNOTATIONS,
+    handler: (_input, context) => {
+      seen.push(context);
+      return Promise.resolve({ text: context.groupId, structured: { groupId: context.groupId } });
+    },
+  });
+  const write = defineTool({ ...add, name: "write", handler: whoami.handler });
+  const registry = [whoami, write, echo];
+
+  const maple = group(1, "Maple House", "readWrite");
+  const birch = group(2, "Birch Lane", "read");
+  const lockedOak = group(3, "Oak Court", "read", { role: "owner", readOnlyByOwner: true });
+  const twoGroups = connectionOf([maple, birch]);
+
+  const call = async (connection: McpConnection, name: string, args: Record<string, unknown> = {}) => {
+    seen.length = 0;
+    return handleMcp(request(3, "tools/call", { name, arguments: args }), connection, registry);
+  };
+  type Result = {
+    content: { text: string }[];
+    structuredContent: { groupId?: string; error?: { code: string; groups?: unknown } };
+    isError?: boolean;
+  };
+  const resultOf = (reply: Awaited<ReturnType<typeof call>>) => {
+    if (reply.kind !== "response") throw new Error(`expected a response, got ${reply.kind}`);
+    return (reply.body as { result: Result }).result;
+  };
+
+  it("one group: left out, the call runs there, narrowed to that group, its grant used", async () => {
+    const connection = connectionOf([maple]);
+    const reply = await call(connection, "whoami");
+    expect(resultOf(reply).structuredContent).toEqual({ groupId: maple.groupId });
+    expect(reply).toMatchObject({ usedGrantId: maple.grantId });
+    expect(seen[0]).toMatchObject({
+      groupId: maple.groupId,
+      role: "caretaker",
+      scope: "readWrite",
+      readOnlyByOwner: false,
+      clientName: "Test assistant",
+      authUser: { id: MEMBER_ID, roleNames: ["member"], groupRoles: { [maple.groupId]: "caretaker" } },
+    });
+  });
+
+  it("two groups: by id, or by name in another case; the group argument never reaches the tool", async () => {
+    const byId = await call(twoGroups, "whoami", { group: birch.groupId });
+    expect(resultOf(byId).structuredContent).toEqual({ groupId: birch.groupId });
+    expect(byId).toMatchObject({ usedGrantId: birch.grantId });
+    expect(seen[0]?.authUser.groupRoles).toEqual({ [birch.groupId]: "viewer" });
+    expect(seen[0]).toMatchObject({ groupId: birch.groupId, role: "viewer", scope: "read" });
+
+    const byName = await call(twoGroups, "whoami", { group: "  maple HOUSE " });
+    expect(resultOf(byName).structuredContent).toEqual({ groupId: maple.groupId });
+    expect(byName).toMatchObject({ usedGrantId: maple.grantId });
+    expect(seen[0]?.authUser.groupRoles).toEqual({ [maple.groupId]: "caretaker" });
+
+    const echoed = await call(twoGroups, "echo", { words: "hi", group: birch.groupId });
+    expect(resultOf(echoed).structuredContent).toEqual({ words: "hi" });
+  });
+
+  it("two groups, none named: mcp:groupRequired naming each group by name and id; no grant used", async () => {
+    const reply = await call(twoGroups, "whoami");
+    const refused = resultOf(reply);
+    expect(refused.isError).toBe(true);
+    expect(refused.structuredContent.error).toMatchObject({
+      code: "mcp:groupRequired",
+      groups: [
+        { id: maple.groupId, name: "Maple House" },
+        { id: birch.groupId, name: "Birch Lane" },
+      ],
+    });
+    for (const g of [maple, birch]) {
+      expect(refused.content[0]?.text).toContain(g.name);
+      expect(refused.content[0]?.text).toContain(g.groupId);
+    }
+    expect(reply).not.toHaveProperty("usedGrantId");
+    expect(seen).toEqual([]);
+  });
+
+  it("a name two groups share: mcp:groupRequired naming them", async () => {
+    const twin = group(4, "maple house", "read");
+    const refused = resultOf(await call(connectionOf([maple, twin]), "whoami", { group: "Maple House" }));
+    expect(refused.structuredContent.error).toMatchObject({ code: "mcp:groupRequired" });
+    expect(refused.content[0]?.text).toContain(maple.groupId);
+    expect(refused.content[0]?.text).toContain(twin.groupId);
+    expect(seen).toEqual([]);
+  });
+
+  it("a group not on the connection: mcp:groupNotConnected naming the connected groups", async () => {
+    for (const connection of [twoGroups, connectionOf([maple])]) {
+      for (const named of [lockedOak.groupId, "Oak Court"]) {
+        const reply = await call(connection, "whoami", { group: named });
+        const refused = resultOf(reply);
+        expect(refused.isError).toBe(true);
+        expect(refused.structuredContent.error).toMatchObject({
+          code: "mcp:groupNotConnected",
+          groups: connection.groups.map((g) => ({ id: g.groupId, name: g.name })),
+        });
+        expect(refused.content[0]?.text).toContain(maple.groupId);
+        expect(reply).not.toHaveProperty("usedGrantId");
+      }
+    }
+    expect(seen).toEqual([]);
+  });
+
+  it("a group that isn't a string is an invalid argument", async () => {
+    const refused = resultOf(await call(twoGroups, "whoami", { group: 42 }));
+    expect(refused.structuredContent.error).toMatchObject({ code: "mcp:invalidArguments" });
+  });
+
+  it("a write named at a read group gets the 403 challenge, though another group may write", async () => {
+    const reply = await call(twoGroups, "write", { group: birch.groupId });
+    expect(reply).toMatchObject({ kind: "insufficientScope", scope: "group:write" });
+    expect(reply).not.toHaveProperty("usedGrantId");
+    expect(seen).toEqual([]);
+
+    const allowed = await call(twoGroups, "write", { group: maple.groupId });
+    expect(resultOf(allowed).structuredContent).toEqual({ groupId: maple.groupId });
+  });
+
+  it("a write named at a group its owner made read only: mcp:groupReadOnly, not the challenge", async () => {
+    const reply = await call(connectionOf([maple, lockedOak]), "write", { group: "oak court" });
+    expect(resultOf(reply).structuredContent.error).toMatchObject({ code: "mcp:groupReadOnly" });
+    expect(reply).toMatchObject({ usedGrantId: lockedOak.grantId });
+    expect(seen).toEqual([]);
+  });
+
+  it("lists writes when any group may write, and every tool with an optional group", async () => {
+    const namesFor = async (connection: McpConnection) => {
+      const reply = await handleMcp(request(2, "tools/list"), connection, CONNECTOR_TOOLS);
+      if (reply.kind !== "response") throw new Error(`expected a response, got ${reply.kind}`);
+      const tools = (reply.body as { result: { tools: { name: string; inputSchema: unknown }[] } }).result
+        .tools;
+      for (const tool of tools) {
+        const schema = tool.inputSchema as { properties: Record<string, unknown>; required?: string[] };
+        expect(schema.properties.group, tool.name).toMatchObject({ type: "string" });
+        expect(schema.required ?? [], tool.name).not.toContain("group");
+      }
+      return tools.map((t) => t.name);
+    };
+    const readOnly = await namesFor(connectionOf([birch, lockedOak]));
+    expect(readOnly).not.toContain("add_note");
+    const mixed = await namesFor(twoGroups);
+    expect(mixed).toContain("add_note");
+    expect(mixed).toEqual(await namesFor(connectionOf([maple])));
+  });
+
+  it("lists and gets the writing prompt when any group may write", async () => {
+    const promptsFor = async (connection: McpConnection) => {
+      const reply = await handleMcp(request(2, "prompts/list"), connection, registry);
+      if (reply.kind !== "response") throw new Error(`expected a response, got ${reply.kind}`);
+      return (reply.body as { result: { prompts: { name: string }[] } }).result.prompts.map((p) => p.name);
+    };
+    expect(await promptsFor(connectionOf([birch]))).not.toContain("log_what_happened");
+    expect(await promptsFor(twoGroups)).toContain("log_what_happened");
+    const got = await handleMcp(
+      request(9, "prompts/get", { name: "log_what_happened", arguments: { account: "Slept well" } }),
+      twoGroups,
+      registry,
+    );
+    expect(got).toMatchObject({ kind: "response", body: { result: { messages: [{ role: "user" }] } } });
+  });
+
+  it("resolveGroup matches an id in any case, and never by position", () => {
+    expect(resolveGroup(twoGroups, birch.groupId.toUpperCase())).toEqual({ group: birch });
+    expect(resolveGroup(connectionOf([birch, maple]), "Maple House")).toEqual({ group: maple });
+    expect(resolveGroup(twoGroups, "   ")).toMatchObject({
+      refusal: { structuredContent: { error: { code: "mcp:groupRequired" } } },
+    });
   });
 });
 

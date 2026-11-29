@@ -6,11 +6,15 @@
 
 **From the user:** none yet in this topic.
 
+**Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-29). Slice agents on opus (real logic in every slice).
+
+**Now:** wave 1 green (CI components run 46306516232 on `a84c43b40`; browser roundtrip, live-notes, sign-in, session-end pass; lean `--suite` skipped: the user asks first). PR #442; Codex out of credits, so landing `--no-review`. Docs folded (app-shell, data-layer, sync, todos, medications). Next after landing: rotate; the fresh session starts wave 2 (slices 2, 4, 5). Was: slices 1 and 3 started 2026-11-29 (worktrees `.loops/undo-first-1`, `-3`; agents on opus). B-1040 claimed. Slice 1 notes: `clearTodoUndo` kept as a one-line alias (8 component tests import it); slice 2 needs a drop-without-undo and a no-toast `place` in the store; todos.md's 10 s join line is stale (fold at landing). Slice 3 notes: its registry test is `packages/api/src/syncRestoreOwn.int.test.ts`; slices 4 and 5 must send the scrubbed columns (title, body, details, place, cancel_reason) in a restore PATCH; at landing fix `restoreOwnDose` in docs/domain/medications.md and the comment in `passLogs.sync.ts:150` (slice 2).
+
 | Slice | Wave | State   | Merge into `prd/undo-first` (slice commits) |
 | ----- | ---- | ------- | ------------------------------------------- |
-| 1     | 1    | planned |                                             |
+| 1     | 1    | merged  | `0da35f7da` (`b8d8f956e`, `58e91d506`)      |
 | 2     | 2    | planned |                                             |
-| 3     | 1    | planned |                                             |
+| 3     | 1    | merged  | `f69657e1e` (`bf9c91f3b`)                   |
 | 4     | 2    | planned |                                             |
 | 5     | 2    | planned |                                             |
 | 6     | 3    | planned |                                             |
@@ -47,7 +51,7 @@ Stack: no · Reads: docs/domain/app-shell.md, docs/domain/components.md, docs/do
 
 ### What to build
 
-`lib/app-shell/recentActions.ts` (new), as the PRD's _Implementation decisions_ (the recent-actions store) says. It provides `recordAction`, `undoAction`, `recentActions`, the subscribe/snapshot pair, `clearRecentActions`, `RECENT_UNDO_TOAST_MS` (20 s), `RECENT_ACTION_MS` (30 min) and a cap of 20 per user and group. The toast call and the clock are injected (default: `toast`/`dismissToast` from `components/ui`, `Date.now`). Fold `lib/todos/todoUndo.ts`'s joining into it as `join`: one key, the newest tick restarts the time, a tick in another group starts afresh. Keep `todoUndoLabel` (in `todoUndo.ts`, now holding only the label). `components/todos/useTodoTick.ts` records each tick through it, keeping B-1125's rule that a toast closed with its x ends the offer. `lib/auth/forgetUserData.ts` calls `clearRecentActions()`. Move `todoUndo.test.ts`'s joining cases into the new test.
+`lib/app-shell/recentActions.ts` (new), as the PRD's _Implementation decisions_ (the recent-actions store) says. It provides `recordAction`, `undoAction`, `recentActions`, the subscribe/snapshot pair, `clearRecentActions`, `RECENT_UNDO_TOAST_MS` (20 s), `RECENT_ACTION_MS` (30 min) and a cap of 20 per user and group. The toast call and the clock are injected (default: `toast`/`dismissToast` from `components/ui`, `Date.now`). Fold `lib/todos/todoUndo.ts`'s joining into it as `join`: one key, the newest tick restarts the time, a tick in another group starts afresh. Keep `todoUndoLabel` (in `todoUndo.ts`, now holding only the label). `components/todos/useTodoTick.ts` records each tick through it, keeping B-1125's rule that a toast closed with its x ends the offer. `lib/auth/forgetUserData.ts` gains a call to the store's clear (the new export above). Move `todoUndo.test.ts`'s joining cases into the new test.
 
 ### Acceptance criteria
 

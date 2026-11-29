@@ -4,13 +4,23 @@
 
 ## Status
 
+### From the user
+
+- 2026-11-29 (run-through start): "run everything through" (the dispatcher's run-through start; the whole plan runs without prompting).
+
+**Landing mode:** run everything through. **Models:** every slice on opus (no `Model:` lines). **Item:** B-340.
+
+**Now (2026-11-29):** waves 1 and 2 (slices 1, 2, 3, 5) merged; they land together. Full CI run 46307625387 on 43e63a14: brake, the branch's own (slices 3+5 and 1+5 meet: oauth.int.test.ts typecheck and read-in-A-write-in-B, two connectorGrant verify cases); slice 5's fix (aa74d1245) merged; full CI green (run 46308912366 on cc0e6ca5). Slice worktrees 1, 2, 3, 5 removed. `risa sync` brought dev's 0058 migration: ours regenerated as `0059_connector_grant_per_group.sql` (same SQL), merge 1ee787a8e; full recheck out. Connectors doc folded for slices 1-5 (slice 4's page and 6's `list_groups` fold at the last landing). Then wave 3 (slices 4, 6) in a fresh session.
+
+**Open notes:** slice 1 kept the `connectorGrantModel:getLive` error code (slice 5's `protocol.test.ts` uses it): slice 5 switches the test to `listLive` and drops it. `listLive` orders same-`consentedAt` grants by id: resolve groups by id or name, never position. `docs/domain/connectors.md` still says one grant per user and client and that verify stamps: fold at landing. Slice 5: only `tools/call` stamps `last_used_at` now (fold into docs); `ToolContext` lacks the connection, slice 6 threads `connection.groups` through `contextFor`. Slice 2 also moved `LEGAL_VERSIONS` privacy dates (legalVersions test).
+
 | Slice | Wave | State   | Merge into `prd/connectors-6` (slice commits) |
 | ----- | ---- | ------- | --------------------------------------------- |
-| 1     | 1    | planned |                                               |
-| 2     | 1    | planned |                                               |
-| 3     | 2    | planned |                                               |
+| 1     | 1    | merged  | b1fcd0458 (cb356688b, 527dda8e0)              |
+| 2     | 1    | merged  | 111733ea4 (80734287c, da0b1fcbb)              |
+| 3     | 2    | merged  | f089ccbbc (2ce3f35f2)                         |
 | 4     | 3    | planned |                                               |
-| 5     | 2    | planned |                                               |
+| 5     | 2    | merged  | c1339eda7 (ea33d966a, be11f0e03)              |
 | 6     | 3    | planned |                                               |
 
 ## Architectural decisions
@@ -132,7 +142,7 @@ What to build (PRD _Implementation decisions_, "`list_groups`"):
 
 - `packages/api/src/connectors/registry.ts` `ToolContext`: `connectionGroups` (new optional field; `callTool` in `protocol.ts` sets it, one line).
 - `packages/api/src/connectors/tools/listGroups.ts` (new): `list_groups` (read; no input of its own): the connection's groups with id, name, the recipient's preferred name, scope and `readOnlyByOwner`.
-- `packages/api/src/connectors/tools/index.ts`: `list_groups` first among the reads.
+- `packages/api/src/connectors/tools/index.ts`: `list_groups` (new) first among the reads.
 
 Acceptance criteria:
 
