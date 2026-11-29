@@ -8,17 +8,17 @@
 
 **From the user:** (none yet)
 
-**Now (2026-11-28):** wave 2 landed in dev through PR #373 (Codex clean, carried to 4ff5037; CI components green, run 46208923132), after two `risa sync --force` past dev brake B-1071; report filed; `care-booklet-2` removed. Docs folded: `docs/domain/booklet.md` _The route_ (complete it at the last landing). Filed B-1094 (fixes-bug): `PrintAllergies`/`PrintConditions` hard-code their ids, which clash once slice 3 puts the medication list beside the front page. **Next session: wave 3, slices 3 to 7 at once, each on opus** (all have logic); claim B-1031 with slice 6 and B-1024 with slice 7. Slice 2's notes for them: a page's `Sheet` brings its own `<article>` and passes a `useId` heading id to `BookletPageHeader({ title, headingId, now })`; the booklet's h1 is print-hidden, page headers are h2. Lesson: after a forced sync commit nothing before landing, so Codex's clean verdict carries over the plain dev merge.
+**Now (2026-11-28):** wave 3 running: slices 3 to 7 started at once (worktrees `care-booklet-3`..`7`, one background agent each, all on opus; briefs in `.loops/.briefs/care-booklet-slice-<n>.md`). B-1031 (slice 6) and B-1024 (slice 7) claimed. B-1094 (fixes-bug, `PrintAllergies`/`PrintConditions` hard-coded ids) stays with fixes-bug; slices told not to fix it. Wave 2 landed through PR #373. Slice 2's notes for pages: a page's `Sheet` brings its own `<article>` and passes a `useId` heading id to `BookletPageHeader({ title, headingId, now })`; page headers are h2. Lesson: after a forced sync commit nothing before landing, so Codex's clean verdict carries over the plain dev merge.
 
 | Slice | Wave | State                             | Merge into `prd/care-booklet` (slice commits) |
 | ----- | ---- | --------------------------------- | --------------------------------------------- |
 | 1     | 1    | landed (merge 3eb062cbc, PR #370) |                                               |
 | 2     | 2    | landed (merge d0eb2fd6e, PR #373) |                                               |
-| 3     | 3    | planned                           |                                               |
-| 4     | 3    | planned                           |                                               |
-| 5     | 3    | planned                           |                                               |
-| 6     | 3    | planned                           |                                               |
-| 7     | 3    | planned                           |                                               |
+| 3     | 3    | in flight (opus)                  |                                               |
+| 4     | 3    | in flight (opus)                  |                                               |
+| 5     | 3    | in flight (opus)                  |                                               |
+| 6     | 3    | in flight (opus)                  |                                               |
+| 7     | 3    | in flight (opus)                  |                                               |
 
 **Backlog:** claim B-918 when slice 1 starts, B-1031 with slice 6, B-1024 with slice 7. `risa backlog done` B-918 after slices 1 to 5, B-1031 after 6, B-1024 after 7.
 
