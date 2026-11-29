@@ -13,10 +13,10 @@
 | Slice | Wave | State   | Merge into `prd/care-booklet-3` (slice commits) |
 | ----- | ---- | ------- | ----------------------------------------------- |
 | 1     | 1    | working |                                                 |
-| 2     | 1    | merged  | 0765d2ece (e0ac07a7a, f493c0b28) |
+| 2     | 1    | merged  | 0765d2ece (e0ac07a7a, f493c0b28)                |
 | 3     | 2    | working |                                                 |
 | 4     | 2    | working |                                                 |
-| 5     | 1    | merged  | 31b3947c2 (f3b4d0aa9) |
+| 5     | 1    | merged  | 31b3947c2 (f3b4d0aa9)                           |
 
 **Backlog:** claim B-1025 with slice 1, B-1030 with slice 2, B-1027 with slice 3, B-1029 with slice 4, B-1033 with slice 5; `risa backlog done` each after its slice merges.
 
