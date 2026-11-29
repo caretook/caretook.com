@@ -10,7 +10,7 @@ PRD: [`care-booklet-prd`](../../plans/care-booklet-prd.md). ✅ Built: the print
 
 ## The route
 
-- `routes/app/groups/booklet/`: `pages.ts` globs `./pages/*.tsx` (tests excluded) into `collectPages` as `BOOKLET_PAGES`; `route.tsx` is a `clientLoader` only (the role, `now` fixed at open, the visible pages' `load`s in parallel into `initial[id]`) and shows only pages loaded at open, so a role change while open adds none. Ticking navigates with `replace`; `shouldRevalidate` skips same-path changes.
+- `routes/app/groups/booklet/`: `pages.ts` globs `./pages/*.tsx` (tests excluded) into `collectPages` as `BOOKLET_PAGES`; `route.tsx` is a `clientLoader` only (the role, `now` fixed at open, the visible pages' `load`s in parallel into `initial[id]`) and shows only pages loaded at open, so a role change while open adds none. Ticking navigates with `replace`, building on ticks not yet in the URL (a ref), so quick ticks all count; `shouldRevalidate` skips same-path changes.
 - In print: `<main data-print-page>`, the controls `print:hidden`, each ticked page in a `data-booklet-page="<id>"` wrapper, `print:break-before-page` on all but the first, `[page:weekly]` on a landscape page.
 - `BookletPageHeader({ title, headingId, now })`: the page's h2, the recipient, the group, "Printed <date>" in the recipient's zone (UTC fallback). A page's `Sheet` brings its own `<article>` labelled by a `useId` heading.
 
