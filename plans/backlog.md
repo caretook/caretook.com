@@ -284,6 +284,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1143 | change | ready | fixes-ui | prd/fixes-ui | The /app header's buttons (search, group menu, account menu) are 32px tall, under the 44px tap target |
 | B-1144 | bug | ready | fixes-ui | prd/fixes-ui | Sign-out browser check (session-end) flaked on the staging candidate: tapping a row's kind filter… |
 | B-1145 | change | triaged | fixes-ui |  | Timeline rows: the ⋯ menu sits above the author's avatar in both looks (Condensed puts it to the… |
+| B-1146 | feature | inbox |  |  | As-needed medications: a minimum hours between doses (e.g. at least 4 h), shown on Today and the… |
 
 ## Items
 
@@ -1457,3 +1458,12 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 - 2026-11-29 (Robert Bo Davis): From the inbox: Timeline rows: the ⋯ menu sits above the author's avatar in both looks (Condensed puts it to the left today), from one shared actions-and-avatar piece / 2026-11-29, the user: 'why is the ... menu to the left of the user avatar on condensed and above on full view of the timeline? it should be above on both and they should share a component'. Today apps/web/app/components/entry/TimelineEntryRow.tsx (B-1015) stacks the ⋯ over the avatar in Full and lines them up on the first text line in Condensed, by design (its doc comment). Change: one shared aside (⋯ above avatar) for both looks; update the comment and the timeline/components docs. Check the condensed row's height and tap room (44px targets, see B-1143). (inbox key d5e56ec3c782)
 - 2026-11-29 (Robert Bo Davis): Triaged to fixes-ui: layout of the shared timeline row.
+
+### B-1146 · feature · As-needed medications: a minimum hours between doses (e.g. at least 4 h), shown on Today and the…
+
+- status: inbox
+- prd:
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): From the inbox: As-needed medications: a minimum hours between doses (e.g. at least 4 h), shown on Today and the medication as when the next dose is allowed, and in the schedule text; the same stored field the printed as-needed dose log (B-1028) needs (user, 2026-11-29) (inbox key 5acbeb92654e)
