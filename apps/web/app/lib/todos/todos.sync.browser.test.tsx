@@ -28,13 +28,13 @@ import {
 } from "./todos.sync";
 import { addDays, localDate, TICK_NEXT_METADATA, UNDO_NEXT_METADATA } from "@caretook/data/domain";
 
-// Repeating todos on the device (planner-2): a tick writes the todo done and
+// Repeating todos on the device: a tick writes the todo done and
 // its next occurrence (the server's twin: the same id, `nextTodoId`) in one
 // local transaction; Undo takes an untouched next away again, or keeps an
 // edited one and stops the reopened todo repeating; skip deletes this one
 // and writes the next; edits move the anchor as todoService does. What the
 // server makes of these uploads is syncTodos.int.test.ts's. The sheets'
-// note and event links (todo-links): `entryIds` on create; on update only
+// note and event links: `entryIds` on create; on update only
 // the edit sheet's own `addEntryIds` and `removeEntryIds` (B-990).
 
 const DAILY = "FREQ=DAILY;INTERVAL=1";
