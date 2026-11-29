@@ -8,18 +8,18 @@
 
 **Landing mode:** run everything through (2026-11-29, the run-through start): start every ready slice, land each green wave, ask only real questions.
 
-**Now:** wave 1: slices 1 and 2 have worktrees and an opus agent each (spawned 2026-11-29). B-665, B-858, B-901 claimed.
+**Now:** wave 1 (slices 1, 2) merged, its CI run next; their worktrees stay until it's green (agents reachable by SendMessage while this session lasts). Then `risa sync`, PR, land, rotate. B-665, B-858, B-901 claimed; none is done until its last slice (B-665: slice 4, B-858: 5, B-901: 6).
 
-| Slice | Wave | State   | Merge into `prd/onboarding-3` (slice commits) |
-| ----- | ---- | ------- | --------------------------------------------- |
-| 1     | 1    | merged  | 81281ae0f (b010509dc)                         |
-| 2     | 1    | working |                                               |
-| 3     | 2    | —       |                                               |
-| 4     | 3    | —       |                                               |
-| 5     | 3    | —       |                                               |
-| 6     | 4    | —       |                                               |
+| Slice | Wave | State  | Merge into `prd/onboarding-3` (slice commits) |
+| ----- | ---- | ------ | --------------------------------------------- |
+| 1     | 1    | merged | 81281ae0f (b010509dc)                         |
+| 2     | 1    | merged | 62ff9d7cb (5018c8a15)                         |
+| 3     | 2    | —      |                                               |
+| 4     | 3    | —      |                                               |
+| 5     | 3    | —      |                                               |
+| 6     | 4    | —      |                                               |
 
-**Notes for later slices:** `useSetupNudges.ts` picks Open by a ternary (`help`, else a new note), so slices 3, 5 and 6 must each add their id's branch; `SETUP_NUDGE_ORDER`'s comment goes stale with slices 3 and 5; look at the contact message at phone width in slice 6.
+**Notes for later slices:** `appUrls.inviteMember` carries no `location.state` or hash (the replace drops them), and an arrival that isn't allowed opens nothing later (slice 3); `useSetupNudges.ts` picks Open by a ternary (`help`, else a new note), so slices 3, 5 and 6 must each add their id's branch; `SETUP_NUDGE_ORDER`'s comment goes stale with slices 3 and 5; look at the contact message at phone width in slice 6.
 
 ## Decisions every slice follows
 
