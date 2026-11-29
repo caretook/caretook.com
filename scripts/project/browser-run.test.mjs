@@ -237,7 +237,7 @@ describe("the real check map", SLOW, () => {
 
   it("selects no end-to-end check for a timeline-only change (component tests cover it)", () => {
     const got = changed([
-      "apps/web/app/routes/app/groups/timeline/TimelineEntryRow.tsx",
+      "apps/web/app/components/entry/TimelineEntryRow.tsx",
       "apps/web/app/routes/app/groups/timeline/TimelineEntryCard.tsx",
       "apps/web/app/routes/app/groups/timeline/TodayCard.tsx",
       "apps/web/app/routes/app/groups/timeline/timelineLayout.browser.test.tsx",
@@ -246,7 +246,7 @@ describe("the real check map", SLOW, () => {
       Object.values(got).every((c) => c.startsWith("-")),
       JSON.stringify(got),
     ).toBe(true);
-    expect(got["apps/web/app/routes/app/groups/timeline/TimelineEntryRow.tsx"]).toBe("-");
+    expect(got["apps/web/app/components/entry/TimelineEntryRow.tsx"]).toBe("-");
   });
 
   it("maps a lib module, a device query and a screen through the area rules and fallbacks", () => {
