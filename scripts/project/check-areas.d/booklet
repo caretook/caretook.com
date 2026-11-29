@@ -5,3 +5,7 @@ apps/web/app/lib/booklet/                -
 # pages are component tests (routes/app/groups/booklet/booklet.browser.test.tsx).
 apps/web/app/routes/app/groups/booklet/  -
 apps/web/app/routes/app/groups/booklet/routes.ts first-sync layout-offline
+# The printed sheets the booklet shares with their own print routes are
+# component tests (booklet/medicationPages, medications/print/print and
+# profile/print/emergency*Sheet* .browser.test.tsx).
+apps/web/app/components/print/          -
