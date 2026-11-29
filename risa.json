@@ -6,7 +6,6 @@
   },
   "paths": {
     "backlog": "plans/backlog.md",
-    "inbox": "plans/inbox.md",
     "archive": "plans/backlog-archive.md",
     "plans": "plans",
     "docs": "docs",
