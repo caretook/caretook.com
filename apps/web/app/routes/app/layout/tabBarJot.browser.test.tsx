@@ -57,7 +57,7 @@ describe("the Jot circle", () => {
     await expect.element(page.getByRole("dialog", { name: JOT })).toBeVisible();
   });
 
-  test("at 420 only the bar's circle; at 640 and 1280 a 56px Jot button fixed 24px from the lower right corner, no header button, no tab bar, and a toast clears it", async () => {
+  test("at 420 only the bar's circle; at 640 and 1280 a 56px Jot button fixed 24px from the lower right corner, no header button, no tab bar, and a toast near the bottom edge clears it", async () => {
     const device = await open();
     await expect.element(circle()).toBeVisible();
     expect(shown(cornerJot()), "the corner button at 420").toBe(false);
@@ -83,7 +83,10 @@ describe("the Jot circle", () => {
       toast({ message: `Saved at ${width}`, timeout: null });
       const shownToast = page.getByRole("alertdialog", { name: `Saved at ${width}` });
       await expect.element(shownToast).toBeVisible();
-      expect(shownToast.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(r.top);
+      // Beside it, not over it: the region's width stops short of the button on both sides.
+      const t = shownToast.element().getBoundingClientRect();
+      expect(t.bottom <= r.top || t.right <= r.left, `the toast clears the button at ${width}`).toBe(true);
+      expect(innerHeight - t.bottom).toBeLessThanOrEqual(24);
 
       await userEvent.click(circle());
       await expect.element(page.getByRole("dialog", { name: JOT })).toBeVisible();
