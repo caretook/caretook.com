@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_PROVIDERS_VIEW,
+  DEFAULT_TAGS_VIEW,
   MAX_GROUP_SETUP,
   mergeGroupSetup,
   resolveGroupSetup,
   DEFAULT_TIMELINE_VIEW,
   resolveProvidersView,
+  resolveTagsView,
   resolveTimelineView,
   userPreferencesZSchema,
 } from "./userPreferences";
@@ -28,6 +30,23 @@ describe("providersView (B-909)", () => {
   it("leaves the timeline's layout alone", () => {
     expect(resolveTimelineView({ providersView: "cards" })).toBe(DEFAULT_TIMELINE_VIEW);
     expect(resolveTimelineView({ timelineView: "cards", providersView: "rows" })).toBe("cards");
+  });
+});
+
+describe("tagsView", () => {
+  it("parses either layout and refuses anything else", () => {
+    expect(userPreferencesZSchema.parse({ tagsView: "cards" })).toEqual({ tagsView: "cards" });
+    expect(userPreferencesZSchema.parse({ tagsView: "rows" })).toEqual({ tagsView: "rows" });
+    expect(userPreferencesZSchema.safeParse({ tagsView: "grid" }).success).toBe(false);
+  });
+
+  it("resolves to Condensed when unset, apart from the other layouts", () => {
+    expect(DEFAULT_TAGS_VIEW).toBe("rows");
+    expect(resolveTagsView(null)).toBe("rows");
+    expect(resolveTagsView({})).toBe("rows");
+    expect(resolveTagsView({ timelineView: "cards", providersView: "cards" })).toBe("rows");
+    expect(resolveTagsView({ tagsView: "cards" })).toBe("cards");
+    expect(resolveProvidersView({ tagsView: "cards" })).toBe(DEFAULT_PROVIDERS_VIEW);
   });
 });
 

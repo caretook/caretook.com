@@ -25,7 +25,7 @@ import {
 const BAR = "main [data-search-filter-bar]";
 const box = () => document.querySelector<HTMLInputElement>(`${BAR} input[type="search"]`);
 const filterButton = () => page.getByRole("button", { name: /^Filter(, \d+ on)?$/ });
-const TABS = 'main nav[aria-label="Upcoming, past or todos"]';
+const TABS = 'main nav[aria-label="Upcoming, past, todos or tags"]';
 const tab = (label: string) =>
   [...document.querySelectorAll<HTMLAnchorElement>(`${TABS} a`)].find(
     (a) => a.textContent?.trim() === label,
