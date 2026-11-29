@@ -6,13 +6,15 @@
 
 **From the user:** (none yet)
 
+**Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-29). Slice agents on opus (no slice marked `Model: sonnet`).
+
 | Slice | Wave | State   | Merge into `prd/code-health-9` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | planned |                                                |
-| 3     | 1    | planned |                                                |
-| 4     | 1    | planned |                                                |
-| 5     | 1    | planned |                                                |
-| 6     | 1    | planned |                                                |
+| 1     | 1    | started |                                                |
+| 3     | 1    | started |                                                |
+| 4     | 1    | started |                                                |
+| 5     | 1    | started |                                                |
+| 6     | 1    | started |                                                |
 | 2     | 2    | planned |                                                |
 
 **Backlog:** claim B-1086 when slice 1 starts and `risa backlog done` it after slice 2; claim B-1088 when slice 3 starts and done it after the last of slices 3 to 6.
