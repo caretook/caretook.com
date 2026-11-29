@@ -16,6 +16,20 @@
 // Route chunks are left to the automatic split, so routes stay lazy.
 // `pnpm build:budget` checks the shape (budget.json's `together` and `keepOut`).
 //
+// B-965: the app's small helpers (lib/, components/, packages/*/src) that the
+// first /app load reaches share two chunks: `app-helpers` (what the /app and
+// group layouts reach, loaded on every /app page) and `landing-helpers` (what
+// only the timeline or /app's home reaches), so that load fetches two files
+// for them, not one each. A group normally takes its modules' dependencies
+// with it, which would drag rrule and yjs into the /app shell, so these groups
+// don't (`includeDependenciesRecursively: false`, which needs entry signatures
+// `allow-extension` rather than React Router's `exports-only`: the plugin
+// sets it, and route modules keep their exports). Without `strictExecutionOrder`
+// (it wraps every module: ~45 KB gz more on that load) a helper joins only
+// when everything it imports is a member too or loaded first, by the entry or
+// the root route: then no chunk cycle runs a module before its imports. A
+// helper a public page reaches stays out, so those pages never fetch them.
+//
 // Which icons a module uses: `import { Pill } from "lucide-react"` resolves to
 // lucide's barrel, which imports every icon, so the module graph alone can't
 // tell. The plugin reads each module's named imports and the barrel's exports
@@ -30,6 +44,66 @@ export function routeKind(path) {
   if (/(^|[\\/])routes[\\/]((app|admin|dev)[\\/]|account[\\/](invite|join)[\\/])/.test(path)) return "app";
   if (/(^|[\\/])routes[\\/]marketing[\\/]/.test(path)) return "marketing";
   return "public";
+}
+
+/** Our own code: the web app's and the packages' sources. */
+const OURS = /[\\/](apps[\\/]web[\\/]app|packages[\\/][\w-]+[\\/]src)[\\/]/;
+/** A route's own module (`route.tsx`) or a build id with a query (React Router's route chunks, virtual modules). */
+const ROUTE_OR_QUERY = /[\\/]routes[\\/](.*[\\/])?route\.tsx|\?/;
+/** What the entry and the root route load, before any route. */
+const STARTUP = /[\\/]apps[\\/]web[\\/]app[\\/](root|entry\.client)\.tsx(\?|$)/;
+/** The /app and group layouts: every /app page loads them. */
+const SHELL = /[\\/]routes[\\/]app[\\/](layout|groups[\\/]layout)[\\/]route\.tsx(\?|$)/;
+/** The first /app load: the shell, then the timeline or /app's home. */
+const LANDING = /[\\/]routes[\\/]app[\\/](layout|groups[\\/]layout|groups[\\/]timeline|home)[\\/]route\.tsx(\?|$)/;
+
+/** Whether a module's static importers lead up to a module matching `target`. */
+export function reaches(target, id, getModuleInfo) {
+  const seen = new Set([id]);
+  const queue = [id];
+  while (queue.length) {
+    const current = queue.shift();
+    if (target.test(current)) return true;
+    for (const importer of getModuleInfo(current)?.importers ?? []) {
+      if (!seen.has(importer)) {
+        seen.add(importer);
+        queue.push(importer);
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * The helper group a module joins ("app-helpers", "landing-helpers"), else null:
+ * our own non-route code that only the app reaches, that the first /app load
+ * reaches, and whose imports are each loaded at startup or a helper too.
+ */
+export function helperGroups() {
+  const memo = new Map();
+  const deciding = new Set(); // the modules being decided: an import cycle assumes yes
+  let assumed = false; // an answer leaned on that assumption: not memoised until its cycle is decided
+  const helper = (id, get) => {
+    if (memo.has(id)) return memo.get(id);
+    if (deciding.has(id)) {
+      assumed = true;
+      return true;
+    }
+    deciding.add(id);
+    const outer = assumed;
+    assumed = false;
+    const kinds = OURS.test(id) && !ROUTE_OR_QUERY.test(id) ? pageKinds(id, get) : new Set();
+    const yes =
+      kinds.size === 1 &&
+      kinds.has("app") &&
+      reaches(LANDING, id, get) &&
+      (get(id)?.importedIds ?? []).every((dep) => reaches(STARTUP, dep, get) || helper(dep, get));
+    deciding.delete(id);
+    if (!yes || !assumed || deciding.size === 0) memo.set(id, yes);
+    assumed = outer || (yes && assumed && deciding.size > 0);
+    return yes;
+  };
+  return (id, get) => (helper(id, get) ? (reaches(SHELL, id, get) ? "app-helpers" : "landing-helpers") : null);
 }
 
 /** A React Router client route module (its build id carries this query). */
@@ -98,7 +172,7 @@ export function iconGroup(users, getModuleInfo) {
   return "icons";
 }
 
-/** The plugin that records lucide imports, and the `codeSplitting` option they feed, for both client builds. */
+/** The plugins that record lucide imports and set the entry signatures, and the `codeSplitting` option they feed, for both client builds. */
 export function clientChunks() {
   const imports = new Map(); // module id → the names it imports from lucide-react
   let barrel = new Map(); // name → icon
@@ -121,6 +195,16 @@ export function clientChunks() {
     },
   };
 
+  // The helper groups skip their modules' dependencies, which Rolldown refuses
+  // under React Router's `exports-only`.
+  /** @type {import("vite").Plugin} */
+  const entrySignatures = {
+    name: "caretook:entry-signatures",
+    apply: "build",
+    applyToEnvironment: (environment) => environment.name === "client",
+    options: (options) => ({ ...options, preserveEntrySignatures: "allow-extension" }),
+  };
+
   // Each icon's group, once. lucide-react's own code goes with the public icons.
   const groupOf = new Map();
   const group = (id, ctx) => {
@@ -138,13 +222,20 @@ export function clientChunks() {
     test: LUCIDE,
     priority,
   });
+  const helperOf = helperGroups();
   const codeSplitting = {
     groups: [
       { name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 3 },
       iconsGroup("icons-public", 2),
       iconsGroup("icons-marketing", 1),
       iconsGroup("icons", 0),
+      ...["app-helpers", "landing-helpers"].map((name) => ({
+        name: (id, ctx) => (helperOf(id, (m) => ctx.getModuleInfo(m)) === name ? name : null),
+        debugName: name,
+        includeDependenciesRecursively: false,
+        priority: -1,
+      })),
     ],
   };
-  return { plugin, codeSplitting };
+  return { plugins: [plugin, entrySignatures], codeSplitting };
 }
