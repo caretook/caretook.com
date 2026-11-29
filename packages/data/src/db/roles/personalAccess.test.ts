@@ -18,16 +18,26 @@ describe("PERSONAL_ACCESS_EXCLUDED", () => {
 
   it("keeps out the auth tables, the rate limits and the invites' tokens", () => {
     const { tables, columns } = personalAccessGrants(schemaTables());
-    for (const table of ["account", "session", "verification", "jwks", "rate_limit", "rate_limit_hit"]) {
+    for (const table of [
+      "account",
+      "session",
+      "verification",
+      "jwks",
+      "two_factor",
+      "rate_limit",
+      "rate_limit_hit",
+    ]) {
       expect(tables).not.toContain(table);
       expect(columns[table]).toBeUndefined();
     }
     expect(columns.care_group_invite).toContain("status");
     expect(columns.care_group_invite).not.toContain("token_hash");
     expect(columns.care_group_invite).not.toContain("token_ciphertext");
-    expect(tables).toEqual(
-      expect.arrayContaining(["care_group", "timeline_entry", "user", "admin_audit_log"]),
-    );
+    expect(schemaTables().user).toContain("two_factor_enabled");
+    expect(tables).not.toContain("user");
+    expect(columns.user).toContain("email");
+    expect(columns.user).not.toContain("two_factor_enabled");
+    expect(tables).toEqual(expect.arrayContaining(["care_group", "timeline_entry", "admin_audit_log"]));
   });
 
   it("fails on a new secret-looking column or table, and on a stale entry", () => {

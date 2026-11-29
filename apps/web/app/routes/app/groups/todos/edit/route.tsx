@@ -1,5 +1,4 @@
 import type { Route } from "./+types/route";
-import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
 import type { TodoRow } from "~/lib/todos/todos.sync";
 
@@ -63,11 +62,7 @@ export async function clientAction({
   return result.ok ? { ok: true } : result;
 }
 
-/** The sheet closes on a save, so its loader doesn't run again. */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (formMethod) return false;
-  return defaultShouldRevalidate;
-}
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function EditTodoSheet({ loaderData, params }: Route.ComponentProps) {
   const close = useCloseTodoSheet();

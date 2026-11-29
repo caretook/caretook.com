@@ -1,5 +1,4 @@
 import type { Route } from "./+types/route";
-import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
 
 import { AllergiesSection, ConditionsSection } from "~/components/profiles";
@@ -38,11 +37,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   return { ok: false, error: "Nothing to do", issues: [] };
 }
 
-/** The sections are live, so a save needn't reload them. */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (formMethod) return false;
-  return defaultShouldRevalidate;
-}
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function SetupProfile({ loaderData }: Route.ComponentProps) {
   const { id: groupId, canWrite } = useGroup();

@@ -594,6 +594,7 @@ const SCHEMA_EXPORTS = [
   "todoSearchDocument",
   "todoUpdateZSchema",
   "todoUpsertZSchema",
+  "twoFactorSchema",
   "unitChoicesZSchema",
   "updateConditionActionZSchema",
   "updateEntryActionZSchema",
