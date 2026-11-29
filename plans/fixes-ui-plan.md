@@ -19,10 +19,13 @@ Notes for every wave:
 
 - Run checks with `NODE_OPTIONS=--max-old-space-size=6144` until B-576 is confirmed fixed.
 
-**Hand-over (2026-11-29, seventh session):** none in flight (slice table below). **Wave 30 landed 2026-11-29** as dev 3e45073 through PR #439 (`--no-review`: Codex out of credits), CI components green (run 46303363393, b0b8e971) plus an integration recheck after `risa sync --force` past dev brake B-1103 brought fixes-bug B-1148 (run 46304269604, 700367c9). Slices 132 (B-1145 shared `EntryAside`, ⋯ with 44px `hitArea` above the avatar in both looks and pass logs; Condensed shortest row 67 to 75px; opus, 7108c9e3b, aaeac1e66, CI fix e5c57b124 in `timelineScroll`: a vitals row has no `<p>`) and 133 (B-1147 `Sheet` title and Close in a 44px top band, content 44px in, centred and `sm`+ full; phone full screen unchanged; opus, 95632d116). Browser roundtrip, ui pass. to-test/2026-11-29-1509-fixes-ui.md; report filed; backlog session told (staging hold for B-1145, B-1147 cleared). Docs folded into timeline, ui-kit. Slice worktrees removed. **Next: B-1150 (booklet contacts: Call first and Care team as the two columns, each list one column).** Browser checks: one check per `risa browser` call. Landing mode: run everything through.
+**Eighth session (2026-11-29):** wave 30 landed (dev 3e45073, PR #439; details in the history). **Wave 31 running:** slices 134 (B-1150 booklet contacts two columns), 135 (B-1153 Viewers see no Jot), 136 (B-1154 pull moves the whole frame), all opus. Browser checks: one check per `risa browser` call. Landing mode: run everything through.
 
 | Slice | Item | State | Merge |
 | ----- | ---- | ----- | ----- |
+| 134 | B-1150 | started (opus) | |
+| 135 | B-1153 | started (opus) | |
+| 136 | B-1154 | started (opus) | |
 
 **Wave 28 landed 2026-11-29** as dev adfa136 through PR #432. Slices 124 (B-1126 centred `Sheet` inside `useViewportInsets`; opus, fcc309488), 125 (B-1128 `openQuickEntry` `flushSync` + focus in the tap; opus, a446723f5), 126 (B-1136 pull spinner at the top, `html` primary while pulled; opus, 090242e73), 127 (B-1138 fixed header shrinking on scroll, `--app-header-h`; opus, 35680bf84, CI fix 2a6d4f999 for `staff` and `timelineBlank`), 128 (B-1139 toast region placement; opus, 6ba81b705), 129 (B-1140 `useQuickEntryWarm`/`useQuickEntryReads`, ~11 live reads held per group page after idle; opus, 660c44e22). Browser `--changed`: 4/4 pass after `datastore:reset` (no `--suite`). Slice worktrees removed.
 
@@ -1980,3 +1983,52 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain
 - [ ] Close's tap area is still at least 44×44; the title row doesn't overlap the content.
 - [ ] The same in a bottom (`placement` default) sheet, or the code says why it differs.
 - [ ] Existing `Sheet`, `sheetPlacement`, `sheetKeyboard` and `quickEntrySheet` tests pass.
+
+## Wave 31 (written 2026-11-29 by the orchestrator, from the triaged fixes-ui items)
+
+Slices 134, 135, 136.
+
+## Slice 134: Booklet contacts: Call first and Care team are the two columns (B-1150)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/booklet.md · Tests: component · Check: apps/web/app/routes/app/groups/booklet/contactsPage.browser.test.tsx
+
+**Problem.** The user (2026-11-29): on the care booklet's contacts page, 'Call first' and 'Care team' should sit side by side, Call first the left column and Care team the right, each list one column reading down; today each list splits into two columns of its own, which is hard to read. The page is `apps/web/app/routes/app/groups/booklet/pages/contacts.tsx` (its `LIST` grid is `sm:`/`print:grid-cols-2` per list).
+
+**Build.** Make the two lists the columns: from `sm` and in print, Call first on the left and Care team on the right, each a single column reading down; on a phone, stacked (Call first above Care team). Keep each card's look; a list that is empty or missing still lays out without leaving a gap that misleads (the other list may take the width, or the column stays with its empty state: pick the one the page already uses for an empty list).
+
+**Acceptance criteria.**
+
+- [ ] Component test: at a `sm`+ width, the Call first list's left edge is left of the Care team list's, their tops line up, and within each list every card shares one left edge (one column).
+- [ ] At a phone width, Care team sits below Call first.
+- [ ] Print CSS gives the same two columns (a test on the print classes, or a print-media check if the harness has one).
+- [ ] Existing booklet tests pass.
+
+## Slice 135: Viewers see no Jot tab or button (B-1153)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/app-shell.md, docs/domain/assistant.md · Tests: component · Check: apps/web/app/routes/app/layout/tabBarJot.browser.test.tsx
+
+**Problem.** The user (2026-11-29): 'We need to hide Jot from Viewers in the mobile footer nav and the icon on desktop/tablet'; the desktop and tablet one is the fixed button at the bottom right ('there is no jot icon in the header'). Today a Viewer sees them and gets the reader refusal. Easy viewers already skip the nav bar and the fixed button: nothing needed there. Code: `apps/web/app/routes/app/layout/JotButton.tsx`, `SectionNav.tsx`, `route.tsx`; `useOfferQuickEntry` (`canLog`).
+
+**Build.** For a member who can't log (the Viewer role), hide the phone tab bar's Jot tab and the fixed bottom-right Jot button, and turn off its `/` and Cmd/Ctrl+K shortcuts, gated on the existing `canLog` (people who can't act see no controls). The tab bar still lays out evenly without the Jot slot. `READER_REFUSAL` stays for any other way in. Don't change what members who can log see.
+
+**Acceptance criteria.**
+
+- [ ] Component test: as a Viewer, the tab bar has no Jot tab, its remaining tabs fill the bar evenly, and no fixed Jot button renders at a tablet or desktop width.
+- [ ] As a Viewer, `/` and Cmd/Ctrl+K don't open Jot.
+- [ ] As a Caretaker, the Jot tab, the fixed button and both shortcuts work as before.
+- [ ] Existing `tabBarJot`, `tabBarKeyboard`, `frame` and quick-entry tests pass.
+
+## Slice 136: Pull to refresh moves the whole frame (B-1154)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/app-shell.md · Tests: component · Check: apps/web/app/routes/app/layout/pullToRefresh.browser.test.tsx
+
+**Problem.** The user (2026-11-29): 'on pull to refresh, the header nav and footer nav on mobile stay fixed and it looks bad.' The frame should move as one with the pull. Follows B-1136 (spinner pinned at the top, primary colour behind the pull). Code: `apps/web/app/routes/app/layout/PullToRefresh.tsx`, `usePullToRefresh.ts`; the fixed header (`--app-header-h`, B-1138) and the phone tab bar.
+
+**Build.** While the page is pulled (phones, standalone only, as today), the fixed header and the phone tab bar translate down with the content by the same pull distance, and spring back with it on release or refresh; the spinner stays in the revealed space above the header. Use transforms only (no layout shift), honour reduced motion as the hook already does, and leave the header's shrink-on-scroll (B-1138) and the keyboard-hidden tab bar (B-664) working. Say in the hand-off how it looks, for the user's eye.
+
+**Acceptance criteria.**
+
+- [ ] Component test: mid-pull, the header, the content and the tab bar are all moved down by the same distance (within 1px); after release they're back at rest.
+- [ ] The spinner sits above the header in the revealed space, not under it.
+- [ ] Off standalone or with no pull, nothing moves; reduced motion behaves as before.
+- [ ] Existing `pullToRefresh`, `headerSticky`, `frame` and `tabBarKeyboard` tests pass.
