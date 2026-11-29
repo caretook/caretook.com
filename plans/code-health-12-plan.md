@@ -12,7 +12,7 @@
 
 | Slice | Wave | State   | Merge into `prd/code-health-12` (slice commits) |
 | ----- | ---- | ------- | ----------------------------------------------- |
-| 1     | 1    | merged  | 93c65dff8 (549102efd)                                   |
+| 1     | 1    | merged  | 93c65dff8 (549102efd)                           |
 | 2     | 2    | planned |                                                 |
 | 3     | 3    | planned |                                                 |
 | 4     | 4    | planned |                                                 |
