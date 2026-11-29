@@ -28,7 +28,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 33 landed** (2026-11-28): PR #375 (dev e65b9e8), Codex clean on the synced head, CI components green (run 46209216897) + components recheck after a forced dev sync (dev brake B-1071; run 46209946598); to-test `2026-11-28-2019-fixes-bug.md`. B-1094 done. Slice worktree removed.
 
-**Wave 34 (running, 2026-11-28):** slices 106-108 (B-1101, B-1100, B-1099); restarted by the dispatcher with three triaged items after the user's "Close it out" (said while idle). 108 after 107. All three slices handed off; 107 at 9b312258c, 108 at 0a94ebf20; CI components run out (the wave gate). For landing docs: a dose PATCH setting deleted_at null is now the deleter's own Undo (restoreOwnDose); removeDoses scrubs the device copy like the server. Held: B-750, B-752; B-1046 open for report 2.
+**Wave 34 (running, 2026-11-28):** slices 106-108 (B-1101, B-1100, B-1099); restarted by the dispatcher with three triaged items after the user's "Close it out" (said while idle). 108 after 107. All three slices handed off; 107 at 9b312258c, 108 at 0a94ebf20; CI components run 46224073782: only B-1101's project-data failure (fails on dev; Risa bug, the backlog session owns it now, agreed to land past it). Backlog asked for B-1103 (build brake) as slice 109, in this wave; message Capt Rios (prd-code-health-8) and the backlog when it's on dev. PR #385 open. For landing docs: a dose PATCH setting deleted_at null is now the deleter's own Undo (restoreOwnDose); removeDoses scrubs the device copy like the server. Held: B-750, B-752; B-1046 open for report 2.
 
 ## Wave 1
 
@@ -1176,3 +1176,12 @@ The toast's Undo (`relogPassLog`) re-logs the doses through `logDoses` with new 
 - Undo restores the same rows: same ids, `createdBy`, `created_at`, and their tag links, through the services (write through them; RBAC in SQL). Read how other deletes' Undo restores (`todoService.restoreOccurrence` through `syncRegistry.ts`) and follow that shape rather than inventing one; keep the replay rules `mayRestoreDose` guards (B-627, B-719, B-726) intact for uploads that aren't an Undo. If the scrub on delete means the words can't come back on the server, say how the fix handles it in the hand-off.
 - Integration test: a member deletes their own round and undoes it; the doses come back with the same ids, author and tags, and a plain replayed upload by the deleter still doesn't restore a dose.
 - Component test: the ⋯ delete then Undo calls the restore path, not `logDoses`.
+
+### Slice 109: the build's bundle budget passes again (B-1103)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/live-notes.md, docs/domain/components.md · Tests: unit
+
+CI's build job fails on dev (run 46224088357, dev 763676fc): `pnpm build:budget` says "app: assets/noteYjs-*.js contains yjs (forbidden)" and "app 380897 B gzip over its 374604 B ceiling" (`scripts/build/budget.json`, `budget.mjs`). It blocks every landing (`risa backlog show B-1103`).
+
+- Find what put Yjs in a chunk the `app` group counts (a static import of a live-notes module where a lazy one belongs, or a chunk now named into `app`), and move it back behind the lazy note editor boundary so `yjs`, `y-*`, `@tiptap/` and `prosemirror-` stay out of `entry` and `app`. Fix the cause; don't raise the ceiling or loosen `forbidden` (say in the hand-off what grew if the app group is still over once Yjs is out, and only then propose a ceiling with the numbers).
+- `pnpm build && pnpm build:budget` passes on the slice tip; any unit test `budget.mjs` has stays green. Nothing in how notes load or edit changes.
