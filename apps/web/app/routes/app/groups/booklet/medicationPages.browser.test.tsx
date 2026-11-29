@@ -2,11 +2,11 @@ import type { GroupRole } from "../../../../../test/fixtures";
 
 import { afterEach, describe, expect, test } from "vitest";
 import { commands } from "vitest/browser";
+import { DOSE_MARKS } from "~/components/print/weekly";
 import * as booklet from "./route";
 import { renderWithDevice } from "../../../../../test/device";
 import { allergy, TEST_GROUP } from "../../../../../test/fixtures";
 import { LISINOPRIL, METFORMIN, world } from "../medications/medicationWorld";
-import { DOSE_MARKS } from "../medications/print/week/weeklySheet";
 
 // The medication list and the weekly chart as booklet pages: after the front
 // page in the booklet's order, for every role, each the same sheet as on its

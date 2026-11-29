@@ -22,7 +22,7 @@ import {
 // as they're in the local database, with no scroll. None of them leaves the
 // list empty here (Chromium). The lead was WebKit not painting rows under
 // `content-visibility: auto` (`offscreenRows.ts`): Today's rows now never carry
-// it, and on WebKit no row does (slice 99). The last test pins that.
+// it, and on WebKit no row does. The last test pins that.
 
 const minutesAgo = (m: number) => at(new Date(Date.now() - m * 60_000));
 const texts = () => rows().map((li) => li.textContent ?? "");
@@ -138,6 +138,9 @@ describe("back to Today from another page of the group", () => {
     }
 
     await userEvent.click(await found(logo));
+    // The app's `ScrollRestoration` takes a new navigation to the top; the test
+    // router has none, and the fixed header's logo needs no scroll to be tapped.
+    window.scrollTo(0, 0);
     await waitUntil(() => window.scrollY === 0 && rows().length >= 90, "the top of the same window");
     await frames();
     // Today's day is past the newest page now, and still never settled: its rows are always drawn.

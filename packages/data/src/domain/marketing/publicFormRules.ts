@@ -1,4 +1,4 @@
-// The marketing site's public forms (marketing slice 4): their constants,
+// The marketing site's public forms: their constants,
 // labels and spam rules, with no imports at all, so the site's form
 // components can use them without pulling Zod or drizzle into the page. The
 // Zod schemas are in publicForms.ts, the tables in waitlistEntry.ts and

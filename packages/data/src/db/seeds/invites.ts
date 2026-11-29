@@ -14,7 +14,7 @@ import {
 import { seedPasswordHash } from "./accounts";
 import { DEV_GROUP_ID } from "./careGroups";
 
-// Invites for "Dev Family" (invites slice 4), so the Members page has
+// Invites for "Dev Family", so the Members page has
 // something in each list in dev: one waiting email invite, one active
 // viewer link, and a request to join through it from joiner@example.com,
 // who has an account but is in no group. Own ids (…3f1d2b8f…). All

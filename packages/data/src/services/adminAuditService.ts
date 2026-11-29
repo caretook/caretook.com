@@ -9,7 +9,7 @@ import { staffRefusal } from "./staffAccess";
 
 export const schemaName = adminAuditLogModel.schemaName;
 
-// The staff audit log (admin PRD). `record` runs inside the action's own
+// The staff audit log. `record` runs inside the action's own
 // transaction, so a change and its entry commit together and a refused or
 // failed action leaves none. Page views (`user.view`, `group.view`) and
 // account searches (`user.search`) call it awaited with no transaction, so

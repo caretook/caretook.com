@@ -16,7 +16,7 @@ export type AuthUserOptions = {
 /**
  * Resolve a request's session (cookie or bearer token) to the AuthUser that
  * services expect: global role plus a role per care group. Returns null when
- * there's no valid session, or the account is disabled (admin PRD: its
+ * there's no valid session, or the account is disabled (its
  * sessions are revoked when it's disabled; this covers one already in use,
  * and a session still in the cookie cache, since the account is read live).
  *

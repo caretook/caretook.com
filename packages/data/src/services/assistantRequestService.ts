@@ -12,7 +12,7 @@ import { isSystemUser } from "../permissions";
 import { groupDisplayName } from "./groupNames";
 
 // A member asking their care group's owners to turn assistants on
-// (connectors-2, B-194). Any member but an owner may ask while the switch is
+// (B-194). Any member but an owner may ask while the switch is
 // off; each ask emails every owner, at most once a week per member and
 // group: within ASSISTANT_REQUEST_WINDOW_DAYS of the last ask, asking again
 // returns that one and sends nothing. Every write is the system's, after

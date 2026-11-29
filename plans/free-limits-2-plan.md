@@ -6,7 +6,7 @@
 
 ### From the user
 
-- (none yet)
+- 2026-11-29, a507 answer (via the asks list): "Land wave 3 now. Holding it guards nothing: migration 0055 and its unique index have been in dev since wave 1 … The count moves to the staging promotion: it is filed in the backlog to run before the next candidate cut". Record: 'staging gate moved to the next staging promotion (backlog session, 2026-11-29)'.
 
 ### Orchestrator
 
@@ -16,13 +16,20 @@
 - Slice 1 handed off (check green); merged f295c07cf. Migration 0055 (dev has 0054). Notes: unique index fails if staging holds two accounts per inbox (the plan's staging gate before wave 3 lands; consider for wave 1 too); non-ASCII lower() may differ JS vs SQL. B-1013 stays open until slice 3. Wave 1 CI: full tier green (run 46238473911, c6ad56b2). Sync: no merge needed. PR #395 open; Codex review and lean browser suite running (`caffeinate -i` was refused by the permission classifier; ran plain `risa browser --suite`). First suite run failed everywhere: serve DB lacked 0055 (needs `pnpm datastore:reset` after a migration merge); after reset 11/11 pass. Codex out of credits on PR #395: landing `--no-review`. First land refused (dev brake B-1103 live, unsynced): `risa sync --force` merged dev as 6b7f5e23a; components recheck green (run 46242002027).
 - **Wave 1 landed** in dev through PR #395 (no Codex review: out of credits), dev at 7c86c6e; to-test `to-test/2026-11-29-0326-free-limits-2.md`. Slice 1 worktree removed. Inbox key folded into docs/domain/auth.md (trimmed to stay under budget).
 - 2026-11-29 (new session): wave boundary backlog check: nothing new for free-limits-2. **Wave 2 (slice 2) started:** worktree `.loops/free-limits-2-2`, agent spawned on opus. After a merge with a migration, run `pnpm datastore:reset` before the browser suite. Staging gate still due before wave 3 lands.
-- Slice 2 handed off (check green, f2814c3f9); merged 25a4ad93f. Note: an access-code sign-up by alias emails the account's stored address (answer names the typed alias). B-1013 stays open until slice 3. Wave 2 CI: integration tier running.
+- Slice 2 handed off (check green, f2814c3f9); merged 25a4ad93f. Note: an access-code sign-up by alias emails the account's stored address (answer names the typed alias). B-1013 stays open until slice 3. Wave 2 CI: integration green (run 46243269269); 4/4 changed browser checks pass. Codex out of credits on PR #399: `--no-review`. Land refused (dev brake B-1103, unsynced): `risa sync --force` → d86d26ec0; integration recheck green (run 46243924416).
+- **Wave 2 landed** in dev through PR #399 (no Codex review: out of credits), dev at 0bf8fd3; to-test `to-test/2026-11-29-0348-free-limits-2.md`. Slice 2 worktree removed. Inbox lookup folded into docs/domain/auth.md (trimmed).
+- 2026-11-29 (new session, after an interruption): no landing journal; git matches _Status_. Wave boundary backlog check: nothing new. **Wave 3 (slice 3) started:** worktree `.loops/free-limits-2-3`, agent spawned on opus.
+- Staging gate: no staging credentials here (local env read refused); filed as `--waits` question a507 (skeptic s130 ask). Wave 3 lands nothing in dev before the answer.
+- Slice 3 handed off (check green, bd0fdf112); merged 74cb6f83e. `invites` browser check: run 1 passed, run 2 (48 s later) hit `USER_LIMITS.default` 429s (per-user 300/min, from run 1's calls), not this slice's limits: rerun more than a minute apart. Docs at landing: api.md _Limits_ (invite.signUp 10/h IP, 20/h domain, 30/h link; accessCode.signUp 10/h IP, 20/h domain), auth.md link sign-up bullet covers every kind.
+- Wave 3 CI: integration green (run 46245224635, c81e5822). Slice 3 worktree removed. Sync: no merge needed. Docs folded (auth.md, api.md). PR #402 open. Codex out of credits on PR #402: `--no-review`. Changed browser checks 4/4 pass (sign-in, first-sync, session-end, invites); invites passed again on the same database (twice in a row). Staging gate moved to the next staging promotion (backlog session, 2026-11-29); landing.
+- Land refused (dev moved in branch files): `risa sync --force` → 2df16c23 (no new migrations); integration recheck green (run 46277503611).
+- **Wave 3 (slice 3).** Before it lands in dev: the staging gate (_How to run this plan_). `risa anchors` warns slice 3 names 5 files (budget ~4); plan as is unless the planner splits it. Expect the dev brake B-1103 refusal at land: `risa sync --force`, recheck.
 
-| Slice | Wave | State   | Merge into `prd/free-limits-2` (slice commits) |
-| ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | landed  | f295c07cf (69981c5e4, cac6c1fdc)               |
-| 2     | 2    | merged  | 25a4ad93f (f2814c3f9)                          |
-| 3     | 3    | planned |                                                |
+| Slice | Wave | State  | Merge into `prd/free-limits-2` (slice commits) |
+| ----- | ---- | ------ | ---------------------------------------------- |
+| 1     | 1    | landed | f295c07cf (69981c5e4, cac6c1fdc)               |
+| 2     | 2    | landed | 25a4ad93f (f2814c3f9)                          |
+| 3     | 3    | merged | 74cb6f83e (bd0fdf112)                          |
 
 ## Architectural decisions
 

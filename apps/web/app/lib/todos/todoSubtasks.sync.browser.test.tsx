@@ -19,7 +19,7 @@ import {
 } from "./todos.sync";
 import { addDays, localDate, ROLLUP_METADATA } from "@caretook/data/domain";
 
-// Subtasks on the device (todo-subtasks): `createTodo` checks the tree rules
+// Subtasks on the device: `createTodo` checks the tree rules
 // against the local copy, so an upload the server would refuse is never
 // queued; `removeTodo` takes the descendants in its transaction; one group
 // query counts every parent's progress. What the server makes of the

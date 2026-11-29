@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// What Caretook staff may do in /admin (admin PRD). Pure and client-safe: the
+// What Caretook staff may do in /admin. Pure and client-safe: the
 // API's `staffProcedure`, the services, `requireStaff` and the app's account
 // menu all ask this module, and it's the only one that knows what the two
 // staff roles (`admin`, `support`) are allowed. Neither grants any care data:
@@ -27,7 +27,7 @@ export const STAFF_CAPABILITIES = {
   "users.disable": ADMIN,
   /** Make someone support or admin, or remove their staff role. */
   "users.setRole": ADMIN,
-  /** Raise, lower or reset one account's care group limit (free-limits PRD). */
+  /** Raise, lower or reset one account's care group limit. */
   "users.limits": BOTH,
   /** Search care groups and open a group's page (never its care data). */
   "groups.read": BOTH,

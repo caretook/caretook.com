@@ -11,6 +11,7 @@ import * as todosRoute from "../../routes/app/groups/todos/route";
 
 const TITLE = "Call the pharmacy";
 const ID = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fb001";
+const FAILED = "Couldn't save that. Try again.";
 
 const open = () =>
   renderWithDevice({
@@ -55,25 +56,30 @@ describe("a todo write that throws", () => {
     await device.settle();
     expect(await doneAt(device)).toBeNull();
     await expect.element(page.getByRole("checkbox", { name: `Mark “${TITLE}” done` })).not.toBeChecked();
-    await expect.element(page.getByRole("button", { name: `Undo ${TITLE}` })).not.toBeInTheDocument();
+    await expect.element(page.getByRole("alertdialog", { name: `Done: ${TITLE}` })).not.toBeInTheDocument();
     expect(unhandled).toEqual([]);
   });
 
-  test("a failed Undo says so, keeps its Undo and leaves the todo done", async () => {
+  test("a failed Undo says so in a toast that offers Undo again, and leaves the todo done", async () => {
     const device = await open();
     await userEvent.click(page.getByRole("checkbox", { name: `Mark “${TITLE}” done` }));
-    const undo = page.getByRole("button", { name: `Undo ${TITLE}` });
+    const undo = page
+      .getByRole("alertdialog", { name: `Done: ${TITLE}` })
+      .getByRole("button", { name: "Undo" });
     await expect.element(undo).toBeInTheDocument();
     await device.settle();
     failNextWrite();
 
     await userEvent.click(undo);
 
-    // The Undo line's error has no role or hook of its own: found by its first words.
-    await expect.element(page.getByRole("status").getByText(/^Couldn't save/)).toBeVisible();
+    const again = page.getByRole("alertdialog", { name: FAILED });
+    await expect.element(again).toBeInTheDocument();
     await device.settle();
     expect(await doneAt(device)).not.toBeNull();
-    await expect.element(undo).toBeEnabled();
     expect(unhandled).toEqual([]);
+
+    // Its Undo tries again, and this time it reopens.
+    await userEvent.click(again.getByRole("button", { name: "Undo" }));
+    await expect.poll(() => doneAt(device)).toBeNull();
   });
 });

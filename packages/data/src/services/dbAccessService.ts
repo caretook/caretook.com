@@ -11,7 +11,7 @@ import * as adminAuditService from "./adminAuditService";
 
 export const schemaName = userModel.schemaName;
 
-// Personal database access (hosting PRD, `pnpm db:access`): a staff member
+// Personal database access (`pnpm db:access`): a staff member
 // gets a named LOGIN role that can only read, never the secrets
 // (`PERSONAL_ACCESS_EXCLUDED`: the auth tables, rate limits, invite tokens,
 // access codes and email bodies), and that stops working at its

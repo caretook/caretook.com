@@ -5,8 +5,8 @@ import { DEV_GROUP_ID } from "./careGroups";
 import { seedRows as conditionRows } from "./conditions";
 import { DEV_FAMILY_PROVIDERS, SEED_GROUPS } from "./providers";
 
-// Who diagnosed and who manages Grandma Pat's seeded conditions (conditions
-// slice 3), all fictional: each names a seeded condition (by name) and
+// Who diagnosed and who manages Grandma Pat's seeded conditions,
+// all fictional: each names a seeded condition (by name) and
 // seeded providers (by key). Link ids come from the pair (`conditionManagerId`).
 
 export const DEV_FAMILY_CONDITION_PROVIDERS: {

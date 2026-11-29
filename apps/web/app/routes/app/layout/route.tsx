@@ -3,9 +3,9 @@ import type { Route } from "./+types/route";
 import type { GroupContext } from "~/lib/app-shell/groupContext";
 
 import { isRouteErrorResponse, Link, Outlet, useLocation, useParams, useRouteLoaderData } from "react-router";
-import { MessageSquarePlus, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { FullLogo } from "~/components/brand";
-import { openQuickEntry, useOfferQuickEntry } from "~/lib/assistant/quickEntryOpen";
+import { useOfferQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { FirstSyncPending } from "~/components/shell";
 import { Button, IconButton, ToastRegion } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -14,6 +14,7 @@ import { isFirstSyncPending } from "~/lib/sync/firstSync";
 import { requireSession, sessionContext } from "~/lib/auth/session";
 import { Announcement } from "./Announcement";
 import { GroupMenu } from "./GroupMenu";
+import { JotButton } from "./JotButton";
 import { OfflineBanner } from "./OfflineBanner";
 import { PullToRefresh } from "./PullToRefresh";
 import { SectionNav, TabBar } from "./SectionNav";
@@ -21,6 +22,7 @@ import { SyncIndicator } from "./SyncIndicator";
 import { UpdateNotice } from "./UpdateNotice";
 import { useSeveralGroups, useEasyFrame } from "./useEasyFrame";
 import { UserMenu } from "./UserMenu";
+import { useScrolledDown } from "./useScrolledDown";
 
 // Shared by web + native. Do not export a server `loader` or `action` from /app routes.
 
@@ -49,18 +51,26 @@ export function clientLoader({ context }: Route.ClientLoaderArgs) {
  *
  * - header `group` (left): the Caretook link, then `GroupMenu` on group routes;
  * - header `sections` (wide screens): `SectionNav` on group routes;
- * - header `search`: the magnifier that opens the group's search, on group routes,
- *   and before it the quick entry button (`openQuickEntry`: the group layout's
- *   sheet), on group routes but not in the easy frame, where its shortcut
- *   works too (`useOfferQuickEntry`);
+ * - header `search`: the magnifier that opens the group's search, on group routes;
  * - header `status`: `SyncIndicator`;
  * - header `user`: `UserMenu`;
  * - `announcement`: staff's banner (`Announcement`), when there is one;
  * - the outlet;
- * - `TabBar` (phones) under the outlet, on group routes;
+ * - `TabBar` (phones) under the outlet, on group routes, with the Jot circle;
+ * - from `sm`, the Jot button fixed lower right (`JotButton place="corner"`:
+ *   the group layout's quick entry sheet), on group routes but not in the
+ *   easy frame, where its shortcut works too (`useOfferQuickEntry`, phones
+ *   included);
  * - the toast region (`ToastRegion`, every screen's toasts), and `UpdateNotice`,
  *   which toasts "A new version is ready" when a new service worker waits;
  * - `PullToRefresh`: in the installed app, a pull down from the top reloads.
+ *
+ * The header stays at the top of the screen (fixed, over an in-flow spacer of
+ * its full height, so it never moves the page): 64px at the top of the page,
+ * 48px once the page has scrolled a few pixels (`useScrolledDown`), its height
+ * eased by app.css's `--app-header-h`, which sticky headings below it use as
+ * their `top`. Its controls keep their size, each with a 44px hit area
+ * (`hitArea`) that fits the compact height, so they stay as easy to tap.
  *
  * Screens outside a group (`/app`, `/app/settings`) get the header without a
  * group menu, sections or tab bar. So does a timeline in easy mode
@@ -79,12 +89,23 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
   const quickEntry = !!useRouteLoaderData<GroupContext>("group") && !!groupFrame;
   // Its shortcut (`/`, Cmd/Ctrl+K) works where the button shows.
   useOfferQuickEntry(quickEntry);
+  const compact = useScrolledDown();
   return (
     <>
-      {/* The phone's 16px gutter up to `lg`: at 640 the section links, search and quick entry need the room (headerFit). */}
-      <header className="navbar h-16 min-h-16 gap-2 border-b border-base-300 bg-base-100/95 px-4 backdrop-blur lg:px-6 print:hidden">
+      {/* The header's full height in the page's flow, before it, so the announcement stays right after the header. */}
+      <div aria-hidden="true" className="h-16 print:hidden" data-app-header-space="" />
+      {/* The phone's 16px gutter up to `lg`: at 640 the section links and search need the room (headerFit). */}
+      {/* Fixed (z-40: over the page's sticky headings and the offline strip, under sheets) at --app-header-h. */}
+      <header
+        data-app-header=""
+        data-compact={compact ? "" : undefined}
+        className="navbar fixed inset-x-0 top-0 z-40 h-(--app-header-h) min-h-(--app-header-h) gap-2 border-b border-base-300 bg-base-100/95 px-4 py-0 backdrop-blur lg:px-6 print:hidden"
+      >
         <div data-region="group" className="flex min-w-0 flex-1 items-center gap-2">
-          <Link to={appUrls.home()} className="shrink-0 rounded-field">
+          <Link
+            to={appUrls.home()}
+            className={`shrink-0 origin-left rounded-field motion-safe:transition-transform motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease) ${compact ? "scale-[0.85]" : ""}`}
+          >
             <FullLogo wordHiddenBelow={groupId ? "sm" : undefined} />
           </Link>
           {groupFrame && <GroupMenu groupId={groupFrame} />}
@@ -94,15 +115,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
         </div>
         {groupId && (
           <div data-region="search" className="flex items-center gap-1">
-            {quickEntry && (
-              <IconButton
-                onPress={openQuickEntry}
-                icon={MessageSquarePlus}
-                label="Quick entry"
-                haspopup="dialog"
-              />
-            )}
-            <IconButton to={appUrls.search(groupId)} icon={Search} label="Search this care group" />
+            <IconButton to={appUrls.search(groupId)} icon={Search} label="Search this care group" hitArea />
           </div>
         )}
         <div data-region="status" className="flex items-center">
@@ -117,7 +130,8 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
       </div>
       <OfflineBanner />
       <Outlet />
-      {groupFrame && <TabBar groupId={groupFrame} pathname={pathname} />}
+      {groupFrame && <TabBar groupId={groupFrame} pathname={pathname} jot={quickEntry} />}
+      {quickEntry && <JotButton place="corner" />}
       <UpdateNotice />
       <PullToRefresh />
       <ToastRegion />

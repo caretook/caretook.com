@@ -17,7 +17,7 @@ import { reminderUnsubscribePath } from "./templates/reminders";
 import type { ReminderItem, ReminderSend } from "@caretook/data/domain";
 import { calendarItems, calendarText, planReminders } from "@caretook/data/domain";
 
-// The reminder sweep (appointments-2 slice 6), the calendar cron's first
+// The reminder sweep, the calendar cron's first
 // step. Each run, in one transaction: lock `calendars.lastReminderRunAt`,
 // read every group where a member has reminders on, plan the sends due
 // since the last run (`planReminders`: at most 6 h back), queue each through

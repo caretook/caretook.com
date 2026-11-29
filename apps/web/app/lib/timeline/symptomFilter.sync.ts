@@ -2,7 +2,7 @@ import type { LocalQuery } from "./timeline.sync";
 
 import { useLiveQuery } from "../sync/index";
 
-// The timeline's symptom-type filter (symptom-catalog): which catalog rows the
+// The timeline's symptom-type filter: which catalog rows the
 // Filter sheet offers, read from the local copy so it works offline. A type is
 // offered while the group has a live symptom pointing at it (by the stored
 // `symptom_type_id`, as the filter itself matches); the sheet keeps a chosen

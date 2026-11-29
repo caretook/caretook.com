@@ -9,17 +9,9 @@ import { useState } from "react";
 import { SaveRow, SettingsCard } from "~/components/settings";
 import { avatarColorClass, avatarIconGlyph, Swatch, SwatchGroup, UserAvatar } from "~/components/ui";
 import { saveMyAvatar, useMyAvatar } from "~/lib/app-shell/myAvatar";
-import { toActionResult } from "~/lib/core/api";
+import { saveFailure } from "./saveFailure";
 
 const labelOf = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
-
-const failure = (e: unknown): ActionResult => {
-  try {
-    return toActionResult(e);
-  } catch {
-    return { ok: false, error: "Couldn't save that. Check your connection and try again.", issues: [] };
-  }
-};
 
 const PENDING_TEXT = "Saved on this device. It'll sync when you're back online.";
 
@@ -60,7 +52,7 @@ export function AvatarCard({ userId, name, email }: { userId: string; name: stri
       setDraft(null);
       setResult({ ok: true });
     } catch (e) {
-      setResult(failure(e));
+      setResult(saveFailure(e));
     } finally {
       setBusy(false);
     }

@@ -49,7 +49,7 @@ export const listTodos = defineTool({
     );
     const ordered = status === "open" ? open : status === "done" ? done : [...open, ...done];
     const page = pageOf(ordered, args);
-    // Links are rows (planner-3): `eventId` stays, the first linked event.
+    // Links are rows: `eventId` stays, the first linked event.
     const linked = await entryTodoService.linkedEntriesOf(
       asMember(ctx),
       page.items.map((t) => t.id),

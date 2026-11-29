@@ -50,7 +50,7 @@ const bodyEmail = (body: unknown) =>
   body && typeof body === "object" && "email" in body && typeof body.email === "string" ? body.email : null;
 
 /**
- * Password and code sign-in for a disabled account (admin PRD, slice 3)
+ * Password and code sign-in for a disabled account
  * answer before Better Auth looks further, exactly as a wrong password or
  * code would: an unconfirmed account would otherwise get "not verified"
  * (and a new link), which says the password was right. The password is
@@ -151,17 +151,31 @@ const limitSession = async (
 };
 
 /**
+ * A password change always ends every other session, whatever the request
+ * sent: whoever else had the account loses it (and its assistants, in
+ * sessionsEnded.ts). Better Auth replaces the caller's own session with a
+ * new one either way.
+ */
+const forceRevokeOtherSessions = (path: string, body: unknown) =>
+  path === "/change-password" && body && typeof body === "object"
+    ? { ...body, revokeOtherSessions: true }
+    : null;
+
+/**
  * Before every endpoint. Requests carrying a session count toward its limit
  * first (above). PowerSync's token (`/token`, the jwt plugin)
  * always reads the live session, never the cookie cache, whatever the
  * request's query says (B-140): a revoked session can't open a new sync
- * connection. The path is matched exactly (liveSession.ts). Sign-in counts
- * toward our limits and refuses a disabled account (above).
+ * connection. The path is matched exactly (liveSession.ts). A password
+ * change ends the other sessions (above). Sign-in counts toward our limits
+ * and refuses a disabled account (above).
  */
 const beforeHooks = (limits: AuthLimits) =>
   createAuthMiddleware(async (ctx) => {
     await limitSession(limits, ctx.request, ctx.headers, ctx.context.authCookies.sessionToken.name);
     if (readsLiveSession(ctx.path)) return { context: { query: { ...ctx.query, disableCookieCache: true } } };
+    const changePassword = forceRevokeOtherSessions(ctx.path, ctx.body);
+    if (changePassword) return { context: { body: changePassword } };
     await limitRegistration(limits, ctx.path, ctx.headers);
     const answer = await limitSignIn(limits, ctx.path, ctx.body);
     if (answer) return ctx.json(answer);
@@ -258,7 +272,7 @@ export const createAuth = ({
     // call. Staff procedures, /token (above) and the app's own session check
     // also bypass the cache. See docs/domain/auth.md.
     session: { freshAge: 0, cookieCache: { enabled: true, maxAge: 180 } },
-    // Accounts come only from invitations (invites slices 3–5), never from
+    // Accounts come only from invitations, never from
     // public sign-up. An unverified account can't sign in with a password:
     // it gets a fresh verification email and EMAIL_NOT_VERIFIED instead.
     emailAndPassword: {
@@ -333,7 +347,7 @@ export const createAuth = ({
           },
         },
       }),
-      // Members' own AI assistants (connectors PRD): OAuth 2.1 for /mcp.
+      // Members' own AI assistants: OAuth 2.1 for /mcp.
       connectorOAuthProvider(baseURL ?? "http://localhost:5173"),
       connectorTokens(baseURL ?? "http://localhost:5173"),
     ],

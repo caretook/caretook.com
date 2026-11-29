@@ -8,7 +8,7 @@ import { found, waitUntil } from "../../../../../test/found";
 import { DICTATION_HINT } from "~/components/quick-entry/QuickEntryBox";
 import { EXAMPLE_PROVIDER, quickEntryExamples } from "~/components/quick-entry/quickEntryCopy";
 import { clearUndo } from "~/lib/medications/passUndo";
-import * as timeline from "./route";
+import * as timeline from "./timelineWithBox";
 import { TIMELINE_URL } from "./timelineWorld";
 
 // Quick entry's tips panel (B-621), on the test device: "Why don't you try"

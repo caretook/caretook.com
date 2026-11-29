@@ -21,7 +21,7 @@ export type MedicationFilters = {
   status: MedicationStatus | null;
   /** One type, or null for all of them. */
   type: MedicationType | null;
-  /** One tag's id (tags PRD), or null. Whether the group has it is the screen's to check (`activeTag`). */
+  /** One tag's id, or null. Whether the group has it is the screen's to check (`activeTag`). */
   tag?: string | null;
 };
 

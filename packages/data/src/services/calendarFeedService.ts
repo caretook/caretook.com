@@ -23,7 +23,7 @@ import { hashFeedToken } from "../models/memberCalendarSetting/memberCalendarSet
 import { calendarItems, calendarWindow } from "../domain/calendars/calendarItems";
 import type { CalendarItem } from "../domain/calendars/calendarItems";
 
-// A member's calendar feed for one care group (appointments-2, slice 5): a
+// A member's calendar feed for one care group: a
 // secret URL that Apple, Google or Outlook calendars subscribe to. The token
 // is 32 random bytes; only its SHA-256 is stored (`member_calendar_setting`),
 // so it's shown once, when made, and can't be read back. `create` and
@@ -192,7 +192,7 @@ export const load = async (token: string, { now, appUrl }: { now: Date; appUrl: 
     cursor = page.nextCursor;
   } while (cursor);
 
-  // Top-level todos only (todo-subtasks-3): a subtask shows in its tree in the app, never on a calendar.
+  // Top-level todos only: a subtask shows in its tree in the app, never on a calendar.
   const todos = await todoModel.list({
     ...ctx,
     filter: { groupId: { type: "eq", value: groupId }, parentId: { type: "isNull" } },

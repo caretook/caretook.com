@@ -77,10 +77,10 @@ describe("homeContent", () => {
     }
   });
 
-  it("picks four or five things it helps with, medications among them, and nothing as coming", () => {
+  it("picks five things it helps with, medications and paper among them, and nothing as coming", () => {
     const { items } = homeContent.helps;
-    expect(items.length).toBeGreaterThanOrEqual(4);
-    expect(items.length).toBeLessThanOrEqual(5);
+    expect(items).toHaveLength(5);
+    expect(items.map((i) => i.icon)).toContain("print");
     expect(items.map((i) => i.icon)).toContain("medications");
     expect(homeContent.hero.lead).toMatch(/medications/);
     expect(homeContent.hero.lead).not.toMatch(/\bsoon\b/i);

@@ -25,10 +25,10 @@ import {
   todoService,
 } from ".";
 
-// Tags and their links (tags slices 1 and 3): tagService.create (idempotent
+// Tags and their links: tagService.create (idempotent
 // on the derived id, a taken name refused), rename and remove (who may, in
 // SQL; a taken name; cascades) and recordTagService (every role on every
-// target, refusals, one row per pair, cascades). Colors (tags-2 slice 1):
+// target, refusals, one row per pair, cascades). Colors:
 // create's pick, recolor and the migration's backfill. Every test builds its
 // own group and users.
 

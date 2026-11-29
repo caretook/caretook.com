@@ -1,6 +1,6 @@
 import { uuidV5 } from "../../../domain/core/uuidV5";
 
-// The symptom catalog's rules (symptom-catalog PRD), pure and client-safe:
+// The symptom catalog's rules, pure and client-safe:
 // the one place a symptom name is folded. The device, the server and the
 // backfill all call these, so a name typed offline on two devices, or found
 // in an old entry, lands on the same catalog row (`symptom_type`).
@@ -62,7 +62,7 @@ export const DEFAULT_SYMPTOMS = [
 ] as const;
 
 // ---------------------------------------------------------------------------
-// Similar names: the check before a new name joins the catalog (slice 3).
+// Similar names: the check before a new name joins the catalog.
 // ---------------------------------------------------------------------------
 
 /** At most this many similar names are offered. */
@@ -122,7 +122,7 @@ const similarity = (key: string, words: string[], other: string): number | null 
  * `name` against a group's catalog: the row with the same key (`exact`, to
  * reuse), else up to three similar ones (`similar`, closest first, then A
  * to Z): the same words in any order, a small typo, or one name's words (two
- * or more) all inside the other's. An `archived` row (symptom-catalog-2) is
+ * or more) all inside the other's. An `archived` row is
  * still an exact match, so its name keeps its spelling and row, but never a
  * similar one: nothing steers a new name towards it. Pure, so it runs on the
  * device's local copy offline.
@@ -147,7 +147,7 @@ export const similarSymptoms = <T extends { name: string; archived?: boolean }>(
 };
 
 // ---------------------------------------------------------------------------
-// Tombstones: a deleted name follows its replacement (symptom-catalog-3).
+// Tombstones: a deleted name follows its replacement.
 // ---------------------------------------------------------------------------
 
 /**

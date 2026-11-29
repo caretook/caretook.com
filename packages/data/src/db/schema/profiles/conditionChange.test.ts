@@ -184,7 +184,7 @@ describe("conditionSinceWords", () => {
   });
 });
 
-// --- Who diagnosed it and who manages it (conditions slice 3) ----------------
+// --- Who diagnosed it and who manages it -------------------------------------
 
 const LEE = { id: "6f1d3c2a-8b4e-4f7a-9c1d-2e3f4a5b6d01", name: "Dr. Lee" };
 const MOSS = { id: "6f1d3c2a-8b4e-4f7a-9c1d-2e3f4a5b6d02", name: "Dr. Ada Moss" };

@@ -7,7 +7,7 @@ import { saveSettings, useCachedSettings } from "~/lib/app-shell/me";
 import { InviteSomeoneCard } from "./InviteSomeoneCard";
 import { WelcomeCard } from "./WelcomeCard";
 
-// The card under the Timeline's header (onboarding-2): a member who didn't
+// The card under the Timeline's header: a member who didn't
 // set the group up gets the welcome, in the invite card's place, 14 days
 // from joining until dismissed (the dismissal follows the account across
 // devices through the settings path, offline included). The setter has the

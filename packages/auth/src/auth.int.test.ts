@@ -167,7 +167,7 @@ describe("accounts", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Account emails (invites slice 2)
+// Account emails
 // ---------------------------------------------------------------------------
 
 // Auth emails are queued in the background; collect that work so a test can
@@ -406,7 +406,7 @@ describe("password reset", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Our limits (account-security slice 2)
+// Our limits
 // ---------------------------------------------------------------------------
 
 const randomIp = () => `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 250) + 1).join(".")}`;
@@ -664,7 +664,7 @@ describe("link sign-up (the ticket path)", () => {
   });
 
   it("refuses past the per-IP limit, on any link", async () => {
-    const limits = createAuthLimits({ enabled: true, limits: { linkSignUpIp: 1 } });
+    const limits = createAuthLimits({ enabled: true, limits: { signUpIp: 1 } });
     const clientIp = randomIp();
     const first = await createLink();
     expect(isError(await signUp(first.token, unknownEmail(), { clientIp, limits }))).toBe(false);
@@ -692,6 +692,140 @@ describe("link sign-up (the ticket path)", () => {
     );
     expect(asked.status).toBe("requested");
     expect(await useCount(inviteId)).toBe(1);
+  });
+});
+
+describe("sign-up limits (limits on, low counts)", () => {
+  const fresh = () => crypto.randomUUID().slice(0, 8);
+  /** A domain of its own per test, so other tests' hits on example.com don't count. */
+  const freshDomain = () => `care-${fresh()}.example.com`;
+  const addressAt = (domain: string) => `nobody-${fresh()}@${domain}`;
+  const group = { recipientName: "Rowan Example", timeZone: "America/Denver" };
+
+  const createLink = async () => {
+    const owner = await createUser("limits-owner");
+    const { group: made } = await createGroup(owner);
+    return ok(await careGroupInviteService.createLink(owner.ctx, { groupId: made.id, role: "viewer" })).token;
+  };
+  const createEmailInvite = async (email: string) => {
+    const owner = await createUser("limits-inviter");
+    const { group: made } = await createGroup(owner);
+    return ok(
+      await careGroupInviteService.createEmail(owner.ctx, {
+        groupId: made.id,
+        email,
+        role: "caretaker",
+        attested: true,
+      }),
+    ).token;
+  };
+  const createCode = async () => {
+    const staff = await createUser("limits-staff", "admin");
+    return ok(await accessCodeService.create(staff.ctx, { label: "Limits test", expiresInDays: 7 }));
+  };
+  const codeUses = async (id: string) =>
+    (
+      await getDb()
+        .select({ useCount: accessCodeSchema.useCount })
+        .from(accessCodeSchema)
+        .where(eq(accessCodeSchema.id, id))
+    )[0]?.useCount;
+
+  type Opts = NonNullable<Parameters<typeof signUpWithTicket>[1]>;
+  const byLink = (token: string, email: string, opts: Opts) =>
+    signUpWithTicket(
+      { ticket: { kind: "invite", token, legal: true }, name: "Limit Person", email, password: PASSWORD },
+      opts,
+    );
+  const byInvite = byLink;
+  const byCode = (code: string, email: string, opts: Opts) =>
+    signUpWithTicket(
+      {
+        ticket: { kind: "accessCode", code, group, legal: true },
+        name: "Limit Person",
+        email,
+        password: PASSWORD,
+      },
+      opts,
+    );
+  /** The answer's code, and a code's state, or "ok". */
+  const answerOf = (r: Awaited<ReturnType<typeof signUpWithTicket>>) =>
+    isError(r) ? { code: r.code, meta: r.meta } : "ok";
+  const usedUpLink = { code: "ticket:invalid" };
+  const usedUpCode = { code: "accessCodeService:unusable", meta: { state: "usedUp" } };
+
+  it("refuses a second sign-up from one IP on any kind of ticket, as a used-up one; another IP passes", async () => {
+    const limits = createAuthLimits({ enabled: true, limits: { signUpIp: 1 } });
+    const clientIp = randomIp();
+    const domain = freshDomain();
+    expect(answerOf(await byLink(await createLink(), addressAt(domain), { clientIp, limits }))).toBe("ok");
+
+    const code = await createCode();
+    const codeAddress = addressAt(domain);
+    expect(answerOf(await byCode(code.code, codeAddress, { clientIp, limits }))).toMatchObject(usedUpCode);
+    const invited = addressAt(domain);
+    const inviteToken = await createEmailInvite(invited);
+    expect(answerOf(await byInvite(inviteToken, invited, { clientIp, limits }))).toMatchObject(usedUpLink);
+    expect(await userCount(codeAddress)).toBe(0);
+    expect(await userCount(invited)).toBe(0);
+
+    expect(answerOf(await byCode(code.code, codeAddress, { clientIp: randomIp(), limits }))).toBe("ok");
+    expect(answerOf(await byInvite(inviteToken, invited, { clientIp: randomIp(), limits }))).toBe("ok");
+  });
+
+  it("refuses past the per-domain limit from fresh IPs, but not on a public provider's domain", async () => {
+    const limits = createAuthLimits({ enabled: true, limits: { signUpDomain: 2 } });
+    const domain = freshDomain();
+    const token = await createLink();
+    for (let i = 0; i < 2; i++) {
+      expect(answerOf(await byLink(token, addressAt(domain), { clientIp: randomIp(), limits }))).toBe("ok");
+    }
+    const refused = addressAt(domain);
+    expect(answerOf(await byLink(token, refused, { clientIp: randomIp(), limits }))).toMatchObject(
+      usedUpLink,
+    );
+    const code = await createCode();
+    expect(
+      answerOf(await byCode(code.code, addressAt(domain), { clientIp: randomIp(), limits })),
+    ).toMatchObject(usedUpCode);
+    expect(await userCount(refused)).toBe(0);
+
+    // gmail.com is in PUBLIC_MAIL_DOMAINS: many people's addresses.
+    for (let i = 0; i < 3; i++) {
+      const gmail = `jordan.lee.${fresh()}@gmail.com`;
+      expect(answerOf(await byLink(token, gmail, { clientIp: randomIp(), limits }))).toBe("ok");
+    }
+  });
+
+  it("counts an address with an account as it counts a new one", async () => {
+    const limits = createAuthLimits({ enabled: true, limits: { signUpIp: 1 } });
+    const token = await createLink();
+    const existing = await createLogin();
+
+    const first = randomIp();
+    expect(await byLink(token, existing.email, { clientIp: first, limits })).toMatchObject({ id: null });
+    expect(answerOf(await byLink(token, unknownEmail(), { clientIp: first, limits }))).toMatchObject(
+      usedUpLink,
+    );
+
+    const second = randomIp();
+    expect(answerOf(await byLink(token, unknownEmail(), { clientIp: second, limits }))).toBe("ok");
+    expect(answerOf(await byLink(token, existing.email, { clientIp: second, limits }))).toMatchObject(
+      usedUpLink,
+    );
+  });
+
+  it("creates nothing and uses nothing for a refused access-code sign-up", async () => {
+    const limits = createAuthLimits({ enabled: true, limits: { signUpIp: 1 } });
+    const clientIp = randomIp();
+    const code = await createCode();
+    expect(answerOf(await byCode(code.code, addressAt(freshDomain()), { clientIp, limits }))).toBe("ok");
+    expect(await codeUses(code.id)).toBe(1);
+
+    const refused = addressAt(freshDomain());
+    expect(answerOf(await byCode(code.code, refused, { clientIp, limits }))).toMatchObject(usedUpCode);
+    expect(await userCount(refused)).toBe(0);
+    expect(await codeUses(code.id)).toBe(1);
   });
 });
 

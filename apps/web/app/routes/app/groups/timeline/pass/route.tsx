@@ -84,7 +84,7 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   const [pass] = passId
     ? await readRows<{ name: string | null }>(db, { sql: passNameSql, params: [passId] })
     : [];
-  // A deleted pass's name is cleared (data-rights): it reads as the timeline's row does.
+  // A deleted pass's name is cleared: it reads as the timeline's row does.
   const passName = pass ? passLabel({ name: pass.name ?? "" }) : null;
   return { rows, choices: toDoseChoices(choiceRows), passName };
 }

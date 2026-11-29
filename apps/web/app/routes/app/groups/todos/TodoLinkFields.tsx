@@ -64,7 +64,7 @@ function useEntryChips(groupId: string, ids: readonly string[]) {
 }
 
 /**
- * The todo's links (todo-links): the shared "Link to" box, and what's
+ * The todo's links: the shared "Link to" box, and what's
  * chosen as chips with × (one provider and one medication, a new pick
  * replacing it; any number of notes and events), in the todo page's order.
  * A provider or medication removed since stays on its chip, greyed, until

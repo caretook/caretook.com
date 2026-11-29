@@ -15,7 +15,7 @@ const timestampColumn = (name: string) =>
 // production, a suppressed address, or past its expiry), or back to pending with a later
 // next_attempt_at after a failed send, and failed after the last attempt. A
 // sent row becomes bounced (a hard bounce) or complained (marked as spam)
-// when Resend's webhook reports it (hosting PRD).
+// when Resend's webhook reports it.
 export const OUTBOX_STATUSES = [
   "pending",
   "sending",
@@ -61,7 +61,7 @@ export const notificationOutboxSchema = pgTable(
   (t) => [
     index("notification_outbox_due_idx").on(t.status, t.nextAttemptAt),
     index("notification_outbox_sent_at_idx").on(t.sentAt),
-    // Resend's webhook finds a message's row by its id (hosting PRD).
+    // Resend's webhook finds a message's row by its id.
     index("notification_outbox_provider_message_id_idx").on(t.providerMessageId),
     enumCheck("notification_outbox_status_check", t.status, OUTBOX_STATUSES),
     check("notification_outbox_attempts_check", sql`${t.attempts} >= 0`),

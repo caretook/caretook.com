@@ -26,6 +26,16 @@ export const chipClass = (current: boolean) =>
 export const CIRCLE = `${OUTLINED} shrink-0 rounded-full`;
 export const TOOL_CIRCLE = `${buttonClass({ variant: "ghost", size: "sm", shape: "square" })} ${CIRCLE}`;
 
+/**
+ * A 44×44px hit area around a smaller button without growing its look: a
+ * transparent `::before`, centred, at least the button's own size. The /app
+ * header's controls use it (`IconButton` and `Menu` `hitArea`), where a 32px
+ * button keeps the header's height and fit. Neighbours need about 6px of room
+ * each side so the areas don't overlap.
+ */
+export const HIT_AREA =
+  "relative before:absolute before:top-1/2 before:left-1/2 before:size-full before:min-h-11 before:min-w-11 before:-translate-x-1/2 before:-translate-y-1/2";
+
 // The heading scale for /app (marketing, print and /admin keep
 // their own), the one inline link style and the three icon sizes.
 /** A page's title (the `h1`). */
@@ -46,5 +56,8 @@ export const COUNT_BADGE = "badge badge-neutral badge-xs absolute -top-1 -right-
 export const CHOICE_BUTTON = `join-item ${buttonClass({ size: "sm" })}`;
 export const CHOICE_TILE = `${buttonClass()} btn-outline has-checked:btn-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2`;
 // A link in a navigation bar, which is not a `Button` (the header's sections).
+// The current one takes the tab bar's tint (`--nav-current-*`, app.css; B-1129).
 export const navLinkClass = (current: boolean) =>
-  `${buttonClass({ variant: "ghost", size: "sm" })} gap-1.5 ${current ? "btn-active" : ""}`.trim();
+  `${buttonClass({ variant: "ghost", size: "sm" })} gap-1.5 ${
+    current ? "bg-(--nav-current-fill) text-(--nav-current-ink) hover:bg-(--nav-current-fill)" : ""
+  }`.trim();

@@ -40,7 +40,7 @@ export const TIMELINE_PERMISSIONS = {
   // by timelineEntryService.upsert, never through a model.
   doseDuplicateUploadSchema: SYSTEM_ONLY_SCHEMA,
 
-  // The group's symptom catalog (symptom-catalog): every member reads it;
+  // The group's symptom catalog: every member reads it;
   // anyone who may log a symptom may add one (an Easy helper too: a refused
   // log would lose a care observation). Updates are system-only here:
   // symptomTypeService.archive/unarchive check for a writer (`WRITERS`) and

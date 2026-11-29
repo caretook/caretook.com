@@ -19,7 +19,7 @@ import {
 // records the grant and shows the success step, which returns them to the
 // assistant with a code; Cancel returns them with nothing connected. With no
 // group allowing assistants, it lists the member's groups with the switch
-// off, each with "Ask owners to turn this on" (connectors-2) for non-owners.
+// off, each with "Ask owners to turn this on" for non-owners.
 
 export const meta = () => [
   { title: "Connect an assistant · Caretook" },

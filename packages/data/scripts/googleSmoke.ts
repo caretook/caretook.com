@@ -32,7 +32,7 @@ import {
 import { loadEnv } from "../src/utils/loadEnv";
 import { openGoogleToken } from "../src/utils/googleToken";
 
-// pnpm calendar:google-smoke (appointments-2, slice 9): a manual check of
+// pnpm calendar:google-smoke: a manual check of
 // Google Calendar against a real Google account, never part of `pnpm check`.
 // It connects a member (or reuses their connection), adds two made-up
 // appointments and pushes the group, then plays the member in Google

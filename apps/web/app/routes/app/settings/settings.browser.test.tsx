@@ -80,13 +80,17 @@ describe.each([420, 1280])("at %i", (width) => {
     ).toEqual(["Always", "Never"]);
   });
 
-  test("Account: the name and email, read-only, and Sign out (a POST to /sign-out)", async () => {
+  test("Account: the name to edit, the email read-only, and Sign out (a POST to /sign-out)", async () => {
     await open("/app/settings/account", width);
     await expect.element(page.getByText(TEST_USER.email)).toBeVisible();
-    expect(document.querySelector('main [data-field="name"]')?.textContent?.trim()).toBe(TEST_USER.name);
+    await expect.element(page.getByRole("textbox", { name: /Your name/ })).toHaveValue(TEST_USER.name);
     expect(document.querySelector('main [data-field="email"]')?.textContent?.trim()).toBe(TEST_USER.email);
-    // The Avatar card's radios are the page's only inputs.
-    expect(document.querySelectorAll('main input:not([type="radio"])')).toHaveLength(0);
+    // Beside the Avatar card's radios and the Password card's two fields, the name is the page's only input.
+    const inputs = [...document.querySelectorAll('main input:not([type="radio"])')];
+    expect(inputs.filter((i) => !i.closest('[data-section="password"]'))).toHaveLength(1);
+    expect(document.querySelectorAll('main [data-section="password"] input[type="password"]')).toHaveLength(
+      2,
+    );
     const signOut = page.getByRole("button", { name: "Sign out" }).element();
     const form = signOut.closest("form")!;
     expect(form.getAttribute("action")).toBe("/sign-out");

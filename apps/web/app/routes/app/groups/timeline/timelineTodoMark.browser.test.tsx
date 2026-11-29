@@ -3,7 +3,7 @@ import { at, entryTodo, fx, todo, TEST_USER } from "../../../../../test/fixtures
 import { waitUntil } from "../../../../../test/found";
 import { chooseEasyMode, openTimeline, rowWith, rows, setView } from "./timelineWorld";
 
-// The open-todo mark (planner-3): a note or event linking open todos says
+// The open-todo mark: a note or event linking open todos says
 // "1 todo" or "2 todos" on its row and card, as text, from one live group
 // query. A ticked todo stops counting; easy mode shows no mark.
 

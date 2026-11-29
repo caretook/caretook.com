@@ -14,10 +14,10 @@ import { addDays, localDate } from "../../domain/core/entryTiming";
 // overdue, today, later and undated; two done) and one for Dev Family 2.
 // Placed by days from today in the recipients' zone (both Los Angeles).
 // The last three link to a seeded provider, appointment and medication
-// (todos slice 3), by their seeds' keys. Then (planner-2) the todo that
+// by their seeds' keys. Then the todo that
 // replaced the pharmacy reminder, and a weekly repeating todo: last week's,
 // done, and the open one it made (its id is `nextTodoId` of the chain).
-// Then (todo-subtasks) a todo with three subtasks: one done; one done by its
+// Then a todo with three subtasks: one done; one done by its
 // own done subtask; and viewer@'s, the only open one, so ticking it finishes
 // the parent (the `roundtrip` check).
 //
@@ -47,12 +47,12 @@ export type SeedTodo = {
   event?: string;
   medication?: string;
   /**
-   * Repeats weekly on the chain's first due day's weekday (planner-2). The
+   * Repeats weekly on the chain's first due day's weekday. The
    * chain's first todo says `true`; a later one names the first's title, and
    * takes its id from the chain (`nextTodoId`), not the list.
    */
   repeatsWeekly?: true | { after: string };
-  /** A subtask (todo-subtasks): its parent's title, an earlier todo in the same group. */
+  /** A subtask: its parent's title, an earlier todo in the same group. */
   parent?: string;
 };
 
@@ -101,7 +101,7 @@ export const DEV_FAMILY_TODOS: SeedTodo[] = [
     doneDaysAgo: 1,
     doneBy: "viewer@example.com",
   },
-  // Linked todos (todos slice 3).
+  // Linked todos.
   {
     title: "Ask Dr. Patel's office about the stress test",
     dueIn: 1,
@@ -124,7 +124,7 @@ export const DEV_FAMILY_TODOS: SeedTodo[] = [
     author: "caretaker@example.com",
     medication: "latanoprost",
   },
-  // The pharmacy reminder, as a todo (planner-2).
+  // The pharmacy reminder, as a todo.
   {
     title: "Call Cornerstone about the Latanoprost refill",
     dueIn: 3,
@@ -133,7 +133,7 @@ export const DEV_FAMILY_TODOS: SeedTodo[] = [
     author: "caretaker@example.com",
     provider: "cornerstone",
   },
-  // A weekly repeating todo (planner-2): last week's done, this week's open.
+  // A weekly repeating todo: last week's done, this week's open.
   {
     title: "Put the bins out",
     dueIn: -4,
@@ -152,7 +152,7 @@ export const DEV_FAMILY_TODOS: SeedTodo[] = [
     author: "member@example.com",
     repeatsWeekly: { after: "Put the bins out" },
   },
-  // A todo with subtasks (todo-subtasks), the parent open while one is.
+  // A todo with subtasks, the parent open while one is.
   {
     title: "Get ready for the hospital stay",
     dueIn: 5,
@@ -266,7 +266,7 @@ export const seedRows = (now = Date.now()) => {
         doneBy: todo.doneBy ?? null,
         providerId: todo.provider ? providerIdIn(groupId, todo.provider) : null,
         medicationId: todo.medication ? medicationIdIn(groupId, todo.medication) : null,
-        eventId: todo.event ? appointmentIdIn(groupId, todo.event) : null,
+        linkedEventId: todo.event ? appointmentIdIn(groupId, todo.event) : null,
         repeatRule: chain?.repeatRule ?? null,
         repeatStartsOn: chain?.repeatStartsOn ?? null,
         repeatId: chain?.repeatId ?? null,
@@ -291,7 +291,7 @@ export const seed = async () => {
   await db
     .insert(todoSchema)
     .values(
-      rows.map(({ assignee, author, doneBy, ...row }) => ({
+      rows.map(({ assignee, author, doneBy, linkedEventId: _linkedEventId, ...row }) => ({
         ...row,
         assigneeId: idOf(assignee),
         doneBy: idOf(doneBy),
@@ -301,14 +301,14 @@ export const seed = async () => {
     )
     .onConflictDoNothing({ target: todoSchema.id });
 
-  // Each seeded todo's event is also a link row (planner-3), as the migration's
+  // Each seeded todo's event is also a link row, as the migration's
   // backfill makes for stored todos: the device reads links from rows.
   const links = rows
-    .filter((row) => row.eventId)
+    .filter((row) => row.linkedEventId)
     .map((row) => ({
-      id: entryTodoId(row.eventId!, row.id),
+      id: entryTodoId(row.linkedEventId!, row.id),
       groupId: row.groupId,
-      entryId: row.eventId!,
+      entryId: row.linkedEventId!,
       todoId: row.id,
       createdBy: idOf(row.author)!,
       updatedBy: idOf(row.author)!,

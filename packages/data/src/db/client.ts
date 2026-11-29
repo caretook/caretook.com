@@ -162,7 +162,7 @@ export const withTransaction = async <T>(
  * Run `fn` once the transaction `tx` (from `withTransaction`) commits: the
  * outermost one, when `tx` is a savepoint; never on a rollback of either.
  * Outside a transaction it runs now. For starting background work that must
- * see the committed rows (appointments-2: a Google push). A `tx` from
+ * see the committed rows (a Google push). A `tx` from
  * anywhere else runs nothing: callers have a sweep behind them.
  */
 export const afterCommit = (tx: Tx | undefined, fn: () => void) => {

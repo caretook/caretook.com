@@ -64,7 +64,7 @@ import {
 // shapes minus `type` (a time defaults to now; an event's zone, and a todo's
 // assignee by name, are filled in here). Each answers with quick entry's
 // preview wording and a link to what it made. Nothing deletes or completes:
-// people do that in the app. The edits (connectors-2) only add to a note's
+// people do that in the app. The edits only add to a note's
 // or event's text, or change its title or time, and don't set `via`.
 
 const when = z.iso
@@ -472,7 +472,7 @@ export const addTodo = defineTool({
 });
 
 // ---------------------------------------------------------------------------
-// Edits (connectors-2)
+// Edits
 // ---------------------------------------------------------------------------
 
 const entryIdInput = z.uuid().describe("The note's or event's id, from list_timeline, search or upcoming.");
@@ -588,7 +588,7 @@ export const updateEntry = defineTool({
 });
 
 // ---------------------------------------------------------------------------
-// Conditions (connectors-2)
+// Conditions
 // ---------------------------------------------------------------------------
 
 const conditionIdInput = z.uuid().describe("The condition's id, from recipient_profile.");

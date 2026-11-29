@@ -9,8 +9,8 @@ import { useSymptomTypes } from "~/lib/timeline/symptomTypes.sync";
 export type SymptomGateState = { name: string; similar: SymptomTypeRow[] };
 
 /**
- * The check before a symptom form saves a new name (symptom-catalog slice
- * 3), on the group's local catalog, so it works offline. On submit:
+ * The check before a symptom form saves a new name, on the group's local
+ * catalog, so it works offline. On submit:
  *
  * - an exact match (same key: case and spaces) saves with the catalog's
  *   spelling, with no prompt;

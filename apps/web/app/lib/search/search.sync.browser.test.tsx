@@ -227,7 +227,7 @@ describe("about 2,000 entries", () => {
         text: `${sentences[i % sentences.length]} ${i}`,
       }),
     );
-    // Tags-3: a search naming a tag adds what carries it; a tenth of the entries carry one.
+    // A search naming a tag adds what carries it; a tenth of the entries carry one.
     const tags = [tag("Knee exercises"), tag("Short visits"), tag("The pharmacy"), tag("Walks")];
     const links = filler.flatMap((entry, i) =>
       i % 10 ? [] : [recordTag(tags[(i / 10) % tags.length]!.id, entry.id)],

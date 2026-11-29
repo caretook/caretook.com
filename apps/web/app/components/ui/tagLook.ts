@@ -1,6 +1,6 @@
 import type { TagColor } from "@caretook/data/schema";
 
-// The one place that names the tag colors' classes (tags-2). A tag's colors
+// The one place that names the tag colors' classes. A tag's colors
 // are the avatar colors (`TAG_COLORS`), so a chip takes the same
 // `--color-avatar-*` tokens and `--color-avatar-content` text as an avatar
 // (app.css), with their contrast in both themes.

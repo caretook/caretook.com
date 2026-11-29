@@ -127,7 +127,7 @@ function MedicationLink({
  * What the todo is about, each as its kind's shared display with its tags
  * (one query per kind, and the members once, for the whole list): its
  * provider (`ProviderCard`, with call and map actions), every note and
- * event that links it (planner-3; the timeline's row), newest first, and
+ * event that links it (the timeline's row), newest first, and
  * its medication (`MedicationCard`), each opening its page (the provider
  * and medication as plain names without `linkPages`: the easy roles can't
  * open their pages, and see tags as chips only).

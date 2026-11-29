@@ -23,7 +23,8 @@ import { IP_LIMITS, USER_LIMITS } from "./rateLimit";
 const MINUTE_MS = 60_000;
 
 /** Who a limit counts per: `secret` is a shared secret or signature, not a count. */
-export type LimitPer = "user" | "ip" | "address" | "session" | "link" | "grant" | "token" | "secret";
+export type LimitPer =
+  "user" | "ip" | "address" | "session" | "link" | "grant" | "token" | "secret" | "domain";
 
 /** One limit: what it counts per, and (but a secret) how many in what window; `source` is where it's set. */
 export type LimitDef = { per: LimitPer; limit?: number; windowMs?: number; source: string };
@@ -46,12 +47,13 @@ const ipLimits = Object.fromEntries(
 const AUTH_LIMIT_PER: Record<AuthLimitName, LimitPer> = {
   signInEmail: "address",
   signInCode: "address",
-  linkSignUpIp: "ip",
+  signUpIp: "ip",
   linkSignUpLink: "link",
   connectorRegisterIp: "ip",
   resetEmail: "address",
   verificationEmail: "address",
   session: "session",
+  signUpDomain: "domain",
 };
 
 const authLimits = Object.fromEntries(
@@ -164,6 +166,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "me.get": signedIn,
   "me.updatePreferences": signedIn,
   "me.setAvatar": signedIn,
+  "me.setName": signedIn,
   "me.contact": signedIn,
   "me.updateContact": signedIn,
   "careGroup.listMine": signedIn,
@@ -199,8 +202,8 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "invite.createLink": signedIn,
   "invite.copyLink": signedIn,
   "invite.preview": publicRpc(),
-  // A link's sign-up (an email invite's has its token as the limit).
-  "invite.signUp": publicRpc("auth.linkSignUpIp", "auth.linkSignUpLink"),
+  // An invite's sign-up: per IP and email domain, a link's also per link.
+  "invite.signUp": publicRpc("auth.signUpIp", "auth.signUpDomain", "auth.linkSignUpLink"),
   "invite.accept": emailing("joinAsk"),
   "invite.legalNeeded": signedIn,
   "invite.options": signedIn,
@@ -211,7 +214,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "joinRequest.decline": signedIn,
   "joinRequest.withdraw": signedIn,
   "accessCode.preview": publicRpc(),
-  "accessCode.signUp": publicRpc(),
+  "accessCode.signUp": publicRpc("auth.signUpIp", "auth.signUpDomain"),
   "admin.accessCode.list": staff,
   "admin.accessCode.get": staff,
   "admin.accessCode.create": staff,
@@ -323,11 +326,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
 
   // ---- Other HTTP routes (web only; by hand: the sweep can't see them) ----
   "/mcp": { kind: "connector", limits: ["connector.ip", "connector.grant"] },
-  "/connect": {
-    kind: "connector",
-    limits: [],
-    unlimited: "a signed-in page reached from /oauth2/authorize; its session read is in process",
-  },
+  "/connect": { kind: "connector", limits: ["ip.signedInCeiling", "user.default"] },
   "/.well-known/oauth-protected-resource/mcp": {
     kind: "connector",
     limits: [],
@@ -349,16 +348,8 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
     unlimited: "static metadata, no database work",
   },
   "/api/calendar/:file": { kind: "public", limits: ["feed.ip", "feed.token"] },
-  "/api/google/connect": {
-    kind: "signed-in",
-    limits: [],
-    unlimited: "a redirect to Google for a member; its session read is in process",
-  },
-  "/api/google/callback": {
-    kind: "signed-in",
-    limits: [],
-    unlimited: "Google's redirect back with a one-use state; its session read is in process",
-  },
+  "/api/google/connect": signedIn,
+  "/api/google/callback": signedIn,
   "/api/reminders/unsubscribe/:token": {
     kind: "public",
     limits: [],

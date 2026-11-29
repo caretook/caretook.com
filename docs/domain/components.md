@@ -3,10 +3,10 @@
 ## Layout
 
 - **`ui/`** holds the primitives, the only importers of `react-aria-components`; their contracts and which to use are in [ui-kit](ui-kit.md). **The guard** (`caretook/no-kit-classes` and a restricted import) fails lint on React Aria or a raw `btn`, `card`, `badge` or `alert` class outside `ui/`, marketing, printed sheets, `/dev/ui`.
-- **Feature folders:** `brand/`, `contact/`, `entry/` (`RepeatMark`, `SeriesScopeDialog`, `RemindMeSheet`), `groups/`, `medications/`, `notes/`, `providers/` ([providers](providers.md)), `quick-entry/`, `repeat/` (`RepeatField`, `RepeatSheet`, `SeriesEditSheet`), `schedule/`, `settings/`, `shell/`, `todos/`, `visitPrep/`.
+- **Feature folders:** `brand/`, `contact/`, `entry/` (`RepeatMark`, `SeriesScopeDialog`, `RemindMeSheet`), `groups/`, `medications/`, `notes/`, `print/`, `providers/` ([providers](providers.md)), `quick-entry/`, `repeat/` (`RepeatField`, `RepeatSheet`, `SeriesEditSheet`), `schedule/`, `settings/`, `shell/`, `todos/`, `visitPrep/`.
 - **Import through a folder's `index.ts`**, never a file inside it; a route never imports another route's folder. An index brings its whole chunk: keep heavy pieces out of indexes light routes use.
 - **A component lives beside its route** until a second route needs it (then a feature folder or `ui/`).
-- `components/todos/` (`TodoTick`, `useTodoTick`, `TodoUndoStatus`, `LinkedTodos`, `useLinkedTodos`, `TodoTreeMarks`; `TodoRow` (looks `list`, `card`, `easy`, `context`), `TodoTree` (`adding`: quick add per row), `TodoQuickAdd` (a parent, a `link`, or both), `LinkToBox`).
+- `components/todos/` (`TodoTick`, `useTodoTick` (toast Undo), `LinkedTodos`, `useLinkedTodos`, `TodoTreeMarks`; `TodoRow` (looks `list`, `card`, `easy`, `context`), `TodoTree` (`adding`: quick add per row), `TodoQuickAdd` (a parent, a `link`, or both), `LinkToBox`).
 
 ## Rules
 
@@ -16,7 +16,7 @@
 - **Every menu is `ui/Menu`**: callers pass `label`, `menuLabel` (the menu's own name), `items` (pure `menuModel.ts`); the trigger takes `title`, `data-*`. An item has a label, description, icon, danger tone, disabled, and `onAction` or `href` (a link's `state` goes through `linkOptions`). Sections take a title, a non-interactive `header`, `selection` (`menuitemradio`). A group (`MenuGroup`) expands in place, indented (`aria-expanded`, menu stays open, closed on each open), no flyouts.
 - **Every list's filters are `FilterMenu`** (a `TOOL_CIRCLE` button with a count, single-choice sections, Clear filters) **and `FilterMenuChips`**, in `ui/SearchFilterBar` on lists (a ✕ chip per active filter, then extras), both `{ label, sections, clear, chips? }`. Callers build every search; a section on its `defaultId` counts nothing (`filterModel.ts`); `?q=` is no filter.
 - **Use the kit** ([ui-kit](ui-kit.md#which-to-use)): `Field`, `CheckField` or `ToggleField` for a control, `Button` or `IconButton`, `Message` or `Notice`, `Card`, `List` for a list box.
-- **Toasts** (`toast()`): done actions, Undo, background news, one-time nudges; never errors to fix, medical facts, an action's only path or the only sign of unsynced changes.
+- **Toasts** (`toast()`): done actions, Undo, news, one-time nudges (`onClose`: after its fade); never errors to fix, medical facts, an action's only path or the only sign of unsynced changes.
 - **One entry actions menu** (`entry/EntryActions`, pure `entryActionItems(kind, { canEdit })`): Edit, Delete for symptoms and vitals; Delete only for notes and events.
 - **Hooks own state (data, callbacks, never JSX); components own markup.** Live data: hooks over `useLiveQuery`, never `getSync()` in render. Pure logic: plain modules (`web:unit`). Cache `Intl` formatters per zone.
 - **A main page's add control is the header's `+`** (`PageHeader` `add`, writers only); others go left of it.
@@ -27,7 +27,7 @@
 
 ## Component tests
 
-- **Project** `web:components`: Vitest browser mode, Chromium. Files `*.browser.test.tsx` sit beside their subject; `pnpm test:components` (`--changed <base>`; first `test:components:install`). Defaults: 420×900, America/Los_Angeles, en-US, one ticking test clock (2027-06-09 12:00, set before imports, reset per test; `test/setup.ts`, `VITE_TEST_CLOCK=HH:MM`). CI: four shards (`scripts/ci/component-durations.json`, medians from `shards.mjs refresh <run>…`; gate unarmed: B-1037), on a Linux Chromium without `BarcodeDetector`.
+- **Project** `web:components`: Vitest browser mode, Chromium. Files `*.browser.test.tsx` sit beside their subject; `pnpm test:components` (`--changed <base>`; first `test:components:install`). Defaults: 420×900, America/Los_Angeles, en-US, one ticking test clock (2027-06-09 12:00, set before imports, reset per test; `test/setup.ts`, `VITE_TEST_CLOCK=HH:MM`). CI: five shards, gate armed (`scripts/ci/component-durations.json`, unit files too; `shards.mjs refresh <run>…` medians); Linux Chromium lacks `BarcodeDetector`.
 - **A second zone:** `web:components:ny` runs files importing `test/zone.ts` on a New York device; release's `zone-components-N` runs every file there; node projects pin `TZ`. `test/zone.ts`: worlds build the recipient's day with `recipientTime`, viewer-zone expectations from `deviceTime`, and `inSecondZone("B-n")` is the only New York skip.
 - **Primitives** are tested in `ui/primitives.browser.test.tsx` and as screens use them in `ui/inScreens.browser.test.tsx`. Frame, harness and primitive tests mount `PROBE` (`apps/web/test/probe.tsx`), never a timeline world.
 - **The test device** (`apps/web/test/`) is tests' only data source. `renderWithDevice({ route: { path, module } | element, url, role, fixtures: [fx.note({ text }), …], width, theme, frame, api })` renders real route modules on a local PowerSync database that never connects (`frame: true`: the `/app` header and tab bar). Offline unless `api` answers oRPC calls; `connected: true` or `device.connect(bool)` for online-only controls. It returns the screen, the database, `location()`, `sync()`, `unsync()`, `queued()`, `query()`. `renderInRouter` is for primitives.

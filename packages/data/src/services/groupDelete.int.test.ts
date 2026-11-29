@@ -29,7 +29,7 @@ import {
   userService,
 } from ".";
 
-// Deleting a care group (data-rights slice 6): `careGroupService.remove`,
+// Deleting a care group: `careGroupService.remove`,
 // an owner typing the group's name. Everything in the group goes; the
 // evidence (consent, the audit log) stays by bare id; assistants and Google
 // are cut off; waiting mail is skipped. Names and addresses are made up.

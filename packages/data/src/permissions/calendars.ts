@@ -12,7 +12,7 @@ const OWN = {
 } as const;
 
 export const CALENDARS_PERMISSIONS = {
-  // A member's calendar settings for one group (appointments-2). Only the
+  // A member's calendar settings for one group. Only the
   // member reads and writes their own; calendarSettingService checks they're
   // in the group, records consent and deletes the row when they go. The
   // feed's secret is set only by the system (calendarFeedService).
@@ -43,7 +43,7 @@ export const CALENDARS_PERMISSIONS = {
     update: { ...OWN, fields: { userId: SYSTEM_ONLY, groupId: SYSTEM_ONLY, entryId: SYSTEM_ONLY } },
     delete: OWN,
   },
-  // Google Calendar (slice 7): the system's only. googleConnectionService and
+  // Google Calendar: the system's only. googleConnectionService and
   // calendarSyncService check membership themselves and return a status,
   // never a token; nothing is written through a model.
   googleCalendarConnectionSchema: SYSTEM_ONLY_SCHEMA,

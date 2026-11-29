@@ -2,7 +2,7 @@ import type { GroupSetup } from "@caretook/data/schema";
 
 import { isOwnerRole } from "@caretook/data/permissions";
 
-// The setup rules for a care group (onboarding-2): who sets it up, which of
+// The setup rules for a care group: who sets it up, which of
 // the setup pages' steps are done, whether the flow is finished, and whether
 // opening the group should go to its setup pages. Pure: every step's state
 // comes from the group's synced data on the device (`gettingStarted.sync.ts`

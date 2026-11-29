@@ -1,7 +1,7 @@
 import { openWith, sealingKey, sealWith } from "./seal";
 
-// Google refresh tokens (and a Connect's PKCE verifier) at rest
-// (appointments-2): AES-256-GCM (`seal.ts`) under GOOGLE_TOKEN_KEY, with the
+// Google refresh tokens (and a Connect's PKCE verifier) at rest:
+// AES-256-GCM (`seal.ts`) under GOOGLE_TOKEN_KEY, with the
 // row's id (the connection's, or the OAuth state's) as associated data.
 // Production refuses to connect without the key; dev and tests use a fixed
 // one. Server only; a sealed or opened token is never logged.

@@ -2,7 +2,7 @@ import { getDb, userSchema } from "@caretook/data";
 import { APIError } from "better-auth/api";
 import { eq, sql } from "drizzle-orm";
 
-// Disabled accounts (admin PRD, slice 3). Staff disable an account through
+// Disabled accounts. Staff disable an account through
 // accountAdminService, which signs every session out in the same
 // transaction; this is how Better Auth then refuses it, in one place:
 // session creation, password and code sign-in, sync tokens, getAuthUser and

@@ -191,7 +191,7 @@ export const runActions = async (
       if (!writer) return refuse("You don't have permission to do that.", index);
       const { type: _type, ...input } = action;
       // Checked as before (a live event in the group), but the event is a
-      // link row, never the old `event_id` column (planner-3).
+      // link row, never the old `event_id` column.
       const todo = await plannedTodo(db, groupId, input);
       if (!todo.ok) return refuse(todo.error, index, todo.issues);
       const link = input.eventId ? entryTodoRow(db, groupId, input.eventId, todo.row.id) : null;

@@ -7,16 +7,16 @@ import { at, fx, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../../../te
 import { clearUndo } from "~/lib/medications/passUndo";
 import { runActions } from "~/lib/assistant/quickEntry.sync";
 import * as newTodo from "../todos/new/route";
-import * as timeline from "./route";
+import * as timeline from "./timelineWithBox";
 import { rowWith, TIMELINE_URL } from "./timelineWorld";
 import { found, waitUntil } from "../../../../../test/found";
 import { addDays, localDate } from "@caretook/data/domain";
 
-// Quick entry adds todos (todos slice 7), on the test device (offline): a
+// Quick entry adds todos, on the test device (offline): a
 // `todo:` line previews as a todo card ("Todo · Due tomorrow 17:00", its
 // title and assignee), saves through the runner with the rest of the line,
 // Undo takes it back, and Edit opens the add-todo sheet filled in. A note
-// line that says a time ahead is a todo too (planner-2: notes are past-only),
+// line that says a time ahead is a todo too (notes are past-only),
 // with the note, dated now, one tap away. The parser's phrases are rows in
 // quickEntry.test.ts.
 
