@@ -5,7 +5,7 @@ import type { NewItemDraft } from "./quickEntryNewItem";
 import type { ResolvedTime, TimeDirection, TimeSpec } from "../../../domain/assistant/quickEntryTime";
 import type { VocabularyMatch, VocabularyRole } from "../../../domain/assistant/quickEntryVocabulary";
 import type { QuickEntryPageContext } from "../../../domain/assistant/quickEntryPage";
-import type { UnitChoices, UnitFor, VitalFieldSpec, VitalReading, VitalType } from "../timeline/vitals";
+import type { UnitChoices, VitalFieldSpec, VitalReading, VitalType } from "../timeline/vitals";
 
 import { DEVICE_FUTURE_SKEW_MS, FUTURE_DATE_MESSAGE, localDate } from "../../../domain/core/entryTiming";
 import {
@@ -18,6 +18,7 @@ import {
 import { findVocabulary, vocabularyWord } from "../../../domain/assistant/quickEntryVocabulary";
 import { readRepeat } from "../../../domain/assistant/quickEntryRepeat";
 import { keepsNewItemLine, readNewItem } from "./quickEntryNewItem";
+import { IMPLYING_UNITS, UNIT_WORDS, VITAL_WORDS } from "../../../domain/assistant/quickEntryVitalWords";
 import { foldSearchText } from "../../../domain/search/search";
 import { TODO_LIMITS } from "../todos/todo";
 import { localTime } from "../../../domain/todos/todoRules";
@@ -246,66 +247,6 @@ const FILLER = new Set([
   "=",
 ]);
 
-/** Vital keywords (longest first within a type), lowercase words. */
-const VITAL_WORDS: [string[], VitalType][] = [
-  [["blood", "pressure"], "bloodPressure"],
-  [["bp"], "bloodPressure"],
-  [["b/p"], "bloodPressure"],
-  [["heart", "rate"], "heartRate"],
-  [["heartrate"], "heartRate"],
-  [["hr"], "heartRate"],
-  [["pulse", "ox"], "spo2"],
-  [["pulse"], "heartRate"],
-  [["temperature"], "temperature"],
-  [["temp"], "temperature"],
-  [["fever"], "temperature"],
-  [["oxygen", "saturation"], "spo2"],
-  [["oxygen", "sat"], "spo2"],
-  [["oxygen", "sats"], "spo2"],
-  [["o2", "sat"], "spo2"],
-  [["o2", "sats"], "spo2"],
-  [["oxygen"], "spo2"],
-  [["spo2"], "spo2"],
-  [["sp02"], "spo2"],
-  [["sats"], "spo2"],
-  [["sat"], "spo2"],
-  [["o2"], "spo2"],
-  [["respiratory", "rate"], "respiratoryRate"],
-  [["breathing", "rate"], "respiratoryRate"],
-  [["resp", "rate"], "respiratoryRate"],
-  [["respirations"], "respiratoryRate"],
-  [["breaths"], "respiratoryRate"],
-  [["resp"], "respiratoryRate"],
-  [["rr"], "respiratoryRate"],
-  [["weight"], "weight"],
-  [["weighs"], "weight"],
-  [["weighed"], "weight"],
-  [["wt"], "weight"],
-  [["blood", "sugar"], "bloodGlucose"],
-  [["blood", "glucose"], "bloodGlucose"],
-  [["sugar"], "bloodGlucose"],
-  [["glucose"], "bloodGlucose"],
-  [["bg"], "bloodGlucose"],
-  [["bs"], "bloodGlucose"],
-  [["bgl"], "bloodGlucose"],
-  [["cbg"], "bloodGlucose"],
-  [["bowel", "movement"], "bowelMovement"],
-  [["bowels"], "bowelMovement"],
-  [["bowel"], "bowelMovement"],
-  [["bm"], "bowelMovement"],
-  [["stool"], "bowelMovement"],
-  [["poop"], "bowelMovement"],
-  [["pooped"], "bowelMovement"],
-  [["urine", "output"], "urineOutput"],
-  [["urine"], "urineOutput"],
-  [["urinated"], "urineOutput"],
-  [["pee"], "urineOutput"],
-  [["peed"], "urineOutput"],
-  [["voided"], "urineOutput"],
-  [["uo"], "urineOutput"],
-  [["slept"], "sleep"],
-  [["sleep"], "sleep"],
-];
 /** Every word of every vital keyword, longest first: what a number joined to a word splits from. */
 const VITAL_KEYWORD_WORDS = [...new Set(VITAL_WORDS.flatMap(([words]) => words))].sort(
   (a, b) => b.length - a.length,
@@ -612,71 +553,6 @@ type FoundVital = {
   units: UnitChoices;
   used: number[];
 };
-
-const UNIT_WORDS: Record<
-  string,
-  { measure: keyof UnitChoices; unit: UnitFor<keyof UnitChoices> } | { fixed: VitalType[] }
-> = {
-  f: { measure: "temperature", unit: "f" },
-  "°f": { measure: "temperature", unit: "f" },
-  fahrenheit: { measure: "temperature", unit: "f" },
-  c: { measure: "temperature", unit: "c" },
-  "°c": { measure: "temperature", unit: "c" },
-  celsius: { measure: "temperature", unit: "c" },
-  "°": { fixed: ["temperature"] },
-  degrees: { fixed: ["temperature"] },
-  kg: { measure: "weight", unit: "kg" },
-  kgs: { measure: "weight", unit: "kg" },
-  kilo: { measure: "weight", unit: "kg" },
-  kilos: { measure: "weight", unit: "kg" },
-  lb: { measure: "weight", unit: "lb" },
-  lbs: { measure: "weight", unit: "lb" },
-  pound: { measure: "weight", unit: "lb" },
-  pounds: { measure: "weight", unit: "lb" },
-  "mg/dl": { measure: "glucose", unit: "mg/dL" },
-  mgdl: { measure: "glucose", unit: "mg/dL" },
-  mmol: { measure: "glucose", unit: "mmol/L" },
-  "mmol/l": { measure: "glucose", unit: "mmol/L" },
-  ml: { measure: "volume", unit: "mL" },
-  mls: { measure: "volume", unit: "mL" },
-  cc: { measure: "volume", unit: "mL" },
-  oz: { measure: "volume", unit: "fl oz" },
-  floz: { measure: "volume", unit: "fl oz" },
-  bpm: { fixed: ["heartRate", "respiratoryRate"] },
-  "%": { fixed: ["spo2"] },
-  mmhg: { fixed: ["bloodPressure"] },
-  h: { fixed: ["sleep"] },
-  hr: { fixed: ["sleep"] },
-  hrs: { fixed: ["sleep"] },
-  hour: { fixed: ["sleep"] },
-  hours: { fixed: ["sleep"] },
-  "/min": { fixed: ["respiratoryRate"] },
-};
-
-/** Units that say which vital a number is, without a keyword ("65 kg", "72 bpm", "99.1°F"). */
-const IMPLYING_UNITS: Record<string, VitalType> = {
-  kg: "weight",
-  kgs: "weight",
-  lb: "weight",
-  lbs: "weight",
-  pounds: "weight",
-  bpm: "heartRate",
-  "°f": "temperature",
-  "°c": "temperature",
-  fahrenheit: "temperature",
-  celsius: "temperature",
-  "mg/dl": "bloodGlucose",
-  mgdl: "bloodGlucose",
-  mmol: "bloodGlucose",
-  "mmol/l": "bloodGlucose",
-};
-
-/** The words that name or imply a vital, so a table can cover every one of them. */
-export const QUICK_ENTRY_VITAL_WORDS = {
-  keywords: VITAL_WORDS,
-  units: UNIT_WORDS,
-  implying: IMPLYING_UNITS,
-} as const;
 
 const MEASURE_OF: Partial<Record<VitalType, keyof UnitChoices>> = {
   temperature: "temperature",
