@@ -294,6 +294,7 @@ const refresh = async (request: Request, userId: string, send: SettingsChange | 
     cacheSettings(userId, {
       units: me.units,
       timelineView: me.timelineView,
+      providersView: me.providersView,
       tagsView: me.tagsView,
       easyMode: me.easyMode,
       daySummary: me.daySummary,
