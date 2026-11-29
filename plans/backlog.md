@@ -49,6 +49,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `code-health-7` | hold | `code-health-3`, `contract-migrations`, `code-health-6` | `apps/web/app/lib/core/refusals.test.ts`, `apps/web/app/lib/appointments/appointments.sync.ts`, `apps/web/app/lib/appointments/series.sync.ts`, `apps/web/app/lib/care-periods/carePeriods.sync.ts`, `apps/web/app/lib/assistant/quickEntry.sync.ts`, `apps/web/app/lib/profiles/conditions.sync.ts`, `apps/web/app/lib/todos/entryTodos.sync.ts`, `apps/web/app/lib/tags/tags.sync.ts`, `apps/web/app/lib/todos/todos.sync.ts`, `packages/data/src/services/upserted.ts`, `packages/data/src/services/upserted.int.test.ts`, `packages/data/src/services/todoService.ts`, `packages/data/src/services/serviceLayout.test.ts` | — |
 | `code-health-8` | done | `code-health-3` | `scripts/build/planRefs.test.mjs` | — |
 | `code-health-12` | — | `code-health-8` | `scripts/build/planRefs.test.mjs`, `packages/auth/`, `packages/notifications/`, `packages/data/scripts/` | packages/ half of the plan-reference comment sweep (B-1090) |
+| `code-health-13` | — | `code-health-12` | — | — |
 | `code-health-4` | done | `simple-mode` | `packages/data/src/constants/roles.ts`, `packages/data/src/constants/roleCopies.test.ts`, `packages/data/src/domain/todos/todoRules.ts`, `packages/data/scripts/googleSmoke.ts`, `packages/notifications/src/templates/groupInvite.tsx`, `packages/notifications/src/templates/joinRequests.tsx`, `packages/notifications/src/templates/staffGroupChange.tsx`, `apps/web/app/lib/app-shell/groupSetup.ts`, `apps/web/app/routes/app/groups/layout/setupRedirect.ts`, `apps/web/app/routes/app/groups/settings/assistants/assistants.ts`, `apps/web/app/routes/app/groups/settings/groupSettings.ts`, `apps/web/app/routes/app/groups/settings/members/invites.ts`, `apps/web/app/routes/app/groups/timeline/InviteSomeoneCard.tsx`, `apps/web/app/routes/admin/group/`, `apps/web/app/routes/connectors/connect/ConnectConsent.tsx`, `scripts/eslint/`, `eslint.config.js` | to write (B-363), cut from code-health-2 by its planner, 2026-11-28; the planner's findings are in plans/code-health-2-prd.md Notes. The call-site sweep touches data-rights' and account-security-2's hot files: that part waits for both. |
 | `code-health-5` | done | `code-health-4`, `data-rights`, `account-security-2` | `packages/data/src/services/careGroupMemberService.ts`, `packages/data/src/services/careGroupInviteService.ts`, `packages/data/src/services/careGroupService.ts`, `packages/data/src/services/groupAdminService.ts`, `packages/data/src/services/assistantRequestService.ts`, `packages/data/src/services/calendarSettingService.ts`, `packages/api/src/connectors/connect.ts`, `packages/api/src/connectors/tools/groupOverview.ts`, `packages/api/src/connectors/mcp.int.test.ts`, `apps/web/app/routes/app/groups/settings/details/route.tsx`, `apps/web/app/routes/app/groups/profile/profileWorld.tsx`, `scripts/eslint/role-guard.mjs`, `scripts/eslint/rules.test.mjs` | The services' and API's role-name sweep (B-1060), cut from code-health-4 |
 | `contract-migrations` | done | `data-rights` | `packages/data/src/db/migrations/`, `packages/data/src/services/todoService.ts`, `packages/data/src/services/entryTodoService.ts`, `packages/data/src/services/timelineEntryService.ts`, `packages/data/src/services/appointmentSeriesService.ts`, `packages/data/src/db/schema/appointments/appointmentSeries.ts`, `packages/data/src/db/schema/care-groups/`, `packages/data/src/permissions/care-groups.ts`, `packages/data/src/db/roles/rolesSql.ts`, `packages/api/src/syncRegistry.ts`, `powersync/sync-config.yaml` | **On hold 2026-11-21: planning was burning too much Fable usage (nothing wrong with the topic; B-477).** Contract steps tracked from fixes-nit (B-379): B-455, B-456, B-457. Migrations: run alone in its wave. To write. |
@@ -155,6 +156,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `code-health-10` | — | `code-health-6` | — | — |
 | `code-health-11` | — | `code-health-6` | — | — |
 | `risa-pin` | done | — | — | — |
+| `ci-flakes` | hold (2026-11-29: parked flakes out of fixes-tooling so the standing run stops restarting idle; release on the user's word) | — | — | Parked CI flakes and test-gate gaps; release on the user's word |
 
 ## Summary
 
@@ -198,8 +200,8 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-564 | change | triaged | hosting |  | App-store prerequisites for the Capacitor apps |
 | B-565 | feature | triaged | data-rights-2 |  | Ownership transfer: a last owner can hand a care group to another member |
 | B-665 | change | triaged | onboarding-3 |  | Remove the standalone Invite someone notice from the Timeline; inviting lives in the onboarding setup steps |
-| B-750 | bug | triaged | fixes-tooling |  | Second-zone failures past the filing cap: test files that fail in America/New_York beyond the release tier's 10 filings |
-| B-752 | bug | triaged | fixes-tooling | prd/fixes-bug | timelineJump.browser.test.tsx can hang a components shard in CI |
+| B-750 | bug | triaged | ci-flakes |  | Second-zone failures past the filing cap: test files that fail in America/New_York beyond the release tier's 10 filings |
+| B-752 | bug | triaged | ci-flakes | prd/fixes-bug | timelineJump.browser.test.tsx can hang a components shard in CI |
 | B-759 | feature | triaged | onboarding-3 |  | Install-the-app tip on mobile browsers: a step in onboarding, then a dismissable tip at sign-in until installed or 'never show again' |
 | B-791 | bug | staging | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/groups/profile/emergency.browser.test.tsx: the owner's sheet builds the list: a membe… |
 | B-795 | chore | triaged |  |  | Clean Caretook's history of the orchestration tooling and its bloat |
@@ -207,16 +209,16 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-853 | chore | triaged | marketing |  | Connect ChatGPT (Developer mode) and Claude to a care group by hand on staging before the marketing link is shared |
 | B-854 | chore | triaged | marketing |  | Confirm Google OAuth verification before the marketing link is shared (Google Calendar connect works only for test users until then) |
 | B-858 | feature | triaged | onboarding-3 |  | Connect your AI assistant setup nudge: the last onboarding toast, opening group settings Assistants |
-| B-863 | chore | triaged | fixes-tooling |  | CI's unit shards balance by file count: widen shards.mjs's SHARD_JOB to the unit-N jobs and refresh component-durations.json from a unit run (predicted 344/288 s of file time against 316/316 balanced) |
+| B-863 | chore | dropped | fixes-tooling |  | CI's unit shards balance by file count: widen shards.mjs's SHARD_JOB to the unit-N jobs and refresh component-durations.json from a unit run (predicted 344/288 s of file time against 316/316 balanced) |
 | B-896 | feature | triaged | quick-entry-4 |  | Quick entry cheat sheet and vocabulary pages, linked from quick entry (and onboarding), so people learn everything it understands without guessing; just before launch |
 | B-901 | plan | triaged | onboarding-3 |  | Onboarding plan for invited users, based on their user type (we already have one for care group… |
 | B-907 | change | landed | fixes-tooling | prd/fixes-tooling | Tests: drop assertions that pin fixed UI copy word for word |
 | B-919 | feature | triaged | care-booklet-2 |  | Printed medication guide page for each medication, as booklet pages |
 | B-921 | bug | staging | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx: tagging an entry a writer applies, rem… |
 | B-938 | feature | in-progress | med-intervals | prd/med-intervals | Interval schedules for medications and Med times: every N hours, changed often (hospice: PRN, then every 6 h, 4 h, 3 h), each next dose due from the last due time or from when it was given |
-| B-954 | bug | triaged | fixes-tooling |  | Browser checks and prd serve run on a stack whose applied migrations are behind the repo's, so a missing column fails a check far from its cause |
+| B-954 | bug | dropped | fixes-tooling |  | Browser checks and prd serve run on a stack whose applied migrations are behind the repo's, so a missing column fails a check far from its cause |
 | B-965 | change | landed | fixes-perf | prd/fixes-perf | Group the tiny shared app helper chunks on the first /app load |
-| B-977 | feature | triaged | fixes-tooling |  | Human deploy path run from GitHub: a workflow_dispatch 'Deploy to staging' (cut a release candidate from dev, run the candidate tier, promote on green) and 'Deploy to production' (staging to main PR, release gate, merge), today only the local risa ci candidate cut / promote and pnpm prd ci release |
+| B-977 | feature | triaged | hosting |  | Human deploy path run from GitHub: a workflow_dispatch 'Deploy to staging' (cut a release candidate from dev, run the candidate tier, promote on green) and 'Deploy to production' (staging to main PR, release gate, merge), today only the local risa ci candidate cut / promote and pnpm prd ci release |
 | B-981 | feature | triaged | med-intervals-2 |  | Interval Med times: a Med time every N hours (from due or given) so a group's frequency changes in one edit, and as-needed Med times (B-938 part 2) |
 | B-1013 | feature | ready | free-limits-2 | prd/free-limits-2 | Free plan: limit account creation per address, so one person can't make many free accounts to get… |
 | B-1014 | feature | triaged | documents |  | Per-user storage quota for document uploads: total bytes per user (and per group) on free, checked… |
@@ -236,7 +238,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1042 | feature | triaged | quick-entry-4 |  | Quick entry acts on existing things: 'done <todo>', 'skip <pass>', 'tag that <tag>', 'move <event> to <time>' |
 | B-1043 | feature | triaged | quick-entry-find |  | Quick entry find, switch and contact: 'find <text>' opens search, 'switch to <group>', 'call <provider>' opens the dialer |
 | B-1044 | feature | triaged | quick-entry-find |  | Quick entry 'go to <provider or medication>' by name (after moving the parser's name matchers into the assistant domain) |
-| B-1045 | bug | triaged | fixes-tooling |  | Inbox handoff (risa rotate --self) didn't work |
+| B-1045 | bug | dropped | fixes-tooling |  | Inbox handoff (risa rotate --self) didn't work |
 | B-1046 | bug | in-progress | fixes-bug | prd/fixes-bug | Timeline sometimes renders blank: only the Today header and vitals summary show, the rest of the… |
 | B-1050 | change | triaged | undo-first |  | Finishing a todo's last subtask silently completes the parent and it vanishes from the list;… |
 | B-1052 | change | triaged | fixes-ui |  | Todo tick Undo shows in the page (an inline 'Done: … Undo' line under the list) instead of the… |
@@ -278,7 +280,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1114 | change | landed | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/routes/app/groups/ settings, planner, profile, todos, todo (part of B-907) |
 | B-1115 | change | landed | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in the other apps/web/app/routes/ tests, medications excepted (part of B-907) |
 | B-1116 | bug | landed | med-intervals | prd/med-intervals | An interval dose answered just before a range starts drops its in-range slot, so visit prep undercounts and yesterday loses an early-answered midnight dose |
-| B-1117 | chore | inbox |  |  | Widen the plan-reference guard to comments naming a topic without the word PRD (hyphenated topic names from the PRD table, like '(appointments-2)', '(tags-2)': about 455 lines in 307 files, most in apps/), and rewrite them to say what the code does |
+| B-1117 | chore | triaged | code-health-13 |  | Widen the plan-reference guard to comments naming a topic without the word PRD (hyphenated topic names from the PRD table, like '(appointments-2)', '(tags-2)': about 455 lines in 307 files, most in apps/), and rewrite them to say what the code does |
 | B-1118 | change | landed | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in the app/groups/booklet/ and periods/ tests (part of B-907) |
 | B-1119 | change | landed | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in the app/groups/medication/ tests (part of B-907) |
 | B-1120 | bug | triaged | fixes-bug |  | Weekly sheet lays out each day by the present schedule only, not the timing that day had, so a mid-week schedule change (clock or interval) prints wrong lines for the earlier days |
@@ -676,17 +678,18 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 ### B-750 · bug · Second-zone failures past the filing cap: test files that fail in America/New_York beyond the release tier's 10 filings
 
 - status: triaged
-- prd: fixes-tooling
+- prd: ci-flakes
 - owner:
 - commit:
 
 - 2026-11-24 (prd/test-health-2): Standing umbrella for release.mjs ZONE_OVERFLOW_ITEM (moved off B-372 by test-health-2 slice 6). Each overflow note lists the extra files; split each into its own fixes-bug item when triaged.
 - 2026-11-27 (Robert Bo Davis): Parked 2026-11-27 by the backlog sweep (standing order): not runnable, so fixes-bug kept restarting idle. B-750 waits for overflow notes naming files; B-752 waits for a recurrence named by B-753's watchdog. Move back to fixes-bug when there is something to act on.
+- 2026-11-29 (Robert Bo Davis): Moved from fixes-tooling to ci-flakes (held): parked, so fixes-tooling stops restarting with nothing runnable (fixes-tooling orchestrator's lane check, 2026-11-29).
 
 ### B-752 · bug · timelineJump.browser.test.tsx can hang a components shard in CI
 
 - status: triaged
-- prd: fixes-tooling
+- prd: ci-flakes
 - owner: prd/fixes-bug
 - commit:
 
@@ -695,6 +698,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-25 (slice/fixes-bug/68): Slice 68 (fixes-bug): no cause found in the file, no change made. CI log of job 138492364178: each test logs PowerSync's 'Multiple tab support' warning as its database opens; test 3 opened at 13:55:18.21, test 4 never did, so the stop is in test 3 or its afterEach, not the Back/history tests 8-10. Every await in test 3 and in openTimeline/settle/closeDevices is under Vitest's browser-side test or hook timer (15 s / its hook timeout), and the harness routes through createRoutesStub (a memory router), so Back never touches the runner's history and nothing in the file or the timeline screen navigates the frame (no location.* in the screen; entry.client's staleChunk isn't loaded). A timer that never fires means the tab's main thread stopped (a sync or microtask-only loop, or wa-sqlite on the main thread, useWebWorker:false) or the tester frame was lost; Chrome answers Vitest 5's websocket heartbeat from the network stack, so neither is detected. Not reproduced: 8 repeats of the whole file in both zone projects and 15 of test 3 alone all passed. No in-page timeout can catch this; the node-side watchdog of B-753 is what would fail it with its name. Only hang of its kind in the last 200 CI runs (the other two cancelled components runs were cancelled by hand at 6 min).
 - 2026-11-25 (prd/fixes-bug): fixes-bug slice 68 (2026-11-25): no fix; the hang is in test 3 or its teardown (not the Back tests), not reproducible (file x8 both zones, test 3 x15). An in-page timeout can't catch a frozen page; wait for B-753's Node-side watchdog to name it if it recurs. Kept open, back to triaged.
 - 2026-11-27 (Robert Bo Davis): Parked 2026-11-27 by the backlog sweep (standing order): not runnable, so fixes-bug kept restarting idle. B-750 waits for overflow notes naming files; B-752 waits for a recurrence named by B-753's watchdog. Move back to fixes-bug when there is something to act on.
+- 2026-11-29 (Robert Bo Davis): Moved from fixes-tooling to ci-flakes (held): parked, so fixes-tooling stops restarting with nothing runnable (fixes-tooling orchestrator's lane check, 2026-11-29).
 
 ### B-759 · feature · Install-the-app tip on mobile browsers: a step in onboarding, then a dismissable tip at sign-in until installed or 'never show again'
 
@@ -768,13 +772,15 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-863 · chore · CI's unit shards balance by file count: widen shards.mjs's SHARD_JOB to the unit-N jobs and refresh component-durations.json from a unit run (predicted 344/288 s of file time against 316/316 balanced)
 
-- status: triaged
+- status: dropped
 - prd: fixes-tooling
 - owner:
 - commit:
 
 - 2026-11-26 (prd/test-time-gates): From test-time-gates slice 6's fix (run 45760087788: unit-1 138 s, unit-2 123 s).
 - 2026-11-26 (Robert Bo Davis): Risa tooling: held with fixes-tooling for the work account (the user, 2026-11-26)
+- 2026-11-29 (Robert Bo Davis): Dropped here: Risa tooling, sent to Risa's backlog with risa message (2026-11-29).
+- 2026-11-29 (Robert Bo Davis): Filed in Risa as RISA-1180.
 
 ### B-896 · feature · Quick entry cheat sheet and vocabulary pages, linked from quick entry (and onboarding), so people learn everything it understands without guessing; just before launch
 
@@ -850,7 +856,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-954 · bug · Browser checks and prd serve run on a stack whose applied migrations are behind the repo's, so a missing column fails a check far from its cause
 
-- status: triaged
+- status: dropped
 - prd: fixes-tooling
 - owner:
 - commit:
@@ -859,6 +865,8 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-27 (prd/fixes-bug): Hit again 2026-11-27 on fixes-bug's own stack (loop1) at wave 17's browser checks: roundtrip failed with uploads waiting:2 on both devices; pnpm datastore:reset made it pass.
 - 2026-11-28 (prd/fixes-tooling): Hit again 2026-11-28 (fixes-tooling wave 12): after risa sync merged free-limits' user.group_limit, serve --restart kept the old schema; sign-in 500'd (column group_limit does not exist) and both browser checks failed at sign-in; pnpm datastore:migrate fixed it.
 - 2026-11-28 (prd/fixes-tooling): 2026-11-28 (prd/fixes-tooling wave 14): same family: a dev merge into a running PRD worktree rewrote powersync/sync-config.yaml (tag.color, 46b45b175) but the stack's PowerSync kept the old sync rules for ~2 h, so roundtrip failed at 'tag's 7 streamed columns' (color → null) even after datastore:migrate; docker restart of that worktree's powersync container fixed it. risa sync / serve --restart should restart PowerSync when powersync/ changed.
+- 2026-11-29 (Robert Bo Davis): Dropped here: Risa tooling, sent to Risa's backlog with risa message (2026-11-29).
+- 2026-11-29 (Robert Bo Davis): Filed in Risa as RISA-1179.
 
 ### B-965 · change · Group the tiny shared app helper chunks on the first /app load
 
@@ -874,9 +882,11 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 ### B-977 · feature · Human deploy path run from GitHub: a workflow_dispatch 'Deploy to staging' (cut a release candidate from dev, run the candidate tier, promote on green) and 'Deploy to production' (staging to main PR, release gate, merge), today only the local risa ci candidate cut / promote and pnpm prd ci release
 
 - status: triaged
-- prd: fixes-tooling
+- prd: hosting
 - owner:
 - commit:
+
+- 2026-11-29 (Robert Bo Davis): Moved from fixes-tooling to hosting (held): a deploy-path feature, not a fix.
 
 ### B-981 · feature · Interval Med times: a Med time every N hours (from due or given) so a group's frequency changes in one edit, and as-needed Med times (B-938 part 2)
 
@@ -1073,7 +1083,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1045 · bug · Inbox handoff (risa rotate --self) didn't work
 
-- status: triaged
+- status: dropped
 - prd: fixes-tooling
 - owner:
 - commit:
@@ -1082,6 +1092,8 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-28 (Robert Bo Davis): A Risa bug (risa rotate --self); passed to the risa backlog session 2026-11-28.
 - 2026-11-28 (Robert Bo Davis): Filed in Risa as RISA-1082 (related: RISA-1077). The fix comes with a Risa tag.
 - 2026-11-28 (Robert Bo Davis): RISA-1082 (rotate --self reports whether the hand-off took) shipped in Risa v0.2.2 (0a8c02c), 2026-11-28; Caretook gets it once its Risa pin moves to v0.2.2.
+- 2026-11-29 (Robert Bo Davis): Dropped here: Risa tooling, sent to Risa's backlog with risa message (2026-11-29).
+- 2026-11-29 (Robert Bo Davis): Filed in Risa as RISA-1178.
 
 ### B-1046 · bug · Timeline sometimes renders blank: only the Today header and vitals summary show, the rest of the…
 
@@ -1490,12 +1502,13 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1117 · chore · Widen the plan-reference guard to comments naming a topic without the word PRD (hyphenated topic names from the PRD table, like '(appointments-2)', '(tags-2)': about 455 lines in 307 files, most in apps/), and rewrite them to say what the code does
 
-- status: inbox
-- prd:
+- status: triaged
+- prd: code-health-13
 - owner:
 - commit:
 
 - 2026-11-29 (plan/code-health-12): Filed by the code-health-12 planner (2026-11-29, decided by skeptic s128, ask a497): B-1090's note flagged these; code-health-12's six slices are full with the guard's current matches. Area and doc names (app-shell, ui-kit, care-periods) are not plan references; single-word topic names can't be matched safely.
+- 2026-11-29 (Robert Bo Davis): Proposed code-health-13 (after code-health-12): code-health-12's follow-up, about 455 lines in 307 files, far too big for a fix.
 
 ### B-1118 · change · Tests: drop word-for-word copy pins in the app/groups/booklet/ and periods/ tests (part of B-907)
 
