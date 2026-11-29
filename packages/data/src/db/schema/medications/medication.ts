@@ -68,13 +68,16 @@ export type ScheduleSlot = { passId: string; amount?: string } | { time: string;
  * time zone), every few hours (an `IntervalRule`, with an optional amount
  * for each dose), or as needed with an optional maximum per day.
  *
+ * An interval's `passId` is the med time it comes from: `scheduleWithPasses`
+ * sets it (medicationPass.ts). It's never stored; the Zod schema refuses it.
+ *
  * Older builds wrote `{ type: "scheduled", times }`: every read goes through
  * `normalizeSchedule` (and the Zod schema, which uses it), so those read as
  * time slots. Writes always use `slots`.
  */
 export type MedicationSchedule =
   | { type: "scheduled"; slots: ScheduleSlot[] }
-  | ({ type: "interval"; amount?: string } & IntervalRule)
+  | ({ type: "interval"; amount?: string; passId?: string } & IntervalRule)
   | { type: "asNeeded"; maxPerDay?: number };
 
 const timestampColumn = (name: string) =>
@@ -237,6 +240,14 @@ const upgradeScheduleShape = (value: unknown): unknown => {
   const { times, ...rest } = raw;
   return { ...rest, slots: Array.isArray(times) ? times.map((time: unknown) => ({ time })) : times };
 };
+
+/** When a pass falls: at its clock `time` (null), or every few hours. */
+export type PassTiming = ({ type: "interval" } & IntervalRule) | null;
+
+/** A pass's timing: null, or the shared interval rule. */
+export const passTimingZSchema = intervalRuleZSchema
+  .extend({ type: z.literal("interval") })
+  .nullable() satisfies z.ZodType<PassTiming, unknown>;
 
 const slotAmountZSchema = z
   .string()
@@ -603,7 +614,8 @@ export type MedicationChangeDetails = z.infer<typeof medicationChangeDetailsZSch
 
 /**
  * A `medicationChange` entry for a pass whose time moved ("Morning moved
- * 08:00 → 08:30"): written with the pass (see medicationPass.ts), naming the
+ * 08:00 → 08:30") or whose timing changed (then with both timings, null for a
+ * clock time): written with the pass (see medicationPass.ts), naming the
  * medications that moved with it. It has no one medication.
  */
 export const passMovedDetailsZSchema = z.strictObject({
@@ -612,6 +624,8 @@ export const passMovedDetailsZSchema = z.strictObject({
   passName: z.string(),
   beforeTime: scheduleTimeZSchema,
   afterTime: scheduleTimeZSchema,
+  beforeTiming: passTimingZSchema.optional(),
+  afterTiming: passTimingZSchema.optional(),
   medicationIds: z.array(z.uuid()),
 });
 export type PassMovedDetails = z.infer<typeof passMovedDetailsZSchema>;
