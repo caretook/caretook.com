@@ -1,6 +1,7 @@
 import type { TagTarget } from "@caretook/data/schema";
 import type { ActionResult, CreateResult } from "../core/api";
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
 import {
@@ -56,6 +57,19 @@ export type TagRow = {
 export const tagsQuery = (groupId: string): LocalQuery => ({
   sql: `SELECT id, group_id, name, name_key, created_by, color FROM tag WHERE group_id = ? ORDER BY name_key, id`,
   params: [groupId],
+});
+
+/** A `taggedRecordIdsQuery` row: one link's id. */
+export type TaggedRecordIdRow = DeviceRow<typeof recordTags, "id">;
+
+/**
+ * The ids of the group's links (`record_tag`) to any of the tags in
+ * `tagIdsJson` (a JSON array of tag ids), in id order: a live query on it
+ * reruns when something is tagged or untagged with one of them.
+ */
+export const taggedRecordIdsQuery = (groupId: string, tagIdsJson: string): LocalQuery => ({
+  sql: "SELECT id FROM record_tag WHERE group_id = ? AND tag_id IN (SELECT value FROM json_each(?)) ORDER BY id",
+  params: [groupId, tagIdsJson],
 });
 
 /** A live record's tags, A to Z (none when the record is deleted or missing). */
