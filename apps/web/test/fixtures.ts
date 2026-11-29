@@ -266,7 +266,7 @@ const event = ({ text, ...v }: EntryValues & { text?: string } = {}) => {
   return row("timelineEntries", entry, doc);
 };
 
-/** A symptom, pointing at its name's catalog row as the server sets it (symptom-catalog slice 2). */
+/** A symptom, pointing at its name's catalog row as the server sets it. */
 const symptom = ({ name = "Headache", severity = 3, ...v }: EntryValues & Partial<SymptomDetails> = {}) =>
   row(
     "timelineEntries",
@@ -419,7 +419,7 @@ export const fx = {
   period,
 };
 
-// --- Added by slice 8 (timeline component tests) -----------------------------
+// --- Medication passes -------------------------------------------------------
 
 /** A medication pass (a named round, such as "Morning"), for pass logs: doses whose details carry its id. */
 export const medicationPass = (v: Partial<Values<"medicationPasses">> = {}) => {
@@ -439,7 +439,7 @@ export const medicationPass = (v: Partial<Values<"medicationPasses">> = {}) => {
   });
 };
 
-// --- Added by quick-fixes slice 41 (the emergency sheet's allergies) ---------
+// --- Allergies ---------------------------------------------------------------
 
 /** One of the recipient's allergies. "No known allergies" is the recipient's `noKnownAllergiesAt`. */
 export const allergy = (v: Partial<Values<"recipientAllergies">> = {}) => {
@@ -459,7 +459,7 @@ export const allergy = (v: Partial<Values<"recipientAllergies">> = {}) => {
   });
 };
 
-// --- Added by check-migration slice 10 (the recipient's profile) -------------
+// --- The recipient's profile -------------------------------------------------
 
 type Phone = { label: string; number: string };
 
@@ -508,7 +508,7 @@ export const contactShare = ({
     ...v,
   });
 
-// --- Added by todos slice 1 ---------------------------------------------------
+// --- Todos --------------------------------------------------------------------
 
 /** A todo in the default group: open, unassigned and undated unless overridden (`dueOn` "YYYY-MM-DD", `doneAt` timestamp text). */
 export const todo = (v: Partial<Values<"todos">> = {}) => {
@@ -532,7 +532,7 @@ export const todo = (v: Partial<Values<"todos">> = {}) => {
   });
 };
 
-// --- Added by conditions slice 1 ---------------------------------------------
+// --- Conditions --------------------------------------------------------------
 
 /** One of the recipient's conditions: active, with no since, unless overridden. "No known conditions" is the recipient's `noKnownConditionsAt`. */
 export const condition = (v: Partial<Values<"recipientConditions">> = {}) => {
@@ -555,7 +555,7 @@ export const condition = (v: Partial<Values<"recipientConditions">> = {}) => {
   });
 };
 
-// --- Added by conditions slice 2 ---------------------------------------------
+// --- Condition changes -------------------------------------------------------
 
 /**
  * A condition's change on the timeline (written with the condition, never by
@@ -583,7 +583,7 @@ export const conditionChangeEntry = ({
     }),
   );
 
-// --- Added by conditions slice 4 ---------------------------------------------
+// --- Medications for a condition ---------------------------------------------
 
 /** A medication said to be for a condition (the medication's "For" row). */
 export const medicationCondition = (
@@ -605,7 +605,7 @@ export const medicationCondition = (
   });
 };
 
-// --- Added by conditions slice 3 ---------------------------------------------
+// --- Condition managers ------------------------------------------------------
 
 /** A provider who manages a condition (who diagnosed it is the condition's `diagnosedById`). */
 export const conditionManager = (
@@ -627,7 +627,7 @@ export const conditionManager = (
   });
 };
 
-// --- Added by appointments-2 slice 1 -------------------------------------------
+// --- Series --------------------------------------------------------------------
 
 /**
  * A repeating series in the default group (an appointment series unless
@@ -661,7 +661,7 @@ export const series = (v: Partial<Values<"appointmentSeries">> = {}) => {
   });
 };
 
-// --- Added by symptom-catalog slice 1 ----------------------------------------
+// --- Symptom catalog ---------------------------------------------------------
 
 /** A row of the group's symptom catalog, with its derived id and key ("Nausea" unless given). */
 export const symptomType = (name = "Nausea", v: Partial<Values<"symptomTypes">> = {}) => {
@@ -677,7 +677,7 @@ export const symptomType = (name = "Nausea", v: Partial<Values<"symptomTypes">> 
   });
 };
 
-// --- Added by planner-3 slice 1 ----------------------------------------------
+// --- Entry todos -------------------------------------------------------------
 
 /** A timeline entry linking a todo (the entry's Todos, the todo's Linked to). */
 export const entryTodo = (entryId: string, todoId: string, v: Partial<Values<"timelineEntryTodos">> = {}) => {
@@ -695,7 +695,7 @@ export const entryTodo = (entryId: string, todoId: string, v: Partial<Values<"ti
   });
 };
 
-// --- Added by tags slice 1 ---------------------------------------------------
+// --- Tags --------------------------------------------------------------------
 
 /** A tag in the group's list, with its derived id and key ("Care home move" unless given). */
 export const tag = (name = "Care home move", v: Partial<Values<"tags">> = {}) => {

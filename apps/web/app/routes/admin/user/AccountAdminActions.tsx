@@ -6,7 +6,7 @@ import { AdminCard } from "../AdminCard";
 import { DISABLE_COPY, ENABLE_COPY, ROLE_OPTIONS, setRoleCopy } from "./accountActions";
 import { HelpAction } from "./HelpAction";
 
-// An account's admin-only controls (admin PRD, slice 3): disable or
+// An account's admin-only controls: disable or
 // re-enable it, and its staff role, each behind a confirm with a reason.
 // Only for staff with `users.disable` or `users.setRole` (admins); never on
 // your own account, which the API refuses too.

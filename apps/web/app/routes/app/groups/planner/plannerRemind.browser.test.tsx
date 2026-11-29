@@ -20,7 +20,7 @@ import {
   rowActions,
 } from "./plannerWorld";
 
-// "Remind me" (appointments-2 slice 8): the ⋯ item before Print on Upcoming,
+// "Remind me": the ⋯ item before Print on Upcoming,
 // the timeline and the entry page, for a writer and a viewer; the sheet for
 // each choice and the line that says what will be sent; offline. The server
 // is the test's stand-in for `calendars.overrides.*`; what it decides (own

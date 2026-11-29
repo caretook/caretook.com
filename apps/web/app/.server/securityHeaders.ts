@@ -1,4 +1,4 @@
-// The browser security headers (quick-fixes slice 22, B-81; security review
+// The browser security headers (B-81; security review
 // S-5), built in one place for every web response:
 //
 //   - documents (entry.server.tsx `handleRequest`): the whole set, with a
@@ -107,7 +107,7 @@ export const HOST_HEADERS = {
 export type HeaderOptions = CspOptions & {
   /** HTTPS only: production (a check build too; browsers ignore it over http). */
   hsts?: boolean;
-  /** Staging: `X-Robots-Tag: noindex` on every response (hosting slice 1). */
+  /** Staging: `X-Robots-Tag: noindex` on every response. */
   noindex?: boolean;
 };
 

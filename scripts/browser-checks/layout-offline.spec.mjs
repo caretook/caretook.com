@@ -1,10 +1,10 @@
-// A timeline layout change made offline isn't lost (quick-fixes slice 2):
+// A timeline layout change made offline isn't lost:
 // it's kept pending on the device and reaches the server on the next online
 // load. Online it saves at once, and sign-out clears pending changes. The
 // layout also follows the account: a change made in another browser shows on
 // this one's next load, over its own cached copy.
 //
-// Units save the same way (quick-fixes slice 30): °F → °C chosen offline in
+// Units save the same way: °F → °C chosen offline in
 // Settings is pending, and the next online load sends it.
 //
 // What one device decides is settings.browser.test.tsx's: the Settings <->

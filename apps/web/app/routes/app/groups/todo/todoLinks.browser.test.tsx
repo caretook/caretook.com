@@ -9,8 +9,8 @@ import { renderWithDevice } from "../../../../../test/device";
 import { at, entryTodo, fx, todo, TEST_GROUP } from "../../../../../test/fixtures";
 import { removeEntry } from "~/lib/timeline/timeline.sync";
 
-// The todo page's link rows (todos slice 3), each its kind's shared display
-// (shared-displays slice 6): the provider's `ProviderCard` with its call and
+// The todo page's link rows, each its kind's shared display:
+// the provider's `ProviderCard` with its call and
 // map actions, the event as the timeline's row with its time (struck
 // through when cancelled), the medication's `MedicationCard`, each opening
 // its page; a deleted provider or medication greyed "Removed item"; a deleted
@@ -183,7 +183,7 @@ describe("the todo page's links", () => {
   });
 });
 
-// Linked to lists every linked note and event (planner-3 slice 4): newest
+// Linked to lists every linked note and event: newest
 // first, a note by its title or first line, each opening its page; writers
 // link more and remove links, readers only read.
 
@@ -335,7 +335,7 @@ describe("the todo page's linked entries", () => {
   });
 });
 
-// The shared "Link to" box on the page (todo-links slice 1): a pick links at
+// The shared "Link to" box on the page: a pick links at
 // once, offline: a note or event adds a link row, a provider or medication
 // fills its slot (a second provider replaces the first); Remove unlinks each.
 

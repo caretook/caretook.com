@@ -36,7 +36,7 @@ export function MedicationDetails({
 }: {
   groupId: string;
   medication: LocalMedication;
-  /** The live conditions it's for (conditions slice 4), by name. */
+  /** The live conditions it's for, by name. */
   conditions: readonly { id: string; name: string }[];
   /** The group's passes, deleted ones too: the schedule reads by pass name. */
   passes: readonly SchedulePass[];

@@ -7,7 +7,7 @@ import { vercelPreset } from "@vercel/react-router/vite";
 import { PRERENDER_PATHS } from "./app/routes/marketing/site/pages";
 import { isNative } from "./build-target";
 
-// Vercel's preset (hosting slice 1): web builds on Vercel only (`vercel build`
+// Vercel's preset: web builds on Vercel only (`vercel build`
 // sets VERCEL=1). It splits the server into Vercel functions and writes
 // .vercel/react-router-build-result.json for Vercel's builder. Local and check
 // builds keep build/web/server/index.js for react-router-serve; native has no server.

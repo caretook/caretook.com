@@ -1,4 +1,4 @@
-// /connect's success step (connectors-2 PRD): what the member sees after
+// /connect's success step: what the member sees after
 // Connect, before they go back to their assistant. Pure and client safe.
 
 /** How long the success step stays before returning to the assistant on its own. */

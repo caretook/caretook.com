@@ -6,14 +6,34 @@
 
 **From the user:** none yet.
 
-| Slice | Wave | State   | Merge into `prd/code-health-8` (slice commits) |
-| ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | planned |                                                |
-| 2     | 2    | planned |                                                |
-| 3     | 3    | planned |                                                |
-| 4     | 4    | planned |                                                |
-| 5     | 5    | planned |                                                |
-| 6     | 6    | planned |                                                |
+**Landing mode:** run everything through (started run-through by the dispatcher). Slice models: opus (slice 1: the guard's logic).
+
+**2026-11-28:** resumed after a restart; nothing had started (prd +0 dev, no slice branches). `risa anchors` warns only on names slice 1 creates (`SWEPT`, `sweptFailures`, `LEFT`): not stale. Running topic at wave 1: `fixes-ui`. Wave 1: slice 1 started (worktree code-health-8-1, opus agent spawned; hot set to the guard plus `scripts/`, `apps/web/test/`, `apps/web/react-router.config.ts`).
+
+**Slice 1 handed off** with its slice check red only on dev's breakage: dev's `risa.json` still has `paths.inbox = plans/inbox.md`, which b7de742c5 removed, and `scripts/project/prompt-golden.txt:651` differs (the inbox prompt). Asked the backlog session (Adm Ross) to fix it on dev. Merged as 221749a6c. Wave 1 gate: `full` (`scripts/deploy/env.mjs` has no rule); CI run requested. Wave 1 can't go green until Risa's fixes for RISA-1132 and RISA-1133 are pinned on dev (backlog: don't file an item; it'll message when pinned). Meanwhile wave 2 (slice 2, opus) started: it is ready, and it touches no `scripts/project/`. Running topic at its start: `fixes-ui` (hot: `groups/timeline/`, `groups/settings/symptoms/`, `groups/settings/tags/` → LEFT).
+
+**Slice 2 handed off** green (33 lines in 22 files; 25 `fixes-ui` files in `LEFT`). Merged as 618d8c242. The tip moved past wave 1's CI run, so the gate reruns after the Risa pin and a sync. Wave 1's full run (51a3c536, run 46217232520): `file`, and its one failure is dev's RISA-1132 (`project-data.test.mjs`); nothing of ours failed. Wave 3: slice 3 started (opus); no running topic holds its folders (tags-4 planned, care-booklet done).
+
+**Slice 3 handed off** green (75 lines in 54 files; `SWEPT` now holds `apps/web/app/routes/app/groups/` as one prefix). Merged as 98f4e82ef. Wave 4: slice 4 started (opus); `fixes-ui` holds `routes/app/layout/` and `routes/marketing/` → LEFT.
+
+**Slice 4 handed off** green (55 lines in 34 files; 2 more `fixes-ui` files in `LEFT`, 27 in all). Merged as 1959cb4d0. Wave 5: slice 5 started (opus); `fixes-ui` holds `components/entry/`, `components/medications/`, `components/ui/FilterMenu` → LEFT.
+
+**Slice 5 handed off** green (23 files; 7 more `fixes-ui` files in `LEFT`, 34 in all). Merged as 90f5d4941. Wave 6: slice 6 started (opus); `fixes-ui` holds `lib/medications/` → LEFT and is still running, so its `LEFT` entries stay.
+
+**Slice 6 handed off** green (60 lines in 44 files; `LEFT` 36 files, all `fixes-ui`, none stale; `apps/web/…` prefixes kept). Merged as 4dff3d4df; B-1080 marked done; the 36 `LEFT` files and unmatched topic names noted on B-1090 (`code-health-12`). Hot set back to the guard alone.
+
+**Risa v0.2.7 pinned on dev (763676fc2); synced as 47e9e7dee; guard green on the synced tip. Full run b7d6236a (run 46223038217): `brake`. Blame: dev's B-1101 (prompt golden line 667) and dev's brake B-1103 (the app bundle has yjs and is over budget); ours was the plan's format, fixed. Dev's own tip fails the same (run 46224088357). Backlog (Adm Morrow): B-1103 goes to `fixes-bug` (Capt Saru will message when it's on dev); B-1101 is a Risa bug (the golden renders from the machine's inbox store), so backlog will pin the fix, regenerate the golden on dev and message. B-1103 landed on dev (080cc40, PR #385); backlog cleared landing past B-1101 (waits on RISA-1150, no date). Synced as 161c996ea; guard green. Full run 0f4b5a60 (run 46229998001): `file`, the one failure dev's B-1101. PR #388 opened; Codex clean on 0d92952. Docs folded: `docs/agents/loop.md` names the guard's `SWEPT`/`LEFT` (trimmed to under dev's size). B-1090 notes the 36 `LEFT` files. First land refused: the trim broke the role-docs anchor "Work only inside your worktree." (restored). Landing again with `--tier full`.**
+
+**Next (hand-over):** `risa rotate` refused while the slice worktrees exist (they stay until the gate is green), so this session waits on. Every slice is merged; only the landing is left. It waits on Risa's fixes for RISA-1132 and RISA-1133 pinned on dev (the `risa` pin in `package.json`, at 867f25cf now); the backlog session (Adm Ross) will message when they are. Then: `risa sync`, `risa ci run full --wait` on the synced tip (the tier `risa tier` gave: `full`, for `scripts/deploy/env.mjs`), `risa pr code-health-8`, `risa review code-health-8 --wait`, land with `--tier full`. No browser checks (comments only). Docs at landing: `docs/agents/loop.md` gets the guard's swept list. Slice worktrees 1–6 are kept until the gate is green, then `risa rm code-health-8-<n>`. Last step after the landing: `risa rm code-health-8`.
+
+| Slice | Wave | State  | Merge into `prd/code-health-8` (slice commits) |
+| ----- | ---- | ------ | ---------------------------------------------- |
+| 1     | 1    | merged | 221749a6c (737c16caa)                          |
+| 2     | 2    | merged | 618d8c242 (3c5736faf)                          |
+| 3     | 3    | merged | 98f4e82ef (d421dc123, f12d6afa3)               |
+| 4     | 4    | merged | 1959cb4d0 (9af5a1ecc)                          |
+| 5     | 5    | merged | 90f5d4941 (ee065b0dc)                          |
+| 6     | 6    | merged | 4dff3d4df (4e4082839)                          |
 
 **Backlog:** claim B-1080 when slice 1 starts; `risa backlog done` it when slice 6 merges.
 

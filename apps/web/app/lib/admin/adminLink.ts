@@ -1,6 +1,6 @@
 import { isStaff } from "@caretook/data/schema";
 
-// The account menu's Admin item (admin PRD): staff only (admin and support),
+// The account menu's Admin item: staff only (admin and support),
 // from the session user's global role. On the web it's a path in this app;
 // in the native build (which has no /admin) it's the web's /admin on
 // `VITE_API_ORIGIN`, opened in the browser. Pure, tested.

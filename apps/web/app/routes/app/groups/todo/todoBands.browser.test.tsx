@@ -8,7 +8,7 @@ import { fx, todo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import * as todoRoute from "./route";
 import * as todosRoute from "../todos/route";
 
-// The todo page in bands (ui-kit slice 6): the header band, then each part
+// The todo page in bands: the header band, then each part
 // as a named band in today's order; a viewer sees the parts they saw before
 // (Status only when it's theirs to complete), and a part with nothing to
 // show (no links) leaves no band.
