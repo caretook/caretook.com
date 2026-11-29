@@ -16,7 +16,7 @@ Wave 1 (slices 1–3) landed in dev (72298bc8). Wave 2 (slices 4–7) landed as 
 | ----- | ------ | ------ | --------- |
 | 15    | B-1096 | merged | 8ce49c7f6 |
 
-**2026-11-29 (fixes-nit, wave 8):** med-intervals' last wave landed in dev (c63aefac9, PR #398; Capt Burnham confirmed, its row still `running` only for a docs close-out). Synced dev. Wrote wave 8: slice 15 (B-1096, the print sheets into `components/print/`), agent on opus; handed off 4d02897bb (quick check green), merged 8ce49c7f6. Tier `full` (scripts/ci/component-durations.json). CI run requested.
+**2026-11-29 (fixes-nit, wave 8):** med-intervals' last wave landed in dev (c63aefac9, PR #398; Capt Burnham confirmed, its row still `running` only for a docs close-out). Synced dev. Wrote wave 8: slice 15 (B-1096, the print sheets into `components/print/`), agent on opus; handed off 4d02897bb (quick check green), merged 8ce49c7f6. CI `full` green on f2b8bffc (run 46286820348). Sync: none needed. PR #430; Codex out of credits (review exit 4), landing `--no-review`. Browser `--changed`: none needed. Docs folded by the slice (booklet.md, components.md `print/`). Lesson: a 3-sheet move ran to 33 files (hook warning); fine for renames.
 
 **2026-11-29 (fixes-nit, boundary check 2):** ingest found nothing new; B-1096 still the only triaged fixes-nit item and still held: med-intervals is now `running` (hot `apps/web/app/routes/app/groups/medications/`). No wave 8 written; rotated idle. Next session: recheck that hold.
 
