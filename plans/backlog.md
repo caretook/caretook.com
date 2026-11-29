@@ -265,7 +265,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1125 | bug | staging | fixes-bug | prd/fixes-bug | Todo Undo toast closed with its x: a tick within 10 s still joins the old offer and reads 'Done: 2 to-dos' |
 | B-1126 | bug | ready | fixes-ui | prd/fixes-ui | Jot window jumps up and cuts off its top when the keyboard opens (installed PWA only) |
 | B-1127 | bug | staging | fixes-perf | prd/fixes-perf | Jot is too slow to open on the first tap; quick entry has to feel instant |
-| B-1128 | bug | in-progress | fixes-ui | prd/fixes-ui | Jot doesn't focus its input on open; the user should be able to type at once |
+| B-1128 | bug | ready | fixes-ui | prd/fixes-ui | Jot doesn't focus its input on open; the user should be able to type at once |
 | B-1129 | change | triaged | hotfix-jot-nav |  | Tab bar and Jot, design pass 4: tinted inset active tab, Fable's timeline icon and Jot mark,… |
 | B-1130 | feature | triaged | entry-members |  | Members on timeline entries with roles: a group role catalog (defaults Going, Driver, With, Phone support, Gave, Assisted, Measured; members add their own), shown as member chips in the With row beside providers; @-mentioning a member in a live note adds them as With |
 | B-1131 | feature | triaged | planner-slots |  | Open slots on events: a role with nobody in it ('Driver needed'), an 'I'll take it' button that fills it with you, slots per occurrence on repeating events; Planner filters 'Needs someone' and 'Assigned to me' (events I'm on plus my todos); Today card lines 'Your next' and 'N events need a driver' |
@@ -1275,10 +1275,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1128 · bug · Jot doesn't focus its input on open; the user should be able to type at once
 
-- status: in-progress
+- status: ready
 - prd: fixes-ui
 - owner: prd/fixes-ui
-- commit:
+- commit: a446723f5
 
 - 2026-11-29 (Robert Bo Davis): From the inbox: User 2026-11-29: 'need to focus on input box on open so user can immediately start typing.' On iOS the keyboard opens only when focus() runs inside the tap's own handler, so focus synchronously in the click, not after an await or a lazy load (ties in with the first-open slowness item). (inbox key e0cbf8875d26)
 - 2026-11-29 (Robert Bo Davis): Proposed fixes-ui (with B-1126, same Jot window): focus the input on open, synchronously in the tap so iOS raises the keyboard. Depends on B-1127 (fixes-perf) if the input waits on a lazy load.
