@@ -41,6 +41,13 @@ export const content = {
             "Families and friends looking after someone together: adult children caring for a parent, spouses, siblings, and anyone else helping out. It's built for the people doing the caring, not for clinics or agencies.",
           ],
         },
+        {
+          question: "Does Caretook work for someone who doesn't use apps?",
+          answer: [
+            "Yes. Easy mode keeps the app simple for anyone who finds apps hard. For anyone who'd rather not use one at all, any member can print a care booklet: the profile, the medications, a weekly dose chart to mark by hand, contacts and todos.",
+            "If an owner turns on assistants and a member connects their own Claude or ChatGPT, it can read a photo of a filled-in weekly medication chart and log those doses in Caretook, adding only what isn't there yet. What it reads goes to the AI vendor that member chose.",
+          ],
+        },
       ],
     },
     {
