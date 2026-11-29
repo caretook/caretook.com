@@ -13,7 +13,7 @@ The api area's rules and decisions (AGENTS.md's core rules still apply). An orch
 - **HTTP:** `createRpcHandler({ prefix, allowedOrigins })`:
   - CSRF through `SimpleCsrfProtection` (the client link sends `x-csrf-token`).
   - CORS for `allowedOrigins()` only (`packages/auth/src/host.ts`, shared with Better Auth): `AUTH_TRUSTED_ORIGINS`, plus Capacitor's origins only with `NATIVE_APP_ORIGINS=1` (off in dev, tests, checks and deploys until the native app ships). The list is defined once, in `host.ts`.
-  - `clientIp` is `clientIpOf(headers)` from `host.ts`: the configured `CLIENT_IP_HEADER`'s first entry (`x-vercel-forwarded-for` on Vercel; a spoofed `x-forwarded-for` is ignored), else the first `x-forwarded-for` entry, then `x-real-ip`. Better Auth keys its limits on the same header (`ipAddressHeaders`).
+  - `clientIp` is `host.ts` `clientIpOf(headers)`: the configured `CLIENT_IP_HEADER`'s first entry (`x-vercel-forwarded-for` on Vercel; a spoofed `x-forwarded-for` is ignored), else the first `x-forwarded-for` entry, then `x-real-ip`. Better Auth keys on the same header (`ipAddressHeaders`).
   - GET is refused.
 - **Mounting:** apps/web mounts it at `/rpc/*` through `app/.server/api.ts`. The browser client (`app/lib/core/rpc.ts`) imports the router type only and sends cookies.
 - **Procedures** live in `packages/api/src/<area>/` (with their integration tests); `router.ts` composes the area routers (a removed path fails to typecheck):
@@ -52,6 +52,6 @@ From `CALL_LIMITS` (`src/callLimits.ts`). Its tests fail on a procedure or Bette
 - `sign-in/social`, `sign-up/email`, `change-password`, `change-email`: · BA 3/10 s
 - `oauth2/register`: · 600/min, BA 5/min; `authorize` `token` `introspect` `revoke`: · BA 30, 20, 100, 30/min
 - the rest of `/api/auth/*`: · BA 100/10 s; any request with a session: · · 300/min a session
-- `/mcp`: · 600/min · 60/min a grant; `/api/calendar/:file`: · 60/min · 30/min a token; `/admin/*`: its procedures' 300/min
+- `/mcp`: · 600/min · 60/min a grant; `/api/calendar/:file`: · 60/min · 30/min a token; `/api/google/connect` `callback`: 300/min · 6,000/min; `/admin/*`: its procedures' 300/min
 - `/api/cron/*`: `CRON_SECRET`; `/api/webhooks/resend`: Svix's signature
-- None: `/connect`, `/api/google/*` (session read in process), `/api/reminders/unsubscribe/:token` (signed token), `/.well-known/*` (static), `/dev/*` (404)
+- None: `/connect`, `/api/reminders/unsubscribe/:token` (signed token), `/.well-known/*` (static), `/dev/*` (404)
