@@ -339,7 +339,10 @@ describe("plannedSlotId (the device's dose ids)", () => {
     expect(late).toBe(idAt("2026-11-17T07:30:00.000Z", interval));
     expect(late).toBe(doseSlotId(MEDICATION_ID, "2026-11-16", "@2026-11-17T07:30:00.000Z", "given"));
     // A clock slot at the same time keeps its day-and-time id.
-    const clock = { type: "scheduled", slots: [{ time: "23:30" }] } as const;
+    const clock: Parameters<typeof plannedSlotId>[1]["schedule"] = {
+      type: "scheduled",
+      slots: [{ time: "23:30" }],
+    };
     expect(idAt("2026-11-17T08:20:00.000Z", clock)).toBe(
       doseSlotId(MEDICATION_ID, "2026-11-16", "23:30", "given"),
     );
