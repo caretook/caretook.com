@@ -55,6 +55,6 @@ describe("med times in quick entry", () => {
     const result = await runActions(device.db, TEST_GROUP.id, [
       { type: "givePass", passId: gone.id, occurredAt: new Date(Date.now() - 60_000).toISOString() },
     ]);
-    expect(result).toMatchObject({ ok: false, error: expect.stringMatching(/\bmed time\b/) });
+    expect(result).toMatchObject({ ok: false, error: expect.stringMatching(/\bmed time\b/) as unknown });
   });
 });

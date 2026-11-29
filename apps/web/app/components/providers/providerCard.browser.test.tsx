@@ -128,7 +128,7 @@ describe("one provider display", () => {
       .poll(async () => shows(await rowIn('[data-medication-provider="prescriber"]')))
       .toEqual({
         ...HALVORSEN_SHOWS,
-        name: expect.not.stringContaining("Halvorsen"),
+        name: expect.not.stringContaining("Halvorsen") as unknown,
         href: null,
         badges: [],
         tags: [],
