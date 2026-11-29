@@ -20,20 +20,21 @@ Small tooling fixes: scripts, checks, tests and flakes. There is no PRD: this pl
 - **Wave 15 landed** (2026-11-28) through PR #346 at components (run 46181031223, Codex clean on cf7691e); dev fast-forwarded to 7eaa9e6; to-test/2026-11-28-1433-fixes-tooling.md. Slice 110 (B-1054): session-end clicks the first row's kind filter link (every caretaker timeline row has one), not a symptom row. Slice 111 (B-1057): the tags merge test waits for the dialog to close, then polls the note's chips (a one-shot read raced their live query). Browser check session-end 1/1. Nothing to fold. Lesson: `risa sync` said no merge was needed but `risa pr` refused (dev moved); `risa sync --force` then a CI rerun on the synced tip cleared it. **Idle hand-over:** no slice in flight; the next session starts wave 16 from the waiting items (new: B-1059, frame.browser.test.tsx group-menu flake).
 - **Wave 16 landed** (2026-11-28) through PR #351 at components (run 46184320661, Codex clean on 4aab470); dev 112506e..ab88886 (an unsynced tip sharing no file with dev's one new commit); to-test/2026-11-28-1513-fixes-tooling.md. Slice 112 (B-1059, opus): the frame switch test reopened the group menu during its exit animation (focus never arrived, Escape did nothing); it now waits for the menu to close and for focus before Escape. Nothing to fold. **Wrapped up** on the user's word: no slice in flight; `risa rm fixes-tooling` closes the run so fixes-bug can start. The next fixes-tooling run starts from the waiting items below.
 - **Wave 17 started** (2026-11-29, a new run; dev synced first): slices 113–120 (B-1065, B-1068, B-1097, B-1089, B-1102, B-1104, B-791, B-1073), all on opus (flakes are unexplained bugs; B-1073 is new logic). Left out: B-1082 (medicationTags: med-intervals' hot files), B-1069 (waits on RISA-1093).
+- **Wave 17 merged** (2026-11-29): all eight slices; next: the CI run (full: `scripts/ci/quarantine.txt` changed), then sync, PR, Codex, land. Soft context limit passed: rotate after this landing.
 - **Waiting triaged items for later waves:** B-1082 (after med-intervals), B-1069 (after RISA-1093 ships), B-791 (waits on data-rights' profile routes; failed in quarantine again), B-750 and B-752 (parked, not runnable), B-863 (Risa tooling, held), B-907 (large: ~50 test files), B-921 (candidate to close once quarantine shows it steady), B-954 (Risa's `serve`/`browser`: belongs in Risa), B-977 (a deploy-workflow feature, not a fix), B-1045 (`risa rotate --self`: Risa tooling, likely Risa's).
 - **Watch:** wait on a check with `risa wait check`; confirm any failure alone 3x before calling it a flake. Agent shells need Node 24 first on PATH (`$HOME/.nvm/versions/node/v24.*/bin`).
 - Gotchas: this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`).
 
-| Slice | Item   | State                                                                                             | Merge     |
-| ----- | ------ | ------------------------------------------------------------------------------------------------- | --------- |
-| 113   | B-1065 | merged (70585dd; the click missed a link still moving; 20/20)                                     | b94a829c3 |
-| 114   | B-1068 | merged (b520169; a real TagEditor bug: count unknown until its query answers; 20/20)              | bf7743058 |
-| 115   | B-1097 | working (opus agent spawned 2026-11-29)                                                           | —         |
-| 116   | B-1089 | handed off (de14560; layout-offline 3/3); merges after 113–115                                    | —         |
-| 117   | B-1102 | handed off (9774f6b; reopened during the exit animation, as slice 112; 60/60)                     | —         |
-| 118   | B-1104 | handed off (e09a741; a real lost-tick bug in the booklet route, fixed; 20/20)                     | —         |
-| 119   | B-791  | handed off (35ca848; error focus read one task early, now polled; quarantine line removed; 20/20) | —         |
-| 120   | B-1073 | handed off (5c9d37e; manifest test 8/8); merges after 113–119                                     | —         |
+| Slice | Item   | State                                                                                                                       | Merge     |
+| ----- | ------ | --------------------------------------------------------------------------------------------------------------------------- | --------- |
+| 113   | B-1065 | merged (70585dd; the click missed a link still moving; 20/20)                                                               | b94a829c3 |
+| 114   | B-1068 | merged (b520169; a real TagEditor bug: count unknown until its query answers; 20/20)                                        | bf7743058 |
+| 115   | B-1097 | merged (d4ae809; a real TagPickerSheet bug: toggles drew before the record's tags loaded; 20/20; B-921 closed, other cause) | be7fcd5dd |
+| 116   | B-1089 | merged (de14560; layout-offline 3/3)                                                                                        | 66da602b8 |
+| 117   | B-1102 | merged (9774f6b; reopened during the exit animation, as slice 112; 60/60)                                                   | 2ab4025ec |
+| 118   | B-1104 | merged (e09a741; a real lost-tick bug in the booklet route, fixed; 20/20)                                                   | 1ee555b25 |
+| 119   | B-791  | merged (35ca848; error focus read one task early, now polled; quarantine line removed; 20/20)                               | 835e51279 |
+| 120   | B-1073 | merged (5c9d37e; manifest test 8/8)                                                                                         | 16f46082e |
 
 ## Wave 1
 
