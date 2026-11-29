@@ -8,7 +8,7 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-29). Slice agents on opus (real logic in every slice).
 
-**Now:** wave 3 (slice 6, B-1050) green: CI components run 46314687811 on `532ff5b78`, roundtrip passed; synced (no merge needed); `undo-first-6` removed; docs folded (todos, app-shell). PR #448; Codex out of credits (land `--no-review`). Land refused twice: docs over budget (trimmed, `e61df373f`), then dev moved under a brake (B-1103): `risa sync --force` merged dev as `d864c0e98`; CI components green on it (run 46315604145), landing, then `risa rm undo-first` (last wave). Left for undo-first-2: `QuickEntryBox.tsx:32`, `EasyNow.tsx:17` comments still say 10 s; `UpcomingList` still confirms its delete. Wave 2 landed as `89d7b0744` (PR #445).
+**Now:** done. Wave 3 landed in dev through PR #448 (`6197f2bb5`, CI components green, run 46316391818; Codex out of credits, landed `--no-review`); report a575. Waves 1 (PR #442, `e1c48bfaf`) and 2 (PR #445, `89d7b0744`) landed earlier. B-1040 continues as undo-first-2's B-1141 (left there: `QuickEntryBox.tsx:32`, `EasyNow.tsx:17` comments still say 10 s; `UpcomingList` still confirms its delete). Last step: `risa rm undo-first`.
 
 | Slice | Wave | State  | Merge into `prd/undo-first` (slice commits) |
 | ----- | ---- | ------ | ------------------------------------------- |
