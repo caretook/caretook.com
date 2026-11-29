@@ -236,10 +236,18 @@ test("the device copy ends with the session", { tag: "@smoke" }, async ({ device
     await released;
     await route.continue();
   });
+  // The unsent note is the newest row, so it becomes the first row's filter
+  // once the list shows it. Wait for it, then tap a link to the kind just read
+  // (`.first()` alone resolves again on the click, and a row arriving between
+  // reading the href and the tap sent the tap to another kind).
+  await expect(page.locator("main ol > li", { hasText: "session-end unsent note" })).toBeVisible({
+    timeout: 10_000,
+  });
   await expect(kindFilter).toBeVisible({ timeout: 5000 });
-  const kind = new URL(await kindFilter.getAttribute("href"), BASE).searchParams.get("kind");
+  const href = await kindFilter.getAttribute("href");
+  const kind = new URL(href, BASE).searchParams.get("kind");
   try {
-    await kindFilter.click();
+    await page.locator(`main a[href="${href}"]`).first().click();
     await test.step("fresh session: the navigation went ahead without waiting for the server", async () => {
       await page.waitForURL((url) => url.searchParams.get("kind") === kind, { timeout: 10_000 });
       await expect(page.locator("main ol > li").first()).toBeVisible({ timeout: 10_000 });
