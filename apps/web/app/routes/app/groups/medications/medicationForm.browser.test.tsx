@@ -2,14 +2,15 @@ import type { DeviceRoute } from "../../../../../test/device";
 
 import { useLayoutEffect } from "react";
 import { useNavigate } from "react-router";
-import { describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
-import { found, waitUntil } from "../../../../../test/found";
+import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, fx, TEST_GROUP } from "../../../../../test/fixtures";
+import { at, fx, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import {
   CHANGES_SQL,
+  CLOCK,
   closeSchedule,
   daysAgo,
   dialogButton,
@@ -47,6 +48,7 @@ import { currentHourTime } from "~/lib/core/timeOfDay";
 import { medicationNameSuggestions } from "~/lib/medications/medicationNames";
 import { medicationNamesQuery } from "~/lib/medications/medications.sync";
 import * as medicationPage from "../medication/route";
+import { zonedInstant } from "@caretook/data/domain";
 
 // Adding, editing, stopping, restarting and deleting a medication
 // (medications.mjs's add, edit, status, offline form and viewer form steps):
@@ -120,7 +122,7 @@ const suggestion = (text: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')].find(
     (o) => o.textContent?.trim() === text,
   );
-const scheduleType = (value: "scheduled" | "asNeeded") =>
+const scheduleType = (value: "scheduled" | "interval" | "asNeeded") =>
   FORM()!.querySelector<HTMLInputElement>(`input[name="scheduleType"][value="${value}"]`)!;
 const TIMES_ERROR = () => {
   const id = FORM()?.querySelector("[data-schedule-times]")?.getAttribute("aria-describedby");
@@ -759,5 +761,119 @@ describe("a viewer", () => {
     );
     expect(document.querySelector<HTMLElement>('main header [data-region="actions"]')).toBeNull();
     expect(document.querySelector<HTMLElement>("[data-edit-medication]")).toBeNull();
+  });
+});
+
+describe("every few hours", () => {
+  /** A moment on the fixed clock's day in the recipient's zone (Los Angeles). */
+  const today = (time: string) => zonedInstant("2027-06-09", time, TEST_TIME_ZONE).toISOString();
+  /** Every 6 hours from the due time, since 02:00 yesterday: due at 02:00 and 08:00 today, next at 14:00. */
+  const MORPHINE = fx.medication({
+    name: "Morphine oral solution",
+    strength: "10 mg/5 mL",
+    dose: "2.5 mL",
+    schedule: {
+      type: "interval",
+      everyMinutes: 360,
+      from: "due",
+      startsAt: zonedInstant("2027-06-08", "02:00", TEST_TIME_ZONE).toISOString(),
+    },
+  });
+  const MORPHINE_STARTS = zonedInstant("2027-06-08", "02:00", TEST_TIME_ZONE).toISOString();
+  /** 08:00's dose, given at 08:05. */
+  const GIVEN_AT_8 = fx.dose({
+    medicationId: MORPHINE.id,
+    occurredAt: at(new Date(today("08:05"))),
+    details: JSON.stringify({ medicationId: MORPHINE.id, status: "given", amount: "2.5 mL" }),
+  });
+  const fromChoice = (value: "due" | "given") =>
+    FORM()!.querySelector<HTMLInputElement>(`input[name="intervalFrom"][value="${value}"]`)!;
+  const schedule = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
+    JSON.parse(String((await medication(device, id)).schedule)) as Record<string, unknown>;
+
+  beforeEach(() => {
+    fixClock(CLOCK);
+  });
+
+  test("choosing Every few hours shows its fields inline, no overlay; a save writes the interval, next dose now", async () => {
+    const device = await open(`${LIST}/new`);
+    await waitUntil(() => !!FORM(), "the add sheet");
+    await userEvent.fill(await found(() => field("name")), "Lorazepam");
+    await userEvent.click(await found(() => scheduleType("interval")));
+    await waitUntil(() => !!field("everyHours"), "the hours");
+    expect(FORM()?.querySelector("dialog[data-schedule-overlay]")).toBeNull();
+    expect(fromChoice("due").checked).toBe(true);
+    // Nothing to count from yet: the next dose is now, in her zone.
+    expect(field("nextDoseAt")?.value).toBe("2027-06-09T10:00");
+    await userEvent.fill(await found(() => field("everyHours")), "4");
+    await userEvent.click(fromChoice("given"));
+    await userEvent.click(submit());
+    const id = await savedOpens(device, "Lorazepam");
+    expect(await schedule(device, id)).toEqual({
+      type: "interval",
+      everyMinutes: 240,
+      from: "given",
+      startsAt: today("10:00"),
+    });
+  });
+
+  test("editing every 6 hours to 4 saves with the default next dose (the last due time plus 4 hours) and one change entry", async () => {
+    const device = await open(`${LIST}/${MORPHINE.id}/edit`, {
+      fixtures: [world(), LOSARTAN, LOSARTAN_STARTED, MORPHINE, GIVEN_AT_8],
+    });
+    await waitUntil(() => !!field("everyHours"), "the edit sheet's hours");
+    expect(scheduleType("interval").checked).toBe(true);
+    expect(field("everyHours")?.value).toBe("6");
+    // On its own rule it shows its next open dose: 08:00's is given.
+    expect(field("nextDoseAt")?.value).toBe("2027-06-09T14:00");
+    await userEvent.fill(await found(() => field("everyHours")), "4");
+    // 08:00, the last due time, plus 4 hours.
+    await expect.poll(() => field("nextDoseAt")?.value).toBe("2027-06-09T12:00");
+    // From given it counts from the answer instead (08:05 plus 4 hours); back on due for the save.
+    await userEvent.click(fromChoice("given"));
+    await expect.poll(() => field("nextDoseAt")?.value).toBe("2027-06-09T12:05");
+    await userEvent.click(fromChoice("due"));
+    await userEvent.click(submit());
+    await expect.poll(() => !!SHEET()).toBe(false);
+    await device.settle();
+    expect(await schedule(device, MORPHINE.id)).toEqual({
+      type: "interval",
+      everyMinutes: 240,
+      from: "due",
+      startsAt: today("12:00"),
+    });
+    expect((await changes(device, MORPHINE.id)).map((c) => c.change)).toEqual(["changed"]);
+  });
+
+  test("saving one unchanged keeps its first dose and writes no change entry", async () => {
+    const device = await open(`${LIST}/${MORPHINE.id}/edit`, {
+      fixtures: [world(), LOSARTAN, LOSARTAN_STARTED, MORPHINE],
+    });
+    await waitUntil(() => !!field("everyHours"), "the edit sheet's hours");
+    await userEvent.click(submit());
+    await expect.poll(() => !!SHEET()).toBe(false);
+    await device.settle();
+    expect(await schedule(device, MORPHINE.id)).toMatchObject({
+      everyMinutes: 360,
+      startsAt: MORPHINE_STARTS,
+    });
+    expect(await changes(device, MORPHINE.id)).toEqual([]);
+  });
+
+  test("the fields show the shared schema's messages", async () => {
+    await open(`${LIST}/new`);
+    await waitUntil(() => !!FORM(), "the add sheet");
+    await userEvent.fill(await found(() => field("name")), "Lorazepam");
+    await userEvent.click(await found(() => scheduleType("interval")));
+    await waitUntil(() => !!field("everyHours"), "the hours");
+    await userEvent.clear(await found(() => field("nextDoseAt")));
+    await userEvent.click(submit());
+    await expect.poll(() => errorOf("everyHours")).toBe("Enter how many hours");
+    expect(errorOf("nextDoseAt")).toBe("Enter when the next dose is");
+    await expect.poll(() => document.activeElement).toBe(field("everyHours"));
+
+    await userEvent.fill(await found(() => field("everyHours")), "30");
+    await userEvent.click(submit());
+    await expect.poll(() => errorOf("everyHours")).toBe("At most every 24 hours");
   });
 });

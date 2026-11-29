@@ -1,9 +1,17 @@
-import type { MedicationForm, MedicationSchedule, MedicationType, ScheduleSlot } from "@caretook/data/schema";
+import type {
+  DueDose,
+  DueDoses,
+  IntervalAnchor,
+  MedicationForm,
+  MedicationSchedule,
+  MedicationType,
+  ScheduleSlot,
+} from "@caretook/data/schema";
 import type { FieldIssue } from "../core/api";
 import type { NewMedicationProviders } from "./medications.sync";
 
 import { MEDICATION_FORMS } from "@caretook/data/schema";
-import { MEDICATION_TYPES } from "@caretook/data/domain";
+import { dayInZone, MEDICATION_TYPES, timeInZone, zonedInstant } from "@caretook/data/domain";
 
 // The medication sheet's form as a medication: the fields `MedicationForm`
 // posts, read into the shape the device writes (`createMedication`,
@@ -27,6 +35,14 @@ export const FIELD = {
   /** A time row's amount, beside its `time` (one each per row, so they line up). */
   timeAmount: "timeAmount",
   maxPerDay: "maxPerDay",
+  /** Every few hours: the hours between doses (1–24). */
+  everyHours: "everyHours",
+  /** Every few hours: counted from the due time or from when given. */
+  intervalFrom: "intervalFrom",
+  /** Every few hours: the next dose's moment (ISO 8601, hidden), from `nextDoseAt`. */
+  startsAt: "startsAt",
+  /** Every few hours: the next dose as typed ("YYYY-MM-DDTHH:MM" in the recipient's zone; not read). */
+  nextDoseAt: "nextDoseAt",
   startedOn: "startedOn",
   prescriberId: "prescriberId",
   newPrescriber: "newPrescriber",
@@ -97,7 +113,8 @@ const isType = (value: string): value is MedicationType =>
  * The medication in a submitted form. A scheduled medication's slots are the
  * ticked passes (each with its amount, if typed), then the time rows with a
  * time (each with its amount); blank time rows are dropped. An as-needed
- * one's maximum is read instead, by the chosen schedule type. A new
+ * one's maximum, or an interval's hours, anchor and next dose (`startsAt`,
+ * already a moment), is read instead, by the chosen schedule type. A new
  * prescriber's or pharmacy's name replaces a chosen one. Validation is the
  * write's (the shared Zod schema), so this never refuses anything.
  */
@@ -120,12 +137,23 @@ export const medicationFromForm = (form: FormData): MedicationFormData => {
     slotRows.push({ time: row });
   });
   const maxPerDay = number(form, FIELD.maxPerDay);
+  const scheduleType = text(form, FIELD.scheduleType);
+  const everyHours = number(form, FIELD.everyHours);
   const schedule: MedicationSchedule =
-    text(form, FIELD.scheduleType) === "asNeeded"
+    scheduleType === "asNeeded"
       ? maxPerDay === null
         ? { type: "asNeeded" }
         : { type: "asNeeded", maxPerDay }
-      : { type: "scheduled", slots };
+      : scheduleType === "interval"
+        ? {
+            type: "interval",
+            // None typed is NaN, so the schema asks for the hours.
+            everyMinutes: everyHours === null ? Number.NaN : everyHours * 60,
+            // Anything but due or given is the schema's to refuse.
+            from: text(form, FIELD.intervalFrom) as IntervalAnchor,
+            startsAt: text(form, FIELD.startsAt),
+          }
+        : { type: "scheduled", slots };
 
   const newPrescriber = text(form, FIELD.newPrescriber).trim();
   const newPharmacy = text(form, FIELD.newPharmacy).trim();
@@ -162,6 +190,89 @@ export const medicationFromForm = (form: FormData): MedicationFormData => {
   };
 };
 
+/** What the Next dose at default reads of a medication's doses (`intervalAnchors`). */
+export type IntervalAnchors = {
+  /** Its latest due time at or before now (ISO 8601), any schedule's. */
+  lastDueAt: string | null;
+  /** Its latest answered dose's time (given, skipped or refused). */
+  lastAnswerAt: string | null;
+  /** An interval medication's next open dose (the one due, overdue or upcoming). */
+  nextAt: string | null;
+};
+
+/**
+ * A medication's last due time, last answer and next open interval dose, as
+ * `dueDoses` reads them (`matched`: each slot, its dose and its extra ones),
+ * with its last answer from before yesterday (`lastAnswers`) when nothing
+ * since answered it, and an as-needed one's doses given today.
+ */
+export const intervalAnchors = ({
+  due,
+  lastAnswers,
+  medicationId,
+  now,
+}: {
+  due: DueDoses;
+  lastAnswers: readonly DueDose[];
+  medicationId: string;
+  now: Date;
+}): IntervalAnchors => {
+  const own = due.matched.filter((s) => s.medication.id === medicationId);
+  const nowMs = now.getTime();
+  const latest = (times: readonly string[]) =>
+    times
+      .filter((t) => new Date(t).getTime() <= nowMs)
+      .reduce<string | null>((best, t) => (!best || Date.parse(t) > Date.parse(best) ? t : best), null);
+  const answers = [
+    ...own.flatMap((s) => [...(s.dose ? [s.dose] : []), ...s.extra]),
+    ...lastAnswers.filter((d) => d.details.medicationId === medicationId),
+  ].map((d) => d.occurredAt);
+  // An as-needed one's doses answer no slot: today's given ones count.
+  const asNeeded = due.asNeeded.find((a) => a.medication.id === medicationId)?.givenAt ?? [];
+  const interval = own.filter((s) => s.medication.schedule.type === "interval");
+  return {
+    lastDueAt: latest(own.map((s) => s.at)),
+    lastAnswerAt: latest([...answers, ...asNeeded]),
+    nextAt: interval.find((s) => !s.dose && s.state !== "missed")?.at ?? null,
+  };
+};
+
+const MINUTE = 60_000;
+
+/**
+ * Next dose at's default after a change of interval (or a first one): from
+ * due, the last due time plus the new interval; from given, the last answer
+ * plus it; with neither (or no interval yet), now, to the minute. ISO 8601.
+ */
+export const nextDoseDefault = ({
+  from,
+  everyMinutes,
+  anchors,
+  now,
+}: {
+  from: IntervalAnchor;
+  /** The interval as chosen; null while it isn't a valid one. */
+  everyMinutes: number | null;
+  anchors: IntervalAnchors | null;
+  now: Date;
+}): string => {
+  const base = from === "due" ? anchors?.lastDueAt : anchors?.lastAnswerAt;
+  if (base && everyMinutes) return new Date(Date.parse(base) + everyMinutes * MINUTE).toISOString();
+  return new Date(Math.floor(now.getTime() / MINUTE) * MINUTE).toISOString();
+};
+
+/** A moment as a `datetime-local` field shows it in `timeZone` ("2027-06-09T14:00"). */
+export const zonedInputValue = (iso: string, timeZone: string) => {
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime()) ? "" : `${dayInZone(at, timeZone)}T${timeInZone(at, timeZone)}`;
+};
+
+/** A `datetime-local` field's value read in `timeZone`, as ISO 8601; "" when it isn't one. */
+export const instantFromInput = (value: string, timeZone: string) => {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(value.trim());
+  return match ? zonedInstant(match[1]!, match[2]!, timeZone).toISOString() : "";
+};
+
 /**
  * Issues on sent slots moved to the form's fields, so they show in the right
  * place: a time row's `schedule.slots.1.time` (or `schedule.slots.1`) is
@@ -195,6 +306,9 @@ const SHOWN = new Set([
   "schedule.times",
   "schedule.passes",
   "schedule.maxPerDay",
+  "schedule.everyMinutes",
+  "schedule.from",
+  "schedule.startsAt",
   "startedOn",
   "prescriberId",
   "pharmacyId",

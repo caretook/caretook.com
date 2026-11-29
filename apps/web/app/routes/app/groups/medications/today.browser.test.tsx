@@ -441,3 +441,58 @@ describe("passes", () => {
     expect(document.querySelector<HTMLElement>("[data-pass-undo]")).toBeNull();
   });
 });
+
+describe("every few hours", () => {
+  /** Due at 09:55 (5 minutes back), then every 4 hours. */
+  const MORPHINE = fx.medication({
+    name: "Morphine oral solution",
+    strength: "10 mg/5 mL",
+    dose: "2.5 mL",
+    // From the due time since 05:55 yesterday: 05:55 today is missed, 09:55 due, 13:55 next.
+    schedule: { type: "interval", everyMinutes: 240, from: "due", startsAt: clockMoment(-5 - 28 * 60) },
+  });
+  /** From when given, first due at 09:55. */
+  const LORAZEPAM = fx.medication({
+    name: "Lorazepam",
+    strength: "0.5 mg",
+    dose: "1 tablet",
+    schedule: { type: "interval", everyMinutes: 240, from: "given", startsAt: clockMoment(-5) },
+  });
+  const slotTimes = (medicationId: string) =>
+    [...(TODAY()?.querySelectorAll<HTMLElement>(`[data-slot^="${medicationId}@"]`) ?? [])].map((row) => ({
+      time: row.dataset.slot?.split("@")[1],
+      state: row.querySelector<HTMLElement>("[data-slot-state]")?.dataset.slotState,
+    }));
+
+  test("shows the dose due now and only its next one, not the day laid out ahead", async () => {
+    await open([MORPHINE]);
+    await expect
+      .poll(() => slotTimes(MORPHINE.id))
+      .toEqual([
+        { time: clockAt(-5), state: "due" },
+        { time: clockAt(4 * 60 - 5), state: "upcoming" },
+      ]);
+  });
+
+  test("Given logs the due one; the next comes due an interval after it was given", async () => {
+    const device = await open([LORAZEPAM]);
+    await expect.poll(() => slotTimes(LORAZEPAM.id)).toEqual([{ time: clockAt(-5), state: "due" }]);
+    await userEvent.click(await found(() => slot(LORAZEPAM.id, clockAt(-5))?.querySelector("[data-give]")));
+    await expect.poll(() => slotState(LORAZEPAM.id, clockAt(-5))).toBe("given");
+    const [given] = await doses(device);
+    expect(given).toMatchObject({ medicationId: LORAZEPAM.id, status: "given", amount: "1 tablet" });
+    // Four hours after the moment it was given (the clock runs on a little from 10:00).
+    const next = new Date(new Date(given!.occurredAt).getTime() + 4 * 3_600_000);
+    const nextTime = new Intl.DateTimeFormat("en-GB", {
+      timeZone: TEST_TIME_ZONE,
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(next);
+    await expect
+      .poll(() => slotTimes(LORAZEPAM.id))
+      .toEqual([
+        { time: clockAt(-5), state: "given" },
+        { time: nextTime, state: "upcoming" },
+      ]);
+  });
+});

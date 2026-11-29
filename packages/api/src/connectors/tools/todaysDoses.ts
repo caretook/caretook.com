@@ -109,14 +109,11 @@ export const todaysDoses = defineTool({
     });
 
     // Each interval medication's latest answer before then: a from-given one goes on from it.
-    const intervalIds = medications.filter((m) => m.schedule.type === "interval").map((m) => m.id);
-    const lastAnswers = intervalIds.length
-      ? await timelineEntryService.lastAnswers(asMember(ctx), {
-          groupId: ctx.groupId,
-          medicationIds: intervalIds,
-          before: from,
-        })
-      : [];
+    const lastAnswers = await timelineEntryService.lastAnswers(asMember(ctx), {
+      groupId: ctx.groupId,
+      medications,
+      before: from,
+    });
     if (isError(lastAnswers)) return lastAnswers;
 
     const due = dueDoses({

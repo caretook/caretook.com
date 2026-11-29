@@ -1,6 +1,18 @@
-import { medicationContentZSchema } from "@caretook/data/schema";
+import type { DueDose, DueMedication } from "@caretook/data/schema";
+
+import { dueDoses, medicationContentZSchema } from "@caretook/data/schema";
+import { zonedInstant } from "@caretook/data/domain";
 import { describe, expect, it } from "vitest";
-import { isFieldIssue, issuesForSlotRows, medicationFromForm, passAmountField } from "./medicationFormData";
+import {
+  instantFromInput,
+  intervalAnchors,
+  isFieldIssue,
+  issuesForSlotRows,
+  medicationFromForm,
+  nextDoseDefault,
+  passAmountField,
+  zonedInputValue,
+} from "./medicationFormData";
 
 const form = (fields: [string, string][]) => {
   const data = new FormData();
@@ -221,5 +233,158 @@ describe("isFieldIssue", () => {
     expect(isFieldIssue("schedule.maxPerDay")).toBe(true);
     expect(isFieldIssue("conditionIds")).toBe(true);
     expect(isFieldIssue("stoppedOn")).toBe(false);
+  });
+});
+
+describe("every few hours", () => {
+  const LA = "America/Los_Angeles";
+  const at = (day: string, time: string) => zonedInstant(day, time, LA);
+  const STARTS = at("2027-06-09", "14:00").toISOString();
+
+  it("the three kinds parse: at set times, every few hours and as needed", () => {
+    const schedule = (fields: [string, string][]) => medicationFromForm(form(fields)).input.schedule;
+    const shared: [string, string][] = [
+      ["time", "08:00"],
+      ["maxPerDay", "3"],
+      ["everyHours", "4"],
+      ["intervalFrom", "given"],
+      ["startsAt", STARTS],
+    ];
+    expect(schedule([["scheduleType", "scheduled"], ...shared])).toEqual({
+      type: "scheduled",
+      slots: [{ time: "08:00" }],
+    });
+    expect(schedule([["scheduleType", "interval"], ...shared])).toEqual({
+      type: "interval",
+      everyMinutes: 240,
+      from: "given",
+      startsAt: STARTS,
+    });
+    expect(schedule([["scheduleType", "asNeeded"], ...shared])).toEqual({ type: "asNeeded", maxPerDay: 3 });
+  });
+
+  it("an interval's issues are the shared schema's, each on its field", () => {
+    const issues = (fields: [string, string][]) =>
+      issuesOf({
+        name: "Morphine",
+        type: "prescription",
+        schedule: medicationFromForm(form([["scheduleType", "interval"], ...fields])).input.schedule,
+      });
+    expect(issues([["intervalFrom", "due"]])).toEqual([
+      { path: "schedule.everyMinutes", message: "Enter how many hours" },
+      { path: "schedule.startsAt", message: "Enter when the next dose is" },
+    ]);
+    expect(
+      issues([
+        ["everyHours", "25"],
+        ["intervalFrom", "due"],
+        ["startsAt", STARTS],
+      ])[0],
+    ).toEqual({ path: "schedule.everyMinutes", message: "At most every 24 hours" });
+    expect(
+      issues([
+        ["everyHours", "1.5"],
+        ["startsAt", STARTS],
+      ]),
+    ).toEqual([
+      { path: "schedule.everyMinutes", message: "Use whole hours" },
+      { path: "schedule.from", message: "Choose from due or from given" },
+    ]);
+    for (const path of ["schedule.everyMinutes", "schedule.from", "schedule.startsAt"])
+      expect(isFieldIssue(path)).toBe(true);
+  });
+
+  it("Next dose at is read and shown in the recipient's zone", () => {
+    expect(zonedInputValue(STARTS, LA)).toBe("2027-06-09T14:00");
+    expect(instantFromInput("2027-06-09T14:00", LA)).toBe(STARTS);
+    expect(instantFromInput("", LA)).toBe("");
+    expect(zonedInputValue("not a moment", LA)).toBe("");
+  });
+
+  describe("the Next dose at default", () => {
+    const NOW = at("2027-06-09", "10:00");
+    const MED: DueMedication = {
+      id: "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b9e1001",
+      name: "Morphine oral solution",
+      strength: "10 mg/5 mL",
+      dose: "2.5 mL",
+      status: "current",
+      deletedAt: null,
+      // Every 6 hours from 02:00: due at 02:00 and 08:00 today, next at 14:00.
+      schedule: {
+        type: "interval",
+        everyMinutes: 360,
+        from: "due",
+        startsAt: at("2027-06-08", "02:00").toISOString(),
+      },
+    };
+    const dose = (time: string, id: string): DueDose => ({
+      id,
+      occurredAt: at("2027-06-09", time).toISOString(),
+      details: { medicationId: MED.id, status: "given" },
+    });
+    const anchorsOf = (medication: DueMedication, doses: DueDose[], lastAnswers: DueDose[] = []) =>
+      intervalAnchors({
+        due: dueDoses({ medications: [medication], doses, lastAnswers, now: NOW, timeZone: LA }),
+        lastAnswers,
+        medicationId: medication.id,
+        now: NOW,
+      });
+
+    it("reads the last due time, the last answer and the next dose through the engine", () => {
+      const anchors = anchorsOf(MED, [dose("08:40", "d1")]);
+      expect(anchors).toEqual({
+        lastDueAt: at("2027-06-09", "08:00").toISOString(),
+        lastAnswerAt: at("2027-06-09", "08:40").toISOString(),
+        nextAt: at("2027-06-09", "14:00").toISOString(),
+      });
+      // From due: the last due time plus the new interval (08:00 + 4 h).
+      expect(nextDoseDefault({ from: "due", everyMinutes: 240, anchors, now: NOW })).toBe(
+        at("2027-06-09", "12:00").toISOString(),
+      );
+      // From given: the last answer plus it (08:40 + 4 h).
+      expect(nextDoseDefault({ from: "given", everyMinutes: 240, anchors, now: NOW })).toBe(
+        at("2027-06-09", "12:40").toISOString(),
+      );
+    });
+
+    it("a last answer from before yesterday still counts, from given", () => {
+      const older: DueDose = {
+        id: "d0",
+        occurredAt: at("2027-06-01", "09:00").toISOString(),
+        details: { medicationId: MED.id, status: "skipped" },
+      };
+      const given = { ...MED, schedule: { ...MED.schedule, from: "given" } } as DueMedication;
+      expect(anchorsOf(given, [], [older]).lastAnswerAt).toBe(older.occurredAt);
+    });
+
+    it("with nothing to count from, or no interval yet, it's now, to the minute", () => {
+      const now = new Date(NOW.getTime() + 25_000);
+      const none = { lastDueAt: null, lastAnswerAt: null, nextAt: null };
+      expect(nextDoseDefault({ from: "due", everyMinutes: 240, anchors: none, now })).toBe(NOW.toISOString());
+      expect(nextDoseDefault({ from: "given", everyMinutes: 240, anchors: null, now })).toBe(
+        NOW.toISOString(),
+      );
+      const anchors = anchorsOf(MED, [dose("08:40", "d1")]);
+      expect(nextDoseDefault({ from: "due", everyMinutes: null, anchors, now })).toBe(NOW.toISOString());
+    });
+
+    it("an as-needed medication has no due time, its dose today is its last answer; a clock one's last slot is its last due time", () => {
+      const asNeeded = { ...MED, schedule: { type: "asNeeded" } } as DueMedication;
+      expect(anchorsOf(asNeeded, [dose("08:40", "d1")])).toEqual({
+        lastDueAt: null,
+        lastAnswerAt: at("2027-06-09", "08:40").toISOString(),
+        nextAt: null,
+      });
+      const clock = {
+        ...MED,
+        schedule: { type: "scheduled", slots: [{ time: "09:00" }, { time: "21:00" }] },
+      };
+      expect(anchorsOf(clock as DueMedication, [])).toEqual({
+        lastDueAt: at("2027-06-09", "09:00").toISOString(),
+        lastAnswerAt: null,
+        nextAt: null,
+      });
+    });
   });
 });

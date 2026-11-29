@@ -782,13 +782,13 @@ const doseRow = (
  * keyed by that moment. Null for a dose naming no slot. Pure.
  */
 export const plannedSlotId = (
-  { occurredAt, details }: { occurredAt: string; details: DoseDetails },
+  { occurredAt, details, slotAt }: { occurredAt: string; details: DoseDetails; slotAt?: string },
   {
     timeZone,
     passTime,
     schedule,
   }: { timeZone: string; passTime?: string | null; schedule: MedicationSchedule },
-) => doseSlotIdFor({ ...details, occurredAt }, { timeZone, passTime, ...slotIdReach(schedule) });
+) => doseSlotIdFor({ ...details, occurredAt, slotAt }, { timeZone, passTime, ...slotIdReach(schedule) });
 
 /**
  * The id a planned dose takes on this device: its slot's (`plannedSlotId`),
@@ -798,7 +798,7 @@ export const plannedSlotId = (
  */
 const plannedDoseId = async (
   db: SyncDb,
-  dose: { occurredAt: string; details: DoseDetails },
+  dose: { occurredAt: string; details: DoseDetails; slotAt?: string },
   { timeZone, schedule }: { timeZone: string; schedule: MedicationSchedule },
   used: ReadonlySet<string>,
 ) => {
@@ -874,7 +874,7 @@ export const doseRows = async (
   const recipientZone = (await recipientOf(db, groupId))?.time_zone || "UTC";
   const used = new Set<string>();
   const rows: (typeof timelineEntries.$inferInsert)[] = [];
-  for (const { medicationId, occurredAt, timeZone, ...rest } of doses) {
+  for (const { medicationId, occurredAt, timeZone, slotAt, ...rest } of doses) {
     const medication = await liveMedication(db, medicationId);
     if (!medication || medication.groupId !== groupId) return medicationMissing;
     const parsed = doseContent(
@@ -884,7 +884,7 @@ export const doseRows = async (
     if (!parsed.success) return invalid(parsed.error, "The dose is invalid");
     const id = await plannedDoseId(
       db,
-      { occurredAt: parsed.data.occurredAt, details: parsed.data.details as DoseDetails },
+      { occurredAt: parsed.data.occurredAt, details: parsed.data.details as DoseDetails, slotAt },
       { timeZone: recipientZone, schedule: medication.schedule },
       used,
     );
