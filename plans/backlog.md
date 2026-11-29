@@ -33,7 +33,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `todo-subtasks-3` | done | `todo-subtasks-2` | `packages/data/src/db/schema/todos/`, `packages/data/src/services/todoService.ts`, `packages/data/src/services/calendarFeedService.ts`, `packages/data/src/services/calendarSyncService.ts`, `packages/api/src/connectors/tools/upcoming.ts`, `apps/web/app/lib/todos/`, `apps/web/app/components/todos/`, `apps/web/app/routes/app/groups/todos/`, `apps/web/app/routes/app/groups/todo/`, `apps/web/app/routes/app/groups/planner/` | Subtask rework: nested view on the Todos page and the todo's page, + quick add at any level, due-date rules (B-941, B-942, B-943). Held 2026-11-27: the user approves a summary of its plan before it starts; plan by hand (pnpm prd plan), then release. |
 | `todo-links` | done | `todo-subtasks-3` | `apps/web/app/lib/todos/`, `apps/web/app/components/todos/`, `apps/web/app/routes/app/groups/todos/`, `apps/web/app/routes/app/groups/todo/`, `apps/web/app/routes/app/groups/entry/EntryTodos.tsx`, `apps/web/app/routes/app/groups/entry/route.tsx`, `apps/web/app/routes/app/groups/provider/route.tsx`, `apps/web/app/routes/app/groups/medication/route.tsx`, `apps/web/app/lib/core/recentlyViewed.ts`, `apps/web/app/lib/auth/forgetUserData.ts`, `apps/web/app/lib/search/search.sync.ts`, `apps/web/app/lib/search/searchTables.sync.ts`, `packages/data/src/db/schema/search/searchDocument.ts` | Todo link picker on site search (one box, type chips and typed type, richer matching, smart empty state) and quick add todos/subtasks from linkable pages; reuses B-942's quick add |
 | `fixes-tooling` | standing | `test-gates` | — | plan: plans/fixes-tooling-plan.md, rules: plans/fixes-rules.md. **On hold 2026-11-24: paused by the user after wave 6 so UI fixes can run (only one fixes topic at a time).** Its tool items moved to Risa with B-543 (2026-11-27); it keeps Caretook's own tests, flakes and check rules. |
-| `fixes-perf` | standing | — | `apps/web/app/components/quick-entry/`, `apps/web/app/lib/assistant/`, `.github/workflows/ci.yml`, `scripts/ci/` | plan: plans/fixes-perf-plan.md, rules: plans/fixes-rules.md |
+| `fixes-perf` | standing | — | — | plan: plans/fixes-perf-plan.md, rules: plans/fixes-rules.md |
 | `sync-safety-2` | done | `sync-safety` | `packages/data/src/services/medicationService.ts`, `packages/data/src/services/medicationPassService.ts`, `packages/data/src/services/recipientConditionService.ts`, `packages/data/src/services/timelineEntryService.ts`, `packages/data/src/services/todoService.ts`, `packages/data/src/models/todo`, `packages/data/src/db/schema/medications/medication.ts`, `packages/api/src/syncRegistry.ts`, `apps/web/app/lib/todos/`, `apps/web/app/lib/auth/`, `apps/web/app/routes/sign-in.tsx`, `apps/web/app/lib/sync/index.ts` | planned 2026-11-25 (B-295, B-296, B-383, B-384, B-387, B-730; B-805 answered): change-entry times, repeating-todo races, sign-ins and tabs; held after two skeptic send-backs (the user split B-294 off to sync-safety-3); lift with flags=- once the assumed rows are read |
 | `data-rights` | done | — | `packages/data/src/db/schema/core/scrub`, `packages/data/src/db/migrations/`, `packages/data/src/services/careGroupService`, `packages/data/src/services/careGroupInviteService`, `packages/data/src/services/joinRequestService`, `packages/data/src/services/todoService.ts`, `packages/data/src/db/schema/care-groups/careGroupConsent`, `packages/data/src/db/schema/auth/legalAcceptance`, `packages/data/src/db/schema/admin/adminAudit`, `packages/api/src/care-groups/`, `apps/web/app/lib/providers/`, `apps/web/app/lib/medications/`, `apps/web/app/lib/profiles/`, `apps/web/app/lib/todos/`, `apps/web/app/lib/timeline/entryDisplay`, `apps/web/app/lib/appointments/visitPrep`, `apps/web/app/components/entry/`, `apps/web/app/components/providers/`, `apps/web/app/routes/app/groups/entry/`, `apps/web/app/routes/app/groups/periods/`, `apps/web/app/routes/app/groups/provider/`, `apps/web/app/routes/app/groups/medication/`, `apps/web/app/routes/app/groups/profile/`, `apps/web/app/routes/app/groups/todo/`, `apps/web/app/routes/app/groups/todos/`, `apps/web/app/routes/app/groups/timeline/pass/`, `apps/web/app/routes/app/groups/settings/details/`, `scripts/browser-checks/roundtrip.spec.mjs`, `scripts/browser-checks/app-shell.spec.mjs` | plans/data-rights-prd.md; held after two plan send-backs (s49, s51), user chose the carve-out (a243) |
 | `data-rights-2` | hold | `data-rights`, `account-security-2` | `packages/data/src/services/accountDeletionService.ts`, `packages/data/src/services/exportService.ts`, `packages/data/src/services/careGroupMemberService.ts`, `packages/data/src/errors/care-groups.ts`, `packages/data/src/db/schema/admin/adminAudit.ts`, `packages/api/src/app-shell/`, `packages/api/src/router.ts`, `apps/web/app/routes/app/settings/account/` | Follow-on of data-rights: ownership hand-over and account deletion (B-565, B-53's account half; the user answered a239: block a last owner until hand-over or group delete), export, staff tooling, legal text and change notice, inactive-group scrub, retention sweep, Google calendar removal on delete |
@@ -53,7 +53,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `code-health-4` | done | `simple-mode` | `packages/data/src/constants/roles.ts`, `packages/data/src/constants/roleCopies.test.ts`, `packages/data/src/domain/todos/todoRules.ts`, `packages/data/scripts/googleSmoke.ts`, `packages/notifications/src/templates/groupInvite.tsx`, `packages/notifications/src/templates/joinRequests.tsx`, `packages/notifications/src/templates/staffGroupChange.tsx`, `apps/web/app/lib/app-shell/groupSetup.ts`, `apps/web/app/routes/app/groups/layout/setupRedirect.ts`, `apps/web/app/routes/app/groups/settings/assistants/assistants.ts`, `apps/web/app/routes/app/groups/settings/groupSettings.ts`, `apps/web/app/routes/app/groups/settings/members/invites.ts`, `apps/web/app/routes/app/groups/timeline/InviteSomeoneCard.tsx`, `apps/web/app/routes/admin/group/`, `apps/web/app/routes/connectors/connect/ConnectConsent.tsx`, `scripts/eslint/`, `eslint.config.js` | to write (B-363), cut from code-health-2 by its planner, 2026-11-28; the planner's findings are in plans/code-health-2-prd.md Notes. The call-site sweep touches data-rights' and account-security-2's hot files: that part waits for both. |
 | `code-health-5` | done | `code-health-4`, `data-rights`, `account-security-2` | `packages/data/src/services/careGroupMemberService.ts`, `packages/data/src/services/careGroupInviteService.ts`, `packages/data/src/services/careGroupService.ts`, `packages/data/src/services/groupAdminService.ts`, `packages/data/src/services/assistantRequestService.ts`, `packages/data/src/services/calendarSettingService.ts`, `packages/api/src/connectors/connect.ts`, `packages/api/src/connectors/tools/groupOverview.ts`, `packages/api/src/connectors/mcp.int.test.ts`, `apps/web/app/routes/app/groups/settings/details/route.tsx`, `apps/web/app/routes/app/groups/profile/profileWorld.tsx`, `scripts/eslint/role-guard.mjs`, `scripts/eslint/rules.test.mjs` | The services' and API's role-name sweep (B-1060), cut from code-health-4 |
 | `contract-migrations` | done | `data-rights` | `packages/data/src/db/migrations/`, `packages/data/src/services/todoService.ts`, `packages/data/src/services/entryTodoService.ts`, `packages/data/src/services/timelineEntryService.ts`, `packages/data/src/services/appointmentSeriesService.ts`, `packages/data/src/db/schema/appointments/appointmentSeries.ts`, `packages/data/src/db/schema/care-groups/`, `packages/data/src/permissions/care-groups.ts`, `packages/data/src/db/roles/rolesSql.ts`, `packages/api/src/syncRegistry.ts`, `powersync/sync-config.yaml` | **On hold 2026-11-21: planning was burning too much Fable usage (nothing wrong with the topic; B-477).** Contract steps tracked from fixes-nit (B-379): B-455, B-456, B-457. Migrations: run alone in its wave. To write. |
-| `contract-migrations-2` | — | `contract-migrations`, `code-health-4`, `free-limits-2` | `packages/data/src/db/migrations/`, `packages/data/src/db/roles/rolesSql.ts`, `packages/data/src/db/roles/roles.int.test.ts`, `packages/data/src/db/schema/todos/todo.ts`, `packages/data/src/domain/appointments/todoRepeat`, `packages/data/src/domain/todos/todoRules.ts`, `packages/data/src/domain/sync/scrub.ts`, `packages/data/src/db/seeds/todos.ts`, `packages/data/src/db/seeds/tedderFamily.ts`, `apps/web/app/lib/todos/todos.sync.ts`, `packages/api/src/syncEventTodos.int.test.ts` | — |
+| `contract-migrations-2` | hold | `contract-migrations`, `code-health-4`, `free-limits-2` | `packages/data/src/db/migrations/`, `packages/data/src/db/roles/rolesSql.ts`, `packages/data/src/db/roles/roles.int.test.ts`, `packages/data/src/db/schema/todos/todo.ts`, `packages/data/src/domain/appointments/todoRepeat`, `packages/data/src/domain/todos/todoRules.ts`, `packages/data/src/domain/sync/scrub.ts`, `packages/data/src/db/seeds/todos.ts`, `packages/data/src/db/seeds/tedderFamily.ts`, `apps/web/app/lib/todos/todos.sync.ts`, `packages/api/src/syncEventTodos.int.test.ts` | — |
 | `contract-migrations-3` | hold (2026-11-28: starts only once contract-migrations-2 is on origin/staging) | `contract-migrations-2` | — | — |
 | `marketing-2` | done | — | `apps/web/app/routes/marketing/`, `apps/web/public/og-default.png` | Light copy wave before sharing the link (B-417) |
 | `planner-3` | done | `simple-mode` | `packages/data/src/db/schema/todos/`, `packages/data/src/db/schema/assistant/`, `packages/data/src/permissions/todos.ts`, `packages/data/src/services/entryTodoService.ts`, `packages/data/src/services/todoService.ts`, `packages/api/src/syncRegistry.ts`, `packages/api/src/connectors/tools/listTodos.ts`, `powersync/sync-config.yaml`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/todos/`, `apps/web/app/lib/timeline/timeline.sync.ts`, `apps/web/app/lib/appointments/`, `apps/web/app/lib/assistant/quickEntry.sync.ts`, `apps/web/app/components/todos/`, `apps/web/app/components/quick-entry/`, `apps/web/app/routes/app/groups/entry/`, `apps/web/app/routes/app/groups/todo/`, `apps/web/app/routes/app/groups/todos/`, `apps/web/app/routes/app/groups/timeline/TimelineEntryRow.tsx`, `scripts/browser-checks/sync-matrix.mjs` | Replanned 2026-11-23: entries and todos many to many (B-245) and quick entry repeats (B-254). |
@@ -157,6 +157,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `code-health-11` | — | `code-health-6` | — | — |
 | `risa-pin` | done | — | — | — |
 | `ci-flakes` | hold (2026-11-29: parked flakes out of fixes-tooling so the standing run stops restarting idle; release on the user's word) | — | — | Parked CI flakes and test-gate gaps; release on the user's word |
+| `entry-members` | — | — | — | Members on timeline entries with roles (B-1130); planner-slots builds on it |
+| `planner-slots` | — | `entry-members` | — | Open slots, I'll take it, Needs someone and Assigned to me filters |
+| `shift-scheduling` | hold (2026-11-29: brainstorm; design after open slots have been used a while (user, 2026-11-29)) | `planner-slots` | — | Brainstorm only |
+| `card-avatars` | hold (2026-11-29: design it with the user in an interactive session, not by an unattended planner (user, 2026-11-29)) | — | — | — |
 
 ## Summary
 
@@ -208,7 +212,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-853 | chore | triaged | marketing |  | Connect ChatGPT (Developer mode) and Claude to a care group by hand on staging before the marketing link is shared |
 | B-854 | chore | triaged | marketing |  | Confirm Google OAuth verification before the marketing link is shared (Google Calendar connect works only for test users until then) |
 | B-858 | feature | triaged | onboarding-3 |  | Connect your AI assistant setup nudge: the last onboarding toast, opening group settings Assistants |
-| B-863 | chore | ready | fixes-perf | prd/fixes-perf | CI's unit shards balance by file count: widen shards.mjs's SHARD_JOB to the unit-N jobs and refresh component-durations.json from a unit run (predicted 344/288 s of file time against 316/316 balanced) |
+| B-863 | chore | landed | fixes-perf | prd/fixes-perf | CI's unit shards balance by file count: widen shards.mjs's SHARD_JOB to the unit-N jobs and refresh component-durations.json from a unit run (predicted 344/288 s of file time against 316/316 balanced) |
 | B-896 | feature | triaged | quick-entry-4 |  | Quick entry cheat sheet and vocabulary pages, linked from quick entry (and onboarding), so people learn everything it understands without guessing; just before launch |
 | B-901 | plan | triaged | onboarding-3 |  | Onboarding plan for invited users, based on their user type (we already have one for care group… |
 | B-919 | feature | triaged | care-booklet-2 |  | Printed medication guide page for each medication, as booklet pages |
@@ -226,7 +230,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1032 | feature | triaged | care-booklet-3 |  | Printed daily routine and preferences sheet from the profile (meals, mobility, sleep, likes and dislikes), as a care booklet page |
 | B-1033 | feature | triaged | care-booklet-3 |  | Care booklet cover page: what each sheet is for, how to mark it, and how to photograph it so a connected agent brings it back |
 | B-1034 | feature | triaged | care-booklet-2 |  | Connector: a member's AI reads photos of the booklet's write-in sheets (Timeline sheet, as-needed dose log, visit notes, medication changes) and applies them, adding only what isn't already there; medication changes wait for a member to confirm |
-| B-1037 | change | ready | fixes-perf | prd/fixes-perf | Bring the components tier's first shard under 275 s so the components time gate can be armed |
+| B-1037 | change | landed | fixes-perf | prd/fixes-perf | Bring the components tier's first shard under 275 s so the components time gate can be armed |
 | B-1040 | change | triaged | undo-first |  | Act first, Undo after, app-wide: reversible actions run without a confirm, a longer Undo and a recent actions list to roll back; only irreversible or high-stakes actions still ask |
 | B-1041 | feature | triaged | undo-first |  | Quick entry undo and fix commands: 'undo', 'undo that', 'change that to …', 'delete that' |
 | B-1042 | feature | triaged | quick-entry-4 |  | Quick entry acts on existing things: 'done <todo>', 'skip <pass>', 'tag that <tag>', 'move <event> to <time>' |
@@ -257,9 +261,13 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1124 | change | dropped | fixes-ui |  | Dark tab bar glass: at the PRD's 40% the Jot tab bar no longer stands apart from a card in dark mode (1.00:1 against base-100); decide whether dark glass goes back up |
 | B-1125 | bug | landed | fixes-bug | prd/fixes-bug | Todo Undo toast closed with its x: a tick within 10 s still joins the old offer and reads 'Done: 2 to-dos' |
 | B-1126 | bug | triaged | fixes-ui |  | Jot window jumps up and cuts off its top when the keyboard opens (installed PWA only) |
-| B-1127 | bug | ready | fixes-perf | prd/fixes-perf | Jot is too slow to open on the first tap; quick entry has to feel instant |
+| B-1127 | bug | landed | fixes-perf | prd/fixes-perf | Jot is too slow to open on the first tap; quick entry has to feel instant |
 | B-1128 | bug | triaged | fixes-ui |  | Jot doesn't focus its input on open; the user should be able to type at once |
 | B-1129 | change | triaged | hotfix-jot-nav |  | Tab bar and Jot, design pass 4: tinted inset active tab, Fable's timeline icon and Jot mark,… |
+| B-1130 | feature | triaged | entry-members |  | Members on timeline entries with roles: a group role catalog (defaults Going, Driver, With, Phone support, Gave, Assisted, Measured; members add their own), shown as member chips in the With row beside providers; @-mentioning a member in a live note adds them as With |
+| B-1131 | feature | triaged | planner-slots |  | Open slots on events: a role with nobody in it ('Driver needed'), an 'I'll take it' button that fills it with you, slots per occurrence on repeating events; Planner filters 'Needs someone' and 'Assigned to me' (events I'm on plus my todos); Today card lines 'Your next' and 'N events need a driver' |
+| B-1132 | plan | triaged | shift-scheduling |  | Shift scheduling in the Planner: blocks of time to cover, members signing up for shifts, a week view of the gaps (brainstorm) |
+| B-1133 | plan | triaged | card-avatars |  | Avatars on cards: work out with the user what an avatar on an event card or timeline row means (who added it, who's assigned, who was there) and how to show each, in an interactive session |
 
 ## Items
 
@@ -736,7 +744,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-863 · chore · CI's unit shards balance by file count: widen shards.mjs's SHARD_JOB to the unit-N jobs and refresh component-durations.json from a unit run (predicted 344/288 s of file time against 316/316 balanced)
 
-- status: ready
+- status: landed
 - prd: fixes-perf
 - owner: prd/fixes-perf
 - commit: 08a8b59fc
@@ -924,7 +932,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1037 · change · Bring the components tier's first shard under 275 s so the components time gate can be armed
 
-- status: ready
+- status: landed
 - prd: fixes-perf
 - owner: prd/fixes-perf
 - commit: 5ad616f98
@@ -1039,6 +1047,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit:
 
 - 2026-11-28 (plan/contract-migrations): B-625 step three. Precondition: contract-migrations-2 on origin/staging. Hand-written custom migration.
+- 2026-11-29 (plan/contract-migrations-2): The drop must come after scrub_todo() stops naming event_id (contract-migrations-2 slice 5 replaces the trigger; check it before the drop).
 
 ### B-1072 · bug · The /connect page and Google Calendar connect and callback carry no rate limit: they read the session in process, so neither the per-session limit nor Better Auth's count them (callLimits.ts lists them unlimited)
 
@@ -1233,7 +1242,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1127 · bug · Jot is too slow to open on the first tap; quick entry has to feel instant
 
-- status: ready
+- status: landed
 - prd: fixes-perf
 - owner: prd/fixes-perf
 - commit: 859711b98
@@ -1260,3 +1269,40 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 - 2026-11-29 (Robert Bo Davis): From the inbox: Tab bar and Jot, design pass 4: tinted inset active tab, Fable's timeline icon and Jot mark, thinner bar; Jot floats lower right on tablet and desktop / Approved by the user 2026-11-29 ('That is it. Send it. I want it Asap.'). Spec: /Users/bo/git/caretook/caretook.com/.local/jot-footer-nav/pass-4.html (mockup, approved) and README.md + icons/ there (Fable's handoff; use only the parts below). Mockup: https://claude.ai/artifact/8XCMiZFJSaMVT5KMWZJpbk. Phone tab bar: 48px tall (was 3.5rem); active tab a tinted pill inset 4px (primary 16% light / 34% dark, icon primary deepened / lightened), not solid primary; Timeline icon = Fable's icons/timeline.svg; other tabs stay lucide. Jot circle stays 68px, raised 14px above the bar's top (overhangs ~6px below); its mark = Fable's icons/jot.svg on a primary disc, 1.5px white rim (90% light / 30% dark) and a primary glow; colours from theme tokens, not Fable's hexes. Tablet and desktop: Jot leaves the header and is a fixed 56px button lower right, 24px in plus safe area; toasts clear it. Header current section uses the same tint. (inbox key 7838ba089cf4)
 - 2026-11-29 (Robert Bo Davis): Hotfix on the user's word (ASAP), hotfix/jot-nav. Safe alongside fixes-perf (it touches only quick-entry suggestions, not the tab bar or header).
+- 2026-11-29 (Robert Bo Davis): From the user 2026-11-29: 'no text beside the desktop or tablet icon' (the floating Jot button has no label or hint text beside it). From the user 2026-11-29: 'Change the icon order in header and footer nav bars. timeline, planner, medications, provider' (GROUP_SECTIONS order: Timeline, Planner, Medications, Providers; the phone bar splits it Timeline, Planner | Jot | Medications, Providers).
+
+### B-1130 · feature · Members on timeline entries with roles: a group role catalog (defaults Going, Driver, With, Phone support, Gave, Assisted, Measured; members add their own), shown as member chips in the With row beside providers; @-mentioning a member in a live note adds them as With
+
+- status: triaged
+- prd: entry-members
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): From a tester conversation 2026-11-29: 'who is supposed to go to appt, who gave/assisted/watched med', 'who was with grandpa when he took his statin', BP normal when Judy reads it and high when Mark does. Proposed shape: a link table entry+member(or typed name, like todo assignee)+role, the provider-link pattern; doses and vitals default Gave/Measured to the logger, changeable; then filter a vital's history by who measured. Events are entries, so it serves the Planner too. Needs a PRD (to write).
+
+### B-1131 · feature · Open slots on events: a role with nobody in it ('Driver needed'), an 'I'll take it' button that fills it with you, slots per occurrence on repeating events; Planner filters 'Needs someone' and 'Assigned to me' (events I'm on plus my todos); Today card lines 'Your next' and 'N events need a driver'
+
+- status: triaged
+- prd: planner-slots
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): From the same tester conversation 2026-11-29: 'can I find what is assigned to me?', 'I can't sign up to take grandma to dialysis', 'way to filter to see if there are holes to fill? The yes/no?'. Builds on entry-members (the role link). Later idea: reminders and a personal calendar feed for events you're on.
+
+### B-1132 · plan · Shift scheduling in the Planner: blocks of time to cover, members signing up for shifts, a week view of the gaps (brainstorm)
+
+- status: triaged
+- prd: shift-scheduling
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): The user, 2026-11-29: 'schedule shifts is a good idea, but gets complicated QUICK.' Held: design after open slots (planner-slots) have been used a while.
+
+### B-1133 · plan · Avatars on cards: work out with the user what an avatar on an event card or timeline row means (who added it, who's assigned, who was there) and how to show each, in an interactive session
+
+- status: triaged
+- prd: card-avatars
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): The user, 2026-11-29: 'lets think about avatars on cards later. Add a backlog entry for figuring them out in an interactive session with me later.' Context: a tester read the event card's author avatar as 'assigned to'; the user: 'that icon isn't really assigned to, it is who input it.' Ties to B-1130 (members with roles) and B-1131 (open slots). Plan it inline with the user, never unattended.

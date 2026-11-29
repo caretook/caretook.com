@@ -2,6 +2,18 @@
 
 Finished-wave history moved out of [the plan](fixes-perf-plan.md)'s _Status_ by `pnpm prd status-trim fixes-perf`, the newest trim first.
 
+## Trimmed 2026-11-29
+
+**Wave 4** (2026-11-29): synced dev (55768d62c, app-shell.md conflict: dev's text plus the chunk-group note, trimmed under budget 31bfcf5a7). Disk now 219 GB free. Slices 14 (B-965), 15 (B-1037), 16 (B-1081), all Opus, run at once. Landing doc fold from slice 16: sync.md _Statement budget_ (PATCH 5, ten ops 32; the five safe softDelete tables run `inline`), data-layer.md's `withTransaction` line (`inline`); from slice 15: components.md `shards.mjs refresh <run>…` (median over runs). Full CI 46235861464 on 4c36b8cf: `file`, unit-1 project-data (the prompt golden; dev pinned Risa v0.3.0 after our sync). Synced dev again 2acf42c74 (seeds changed: `pnpm datastore:reset` before browser checks); full CI rerun on it. Full CI green on 2acf42c74 (run 46236542041); changed browser checks 11/11; PR #392; Codex out of credits (exit 4): landing `--no-review`. Docs folded fe2973ef7. Global `risa` is newer than the repo pin: `risa status-trim` may need `pnpm exec risa`.
+
+**Wave 3 landed aaffdfedb** (PR #302, 2026-11-27, Codex clean; full CI green, run 46099746878; changed browser checks 11/11 after `pnpm datastore:reset` for dev's migration 0049). Slice 13 (B-966, Opus) merged 341b757c7; worktree removed. Doc fold: app-shell.md (chunk groups in `scripts/build/chunks.mjs`).
+
+| Slice | Item   | State          | Merge     |
+| ----- | ------ | -------------- | --------- |
+| 16    | B-1081 | merged         | 3ae86f548 |
+| 15    | B-1037 | working (Opus) |           |
+| 14    | B-965  | working (Opus) |           |
+
 ## Trimmed 2026-11-28
 
 **Wave 3** (2026-11-27, reopened run-through by the dispatcher): slice 13 (B-966, public pages without the app icons chunk) then slice 14 (B-965, group the tiny helper chunks); both edit `apps/web/vite.config.ts`, so in turn. Models: both Opus. Slice 13 moved the client chunk groups into `scripts/build/chunks.mjs` (icons split app / public / marketing by which pages import them; budget `keepOut` rule); `/` −9.1 KB gz, `/sign-in` −11.7 KB; no Lighthouse (not installed). Slice 14 builds on `chunks.mjs`. Full CI on 01186a34 (run 46098993172): `file`, only `project-data.test.mjs` (prompt golden, role docs) from the pre-sync Risa pin; passes on dev and locally after the dev sync; rerun full on the synced tip.

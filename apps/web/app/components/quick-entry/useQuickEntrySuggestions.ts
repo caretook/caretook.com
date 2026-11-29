@@ -2,7 +2,7 @@ import type { QuickEntryPass } from "@caretook/data/schema";
 import type { CompletionName } from "~/lib/assistant/quickEntryCompletion";
 import type { PredictionRow } from "~/lib/assistant/quickEntrySuggestions.sync";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { DEFAULT_UNITS, parseQuickEntry } from "@caretook/data/schema";
 import { useGroup } from "~/lib/app-shell/group";
 import { completeName } from "~/lib/assistant/quickEntryCompletion";
@@ -18,15 +18,38 @@ import { addDays, dayInZone, startOfDay } from "@caretook/data/domain";
 const USUAL_TICK_MS = 5 * 60_000;
 
 const NO_ROWS: PredictionRow[] = [];
+const NO_LINES: string[] = [];
 const NO_PASSES: QuickEntryPass[] = [];
 
 const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /**
+ * False on the first render, true once the browser has painted it (the
+ * frame after, then a task): what can wait for that stays out of the render
+ * that shows the box, so the box (and the sheet's field) appears on the tap.
+ */
+function usePainted() {
+  const [painted, setPainted] = useState(false);
+  useEffect(() => {
+    let task: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => {
+      task = setTimeout(() => setPainted(true));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(task);
+    };
+  }, []);
+  return painted;
+}
+
+/**
  * Quick entry's suggestions for what's typed so far, all from this device
  * (so they work offline): the medication, pass and provider names the last word
  * starts, what the group usually logs around now (`usualAtHour`, in the
- * recipient's zone), and your own recent lines in this group.
+ * recipient's zone), and your own recent lines in this group. The recent
+ * lines are read once the box has painted: each is parsed again against the
+ * group's names, the most a first open paid for before its field showed.
  */
 export function useQuickEntrySuggestions({
   groupId,
@@ -53,7 +76,9 @@ export function useQuickEntrySuggestions({
     [rows, now, timeZone],
   );
 
-  const stored = useRecentLines(group.userId, groupId);
+  const painted = usePainted();
+  const lines = useRecentLines(group.userId, groupId);
+  const stored = painted ? lines : NO_LINES;
 
   const { medications, providers } = useQuickEntryData(groupId);
   // Lines stored before notes and vital values were left out are reduced as they're read.
