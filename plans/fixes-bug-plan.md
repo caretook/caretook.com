@@ -14,10 +14,11 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
-
-Idle hand-over: no slice in flight.
+| Slice | Item   | State             | Merge |
+| ----- | ------ | ----------------- | ----- |
+| 106   | B-1101 | starting (sonnet) |       |
+| 107   | B-1100 | starting (opus)   |       |
+| 108   | B-1099 | waits for 107     |       |
 
 **Wave 30 landed** (2026-11-28): PR #357 (dev 25fd267), Codex clean, CI full green (run 46191467761) + components recheck after a forced dev sync (run 46193386601); to-test `2026-11-28-1654-fixes-bug.md`. B-1049 (test only), B-1053, B-1071 done; prd-code-health-4 told B-1071 is in dev. Slice worktrees removed.
 
@@ -27,7 +28,7 @@ Idle hand-over: no slice in flight.
 
 **Wave 33 landed** (2026-11-28): PR #375 (dev e65b9e8), Codex clean on the synced head, CI components green (run 46209216897) + components recheck after a forced dev sync (dev brake B-1071; run 46209946598); to-test `2026-11-28-2019-fixes-bug.md`. B-1094 done. Slice worktree removed.
 
-**Next (wave 34):** nothing runnable (rechecked 2026-11-28 after a third restart: ingest clean, no triaged fixes-bug items, no slice worktrees, no landing journal; hot files cleared; inbox B-1091 to B-1093 are fixes-ui or features, left to the backlog session). B-1046 stays open for report 2 (needs a lead). Held: B-750, B-752. Gotcha: prettier pads the Status table, so match rows by number, not text.
+**Wave 34 (running, 2026-11-28):** slices 106-108 (B-1101, B-1100, B-1099); restarted by the dispatcher with three triaged items after the user's "Close it out" (said while idle). 108 after 107. Held: B-750, B-752; B-1046 open for report 2.
 
 ## Wave 1
 
@@ -1143,3 +1144,35 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain
 
 - In each block, take the heading id from React's `useId()` and use it for both the `<h2 id>` and the section's `aria-labelledby`. Keep `data-print-section`, `data-print-allergies` and `data-print-conditions` exactly as they are (print CSS, `MedicationSheet.tsx` and tests select on them). Nothing else changes.
 - Component test (new `printBlocks.browser.test.tsx`): render each block twice on one page (fictional allergies and conditions); every `id` on the page is unique, and each section's accessible name comes from its own heading (`aria-labelledby` resolves to an `<h2>` inside that same section).
+
+## Wave 34
+
+Three items: the project-data check failing on dev (B-1101), and two from a Codex review of fixes-ui slice 116 (B-1084) on the timeline's ⋯ delete of a med round (B-1100, B-1099). Slice 108 runs after 107 merges (same hook, `usePassLogRemoval.ts`).
+
+### Slice 106: the project-data check passes again after the inbox moved to its store (B-1101)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/agents/project-config.md · Tests: unit · Check: scripts/project/project-data.test.mjs
+
+Since b7de742c5 (the inbox moved to its store, `risa.json`'s top-level `inbox.repo`) `plans/inbox.md` is gone, but `risa.json` still names it as `paths.inbox`, and `scripts/project/prompt-golden.txt` no longer matches the rendered prompts. `RISA_CONFIG=$PWD/risa.json risa project-check` prints both problems; CI's `project-data.test.mjs` fails on dev (`risa backlog show B-1101`).
+
+- Drop or correct `paths.inbox` as the tool now expects (read `risa doc project-config` for the inbox store's keys; don't recreate `plans/inbox.md`). Then regenerate the golden (`project-check.mjs --write-golden`, as the check says) and read its diff: it should show only the inbox move's prompt changes; anything else, say so in the hand-off.
+- `RISA_CONFIG=$PWD/risa.json risa project-check` prints `project-check: ok`; `CI=1 pnpm exec vitest run scripts/project/project-data.test.mjs` passes; `pnpm test:tooling` passes. Tooling only: no app code.
+
+### Slice 107: deleting a med round under a filter deletes the whole round (B-1100)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/medications.md, docs/domain/timeline.md · Tests: component
+
+`TimelineEntryList.tsx` hands `usePassLogRemoval` only the doses its tag or search filter shows, so the ⋯ delete removes part of the round while the toast says the log was deleted (`risa backlog show B-1100`; Codex thread on `usePassLogRemoval.ts:33`).
+
+- In `usePassLogRemoval`, resolve all of the round's live doses by group and pass log id from the local database (`passLogDosesQuery` in `lib/medications/passLogs.sync.ts`, as the pass sheet does) before the permission check, the Undo snapshot and `removeDoses`; the caller's filtered list no longer decides which doses go.
+- Component test: a round of fictional doses, the timeline filtered so only some show; the ⋯ delete soft-deletes every dose of the round, and Undo brings them all back.
+
+### Slice 108: Undoing a med round's delete restores the same doses (B-1099)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/medications.md, docs/domain/sync.md, docs/domain/data-layer.md · Tests: integration, component
+
+The toast's Undo (`relogPassLog`) re-logs the doses through `logDoses` with new ids, credited to whoever undid it, and drops their `record_tag` links, because the server's `mayRestoreDose` (`packages/data/src/services/timelineEntryService.ts`) refuses a restore by the one who deleted it (`updatedBy === uploader`) and a deleted dose's words are scrubbed (`risa backlog show B-1099`).
+
+- Undo restores the same rows: same ids, `createdBy`, `created_at`, and their tag links, through the services (write through them; RBAC in SQL). Read how other deletes' Undo restores (`todoService.restoreOccurrence` through `syncRegistry.ts`) and follow that shape rather than inventing one; keep the replay rules `mayRestoreDose` guards (B-627, B-719, B-726) intact for uploads that aren't an Undo. If the scrub on delete means the words can't come back on the server, say how the fix handles it in the hand-off.
+- Integration test: a member deletes their own round and undoes it; the doses come back with the same ids, author and tags, and a plain replayed upload by the deleter still doesn't restore a dose.
+- Component test: the ⋯ delete then Undo calls the restore path, not `logDoses`.
