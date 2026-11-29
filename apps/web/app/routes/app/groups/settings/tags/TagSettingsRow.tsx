@@ -3,17 +3,20 @@ import type { TagRow } from "~/lib/tags/tags.sync";
 import { TAG_COLORS, canDeleteTag, canRenameTag } from "@caretook/data/schema";
 import { Merge, Palette, Pencil, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
+import { Link } from "react-router";
 import { DeleteTagDialog, MergeTagDialog, TagEditor } from "~/components/tags";
 import {
   Badge,
   Button,
   IconButton,
+  LINK,
   ListRow,
   Message,
   Swatch,
   SwatchGroup,
   tagColorClass,
 } from "~/components/ui";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { getSync } from "~/lib/sync";
 import { recolorTag } from "~/lib/tags/tags.sync";
 
@@ -24,7 +27,8 @@ const colorLabel = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
 
 /**
  * One tag on the Tags page: its chip (the shared chip look, in its color)
- * and how many live records carry it. Whoever may rename it
+ * and how many live records carry it, a link to search's `?tag=` (every
+ * record carrying it; plain text at 0). Whoever may rename it
  * (`canRenameTag`) gets Rename (the picker's `TagEditor`, in place) and
  * Color (the palette as swatches; a pick is a local write at once, every
  * chip follows); owners get Merge (into one of `others`, when there are
@@ -78,9 +82,20 @@ export function TagSettingsRow({
           >
             <span className="truncate">{tag.name}</span>
           </Badge>
-          <span className="text-muted text-sm" data-tag-uses="">
-            {itemCount(uses)}
-          </span>
+          {uses > 0 ? (
+            <Link
+              to={appUrls.search(tag.group_id, null, { tag: tag.id })}
+              className={`${LINK} link-hover text-sm`}
+              aria-label={`${itemCount(uses)} tagged ${tag.name}, in search`}
+              data-tag-uses=""
+            >
+              {itemCount(uses)}
+            </Link>
+          ) : (
+            <span className="text-muted text-sm" data-tag-uses="">
+              {itemCount(uses)}
+            </span>
+          )}
         </div>
         {(canEdit || canDelete) && (
           <div className="flex shrink-0 items-center gap-2">
