@@ -16,28 +16,16 @@ Notes for every wave:
 
 - Run checks with `NODE_OPTIONS=--max-old-space-size=6144` until B-576 is confirmed fixed.
 
-**Restarted 2026-11-27 (this session), run-through:** landing mode run everything through. Anchors ok, ingest empty, prd/fixes-ui = dev (1e628db49). Wave 21: B-975 (marketing AI 'will not') slice 108 on sonnet; B-980 (subtask add button on the title line) slice 109 on opus; parallel.
-
-**Wave 21 landed 2026-11-27** as dev 40ff2e6 through PR #297 (Codex clean on 75f1874), CI components green on the synced tip (run 46092112343, 6f0b5cce); to-test/2026-11-27-2025-fixes-ui.md. Slices 108 (B-975 marketing AI 'will not', sonnet, 1689bd40d) and 109 (B-980 subtask add on the title line via `TodoQuickAdd inline`, opus, c5e753432). Sync conflict in TodoTree (todo-links-2's `chain`), kept both. Browser `--changed --base dev`: marketing pass. Docs folded into todos. Slice worktrees removed. Lesson: format the plan after every Status edit, not only after writing slices (slice 108's check tripped on it). No fixes-ui item waits: topic closed.
-
-**Restarted 2026-11-27 (next session), run-through:** landing mode run everything through. Anchors ok, ingest empty, prd/fixes-ui = dev (fae76d70c). Wave 22: B-999 (day headers abbreviate the weekday on phones) slice 110 on opus. Hot: `routes/app/groups/timeline/`, `lib/timeline/`.
-
-**Wave 22 landed 2026-11-27** as dev f41af6ffc through PR #305 (Codex clean on 88d910a), CI components green on the synced tip (run 46102756026, a4d044ac; the sync brought seeds, datastore reset); landed on an unsynced tip (dev's 1 commit shared no file). to-test/2026-11-27-2235-fixes-ui.md. Slice 110 (B-999 `shortDayLabel` below `sm`, full label stays the heading's name; opus, 4b24c08e0). Browser `--changed`: none mapped. Docs folded into timeline (trimmed to stay under budget). Slice worktree removed. No fixes-ui item waits: topic closed.
-
-**Restarted 2026-11-28, run-through:** landing mode run everything through. Fixed 2 stale anchors (slices 96, 97: forms moved to `components/`). Ingest empty, prd/fixes-ui = dev (04f86cd85). Wave 23: slices 111 (B-1015), 112 (B-1016), 113 (B-1021), all opus, parallel. Hot: `components/entry/`, `routes/app/groups/timeline/`, `routes/app/groups/todos/`, `lib/todos/`, `components/tags/`.
-
-**Restarted 2026-11-28 (next session), run-through:** landing mode run everything through. No cut-off landing; ingest empty; sync: up to date with dev (prd/fixes-ui = dev + the wave 23 docs commit b16e882e4). Wave 24: slices 114 (B-1022), 115 (B-1023), both opus, parallel. Hot: `components/todos/`, `routes/app/groups/todo/`, `routes/app/groups/todos/`, `routes/app/groups/planner/`, `lib/todos/`, `components/tags/`.
-
 **Restarted 2026-11-28 (third session), run-through:** landing mode run everything through. No cut-off landing; ingest empty; synced dev (7d3e0db8f). Fixed 3 stale anchors (slices 111, 114: removed files). Wave 25: slices 116–121 (B-1084, B-1085, B-1091, B-1048, B-1047, B-1070); 117 waits for 116. B-1070's wording decided by the skeptic (s120, ask a474, user can veto): "the free shared care journal". B-1052 waits: planner/ is code-health-6's hot. Hot: `components/entry/`, `routes/app/groups/timeline/`, `components/medications/`, `lib/medications/`, `components/ui/FilterMenu`, `routes/app/groups/settings/symptoms/`, `routes/app/groups/settings/tags/`, `routes/app/layout/`, `routes/marketing/`.
 
-| Slice | Item   | State                | Merge |
-| ----- | ------ | -------------------- | ----- |
-| 116   | B-1084 | started (opus)       |       |
-| 117   | B-1085 | waits for 116 (opus) |       |
-| 118   | B-1091 | started (sonnet)     |       |
-| 119   | B-1048 | started (opus)       |       |
-| 120   | B-1047 | started (opus)       |       |
-| 121   | B-1070 | started (sonnet)     |       |
+| Slice | Item   | State                                           | Merge |
+| ----- | ------ | ----------------------------------------------- | ----- |
+| 116   | B-1084 | started (opus)                                  |       |
+| 117   | B-1085 | waits for 116 (opus)                            |       |
+| 118   | B-1091 | handed off 4b7f23641, merges after 116 (sonnet) |       |
+| 119   | B-1048 | handed off 9ea1b7365, merges after 116 (opus)   |       |
+| 120   | B-1047 | started (opus)                                  |       |
+| 121   | B-1070 | started (sonnet)                                |       |
 
 **Wave 24 landed 2026-11-28** as dev 76ff2f2 through PR #333 (Codex clean on 4b6e82f; docs fold after it), CI components green (run 46160421549, 4b6e82fb) after one fix (slice 114 broke plannerAddTodo's page Edit test; fix 126253a21, merge 3f1db7e6e); landed on an unsynced tip (dev's 3 commits shared no file). to-test/2026-11-28-1046-fixes-ui.md; report filed. Slices 114 (B-1022 shared `TodoMenu` on `list`-look rows and the todo page header, delete on the device, todo route's clientAction gone, not on Upcoming cards; opus, 99c5a2939) and 115 (B-1023 Add tag's gap is padding on the item before it; opus, fb20719d5). Browser `--changed`: none mapped. Docs folded into todos (trimmed to budget) and tags. Slice worktrees removed. No fixes-ui item waits: topic idle (slice table above: none in flight).
 
