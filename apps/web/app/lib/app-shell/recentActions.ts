@@ -2,7 +2,8 @@
 // (a todo ticked, …) is recorded with the function that undoes it, and shown
 // as the shared toast ("Done: Call the pharmacy · Undo") for about 20 s.
 // Actions close together can join one entry (`join`: "Done: 3 to-dos"),
-// whose toast replaces the shown one. An entry stays undoable for 30 min,
+// whose toast replaces the shown one. An action whose screen shows its Undo
+// itself (`quiet`: Given all's status line) gets no toast. An entry stays undoable for 30 min,
 // newest first, at most 20 per group; the store holds only this device's
 // signed-in user's (sign-out clears it, `clearRecentActions`). Memory only,
 // never storage: a reload forgets it. Module state, like the toast queue;
@@ -59,6 +60,8 @@ export type RecordInput<D = unknown> = {
   action?: ToastAction;
   /** Data hooks on the toast (`data-*`). */
   toastData?: ToastOptions["data"];
+  /** No toast: a screen shows its Undo itself (Given all's status line). It joins nothing. */
+  quiet?: boolean;
 };
 
 type Deps = {
@@ -131,8 +134,8 @@ function showToast(entry: Entry, message: string, extra?: ToastAction): string {
   return toastId;
 }
 
-/** Put an entry first and show its toast (a joined entry's replaces the one shown). */
-function place(entry: Entry, replacing: Entry | null, message: string, extra?: ToastAction) {
+/** Put an entry first and show its toast, unless `message` is null (a joined entry's replaces the one shown). */
+function place(entry: Entry, replacing: Entry | null, message: string | null, extra?: ToastAction) {
   const now = deps.now();
   const rest = entries.filter((e) => e !== replacing);
   if (replacing?.toastId) {
@@ -142,6 +145,7 @@ function place(entry: Entry, replacing: Entry | null, message: string, extra?: T
   }
   // The entry goes in before its toast, so a toast closed at once finds it.
   commit(pruned([entry, ...rest], now));
+  if (message === null) return entry.action;
   const toastId = showToast(entry, message, extra);
   if (entries.includes(entry)) commit(entries.map((e) => (e === entry ? { ...e, toastId } : e)));
   return entry.action;
@@ -151,15 +155,16 @@ function place(entry: Entry, replacing: Entry | null, message: string, extra?: T
  * Record an action just done on this device and show its toast: the label,
  * Undo and `action`, for 20 s. With `join`, it joins the group's entry with
  * the same key while that entry's toast is up (the time restarts); else it
- * starts afresh. Returns the entry.
+ * starts afresh. `quiet`: no toast. Returns the entry.
  */
 export function recordAction<D = unknown>(input: RecordInput<D>): RecentAction<D> {
   const now = deps.now();
-  const joined = input.join
-    ? (entries.find(
-        (e) => e.joinKey === input.join!.key && e.action.groupId === input.groupId && live(e, now),
-      ) ?? null)
-    : null;
+  const joined =
+    input.join && !input.quiet
+      ? (entries.find(
+          (e) => e.joinKey === input.join!.key && e.action.groupId === input.groupId && live(e, now),
+        ) ?? null)
+      : null;
   const fields = joined && input.join ? input.join.merge(joined.action as RecentAction<D>) : input;
   const action: RecentAction<D> = {
     id: joined?.action.id ?? `${now}-${++seq}`,
@@ -171,11 +176,11 @@ export function recordAction<D = unknown>(input: RecordInput<D>): RecentAction<D
   };
   const entry: Entry = {
     action: action,
-    joinKey: input.join?.key ?? null,
+    joinKey: input.quiet ? null : (input.join?.key ?? null),
     toastId: null,
     toastData: input.toastData,
   };
-  return place(entry, joined, action.label, input.action) as RecentAction<D>;
+  return place(entry, joined, input.quiet ? null : action.label, input.action) as RecentAction<D>;
 }
 
 /**
@@ -184,6 +189,14 @@ export function recordAction<D = unknown>(input: RecordInput<D>): RecentAction<D
  * Null when there's no such entry (already undone, expired or cleared).
  */
 export const undoAction = (id: string) => runUndo(id, true);
+
+/** Forget an entry without undoing it (its Undo used or ended elsewhere), closing its toast. */
+export function dropAction(id: string) {
+  const entry = entries.find((e) => e.action.id === id);
+  if (!entry) return;
+  commit(entries.filter((e) => e !== entry));
+  if (entry.toastId) deps.dismissToast(entry.toastId);
+}
 
 async function runUndo(id: string, closeToast: boolean): Promise<UndoResult | null> {
   const entry = entries.find((e) => e.action.id === id);
