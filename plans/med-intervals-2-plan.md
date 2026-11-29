@@ -32,7 +32,7 @@ Waves: 1 is slice 1; 2 slices 2 and 4 (disjoint files and checks); 3 slices 3, 5
 
 **Hot files:** `packages/data/src/db/schema/medications/`, `apps/web/app/lib/medications/`, `packages/data/src/services/medicationPassService.ts`, `packages/data/src/services/assistantActionService.ts`, `packages/api/src/connectors/tools/todaysDoses.ts`, `packages/data/src/domain/sync/scrub.ts`.
 
-**Another topic's hot file:** `packages/api/src/syncRegistry.ts` (`undo-first`): slice 2 adds `timing` to its `medicationPass` entry only (this area's region; `undo-first` edits other entries). If `undo-first` has landed by then, nothing to mind; else sync first and keep to that entry.
+**Another topic's hot file:** `apps/web/app/lib/medications/medications.sync.ts` (`code-health-9`): slice 6 edits only the dose writer's slot choice; sync first if `code-health-9` has landed. And `packages/api/src/syncRegistry.ts` (`undo-first`): slice 2 adds `timing` to its `medicationPass` entry only (this area's region; `undo-first` edits other entries). If `undo-first` has landed by then, nothing to mind; else sync first and keep to that entry.
 
 **Docs to fold at landing:** medications.md (Med time timing, the resolver, rounds by chain, the refusal, the delete rule, `passMoved` timing); sync.md (the pass's `timing` column); connectors.md (interval Med times read through the resolver).
 
