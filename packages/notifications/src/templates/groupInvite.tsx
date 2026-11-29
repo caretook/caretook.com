@@ -1,17 +1,8 @@
-import { GROUP_ROLE_NAMES, type GroupRoleName } from "@caretook/data/permissions";
+import { GROUP_ROLE_NAMES, groupRoleInProse } from "@caretook/data/permissions";
 import { z } from "zod";
 import { defineNotification } from "../define";
 import { tokenZ } from "./appPath";
 import { ButtonLink, EmailLayout, Muted, Paragraph } from "./layout";
-
-const ROLE_LABELS: Record<GroupRoleName, string> = {
-  owner: "an owner",
-  admin: "an admin",
-  caretaker: "a caretaker",
-  viewer: "a viewer",
-  easy_helper: "an Easy helper",
-  easy_viewer: "an Easy viewer",
-};
 
 // An email invite to a care group (careGroupInviteService.createEmail and
 // resend). It names the group and who sent it, and nothing else: no health
@@ -37,8 +28,8 @@ export const groupInvite = defineNotification({
           <Paragraph>Hi,</Paragraph>
           <Paragraph>
             {inviter} invited you to join {data.groupName}'s care group on Caretook as{" "}
-            {ROLE_LABELS[data.role]}. Caretook helps family and helpers share what's going on with someone's
-            care.
+            {groupRoleInProse(data.role)}. Caretook helps family and helpers share what's going on with
+            someone's care.
           </Paragraph>
           <ButtonLink href={href}>See the invitation</ButtonLink>
           <Muted>

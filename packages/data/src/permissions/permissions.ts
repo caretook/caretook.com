@@ -51,6 +51,7 @@ export {
 export {
   GROUP_ROLES,
   GROUP_ROLE_NAMES,
+  groupRoleInProse,
   groupRoleLabel,
   hasGroupRole,
   isEasyRole,
