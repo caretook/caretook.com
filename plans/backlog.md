@@ -264,9 +264,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1123 | chore | triaged | contract-migrations-3 |  | Take todo.event_id out of the device schema (apps/web/app/lib/sync/schema.ts), TodoRow and LocalTodo in todos.sync.ts, the browser-test fixtures and DEVICE_ONLY_COLUMNS in syncRegistry.test.ts |
 | B-1124 | change | dropped | fixes-ui |  | Dark tab bar glass: at the PRD's 40% the Jot tab bar no longer stands apart from a card in dark mode (1.00:1 against base-100); decide whether dark glass goes back up |
 | B-1125 | bug | staging | fixes-bug | prd/fixes-bug | Todo Undo toast closed with its x: a tick within 10 s still joins the old offer and reads 'Done: 2 to-dos' |
-| B-1126 | bug | ready | fixes-ui | prd/fixes-ui | Jot window jumps up and cuts off its top when the keyboard opens (installed PWA only) |
+| B-1126 | bug | landed | fixes-ui | prd/fixes-ui | Jot window jumps up and cuts off its top when the keyboard opens (installed PWA only) |
 | B-1127 | bug | staging | fixes-perf | prd/fixes-perf | Jot is too slow to open on the first tap; quick entry has to feel instant |
-| B-1128 | bug | ready | fixes-ui | prd/fixes-ui | Jot doesn't focus its input on open; the user should be able to type at once |
+| B-1128 | bug | landed | fixes-ui | prd/fixes-ui | Jot doesn't focus its input on open; the user should be able to type at once |
 | B-1129 | change | triaged | hotfix-jot-nav |  | Tab bar and Jot, design pass 4: tinted inset active tab, Fable's timeline icon and Jot mark,… |
 | B-1130 | feature | triaged | entry-members |  | Members on timeline entries with roles: a group role catalog (defaults Going, Driver, With, Phone support, Gave, Assisted, Measured; members add their own), shown as member chips in the With row beside providers; @-mentioning a member in a live note adds them as With |
 | B-1131 | feature | triaged | planner-slots |  | Open slots on events: a role with nobody in it ('Driver needed'), an 'I'll take it' button that fills it with you, slots per occurrence on repeating events; Planner filters 'Needs someone' and 'Assigned to me' (events I'm on plus my todos); Today card lines 'Your next' and 'N events need a driver' |
@@ -274,11 +274,11 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1133 | plan | triaged | card-avatars |  | Avatars on cards: work out with the user what an avatar on an event card or timeline row means (who added it, who's assigned, who was there) and how to show each, in an interactive session |
 | B-1134 | chore | staging | hosting |  | Before the next staging candidate cut: run free-limits-2's read-only shared-inbox-key count on staging (the query in ask a507); above 0, the user picks which account keeps each inbox before migration 0055's unique index reaches staging |
 | B-1135 | bug | landed | fixes-bug | prd/fixes-bug | Reset staging fails: the wipe deletes from admin_audit_log, which the app role can't DELETE since the audit log went append-only (B-332); keep APP_APPEND_ONLY_TABLES out of the wipe |
-| B-1136 | change | ready | fixes-ui | prd/fixes-ui | Pull to refresh: pin the spinner to the body so it shows above the fold; set the body background… |
+| B-1136 | change | landed | fixes-ui | prd/fixes-ui | Pull to refresh: pin the spinner to the body so it shows above the fold; set the body background… |
 | B-1137 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx: the list's Tag filter ?tag= narro… |
-| B-1138 | change | ready | fixes-ui | prd/fixes-ui | Top nav header sticky on scroll, shrinking a bit with smooth motion once the user starts scrolling;… |
-| B-1139 | bug | ready | fixes-ui | prd/fixes-ui | New version reload prompt sits too high on every screen size |
-| B-1140 | bug | ready | fixes-ui | prd/fixes-ui | Jot first open is still too slow after B-1127's fix |
+| B-1138 | change | landed | fixes-ui | prd/fixes-ui | Top nav header sticky on scroll, shrinking a bit with smooth motion once the user starts scrolling;… |
+| B-1139 | bug | landed | fixes-ui | prd/fixes-ui | New version reload prompt sits too high on every screen size |
+| B-1140 | bug | landed | fixes-ui | prd/fixes-ui | Jot first open is still too slow after B-1127's fix |
 | B-1141 | change | triaged | undo-first-2 |  | Act first, Undo after, part 2: the recent actions list, the other deletes act first (medication, pass, provider, care period, allergy, condition, Remove my last entry, a series's This and later, the planner's entry delete), Undo of an edit, quick entry sheet closes on Save with the toast Undo, the parent todo tick (ask a544) |
 | B-1142 | feature | triaged | account-security-5 |  | Account settings: change your email (current inbox approves, new inbox confirms); cut from B-338 |
 | B-1143 | change | triaged | fixes-ui |  | The /app header's buttons (search, group menu, account menu) are 32px tall, under the 44px tap target |
@@ -1263,7 +1263,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1126 · bug · Jot window jumps up and cuts off its top when the keyboard opens (installed PWA only)
 
-- status: ready
+- status: landed
 - prd: fixes-ui
 - owner: prd/fixes-ui
 - commit: 090242e73
@@ -1284,7 +1284,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1128 · bug · Jot doesn't focus its input on open; the user should be able to type at once
 
-- status: ready
+- status: landed
 - prd: fixes-ui
 - owner: prd/fixes-ui
 - commit: a446723f5
@@ -1359,7 +1359,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1136 · change · Pull to refresh: pin the spinner to the body so it shows above the fold; set the body background…
 
-- status: ready
+- status: landed
 - prd: fixes-ui
 - owner: prd/fixes-ui
 - commit: 090242e73
@@ -1378,7 +1378,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1138 · change · Top nav header sticky on scroll, shrinking a bit with smooth motion once the user starts scrolling;…
 
-- status: ready
+- status: landed
 - prd: fixes-ui
 - owner: prd/fixes-ui
 - commit: 6ba81b705
@@ -1388,7 +1388,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1139 · bug · New version reload prompt sits too high on every screen size
 
-- status: ready
+- status: landed
 - prd: fixes-ui
 - owner: prd/fixes-ui
 - commit: 6ba81b705
@@ -1398,7 +1398,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1140 · bug · Jot first open is still too slow after B-1127's fix
 
-- status: ready
+- status: landed
 - prd: fixes-ui
 - owner: prd/fixes-ui
 - commit: 660c44e22
