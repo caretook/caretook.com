@@ -237,7 +237,8 @@ describe("two-factor sign-in", () => {
       const answer = answers[pathname];
       if (!answer) return realFetch(input, init);
       const body = (request.method === "POST" ? await request.json() : {}) as { code?: string };
-      sent.push({ path: pathname, body });
+      // The session checks after each action aren't what the page sent.
+      if (pathname !== "/api/auth/get-session") sent.push({ path: pathname, body });
       return answer(body);
     };
     return { paths: () => sent.map((s) => s.path), sent };
