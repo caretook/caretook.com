@@ -2,12 +2,12 @@
 
 **The `/app` frame** (`routes/app/layout/route.tsx`, a hot file): fixed regions filled by components:
 
-- header `group` (left): the Caretook link (mark only below `sm` in groups), then `GroupMenu` on group routes; fixed, shrinks on scroll (sticky: `top-(--app-header-h)`);
-- header `search`: search (`px-4` below `lg`);
-- header `sections` (`sm`+): `SectionNav` (icons below `lg`); `status`: `SyncIndicator` ("Offline · N waiting"; "N not saved" links to that page); `user`: `UserMenu`;
-- **Undo:** one store, `lib/app-shell/recentActions.ts` (`recordAction`, `undoAction`; toast 20 s, kept 30 min, 20 per group; `forgetUserData` clears it).
+- header `group` (left): the Caretook link, `GroupMenu` on group routes; shrinks on scroll;
+- header `search`: search;
+- header `sections` (`sm`+): `SectionNav`; `status`: `SyncIndicator` ("Offline · N waiting"; "N not saved" links to that page); `user`: `UserMenu`;
+- **Undo:** one store, `lib/app-shell/recentActions.ts` (`recordAction`, `undoAction`, `dropAction`; `quiet`: no toast; `prompt`: after the label; toast 20 s, kept 30 min, 20/group; `forgetUserData` clears it). Deletes act at once; only your own returns (`restoreOwnDelete`).
 - under the header: `Announcement` (right after `header`), then `OfflineBanner` (`useSyncState`): a kit `Notice` (warning) in a zero-height anchor under the header (no shift); grace 10 s offline, 30 s online but unsynced, 90 s on dev;
-- the outlet, then `TabBar` (phones, group routes), corner Jot (from `sm`), then `ToastRegion`; `UpdateNotice` toasts a new version · Reload. Toasts clear Jot.
+- the outlet, then `TabBar` (phones, group routes), corner Jot (from `sm`), then `ToastRegion`; `UpdateNotice`: new version · Reload. Toasts clear Jot.
 - **Starting up:** `root.tsx`'s `HydrateFallback` is `brand/AppLoading`, hidden 300 ms by CSS (`[data-app-loading]`, script-free); `brand/LoadingMark` is shared with `ui/PageLoading` (Go back, a 10 s slow prompt). First load shows its step and a `<progress>` bar from `lib/sync/startup.ts` (forward only; skipped once synced).
 - **Typeface:** Atkinson Hyperlegible Next (`app/fonts/`, preloaded).
 - **The service worker** (web production; `entry.client.tsx`): `lib/app-shell/serviceWorker*.ts`, bundled to `/sw.js` by `scripts/build/service-worker.mjs`. Install caches the `/app` document (no care data), `assets/`' JS, CSS, `woff2` and `SQLITE_WASM`. `/app/*` navigations get that shell, else network, then `/offline.html`; precached assets cache-first, other `/assets/` kept once fetched (`routeRequest`). On resume and hourly a page asks for a new worker (≤ 1/5 min), which waits for Reload. ⚠ The cached shell keeps its build's CSP until the next worker. **Install:** `site.webmanifest` opens `/app` standalone; `usePullToRefresh` there (B-1047; `html` primary while pulled; `:root[data-pull]` moves the frame, B-1154).

@@ -56,8 +56,10 @@ export type RecordInput<D = unknown> = {
   undo: () => Promise<UndoOutcome<D>>;
   data?: D;
   join?: ActionJoin<D>;
-  /** One more toast action after Undo ("Mark Pack the bag done too?"). */
+  /** One more toast action after Undo (Mark done). */
   action?: ToastAction;
+  /** What the toast says after the label, for `action` ("Mark “Pack the bag” done too?"); not the entry's label. */
+  prompt?: string;
   /** Data hooks on the toast (`data-*`). */
   toastData?: ToastOptions["data"];
   /** No toast: a screen shows its Undo itself (Given all's status line). It joins nothing. */
@@ -180,7 +182,8 @@ export function recordAction<D = unknown>(input: RecordInput<D>): RecentAction<D
     toastId: null,
     toastData: input.toastData,
   };
-  return place(entry, joined, input.quiet ? null : action.label, input.action) as RecentAction<D>;
+  const message = input.prompt ? `${action.label}. ${input.prompt}` : action.label;
+  return place(entry, joined, input.quiet ? null : message, input.action) as RecentAction<D>;
 }
 
 /**
