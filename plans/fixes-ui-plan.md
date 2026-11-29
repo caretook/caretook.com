@@ -15,22 +15,18 @@ Small UI fixes: look, layout, wording and flow. There is no PRD: this plan is th
 
 Landing mode: **run everything through** (started run-through, 2026-11-22; resumed run-through 2026-11-24). Start every ready slice, land each green wave, clean up; questions and reports only through `pnpm prd ask`.
 
-Waves 1–4 landed (PR #78, #84, #86, #158); details in the history file. Wave 4 landed 2026-11-24 as dev 536d157, `--no-review` (Codex out of credits), CI components green (run 45459634923) then flake after the sync (B-778, not ours); report a195; to-test/2026-11-24-1401-fixes-ui.md.
-
-**Syncing (from the backlog session, 2026-11-24):** B-771, B-773, B-774 are in dev (origin/dev e19c42ab): `pnpm prd sync` now brings dev's CI lists, so no hand sync. At the wave boundary (not mid-wave): `git fetch origin`, check local `dev` is origin's, then `pnpm prd sync`. This first sync may rerun our tier once (B-773 touches `scripts/ci`); if a later sync sharing no files triggers a second run, tell the backlog session (B-720).
-
 Notes for every wave:
 
 - Run checks with `NODE_OPTIONS=--max-old-space-size=6144` until B-576 is confirmed fixed.
 
-**Wave 29 (sixth session, 2026-11-29):** slice 130 (B-1143 header buttons 44px; opus) handed off (check green on 56529b590), merged d15aab844; CI components green (run 46291388464, 2edae3b0); synced dev (a853ef732, no migrations), recheck green (run 46291904729, e9b5605f). Slice 131 (B-1144, blocks the staging candidate, backlog session's relay; opus) added before landing: cause was the check (a newer note's kind link took `.first()` between reading the href and the click; CI log showed `?kind=note`), fixed in the spec, app unchanged, session-end 5/5; merged 8058c1116; CI components green (run 46292647583, 7c74f368); PR #437 open, Codex out of credits (land --no-review); browser app-shell, sign-in, session-end, ui pass (each alone; run one per `risa browser` call). Landing. Landing mode: run everything through.
+**Wave 30 (seventh session, 2026-11-29):** slices 132 (B-1145 shared ⋯-above-avatar aside) and 133 (B-1147 Sheet header in the top padding), both on opus, merged; CI components run 46302138257 (edc9cb30) failed timelineScroll "off-screen rows three pages down", blamed on slice 132; fixed in the test (a vitals row has no `<p>`; e5c57b124, merge 3cd4e1303); CI components green (run 46303363393, b0b8e971); sync skipped (dev shared no file). Browser roundtrip, ui pass. PR #439; Codex out of credits: landing `--no-review`. Docs folded into timeline, ui-kit. Land refused on the dev brake (B-1103): `risa sync --force` twice (dev brought fixes-bug B-1148), af82331f1; integration recheck running. Staging stays held until both are in dev (the user's word above); message the backlog session when each lands. Wave 29 landed as dev 29445d4 (PR #437; see history). Browser checks: one check per `risa browser` call. Landing mode: run everything through.
+
+| Slice | Item   | State                                                          | Merge     |
+| ----- | ------ | -------------------------------------------------------------- | --------- |
+| 132   | B-1145 | merged (opus; 7108c9e3b, aaeac1e66)                            | f87cd516d |
+| 133   | B-1147 | merged (opus; 95632d116; 44px band, phone cards 56px narrower) | 037ec6bd8 |
 
 **Wave 28 landed 2026-11-29** as dev adfa136 through PR #432. Slices 124 (B-1126 centred `Sheet` inside `useViewportInsets`; opus, fcc309488), 125 (B-1128 `openQuickEntry` `flushSync` + focus in the tap; opus, a446723f5), 126 (B-1136 pull spinner at the top, `html` primary while pulled; opus, 090242e73), 127 (B-1138 fixed header shrinking on scroll, `--app-header-h`; opus, 35680bf84, CI fix 2a6d4f999 for `staff` and `timelineBlank`), 128 (B-1139 toast region placement; opus, 6ba81b705), 129 (B-1140 `useQuickEntryWarm`/`useQuickEntryReads`, ~11 live reads held per group page after idle; opus, 660c44e22). Browser `--changed`: 4/4 pass after `datastore:reset` (no `--suite`). Slice worktrees removed.
-
-| Slice | Item   | State  | Merge     |
-| ----- | ------ | ------ | --------- |
-| 130   | B-1143 | merged | d15aab844 |
-| 131   | B-1144 | merged | 8058c1116 |
 
 **Wave 25 landed 2026-11-28** as dev ca413eb91 through PR #381 (Codex clean on 03f5566 after 2 rounds; docs fold after it), CI components green (run 46217822666, 03f5566c); landed on an unsynced tip (dev's 2 commits shared no file). to-test/2026-11-28-2204-fixes-ui.md; report filed. Slices 116 (B-1084 pass log ⋯ via `EntryMenu`, `usePassLogRemoval`, Undo re-logs via `relogPassLog`; opus, c02cc7195), 117 (B-1085 condensed `ASIDE_CLASS[look]` one 24px line, ⋯ and avatar side by side; opus, d25eaac6f), 118 (B-1091 `ListFilter`; sonnet, b2115bcbe), 119 (B-1048 symptom and tag counts link; opus, 4f9dbe973), 120 (B-1047 `usePullToRefresh`, standalone only; opus, c839dee42, Codex fix bd408070c), 121 (B-1070 meta 'the free shared care journal', decided by skeptic s120, ask a474; sonnet, b29c9b39b). Browser `--changed`: 5/5 pass after `datastore:reset` (sync had brought migrations: reset after every sync that brings them). Codex follow-ups: B-1099 (Undo re-logs as new rows, credited to the undoer, drops tags), B-1100 (delete under a filter deletes only the visible doses), both fixes-bug. Docs folded into timeline, app-shell, marketing. Slice worktrees removed. Waiting: B-1052 (todo Undo as the shared toast) until code-health-6 frees `routes/app/groups/planner/` (its hot files): slice table above: none in flight.
 
@@ -1952,3 +1948,37 @@ Stack: yes · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domai
 - [ ] Component test: scrolling to just past the threshold and back by a pixel or two doesn't toggle compact each time (if hysteresis is the fix).
 - [ ] `risa browser session-end` passes 5 times in a row under `caffeinate -i`.
 - [ ] Existing `headerSticky`, `headerFit`, `frame` and `timelineHeader` tests pass.
+
+## Wave 30 (written 2026-11-29 by the orchestrator, from the triaged fixes-ui items)
+
+Slices 132, 133. Staging stays held until both are in dev (the user's word in _Status_).
+
+## Slice 132: Timeline rows put the ⋯ above the avatar in both looks (B-1145)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/timeline.md · Tests: component · Check: apps/web/app/components/entry/
+
+**Problem.** The user (2026-11-29): "why is the ... menu to the left of the user avatar on condensed and above on full view of the timeline? it should be above on both and they should share a component". Today `apps/web/app/components/entry/layout.ts`'s `ASIDE_CLASS` stacks the ⋯ over the avatar in Full and puts them side by side on the first text line in Condensed (B-1085), and `TimelineEntryRow.tsx` (B-1015) and the pass log rows (B-1084) use it.
+
+**Build.** One shared aside component in `components/entry/` (the ⋯ menu above the author's avatar, one column) used by both looks of `TimelineEntryRow` and by the pass log rows, replacing `ASIDE_CLASS[look]` (drop it, or keep only what the one component needs). Condensed stays compact: the ⋯ keeps its 44px tap area (hit area, as B-1143 did for the header: `hitArea` or the existing pattern) without making the condensed row taller than the stack needs; the ⋯ lines up with the row's first text line and the kind icon. Update the doc comments in `layout.ts` and `TimelineEntryRow.tsx` to the new rule; say in the hand-off what the area docs (components, timeline) should now say (the orchestrator folds it in).
+
+**Acceptance criteria.**
+
+- [ ] Both looks render the ⋯ above the author's avatar, from one shared component (a test asserts the order and that both looks and the pass log use it).
+- [ ] The ⋯'s tap area is at least 44×44 in both looks, and it doesn't overlap the avatar's.
+- [ ] The Condensed row's height grows by no more than the stacked aside needs (say the before and after heights in the hand-off).
+- [ ] Existing `TimelineEntryRow`, pass log and timeline tests pass (update those that pinned side by side).
+
+## Slice 133: Sheet titles and Close sit in the top padding (B-1147)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/ui-kit.md · Tests: component · Check: apps/web/app/components/ui/sheetPlacement.browser.test.tsx
+
+**Problem.** The user (2026-11-29): the Jot dialog's label and close X should sit in the modal's top padding, so the 'Jot down what happened' box looks evenly centered in the modal (equal space on every side) when the dialog is just that box. The header row is the shared `Sheet`'s (`apps/web/app/components/ui/Sheet.tsx`, the `mb-1 flex … justify-between` row with `Heading` and the Close `IconButton`); Jot (`components/quick-entry/QuickEntrySheet.tsx`) uses it with `placement="center"`.
+
+**Build.** In the shared `Sheet` (so every sheet and modal gets it, both placements unless one has a reason, written in the code): the title and Close row sits inside the panel's top padding rather than below it, so the content's space from the panel edge is the same on the top as on the sides and bottom. Keep the Close button's 44px tap area (B-1143) and the heading's readable size; don't let the row overlap content. Don't change Jot's own markup unless it adds its own extra padding that breaks the even spacing.
+
+**Acceptance criteria.**
+
+- [ ] Component test: in a centred `Sheet` whose only child is one box, the box's top, left, right and bottom gaps to the panel edge are equal (within 1px), with the title and Close still visible above it.
+- [ ] Close's tap area is still at least 44×44; the title row doesn't overlap the content.
+- [ ] The same in a bottom (`placement` default) sheet, or the code says why it differs.
+- [ ] Existing `Sheet`, `sheetPlacement`, `sheetKeyboard` and `quickEntrySheet` tests pass.

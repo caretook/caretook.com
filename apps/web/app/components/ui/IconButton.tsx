@@ -17,8 +17,8 @@ import { HIT_AREA } from "./styles";
  * button); the default is small. `count` shows a badge at its corner (a list
  * tool's Filter: put the count in `label` too), `haspopup` says it opens a
  * dialog, and `data-*` attributes reach the element. `hitArea` gives it a
- * 44px tap target around its small look (`HIT_AREA`): only the /app header
- * uses it, where the button can't grow.
+ * 44px tap target around its small look (`HIT_AREA`): the /app header and a
+ * `Sheet`'s Close use it, where the button can't grow.
  */
 export function IconButton({
   label,
@@ -49,7 +49,7 @@ export function IconButton({
   count?: number;
   /** It opens a dialog (`aria-haspopup`). */
   haspopup?: "dialog";
-  /** A 44px hit area around the small button (the /app header only). */
+  /** A 44px hit area around the small button (the /app header, a sheet's Close). */
   hitArea?: boolean;
   [attr: `data-${string}`]: string | undefined;
 } & (
