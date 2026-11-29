@@ -4,7 +4,7 @@ import { useId } from "react";
 import { ChipGroup } from "~/components/ui";
 
 /**
- * A symptom card's default (symptom-catalog-2): the typed name is like
+ * A symptom card's default: the typed name is like
  * names the group has, so the card saves as the closest one ("Saves as
  * Knee pain"), with the others and the name as typed one tap away, as the
  * card's other readings are (`ChipGroup`). It never stops Save or takes

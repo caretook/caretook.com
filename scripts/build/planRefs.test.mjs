@@ -48,6 +48,14 @@ const NAMED = [
   "apps/web/app/entry.server.tsx",
   "apps/web/app/libLayout.test.ts",
   "apps/web/app/lib/sync/",
+  "apps/web/app/components/",
+  "apps/web/app/routes/api/",
+  "apps/web/app/routes/app/settings/",
+  "apps/web/app/routes/connectors/",
+  "apps/web/app/routes/dev/",
+  "apps/web/app/routes/marketing/",
+  "apps/web/app/routes/app/groups/timeline/",
+  "apps/web/app/routes/app/groups/settings/",
 ];
 
 /**

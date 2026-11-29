@@ -7,7 +7,7 @@ import { openCountsByEntry, openTodoCountsQuery } from "~/lib/todos/entryTodos.s
 const NO_ROWS: OpenTodoCountRow[] = [];
 
 /**
- * How many open todos each note and event links (planner-3), live: one
+ * How many open todos each note and event links, live: one
  * query for the whole group, never one per row. Off (`on` false: easy mode),
  * it reads nothing and every count is undefined.
  */

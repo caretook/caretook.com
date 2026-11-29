@@ -545,7 +545,7 @@ describe("the runner", () => {
     );
     expect(ids.map((id) => rows.find((r) => r.id === id)?.kind)).toEqual(["note", "symptom"]);
     // The entry is queued before its document and the document's text; a
-    // new symptom name's catalog row before its entry (symptom-catalog).
+    // new symptom name's catalog row before its entry.
     expect((await device.queued()).map((w) => w.type)).toEqual([
       "timeline_entry",
       "note_document",

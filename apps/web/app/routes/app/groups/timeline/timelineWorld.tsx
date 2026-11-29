@@ -216,7 +216,7 @@ export const setView = async (to: "Condensed" | "Full") => {
   if (view() === id) return;
   await chooseViewOption(to);
   await waitUntil(() => view() === id, `the ${to} view`);
-  // The menu fades out (ui-kit-3): wait until it has left, so nothing reads it over the list.
+  // The menu fades out: wait until it has left, so nothing reads it over the list.
   await waitUntil(() => !document.querySelector('[role="menu"]'), "the View options menu to close");
 };
 
