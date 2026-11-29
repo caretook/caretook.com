@@ -9,7 +9,7 @@
 | 1     | 1    | landed     | feb9cb202 (adf7955e8)                            |
 | 2     | 2    | landed     | a61a135d5 (544129737)                            |
 | 4     | 2    | landed     | 221da3f51 (1b466bf99)                            |
-| 3     | 3    | started    |                                                  |
+| 3     | 3    | merged     | e321e5fab (7eb4017dd)                            |
 | 5     | 3    | started    |                                                  |
 | 6     | 3    | handed off |                                                  |
 
