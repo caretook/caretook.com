@@ -13,9 +13,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | PRD | Flags | After | Hot files | Doc and notes |
 | --- | ----- | ----- | --------- | ------------- |
 | `med-intervals-2` | — | `med-intervals` | `packages/data/src/db/schema/medications/`, `packages/data/src/db/migrations/`, `packages/data/src/domain/sync/scrub.ts`, `packages/api/src/syncRegistry.ts`, `packages/data/src/services/medicationPassService.ts`, `packages/data/src/services/assistantActionService.ts`, `packages/api/src/connectors/tools/todaysDoses.ts`, `packages/api/src/connectors/tools/doseSchedule.ts`, `powersync/sync-config.yaml`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/medications/` | Interval Med times and as-needed Med times; part 2 of B-938 (B-981) |
-| `onboarding-3` | — | `onboarding-2` | — | — |
+| `onboarding-3` | — | `onboarding-2` | `apps/web/app/lib/app-shell/setupNudges`, `apps/web/app/lib/app-shell/gettingStarted`, `apps/web/app/routes/app/groups/layout/`, `apps/web/app/routes/app/groups/settings/members/InviteSheet.tsx`, `apps/web/app/lib/care-groups/urls.ts`, `apps/web/app/lib/care-groups/members.sync.ts`, `packages/data/src/db/schema/app-shell/userPreferences.ts`, `packages/data/src/db/seeds/setupDismissed`, `apps/web/app/routes/app/groups/timeline/` | — |
+| `fixes-bug` | standing | — | `packages/api/src/connectors/tools/readSupport.ts`, `packages/api/src/connectors/tools/listTimeline.ts`, `packages/api/src/connectors/tools/search.ts`, `packages/api/src/connectors/tools/upcoming.ts`, `packages/api/src/connectors/tools/listTodos.ts`, `packages/api/src/connectors/tools/listMedications.ts`, `packages/api/src/connectors/tools/listProviders.ts`, `packages/api/src/connectors/tools/listTags.ts`, `packages/api/src/connectors/tools/taggedItems.ts`, `packages/api/src/connectors/tools/recipientProfile.ts`, `packages/data/src/domain/search/`, `packages/data/src/services/search.int.test.ts` | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
 | `jot` | done | — | `apps/web/app/components/quick-entry/`, `apps/web/app/routes/app/layout/`, `apps/web/app/components/ui/Sheet.tsx`, `apps/web/app/components/ui/ToastView.tsx`, `apps/web/app/lib/app-shell/keyboard.ts`, `apps/web/app/app.css`, `apps/web/app/routes/app/groups/timeline/route.tsx`, `apps/web/app/routes/app/groups/timeline/timelineWithBox`, `apps/web/app/routes/app/groups/timeline/timelineWorld`, `packages/data/src/db/schema/assistant/quickEntry` | — |
-| `fixes-bug` | standing | — | `apps/web/app/routes/app/groups/booklet/pages/todos.tsx`, `apps/web/app/routes/app/groups/booklet/todosPage.browser.test.tsx` | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
 | `fixes-ui` | standing | — | — | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
 | `marketing-3` | done | — | `apps/web/app/routes/marketing/sections/`, `apps/web/app/routes/marketing/home/`, `apps/web/app/routes/marketing/features/`, `apps/web/app/routes/marketing/layout/`, `apps/web/app/routes/marketing/accessibility/`, `apps/web/app/routes/marketing/contact/route.tsx`, `apps/web/app/routes/marketing/site/pages.ts`, `apps/web/app/routes/marketing/routes.ts`, `scripts/browser-checks/marketing.spec.mjs`, `docs/research/` | to write: marketing copy and site refresh (B-887, B-888, B-855, B-836, B-563, B-829); split from the held marketing topic 2026-11-28 by the user |
 | `account-security` | done | — | `packages/auth/`, `packages/api/src/rateLimit.ts`, `packages/api/src/procedures.ts`, `packages/api/src/connectors/http.ts`, `packages/api/src/calendars/feed.ts`, `packages/api/src/marketing/publicForms.ts`, `packages/data/src/services/careGroupMemberService.ts`, `packages/data/src/services/careGroupInviteService.ts`, `packages/data/src/services/joinRequestService.ts`, `packages/data/src/services/connectorGrantService.ts`, `packages/data/src/services/groupAdminService.ts`, `packages/data/src/services/accountAdminService.ts`, `packages/data/src/services/adminAuditService.ts`, `packages/data/src/db/roles/`, `packages/notifications/`, `scripts/browser-checks/session-end.spec.mjs`, `scripts/browser-checks/roundtrip.spec.mjs` | to write (B-85: two-factor required for owners, admins and staff; breached-password check) · Depends on: `invites` (done); B-80 (the Devices page) first (soft) · Hot files: `packages/auth`, account settings, group settings Members, `careGroupService` and the access-code and invite flows (owners must enrol) |
@@ -147,7 +147,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `quick-entry-find` | hold (2026-11-29: the user holds Jot's advanced commands (find, go to, undo/fix, act on existing) to discuss with alpha testers) | `quick-entry-3` | — | — |
 | `jot-search-filter` | hold (2026-11-29: User wants to think more and discuss with alpha testers) | `quick-entry-find` | — | — |
 | `undo-first` | done | `quick-entry-3` | `apps/web/app/lib/app-shell/recentActions`, `apps/web/app/lib/todos/`, `apps/web/app/components/todos/`, `apps/web/app/lib/medications/passUndo`, `apps/web/app/lib/timeline/timeline.sync.ts`, `apps/web/app/components/entry/useEntryRemoval`, `apps/web/app/routes/app/groups/entry/EntryPageHeader.tsx`, `apps/web/app/routes/app/groups/timeline/TimelineEntryList.tsx`, `apps/web/app/lib/auth/forgetUserData.ts`, `packages/data/src/models/base/softDeleteModel.ts`, `packages/data/src/models/timelineEntry/`, `packages/data/src/services/timelineEntryService.ts`, `packages/data/src/services/todoService.ts`, `packages/data/src/domain/todos/todoTree.ts`, `packages/api/src/syncRegistry.ts`, `packages/api/src/connectors/tools/listTodos.ts` | — |
-| `quick-entry-4` | — | `undo-first` | — | — |
+| `quick-entry-4` | — | `undo-first`, `code-health-10` | `apps/web/app/components/quick-entry/`, `packages/data/src/domain/assistant/`, `packages/data/src/db/schema/assistant/`, `apps/web/app/lib/assistant/`, `apps/web/app/routes/app/groups/jot/`, `apps/web/app/routes/app/groups/setup/layout/` | — |
 | `account-security-3` | done | `account-security-2` | `packages/data/src/services/userService.ts`, `packages/api/src/app-shell/me.ts`, `packages/api/src/callLimits.ts`, `packages/api/src/rateLimit.ts`, `packages/api/src/calendars/googleRoutes.ts`, `packages/api/src/connectors/connect.ts`, `packages/auth/src/auth.ts`, `packages/auth/src/sessionsEnded.ts`, `apps/web/app/routes/app/settings/account/`, `apps/web/app/lib/auth/session.ts`, `apps/web/app/.server/connectors.ts` | — |
 | `account-security-4` | done | `account-security-3` | `packages/data/src/db/schema/auth/`, `packages/data/src/permissions/auth.ts`, `packages/data/src/db/roles/personalAccess.ts`, `packages/data/src/db/migrations/`, `packages/auth/src/auth.ts`, `packages/auth/src/twoFactorGate.ts`, `packages/auth/src/client.ts`, `apps/web/app/routes/app/settings/account/`, `apps/web/app/lib/auth/session.ts`, `apps/web/app/routes/sign-in.tsx`, `apps/web/app/lib/auth/authMessages.ts`, `packages/data/src/services/accountAdminService.ts`, `packages/data/src/db/schema/admin/adminAudit.ts`, `packages/api/src/admin/usersAdmin.ts`, `packages/api/src/callLimits.ts`, `apps/web/app/routes/admin/user/` | — |
 | `account-security-5` | — | `account-security-4` | `packages/notifications/src/registry.ts`, `packages/notifications/src/outbox.ts`, `packages/notifications/src/templates/`, `packages/auth/src/auth.ts`, `packages/auth/src/emails.ts`, `packages/auth/src/emailChange.ts`, `packages/auth/src/twoFactorGate.ts`, `packages/api/src/callLimits.ts`, `apps/web/app/routes/app/settings/account/`, `apps/web/app/routes/account/verify-email/`, `apps/web/app/lib/auth/authMessages.ts` | email change, cut from B-338; design in plans/account-security-3-prd.md Notes |
@@ -171,6 +171,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `med-intervals-3` | — | `med-intervals-2` | — | — |
 | `med-intervals-4` | — | `med-intervals-3` | — | — |
 | `onboarding-4` | — | `onboarding-3`, `code-health-10` | — | — |
+| `quick-entry-5` | — | `quick-entry-4` | — | — |
 
 ## Summary
 
@@ -281,7 +282,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1146 | feature | triaged | med-intervals-4 |  | As-needed medications: a minimum hours between doses (e.g. at least 4 h), shown on Today and the… |
 | B-1147 | bug | staging | fixes-ui | prd/fixes-ui | Jot dialog: the label and close X should sit in the modal's top padding, so the 'Jot down what… |
 | B-1148 | bug | staging | fixes-bug | prd/fixes-bug | Jot symptom/vitals parsing misses a unit before the number or with no space: 'bpm 97' and 'bpm97'… |
-| B-1149 | bug | ready | fixes-bug | prd/fixes-bug | Printed to-do list (care booklet): nested to-dos' indents look wrong; every depth should print a… |
+| B-1149 | bug | landed | fixes-bug | prd/fixes-bug | Printed to-do list (care booklet): nested to-dos' indents look wrong; every depth should print a… |
 | B-1150 | change | staging | fixes-ui | prd/fixes-ui | Care booklet contacts page: 'Call first' and 'Care team' side by side, Call first the left column… |
 | B-1151 | feature | triaged | account-security-6 |  | Two-factor required for owners, admins and staff (group creation, promotion, a grace period); breached-password check on sign-up, password change and reset; notice emails for two-factor on, off or reset; cut from B-85 |
 | B-1152 | feature | triaged | account-security-6 |  | QR code on the two-factor setup card (needs a new dependency, the user's approval); cut from B-85 |
@@ -296,6 +297,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1161 | bug | triaged | fixes-ui |  | Sign-in two-factor step: a locked account (ACCOUNT_TEMPORARILY_LOCKED, 15 minutes) shows the generic 'wait a minute' message |
 | B-1162 | change | triaged | code-health-15 |  | FormData text reads onto core/form.ts formString: the local text helpers in contactForm, periodFormData, providerFormData, todoFormData, detailsFormData, basicsFormData, helpActions, accountActions, suppressionsData, and the inline typeof reads in devices, assistants, home route, memberContact, PublicForm |
 | B-1163 | chore | landed | fixes-nit | prd/fixes-nit | Leftovers of code-health-9: libLayout.test.ts's comment says files still hold SQL, and three trimmed wordings in components.md |
+| B-1164 | bug | in-progress | fixes-bug | prd/fixes-bug | Connector read tools leave record ids (and nextCursor) out of their text, so an assistant that reads only text can't append, update, tag or page |
+| B-1165 | bug | in-progress | fixes-bug | prd/fixes-bug | Server search: a quoted phrase with a hyphenated word finds nothing when a word comes before it ("dentist follow-up") |
+| B-1166 | change | triaged | quick-entry-5 |  | Jot decides by the text's length whether words go in the title or the body, the same way for notes and events |
+| B-1167 | bug | triaged | fixes-bug |  | Connector dose and overview read tools (todays_doses, dose_schedule, past_doses, latest_vitals, group_overview) leave record ids out of their text (rest of B-1164) |
 
 ## Items
 
@@ -677,6 +682,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-23 (Robert Bo Davis): User report 2026-11-23, no separate bug because the new onboarding replaces it: the current Invite someone onboarding item takes the user to their profile but does not open the invite-by-email form. When B-665 builds the invite toast nudge, its action must land on the invite form already open, not just the page.
 - 2026-11-25 (plan/onboarding-2): Planned in onboarding-2 (2026-11-25): the invite nudge (slice 4) opens Members with ?invite=1, which opens the invite sheet (slice 3); InviteSomeoneCard and the setup card leave the Timeline in slice 6.
 - 2026-11-25 (plan/onboarding-2): Moved to onboarding-3 (2026-11-25, the user's answer a245: keep onboarding-2 at six slices, invite nudge to onboarding-3). All of B-665 goes: the invite nudge (appended to onboarding-2's nudge scheduler), Members ?invite=1 opening the invite sheet, and deleting InviteSomeoneCard. Until then onboarding-2 keeps InviteSomeoneCard for a lone manager.
+- 2026-11-29 (plan/onboarding-3): Planned in onboarding-3 (2026-11-29). B-665: slices 2, 3, 4. B-858: slice 5. B-901: slice 6 (a579, defaulted: welcome, then role-matched toasts, no connect nudge).
 
 ### B-750 · bug · Second-zone failures past the filing cap: test files that fail in America/New_York beyond the release tier's 10 filings
 
@@ -761,6 +767,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit:
 
 - 2026-11-25 (plan/onboarding-2): Split from B-670 by the onboarding-2 planner (2026-11-25) to keep onboarding-2 at six slices. From B-670: the last nudge after help, first entry and invite; same rules (one at a time, login plus hourly, Don't ask again moves on after the small wait); action opens appUrls.groupSettings(id, 'assistants'); only points there (switch off by default, /connect consent unchanged). Done = this member has a live grant for the group; connector_grant isn't synced, so read it online (connector.listMine exists) and skip the nudge when unknown (offline). Show only while the creator is still owner. Builds on onboarding-2's nudge scheduler (append to its list) and two-action toast.
+- 2026-11-29 (plan/onboarding-3): Planned in onboarding-3 (2026-11-29). B-665: slices 2, 3, 4. B-858: slice 5. B-901: slice 6 (a579, defaulted: welcome, then role-matched toasts, no connect nudge).
 
 ### B-896 · feature · Quick entry cheat sheet and vocabulary pages, linked from quick entry (and onboarding), so people learn everything it understands without guessing; just before launch
 
@@ -774,6 +781,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-28 (Robert Bo Davis): 2026-11-28: moved to quick-entry-3 as its 'what can I say' help command plus the cheat sheet (user picked help into the quick entry plan).
 - 2026-11-28 (plan/quick-entry-3): 2026-11-28: moved to quick-entry-4's last slice (skeptic: help should list every command, so it lands after them). Keep: linked from the box and onboarding; built from and tested against the parser's tables (kinds, units, vocabulary, pages, commands).
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29: onboarding-3 no longer waits for quick-entry-4; the cheat sheet's slice adds its own link from onboarding.
+- 2026-11-29 (plan/quick-entry-4): Planned in plans/quick-entry-4-prd.md and -plan.md (2026-11-29, six slices): a guide built from the parser's tables, the cheat sheet and words pages, links from the box, tips and setup's last page, and 'help' / 'what can I say'. Covers what the parser reads today; the held commands join through the tables.
 
 ### B-901 · plan · Onboarding plan for invited users, based on their user type (we already have one for care group…
 
@@ -785,6 +793,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-26 (Robert Bo Davis): From the inbox: Onboarding plan for invited users, based on their user type (we already have one for care group creators)
 - 2026-11-26 (Robert Bo Davis): Triage: onboarding for invited members by user type; beside the other onboarding-3 items (held)
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29: plan onboarding-3 next, after med-intervals-2 in the row order, without waiting for quick-entry-4 (replaces the 2026-11-28 wait).
+- 2026-11-29 (plan/onboarding-3): Planned in onboarding-3 (2026-11-29). B-665: slices 2, 3, 4. B-858: slice 5. B-901: slice 6 (a579, defaulted: welcome, then role-matched toasts, no connect nudge).
 
 ### B-919 · feature · Printed medication guide page for each medication, as booklet pages
 
@@ -1386,7 +1395,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1149 · bug · Printed to-do list (care booklet): nested to-dos' indents look wrong; every depth should print a…
 
-- status: ready
+- status: landed
 - prd: fixes-bug
 - owner: prd/fixes-bug
 - commit: c63b2ddd4
@@ -1489,6 +1498,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit:
 
 - 2026-11-29 (plan/med-intervals-2): Planned (plan/med-intervals-2, 2026-11-29): the user split interval Med times (a561 'Rework and split', after skeptic send-backs s147, s148): med-intervals-2 = storage, engine, server and device reads (B-981, 6 slices); med-intervals-3 = current-round rule, round lookups, Med time form (B-1159); med-intervals-4 = as-needed Med times (B-1160) and the as-needed minimum gap (B-1146); care-booklet-4 now after med-intervals-4.
+- 2026-11-29 (prd/med-intervals-2): From med-intervals-2 slice 1: before the form can save a timing, the device must carry it: medications.sync.ts (withoutPass call), medicationPasses.sync.ts (toPass, PassRow, updatePass); and booklet/pages/schedule.tsx calls slotTimes directly, so an interval Med time would drop off that page.
 
 ### B-1160 · feature · As-needed Med times: a Med time given as needed, its medications together (B-981's other half, split by the user a561)
 
@@ -1525,3 +1535,43 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit: a417a7920
 
 - 2026-11-29 (prd/code-health-9): apps/web/app/libLayout.test.ts:87 still says 'The files below still hold some' though SQL_EXCEPTIONS is empty. The code-health-9 docs fold (388cf50ff) shortened docs/domain/components.md to stay in budget and lost meaning: Size dropped 'regions' from 'split out a loader, hook, regions'; the lint gotcha says 'browser tests, test/, worlds' for '*.browser.test.tsx, test/ and *World.tsx'; the wait-on-an-element gotcha dropped 'since settle covers the database only' and says 'first' for 'before acting'. Restore what matters, trimming elsewhere (doc is at exactly 10240 B).
+
+### B-1164 · bug · Connector read tools leave record ids (and nextCursor) out of their text, so an assistant that reads only text can't append, update, tag or page
+
+- status: in-progress
+- prd: fixes-bug
+- owner: prd/fixes-bug
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): Reported by the user on staging 2026-11-29: Claude through the connector could not append to an event, no read tool gave it an id. Confirmed in code: protocol.ts sends text and structuredContent, and the ids and nextCursor are only in structuredContent; whether Claude passes that on is the report, not checked. A count over tools/*.ts found an id in the text only in list_groups and todays_doses (passId), so log_dose, conditions, tags, todos and providers are affected too. Fix: every read tool lists each record id in its text in one shared form (and the real nextCursor where it says to pass it back), with a test over the registry that every id in structured is in text; keep page sizes in mind.
+
+### B-1165 · bug · Server search: a quoted phrase with a hyphenated word finds nothing when a word comes before it ("dentist follow-up")
+
+- status: in-progress
+- prd: fixes-bug
+- owner: prd/fixes-bug
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): Reported by the user on staging 2026-11-29. Confirmed on local Postgres (fictional title): to_tsvector(english, "Dentist follow-up visit") is dentist:1 follow-up:2 follow:3 visit:5, so the phrase query dentist <-> follow (up is a stop word) fails: the compound token takes a position. "follow-up" typed alone and x-ray alone match; "dentist follow up" matches a spaced title. domain/search/search.ts tsTerm builds it, so the app server search is affected too; the device (FTS5) was not checked. Fix options for the planner: query each hyphen-joined run as alternatives with and without the compound offset, or index hyphens as spaces (a migration and reindex, needs more care). Test both sides with the same cases.
+
+### B-1166 · change · Jot decides by the text's length whether words go in the title or the body, the same way for notes and events
+
+- status: triaged
+- prd: quick-entry-5
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29: "Jot adds a title in an event and a note body in a note. It should determine based on length of text which it should enter for both." In code: quickEntry.ts noteReading always sets title null and puts the line in text (kept to 10,000); both addEvent readings (from a provider, and eventFromText) put it in title with no text, and cut at TIMELINE_LIMITS.title (200 characters), so a longer event loses its words; addEventActionZSchema has no text field. Proposal, not the user word: one shared rule for both kinds in the parser; short text is the title alone; long text keeps ALL of its words in the body, with the first sentence (or short first line) as title when it is short enough; nothing is dropped. Add text to addEvent across its users: the runner twins (lib/assistant and assistantActionService), the preview card, Edit prefill, and the connector add_event if it lacks one. Where the cut falls is the planner question to the user (unless decided first). Not in scope: todos.
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29: "And whne the user lands on the new item, they should automatically be taken to whichever field is unfilled". Reading: when Jot opens the new note or event, focus goes to the empty one of title and body (the filled one untouched). Planner to check: both filled (nothing to steal focus for), a Viewer or someone else reading the entry later (no autofocus: only the creator just arriving from Jot), the live note editor loading before focus, and the phone keyboard (iOS opens it only within the tap gesture; say what it does when it cannot). One shared rule for both kinds.
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29: "with a keyboard ready to type". A requirement, replacing the "say what it does when it cannot" above: the phone keyboard is up on arrival. iOS opens it only for a focus inside the tap, and Jot saves, navigates and loads the editor after it, so find a way that keeps it up (Jot already solved a like problem opening: B-1128, reuse that). If the installed PWA cannot do it, the planner brings that to the user. Hand check on a real iPhone, installed and in Safari.
+- 2026-11-29 (Robert Bo Davis): Where Jot lands today (useQuickEntry.ts, quickEntryCards.ts openAfterSave): one note or event opens its own page after an awaited save and navigate (outside the tap, hence the iOS limit); a provider event opens the unsaved new-event draft page instead; several things, or anything else, open nothing. The focus and keyboard rule covers both landings.
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29: "lets leave blank title for now so they can fill. I'll decide on your idea after some user testing." So: long text goes whole into the body and the title stays blank, the user landing in it with the keyboard up. The first-sentence title proposed above is parked until user testing: do not build it. The 60-character cut is a proposal the user did not rule on; planner default unless the user says otherwise. An event needs a title today: open it unsaved with the cursor in the title, text kept (also a proposal).
+
+### B-1167 · bug · Connector dose and overview read tools (todays_doses, dose_schedule, past_doses, latest_vitals, group_overview) leave record ids out of their text (rest of B-1164)
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-29 (prd/fixes-bug): Split from B-1164: todaysDoses.ts and doseSchedule.ts are med-intervals-2's hot files, so this waits until it lands; uses the shared id form slice fixes-bug/115 adds, and empties that slice's test's pending list.
