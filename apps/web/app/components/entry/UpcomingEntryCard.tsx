@@ -9,7 +9,8 @@ import { cancelledLabel, nowLabel, timeRange, upcomingTitle } from "~/lib/appoin
 import { EntryBody } from "./EntryBody";
 import { AuthorCircle, AuthorFilterLink, KindFilterLink, KindIcon } from "./KindIcon";
 import { RepeatMark } from "./RepeatMark";
-import { EntryMenu, RowTags } from "./TimelineEntryRow";
+import { EntryMenu } from "./EntryAside";
+import { RowTags } from "./TimelineEntryRow";
 
 /** Where a card's event is, on one line, and the provider it came from when it isn't its own. */
 export type UpcomingPlace = { text: string; from?: string | null };
