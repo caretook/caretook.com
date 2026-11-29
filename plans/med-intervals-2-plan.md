@@ -25,6 +25,8 @@
 
 **Slice 4's hand-off, for 5 and 6:** slots' `medication.schedule` is resolved per slot (never store it); callers may pass stored or resolved medications, but must pass `timing` on passes, else all reads as clock (`DoseRecordInput`, `DoseScheduleInput` type passes without it). `lastAnswers` use the Med time's gap (`intervalAnswerGapMinutes`) for every medication in it and include recently stopped ones. `schemaExports.test.ts` is edited by each new export. Known limits are on B-1159.
 
+**Also for 3:** `medicationPassContentZSchema` needs `timing`; `passMoved`: `timing: undefined` unchanged, null clock; the `timing` upload (PUT and PATCH) has no test. **For 6:** device `withoutPass` (`medications.sync.ts:394`), `toPass`, `PassRow`, `updatePass` carry no timing (the device's pass writer is B-1159's unless slice 6 needs it).
+
 **Permissions:** slice 2's agent had one combined read command denied (it included the migration journal and drizzle.config.ts); it read the two sources it needed with Read and did not print those files.
 
 ## Architectural decisions
