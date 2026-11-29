@@ -10,7 +10,7 @@
 
 **Landing mode:** run everything through. **Models:** every slice on opus (no `Model:` lines). **Item:** B-340.
 
-**Now (2026-11-29):** waves 1-2 (slices 1, 2, 3, 5) **landed** in dev through PR #444 (land commit on dev 1f4dfec; tier full green, run 46309592494; `--no-review`: Codex out of credits; report a569). Their worktrees are removed. **Next: wave 3, slices 4 and 6, both ready** (4 needs 2, 3; 6 needs 3, 5: all merged). Start both on opus at the session start (after `risa backlog ingest`/`list`).
+**Now (2026-11-29):** waves 1-2 (slices 1, 2, 3, 5) **landed** in dev through PR #444 (land commit on dev 1f4dfec; tier full green, run 46309592494; `--no-review`: Codex out of credits; report a569). Their worktrees are removed. **Wave 3 running** (started 2026-11-29 after `risa backlog ingest`/`list`, nothing new for this topic): slices 4 and 6, worktrees `connectors-6-4` and `connectors-6-6` made, one opus agent each spawned. Next: merge each hand-off in plan order (4, then 6), then the wave's CI run.
 
 **For wave 3's agents:** slice 3 kept a plain `scope` field for one ticked group until slice 4; slice 4 posts `scope:<id>` per group (it may drop the plain `scope` from `submitConnectPage`). `ToolContext` lacks the connection: slice 6 sets `connectionGroups` in `protocol.ts`'s `contextFor` from `connection.groups` (`VerifiedGroup` has `name`). Only `tools/call` stamps `last_used_at`: slice 6's "stamps only B" test uses a tool call. The migration is `0059_connector_grant_per_group.sql` (renumbered at the sync).
 
@@ -21,9 +21,9 @@
 | 1     | 1    | merged  | b1fcd0458 (cb356688b, 527dda8e0)              |
 | 2     | 1    | merged  | 111733ea4 (80734287c, da0b1fcbb)              |
 | 3     | 2    | merged  | f089ccbbc (2ce3f35f2)                         |
-| 4     | 3    | planned |                                               |
+| 4     | 3    | working |                                               |
 | 5     | 2    | merged  | c1339eda7 (ea33d966a, be11f0e03)              |
-| 6     | 3    | planned |                                               |
+| 6     | 3    | working |                                               |
 
 ## Architectural decisions
 
