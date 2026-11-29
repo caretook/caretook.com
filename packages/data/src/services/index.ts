@@ -105,12 +105,12 @@ export type { GrantResult as DbAccessGrant, PersonalRole } from "./dbAccessServi
 import * as authKeysService from "./authKeysService";
 export { authKeysService };
 
-// Not in `services`: no model behind it (shared rate limits, hosting PRD).
+// Not in `services`: no model behind it (shared rate limits).
 import * as rateLimitService from "./rateLimitService";
 export { rateLimitService };
 export type { RateLimiter, RateLimitStore } from "./rateLimiter";
 export { createRateLimiter, defaultStore, memoryStore, postgresStore } from "./rateLimiter";
-// Not in `services`: no model behind it (suppressed addresses, hosting PRD).
+// Not in `services`: no model behind it (suppressed addresses).
 import * as emailSuppressionService from "./emailSuppressionService";
 export { emailSuppressionService };
 
@@ -170,13 +170,13 @@ export type { ReminderChoice } from "./reminderOverrideService";
 import * as calendarReminderService from "./calendarReminderService";
 export { calendarReminderService };
 export type { ReminderGroupInputs } from "./calendarReminderService";
-// Google Calendar (appointments-2, slice 7): no model (system-only tables).
+// Google Calendar: no model (system-only tables).
 import * as googleConnectionService from "./googleConnectionService";
 export { googleConnectionService };
 import * as calendarSyncService from "./calendarSyncService";
 export { calendarSyncService };
 export type { PushResult, SyncRunSummary, SyncTarget } from "./calendarSyncService";
-// Google Calendar pull (appointments-2, slice 9): applies members' changes through the services.
+// Google Calendar pull: applies members' changes through the services.
 import * as calendarPullService from "./calendarPullService";
 export { calendarPullService };
 export type { PullResult, PullSweepSummary } from "./calendarPullService";

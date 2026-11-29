@@ -82,7 +82,7 @@ export const list = (ctx: ServiceContext, opts: ServiceSelectArgs<K> = {}) =>
 
 /**
  * Update groups in the actor's scope (owners and admins, in SQL). The
- * Assistants switch (`connectorsEnabled`, connectors PRD) is owners' only,
+ * Assistants switch (`connectorsEnabled`) is owners' only,
  * one group at a time; turning it off revokes every member's connection in
  * the same transaction, and turning it on restores none. Read only
  * (`connectorsReadOnly`, assistant-access) is owners' only the same way and

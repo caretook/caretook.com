@@ -71,7 +71,7 @@ import {
 import { dayInZone, startOfDay } from "../domain/core/zonedDay";
 import type { NoteMention, NoteSectionLine } from "../domain/live-notes/noteYjs";
 
-// Carrying out assistant actions on the server (connectors PRD): the twin of
+// Carrying out assistant actions on the server: the twin of
 // the device's `runActions` (lib/assistant/quickEntry.sync.ts), for a
 // member's own AI assistant through /mcp. The whole batch is checked first
 // (the action schemas, no future time on a past-only kind against the

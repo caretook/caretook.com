@@ -5,7 +5,7 @@ import { dbMayFail, getDb, withTransaction } from "../db";
 import { RATE_LIMIT_LONGEST_WINDOW_MS, rateLimitHitSchema, rateLimitSchema } from "../db/schema";
 import { isError } from "../errors";
 
-// Shared rate limits (hosting PRD, slice 3): the Postgres side of
+// Shared rate limits: the Postgres side of
 // `packages/api/src/rateLimit.ts`'s `postgresStore`, and the purge the
 // outbox cron runs. Not a model service: the tables are the system's only
 // and hold no one's data, so the queries are direct, like the outbox's.

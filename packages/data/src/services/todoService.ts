@@ -194,7 +194,7 @@ const insertNext = async (tx: Tx, todo: Todo, today: string) => {
   // Made after `todo`, even in the transaction that made `todo` (`laterInChain`).
   const stamped = await todoModel.stampMadeAfter(id, todo.id, tx);
   if (stamped) return stamped;
-  // Its tags come along (tags PRD), with the ids the device's twin writes.
+  // Its tags come along, with the ids the device's twin writes.
   const tagged = await copyLinks(tx, "todo", todo.id, id);
   if (tagged) return tagged;
   return (await enqueueCalendarPush(tx, { todoId: id }, "todo")) ?? next.id;
@@ -524,7 +524,7 @@ export const list = (ctx: ServiceContext, { groupId, ...opts }: IncludeDeleted &
 
 /**
  * Server-only write options, never from a device: `via` is the assistant a
- * todo was added through ("Claude"; connectors PRD), set only by
+ * todo was added through ("Claude"), set only by
  * `assistantActionService.run`.
  */
 export type TodoWriteOptions = { via?: string | null };

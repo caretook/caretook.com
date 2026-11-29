@@ -25,7 +25,7 @@ import {
   userService,
 } from ".";
 
-// Evidence survives deletion (data-rights PRD, slice 5): a consent row
+// Evidence survives deletion: a consent row
 // carries the inviter's attestation, and consent, legal acceptance and the
 // audit log keep bare ids when the account or group they name is deleted.
 

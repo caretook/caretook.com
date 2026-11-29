@@ -19,7 +19,7 @@ import { readReminderUnsubscribeToken, reminderUnsubscribeToken } from "../utils
 import { enqueue as enqueueCalendarPush } from "./calendarSyncService";
 
 // A member's calendar settings for one care group (appointments-2): reminder
-// emails, the details consent, and (slice 5) their feed. Every member,
+// emails, the details consent, and their feed. Every member,
 // viewers included, reads and writes only their own, through the model's
 // `owned` scope; this checks they're in the group, records the consent with
 // its version, and refuses details the group's owners forbid. No row reads
@@ -45,7 +45,7 @@ export type CalendarSettingsView = {
   /** The owners' switch: whether details may leave Caretook at all. */
   groupAllowsDetails: boolean;
   shareLevel: ShareLevel;
-  /** The member's feed (slice 5): whether one is live, and when its URL was last made. */
+  /** The member's feed: whether one is live, and when its URL was last made. */
   feed: { active: boolean; rotatedAt: string | null };
 };
 
@@ -226,7 +226,7 @@ export const removeForMember = (tx: Tx, groupId: string, userId: string) =>
 
 /**
  * The one-click unsubscribe token in a member's reminder emails for
- * `groupId` (slice 6): signed, never stored. Null where it can't be signed
+ * `groupId`: signed, never stored. Null where it can't be signed
  * (production without INVITE_LINK_KEY).
  */
 export const unsubscribeToken = (userId: string, groupId: string) =>
