@@ -13,6 +13,7 @@ import {
   userPreferencesZSchema,
   userService,
 } from "@caretook/data";
+import { z } from "zod";
 import { unwrap } from "../errors";
 import { authedProcedure } from "../procedures";
 import { profileMe } from "../profiles/profiles";
@@ -69,6 +70,15 @@ export const me = {
     if (!avatar) throw new ORPCError("UNAUTHORIZED");
     return { avatar };
   }),
+
+  /** Change your own name: trimmed, 1 to 100 characters, as at sign-up. */
+  setName: authedProcedure
+    .input(z.object({ name: z.string().trim().min(1).max(100) }))
+    .handler(async ({ context, input }) => {
+      const name = unwrap(await userService.updateOwnName(context, input.name));
+      if (name === null) throw new ORPCError("UNAUTHORIZED");
+      return { name };
+    }),
 
   /** Your own contact details (profiles/profiles.ts). */
   ...profileMe,
