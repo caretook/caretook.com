@@ -10,13 +10,13 @@
 
 **Now:** wave 1 running (2026-11-29): slices 1–4 worktrees made, agents spawned; `free-limits-2` is in dev. Models: slices 1, 3, 4 opus; slice 2 sonnet (plan's `Model:`).
 
-| Slice | Wave | State   | Merge into `prd/contract-migrations-2` (slice commits) |
-| ----- | ---- | ------- | ------------------------------------------------------ |
-| 1     | 1    | started |                                                        |
-| 2     | 1    | handed off (50d1ab80f), waits on 1 |                                                        |
-| 3     | 1    | started |                                                        |
+| Slice | Wave | State                                 | Merge into `prd/contract-migrations-2` (slice commits) |
+| ----- | ---- | ------------------------------------- | ------------------------------------------------------ |
+| 1     | 1    | merged                                | 08275e9cd (cd59a9dee)                                  |
+| 2     | 1    | merged                                | 9cd55fa55 (50d1ab80f)                                  |
+| 3     | 1    | started                               |                                                        |
 | 4     | 1    | handed off (5f2540c19), waits on 1, 3 |                                                        |
-| 5     | 2    | planned |                                                        |
+| 5     | 2    | planned                               |                                                        |
 
 **Backlog:** claim each item when its first slice starts; `risa backlog done` when its last slice merges.
 
