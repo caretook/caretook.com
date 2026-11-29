@@ -40,7 +40,8 @@ const radio = (group: string, name: string) =>
   page.getByRole("radiogroup", { name: group }).getByRole("radio", { name, exact: true });
 // The radio is visually hidden and its swatch sits over it: a tap lands on the swatch.
 const choose = (group: string, name: string) => userEvent.click(radio(group, name), { force: true });
-const save = () => userEvent.click(page.getByRole("button", { name: "Save" }));
+const save = () =>
+  userEvent.click(page.getByRole("region", { name: "Avatar" }).getByRole("button", { name: "Save" }));
 
 beforeEach(() => forgetMyAvatar());
 

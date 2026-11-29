@@ -3,14 +3,16 @@ import type { AuthUser } from "@caretook/data";
 import { isError, RATE_LIMIT_LONGEST_WINDOW_MS, timelineEntryService } from "@caretook/data";
 import { setBackgroundRunner } from "@caretook/notifications";
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createGroup, createUser } from "../../data/test/fixtures";
+import { handleGoogleCallback, handleGoogleConnect } from "./calendars/googleRoutes";
 import { createRpcHandler } from "./handler";
 import {
   createIpLimits,
   createRateLimiter,
   createUserLimits,
   IP_LIMITS,
+  limitSignedInRoute,
   postgresStore,
   USER_LIMITS,
 } from "./rateLimit";
@@ -298,6 +300,102 @@ describe("per-IP limits on /rpc", () => {
 
   it("is off unless turned on (outside production)", async () => {
     const ipLimits = createIpLimits({ enabled: false, limits: { public: { limit: 0 } } });
-    expect(await ipLimits.hit("public", null, "public.announcement")).toBeNull();
+    expect(await ipLimits.hit("public", null, "rpc.public.announcement")).toBeNull();
+  });
+});
+
+// Signed-in web routes outside /rpc (the Google connect and callback): per
+// IP before the state or session is read, then per user. Addresses in
+// 2001:db8::/32, the documentation range.
+
+describe("signed-in web routes", () => {
+  const ip = () => `2001:db8::${randomUUID().slice(0, 4)}:${randomUUID().slice(0, 4)}`;
+  const APP = "http://localhost:5173";
+  const request = (path: string, clientIp?: string) =>
+    new Request(`${APP}${path}`, { headers: clientIp ? { "x-forwarded-for": clientIp } : {} });
+
+  it("passes under the per-IP ceiling and answers 429 with retry-after past it; another IP is unaffected", async () => {
+    const ipLimits = createIpLimits({ enabled: true, limits: { signedInCeiling: { limit: 2 } } });
+    const [a, b] = [ip(), ip()];
+    const hit = (clientIp: string) =>
+      limitSignedInRoute(request("/api/google/connect", clientIp), "/x", { ipLimits });
+
+    expect(await hit(a)).toBeNull();
+    expect(await hit(a)).toBeNull();
+    const refused = await hit(a);
+    expect(refused?.status).toBe(429);
+    expect(refused?.headers.get("retry-after")).toBe(String(IP_LIMITS.signedInCeiling.windowMs / 1000));
+    expect(await hit(b)).toBeNull();
+  });
+
+  it("passes under the per-user default and answers 429 with retry-after past it; another user is unaffected", async () => {
+    const userLimits = createUserLimits({ enabled: true, limits: { default: { limit: 2 } } });
+    const ipLimits = createIpLimits({ enabled: true, limits: { signedInCeiling: { limit: 0 } } });
+    const [a, b] = [{ id: randomUUID() }, { id: randomUUID() }];
+    const hit = (authUser: { id: string }) =>
+      limitSignedInRoute(request("/api/google/connect", ip()), "/x", { authUser, ipLimits, userLimits });
+
+    // Given the user, only the per-user count runs (the IP one, at 0, would refuse).
+    expect(await hit(a)).toBeNull();
+    expect(await hit(a)).toBeNull();
+    const refused = await hit(a);
+    expect(refused?.status).toBe(429);
+    expect(refused?.headers.get("retry-after")).toBe(String(USER_LIMITS.default.windowMs / 1000));
+    expect(await hit(b)).toBeNull();
+  });
+
+  it("answers 400 to a request with no client IP in production", async () => {
+    const ipLimits = createIpLimits({ enabled: true, env: { NODE_ENV: "production" } });
+    expect((await limitSignedInRoute(request("/api/google/connect"), "/x", { ipLimits }))?.status).toBe(400);
+    expect(await limitSignedInRoute(request("/api/google/connect", ip()), "/x", { ipLimits })).toBeNull();
+  });
+
+  it("refuses the Google routes past the IP limit before any session read", async () => {
+    const ipLimits = createIpLimits({ enabled: true, limits: { signedInCeiling: { limit: 0 } } });
+    const getAuthUser = vi.fn(() => Promise.resolve(null));
+    const clientIp = ip();
+
+    const connect = await handleGoogleConnect(
+      request(`/api/google/connect?groupId=${randomUUID()}`, clientIp),
+      { getAuthUser, ipLimits },
+    );
+    expect(connect.status).toBe(429);
+    expect(connect.headers.get("retry-after")).toBe(String(IP_LIMITS.signedInCeiling.windowMs / 1000));
+    const callback = await handleGoogleCallback(
+      request(`/api/google/callback?code=fake-code&state=${randomUUID()}`, clientIp),
+      { getAuthUser, ipLimits },
+    );
+    expect(callback.status).toBe(429);
+    expect(getAuthUser).not.toHaveBeenCalled();
+  });
+
+  it("refuses the Google routes past the user limit", async () => {
+    const ipLimits = createIpLimits({ enabled: true });
+    const { ctx } = await createUser("google-limit");
+    const deps = {
+      getAuthUser: () => Promise.resolve(ctx.authUser),
+      ipLimits,
+      userLimits: createUserLimits({ enabled: true, limits: { default: { limit: 1 } } }),
+    };
+    const connect = () =>
+      handleGoogleConnect(request(`/api/google/connect?groupId=${randomUUID()}`, ip()), deps);
+
+    // The first goes through to the connect (whatever it answers), the next is refused.
+    expect((await connect()).status).not.toBe(429);
+    const refused = await connect();
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("retry-after")).toBe(String(USER_LIMITS.default.windowMs / 1000));
+
+    // Another user: the per-user count is shared in Postgres across limiters.
+    const other = await createUser("google-limit-callback");
+    const callbackDeps = { ...deps, getAuthUser: () => Promise.resolve(other.ctx.authUser) };
+    const callback = () =>
+      handleGoogleCallback(
+        request(`/api/google/callback?code=fake-code&state=${randomUUID()}`, ip()),
+        callbackDeps,
+      );
+    // An unknown state: back to the app, then refused.
+    expect((await callback()).status).toBe(302);
+    expect((await callback()).status).toBe(429);
   });
 });
