@@ -8,20 +8,18 @@ _From the user:_ (none yet in this run)
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-29).
 
-**Where it stands:** wave 1 (slices 1, 2) landed 2026-11-29 (PR #431, `--no-review`). **Wave 2** (slices 3 at 948229564, 5 at 0a18561c6) green: CI components run 46289486933 on 4b76080f; `risa sync` needed no merge; docs folded (337865b2a); browser checks `--changed` 7/7 pass (roundtrip, app-shell, layout-offline, sign-in, first-sync, session-end, marketing; no `--suite`, per the user's standing rule); PR #434; Codex out of credits, so landing `--no-review` at tier components. Land refused the unsynced tip (stale B-1103 brake notice; B-1103 is fixed), so `risa sync --force` merged dev (64fb94b48); a components CI run on it is out. **Wave 3** started 2026-11-29: slices 4 and 6, agents on opus, watch running. After wave 3 merges: its CI run, browser checks, land, `risa backlog done B-338 B-1072`, then `risa rm account-security-3` (last wave).
+**Where it stands:** waves 1 and 2 landed in dev 2026-11-29 (PRs #431, #434; `--no-review`, Codex out of credits). **Wave 3 (the last) green and landing:** slices 4 (ef177e8d8, fix 423c47d5c) and 6 (327b88f68) merged; components CI run 46292492406 green on 96173f00 (the first, 46291458058, failed on `settings.browser.test.tsx`'s input count, fixed by slice 4); browser checks `--changed` 4/4 pass; docs folded (702c6ad21); worktrees 4 and 6 removed; `risa sync` up to date. B-338 and B-1072 done. **If interrupted:** `risa land --resume prd/account-security-3`, else `risa pr`, land at tier components (`--no-review` if Codex is still out), report, `risa rm account-security-3`.
 
-**Open notes:** slice 5 didn't run `callLimits.int.test.ts` (unedited): the wave 2 CI run confirms it. Slice 6 calls `limitSignedInRoute(request, "/connect", …)` before the session read and with `{ authUser }` after; per-user counts share one Postgres scope, so each test case needs its own user. Slice 3 edited `scripts/browser-checks/roundtrip.spec.mjs` (step 6z: the avatar's controls are looked up inside its region) and couldn't run it: run `roundtrip` in wave 2's browser checks. Slice 4's password card adds a third Save button: its tests should look inside their card's region.
+**Items:** slices 1 to 4 B-338 (done; its email half is B-1142, filed for `account-security-5`) · slices 5 and 6 B-1072 (done).
 
-**Items:** slices 1 to 4 B-338 (run `risa backlog done B-338` after slice 4; its email half is B-1142, already filed for `account-security-5`) · slices 5 and 6 B-1072 (done after slice 6).
-
-| Slice | Wave | State                                                       | Merge into `prd/account-security-3` (slice commits) |
-| ----- | ---- | ----------------------------------------------------------- | --------------------------------------------------- |
-| 1     | 1    | merged                                                      | df4cbbaf5 (0273c155a)                               |
-| 2     | 1    | merged                                                      | cc7aa1d97 (5bdc73570)                               |
-| 3     | 2    | merged                                                      | 948229564 (350639950)                               |
-| 5     | 2    | merged                                                      | 0a18561c6 (7ffd56e81..899c95269)                    |
-| 4     | 3    | handed off (6fcd41fe8; merge after wave 2 lands)            |                                                     |
-| 6     | 3    | handed off (21c8290a5..4950512fd; merge after wave 2 lands) |                                                     |
+| Slice | Wave | State  | Merge into `prd/account-security-3` (slice commits) |
+| ----- | ---- | ------ | --------------------------------------------------- |
+| 1     | 1    | merged | df4cbbaf5 (0273c155a)                               |
+| 2     | 1    | merged | cc7aa1d97 (5bdc73570)                               |
+| 3     | 2    | merged | 948229564 (350639950)                               |
+| 5     | 2    | merged | 0a18561c6 (7ffd56e81..899c95269)                    |
+| 4     | 3    | merged | ef177e8d8 (6fcd41fe8)                               |
+| 6     | 3    | merged | 327b88f68 (21c8290a5..4950512fd)                    |
 
 ## Architectural decisions
 

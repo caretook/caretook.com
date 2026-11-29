@@ -1,6 +1,6 @@
 # Connectors (a member's own Claude or ChatGPT, over MCP)
 
-PRDs: `plans/connectors{,-2,-3,-5}-prd.md`. A member connects their own assistant to **one care group**: it reads what they see, writes by quick entry's rules. **No MCP SDK**. **Web only:** `/mcp`, `/connect` (a server loader), `/.well-known/` (`routes/connectors/routes.ts`).
+A member connects their own assistant to **one care group**: it reads what they see, writes by quick entry's rules. **No MCP SDK**. **Web only:** `/mcp`, `/connect` (a server loader), `/.well-known/` (`routes/connectors/routes.ts`).
 
 ## OAuth (`packages/auth/src/connectors.ts`)
 
@@ -11,7 +11,7 @@ PRDs: `plans/connectors{,-2,-3,-5}-prd.md`. A member connects their own assistan
 
 ## Consent (`/connect`)
 
-- Authorize sends to `/connect?…&sig=…` (signed, 10 min); signed out, `/sign-in`. **It reads the session live** (`getAuthUser(…, { live: true })`): it mints tokens. A dead end: HTML (`withConnectorAuthorizePage`).
+- Authorize sends to `/connect?…&sig=…` (signed, 10 min); signed out, `/sign-in`. It reads the session live (`getAuthUser(…, { live: true })`): it mints tokens. `connectMember` (`connect.ts`) rate-limits it. A dead end: HTML (`withConnectorAuthorizePage`).
 - `ConnectConsent.tsx`: client and redirect host, groups with the switch on, scope by role, the consent checkbox (`CONNECTOR_CONSENT_TEXT`, `_VERSION`; new words, new version, pinned by hash), Connect, Cancel. None on: the off groups, the ask button (non-owners) or Assistants' link (owners).
 - **Success:** `{ connected }`: "Connected to <group>", examples, return. **Needs JS:** CSP `form-action 'self'` blocks a cross-origin 302, so `window.location`.
 

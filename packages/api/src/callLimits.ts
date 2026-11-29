@@ -326,11 +326,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
 
   // ---- Other HTTP routes (web only; by hand: the sweep can't see them) ----
   "/mcp": { kind: "connector", limits: ["connector.ip", "connector.grant"] },
-  "/connect": {
-    kind: "connector",
-    limits: [],
-    unlimited: "a signed-in page reached from /oauth2/authorize; its session read is in process",
-  },
+  "/connect": { kind: "connector", limits: ["ip.signedInCeiling", "user.default"] },
   "/.well-known/oauth-protected-resource/mcp": {
     kind: "connector",
     limits: [],
