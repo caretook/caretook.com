@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { VITAL_TYPES } from "../timeline/vitals";
 
-// Easy mode (assistant PRD): a large-type, one-column view of the timeline
+// Easy mode: a large-type, one-column view of the timeline
 // for people who won't learn the whole app. Client-safe.
 //
 // - The easy roles (Easy helper, Easy viewer) always get it and can't leave.

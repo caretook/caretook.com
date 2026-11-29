@@ -12,7 +12,7 @@ import { CONNECTOR_SCOPES } from "./connectorRules";
 const timestampColumn = (name: string) =>
   timestamp(name, { precision: 3, mode: "string", withTimezone: true });
 
-// A member's AI assistant connected to one care group (connectors PRD): the
+// A member's AI assistant connected to one care group: the
 // OAuth client (Claude, ChatGPT…) and the user it acts for, bound to the
 // group picked on /connect. Every /mcp call goes through it
 // (connectorGrantService.verify), so the token alone reaches nothing.

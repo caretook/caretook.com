@@ -2,8 +2,8 @@ import { SYSTEM_USER } from "../../constants";
 import { getDb } from "../client";
 import { accessCodeSchema } from "../schema";
 
-// One access code for starting a new care group at /join/CARE-DEMO-0001
-// (invites slice 5). Its own id; no limit on uses, so browser checks and
+// One access code for starting a new care group at /join/CARE-DEMO-0001.
+// Its own id; no limit on uses, so browser checks and
 // developers can redeem it again and again. Expires a year after seeding.
 
 export const DEMO_ACCESS_CODE_ID = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2ba50001";
