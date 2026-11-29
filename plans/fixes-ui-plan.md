@@ -4,6 +4,11 @@ Small UI fixes: look, layout, wording and flow. There is no PRD: this plan is th
 
 ## Status
 
+**From the user:**
+
+- 2026-11-29 (relayed by the backlog session): "jot open time on initial click is still way too slow"; "move it to fixes-ui" (B-1140).
+- 2026-11-29 (relayed by the backlog session): "add all those ui nits to running fixes-ui or its next wave so they get picked up soon" (B-1138, B-1139).
+
 **History:** earlier hand-offs and landed waves' rows are in [`plans/fixes-ui-history.md`](fixes-ui-history.md) (`pnpm prd status-trim`).
 
 Landing mode: **run everything through** (started run-through, 2026-11-22; resumed run-through 2026-11-24). Start every ready slice, land each green wave, clean up; questions and reports only through `pnpm prd ask`.
@@ -18,11 +23,18 @@ Notes for every wave:
 
 **Restarted 2026-11-28 (third session), run-through:** landing mode run everything through. No cut-off landing; ingest empty; synced dev (7d3e0db8f). Fixed 3 stale anchors (slices 111, 114: removed files). Wave 25: slices 116–121 (B-1084, B-1085, B-1091, B-1048, B-1047, B-1070); 117 waits for 116. B-1070's wording decided by the skeptic (s120, ask a474, user can veto): "the free shared care journal". B-1052 waits: planner/ is code-health-6's hot. Hot: `components/entry/`, `routes/app/groups/timeline/`, `components/medications/`, `lib/medications/`, `components/ui/FilterMenu`, `routes/app/groups/settings/symptoms/`, `routes/app/groups/settings/tags/`, `routes/app/layout/`, `routes/marketing/`.
 
-**Wave 27 (2026-11-29, fourth session, run-through):** synced dev (e8b9ba10c). Slice 123: B-1121 Jot in the marketing copy (opus, 565a28131, merge 75106c215). Wave run: CI components green (run 46267206452, aaa9d89d); sync skipped (dev shares no file); browser `--changed` marketing pass; slice worktree removed; PR #421 open; Codex out of credits (review exit 4), landing `--no-review`. Docs folded into marketing (Jot naming). Land refused (dev moved, brake B-1103 live): `risa sync --force` (46624467), recheck CI components running. B-1124 (dark tab bar glass) decided by skeptic s136 (ask a532, user can veto): keep 40% in both themes, as the user chose on B-1083; dropped, no slice. Hot: `routes/marketing/features/`, `routes/marketing/home/`. Wave 26 landed as dev ad45703a5 (PR #413; history file). Lesson: in a dev sync resolve conflicts by hunk, never `git checkout --ours` a file.
+**Hand-over (2026-11-29, fourth session):** Wave 27 landed as dev 62892fb (PR #421, `--no-review`: Codex out of credits; CI components green, run 46268041753, after `risa sync --force` past dev brake B-1103); to-test/2026-11-29-0840-fixes-ui.md; report filed; details in the history file. B-1124 decided by skeptic s136 (ask a532, user can veto): keep 40% glass in both themes; dropped (reopen if vetoed). Lesson: in a dev sync resolve conflicts by hunk, never `git checkout --ours` a file.
 
-| Slice | Item   | State                    | Merge     |
-| ----- | ------ | ------------------------ | --------- |
-| 123   | B-1121 | merged (opus, 565a28131) | 75106c215 |
+**Fifth session (2026-11-29), run-through:** landing mode run everything through. Ingest empty; synced dev fc218cbf1 (brought migrations 0056, 0057: `datastore:reset` before browser checks; B-1127 Jot first-tap render is in). Wave 28: slices 124 (B-1126 Jot window clipped by the keyboard, standalone), 125 (B-1128 focus Jot's field in the tap; waits for 124), 126 (B-1136 pull-to-refresh spinner pinned, primary colour). Slices 127 (B-1138 sticky shrinking header) and 128 (B-1139 Reload prompt too high; waits for 124) added on the user's word; so is 129 (B-1140 Jot first open still slow; after 124, and 125 now waits for 129). All six merged. CI components on 159fbfd5 (run 46287558503): file; blame puts `staff` (announcement under the header) and `timelineBlank` (logo back to top) on slice 127; fix 3b5b8e892 merged as 2a6d4f999; CI components green on 87364323 (run 46288807147). Synced dev (54cc0056), `datastore:reset` done, served on :6173; browser `--changed --base dev` (live-notes, sign-in, session-end, ui; no `--suite`, the user wants it asked) and the synced-tip recheck running. Next: PR, Codex review, land, docs fold, tell backlog, rotate (context past soft limit). B-1143 filed (header buttons 32px, under 44). **At landing:** message the backlog session (ListAgents `backlog (caretook)`) that wave 28 is in dev with B-1126, B-1128, B-1136, B-1138, B-1139, B-1140 (it cuts the staging candidate then), and name any that slipped to a later wave. Models: opus for all. Hot: `components/quick-entry/`, `components/ui/Sheet`, `lib/app-shell/keyboard`, `routes/app/layout/`, `routes/app/groups/timeline/`, `components/ui/Toast`, `app.css`, `routes/app/groups/layout/`, `lib/assistant/`.
+
+| Slice | Item   | State  | Merge     |
+| ----- | ------ | ------ | --------- |
+| 124   | B-1126 | merged | fcc309488 |
+| 125   | B-1128 | merged | a446723f5 |
+| 126   | B-1136 | merged | 090242e73 |
+| 127   | B-1138 | merged | 35680bf84 |
+| 128   | B-1139 | merged | 6ba81b705 |
+| 129   | B-1140 | merged | 660c44e22 |
 
 **Wave 25 landed 2026-11-28** as dev ca413eb91 through PR #381 (Codex clean on 03f5566 after 2 rounds; docs fold after it), CI components green (run 46217822666, 03f5566c); landed on an unsynced tip (dev's 2 commits shared no file). to-test/2026-11-28-2204-fixes-ui.md; report filed. Slices 116 (B-1084 pass log ⋯ via `EntryMenu`, `usePassLogRemoval`, Undo re-logs via `relogPassLog`; opus, c02cc7195), 117 (B-1085 condensed `ASIDE_CLASS[look]` one 24px line, ⋯ and avatar side by side; opus, d25eaac6f), 118 (B-1091 `ListFilter`; sonnet, b2115bcbe), 119 (B-1048 symptom and tag counts link; opus, 4f9dbe973), 120 (B-1047 `usePullToRefresh`, standalone only; opus, c839dee42, Codex fix bd408070c), 121 (B-1070 meta 'the free shared care journal', decided by skeptic s120, ask a474; sonnet, b29c9b39b). Browser `--changed`: 5/5 pass after `datastore:reset` (sync had brought migrations: reset after every sync that brings them). Codex follow-ups: B-1099 (Undo re-logs as new rows, credited to the undoer, drops tags), B-1100 (delete under a filter deletes only the visible doses), both fixes-bug. Docs folded into timeline, app-shell, marketing. Slice worktrees removed. Waiting: B-1052 (todo Undo as the shared toast) until code-health-6 frees `routes/app/groups/planner/` (its hot files): slice table above: none in flight.
 
@@ -1813,3 +1825,100 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/marketing.md, docs/domain/
 
 - [ ] The features page's quick-entry section and the home page's timeline item each name Jot.
 - [ ] Unit test: `features/content.test.ts` still passes (section order unchanged); add a check that the `quick-entry` section mentions Jot, if a structural one fits.
+
+## Wave 28 (written 2026-11-29 by the orchestrator, from the triaged fixes-ui items)
+
+No migration, no dependency. Three slices. B-1127 (fixes-perf: Jot's window and field render on the first tap) is in dev and synced in, so the field exists within the tap. 125 waits for 124: both change the Jot window (`QuickEntrySheet`, its opener and the centred `Sheet`).
+
+## Slice 124: The Jot window stays whole when the keyboard opens in the installed app (B-1126)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/ui-kit.md, docs/domain/app-shell.md, docs/domain/assistant.md · Tests: component · Check: apps/web/app/components/ui/sheetKeyboard.browser.test.tsx (new)
+
+**Problem.** In the installed PWA (display-mode standalone) on iPhone, focusing Jot's field opens the keyboard and the whole centred Jot window shifts up so its top (the field's top edge) is clipped under the status bar. Safari in a tab is fine. Likely the centred placement (`Sheet` `placement="center"`) and `useKeyboardInset` (`lib/app-shell/keyboard.ts`) lifting it by the keyboard's height while iOS standalone also scrolls or resizes the layout viewport, so the lift is counted twice, or the window's top isn't bounded by the safe area.
+
+**Build.** Find the cause (log the visual viewport's `height`, `offsetTop` and `window.innerHeight` in a standalone-like test, or reason from the code) and fix it in the shared centred sheet or the keyboard inset, not with a Jot-only patch, so every centred sheet benefits. With the keyboard open, the window sits in the visible area above the keyboard and below the top safe-area inset (`env(safe-area-inset-top)`), its top never above it; if it can't fit, it shrinks (its body scrolls), it doesn't slide up. Keep the browser-tab behaviour, the tab bar's keyboard hiding (B-664) and the toasts' lift as they are. Write the cause in a comment where the fix is.
+
+**Acceptance criteria.**
+
+- [ ] Component test: with a simulated keyboard (a visual viewport shorter than the layout, with an `offsetTop` as iOS standalone gives), the centred sheet's top is at or below the top inset and its bottom above the keyboard.
+- [ ] Component test: a window taller than the space left scrolls inside rather than moving above the top.
+- [ ] Existing `tabBarKeyboard`, `quickEntrySheet` and sheet tests pass.
+
+## Slice 125: Jot focuses its field on open so the keyboard comes up at once (B-1128)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/assistant.md · Tests: component · Blocked by: 129 · Check: apps/web/app/components/quick-entry/quickEntryTapFocus.browser.test.tsx (new)
+
+**Blocked by:** slice 129 (which follows 124).
+
+**Problem.** The user: "need to focus on input box on open so user can immediately start typing." Opening Jot (the tab bar's `JotButton`, the header's, the timeline's) focuses the box through `focusWhenThere` (`useQuickEntryShortcut.ts`), which waits a `requestAnimationFrame`; iOS raises the keyboard only for a `focus()` inside the tap's own handler, so on a phone the field is focused late or without a keyboard.
+
+**Build.** Focus synchronously in the tap: each opener's click handler opens the sheet and focuses the field in the same handler (`flushSync` the open so the field exists, or, if the sheet can't mount synchronously, focus a hidden off-screen text field in the handler and move focus to the box once it mounts, a known iOS keyboard trick; pick one and say why in a comment). One shared open-and-focus path for every opener (`openQuickEntry` or a helper beside it), not a fix per button. Keep `/` and Cmd/Ctrl+K working (keys need no tap; `focusWhenThere` may stay for them) and keep the tips panel's rule (B-1071's "the user's own focus") as it is.
+
+**Acceptance criteria.**
+
+- [ ] Component test: clicking the Jot button leaves the box as `document.activeElement` by the end of the click handler (checked synchronously after the click, no waiting).
+- [ ] Component test: the shortcut keys still open Jot with the box focused.
+- [ ] Existing `quickEntrySheet`, `quickEntryFirstOpen`, `tabBarJot` and `quickEntryShortcut` tests pass.
+
+## Slice 126: Pull to refresh shows its spinner at the top of the screen, on the primary colour (B-1136)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/app-shell.md · Tests: component · Check: apps/web/app/routes/app/layout/pullToRefresh.browser.test.tsx
+
+**Problem.** The user: "the reload spinner on 'pull to refresh' should pin to the body so it appears above the fold. Also set body color and whatever else needs to be set to primary so pull shows some more color." Today the indicator (`routes/app/layout/PullToRefresh.tsx`, `usePullToRefresh.ts`, B-1047) is `fixed … top-16` and can sit out of view during the pull; what shows behind the pulled page is the plain base colour.
+
+**Build.** Pin the indicator to the top of the viewport (below the top safe-area inset, above the header), following the pull, so it is visible from the first pixels of the pull. While pulling (and refreshing), what shows above the pulled page is the theme's `primary` (the body or `html` background during the pull, with the spinner in `primary-content` on it), in both themes, and goes back to normal when the pull ends or is cancelled. Use daisyUI tokens, not raw colours; no change outside standalone mode; respect reduced motion as now.
+
+**Acceptance criteria.**
+
+- [ ] Component test: during a pull the indicator is in view at the top (its position doesn't depend on scroll) and the pull surface uses the primary colour; after release or cancel the background is back to normal.
+- [ ] Existing `pullToRefresh` tests pass.
+
+Added to wave 28 on the user's word (2026-11-29, relayed by the backlog session): B-1138 and B-1139, slices 127 and 128. 128 waits for 124: the toast region's lift reads `useKeyboardInset`, which 124 may change.
+
+## Slice 127: The top header stays on screen while scrolling and shrinks a little (B-1138)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/app-shell.md, docs/domain/timeline.md · Tests: component · Check: apps/web/app/routes/app/layout/headerSticky.browser.test.tsx (new)
+
+**Problem.** The user: "I'd like the top nav header to be sticky on scroll, but to shrink down a bit with pretty motion when the user starts scrolling. Obviously timeline headers will need to adjust. I don't want users to lose access to search and their menus while scrolling." Today the `/app` frame's header (`routes/app/layout/route.tsx`, the `navbar h-16` `<header>`) scrolls away with the page, and the Timeline's day headers (`routes/app/groups/timeline/DayHeader.tsx`) stick at `top-0`.
+
+**Build.** Make the frame's header sticky at the top. Once the page has scrolled past a few pixels it shrinks (e.g. `h-16` to about `h-12`, with smaller padding and logo; search, the group menu and the account menu stay visible and tappable at 44px targets) with a short transition, and grows back at the top; no transition under `prefers-reduced-motion`. Read the scroll with a small hook beside the layout (passive listener or an `IntersectionObserver` sentinel, no layout thrash) and expose the header's current height as a CSS variable on the frame (e.g. `--app-header-h`) so the Timeline's sticky day headers sit under it (`top: var(--app-header-h)`) and anything else sticking at `top-0` inside `/app` can follow. Leave the top safe-area inset (B-325, held with Capacitor) alone. Don't change `PullToRefresh.tsx` (slice 126) or the easy frame's own header beyond what sticking needs.
+
+**Acceptance criteria.**
+
+- [ ] Component test: scrolled down, the header is still in view at the top and has its compact height; scrolled back to the top, it has its full height.
+- [ ] Component test: search and the menus can be opened while scrolled down.
+- [ ] Component test: a Timeline day header sticks just under the header (its top equals the header's bottom), not under it.
+- [ ] Existing `headerFit`, `frame` and `timelineHeader` tests pass.
+
+## Slice 128: The new-version Reload prompt sits at the bottom, where toasts belong (B-1139)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/ui-kit.md, docs/domain/app-shell.md · Tests: component · Blocked by: 124 · Check: apps/web/app/routes/app/layout/updateNotice.browser.test.tsx
+
+**Blocked by:** slice 124.
+
+**Problem.** The user: "the new version reload prompt is way too high up on all screen sizes." It is a toast with no time limit (`routes/app/layout/useUpdateNotice.ts`, from `lib/app-shell/serviceWorkerRegister.ts`), placed by the shared toast region (`components/ui/ToastView.tsx`, `[data-toast-region]` in `app.css`: bottom, centred, above the tab bar and the keyboard).
+
+**Build.** Find why it sits high (the region's bottom offset counting the tab bar or keyboard when there is none, a stale `--toast-keyboard`, or the update toast placed apart from the others) and fix it where the cause is, so every toast sits just above the tab bar on phones and near the bottom edge on wider screens (a small gap, plus the bottom safe-area inset). If the cause is in the shared region, every toast benefits; keep the lift above the keyboard and the tab bar as it is when they show. Write the cause in a comment where the fix is.
+
+**Acceptance criteria.**
+
+- [ ] Component test: at a phone width with the tab bar, the update toast's bottom is just above the tab bar's top (within a small gap); at a desktop width with no tab bar, near the viewport's bottom.
+- [ ] Existing `updateNotice` and toast tests pass.
+
+Added to wave 28 on the user's word (2026-11-29, relayed by the backlog session): B-1140, slice 129, after 124 and before 125 (125 now waits for 129: focusing in the tap needs the window and field there without waiting).
+
+## Slice 129: Jot opens at once on the first tap (B-1140)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/assistant.md, docs/domain/sync.md · Tests: component · Blocked by: 124 · Check: apps/web/app/components/quick-entry/quickEntryFirstOpen.browser.test.tsx
+
+**Blocked by:** slice 124.
+
+**Problem.** The user: "jot open time on initial click is still way too slow." B-1127 (fixes-perf, 859711b98) deferred the suggestions until after the paint, but the first open is still slow. `QuickEntrySheet` is imported eagerly in `routes/app/groups/layout/route.tsx`, so the wait is likely not a chunk fetch but work on open: the box's data (`useQuickEntryData`, `useQuickEntryPasses`, `useQuickEntrySuggestions`, the local database queries they run), the parser or cards (`quickEntryCards.ts`), the `Sheet` mounting, or a lazy piece inside them.
+
+**Build.** Measure first: in a component test or with `performance.mark`/`measure` around the tap, find what the first open waits on (chunk fetch, parser, which local queries, the sheet's mount) and write what you found in the hand-off. Then make the window and its field paint in the tap's frame with nothing awaited: preload or warm what it needs when the group layout is idle (`requestIdleCallback`, with a timeout fallback) or on the opener's `pointerdown`, keep the sheet's shell mounted or cheap to mount, and let data-backed parts (suggestions, completions, med times) fill in after the paint without moving the field. One shared path for every opener. Don't change how focus is set (slice 125 does that) beyond keeping the field rendered on open.
+
+**Acceptance criteria.**
+
+- [ ] Component test: on the first open the field is in the DOM and visible in the same task as the click (no awaited promise before it renders).
+- [ ] Component test: the work found to block the first open now runs before the tap (on idle or pointerdown) or after the paint; a test pins it (e.g. the warm-up was called before the click, or the slow query resolves after the field shows).
+- [ ] Existing `quickEntrySheet`, `quickEntryFirstOpen` and `tabBarJot` tests pass.
