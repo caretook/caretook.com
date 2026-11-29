@@ -71,14 +71,18 @@ export const accessCode = {
         legal: z.literal(true),
       }),
     )
-    .handler(async ({ input }) => {
+    .handler(async ({ context, input }) => {
       unwrap(
-        await signUpWithTicket({
-          ticket: { kind: "accessCode", code: input.code, group: input.group, legal: input.legal },
-          name: input.name,
-          email: input.email,
-          password: input.password,
-        }),
+        await signUpWithTicket(
+          {
+            ticket: { kind: "accessCode", code: input.code, group: input.group, legal: input.legal },
+            name: input.name,
+            email: input.email,
+            password: input.password,
+          },
+          // Sign-up is limited per client IP and per email domain.
+          { clientIp: context.clientIp },
+        ),
       );
       return { email: normalizeInviteEmail(input.email) };
     }),
