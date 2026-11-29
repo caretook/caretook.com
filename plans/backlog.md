@@ -1327,7 +1327,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - status: in-progress
 - prd: code-health-12
 - owner: prd/code-health-12
-- commit:
+- commit: 75d03c9e3
 
 - 2026-11-28 (plan/code-health-8): Cut from B-1080 by the code-health-8 planner, 2026-11-28: code-health-8 sweeps apps/ and scripts/ and adds the guard's swept list; this is the packages/ half.
 - 2026-11-28 (plan/code-health-8): Moved to code-health-12 (code-health-10 was already taken by B-1078).
