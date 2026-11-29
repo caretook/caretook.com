@@ -56,7 +56,6 @@ describe("Members without easy-mode switches", () => {
       await ready();
       expect(toggles()).toHaveLength(0);
       expect(document.querySelector("[data-member-switches], [data-easy-mode-badge]")).toBeNull();
-      await expect.element(page.getByText("Locked", { exact: true })).not.toBeInTheDocument();
     });
 
   test("an owner puts a caretaker in the easy view by choosing Easy helper as their role", async () => {

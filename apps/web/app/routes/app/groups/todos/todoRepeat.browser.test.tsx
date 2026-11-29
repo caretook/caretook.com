@@ -111,10 +111,11 @@ describe("the form's Repeat", () => {
     await userEvent.fill(dialog.getByRole("textbox", { name: "Todo" }), "Water the plants");
     const repeat = dialog.getByRole("button", { name: "Repeat: Doesn't repeat" });
     await expect.element(repeat).toBeDisabled();
-    await expect.element(dialog.getByText("Choose a due day to repeat")).toBeInTheDocument();
+    await expect.element(repeat).toHaveAttribute("aria-describedby");
 
     await userEvent.fill(dialog.getByLabelText("Due", { exact: true }), monday);
     await expect.element(repeat).toBeEnabled();
+    await expect.element(repeat).not.toHaveAttribute("aria-describedby");
     await userEvent.click(repeat);
     const sheet = page.getByRole("dialog", { name: "Repeat" });
     await userEvent.selectOptions(sheet.getByRole("combobox", { name: "Repeat" }), "weekly");

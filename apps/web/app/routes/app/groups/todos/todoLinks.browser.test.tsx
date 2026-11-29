@@ -206,7 +206,7 @@ describe("the todo sheet's links", () => {
     expect(chips(dialog).element().textContent).not.toContain("Dr. Gone");
     await userEvent.fill(dialog.getByRole("textbox", { name: "Todo" }), "Follow up");
     await userEvent.click(dialog.getByRole("button", { name: "Add todo" }));
-    await expect.element(dialog.getByText("Choose a provider in this care group")).toBeInTheDocument();
+    await expect.poll(() => dialog.element().querySelector("[data-picker-error]")).not.toBeNull();
   });
 
   test("a new todo shows a cancelled appointment passed in, greyed", async () => {

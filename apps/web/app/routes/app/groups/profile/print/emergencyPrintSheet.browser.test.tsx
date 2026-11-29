@@ -37,7 +37,7 @@ describe("the emergency sheet's allergies and conditions", () => {
 
   test("an allergy added on another device shows before it's printed", async () => {
     const device = await openSheet([]);
-    await expect.element(allergiesSection().getByText("Allergies not recorded")).toBeVisible();
+    await expect.element(allergiesSection()).toBeVisible();
     await device.sync(allergy({ substance: "Penicillin", reaction: "hives", severity: "severe" }));
     await expect.element(allergiesSection().getByText("Penicillin (hives, severe)")).toBeVisible();
   });

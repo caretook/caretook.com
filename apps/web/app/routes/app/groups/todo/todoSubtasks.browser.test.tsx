@@ -198,7 +198,7 @@ describe("a subtask's page", () => {
     await expect.element(heading("Label the boxes")).toBeInTheDocument();
     expect((await removeTodo(device.db, TOP_FIELDS.id)).ok).toBe(true);
     await device.settle();
-    await expect.element(page.getByText("This todo was deleted.")).toBeVisible();
+    await expect.element(getByCss("[data-todo-deleted]")).toBeVisible();
   });
 
   test("a deleted parent's subtask is a 404 like any deleted todo", async () => {
