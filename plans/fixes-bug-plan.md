@@ -1124,3 +1124,16 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/app-shell.md · Tests: uni
 
 - Add `providersView: me.providersView` to that `cacheSettings` call, beside `tagsView`. Nothing else in the refresh changes.
 - Unit test (`me.test.ts`): a refresh whose `me.get` answers with a `providersView` other than the cached one leaves the server's `providersView` in the cache (the same shape as the existing refresh tests for the other fields).
+
+## Wave 33
+
+One wrong-markup fix found by care-booklet slice 2. It touches only `components/medications/`, outside every running topic's hot files. All test data fictional. No migration.
+
+### Slice 105: print blocks get unique heading ids (B-1094)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/medications.md · Tests: component · Check: apps/web/app/components/medications/printBlocks.browser.test.tsx
+
+`PrintAllergies` and `PrintConditions` (`apps/web/app/components/medications/`) hard-code `id="print-allergies"` / `id="print-conditions"` on their `<h2>` and point `aria-labelledby` at them, so a page that renders either block twice (the care booklet's front page and its medication list) duplicates the ids and each section can be labelled by the other copy's heading (`risa backlog show B-1094`).
+
+- In each block, take the heading id from React's `useId()` and use it for both the `<h2 id>` and the section's `aria-labelledby`. Keep `data-print-section`, `data-print-allergies` and `data-print-conditions` exactly as they are (print CSS, `MedicationSheet.tsx` and tests select on them). Nothing else changes.
+- Component test (new `printBlocks.browser.test.tsx`): render each block twice on one page (fictional allergies and conditions); every `id` on the page is unique, and each section's accessible name comes from its own heading (`aria-labelledby` resolves to an `<h2>` inside that same section).
