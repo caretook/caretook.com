@@ -12,12 +12,11 @@ Landing mode: **run everything through** (the user, 2026-11-21: "Run everything 
 
 Wave 1 (slices 1–3) landed in dev (72298bc8). Wave 2 (slices 4–7) landed as a1d501f7 (PR #239). Wave 3 (slice 8, B-931) landed 2026-11-26 as 30315b3 through PR #240: CI `components` green on 87f36114 (run 45916082224), browser `--changed` 2/2, Codex out of credits (`--no-review`); report a292 filed; ui-kit _Tokens_ unchanged (the /80 → `text-muted`, /40 → `text-faint` picks live in the code). Slice worktree removed.
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+| Slice | Item   | State          | Merge |
+| ----- | ------ | -------------- | ----- |
+| 15    | B-1096 | started (opus) |       |
 
-Idle hand-over, no slice in flight.
-
-**2026-11-29 (fixes-nit, boundary check 3):** ingest found nothing new; B-1096 is still the only triaged fixes-nit item and still held (med-intervals `running`, hot `apps/web/app/routes/app/groups/medications/`). This session isn't rotating idle again: it asked med-intervals' orchestrator (Capt Burnham · prd-med-intervals) to message it when its last wave lands, and it waits in the background for med-intervals' registry row to leave `running`. Then: `risa sync`, write wave 8 (slice 15, B-1096), run it.
+**2026-11-29 (fixes-nit, wave 8):** med-intervals' last wave landed in dev (c63aefac9, PR #398; Capt Burnham confirmed, its row still `running` only for a docs close-out). Synced dev. Wrote wave 8: slice 15 (B-1096, the print sheets into `components/print/`), agent on opus.
 
 **2026-11-29 (fixes-nit, boundary check 2):** ingest found nothing new; B-1096 still the only triaged fixes-nit item and still held: med-intervals is now `running` (hot `apps/web/app/routes/app/groups/medications/`). No wave 8 written; rotated idle. Next session: recheck that hold.
 
@@ -289,5 +288,31 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/live-notes.md, docs/domain
 
 - [ ] No `note_document` or `note_update` SQL left in `carePeriods.sync.ts`; the return shape is unchanged.
 - [ ] The existing care period tests pass; `risa check --quick "slice hand-off"` passes.
+
+**Blocks:** none. **Blocked by:** none.
+
+## Wave 8 (written 2026-11-29 by the orchestrator, from the triaged fixes-nit items)
+
+B-1096 was held for med-intervals; its last wave landed in dev as c63aefac9 (PR #398).
+
+## Slice 15: The print sheets live in a shared print feature folder (B-1096)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/booklet.md, docs/domain/medications.md, docs/layout.md · Tests: component (existing), unit (moved)
+
+**Problem.** The care booklet's pages (`routes/app/groups/booklet/pages/{medications,weekly,emergency}.tsx`) and `booklet/medicationPages.browser.test.tsx` import the medication list, weekly and emergency sheets from other routes' folders (`medications/print/`, `medications/print/week/`, `profile/print/`), an exception to components.md's "a route never imports another route's folder" that booklet.md records. Two routes now use each sheet, so by components.md it belongs in a feature folder.
+
+**Build.** A move, no behaviour change.
+
+- Make a feature folder `apps/web/app/components/print/` with one subfolder per sheet, each with its own `index.ts` (so the booklet's light pages don't pull in the other sheets): `medications/` (the medication list), `weekly/` and `emergency/`. `git mv` into them each sheet's parts that the booklet or the sheet's own route uses: the sheet component, its live hook, its loader, its pure helper and their unit tests (`printSheet`, `weeklySheet`, `emergencyPrintSheet`, `MedicationSheet`, `WeeklyChart`, `EmergencySheet`, `usePrintSheet`, `useWeeklySheet`, `useEmergencySheet`, `loadPrintData`, `loadWeeklyData`). `WeekPicker` stays beside the week route if that route is its only user. Each index exports what today's route `index.ts` exports (plus `DOSE_MARKS` for the booklet test).
+- The three print routes keep only `route.tsx`, their browser tests and anything only they use; they import the sheet from `~/components/print/<sheet>`. Delete the three route `index.ts` files; no shims at the old paths.
+- Point the booklet pages and `medicationPages.browser.test.tsx` at `~/components/print/<sheet>`; rewire anything else a repo-wide search finds (comments naming the old file paths too, such as `app.css`'s print block if it names files).
+- `components/print/` imports nothing from `routes/`. Change no logic or markup; keep `git mv` so history follows.
+- Docs: in `docs/domain/booklet.md`, replace the "an exception to … `med-intervals` owns those folders" sentence with where the sheets live now; in `docs/domain/components.md`, add `print/` to the feature folders list (trim to stay within its budget, `pnpm docs:budget`).
+
+**Acceptance criteria.**
+
+- [ ] No file under `routes/app/groups/booklet/` imports from `medications/` or `profile/`; `components/print/` imports nothing from `routes/`; the three route `index.ts` files are gone.
+- [ ] The moved unit tests pass at their new place; the existing print, emergency and booklet browser tests pass; `pnpm docs:budget` shows no grown doc over budget.
+- [ ] `risa check --quick "slice hand-off"` passes.
 
 **Blocks:** none. **Blocked by:** none.
