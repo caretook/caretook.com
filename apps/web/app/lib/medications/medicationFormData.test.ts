@@ -263,6 +263,47 @@ describe("every few hours", () => {
     expect(schedule([["scheduleType", "asNeeded"], ...shared])).toEqual({ type: "asNeeded", maxPerDay: 3 });
   });
 
+  it("an edit keeps an interval's stored amount, which the form has no field for", () => {
+    const fields = form([
+      ["scheduleType", "interval"],
+      ["everyHours", "6"],
+      ["intervalFrom", "due"],
+      ["startsAt", STARTS],
+    ]);
+    const stored = {
+      type: "interval",
+      everyMinutes: 240,
+      from: "given",
+      startsAt: STARTS,
+      amount: "5 mL",
+    } as const;
+    expect(medicationFromForm(fields, stored).input.schedule).toEqual({
+      type: "interval",
+      everyMinutes: 360,
+      from: "due",
+      startsAt: STARTS,
+      amount: "5 mL",
+    });
+    // None stored, a switch from set times, or a new medication: no amount.
+    const { amount: _amount, ...noAmount } = stored;
+    expect(medicationFromForm(fields, noAmount).input.schedule).not.toHaveProperty("amount");
+    expect(
+      medicationFromForm(fields, { type: "scheduled", slots: [{ time: "08:00", amount: "2 mL" }] }).input
+        .schedule,
+    ).not.toHaveProperty("amount");
+    expect(medicationFromForm(fields).input.schedule).not.toHaveProperty("amount");
+    // Switched to set times, the interval's amount goes with it.
+    expect(
+      medicationFromForm(
+        form([
+          ["scheduleType", "scheduled"],
+          ["time", "08:00"],
+        ]),
+        stored,
+      ).input.schedule,
+    ).toEqual({ type: "scheduled", slots: [{ time: "08:00" }] });
+  });
+
   it("an interval's issues are the shared schema's, each on its field", () => {
     const issues = (fields: [string, string][]) =>
       issuesOf({

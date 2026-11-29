@@ -115,10 +115,12 @@ const isType = (value: string): value is MedicationType =>
  * time (each with its amount); blank time rows are dropped. An as-needed
  * one's maximum, or an interval's hours, anchor and next dose (`startsAt`,
  * already a moment), is read instead, by the chosen schedule type. A new
- * prescriber's or pharmacy's name replaces a chosen one. Validation is the
+ * prescriber's or pharmacy's name replaces a chosen one. The form has no
+ * field for an interval's own amount, so an edit passes the stored schedule
+ * (`current`) and an interval keeps the amount it had. Validation is the
  * write's (the shared Zod schema), so this never refuses anything.
  */
-export const medicationFromForm = (form: FormData): MedicationFormData => {
+export const medicationFromForm = (form: FormData, current?: MedicationSchedule): MedicationFormData => {
   const slots: ScheduleSlot[] = [];
   const slotRows: SlotRow[] = [];
   const withAmount = <S extends ScheduleSlot>(slot: S, amount: string): S =>
@@ -152,6 +154,7 @@ export const medicationFromForm = (form: FormData): MedicationFormData => {
             // Anything but due or given is the schema's to refuse.
             from: text(form, FIELD.intervalFrom) as IntervalAnchor,
             startsAt: text(form, FIELD.startsAt),
+            ...(current?.type === "interval" && current.amount && { amount: current.amount }),
           }
         : { type: "scheduled", slots };
 
