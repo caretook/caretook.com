@@ -8,7 +8,7 @@
 
 **Landing mode:** run everything through (dispatcher start, 2026-11-29): start every ready slice, land each green wave, ask only real questions via `risa ask`.
 
-**Now:** wave 1 green (full, run 46279457612, 5d1e2af13); slice worktrees removed; dev sync: up to date; PR #426 open; Codex out of credits: landing wave 1 --no-review; `free-limits-2` is in dev. Models: slices 1, 3, 4 opus; slice 2 sonnet (plan's `Model:`).
+**Now:** wave 1 landed in dev as def6d047e (PR #426, CI full green run 46279457612, `--no-review`: Codex out of credits); report filed; care-groups.md folded. Next: wave 2 (slice 5, opus), from a fresh session after rotate. Slice 5 adds a migration, so its tier is full. Docs to fold at its landing: todos.md (`todo.event_id` out of Drizzle, still in the database and device schema, dropped in `-3`; FK stays until then); sync.md/data-layer.md had no simple-mode or whole-table lines to change.
 
 | Slice | Wave | State   | Merge into `prd/contract-migrations-2` (slice commits) |
 | ----- | ---- | ------- | ------------------------------------------------------ |
