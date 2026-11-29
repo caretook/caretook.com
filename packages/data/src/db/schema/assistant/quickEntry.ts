@@ -18,7 +18,7 @@ import {
 import { findVocabulary, vocabularyWord } from "../../../domain/assistant/quickEntryVocabulary";
 import { readRepeat } from "../../../domain/assistant/quickEntryRepeat";
 import { keepsNewItemLine, readNewItem } from "./quickEntryNewItem";
-import { IMPLYING_UNITS, UNIT_WORDS, VITAL_WORDS } from "./quickEntryVitalWords";
+import { IMPLYING_UNITS, UNIT_WORDS, VITAL_WORDS } from "../../../domain/assistant/quickEntryVitalWords";
 import { foldSearchText } from "../../../domain/search/search";
 import { TODO_LIMITS } from "../todos/todo";
 import { localTime } from "../../../domain/todos/todoRules";

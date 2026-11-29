@@ -1,7 +1,7 @@
-import type { UnitChoices, UnitFor, VitalType } from "../timeline/vitals";
+import type { UnitChoices, UnitFor, VitalType } from "../../db/schema/timeline/vitals";
 
 // The words quick entry reads as vitals: keywords that name one and units that
-// say how it was measured. Kept out of the schema entry point (index.ts), so
+// say how it was measured. Kept off the domain entry point (index.ts), so
 // the parser and its tests share them without widening the package's exports.
 
 /** Vital keywords (longest first within a type), lowercase words. */

@@ -3,7 +3,7 @@ import type { QuickEntryContext, QuickEntryReading } from "./quickEntry";
 import { describe, expect, test } from "vitest";
 import { assistantActionZSchema } from "./assistantActions";
 import { editDistance, parseQuickEntry, splitQuickEntry } from "./quickEntry";
-import { IMPLYING_UNITS, UNIT_WORDS, VITAL_WORDS } from "./quickEntryVitalWords";
+import { IMPLYING_UNITS, UNIT_WORDS, VITAL_WORDS } from "../../../domain/assistant/quickEntryVitalWords";
 import { findTime } from "../../../domain/assistant/quickEntryTime";
 import { QUICK_ENTRY_VOCABULARY } from "../../../domain/assistant/quickEntryVocabulary";
 
