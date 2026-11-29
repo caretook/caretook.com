@@ -92,6 +92,9 @@ export const endClient = async () => {
  */
 const commitHooks = new WeakMap<Tx, (() => void)[]>();
 
+/** Transactions an `inline` call is running in right now: a call nested in one gets its savepoint. */
+const inlineRuns = new WeakSet<Tx>();
+
 /**
  * Run `fn` in a transaction. Given `opts.tx`, `fn` runs in a savepoint of that
  * transaction (drizzle's nested `transaction`), so a failure undoes only its
@@ -101,12 +104,27 @@ const commitHooks = new WeakMap<Tx, (() => void)[]>();
  * would COMMIT when `fn` returns an AppError. This rolls back instead (to the
  * savepoint, when nested) and returns that error; a throw is returned as
  * `db:transaction` (an AppError thrown keeps its own code).
+ *
+ * `opts.inline`, when it is `opts.tx`, runs `fn` in that transaction itself,
+ * with no savepoint: two statements fewer, and nothing to roll back to. The
+ * caller vouches that any failure `fn` returns comes before its first write
+ * or fails the whole transaction (the sync upload's softDelete tables). It
+ * holds for this call only: a call nested in it gets its savepoint, and a
+ * failure drops the `afterCommit` work `fn` queued.
  */
 export const withTransaction = async <T>(
   fn: (tx: Tx) => Promise<T>,
-  opts: { tx?: Tx } = {},
+  opts: { tx?: Tx; inline?: Tx } = {},
 ): Promise<T | AppError> => {
   const outer = opts.tx;
+  if (outer && opts.inline === outer && !inlineRuns.has(outer)) {
+    const queued = commitHooks.get(outer);
+    const mark = queued?.length ?? 0;
+    inlineRuns.add(outer);
+    const res = await dbMayFail(() => fn(outer), "db:transaction").finally(() => inlineRuns.delete(outer));
+    if (isError(res)) queued?.splice(mark);
+    return res;
+  }
   let failure: AppError | undefined;
   const hooks: (() => void)[] = [];
   const run = async (tx: Tx) => {
