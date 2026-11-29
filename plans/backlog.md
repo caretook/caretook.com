@@ -275,7 +275,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1137 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx: the list's Tag filter ?tag= narro… |
 | B-1138 | change | in-progress | fixes-ui | prd/fixes-ui | Top nav header sticky on scroll, shrinking a bit with smooth motion once the user starts scrolling;… |
 | B-1139 | bug | in-progress | fixes-ui | prd/fixes-ui | New version reload prompt sits too high on every screen size |
-| B-1140 | bug | inbox |  |  | Jot first open is still too slow after B-1127's fix |
+| B-1140 | bug | triaged | fixes-perf |  | Jot first open is still too slow after B-1127's fix |
 
 ## Items
 
@@ -1381,9 +1381,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1140 · bug · Jot first open is still too slow after B-1127's fix
 
-- status: inbox
-- prd:
+- status: triaged
+- prd: fixes-perf
 - owner:
 - commit:
 
 - 2026-11-29 (Robert Bo Davis): From the inbox: 2026-11-29, the user (on staging with 859711b98): 'jot open time on initial click is still way too slow'. B-1127's fix (slice 17) only deferred the suggestions until after the paint; it didn't preload the lazy Jot chunk. Next: measure what the first tap waits on (chunk fetch, parser, local database queries), preload the chunk when the app is idle or on pointerdown, and render the window and input with no waiting. Coordinate with B-1128 (focus on open, fixes-ui, in progress). (inbox key e9a489314fef)
+- 2026-11-29 (Robert Bo Davis): Triaged to fixes-perf: speed, follow-up of B-1127 there.
