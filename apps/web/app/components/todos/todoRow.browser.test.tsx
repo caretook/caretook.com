@@ -11,7 +11,7 @@ import { getByCss } from "../../../test/locators";
 import { TodoQuickAdd } from "./TodoQuickAdd";
 import { TodoRow } from "./TodoRow";
 
-// The shared row's looks (todo-subtasks-3 slice 1): `context`, an ancestor
+// The shared row's looks: `context`, an ancestor
 // shown only to place a branch, is dimmed, has no tick and links to its
 // todo. The `list` look is the Todos tests' (routes/app/groups/todos). A
 // tree's add-subtask button sits at the end of the title's line (B-980).

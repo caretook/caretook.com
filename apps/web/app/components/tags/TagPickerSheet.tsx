@@ -16,7 +16,7 @@ import { useGroupTags, useRecordTags } from "./useTags";
 export type TagPickerTarget = { target: TagTarget; recordId: string; label: string };
 
 /**
- * The picker sheet (tags PRD): the group's tags with a filter box, each a
+ * The picker sheet: the group's tags with a filter box, each a
  * toggle that tags or untags the record at once (a local write, offline
  * too), and, for anyone who may log, adding the typed name as a new tag on
  * the record in the same step. A name the group has, in any case or

@@ -33,6 +33,7 @@ const SWEPT = [
   "apps/web/app/entry.server.tsx",
   "apps/web/app/.server/",
   "apps/web/app/libLayout.test.ts",
+  "apps/web/app/components/",
 ];
 
 /**
@@ -41,6 +42,13 @@ const SWEPT = [
  * @type {Record<string, { topic: string } | { why: "code" }>}
  */
 const LEFT = {
+  "apps/web/app/components/entry/TimelineEntryRow.tsx": { topic: "fixes-ui" },
+  "apps/web/app/components/entry/UpcomingEntryCard.tsx": { topic: "fixes-ui" },
+  "apps/web/app/components/entry/plannerLook.browser.test.tsx": { topic: "fixes-ui" },
+  "apps/web/app/components/medications/AllergiesRegion.tsx": { topic: "fixes-ui" },
+  "apps/web/app/components/medications/ConditionsField.tsx": { topic: "fixes-ui" },
+  "apps/web/app/components/medications/MedicationForm.tsx": { topic: "fixes-ui" },
+  "apps/web/app/components/medications/medicationCard.browser.test.tsx": { topic: "fixes-ui" },
   "apps/web/app/routes/app/groups/settings/symptoms/route.tsx": { topic: "fixes-ui" },
   "apps/web/app/routes/app/groups/settings/tags/route.tsx": { topic: "fixes-ui" },
   "apps/web/app/routes/app/groups/timeline/EasyNow.tsx": { topic: "fixes-ui" },
