@@ -13,7 +13,7 @@
 | Slice | Wave | State   | Merge into `prd/code-health-9` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
 | 1     | 1    | started |                                                |
-| 3     | 1    | started |                                                |
+| 3     | 1    | handed off (35730374e, check green) |                                                |
 | 4     | 1    | started |                                                |
 | 5     | 1    | handed off (f4dd18d6c, check green) |                                                |
 | 6     | 1    | started |                                                |
