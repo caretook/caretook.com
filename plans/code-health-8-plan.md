@@ -20,6 +20,10 @@
 
 **Slice 5 handed off** green (23 files; 7 more `fixes-ui` files in `LEFT`, 34 in all). Merged as 90f5d4941. Wave 6: slice 6 started (opus); `fixes-ui` holds `lib/medications/` → LEFT and is still running, so its `LEFT` entries stay.
 
+**Slice 6 handed off** green (60 lines in 44 files; `LEFT` 36 files, all `fixes-ui`, none stale; `apps/web/…` prefixes kept). Merged as 4dff3d4df; B-1080 marked done; the 36 `LEFT` files and unmatched topic names noted on B-1090 (`code-health-12`). Hot set back to the guard alone.
+
+**Next (hand-over):** every slice is merged; only the landing is left. It waits on Risa's fixes for RISA-1132 and RISA-1133 pinned on dev (the `risa` pin in `package.json`, at 867f25cf now); the backlog session (Adm Ross) will message when they are. Then: `risa sync`, `risa ci run full --wait` on the synced tip (the tier `risa tier` gave: `full`, for `scripts/deploy/env.mjs`), `risa pr code-health-8`, `risa review code-health-8 --wait`, land with `--tier full`. No browser checks (comments only). Docs at landing: `docs/agents/loop.md` gets the guard's swept list. Slice worktrees 1–6 are kept until the gate is green, then `risa rm code-health-8-<n>`. Last step after the landing: `risa rm code-health-8`.
+
 | Slice | Wave | State   | Merge into `prd/code-health-8` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
 | 1     | 1    | merged  | 221749a6c (737c16caa)                          |
@@ -27,7 +31,7 @@
 | 3     | 3    | merged  | 98f4e82ef (d421dc123, f12d6afa3)               |
 | 4     | 4    | merged  | 1959cb4d0 (9af5a1ecc)                          |
 | 5     | 5    | merged  | 90f5d4941 (ee065b0dc)                          |
-| 6     | 6    | started |                                                |
+| 6     | 6    | merged  | 4dff3d4df (4e4082839)                          |
 
 **Backlog:** claim B-1080 when slice 1 starts; `risa backlog done` it when slice 6 merges.
 
