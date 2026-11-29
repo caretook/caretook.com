@@ -1,6 +1,7 @@
 import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
+import { commands, page as browserPage } from "vitest/browser";
 import * as booklet from "./route";
 import { page as todosPage } from "./pages/todos";
 import { renderWithDevice } from "../../../../../test/device";
@@ -53,7 +54,66 @@ const rows = () =>
   }));
 const writeIns = () => [...(sheet()?.querySelectorAll("[data-booklet-write-in]") ?? [])];
 
+const CHAIN = [20, 21, 22, 23];
+const LONG = "Ask about the walker, the ramp for the porch and the rails by the stairs ".repeat(4).trim();
+
+/** A tree four rows deep (one past the cap, as a row can arrive), the third title long enough to wrap. */
+const DEEP = CHAIN.map((n, depth) =>
+  todo({
+    id: id(n),
+    title: depth === 2 ? LONG : `Step ${depth}`,
+    dueOn: addDays(today, -2),
+    assigneeName: "Aunt Rosa",
+    ...(depth ? { parentId: id(n - 1) } : {}),
+  }),
+);
+
+/** Where a row's tick box starts, and the left edge of each line of its title. */
+const lefts = (row: Element) => {
+  const text = document.createTreeWalker(row, NodeFilter.SHOW_TEXT).nextNode();
+  const range = document.createRange();
+  if (text) range.selectNodeContents(text);
+  return {
+    box: row.querySelector("[data-todo-box]")?.getBoundingClientRect().left ?? NaN,
+    lines: text ? [...range.getClientRects()].map((line) => line.left) : [],
+  };
+};
+
+afterEach(() => commands.media(null));
+
 describe("the booklet's todo sheet", () => {
+  test.each([
+    { media: "screen", width: 420 },
+    { media: "screen", width: 816 },
+    { media: "print", width: 816 }, // Letter paper
+  ] as const)(
+    "every depth is one equal step further in, its box under its parent's text ($media, $width px)",
+    async ({ media, width }) => {
+      await open("owner", DEEP);
+      await browserPage.viewport(width, 900);
+      await commands.media(media);
+      await expect.poll(() => rows().map((row) => row.depth)).toEqual([0, 1, 2, 3]);
+
+      const all = [...(sheet()?.querySelectorAll("[data-booklet-todo]") ?? [])].map(lefts);
+      const boxes = all.map((row) => row.box);
+      const titles = all.map((row) => row.lines[0] ?? NaN);
+      // A subtask's box starts where its parent's title does, and its title as far along.
+      for (const depth of [1, 2, 3]) {
+        expect(boxes[depth]).toBeCloseTo(titles[depth - 1] ?? NaN, 0);
+        expect((boxes[depth] ?? NaN) - (boxes[depth - 1] ?? NaN)).toBeCloseTo(40, 0);
+        expect((titles[depth] ?? NaN) - (titles[depth - 1] ?? NaN)).toBeCloseTo(40, 0);
+      }
+      // A wrapped title's lines share one edge.
+      expect(all[2]?.lines.length).toBeGreaterThan(1);
+      for (const left of all[2]?.lines ?? []) expect(left).toBeCloseTo(titles[2] ?? NaN, 0);
+      // The write-in rows' boxes line up with the top level's.
+      expect(writeIns().length).toBe(8);
+      for (const row of writeIns()) expect(lefts(row).box).toBeCloseTo(boxes[0] ?? NaN, 0);
+      // Nothing pushes the page itself wider than the screen or the paper.
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+    },
+  );
+
   test("open todos only, overdue and today first, then by due, undated last, each with its boxes; a subtask under its parent", async () => {
     await open();
     await expect.element(getByCss("main [data-booklet-page=todos]")).toBeInTheDocument();
