@@ -18,13 +18,13 @@ Small performance fixes: speed and load. There is no PRD: this plan is the whole
 
 **Wave 3 landed aaffdfedb** (PR #302, 2026-11-27, Codex clean; full CI green, run 46099746878; changed browser checks 11/11 after `pnpm datastore:reset` for dev's migration 0049). Slice 13 (B-966, Opus) merged 341b757c7; worktree removed. Doc fold: app-shell.md (chunk groups in `scripts/build/chunks.mjs`).
 
-**Wave 4** (2026-11-29): synced dev (55768d62c, app-shell.md conflict: dev's text plus the chunk-group note, trimmed under budget 31bfcf5a7). Disk now 219 GB free. Slices 14 (B-965), 15 (B-1037), 16 (B-1081), all Opus, run at once. Global `risa` is newer than the repo pin: `risa status-trim` may need `pnpm exec risa`.
+**Wave 4** (2026-11-29): synced dev (55768d62c, app-shell.md conflict: dev's text plus the chunk-group note, trimmed under budget 31bfcf5a7). Disk now 219 GB free. Slices 14 (B-965), 15 (B-1037), 16 (B-1081), all Opus, run at once. Landing doc fold from slice 16: sync.md _Statement budget_ (PATCH 5, ten ops 32; the five safe softDelete tables run `inline`), data-layer.md's `withTransaction` line (`inline`). Global `risa` is newer than the repo pin: `risa status-trim` may need `pnpm exec risa`.
 
-| Slice | Item   | State          | Merge |
-| ----- | ------ | -------------- | ----- |
-| 14    | B-965  | working (Opus) |       |
-| 15    | B-1037 | working (Opus) |       |
-| 16    | B-1081 | working (Opus) |       |
+| Slice | Item   | State                                                | Merge |
+| ----- | ------ | ---------------------------------------------------- | ----- |
+| 14    | B-965  | working (Opus)                                       |       |
+| 15    | B-1037 | working (Opus)                                       |       |
+| 16    | B-1081 | handed off 8ff4dddb1 (reviewed; merges after 14, 15) |       |
 
 ## Wave 1
 
