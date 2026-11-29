@@ -84,9 +84,9 @@ describe("app/lib layout", () => {
 
 // SQL lives in device-query modules (*.sync.ts) and the sync plumbing
 // (lib/sync/); a test's world (a module importing vitest) is test code and
-// may read rows to assert on them. The files below still hold some and are listed with a reason;
-// the list only shrinks: a listed file with no SQL left fails until it is
-// taken off.
+// may read rows to assert on them. Any other file that must hold some would be
+// listed below with a reason; the list only shrinks: a listed file with no SQL
+// left fails until it is taken off.
 
 const app = new URL("./", import.meta.url);
 
