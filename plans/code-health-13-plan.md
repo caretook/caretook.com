@@ -12,7 +12,7 @@
 
 **Wave 2:** landed in dev as 6843361 via PR #416 (2026-11-29), CI components green (run 46263425865, bdb39589); Codex out of credits, landed --no-review; report filed. Slice 2: 86 comment lines in 70 files, 8 prefixes appended to `NAMED`, `LEFT` unchanged. Worktree removed; hot files back to the guard alone. GitHub's GraphQL gave two transient 504s on `land`'s PR read; a retry went through.
 
-**Wave 3 (in flight):** slice 3 started 2026-11-29: worktree code-health-13-3, opus agent spawned; hot set to the guard plus `apps/web/app/lib/`. Running at start: med-intervals (skip `lib/medications/`, into `LEFT`), free-limits-2 (nothing under `lib/`). Docs at landing: none until slice 6 (loop.md guard line).
+**Wave 3:** slice 3 merged as 9c1c56610 (c4c0d4593): 62 comment lines in 39 files; `NAMED` has `apps/web/app/lib/` (replacing `lib/sync/`); `LEFT` gained three `lib/medications/` files (med-intervals; they still name `data-rights`, slice 6 retries). CI components run requested. Docs at landing: none until slice 6 (loop.md guard line).
 
 **Lesson:** after hand-editing the Status table, run `pnpm exec prettier --write` on the plan before a CI run.
 
@@ -20,7 +20,7 @@
 | ----- | ---- | ------- | ----------------------------------------------- |
 | 1     | 1    | landed  | 87a6c10a6 (11fae541d, a61fe9576)                |
 | 2     | 2    | landed  | afd3f818c (eae8d86ba)                           |
-| 3     | 3    | started |                                                 |
+| 3     | 3    | merged  | 9c1c56610 (c4c0d4593)                           |
 | 4     | 4    | planned |                                                 |
 | 5     | 5    | planned |                                                 |
 | 6     | 6    | planned |                                                 |
