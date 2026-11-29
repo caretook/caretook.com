@@ -1,4 +1,4 @@
-import type { PrintRecipient } from "../printSheet";
+import type { PrintRecipient } from "../medications/printSheet";
 import type { loadWeeklyData } from "./loadWeeklyData";
 import type { MedicationRow, RecipientRow } from "~/lib/medications/medications.sync";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";

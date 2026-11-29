@@ -58,6 +58,22 @@ export const updateOwnAvatar = async (ctx: ServiceContext, choice: AvatarChoice)
 };
 
 /**
+ * Change your own name. Only ever your own row: the id comes from the session.
+ * Returns the saved name; null when the account is gone.
+ */
+export const updateOwnName = async (ctx: ServiceContext, name: string) => {
+  const id = ctx.authUser?.id;
+  if (!id) return null;
+  const updated = await userModel.update({
+    ...ctx,
+    filter: { id: { type: "eq", value: id } },
+    data: { name },
+  });
+  if (isError(updated)) return updated.code === "baseModel:update:nothingUpdated" ? null : updated;
+  return updated[0]?.name ?? null;
+};
+
+/**
  * Change your own settings; fields left out keep their value. The row stays
  * locked from read to write, so two saves at once both count. Null when the
  * account is gone.

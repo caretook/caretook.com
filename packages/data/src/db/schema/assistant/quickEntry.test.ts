@@ -3,6 +3,7 @@ import type { QuickEntryContext, QuickEntryReading } from "./quickEntry";
 import { describe, expect, test } from "vitest";
 import { assistantActionZSchema } from "./assistantActions";
 import { editDistance, parseQuickEntry, splitQuickEntry } from "./quickEntry";
+import { IMPLYING_UNITS, UNIT_WORDS, VITAL_WORDS } from "../../../domain/assistant/quickEntryVitalWords";
 import { findTime } from "../../../domain/assistant/quickEntryTime";
 import { QUICK_ENTRY_VOCABULARY } from "../../../domain/assistant/quickEntryVocabulary";
 
@@ -303,6 +304,87 @@ describe("vitals", () => {
   test("a bare pair that can't be a blood pressure isn't one", () => {
     expect(top("11/20").kind).toBe("note");
     expect(top("3/10").kind).toBe("note");
+  });
+});
+
+describe("a vital's word reads on either side of its number, spaced or not (B-1148)", () => {
+  type VitalType = (typeof VITAL_WORDS)[number][1];
+  /** A keyword and a value each vital reads, in the context's units (°F, lb, mg/dL, mL). */
+  const SAMPLE: Record<VitalType, { keyword: string; value: string }> = {
+    bloodPressure: { keyword: "bp", value: "120/80" },
+    heartRate: { keyword: "hr", value: "72" },
+    spo2: { keyword: "o2", value: "97" },
+    temperature: { keyword: "temp", value: "99.1" },
+    respiratoryRate: { keyword: "rr", value: "16" },
+    weight: { keyword: "weight", value: "150" },
+    bloodGlucose: { keyword: "sugar", value: "110" },
+    bowelMovement: { keyword: "bm", value: "4" },
+    urineOutput: { keyword: "urine", value: "300" },
+    sleep: { keyword: "slept", value: "7" },
+  };
+  /** A value for a unit that isn't the context's. */
+  const OTHER_UNIT_VALUE: Record<string, string> = { c: "37.2", kg: "70", "mmol/L": "6.1", "fl oz": "10" };
+  const typeOfUnit = (spec: (typeof UNIT_WORDS)[string]): VitalType =>
+    "fixed" in spec
+      ? spec.fixed[0]!
+      : (
+          {
+            temperature: "temperature",
+            weight: "weight",
+            glucose: "bloodGlucose",
+            volume: "urineOutput",
+          } as const
+        )[spec.measure];
+  const valueOfUnit = (spec: (typeof UNIT_WORDS)[string]) =>
+    ("unit" in spec && OTHER_UNIT_VALUE[spec.unit]) || SAMPLE[typeOfUnit(spec)].value;
+  /** Number then word, spaced and joined; word then number, spaced and joined. */
+  const forms = (word: string, value: string, lead = "") =>
+    [`${value} ${word}`, `${value}${word}`, `${word} ${value}`, `${word}${value}`].map((f) => lead + f);
+
+  const rows: [string, VitalType, string[]][] = [
+    ...VITAL_WORDS.map(([words, type]): [string, VitalType, string[]] => [
+      `keyword "${words.join(" ")}"`,
+      type,
+      forms(words.join(" "), SAMPLE[type].value),
+    ]),
+    ...Object.entries(UNIT_WORDS).map(([unit, spec]): [string, VitalType, string[]] => [
+      `unit "${unit}" after a keyword`,
+      typeOfUnit(spec),
+      forms(unit, valueOfUnit(spec), `${SAMPLE[typeOfUnit(spec)].keyword} `),
+    ]),
+    ...Object.entries(IMPLYING_UNITS).map(([unit, type]): [string, VitalType, string[]] => [
+      `unit "${unit}" alone`,
+      type,
+      forms(unit, valueOfUnit(UNIT_WORDS[unit]!)),
+    ]),
+  ];
+
+  test.each(rows)("%s reads the same in all four forms", (_, type, lines) => {
+    const read = lines.map((line) => {
+      const r = top(line);
+      return { line, kind: r.kind, blocking: blocking(r), action: action(r) };
+    });
+    const [first] = read;
+    expect(first).toMatchObject({ kind: "vital", blocking: [], action: { readings: [{ type }] } });
+    for (const r of read) expect({ ...r, line: first!.line }).toEqual(first);
+  });
+
+  // "hr" is heart rate's keyword and sleep's unit: joined, it reads as it does spaced.
+  test.each([
+    ["97hr", [{ type: "heartRate", value: 97 }]],
+    ["7hr sleep", [{ type: "sleep", value: 7 }]],
+    ["slept 7hr", [{ type: "sleep", value: 7 }]],
+    ["slept hr7", [{ type: "sleep", value: 7 }]],
+  ])("%s", (line, readings) => {
+    expect(action(top(line))).toMatchObject({ type: "logVital", readings });
+  });
+
+  test('"sat" after a saturation is its label, not Saturday', () => {
+    expect(action(top("97 sat"))).toMatchObject({
+      readings: [{ type: "spo2", value: 97 }],
+      occurredAt: at("2026-11-19T16:00:00Z"),
+    });
+    expect(when(top("saw dr lee sat"))).not.toBe(at("2026-11-19T16:00:00Z"));
   });
 });
 

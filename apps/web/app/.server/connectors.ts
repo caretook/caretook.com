@@ -5,6 +5,7 @@
 import type { ConnectedTo, ConnectPage } from "@caretook/api";
 
 import {
+  connectMember,
   createMcpHandler,
   loadConnectPage,
   protectedResourceMetadata as resourceMetadata,
@@ -69,12 +70,16 @@ const failed = (event: string, error: Parameters<typeof logError>[1]) => {
 const searchOf = (request: Request) => new URL(request.url).search.replace(/^\?/, "");
 
 /**
- * The signed-in member, or a redirect to sign in and come back here. Read live,
- * not from the 3-minute cookie cache (B-140): consent mints 30-day tokens, so a
- * session ended elsewhere must not still grant one.
+ * The signed-in member, or a redirect to sign in and come back here; past a
+ * rate limit, its Response as is. Read live, not from the 3-minute cookie
+ * cache (B-140): consent mints 30-day tokens, so a session ended elsewhere
+ * must not still grant one.
  */
 const requireMember = async (request: Request) => {
-  const authUser = await getAuthUser(request.headers, { live: true });
+  const authUser = await connectMember(request, {
+    getAuthUser: (headers) => getAuthUser(headers, { live: true }),
+  });
+  if (authUser instanceof Response) throw authUser;
   if (isError(authUser)) throw failed("connect: session lookup failed", authUser);
   if (!authUser) throw redirect(signInUrl(request));
   return authUser;

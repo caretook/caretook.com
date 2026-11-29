@@ -3,6 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../test/device";
 import { fx, TEST_GROUP } from "../../../../test/fixtures";
 import { PROBE } from "../../../../test/probe";
+import { PULL_SURFACE } from "./PullToRefresh";
 import { pullRefresh, STANDALONE_QUERY } from "./usePullToRefresh";
 
 // B-1047: the installed app (display-mode standalone) has no reload control,
@@ -77,6 +78,19 @@ const pullTarget = () => page.getByText("Slept well").element();
 const indicator = () => document.querySelector("[data-pull-refresh]");
 /** The indicator's state: pulling, armed (letting go reloads) or refreshing. */
 const pullState = () => indicator()?.getAttribute("data-pull-refresh") ?? null;
+
+/** The theme's colour for a `bg-*` or `text-*` class, read off a probe. */
+const tokenColor = (className: string) => {
+  const probe = document.createElement("div");
+  probe.className = className;
+  document.body.append(probe);
+  const style = getComputedStyle(probe);
+  const color = className.startsWith("text-") ? style.color : style.backgroundColor;
+  probe.remove();
+  return color;
+};
+/** What a pull uncovers above the page: the root's own background. */
+const rootColor = () => getComputedStyle(document.documentElement).backgroundColor;
 
 describe("pull to refresh in the installed app", () => {
   test("a pull from the top past the threshold shows the indicator and reloads on release", async () => {
@@ -197,4 +211,56 @@ describe("pull to refresh in the installed app", () => {
     await expect.element(page.getByText("Slept well")).toBeVisible();
     expect(added.mock.calls.filter(([type]) => type === "touchstart")).toHaveLength(1);
   });
+
+  // B-1136: the indicator is pinned to the viewport's top, over the header,
+  // and the root turns primary for the pull, in both themes.
+  for (const theme of ["light", "dark"] as const) {
+    test(`a pull pins the indicator to the top and turns the root primary (${theme})`, async () => {
+      displayMode(true);
+      stubReload();
+      await show();
+      document.documentElement.dataset.theme = theme;
+      restores.push(() => delete document.documentElement.dataset.theme);
+      await expect.element(page.getByText("Slept well")).toBeVisible();
+      const normal = rootColor();
+      expect(normal).not.toBe(tokenColor("bg-primary"));
+      const header = document.querySelector("header")!;
+
+      drag(pullTarget(), 10, { release: false });
+      await expect.poll(pullState).toBe("pulling");
+      const el = indicator() as HTMLElement;
+      expect(getComputedStyle(el).position).toBe("fixed");
+      const top = el.getBoundingClientRect().top;
+      expect(top).toBeGreaterThanOrEqual(0);
+      expect(top).toBeLessThan(header.getBoundingClientRect().bottom);
+      expect(Number(getComputedStyle(el).zIndex)).toBeGreaterThan(
+        Number(getComputedStyle(header).zIndex) || 0,
+      );
+      expect(document.documentElement.classList.contains(PULL_SURFACE)).toBe(true);
+      expect(rootColor()).toBe(tokenColor("bg-primary"));
+      const chip = el.firstElementChild!;
+      expect(getComputedStyle(chip).backgroundColor).toBe(tokenColor("bg-primary"));
+      expect(getComputedStyle(chip).color).toBe(tokenColor("text-primary-content"));
+
+      // Let go short of the threshold: the root is back to normal.
+      const end = touch(pullTarget(), 220);
+      pullTarget().dispatchEvent(
+        new TouchEvent("touchend", { touches: [], changedTouches: [end], bubbles: true }),
+      );
+      await expect.poll(indicator).toBeNull();
+      expect(rootColor()).toBe(normal);
+
+      // A cancelled pull puts it back too.
+      drag(pullTarget(), 300, { release: false });
+      await expect.poll(pullState).toBe("armed");
+      expect(rootColor()).toBe(tokenColor("bg-primary"));
+      const cancel = touch(pullTarget(), 500);
+      pullTarget().dispatchEvent(
+        new TouchEvent("touchcancel", { touches: [], changedTouches: [cancel], bubbles: true }),
+      );
+      await expect.poll(indicator).toBeNull();
+      expect(rootColor()).toBe(normal);
+      expect(document.documentElement.classList.contains(PULL_SURFACE)).toBe(false);
+    });
+  }
 });

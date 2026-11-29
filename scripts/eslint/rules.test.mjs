@@ -191,7 +191,7 @@ tester.run("no-kit-classes", rules["no-kit-classes"], {
     { code: '<a className="btn" />;', filename: "apps/web/app/routes/dev/ui/sections/CardSection.tsx" },
     {
       code: '<p className="badge" />;',
-      filename: "apps/web/app/routes/app/groups/medications/print/MedicationSheet.tsx",
+      filename: "apps/web/app/components/print/medications/MedicationSheet.tsx",
     },
     { code: '<a className="btn" />;', filename: "apps/web/app/routes/admin/access-codes-print/route.tsx" },
   ],

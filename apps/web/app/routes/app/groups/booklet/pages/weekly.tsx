@@ -1,6 +1,6 @@
 import type { BookletPage, BookletSheetProps } from "~/lib/booklet/booklet";
 
-import { loadWeeklyData, useWeeklySheet, WeeklyChart } from "../../medications/print/week";
+import { loadWeeklyData, useWeeklySheet, WeeklyChart } from "~/components/print/weekly";
 
 // The weekly bedside chart in the booklet: this week (Monday on, in the
 // recipient's zone), a box per pass, medication and day to mark G, S or R
