@@ -12,10 +12,12 @@
 
 **Slice 1 handed off** with its slice check red only on dev's breakage: dev's `risa.json` still has `paths.inbox = plans/inbox.md`, which b7de742c5 removed, and `scripts/project/prompt-golden.txt:651` differs (the inbox prompt). Asked the backlog session (Adm Ross) to fix it on dev. Merged as 221749a6c. Wave 1 gate: `full` (`scripts/deploy/env.mjs` has no rule); CI run requested. Wave 1 can't go green until Risa's fixes for RISA-1132 and RISA-1133 are pinned on dev (backlog: don't file an item; it'll message when pinned). Meanwhile wave 2 (slice 2, opus) started: it is ready, and it touches no `scripts/project/`. Running topic at its start: `fixes-ui` (hot: `groups/timeline/`, `groups/settings/symptoms/`, `groups/settings/tags/` → LEFT).
 
+**Slice 2 handed off** green (33 lines in 22 files; 25 `fixes-ui` files in `LEFT`). Merged as 618d8c242. The tip moved past wave 1's CI run, so the gate reruns after the Risa pin and a sync. Wave 3 (slice 3) is next.
+
 | Slice | Wave | State   | Merge into `prd/code-health-8` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
 | 1     | 1    | merged  | 221749a6c (737c16caa)                          |
-| 2     | 2    | started |                                                |
+| 2     | 2    | merged  | 618d8c242 (3c5736faf)                          |
 | 3     | 3    | planned |                                                |
 | 4     | 4    | planned |                                                |
 | 5     | 5    | planned |                                                |
