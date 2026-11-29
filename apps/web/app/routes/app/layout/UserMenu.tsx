@@ -69,6 +69,7 @@ export function UserMenu({
           menuLabel="Account"
           variant="ghost"
           shape="round"
+          hitArea
           width="lg"
           items={[
             {
@@ -103,6 +104,7 @@ export function UserMenu({
         variant="ghost"
         size="sm"
         shape="round"
+        hitArea
         width="lg"
         items={[
           {
