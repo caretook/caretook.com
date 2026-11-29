@@ -1,7 +1,7 @@
 import type { ConnectorGrant, Tx } from "../../db";
 import type { AuthUser } from "../../permissions";
 
-import { and, eq, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { SYSTEM_USER } from "../../constants";
 import { dbMayFail, txOrDb } from "../../db";
 import {
@@ -81,7 +81,7 @@ export const revokeForUser = (userId: string, actorId: string, tx: Tx) =>
 export const revokeForGroup = (groupId: string, actorId: string, tx: Tx) =>
   revokeWhere(and(eq(connectorGrantSchema.groupId, groupId)), actorId, tx);
 
-/** A member's live grant for one client (connecting again replaces it). */
+/** A member's live grants for one client, every group (connecting again replaces the set). */
 export const revokeForClient = (userId: string, clientId: string, actorId: string, tx: Tx) =>
   revokeWhere(
     and(eq(connectorGrantSchema.userId, userId), eq(connectorGrantSchema.oauthClientId, clientId)),
@@ -90,10 +90,9 @@ export const revokeForClient = (userId: string, clientId: string, actorId: strin
   );
 
 /**
- * End what the OAuth plugin issued `userId` for `clientId`: its access and
- * refresh tokens stop working, and its consent goes, so the next authorize
- * comes back to /connect (and a new grant) instead of skipping it. Unscoped:
- * Better Auth's tables; the service has checked the actor.
+ * End the tokens the OAuth plugin issued `userId` for `clientId`: its access
+ * and refresh tokens stop working. Unscoped: Better Auth's tables; the
+ * service has checked the actor.
  */
 export const revokeTokens = async (userId: string, clientId: string, tx: Tx) => {
   const access = await dbMayFail(
@@ -126,19 +125,32 @@ export const revokeTokens = async (userId: string, clientId: string, tx: Tx) => 
     "connectorGrantModel:revokeTokens",
   );
   if (isError(refresh)) return refresh;
+  return null;
+};
+
+/**
+ * Drop the plugin's consent for `userId` and `clientId`, so the next
+ * authorize comes back to /connect (and new grants) instead of skipping it.
+ * Tokens keep working: the plugin's refresh grant doesn't check consent.
+ * Unscoped, as `revokeTokens`.
+ */
+export const endConsent = async (userId: string, clientId: string, tx: Tx) => {
   const consent = await dbMayFail(
     () =>
       tx
         .delete(oauthConsentSchema)
         .where(and(eq(oauthConsentSchema.userId, userId), eq(oauthConsentSchema.clientId, clientId))),
-    "connectorGrantModel:revokeTokens",
+    "connectorGrantModel:endConsent",
   );
-  if (isError(consent)) return consent;
-  return null;
+  return isError(consent) ? consent : null;
 };
 
-/** The live grant for a user and client, unscoped (verify, which then checks everything else). */
-export const getLive = async (userId: string, clientId: string, tx?: Tx) => {
+/**
+ * A connection's live grants (a user and a client), one per group, oldest
+ * consent first; unscoped (verify, which then checks everything else, and
+ * ending grants).
+ */
+export const listLive = async (userId: string, clientId: string, tx?: Tx) => {
   const res = await dbMayFail(
     () =>
       txOrDb(tx)
@@ -151,11 +163,11 @@ export const getLive = async (userId: string, clientId: string, tx?: Tx) => {
             isNull(connectorGrantSchema.revokedAt),
           ),
         )
-        .limit(1),
-    "connectorGrantModel:getLive",
+        .orderBy(asc(connectorGrantSchema.consentedAt), asc(connectorGrantSchema.id)),
+    "connectorGrantModel:listLive",
   );
   if (isError(res)) return res;
-  return res[0] ? dbToModel(res[0]) : null;
+  return res.map(dbToModel);
 };
 
 /** Stamp `last_used_at`, at most once a minute (one statement; no row lock held). */

@@ -134,12 +134,19 @@ export const authorize = async (
   return redirectOf(res);
 };
 
-/** The consent form /connect posts. */
-export const connectForm = (fields: Record<string, string>) => {
+/** The consent form /connect posts; a list is a repeated field (`groupId`). */
+export const connectForm = (fields: Record<string, string | readonly string[]>) => {
   const form = new FormData();
-  for (const [key, value] of Object.entries(fields)) form.set(key, value);
+  for (const [key, value] of Object.entries(fields))
+    for (const one of typeof value === "string" ? [value] : value) form.append(key, one);
   return form;
 };
+
+/** The consent form's fields for ticking `groups`, each with its scope. */
+export const groupFields = (groups: readonly { groupId: string; scope: ConnectorScope }[]) => ({
+  groupId: groups.map((g) => g.groupId),
+  ...Object.fromEntries(groups.map((g) => [`scope:${g.groupId}`, g.scope])),
+});
 
 /** Exchange an authorization code (PKCE) for tokens. */
 export const exchangeCode = (clientId: string, code: string, verifier: string) =>
@@ -156,22 +163,25 @@ export type Tokens = { access_token: string; refresh_token: string; scope: strin
 
 /**
  * The whole dance for a member already able to sign in (`enablePasswordSignIn`):
- * a new client, consent to `groupId` with `scope`, and the tokens.
+ * a new client, consent to `groups` (each with its scope; or one `groupId`
+ * with `scope`), and the tokens.
  */
 export const connectAssistant = async ({
   email,
   groupId,
   scope = "readWrite",
+  groups = groupId ? [{ groupId, scope }] : [],
   clientName = "Test Claude",
   password,
 }: {
   email: string;
-  groupId: string;
-  scope?: ConnectorScope;
   clientName?: string;
   /** For a seeded member, whose password isn't the fixtures' (browser checks). */
   password?: string;
-}) => {
+} & (
+  | { groupId: string; scope?: ConnectorScope; groups?: never }
+  | { groups: { groupId: string; scope: ConnectorScope }[]; groupId?: never; scope?: never }
+)) => {
   const client = await registerClient(clientName);
   const { verifier, challenge } = pkce();
   const cookies = await signInCookies(email, password);
@@ -181,7 +191,7 @@ export const connectAssistant = async ({
     authUser,
     search: consentPage.search.slice(1),
     headers: cookies,
-    form: connectForm({ groupId, scope, consent: "on", intent: "connect" }),
+    form: connectForm({ ...groupFields(groups), consent: "on", intent: "connect" }),
   });
   if (isError(outcome) || !("redirect" in outcome))
     throw new Error(`connect failed: ${JSON.stringify(outcome)}`);

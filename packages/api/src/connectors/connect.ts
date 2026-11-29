@@ -22,8 +22,9 @@ import { limitSignedInRoute } from "../rateLimit";
 // integration test drives the same code the page does. Better Auth's OAuth
 // plugin sends the member to /connect with a signed authorize request; the
 // page shows the client, the groups whose owners turned Assistants on and
-// the scopes the member's role allows; Connect records the grant and tells
-// the plugin, which answers with the client's redirect (and a code).
+// the scopes the member's role allows; Connect records a grant per ticked
+// group and tells the plugin, which answers with the client's redirect (and
+// a code).
 
 /** What the signed query names: the client, where it goes back to, and the scopes it asked for. */
 export type ConnectRequest = { clientId: string; redirectUri: string; scopes: string[]; search: string };
@@ -62,7 +63,7 @@ export type ConnectPage =
       offGroups: OffGroup[];
     };
 
-/** Who was connected where, for the success step. */
+/** Who was connected where, for the success step: `groupName` names every group ("A and B"). */
 export type ConnectedTo = { groupName: string; clientName: string };
 
 /**
@@ -229,11 +230,30 @@ const field = (form: FormData, name: string) => {
   return typeof value === "string" ? value : "";
 };
 
+/** Names for a sentence: "A", "A and B", "A, B and C". */
+export const joinedNames = (names: readonly string[]) =>
+  names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
 /**
- * Connect, or cancel. Connecting records the grant (one group, the scope,
- * the consent version), then the plugin's consent, which answers with the
- * client's redirect and a code. Cancelling answers with access denied and
- * connects nothing. `headers` are the member's request's (their session).
+ * The ticked groups (each a repeated `groupId`) and the scope picked for
+ * each (`scope:<groupId>`). A lone group may name its scope as plain `scope`.
+ */
+const tickedGroups = (form: FormData) => {
+  const ids = [
+    ...new Set(form.getAll("groupId").filter((v): v is string => typeof v === "string" && v !== "")),
+  ];
+  return ids.map((groupId) => ({
+    groupId,
+    scope: field(form, `scope:${groupId}`) || (ids.length === 1 ? field(form, "scope") : ""),
+  }));
+};
+
+/**
+ * Connect, or cancel. Connecting records a grant for each ticked group (its
+ * scope, the consent version), then the plugin's consent for the union of
+ * their OAuth scopes, which answers with the client's redirect and a code.
+ * Cancelling answers with access denied and connects nothing. `headers` are
+ * the member's request's (their session).
  */
 export const submitConnectPage = async (
   {
@@ -251,20 +271,32 @@ export const submitConnectPage = async (
 
   if (field(form, "intent") === "cancel") return { redirect: (await consent({ accept: false })).url };
 
-  const groupId = field(form, "groupId");
-  const scope = field(form, "scope");
-  if (!groupId) return { error: "Choose a care group." };
-  if (!isConnectorScope(scope)) return { error: "Choose what the assistant may do." };
+  const asked = tickedGroups(form);
+  if (!asked.length) return { error: "Choose a care group." };
+  const picked: { groupId: string; scope: ConnectorScope }[] = [];
+  for (const { groupId, scope } of asked) {
+    if (!isConnectorScope(scope)) return { error: "Choose what the assistant may do." };
+    picked.push({ groupId, scope });
+  }
   if (field(form, "consent") !== "on") return { error: "Tick the box to agree first." };
 
-  const accepted = acceptedOAuthScopes(scope, signed.scopes);
+  const accepted = acceptedOAuthScopes(
+    picked.some((g) => g.scope === "readWrite") ? "readWrite" : "read",
+    signed.scopes,
+  );
   if (!accepted.includes(CONNECTOR_OAUTH_SCOPES.read))
     return { error: "This assistant didn't ask to read a care group." };
-  const effective: ConnectorScope =
-    scope === "readWrite" && accepted.includes(CONNECTOR_OAUTH_SCOPES.write) ? "readWrite" : "read";
-  const granted = await connectorGrantService.grant(
+  const mayWrite = accepted.includes(CONNECTOR_OAUTH_SCOPES.write);
+  const granted = await connectorGrantService.grantGroups(
     { authUser },
-    { clientId: signed.clientId, groupId, scope: effective, redirectUri: signed.redirectUri },
+    {
+      clientId: signed.clientId,
+      redirectUri: signed.redirectUri,
+      groups: picked.map(({ groupId, scope }) => ({
+        groupId,
+        scope: scope === "readWrite" && mayWrite ? "readWrite" : "read",
+      })),
+    },
   );
   if (isError(granted)) {
     if (granted.code === "connectorGrantService:invalid")
@@ -277,14 +309,18 @@ export const submitConnectPage = async (
   try {
     redirect = (await consent({ accept: true, scope: accepted.join(" ") })).url;
   } catch (error) {
-    // The plugin refused: nothing reaches the group without its tokens, but take the grant back.
-    await connectorGrantService.revoke({ authUser }, granted.id);
+    // The plugin refused: nothing reaches a group without its tokens, but take every grant back.
+    for (const grant of granted) await connectorGrantService.revoke({ authUser }, grant.id);
     throw error;
   }
-  const group = await careGroupService.getById({ authUser }, groupId);
-  if (isError(group)) return group;
+  const names: string[] = [];
+  for (const { groupId } of picked) {
+    const group = await careGroupService.getById({ authUser }, groupId);
+    if (isError(group)) return group;
+    names.push(group?.name ?? "your care group");
+  }
   return {
     redirect,
-    connected: { groupName: group?.name ?? "your care group", clientName: granted.clientName },
+    connected: { groupName: joinedNames(names), clientName: granted[0]?.clientName ?? "" },
   };
 };
