@@ -3,13 +3,7 @@ import type { TimelineEntry } from "~/lib/core/rpc";
 
 import { useId, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import {
-  ASIDE_CLASS,
-  AuthorFilterLink,
-  EntryMenu,
-  KindFilterLink,
-  MedicationHeading,
-} from "~/components/entry";
+import { EntryAside, KindFilterLink, MedicationHeading } from "~/components/entry";
 import { Chevron, Collapse } from "~/components/ui";
 import { formatTime } from "~/lib/core/format";
 import { medicationEntryText } from "~/lib/medications/medicationEntries";
@@ -23,8 +17,8 @@ import { passLogText } from "@caretook/data/schema";
  * the text, the author's avatar at the end, as on the entries), with a
  * toggle that lists each medication and what happened. Writers' taps open
  * the pass sheet (`sheetTo`); viewers get the toggle only. The right column
- * is the entries' (`TimelineEntryRow`): the shared ⋯ menu and the author
- * (beside it on the first line in a row, under it on a card), with Edit (the pass sheet, writers), Copy link (its day, every role) and
+ * is the entries' (`EntryAside`): the shared ⋯ menu above the author, in
+ * both views, with Edit (the pass sheet, writers), Copy link (its day, every role) and
  * Delete (the whole round, `onDelete`, for whoever may change every dose).
  */
 export function PassLogItem({
@@ -122,20 +116,18 @@ export function PassLogItem({
         {toggle}
         {list}
       </div>
-      <div className={ASIDE_CLASS[cards ? "full" : "condensed"]} data-entry-aside>
-        {/* Its day's link: the earliest dose's, the round's time. */}
-        <EntryMenu
-          entry={doses[0]!}
-          label={`Actions for ${name} log at ${time}`}
-          onEdit={
-            sheetTo
-              ? () => void navigate(sheetTo, { state: SHEET_LINK_STATE, preventScrollReset: true })
-              : undefined
-          }
-          onDelete={onDelete}
-        />
-        <AuthorFilterLink userId={author} name={authorName} image={authorImage} circle />
-      </div>
+      {/* Its day's link: the earliest dose's, the round's time. */}
+      <EntryAside
+        entry={doses[0]!}
+        label={`Actions for ${name} log at ${time}`}
+        onEdit={
+          sheetTo
+            ? () => void navigate(sheetTo, { state: SHEET_LINK_STATE, preventScrollReset: true })
+            : undefined
+        }
+        onDelete={onDelete}
+        author={{ userId: author, name: authorName, image: authorImage }}
+      />
     </li>
   );
 }

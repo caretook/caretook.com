@@ -12,9 +12,11 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 | PRD | Flags | After | Hot files | Doc and notes |
 | --- | ----- | ----- | --------- | ------------- |
+| `med-intervals-2` | — | `med-intervals` | `packages/data/src/db/schema/medications/`, `packages/data/src/db/migrations/`, `packages/data/src/domain/sync/scrub.ts`, `packages/api/src/syncRegistry.ts`, `packages/data/src/services/medicationPassService.ts`, `packages/data/src/services/assistantActionService.ts`, `packages/api/src/connectors/tools/todaysDoses.ts`, `packages/api/src/connectors/tools/doseSchedule.ts`, `powersync/sync-config.yaml`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/medications/` | Interval Med times and as-needed Med times; part 2 of B-938 (B-981) |
+| `onboarding-3` | — | `onboarding-2` | — | — |
 | `jot` | done | — | `apps/web/app/components/quick-entry/`, `apps/web/app/routes/app/layout/`, `apps/web/app/components/ui/Sheet.tsx`, `apps/web/app/components/ui/ToastView.tsx`, `apps/web/app/lib/app-shell/keyboard.ts`, `apps/web/app/app.css`, `apps/web/app/routes/app/groups/timeline/route.tsx`, `apps/web/app/routes/app/groups/timeline/timelineWithBox`, `apps/web/app/routes/app/groups/timeline/timelineWorld`, `packages/data/src/db/schema/assistant/quickEntry` | — |
 | `fixes-bug` | standing | — | — | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
-| `fixes-ui` | standing | — | `apps/web/app/components/quick-entry/`, `apps/web/app/components/ui/Sheet`, `apps/web/app/components/ui/Toast`, `apps/web/app/lib/app-shell/keyboard`, `apps/web/app/lib/assistant/`, `apps/web/app/routes/app/layout/`, `apps/web/app/routes/app/groups/layout/`, `apps/web/app/routes/app/groups/timeline/`, `apps/web/app/app.css` | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
+| `fixes-ui` | standing | — | — | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
 | `marketing-3` | done | — | `apps/web/app/routes/marketing/sections/`, `apps/web/app/routes/marketing/home/`, `apps/web/app/routes/marketing/features/`, `apps/web/app/routes/marketing/layout/`, `apps/web/app/routes/marketing/accessibility/`, `apps/web/app/routes/marketing/contact/route.tsx`, `apps/web/app/routes/marketing/site/pages.ts`, `apps/web/app/routes/marketing/routes.ts`, `scripts/browser-checks/marketing.spec.mjs`, `docs/research/` | to write: marketing copy and site refresh (B-887, B-888, B-855, B-836, B-563, B-829); split from the held marketing topic 2026-11-28 by the user |
 | `account-security` | done | — | `packages/auth/`, `packages/api/src/rateLimit.ts`, `packages/api/src/procedures.ts`, `packages/api/src/connectors/http.ts`, `packages/api/src/calendars/feed.ts`, `packages/api/src/marketing/publicForms.ts`, `packages/data/src/services/careGroupMemberService.ts`, `packages/data/src/services/careGroupInviteService.ts`, `packages/data/src/services/joinRequestService.ts`, `packages/data/src/services/connectorGrantService.ts`, `packages/data/src/services/groupAdminService.ts`, `packages/data/src/services/accountAdminService.ts`, `packages/data/src/services/adminAuditService.ts`, `packages/data/src/db/roles/`, `packages/notifications/`, `scripts/browser-checks/session-end.spec.mjs`, `scripts/browser-checks/roundtrip.spec.mjs` | to write (B-85: two-factor required for owners, admins and staff; breached-password check) · Depends on: `invites` (done); B-80 (the Devices page) first (soft) · Hot files: `packages/auth`, account settings, group settings Members, `careGroupService` and the access-code and invite flows (owners must enrol) |
 | `free-limits` | done | — | `packages/data/src/services/careGroupService.ts`, `packages/data/src/services/groupLimitService.ts`, `packages/data/src/db/schema/admin/appSettings.ts`, `packages/data/src/db/schema/admin/staffRules.ts`, `packages/data/src/db/schema/admin/adminAudit.ts`, `packages/data/src/db/schema/auth/user.ts`, `packages/data/src/db/migrations/`, `packages/data/src/permissions/auth.ts`, `packages/api/src/admin/usersAdmin.ts`, `apps/web/app/routes/admin/user/` | — |
@@ -24,7 +26,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `orchestration-split-4` | done | `orchestration-split-3` | `scripts/loops/`, `scripts/ci/`, `scripts/project/project-data.test.mjs`, `vitest.config.ts`, `docs/agents/project-config.md` | Stage 1d of B-543, before the Risa move: the core's tests stand alone in a copy holding only the core files |
 | `orchestration-split-3` | done | `orchestration-split-2` | `scripts/loops/`, `scripts/backlog/`, `scripts/ci/`, `scripts/project/`, `scripts/deploy/workflows`, `.githooks/`, `package.json`, `vitest.config.ts`, `.github/workflows/`, `docs/`, `apps/web/test/`, `risa.json` | — |
 | `todo-subtasks-2` | done | `todo-subtasks` | `apps/web/app/lib/todos/todoList.ts`, `apps/web/app/lib/todos/plannerTodos.ts`, `apps/web/app/lib/todos/todoStrip.ts`, `apps/web/app/components/todos/`, `apps/web/app/routes/app/groups/todos/`, `apps/web/app/routes/app/groups/planner/`, `apps/web/app/routes/app/groups/timeline/` | — |
-| `fixes-nit` | standing | — | `apps/web/app/components/print/`, `apps/web/app/routes/app/groups/medications/print/`, `apps/web/app/routes/app/groups/profile/print/`, `apps/web/app/routes/app/groups/booklet/`, `docs/domain/booklet.md`, `docs/domain/components.md` | plan: plans/fixes-nit-plan.md, rules: plans/fixes-rules.md |
+| `fixes-nit` | standing | — | — | plan: plans/fixes-nit-plan.md, rules: plans/fixes-rules.md |
 | `test-time-gates` | done | `orchestration-split-2` | `scripts/loops/check-`, `scripts/loops/metrics`, `scripts/loops/land.test.mjs`, `scripts/loops/recover.test.mjs`, `scripts/loops/rotate.test.mjs`, `scripts/loops/dispatch.test.mjs`, `scripts/project/check-body`, `scripts/ci/`, `.github/workflows/ci.yml`, `vitest.config.ts`, `risa.json` | to write (B-837): time limit gates for component tests, unit tests and the local quick check (aim 5 min, warn past 5, fail past 6, slowest files on a breach), with B-772 (trim slow component tests), B-781 (check time apart from waits) and B-370 (guards the quick check always runs). Cut from fixes-tooling by the user 2026-11-26 to run first |
 | `test-time-gates-2` | done | `test-time-gates` | `.github/workflows/ci.yml`, `scripts/ci/tiers`, `scripts/ci/component-durations.json`, `scripts/ci/ci.test.mjs`, `scripts/ci/shards.test.mjs`, `scripts/ci/verdict.test.mjs`, `scripts/ci/browser-job.test.mjs`, `scripts/deploy/workflows.test.mjs`, `scripts/loops/time-gate`, `scripts/loops/recover.test`, `scripts/loops/recover-`, `scripts/loops/rotate.test`, `scripts/loops/rotate-` | — |
 | `tags` | done | `symptom-catalog` | `packages/data/src/db/schema/tags/`, `packages/data/src/services/todoService.ts`, `packages/api/src/syncRegistry.ts`, `powersync/sync-config.yaml`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/tags/`, `apps/web/app/lib/timeline/timelineFilters.ts`, `apps/web/app/lib/timeline/timeline.sync.ts`, `apps/web/app/routes/app/groups/timeline/FilterSheet.tsx`, `apps/web/app/routes/app/groups/timeline/TimelineFilters.tsx`, `apps/web/app/routes/app/groups/timeline/TimelineEntryRow.tsx`, `apps/web/app/routes/app/groups/entry/`, `apps/web/app/routes/app/groups/todo/`, `apps/web/app/routes/app/groups/todos/`, `apps/web/app/components/todos/`, `apps/web/app/routes/app/groups/planner/`, `apps/web/app/routes/app/groups/providers/`, `apps/web/app/routes/app/groups/medications/`, `apps/web/app/routes/app/groups/search/`, `scripts/browser-checks/sync-matrix.mjs` | to write (B-548): group-wide tags on every record, filterable on each list and in search; adds a migration |
@@ -136,26 +138,25 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `care-booklet` | done | `data-rights` | `apps/web/app/routes/app/groups/booklet/`, `apps/web/app/lib/booklet/`, `apps/web/app/lib/app-shell/appUrls.ts`, `apps/web/app/routes.ts`, `scripts/project/check-areas.d/booklet`, `apps/web/app/routes/app/groups/profile/ProfileHeader.tsx`, `apps/web/app/routes/app/groups/profile/profile.browser.test.tsx`, `apps/web/app/routes/app/groups/profile/print/index.ts`, `apps/web/app/routes/app/groups/medications/print/index.ts`, `apps/web/app/routes/app/groups/medications/print/week/index.ts` | Printed care booklet (B-918): profile front page, medication list, weekly sheet, emergency sheet, providers list; pick pages by hand. Released 2026-11-28 after inline triage; guide pages (B-919) in care-booklet-2. |
 | `marketing-4` | done | `care-booklet` | `apps/web/app/routes/marketing/features/content`, `apps/web/app/routes/marketing/home/content`, `apps/web/app/routes/marketing/faq/content` | Marketing for the printed care booklet (B-1035), once care-booklet lands. Describe two-way (written notes coming back through a connected AI) only for sheets whose read-back has shipped: the weekly medication sheet (B-917) now, the rest with care-booklet-2. **The user reviews and approves the copy during planning:** the planner files an ask (--waits) with each proposed page change and its draft text, and lands the plan only after the user approves. |
 | `care-booklet-2` | hold (2026-11-28: needs a guide content source; WAY off (user, 2026-11-26)) | `care-booklet`, `care-booklet-3` | — | Printed medication guide pages (B-919), split from care-booklet on the user's word 2026-11-28: needs a source for guide content (vendor or member-written) and a look at what we may print. |
-| `med-intervals` | — | `connectors-3` | `packages/data/src/db/schema/medications/`, `apps/web/app/lib/medications/`, `apps/web/app/routes/app/groups/medications/`, `packages/data/src/services/assistantActionService.ts`, `packages/data/src/services/medicationService.ts`, `packages/api/src/connectors/tools/` | Every-N-hours schedules for medications and Med times (B-938). |
+| `med-intervals` | done | `connectors-3` | `packages/data/src/db/schema/medications/`, `apps/web/app/lib/medications/`, `apps/web/app/routes/app/groups/medications/`, `packages/data/src/services/assistantActionService.ts`, `packages/data/src/services/medicationService.ts`, `packages/api/src/connectors/tools/` | Every-N-hours schedules for medications and Med times (B-938). |
 | `i18n` | alone | `simple-mode` | `apps/web/app/components/`, `apps/web/app/lib/core/format.ts`, `packages/data/`, `apps/web/app/root.tsx`, `packages/notifications/`, `pnpm-workspace.yaml`, `scripts/build/budget.json` | [PRD](i18n-prd.md), [plan](i18n-plan.md): 11 slices, waves 1 → 2 → (3, 4, 5, 6) → (7, 8, 9, 10) → 11: a per-user language (English and Spanish, AI-drafted, review before launch) in `user.preferences` with a cookie for server rendering; typed catalogs on `i18next` and `react-i18next`; format helpers, error codes and label maps take the language; the app swept area by area; emails, the invite's language, calendar text and the public site at `/es/`; a lint rule against literal text (`eslint-plugin-i18next`, dev). Quick entry is a plain box for non-English users; search matching, the connector and `/admin` stay English (B-209). Slice 8 adds a migration (one nullable invite column); three dependencies approved 2026-11-21; slice 1 needs a stack. **Ready to start** once its start condition holds · Depends on: `list-filters` (last item B-249), `planner-2` (last item B-248), the current `quick-fixes` wave and `simple-mode` (last items B-221, B-400) in `dev`; **runs alone** (tooling-only work beside it) · Hot files: every user-facing string: all `/app`, sign-in and marketing routes, `components/`, `lib/core/format.ts` and the other format helpers, the label maps in `packages/data` schema, `userPreferences.ts`, `root.tsx`, the service worker, `packages/notifications` templates and registry, the invite schema and service, `calendarText.ts`, ESLint config, `pnpm-workspace.yaml`, `scripts/build/budget.json` |
-| `med-intervals-2` | — | `med-intervals` | — | Interval Med times and as-needed Med times; part 2 of B-938 (B-981) |
-| `tags-4` | — | `tags-3` | `apps/web/app/routes/app/groups/planner/`, `apps/web/app/lib/appointments/urls.ts`, `apps/web/app/lib/tags/tagItems`, `apps/web/app/lib/search/search.sync.ts`, `apps/web/app/routes/app/groups/search/loadSearch.ts`, `apps/web/app/routes/app/groups/search/EntryResultItem.tsx`, `apps/web/app/routes/app/groups/search/ProviderResultItem.tsx`, `packages/data/src/db/schema/app-shell/userPreferences.ts`, `packages/data/src/db/schema/schemaExports.test.ts`, `packages/api/src/app-shell/me.ts`, `packages/api/src/router.int.test.ts`, `apps/web/app/lib/app-shell/me.ts` | — |
+| `tags-4` | done | `tags-3` | `apps/web/app/routes/app/groups/planner/`, `apps/web/app/lib/appointments/urls.ts`, `apps/web/app/lib/tags/tagItems`, `apps/web/app/lib/search/search.sync.ts`, `apps/web/app/routes/app/groups/search/loadSearch.ts`, `apps/web/app/routes/app/groups/search/EntryResultItem.tsx`, `apps/web/app/routes/app/groups/search/ProviderResultItem.tsx`, `packages/data/src/db/schema/app-shell/userPreferences.ts`, `packages/data/src/db/schema/schemaExports.test.ts`, `packages/api/src/app-shell/me.ts`, `packages/api/src/router.int.test.ts`, `apps/web/app/lib/app-shell/me.ts` | — |
 | `todo-links-2` | done | `todo-links` | `apps/web/app/lib/todos/todoView`, `apps/web/app/lib/todos/todoTreeView`, `apps/web/app/lib/todos/todoSheets`, `apps/web/app/routes/app/groups/todos/`, `apps/web/app/routes/app/groups/planner/` | — |
 | `free-limits-2` | done | `account-security`, `free-limits` | `packages/auth/src/tickets.ts`, `packages/auth/src/limits.ts`, `packages/data/src/db/schema/auth/`, `packages/data/src/db/schema/care-groups/inviteRules.ts`, `packages/data/src/db/migrations/`, `packages/api/src/callLimits.ts`, `packages/api/src/care-groups/groups.ts`, `scripts/browser-checks/invites.spec.mjs` | — |
 | `quick-entry-3` | done | — | `apps/web/app/routes/app/layout/`, `apps/web/app/routes/app/groups/layout/`, `apps/web/app/components/quick-entry/`, `apps/web/app/lib/assistant/runCommand`, `packages/data/src/domain/assistant/`, `packages/data/src/db/schema/assistant/quickEntry.ts` | — |
 | `quick-entry-find` | hold (2026-11-29: the user holds Jot's advanced commands (find, go to, undo/fix, act on existing) to discuss with alpha testers) | `quick-entry-3` | — | — |
 | `jot-search-filter` | hold (2026-11-29: User wants to think more and discuss with alpha testers) | `quick-entry-find` | — | — |
-| `undo-first` | — | `quick-entry-3` | `apps/web/app/lib/app-shell/recentActions`, `apps/web/app/lib/todos/`, `apps/web/app/components/todos/`, `apps/web/app/lib/medications/passUndo`, `apps/web/app/lib/timeline/timeline.sync.ts`, `apps/web/app/components/entry/useEntryRemoval`, `apps/web/app/routes/app/groups/entry/EntryPageHeader.tsx`, `apps/web/app/routes/app/groups/timeline/TimelineEntryList.tsx`, `apps/web/app/lib/auth/forgetUserData.ts`, `packages/data/src/models/base/softDeleteModel.ts`, `packages/data/src/models/timelineEntry/`, `packages/data/src/services/timelineEntryService.ts`, `packages/data/src/services/todoService.ts`, `packages/data/src/domain/todos/todoTree.ts`, `packages/api/src/syncRegistry.ts`, `packages/api/src/connectors/tools/listTodos.ts` | — |
+| `undo-first` | done | `quick-entry-3` | `apps/web/app/lib/app-shell/recentActions`, `apps/web/app/lib/todos/`, `apps/web/app/components/todos/`, `apps/web/app/lib/medications/passUndo`, `apps/web/app/lib/timeline/timeline.sync.ts`, `apps/web/app/components/entry/useEntryRemoval`, `apps/web/app/routes/app/groups/entry/EntryPageHeader.tsx`, `apps/web/app/routes/app/groups/timeline/TimelineEntryList.tsx`, `apps/web/app/lib/auth/forgetUserData.ts`, `packages/data/src/models/base/softDeleteModel.ts`, `packages/data/src/models/timelineEntry/`, `packages/data/src/services/timelineEntryService.ts`, `packages/data/src/services/todoService.ts`, `packages/data/src/domain/todos/todoTree.ts`, `packages/api/src/syncRegistry.ts`, `packages/api/src/connectors/tools/listTodos.ts` | — |
 | `quick-entry-4` | — | `undo-first` | — | — |
-| `onboarding-3` | — | `onboarding-2`, `quick-entry-4` | — | — |
-| `account-security-3` | — | `account-security-2` | `packages/data/src/services/userService.ts`, `packages/api/src/app-shell/me.ts`, `packages/api/src/callLimits.ts`, `packages/api/src/rateLimit.ts`, `packages/api/src/calendars/googleRoutes.ts`, `packages/api/src/connectors/connect.ts`, `packages/auth/src/auth.ts`, `packages/auth/src/sessionsEnded.ts`, `apps/web/app/routes/app/settings/account/`, `apps/web/app/lib/auth/session.ts`, `apps/web/app/.server/connectors.ts` | — |
-| `account-security-4` | — | `account-security-3` | — | — |
-| `account-security-5` | — | `account-security-3` | — | email change, cut from B-338; design in plans/account-security-3-prd.md Notes |
-| `connectors-6` | — | `account-security-2` | — | — |
-| `care-booklet-3` | — | `care-booklet` | — | — |
+| `account-security-3` | done | `account-security-2` | `packages/data/src/services/userService.ts`, `packages/api/src/app-shell/me.ts`, `packages/api/src/callLimits.ts`, `packages/api/src/rateLimit.ts`, `packages/api/src/calendars/googleRoutes.ts`, `packages/api/src/connectors/connect.ts`, `packages/auth/src/auth.ts`, `packages/auth/src/sessionsEnded.ts`, `apps/web/app/routes/app/settings/account/`, `apps/web/app/lib/auth/session.ts`, `apps/web/app/.server/connectors.ts` | — |
+| `account-security-4` | — | `account-security-3` | `packages/data/src/db/schema/auth/`, `packages/data/src/permissions/auth.ts`, `packages/data/src/db/roles/personalAccess.ts`, `packages/data/src/db/migrations/`, `packages/auth/src/auth.ts`, `packages/auth/src/twoFactorGate.ts`, `packages/auth/src/client.ts`, `apps/web/app/routes/app/settings/account/`, `apps/web/app/lib/auth/session.ts`, `apps/web/app/routes/sign-in.tsx`, `apps/web/app/lib/auth/authMessages.ts`, `packages/data/src/services/accountAdminService.ts`, `packages/data/src/db/schema/admin/adminAudit.ts`, `packages/api/src/admin/usersAdmin.ts`, `packages/api/src/callLimits.ts`, `apps/web/app/routes/admin/user/` | — |
+| `account-security-5` | — | `account-security-4` | `packages/notifications/src/registry.ts`, `packages/notifications/src/outbox.ts`, `packages/notifications/src/templates/`, `packages/auth/src/auth.ts`, `packages/auth/src/emails.ts`, `packages/auth/src/emailChange.ts`, `packages/auth/src/twoFactorGate.ts`, `packages/api/src/callLimits.ts`, `apps/web/app/routes/app/settings/account/`, `apps/web/app/routes/account/verify-email/`, `apps/web/app/lib/auth/authMessages.ts` | email change, cut from B-338; design in plans/account-security-3-prd.md Notes |
+| `connectors-6` | done | `account-security-2` | `packages/data/src/services/connectorGrantService.ts`, `packages/data/src/models/connectorGrant/`, `packages/data/src/db/schema/connectors/`, `packages/api/src/connectors/protocol.ts`, `packages/api/src/connectors/http.ts`, `packages/api/src/connectors/connect.ts`, `packages/api/src/connectors/testing.ts`, `packages/api/src/connectors/registry.ts`, `packages/api/src/connectors/tools/index.ts`, `apps/web/app/routes/connectors/connect/`, `apps/web/app/routes/marketing/privacy/content.ts`, `apps/web/app/routes/marketing/health-data-privacy/content.ts` | — |
+| `care-booklet-3` | done | `care-booklet`, `med-intervals` | `apps/web/app/routes/app/groups/booklet/`, `apps/web/app/lib/booklet/` | — |
 | `data-rights-3` | — | `data-rights-2` | — | — |
-| `code-health-9` | — | `code-health-6`, `med-intervals` | — | — |
-| `code-health-10` | — | `code-health-6` | — | — |
+| `code-health-9` | done | `code-health-6`, `med-intervals` | `apps/web/app/libLayout.test.ts`, `apps/web/app/lib/care-groups/members.sync.ts`, `apps/web/app/lib/care-groups/useMemberLooks.tsx`, `apps/web/app/lib/care-groups/memberLooks.sync.ts`, `apps/web/app/routes/app/groups/timeline/InviteSomeoneCard.tsx`, `apps/web/app/routes/app/groups/medication/loadMedication.ts`, `apps/web/app/routes/app/groups/timeline/pass/route.tsx`, `apps/web/app/lib/medications/allergies.sync.ts`, `apps/web/app/lib/medications/medicationPasses.sync.ts`, `apps/web/app/lib/medications/medications.sync.ts`, `apps/web/app/lib/medications/medicationFormData.ts`, `apps/web/app/lib/medications/medicationStatusForm.ts`, `apps/web/app/lib/core/refusals.test.ts`, `apps/web/app/lib/core/revalidate`, `packages/data/src/services/medicationService.ts`, `packages/data/src/services/serviceLayout.test.ts`, `apps/web/app/routes/app/groups/medications/new/`, `apps/web/app/routes/app/groups/medications/edit/`, `apps/web/app/routes/app/groups/medications/passes/new/` | — |
+| `code-health-10` | — | `code-health-9` | `apps/web/app/routes/app/groups/profile/allergies/`, `apps/web/app/routes/app/groups/profile/basics/`, `apps/web/app/routes/app/groups/profile/contact/`, `apps/web/app/routes/app/groups/profile/emergency/`, `apps/web/app/routes/app/groups/profile/insurance/`, `apps/web/app/routes/app/groups/profile/conditions/`, `apps/web/app/routes/app/groups/provider/route.tsx`, `apps/web/app/routes/app/groups/providers/new/`, `apps/web/app/routes/app/groups/providers/edit/`, `apps/web/app/routes/app/groups/providers/import/`, `apps/web/app/routes/app/groups/setup/`, `apps/web/app/routes/app/groups/todo/route.tsx`, `apps/web/app/routes/app/groups/todos/new/`, `apps/web/app/routes/app/groups/todos/edit/`, `apps/web/app/routes/app/groups/medication/route.tsx`, `apps/web/app/routes/app/groups/period/route.tsx`, `apps/web/app/routes/app/groups/periods/new/`, `apps/web/app/routes/app/groups/periods/edit/`, `apps/web/app/routes/shouldRevalidate.test.ts` | — |
+| `code-health-15` | — | `code-health-6` | — | — |
 | `code-health-11` | — | `code-health-6` | — | — |
 | `risa-pin` | done | — | — | — |
 | `ci-flakes` | hold (2026-11-29: parked flakes out of fixes-tooling so the standing run stops restarting idle; release on the user's word) | — | — | Parked CI flakes and test-gate gaps; release on the user's word |
@@ -164,6 +165,11 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `shift-scheduling` | hold (2026-11-29: brainstorm; design after open slots have been used a while (user, 2026-11-29)) | `planner-slots` | — | Brainstorm only |
 | `card-avatars` | hold (2026-11-29: design it with the user in an interactive session, not by an unattended planner (user, 2026-11-29)) | — | — | — |
 | `undo-first-2` | — | `undo-first` | — | — |
+| `care-booklet-4` | — | `care-booklet-3`, `med-intervals-4` | — | — |
+| `account-security-6` | — | `account-security-4` | — | — |
+| `code-health-14` | — | `code-health-9` | — | — |
+| `med-intervals-3` | — | `med-intervals-2` | — | — |
+| `med-intervals-4` | — | `med-intervals-3` | — | — |
 
 ## Summary
 
@@ -177,14 +183,13 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-53 | feature | triaged | data-rights-2 | prd/data-rights | Ability to delete ALL data from the app. |
 | B-54 | feature | triaged | marketing |  | privacy policy and terms of service. |
 | B-56 | feature | triaged | documents |  | ability to upload photos of patient drivers license, insurance card, DNR, etc. |
-| B-85 | feature | triaged | account-security-4 |  | Two-factor sign-in, required for owners, admins and staff; breached-password check |
+| B-85 | feature | ready | account-security-4 | prd/account-security-4 | Two-factor sign-in, required for owners, admins and staff; breached-password check |
 | B-145 | question | triaged | encryption |  | Encrypt the device's local copy? SQLite and the cached user in `localStorage` are unencrypted, for… |
 | B-183 | chore | triaged | hosting |  | Mask manual Actions' inputs in public run logs before production (staff emails, Database access and Rotate JWT keys reasons) |
 | B-196 | feature | triaged | connectors-4 |  | List Caretook in Anthropic's connector directory and ChatGPT's apps directory, for one-click connecting |
 | B-209 | feature | triaged | i18n |  | react-i18next or some other internationalization library to support multiple languages for all text… |
 | B-325 | change | triaged | hosting |  | Native readiness: no top safe-area inset on the header or sticky day headers (viewport-fit=cover), and /app is a blank page on cold start for up to about 4 s (HydrateFallback returns null) |
-| B-338 | feature | triaged | account-security-3 |  | Account settings: change name, email and password (today the page is read-only; password only via reset) |
-| B-340 | change | triaged | connectors-6 |  | A member in two groups can connect a given assistant to only one (one grant per user and client) |
+| B-340 | change | landed | connectors-6 | prd/connectors-6 | A member in two groups can connect a given assistant to only one (one grant per user and client) |
 | B-343 | bug | triaged | hosting |  | The break-glass database grant (pnpm db:access grant) very likely fails on Neon: it sends a SCRAM verifier, which the runbook records Neon rejecting |
 | B-344 | bug | triaged | hosting |  | The migrator can silently skip a migration whose journal timestamp is older than the last applied one; nothing guards it |
 | B-345 | bug | triaged | hosting |  | No lock_timeout, statement_timeout or idle_in_transaction_session_timeout anywhere: a migration queued behind a PowerSync snapshot blocks every query on that table |
@@ -215,72 +220,81 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-853 | chore | triaged | marketing |  | Connect ChatGPT (Developer mode) and Claude to a care group by hand on staging before the marketing link is shared |
 | B-854 | chore | triaged | marketing |  | Confirm Google OAuth verification before the marketing link is shared (Google Calendar connect works only for test users until then) |
 | B-858 | feature | triaged | onboarding-3 |  | Connect your AI assistant setup nudge: the last onboarding toast, opening group settings Assistants |
-| B-863 | chore | staging | fixes-perf | prd/fixes-perf | CI's unit shards balance by file count: widen shards.mjs's SHARD_JOB to the unit-N jobs and refresh component-durations.json from a unit run (predicted 344/288 s of file time against 316/316 balanced) |
 | B-896 | feature | triaged | quick-entry-4 |  | Quick entry cheat sheet and vocabulary pages, linked from quick entry (and onboarding), so people learn everything it understands without guessing; just before launch |
 | B-901 | plan | triaged | onboarding-3 |  | Onboarding plan for invited users, based on their user type (we already have one for care group… |
 | B-919 | feature | triaged | care-booklet-2 |  | Printed medication guide page for each medication, as booklet pages |
 | B-938 | feature | in-progress | med-intervals | prd/med-intervals | Interval schedules for medications and Med times: every N hours, changed often (hospice: PRN, then every 6 h, 4 h, 3 h), each next dose due from the last due time or from when it was given |
 | B-977 | feature | triaged | hosting |  | Human deploy path run from GitHub: a workflow_dispatch 'Deploy to staging' (cut a release candidate from dev, run the candidate tier, promote on green) and 'Deploy to production' (staging to main PR, release gate, merge), today only the local risa ci candidate cut / promote and pnpm prd ci release |
 | B-981 | feature | triaged | med-intervals-2 |  | Interval Med times: a Med time every N hours (from due or given) so a group's frequency changes in one edit, and as-needed Med times (B-938 part 2) |
-| B-1013 | feature | staging | free-limits-2 | prd/free-limits-2 | Free plan: limit account creation per address, so one person can't make many free accounts to get… |
 | B-1014 | feature | triaged | documents |  | Per-user storage quota for document uploads: total bytes per user (and per group) on free, checked… |
-| B-1025 | feature | triaged | care-booklet-3 |  | Printed schedule sheet (upcoming Events and med times), as a care booklet page |
+| B-1025 | feature | landed | care-booklet-3 | prd/care-booklet-3 | Printed schedule sheet (upcoming Events and med times), as a care booklet page |
 | B-1026 | feature | triaged | care-booklet-2 |  | Connector: a member's AI reads a photo of a hand-filled printed todo sheet and applies it (ticks done, adds new todos), adding only what isn't already there |
-| B-1027 | feature | triaged | care-booklet-3 |  | Printed Timeline sheet, hand-fillable: notes, symptoms (the group's symptom catalog), vitals (pain, temperature, blood pressure, meals, fluids) and shift handoffs by time, as a care booklet page |
-| B-1028 | feature | triaged | care-booklet-3 |  | Printed as-needed dose log: time given, dose, reason and whether it helped, with each medicine's minimum gap printed, as a care booklet page |
-| B-1029 | feature | triaged | care-booklet-3 |  | Printed visit notes sheet per upcoming Event: the visit-prep questions with space for answers, med changes and follow-ups, as a care booklet page |
-| B-1030 | feature | triaged | care-booklet-3 |  | Printed medication changes sheet: write in a doctor's new, stopped or changed medicine, as a care booklet page |
-| B-1032 | feature | triaged | care-booklet-3 |  | Printed daily routine and preferences sheet from the profile (meals, mobility, sleep, likes and dislikes), as a care booklet page |
-| B-1033 | feature | triaged | care-booklet-3 |  | Care booklet cover page: what each sheet is for, how to mark it, and how to photograph it so a connected agent brings it back |
+| B-1027 | feature | landed | care-booklet-3 | prd/care-booklet-3 | Printed Timeline sheet, hand-fillable: notes, symptoms (the group's symptom catalog), vitals (pain, temperature, blood pressure, meals, fluids) and shift handoffs by time, as a care booklet page |
+| B-1028 | feature | triaged | care-booklet-4 |  | Printed as-needed dose log: time given, dose, reason and whether it helped, with each medicine's minimum gap printed, as a care booklet page |
+| B-1029 | feature | landed | care-booklet-3 | prd/care-booklet-3 | Printed visit notes sheet per upcoming Event: the visit-prep questions with space for answers, med changes and follow-ups, as a care booklet page |
+| B-1030 | feature | landed | care-booklet-3 | prd/care-booklet-3 | Printed medication changes sheet: write in a doctor's new, stopped or changed medicine, as a care booklet page |
+| B-1032 | feature | triaged | care-booklet-4 |  | Printed daily routine and preferences sheet from the profile (meals, mobility, sleep, likes and dislikes), as a care booklet page |
+| B-1033 | feature | landed | care-booklet-3 | prd/care-booklet-3 | Care booklet cover page: what each sheet is for, how to mark it, and how to photograph it so a connected agent brings it back |
 | B-1034 | feature | triaged | care-booklet-2 |  | Connector: a member's AI reads photos of the booklet's write-in sheets (Timeline sheet, as-needed dose log, visit notes, medication changes) and applies them, adding only what isn't already there; medication changes wait for a member to confirm |
-| B-1037 | change | staging | fixes-perf | prd/fixes-perf | Bring the components tier's first shard under 275 s so the components time gate can be armed |
-| B-1040 | change | triaged | undo-first |  | Act first, Undo after, app-wide: reversible actions run without a confirm, a longer Undo and a recent actions list to roll back; only irreversible or high-stakes actions still ask |
+| B-1040 | change | triaged | undo-first-2 |  | Act first, Undo after, app-wide: reversible actions run without a confirm, a longer Undo and a recent actions list to roll back; only irreversible or high-stakes actions still ask |
 | B-1041 | feature | triaged | quick-entry-find |  | Quick entry undo and fix commands: 'undo', 'undo that', 'change that to …', 'delete that' |
 | B-1042 | feature | triaged | quick-entry-find |  | Quick entry acts on existing things: 'done <todo>', 'skip <pass>', 'tag that <tag>', 'move <event> to <time>' |
 | B-1043 | feature | triaged | quick-entry-find |  | Quick entry find, switch and contact: 'find <text>' opens search, 'switch to <group>', 'call <provider>' opens the dialer |
 | B-1044 | feature | triaged | quick-entry-find |  | Quick entry 'go to <provider or medication>' by name (after moving the parser's name matchers into the assistant domain) |
 | B-1046 | bug | in-progress | fixes-bug | prd/fixes-bug | Timeline sometimes renders blank: only the Today header and vitals summary show, the rest of the… |
-| B-1050 | change | triaged | undo-first |  | Finishing a todo's last subtask silently completes the parent and it vanishes from the list;… |
-| B-1061 | chore | staging | contract-migrations-2 | prd/contract-migrations-2 | Drop the simple-mode columns (care_group_member.simple_mode, simple_mode_locked, care_group.simple_tiles) and strip the user.preferences simpleMode key, after contract-migrations takes them out of the Drizzle schema |
-| B-1062 | chore | staging | contract-migrations-2 | prd/contract-migrations-2 | Take todo.event_id out of the Drizzle schema, the repeat occurrence, todoRules.ts, the scrub, the seeds and the server tests (the device half is B-1123) |
+| B-1050 | change | landed | undo-first | prd/undo-first | Finishing a todo's last subtask silently completes the parent and it vanishes from the list;… |
 | B-1063 | chore | triaged | contract-migrations-3 |  | Drop the todo.event_id column and take todo off REPLICATION_WHOLE_TABLES |
-| B-1072 | bug | triaged | account-security-3 |  | The /connect page and Google Calendar connect and callback carry no rate limit: they read the session in process, so neither the per-session limit nor Better Auth's count them (callLimits.ts lists them unlimited) |
-| B-1075 | change | triaged | code-health-9 |  | Derive the remaining hand-typed device row types (about 84) from the device schema with code-health-3's DeviceRow helper |
+| B-1075 | change | triaged | code-health-14 |  | Derive the remaining hand-typed device row types (about 84) from the device schema with code-health-3's DeviceRow helper |
 | B-1076 | change | triaged | code-health-7 |  | Device writers onto the shared refuse, invalid and canWrite (medications, todos, tags, appointments, assistant, entry todos, conditions, care periods): empties code-health-3's refusals guard |
 | B-1077 | change | triaged | code-health-11 |  | Services onto the one invalid (about 23 left): empties code-health-3's invalid guard in serviceLayout.test.ts |
-| B-1078 | change | triaged | code-health-10 |  | FormData reads that skip core/form.ts formString, and the identical shouldRevalidate in the group routes, onto one helper each |
+| B-1078 | change | triaged | code-health-10 |  | The identical submit-only shouldRevalidate in the group routes onto the one shared helper |
 | B-1079 | change | triaged | code-health-7 |  | todoService's upsert onto createIfAbsent (empties serviceLayout.test.ts's todoService exception) |
-| B-1086 | change | triaged | code-health-9 |  | Move the last device SQL into area *.sync.ts files (the member looks hook, the invite card, the medication page loader, the pass route): empties code-health-3's device SQL guard in libLayout.test.ts |
-| B-1088 | change | triaged | code-health-9 |  | The medications sweeps of code-health-7: the three lib/medications device writers onto the shared refuse, invalid and canWrite, medicationService onto the one invalid, medicationFormData and medicationStatusForm onto formString, and the medications sheet routes' shouldRevalidate onto the shared one |
+| B-1086 | change | landed | code-health-9 | prd/code-health-9 | Move the last device SQL into area *.sync.ts files (the member looks hook, the invite card, the medication page loader, the pass route): empties code-health-3's device SQL guard in libLayout.test.ts |
+| B-1088 | change | landed | code-health-9 | prd/code-health-9 | The medications sweeps of code-health-7: the three lib/medications device writers onto the shared refuse, invalid and canWrite, medicationService onto the one invalid, medicationFormData and medicationStatusForm onto formString, and the medications sheet routes' shouldRevalidate onto the shared one |
 | B-1092 | feature | triaged | jot-search-filter |  | Jot can search and filter the timeline by symptoms, medication doses, or any other filter we can… |
 | B-1093 | feature | triaged | jot-search-filter |  | Jot can search anything, not just filter; may need a keyword to trigger search |
-| B-1096 | chore | ready | fixes-nit | prd/fixes-nit | Move the medication list, weekly and emergency print sheets into a shared print feature folder so the booklet stops importing route folders |
 | B-1109 | bug | staging | fixes-bug |  | CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d… |
-| B-1117 | chore | staging | code-health-13 | prd/code-health-13 | Widen the plan-reference guard to comments naming a topic without the word PRD (hyphenated topic names from the PRD table, like '(appointments-2)', '(tags-2)': about 455 lines in 307 files, most in apps/), and rewrite them to say what the code does |
 | B-1120 | bug | staging | fixes-bug | prd/fixes-bug | Weekly sheet lays out each day by the present schedule only, not the timing that day had, so a mid-week schedule change (clock or interval) prints wrong lines for the earlier days |
 | B-1121 | change | staging | fixes-ui | prd/fixes-ui | Name Jot in the marketing copy: the features page's quick-entry section and the home page's one-line logging line say Jot (B-1083's marketing half) |
-| B-1122 | bug | triaged | fixes-tooling |  | CI flake: packages/data/src/db/resetStaging.int.test.ts: resetStaging wipes everything but real sign-ins, reseeds, and … |
+| B-1122 | bug | landed | fixes-tooling | prd/fixes-tooling | CI flake: packages/data/src/db/resetStaging.int.test.ts: resetStaging wipes everything but real sign-ins, reseeds, and … |
 | B-1123 | chore | triaged | contract-migrations-3 |  | Take todo.event_id out of the device schema (apps/web/app/lib/sync/schema.ts), TodoRow and LocalTodo in todos.sync.ts, the browser-test fixtures and DEVICE_ONLY_COLUMNS in syncRegistry.test.ts |
-| B-1124 | change | dropped | fixes-ui |  | Dark tab bar glass: at the PRD's 40% the Jot tab bar no longer stands apart from a card in dark mode (1.00:1 against base-100); decide whether dark glass goes back up |
 | B-1125 | bug | staging | fixes-bug | prd/fixes-bug | Todo Undo toast closed with its x: a tick within 10 s still joins the old offer and reads 'Done: 2 to-dos' |
-| B-1126 | bug | ready | fixes-ui | prd/fixes-ui | Jot window jumps up and cuts off its top when the keyboard opens (installed PWA only) |
-| B-1127 | bug | staging | fixes-perf | prd/fixes-perf | Jot is too slow to open on the first tap; quick entry has to feel instant |
-| B-1128 | bug | ready | fixes-ui | prd/fixes-ui | Jot doesn't focus its input on open; the user should be able to type at once |
+| B-1126 | bug | staging | fixes-ui | prd/fixes-ui | Jot window jumps up and cuts off its top when the keyboard opens (installed PWA only) |
+| B-1128 | bug | staging | fixes-ui | prd/fixes-ui | Jot doesn't focus its input on open; the user should be able to type at once |
 | B-1129 | change | triaged | hotfix-jot-nav |  | Tab bar and Jot, design pass 4: tinted inset active tab, Fable's timeline icon and Jot mark,… |
 | B-1130 | feature | triaged | entry-members |  | Members on timeline entries with roles: a group role catalog (defaults Going, Driver, With, Phone support, Gave, Assisted, Measured; members add their own), shown as member chips in the With row beside providers; @-mentioning a member in a live note adds them as With |
 | B-1131 | feature | triaged | planner-slots |  | Open slots on events: a role with nobody in it ('Driver needed'), an 'I'll take it' button that fills it with you, slots per occurrence on repeating events; Planner filters 'Needs someone' and 'Assigned to me' (events I'm on plus my todos); Today card lines 'Your next' and 'N events need a driver' |
 | B-1132 | plan | triaged | shift-scheduling |  | Shift scheduling in the Planner: blocks of time to cover, members signing up for shifts, a week view of the gaps (brainstorm) |
 | B-1133 | plan | triaged | card-avatars |  | Avatars on cards: work out with the user what an avatar on an event card or timeline row means (who added it, who's assigned, who was there) and how to show each, in an interactive session |
-| B-1134 | chore | staging | hosting |  | Before the next staging candidate cut: run free-limits-2's read-only shared-inbox-key count on staging (the query in ask a507); above 0, the user picks which account keeps each inbox before migration 0055's unique index reaches staging |
-| B-1135 | bug | landed | fixes-bug | prd/fixes-bug | Reset staging fails: the wipe deletes from admin_audit_log, which the app role can't DELETE since the audit log went append-only (B-332); keep APP_APPEND_ONLY_TABLES out of the wipe |
-| B-1136 | change | ready | fixes-ui | prd/fixes-ui | Pull to refresh: pin the spinner to the body so it shows above the fold; set the body background… |
-| B-1137 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx: the list's Tag filter ?tag= narro… |
-| B-1138 | change | ready | fixes-ui | prd/fixes-ui | Top nav header sticky on scroll, shrinking a bit with smooth motion once the user starts scrolling;… |
-| B-1139 | bug | ready | fixes-ui | prd/fixes-ui | New version reload prompt sits too high on every screen size |
-| B-1140 | bug | ready | fixes-ui | prd/fixes-ui | Jot first open is still too slow after B-1127's fix |
+| B-1135 | bug | staging | fixes-bug | prd/fixes-bug | Reset staging fails: the wipe deletes from admin_audit_log, which the app role can't DELETE since the audit log went append-only (B-332); keep APP_APPEND_ONLY_TABLES out of the wipe |
+| B-1136 | change | staging | fixes-ui | prd/fixes-ui | Pull to refresh: pin the spinner to the body so it shows above the fold; set the body background… |
+| B-1137 | bug | landed | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx: the list's Tag filter ?tag= narro… |
+| B-1138 | change | staging | fixes-ui | prd/fixes-ui | Top nav header sticky on scroll, shrinking a bit with smooth motion once the user starts scrolling;… |
+| B-1139 | bug | staging | fixes-ui | prd/fixes-ui | New version reload prompt sits too high on every screen size |
+| B-1140 | bug | staging | fixes-ui | prd/fixes-ui | Jot first open is still too slow after B-1127's fix |
 | B-1141 | change | triaged | undo-first-2 |  | Act first, Undo after, part 2: the recent actions list, the other deletes act first (medication, pass, provider, care period, allergy, condition, Remove my last entry, a series's This and later, the planner's entry delete), Undo of an edit, quick entry sheet closes on Save with the toast Undo, the parent todo tick (ask a544) |
 | B-1142 | feature | triaged | account-security-5 |  | Account settings: change your email (current inbox approves, new inbox confirms); cut from B-338 |
-| B-1143 | change | triaged | fixes-ui |  | The /app header's buttons (search, group menu, account menu) are 32px tall, under the 44px tap target |
+| B-1143 | change | staging | fixes-ui | prd/fixes-ui | The /app header's buttons (search, group menu, account menu) are 32px tall, under the 44px tap target |
+| B-1144 | bug | staging | fixes-ui | prd/fixes-ui | Sign-out browser check (session-end) flaked on the staging candidate: tapping a row's kind filter… |
+| B-1145 | change | staging | fixes-ui | prd/fixes-ui | Timeline rows: the ⋯ menu sits above the author's avatar in both looks (Condensed puts it to the… |
+| B-1146 | feature | triaged | med-intervals-4 |  | As-needed medications: a minimum hours between doses (e.g. at least 4 h), shown on Today and the… |
+| B-1147 | bug | staging | fixes-ui | prd/fixes-ui | Jot dialog: the label and close X should sit in the modal's top padding, so the 'Jot down what… |
+| B-1148 | bug | staging | fixes-bug | prd/fixes-bug | Jot symptom/vitals parsing misses a unit before the number or with no space: 'bpm 97' and 'bpm97'… |
+| B-1149 | bug | triaged | fixes-bug |  | Printed to-do list (care booklet): nested to-dos' indents look wrong; every depth should print a… |
+| B-1150 | change | landed | fixes-ui | prd/fixes-ui | Care booklet contacts page: 'Call first' and 'Care team' side by side, Call first the left column… |
+| B-1151 | feature | triaged | account-security-6 |  | Two-factor required for owners, admins and staff (group creation, promotion, a grace period); breached-password check on sign-up, password change and reset; notice emails for two-factor on, off or reset; cut from B-85 |
+| B-1152 | feature | triaged | account-security-6 |  | QR code on the two-factor setup card (needs a new dependency, the user's approval); cut from B-85 |
+| B-1153 | change | landed | fixes-ui | prd/fixes-ui | Hide Jot from Viewers: no Jot tab in the phone footer nav and no fixed Jot button (bottom right) on tablet and desktop, and its / and Cmd/Ctrl+K shortcuts off; today they see it and get the reader refusal |
+| B-1154 | change | landed | fixes-ui | prd/fixes-ui | Pull to refresh on phones: the header and footer navs stay fixed while the page pulls down, which… |
+| B-1155 | chore | triaged | fixes-nit |  | Connect: drop submitConnectPage's plain scope fallback now that the consent page posts scope:<groupId> (testing.ts, oauth.int.test.ts may still send it) |
+| B-1156 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/medications/print/print.browser.test.tsx: the weekly chart Next, Previous and … |
+| B-1157 | change | triaged | fixes-ui |  | Hide the empty Timeline's 'Add an entry' button from Viewers: it opens Jot, where they get the reader refusal |
+| B-1158 | chore | triaged | fixes-nit |  | Share useSubmitOnce: lift it out of routes/account/AuthCard.tsx so the two-factor card uses it instead of its own busy guard |
+| B-1159 | feature | triaged | med-intervals-3 |  | Interval Med times, part 3: one current-round rule (due now, else the next) for the lookups that pick a round by passId alone (give_pass passDoses, the device's quick-entry give-pass, useQuickEntryPasses, the Dose sheet's asked, log_past_doses roundOf), and the Med time form's Every few hours (B-981, split by the user a561) |
+| B-1160 | feature | triaged | med-intervals-4 |  | As-needed Med times: a Med time given as needed, its medications together (B-981's other half, split by the user a561) |
+| B-1161 | bug | triaged | fixes-ui |  | Sign-in two-factor step: a locked account (ACCOUNT_TEMPORARILY_LOCKED, 15 minutes) shows the generic 'wait a minute' message |
+| B-1162 | change | triaged | code-health-15 |  | FormData text reads onto core/form.ts formString: the local text helpers in contactForm, periodFormData, providerFormData, todoFormData, detailsFormData, basicsFormData, helpActions, accountActions, suppressionsData, and the inline typeof reads in devices, assistants, home route, memberContact, PublicForm |
+| B-1163 | chore | triaged | fixes-nit |  | Leftovers of code-health-9: libLayout.test.ts's comment says files still hold SQL, and three trimmed wordings in components.md |
 
 ## Items
 
@@ -364,14 +378,15 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-85 · feature · Two-factor sign-in, required for owners, admins and staff; breached-password check
 
-- status: triaged
+- status: ready
 - prd: account-security-4
-- owner:
-- commit:
+- owner: prd/account-security-4
+- commit: 95717c1cd
 
 - 2026-11-19 (plan/encryption): From the security review (plans/security-review.md on plan/encryption), S-9 (later): Better Auth's twoFactor and haveIBeenPwned plugins (built in). Required for owners, admins and global staff, optional for others (decided 2026-11-19). The PRD settles group creation, promotion, a grace period for existing owners, and recovery.
 - 2026-11-25 (plan/account-security): Cut from account-security by its planner (2026-11-25) to keep that PRD at seven slices: two-factor and the breached-password check, editable account settings, one assistant in several groups go to account-security-2 (to write, after account-security). Note for its planner: Better Auth's twoFactor gates only password sign-in, so the email link and code need the second factor too.
 - 2026-11-28 (plan/account-security-2): Cut from account-security-2 by its planner (2026-11-28; the user kept the five follow-ups there, a397): B-338 to account-security-3 (after account-security-2), B-85 to account-security-4 (after account-security-3: enrollment on the settings page, breached check on its password change), B-340 to connectors-6 (after account-security-2; needs a product question: one connection over several groups vs one per group, since verify finds the grant by user and client). Better Auth 1.7.25 notes in plans/account-security-2-prd.md, Notes.
+- 2026-11-29 (plan/account-security-4): Planned in account-security-4 (2026-11-29): optional two-factor on every way in, backup codes, admin reset. Required half, breached check and notice emails cut to B-1151 (account-security-6); QR code B-1152.
 
 ### B-145 · question · Encrypt the device's local copy? SQLite and the cached user in `localStorage` are unencrypted, for…
 
@@ -429,28 +444,17 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-24 (prd/fixes-ui): fixes-ui wave 12 (dev ea38277): the blank cold start is covered by B-806 (root HydrateFallback is now brand/AppLoading). Left: the top safe-area inset (viewport-fit=cover) on the header and sticky day headers, with Capacitor.
 - 2026-11-27 (Robert Bo Davis): Backlog session 2026-11-27: moved from fixes-ui to hosting (held, with the Capacitor prerequisites B-564). As fixes-ui's only waiting item it made the dispatcher restart an idle fixes-ui in a loop.
 
-### B-338 · feature · Account settings: change name, email and password (today the page is read-only; password only via reset)
-
-- status: triaged
-- prd: account-security-3
-- owner:
-- commit:
-
-- 2026-11-21 (Robert Bo Davis): Code review 2026-11-21, from a reviewer's reading, not re-verified by the backlog session. routes/app/settings/account/route.tsx. Staff cannot edit them either. Tracked nowhere before this review.
-- 2026-11-25 (plan/account-security): Cut from account-security by its planner (2026-11-25) to keep that PRD at seven slices: two-factor and the breached-password check, editable account settings, one assistant in several groups go to account-security-2 (to write, after account-security). Note for its planner: Better Auth's twoFactor gates only password sign-in, so the email link and code need the second factor too.
-- 2026-11-28 (plan/account-security-2): Cut from account-security-2 by its planner (2026-11-28; the user kept the five follow-ups there, a397): B-338 to account-security-3 (after account-security-2), B-85 to account-security-4 (after account-security-3: enrollment on the settings page, breached check on its password change), B-340 to connectors-6 (after account-security-2; needs a product question: one connection over several groups vs one per group, since verify finds the grant by user and client). Better Auth 1.7.25 notes in plans/account-security-2-prd.md, Notes.
-- 2026-11-29 (plan/account-security-3): Planned in plans/account-security-3-prd.md (2026-11-29): B-338 ships name and password (slices 1-4), its email half cut to B-1142 (account-security-5); B-1072 is slices 5 and 6.
-
 ### B-340 · change · A member in two groups can connect a given assistant to only one (one grant per user and client)
 
-- status: triaged
+- status: landed
 - prd: connectors-6
-- owner:
-- commit:
+- owner: prd/connectors-6
+- commit: 2307603ba
 
 - 2026-11-21 (Robert Bo Davis): Code review 2026-11-21, from a reviewer's reading, not re-verified by the backlog session. Design finding from the connector review.
 - 2026-11-25 (plan/account-security): Cut from account-security by its planner (2026-11-25) to keep that PRD at seven slices: two-factor and the breached-password check, editable account settings, one assistant in several groups go to account-security-2 (to write, after account-security). Note for its planner: Better Auth's twoFactor gates only password sign-in, so the email link and code need the second factor too.
 - 2026-11-28 (plan/account-security-2): Cut from account-security-2 by its planner (2026-11-28; the user kept the five follow-ups there, a397): B-338 to account-security-3 (after account-security-2), B-85 to account-security-4 (after account-security-3: enrollment on the settings page, breached check on its password change), B-340 to connectors-6 (after account-security-2; needs a product question: one connection over several groups vs one per group, since verify finds the grant by user and client). Better Auth 1.7.25 notes in plans/account-security-2-prd.md, Notes.
+- 2026-11-29 (plan/connectors-6): Planned in connectors-6 (2026-11-29): one connection reaches several groups (the user, a546); six slices, plans/connectors-6-plan.md
 
 ### B-343 · bug · The break-glass database grant (pnpm db:access grant) very likely fails on Neon: it sends a SCRAM verifier, which the runbook records Neon rejecting
 
@@ -756,19 +760,6 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 - 2026-11-25 (plan/onboarding-2): Split from B-670 by the onboarding-2 planner (2026-11-25) to keep onboarding-2 at six slices. From B-670: the last nudge after help, first entry and invite; same rules (one at a time, login plus hourly, Don't ask again moves on after the small wait); action opens appUrls.groupSettings(id, 'assistants'); only points there (switch off by default, /connect consent unchanged). Done = this member has a live grant for the group; connector_grant isn't synced, so read it online (connector.listMine exists) and skip the nudge when unknown (offline). Show only while the creator is still owner. Builds on onboarding-2's nudge scheduler (append to its list) and two-action toast.
 
-### B-863 · chore · CI's unit shards balance by file count: widen shards.mjs's SHARD_JOB to the unit-N jobs and refresh component-durations.json from a unit run (predicted 344/288 s of file time against 316/316 balanced)
-
-- status: staging
-- prd: fixes-perf
-- owner: prd/fixes-perf
-- commit: 08a8b59fc
-
-- 2026-11-26 (prd/test-time-gates): From test-time-gates slice 6's fix (run 45760087788: unit-1 138 s, unit-2 123 s).
-- 2026-11-26 (Robert Bo Davis): Risa tooling: held with fixes-tooling for the work account (the user, 2026-11-26)
-- 2026-11-29 (Robert Bo Davis): Dropped here: Risa tooling, sent to Risa's backlog with risa message (2026-11-29).
-- 2026-11-29 (Robert Bo Davis): Filed in Risa as RISA-1180.
-- 2026-11-29 (Robert Bo Davis): Back from Risa (RISA-1180 dropped): shards.mjs and component-durations.json are Caretook's only. Proposed fixes-perf (CI speed; perf comes before tooling in the fixes order).
-
 ### B-896 · feature · Quick entry cheat sheet and vocabulary pages, linked from quick entry (and onboarding), so people learn everything it understands without guessing; just before launch
 
 - status: triaged
@@ -780,6 +771,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-28 (Robert Bo Davis): Moved to hosting, the held pre-launch topic, on the user's word (2026-11-28): the cheat sheet comes just before launch.
 - 2026-11-28 (Robert Bo Davis): 2026-11-28: moved to quick-entry-3 as its 'what can I say' help command plus the cheat sheet (user picked help into the quick entry plan).
 - 2026-11-28 (plan/quick-entry-3): 2026-11-28: moved to quick-entry-4's last slice (skeptic: help should list every command, so it lands after them). Keep: linked from the box and onboarding; built from and tested against the parser's tables (kinds, units, vocabulary, pages, commands).
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29: onboarding-3 no longer waits for quick-entry-4; the cheat sheet's slice adds its own link from onboarding.
 
 ### B-901 · plan · Onboarding plan for invited users, based on their user type (we already have one for care group…
 
@@ -790,6 +782,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 - 2026-11-26 (Robert Bo Davis): From the inbox: Onboarding plan for invited users, based on their user type (we already have one for care group creators)
 - 2026-11-26 (Robert Bo Davis): Triage: onboarding for invited members by user type; beside the other onboarding-3 items (held)
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29: plan onboarding-3 next, after med-intervals-2 in the row order, without waiting for quick-entry-4 (replaces the 2026-11-28 wait).
 
 ### B-919 · feature · Printed medication guide page for each medication, as booklet pages
 
@@ -832,17 +825,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit:
 
 - 2026-11-27 (plan/med-intervals): Split from B-938 by the med-intervals planner (2026-11-27): med-intervals builds the shared interval rule, intervalSlots engine and per-medication intervals; this adds the rule to medication_pass (a migration, a synced column, the device schema and sync-config), a passTimingChanged change entry, round anchoring for from-given Med times (round ids per instance), the Med time form, and as-needed Med times (skeptic a334 deferred them here). Plan it after med-intervals lands.
-
-### B-1013 · feature · Free plan: limit account creation per address, so one person can't make many free accounts to get…
-
-- status: staging
-- prd: free-limits-2
-- owner: prd/free-limits-2
-- commit: c81e58225
-
-- 2026-11-28 (Robert Bo Davis): From the inbox: Free plan: limit account creation per address, so one person can't make many free accounts to get past the per-user limits (sign-ups per email domain/alias, IP and device per window) / The user's 'household' limit means accounts per address. Normalize email aliases (plus-addressing, dots for Gmail). Overlaps B-333 (link sign-up unlimited unverified accounts) in account-security.
-- 2026-11-28 (plan/free-limits): Moved from free-limits: every part changes packages/auth/src/tickets.ts, account-security's hot file (its slice 2 adds per-IP and per-link limits to link sign-up; slice 7 the IP helper). Planner leanings: a generated, indexed user.email_key column (normalization in SQL: lowercase, strip +tag, Gmail dots and googlemail) so existing rows backfill and every insert path is covered; per-IP windows on all ticket kinds; the device part is an open scope question (a client id is trivially reset).
-- 2026-11-28 (plan/free-limits-2): Planned in plans/free-limits-2-prd.md: one account per inbox (generated unique user.email_key), per-IP and per-domain sign-up limits on every ticket kind; device limit left out (ask a484, defaulted). 3 slices.
+- 2026-11-29 (plan/med-intervals-2): Planned (plan/med-intervals-2, 2026-11-29): the user split interval Med times (a561 'Rework and split', after skeptic send-backs s147, s148): med-intervals-2 = storage, engine, server and device reads (B-981, 6 slices); med-intervals-3 = current-round rule, round lookups, Med time form (B-1159); med-intervals-4 = as-needed Med times (B-1160) and the as-needed minimum gap (B-1146); care-booklet-4 now after med-intervals-4.
 
 ### B-1014 · feature · Per-user storage quota for document uploads: total bytes per user (and per group) on free, checked…
 
@@ -855,13 +838,14 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1025 · feature · Printed schedule sheet (upcoming Events and med times), as a care booklet page
 
-- status: triaged
+- status: landed
 - prd: care-booklet-3
-- owner:
-- commit:
+- owner: prd/care-booklet-3
+- commit: 5ce460f47
 
 - 2026-11-28 (Robert Bo Davis): User 2026-11-28: todos and schedule get printed sheets that can go in the care booklet (B-918). The todo sheet is hand-fillable, and a connected agent later reads a photo of it (B-1026, like B-917 for the weekly medication sheet), so its marks should be easy for an AI to read.
 - 2026-11-28 (plan/care-booklet): Cut to care-booklet-3 (after care-booklet) by the care-booklet planner: the PRD stays small. Builds on care-booklet's page contract (one page file per sheet in routes/app/groups/booklet/pages/; order numbers reserved in its PRD). Routine needs new profile fields (a migration); the as-needed log's minimum gap has no field yet.
+- 2026-11-29 (plan/care-booklet-3): Planned in plans/care-booklet-3-prd.md and -plan.md (care-booklet-3 planner, 2026-11-29).
 
 ### B-1026 · feature · Connector: a member's AI reads a photo of a hand-filled printed todo sheet and applies it (ticks done, adds new todos), adding only what isn't already there
 
@@ -874,66 +858,72 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1027 · feature · Printed Timeline sheet, hand-fillable: notes, symptoms (the group's symptom catalog), vitals (pain, temperature, blood pressure, meals, fluids) and shift handoffs by time, as a care booklet page
 
-- status: triaged
+- status: landed
 - prd: care-booklet-3
-- owner:
-- commit:
+- owner: prd/care-booklet-3
+- commit: 73804098b
 
 - 2026-11-28 (Robert Bo Davis): User 2026-11-28: the goal is that someone who isn't in Caretook can manage the patient's care from the printed booklet (B-918) with written notes and all the info they need; anything written by hand comes back through a connected agent (B-1034, B-1026). Write-in sheets keep marks easy for an AI to read.
 - 2026-11-28 (Robert Bo Davis): User 2026-11-28: one fillable Timeline sheet for notes, symptoms, vitals and handoffs (not separate sheets).
 - 2026-11-28 (plan/care-booklet): Cut to care-booklet-3 (after care-booklet) by the care-booklet planner: the PRD stays small. Builds on care-booklet's page contract (one page file per sheet in routes/app/groups/booklet/pages/; order numbers reserved in its PRD). Routine needs new profile fields (a migration); the as-needed log's minimum gap has no field yet.
+- 2026-11-29 (plan/care-booklet-3): Planned in plans/care-booklet-3-prd.md and -plan.md (care-booklet-3 planner, 2026-11-29).
 
 ### B-1028 · feature · Printed as-needed dose log: time given, dose, reason and whether it helped, with each medicine's minimum gap printed, as a care booklet page
 
 - status: triaged
-- prd: care-booklet-3
+- prd: care-booklet-4
 - owner:
 - commit:
 
 - 2026-11-28 (Robert Bo Davis): User 2026-11-28: the goal is that someone who isn't in Caretook can manage the patient's care from the printed booklet (B-918) with written notes and all the info they need; anything written by hand comes back through a connected agent (B-1034, B-1026). Write-in sheets keep marks easy for an AI to read.
 - 2026-11-28 (Robert Bo Davis): Pairs with med-intervals (B-938 as-needed and interval schedules) for the minimum gap.
 - 2026-11-28 (plan/care-booklet): Cut to care-booklet-3 (after care-booklet) by the care-booklet planner: the PRD stays small. Builds on care-booklet's page contract (one page file per sheet in routes/app/groups/booklet/pages/; order numbers reserved in its PRD). Routine needs new profile fields (a migration); the as-needed log's minimum gap has no field yet.
+- 2026-11-29 (plan/care-booklet-3): Moved to care-booklet-4 (after care-booklet-3 and med-intervals) by the care-booklet-3 planner: both need new stored fields (B-1028 a minimum gap on as-needed medications; B-1032 routine and preference fields on the profile, a migration), about five slices together; care-booklet-3 keeps the five sheets on existing data. See plans/care-booklet-3-prd.md Notes.
 
 ### B-1029 · feature · Printed visit notes sheet per upcoming Event: the visit-prep questions with space for answers, med changes and follow-ups, as a care booklet page
 
-- status: triaged
+- status: landed
 - prd: care-booklet-3
-- owner:
-- commit:
+- owner: prd/care-booklet-3
+- commit: 9a4272aa8
 
 - 2026-11-28 (Robert Bo Davis): User 2026-11-28: the goal is that someone who isn't in Caretook can manage the patient's care from the printed booklet (B-918) with written notes and all the info they need; anything written by hand comes back through a connected agent (B-1034, B-1026). Write-in sheets keep marks easy for an AI to read.
 - 2026-11-28 (plan/care-booklet): Cut to care-booklet-3 (after care-booklet) by the care-booklet planner: the PRD stays small. Builds on care-booklet's page contract (one page file per sheet in routes/app/groups/booklet/pages/; order numbers reserved in its PRD). Routine needs new profile fields (a migration); the as-needed log's minimum gap has no field yet.
+- 2026-11-29 (plan/care-booklet-3): Planned in plans/care-booklet-3-prd.md and -plan.md (care-booklet-3 planner, 2026-11-29).
 
 ### B-1030 · feature · Printed medication changes sheet: write in a doctor's new, stopped or changed medicine, as a care booklet page
 
-- status: triaged
+- status: landed
 - prd: care-booklet-3
-- owner:
-- commit:
+- owner: prd/care-booklet-3
+- commit: 31b3947c2
 
 - 2026-11-28 (Robert Bo Davis): User 2026-11-28: the goal is that someone who isn't in Caretook can manage the patient's care from the printed booklet (B-918) with written notes and all the info they need; anything written by hand comes back through a connected agent (B-1034, B-1026). Write-in sheets keep marks easy for an AI to read.
 - 2026-11-28 (plan/care-booklet): Cut to care-booklet-3 (after care-booklet) by the care-booklet planner: the PRD stays small. Builds on care-booklet's page contract (one page file per sheet in routes/app/groups/booklet/pages/; order numbers reserved in its PRD). Routine needs new profile fields (a migration); the as-needed log's minimum gap has no field yet.
+- 2026-11-29 (plan/care-booklet-3): Planned in plans/care-booklet-3-prd.md and -plan.md (care-booklet-3 planner, 2026-11-29).
 
 ### B-1032 · feature · Printed daily routine and preferences sheet from the profile (meals, mobility, sleep, likes and dislikes), as a care booklet page
 
 - status: triaged
-- prd: care-booklet-3
+- prd: care-booklet-4
 - owner:
 - commit:
 
 - 2026-11-28 (Robert Bo Davis): User 2026-11-28: the goal is that someone who isn't in Caretook can manage the patient's care from the printed booklet (B-918) with written notes and all the info they need; anything written by hand comes back through a connected agent (B-1034, B-1026). Write-in sheets keep marks easy for an AI to read.
 - 2026-11-28 (Robert Bo Davis): The profile may not hold routine and preference fields yet; the planner checks and adds them if needed.
 - 2026-11-28 (plan/care-booklet): Cut to care-booklet-3 (after care-booklet) by the care-booklet planner: the PRD stays small. Builds on care-booklet's page contract (one page file per sheet in routes/app/groups/booklet/pages/; order numbers reserved in its PRD). Routine needs new profile fields (a migration); the as-needed log's minimum gap has no field yet.
+- 2026-11-29 (plan/care-booklet-3): Moved to care-booklet-4 (after care-booklet-3 and med-intervals) by the care-booklet-3 planner: both need new stored fields (B-1028 a minimum gap on as-needed medications; B-1032 routine and preference fields on the profile, a migration), about five slices together; care-booklet-3 keeps the five sheets on existing data. See plans/care-booklet-3-prd.md Notes.
 
 ### B-1033 · feature · Care booklet cover page: what each sheet is for, how to mark it, and how to photograph it so a connected agent brings it back
 
-- status: triaged
+- status: landed
 - prd: care-booklet-3
-- owner:
-- commit:
+- owner: prd/care-booklet-3
+- commit: 31b3947c2
 
 - 2026-11-28 (Robert Bo Davis): User 2026-11-28: the goal is that someone who isn't in Caretook can manage the patient's care from the printed booklet (B-918) with written notes and all the info they need; anything written by hand comes back through a connected agent (B-1034, B-1026). Write-in sheets keep marks easy for an AI to read.
 - 2026-11-28 (plan/care-booklet): Cut to care-booklet-3 (after care-booklet) by the care-booklet planner: the PRD stays small. Builds on care-booklet's page contract (one page file per sheet in routes/app/groups/booklet/pages/; order numbers reserved in its PRD). Routine needs new profile fields (a migration); the as-needed log's minimum gap has no field yet.
+- 2026-11-29 (plan/care-booklet-3): Planned in plans/care-booklet-3-prd.md and -plan.md (care-booklet-3 planner, 2026-11-29).
 
 ### B-1034 · feature · Connector: a member's AI reads photos of the booklet's write-in sheets (Timeline sheet, as-needed dose log, visit notes, medication changes) and applies them, adding only what isn't already there; medication changes wait for a member to confirm
 
@@ -944,28 +934,17 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 - 2026-11-28 (Robert Bo Davis): User 2026-11-28: 'Anything they write by hand should come back to carebook from a connected agent.' Follows B-917 (weekly medication sheet, connectors-3) and B-1026 (todo sheet). Needs the care-booklet sheets first, so care-booklet-2.
 
-### B-1037 · change · Bring the components tier's first shard under 275 s so the components time gate can be armed
-
-- status: staging
-- prd: fixes-perf
-- owner: prd/fixes-perf
-- commit: 5ad616f98
-
-- 2026-11-28 (slice/test-time-gates-2/3): From test-time-gates-2 slice 3. After refreshing component-durations.json from run 46164085462, components run 46165126670 (48ac9bc6, green) took 303 s for shard 1's test step (gate: warn, not armed) against 216, 204 and 199 s for shards 2-4. By the table the four shards are even (432 s of files each), but shard 1's files ran 518 s against 344-374 s for the others: its files ran about 20% over the table while the rest ran 13-20% under, the same lean as run 46164085462 (shard 1 302 s). Slowest files in shard 1 (actual s, table s): ui/inScreens 49.7 (50.5), timeline/timelineHeader 37.0 (24), ui/primitives 24.0 (20.5), planner/plannerEvents 21.9 (15.3), timeline/timelineCarePeriods 21.3 (21.8), timeline/timelineJumpPaging 20.3 (14.3), ui/sheetGuard 18.7 (18), timeline/timelineQuickEntrySuggestions 17.9 (12.1). Find why shard 1 runs slower (which files share it, contention among the heavy timeline files), split or speed its slowest files, then arm components in scripts/ci/tiers.json on a run at most 275 s.
-- 2026-11-29 (slice/fixes-perf/15): fixes-perf 15: the slow shard rotates by runner pace (each shard slowest in 7-15 of 49 runs; one shard's files all run 0.75-1.23x together), not shard 1 or contention. Table now the median of 15 runs (refresh takes several ids). Reaching 275 s needs ~11% less work per shard (a 5th shard, or trims); gate left unarmed.
-- 2026-11-29 (prd/fixes-perf): fixes-perf slice 15 (merged 42395cdc7): shards.mjs refresh takes several runs and writes each file's median; table refreshed from 15 runs. The gate stays unarmed: the slowest shard follows runner pace (0.75x-1.23x), not files; under 275 s needs a 5th shard (ci.yml, tiers.json) or ~11% less work per shard. Left open for that.
-- 2026-11-29 (slice/fixes-perf/18): Slice 18: fifth components shard; after run 46270528002 slowest shard 250 s (before 46269941086: 328 s); components gate armed.
-
 ### B-1040 · change · Act first, Undo after, app-wide: reversible actions run without a confirm, a longer Undo and a recent actions list to roll back; only irreversible or high-stakes actions still ask
 
 - status: triaged
-- prd: undo-first
+- prd: undo-first-2
 - owner:
 - commit:
 
 - 2026-11-28 (Robert Bo Davis): User 2026-11-28: 'I'd like to eventually move away from "confirmations" and into "default action taken let me know if you want to roll back" so a user can use the site as much as possible hands free.' Chose app-wide.
 - 2026-11-28 (plan/quick-entry-3): 2026-11-28: follow-on of quick-entry-3; its PRD's 'The whole plan' section sets this topic's scope and the confirms that go and stay. Plan from it.
 - 2026-11-29 (plan/undo-first): 2026-11-29 (plan/undo-first): planned in plans/undo-first-prd.md and -plan.md (6 slices). B-1040's rest (recent actions list, the other deletes, Undo of an edit, quick entry sheet closing on Save, the parent tick per ask a544) goes to undo-first-2, on its own item.
+- 2026-11-29 (prd/undo-first): 2026-11-29 (prd/undo-first): undo-first landed its part (PRs #442, #445, #448): the one Undo store with a 20 s toast, entry and todo deletes act first with Undo, your own delete restored on the server; B-1050 too. This item is the umbrella; B-1141 is the remaining scope. Plan that scope once, from B-1141, and close both together.
 
 ### B-1041 · feature · Quick entry undo and fix commands: 'undo', 'undo that', 'change that to …', 'delete that'
 
@@ -1025,39 +1004,15 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1050 · change · Finishing a todo's last subtask silently completes the parent and it vanishes from the list;…
 
-- status: triaged
+- status: landed
 - prd: undo-first
-- owner:
-- commit:
+- owner: prd/undo-first
+- commit: 30888a137
 
 - 2026-11-28 (Robert Bo Davis): From the inbox: Finishing a todo's last subtask silently completes the parent and it vanishes from the list; instead the action message asks 'Mark <parent> done too?' with Undo there (alpha tester)
 - 2026-11-28 (Robert Bo Davis): User 2026-11-28: 'that is one of those "too smart" things that isn't intuitive. ... I'll refine it once the flash messenger is in place (the little popup that tells you what happened and what you can do) to say something like "do you want to mark the main task as complete?" and put the undo there too.' Waits for undo-first's action message (B-1040). Today: todoService.rollUp completes the parent as the system (docs/domain/todos.md, Rollup). Open for the planner to ask: the tester also found a parent with open subtasks can't be ticked (TodoTick disables it) and likes adding already-done things to tick off; whether a parent tick should be allowed (completing its subtasks, with Undo) is the user's call.
 - 2026-11-28 (Robert Bo Davis): Builds on B-1052 (todo Undo moves into the shared toast).
 - 2026-11-29 (plan/undo-first): 2026-11-29 (plan/undo-first): planned in plans/undo-first-prd.md and -plan.md (6 slices). B-1040's rest (recent actions list, the other deletes, Undo of an edit, quick entry sheet closing on Save, the parent tick per ask a544) goes to undo-first-2, on its own item.
-
-### B-1061 · chore · Drop the simple-mode columns (care_group_member.simple_mode, simple_mode_locked, care_group.simple_tiles) and strip the user.preferences simpleMode key, after contract-migrations takes them out of the Drizzle schema
-
-- status: staging
-- prd: contract-migrations-2
-- owner: prd/contract-migrations-2
-- commit: 9cd55fa55
-
-- 2026-11-28 (plan/contract-migrations): B-455 step two (contract-migrations plan). Precondition: contract-migrations on origin/staging. Hand-written custom migration; care_group and care_group_member leave REPLICATION_WHOLE_TABLES.
-- 2026-11-29 (plan/contract-migrations-2): Planned in contract-migrations-2 slice 1; the drop waits on a519.
-- 2026-11-29 (plan/contract-migrations-2): Plan landed with contract-migrations-2 (a519: drop now; a538: land unheld).
-
-### B-1062 · chore · Take todo.event_id out of the Drizzle schema, the repeat occurrence, todoRules.ts, the scrub, the seeds and the server tests (the device half is B-1123)
-
-- status: staging
-- prd: contract-migrations-2
-- owner: prd/contract-migrations-2
-- commit: 50e7465e5
-
-- 2026-11-28 (plan/contract-migrations): B-625 step two (contract-migrations plan). Precondition: contract-migrations on origin/staging. Plain generate with its DROP replaced by a comment (--custom keeps the old snapshot). Also the releaseEvent comment in apps/web/app/lib/timeline/timeline.sync.ts.
-- 2026-11-28 (prd/contract-migrations): apps/web/app/lib/todos/todos.sync.ts still checks eventId as a link on the device (found by contract-migrations slice 2); take it out with the device schema's event_id.
-- 2026-11-28 (prd/contract-migrations): apps/web/app/lib/todos/todos.sync.ts still checks eventId as a link on the device (found by contract-migrations slice 2); take it out with the device schema's event_id.
-- 2026-11-29 (plan/contract-migrations-2): Planned in contract-migrations-2 (plans/contract-migrations-2-plan.md) slices 2-5; its device half (device schema, LocalTodo, browser fixtures, timeline.sync.ts comment, todos.sync.ts link check) moved to B-1123 in contract-migrations-3.
-- 2026-11-29 (plan/contract-migrations-2): Plan landed with contract-migrations-2 (a519: drop now; a538: land unheld).
 
 ### B-1063 · chore · Drop the todo.event_id column and take todo off REPLICATION_WHOLE_TABLES
 
@@ -1069,25 +1024,16 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-28 (plan/contract-migrations): B-625 step three. Precondition: contract-migrations-2 on origin/staging. Hand-written custom migration.
 - 2026-11-29 (plan/contract-migrations-2): The drop must come after scrub_todo() stops naming event_id (contract-migrations-2 slice 5 replaces the trigger; check it before the drop).
 
-### B-1072 · bug · The /connect page and Google Calendar connect and callback carry no rate limit: they read the session in process, so neither the per-session limit nor Better Auth's count them (callLimits.ts lists them unlimited)
-
-- status: triaged
-- prd: account-security-3
-- owner:
-- commit:
-
-- 2026-11-28 (prd/account-security-2): Found by account-security-2 slice 6 (the limits manifest). Proposed for account-security-3; the user reviews.
-- 2026-11-29 (plan/account-security-3): Planned in plans/account-security-3-prd.md (2026-11-29): B-338 ships name and password (slices 1-4), its email half cut to B-1142 (account-security-5); B-1072 is slices 5 and 6.
-
 ### B-1075 · change · Derive the remaining hand-typed device row types (about 84) from the device schema with code-health-3's DeviceRow helper
 
 - status: triaged
-- prd: code-health-9
+- prd: code-health-14
 - owner:
 - commit:
 
 - 2026-11-28 (plan/code-health-3): Cut from B-364 by the code-health-3 planner, 2026-11-28.
 - 2026-11-28 (plan/code-health-6): Moved to code-health-9 by the code-health-6 planner, 2026-11-28: code-health-6 derives only the row types of the queries it moves; the rest (about 70, many in lib/medications/) and a guard refusing new hand-typed device rows go here, after med-intervals.
+- 2026-11-29 (plan/code-health-9): Moved to code-health-14 by the code-health-9 planner, 2026-11-29: B-1086 and B-1088 fill code-health-9's six slices; with med-intervals done, the medications rows go with the rest. Counts for the next planner in plans/code-health-9-prd.md Notes.
 
 ### B-1076 · change · Device writers onto the shared refuse, invalid and canWrite (medications, todos, tags, appointments, assistant, entry todos, conditions, care periods): empties code-health-3's refusals guard
 
@@ -1109,7 +1055,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-28 (plan/code-health-3): Cut from B-1055 by the code-health-3 planner, 2026-11-28; contract-migrations' and account-security-2's service files wait for them.
 - 2026-11-28 (plan/code-health-7): Moved by the code-health-7 planner, 2026-11-28: with one shared guard per sweep and about four files a slice, the four items needed about fifteen slices; code-health-7 keeps B-1076 and B-1079. Counts and file lists for the next planner are in plans/code-health-7-prd.md Notes. The medications files are B-1088 (code-health-9).
 
-### B-1078 · change · FormData reads that skip core/form.ts formString, and the identical shouldRevalidate in the group routes, onto one helper each
+### B-1078 · change · The identical submit-only shouldRevalidate in the group routes onto the one shared helper
 
 - status: triaged
 - prd: code-health-10
@@ -1118,6 +1064,8 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 - 2026-11-28 (plan/code-health-3): Cut from B-1055 by the code-health-3 planner, 2026-11-28.
 - 2026-11-28 (plan/code-health-7): Moved by the code-health-7 planner, 2026-11-28: with one shared guard per sweep and about four files a slice, the four items needed about fifteen slices; code-health-7 keeps B-1076 and B-1079. Counts and file lists for the next planner are in plans/code-health-7-prd.md Notes. The medications files are B-1088 (code-health-9).
+- 2026-11-29 (plan/code-health-9): code-health-9 (B-1088) builds the shared submit-only shouldRevalidate in apps/web/app/lib/core/revalidate.ts and moves the three medications sheets onto it; code-health-10 moves the other routes onto that one.
+- 2026-11-29 (plan/code-health-10): Planned in code-health-10 (2026-11-29): 24 routes onto lib/core/revalidate.ts (code-health-9's) and a guard test. The FormData half is B-1162 on code-health-15.
 
 ### B-1079 · change · todoService's upsert onto createIfAbsent (empties serviceLayout.test.ts's todoService exception)
 
@@ -1131,21 +1079,23 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1086 · change · Move the last device SQL into area *.sync.ts files (the member looks hook, the invite card, the medication page loader, the pass route): empties code-health-3's device SQL guard in libLayout.test.ts
 
-- status: triaged
+- status: landed
 - prd: code-health-9
-- owner:
-- commit:
+- owner: prd/code-health-9
+- commit: dd253e622
 
 - 2026-11-28 (plan/code-health-6): Cut from B-1074 by the code-health-6 planner, 2026-11-28: the medication files' homes are med-intervals' hot lib/medications/, so this waits for it; the care-groups pair rides along (the PRD's six-slice cap). The care-period module may adopt code-health-6's readNoteStart here.
+- 2026-11-29 (plan/code-health-9): Planned by the code-health-9 planner, 2026-11-29: B-1086 is slices 1-2 (device SQL guard emptied), B-1088 slices 3-6 (writers, medicationService, forms, a new shared submit-only shouldRevalidate in lib/core/revalidate.ts).
 
 ### B-1088 · change · The medications sweeps of code-health-7: the three lib/medications device writers onto the shared refuse, invalid and canWrite, medicationService onto the one invalid, medicationFormData and medicationStatusForm onto formString, and the medications sheet routes' shouldRevalidate onto the shared one
 
-- status: triaged
+- status: landed
 - prd: code-health-9
-- owner:
-- commit:
+- owner: prd/code-health-9
+- commit: cd6655398
 
 - 2026-11-28 (plan/code-health-7): Cut from B-1076, B-1077 and B-1078 by the code-health-7 planner, 2026-11-28: lib/medications/, routes/app/groups/medications/ and medicationService.ts are med-intervals' hot files, so this waits for it with code-health-9 (the guards list these files until then).
+- 2026-11-29 (plan/code-health-9): Planned by the code-health-9 planner, 2026-11-29: B-1086 is slices 1-2 (device SQL guard emptied), B-1088 slices 3-6 (writers, medicationService, forms, a new shared submit-only shouldRevalidate in lib/core/revalidate.ts).
 
 ### B-1092 · feature · Jot can search and filter the timeline by symptoms, medication doses, or any other filter we can…
 
@@ -1166,15 +1116,6 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 - 2026-11-29 (Robert Bo Davis): Held 2026-11-29 on the user's word: they need to think about this more and discuss it with alpha testers.
 
-### B-1096 · chore · Move the medication list, weekly and emergency print sheets into a shared print feature folder so the booklet stops importing route folders
-
-- status: ready
-- prd: fixes-nit
-- owner: prd/fixes-nit
-- commit: 8ce49c7f6
-
-- 2026-11-28 (prd/care-booklet): From care-booklet (PRD Notes, the import exception): booklet pages import them through index.ts in medications/print/, medications/print/week/ and profile/print/. Do it after med-intervals lands.
-
 ### B-1109 · bug · CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d…
 
 - status: staging
@@ -1184,19 +1125,6 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 - 2026-11-29 (prd/fixes-tooling): [ci-key 943795992e9d] Fails on dev too; found by prd/fixes-tooling in https://github.com/caretook/caretook.com/actions/runs/46232324238. First failure: AssertionError: the check's lines: expected 'scripts/project/prompt-golden.txt:667…' to contain 'project-check: ok' at /home/runner/work/caretook.com/caretook.com/scripts/project/project-data.test.mjs:27:59 at file:///home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/vitest@5.1.0_@types+node@24.19.2_@vitest+browser-playwright@5.1.0_@vitest+ui@5.1.0_vite_4ad326831fd8730b7608e0cf2df5ee30/node_modules/vitest/dist/chunks/run.CjdgFZiW.js:1632:35 at file:///home/runner/work/ca…
 - 2026-11-29 (prd/fixes-bug): Same ci-key as B-1101; run 46232324238 (head 2bb32437) predates the fix 50fa546d1 (pin Risa v0.3.0). On prd/fixes-bug synced with dev, project-data.test.mjs passes with HOME/XDG pointed at an empty dir. Closed as fixed by 50fa546d1.
-
-### B-1117 · chore · Widen the plan-reference guard to comments naming a topic without the word PRD (hyphenated topic names from the PRD table, like '(appointments-2)', '(tags-2)': about 455 lines in 307 files, most in apps/), and rewrite them to say what the code does
-
-- status: staging
-- prd: code-health-13
-- owner: prd/code-health-13
-- commit: 3fbdc703e
-
-- 2026-11-29 (plan/code-health-12): Filed by the code-health-12 planner (2026-11-29, decided by skeptic s128, ask a497): B-1090's note flagged these; code-health-12's six slices are full with the guard's current matches. Area and doc names (app-shell, ui-kit, care-periods) are not plan references; single-word topic names can't be matched safely.
-- 2026-11-29 (Robert Bo Davis): Proposed code-health-13 (after code-health-12): code-health-12's follow-up, about 455 lines in 307 files, far too big for a fix.
-- 2026-11-29 (prd/code-health-12): code-health-12 left 7 free-limits-2 hot files in the guard's LEFT (one plan-naming line each): packages/api/src/callLimits.ts:10, packages/api/src/care-groups/groups.ts:24, packages/auth/src/limits.ts:6, packages/auth/src/tickets.ts:27, packages/data/src/db/schema/auth/legalAcceptance.ts:15, oauth.ts:19, user.ts:42. Sweep them once free-limits-2 lands, then collapse SWEPT's four packages/ prefixes to packages/ (apps/ and scripts/ are already whole).
-- 2026-11-29 (plan/code-health-13): code-health-13 planned: the guard learns hyphenated topic names (PRD table and plans/ file names, minus area names and bare quick-entry) in a second list NAMED, then six one-per-wave sweeps (~402 lines in ~270 files) and the free-limits-2 LEFT retry; slice 6 merges NAMED into SWEPT.
-- 2026-11-29 (prd/code-health-13): code-health-13 done: guard merged (SWEPT = apps/, packages/, scripts/ with both matchers; NAMED dropped). LEFT keeps 7 free-limits-2 files (packages/api/src/callLimits.ts, care-groups/groups.ts, packages/auth/src/limits.ts, tickets.ts, packages/data/src/db/schema/auth/legalAcceptance.ts, oauth.ts, user.ts); staleLeft flags them once free-limits-2 stops.
 
 ### B-1120 · bug · Weekly sheet lays out each day by the present schedule only, not the timing that day had, so a mid-week schedule change (clock or interval) prints wrong lines for the earlier days
 
@@ -1218,12 +1146,13 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1122 · bug · CI flake: packages/data/src/db/resetStaging.int.test.ts: resetStaging wipes everything but real sign-ins, reseeds, and …
 
-- status: triaged
+- status: landed
 - prd: fixes-tooling
-- owner:
-- commit:
+- owner: prd/fixes-tooling
+- commit: ebcc385d5
 
 - 2026-11-29 (Robert Bo Davis): [ci-key b5b3b5a3d741] Flaked (passed on its rerun); found by prd/code-health-12. First failure: Error: Test timed out in 60000ms. If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout". at task (file:///home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/vitest@5.1.0_@types+node@24.19.2_@vitest+browser-playwright@5.1.0_@vitest+ui@5.1.0_vite_4ad326831fd8730b7608e0cf2df5ee30/node_modules/vitest/dist/chunks/run.CjdgFZiW.js:2700:43) at Object.<anonymous> (file:///home/runner/work/caretook.com/caretook.com/node_mo…
+- 2026-11-29 (slice/fixes-tooling/131): Cause: deleting N entries of one group ran timeline_entry_rescheduled_to_fk's SET NULL check as a group scan per row (N^2); wipe of 10,000 leftover entries 5.5 s -> 0.6 s with partial index timeline_entry_rescheduled_to_idx (migration 0058). Slice 131, 67ecb991b.
 
 ### B-1123 · chore · Take todo.event_id out of the device schema (apps/web/app/lib/sync/schema.ts), TodoRow and LocalTodo in todos.sync.ts, the browser-test fixtures and DEVICE_ONLY_COLUMNS in syncRegistry.test.ts
 
@@ -1233,16 +1162,6 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit:
 
 - 2026-11-29 (plan/contract-migrations-2): Device half of B-1062, cut at planning (plans/contract-migrations-2-plan.md): about four slices. Also the releaseEvent comment in apps/web/app/lib/timeline/timeline.sync.ts, the eventId link check in apps/web/app/lib/todos/todos.sync.ts, and quickEntry.sync.ts's eventId: null on the todo row. The todo inputs' eventId (a link) stays unless this topic decides otherwise. No precondition: no stream carries the column.
-
-### B-1124 · change · Dark tab bar glass: at the PRD's 40% the Jot tab bar no longer stands apart from a card in dark mode (1.00:1 against base-100); decide whether dark glass goes back up
-
-- status: dropped
-- prd: fixes-ui
-- owner:
-- commit:
-
-- 2026-11-29 (prd/jot): From jot slice 3 (0d0d15fa3): frame.browser.test's dark card-contrast assertion dropped and page threshold lowered to 1.2 to follow the PRD's 40% glass. Look at it on a phone in dark mode once jot wave 2 lands.
-- 2026-11-29 (prd/fixes-ui): 2026-11-29 (prd/fixes-ui): Decided by skeptic s136 (ask a532, the user can veto): keep 40% in both themes, as the user chose on B-1083 (was 70% dark). No change; reopen if vetoed.
 
 ### B-1125 · bug · Todo Undo toast closed with its x: a tick within 10 s still joins the old offer and reads 'Done: 2 to-dos'
 
@@ -1255,7 +1174,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1126 · bug · Jot window jumps up and cuts off its top when the keyboard opens (installed PWA only)
 
-- status: ready
+- status: staging
 - prd: fixes-ui
 - owner: prd/fixes-ui
 - commit: 090242e73
@@ -1264,19 +1183,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-29 (Robert Bo Davis): Proposed fixes-ui: a layout fault in the Jot window (B-1083's, jot is closed), no data at stake; small enough for a wave.
 - 2026-11-29 (Robert Bo Davis): Proposed fixes-ui: a layout fault in the Jot window (B-1083's; jot is closed), no data at stake; small enough for a wave.
 
-### B-1127 · bug · Jot is too slow to open on the first tap; quick entry has to feel instant
-
-- status: staging
-- prd: fixes-perf
-- owner: prd/fixes-perf
-- commit: 859711b98
-
-- 2026-11-29 (Robert Bo Davis): From the inbox: User 2026-11-29: 'Jot modal is too slow to open on first click. If it is supposed to be quick entry it has to feel quick.' First open only, so likely the lazy-loaded Jot chunk (parser, cards) fetched on tap; preload it when the app is idle or on pointerdown, and show the window and input before the rest loads. (inbox key 6bd50782c12b)
-- 2026-11-29 (Robert Bo Davis): Proposed fixes-perf: first-open speed of the Jot window. Coordinate with B-1128 (focus on open, fixes-ui): iOS opens the keyboard only if the input exists and is focused within the tap, so the window and input must render without waiting on the lazy chunk.
-
 ### B-1128 · bug · Jot doesn't focus its input on open; the user should be able to type at once
 
-- status: ready
+- status: staging
 - prd: fixes-ui
 - owner: prd/fixes-ui
 - commit: a446723f5
@@ -1331,18 +1240,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 - 2026-11-29 (Robert Bo Davis): The user, 2026-11-29: 'lets think about avatars on cards later. Add a backlog entry for figuring them out in an interactive session with me later.' Context: a tester read the event card's author avatar as 'assigned to'; the user: 'that icon isn't really assigned to, it is who input it.' Ties to B-1130 (members with roles) and B-1131 (open slots). Plan it inline with the user, never unattended.
 
-### B-1134 · chore · Before the next staging candidate cut: run free-limits-2's read-only shared-inbox-key count on staging (the query in ask a507); above 0, the user picks which account keeps each inbox before migration 0055's unique index reaches staging
-
-- status: staging
-- prd: hosting
-- owner:
-- commit:
-
-- 2026-11-29 (prd/free-limits-2): Moved here 2026-11-29 from free-limits-2's pre-landing gate: 0055 has been in dev since wave 1, so the risk is the staging promotion, not the wave 3 landing. Run it via the Database access action (db-access.yml, read-only, expiring) or by the user. If it's skipped, a failing index stops the deploy's migrate step and the previous deploy stays live.
-
 ### B-1135 · bug · Reset staging fails: the wipe deletes from admin_audit_log, which the app role can't DELETE since the audit log went append-only (B-332); keep APP_APPEND_ONLY_TABLES out of the wipe
 
-- status: landed
+- status: staging
 - prd: fixes-bug
 - owner: prd/fixes-bug
 - commit: 9c0595ea3
@@ -1351,7 +1251,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1136 · change · Pull to refresh: pin the spinner to the body so it shows above the fold; set the body background…
 
-- status: ready
+- status: staging
 - prd: fixes-ui
 - owner: prd/fixes-ui
 - commit: 090242e73
@@ -1361,16 +1261,17 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1137 · bug · CI flake: apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx: the list's Tag filter ?tag= narro…
 
-- status: triaged
+- status: landed
 - prd: fixes-tooling
-- owner:
-- commit:
+- owner: prd/fixes-tooling
+- commit: 2d9afb656
 
 - 2026-11-29 (Robert Bo Davis): [ci-key 7b8ee58fad35] Flaked (passed on its rerun); found by rc/20261129-1625 in https://github.com/caretook/caretook.com/actions/runs/46283934692. First failure: Error: expected { q: 'lisin', …(2) } to deeply equal { q: 'lisin', …(1) } at Proxy.__VITEST_POLL_CHAIN__ (http://127.0.0.1:36947/node_modules/.vite/vitest/58cf8ec96f1f9266cf3c45bffb8a3488ce3393e3/deps/index.CZzC1gGg-CNxlpHSe.js?v=de4a95a0:5950:47) at http://127.0.0.1:36947/home/runner/work/caretook.com/caretook.com/apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx?import&browserv=1812567600000:172:43 at async http://127.0.0.1:36947/node_modules/.vite/vitest/…
+- 2026-11-29 (slice/fixes-tooling/132): Cause: SearchFilterBar's keystroke built ?q= from the last rendered location; RR renders navigations in a transition, so a key typed before a Filter choice rendered wrote the old status back. Fixed in the bar (reads router.state, pending location first); deterministic component test added. Quarantine entry still in scripts/ci/quarantine.txt for risa ci to drop.
 
 ### B-1138 · change · Top nav header sticky on scroll, shrinking a bit with smooth motion once the user starts scrolling;…
 
-- status: ready
+- status: staging
 - prd: fixes-ui
 - owner: prd/fixes-ui
 - commit: 6ba81b705
@@ -1380,7 +1281,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1139 · bug · New version reload prompt sits too high on every screen size
 
-- status: ready
+- status: staging
 - prd: fixes-ui
 - owner: prd/fixes-ui
 - commit: 6ba81b705
@@ -1390,7 +1291,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1140 · bug · Jot first open is still too slow after B-1127's fix
 
-- status: ready
+- status: staging
 - prd: fixes-ui
 - owner: prd/fixes-ui
 - commit: 660c44e22
@@ -1407,6 +1308,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit:
 
 - 2026-11-29 (plan/undo-first): 2026-11-29 (plan/undo-first): the rest of B-1040, cut from undo-first to keep it at six slices; scope in plans/undo-first-prd.md, The whole plan.
+- 2026-11-29 (plan/undo-first): a544 defaulted to: allow the parent's tick, also ticking its open subtasks with one Undo, only those the member could tick; else it stays disabled.
 
 ### B-1142 · feature · Account settings: change your email (current inbox approves, new inbox confirms); cut from B-338
 
@@ -1416,12 +1318,206 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit:
 
 - 2026-11-29 (plan/account-security-3): Cut from B-338 by account-security-3's planner (2026-11-29) to keep that PRD at six slices; B-338 ships name and password. Design and skeptic s141's fixes in plans/account-security-3-prd.md, Notes (for account-security-5's planner).
+- 2026-11-29 (plan/account-security-5): Planned in plans/account-security-5-prd.md (2026-11-29): five slices (two emails, sending, the confirm step's checks, the Email card, the link's results); runs after account-security-4 for its two-factor gate on /verify-email. Skeptic s151 go.
 
 ### B-1143 · change · The /app header's buttons (search, group menu, account menu) are 32px tall, under the 44px tap target
+
+- status: staging
+- prd: fixes-ui
+- owner: prd/fixes-ui
+- commit: d15aab844
+
+- 2026-11-29 (prd/fixes-ui): From fixes-ui slice 127 (B-1138): the sticky header keeps its controls' size when compact, but they were 32px before; enlarging them changes the layout headerFit covers. Follow-up, not done in wave 28.
+
+### B-1144 · bug · Sign-out browser check (session-end) flaked on the staging candidate: tapping a row's kind filter…
+
+- status: staging
+- prd: fixes-ui
+- owner: prd/fixes-ui
+- commit: 8058c1116
+
+- 2026-11-29 (Robert Bo Davis): From the inbox: Sign-out browser check (session-end) flaked on the staging candidate: tapping a row's kind filter didn't navigate; maybe the sticky shrinking header (B-1138) moves the row mid-tap / 2026-11-29: candidate rc/20261129-1733 (PR #433, 7227dd19, run 46290295908) braked: check:session-end is on the brake list; it failed (TimeoutError page.waitForURL at scripts/browser-checks/session-end.spec.mjs:244, after kindFilter.click()) and passed on the rerun. The header became sticky and shrinks on scroll in the same landing (B-1138, slice 127, PR #432), so the row may move as it's tapped. Earlier fix on this step: B-1054. The user chose: hold staging, send to fixes-ui; after the fix lands, close PR #433 and cut again. (inbox key bd0d3d7d43f5)
+- 2026-11-29 (Robert Bo Davis): Triaged to fixes-ui on the user's word (hold staging, send to UI fixes): a likely side effect of B-1138; blocks the staging deploy.
+- 2026-11-29 (slice/fixes-ui/131): Cause: test race, not the header. session-end read the first row's kind href, then clicked a fresh .first(); the locally written unsent note became the first row between, so the tap went to ?kind=note (CI log: navigated to kind=note). Fixed in the spec; component test added that a row link tapped across the compact switch filters.
+
+### B-1145 · change · Timeline rows: the ⋯ menu sits above the author's avatar in both looks (Condensed puts it to the…
+
+- status: staging
+- prd: fixes-ui
+- owner: prd/fixes-ui
+- commit: 037ec6bd8
+
+- 2026-11-29 (Robert Bo Davis): From the inbox: Timeline rows: the ⋯ menu sits above the author's avatar in both looks (Condensed puts it to the left today), from one shared actions-and-avatar piece / 2026-11-29, the user: 'why is the ... menu to the left of the user avatar on condensed and above on full view of the timeline? it should be above on both and they should share a component'. Today apps/web/app/components/entry/TimelineEntryRow.tsx (B-1015) stacks the ⋯ over the avatar in Full and lines them up on the first text line in Condensed, by design (its doc comment). Change: one shared aside (⋯ above avatar) for both looks; update the comment and the timeline/components docs. Check the condensed row's height and tap room (44px targets, see B-1143). (inbox key d5e56ec3c782)
+- 2026-11-29 (Robert Bo Davis): Triaged to fixes-ui: layout of the shared timeline row.
+
+### B-1146 · feature · As-needed medications: a minimum hours between doses (e.g. at least 4 h), shown on Today and the…
+
+- status: triaged
+- prd: med-intervals-4
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): From the inbox: As-needed medications: a minimum hours between doses (e.g. at least 4 h), shown on Today and the medication as when the next dose is allowed, and in the schedule text; the same stored field the printed as-needed dose log (B-1028) needs (user, 2026-11-29) (inbox key 5acbeb92654e)
+- 2026-11-29 (Robert Bo Davis): Triaged to med-intervals-2: same schedule jsonb and form as interval Med times (B-981); lands before care-booklet-4, whose as-needed dose log (B-1028) prints this gap
+- 2026-11-29 (plan/med-intervals-2): Planned (plan/med-intervals-2, 2026-11-29): the user split interval Med times (a561 'Rework and split', after skeptic send-backs s147, s148): med-intervals-2 = storage, engine, server and device reads (B-981, 6 slices); med-intervals-3 = current-round rule, round lookups, Med time form (B-1159); med-intervals-4 = as-needed Med times (B-1160) and the as-needed minimum gap (B-1146); care-booklet-4 now after med-intervals-4.
+
+### B-1147 · bug · Jot dialog: the label and close X should sit in the modal's top padding, so the 'Jot down what…
+
+- status: staging
+- prd: fixes-ui
+- owner: prd/fixes-ui
+- commit: 037ec6bd8
+
+- 2026-11-29 (Robert Bo Davis): From the inbox: Jot dialog: the label and close X should sit in the modal's top padding, so the 'Jot down what happened' box looks evenly centered in the modal (equal space on every side) when the dialog is just that box (user, 2026-11-29) (inbox key 811dcd95f56f)
+- 2026-11-29 (Robert Bo Davis): Triaged to fixes-ui: layout of the Jot dialog's header (look, layout); check the shared modal header in ui/ so every modal gets it, per one shared display
+
+### B-1148 · bug · Jot symptom/vitals parsing misses a unit before the number or with no space: 'bpm 97' and 'bpm97'…
+
+- status: staging
+- prd: fixes-bug
+- owner: prd/fixes-bug
+- commit: 3cd3382b1
+
+- 2026-11-29 (Robert Bo Davis): From the inbox: Jot symptom/vitals parsing misses a unit before the number or with no space: 'bpm 97' and 'bpm97' fail while '97bpm' and '97 bpm' work; '97hr' fails while '97 hr' works. Fix every match type (all units and kinds) and add table tests covering each spacing and order: number then unit with and without a space, unit then number with and without a space (user, 2026-11-29) (inbox key 82900d6c8ce2)
+- 2026-11-29 (Robert Bo Davis): Triaged to fixes-bug: wrong parse of what the user typed (wrong behaviour or data); the fix is the matcher plus a table test over every unit and kind for each spacing and order
+
+### B-1149 · bug · Printed to-do list (care booklet): nested to-dos' indents look wrong; every depth should print a…
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): From the inbox: Printed to-do list (care booklet): nested to-dos' indents look wrong; every depth should print a clear, even step under its parent (now capped at two levels) (inbox key 1dc5b6b64b1a)
+- 2026-11-29 (Robert Bo Davis): Booklet todos.tsx: INDENT stops at pl-14 (depth 2); user says indents look wrong.
+
+### B-1150 · change · Care booklet contacts page: 'Call first' and 'Care team' side by side, Call first the left column…
+
+- status: landed
+- prd: fixes-ui
+- owner: prd/fixes-ui
+- commit: 029263a00
+
+- 2026-11-29 (Robert Bo Davis): From the inbox: Care booklet contacts page: 'Call first' and 'Care team' side by side, Call first the left column and Care team the right, each list one column reading down (now each list splits into two columns, hard to read) (inbox key 793d87eb8bcb)
+- 2026-11-29 (Robert Bo Davis): Booklet contacts.tsx: LIST grid is sm/print:grid-cols-2 per list; make the two lists the columns instead. B-1149 Booklet todos.tsx: INDENT stops at pl-14 (depth 2); user says indents look wrong.
+
+### B-1151 · feature · Two-factor required for owners, admins and staff (group creation, promotion, a grace period); breached-password check on sign-up, password change and reset; notice emails for two-factor on, off or reset; cut from B-85
+
+- status: triaged
+- prd: account-security-6
+- owner:
+- commit:
+
+- 2026-11-29 (plan/account-security-4): Cut from B-85 by account-security-4's planner (2026-11-29) to keep that PRD at six slices. Design notes in plans/account-security-4-prd.md Notes. Staff reset is admins only (a562, skeptic s149).
+
+### B-1152 · feature · QR code on the two-factor setup card (needs a new dependency, the user's approval); cut from B-85
+
+- status: triaged
+- prd: account-security-6
+- owner:
+- commit:
+
+- 2026-11-29 (plan/account-security-4): From account-security-4's planner (2026-11-29): setup shows the key and an otpauth link; a QR code needs a new dependency, so the user approves it first.
+
+### B-1153 · change · Hide Jot from Viewers: no Jot tab in the phone footer nav and no fixed Jot button (bottom right) on tablet and desktop, and its / and Cmd/Ctrl+K shortcuts off; today they see it and get the reader refusal
+
+- status: landed
+- prd: fixes-ui
+- owner: prd/fixes-ui
+- commit: e1c59d116
+
+- 2026-11-29 (Robert Bo Davis): From the inbox: Hide Jot from readers: no Jot tab in the phone footer nav and no Jot icon on tablet and desktop for viewers (and Easy viewers), and its / and Cmd/Ctrl+K shortcuts off; today they see it and get the reader refusal / User, 2026-11-29: 'We need to hide Jot from Viewers in the mobile footer nav and the icon on desktop/tablet'. Gate on canLog (useOfferQuickEntry), per 'people who can't act see no controls'. Files: routes/app/layout/JotButton.tsx, SectionNav.tsx, route.tsx; the tab bar must still lay out without the Jot slot. READER_REFUSAL stays for any other way in. (inbox key 59b6fb604a07)
+- 2026-11-29 (Robert Bo Davis): Triaged to fixes-ui: hides a control readers can't use; small, the tab bar and header Jot button only.
+- 2026-11-29 (Robert Bo Davis): Correction from the user, 2026-11-29: 'there is no jot icon in the header, it is a fixed element in the bottom right.' On tablet and desktop, hide the fixed bottom-right Jot button.
+- 2026-11-29 (Robert Bo Davis): From the user, 2026-11-29: 'easy viewer already skips the nav bar and fixed element, so nothing needed there'. Scope: the Viewer role only.
+
+### B-1154 · change · Pull to refresh on phones: the header and footer navs stay fixed while the page pulls down, which…
+
+- status: landed
+- prd: fixes-ui
+- owner: prd/fixes-ui
+- commit: 3ae991a60
+
+- 2026-11-29 (Robert Bo Davis): From the inbox: Pull to refresh on phones: the header and footer navs stay fixed while the page pulls down, which looks bad; the frame should move as one with the pull / User, 2026-11-29: 'on pull to refresh, the header nav and footer nav on mobile stay fixed and it looks bad.' Follows B-1136 (spinner pinned to the body, primary color behind the pull, landed in dev 090242e73, not yet on staging). Code: apps/web/app/routes/app/layout/PullToRefresh.tsx, usePullToRefresh.ts. Check how the fixed header and tab bar should behave during the pull with the user's eye in the hand-off. (inbox key d19dbade50b6)
+- 2026-11-29 (Robert Bo Davis): Triaged to fixes-ui: look of the app frame during pull to refresh, beside B-1136.
+
+### B-1155 · chore · Connect: drop submitConnectPage's plain scope fallback now that the consent page posts scope:<groupId> (testing.ts, oauth.int.test.ts may still send it)
+
+- status: triaged
+- prd: fixes-nit
+- owner:
+- commit:
+
+- 2026-11-29 (prd/connectors-6): From connectors-6 slice 4's hand-off: the page no longer sends plain scope; the fallback in packages/api/src/connectors/connect.ts only serves test helpers.
+
+### B-1156 · bug · CI flake: apps/web/app/routes/app/groups/medications/print/print.browser.test.tsx: the weekly chart Next, Previous and …
+
+- status: triaged
+- prd: fixes-tooling
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): [ci-key 68743c62c90f] Flaked (passed on its rerun); found by prd/undo-first. First failure: Error: expected '2027-06-07' to be '2027-05-31' // Object.is equality at Proxy.__VITEST_POLL_CHAIN__ (http://127.0.0.1:42219/node_modules/.vite/vitest/58cf8ec96f1f9266cf3c45bffb8a3488ce3393e3/deps/index.CZzC1gGg-CNxlpHSe.js?v=1f10a6b9:5950:47) at http://127.0.0.1:42219/home/runner/work/caretook.com/caretook.com/apps/web/app/routes/app/groups/medications/print/print.browser.test.tsx?import&browserv=1812567600000:299:31 at async http://127.0.0.1:42219/node_modules/.vite/vitest/58cf8ec…
+
+### B-1157 · change · Hide the empty Timeline's 'Add an entry' button from Viewers: it opens Jot, where they get the reader refusal
 
 - status: triaged
 - prd: fixes-ui
 - owner:
 - commit:
 
-- 2026-11-29 (prd/fixes-ui): From fixes-ui slice 127 (B-1138): the sticky header keeps its controls' size when compact, but they were 32px before; enlarging them changes the layout headerFit covers. Follow-up, not done in wave 28.
+- 2026-11-29 (prd/fixes-ui): Found by slice 135 (B-1153): EmptyToday in routes/app/groups/timeline/route.tsx still calls openQuickEntry for Viewers. People who can't act see no controls; gate on canLog.
+
+### B-1158 · chore · Share useSubmitOnce: lift it out of routes/account/AuthCard.tsx so the two-factor card uses it instead of its own busy guard
+
+- status: triaged
+- prd: fixes-nit
+- owner:
+- commit:
+
+- 2026-11-29 (prd/account-security-4): From account-security-4 slice 3: useTwoFactor.ts keeps its own one-request-at-a-time ref because useSubmitOnce is route-local and submits to a route action. One shared double-tap guard per the one-control rule.
+
+### B-1159 · feature · Interval Med times, part 3: one current-round rule (due now, else the next) for the lookups that pick a round by passId alone (give_pass passDoses, the device's quick-entry give-pass, useQuickEntryPasses, the Dose sheet's asked, log_past_doses roundOf), and the Med time form's Every few hours (B-981, split by the user a561)
+
+- status: triaged
+- prd: med-intervals-3
+- owner:
+- commit:
+
+- 2026-11-29 (plan/med-intervals-2): Planned (plan/med-intervals-2, 2026-11-29): the user split interval Med times (a561 'Rework and split', after skeptic send-backs s147, s148): med-intervals-2 = storage, engine, server and device reads (B-981, 6 slices); med-intervals-3 = current-round rule, round lookups, Med time form (B-1159); med-intervals-4 = as-needed Med times (B-1160) and the as-needed minimum gap (B-1146); care-booklet-4 now after med-intervals-4.
+
+### B-1160 · feature · As-needed Med times: a Med time given as needed, its medications together (B-981's other half, split by the user a561)
+
+- status: triaged
+- prd: med-intervals-4
+- owner:
+- commit:
+
+- 2026-11-29 (plan/med-intervals-2): Planned (plan/med-intervals-2, 2026-11-29): the user split interval Med times (a561 'Rework and split', after skeptic send-backs s147, s148): med-intervals-2 = storage, engine, server and device reads (B-981, 6 slices); med-intervals-3 = current-round rule, round lookups, Med time form (B-1159); med-intervals-4 = as-needed Med times (B-1160) and the as-needed minimum gap (B-1146); care-booklet-4 now after med-intervals-4.
+
+### B-1161 · bug · Sign-in two-factor step: a locked account (ACCOUNT_TEMPORARILY_LOCKED, 15 minutes) shows the generic 'wait a minute' message
+
+- status: triaged
+- prd: fixes-ui
+- owner:
+- commit:
+
+- 2026-11-29 (prd/account-security-4): From account-security-4 slice 4: Better Auth's lock answers 429, so the step shows requestFailure's generic rate-limit text though the lock lasts 15 minutes. A specific message in authMessages.
+
+### B-1162 · change · FormData text reads onto core/form.ts formString: the local text helpers in contactForm, periodFormData, providerFormData, todoFormData, detailsFormData, basicsFormData, helpActions, accountActions, suppressionsData, and the inline typeof reads in devices, assistants, home route, memberContact, PublicForm
+
+- status: triaged
+- prd: code-health-15
+- owner:
+- commit:
+
+- 2026-11-29 (plan/code-health-10): Cut from B-1078 by the code-health-10 planner, 2026-11-29: the shouldRevalidate half fills code-health-10's six slices. File list from plans/code-health-7-prd.md Notes (medications form modules are B-1088's); re-derive on dev.
+
+### B-1163 · chore · Leftovers of code-health-9: libLayout.test.ts's comment says files still hold SQL, and three trimmed wordings in components.md
+
+- status: triaged
+- prd: fixes-nit
+- owner:
+- commit:
+
+- 2026-11-29 (prd/code-health-9): apps/web/app/libLayout.test.ts:87 still says 'The files below still hold some' though SQL_EXCEPTIONS is empty. The code-health-9 docs fold (388cf50ff) shortened docs/domain/components.md to stay in budget and lost meaning: Size dropped 'regions' from 'split out a loader, hook, regions'; the lint gotcha says 'browser tests, test/, worlds' for '*.browser.test.tsx, test/ and *World.tsx'; the wait-on-an-element gotcha dropped 'since settle covers the database only' and says 'first' for 'before acting'. Restore what matters, trimming elsewhere (doc is at exactly 10240 B).

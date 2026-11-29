@@ -51,10 +51,6 @@ const button = (text: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === text);
 const menuItem = (text: string) =>
   [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((m) => m.textContent?.trim() === text);
-const dialogButton = (text: string) =>
-  [...document.querySelectorAll<HTMLButtonElement>("dialog[open] button")].find(
-    (b) => b.textContent?.trim() === text,
-  );
 const idOf = (path: string) => path.split("/").at(-1)!;
 
 beforeEach(() => fixClock(NOW));
@@ -104,7 +100,6 @@ const goBack = async () => userEvent.click(await found(backLink));
 const deleteFromMenu = async () => {
   await userEvent.click(await found(ENTRY_MENU));
   await userEvent.click(await found(() => menuItem("Delete")));
-  await userEvent.click(await found(() => dialogButton("Delete")));
 };
 
 describe("a new event from Add > Event", () => {

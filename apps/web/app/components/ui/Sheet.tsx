@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
-import { useKeyboardInset } from "~/lib/app-shell/keyboard";
+import { useViewportInsets } from "~/lib/app-shell/keyboard";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { IconButton } from "./IconButton";
 import { useSheetChanges } from "./useSheetChanges";
@@ -39,9 +39,20 @@ function useMeasuredHeight(on: boolean) {
 
 const OVERLAY = "fixed inset-0 z-50 flex justify-center bg-black/40";
 const FULL_OVERLAY = `${OVERLAY} items-stretch sm:items-center sm:p-4`;
-const CENTER_OVERLAY = `${OVERLAY} items-center pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] pt-[max(1rem,env(safe-area-inset-top))]`;
+const CENTER_OVERLAY = `${OVERLAY} items-center pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))]`;
 const FULL_PANEL =
-  "bg-base-100 sm:rounded-box h-dvh w-full overflow-y-auto overscroll-contain pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] shadow-xl sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:p-6";
+  "bg-base-100 sm:rounded-box h-dvh w-full overflow-y-auto overscroll-contain pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] shadow-xl sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:px-11 sm:pt-0 sm:pb-11";
+// A card's title and Close sit in its top padding: the padding is 44px on
+// every side (`p-11`), the title row fills the top band, and Close (32px, its
+// hit area 44px) is centred in the top-right corner's 44px square, so the
+// content is as far from the top edge as from the sides and bottom. A title
+// that wraps pushes the content down rather than overlapping it. The full
+// placement does the same from `sm`, where it is a card too; below `sm` it is
+// the whole screen, with no card edge to even out and every pixel of width
+// needed for its forms, so it keeps its narrow insets and the row above the
+// content.
+const CENTER_HEADER = "-mr-11 flex min-h-11 items-center justify-between gap-2";
+const FULL_HEADER = "mb-1.5 flex items-center justify-between gap-2 sm:-mr-11 sm:mb-0 sm:min-h-11";
 const CENTER_PANEL =
   "bg-base-100 rounded-box max-h-full w-full max-w-lg overflow-y-auto overscroll-contain shadow-xl motion-safe:transition-[height] motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease)";
 
@@ -54,9 +65,10 @@ const CENTER_PANEL =
  * `z-50`, above the tab bar (`z-40`).
  *
  * `placement="center"`: a centred card at every width, inset from the edges
- * (at most `max-w-lg`). Its height is its content's, up to the space left
- * above the on-screen keyboard (`useKeyboardInset`), and it is centred in that
- * space, scrolling inside past it. As the content grows or shrinks the height
+ * (at most `max-w-lg`). Its height is its content's, up to the visible area
+ * between the top safe-area inset and the on-screen keyboard
+ * (`useViewportInsets`), and it is centred in that space, scrolling inside
+ * past it (it shrinks, never sliding above the top). As the content grows or shrinks the height
  * follows on `--motion` (at once under "reduce motion").
  *
  * Sheets are routes, so they usually close by unmounting. React Aria then
@@ -114,18 +126,24 @@ export function Sheet({
   });
 
   const center = placement === "center";
-  const keyboard = useKeyboardInset();
+  const visible = useViewportInsets();
   const [contentHeight, contentRef] = useMeasuredHeight(center && isOpen);
 
   const body = (
     <Dialog className="outline-none">
       {({ close }) => (
         <>
-          <div className="mb-1 flex items-center justify-between gap-2">
-            <Heading slot="title" className="text-lg font-semibold">
+          <div className={center ? CENTER_HEADER : FULL_HEADER}>
+            <Heading slot="title" className="min-w-0 text-lg font-semibold">
               {title}
             </Heading>
-            <IconButton label="Close" icon={X} onPress={close} />
+            <IconButton
+              label="Close"
+              icon={X}
+              onPress={close}
+              hitArea
+              className={center ? "m-1.5" : "sm:m-1.5"}
+            />
           </div>
           {children}
           {/* An unguarded sheet asks too, for a changed sheet under it that Back would close. */}
@@ -154,8 +172,17 @@ export function Sheet({
       data-closing={closing || undefined}
       data-placement={placement}
       className={center ? CENTER_OVERLAY : FULL_OVERLAY}
+      // The card is centred in the visible area: below its top (scrolled down
+      // `visible.top` inside the layout viewport in iOS's installed app) and the
+      // top safe-area inset, above the keyboard. Padding only by the keyboard
+      // let the installed app's scroll carry the card's top under the status bar.
       style={
-        center ? { paddingBottom: `calc(max(1rem, env(safe-area-inset-bottom)) + ${keyboard}px)` } : undefined
+        center
+          ? {
+              paddingTop: `calc(max(1rem, env(safe-area-inset-top)) + ${visible.top}px)`,
+              paddingBottom: `calc(max(1rem, env(safe-area-inset-bottom)) + ${visible.bottom}px)`,
+            }
+          : undefined
       }
     >
       {hold && <NavigationHold {...hold} />}
@@ -167,7 +194,7 @@ export function Sheet({
         style={center && contentHeight !== null ? { height: contentHeight } : undefined}
       >
         {center ? (
-          <div ref={contentRef} className="p-4 sm:p-6">
+          <div ref={contentRef} className="px-11 pb-11">
             {body}
           </div>
         ) : (

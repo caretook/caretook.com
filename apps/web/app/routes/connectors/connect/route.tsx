@@ -14,9 +14,9 @@ import {
 // /connect (web only): the consent step of connecting a
 // member's own AI assistant. Better Auth's OAuth plugin sends the member
 // here with a signed query; signed out, they sign in first and come back.
-// They pick one care group (only groups whose owners turned Assistants on),
-// what the assistant may do (by their role), and tick the consent; Connect
-// records the grant and shows the success step, which returns them to the
+// They tick one or more care groups (only groups whose owners turned
+// Assistants on), what the assistant may do in each (by their role), and
+// tick the consent; Connect records a grant per group and shows the success step, which returns them to the
 // assistant with a code; Cancel returns them with nothing connected. With no
 // group allowing assistants, it lists the member's groups with the switch
 // off, each with "Ask owners to turn this on" for non-owners.

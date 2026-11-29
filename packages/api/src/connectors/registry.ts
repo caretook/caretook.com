@@ -1,4 +1,4 @@
-import type { AppError, AuthUser, ConnectorScope, GroupRoleName } from "@caretook/data";
+import type { AppError, AuthUser, ConnectorScope, GroupRoleName, VerifiedGroup } from "@caretook/data";
 
 import { z } from "zod";
 
@@ -21,6 +21,8 @@ export type ToolContext = {
   now: Date;
   /** Our public origin ("https://caretook.com"), for links to what a write made. */
   origin?: string;
+  /** Every group the connection reaches, as verified for this call (for `list_groups`). */
+  connectionGroups?: readonly VerifiedGroup[];
 };
 
 /** A tool's answer: a short text rendering for the model, and the same as data. */
@@ -43,6 +45,12 @@ export type Tool<I extends z.ZodType = z.ZodType> = {
   scope: ConnectorScope;
   input: I;
   annotations: ToolAnnotations;
+  /**
+   * Answers for the whole connection, not one group: it takes no `group`
+   * (left out of its schema, ignored if sent), and a call stamps no grant's
+   * last use, so no group's owner learns of it.
+   */
+  acrossGroups?: true;
   handler: (input: z.output<I>, ctx: ToolContext) => Promise<ToolOutput | AppError>;
 };
 

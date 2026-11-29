@@ -107,6 +107,70 @@ fieldset:disabled :is(.input, .select, .textarea) {
     "Segoe UI Symbol", "Noto Color Emoji";
 }
 
+/* The /app header (routes/app/layout/route.tsx, B-1138): fixed at the top
+   over a 4rem spacer, 4rem tall at the top of the page and 3rem once the page
+   has scrolled (`data-compact`; `lib/app-shell/appHeader.ts` has the same
+   sizes). --app-header-h is its height now (0 outside /app): its own height,
+   the `top` of every sticky heading under it, and the scroll padding that
+   keeps a scrolled-to element clear of it. What eases (not under reduce
+   motion) is --app-header-squeeze, registered so it can, and 0 at the full
+   height, so the header and the headings under it move together and a header
+   that has just appeared doesn't grow in. */
+@property --app-header-squeeze {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+:root {
+  --app-header-h: 0px;
+}
+:root:has([data-app-header]) {
+  --app-header-h: calc(4rem - var(--app-header-squeeze));
+  scroll-padding-top: var(--app-header-h);
+}
+:root:has([data-app-header][data-compact]) {
+  --app-header-squeeze: 1rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    transition: --app-header-squeeze var(--motion) var(--motion-ease);
+  }
+  :root[data-pull="settle"] {
+    transition:
+      --app-header-squeeze var(--motion) var(--motion-ease),
+      --pull-y var(--motion) var(--motion-ease);
+  }
+}
+
+/* Pull to refresh (routes/app/layout/PullToRefresh.tsx): the whole /app
+   frame (the header, every screen under it, the tab bar) moves down as one by
+   --pull-y while the page is pulled (`data-pull="drag"`, following the
+   finger), then eases back to rest (`"settle"`; at once under reduce motion).
+   A transform only, set only while a pull lasts, so the page's layout never
+   changes and fixed parts keep the viewport the rest of the time. The strip
+   the pull uncovers above the page is the primary colour; the indicator stays
+   where it is, in that strip. The installed app's own overscroll bounce is
+   off, so the page moves only with this. */
+@property --pull-y {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+:root[data-pull] :is([data-app-header-space], [data-app-header-space] ~ :not([data-pull-refresh])) {
+  transform: translateY(var(--pull-y));
+}
+:root[data-pull] [data-tab-bar] {
+  transition: none;
+}
+:root[data-pull] body {
+  background-image: linear-gradient(var(--color-primary) var(--pull-y), transparent var(--pull-y));
+}
+@media (display-mode: standalone) {
+  :root:has([data-app-header]) {
+    overscroll-behavior-y: none;
+  }
+}
+
 /* A day's sticky heading band (DayHeader): the page's own colour, opaque,
    so rows scroll under it unseen. Borderless and window-wide: the shadow
    paints the colour out to both edges and the clip keeps it to the band's
@@ -231,23 +295,35 @@ fieldset:disabled :is(.input, .select, .textarea) {
   }
 }
 
-/* The toast region (`ui/Toast`): 1rem above the bottom edge, or above the
-   tab bar while one shows (phones, group routes, no keyboard), or from `sm`
-   above the corner Jot button (`JotButton`: 56px, 1.5rem in plus the safe
-   area) while it shows, and lifted over the on-screen keyboard where the
-   browser overlays it (`--toast-keyboard`, from the visual viewport; the bar
-   and the button hide then, B-664). */
+/* The toast region (`ui/Toast`): bottom, centred. A small gap above the
+   bottom edge and its safe area; on phones while the tab bar shows (group
+   routes, no keyboard), that gap above the Jot circle, which rises
+   --tab-bar-jot-rise over the bar's top (a centred toast spans it); lifted
+   over the on-screen keyboard where the browser overlays it
+   (`--toast-keyboard`, from the visual viewport; it covers the safe area, and
+   the bar and the corner Jot button hide then, B-664). From `sm` its width
+   stops short of the corner Jot button (`JotButton`: 56px, 1.5rem in from the
+   right) on both sides, so it never needs to rise over it.
+
+   It sat too high (B-1139): on phones it was offset by the whole
+   --tab-bar-height, the page spacer's reserve, which adds --tab-bar-gap above
+   the circle, plus another 1rem; from `sm` it rose over the corner Jot
+   button's full height while it showed, though a centred toast only meets
+   that button when it is wide. */
 [data-toast-region] {
-  bottom: calc(1rem + var(--toast-keyboard, 0px));
+  bottom: calc(1rem + max(env(safe-area-inset-bottom, 0px), var(--toast-keyboard, 0px)));
 }
 @media (width < 40rem) {
   body:has([data-tab-bar]:not([data-keyboard-open])) [data-toast-region] {
-    bottom: calc(1rem + var(--tab-bar-height) + var(--toast-keyboard, 0px));
+    bottom: calc(
+      var(--tab-bar-bottom) + var(--tab-bar-bar) + var(--tab-bar-jot-rise) + 0.5rem +
+        var(--toast-keyboard, 0px)
+    );
   }
 }
 @media (width >= 40rem) {
-  body:has([data-jot-corner]:not([inert])) [data-toast-region] {
-    bottom: calc(1rem + 1.5rem + 3.5rem + env(safe-area-inset-bottom, 0px) + var(--toast-keyboard, 0px));
+  [data-toast-region] {
+    max-width: calc(100vw - 2 * (1.5rem + 3.5rem + 0.5rem + env(safe-area-inset-right, 0px)));
   }
 }
 

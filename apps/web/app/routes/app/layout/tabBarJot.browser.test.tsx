@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
 import { toast } from "~/components/ui";
+import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { renderWithDevice } from "../../../../test/device";
 import { fx, TEST_GROUP } from "../../../../test/fixtures";
 import { PROBE } from "../../../../test/probe";
@@ -9,7 +10,8 @@ import { PROBE } from "../../../../test/probe";
 // The Jot circle in the phone tab bar: between the two halves of the
 // sections, raised above the bar, the phone's way to open the Jot sheet.
 // From `sm` the same button is fixed lower right instead (B-1129), and the
-// header has none. Each half has its own pill.
+// header has none. Each half has its own pill. A Viewer, who can't log, has
+// neither, nor the keys.
 
 const G = `/app/groups/${TEST_GROUP.id}`;
 
@@ -57,7 +59,7 @@ describe("the Jot circle", () => {
     await expect.element(page.getByRole("dialog", { name: JOT })).toBeVisible();
   });
 
-  test("at 420 only the bar's circle; at 640 and 1280 a 56px Jot button fixed 24px from the lower right corner, no header button, no tab bar, and a toast clears it", async () => {
+  test("at 420 only the bar's circle; at 640 and 1280 a 56px Jot button fixed 24px from the lower right corner, no header button, no tab bar, and a toast near the bottom edge clears it", async () => {
     const device = await open();
     await expect.element(circle()).toBeVisible();
     expect(shown(cornerJot()), "the corner button at 420").toBe(false);
@@ -83,7 +85,10 @@ describe("the Jot circle", () => {
       toast({ message: `Saved at ${width}`, timeout: null });
       const shownToast = page.getByRole("alertdialog", { name: `Saved at ${width}` });
       await expect.element(shownToast).toBeVisible();
-      expect(shownToast.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(r.top);
+      // Beside it, not over it: the region's width stops short of the button on both sides.
+      const t = shownToast.element().getBoundingClientRect();
+      expect(t.bottom <= r.top || t.right <= r.left, `the toast clears the button at ${width}`).toBe(true);
+      expect(innerHeight - t.bottom).toBeLessThanOrEqual(24);
 
       await userEvent.click(circle());
       await expect.element(page.getByRole("dialog", { name: JOT })).toBeVisible();
@@ -115,10 +120,59 @@ describe("the Jot circle", () => {
     await expect.poll(() => getComputedStyle(other).opacity).toBe("0");
   });
 
-  test("a reader sees the circle", async () => {
+  test("a Viewer at 420: no Jot tab, and the four sections fill the bar evenly", async () => {
     await open({ role: "viewer" });
     await expect.element(page.getByText(/· reader/)).toBeVisible();
-    await expect.element(circle()).toBeVisible();
+    await expect.poll(() => barOrder()).toEqual(["Timeline", "Planner", "Medications", "Providers"]);
+    expect(circle().query()).toBeNull();
+    const nav = bar()!;
+    expect(nav.querySelector("[data-tab-bar-jot]")).toBeNull();
+    const b = nav.getBoundingClientRect();
+    const [first, second, third, fourth] = [...nav.querySelectorAll<HTMLElement>("a")].map((a) =>
+      a.getBoundingClientRect(),
+    );
+    if (!first || !second || !third || !fourth) throw new Error("four tab links");
+    for (const r of [second, third, fourth]) expect(r.width).toBeCloseTo(first.width, 0);
+    // Edge to edge inside the bar's 2px padding, with no gap between the halves.
+    const left = first.left - b.left;
+    const right = b.right - fourth.right;
+    const gap = third.left - second.right;
+    expect(left).toBeCloseTo(2, 0);
+    expect(right).toBeCloseTo(2, 0);
+    expect(gap).toBeCloseTo(0, 0);
+  });
+
+  test("a Viewer at 640 and 1280: no fixed Jot button", async () => {
+    for (const width of [640, 1280]) {
+      const wide = await open({ role: "viewer", width });
+      await expect.element(page.getByText(/· reader/)).toBeVisible();
+      expect(cornerJot(), `the corner button at ${width}`).toBeNull();
+      expect(circle().query()).toBeNull();
+      await wide.screen.unmount();
+    }
+  });
+
+  test("a Viewer's / and Cmd/Ctrl+K open nothing; a Caretaker's open Jot", async () => {
+    const settled = () =>
+      new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const sheet = () => document.querySelector("[role=dialog] [data-quick-entry]");
+    const viewer = await open({ role: "viewer" });
+    await expect.element(page.getByText(/· reader/)).toBeVisible();
+    for (const keys of ["/", "{Meta>}k{/Meta}", "{Control>}k{/Control}"]) {
+      await userEvent.keyboard(keys);
+      await settled();
+      expect(sheet(), `${keys} as a Viewer`).toBeNull();
+    }
+    await viewer.screen.unmount();
+
+    for (const keys of ["/", "{Meta>}k{/Meta}", "{Control>}k{/Control}"]) {
+      const caretaker = await open({ role: "caretaker" });
+      await expect.element(circle()).toBeVisible();
+      await userEvent.keyboard(keys);
+      await expect.element(page.getByRole("dialog", { name: JOT })).toBeVisible();
+      closeQuickEntry();
+      await caretaker.screen.unmount();
+    }
   });
 
   test("easy mode has no tab bar, so no circle", async () => {

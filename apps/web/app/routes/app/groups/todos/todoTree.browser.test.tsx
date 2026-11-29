@@ -12,7 +12,8 @@ import { addDays, localDate } from "@caretook/data/domain";
 
 // The Todos tab shows trees: a subtask only inside
 // its tree, indented, a done one struck in place (and not in Done); a parent
-// with "n of m done" and a tick that waits on its subtasks; a filter's match
+// with "n of m done" and a tick that waits on its subtasks, its last
+// subtask's toast offering Mark done (to those who may); a filter's match
 // under its parent as a context row; a writer's quick add on every row, a
 // viewer's none; no "Part of" row. Done is trees too (B-1016), paged by tree. The seed's "Get ready for the hospital
 // stay", in fictional form.
@@ -105,6 +106,31 @@ describe("the Todos tab's trees", () => {
     expect(document.querySelector("[data-todo-part-of]")).toBeNull();
     await expect.element(page.getByRole("checkbox", { name: "Mark “Order the cake” done" })).toBeEnabled();
     expect(document.querySelector("[data-todo-quick-add]")).toBeNull();
+  });
+
+  test("ticking a tree's last open subtask leaves the parent open and offers Mark done, which ticks it", async () => {
+    await open();
+    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Order the cake” done" }));
+    const toast = page.getByRole("alertdialog", {
+      name: "Done: Order the cake. Mark “Plan the birthday” done too?",
+    });
+    await expect.element(toast.getByRole("button", { name: "Undo" })).toBeVisible();
+    await expect.element(page.getByRole("checkbox", { name: "Mark “Plan the birthday” done" })).toBeEnabled();
+    expect(titles('[data-todo-section="done"]')).not.toContain("Plan the birthday");
+
+    await userEvent.click(toast.getByRole("button", { name: "Mark done" }));
+    await expect.poll(() => titles('[data-todo-section="done"]')).toContain("Plan the birthday");
+    await expect.element(page.getByRole("alertdialog", { name: "Done: Plan the birthday" })).toBeVisible();
+  });
+
+  test("a viewer's tick of their last subtask under someone else's parent offers no Mark done", async () => {
+    await open("viewer", `${LIST}?who=mine`);
+    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Order the cake” done" }));
+    const toast = page.getByRole("alertdialog", { name: "Done: Order the cake" });
+    await expect.element(toast.getByRole("button", { name: "Undo" })).toBeVisible();
+    await expect.element(toast).toHaveAccessibleName("Done: Order the cake");
+    await expect.element(toast.getByRole("button", { name: "Mark done" })).not.toBeInTheDocument();
+    expect(titles('[data-todo-section="done"]')).not.toContain("Plan the birthday");
   });
 
   test("a viewer sees no + on any row", async () => {

@@ -171,7 +171,7 @@ export function UpcomingList({
         <section key={section.key} aria-labelledby={`day-${section.key}`} data-day={section.key}>
           <h3
             id={`day-${section.key}`}
-            className={`${TITLE_SECTION} bg-base-200/95 text-base-content sticky top-0 z-10 -mx-1 px-1 py-2 backdrop-blur lg:text-lg`}
+            className={`${TITLE_SECTION} bg-base-200/95 text-base-content sticky top-(--app-header-h) z-10 -mx-1 px-1 py-2 backdrop-blur lg:text-lg`}
           >
             {section.label}
           </h3>

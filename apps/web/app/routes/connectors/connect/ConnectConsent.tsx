@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { ConnectGroup, ConnectSuccessData, OffGroup } from "~/.server/connectors";
 import type { ConnectorScope } from "@caretook/data/schema";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Form, useNavigation } from "react-router";
 import {
   CONNECTOR_CONSENT_TEXT,
@@ -97,44 +97,103 @@ export function NoEligibleGroups({ offGroups }: { offGroups: OffGroup[] }) {
   );
 }
 
+/** Why a ticked group offers reading only: its owner set it, the member is a viewer, or the client asked only to read. */
+function ReadOnlyNote({ group }: { group: ConnectGroup }) {
+  return (
+    <p className="text-muted text-sm" data-read-only="">
+      {group.readOnlyByOwner
+        ? CONNECTOR_READ_ONLY_BY_OWNER_LABEL
+        : !isWriterRole(group.role)
+          ? "As a viewer in this group, you can connect for reading only."
+          : "This assistant asked only to read."}
+    </p>
+  );
+}
+
 /**
- * Pick one group, what the assistant may do there (a viewer reads only),
- * and agree; Connect stays disabled until the consent is ticked.
+ * One eligible group: its tick (a repeated `groupId`) and, once ticked, what
+ * the assistant may do there (`scope:<groupId>`; a viewer reads only).
+ */
+function GroupTick({
+  group,
+  ticked,
+  onTick,
+  scope,
+  onScope,
+}: {
+  group: ConnectGroup;
+  ticked: boolean;
+  onTick: (ticked: boolean) => void;
+  scope: ConnectorScope;
+  onScope: (scope: ConnectorScope) => void;
+}) {
+  const widest = group.scopes.at(-1) ?? "read";
+  return (
+    <li className="space-y-2 py-3" data-connect-group={group.id}>
+      <CheckField
+        name="groupId"
+        value={group.id}
+        checked={ticked}
+        onChange={(e) => onTick(e.currentTarget.checked)}
+        label={<span className="font-medium">{groupLabel(group)}</span>}
+      />
+      {ticked && (
+        <div className="space-y-2 ps-8">
+          <ChoiceGroup
+            name={`scope:${group.id}`}
+            label="The assistant may"
+            options={group.scopes.map((s) => ({ value: s, label: CONNECTOR_SCOPE_LABELS[s] }))}
+            value={group.scopes.includes(scope) ? scope : "read"}
+            onChange={onScope}
+          />
+          {widest === "read" && <ReadOnlyNote group={group} />}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/**
+ * Tick the groups to connect (a lone group comes ticked), what the
+ * assistant may do in each, and agree; Connect stays disabled until a group
+ * and the consent are ticked.
  */
 export function ConnectConsent({ groups, error }: { groups: ConnectGroup[]; error?: string }) {
-  const [groupId, setGroupId] = useState(groups[0]!.id);
-  const group = groups.find((g) => g.id === groupId) ?? groups[0]!;
-  const widest = group.scopes.at(-1) ?? "read";
-  const [picked, setPicked] = useState<ConnectorScope>("read");
-  const scope = group.scopes.includes(picked) ? picked : "read";
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(
+    () => new Set(groups.length === 1 ? [groups[0]!.id] : []),
+  );
+  const [scopes, setScopes] = useState<Readonly<Record<string, ConnectorScope>>>({});
   const [agreed, setAgreed] = useState(false);
   const busy = useNavigation().state !== "idle";
+  const groupsLabel = useId();
+
+  const tick = (id: string, on: boolean) =>
+    setTicked((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
 
   return (
     <Form method="post" className="space-y-4" data-connect-form="">
-      <ChoiceGroup
-        name="groupId"
-        label="Care group"
-        options={groups.map((g) => ({ value: g.id, label: groupLabel(g) }))}
-        value={group.id}
-        onChange={setGroupId}
-      />
-      <ChoiceGroup
-        name="scope"
-        label="The assistant may"
-        options={group.scopes.map((s) => ({ value: s, label: CONNECTOR_SCOPE_LABELS[s] }))}
-        value={scope}
-        onChange={setPicked}
-      />
-      {widest === "read" && (
-        <p className="text-muted text-sm" data-read-only="">
-          {group.readOnlyByOwner
-            ? CONNECTOR_READ_ONLY_BY_OWNER_LABEL
-            : !isWriterRole(group.role)
-              ? "As a viewer in this group, you can connect for reading only."
-              : "This assistant asked only to read."}
-        </p>
-      )}
+      <div role="group" aria-labelledby={groupsLabel}>
+        <span id={groupsLabel} className="text-sm font-medium">
+          Care groups
+        </span>
+        <ul className="divide-base-300 divide-y">
+          {groups.map((group) => (
+            <GroupTick
+              key={group.id}
+              group={group}
+              ticked={ticked.has(group.id)}
+              onTick={(on) => tick(group.id, on)}
+              scope={scopes[group.id] ?? "read"}
+              onScope={(scope) => setScopes((prev) => ({ ...prev, [group.id]: scope }))}
+            />
+          ))}
+        </ul>
+      </div>
       <CheckField
         className="text-sm"
         name="consent"
@@ -150,7 +209,7 @@ export function ConnectConsent({ groups, error }: { groups: ConnectGroup[]; erro
           name="intent"
           value="connect"
           variant="primary"
-          disabled={!agreed}
+          disabled={!agreed || ticked.size === 0}
           busy={busy}
           busyLabel="Connecting…"
         >

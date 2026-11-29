@@ -13,13 +13,13 @@
 | 5     | 4    | landed | cffb7e819, fix d1616eba7 (0a1dd6ac6, 8cd775052, d5b8e9b73, 3de592475) |
 | 8     | 4    | landed | 4bbca2df9 (2edc92a0d, 8a9a39ac6)                                      |
 | 6     | 5    | landed | 55721cdb7 (d785c82b3, 649eb4cf5, 8c7bd2f80)                           |
-| 7     | 6    | merged | 58d89bfbf (5d09ca1c3)                                                 |
+| 7     | 6    | landed | 58d89bfbf (5d09ca1c3)                                                 |
 
 **From the user:** (none yet)
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now (2026-11-29):** **wave 6 (the last) landing**: slice 7 merged as 58d89bfbf; components green on 52e277d9 (run 46241530834) after a format-only brake on my own Status edit; `risa sync` needed no merge; no browser checks needed (`--changed`); PR #398; Codex out of credits, so landing `--no-review`. Docs folded (medications.md weekly sheet intervals; connectors.md `add_medication` interval, `todays_doses` `interval`, `dose_schedule` `intervals`). Follow-up B-1120 (fixes-bug, triaged): the weekly sheet uses today's rules for every day. B-938 stays in progress (med-intervals-2 finishes it). After landing: report, then `risa rm med-intervals`.
+**Now (2026-11-29):** **all six waves landed**; wave 6 in dev as c63aefac9 through PR #398 (components green, run 46242784947; Codex out of credits, landed `--no-review`). Report a505 filed; to-test/2026-11-29-0336-med-intervals.md. Follow-up B-1120 (fixes-bug, triaged). B-938 stays in progress for med-intervals-2 (B-981). Topic closed: `risa rm med-intervals`.
 
 ## Architectural decisions
 

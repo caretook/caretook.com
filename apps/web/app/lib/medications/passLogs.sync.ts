@@ -147,8 +147,8 @@ export type LoggedDose = { id: string; details: DoseDetails };
  * transaction, each as it was (its id, author, creation time and tags: a
  * soft-deleted dose keeps its links). The delete scrubbed their words
  * (`removeDoses`, as the server does), so the kept details go back with
- * them, and the upload carries them (`restoreOwnDose` on the server, for the
- * member who deleted them). Doses live again, or no longer this member's to
+ * them, and the upload carries them (`timelineEntryService.restoreOwn` on the
+ * server, for the member who deleted them). Doses live again, or no longer this member's to
  * change, are left alone.
  */
 export const restorePassLog = async (db: SyncDb, doses: readonly LoggedDose[]): Promise<ActionResult> => {

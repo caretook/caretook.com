@@ -1,8 +1,8 @@
 import type { FilterMenuProps } from "./FilterMenu";
 
 import { Search } from "lucide-react";
-import { useEffect, useRef } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useContext, useEffect, useRef } from "react";
+import { UNSAFE_DataRouterContext, useLocation, useNavigate } from "react-router";
 import { FilterMenu, FilterMenuChips } from "./FilterMenu";
 
 /** Navigation state that marks a URL change as the search box's own. */
@@ -47,6 +47,12 @@ export function SearchFilterBar({
 }: SearchFilterBarProps) {
   const location = useLocation();
   const navigate = useNavigate();
+  // The router renders a navigation in a transition, so a keystroke can land
+  // before a filter choice shows: the router's own location (a pending one
+  // first) is the search to add the text to, not this render's.
+  const router = useContext(UNSAFE_DataRouterContext)?.router;
+  const latestSearch = () =>
+    router ? (router.state.navigation.location ?? router.state.location).search : location.search;
 
   const sync = useRef(onChange);
   useEffect(() => {
@@ -80,7 +86,7 @@ export function SearchFilterBar({
                 const next = e.currentTarget.value;
                 onChange(next);
                 void navigate(
-                  { search: withQuery(location.search, next) },
+                  { search: withQuery(latestSearch(), next) },
                   { replace: true, preventScrollReset: true, state: FROM_SEARCH_BOX },
                 );
               }}

@@ -3,7 +3,7 @@ import type { TimelineData } from "./useTimelineData";
 
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { Button } from "~/components/ui";
-import { LANDING_GAP, landingHeld } from "./useJumpLanding";
+import { landingHeld, landingTop } from "./useJumpLanding";
 
 const NOTICE = "[data-jump-notice]";
 /** The timeline's list (`TimelineEntryList`'s section). */
@@ -57,7 +57,7 @@ export function NewerEntries({
     if (!armed || !empty || !newer.has || newer.loading) return;
     load.current();
     // The page was too short to land on the notice: once the oldest day is under it, it goes to the top.
-    if (hold.current) hold.current.top = LANDING_GAP;
+    if (hold.current) hold.current.top = landingTop();
   }, [armed, empty, newer.has, newer.loading]);
 
   // Only a scroll upward loads: landing on the day leaves the rows above it unread.
