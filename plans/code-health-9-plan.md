@@ -8,6 +8,8 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-29). Slice agents on opus (no slice marked `Model: sonnet`).
 
+**Wave 1:** slices 1, 3, 4, 5, 6 worktrees made and agents spawned (opus, 2026-11-29); B-1086, B-1088 claimed. Slice 2 waits on slice 1.
+
 | Slice | Wave | State   | Merge into `prd/code-health-9` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
 | 1     | 1    | started |                                                |
