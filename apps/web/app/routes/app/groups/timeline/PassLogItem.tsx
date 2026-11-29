@@ -2,8 +2,14 @@ import type { TimelineView } from "@caretook/data/schema";
 import type { TimelineEntry } from "~/lib/core/rpc";
 
 import { useId, useState } from "react";
-import { Link } from "react-router";
-import { ASIDE_CLASS, AuthorFilterLink, KindFilterLink, MedicationHeading } from "~/components/entry";
+import { Link, useNavigate } from "react-router";
+import {
+  ASIDE_CLASS,
+  AuthorFilterLink,
+  EntryMenu,
+  KindFilterLink,
+  MedicationHeading,
+} from "~/components/entry";
 import { Chevron, Collapse } from "~/components/ui";
 import { formatTime } from "~/lib/core/format";
 import { medicationEntryText } from "~/lib/medications/medicationEntries";
@@ -16,7 +22,10 @@ import { passLogText } from "@caretook/data/schema";
  * card ("Morning: 3 given, 1 refused") at its earliest dose's time (beside
  * the text, the author's avatar at the end, as on the entries), with a
  * toggle that lists each medication and what happened. Writers' taps open
- * the pass sheet (`sheetTo`); viewers get the toggle only.
+ * the pass sheet (`sheetTo`); viewers get the toggle only. The right column
+ * is the entries' (`TimelineEntryRow`): the shared ⋯ menu over the author,
+ * with Edit (the pass sheet, writers), Copy link (its day, every role) and
+ * Delete (the whole round, `onDelete`, for whoever may change every dose).
  */
 export function PassLogItem({
   view,
@@ -27,6 +36,7 @@ export function PassLogItem({
   authorName,
   authorImage,
   sheetTo,
+  onDelete,
 }: {
   view: TimelineView;
   passLogId: string;
@@ -38,13 +48,17 @@ export function PassLogItem({
   authorImage?: string | null;
   /** The pass sheet's URL, for writers. */
   sheetTo?: string;
+  /** Deletes the whole round; omitted for people who can't (viewers): no Delete. */
+  onDelete?: () => void;
 }) {
+  const navigate = useNavigate();
   const [expanded, setExpanded] = useState(false);
   const listId = useId();
   const text = passLogText(passName, passLogCounts(doses));
   const time = formatTime(occurredAt);
   const author = doses[0]!.createdBy;
   const cards = view === "cards";
+  const name = passName?.trim() || "medications";
 
   const toggle = (
     <button
@@ -91,7 +105,7 @@ export function PassLogItem({
           state={SHEET_LINK_STATE}
           preventScrollReset
           className="hover:bg-base-content/5 focus-visible:outline-primary absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:-outline-offset-2 focus-visible:outline-2"
-          aria-label={`Edit ${passName?.trim() || "medications"} log at ${time}`}
+          aria-label={`Edit ${name} log at ${time}`}
         />
       )}
       <KindFilterLink kind="dose" size={cards ? "md" : "sm"} />
@@ -109,6 +123,17 @@ export function PassLogItem({
         {list}
       </div>
       <div className={`${ASIDE_CLASS} w-8`} data-entry-aside>
+        {/* Its day's link: the earliest dose's, the round's time. */}
+        <EntryMenu
+          entry={doses[0]!}
+          label={`Actions for ${name} log at ${time}`}
+          onEdit={
+            sheetTo
+              ? () => void navigate(sheetTo, { state: SHEET_LINK_STATE, preventScrollReset: true })
+              : undefined
+          }
+          onDelete={onDelete}
+        />
         <AuthorFilterLink userId={author} name={authorName} image={authorImage} circle />
       </div>
     </li>
