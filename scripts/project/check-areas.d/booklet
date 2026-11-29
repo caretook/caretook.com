@@ -1,0 +1,3 @@
+# check-areas: booklet. The page contract, selection and url builders are
+# pure, with unit tests (lib/booklet/booklet.test.ts).
+apps/web/app/lib/booklet/                -
