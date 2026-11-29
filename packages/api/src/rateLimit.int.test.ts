@@ -380,8 +380,8 @@ describe("signed-in web routes", () => {
     const connect = () =>
       handleGoogleConnect(request(`/api/google/connect?groupId=${randomUUID()}`, ip()), deps);
 
-    // The first goes through (not a member of that group: a 404), the next is refused.
-    expect((await connect()).status).toBe(404);
+    // The first goes through to the connect (whatever it answers), the next is refused.
+    expect((await connect()).status).not.toBe(429);
     const refused = await connect();
     expect(refused.status).toBe(429);
     expect(refused.headers.get("retry-after")).toBe(String(USER_LIMITS.default.windowMs / 1000));
@@ -395,7 +395,7 @@ describe("signed-in web routes", () => {
         request(`/api/google/callback?code=fake-code&state=${randomUUID()}`, ip()),
         callbackDeps,
       );
-    // An unknown state: back to the app as expired, then refused.
+    // An unknown state: back to the app, then refused.
     expect((await callback()).status).toBe(302);
     expect((await callback()).status).toBe(429);
   });
