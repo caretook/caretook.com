@@ -52,7 +52,7 @@ describe("the printed allergies and conditions blocks", () => {
         expect(section.contains(label)).toBe(true);
         expect(label?.textContent?.trim()).toBe(heading);
       }
-      expect(await page.getByRole("region", { name: heading, exact: true }).all()).toHaveLength(2);
+      expect(page.getByRole("region", { name: heading, exact: true }).elements()).toHaveLength(2);
     }
   });
 });
