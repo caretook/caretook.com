@@ -19,6 +19,7 @@
 - Slice 2 handed off (check green, f2814c3f9); merged 25a4ad93f. Note: an access-code sign-up by alias emails the account's stored address (answer names the typed alias). B-1013 stays open until slice 3. Wave 2 CI: integration green (run 46243269269); 4/4 changed browser checks pass. Codex out of credits on PR #399: `--no-review`. Land refused (dev brake B-1103, unsynced): `risa sync --force` → d86d26ec0; integration recheck green (run 46243924416).
 - **Wave 2 landed** in dev through PR #399 (no Codex review: out of credits), dev at 0bf8fd3; to-test `to-test/2026-11-29-0348-free-limits-2.md`. Slice 2 worktree removed. Inbox lookup folded into docs/domain/auth.md (trimmed).
 - 2026-11-29 (new session, after an interruption): no landing journal; git matches _Status_. Wave boundary backlog check: nothing new. **Wave 3 (slice 3) started:** worktree `.loops/free-limits-2-3`, agent spawned on opus.
+- Staging gate: no staging credentials here (local env read refused); filed as `--waits` question a507 (skeptic s130 ask). Wave 3 lands nothing in dev before the answer.
 - **Wave 3 (slice 3).** Before it lands in dev: the staging gate (_How to run this plan_). `risa anchors` warns slice 3 names 5 files (budget ~4); plan as is unless the planner splits it. Expect the dev brake B-1103 refusal at land: `risa sync --force`, recheck.
 
 | Slice | Wave | State   | Merge into `prd/free-limits-2` (slice commits) |
