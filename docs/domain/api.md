@@ -50,6 +50,7 @@ From `CALL_LIMITS` (`src/callLimits.ts`). Its tests fail on a procedure or Bette
 - `/api/auth/sign-in/magic-link`: · BA 5/min · 5/h an address (`magic-link/verify`: BA 5/min); `sign-in/email-otp`: · BA 3/min · 10/h an address
 - `request-password-reset`, `send-verification-email`: · BA 3/min · 5/h an address; `sign-in/email`: · BA 3/10 s · its verification email's 5/h
 - `sign-in/social`, `sign-up/email`, `change-password`, `change-email`: · BA 3/10 s
+- `two-factor/enable` `disable` `get-totp-uri` `generate-backup-codes` `verify-totp` `verify-backup-code`: · BA 3/10 s (`send-otp`, `verify-otp` off)
 - `oauth2/register`: · 600/min, BA 5/min; `authorize` `token` `introspect` `revoke`: · BA 30, 20, 100, 30/min
 - the rest of `/api/auth/*`: · BA 100/10 s; any request with a session: · · 300/min a session
 - `/mcp`: · 600/min · 60/min a grant; `/api/calendar/:file`: · 60/min · 30/min a token; `/api/google/connect` `callback`, `/connect`: 300/min · 6,000/min; `/admin/*`: its procedures' 300/min
