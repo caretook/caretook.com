@@ -4,7 +4,7 @@
 
 ## Status
 
-**From the user:** a519 (2026-11-29): drop the simple-mode columns and strip the `simpleMode` key now.
+**From the user:** a519 (2026-11-29): drop the simple-mode columns and strip the `simpleMode` key now. a538 (2026-11-29): after two skeptic send-backs, rework slice 5 (the `scrub_todo()` trigger) and land the plan unheld.
 
 **Now:** planned, not started. Runs after `free-limits-2` (the migrations folder).
 
