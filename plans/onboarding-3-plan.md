@@ -8,7 +8,7 @@
 
 **Landing mode:** run everything through (2026-11-29, the run-through start): start every ready slice, land each green wave, ask only real questions.
 
-**Now:** wave 1 (slices 1, 2) merged, its CI run next; their worktrees stay until it's green (agents reachable by SendMessage while this session lasts). Then `risa sync`, PR, land, rotate. B-665, B-858, B-901 claimed; none is done until its last slice (B-665: slice 4, B-858: 5, B-901: 6).
+**Now:** wave 1 (slices 1, 2) merged, CI full green twice (run 46324762038; run 46325401424 on ed35e3c66), browser checks app-shell, layout-offline, first-sync, invites green; slice worktrees removed. PR 462 open; **Codex is out of credits**, so it lands `--no-review` (standing rule). dev moved (test setup), so synced again with the docs fold; recheck, then `risa land`, report, rotate. B-665, B-858, B-901 claimed; none is done until its last slice (B-665: slice 4, B-858: 5, B-901: 6). Next: wave 2, slice 3.
 
 | Slice | Wave | State  | Merge into `prd/onboarding-3` (slice commits) |
 | ----- | ---- | ------ | --------------------------------------------- |
