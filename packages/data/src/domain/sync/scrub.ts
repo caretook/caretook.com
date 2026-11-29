@@ -138,7 +138,6 @@ export const SCRUB_SPECS = {
       assignee_name: "null",
       provider_id: "null",
       medication_id: "null",
-      event_id: "null",
       // The chain (`repeat_id`, `repeat_starts_on`) needs its rule, and the rule its day.
       repeat_rule: "keep",
       due_on: "keep",
