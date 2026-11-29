@@ -283,6 +283,8 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1152 | feature | triaged | account-security-6 |  | QR code on the two-factor setup card (needs a new dependency, the user's approval); cut from B-85 |
 | B-1153 | change | triaged | fixes-ui |  | Hide Jot from Viewers: no Jot tab in the phone footer nav and no fixed Jot button (bottom right) on tablet and desktop, and its / and Cmd/Ctrl+K shortcuts off; today they see it and get the reader refusal |
 | B-1154 | change | triaged | fixes-ui |  | Pull to refresh on phones: the header and footer navs stay fixed while the page pulls down, which… |
+| B-1155 | chore | triaged | fixes-nit |  | Connect: drop submitConnectPage's plain scope fallback now that the consent page posts scope:<groupId> (testing.ts, oauth.int.test.ts may still send it) |
+| B-1156 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/medications/print/print.browser.test.tsx: the weekly chart Next, Previous and … |
 
 ## Items
 
@@ -1422,3 +1424,21 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 - 2026-11-29 (Robert Bo Davis): From the inbox: Pull to refresh on phones: the header and footer navs stay fixed while the page pulls down, which looks bad; the frame should move as one with the pull / User, 2026-11-29: 'on pull to refresh, the header nav and footer nav on mobile stay fixed and it looks bad.' Follows B-1136 (spinner pinned to the body, primary color behind the pull, landed in dev 090242e73, not yet on staging). Code: apps/web/app/routes/app/layout/PullToRefresh.tsx, usePullToRefresh.ts. Check how the fixed header and tab bar should behave during the pull with the user's eye in the hand-off. (inbox key d19dbade50b6)
 - 2026-11-29 (Robert Bo Davis): Triaged to fixes-ui: look of the app frame during pull to refresh, beside B-1136.
+
+### B-1155 · chore · Connect: drop submitConnectPage's plain scope fallback now that the consent page posts scope:<groupId> (testing.ts, oauth.int.test.ts may still send it)
+
+- status: triaged
+- prd: fixes-nit
+- owner:
+- commit:
+
+- 2026-11-29 (prd/connectors-6): From connectors-6 slice 4's hand-off: the page no longer sends plain scope; the fallback in packages/api/src/connectors/connect.ts only serves test helpers.
+
+### B-1156 · bug · CI flake: apps/web/app/routes/app/groups/medications/print/print.browser.test.tsx: the weekly chart Next, Previous and …
+
+- status: triaged
+- prd: fixes-tooling
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): [ci-key 68743c62c90f] Flaked (passed on its rerun); found by prd/undo-first. First failure: Error: expected '2027-06-07' to be '2027-05-31' // Object.is equality at Proxy.__VITEST_POLL_CHAIN__ (http://127.0.0.1:42219/node_modules/.vite/vitest/58cf8ec96f1f9266cf3c45bffb8a3488ce3393e3/deps/index.CZzC1gGg-CNxlpHSe.js?v=1f10a6b9:5950:47) at http://127.0.0.1:42219/home/runner/work/caretook.com/caretook.com/apps/web/app/routes/app/groups/medications/print/print.browser.test.tsx?import&browserv=1812567600000:299:31 at async http://127.0.0.1:42219/node_modules/.vite/vitest/58cf8ec…

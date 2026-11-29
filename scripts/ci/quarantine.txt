@@ -4,5 +4,4 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
-packages/data/src/db/resetStaging.int.test.ts	resetStaging wipes everything but real sign-ins, reseeds, and makes them owners of the seeded groups	B-1122
-apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx	the list's Tag filter ?tag= narrows the list, keeps the status and the search, and shows a chip	B-1137
+apps/web/app/routes/app/groups/medications/print/print.browser.test.tsx	the weekly chart Next, Previous and This week move it by a week; a start day of its own shows that week (seven days across a clock change is weeklySheet.test.ts's)	B-1156
