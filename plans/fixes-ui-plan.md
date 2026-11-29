@@ -8,6 +8,7 @@ Small UI fixes: look, layout, wording and flow. There is no PRD: this plan is th
 
 - 2026-11-29 (relayed by the backlog session): "jot open time on initial click is still way too slow"; "move it to fixes-ui" (B-1140).
 - 2026-11-29 (relayed by the backlog session): "Hold and send to UI fixes" (B-1144, when staging candidate rc/20261129-1733 braked); take it next.
+- 2026-11-29 (relayed by the backlog session, after B-1145 and B-1147 were filed into fixes-ui): "wait for all of those before deploying staging again." Take them in the wave after 29; message the backlog session when each is in dev.
 - 2026-11-29 (relayed by the backlog session): "add all those ui nits to running fixes-ui or its next wave so they get picked up soon" (B-1138, B-1139).
 
 **History:** earlier hand-offs and landed waves' rows are in [`plans/fixes-ui-history.md`](fixes-ui-history.md) (`pnpm prd status-trim`).
