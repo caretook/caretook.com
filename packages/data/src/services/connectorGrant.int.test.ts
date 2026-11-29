@@ -393,6 +393,7 @@ describe("connectorGrantService.verify", () => {
       groups: [
         {
           groupId: w.group.id,
+          name: w.group.name,
           role: "caretaker",
           scope: "readWrite",
           readOnlyByOwner: false,
@@ -416,9 +417,11 @@ describe("connectorGrantService.verify", () => {
       await connectorGrantService.verify(tokenFor(w.caretaker.user.id, clientId), validate),
     );
     const byGroup = (a: { groupId: string }, b: { groupId: string }) => a.groupId.localeCompare(b.groupId);
+    const names: Record<string, string> = { [w.group.id]: w.group.name, [second.id]: second.name };
     expect([...verified.groups].sort(byGroup)).toEqual(
       [...ok(granted)].sort(byGroup).map((g) => ({
         groupId: g.groupId,
+        name: names[g.groupId],
         role: "caretaker",
         scope: g.scope,
         readOnlyByOwner: false,
