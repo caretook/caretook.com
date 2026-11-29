@@ -23,7 +23,7 @@ import { scheduleTimeZSchema } from "../medications/medication";
 import { timeZoneZSchema } from "../core/timeZone";
 import { parseRule, SERIES_LIMITS } from "../../../domain/appointments/repeatRule";
 
-// A repeating appointment or reminder (appointments-2, B-60): "dialysis,
+// A repeating appointment or reminder (B-60): "dialysis,
 // Mon Wed Fri at 6:00". The series holds the rule and a template; each
 // visit is an ordinary timeline entry (`series_id`, `series_day`) with its
 // own notes, providers and cancel, written 90 days ahead (by the device that

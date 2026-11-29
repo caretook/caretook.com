@@ -11,7 +11,7 @@ import { DEFAULT_REMINDER_LEADS } from "./calendarRules";
 const timestampColumn = (name: string) =>
   timestamp(name, { precision: 3, mode: "string", withTimezone: true });
 
-// One member's calendar settings for one care group (appointments-2): their
+// One member's calendar settings for one care group: their
 // reminder emails, their details consent, and their feed. Made on the first
 // change (no row reads as the defaults) and deleted when they leave or are
 // removed (careGroupMemberService). Not synced: read and written through

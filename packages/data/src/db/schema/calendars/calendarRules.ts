@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { REMINDER_LEADS } from "../../../domain/calendars/reminderPlan";
 
-// The calendars area's shared rules (appointments-2), client-safe: the lead
+// The calendars area's shared rules, client-safe: the lead
 // times a reminder can use, what a member's sharing level is, and the
 // consent a member gives before details leave Caretook. The settings page,
 // the services and the feed, reminders and Google all use them.

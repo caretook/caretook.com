@@ -25,7 +25,7 @@ import { defineTool, WRITE_ANNOTATIONS } from "../registry";
 import { asMember } from "./shared";
 import { foldSearchText } from "@caretook/data/domain";
 
-// add_medication (connectors-3): a member's assistant adds a current
+// add_medication: a member's assistant adds a current
 // medication with its type and schedule through the Add medication sheet's
 // schemas and service (`medicationService.create` as the member, with the
 // client's name as `via` on its "started" entry). Med times come by name and
