@@ -8,9 +8,15 @@
 
 - (none yet)
 
+### Orchestrator
+
+- Landing mode: **run everything through** (run-through start by the dispatcher, 2026-11-29): start every ready slice, land each green wave, ask only real questions via `risa ask`.
+- Models: slices 1–3 on **opus** (migration, auth logic, limits).
+- 2026-11-29: wave boundary backlog check: nothing new for free-limits-2 (only B-1013). Wave 1 (slice 1) starting.
+
 | Slice | Wave | State   | Merge into `prd/free-limits-2` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | planned |                                                |
+| 1     | 1    | started |                                                |
 | 2     | 2    | planned |                                                |
 | 3     | 3    | planned |                                                |
 
