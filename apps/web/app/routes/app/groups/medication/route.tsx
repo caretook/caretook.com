@@ -1,5 +1,4 @@
 import type { Route } from "./+types/route";
-import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
 import type { StatusIntent } from "~/lib/medications/medicationStatusForm";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
@@ -72,11 +71,7 @@ export async function clientAction({
   return changeMedicationStatus(db, params.medicationId, status.change);
 }
 
-/** Live queries keep the page current, so submissions need no reload. */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (formMethod) return false;
-  return defaultShouldRevalidate;
-}
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function Medication(props: Route.ComponentProps) {
   // Another medication is another page (and another document): start fresh.

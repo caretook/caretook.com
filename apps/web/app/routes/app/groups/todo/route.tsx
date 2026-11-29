@@ -1,5 +1,4 @@
 import type { Route } from "./+types/route";
-import type { ShouldRevalidateFunctionArgs } from "react-router";
 
 import { canTagRecord } from "@caretook/data/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -44,11 +43,7 @@ export async function clientLoader({ params, context }: Route.ClientLoaderArgs) 
   return loadTodo(db, params.groupId, params.todoId);
 }
 
-/** Live queries keep the page current, so submissions need no reload. */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (formMethod) return false;
-  return defaultShouldRevalidate;
-}
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function Todo(props: Route.ComponentProps) {
   // Another todo is another page (and another document): start fresh.
