@@ -12,7 +12,7 @@ const OWN = {
 } as const;
 
 export const CALENDARS_PERMISSIONS = {
-  // A member's calendar settings for one group (appointments-2). Only the
+  // A member's calendar settings for one group. Only the
   // member reads and writes their own; calendarSettingService checks they're
   // in the group, records consent and deletes the row when they go. The
   // feed's secret is set only by the system (calendarFeedService).

@@ -170,13 +170,13 @@ export const remove = (ctx: ServiceContext, id: string) =>
     // Their AI assistants' access to the group ends with the membership.
     const disconnected = await revokeForMember(tx, target.groupId, target.userId);
     if (disconnected) return disconnected;
-    // Their reminders, feed and details consent end with it too (appointments-2).
+    // Their reminders, feed and details consent end with it too.
     const forgotten = await removeCalendarSettings(tx, target.groupId, target.userId);
     if (forgotten) return forgotten;
     // And their Google calendar stops updating (revoked after commit; the calendar stays in Google).
     const unsynced = await disconnectGoogle(tx, target.groupId, target.userId);
     if (unsynced) return unsynced;
-    // The invites and links they made stop working (account-security).
+    // The invites and links they made stop working.
     const withdrawn = await revokeInvitesOf(target.groupId, target.userId, tx);
     if (withdrawn) return withdrawn;
     return removed;
