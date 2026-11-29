@@ -1,8 +1,9 @@
-import type { TodoTicked, TodoUndo } from "~/lib/todos/todoUndo";
+import type { TodoTicked } from "~/lib/todos/todoUndo";
+import type { UndoOutcome } from "~/lib/app-shell/recentActions";
 
 import { useCallback, useState } from "react";
-import { dismissToast, toast } from "~/components/ui";
-import { clearTodoUndo, offerTodoUndo, TODO_UNDO_MS, todoUndoLabel } from "~/lib/todos/todoUndo";
+import { recordAction } from "~/lib/app-shell/recentActions";
+import { todoUndoLabel } from "~/lib/todos/todoUndo";
 import { getSync } from "~/lib/sync";
 import { completeTodo, reopenTodo } from "~/lib/todos/todos.sync";
 
@@ -18,39 +19,40 @@ async function caught<T extends { ok: boolean }>(write: () => Promise<T>) {
   }
 }
 
-/** The toast showing the live Undo; the next tick replaces it. */
-let undoToastId: string | null = null;
+/** Ticks join one recent action while its toast is up. */
+const TICK_JOIN = "todo-tick";
+const TOAST_DATA = { "data-todo-undo-toast": "" } as const;
 
 /**
- * Show (or replace) the Undo toast for an offer: "Done: Call the pharmacy ·
- * Undo", "Done: 3 to-dos · Undo". A toast that goes while it's still the live
- * one (its x, its time up) ends the offer, so the next tick starts afresh; one
- * replaced by the next tick, or whose Undo was used, leaves the offer alone.
+ * Record a tick in the recent-actions store: its toast "Done: Call the
+ * pharmacy · Undo"; a tick while that toast is up joins it ("Done: 3
+ * to-dos"), its Undo reopening them all. A toast closed while it's still the
+ * entry's own (its x, its time up) ends the joining, so the next tick starts
+ * afresh.
  */
-function showUndoToast(offer: TodoUndo, message = todoUndoLabel(offer.ticks)) {
-  const replaced = undoToastId;
-  undoToastId = null;
-  if (replaced) dismissToast(replaced);
-  const id = toast({
-    message,
-    timeout: TODO_UNDO_MS,
-    data: { "data-todo-undo-toast": "" },
-    undo: () => void undoTodoTicks(offer),
-    onClose: () => {
-      if (undoToastId !== id) return;
-      undoToastId = null;
-      clearTodoUndo(offer.key);
+function recordTick(groupId: string, tick: TodoTicked) {
+  const fields = (ticks: readonly TodoTicked[]) => ({
+    label: todoUndoLabel(ticks),
+    data: ticks,
+    undo: () => reopenTicks(ticks),
+  });
+  recordAction<readonly TodoTicked[]>({
+    groupId,
+    ...fields([tick]),
+    toastData: TOAST_DATA,
+    join: {
+      key: TICK_JOIN,
+      merge: (previous) => fields([...(previous.data ?? []).filter((t) => t.todoId !== tick.todoId), tick]),
     },
   });
-  undoToastId = id;
 }
 
 /**
  * Ticking todos done and reopening them: the one path for every todo tick
  * (the list, the page, Upcoming, the easy card, `LinkedTodos`). Local
  * writes, so they work offline. Each tick offers Undo in the shared toast
- * for about 10 s; ticks close together share one toast whose Undo reopens
- * them all (`lib/todos/todoUndo.ts`). Each control has its own, so `busy`
+ * for about 20 s; ticks close together share one toast whose Undo reopens
+ * them all (`lib/app-shell/recentActions.ts`). Each control has its own, so `busy`
  * and `error` are its own.
  */
 export function useTodoTick(groupId: string) {
@@ -73,7 +75,7 @@ export function useTodoTick(groupId: string) {
     (todo: { id: string; title: string }) =>
       run(async () => {
         const result = await completeTodo(getSync(), todo.id);
-        if (result.ok) showUndoToast(offerTodoUndo(groupId, { todoId: todo.id, title: todo.title }));
+        if (result.ok) recordTick(groupId, { todoId: todo.id, title: todo.title });
         return result;
       }),
     [groupId, run],
@@ -92,21 +94,23 @@ export function useTodoTick(groupId: string) {
 }
 
 /**
- * Undo an offer: reopens its todos, newest first, and ends the offer. A
- * reopen that fails says so in a toast that offers Undo again for the
- * todos still done.
+ * Undo ticks: reopens the todos, newest first. A reopen that fails leaves
+ * the todos still done to retry (the store's toast offers Undo again).
  */
-export async function undoTodoTicks(offer: TodoUndo) {
-  clearTodoUndo(offer.key);
-  undoToastId = null;
+async function reopenTicks(ticks: readonly TodoTicked[]): Promise<UndoOutcome<readonly TodoTicked[]>> {
   const failed: TodoTicked[] = [];
   let error = WRITE_FAILED;
-  for (const tick of [...offer.ticks].reverse()) {
+  for (const tick of [...ticks].reverse()) {
     const result = await caught(() => reopenTodo(getSync(), tick.todoId));
     if (!result.ok) {
       failed.unshift(tick);
       error = result.error;
     }
   }
-  if (failed.length) showUndoToast({ ...offer, ticks: failed }, error);
+  if (!failed.length) return { ok: true };
+  return {
+    ok: false,
+    error,
+    retry: { label: todoUndoLabel(failed), data: failed, undo: () => reopenTicks(failed) },
+  };
 }
