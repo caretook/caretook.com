@@ -6,16 +6,24 @@
 
 _From the user:_ (none yet)
 
-**Where it stands:** planned, not started.
+**Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-29).
 
-| Slice | Wave | State   | Merge into `prd/account-security-4` (slice commits) |
-| ----- | ---- | ------- | --------------------------------------------------- |
-| 1     | 1    | planned | —                                                   |
-| 3     | 1    | planned | —                                                   |
-| 2     | 2    | planned | —                                                   |
-| 4     | 2    | planned | —                                                   |
-| 5     | 2    | planned | —                                                   |
-| 6     | 3    | planned | —                                                   |
+**Models:** every slice on opus (none marked `Model: sonnet`).
+
+**Where it stands:** all waves landed, 28b5e54f3 through PR 453 (2026-11-29), without a Codex review (out of credits). B-85 is landed. Next: land these docs, then `risa rm account-security-4`.
+
+- **Found in review, fixed:** Better Auth's verify endpoints took `trustDevice: true`; the before hook forces it off (1ecaf2ff6; tests fail without it). Trust stored earlier would still count; the feature was never deployed, and no database was checked for any.
+- **Decisions:** the plugin sits first in `plugins` (bearer); `twoFactorStepUrl` copies `accountUrls.twoFactor`, and no one test compares them; the staging reset keeps `two_factor` (beyond the plan).
+- **Follow-ups filed, triaged by the orchestrator for the user's review:** B-1158 (share `useSubmitOnce` with the two-factor card, fixes-nit), B-1161 (a locked account shows the generic "wait a minute" message, fixes-ui). Cut from B-85: B-1151 (required for owners, admins and staff; breached passwords), B-1152 (QR code).
+
+| Slice | Wave | State  | Merge into `prd/account-security-4` (slice commits) |
+| ----- | ---- | ------ | --------------------------------------------------- |
+| 1     | 1    | merged | 624ade2ec                                           |
+| 3     | 1    | merged | 04a2bfb4d                                           |
+| 2     | 2    | merged | 0721754f7                                           |
+| 4     | 2    | merged | 5a39c8982                                           |
+| 5     | 2    | merged | 64f19d748                                           |
+| 6     | 3    | merged | efe38901b                                           |
 
 ## Architectural decisions
 
@@ -156,7 +164,7 @@ Stack: no · Reads: docs/domain/admin.md, docs/domain/components.md · Tests: co
 - `apps/web/app/routes/admin/user/accountActions.ts` `ACCOUNT_ACTION_CAPABILITY`: `resetTwoFactor: "users.disable"`, its form parsing and done message.
 - `apps/web/app/routes/admin/user/AccountAdminActions.tsx`: "Reset two-factor", only when it's on.
 - `apps/web/app/routes/admin/user/AccountSections.tsx`: "Two-factor: on/off" in the sign-in methods.
-- `apps/web/app/routes/admin/user/route.tsx` `clientAction`: the `resetTwoFactor` intent through `api.admin.users.resetTwoFactor`.
+- `apps/web/app/routes/admin/user/route.tsx` `accountAction` (the server `action`'s account half): the `resetTwoFactor` intent through `api.admin.users.resetTwoFactor`.
 
 **Acceptance criteria:**
 

@@ -113,7 +113,7 @@ export const adminFx = {
       disabledReason: null,
       ...account,
     },
-    signIn: { password: true, emailed: true, lastSignInAt: null, ...signIn },
+    signIn: { password: true, emailed: true, twoFactor: false, lastSignInAt: null, ...signIn },
     sessions: [],
     groups: [],
     mail: [],

@@ -421,6 +421,13 @@
       "when": 1795985962848,
       "tag": "0059_connector_grant_per_group",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1795989303284,
+      "tag": "0060_two_factor",
+      "breakpoints": true
     }
   ]
 }
