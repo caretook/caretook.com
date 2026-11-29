@@ -4,6 +4,14 @@ Finished-wave history moved out of [the plan](fixes-ui-plan.md)'s _Status_ by `p
 
 ## Trimmed 2026-11-29
 
+| Slice | Item   | State  | Merge     |
+| ----- | ------ | ------ | --------- |
+| 136   | B-1154 | merged | ec9074818 |
+| 135   | B-1153 | merged | c4c7a9687 |
+| 134   | B-1150 | merged | 8ad4bd111 |
+
+## Trimmed 2026-11-29
+
 **Wave 29 (sixth session, 2026-11-29):** slice 130 (B-1143 header buttons 44px; opus) handed off (check green on 56529b590), merged d15aab844; CI components green (run 46291388464, 2edae3b0); synced dev (a853ef732, no migrations), recheck green (run 46291904729, e9b5605f). Slice 131 (B-1144, blocks the staging candidate, backlog session's relay; opus) added before landing: cause was the check (a newer note's kind link took `.first()` between reading the href and the click; CI log showed `?kind=note`), fixed in the spec, app unchanged, session-end 5/5; merged 8058c1116; CI components green (run 46292647583, 7c74f368); PR #437 open, Codex out of credits (land --no-review); browser app-shell, sign-in, session-end, ui pass (each alone; run one per `risa browser` call). Landing. Landing mode: run everything through.
 
 | Slice | Item   | State  | Merge     |
