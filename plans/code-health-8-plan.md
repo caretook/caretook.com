@@ -14,12 +14,14 @@
 
 **Slice 2 handed off** green (33 lines in 22 files; 25 `fixes-ui` files in `LEFT`). Merged as 618d8c242. The tip moved past wave 1's CI run, so the gate reruns after the Risa pin and a sync. Wave 1's full run (51a3c536, run 46217232520): `file`, and its one failure is dev's RISA-1132 (`project-data.test.mjs`); nothing of ours failed. Wave 3: slice 3 started (opus); no running topic holds its folders (tags-4 planned, care-booklet done).
 
+**Slice 3 handed off** green (75 lines in 54 files; `SWEPT` now holds `apps/web/app/routes/app/groups/` as one prefix). Merged as 98f4e82ef. Wave 4: slice 4 started (opus); `fixes-ui` holds `routes/app/layout/` and `routes/marketing/` → LEFT.
+
 | Slice | Wave | State   | Merge into `prd/code-health-8` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
 | 1     | 1    | merged  | 221749a6c (737c16caa)                          |
 | 2     | 2    | merged  | 618d8c242 (3c5736faf)                          |
-| 3     | 3    | started |                                                |
-| 4     | 4    | planned |                                                |
+| 3     | 3    | merged  | 98f4e82ef (d421dc123, f12d6afa3)               |
+| 4     | 4    | started |                                                |
 | 5     | 5    | planned |                                                |
 | 6     | 6    | planned |                                                |
 
