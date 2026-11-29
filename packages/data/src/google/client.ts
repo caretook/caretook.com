@@ -1,6 +1,6 @@
 import type { AppError } from "../errors";
 
-// The Google Calendar client (appointments-2, slice 7): the one seam between
+// The Google Calendar client: the one seam between
 // Caretook and Google. `realGoogleCalendar` (real.ts) is over
 // `@googleapis/calendar` and `google-auth-library`; `fakeGoogleCalendar`
 // (fake.ts) is in memory, for tests, and can play a member editing in Google.
@@ -36,7 +36,7 @@ export type GoogleEventInput = {
   privateProperties: Record<string, string>;
 };
 
-/** An event as Google holds it (what `listChanges` gives; slice 9 reads these). */
+/** An event as Google holds it (what `listChanges` gives; the pull reads these). */
 export type GoogleEvent = {
   id: string;
   etag: string;

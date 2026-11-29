@@ -11,7 +11,7 @@ import {
   reminderSendAt,
 } from "./reminderPlan";
 
-// planReminders (appointments-2 slice 6): which reminder emails are due
+// planReminders: which reminder emails are due
 // between the last run and now. The appointments area's clock (Wed
 // 2026-11-18 10:00 in Los Angeles) and its zones; names are made up.
 

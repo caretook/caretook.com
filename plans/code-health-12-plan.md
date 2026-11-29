@@ -8,13 +8,13 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher). Slice agents on opus.
 
-**Now (2026-11-29):** wave 1 landed in dev through PR #401 (58075c2) at tier integration, without Codex review (out of credits). Wave 2: slice 2 handed off (518daafea, check green) and merged (81ec88e1e) ; integration gate green (run 46246655569, 8680ce3f); dev sync skipped (no shared files); PR #403 open, Codex review waiting. Running at its start: `free-limits-2` (holds `packages/auth/src/tickets.ts`, `limits.ts`: skip), `fixes-tooling`. Hot files set to the guard plus `packages/auth/`, `packages/notifications/`, `packages/data/scripts/`. Dev brake B-1103 (build job) was up at the start: check before landing. Lessons: run Prettier after every _Status_ edit (a hand edit braked CI once); integration flakes in touched files need a rerun.
+**Now (2026-11-29):** wave 3: slice 3 handed off (25d887abb, 43 lines in 37 files, `LEFT` unchanged) and merged as 62946ec88; wave gate `risa ci run integration` out. Sync before it: up to date. Running topics at its start: marketing-4, free-limits-2 (no hot prefix in slice 3's folders); data-rights-2 on hold, so `errors/care-groups.ts` is swept. Hot files set to the guard plus slice 3's seven prefixes. Wave 2 landed through PR #403 (dev 6ad781f), tier integration, no Codex review (out of credits). `LEFT` so far: `packages/auth/src/limits.ts`, `tickets.ts` (free-limits-2). Lessons: run Prettier after every _Status_ edit; integration flakes in touched files need a rerun; dev moves fast, so land right after the gate.
 
 | Slice | Wave | State   | Merge into `prd/code-health-12` (slice commits) |
 | ----- | ---- | ------- | ----------------------------------------------- |
 | 1     | 1    | landed  | 93c65dff8 (549102efd)                           |
-| 2     | 2    | merged  | 81ec88e1e (518daafea)                           |
-| 3     | 3    | planned |                                                 |
+| 2     | 2    | landed  | 81ec88e1e (518daafea)                           |
+| 3     | 3    | merged  | 62946ec88 (25d887abb)                           |
 | 4     | 4    | planned |                                                 |
 | 5     | 5    | planned |                                                 |
 | 6     | 6    | planned |                                                 |

@@ -1,4 +1,4 @@
-// `pnpm db:access` and `pnpm db:roles` (hosting PRD): the command line and
+// `pnpm db:access` and `pnpm db:roles`: the command line and
 // the connection they use, parsed. Pure, so they're unit-tested; the
 // scripts in packages/data/scripts run them.
 

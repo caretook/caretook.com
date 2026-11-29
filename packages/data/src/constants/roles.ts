@@ -24,7 +24,7 @@ export const ROLES = [
 // Care group roles, stored on care_group_member. They decide access to a
 // group's data (see `group` in permissions). Global roles grant none of it:
 // Caretook staff (`admin`) only see a group's data if they're a member.
-// A member has exactly one. The two easy roles (easy roles PRD) always get
+// A member has exactly one. The two easy roles always get
 // the easy view: an Easy helper logs care, an Easy viewer reads.
 export const GROUP_ROLE_NAMES = [
   "owner",
