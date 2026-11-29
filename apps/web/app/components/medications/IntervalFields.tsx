@@ -1,0 +1,129 @@
+import type { IntervalAnchor, MedicationSchedule } from "@caretook/data/schema";
+import type { FieldIssue } from "~/lib/core/api";
+import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
+
+import { useState } from "react";
+import { INTERVAL_LIMITS } from "@caretook/data/schema";
+import { ChoiceGroup, Field } from "~/components/ui";
+import {
+  FIELD,
+  instantFromInput,
+  nextDoseDefault,
+  zonedInputValue,
+} from "~/lib/medications/medicationFormData";
+
+const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
+
+const FROM_OPTIONS = [
+  { value: "due", label: "From the due time" },
+  { value: "given", label: "From when given" },
+] as const satisfies readonly { value: IntervalAnchor; label: string }[];
+
+const HOUR = 60;
+
+/** The hours as typed, in minutes, when they're whole hours in range; else null. */
+const minutesOf = (hours: string) => {
+  const minutes = Number(hours.trim()) * HOUR;
+  const valid =
+    hours.trim() !== "" &&
+    Number.isInteger(minutes / HOUR) &&
+    minutes >= INTERVAL_LIMITS.minMinutes &&
+    minutes <= INTERVAL_LIMITS.maxMinutes;
+  return valid ? minutes : null;
+};
+
+/**
+ * Every few hours, inline under the Schedule choice: the hours between doses
+ * (1–24), counted from the due time or from when given, and Next dose at (in
+ * the recipient's zone). Until it's typed, Next dose at follows the rule: an
+ * interval medication left on its own hours and anchor shows its next open
+ * dose and keeps its first dose as saved (no change entry); a new rule, or a
+ * change of hours or anchor, starts at the last due time (from due) or the
+ * last answer (from given) plus the new interval, else now
+ * (`nextDoseDefault`). The moment posts as `startsAt`; the shared schema's
+ * messages show on each field.
+ */
+export function IntervalFields({
+  initial,
+  anchors,
+  zone,
+  zoneNote,
+  issues,
+}: {
+  initial: MedicationSchedule | null;
+  /** The medication's last due time, last answer and next dose (editing one), else null. */
+  anchors: IntervalAnchors | null;
+  /** The recipient's zone: Next dose at is read in it. */
+  zone: string;
+  zoneNote: string | null;
+  issues: FieldIssue[];
+}) {
+  const stored = initial?.type === "interval" ? initial : null;
+  const [hours, setHours] = useState(stored ? String(stored.everyMinutes / HOUR) : "");
+  const [from, setFrom] = useState<IntervalAnchor>(stored?.from ?? "due");
+  // Null until typed: it follows the rule.
+  const [typed, setTyped] = useState<string | null>(null);
+  const [now] = useState(() => new Date());
+
+  const everyMinutes = minutesOf(hours);
+  const sameRule = !!stored && everyMinutes === stored.everyMinutes && from === stored.from;
+  const fallback = sameRule
+    ? (anchors?.nextAt ?? stored.startsAt)
+    : nextDoseDefault({ from, everyMinutes, anchors, now });
+  const shown = typed ?? zonedInputValue(fallback, zone);
+  const startsAt = typed !== null ? instantFromInput(typed, zone) : sameRule ? stored.startsAt : fallback;
+
+  return (
+    <div className="space-y-1" data-interval>
+      <Field
+        label="Hours between doses"
+        error={issueFor(issues, "schedule.everyMinutes")}
+        kind="input"
+        required
+      >
+        {(control) => (
+          <input
+            {...control}
+            type="number"
+            inputMode="numeric"
+            name={FIELD.everyHours}
+            min={INTERVAL_LIMITS.minMinutes / HOUR}
+            max={INTERVAL_LIMITS.maxMinutes / HOUR}
+            step={1}
+            className="input w-32"
+            value={hours}
+            onChange={(e) => setHours(e.target.value)}
+          />
+        )}
+      </Field>
+      <ChoiceGroup
+        name={FIELD.intervalFrom}
+        label="Next dose counted"
+        options={FROM_OPTIONS}
+        value={from}
+        onChange={setFrom}
+        error={issueFor(issues, "schedule.from")}
+        required
+      />
+      <Field
+        label="Next dose at"
+        help={zoneNote ? `${zoneNote}.` : undefined}
+        error={issueFor(issues, "schedule.startsAt")}
+        kind="input"
+        required
+      >
+        {(control) => (
+          <input
+            {...control}
+            type="datetime-local"
+            name={FIELD.nextDoseAt}
+            className="input w-60"
+            value={shown}
+            onChange={(e) => setTyped(e.target.value)}
+          />
+        )}
+      </Field>
+      <input type="hidden" name={FIELD.startsAt} value={startsAt} />
+    </div>
+  );
+}

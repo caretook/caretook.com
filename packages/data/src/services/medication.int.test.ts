@@ -486,6 +486,42 @@ describe("medicationService: change entries", () => {
     });
   });
 
+  it("saves an interval schedule through the service with one 'changed' entry; saving it unchanged writes none", async () => {
+    const { u, addMedication, changesOf } = await setup();
+    const medication = await addMedication({ name: "Morphine oral solution", strength: "10 mg/5 mL" });
+    const interval = {
+      type: "interval" as const,
+      everyMinutes: 240,
+      from: "given" as const,
+      startsAt: "2026-11-18T14:00:00-08:00",
+    };
+    const changedAt = "2026-11-18T09:00:00.000Z";
+    const saved = ok(
+      await medicationService.update(u.caretaker.ctx, medication.id, { schedule: interval }, { changedAt }),
+    );
+    // Stored in minutes, the first dose as UTC.
+    expect(saved?.schedule).toEqual({ ...interval, startsAt: "2026-11-18T22:00:00.000Z" });
+    const changes = await changesOf(medication.id);
+    expect(changes.map((c) => (c.details as MedicationChangeDetails).change)).toEqual(["started", "changed"]);
+    expect(changes.find((c) => c.id === medicationChangeId(medication.id, changedAt))?.details).toMatchObject(
+      {
+        change: "changed",
+        fields: ["schedule"],
+      },
+    );
+
+    // The same rule again (its first dose in another offset) is no change.
+    ok(
+      await medicationService.update(
+        u.caretaker.ctx,
+        medication.id,
+        { schedule: { ...interval, startsAt: "2026-11-18T22:00:00Z" } },
+        { changedAt: "2026-11-18T10:00:00.000Z" },
+      ),
+    );
+    expect(await changesOf(medication.id)).toHaveLength(2);
+  });
+
   it("writes one 'stopped' entry on discontinue and one 'resumed' on restart", async () => {
     const { u, addMedication, changesOf } = await setup();
     const medication = await addMedication();

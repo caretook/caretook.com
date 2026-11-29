@@ -352,3 +352,25 @@ describe("Log on a scheduled medication", () => {
     expect(SHEET_OPEN()).toBe(false);
   });
 });
+
+describe("an interval medication", () => {
+  const MORPHINE = fx.medication({
+    name: "Morphine oral solution",
+    strength: "10 mg/5 mL",
+    form: "liquid",
+    dose: "2.5 mL",
+    schedule: { type: "interval", everyMinutes: 240, from: "given", startsAt: "2027-06-09T16:00:00.000Z" },
+  });
+  const log = () =>
+    document.querySelector<HTMLElement>(`main li[data-medication-id="${MORPHINE.id}"] [data-log-dose]`);
+
+  test("its row says its interval and has the scheduled Log, which opens the Dose sheet on it", async () => {
+    const device = await open({ fixtures: [...world(), MORPHINE] });
+    await expect
+      .poll(() => rowText("Morphine", "summary"))
+      .toBe("Liquid · 2.5 mL · Every 4 hours, from when given");
+    await userEvent.click(await found(log));
+    await expect.element(page.getByRole("dialog", { name: "Log a dose" })).toBeVisible();
+    expect(device.location()).toBe(appUrls.medicationListDose(GROUP, MORPHINE.id));
+  });
+});

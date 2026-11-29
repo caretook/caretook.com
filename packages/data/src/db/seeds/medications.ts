@@ -29,7 +29,7 @@ import { encodeNoteDoc, noteDocFromText, noteText } from "../../domain/live-note
 // Fictional medication lists for both seeded groups: Grandma Pat's (four
 // current, one completed course, one discontinued for side effects), about
 // a week of her doses, and the change entries each save would have written;
-// and Grandpa Lou's three. Every type is used, and Oxybutynin's isn't set (as
+// and Grandpa Lou's four (one every few hours). Every type is used, and Oxybutynin's isn't set (as
 // for a medication added before types). Everything here is made up.
 //
 // Grandma Pat's scheduled medications are in Dev Family's seeded passes
@@ -222,7 +222,8 @@ export const DEV_FAMILY_MEDICATIONS: SeedMedication[] = [
 
 /**
  * Grandpa Lou's medications (Dev Family 2), so the groups' lists stay
- * separate: a prescription, a supplement and another (a cream).
+ * separate: a prescription, a supplement, another (a cream) and a
+ * prescription every 8 hours.
  */
 export const SECOND_GROUP_MEDICATIONS: SeedMedication[] = [
   {
@@ -262,6 +263,21 @@ export const SECOND_GROUP_MEDICATIONS: SeedMedication[] = [
       dose: "A thin layer",
       directions: "On the heels after washing, as needed.",
       schedule: { type: "asNeeded" },
+    },
+  },
+  {
+    key: "ondansetron",
+    added: { daysAgo: 10, time: "15:30", author: "member@example.com" },
+    content: {
+      name: "Ondansetron",
+      type: "prescription",
+      strength: "4 mg",
+      form: "tablet",
+      dose: "1 tablet",
+      directions: "Every 8 hours for nausea, by the clock.",
+      reason: "Nausea",
+      // Every 8 hours of elapsed time from a fixed first dose, so it's due on the same grid each run.
+      schedule: { type: "interval", everyMinutes: 480, from: "due", startsAt: "2026-11-01T06:00:00-07:00" },
     },
   },
 ];
