@@ -10,7 +10,7 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now:** wave 1 landed in dev as 1c14635ae (PR #455, run 46320722867 green at components, `--no-review`: Codex out of credits; report filed; slices 1 to 5 removed). Wave 2 (slice 6, reviewed by the orchestrator; guard seen failing with a copy put back) is merged as 77a1764be, not yet checked. No agent, run or review is out.
+**Now:** wave 1 landed in dev as 1c14635ae (PR #455, run 46320722867 green at components, `--no-review`: Codex out of credits; report filed; slices 1 to 5 removed). Wave 2 (slice 6, reviewed by the orchestrator; its agent reported the guard failing with a copy put back, not rerun here) is merged as 77a1764be, not yet checked. No agent, run or review is out.
 
 **Next:** `risa backlog ingest`, `doctor`, `list`; fold the docs first (`docs/domain/components.md` line 8 already says a sheet re-exports it: add that `routes/shouldRevalidate.test.ts` refuses a local copy, trimming as much); `risa sync` (`fixes-nit` touched components.md, so expect it); `risa ci run components --wait`; `risa backlog done B-1078`; `risa pr`, `risa review --wait` (exit 4 lands `--no-review`); `risa browser --changed --base dev` (wave 1's mapped to none); `risa serve code-health-10 --restart`, `risa ready`; land; `risa ask --report`; `risa status-trim`; `risa rm code-health-10-6`, then `risa rm code-health-10` last. `verify-email` stays out (PRD).
 
