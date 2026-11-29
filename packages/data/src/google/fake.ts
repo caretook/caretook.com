@@ -9,9 +9,9 @@ import type {
 import { newError } from "../errors";
 import { UID_PROPERTY } from "./client";
 
-// An in-memory Google Calendar for tests (appointments-2, slice 7): OAuth
+// An in-memory Google Calendar for tests: OAuth
 // codes, refresh tokens, calendars and events, with a change log behind
-// sync tokens. `user` plays the member editing in Google (slice 9's pull),
+// sync tokens. `user` plays the member editing in Google (for the pull),
 // and `revokeAccess` plays them removing Caretook's access. Everything is
 // made up; nothing leaves the process.
 

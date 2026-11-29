@@ -18,7 +18,7 @@ import { isError } from "../../errors";
 
 export const schemaName = "careGroupSchema";
 
-// Care groups as Caretook staff see them (admin slice 4): names, members,
+// Care groups as Caretook staff see them: names, members,
 // counts and dates, never care data. Unscoped (staff aren't members, so the
 // permission map would show them nothing): only groupAdminService calls
 // these, after its capability check. Every query names its columns; counts

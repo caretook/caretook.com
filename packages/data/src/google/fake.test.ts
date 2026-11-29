@@ -5,8 +5,8 @@ import { isError } from "../errors";
 import { UID_PROPERTY } from "./client";
 import { eventUid, fakeGoogleCalendar } from "./fake";
 
-// The in-memory Google Calendar (appointments-2 slice 7) that the push
-// tests, and slice 9's pull, run against. Everything is made up.
+// The in-memory Google Calendar that the push and pull
+// tests run against. Everything is made up.
 
 const connected = async () => {
   const google = fakeGoogleCalendar();
