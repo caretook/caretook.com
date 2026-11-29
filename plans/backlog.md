@@ -15,7 +15,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `med-intervals-2` | — | `med-intervals` | — | Interval Med times and as-needed Med times; part 2 of B-938 (B-981) |
 | `jot` | done | — | `apps/web/app/components/quick-entry/`, `apps/web/app/routes/app/layout/`, `apps/web/app/components/ui/Sheet.tsx`, `apps/web/app/components/ui/ToastView.tsx`, `apps/web/app/lib/app-shell/keyboard.ts`, `apps/web/app/app.css`, `apps/web/app/routes/app/groups/timeline/route.tsx`, `apps/web/app/routes/app/groups/timeline/timelineWithBox`, `apps/web/app/routes/app/groups/timeline/timelineWorld`, `packages/data/src/db/schema/assistant/quickEntry` | — |
 | `fixes-bug` | standing | — | — | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
-| `fixes-ui` | standing | — | `apps/web/app/routes/app/groups/booklet/pages/contacts.tsx`, `apps/web/app/routes/app/layout/` | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
+| `fixes-ui` | standing | — | — | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
 | `marketing-3` | done | — | `apps/web/app/routes/marketing/sections/`, `apps/web/app/routes/marketing/home/`, `apps/web/app/routes/marketing/features/`, `apps/web/app/routes/marketing/layout/`, `apps/web/app/routes/marketing/accessibility/`, `apps/web/app/routes/marketing/contact/route.tsx`, `apps/web/app/routes/marketing/site/pages.ts`, `apps/web/app/routes/marketing/routes.ts`, `scripts/browser-checks/marketing.spec.mjs`, `docs/research/` | to write: marketing copy and site refresh (B-887, B-888, B-855, B-836, B-563, B-829); split from the held marketing topic 2026-11-28 by the user |
 | `account-security` | done | — | `packages/auth/`, `packages/api/src/rateLimit.ts`, `packages/api/src/procedures.ts`, `packages/api/src/connectors/http.ts`, `packages/api/src/calendars/feed.ts`, `packages/api/src/marketing/publicForms.ts`, `packages/data/src/services/careGroupMemberService.ts`, `packages/data/src/services/careGroupInviteService.ts`, `packages/data/src/services/joinRequestService.ts`, `packages/data/src/services/connectorGrantService.ts`, `packages/data/src/services/groupAdminService.ts`, `packages/data/src/services/accountAdminService.ts`, `packages/data/src/services/adminAuditService.ts`, `packages/data/src/db/roles/`, `packages/notifications/`, `scripts/browser-checks/session-end.spec.mjs`, `scripts/browser-checks/roundtrip.spec.mjs` | to write (B-85: two-factor required for owners, admins and staff; breached-password check) · Depends on: `invites` (done); B-80 (the Devices page) first (soft) · Hot files: `packages/auth`, account settings, group settings Members, `careGroupService` and the access-code and invite flows (owners must enrol) |
 | `free-limits` | done | — | `packages/data/src/services/careGroupService.ts`, `packages/data/src/services/groupLimitService.ts`, `packages/data/src/db/schema/admin/appSettings.ts`, `packages/data/src/db/schema/admin/staffRules.ts`, `packages/data/src/db/schema/admin/adminAudit.ts`, `packages/data/src/db/schema/auth/user.ts`, `packages/data/src/db/migrations/`, `packages/data/src/permissions/auth.ts`, `packages/api/src/admin/usersAdmin.ts`, `apps/web/app/routes/admin/user/` | — |
@@ -246,8 +246,8 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1077 | change | triaged | code-health-11 |  | Services onto the one invalid (about 23 left): empties code-health-3's invalid guard in serviceLayout.test.ts |
 | B-1078 | change | triaged | code-health-10 |  | FormData reads that skip core/form.ts formString, and the identical shouldRevalidate in the group routes, onto one helper each |
 | B-1079 | change | triaged | code-health-7 |  | todoService's upsert onto createIfAbsent (empties serviceLayout.test.ts's todoService exception) |
-| B-1086 | change | triaged | code-health-9 |  | Move the last device SQL into area *.sync.ts files (the member looks hook, the invite card, the medication page loader, the pass route): empties code-health-3's device SQL guard in libLayout.test.ts |
-| B-1088 | change | triaged | code-health-9 |  | The medications sweeps of code-health-7: the three lib/medications device writers onto the shared refuse, invalid and canWrite, medicationService onto the one invalid, medicationFormData and medicationStatusForm onto formString, and the medications sheet routes' shouldRevalidate onto the shared one |
+| B-1086 | change | in-progress | code-health-9 | prd/code-health-9 | Move the last device SQL into area *.sync.ts files (the member looks hook, the invite card, the medication page loader, the pass route): empties code-health-3's device SQL guard in libLayout.test.ts |
+| B-1088 | change | in-progress | code-health-9 | prd/code-health-9 | The medications sweeps of code-health-7: the three lib/medications device writers onto the shared refuse, invalid and canWrite, medicationService onto the one invalid, medicationFormData and medicationStatusForm onto formString, and the medications sheet routes' shouldRevalidate onto the shared one |
 | B-1092 | feature | triaged | jot-search-filter |  | Jot can search and filter the timeline by symptoms, medication doses, or any other filter we can… |
 | B-1093 | feature | triaged | jot-search-filter |  | Jot can search anything, not just filter; may need a keyword to trigger search |
 | B-1109 | bug | staging | fixes-bug |  | CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d… |
@@ -278,15 +278,17 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1147 | bug | landed | fixes-ui | prd/fixes-ui | Jot dialog: the label and close X should sit in the modal's top padding, so the 'Jot down what… |
 | B-1148 | bug | landed | fixes-bug | prd/fixes-bug | Jot symptom/vitals parsing misses a unit before the number or with no space: 'bpm 97' and 'bpm97'… |
 | B-1149 | bug | triaged | fixes-bug |  | Printed to-do list (care booklet): nested to-dos' indents look wrong; every depth should print a… |
-| B-1150 | change | ready | fixes-ui | prd/fixes-ui | Care booklet contacts page: 'Call first' and 'Care team' side by side, Call first the left column… |
+| B-1150 | change | landed | fixes-ui | prd/fixes-ui | Care booklet contacts page: 'Call first' and 'Care team' side by side, Call first the left column… |
 | B-1151 | feature | triaged | account-security-6 |  | Two-factor required for owners, admins and staff (group creation, promotion, a grace period); breached-password check on sign-up, password change and reset; notice emails for two-factor on, off or reset; cut from B-85 |
 | B-1152 | feature | triaged | account-security-6 |  | QR code on the two-factor setup card (needs a new dependency, the user's approval); cut from B-85 |
-| B-1153 | change | ready | fixes-ui | prd/fixes-ui | Hide Jot from Viewers: no Jot tab in the phone footer nav and no fixed Jot button (bottom right) on tablet and desktop, and its / and Cmd/Ctrl+K shortcuts off; today they see it and get the reader refusal |
-| B-1154 | change | ready | fixes-ui | prd/fixes-ui | Pull to refresh on phones: the header and footer navs stay fixed while the page pulls down, which… |
+| B-1153 | change | landed | fixes-ui | prd/fixes-ui | Hide Jot from Viewers: no Jot tab in the phone footer nav and no fixed Jot button (bottom right) on tablet and desktop, and its / and Cmd/Ctrl+K shortcuts off; today they see it and get the reader refusal |
+| B-1154 | change | landed | fixes-ui | prd/fixes-ui | Pull to refresh on phones: the header and footer navs stay fixed while the page pulls down, which… |
 | B-1155 | chore | triaged | fixes-nit |  | Connect: drop submitConnectPage's plain scope fallback now that the consent page posts scope:<groupId> (testing.ts, oauth.int.test.ts may still send it) |
 | B-1156 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/medications/print/print.browser.test.tsx: the weekly chart Next, Previous and … |
 | B-1157 | change | triaged | fixes-ui |  | Hide the empty Timeline's 'Add an entry' button from Viewers: it opens Jot, where they get the reader refusal |
 | B-1158 | chore | triaged | fixes-nit |  | Share useSubmitOnce: lift it out of routes/account/AuthCard.tsx so the two-factor card uses it instead of its own busy guard |
+| B-1159 | feature | inbox |  |  | Interval Med times, part 3: one current-round rule (due now, else the next) for the lookups that pick a round by passId alone (give_pass passDoses, the device's quick-entry give-pass, useQuickEntryPasses, the Dose sheet's asked, log_past_doses roundOf), and the Med time form's Every few hours (B-981, split by the user a561) |
+| B-1160 | feature | inbox |  |  | As-needed Med times: a Med time given as needed, its medications together (B-981's other half, split by the user a561) |
 
 ## Items
 
@@ -1066,9 +1068,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1086 · change · Move the last device SQL into area *.sync.ts files (the member looks hook, the invite card, the medication page loader, the pass route): empties code-health-3's device SQL guard in libLayout.test.ts
 
-- status: triaged
+- status: in-progress
 - prd: code-health-9
-- owner:
+- owner: prd/code-health-9
 - commit:
 
 - 2026-11-28 (plan/code-health-6): Cut from B-1074 by the code-health-6 planner, 2026-11-28: the medication files' homes are med-intervals' hot lib/medications/, so this waits for it; the care-groups pair rides along (the PRD's six-slice cap). The care-period module may adopt code-health-6's readNoteStart here.
@@ -1076,9 +1078,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1088 · change · The medications sweeps of code-health-7: the three lib/medications device writers onto the shared refuse, invalid and canWrite, medicationService onto the one invalid, medicationFormData and medicationStatusForm onto formString, and the medications sheet routes' shouldRevalidate onto the shared one
 
-- status: triaged
+- status: in-progress
 - prd: code-health-9
-- owner:
+- owner: prd/code-health-9
 - commit:
 
 - 2026-11-28 (plan/code-health-7): Cut from B-1076, B-1077 and B-1078 by the code-health-7 planner, 2026-11-28: lib/medications/, routes/app/groups/medications/ and medicationService.ts are med-intervals' hot files, so this waits for it with code-health-9 (the guards list these files until then).
@@ -1379,7 +1381,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1150 · change · Care booklet contacts page: 'Call first' and 'Care team' side by side, Call first the left column…
 
-- status: ready
+- status: landed
 - prd: fixes-ui
 - owner: prd/fixes-ui
 - commit: 029263a00
@@ -1407,7 +1409,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1153 · change · Hide Jot from Viewers: no Jot tab in the phone footer nav and no fixed Jot button (bottom right) on tablet and desktop, and its / and Cmd/Ctrl+K shortcuts off; today they see it and get the reader refusal
 
-- status: ready
+- status: landed
 - prd: fixes-ui
 - owner: prd/fixes-ui
 - commit: e1c59d116
@@ -1419,7 +1421,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1154 · change · Pull to refresh on phones: the header and footer navs stay fixed while the page pulls down, which…
 
-- status: ready
+- status: landed
 - prd: fixes-ui
 - owner: prd/fixes-ui
 - commit: 3ae991a60
@@ -1462,3 +1464,17 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit:
 
 - 2026-11-29 (prd/account-security-4): From account-security-4 slice 3: useTwoFactor.ts keeps its own one-request-at-a-time ref because useSubmitOnce is route-local and submits to a route action. One shared double-tap guard per the one-control rule.
+
+### B-1159 · feature · Interval Med times, part 3: one current-round rule (due now, else the next) for the lookups that pick a round by passId alone (give_pass passDoses, the device's quick-entry give-pass, useQuickEntryPasses, the Dose sheet's asked, log_past_doses roundOf), and the Med time form's Every few hours (B-981, split by the user a561)
+
+- status: inbox
+- prd:
+- owner:
+- commit:
+
+### B-1160 · feature · As-needed Med times: a Med time given as needed, its medications together (B-981's other half, split by the user a561)
+
+- status: inbox
+- prd:
+- owner:
+- commit:

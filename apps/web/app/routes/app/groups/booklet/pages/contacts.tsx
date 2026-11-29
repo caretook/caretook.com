@@ -54,12 +54,17 @@ const Phones = ({ phones }: { phones: ContactsPhone[] }) =>
   ) : null;
 
 const LIST = "grid gap-x-6 gap-y-1 sm:grid-cols-2 print:grid-cols-2";
+// Call first and Care team are the page's two columns (from `sm` and in
+// print; stacked on a phone), so each of their lists reads down one column.
+const COLUMN_LIST = "grid gap-y-1";
+const COLUMNS = "grid gap-x-6 gap-y-4 sm:grid-cols-2 print:grid-cols-2";
+const PAIRED = new Set<ContactsSection["id"]>(["callFirst", "careTeam"]);
 
 function SectionBody({ section, headingId }: { section: ContactsSection; headingId: string }) {
   switch (section.id) {
     case "callFirst":
       return (
-        <ol className={LIST}>
+        <ol className={COLUMN_LIST}>
           {section.entries.map((e) => (
             <li
               key={e.key}
@@ -89,7 +94,7 @@ function SectionBody({ section, headingId }: { section: ContactsSection; heading
       );
     case "careTeam":
       return (
-        <ul className={LIST}>
+        <ul className={COLUMN_LIST}>
           {section.members.map((m) => (
             <li key={m.userId} data-contacts-member={m.userId}>
               <span className="font-semibold" data-contacts-name="">
@@ -180,6 +185,23 @@ function ContactsSheet({ groupId, initial, now }: BookletSheetProps<ContactsRows
     [memberRows, detailsRows, providerRows, readsOutside],
   );
 
+  // With only one of the pair (an empty section is left out), it takes the width.
+  const paired = sections.filter((s) => PAIRED.has(s.id));
+  const rest = sections.filter((s) => !PAIRED.has(s.id));
+  const renderSection = (section: ContactsSection) => (
+    <section
+      key={section.id}
+      aria-labelledby={`${headingId}-${section.id}`}
+      className="space-y-1"
+      data-contacts-section={section.id}
+    >
+      <h3 id={`${headingId}-${section.id}`} className="text-base font-semibold">
+        {section.title}
+      </h3>
+      <SectionBody section={section} headingId={headingId} />
+    </section>
+  );
+
   return (
     <article
       className="rounded-box border-base-300 bg-base-100 space-y-4 border p-4 wrap-break-word sm:p-6 print:rounded-none print:border-0 print:p-0"
@@ -188,19 +210,14 @@ function ContactsSheet({ groupId, initial, now }: BookletSheetProps<ContactsRows
     >
       <BookletPageHeader title={TITLE} headingId={headingId} now={now} />
       {sections.length === 0 && <p>No contacts yet.</p>}
-      {sections.map((section) => (
-        <section
-          key={section.id}
-          aria-labelledby={`${headingId}-${section.id}`}
-          className="space-y-1"
-          data-contacts-section={section.id}
-        >
-          <h3 id={`${headingId}-${section.id}`} className="text-base font-semibold">
-            {section.title}
-          </h3>
-          <SectionBody section={section} headingId={headingId} />
-        </section>
-      ))}
+      {paired.length === 2 ? (
+        <div className={COLUMNS} data-contacts-columns="">
+          {paired.map(renderSection)}
+        </div>
+      ) : (
+        paired.map(renderSection)
+      )}
+      {rest.map(renderSection)}
     </article>
   );
 }
