@@ -4,6 +4,7 @@ import type { FilterSection } from "../../../../../components/ui/filterModel";
 import { parseSearch } from "@caretook/data/domain";
 import { TAG_TARGETS } from "@caretook/data/schema";
 import { matchingTagIds } from "../../../../../lib/search/tagMatch";
+import { normalizeQuery, QUERY_PARAM } from "../../../../../lib/timeline/timelineFilters";
 
 // The Planner's Tags tab's filters: the search box's text (`?q=`, the
 // Planner's), which keeps the tags whose name it names (search's tag-name
@@ -38,6 +39,19 @@ export const setKind = (search: string, kind: TagsTabKind) => {
   const params = new URLSearchParams(search);
   if (kind === "all") params.delete(TAGS_KIND_PARAM);
   else params.set(TAGS_KIND_PARAM, kind);
+  const text = params.toString();
+  return text ? `?${text}` : "";
+};
+
+/**
+ * `search` with the box's text `q` (`?q=`, tidied as the Planner's box is;
+ * empty drops it). Everything else, Show's `?kind=` included, is kept.
+ */
+export const setTagsTabQuery = (search: string, q: string) => {
+  const params = new URLSearchParams(search);
+  const next = normalizeQuery(q);
+  if (next) params.set(QUERY_PARAM, next);
+  else params.delete(QUERY_PARAM);
   const text = params.toString();
   return text ? `?${text}` : "";
 };
