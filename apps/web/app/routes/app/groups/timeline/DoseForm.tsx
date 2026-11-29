@@ -75,6 +75,8 @@ export function DoseForm(props: Props) {
     value === NEW_MEDICATION_OPTION ? newDose : (options.find((o) => o.value === value)?.dose ?? "");
   // A slot in a pass logs the pass too, so the dose still answers it after the pass moves.
   const passId = options.find((o) => o.value === choice)?.passId ?? null;
+  // An interval slot posts its moment, so its dose keys by it however late it's logged.
+  const slotAt = options.find((o) => o.value === choice)?.slotAt ?? null;
   const draft = props.draft ?? null;
   const [status, setStatus] = useState<DoseStatus>(stored?.status ?? draft?.status ?? "given");
   // The amount follows the chosen medication's dose until it's typed in (or came filled in).
@@ -142,6 +144,7 @@ export function DoseForm(props: Props) {
             />
           )}
           {passId && <input type="hidden" name="passId" value={passId} />}
+          {slotAt && <input type="hidden" name="slotAt" value={slotAt} />}
           {adding && <QuickAddFields names={props.names ?? []} issues={issues} onDoseChange={typeNewDose} />}
         </>
       )}

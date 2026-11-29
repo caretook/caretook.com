@@ -7,7 +7,7 @@ import type {
   QuickAddMedication,
 } from "../../../../lib/medications/medications.sync";
 
-import { DOSE_STATUSES, isDueNow, dueSlotLabel } from "@caretook/data/schema";
+import { DOSE_STATUSES, isDueNow, dueSlotLabel, slotMomentOf } from "@caretook/data/schema";
 import { formString } from "../../../../lib/core/form";
 import { medicationLabel } from "../../../../lib/medications/medicationEntries";
 import { parseOccurredAt } from "./entryFormData";
@@ -26,10 +26,15 @@ export const DOSE_STATUS_OPTIONS = DOSE_STATUSES.map((value) => ({
   label: { given: "Given", skipped: "Skipped", refused: "Refused" }[value],
 }));
 
-/** A new dose: the medication and the slot it answers, status, amount, the note and when (ISO 8601, or "" when unreadable). */
+/**
+ * A new dose: the medication and the slot it answers (with an interval
+ * slot's moment, `slotAt`), status, amount, the note and when (ISO 8601, or
+ * "" when unreadable).
+ */
 export const doseFromForm = (form: FormData): DoseInput & { occurredAt: string } => {
   // The choice is a medication, or a medication's slot ("<id>@08:00").
   const choice = parseDoseOption(formString(form, "medicationId"));
+  const slotAt = choice.slot ? optional(formString(form, "slotAt")) : null;
   return {
     medicationId: choice.medicationId,
     status: statusOf(form),
@@ -39,6 +44,7 @@ export const doseFromForm = (form: FormData): DoseInput & { occurredAt: string }
     passId: choice.slot ? optional(formString(form, "passId")) : null,
     note: optional(formString(form, "note")),
     occurredAt: parseOccurredAt(formString(form, "occurredAt")),
+    ...(slotAt && { slotAt }),
   };
 };
 
@@ -88,6 +94,8 @@ export type DoseOption = {
   slot: string | null;
   /** The pass the slot is in, when it's in one. */
   passId: string | null;
+  /** An interval slot's moment (ISO 8601, `slotMomentOf`), so its dose keys by it. */
+  slotAt: string | null;
   /** What's given: the slot's amount, else the medication's dose. */
   dose: string | null;
 };
@@ -99,6 +107,7 @@ const NEW_MEDICATION_CHOICE: DoseOption = {
   medicationId: "",
   slot: null,
   passId: null,
+  slotAt: null,
   // The quick add's typed dose stands in for it (`DoseForm`).
   dose: null,
 };
@@ -132,7 +141,7 @@ export function doseSheetOptions(
   const seen = new Set<string>();
   const add = (
     slot: Pick<DoseSlot, "time" | "state"> &
-      Partial<Pick<DoseSlot, "passId" | "amount">> & { medicationId: string },
+      Partial<Pick<DoseSlot, "passId" | "amount">> & { medicationId: string; slotAt?: string },
   ) => {
     const choice = byId.get(slot.medicationId);
     const value = optionValue(slot.medicationId, slot.time);
@@ -144,6 +153,7 @@ export function doseSheetOptions(
       medicationId: choice.id,
       slot: slot.time,
       passId: slot.passId ?? null,
+      slotAt: slot.slotAt ?? null,
       dose: slot.amount !== undefined ? slot.amount : choice.dose,
     });
   };
@@ -155,11 +165,12 @@ export function doseSheetOptions(
       medicationId: requested.medicationId,
       time: requested.slot,
       state: today?.state ?? "upcoming",
-      ...(today && { passId: today.passId, amount: today.amount }),
+      ...(today && { passId: today.passId, amount: today.amount, ...slotMomentOf(today) }),
     });
   }
   for (const slot of due.slots.filter(isDueNow))
-    if (!slot.passId || !shownPasses.has(slot.passId)) add({ ...slot, medicationId: slot.medication.id });
+    if (!slot.passId || !shownPasses.has(slot.passId))
+      add({ ...slot, medicationId: slot.medication.id, ...slotMomentOf(slot) });
 
   const options = [
     ...slotOptions,
@@ -169,6 +180,7 @@ export function doseSheetOptions(
       medicationId: c.id,
       slot: null,
       passId: null,
+      slotAt: null,
       dose: c.dose,
     })),
     NEW_MEDICATION_CHOICE,
