@@ -18,7 +18,7 @@ Small performance fixes: speed and load. There is no PRD: this plan is the whole
 
 **Wave 4 landed 8f466f979** (PR #392, 2026-11-29, `--no-review`: Codex out of credits; full CI green run 46236542041; changed browser checks 11/11; report a496). Slices 14-16 (B-965, B-1037, B-1081), all Opus, merged; worktrees removed. Doc fold: sync.md, data-layer.md, components.md.
 
-**Wave 5 (in flight, 2026-11-29):** slices 17 (B-1127, Jot first open), 18 (B-1037, a fifth components shard) and 19 (B-863, unit shards by time; blocked by 18). All Opus. Global `risa` and the repo pin differ: `risa status-trim` may need `pnpm exec risa`.
+**Wave 5 (2026-11-29): all three merged; full CI run on 08a8b59fc out (`risa ci run full`).** Slices 17 (B-1127, Jot first open), 18 (B-1037, a fifth components shard) and 19 (B-863, unit shards by time; blocked by 18). All Opus. Global `risa` and the repo pin differ: `risa status-trim` may need `pnpm exec risa`.
 
 | Slice | Item   | State  | Merge     |
 | ----- | ------ | ------ | --------- |
