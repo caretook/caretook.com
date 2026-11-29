@@ -866,6 +866,11 @@ describe("FilterMenu", () => {
     expect(chips()).toEqual(["Large: clear this filter", "Red: clear this filter"]);
   });
 
+  test("its button shows the filter icon", async () => {
+    await renderInRouter(<Shirts />, { url: "/shirts" });
+    expect(button().element().querySelector("svg.lucide-list-filter")).not.toBeNull();
+  });
+
   test("Enter opens it named, each section's current option checked; arrows move; Escape closes with focus back", async () => {
     await renderInRouter(<Shirts />, { url: "/shirts?size=s" });
     (button().element() as HTMLElement).focus();
