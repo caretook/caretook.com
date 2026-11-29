@@ -201,6 +201,8 @@ export const client = async (clientId: string) => {
 /** One group a verified connection reaches, as it stands now. */
 export type VerifiedGroup = {
   groupId: string;
+  /** The group's name, for a call to name its group by. */
+  name: string;
   role: GroupRoleName;
   scope: ConnectorScope;
   /** The group's read-only setting is what stops this connection writing. */
@@ -257,6 +259,7 @@ export const verify = async (accessToken: string, validate: ValidateToken) => {
     if (!allowed) continue;
     groups.push({
       groupId: grant.groupId,
+      name: group.name,
       role,
       scope: allowed === "readWrite" && tokenCanWrite ? "readWrite" : "read",
       readOnlyByOwner: readOnlyByOwner(grant.scope, role, group.connectorsReadOnly, tokenCanWrite),
