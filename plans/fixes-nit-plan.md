@@ -12,11 +12,11 @@ Landing mode: **run everything through** (the user, 2026-11-21: "Run everything 
 
 Wave 1 (slices 1–3) landed in dev (72298bc8). Wave 2 (slices 4–7) landed as a1d501f7 (PR #239). Wave 3 (slice 8, B-931) landed 2026-11-26 as 30315b3 through PR #240: CI `components` green on 87f36114 (run 45916082224), browser `--changed` 2/2, Codex out of credits (`--no-review`); report a292 filed; ui-kit _Tokens_ unchanged (the /80 → `text-muted`, /40 → `text-faint` picks live in the code). Slice worktree removed.
 
-| Slice | Item   | State          | Merge |
-| ----- | ------ | -------------- | ----- |
-| 15    | B-1096 | started (opus) |       |
+| Slice | Item   | State  | Merge     |
+| ----- | ------ | ------ | --------- |
+| 15    | B-1096 | merged | 8ce49c7f6 |
 
-**2026-11-29 (fixes-nit, wave 8):** med-intervals' last wave landed in dev (c63aefac9, PR #398; Capt Burnham confirmed, its row still `running` only for a docs close-out). Synced dev. Wrote wave 8: slice 15 (B-1096, the print sheets into `components/print/`), agent on opus.
+**2026-11-29 (fixes-nit, wave 8):** med-intervals' last wave landed in dev (c63aefac9, PR #398; Capt Burnham confirmed, its row still `running` only for a docs close-out). Synced dev. Wrote wave 8: slice 15 (B-1096, the print sheets into `components/print/`), agent on opus; handed off 4d02897bb (quick check green), merged 8ce49c7f6. Tier `full` (scripts/ci/component-durations.json). CI run requested.
 
 **2026-11-29 (fixes-nit, boundary check 2):** ingest found nothing new; B-1096 still the only triaged fixes-nit item and still held: med-intervals is now `running` (hot `apps/web/app/routes/app/groups/medications/`). No wave 8 written; rotated idle. Next session: recheck that hold.
 
