@@ -166,6 +166,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "me.get": signedIn,
   "me.updatePreferences": signedIn,
   "me.setAvatar": signedIn,
+  "me.setName": signedIn,
   "me.contact": signedIn,
   "me.updateContact": signedIn,
   "careGroup.listMine": signedIn,

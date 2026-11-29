@@ -6,16 +6,18 @@
 
 _From the user:_ (none yet in this run)
 
-**Where it stands:** planned; nothing started.
+**Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-29).
+
+**Where it stands:** wave 1 merged (slice 1 df4cbbaf5, slice 2 cc7aa1d97), integration run green (46288450298), sync needed no merge, PR #431 open, Codex out of credits (review exit 4), so wave 1 lands with --no-review; docs folded (auth, connectors, api); slices 3 and 5 (now ready) started 2026-11-29. All agents on opus; worktrees `.loops/account-security-3-<n>` kept until the wave is green.
 
 **Items:** slices 1 to 4 B-338 (run `risa backlog done B-338` after slice 4; its email half is B-1142, already filed for `account-security-5`) · slices 5 and 6 B-1072 (done after slice 6).
 
 | Slice | Wave | State   | Merge into `prd/account-security-3` (slice commits) |
 | ----- | ---- | ------- | --------------------------------------------------- |
-| 1     | 1    | planned |                                                     |
-| 2     | 1    | planned |                                                     |
-| 3     | 2    | planned |                                                     |
-| 5     | 2    | planned |                                                     |
+| 1     | 1    | merged  | df4cbbaf5 (0273c155a)                               |
+| 2     | 1    | merged  | cc7aa1d97 (5bdc73570)                               |
+| 3     | 2    | started |                                                     |
+| 5     | 2    | started |                                                     |
 | 4     | 3    | planned |                                                     |
 | 6     | 3    | planned |                                                     |
 
