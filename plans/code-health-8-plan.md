@@ -16,13 +16,15 @@
 
 **Slice 3 handed off** green (75 lines in 54 files; `SWEPT` now holds `apps/web/app/routes/app/groups/` as one prefix). Merged as 98f4e82ef. Wave 4: slice 4 started (opus); `fixes-ui` holds `routes/app/layout/` and `routes/marketing/` → LEFT.
 
+**Slice 4 handed off** green (55 lines in 34 files; 2 more `fixes-ui` files in `LEFT`, 27 in all). Merged as 1959cb4d0. Wave 5: slice 5 started (opus); `fixes-ui` holds `components/entry/`, `components/medications/`, `components/ui/FilterMenu` → LEFT.
+
 | Slice | Wave | State   | Merge into `prd/code-health-8` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
 | 1     | 1    | merged  | 221749a6c (737c16caa)                          |
 | 2     | 2    | merged  | 618d8c242 (3c5736faf)                          |
 | 3     | 3    | merged  | 98f4e82ef (d421dc123, f12d6afa3)               |
-| 4     | 4    | started |                                                |
-| 5     | 5    | planned |                                                |
+| 4     | 4    | merged  | 1959cb4d0 (9af5a1ecc)                          |
+| 5     | 5    | started |                                                |
 | 6     | 6    | planned |                                                |
 
 **Backlog:** claim B-1080 when slice 1 starts; `risa backlog done` it when slice 6 merges.
