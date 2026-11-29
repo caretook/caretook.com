@@ -17,6 +17,21 @@ export type IntervalDose = {
   details: { status: DoseStatus };
 };
 
+/** What a shared round needs of a dose (a `DueDose` fits). */
+export type RoundDose = IntervalDose & {
+  details: IntervalDose["details"] & { medicationId: string; scheduledFor?: string | null };
+};
+
+/** One round several medications are given in, from given. */
+export type IntervalRound<D extends RoundDose = RoundDose> = {
+  /** The moment it's due, in ms. */
+  ms: number;
+  /** When the earliest dose answered it (ms), or null while none has. */
+  answeredMs: number | null;
+  /** Each medication's dose in it, by medication id. */
+  answers: ReadonlyMap<string, D>;
+};
+
 export type IntervalState = "upcoming" | "due" | "overdue" | "missed" | DoseStatus;
 
 /** One dose the rule asks for. */
@@ -182,4 +197,63 @@ export function intervalSlots<D extends IntervalDose>(input: IntervalSlotsInput<
       },
     ];
   });
+}
+
+/**
+ * From given, shared by several medications: one chain of rounds over all
+ * their doses. The first is due at `startsAt`; the earliest dose of any
+ * medication from a window before a round is due, however late, answers the
+ * round, and the next is due an interval after it. Until the next one's window
+ * (or, for a dose naming the round's time, until the next is due) another
+ * medication's dose is its own answer in the same round and moves nothing. A
+ * medication's second dose in a round answers nothing. The last is unanswered.
+ */
+export function intervalRounds<D extends RoundDose>({
+  rule,
+  doses,
+  timeZone,
+}: {
+  rule: IntervalRule;
+  /** The medications' doses, any order. */
+  doses: readonly D[];
+  /** The recipient's IANA zone. */
+  timeZone: string;
+}): IntervalRound<D>[] {
+  const everyMs = rule.everyMinutes * MINUTE;
+  const windowMs = intervalWindowMinutes(rule.everyMinutes) * MINUTE;
+  const startMs = new Date(rule.startsAt).getTime();
+  if (!(everyMs > 0) || Number.isNaN(startMs)) return [];
+  const round = (ms: number) => ({
+    ms,
+    time: timeInZone(new Date(ms), timeZone),
+    answeredMs: null as number | null,
+    answers: new Map<string, D>(),
+  });
+  const rounds = [round(startMs)];
+  for (const dose of ordered(doses, null)) {
+    const ms = msOf(dose);
+    const { medicationId, scheduledFor } = dose.details;
+    const open = rounds.at(-1)!;
+    const before = rounds.at(-2);
+    const reaches = ms >= open.ms - windowMs;
+    const named = rounds
+      .filter(
+        (r, i) =>
+          r.time === scheduledFor &&
+          !r.answers.has(medicationId) &&
+          ms >= r.ms - windowMs &&
+          ms < (rounds[i + 1]?.ms ?? -Infinity),
+      )
+      .at(-1);
+    if (named && !(reaches && open.time === scheduledFor)) {
+      named.answers.set(medicationId, dose);
+    } else if (reaches) {
+      open.answers.set(medicationId, dose);
+      open.answeredMs = ms;
+      rounds.push(round(ms + everyMs));
+    } else if (before && !before.answers.has(medicationId)) {
+      before.answers.set(medicationId, dose);
+    }
+  }
+  return rounds;
 }
