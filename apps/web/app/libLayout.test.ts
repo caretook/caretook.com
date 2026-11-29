@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-// The layout guard for app/lib (code-layout PRD): one folder per area, named
+// The layout guard for app/lib: one folder per area, named
 // after its docs/domain/ doc, plus core/ (helpers no one area owns) and sync/
 // (the sync plumbing only). Device queries are <name>.sync.ts in their area's
 // folder. Imports are direct file paths, so there are no index files to keep.

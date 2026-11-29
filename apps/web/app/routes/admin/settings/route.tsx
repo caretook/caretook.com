@@ -9,7 +9,7 @@ import { adminFailure } from "../adminForms";
 import { SettingCard } from "./SettingCard";
 import { formIssuePath, settingFromForm } from "./settingForms";
 
-// /admin/settings (admin PRD): what staff change without a deploy, one form
+// /admin/settings: what staff change without a deploy, one form
 // per setting with its current value and default. Admins change them, with
 // a reason, and each change is in the audit log; support reads them. A
 // change reaches every server within a minute (settings are cached 30 s).
