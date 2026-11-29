@@ -1,7 +1,7 @@
 import type { ActionResult } from "~/lib/core/api";
 import type { CalendarSettings } from "~/lib/calendars/calendarSettings";
 
-// The Calendar & reminders page's pure parts (calendars, appointments-2):
+// The Calendar & reminders page's pure parts (calendars):
 // its cards, their wording, and what the details card shows. The server
 // stays the authority.
 

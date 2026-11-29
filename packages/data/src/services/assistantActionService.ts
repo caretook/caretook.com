@@ -83,14 +83,14 @@ import type { NoteMention, NoteSectionLine } from "../domain/live-notes/noteYjs"
 // member's own (author, permissions, filters), carrying `via`: the
 // assistant's name.
 //
-// Edits (connectors-2) ride the same batch: `appendToEntry` adds lines at
+// Edits ride the same batch: `appendToEntry` adds lines at
 // the end of a live note's or event's document (one `note_update`, the
 // member its author), and `updateEntry` changes its title or time through
 // the entry service. Either works on any live note or event in the group, as
 // the member can in the app; another group's id reads as not found. Edits
 // don't set `via`: it says who created a row.
 //
-// Conditions (connectors-2) ride it too: `addCondition`, `updateCondition`
+// Conditions ride it too: `addCondition`, `updateCondition`
 // and `resolveCondition` go through `recipientConditionService` (its rules,
 // refusals and condition change entries; the change entry carries `via`).
 // Another group's condition id reads as not found.
@@ -140,7 +140,7 @@ type ConditionPlan =
   | { type: "addCondition"; input: Parameters<typeof recipientConditionService.create>[1] }
   | { type: "updateCondition"; id: string; patch: Parameters<typeof recipientConditionService.update>[2] }
   | { type: "resolveCondition"; id: string };
-/** A todo, and the event it's linked to: a link row, never `todo.event_id` (planner-3). */
+/** A todo, and the event it's linked to: a link row, never `todo.event_id`. */
 type TodoPlan = { input: Parameters<typeof todoService.create>[1]; entryId: string | null };
 type Plan =
   | { index: number; rows: (EntryPlan | LoggedDose)[] }
@@ -737,7 +737,7 @@ const planAction = async (
   if (refused) return refused;
 
   // A symptom named like a catalog row (any case or spacing) takes its
-  // spelling, and a deleted one its replacement's (symptom-catalog-3); a new
+  // spelling, and a deleted one its replacement's; a new
   // name is added as it is when the entry is written (`timelineEntryService`),
   // with no similar-name question: nobody is there to answer it.
   if (content.data.kind === "symptom" && isSymptomDetails(content.data.details)) {
@@ -952,7 +952,7 @@ export const run = (
   }, ctx);
 
 // ---------------------------------------------------------------------------
-// A dose sheet at once (connectors-3, `log_past_doses`)
+// A dose sheet at once (`log_past_doses`)
 // ---------------------------------------------------------------------------
 
 /** How many days back a sheet's marks reach, today included. */

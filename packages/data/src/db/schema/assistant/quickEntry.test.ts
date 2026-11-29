@@ -1478,7 +1478,7 @@ describe("the user's lines (B-220)", () => {
     // A past-only kind reads a bare weekday back.
     ["dizzy monday", { kind: "symptom", name: "Dizzy", occurredAt: at("2026-11-16T16:00:00Z") }],
     ["dizzy last friday", { kind: "symptom", name: "Dizzy", occurredAt: at("2026-11-13T16:00:00Z") }],
-    // A note is past-only (planner-2): a time ahead makes it a todo, due that day (and time).
+    // A note is past-only: a time ahead makes it a todo, due that day (and time).
     ["call the pharmacy tomorrow", todo("Call the pharmacy", "2026-11-20")],
     ["call the pharmacy tomorrow 3pm", todo("Call the pharmacy", "2026-11-20", "15:00")],
     ["next friday pick up walker", todo("Pick up walker", "2026-11-20")],
@@ -1894,7 +1894,7 @@ describe("notes", () => {
   });
 
   test("a note line that says a time ahead is a todo, with the note (now, the whole line) next", () => {
-    // Changed (planner-2): it was a reminder, a note dated ahead.
+    // Changed: it was a reminder, a note dated ahead.
     const readings = parse("call the pharmacy tomorrow 3pm")[0]!.readings;
     expect(readings.map((r) => r.label)).toEqual(["Todo", "Note", "Event"]);
     expect(action(readings[0]!)).toEqual({
@@ -2359,7 +2359,7 @@ describe("repeats (B-254)", () => {
       allDay: false,
     });
     expect(warnings(readings[0]!)).toEqual([
-      "Quick entry can't make a repeating event, so this is only the first one. Make it a todo to repeat it.",
+      "Jot can't make a repeating event, so this is only the first one. Make it a todo to repeat it.",
     ]);
     expect(blocking(readings[0]!)).toEqual([]);
     expect(todoOf(readings[1]!)).toMatchObject({

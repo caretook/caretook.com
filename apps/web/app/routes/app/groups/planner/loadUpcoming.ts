@@ -64,9 +64,9 @@ export const loadUpcoming = async (db: SyncDb, groupId: string, asked: EntryFilt
     shared(db, groupId, queries.documents),
     readRows<RecipientRow>(db, recipientQuery(groupId)),
     readRows<GroupTagRow>(db, groupRecordTagsQuery(groupId, "todo")),
-    // Parents' "n of m done" (todo-subtasks-2): one query for the list.
+    // Parents' "n of m done": one query for the list.
     readRows<SubtaskProgressRow>(db, subtaskProgressQuery(groupId)),
-    // The trees' rows (todo-subtasks-3), cut per day on the device (`plannerDayTrees`).
+    // The trees' rows, cut per day on the device (`plannerDayTrees`).
     readRows<TodoRow>(db, todoTreesQuery(groupId)),
   ]);
   return {

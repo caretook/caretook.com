@@ -15,7 +15,7 @@ import { defineTool, WRITE_ANNOTATIONS } from "../registry";
 import { asMember } from "./shared";
 import { foldSearchText } from "@caretook/data/domain";
 
-// add_provider (connectors-3): a member's assistant adds a clinician,
+// add_provider: a member's assistant adds a clinician,
 // practice, pharmacy or other contact to the group's directory with the Add
 // provider sheet's fields and checks (`providerService.create` as the
 // member). No email, primary or status: those stay the sheet's. A live

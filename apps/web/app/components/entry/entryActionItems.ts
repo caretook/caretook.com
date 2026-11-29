@@ -30,7 +30,7 @@ export type EntryAction =
  * only item. A visit of a repeating series (`canEditSeries`) gets Edit
  * first, for notes and events too: it asks Only this visit or This and
  * later visits. Tags are never here: rows and pages tag through their
- * chips (`QuickTags`, tags-3). Copy link (the entry's link, `canCopyLink`) comes before
+ * chips (`QuickTags`). Copy link (the entry's link, `canCopyLink`) comes before
  * Delete for every kind and role: copying a link isn't a write, so a viewer
  * whose menu would be empty gets one with Copy link alone.
  */

@@ -4,7 +4,7 @@ import type { ReminderLead, ReminderOverrideMode } from "../../db/schema/calenda
 import { addDays, dayStart, localDate } from "../core/entryTiming";
 import { zonedInstant } from "../core/zonedDay";
 
-// Reminder planning (appointments-2, B-61): which reminder sends are due
+// Reminder planning (B-61): which reminder sends are due
 // between the last run and now. Pure and client-safe, so the "Remind me"
 // sheet can say what will be sent. The calendar cron's `sweepReminders`
 // feeds it a group's items and members' settings and notifies each send.

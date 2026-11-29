@@ -152,7 +152,7 @@ describe("sync.upload: todo", () => {
   });
 });
 
-// Repeating todos (planner-2): a device's tick writes the todo done and its
+// Repeating todos: a device's tick writes the todo done and its
 // next occurrence (a twin of the one todoService makes, the same id) in one
 // local transaction, so it uploads a done PATCH, then the twin's PUT.
 describe("sync.upload: repeating todos", () => {
@@ -293,7 +293,7 @@ describe("sync.upload: repeating todos", () => {
 
     // Skip: this one's soft delete, then the next one brought back (the
     // device has the Undo's deleted copy, so it's a PATCH, not a PUT). The
-    // delete scrubbed it (data-rights), and so did the device's copy, so its
+    // delete scrubbed it, and so did the device's copy, so its
     // content comes back with it.
     const skip = [
       { op: "PATCH" as const, table: "todo", id, data: { deleted_at: MONDAY } },

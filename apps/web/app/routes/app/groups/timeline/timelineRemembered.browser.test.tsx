@@ -12,7 +12,7 @@ import * as timeline from "./route";
 import { chooseEasyMode, TIMELINE_URL } from "./timelineWorld";
 import { addDays, localDate } from "@caretook/data/domain";
 
-// The tile cache (timeline-ux slice 2, B-166): the header tiles never pop
+// The tile cache (B-166): the header tiles never pop
 // in. Mounted again in the same session (Back from another page), a Today
 // card row paints what it showed before at once, dimmed with `data-stale`,
 // and the live answer replaces it, whatever it says. A first mount shows a
@@ -78,12 +78,12 @@ const watchPage = <T,>(read: () => T) => {
 const TODOS = '[data-today-row="todos"]';
 const MEDS = '[data-today-row="medications"]';
 const todoStrip = () => seen(TODOS, "todos", "[data-todo]");
-// What sits right below the card (the quick-entry box, then the list): its
-// top is where the card ends. The list itself moves later for quick entry's
-// own reason (its "gave Late" chip under the box), which isn't a tile.
+// The entry list's top, below the card (and the search and chips row): it
+// moves only when the card's height does.
 const listTop = () =>
   document.querySelector("main ol") &&
-  (document.querySelector("main [data-quick-entry]")?.getBoundingClientRect().top ?? null);
+  (document.querySelector('main section[aria-labelledby="timeline-heading"]')?.getBoundingClientRect().top ??
+    null);
 
 describe("the header tiles remember", () => {
   // A pass overdue at 10:00 on the fixed clock.

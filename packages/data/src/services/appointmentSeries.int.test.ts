@@ -53,7 +53,7 @@ afterEach(async () => {
 /**
  * Another group, owned by `owner` too. A fresh account starts it and `owner`
  * joins as an owner, so a shared world's owner never reaches the free plan's
- * cap on starting groups (free-limits).
+ * cap on starting groups.
  */
 const otherGroup = async (owner: { user: { id: string } }) => {
   const other = await createGroup(await createUser("other-owner"), [{ user: owner.user, role: "owner" }]);

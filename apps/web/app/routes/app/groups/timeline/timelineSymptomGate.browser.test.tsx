@@ -7,8 +7,8 @@ import { found } from "../../../../../test/found";
 import { fx, symptomType, TEST_GROUP } from "../../../../../test/fixtures";
 import { chooseEasyMode, rowWith, TIMELINE_URL as T, openTimeline } from "./timelineWorld";
 
-// The check before a new symptom name joins the catalog (symptom-catalog
-// slice 3), on the test device, offline (it never connects): an exact match
+// The check before a new symptom name joins the catalog,
+// on the test device, offline (it never connects): an exact match
 // saves with the catalog's spelling and no prompt; a similar name asks
 // first ("Use <name>" or "Add new"), and each choice saves the right type; a
 // new name adds its catalog row in the same local write as the entry. The

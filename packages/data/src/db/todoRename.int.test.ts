@@ -8,7 +8,7 @@ import { todoModel } from "../models";
 import { timelineEntryService, todoService } from "../services";
 import { MIGRATIONS_FOLDER } from "./migrate";
 
-// Migration 0032_todos (tasks-2): tasks become todos in one step. The test
+// Migration 0032_todos: tasks become todos in one step. The test
 // database is already migrated, so inside one transaction (rolled back) this
 // puts it back the way 0031 left it, writes rows in that shape, runs 0032's
 // statements, and checks what they left. DDL is transactional in Postgres,
@@ -195,7 +195,7 @@ describe("migration 0032_todos", () => {
       );
       expect(def).toContain("ON DELETE SET NULL (event_id)");
       // Every index is todo's by name; later migrations add more (0033's
-      // `todo_group_repeat_idx`, todo-subtasks' `todo_group_parent_idx`).
+      // `todo_group_repeat_idx`, the subtasks migration's `todo_group_parent_idx`).
       const indexes = (
         await client.query("SELECT indexname FROM pg_indexes WHERE tablename = 'todo' ORDER BY indexname")
       ).rows.map((r: { indexname: string }) => r.indexname);

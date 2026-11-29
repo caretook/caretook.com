@@ -18,7 +18,7 @@ const RepeatSheet = lazy(() => import("~/components/repeat").then((m) => ({ defa
 const NO_ROWS: SeriesRow[] = [];
 
 /**
- * How the entry repeats (appointments-2), under its time. A series visit
+ * How the entry repeats, under its time. A series visit
  * shows its rule in words ("Every Mon, Wed, Fri at 6:00"), for viewers too.
  * A new note or event (writers) gets a Repeat button that opens the repeat
  * sheet; a repeat chosen on a draft shows here until the draft is saved as

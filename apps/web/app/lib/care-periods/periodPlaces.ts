@@ -63,7 +63,7 @@ export const canAddPlace = (providers: readonly PlaceProvider[], text: string) =
   return !providers.some((p) => !p.deletedAt && fold(p.name.trim()) === name);
 };
 
-/** What a deleted place reads: a delete scrubs its name, so never the name (data-rights). */
+/** What a deleted place reads: a delete scrubs its name, so never the name. */
 export const REMOVED_PLACE = "Removed place";
 
 /** What a period's place reads: its name, or "Removed place" once deleted from the directory. */

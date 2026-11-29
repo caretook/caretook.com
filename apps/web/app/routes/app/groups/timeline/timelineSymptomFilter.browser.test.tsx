@@ -15,7 +15,7 @@ import {
   world,
 } from "./timelineWorld";
 
-// The timeline's symptom-type filter (symptom-catalog slice 5): under
+// The timeline's symptom-type filter: under
 // Symptoms, the Filter sheet lists the catalog rows the group has live
 // entries of, as a multi-select (`?symptom=` repeated, any of them); each
 // one on is a removable chip and counts on the Filter button. The device

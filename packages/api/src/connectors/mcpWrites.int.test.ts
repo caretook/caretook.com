@@ -144,7 +144,7 @@ describe("/mcp write tools", () => {
       via: CLIENT,
     });
 
-    // symptom-catalog: an existing name in another case reuses its type and
+    // The symptom catalog: an existing name in another case reuses its type and
     // spelling; a new one joins the catalog as written, with no question.
     const catalog = async () =>
       ok(await symptomTypeService.list(w.owner.ctx, { groupId: w.group.id })).data.map((t) => t.name);

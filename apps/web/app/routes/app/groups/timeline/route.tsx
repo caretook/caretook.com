@@ -8,7 +8,6 @@ import { activeTag } from "@caretook/data/schema";
 import { useRef } from "react";
 import { Outlet, PrefetchPageLinks } from "react-router";
 import { Page } from "~/components/ui";
-import { QuickEntryBox } from "~/components/quick-entry";
 import { useGroupTags } from "~/components/tags";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { formString } from "~/lib/core/form";
@@ -39,6 +38,7 @@ import { useTimelineData } from "./useTimelineData";
 import { useTimelineView } from "./useTimelineView";
 import { useDaySummaryMode } from "./useDaySummaryMode";
 import { useEasyMode } from "~/lib/assistant/useEasyMode";
+import { openQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { EasyTimeline } from "./EasyTimeline";
 import { dayInZone } from "@caretook/data/domain";
 
@@ -175,16 +175,9 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
   const data = useTimelineData({ groupId, userId, filters, day, initial: loaderData });
   const [view, setView] = useTimelineView(userId, settings.timelineView);
   const [summaryMode, setSummaryMode] = useDaySummaryMode(userId, settings.daySummary);
-  // The empty Today's "Add an entry": the quick-entry field, in view and focused (a phone's keyboard comes up).
-  const quickField = useRef<HTMLTextAreaElement>(null);
-  const addEntry = () => {
-    const el = quickField.current;
-    el?.scrollIntoView({ block: "center" });
-    el?.focus({ preventScroll: true });
-  };
-  // A dismissed welcome's focus: the quick-entry box, else the "Timeline" heading.
+  // A dismissed welcome's focus: the "Timeline" heading (quick entry is the Jot window, not a box here).
   const header = useRef<HTMLDivElement>(null);
-  const afterWelcome = () => focusAfterWelcome(quickField.current, header.current?.querySelector("h1"));
+  const afterWelcome = () => focusAfterWelcome(null, header.current?.querySelector("h1"));
 
   const sheets = (
     <>
@@ -253,11 +246,6 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
         units={units}
       />
       <LiveNowBanner documents={data.liveDocuments} groupId={groupId} nameOf={data.nameOf} />
-      {canWrite && (
-        <div className={COLUMN_CAP}>
-          <QuickEntryBox groupId={groupId} units={units} fieldRef={quickField} />
-        </div>
-      )}
       {chips}
       <TimelineEntryList
         data={data}
@@ -272,7 +260,7 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
         symptoms={symptoms}
         tag={tag}
         search={{ q, state: search.state }}
-        onAddEntry={addEntry}
+        onAddEntry={openQuickEntry}
       />
       {sheets}
     </Page>

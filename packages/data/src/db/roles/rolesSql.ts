@@ -71,7 +71,7 @@ export const REPLICATION_WHOLE_TABLES: readonly string[] = [
 
 /**
  * Tables the app role may INSERT into and SELECT from but never UPDATE or
- * DELETE (account-security, B-332): the staff audit log. Revoked after the
+ * DELETE (B-332): the staff audit log. Revoked after the
  * grant on every table, so each `pnpm db:roles` run restores it.
  */
 export const APP_APPEND_ONLY_TABLES: readonly string[] = ["admin_audit_log"];

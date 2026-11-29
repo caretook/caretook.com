@@ -1,7 +1,7 @@
 import type { TodoRuleFields } from "@caretook/data/domain";
 import { doneOrder, MAX_TODO_DEPTH, siblingOrder, todoOrder, todoState } from "@caretook/data/domain";
 
-// The one tree display's shape (todo-subtasks-3; pure, web:unit tests it):
+// The one tree display's shape (pure, web:unit tests it):
 // every list of todos shows a subtask only inside its tree. `todoTrees`
 // builds the trees from a list's rows (one live query, never one per row)
 // and a match predicate; `todoDayTrees` cuts them for one day of the day
@@ -99,7 +99,7 @@ export const todoTrees = <T extends TreeTodo>(
 };
 
 /**
- * Subtasks on their own (todo-links-2): every live, open todo that matches
+ * Subtasks on their own: every live, open todo that matches
  * as a tree of its own (no children, not context, its own lead), in
  * `todoOrder`, so each is placed by its own due. Done and deleted todos are
  * left out, and a match keeps no ancestors (there's no tree to place it in).
@@ -133,7 +133,7 @@ const newestDone = <T extends TreeTodo>(node: TodoTreeNode<T>): string =>
  * left out, and so is its branch. Trees go newest completion first (the
  * newest `doneAt` they show; ties by id) and a page holds whole trees: the
  * first `limit`, with `more` when there are others. With `split` (subtasks
- * on their own, todo-links-2) every done todo that matches is its own tree,
+ * on their own) every done todo that matches is its own tree,
  * in `doneOrder`.
  */
 export const doneTreePage = <T extends TreeTodo>(
@@ -175,7 +175,7 @@ export const doneTreePage = <T extends TreeTodo>(
 /**
  * A todo's ancestor chain (its parent, the parent's parent, …, up to the
  * top) from the rows a list read (`parentOf`), for a split row's quick add
- * (todo-links-2, B-994): on its own it's a top row, but its depth is its
+ * (B-994): on its own it's a top row, but its depth is its
  * tree's. The walk stops at a parent the rows don't have, and never goes
  * past `MAX_TODO_DEPTH`.
  */

@@ -37,7 +37,7 @@ export const PERSONAL_ACCESS_EXCLUDED = [
   "oauth_access_token",
   "oauth_refresh_token",
   "oauth_client.client_secret",
-  // A member's calendar feed URL holds its token; only the hash is stored (appointments-2).
+  // A member's calendar feed URL holds its token; only the hash is stored.
   "member_calendar_setting.feed_token_hash",
   // Google Calendar: the sealed refresh token, the sync token, and a Connect's state and PKCE verifier.
   "google_calendar_connection.refresh_token_sealed",

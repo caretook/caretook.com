@@ -18,7 +18,7 @@ import { dayInZone, zonedInstant } from "../../domain/core/zonedDay";
 import { encodeNoteDoc, noteDocFromText } from "../../domain/live-notes/noteYjs";
 import { SERIES_AHEAD_DAYS, seriesVisitId } from "../../domain/appointments/repeatRule";
 
-// Fictional repeating series for Grandma Pat (Dev Family; appointments-2):
+// Fictional repeating series for Grandma Pat (Dev Family):
 // dialysis Mon, Wed and Fri at 6:00 with no end (started a week ago, so the
 // timeline has a few), twelve weekly physical therapy visits with one moved
 // on its own.

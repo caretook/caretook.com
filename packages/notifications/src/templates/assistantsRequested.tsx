@@ -2,8 +2,8 @@ import { z } from "zod";
 import { defineNotification } from "../define";
 import { ButtonLink, EmailLayout, Muted, Paragraph } from "./layout";
 
-// A member asked the group's owners to turn assistants on (connectors-2,
-// B-194): to every owner, at most once a week per member and group. It
+// A member asked the group's owners to turn assistants on
+// (B-194): to every owner, at most once a week per member and group. It
 // names the member and the group (as its members see it) and nothing else:
 // no health details. The link opens the group's Assistants settings.
 export const assistantsRequested = defineNotification({

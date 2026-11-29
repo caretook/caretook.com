@@ -1,4 +1,4 @@
-// Repeating todos (planner-2): a repeating todo is one open row, and ticking
+// Repeating todos: a repeating todo is one open row, and ticking
 // (or skipping) it makes the next. Pure and client-safe, but in the
 // `@caretook/data/series` entry beside `seriesVisits`, never the schema index:
 // it expands the rule with rrule, which stays out of the first-load bundle.

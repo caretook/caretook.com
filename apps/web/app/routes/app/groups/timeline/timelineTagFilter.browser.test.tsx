@@ -16,7 +16,7 @@ import {
   TIMELINE_URL,
 } from "./timelineWorld";
 
-// The timeline's tag filter (tags slice 6): `?tag=` narrows the history to
+// The timeline's tag filter: `?tag=` narrows the history to
 // the entries carrying one of the group's tags, alone or with a kind, an
 // author and a search; the Filter sheet's Tag section sets it and its chip
 // clears it. Latest vitals and the Next strip ignore it. The device is

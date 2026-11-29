@@ -6,7 +6,7 @@ import { ChoiceDialog } from "~/components/ui";
 import { scopeQuestion } from "~/lib/appointments/seriesScope";
 
 /**
- * The question before a change to a series visit (appointments-2): a
+ * The question before a change to a series visit: a
  * `ChoiceDialog` with Only this visit, This and later visits, and Cancel
  * (as Escape), in the danger tones for a delete or a cancel. It opens once
  * the ⋯ menu that asked has closed.

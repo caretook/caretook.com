@@ -224,7 +224,7 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
   const reopenViewerTodoSql = `UPDATE todo SET done_at = NULL, done_by = NULL, title = '${VIEWER_TODO_TITLE}' WHERE id = '${viewerTodo}' AND (done_at IS NOT NULL OR title <> '${VIEWER_TODO_TITLE}')`;
   // A run that died mid-step left it done: open again before anyone loads.
   if (viewerTodo) psql(reopenViewerTodoSql);
-  // The viewer's seeded last open subtask and its parent (todo-subtasks): ticked offline in 6f.
+  // The viewer's seeded last open subtask and its parent: ticked offline in 6f.
   const viewerStep = psql(
     `SELECT id FROM todo WHERE group_id = '${DEV_FAMILY}' AND title = 'Charge the phone and tablet' AND assignee_id = '${viewerId}' AND deleted_at IS NULL`,
   );
@@ -303,7 +303,7 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
       )) === "true",
     );
 
-    // 3z. A writer deletes a note (data-rights): after sync the other device's
+    // 3z. A writer deletes a note: after sync the other device's
     // copy has no title or body, and its document no text.
     const deletedNoteTitle = `${tag} private note`;
     const noteId = psql(
@@ -338,7 +338,7 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
       JSON.stringify(scrubbed),
     );
 
-    // 3a. The same new symptom from both members, each offline (symptom-catalog):
+    // 3a. The same new symptom from both members, each offline:
     // each device adds the catalog row with its entry, under the id derived
     // from the group and the name; on reconnect they converge on one row.
     const sameName = `${tag} hiccup spell`;
@@ -493,7 +493,7 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     await addSymptom(A, offName);
     await wf(A, rowWith(offName));
     await check("offline: the entry shows on this device", true);
-    // 5a. A weekly series made offline (appointments-2): the device writes it
+    // 5a. A weekly series made offline: the device writes it
     // and its 90 days of visits in one transaction (series.sync.ts). Its
     // sheet and RepeatField are component tests (upcoming/upcomingSeries…).
     const seriesTitle = `${tag} series PT`;
@@ -854,7 +854,7 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     );
 
     // 6b'. Every column each table's stream sends matches on the other device
-    // (test-health-2, B-371): a device-written row as its app writer left it on device A (but
+    // (B-371): a device-written row as its app writer left it on device A (but
     // the columns the server sets by design, SERVER_SET_COLUMNS), and a
     // server-written row, and care_recipient's patch, as device A holds it.
     const STREAMS = streamColumns(
@@ -883,7 +883,7 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     }
     console.log(`  columns: ${compared.length} rows compared in ${Date.now() - t1c} ms`);
 
-    // 6b''. A removed member's device (test-health-2, B-373): a fictional
+    // 6b''. A removed member's device (B-373): a fictional
     // caretaker joins, syncs the group (the matrix's rows included), and the
     // owner removes them through careGroup.removeMember; every row of the
     // group, and the co-members' profiles, must leave their device.
@@ -1068,7 +1068,7 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
       refusals.length > 0,
       `${refusals.length} logged`,
     );
-    // The refusal is kept and shown (sync-safety, B-285): the header's "N not
+    // The refusal is kept and shown (B-285): the header's "N not
     // saved" opens Settings → Changes not saved, which names the change and why.
     const notSavedLink = `document.querySelector("header [data-not-saved-link]")`;
     const refusedLine = `[...document.querySelectorAll("main [data-not-saved] [data-not-saved-text]")].find((p) => p.textContent.includes(${JSON.stringify(refusedTitle)}))`;
@@ -1118,7 +1118,7 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
         : `device ${(await todoOn(C))?.title}, server ${serverTodoTitle}`,
     );
 
-    // 6e. A repeating todo (planner-2): viewer@ ticks this run's weekly todo
+    // 6e. A repeating todo: viewer@ ticks this run's weekly todo
     // offline; the device shows it done and its next one at once (the twin,
     // two uploads). On reconnect the server has it done and exactly one next,
     // with the device's id, and member@'s list shows both.
@@ -1175,7 +1175,7 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
       `${Date.now() - t3} ms after reconnecting; viewer chain ${JSON.stringify(await chainOn(C))}`,
     );
 
-    // 6f. The rollup offline (todo-subtasks): viewer@ ticks their seeded
+    // 6f. The rollup offline: viewer@ ticks their seeded
     // last open subtask; the device shows its parent done at once (the
     // rollup's flagged write, two uploads). On reconnect the server has the
     // parent done by the viewer, though it isn't theirs.
@@ -1244,7 +1244,7 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     await wf(A, `location.pathname === "/sign-in"`, 15_000);
     await check("sign-out: /app needs signing in again", true);
 
-    // 8. Nothing else went unsaved (sync-safety, B-288): every replay and
+    // 8. Nothing else went unsaved (B-288): every replay and
     // follow-up of the run was applied, so each device's "not saved" list
     // holds only the change the test forced the server to refuse.
     const unsaved = async (page) =>

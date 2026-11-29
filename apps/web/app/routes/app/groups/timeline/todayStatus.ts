@@ -6,7 +6,7 @@ import type { DoseSlot } from "@caretook/data/schema";
 import { localDate, localTime, todoState } from "@caretook/data/domain";
 import { OVERDUE_AFTER_MINUTES } from "@caretook/data/schema";
 
-// The Today card's rules (timeline-ux, B-169): how urgent each row is
+// The Today card's rules (B-169): how urgent each row is
 // (`todayStatus`), what's overdue and due soon (`attentionCounts`) and the
 // collapsed card's one line (`todaySummary`). Pure; web:unit tests them.
 

@@ -16,7 +16,7 @@ const mineIn = <T extends TreeTodo>(node: TodoTreeNode<T>, userId: string): numb
   node.children.reduce((n, child) => n + mineIn(child, userId), 0);
 
 /**
- * The card's trees (todo-subtasks-3): from the trees' rows (`todoTreesQuery`),
+ * The card's trees: from the trees' rows (`todoTreesQuery`),
  * my open todos as `todoTrees` with "mine" as the match, so an assigned step
  * shows under its ancestors as context rows and its siblings that aren't
  * mine are left out (a todo of mine keeps its whole subtree). `total` is how

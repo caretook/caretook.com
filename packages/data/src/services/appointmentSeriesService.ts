@@ -40,7 +40,7 @@ import { addDays } from "../domain/core/entryTiming";
 import { dayInZone } from "../domain/core/zonedDay";
 import { SERIES_AHEAD_DAYS, seriesVisitFallbackId, seriesVisitId } from "../domain/appointments/repeatRule";
 
-// Repeating appointments and reminders (appointments-2). Write through here,
+// Repeating appointments and reminders. Write through here,
 // not the model: this is where the rule and template are validated, the
 // providers and recipient checked in the group, and the visits written.
 //

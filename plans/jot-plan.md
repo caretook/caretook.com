@@ -4,15 +4,29 @@
 
 ## Status
 
-| Slice | Wave | State   | Merge into `prd/jot` (slice commits) |
-| ----- | ---- | ------- | ------------------------------------ |
-| 1     | 1    | planned |                                      |
-| 2     | 1    | planned |                                      |
-| 3     | 2    | planned |                                      |
-| 4     | 2    | planned |                                      |
-| 5     | 3    | planned |                                      |
+**From the user:** none yet.
 
-**Backlog:** claim B-1083 when slice 1 starts; done after slice 5 merges. Its marketing half is B-1121 (Name Jot in the marketing copy, `fixes-ui`), which runs after this topic lands.
+**Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-29). Ask only real questions, through `risa ask` and a skeptic.
+
+**Wave 1 landed** 2026-11-29 as `b13571134` (PR #411); **wave 2 landed** 2026-11-29 as `79a702ce5` (PR #412, CI components green run 46254944990, browser sign-in, session-end, ui passed). Both `--no-review`: Codex out of credits. Reports filed (a521, and wave 2's). Worktrees jot-1..4 removed. Docs folded: assistant (the name Jot), app-shell (tab bar halves and circle), ui-kit (`Sheet` `placement="center"`).
+
+**Wave 3 (session 3, 2026-11-29):** slice 5 handed off (check passed) and merged as `dc7c78dd3`; B-1083 marked done. CI components run 46256713784 `file`: blame puts 3 failures on slice 5 (timelineQuickEntrySuggestions x2, timelineQuickEntryNewItems x1); fixed by slice 5 (seam keeps room above the box, `9d7b4b942`) and merged again. Rerun green (components run 46257828679 on 7bb87b0a); `risa sync` up to date; jot-5 removed. Browser: `roundtrip` passed (the only changed-file check); suite not run (skeptic s134 decided, filed a523). PR #414; Codex out of credits. Docs folded (timeline, assistant). Land refused (dev brought test setup); `risa sync --force` merged dev as `af7867ebb`; components recheck on the synced tip running. Next: land `--no-review`, then the its CI tier, `caffeinate -i risa browser --suite` once (screens changed), PR, review, land, mark B-1083 done, then `risa rm jot` as the last step.
+
+**Models:** 1 and 2 ran on sonnet (the plan's `Model: sonnet`); 3, 4 on opus; 5 on opus.
+
+**Docs at landing:** timeline.md line 36 still describes the full view's box; assistant.md: the full view's box is now the Jot window.
+
+**Open:** B-1124 (dark tab bar glass at 40% no longer stands apart from cards; slice 3 dropped `frame`'s dark card-contrast assertion) is filed under `fixes-ui` for the user's review.
+
+| Slice | Wave | State       | Merge into `prd/jot` (slice commits) |
+| ----- | ---- | ----------- | ------------------------------------ |
+| 1     | 1    | landed      | 6ec02e1b8 (26f4a5e14..e1723f63d)     |
+| 2     | 1    | landed      | baa66a97d (b12874aaf)                |
+| 3     | 2    | landed      | deb957012 (0d0d15fa3)                |
+| 4     | 2    | landed      | 399bb7466 (e9d71c21a)                |
+| 5     | 3    | in progress |                                      |
+
+**Backlog:** B-1083 claimed by prd/jot; done after slice 5 merges. Its marketing half is B-1121 (Name Jot in the marketing copy, `fixes-ui`), which runs after this topic lands.
 
 ## Architectural decisions
 
@@ -65,7 +79,7 @@ Stack: no · Reads: docs/domain/components.md, docs/domain/timeline.md · Tests:
 **Build** (PRD _Implementation decisions_, **Test seam**):
 
 - New `apps/web/app/routes/app/groups/timeline/timelineWithBox.tsx` (test-only; a comment says so and that slice 5 fills it): `export * from "./route"; export { default } from "./route";`.
-- `apps/web/app/routes/app/groups/timeline/timelineWorld.ts` (or `.tsx`): add `TIMELINE_BOX_ROUTES`, a copy of `TIMELINE_ROUTES` whose timeline `module` is `timelineWithBox`; `openTimeline` takes a `box?: boolean` option that picks it.
+- `apps/web/app/routes/app/groups/timeline/timelineWorld.tsx`: add `TIMELINE_BOX_ROUTES`, a copy of `TIMELINE_ROUTES` whose timeline `module` is `timelineWithBox`; `openTimeline` takes a `box?: boolean` option that picks it.
 - Every test file with a full-view test that types in the box switches, including files that also hold easy-mode tests (`timelineQuickEntry*`, `timelineEntryColours`, `timelineSymptomCatalog`, and any other file `grep -l 'What happened'` finds with a full-view test; a file of easy-mode tests only stays). The seam keeps the route's own guards from slice 5 on (`canWrite`, not easy mode), so mixed files and viewer tests are unaffected. Each switch: its own `import * as timeline from "./route"` becomes `"./timelineWithBox"`, or its `TIMELINE_ROUTES`/`openTimeline()` gets the box variant. One line per file; no test body changes.
 
 **Acceptance criteria:**

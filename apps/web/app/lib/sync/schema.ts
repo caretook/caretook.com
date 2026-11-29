@@ -38,9 +38,9 @@ export const careGroups = sqliteTable("care_group", {
   easyTiles: text("easy_tiles"),
   // The owners' Assistants switch (connectors; 1 or 0): whether members may connect their own AI assistant.
   connectorsEnabled: integer("connectors_enabled"),
-  // The owners' "Details outside Caretook" switch (appointments-2; 1 or 0): whether members may opt in to details.
+  // The owners' "Details outside Caretook" switch (1 or 0): whether members may opt in to details.
   detailsOutsideAllowed: integer("details_outside_allowed"),
-  // The owners' read-only choice for assistants (assistant-access; 1 or 0). Synced, never uploaded.
+  // The owners' read-only choice for assistants (1 or 0). Synced, never uploaded.
   connectorsReadOnly: integer("connectors_read_only"),
 });
 
@@ -117,19 +117,19 @@ export const timelineEntries = sqliteTable(
     rescheduledTo: text("rescheduled_to"),
     // Written through a member's AI assistant ("via Claude"; connectors). Only the server sets it.
     via: text("via"),
-    // A repeating series' visit (appointments-2): its series, the local day the
+    // A repeating series' visit: its series, the local day the
     // rule made it for ("YYYY-MM-DD"), and whether it was changed on its own (1 or 0).
     seriesId: text("series_id"),
     seriesDay: text("series_day"),
     seriesDetached: integer("series_detached"),
-    // A symptom's catalog row (symptom-catalog): symptomTypeId(group, name),
+    // A symptom's catalog row: symptomTypeId(group, name),
     // written locally with the entry; the server derives its own copy.
     symptomTypeId: text("symptom_type_id"),
   },
   (t) => [
     index("timeline_entry_group_occurred").on(t.groupId, t.occurredAt),
     index("timeline_entry_series").on(t.seriesId),
-    // The symptom-type filter, and the types a group has entries of (symptom-catalog).
+    // The symptom-type filter, and the types a group has entries of.
     index("timeline_entry_group_symptom_type").on(t.groupId, t.symptomTypeId),
   ],
 );
@@ -263,7 +263,7 @@ export const medications = sqliteTable(
     updatedAt: text("updated_at"),
     createdBy: text("created_by"),
     updatedBy: text("updated_by"),
-    // Prescription, otc, supplement or other; null when not set (medications-3).
+    // Prescription, otc, supplement or other; null when not set.
     type: text("type"),
   },
   (t) => [index("medication_group").on(t.groupId)],
@@ -402,11 +402,11 @@ export const todos = sqliteTable(
     updatedBy: text("updated_by"),
     // Added through a member's AI assistant (connectors). Only the server sets it.
     via: text("via"),
-    // Repeating (planner-2): RRULE text, the anchor day and the chain's id; all or none.
+    // Repeating: RRULE text, the anchor day and the chain's id; all or none.
     repeatRule: text("repeat_rule"),
     repeatStartsOn: text("repeat_starts_on"),
     repeatId: text("repeat_id"),
-    // A subtask's parent todo (todo-subtasks); set on create only.
+    // A subtask's parent todo; set on create only.
     parentId: text("parent_id"),
   },
   (t) => [index("todo_group").on(t.groupId), index("todo_parent").on(t.parentId)],
@@ -484,7 +484,7 @@ export const conditionManagers = sqliteTable(
 );
 
 /**
- * Repeating appointments and reminders (appointments-2). `rule` is RRULE
+ * Repeating appointments and reminders. `rule` is RRULE
  * text; `starts_on` and `topped_up_through` are "YYYY-MM-DD" and
  * `start_time` "HH:MM" (null when all day), wall-clock in `time_zone`;
  * `provider_ids` is JSON text; `all_day` is 1 or 0. Deletes are soft.
@@ -516,7 +516,7 @@ export const appointmentSeries = sqliteTable(
 );
 
 /**
- * The group's symptom catalog (symptom-catalog): the names the symptom
+ * The group's symptom catalog: the names the symptom
  * sheet suggests. `name_key` folds case and spaces (`symptomKey`), and the
  * id comes from the group and the key (`symptomTypeId`). Rows are added,
  * never changed or removed.
@@ -532,7 +532,7 @@ export const symptomTypes = sqliteTable(
     updatedAt: text("updated_at"),
     createdBy: text("created_by"),
     updatedBy: text("updated_by"),
-    // Server-set (symptom-catalog-2): when a writer archived it, and a merged row's replacement.
+    // Server-set: when a writer archived it, and a merged row's replacement.
     archivedAt: text("archived_at"),
     replacedById: text("replaced_by_id"),
   },
@@ -540,7 +540,7 @@ export const symptomTypes = sqliteTable(
 );
 
 /**
- * Which todos a note or event links (planner-3): entry ↔ todo links, many
+ * Which todos a note or event links: entry ↔ todo links, many
  * to many. The id comes from the pair (`entryTodoId`); unlinking deletes the
  * row. Readers join live entries and todos.
  */
@@ -574,7 +574,7 @@ export const tags = sqliteTable(
     updatedAt: text("updated_at"),
     createdBy: text("created_by"),
     updatedBy: text("updated_by"),
-    // A palette id (tags-2, `TAG_COLORS`); null or unknown is the neutral chip.
+    // A palette id (`TAG_COLORS`); null or unknown is the neutral chip.
     color: text("color"),
   },
   (t) => [index("tag_group").on(t.groupId)],
@@ -611,7 +611,7 @@ export const recordTags = sqliteTable(
 
 /**
  * Local only (never synced, never uploaded; cleared with the local copy): one
- * row per change the server didn't save (sync-safety, B-285). `outcome` is
+ * row per change the server didn't save (B-285). `outcome` is
  * `refused` (a 4xx: the server's `code` and `issues`, JSON text) or
  * `set_aside` (tried too often). `data` is the op's data (JSON
  * text), `label` the row's title or name when the device knew it, and

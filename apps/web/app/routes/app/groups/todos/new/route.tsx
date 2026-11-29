@@ -27,7 +27,7 @@ import { newTodoGuard } from "~/lib/todos/todoSheets";
 // start with a due day (`?dueOn=`), from quick entry's Edit a title, an
 // assignee and a time, and from a provider's, medication's or appointment's
 // page its link (`?providerId=`, `?medicationId=`, `?eventId=`). A viewer
-// lands on the list. `?entryId=` (planner-3) links any live note or event:
+// lands on the list. `?entryId=` links any live note or event:
 // an event's shows in the picker, a note's is a hidden field, and an id
 // that's neither is ignored. Either is saved as a link row with the todo.
 
