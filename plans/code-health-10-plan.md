@@ -10,11 +10,7 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now:** wave 1 landed in dev as 1c14635ae (PR #455, run 46320722867 green at components, `--no-review`: Codex out of credits; report filed; slices 1 to 5 removed). Wave 2 (slice 6, reviewed by the orchestrator; its agent reported the guard failing with a copy put back, not rerun here) is merged as 77a1764be, not yet checked. No agent, run or review is out.
-
-**Next:** rotate refused (slice 6's worktree must stay until green), so this session runs wave 2: docs folded, dev synced, `risa ci run components` next; then B-1078 done, PR, review (exit 4 lands `--no-review`), browser `--changed`, land, report, `risa rm code-health-10-6`, `risa rm code-health-10` last. `verify-email` stays out (PRD).
-
-**Open:** slice checks run no component test here (no `testFile` in risa.json); slice 6's period browser test counts as unrun until wave 2's CI run.
+**Now:** wave 1 landed in dev as 1c14635ae (PR #455, run 46320722867). Wave 2 (slice 6, guard and docs) is landing as PR #458: run 46321745757 green at components, and the synced tip bb1e02b6 rechecked green; both `--no-review`, Codex out of credits. B-1078 done. After the landing: the report, then `risa rm code-health-10-6` and `risa rm code-health-10` last. `verify-email` stays out (PRD).
 
 | Slice | Wave | State  | Merge into `prd/code-health-10` (slice commits) |
 | ----- | ---- | ------ | ----------------------------------------------- |
