@@ -8,15 +8,15 @@
 
 **Landing mode:** run everything through (dispatcher start, 2026-11-29): start every ready slice, land each green wave, ask only real questions via `risa ask`.
 
-**Now:** wave 1 green (full, run 46279457612, 5d1e2af13); slice worktrees removed; dev sync: up to date; PR #426 open; Codex out of credits: landing wave 1 --no-review; `free-limits-2` is in dev. Models: slices 1, 3, 4 opus; slice 2 sonnet (plan's `Model:`).
+**Now:** wave 1 landed as def6d047e. Wave 2 (slice 5, opus agent): merged 50e7465e5; CI brake (format of this plan, fixtureShape `event_id`), fix c6d025c04 merged as ffc11f954; full CI green run 46282334363 on 35c58e7f; synced (up to date); PR #427; Codex out of credits (review exit 4), landing `--no-review`; todos.md folded; browser suite skipped (plan: no browser checks; the user's rule: ask before `--suite`). Next: land, report, status-trim, then `risa rm contract-migrations-2` (last wave).
 
-| Slice | Wave | State   | Merge into `prd/contract-migrations-2` (slice commits) |
-| ----- | ---- | ------- | ------------------------------------------------------ |
-| 1     | 1    | merged  | 08275e9cd (cd59a9dee)                                  |
-| 2     | 1    | merged  | 9cd55fa55 (50d1ab80f)                                  |
-| 3     | 1    | merged  | f6385ea2c (6659f9fbb)                                  |
-| 4     | 1    | merged  | ed1101673 (5f2540c19)                                  |
-| 5     | 2    | planned |                                                        |
+| Slice | Wave | State  | Merge into `prd/contract-migrations-2` (slice commits) |
+| ----- | ---- | ------ | ------------------------------------------------------ |
+| 1     | 1    | merged | 08275e9cd (cd59a9dee)                                  |
+| 2     | 1    | merged | 9cd55fa55 (50d1ab80f)                                  |
+| 3     | 1    | merged | f6385ea2c (6659f9fbb)                                  |
+| 4     | 1    | merged | ed1101673 (5f2540c19)                                  |
+| 5     | 2    | merged | 50e7465e5 (3416712b4)                                  |
 
 **Backlog:** claim each item when its first slice starts; `risa backlog done` when its last slice merges.
 
