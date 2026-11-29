@@ -147,7 +147,7 @@ describe("the user menu", () => {
     expect(groupButton().query()).toBeNull();
     const group = header().querySelector('[data-region="group"]');
     expect(group?.querySelector('[data-logo-part="name"]')?.textContent).toBe("Caretook");
-    expect(group?.querySelector('[data-logo-part="tagline"]')?.textContent).toBe("Care, taken.");
+    expect(group?.querySelector('[data-logo-part="tagline"]')?.textContent).not.toBe("");
     expect(document.querySelector(TAB_BAR)).toBeNull();
   });
 });

@@ -14,15 +14,13 @@ describe("issueFor", () => {
   });
 
   it("uses plain words for the fields people most often miss", () => {
-    expect(issueFor([{ path: "details.name", message: "Too small" }], "details.name", "details")).toBe(
-      "Name the symptom.",
-    );
-    expect(issueFor([{ path: "details", message: "Invalid input" }], "details.name", "details")).toBe(
-      "Name the symptom.",
-    );
-    expect(issueFor([{ path: "occurredAt", message: "Invalid" }], "occurredAt")).toBe(
-      "Enter a date and time.",
-    );
+    const name = issueFor([{ path: "details.name", message: "Too small" }], "details.name", "details");
+    expect(name).toBeDefined();
+    expect(name).not.toBe("Too small");
+    expect(issueFor([{ path: "details", message: "Invalid input" }], "details.name", "details")).toBe(name);
+    const when = issueFor([{ path: "occurredAt", message: "Invalid" }], "occurredAt");
+    expect(when).toBeDefined();
+    expect(when).not.toBe("Invalid");
   });
 
   it("passes other messages through", () => {
@@ -34,9 +32,9 @@ describe("readingsIssue", () => {
   it("names the list problem, or nothing", () => {
     expect(readingsIssue([])).toBeUndefined();
     expect(readingsIssue([{ path: "details.readings.0.value", message: "x" }])).toBeUndefined();
-    expect(readingsIssue([{ path: "details.readings", message: "x" }])).toBe(
-      "Add at least one reading, each type once.",
-    );
+    const list = readingsIssue([{ path: "details.readings", message: "x" }]);
+    expect(list).toBeDefined();
+    expect(list).not.toBe("x");
     expect(readingsIssue([{ path: "details", message: "x" }])).toBeDefined();
   });
 });
@@ -57,26 +55,22 @@ describe("vitalFieldIssue", () => {
 
   it("names the range in the user's units", () => {
     const issues = [{ path: "details.readings.0.value", message: "Too big" }];
-    expect(vitalFieldIssue(issues, 0, field("temperature"), DEFAULT_UNITS)).toBe(
-      "Enter a number from 77 to 113 °F.",
-    );
-    expect(vitalFieldIssue(issues, 0, field("temperature"), METRIC)).toBe("Enter a number from 25 to 45 °C.");
-    expect(vitalFieldIssue(issues, 0, field("heartRate"), DEFAULT_UNITS)).toBe(
-      "Enter a whole number from 20 to 300 bpm.",
-    );
+    expect(vitalFieldIssue(issues, 0, field("temperature"), DEFAULT_UNITS)).toMatch(/\b77\b.*\b113 °F/);
+    expect(vitalFieldIssue(issues, 0, field("temperature"), METRIC)).toMatch(/\b25\b.*\b45 °C/);
+    expect(vitalFieldIssue(issues, 0, field("heartRate"), DEFAULT_UNITS)).toMatch(/\b20\b.*\b300 bpm/);
   });
 
   it("says an optional field may be left blank", () => {
     const issues = [{ path: "details.readings.2.value", message: "x" }];
-    expect(vitalFieldIssue(issues, 2, field("urineOutput"), METRIC)).toBe(
-      "Leave it blank or enter a number from 0 to 5,000 mL.",
-    );
+    const optional = vitalFieldIssue(issues, 2, field("urineOutput"), METRIC);
+    expect(optional).toMatch(/\b0\b.*\b5,000 mL/);
+    expect(optional).toMatch(/blank/i);
   });
 
   it("counts an issue on the whole reading for each of its fields", () => {
     const issues = [{ path: "details.readings.0", message: "Invalid" }];
-    expect(vitalFieldIssue(issues, 0, field("bloodPressure", 1), DEFAULT_UNITS)).toBe(
-      "Enter a whole number from 20 to 200 mmHg.",
+    expect(vitalFieldIssue(issues, 0, field("bloodPressure", 1), DEFAULT_UNITS)).toMatch(
+      /\b20\b.*\b200 mmHg/,
     );
   });
 

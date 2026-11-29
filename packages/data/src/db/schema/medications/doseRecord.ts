@@ -115,6 +115,12 @@ export const sheetDoseMarkZSchema = z.object({
   day: z.iso.date(),
   /** The slot's time, "HH:MM" in the recipient's zone. */
   time: scheduleTimeZSchema,
+  /**
+   * The slot's moment (ISO 8601, as `past_doses` lists it), when a day has
+   * the time twice (an interval dose at the fall-back hour); without it the
+   * day and time name the earlier.
+   */
+  at: z.iso.datetime({ offset: true }).optional(),
   status: z.enum(DOSE_STATUSES),
   note: z.string().trim().max(MEDICATION_LIMITS.doseNote).optional(),
 });
@@ -124,7 +130,7 @@ export type SheetDoseMark = z.infer<typeof sheetDoseMarkZSchema>;
  * What a mark comes to: `add` (the slot is open: missed, or due or overdue
  * today), `alreadyLogged` (its dose has the mark's status), `conflict` (its
  * dose has another; never changed), `noSlot` (no slot for that medication,
- * day and time), `notYet` (the slot is after `now`), `tooOld` (its day is
+ * day and time, or none at its `at`), `notYet` (the slot is after `now`), `tooOld` (its day is
  * before `earliestDay`), `repeated` (an earlier mark named the slot).
  */
 export type SheetDoseOutcome =
@@ -137,11 +143,18 @@ export type SheetDoseOutcome =
 const markKey = (medicationId: string, day: string, time: string) =>
   `${medicationId.toLowerCase()}|${day}|${time}`;
 
+const MINUTE = 60_000;
+
+/** A moment to the minute, as its clock time names it. */
+const minuteOf = (iso: string) => Math.floor(new Date(iso).getTime() / MINUTE);
+
 /**
  * Each mark's outcome, in the marks' order, against `record` (built with the
  * doses and settled at `now`, covering the marks' days from `earliestDay`).
  * The day's reach is decided first, then the slot (from the record only: no
- * slot rule of its own), then an earlier mark for it, then its dose.
+ * slot rule of its own), then an earlier mark for it, then its dose. A day
+ * and time that two slots share (interval doses at the fall-back hour) name
+ * the earlier; a mark's `at` names either.
  */
 export function sheetDoseOutcomes({
   record,
@@ -150,23 +163,28 @@ export function sheetDoseOutcomes({
   earliestDay,
 }: {
   record: DoseRecord;
-  marks: readonly Pick<SheetDoseMark, "medicationId" | "day" | "time" | "status">[];
+  marks: readonly Pick<SheetDoseMark, "medicationId" | "day" | "time" | "at" | "status">[];
   now: Date;
   /** The first day a mark may name, "YYYY-MM-DD". */
   earliestDay: string;
 }): SheetDoseOutcome[] {
-  const slots = new Map<string, DoseSlot>();
+  const slots = new Map<string, DoseSlot[]>();
   for (const day of record.days)
     for (const round of day.rounds)
-      for (const slot of round.slots) slots.set(markKey(slot.medication.id, slot.day, slot.time), slot);
-  const named = new Set<string>();
+      for (const slot of round.slots) {
+        const key = markKey(slot.medication.id, slot.day, slot.time);
+        slots.set(key, [...(slots.get(key) ?? []), slot]);
+      }
+  for (const same of slots.values()) same.sort((a, b) => a.at.localeCompare(b.at));
+  const named = new Set<DoseSlot>();
   return marks.map((mark): SheetDoseOutcome => {
     if (mark.day < earliestDay) return { outcome: "tooOld" };
-    const key = markKey(mark.medicationId, mark.day, mark.time);
-    const slot = slots.get(key);
+    const same = slots.get(markKey(mark.medicationId, mark.day, mark.time)) ?? [];
+    const at = mark.at;
+    const slot = at ? same.find((s) => minuteOf(s.at) === minuteOf(at)) : same[0];
     if (!slot) return { outcome: "noSlot" };
-    if (named.has(key)) return { outcome: "repeated", slot };
-    named.add(key);
+    if (named.has(slot)) return { outcome: "repeated", slot };
+    named.add(slot);
     if (slot.dose)
       return {
         outcome: slot.dose.details.status === mark.status ? "alreadyLogged" : "conflict",

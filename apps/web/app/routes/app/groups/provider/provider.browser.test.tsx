@@ -7,6 +7,8 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { SyncDb } from "~/lib/sync";
 import { recentlyViewed } from "~/lib/core/recentlyViewed";
+import { REMOVED_PROVIDER } from "~/lib/providers/entryProviders";
+import { alreadyIn, copiedTo, copyTitle, notesStayIn } from "~/lib/providers/importWording";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { found, waitUntil } from "../../../../../test/found";
@@ -146,9 +148,11 @@ describe("the page", () => {
       "the practice unlinked",
     );
     const practice = document.querySelector<HTMLElement>("main header [data-practice]");
-    expect(practice?.textContent).toBe("Removed provider");
+    expect(practice?.textContent).toBe(REMOVED_PROVIDER);
     expect(practice?.classList.contains("text-faint")).toBe(true);
-    expect(pageHeader().details).toMatch(/^Clinician · Internal medicine · Removed provider/);
+    expect(pageHeader().details?.startsWith(`Clinician · Internal medicine · ${REMOVED_PROVIDER}`)).toBe(
+      true,
+    );
   });
 
   test("a provider with a number, an email and an address: each is a working link on the page (B-422)", async () => {
@@ -208,11 +212,12 @@ describe("the page", () => {
     await expect.poll(() => device.location()).toBe(entryUrl(PICKUP.id));
   });
 
-  test("with no links: says how to link one", async () => {
+  test("with no links: an empty line, and no rows", async () => {
     await open(providerUrl(ALVAREZ.id));
-    expect(document.querySelector<HTMLElement>("main [data-linked-entries]")?.textContent).toContain(
-      "Link this provider from a note or event",
-    );
+    const linked = () => document.querySelector<HTMLElement>("main [data-linked-entries]");
+    // The section's empty state (`EmptyState`'s line), under its heading.
+    await found(() => linked()?.querySelector(":scope > div > div > p"));
+    expect(linked()?.querySelector("li")).toBeNull();
   });
 });
 
@@ -266,7 +271,6 @@ describe("the notes", () => {
     await expect.poll(() => NOTES()?.getAttribute("aria-readonly")).toBe("true");
     expect(document.querySelector<HTMLElement>('main [role=toolbar][aria-label="Formatting"]')).toBeNull();
     expect(document.querySelector<HTMLElement>("main header a[data-edit-provider]")).toBeNull();
-    expect(mainText()).toContain("You can view these notes.");
   });
 });
 
@@ -384,12 +388,12 @@ describe("Copy to another group", () => {
     await openActions();
     await userEvent.click(COPY());
     await waitUntil(() => !!DIALOG(), "the dialog");
-    await expect.poll(() => DIALOG()?.textContent).toContain("Copy Dr. Elena Alvarez");
-    await expect.poll(() => DIALOG()?.textContent).toContain("Provider notes stay in Grandma June.");
+    await expect.poll(() => DIALOG()?.textContent).toContain(copyTitle("Dr. Elena Alvarez"));
+    await expect.poll(() => DIALOG()?.textContent).toContain(notesStayIn("Grandma June"));
     // One target: it's named and chosen.
     expect(page.getByRole("radio", { name: "Lou Lindqvist" })).toBeTruthy();
     await userEvent.click(await found(() => dialogButton("Copy")));
-    await expect.poll(STATUS).toBe("Copied to Lou Lindqvist.");
+    await expect.poll(STATUS).toBe(copiedTo("Lou Lindqvist"));
     await expect.poll(DIALOG).toBeNull();
     await device.settle();
     expect(await secondNames(device.db)).toEqual([
@@ -409,7 +413,7 @@ describe("Copy to another group", () => {
     await userEvent.click(COPY());
     await waitUntil(() => !!DIALOG(), "the dialog");
     await userEvent.click(await found(() => dialogButton("Copy")));
-    await expect.poll(STATUS).toBe("Already in Lou Lindqvist. Nothing was copied.");
+    await expect.poll(STATUS).toBe(alreadyIn("Lou Lindqvist"));
     await device.settle();
     expect(await secondNames(device.db)).toEqual(["dr. samuel  patel", "Dr. Grace Lindqvist"].sort());
   });

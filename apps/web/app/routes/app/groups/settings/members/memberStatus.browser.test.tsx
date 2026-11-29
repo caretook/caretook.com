@@ -2,6 +2,7 @@ import type { DeviceRoute } from "../../../../../../test/device";
 
 import { describe, expect, test } from "vitest";
 import * as groupSettingsLayout from "../layout/route";
+import { memberStatusLine } from "./memberStatus";
 import * as members from "./route";
 import { apiCalls } from "../../../../../../test/api";
 import { renderWithDevice } from "../../../../../../test/device";
@@ -27,6 +28,11 @@ const STATUSES = [
   { userId: SEEN.id, emailVerified: true, lastSignInAt: "2027-06-01T16:00:00.000Z" },
 ];
 
+const lineFor = (userId: string) => {
+  const { emailVerified, lastSignInAt } = STATUSES.find((s) => s.userId === userId) ?? STATUSES[0]!;
+  return memberStatusLine({ emailVerified, lastSignInAt });
+};
+
 const ONLINE = {
   "careGroup.recipient": () => ({ id: "r", name: "June Moreno", preferredName: "Grandma June" }),
   "invite.listForGroup": () => [],
@@ -51,9 +57,10 @@ describe("members' email confirmation", () => {
   test.each(["owner", "admin"] as const)("an %s sees it on each card, online", async (role) => {
     await open(role, ONLINE);
     await ready();
-    await expect.poll(() => statusOf(NEW.id)).toBe("Email not confirmed");
-    expect(await statusOf(SEEN.id)).toBe("Email confirmed · Last signed in Jun 1, 2027");
-    expect(await statusOf(TEST_USER.id)).toBe("Email confirmed · Last signed in Jun 8, 2027");
+    // Each card says what memberStatusLine makes of the server's status (its wording: memberStatus.test.ts).
+    await expect.poll(() => statusOf(NEW.id)).toBe(lineFor(NEW.id));
+    expect(await statusOf(SEEN.id)).toBe(lineFor(SEEN.id));
+    expect(await statusOf(TEST_USER.id)).toBe(lineFor(TEST_USER.id));
   });
 
   test.each(["caretaker", "viewer"] as const)("a %s sees none, and the page never asks", async (role) => {

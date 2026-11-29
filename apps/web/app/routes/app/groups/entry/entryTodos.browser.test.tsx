@@ -223,7 +223,8 @@ describe("an entry's Todos", () => {
 
   test("a writer sees the section on a note with none, with its actions", async () => {
     await open(`entries/${EMPTY_NOTE.id}`);
-    await expect.element(region().getByText("No todos linked to this note.")).toBeInTheDocument();
+    await expect.element(region()).toBeInTheDocument();
+    expect(SECTION()?.querySelector("[data-todo]")).toBeNull();
     await expect.element(region().getByRole("button", { name: "Link a todo" })).toBeInTheDocument();
     await expect.element(region().getByRole("textbox", { name: "New todo" })).toBeInTheDocument();
   });

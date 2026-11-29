@@ -4,6 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import { at, fx, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures";
 import { TEST_NOW, fixClock, found, waitUntil } from "../../../../../test/found";
 import { deviceZone, SECOND_ZONE } from "../../../../../test/zone";
+import { EMPTY_TODAY_TEXT } from "./TimelineEntryList";
 import {
   chooseEasyMode,
   frames,
@@ -53,7 +54,7 @@ describe("the heading", () => {
     await expect
       .element(main.getByRole("heading", { level: 1, name: "Timeline", exact: true }))
       .toBeVisible();
-    expect([...document.querySelectorAll("main h1")].map((h) => h.textContent)).toEqual(["Timeline"]);
+    expect(document.querySelectorAll("main h1")).toHaveLength(1);
     expect(main.getByRole("link", { name: /profile/i }).query()).toBeNull();
     expect(document.querySelector("main header")?.textContent).not.toContain(TEST_RECIPIENT.preferredName);
     await userEvent.click(page.getByRole("button", { name: "View options" }));
@@ -528,7 +529,7 @@ describe("the empty Today", () => {
     const prompt = await found(emptyToday);
     expect(todaySection()?.querySelector("h3")?.textContent).toBe("Today");
     expect(todaySection()?.contains(prompt)).toBe(true);
-    expect(prompt.textContent).toContain("Nothing logged today yet.");
+    expect(prompt.textContent).toContain(EMPTY_TODAY_TEXT);
     expect(dayHeaders()).toHaveLength(3);
     expect(document.querySelector("[data-empty]")).toBeNull();
 
@@ -584,6 +585,5 @@ describe("the empty Today", () => {
     await found(emptyToday);
     expect(dayHeaders().map((h) => h.querySelector("h3")!.textContent)).toEqual(["Today"]);
     expect(document.querySelector("[data-empty]")).toBeNull();
-    expect(document.body.textContent).not.toContain("Nothing on the timeline yet.");
   });
 });

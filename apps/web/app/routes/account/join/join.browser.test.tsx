@@ -4,6 +4,8 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { apiCalls, refusal } from "../../../../test/api";
 import { renderWithDevice } from "../../../../test/device";
+import { ERRORS } from "@caretook/data/errors";
+import { authMessages } from "~/lib/auth/authMessages";
 import { CLOSED_CODE } from "./joinPage";
 import * as join from "./route";
 import { labelled } from "../../../../test/required";
@@ -39,6 +41,7 @@ const open = (api: Record<string, (input: unknown) => unknown>, code = CODE) =>
 
 const usable = { "accessCode.preview": () => ({ state: "usable", code: CODE }) };
 const heading = () => page.getByRole("heading", { level: 1 });
+const step = () => document.querySelector<HTMLElement>("[data-join-form]")?.dataset.joinForm;
 const field = (label: string) => page.getByLabelText(labelled(label));
 const legalBox = () => page.getByRole("checkbox", { name: /18 or older/ });
 
@@ -70,7 +73,7 @@ describe("/join/:code", () => {
 
   test("offline, it says it couldn't reach Caretook and offers Try again", async () => {
     await open({});
-    await expect.element(page.getByText(/Couldn't reach Caretook/)).toBeVisible();
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.offline);
     await expect
       .element(page.getByRole("link", { name: "Try again" }))
       .toHaveAttribute("href", `/join/${CODE}`);
@@ -81,7 +84,6 @@ describe("/join/:code", () => {
       ...usable,
       "/api/auth/get-session": () => ({ user: { email: "pat@example.com" }, session: {} }),
     });
-    await expect.element(heading()).toHaveTextContent("You already have an account");
     await expect.element(page.getByText("pat@example.com")).toBeVisible();
     await expect
       .element(page.getByRole("link", { name: "New care group" }))
@@ -97,15 +99,14 @@ describe("/join/:code", () => {
         "/api/auth/send-verification-email": () => ({ status: true }),
       }),
     );
-    await expect.element(heading()).toHaveTextContent("Start a care group");
-    expect(document.querySelector<HTMLElement>("[data-join-form]")?.dataset.joinForm).toBe("account");
+    await expect.poll(step).toBe("account");
 
     // Continue checks the account step's fields first.
     await userEvent.click(page.getByRole("button", { name: "Continue" }));
-    await expect.element(heading()).toHaveTextContent("Start a care group");
+    expect(step()).toBe("account");
 
     await fillAccount();
-    await expect.element(heading()).toHaveTextContent("Who do you care for?");
+    await expect.poll(step).toBe("recipient");
     await userEvent.fill(field("Their name"), "Rose Example");
     await userEvent.fill(field("What you call them"), "Nana");
     await expect.element(field("Group name")).toHaveAttribute("placeholder", "Nana's care");
@@ -146,12 +147,14 @@ describe("/join/:code", () => {
     await expect.element(field("Password")).toHaveAttribute("autocomplete", "new-password");
     await expect.element(field("Password again")).toHaveAttribute("autocomplete", "new-password");
     await fillAccount();
-    await expect.element(heading()).toHaveTextContent("Who do you care for?");
+    await expect.poll(step).toBe("recipient");
     const form = document.querySelector("[data-join-form]");
     for (const name of ["email", "password", "confirm"]) {
       expect(form?.querySelector(`input[name="${name}"]`)).not.toBeNull();
     }
-    expect(form?.querySelector('button[type="submit"]')?.textContent).toContain("Create care group");
+    expect(form?.querySelector('button[type="submit"]')).toBe(
+      page.getByRole("button", { name: "Create care group" }).element(),
+    );
   });
 
   test("passwords that don't match are refused on the account step, before any call", async () => {
@@ -165,7 +168,7 @@ describe("/join/:code", () => {
     await userEvent.fill(field("Their name"), "Rose Example");
     await userEvent.click(legalBox());
     await userEvent.click(page.getByRole("button", { name: "Create care group" }));
-    await expect.element(heading()).toHaveTextContent("Start a care group");
+    await expect.poll(step).toBe("account");
     await expect.element(page.getByRole("alert").first()).toBeVisible();
     expect(calls.of("accessCode.signUp")).toEqual([]);
   });
@@ -181,7 +184,7 @@ describe("/join/:code", () => {
     await userEvent.click(page.getByRole("button", { name: "Create care group" }));
     await expect
       .element(page.getByRole("alert"))
-      .toHaveTextContent("This access code can't be used any more");
+      .toHaveTextContent(ERRORS["accessCodeService:unusable"].message);
     expect(device.location()).toBe(`/join/${CODE}`);
     await expect.element(field("Their name")).toHaveValue("Rose Example");
   });
@@ -192,7 +195,7 @@ describe("/join/:code", () => {
     await userEvent.fill(field("Their name"), "Rose Example");
     await userEvent.click(legalBox());
     await userEvent.click(page.getByRole("button", { name: "Create care group" }));
-    await expect.element(page.getByText(/Couldn't reach Caretook/)).toBeVisible();
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.offline);
     expect(device.location()).toBe(`/join/${CODE}`);
   });
 
