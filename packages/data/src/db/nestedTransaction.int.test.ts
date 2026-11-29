@@ -250,7 +250,10 @@ describe("withTransaction: inline", () => {
     const res = await withTransaction(async (tx) =>
       withTransaction(
         async (sp) =>
-          withTransaction(async (inner) => (inner === sp ? "inline" : "savepoint"), { tx: sp, inline: tx }),
+          withTransaction((inner) => Promise.resolve(inner === sp ? "inline" : "savepoint"), {
+            tx: sp,
+            inline: tx,
+          }),
         { tx },
       ),
     );
@@ -273,6 +276,7 @@ describe("withTransaction: inline", () => {
       const success = await withTransaction(
         async (same) => {
           afterCommit(same, () => succeeded++);
+          await same.execute(sql`SELECT 1`);
           return "ok";
         },
         { tx, inline: tx },
