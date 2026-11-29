@@ -8,7 +8,7 @@
 | ----- | ---- | ------- | ------------------------------------------------ |
 | 1     | 1    | landed  | feb9cb202 (adf7955e8)                            |
 | 2     | 2    | merged  | a61a135d5 (544129737)                            |
-| 4     | 2    | started |                                                  |
+| 4     | 2    | merged  | 221da3f51 (1b466bf99)                            |
 | 3     | 3    | planned |                                                  |
 | 5     | 3    | planned |                                                  |
 | 6     | 3    | planned |                                                  |
@@ -21,7 +21,13 @@
 
 **Plan change:** the `medication_pass` stream column (sync-config.yaml) moved from slice 6 to slice 2 (the roles guard wants column and stream together); slice 6 skips that line. Migration 0061 (slice 2): the local stack needs it and a powersync restart before browser checks. The service still drops `timing` on update (slice 3). Codex out of credits. Docs to fold: data-layer.md's scrub paragraph (function now last defined in 0061).
 
-**Log:** 2026-11-29: wave 1 landed as 31bbed141 (PR 459, integration green, --no-review: Codex out of credits; roundtrip passed). Wave 2 in flight: slice 4 only; merge it, then rotate. Wave 2 tier is full (migration, sync-config). slice agents on opus. Flagged anchors are names the slices add.
+**Log:** 2026-11-29: wave 1 landed as 31bbed141 (PR 459, integration green, --no-review: Codex out of credits; roundtrip passed). Wave 2: slices 2 and 4 merged, no agent or run out; rotated (slice worktrees 2 and 4 kept until green). **Next:** `risa sync`, full CI run (migration, sync-config), browser checks (stack needs migration 0061 and a powersync restart), PR, land wave 2 (Codex out of credits last time: try `risa review` once), fold docs, then wave 3 (slices 3, 5, 6).
+
+**Slice 4's hand-off, for 5 and 6:** slots' `medication.schedule` is resolved per slot (never store it); callers may pass stored or resolved medications, but must pass `timing` on passes, else all reads as clock (`DoseRecordInput`, `DoseScheduleInput` type passes without it). `lastAnswers` use the Med time's gap (`intervalAnswerGapMinutes`) for every medication in it and include recently stopped ones. `schemaExports.test.ts` is edited by each new export. Known limits are on B-1159.
+
+**Permissions:** slice 2's agent had one combined read command denied (it included the migration journal and drizzle.config.ts); it read the two sources it needed with Read and did not print those files.
+
+slice agents on opus. Flagged anchors are names the slices add.
 
 ## Architectural decisions
 

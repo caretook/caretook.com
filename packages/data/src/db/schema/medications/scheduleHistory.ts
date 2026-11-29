@@ -77,7 +77,7 @@ export type ScheduleHistory = {
    * pass's then names that pass (so it follows the pass when it moves later
    * that day). A time the schedule has since dropped still names the slot it
    * was, when that slot is within `windowMinutes` of the dose (so a 23:30 dose
-   * at 00:10 keeps last night's slot through a change at 00:05); else a time
+   * at 00:10 keeps last night's slot through a change at 00:05); else
    * a time its day's schedule no longer has names nothing. Null for a round of
    * the interval pass it was in then: it answers no clock slot.
    */
