@@ -1,4 +1,6 @@
 // The shards balanced by past durations (shards.mjs, shard-sequencer.mjs).
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import { shardSpecs } from "./shard-sequencer.mjs";
@@ -11,7 +13,13 @@ import {
   readDurations,
   refresh,
   shardJobs,
+  shardKey,
 } from "./shards.mjs";
+
+/** The components tier's shard jobs, as CI plans them. */
+const COMPONENT_JOBS = /** @type {{ jobs: { components: string[] } }} */ (
+  JSON.parse(readFileSync(new URL("./tiers.json", import.meta.url), "utf8"))
+).jobs.components;
 
 const total = (/** @type {string[]} */ keys, /** @type {Record<string, number>} */ s) =>
   keys.reduce((sum, k) => sum + s[k], 0);
@@ -35,9 +43,9 @@ describe("balanceShards", () => {
     expect(shards.flat().sort()).toEqual(Object.keys(SECONDS).sort());
   });
 
-  it("four shards from a durations table differ by at most the largest file", () => {
-    const shards = balanceShards(ITEMS, 4);
-    expect(shards).toHaveLength(4);
+  it.each([4, 5])("%i shards from a durations table differ by at most the largest file", (count) => {
+    const shards = balanceShards(ITEMS, count);
+    expect(shards).toHaveLength(count);
     const totals = shards.map((keys) => total(keys, SECONDS));
     expect(Math.max(...totals) - Math.min(...totals)).toBeLessThanOrEqual(
       Math.max(...Object.values(SECONDS)),
@@ -69,9 +77,11 @@ describe("balanceShards", () => {
     const once = balanceShards(ITEMS, 3);
     expect(balanceShards([...ITEMS].reverse(), 3)).toEqual(once);
     expect(balanceShards([...ITEMS.slice(7), ...ITEMS.slice(0, 7)], 3)).toEqual(once);
-    const four = balanceShards(ITEMS, 4);
-    expect(balanceShards([...ITEMS].reverse(), 4)).toEqual(four);
-    expect(balanceShards([...ITEMS.slice(7), ...ITEMS.slice(0, 7)], 4)).toEqual(four);
+    for (const count of [4, 5]) {
+      const dealt = balanceShards(ITEMS, count);
+      expect(balanceShards([...ITEMS].reverse(), count)).toEqual(dealt);
+      expect(balanceShards([...ITEMS.slice(7), ...ITEMS.slice(0, 7)], count)).toEqual(dealt);
+    }
     // Equal seconds still split the same way every time.
     const ties = ["d", "b", "c", "a"].map((key) => ({ key, seconds: 5 }));
     expect(balanceShards(ties, 2)).toEqual([
@@ -111,7 +121,7 @@ describe("shardSpecs (the sequencer's shard step)", () => {
   });
 
   it("every spec runs in exactly one shard", () => {
-    for (const count of [1, 2, 3, 4]) {
+    for (const count of [1, 2, 3, 4, 5]) {
       const all = Array.from({ length: count }, (_, i) =>
         shardSpecs(specs, { index: i + 1, count }, table),
       ).flat();
@@ -127,6 +137,24 @@ describe("shardSpecs (the sequencer's shard step)", () => {
       for (const [file, s] of Object.entries(files))
         expect([file, Number.isFinite(s) && s >= 0]).toEqual([file, true]);
     expect(readDurations(new URL("./no-such-durations.json", import.meta.url))).toEqual({});
+  });
+
+  it("CI's five component shards split the committed table within its largest file", () => {
+    expect(COMPONENT_JOBS).toEqual([
+      "components-1",
+      "components-2",
+      "components-3",
+      "components-4",
+      "components-5",
+    ]);
+    const items = Object.entries(readDurations(DURATIONS_FILE)).flatMap(([project, files]) =>
+      Object.entries(files).map(([file, seconds]) => ({ key: shardKey(project, file), seconds })),
+    );
+    const seconds = Object.fromEntries(items.map((i) => [i.key, i.seconds]));
+    const totals = balanceShards(items, COMPONENT_JOBS.length).map((keys) => total(keys, seconds));
+    expect(Math.max(...totals) - Math.min(...totals)).toBeLessThanOrEqual(
+      Math.max(...Object.values(seconds)),
+    );
   });
 });
 
@@ -170,6 +198,8 @@ describe("refreshing the table", () => {
       ],
     });
     expect(shardJobs(jobs)).toEqual([{ name: "components-1", id: "2" }]);
+    const five = COMPONENT_JOBS.map((name, i) => ({ name, databaseId: 10 + i }));
+    expect(shardJobs(JSON.stringify({ jobs: five })).map((j) => j.name)).toEqual(COMPONENT_JOBS);
     /** @type {string[][]} */ const calls = [];
     /** @type {string[]} */ const written = [];
     refresh("123", {
