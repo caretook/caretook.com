@@ -19,12 +19,12 @@ Notes for every wave:
 
 - Run checks with `NODE_OPTIONS=--max-old-space-size=6144` until B-576 is confirmed fixed.
 
-**Wave 30 (seventh session, 2026-11-29):** slices 132 (B-1145 shared ⋯-above-avatar aside) and 133 (B-1147 Sheet header in the top padding), both on opus. Staging stays held until both are in dev (the user's word above); message the backlog session when each lands. Wave 29 landed as dev 29445d4 (PR #437; see history). Browser checks: one check per `risa browser` call. Landing mode: run everything through.
+**Wave 30 (seventh session, 2026-11-29):** slices 132 (B-1145 shared ⋯-above-avatar aside) and 133 (B-1147 Sheet header in the top padding), both on opus, merged; CI components run next. Staging stays held until both are in dev (the user's word above); message the backlog session when each lands. Wave 29 landed as dev 29445d4 (PR #437; see history). Browser checks: one check per `risa browser` call. Landing mode: run everything through.
 
-| Slice | Item   | State                                                         | Merge |
-| ----- | ------ | ------------------------------------------------------------- | ----- |
-| 132   | B-1145 | working (opus)                                                |       |
-| 133   | B-1147 | handed off 95632d116 (44px band; waits on 132 for plan order) |       |
+| Slice | Item   | State                                                          | Merge     |
+| ----- | ------ | -------------------------------------------------------------- | --------- |
+| 132   | B-1145 | merged (opus; 7108c9e3b, aaeac1e66)                            | f87cd516d |
+| 133   | B-1147 | merged (opus; 95632d116; 44px band, phone cards 56px narrower) | 037ec6bd8 |
 
 **Wave 28 landed 2026-11-29** as dev adfa136 through PR #432. Slices 124 (B-1126 centred `Sheet` inside `useViewportInsets`; opus, fcc309488), 125 (B-1128 `openQuickEntry` `flushSync` + focus in the tap; opus, a446723f5), 126 (B-1136 pull spinner at the top, `html` primary while pulled; opus, 090242e73), 127 (B-1138 fixed header shrinking on scroll, `--app-header-h`; opus, 35680bf84, CI fix 2a6d4f999 for `staff` and `timelineBlank`), 128 (B-1139 toast region placement; opus, 6ba81b705), 129 (B-1140 `useQuickEntryWarm`/`useQuickEntryReads`, ~11 live reads held per group page after idle; opus, 660c44e22). Browser `--changed`: 4/4 pass after `datastore:reset` (no `--suite`). Slice worktrees removed.
 
