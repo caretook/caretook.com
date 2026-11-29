@@ -98,7 +98,7 @@ export type TodoSection<T> = {
  * Open trees (`todoTrees`, in list order) in sections, each under its lead's
  * (its most urgent open shown todo's) Overdue, Today, day or No due date;
  * empty sections are left out, and so is a tree with nothing open shown. A
- * subtask never sections alone: it's in its tree (todo-subtasks-3).
+ * subtask never sections alone: it's in its tree.
  */
 export const todoSections = <T extends TreeTodo>(
   trees: readonly TodoTree<T>[],
