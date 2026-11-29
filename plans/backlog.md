@@ -286,6 +286,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1094 | bug | landed | fixes-bug | prd/fixes-bug | Print blocks PrintAllergies and PrintConditions hard-code their ids (print-allergies, print-conditions): two on one page (the booklet's front page and medication list) duplicate ids and cross their aria-labelledby |
 | B-1095 | bug | landed | tags-4 | prd/tags-4 | Tags tab: typing or clearing the search box resets Show to All (tagsFilterBar's barOf uses the timeline's setQuery, which drops a ?kind= it doesn't know) |
 | B-1096 | chore | triaged | fixes-nit |  | Move the medication list, weekly and emergency print sheets into a shared print feature folder so the booklet stops importing route folders |
+| B-1097 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx: quick tags on rows on a full card a ca… |
 
 ## Items
 
@@ -1576,3 +1577,12 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit:
 
 - 2026-11-28 (prd/care-booklet): From care-booklet (PRD Notes, the import exception): booklet pages import them through index.ts in medications/print/, medications/print/week/ and profile/print/. Do it after med-intervals lands.
+
+### B-1097 · bug · CI flake: apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx: quick tags on rows on a full card a ca…
+
+- status: triaged
+- prd: fixes-tooling
+- owner:
+- commit:
+
+- 2026-11-28 (Robert Bo Davis): [ci-key 6c131ae47609] Flaked (passed on its rerun); found by prd/code-health-6. First failure: Error: expected '+1' to be null at Proxy.__VITEST_POLL_CHAIN__ (http://127.0.0.1:35047/node_modules/.vite/vitest/58cf8ec96f1f9266cf3c45bffb8a3488ce3393e3/deps/index.CZzC1gGg-CNxlpHSe.js?v=98c497a5:5950:47) at http://127.0.0.1:35047/home/runner/work/caretook.com/caretook.com/apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx?import&browserv=1812567600000:187:60 at async http://127.0.0.1:35047/node_modules/.vite/vitest/58cf8ec96f1f9266cf3c45bffb8a3488ce3393e3/deps/p…
