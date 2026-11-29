@@ -12,6 +12,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 | PRD | Flags | After | Hot files | Doc and notes |
 | --- | ----- | ----- | --------- | ------------- |
+| `jot` | — | — | — | — |
 | `fixes-bug` | standing | — | — | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
 | `fixes-ui` | standing | — | — | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
 | `marketing-3` | done | — | `apps/web/app/routes/marketing/sections/`, `apps/web/app/routes/marketing/home/`, `apps/web/app/routes/marketing/features/`, `apps/web/app/routes/marketing/layout/`, `apps/web/app/routes/marketing/accessibility/`, `apps/web/app/routes/marketing/contact/route.tsx`, `apps/web/app/routes/marketing/site/pages.ts`, `apps/web/app/routes/marketing/routes.ts`, `scripts/browser-checks/marketing.spec.mjs`, `docs/research/` | to write: marketing copy and site refresh (B-887, B-888, B-855, B-836, B-563, B-829); split from the held marketing topic 2026-11-28 by the user |
@@ -254,7 +255,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1079 | change | triaged | code-health-7 |  | todoService's upsert onto createIfAbsent (empties serviceLayout.test.ts's todoService exception) |
 | B-1081 | change | landed | fixes-perf | prd/fixes-perf | Drop the savepoint a service's own transaction opens inside a sync write (two of a PATCH's round trips), keeping replayed DELETEs and nothingUpdated updates applied |
 | B-1082 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx: the list's Tag filter ?tag= narro… |
-| B-1083 | feature | triaged | quick-entry-4 |  | Jot: quick entry renamed Jot, opened from a raised center button in the phone tab bar into a… |
+| B-1083 | feature | triaged | jot |  | Jot: quick entry renamed Jot, opened from a raised center button in the phone tab bar into a… |
 | B-1086 | change | triaged | code-health-9 |  | Move the last device SQL into area *.sync.ts files (the member looks hook, the invite card, the medication page loader, the pass route): empties code-health-3's device SQL guard in libLayout.test.ts |
 | B-1088 | change | triaged | code-health-9 |  | The medications sweeps of code-health-7: the three lib/medications device writers onto the shared refuse, invalid and canWrite, medicationService onto the one invalid, medicationFormData and medicationStatusForm onto formString, and the medications sheet routes' shouldRevalidate onto the shared one |
 | B-1089 | bug | staging | fixes-tooling | prd/fixes-tooling | Browser check flake: layout-offline.spec.mjs 'online: nothing left pending' reads the pending key right after the server shows cards, before the client's clearPending runs (failed once at load 12, passed alone 3x) |
@@ -1260,12 +1261,13 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 ### B-1083 · feature · Jot: quick entry renamed Jot, opened from a raised center button in the phone tab bar into a…
 
 - status: triaged
-- prd: quick-entry-4
+- prd: jot
 - owner:
 - commit:
 
 - 2026-11-28 (Robert Bo Davis): From the inbox: Jot: quick entry renamed Jot, opened from a raised center button in the phone tab bar into a centered window; the full-app timeline drops its own entry box / Mockup (approved 2026-11-28): https://claude.ai/artifact/J6AuvXYCmSfmxrPBrT5Bno. Name: 'Jot' everywhere users see quick entry (app, marketing copy). Tab bar (phones): one glass pill 56px tall, Timeline and Providers left, Medications and Planner right, a 68px Jot circle centred and raised above the bar's top edge with its own shadow. Circle: solid deep navy in light mode, white in dark mode; a thin inner ring 3px in from the edge, 1.5px, finer than the icon; pen and squiggle icon (a slanted pen above a wavy line, custom SVG, not the edit Pencil) about 40px, the ring and icon both primary (lighter indigo on navy, the app's indigo on white). The current-section pill can't slide across the centre gap: slide within each side or fade across. Tab bar glass more see-through in both themes (about 40% surface, was 85% light, 70% dark), stronger blur. Window: centred (the kit Sheet in a centred placement, not a new overlay), starts one line, grows and shrinks with the box smoothly (--motion, none under reduced motion), moves up above the on-screen keyboard. Hints only as today: examples on focus of the empty box, usual and recent under the sparkles button; nothing else in the window. Placeholder: 'Jot down what happened…'. Header quick entry button goes on phones (wide screens keep it and the / and Cmd/Ctrl+K shortcut). Once this ships, the full-app timeline removes its inline quick entry box; easy mode keeps its box.
 - 2026-11-28 (Robert Bo Davis): Proposed quick-entry-4 (the quick entry topic). From the user 2026-11-28: 'the colors are NOT right on that mockup, but the orchestrator will fix it' - take colours from the theme tokens (primary, base), not the mockup's hexes.
+- 2026-11-29 (Robert Bo Davis): Moved from quick-entry-4 to its own topic jot, first in the queue (user, 2026-11-29): the rename and tab-bar button need nothing from quick-entry-find or undo-first. The mockup's colors are wrong; the orchestrator fixes them (user, 2026-11-28).
 
 ### B-1086 · change · Move the last device SQL into area *.sync.ts files (the member looks hook, the invite card, the medication page loader, the pass route): empties code-health-3's device SQL guard in libLayout.test.ts
 
