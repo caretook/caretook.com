@@ -247,7 +247,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1075 | change | triaged | code-health-14 |  | Derive the remaining hand-typed device row types (about 84) from the device schema with code-health-3's DeviceRow helper |
 | B-1076 | change | triaged | code-health-7 |  | Device writers onto the shared refuse, invalid and canWrite (medications, todos, tags, appointments, assistant, entry todos, conditions, care periods): empties code-health-3's refusals guard |
 | B-1077 | change | triaged | code-health-11 |  | Services onto the one invalid (about 23 left): empties code-health-3's invalid guard in serviceLayout.test.ts |
-| B-1078 | change | triaged | code-health-10 |  | The identical submit-only shouldRevalidate in the group routes onto the one shared helper |
+| B-1078 | change | in-progress | code-health-10 | prd/code-health-10 | The identical submit-only shouldRevalidate in the group routes onto the one shared helper |
 | B-1079 | change | triaged | code-health-7 |  | todoService's upsert onto createIfAbsent (empties serviceLayout.test.ts's todoService exception) |
 | B-1086 | change | landed | code-health-9 | prd/code-health-9 | Move the last device SQL into area *.sync.ts files (the member looks hook, the invite card, the medication page loader, the pass route): empties code-health-3's device SQL guard in libLayout.test.ts |
 | B-1088 | change | landed | code-health-9 | prd/code-health-9 | The medications sweeps of code-health-7: the three lib/medications device writers onto the shared refuse, invalid and canWrite, medicationService onto the one invalid, medicationFormData and medicationStatusForm onto formString, and the medications sheet routes' shouldRevalidate onto the shared one |
@@ -1057,9 +1057,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1078 · change · The identical submit-only shouldRevalidate in the group routes onto the one shared helper
 
-- status: triaged
+- status: in-progress
 - prd: code-health-10
-- owner:
+- owner: prd/code-health-10
 - commit:
 
 - 2026-11-28 (plan/code-health-3): Cut from B-1055 by the code-health-3 planner, 2026-11-28.
