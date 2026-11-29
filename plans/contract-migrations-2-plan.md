@@ -13,7 +13,7 @@
 | Slice | Wave | State   | Merge into `prd/contract-migrations-2` (slice commits) |
 | ----- | ---- | ------- | ------------------------------------------------------ |
 | 1     | 1    | started |                                                        |
-| 2     | 1    | started |                                                        |
+| 2     | 1    | handed off (50d1ab80f), waits on 1 |                                                        |
 | 3     | 1    | started |                                                        |
 | 4     | 1    | started |                                                        |
 | 5     | 2    | planned |                                                        |
