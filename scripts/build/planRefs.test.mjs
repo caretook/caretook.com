@@ -27,11 +27,7 @@ const SWEPT = [
   "scripts/",
   "apps/web/test/",
   "apps/web/react-router.config.ts",
-  "apps/web/app/routes/app/groups/timeline/",
-  "apps/web/app/routes/app/groups/entry/",
-  "apps/web/app/routes/app/groups/period/",
-  "apps/web/app/routes/app/groups/layout/",
-  "apps/web/app/routes/app/groups/settings/",
+  "apps/web/app/routes/app/groups/",
 ];
 
 /**

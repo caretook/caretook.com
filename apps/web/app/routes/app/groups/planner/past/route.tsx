@@ -22,8 +22,8 @@ import { usePastEvents } from "../useUpcomingData";
 
 // Shared by web + native. The Planner's Past tab: past events, newest first,
 // cancelled ones included, paged like the timeline. `?author=` (the Filter
-// menu's By, or a card's initials), `?tag=` (a chip carried from Upcoming;
-// tags PRD) and the search box's `?q=` filter it.
+// menu's By, or a card's initials), `?tag=` (a chip carried from Upcoming)
+// and the search box's `?q=` filter it.
 
 export const meta = () => [{ title: "Past · Caretook" }];
 

@@ -12,7 +12,7 @@ import * as todoRoute from "../todo/route";
 import * as searchRoute from "./route";
 import { addDays, localDate } from "@caretook/data/domain";
 
-// Search's entries and todos are the shared rows (shared-displays slice 5):
+// Search's entries and todos are the shared rows:
 // an entry is the timeline's row (`TimelineEntryRow`, `elsewhere`): kind
 // icon, day over time, the author's avatar, a ⋯ with Copy link and no
 // Delete, opening as on the timeline; a todo is the Todos page's row

@@ -26,7 +26,7 @@ function ProviderName({ groupId, provider }: { groupId: string; provider: LocalP
 }
 
 /**
- * Who diagnosed a condition and who manages it (conditions slice 3), each
+ * Who diagnosed a condition and who manages it, each
  * opening the provider's page; a deleted provider stays, greyed
  * "Removed provider" and not a link. Each line is left out when nobody is named.
  */
