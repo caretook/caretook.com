@@ -157,6 +157,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `code-health-11` | — | `code-health-6` | — | — |
 | `risa-pin` | done | — | — | — |
 | `ci-flakes` | hold (2026-11-29: parked flakes out of fixes-tooling so the standing run stops restarting idle; release on the user's word) | — | — | Parked CI flakes and test-gate gaps; release on the user's word |
+| `entry-members` | — | — | — | Members on timeline entries with roles (B-1130); planner-slots builds on it |
+| `planner-slots` | — | `entry-members` | — | Open slots, I'll take it, Needs someone and Assigned to me filters |
+| `shift-scheduling` | hold (2026-11-29: brainstorm; design after open slots have been used a while (user, 2026-11-29)) | `planner-slots` | — | Brainstorm only |
+| `card-avatars` | hold (2026-11-29: design it with the user in an interactive session, not by an unattended planner (user, 2026-11-29)) | — | — | — |
 
 ## Summary
 
@@ -260,6 +264,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1127 | bug | landed | fixes-perf | prd/fixes-perf | Jot is too slow to open on the first tap; quick entry has to feel instant |
 | B-1128 | bug | triaged | fixes-ui |  | Jot doesn't focus its input on open; the user should be able to type at once |
 | B-1129 | change | triaged | hotfix-jot-nav |  | Tab bar and Jot, design pass 4: tinted inset active tab, Fable's timeline icon and Jot mark,… |
+| B-1130 | feature | triaged | entry-members |  | Members on timeline entries with roles: a group role catalog (defaults Going, Driver, With, Phone support, Gave, Assisted, Measured; members add their own), shown as member chips in the With row beside providers; @-mentioning a member in a live note adds them as With |
+| B-1131 | feature | triaged | planner-slots |  | Open slots on events: a role with nobody in it ('Driver needed'), an 'I'll take it' button that fills it with you, slots per occurrence on repeating events; Planner filters 'Needs someone' and 'Assigned to me' (events I'm on plus my todos); Today card lines 'Your next' and 'N events need a driver' |
+| B-1132 | plan | triaged | shift-scheduling |  | Shift scheduling in the Planner: blocks of time to cover, members signing up for shifts, a week view of the gaps (brainstorm) |
+| B-1133 | plan | triaged | card-avatars |  | Avatars on cards: work out with the user what an avatar on an event card or timeline row means (who added it, who's assigned, who was there) and how to show each, in an interactive session |
 
 ## Items
 
@@ -1262,3 +1270,39 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-29 (Robert Bo Davis): From the inbox: Tab bar and Jot, design pass 4: tinted inset active tab, Fable's timeline icon and Jot mark, thinner bar; Jot floats lower right on tablet and desktop / Approved by the user 2026-11-29 ('That is it. Send it. I want it Asap.'). Spec: /Users/bo/git/caretook/caretook.com/.local/jot-footer-nav/pass-4.html (mockup, approved) and README.md + icons/ there (Fable's handoff; use only the parts below). Mockup: https://claude.ai/artifact/8XCMiZFJSaMVT5KMWZJpbk. Phone tab bar: 48px tall (was 3.5rem); active tab a tinted pill inset 4px (primary 16% light / 34% dark, icon primary deepened / lightened), not solid primary; Timeline icon = Fable's icons/timeline.svg; other tabs stay lucide. Jot circle stays 68px, raised 14px above the bar's top (overhangs ~6px below); its mark = Fable's icons/jot.svg on a primary disc, 1.5px white rim (90% light / 30% dark) and a primary glow; colours from theme tokens, not Fable's hexes. Tablet and desktop: Jot leaves the header and is a fixed 56px button lower right, 24px in plus safe area; toasts clear it. Header current section uses the same tint. (inbox key 7838ba089cf4)
 - 2026-11-29 (Robert Bo Davis): Hotfix on the user's word (ASAP), hotfix/jot-nav. Safe alongside fixes-perf (it touches only quick-entry suggestions, not the tab bar or header).
 - 2026-11-29 (Robert Bo Davis): From the user 2026-11-29: 'no text beside the desktop or tablet icon' (the floating Jot button has no label or hint text beside it). From the user 2026-11-29: 'Change the icon order in header and footer nav bars. timeline, planner, medications, provider' (GROUP_SECTIONS order: Timeline, Planner, Medications, Providers; the phone bar splits it Timeline, Planner | Jot | Medications, Providers).
+
+### B-1130 · feature · Members on timeline entries with roles: a group role catalog (defaults Going, Driver, With, Phone support, Gave, Assisted, Measured; members add their own), shown as member chips in the With row beside providers; @-mentioning a member in a live note adds them as With
+
+- status: triaged
+- prd: entry-members
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): From a tester conversation 2026-11-29: 'who is supposed to go to appt, who gave/assisted/watched med', 'who was with grandpa when he took his statin', BP normal when Judy reads it and high when Mark does. Proposed shape: a link table entry+member(or typed name, like todo assignee)+role, the provider-link pattern; doses and vitals default Gave/Measured to the logger, changeable; then filter a vital's history by who measured. Events are entries, so it serves the Planner too. Needs a PRD (to write).
+
+### B-1131 · feature · Open slots on events: a role with nobody in it ('Driver needed'), an 'I'll take it' button that fills it with you, slots per occurrence on repeating events; Planner filters 'Needs someone' and 'Assigned to me' (events I'm on plus my todos); Today card lines 'Your next' and 'N events need a driver'
+
+- status: triaged
+- prd: planner-slots
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): From the same tester conversation 2026-11-29: 'can I find what is assigned to me?', 'I can't sign up to take grandma to dialysis', 'way to filter to see if there are holes to fill? The yes/no?'. Builds on entry-members (the role link). Later idea: reminders and a personal calendar feed for events you're on.
+
+### B-1132 · plan · Shift scheduling in the Planner: blocks of time to cover, members signing up for shifts, a week view of the gaps (brainstorm)
+
+- status: triaged
+- prd: shift-scheduling
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): The user, 2026-11-29: 'schedule shifts is a good idea, but gets complicated QUICK.' Held: design after open slots (planner-slots) have been used a while.
+
+### B-1133 · plan · Avatars on cards: work out with the user what an avatar on an event card or timeline row means (who added it, who's assigned, who was there) and how to show each, in an interactive session
+
+- status: triaged
+- prd: card-avatars
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): The user, 2026-11-29: 'lets think about avatars on cards later. Add a backlog entry for figuring them out in an interactive session with me later.' Context: a tester read the event card's author avatar as 'assigned to'; the user: 'that icon isn't really assigned to, it is who input it.' Ties to B-1130 (members with roles) and B-1131 (open slots). Plan it inline with the user, never unattended.
