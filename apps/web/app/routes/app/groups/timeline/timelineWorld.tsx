@@ -9,6 +9,7 @@ import { at, fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import * as editSheet from "./edit/route";
 import * as newSheet from "./new/route";
 import * as timeline from "./route";
+import * as timelineWithBox from "./timelineWithBox";
 
 // The timeline's component tests share one fictional world: a few days of
 // every kind of entry by two people, providers linked to events, and older
@@ -114,10 +115,10 @@ function EntryProbe() {
 }
 
 /** The timeline with its sheets, and a stand-in entry page. */
-export const TIMELINE_ROUTES: DeviceRoute[] = [
+const timelineRoutes = (module: DeviceRoute["module"]): DeviceRoute[] => [
   {
     path: "/app/groups/:groupId/timeline",
-    module: timeline,
+    module,
     children: [
       { path: "/app/groups/:groupId/timeline/new/:kind", module: newSheet },
       { path: "/app/groups/:groupId/timeline/:entryId/edit", module: editSheet },
@@ -125,10 +126,22 @@ export const TIMELINE_ROUTES: DeviceRoute[] = [
   },
   { path: "/app/groups/:groupId/entries/:entryId", module: { default: EntryProbe } },
 ];
+export const TIMELINE_ROUTES = timelineRoutes(timeline);
+/** The same routes with the timeline as the box tests mount it (`timelineWithBox`). */
+export const TIMELINE_BOX_ROUTES = timelineRoutes(timelineWithBox);
 
-/** Open the timeline on the test device, with `query` (`?kind=…`) after its URL. */
-export const openTimeline = ({ query = "", ...options }: Partial<DeviceOptions> & { query?: string } = {}) =>
-  renderWithDevice({ route: TIMELINE_ROUTES, url: `${TIMELINE_URL}${query}`, fixtures: world(), ...options });
+/** Open the timeline on the test device, with `query` (`?kind=…`) after its URL; `box` mounts it with the quick entry box. */
+export const openTimeline = ({
+  query = "",
+  box = false,
+  ...options
+}: Partial<DeviceOptions> & { query?: string; box?: boolean } = {}) =>
+  renderWithDevice({
+    route: box ? TIMELINE_BOX_ROUTES : TIMELINE_ROUTES,
+    url: `${TIMELINE_URL}${query}`,
+    fixtures: world(),
+    ...options,
+  });
 
 // --- DOM helpers (the same selectors phase2.mjs used) ------------------------
 

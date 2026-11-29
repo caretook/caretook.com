@@ -14,7 +14,7 @@ import { chips as withChips } from "../providers/providerWorld";
 import * as editSheet from "./edit/route";
 import * as newDose from "./new-dose/route";
 import * as newSheet from "./new/route";
-import * as timeline from "./route";
+import * as timeline from "./timelineWithBox";
 import { rowWith, TIMELINE_URL } from "./timelineWorld";
 
 // Quick entry on the timeline, on the test device (offline throughout): the

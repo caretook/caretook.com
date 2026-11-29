@@ -8,7 +8,7 @@ import { fx, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../../../test/f
 import { clearUndo } from "~/lib/medications/passUndo";
 import { runActions } from "~/lib/assistant/quickEntry.sync";
 import * as newTodo from "../todos/new/route";
-import * as timeline from "./route";
+import * as timeline from "./timelineWithBox";
 import { TIMELINE_URL } from "./timelineWorld";
 import { found, waitUntil } from "../../../../../test/found";
 import { addDays, localDate } from "@caretook/data/domain";

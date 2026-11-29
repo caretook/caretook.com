@@ -4,13 +4,23 @@
 
 ## Status
 
-| Slice | Wave | State   | Merge into `prd/jot` (slice commits) |
-| ----- | ---- | ------- | ------------------------------------ |
-| 1     | 1    | planned |                                      |
-| 2     | 1    | planned |                                      |
-| 3     | 2    | planned |                                      |
-| 4     | 2    | planned |                                      |
-| 5     | 3    | planned |                                      |
+**From the user:** none yet.
+
+**Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-29). Ask only real questions, through `risa ask` and a skeptic.
+
+**Wave 1 CI:** green on dcbd05ed (run 46253613395); dev synced as 64b9a900d, components recheck out; PR #411 open, Codex review out. Wave 2 (3, 4) merges after wave 1 lands, then rotate.
+
+**Models:** slices 1 and 2 on sonnet, agents spawned 2026-11-29 in `.loops/jot-1`, `jot-2` (the plan's `Model: sonnet`); 3, 4, 5 on opus.
+
+**Anchors (2026-11-29):** fixed slice 2's `timelineWorld.tsx` path. The rest are expected: `timelineWithBox.tsx` is slice 2's new file, `useKeyboardInset` moves into `keyboard.ts` in slice 4; slice 1's file count is justified below.
+
+| Slice | Wave | State                                                                                               | Merge into `prd/jot` (slice commits) |
+| ----- | ---- | --------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| 1     | 1    | merged                                                                                              | 6ec02e1b8 (26f4a5e14..e1723f63d)     |
+| 2     | 1    | merged                                                                                              | baa66a97d (b12874aaf)                |
+| 3     | 2    | handed off (0d0d15fa3, check green; dark glass vs cards filed as B-1124); merges after wave 1 lands |                                      |
+| 4     | 2    | handed off (e9d71c21a, check green); merges after wave 1 lands                                      |                                      |
+| 5     | 3    | planned                                                                                             |                                      |
 
 **Backlog:** claim B-1083 when slice 1 starts; done after slice 5 merges. Its marketing half is B-1121 (Name Jot in the marketing copy, `fixes-ui`), which runs after this topic lands.
 
@@ -65,7 +75,7 @@ Stack: no · Reads: docs/domain/components.md, docs/domain/timeline.md · Tests:
 **Build** (PRD _Implementation decisions_, **Test seam**):
 
 - New `apps/web/app/routes/app/groups/timeline/timelineWithBox.tsx` (test-only; a comment says so and that slice 5 fills it): `export * from "./route"; export { default } from "./route";`.
-- `apps/web/app/routes/app/groups/timeline/timelineWorld.ts` (or `.tsx`): add `TIMELINE_BOX_ROUTES`, a copy of `TIMELINE_ROUTES` whose timeline `module` is `timelineWithBox`; `openTimeline` takes a `box?: boolean` option that picks it.
+- `apps/web/app/routes/app/groups/timeline/timelineWorld.tsx`: add `TIMELINE_BOX_ROUTES`, a copy of `TIMELINE_ROUTES` whose timeline `module` is `timelineWithBox`; `openTimeline` takes a `box?: boolean` option that picks it.
 - Every test file with a full-view test that types in the box switches, including files that also hold easy-mode tests (`timelineQuickEntry*`, `timelineEntryColours`, `timelineSymptomCatalog`, and any other file `grep -l 'What happened'` finds with a full-view test; a file of easy-mode tests only stays). The seam keeps the route's own guards from slice 5 on (`canWrite`, not easy mode), so mixed files and viewer tests are unaffected. Each switch: its own `import * as timeline from "./route"` becomes `"./timelineWithBox"`, or its `TIMELINE_ROUTES`/`openTimeline()` gets the box variant. One line per file; no test body changes.
 
 **Acceptance criteria:**
