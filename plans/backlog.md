@@ -241,7 +241,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1045 | bug | dropped | fixes-tooling |  | Inbox handoff (risa rotate --self) didn't work |
 | B-1046 | bug | in-progress | fixes-bug | prd/fixes-bug | Timeline sometimes renders blank: only the Today header and vitals summary show, the rest of the… |
 | B-1050 | change | triaged | undo-first |  | Finishing a todo's last subtask silently completes the parent and it vanishes from the list;… |
-| B-1052 | change | in-progress | fixes-ui | prd/fixes-ui | Todo tick Undo shows in the page (an inline 'Done: … Undo' line under the list) instead of the… |
+| B-1052 | change | ready | fixes-ui | prd/fixes-ui | Todo tick Undo shows in the page (an inline 'Done: … Undo' line under the list) instead of the… |
 | B-1061 | chore | triaged | contract-migrations-2 |  | Drop the simple-mode columns (care_group_member.simple_mode, simple_mode_locked, care_group.simple_tiles) and strip the user.preferences simpleMode key, after contract-migrations takes them out of the Drizzle schema |
 | B-1062 | chore | triaged | contract-migrations-2 |  | Take todo.event_id out of the Drizzle schema, the repeat occurrence, todoRules.ts, the scrub, the seeds and the server tests (the device half is B-1123) |
 | B-1063 | chore | triaged | contract-migrations-3 |  | Drop the todo.event_id column and take todo off REPLICATION_WHOLE_TABLES |
@@ -1128,10 +1128,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1052 · change · Todo tick Undo shows in the page (an inline 'Done: … Undo' line under the list) instead of the…
 
-- status: in-progress
+- status: ready
 - prd: fixes-ui
 - owner: prd/fixes-ui
-- commit:
+- commit: 047a89faa
 
 - 2026-11-28 (Robert Bo Davis): From the inbox: Todo tick Undo shows in the page (an inline 'Done: … Undo' line under the list) instead of the shared toast overlay; move it to the shared toast like other done actions
 - 2026-11-28 (Robert Bo Davis): User 2026-11-28: 'they sould appear in a small overlay'. The shared toast exists (B-669, ui/Toast, toast({ message, undo })) but todo ticks still use their own TodoUndoStatus region (components/todos/TodoUndoStatus.tsx, used in ~10 places: todos, planner, timeline EasyTodos, entry, todo page, linked todos). Replace it with toast(); keep B-192 (several quick ticks: one Undo covering all of them, e.g. 'Done: 3 to-dos · Undo') and the screen-reader announcement. B-1050 (ask before marking the parent done) builds on this.
