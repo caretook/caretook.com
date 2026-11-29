@@ -6,14 +6,18 @@
 
 **From the user:** none yet in this topic.
 
-| Slice | Wave | State   | Merge into `prd/undo-first` (slice commits) |
-| ----- | ---- | ------- | ------------------------------------------- |
-| 1     | 1    | planned |                                             |
-| 2     | 2    | planned |                                             |
-| 3     | 1    | planned |                                             |
-| 4     | 2    | planned |                                             |
-| 5     | 2    | planned |                                             |
-| 6     | 3    | planned |                                             |
+**Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-29). Slice agents on opus (real logic in every slice).
+
+**Now:** done. Wave 3 landed in dev through PR #448 (`6197f2bb5`, CI components green, run 46316391818; Codex out of credits, landed `--no-review`); report a575. Waves 1 (PR #442, `e1c48bfaf`) and 2 (PR #445, `89d7b0744`) landed earlier. B-1040's rest is undo-first-2's B-1141 (left there: `QuickEntryBox.tsx:32`, `EasyNow.tsx:17` comments still say 10 s; `UpcomingList` still confirms its delete). B-1040 (act first, Undo after) moved, triaged, to `undo-first-2` on the backlog session's advice (2026-11-29): it kept this topic from being marked done. These Status commits land docs-only; then the last step, `risa rm undo-first`.
+
+| Slice | Wave | State  | Merge into `prd/undo-first` (slice commits) |
+| ----- | ---- | ------ | ------------------------------------------- |
+| 1     | 1    | merged | `0da35f7da` (`b8d8f956e`, `58e91d506`)      |
+| 2     | 2    | merged | `fcce9c580` (`17c18c9fc`)                   |
+| 3     | 1    | merged | `f69657e1e` (`bf9c91f3b`)                   |
+| 4     | 2    | merged | `ed3be760a`                                 |
+| 5     | 2    | merged | `60fc096f8` (`9007100de`, `a569429f5`)      |
+| 6     | 3    | merged | `30888a137` (`f9c9dd3bf`)                   |
 
 **Backlog:** claim a slice's item when it starts; `risa backlog done` an item when its last slice merges. B-1040 is not done when this topic lands: its rest is `undo-first-2`'s item (the report names it).
 
@@ -47,7 +51,7 @@ Stack: no · Reads: docs/domain/app-shell.md, docs/domain/components.md, docs/do
 
 ### What to build
 
-`lib/app-shell/recentActions.ts` (new), as the PRD's _Implementation decisions_ (the recent-actions store) says. It provides `recordAction`, `undoAction`, `recentActions`, the subscribe/snapshot pair, `clearRecentActions`, `RECENT_UNDO_TOAST_MS` (20 s), `RECENT_ACTION_MS` (30 min) and a cap of 20 per user and group. The toast call and the clock are injected (default: `toast`/`dismissToast` from `components/ui`, `Date.now`). Fold `lib/todos/todoUndo.ts`'s joining into it as `join`: one key, the newest tick restarts the time, a tick in another group starts afresh. Keep `todoUndoLabel` (in `todoUndo.ts`, now holding only the label). `components/todos/useTodoTick.ts` records each tick through it, keeping B-1125's rule that a toast closed with its x ends the offer. `lib/auth/forgetUserData.ts` calls `clearRecentActions()`. Move `todoUndo.test.ts`'s joining cases into the new test.
+`lib/app-shell/recentActions.ts` (new), as the PRD's _Implementation decisions_ (the recent-actions store) says. It provides `recordAction`, `undoAction`, `recentActions`, the subscribe/snapshot pair, `clearRecentActions`, `RECENT_UNDO_TOAST_MS` (20 s), `RECENT_ACTION_MS` (30 min) and a cap of 20 per user and group. The toast call and the clock are injected (default: `toast`/`dismissToast` from `components/ui`, `Date.now`). Fold `lib/todos/todoUndo.ts`'s joining into it as `join`: one key, the newest tick restarts the time, a tick in another group starts afresh. Keep `todoUndoLabel` (in `todoUndo.ts`, now holding only the label). `components/todos/useTodoTick.ts` records each tick through it, keeping B-1125's rule that a toast closed with its x ends the offer. `lib/auth/forgetUserData.ts` gains a call to the store's clear (the new export above). Move `todoUndo.test.ts`'s joining cases into the new test.
 
 ### Acceptance criteria
 

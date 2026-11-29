@@ -30,7 +30,7 @@ PRD: [`plans/live-notes-ux-prd.md`](../../plans/live-notes-ux-prd.md).
     - **title:** `EntryTitle`, editable by writers for both kinds. `commitTitle` saves a new draft, or renames an existing entry. While an event is unnamed (`isUnnamedEvent`) and nothing is typed, writers see `EventTitleChips`: up to 5 of the group's recent event titles (`suggestTitles`, `lib/live-notes/titleSuggestions.ts`: 14-day half-life, case-insensitive dedupe, no "Event" or deleted entries; read locally, so offline too). A tap goes through `commitTitle`.
     - **time:** `EntryTimeChip` for writers (a `DateTimeField` popover; saved on close if changed; a time picked on a draft is the saved time, `occurredAtRef`). Viewers get a plain `EntryTime`.
     - **editors:** `EditorAvatars`.
-    - **actions:** once the entry exists, `ShareButton` for everyone, plus `EntryActions` (⋯ → Delete, with a `ConfirmDialog`, then back to the timeline) for writers.
+    - **actions:** once the entry exists, `ShareButton` for everyone, plus `EntryActions` (⋯ → Delete at once with Undo, back to the timeline) for writers.
   - **Share** (`share.ts` beside the entry route): the Web Share API when `canShare` allows it, else the clipboard with a "Link copied" status; a dismissed sheet shows nothing; a failed copy, the link. The origin is `VITE_API_ORIGIN || location.origin`.
   - Symptom or vital ids, and non-members, get a 404 that shows no title or text.
   - ✅ **Todos:** a stored note's or event's page has the Todos section (`EntryTodos`, [todos](todos.md)); a todo can show on several entries.

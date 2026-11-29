@@ -13,19 +13,15 @@ Small tooling fixes: scripts, checks, tests and flakes. There is no PRD: this pl
 
 **History:** earlier hand-offs and landed waves' rows are in [`plans/fixes-tooling-history.md`](fixes-tooling-history.md) (`risa status-trim`).
 
-- **Wave 17 landed** (2026-11-29) as 2d5130c48 through PR #389 at full (run 46232962622 green on the synced tip b609802; Codex clean on a85b135); to-test/2026-11-29-0129-fixes-tooling.md. Slices 113–120 (all opus). Real screen bugs fixed: TagEditor's delete dialog opened before its count loaded (B-1068); TagPickerSheet drew a tag that's on as off before the record's tags loaded (B-1097); the booklet lost a tick made before the URL caught up (B-1104). Test races: See all clicked while moving (B-1065), group menu reopened mid-exit (B-1102), error focus read early (B-791, out of quarantine), layout-offline pending polled (B-1089); B-1073 adds `callLimits.test.ts`. B-921 closed (fixed earlier). The first full run failed only dev's project-data test (B-1109). Browser check layout-offline 1/1; the lean suite needs the user's word first (denied unasked). Folded: tags.md, booklet.md, api.md. Lesson: Vitest 5 has no `--repeat` (use a temporary `{ repeats: n }`); a click on an element still moving can miss without failing.
-- **Wave 18 landed** (2026-11-29) as 6a8e76a through PR #394 at components (run 46237943329 green on the synced tip 9fee83a; **Codex out of credits: not reviewed**, landed `--no-review`); to-test/2026-11-29-0233-fixes-tooling.md. B-907 split into B-1111..B-1115, slices 121–125 (all opus; tests only, ~107 test files): tests stop pinning fixed UI copy, checking the code's exported constants and builders, `data-*` hooks, roles or state instead; built, legal and role-and-name checks stay. 124 and 125 each needed a `--continue` agent after a context hand-off (slices of 25+ files are too big: split to ~12). Browser checks: none mapped. Folded: components.md (_No fixed copy_). Inline copy with no export ("Delete this note?", "Event saved", "No providers match", …) lost its check or became structural.
-- **Wave 19 landed** (2026-11-29) as a8d1857 through PR #396 at components (run 46240140157 green on the synced tip e90be58; **Codex out of credits: not reviewed**, landed `--no-review`); to-test/2026-11-29-0300-fixes-tooling.md. Slice 126 (B-1118, opus): the booklet/ and periods/ tests read copy from exported titles, marks and messages, or check structure. Land first refused on a dev-brake notice (B-1103, already fixed): `risa sync --force`, rerun, land. Browser checks: none mapped. Nothing new to fold (components.md's _No fixed copy_ covers it).
-- **Wave 20 landed** (2026-11-29) as 88e5dc3 through PR #397 at components (run 46241149960 green on the synced tip dc70260; **Codex out of credits: not reviewed**, landed `--no-review`); to-test/2026-11-29-0315-fixes-tooling.md. Slice 127 (B-1119, split from B-907, opus): medication.browser.test.tsx reads copy from exported labels and builders; medicationBack and medicationBands check role-and-name, left. Browser checks: none mapped. Nothing new to fold.
-- **Wave 21 landed** (2026-11-29) as 98a13e7 through PR #400 at components (run 46246202631 green on the synced tip ab9b66f; **Codex out of credits: not reviewed**, landed `--no-review`); to-test/2026-11-29-0418-fixes-tooling.md. Slices 128 (B-907's last part: the medications/ tests read copy from exported constants, `data-*` hooks or state) and 129 (B-1082: `ui/SearchFilterBar` refilled the box on every navigation, so a filter choice rendering after a keystroke wiped it; now only when `?q=` changes), both opus. Land refused twice on the live B-1103 dev-brake notice (B-1103 is fixed; the notice expires about 2026-11-30): `risa sync --force` and a rerun each time. Folded: ui-kit.md (trimmed to its budget). Left: a key typed before a filter choice renders could in principle undo it (never seen in 70 repeats); a few medications strings (schema errors, "Double dose", "No times chosen yet.") have no exported constant, so their tests check presence only.
-- **Wave 22 in flight** (2026-11-29): slice 130 (B-1069, opus) merged as 60413e5c8: `test:tooling` calls Risa's runner by its plain path (RISA-1093 is in the pinned v0.3.0); project-config.md step 4 trimmed. No tier (tooling only): `pnpm test:tooling` green on the synced tip (36 files). PR #404 open, Codex review pending.
-- **Waiting triaged items for later waves:** B-750 and B-752 (parked, not runnable), B-863 (Risa tooling, held), B-954 (Risa's `serve`/`browser`: belongs in Risa), B-977 (a deploy-workflow feature, not a fix), B-1045 (`risa rotate --self`: Risa tooling, likely Risa's).
+- **Run of 2026-11-29 (evening, dispatcher):** synced dev; two new waiting flakes, B-1122 (resetStaging int test timed out at 60 s) and B-1137 (medicationTags filter, an extra URL param; a recurrence after slice 129). **Wave 23:** slices 131 (B-1122) and 132 (B-1137), both opus. Neither touches fixes-ui's hot files. Slice 131: the wipe's N² cost came from `timeline_entry_rescheduled_to_fk`'s ON DELETE SET NULL with no index on `(group_id, rescheduled_to)` (10k leftover entries: 5.5 s to 0.6 s); migration 0058 adds a partial index (renumber on a clash at landing); the test stays quarantined (`scripts/ci/quarantine.txt`) until `risa ci` clears it. To fold: data-layer.md (a foreign key's check needs an index on its key columns). Slice 132: a real bug in `ui/SearchFilterBar` (slice 129's open case): a keystroke during a filter choice's transition built its search from the stale rendered location and wrote the old `status` back; it now reads the router's pending or current location (via `UNSAFE_DataRouterContext`, as `useSheetExit` does); a new test reproduces it; B-1137's quarantine entry stays for `risa ci`. To fold: ui-kit.md.
+- **Wave 23 landed** (2026-11-29) as 5632b9a through PR #441 at full (run 46305932023 green on c627b6a3; after `risa sync --force` for the live B-1103 brake notice, a components recheck 46306724966 on the synced tip 20d9d43; **Codex out of credits: not reviewed**, landed `--no-review`); to-test/2026-11-29-1537-fixes-tooling.md. Folded data-layer.md and ui-kit.md (trimmed to budget). Land refuses a PR head behind the local tip: run `risa pr` after a sync.
+- **Idle hand-over:** no slice in flight after wave 23; nothing waiting, so the run closed with `risa rm`.
+- **Waiting triaged items:** none beyond wave 23's.
 - **Watch:** wait on a check with `risa wait check`; confirm any failure alone 3x before calling it a flake. Agent shells need Node 24 first on PATH (`$HOME/.nvm/versions/node/v24.*/bin`).
 - Gotchas: this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`).
 
-| Slice | Item   | State  | Merge     |
-| ----- | ------ | ------ | --------- |
-| 130   | B-1069 | merged | 60413e5c8 |
+| Slice | Item | State | Merge |
+| ----- | ---- | ----- | ----- |
 
 ## Wave 1
 
@@ -1325,3 +1321,24 @@ Stack: no · Reads: plans/fixes-rules.md, docs/agents/project-config.md · Tests
 - Show in the hand-off that the plain path runs every tooling test file and passes (the count, about 35), and that a deliberately failing tooling test makes it exit non-zero (then revert that).
 - Trim step 4 of _Updating Risa_ in `docs/agents/project-config.md`: drop the realpath workaround sentences; keep "run `pnpm test:tooling` and see the files run and pass".
 - Grep the repo (outside `node_modules`, `plans/`) for other `realpath node_modules/risa` wrappers; drop each the same way, or list it in the hand-off if it isn't safe to.
+
+## Wave 23
+
+### Slice 131: resetStaging's integration test stays inside its time limit (B-1122)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/data-layer.md, ops/runbook.md · Tests: integration · Blocked by: none · Check: packages/data/src/db/resetStaging.int.test.ts
+
+`packages/data/src/db/resetStaging.int.test.ts` "resetStaging wipes everything but real sign-ins, reseeds, and …" timed out at 60 s in CI (passed on its rerun; ci-key b5b3b5a3d741).
+
+- First show the cause: time the test's steps locally (setup, the wipe, the reseed, the assertions) and say which dominates and why it can pass 60 s under CI load (a lock wait, a per-row reseed, a sequential loop). Fix that cause (a cheaper world, a bulk step, a missing index or lock), not the timeout alone; a longer explicit timeout only if the work is genuinely large, with a comment saying why and the hand-off showing the numbers.
+- Never weaken what the test proves (real sign-ins kept, everything else wiped, the seed back).
+- Integration test: the file passes; before/after timings in the hand-off.
+
+### Slice 132: the medication list's Tag filter test reads the settled URL (B-1137)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/medications.md, docs/domain/tags.md · Tests: component · Blocked by: none · Check: apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx
+
+`medicationTags.browser.test.tsx` "the list's Tag filter ?tag= narrows" flaked again after slice 129 (B-1082): this time the URL's params held an extra key (`{ q: 'lisin', …(2) }` against the expected `{ q: 'lisin', …(1) }`, run 46283934692), so a param the test doesn't expect is present when it reads, or one it expects to be gone isn't yet.
+
+- First show the cause (which key is extra, and the race that leaves it: a filter write landing after the assertion, a stale param kept by `ui/SearchFilterBar`, or the test reading before navigation settles), then fix that cause in the test or, if the screen keeps a param it should drop, in the screen. `ui/SearchFilterBar` is shared: change it only if the screen is wrong, and say so. No longer timeout alone.
+- Component test: the file passes; run it under a temporary `{ repeats: n }` (Vitest 5 has no `--repeat`) and give the count in the hand-off.

@@ -1,5 +1,4 @@
 import type { Route } from "./+types/route";
-import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
 import type { StatusIntent } from "~/lib/medications/medicationStatusForm";
 import type { MedicationRow, RecipientRow } from "~/lib/medications/medications.sync";
@@ -108,10 +107,7 @@ export async function clientAction({
  * The sheet closes on a save or a delete, so its loader doesn't run again
  * (after a delete it would find the medication gone and redirect as well).
  */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (formMethod) return false;
-  return defaultShouldRevalidate;
-}
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function EditMedicationSheet({ loaderData, params }: Route.ComponentProps) {
   const close = useCloseMedicationSheet();

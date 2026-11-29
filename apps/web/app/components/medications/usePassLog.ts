@@ -2,15 +2,14 @@ import type { DoseStatus, DoseSlot, DuePass } from "@caretook/data/schema";
 
 import { createContext, useCallback, useContext, useState } from "react";
 import { dismissToast, toast } from "~/components/ui";
-import { clearUndo, doseUndoLabel, offerUndo, UNDO_MS } from "~/lib/medications/passUndo";
+import { clearUndo, doseUndoLabel, offerUndo, removeOffered, UNDO_MS } from "~/lib/medications/passUndo";
 import { getSync } from "~/lib/sync";
-import { logDose, logDoses, removeDoses } from "~/lib/medications/medications.sync";
-import { removeEntries } from "~/lib/assistant/quickEntry.sync";
+import { logDose, logDoses } from "~/lib/medications/medications.sync";
 import { givenAllWrites, passLoggedLabel, slotDose } from "@caretook/data/schema";
 
 // The Schedule tab's Undo (B-697): every dose logged there (one-tap Given,
 // Skipped, Refused, an as-needed Log, Given all) shows a toast, "Tylenol
-// logged · Undo" or "Morning logged · Undo", for about 10 s (`UNDO_MS`),
+// logged · Undo" or "Morning logged · Undo", for about 20 s (`UNDO_MS`),
 // instead of a `PassUndoStatus` line. The offer still goes through
 // `passUndo.ts` (one at a time; its `place` keeps the other screens' lines
 // from showing it), and Undo through `undoPassLog`.
@@ -46,7 +45,7 @@ export function offerUndoToast(groupId: string, label: string, doseIds: readonly
  * timeline's medication strip. Local writes, so they work offline.
  * - `givenAll(pass, { place })`: every open medication in the pass, given
  *   now (`givenAllWrites`), in one transaction; then Undo is offered for
- *   about 10 s (the `PassUndoStatus` for that `place` shows it).
+ *   about 20 s (the `PassUndoStatus` for that `place` shows it).
  * - `logSlot(slot, status, { note, passLogId })`: one medication of a pass
  *   (or a time of its own), now (`slotDose`); in a pass it joins the pass's
  *   round, so the round stays one log.
@@ -106,9 +105,7 @@ export function usePassLog(groupId: string) {
 
 /** Undo a round Given all logged: soft-deletes exactly its doses (and, for quick entry's line, its other entries). */
 export async function undoPassLog(key: string, doseIds: readonly string[], entryIds: readonly string[] = []) {
-  const result = entryIds.length
-    ? await removeEntries(getSync(), [...doseIds, ...entryIds])
-    : await removeDoses(getSync(), doseIds);
+  const result = await removeOffered(doseIds, entryIds);
   if (result.ok) clearUndo(key);
   return result;
 }

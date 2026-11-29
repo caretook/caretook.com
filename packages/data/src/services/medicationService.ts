@@ -1,4 +1,3 @@
-import type { z } from "zod";
 import type {
   Medication,
   MedicationContent,
@@ -41,6 +40,7 @@ import {
   timelineEntryModel,
 } from "../models";
 import { rejectError } from "../permissions";
+import { invalid } from "./invalid";
 import { createIfAbsent } from "./upserted";
 
 // A care group's medication list. Write through here, not the model: this is
@@ -49,12 +49,6 @@ import { createIfAbsent } from "./upserted";
 // as the medication.
 
 export const schemaName = medicationModel.schemaName;
-
-const issuesOf = (error: z.ZodError) =>
-  error.issues.map(({ path, message }) => ({ path: path.join("."), message }));
-
-const invalid = (error: z.ZodError) =>
-  newError({ code: "medicationService:invalid", meta: { issues: issuesOf(error) } });
 
 const notFound = () => newError({ code: "medicationService:notFound" });
 const badPrescriber = () =>
@@ -202,7 +196,7 @@ const writeChange = async (
     timeZone,
     details: { medicationId: after.id, ...change },
   });
-  if (!content.success) return invalid(content.error);
+  if (!content.success) return invalid("medicationService:invalid", content.error);
 
   return timelineEntryModel.create({
     ...ctx,
@@ -261,7 +255,7 @@ export const create = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = medicationCreateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("medicationService:invalid", parsed.error);
     const { recipientId, ...data } = parsed.data;
 
     const recipient = await resolveRecipient(ctx, tx, data.groupId, recipientId);
@@ -304,7 +298,7 @@ export const update = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = medicationUpdateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("medicationService:invalid", parsed.error);
     const patch = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
 
     const existing = await medicationModel.getById(id, { ...ctx, tx });
@@ -315,7 +309,7 @@ export const update = (
     const stored = medicationContentZSchema.safeParse(medicationContentOf(existing));
     const before = stored.success ? stored.data : medicationContentOf(existing);
     const merged = medicationContentZSchema.safeParse({ ...before, ...patch });
-    if (!merged.success) return invalid(merged.error);
+    if (!merged.success) return invalid("medicationService:invalid", merged.error);
 
     const providers = await checkProviders(ctx, tx, existing.groupId, {
       prescriberId: merged.data.prescriberId !== existing.prescriberId ? merged.data.prescriberId : null,
@@ -368,7 +362,7 @@ export const upsert = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = medicationUpsertZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("medicationService:invalid", parsed.error);
     const { id, groupId, recipientId } = parsed.data;
 
     return createIfAbsent({

@@ -3,6 +3,7 @@ import { UserPlus } from "lucide-react";
 import { Button, Card } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
+import { otherMembersQuery } from "~/lib/care-groups/members.sync";
 import { useLiveQuery } from "~/lib/sync";
 
 // The prompt on a new group's timeline: while its owners and admins are the
@@ -12,14 +13,9 @@ import { useLiveQuery } from "~/lib/sync";
 /** Until the query reports: unknown, so the card stays hidden. Stable (useLiveQuery compares it). */
 const UNKNOWN: { others: number }[] = [{ others: -1 }];
 
-const othersQuery = (groupId: string, userId: string) => ({
-  sql: `SELECT count(*) AS others FROM care_group_member WHERE group_id = ? AND user_id != ?`,
-  params: [groupId, userId],
-});
-
 export function InviteSomeoneCard({ className = "" }: { className?: string }) {
   const { id, userId, role, displayName } = useGroup();
-  const query = othersQuery(id, userId);
+  const query = otherMembersQuery(id, userId);
   const [row] = useLiveQuery<{ others: number }>(query.sql, query.params, UNKNOWN);
   if (!isManagerRole(role) || (row?.others ?? -1) !== 0) return null;
   return (

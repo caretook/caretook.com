@@ -1087,17 +1087,21 @@ const recordOwnDoseUpload = async (
 };
 
 /**
- * Undo of one's own dose delete (a device's PATCH clearing `deleted_at`):
- * the same row comes back, its id, author, creation time and tags (a
- * soft-deleted record keeps its links), with `input`'s words, which the
- * device kept because the delete scrubbed them here. Only the member who
- * deleted it, while they may still delete it (`restoreOwnDelete`, in SQL);
- * the merged dose must be valid and its medication in the group. A dose
- * that's live again, or deleted since by someone else, is left as it is and
- * returned. Null for an entry that isn't a dose: it has no Undo here. A
- * PUT's replay never comes here, so `mayRestoreDose`'s rules stand.
+ * Undo of one's own delete (a device's PATCH clearing `deleted_at`), for
+ * every kind: the same row comes back, its id, author, creation time and
+ * tags (a soft-deleted record keeps its links), with `input`'s words, which
+ * the device kept because the delete scrubbed them here (title, body,
+ * details, place, cancel reason; the kept columns stay as stored). Only the
+ * member who deleted it, while they may still delete it
+ * (`restoreOwnDelete`, in SQL); the merged entry must be valid, and a
+ * dose's medication in the group. Null, with nothing written, when it isn't
+ * theirs to bring back: live again, deleted by someone else, outside their
+ * delete permission, or a change entry (the system writes those). An event
+ * (or any entry) back on the timeline queues its calendar push. The note's
+ * document comes back after it, as an ordinary `note_update`. A PUT's
+ * replay never comes here, so `mayRestoreDose`'s rules stand.
  */
-export const restoreOwnDose = (ctx: ServiceContext, id: string, input: TimelineEntryUpdateInput) =>
+export const restoreOwn = (ctx: ServiceContext, id: string, input: TimelineEntryUpdateInput) =>
   withTransaction(async (tx) => {
     const parsed = timelineEntryUpdateZSchema.safeParse(input);
     if (!parsed.success) return invalid(parsed.error);
@@ -1106,29 +1110,45 @@ export const restoreOwnDose = (ctx: ServiceContext, id: string, input: TimelineE
     const visible = await timelineEntryModel.getById(id, { ...ctx, tx, includeDeleted: true });
     if (isError(visible)) return visible;
     if (!visible) return notFound();
-    if (visible.kind !== "dose") return null;
-    if (!visible.deletedAt || visible.updatedBy !== ctx.authUser?.id) return visible;
+    if (!visible.deletedAt || visible.updatedBy !== ctx.authUser?.id || isSystemWrittenKind(visible.kind))
+      return null;
 
+    const restoredField = <F extends "title" | "body" | "details" | "place" | "cancelReason">(field: F) =>
+      parsed.data[field] === undefined ? visible[field] : parsed.data[field];
     const merged = timelineEntryContentZSchema.safeParse({
       kind: visible.kind,
-      title: parsed.data.title ?? visible.title,
-      body: parsed.data.body ?? visible.body,
+      title: restoredField("title"),
+      body: restoredField("body"),
       occurredAt: toIso(visible.occurredAt),
       timeZone: visible.timeZone,
-      details: parsed.data.details ?? visible.details,
+      details: restoredField("details"),
+      allDay: visible.allDay,
+      endsAt: toIsoOrNull(visible.endsAt),
+      place: restoredField("place"),
+      cancelledAt: toIsoOrNull(visible.cancelledAt),
+      cancelReason: restoredField("cancelReason"),
+      rescheduledTo: visible.rescheduledTo,
+      seriesId: visible.seriesId,
+      seriesDay: visible.seriesDay,
+      seriesDetached: visible.seriesDetached,
     });
     if (!merged.success) return invalid(merged.error);
-    const { title, body, details } = merged.data;
+    const { title, body, details, place, cancelReason } = merged.data;
     const medication = await checkDoseMedication(ctx, tx, visible.groupId, details);
     if (medication) return medication;
 
     const restored = await timelineEntryModel.restoreOwnDelete(
       id,
-      { title: title ?? null, body: body ?? null, details: details ?? null },
+      {
+        title: title ?? null,
+        body: body ?? null,
+        details: details ?? null,
+        place: place ?? null,
+        cancelReason: cancelReason ?? null,
+      },
       { ...ctx, tx },
     );
-    if (isError(restored)) return restored;
-    if (!restored) return rejectError(ctx.authUser);
+    if (isError(restored) || !restored) return restored;
     const queued = await enqueueCalendarPush(tx, { entryId: id }, "entry");
     return queued ?? restored;
   }, ctx);

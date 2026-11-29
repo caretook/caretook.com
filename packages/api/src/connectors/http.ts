@@ -23,11 +23,14 @@ import { CONNECTOR_TOOLS } from "./tools";
 //     it's an `mcp:groupReadOnly` tool result (re-authorizing can't help).
 //   - Per client IP (`clientIpKey`, CONNECTOR_IP_LIMIT) before the token is
 //     looked at, so no one causes database work past it; then 60 calls a
-//     minute per connection (a looping assistant can't hammer the
-//     database). Past either, 429 with Retry-After. In production a request
-//     without a client IP is a 400 (logged).
-//   - Logs follow the api rules: codes, the tool (`procedure`), the actor
-//     and the group, never arguments or results.
+//     minute per connection, the member and the client over all its care
+//     groups (a looping assistant can't hammer the database). Past either,
+//     429 with Retry-After. In production a request without a client IP is
+//     a 400 (logged).
+//   - A tool call stamps `last_used_at` on the grant of the group it named
+//     (the protocol's `usedGrantId`); a refused or limited call stamps none.
+//   - Logs follow the api rules: codes, the tool (`procedure`) and the
+//     actor, never arguments or results.
 
 /** Calls a connection may make in a minute. */
 export const MCP_RATE_LIMIT = 60;
@@ -40,7 +43,7 @@ export type McpHandlerOptions = {
   validate: ValidateToken;
   /** Origins a browser may call from (an Origin header from anywhere else is refused). */
   allowedOrigins?: readonly string[];
-  /** Per connection (the grant). */
+  /** Per connection (the member and the client). */
   limiter?: RateLimiter;
   /** Per client IP, before the token is verified. */
   ipLimiter?: RateLimiter;
@@ -122,9 +125,8 @@ export const createMcpHandler = ({
       logError("mcp: verify failed", verified, { procedure: "mcp" });
       return json(rpcError(JSON_RPC.internalError, "Something went wrong"), 500);
     }
-    const fields = { actorId: verified.authUser.id, groupId: verified.groupId };
-
-    if (!(await limiter.hit(verified.grantId))) return tooMany();
+    const fields = { actorId: verified.authUser.id };
+    if (!(await limiter.hit(verified.connectionKey))) return tooMany();
 
     let message: unknown;
     try {
@@ -134,7 +136,19 @@ export const createMcpHandler = ({
     }
 
     try {
-      const reply = await handleMcp(message, { ...verified, now: now(), origin: appOrigin }, tools, prompts);
+      const connection = {
+        authUser: verified.authUser,
+        clientName: verified.clientName,
+        groups: verified.groups,
+        now: now(),
+        origin: appOrigin,
+      };
+      const reply = await handleMcp(message, connection, tools, prompts);
+      if (reply.kind === "response" && reply.usedGrantId) {
+        // The call has run (a write may be saved), so a failed stamp is logged, never answered as a fault.
+        const touched = await connectorGrantService.touchGrant(reply.usedGrantId);
+        if (touched) logError("mcp: touch failed", touched, { procedure: toolNameOf(message), ...fields });
+      }
       if (reply.kind === "accepted") return new Response(null, { status: 202 });
       if (reply.kind === "insufficientScope") {
         return json(reply.body, 403, { "www-authenticate": challenge('error="insufficient_scope", ') });

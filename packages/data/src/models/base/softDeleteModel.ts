@@ -4,10 +4,10 @@ import type { ErrorCode } from "../../errors";
 import type { BaseModelArgs } from "./baseModel";
 import type { Filter, OrderBy, QuerySelectArgs } from "./queryHelpers";
 
-import { sql } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { SYSTEM_USER } from "../../constants";
 import { dbMayFail, getSchema, txOrDb } from "../../db";
-import { isError, newError } from "../../errors";
+import { ERRORS, isError, newError } from "../../errors";
 import { getFunctions } from "./baseModel";
 import { generateQueryWhere, isFilterEmpty } from "./queryHelpers";
 
@@ -42,6 +42,7 @@ export type SoftDeleteModelArgs<K extends SoftDeleteSchemaName, TRow, TModel> = 
  * deleted rows unless asked (`includeDeleted`), `update` touches live rows
  * only, and `remove` sets `deletedAt` (checked against the table's
  * **delete** permission) so the row stays and the deletion syncs.
+ * `restoreOwnDelete` is its Undo: the actor's own delete, brought back.
  */
 export const softDeleteFunctions = <K extends SoftDeleteSchemaName, TModel, TRow = DbSelect<K>>(
   args: SoftDeleteModelArgs<K, TRow, TModel>,
@@ -49,6 +50,11 @@ export const softDeleteFunctions = <K extends SoftDeleteSchemaName, TModel, TRow
   const { schemaName, defaultOrder } = args;
   const base = getFunctions<K, TModel, TRow>(args);
   const removeCode = `${schemaName.slice(0, -"Schema".length)}Model:remove` as RemoveCode<K> & ErrorCode;
+  // The table's own restore error when it has one, else the base update's.
+  const ownRestoreCode = `${schemaName.slice(0, -"Schema".length)}Model:restore`;
+  const restoreCode = (
+    Object.hasOwn(ERRORS, ownRestoreCode) ? ownRestoreCode : "baseModel:update"
+  ) as ErrorCode;
 
   /** The filter plus `deletedAt is null`, unless the read asks for deleted rows. */
   const live = (filter: Filter<K> | undefined, opts: IncludeDeleted = {}): Filter<K> | undefined =>
@@ -94,5 +100,38 @@ export const softDeleteFunctions = <K extends SoftDeleteSchemaName, TModel, TRow
     return { ids: res.map((r) => String(r.id)) };
   };
 
-  return { live, get, getById, list, create: base.create, update, remove };
+  /**
+   * Bring back a row the actor deleted, as it was (an Undo): same id, author
+   * and creation time, with `content` (a delete scrubbed it). Only while it
+   * is still deleted, only the actor's own delete (`updatedBy`), and only
+   * within the table's **delete** permission (an Easy helper's own rows), in
+   * SQL. Null when nothing came back.
+   */
+  const restoreOwnDelete = async (
+    id: string,
+    content: Partial<DbSelect<K>>,
+    args: Pick<QuerySelectArgs<K>, "authUser" | "tx">,
+  ) => {
+    const where = generateQueryWhere(schemaName, "delete", {
+      ...args,
+      filter: { id: { type: "eq", value: id } } as Filter<K>,
+    });
+    if (isError(where)) return where;
+
+    const t = getSchema(schemaName) as unknown as SoftDeleteTable;
+    const actor = args.authUser?.id ?? SYSTEM_USER.id;
+    const res = await dbMayFail(
+      () =>
+        txOrDb(args.tx)
+          .update(t)
+          .set({ ...content, deletedAt: null, updatedBy: actor })
+          .where(and(where, isNotNull(t.deletedAt), eq(t.updatedBy, actor)))
+          .returning({ id: t.id }),
+      restoreCode,
+    );
+    if (isError(res)) return res;
+    return res.length ? getById(id, args) : null;
+  };
+
+  return { live, get, getById, list, create: base.create, update, remove, restoreOwnDelete };
 };

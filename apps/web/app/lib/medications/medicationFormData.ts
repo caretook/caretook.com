@@ -13,6 +13,8 @@ import type { NewMedicationProviders } from "./medications.sync";
 import { MEDICATION_FORMS } from "@caretook/data/schema";
 import { dayInZone, MEDICATION_TYPES, timeInZone, zonedInstant } from "@caretook/data/domain";
 
+import { formString } from "../core/form";
+
 // The medication sheet's form as a medication: the fields `MedicationForm`
 // posts, read into the shape the device writes (`createMedication`,
 // `updateMedication`) validate. The status fields aren't on the form (the
@@ -92,14 +94,9 @@ export type MedicationFormData = {
 /** A schedule slot's place in the form. */
 export type SlotRow = { pass: string } | { time: number };
 
-const text = (form: FormData, name: string) => {
-  const value = form.get(name);
-  return typeof value === "string" ? value : "";
-};
-
 /** A number field: empty is none; anything else is passed on for the schema to judge ("1.5" is refused there). */
 const number = (form: FormData, name: string) => {
-  const value = text(form, name).trim();
+  const value = formString(form, name).trim();
   return value === "" ? null : Number(value);
 };
 
@@ -127,7 +124,7 @@ export const medicationFromForm = (form: FormData, current?: MedicationSchedule)
     amount ? { ...slot, amount } : slot;
   const passIds = form.getAll(FIELD.passId).flatMap((v) => (typeof v === "string" && v ? [v] : []));
   for (const passId of new Set(passIds)) {
-    slots.push(withAmount({ passId }, text(form, passAmountField(passId)).trim()));
+    slots.push(withAmount({ passId }, formString(form, passAmountField(passId)).trim()));
     slotRows.push({ pass: passId });
   }
   const amounts = form.getAll(FIELD.timeAmount);
@@ -139,7 +136,7 @@ export const medicationFromForm = (form: FormData, current?: MedicationSchedule)
     slotRows.push({ time: row });
   });
   const maxPerDay = number(form, FIELD.maxPerDay);
-  const scheduleType = text(form, FIELD.scheduleType);
+  const scheduleType = formString(form, FIELD.scheduleType);
   const everyHours = number(form, FIELD.everyHours);
   const schedule: MedicationSchedule =
     scheduleType === "asNeeded"
@@ -152,38 +149,38 @@ export const medicationFromForm = (form: FormData, current?: MedicationSchedule)
             // None typed is NaN, so the schema asks for the hours.
             everyMinutes: everyHours === null ? Number.NaN : everyHours * 60,
             // Anything but due or given is the schema's to refuse.
-            from: text(form, FIELD.intervalFrom) as IntervalAnchor,
-            startsAt: text(form, FIELD.startsAt),
+            from: formString(form, FIELD.intervalFrom) as IntervalAnchor,
+            startsAt: formString(form, FIELD.startsAt),
             ...(current?.type === "interval" && current.amount && { amount: current.amount }),
           }
         : { type: "scheduled", slots };
 
-  const newPrescriber = text(form, FIELD.newPrescriber).trim();
-  const newPharmacy = text(form, FIELD.newPharmacy).trim();
+  const newPrescriber = formString(form, FIELD.newPrescriber).trim();
+  const newPharmacy = formString(form, FIELD.newPharmacy).trim();
   const newProviders: NewMedicationProviders = {
     ...(newPrescriber && { prescriber: newPrescriber }),
     ...(newPharmacy && { pharmacy: newPharmacy }),
   };
-  const rawForm = text(form, FIELD.form);
-  const rawType = text(form, FIELD.type);
+  const rawForm = formString(form, FIELD.form);
+  const rawType = formString(form, FIELD.type);
 
   return {
     input: {
-      name: text(form, FIELD.name),
+      name: formString(form, FIELD.name),
       type: isType(rawType) ? rawType : null,
-      strength: text(form, FIELD.strength),
+      strength: formString(form, FIELD.strength),
       form: isForm(rawForm) ? rawForm : null,
-      dose: text(form, FIELD.dose),
-      directions: text(form, FIELD.directions),
-      reason: text(form, FIELD.reason),
+      dose: formString(form, FIELD.dose),
+      directions: formString(form, FIELD.directions),
+      reason: formString(form, FIELD.reason),
       schedule,
-      startedOn: text(form, FIELD.startedOn) || null,
-      prescriberId: newPrescriber ? null : text(form, FIELD.prescriberId) || null,
-      pharmacyId: newPharmacy ? null : text(form, FIELD.pharmacyId) || null,
-      lastFilledOn: text(form, FIELD.lastFilledOn) || null,
-      quantity: text(form, FIELD.quantity),
+      startedOn: formString(form, FIELD.startedOn) || null,
+      prescriberId: newPrescriber ? null : formString(form, FIELD.prescriberId) || null,
+      pharmacyId: newPharmacy ? null : formString(form, FIELD.pharmacyId) || null,
+      lastFilledOn: formString(form, FIELD.lastFilledOn) || null,
+      quantity: formString(form, FIELD.quantity),
       refillsLeft: number(form, FIELD.refillsLeft),
-      rxNumber: text(form, FIELD.rxNumber),
+      rxNumber: formString(form, FIELD.rxNumber),
     },
     newProviders,
     slotRows,
