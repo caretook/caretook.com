@@ -9,7 +9,7 @@ import { requiredLabels, saysOptional } from "../../../../../test/required";
 import { conditionSuggestions } from "~/lib/profiles/conditionSuggestions";
 import { JUNE, openProfile, PROFILE_URL } from "./profileWorld";
 
-// The recipient's conditions on the profile (conditions slice 1): the card
+// The recipient's conditions on the profile: the card
 // for each role and state (active and Past, No known conditions, not
 // recorded), the add sheet with a suggestion and with free text, the since
 // rules, Resolve and Reactivate, Delete behind a confirm, an edit made
@@ -312,7 +312,7 @@ describe("a condition's sheet", () => {
       .poll(() => SHEET()?.querySelector("[data-condition-line=note] dd")?.textContent?.trim())
       .toBe("Metformin and diet");
     const writes = await device.queued();
-    // The condition's columns that changed, then its change entry (conditions slice 2).
+    // The condition's columns that changed, then its change entry.
     expect(writes.map((w) => [w.op, w.type])).toEqual([
       ["PATCH", "recipient_condition"],
       ["PUT", "timeline_entry"],

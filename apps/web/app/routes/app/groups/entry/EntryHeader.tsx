@@ -25,7 +25,7 @@ import { Field } from "~/components/ui";
  * - `repeat`: how it repeats (`EntryRepeat`: a series visit's rule, a new entry's Repeat button).
  * - `editors`: who is typing now (avatars).
  * - `actions`: Share, the ⋯ menu.
- * - `tags`: its tags (chips, every role; tags PRD).
+ * - `tags`: its tags (chips, every role).
  * - `with`: the providers it was with (notes and events).
  * - `suggestion`: an offer drawn from the entry (an event's care period).
  * - `place`: where an event is (an appointment's address).

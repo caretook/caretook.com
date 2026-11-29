@@ -7,7 +7,7 @@ import { page, userEvent } from "vitest/browser";
 import { renderInRouter } from "../../../test/device";
 import { ChoiceDialog, Menu } from "./index";
 
-// ChoiceDialog (ui-kit-2, slice 6): a question with two or three answers, on
+// ChoiceDialog: a question with two or three answers, on
 // useShowModal like ConfirmDialog. Its callers (the series question, the
 // repeating todo's delete) are tested through their screens.
 

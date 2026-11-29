@@ -77,7 +77,7 @@ export async function loadMedication(db: SyncDb, groupId: string, medicationId: 
     recipientTimeZone: recipientRows[0]?.time_zone ?? null,
     // The recipient's allergies, shown above the details.
     allergies,
-    // The conditions it's for (conditions slice 4), in the details' For row.
+    // The conditions it's for, in the details' For row.
     conditionRows,
   };
 }

@@ -13,8 +13,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { found } from "../../../../../test/found";
 import { fx, TEST_GROUP } from "../../../../../test/fixtures";
 
-// The Google Calendar card on Calendar & reminders (calendars,
-// appointments-2 slice 7): Connect (a link to the web-only Connect route),
+// The Google Calendar card on Calendar & reminders: Connect (a link to the web-only Connect route),
 // the connection's calendar and last sync, a refused token's Reconnect,
 // Disconnect after a confirm, the callback's outcome, a viewer, and
 // offline. The server is the test's stand-in for `calendars.*`; what it

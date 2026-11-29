@@ -12,7 +12,7 @@ import { apiCalls } from "../../../../test/api";
 import { clearSuppressionAction, loadSuppressions } from "./suppressionsData";
 import { SuppressionsPage } from "./SuppressionsPage";
 
-// /admin/suppressions (hosting slice 4): the page's own loader and action
+// /admin/suppressions: the page's own loader and action
 // logic (suppressionsData) over a stubbed `admin.suppressions` API, since
 // the route's server loader needs a staff session. Fictional addresses only.
 

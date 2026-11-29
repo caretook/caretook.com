@@ -156,6 +156,7 @@ describe("doseRecord", () => {
     // The rounds Today showed that day, in its order.
     const today = duePasses(
       dueDoses({
+        lastAnswers: [],
         medications,
         passes: PASSES,
         doses: [],

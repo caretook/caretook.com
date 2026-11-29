@@ -4,9 +4,9 @@ import type { ActionCopy } from "./helpActions";
 import { ASSIGNABLE_ROLE_NAMES } from "@caretook/data/schema";
 import { staffRoleLabel } from "../accountDisplay";
 
-// The account actions beyond the help ones (admin PRD, slice 3): disable,
+// The account actions beyond the help ones: disable,
 // re-enable and the staff role (admins only), and the care group limit
-// (free-limits PRD; admin and support). Each takes a reason, like the help
+// (admin and support). Each takes a reason, like the help
 // actions, and needs its own capability. Pure, tested.
 
 export const ACCOUNT_ACTION_INTENTS = ["disable", "enable", "setRole", "setGroupLimit"] as const;

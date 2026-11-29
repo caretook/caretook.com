@@ -1,5 +1,7 @@
 import type { z } from "zod";
 import type {
+  DoseDetails,
+  DueDose,
   TimelineEntry,
   TimelineEntryCreateInput,
   TimelineEntryKind,
@@ -7,6 +9,7 @@ import type {
   TimelineEntryUpsertInput,
   Tx,
 } from "../db";
+import type { AppError } from "../errors";
 import type { Filter } from "../models";
 import type { IncludeDeleted } from "../models/timelineEntry";
 import type { ServiceContext } from "./types";
@@ -457,6 +460,35 @@ export const scheduleChanges = async (
     cursor = page.nextCursor;
   } while (cursor);
   return changes;
+};
+
+/**
+ * Each of `medicationIds`' latest live dose (given, skipped or refused) before
+ * `before`, as the due-doses core reads one (`dueDoses`' `lastAnswers`).
+ */
+export const lastAnswers = async (
+  ctx: ServiceContext,
+  { groupId, medicationIds, before }: { groupId: string; medicationIds: readonly string[]; before: string },
+): Promise<(DueDose & { details: DoseDetails })[] | AppError> => {
+  const rows = await timelineEntryModel.latestDoses({
+    ...ctx,
+    filter: { groupId: { type: "eq", value: groupId } },
+    medicationIds,
+    before,
+  });
+  if (isError(rows)) return rows;
+  return rows.flatMap((entry) =>
+    isDoseDetails(entry.details)
+      ? [
+          {
+            id: entry.id,
+            occurredAt: new Date(entry.occurredAt).toISOString(),
+            details: entry.details,
+            createdBy: entry.createdBy,
+          },
+        ]
+      : [],
+  );
 };
 
 /** The newest reading of each vital type in a group, with the entry it came from. */

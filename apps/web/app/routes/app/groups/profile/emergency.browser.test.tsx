@@ -7,7 +7,7 @@ import { getByCss } from "../../../../../test/locators";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
 import { emergencyNames, NORA_ID, openProfile, RITA, rowsFor, SAM, sheetUrl } from "./profileWorld";
 
-// The emergency list (profiles.mjs's slice 5 steps): the card for each role,
+// The emergency list: the card for each role,
 // the owner's sheet (members who share a phone, outside contacts, moves by
 // keyboard, the primary contact, one save of three calls), a member who
 // stopped sharing their phone, and the Members page's badges. The order

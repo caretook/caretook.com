@@ -78,6 +78,7 @@ describe("doseSchedule", () => {
     // The same rounds Today shows for that day.
     const today = duePasses(
       dueDoses({
+        lastAnswers: [],
         medications,
         passes: PASSES,
         doses: [],

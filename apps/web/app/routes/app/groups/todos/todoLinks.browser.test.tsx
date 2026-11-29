@@ -9,7 +9,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { at, entryTodo, fx, newId, todo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { encodeNoteDoc, noteDocFromText } from "@caretook/data/domain";
 
-// The todo sheets' links (todo-links slice 2): the shared "Link to" box
+// The todo sheets' links: the shared "Link to" box
 // (what it finds and in what order is linkToBox.browser.test.tsx's) and
 // the chosen links as chips with × (one provider, one medication, any notes
 // and events); the prefills from a provider's, medication's or event's page

@@ -9,7 +9,7 @@ import { fx, TEST_GROUP, todo } from "../../../test/fixtures";
 import { getSync } from "~/lib/sync";
 import { TodoQuickAdd } from "./TodoQuickAdd";
 
-// The shared quick add (todo-subtasks-3 slice 1): the compact button opens
+// The shared quick add: the compact button opens
 // the field in place, Enter adds a child and keeps the field, Escape closes;
 // nothing for a viewer, at the depth limit or on a repeating todo; a failed
 // write says so. The full form on the todo page: todo/todoSubtasks. With a

@@ -9,7 +9,7 @@ import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP } from "../../../../../test/fixtures";
 
-// Group settings Details' "Easy mode tiles" card (assistant slice 6):
+// Group settings Details' "Easy mode tiles" card:
 // owners and admins choose, online, how easy mode picks its four tiles
 // (learned from use, a fixed set, or four picked), through careGroup.update;
 // everyone else, and anyone offline, reads the choice. The tiles themselves
