@@ -128,34 +128,43 @@ fieldset:disabled :is(.input, .select, .textarea) {
 }
 
 /* The phone tab bar (TabBar, under the /app outlet on group routes): a
-   --tab-bar-bar (3.5rem: its 2px padding leaves 52px touch targets) bar
+   --tab-bar-bar (48px: its 2px padding leaves 44px touch targets) bar
    floating --tab-bar-bottom above the screen's bottom edge: just
    above the home indicator where there's a bottom safe area
    (--tab-bar-inset, the safe area plus 0.25rem; the safe area already clears
    the indicator, so the full gap on top of it floated the bar too high in the
    installed iOS app), else --tab-bar-gap. In its centre gap (--tab-bar-jot-gap)
-   the Jot circle (--tab-bar-jot, 68px) rises --tab-bar-jot-rise above its top
-   edge. Its height is the bar plus that overhang, that offset below and
-   --tab-bar-gap above: its spacer reserves this much at
-   the end of the page, and anything else fixed to the bottom of a group
-   screen (the toast region, below) offsets itself by it. Tests simulate an inset by setting
-   --tab-bar-inset. Its surface is light `base-100` in light, a step off the
-   `base-200` page under its shadow, with `base-content` icons (it was
-   near-black `neutral`, B-817); dark's `base-100` and `neutral` sit too close
-   to the dark page, so there it is `base-300` (`light-dark` follows the
-   theme's color-scheme). It paints it as --tab-bar-glass: translucent over a
-   strong backdrop blur where `backdrop-filter` is supported (40% of the
-   surface in both themes), else solid (B-803). The circle is a deep navy in
-   light (`primary` toward black) and the theme's light end in dark
-   (`base-content`); its ring and icon (--tab-bar-jot-ink) are `primary`,
-   lifted toward white on the navy. */
+   the Jot circle (--tab-bar-jot, 68px) rises --tab-bar-jot-rise (14px) above
+   its top edge and runs about 6px past its bottom. Its height is the bar plus
+   that rise, that offset below and --tab-bar-gap above: its spacer reserves
+   this much at the end of the page, and anything else fixed to the bottom of
+   a group screen (the toast region, below) offsets itself by it. Tests
+   simulate an inset by setting --tab-bar-inset. Its surface is light
+   `base-100` in light, a step off the `base-200` page under its shadow, with
+   `base-content` icons (it was near-black `neutral`, B-817); dark's
+   `base-100` and `neutral` sit too close to the dark page, so there it is
+   `base-300` (`light-dark` follows the theme's color-scheme). It paints it as
+   --tab-bar-glass: translucent over a strong backdrop blur where
+   `backdrop-filter` is supported (40% of the surface in both themes), else
+   solid (B-803).
+
+   The current section (B-1129), in the bar and the header (`navLinkClass`):
+   a tint of `primary` (--nav-current-fill: 16% in light, 34% in dark), not
+   solid `primary`, under a deeper `primary` in light and a lighter one in
+   dark (--nav-current-ink).
+
+   Jot's mark (`JotIcon`, on `JotButton` in the bar and in the corner from
+   `sm`): a `primary` disc (--jot-disc), a pale `primary` squiggle
+   (--jot-squiggle), a `primary-content` pen (--jot-pen); `jot-glow` gives the
+   button a 1.5px white rim (--jot-rim: 90% in light, 30% in dark) and a
+   `primary` glow (--jot-glow). */
 :root {
   --tab-bar-gap: 0.75rem;
   --tab-bar-inset: env(safe-area-inset-bottom, 0px);
   --tab-bar-bottom: max(var(--tab-bar-gap), calc(var(--tab-bar-inset) + 0.25rem));
-  --tab-bar-bar: 3.5rem;
+  --tab-bar-bar: 3rem;
   --tab-bar-jot: 4.25rem;
-  --tab-bar-jot-rise: 1rem;
+  --tab-bar-jot-rise: 0.875rem;
   --tab-bar-jot-gap: 4.75rem;
   --tab-bar-height: calc(
     var(--tab-bar-bar) + var(--tab-bar-jot-rise) + var(--tab-bar-gap) + var(--tab-bar-bottom)
@@ -163,11 +172,30 @@ fieldset:disabled :is(.input, .select, .textarea) {
   --tab-bar-surface: light-dark(var(--color-base-100), var(--color-base-300));
   --tab-bar-content: var(--color-base-content);
   --tab-bar-glass: var(--tab-bar-surface);
-  --tab-bar-jot-fill: light-dark(
-    color-mix(in oklab, var(--color-primary) 35%, black),
-    var(--color-base-content)
+  --nav-current-fill: light-dark(
+    color-mix(in oklab, var(--color-primary) 16%, transparent),
+    color-mix(in oklab, var(--color-primary) 34%, transparent)
   );
-  --tab-bar-jot-ink: light-dark(color-mix(in oklab, var(--color-primary) 55%, white), var(--color-primary));
+  --nav-current-ink: light-dark(
+    color-mix(in oklab, var(--color-primary) 85%, black),
+    color-mix(in oklab, var(--color-primary) 22%, white)
+  );
+  --jot-disc: var(--color-primary);
+  --jot-squiggle: light-dark(
+    color-mix(in oklab, var(--color-primary) 25%, white),
+    color-mix(in oklab, var(--color-primary) 30%, white)
+  );
+  --jot-pen: var(--color-primary-content);
+  --jot-rim: light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.3));
+  --jot-glow: light-dark(
+    color-mix(in oklab, var(--color-primary) 40%, transparent),
+    color-mix(in oklab, var(--color-primary) 55%, transparent)
+  );
+}
+@utility jot-glow {
+  box-shadow:
+    0 0 0 1.5px var(--jot-rim),
+    0 6px 18px var(--jot-glow);
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   :root {
@@ -204,15 +232,22 @@ fieldset:disabled :is(.input, .select, .textarea) {
 }
 
 /* The toast region (`ui/Toast`): 1rem above the bottom edge, or above the
-   tab bar while one shows (phones, group routes, no keyboard), and lifted
-   over the on-screen keyboard where the browser overlays it
-   (`--toast-keyboard`, from the visual viewport; the bar hides then, B-664). */
+   tab bar while one shows (phones, group routes, no keyboard), or from `sm`
+   above the corner Jot button (`JotButton`: 56px, 1.5rem in plus the safe
+   area) while it shows, and lifted over the on-screen keyboard where the
+   browser overlays it (`--toast-keyboard`, from the visual viewport; the bar
+   and the button hide then, B-664). */
 [data-toast-region] {
   bottom: calc(1rem + var(--toast-keyboard, 0px));
 }
 @media (width < 40rem) {
   body:has([data-tab-bar]:not([data-keyboard-open])) [data-toast-region] {
     bottom: calc(1rem + var(--tab-bar-height) + var(--toast-keyboard, 0px));
+  }
+}
+@media (width >= 40rem) {
+  body:has([data-jot-corner]:not([inert])) [data-toast-region] {
+    bottom: calc(1rem + 1.5rem + 3.5rem + env(safe-area-inset-bottom, 0px) + var(--toast-keyboard, 0px));
   }
 }
 

@@ -46,5 +46,8 @@ export const COUNT_BADGE = "badge badge-neutral badge-xs absolute -top-1 -right-
 export const CHOICE_BUTTON = `join-item ${buttonClass({ size: "sm" })}`;
 export const CHOICE_TILE = `${buttonClass()} btn-outline has-checked:btn-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2`;
 // A link in a navigation bar, which is not a `Button` (the header's sections).
+// The current one takes the tab bar's tint (`--nav-current-*`, app.css; B-1129).
 export const navLinkClass = (current: boolean) =>
-  `${buttonClass({ variant: "ghost", size: "sm" })} gap-1.5 ${current ? "btn-active" : ""}`.trim();
+  `${buttonClass({ variant: "ghost", size: "sm" })} gap-1.5 ${
+    current ? "bg-(--nav-current-fill) text-(--nav-current-ink) hover:bg-(--nav-current-fill)" : ""
+  }`.trim();
