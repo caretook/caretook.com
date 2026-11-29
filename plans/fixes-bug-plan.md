@@ -19,6 +19,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 | 106   | B-1101 | done on dev (763676fc2), no commits | —         |
 | 107   | B-1100 | merged                              | 9b312258c |
 | 108   | B-1099 | merged                              | 0a94ebf20 |
+| 109   | B-1103 | working (opus agent)                |           |
 
 **Wave 30 landed** (2026-11-28): PR #357 (dev 25fd267), Codex clean, CI full green (run 46191467761) + components recheck after a forced dev sync (run 46193386601); to-test `2026-11-28-1654-fixes-bug.md`. B-1049 (test only), B-1053, B-1071 done; prd-code-health-4 told B-1071 is in dev. Slice worktrees removed.
 
