@@ -28,9 +28,9 @@ import {
  * todo's page, for everyone), the due line (red when overdue) or the done
  * line, the repeat mark when it repeats, the assignee chip, and its tags
  * (`tagsOf`, the list's one query) as `QuickTags` (two chips, then "+N";
- * × and Add tag for whoever may tag it; a `context` row's chips only; tags-3). A parent shows "n of m done" (its tick waits
- * on open subtasks); a listed subtask "Part of <parent>" (todo-subtasks-2).
- * The `context` look (todo-subtasks-3) is an ancestor shown only to place a
+ * × and Add tag for whoever may tag it; a `context` row's chips only). A parent shows "n of m done" (its tick waits
+ * on open subtasks); a listed subtask "Part of <parent>".
+ * The `context` look is an ancestor shown only to place a
  * branch: dimmed, no tick, still a link to its page. A tree (`TodoTree`)
  * passes `addSubtask` (its inline quick add: its button right-aligned at the
  * end of the title's line, the title wrapping before it; B-980) and `children`

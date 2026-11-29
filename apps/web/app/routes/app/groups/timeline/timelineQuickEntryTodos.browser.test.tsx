@@ -16,7 +16,7 @@ import { addDays, localDate } from "@caretook/data/domain";
 // `todo:` line previews as a todo card ("Todo · Due tomorrow 17:00", its
 // title and assignee), saves through the runner with the rest of the line,
 // Undo takes it back, and Edit opens the add-todo sheet filled in. A note
-// line that says a time ahead is a todo too (planner-2: notes are past-only),
+// line that says a time ahead is a todo too (notes are past-only),
 // with the note, dated now, one tap away. The parser's phrases are rows in
 // quickEntry.test.ts.
 
