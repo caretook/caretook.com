@@ -7,6 +7,7 @@ import {
   resolveGroupSetup,
   resolveProvidersView,
   resolveSetupDismissed,
+  resolveTagsView,
   resolveTimelineView,
   resolveUnits,
   userPreferencesZSchema,
@@ -35,6 +36,7 @@ export const me = {
       units: resolveUnits(user.preferences),
       timelineView: resolveTimelineView(user.preferences),
       providersView: resolveProvidersView(user.preferences),
+      tagsView: resolveTagsView(user.preferences),
       easyMode: resolveEasyModeSetting(user.preferences),
       daySummary: resolveDaySummaryMode(user.preferences),
       setupDismissed: resolveSetupDismissed(user.preferences),
@@ -55,6 +57,7 @@ export const me = {
       units: resolveUnits(preferences),
       timelineView: resolveTimelineView(preferences),
       providersView: resolveProvidersView(preferences),
+      tagsView: resolveTagsView(preferences),
       easyMode: resolveEasyModeSetting(preferences),
       daySummary: resolveDaySummaryMode(preferences),
     };
