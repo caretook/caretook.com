@@ -8,7 +8,8 @@ import { DOSE_MARKS } from "./weeklySheet";
 // medication with G, S and R boxes (given, skipped, refused) and room for
 // initials under each day, a line per expected dose for medications every few
 // hours (its time printed, or room to write it), and blank rows for as-needed
-// medications with room for the time. Fixed column widths, so it fits the page at any width;
+// medications with room for the time. A day a dose wasn't on the schedule
+// (a change mid-week) has an empty cell. Fixed column widths, so it fits the page at any width;
 // rows never split across printed pages (app.css).
 
 const TABLE = "w-full table-fixed border-collapse text-left text-xs";
@@ -152,9 +153,13 @@ export function WeeklyChart({ sheet }: { sheet: WeeklySheet }) {
                       <span data-week-title>{row.title}</span>
                       {row.amount && <Muted>{row.amount}</Muted>}
                     </th>
-                    {sheet.days.map((d) => (
-                      <DoseCell key={d.day} />
-                    ))}
+                    {sheet.days.map((d, i) =>
+                      row.days[i] ? (
+                        <DoseCell key={d.day} />
+                      ) : (
+                        <td key={d.day} className={CELL} data-week-no-dose />
+                      ),
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -168,7 +173,7 @@ export function WeeklyChart({ sheet }: { sheet: WeeklySheet }) {
                 </tr>
                 {sheet.intervals.flatMap((m) =>
                   m.lines.map((line, i) => (
-                    <tr key={`${m.medicationId}:${i}`} data-week-interval={m.medicationId}>
+                    <tr key={`${m.key}:${i}`} data-week-interval={m.medicationId}>
                       {i === 0 && (
                         <th scope="row" rowSpan={m.lines.length} className={`${CELL} font-semibold`}>
                           <span data-week-title>{m.title}</span>
