@@ -8,7 +8,7 @@
 
 **From the user:** (none yet)
 
-**Now:** waves 1 and 2 green (run 46310997925, a2d903f1); slice worktrees removed; dev synced (3e6d1f88, brought migration 0059); recheck components CI on the synced tip requested. No browser checks map to the changes (wave 1's brake run 46309868518 fixed: plan format, slice 5's test fix 919248784). Slice 4 moved visit prep's `SectionPreview` into a shared `components/visitPrep/VisitPrepLines.tsx` (one display; note in appointments.md at landing). Easy roles get Not found on the whole booklet route (existing). Pages hold no SQL (`libLayout.test.ts`).
+**Now:** waves 1 and 2 green (run 46310997925, a2d903f1); slice worktrees removed; dev synced (3e6d1f88, brought migration 0059); recheck green (run 46311724168, de505c88); PR #446 open; Codex out of credits (review exit 4): landing --no-review per run-through; booklet.md updated; preview at http://localhost:6273. No browser checks map to the changes (wave 1's brake run 46309868518 fixed: plan format, slice 5's test fix 919248784). Slice 4 moved visit prep's `SectionPreview` into a shared `components/visitPrep/VisitPrepLines.tsx` (one display; note in appointments.md at landing). Easy roles get Not found on the whole booklet route (existing). Pages hold no SQL (`libLayout.test.ts`).
 
 | Slice | Wave | State  | Merge into `prd/care-booklet-3` (slice commits) |
 | ----- | ---- | ------ | ----------------------------------------------- |
