@@ -96,8 +96,6 @@ const SQL_EXCEPTIONS: Record<string, string> = {
   "routes/app/groups/medication/loadMedication.ts": "moves in code-health-9",
   "routes/app/groups/timeline/InviteSomeoneCard.tsx": "moves in code-health-9",
   "routes/app/groups/timeline/pass/route.tsx": "moves in code-health-9",
-  "routes/app/groups/todo/loadTodo.ts": "moves in code-health-6",
-  "routes/app/groups/todos/new/route.tsx": "moves in code-health-6",
 };
 
 /**
