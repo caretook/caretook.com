@@ -14,8 +14,10 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+| Slice | Item   | State   | Merge |
+| ----- | ------ | ------- | ----- |
+| 115   | B-1164 | writing |       |
+| 116   | B-1165 | writing |       |
 
 **Wave 41 landed** (2026-11-29): PR #429 (dev 4eb8397), Codex out of credits (--no-review), CI integration green (run 46284269615) + on the synced tip a32a8498 (run 46284752131); no browser checks needed; to-test `2026-11-29-1140-fixes-bug.md`. B-1135 done (slice 112 merged ff0640f11: the wipe skips `APP_APPEND_ONLY_TABLES`; the audit log has no FKs since 0052). Anchors fixed (slice 106's old inbox path reworded). Slice worktree removed.
 
@@ -23,9 +25,9 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 45 landed** (2026-11-29): PR #456 (dev a0da38d22), Codex out of credits (--no-review), CI components green (run 46321586538) + on the synced tip 1b05f499 (run 46322272031); no browser checks needed; to-test `2026-11-29-1821-fixes-bug.md`. B-1149 done (slice 114 merged c63b2ddd4: box and title share one cell, 2.5rem a level, the table scrolls in its card on a phone). Booklet doc folded. Slice worktree removed. Known limit: print media at a 420 px viewport is 3 px wider than the page with a four-deep tree (fits at Letter).
 
-Idle hand-over after wave 45: no slice in flight.
+**Wave 46** (2026-11-29) in progress: slices 115 and 116, both on Opus. B-1167 (the connector tools left out of 115) waits for med-intervals-2 to land (its hot files: `todaysDoses.ts`, `doseSchedule.ts`).
 
-**Next:** wave 46: B-1164 and B-1165 are triaged and unclaimed (arrived during wave 45): write slices 115 and 116. Held: B-750, B-752; B-1046 open for report 2.
+**Next:** wave 46's hand-offs, merges, CI run. Held: B-750, B-752; B-1046 open for report 2.
 
 ## Wave 1
 
@@ -1246,3 +1248,28 @@ The user says the printed todo list's nested indents look wrong (`risa backlog s
 - A row's tick box is indented with its title, so a subtask's box sits under its parent's text as in the app's own trees (`components/todos/TodoTree.tsx`: "each level indented to the row's text"); a wrapped title stays in line with its first line, right of the box. Reuse `TickBox` (`WriteIn.tsx`); the due, who and initials columns and the write-in rows' boxes don't move.
 - `todoSheet`'s rows, order and depths, and the `data-*` hooks, stay as they are.
 - Component test (`todosPage.browser.test.tsx`): a tree four rows deep (a depth past the cap, as a row can arrive) has equal steps between consecutive depths for both box and title, top-level boxes line up with the write-in rows' boxes, and the same holds with print media emulated if the harness can (say so if not). Existing tests keep passing.
+
+## Wave 46
+
+### Slice 115: the connector's read tools say each record's id in their text (B-1164)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/connectors.md, docs/domain/tags.md · Tests: integration · Check: packages/api/src/connectors/readTools.int.test.ts
+
+`protocol.ts` sends a tool's `text` and `structuredContent`; an assistant that reads only the text gets no record id (the user on staging: it couldn't append to an event) and no cursor ("More: call again with nextCursor." without its value). `risa backlog show B-1164`.
+
+- One shared form for an id on a text line and one for the next page's cursor (its real value), as small helpers (in `readSupport.ts` or a file beside it), used by `list_timeline`, `search`, `upcoming`, `list_todos`, `list_medications`, `list_providers`, `list_tags`, `tagged_items` and `recipient_profile` (its conditions). Every id another tool takes as an input is there: entries, events, todos, medications, providers, tags and conditions, and the member ids `list_timeline`'s `authorId` takes (each author once, not per line).
+- Other ids in those tools' structured output (linked events and entries, a todo's parent, a prescriber, pharmacy or practice) are there too where the text mentions that record; the test names any it leaves out, with why.
+- The structured output, the page sizes, the tools' inputs and what is never returned (members' contact details and the rest of the doc's _Never returned_) don't change. Say the largest page's text size before and after in the hand-off.
+- `todays_doses`, `dose_schedule`, `past_doses`, `latest_vitals` and `group_overview` are not edited (the first two are med-intervals-2's hot files): the test keeps them in one named pending list pointing to B-1167, as do any of `list_groups`' gaps. Don't touch `assistantActionService.ts`.
+- Integration test: a loop over every read tool in the registry, each run on a seeded group with data for it, fails when an id in its structured output isn't in its text, or when `nextCursor` is set and its value isn't in the text; a new read tool is covered without editing the test. Update the exact-text assertions the change moves. Keep the diff to about 12 files; say so in the hand-off if it needs more.
+
+### Slice 116: a quoted phrase with a hyphenated word matches after another word (B-1165)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/search.md · Tests: unit, integration · Check: packages/data/src/domain/search/search.test.ts, packages/data/src/services/search.int.test.ts
+
+Postgres indexes "Dentist follow-up visit" as `dentist:1 follow-up:2 follow:3 visit:5`: the compound token takes a position, so `dentist <-> follow` fails and the search `"dentist follow-up"` finds nothing (`risa backlog show B-1165`). `tsTerm` in `packages/data/src/domain/search/search.ts` builds the query, for the app's server search and the connector's `search` alike.
+
+- `"dentist follow-up"` finds "Dentist follow-up visit" on the server, and so do a hyphenated word in the middle or at the end of a phrase, two hyphenated words in one phrase, a typed `x-ray` on its own, and an excluded phrase (`-"dentist follow-up"` leaves it out). A spaced title ("Dentist follow up") still matches the same queries, and `"dentist follow up"` still matches the hyphenated title.
+- Fix it in the query, no migration or reindex: take a phrase's words with and without the compound's extra position (alternatives, or a distance), at most a few per term so a long phrase can't grow the query without bound. Keep the hyphen information `parseSearch` needs for that without changing what the device match (`toFtsMatch`) builds. A phrase's words stay in order and near each other: "dentist visit for a follow-up" isn't matched by `"dentist follow-up"`.
+- Check the device (FTS5) side with the same cases and fix it only if one fails; say which in the hand-off. Use fictional titles.
+- Unit tests for the built query and integration tests against Postgres for the cases above (the same list drives both sides where the harness allows).
