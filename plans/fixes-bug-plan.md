@@ -14,11 +14,12 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State  | Merge     |
-| ----- | ------ | ------ | --------- |
-| 112   | B-1135 | merged | ff0640f11 |
+| Slice | Item | State | Merge |
+| ----- | ---- | ----- | ----- |
 
-**Wave 41** (2026-11-29, after a restart): no journal, no slice worktrees; anchors fixed (slice 106's old inbox path reworded). Slice 112 written for B-1135 (staging reset vs the append-only audit log); hot `packages/data/src/db/resetStaging`. CI integration green on 9c0595ea (run 46284269615); dev synced (056549dab), integration green on the synced tip a32a8498 (run 46284752131); PR #429, Codex out of credits (--no-review); docs folded (data-layer, runbook). Landing.
+**Wave 41 landed** (2026-11-29): PR #429 (dev 4eb8397), Codex out of credits (--no-review), CI integration green (run 46284269615) + on the synced tip a32a8498 (run 46284752131); no browser checks needed; to-test `2026-11-29-1140-fixes-bug.md`. B-1135 done (slice 112 merged ff0640f11: the wipe skips `APP_APPEND_ONLY_TABLES`; the audit log has no FKs since 0052). Anchors fixed (slice 106's old inbox path reworded). Slice worktree removed.
+
+Idle hand-over after wave 41: no slice in flight.
 
 **Wave 40 check** (2026-11-29): no slice worktrees or unmerged slices; ingest found nothing new; no triaged fixes-bug items (B-752 parked under ci-flakes; B-1046 in-progress, held for report 2). Anchors flag slice 106 (`plans/inbox.md` not on dev): fix before the next slice is written. Nothing runnable: rotated to close.
 
