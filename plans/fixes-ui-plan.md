@@ -31,6 +31,8 @@ Notes for every wave:
 
 **Codex on e568692:** 2 findings. Pull-to-refresh second finger leaves `armed` (breaking): fixed b440c6e37, re-merged bd408070c, replied and resolved. Pass log delete under a filter: B-1100 (fixes-bug), replied and resolved.
 
+**Browser `--changed --base dev`:** 5/5 pass (roundtrip, sign-in, session-end, ui, marketing) after `datastore:reset` (the first run hit a missing `group_limit` column from the sync). CI components rerun and Codex `--again` on bd408070c running.
+
 Follow-up from slice 116: B-1099 (fixes-bug): Undo of a deleted round re-logs as new rows credited to whoever undid it.
 
 **Wave 24 landed 2026-11-28** as dev 76ff2f2 through PR #333 (Codex clean on 4b6e82f; docs fold after it), CI components green (run 46160421549, 4b6e82fb) after one fix (slice 114 broke plannerAddTodo's page Edit test; fix 126253a21, merge 3f1db7e6e); landed on an unsynced tip (dev's 3 commits shared no file). to-test/2026-11-28-1046-fixes-ui.md; report filed. Slices 114 (B-1022 shared `TodoMenu` on `list`-look rows and the todo page header, delete on the device, todo route's clientAction gone, not on Upcoming cards; opus, 99c5a2939) and 115 (B-1023 Add tag's gap is padding on the item before it; opus, fb20719d5). Browser `--changed`: none mapped. Docs folded into todos (trimmed to budget) and tags. Slice worktrees removed. No fixes-ui item waits: topic idle (slice table above: none in flight).
