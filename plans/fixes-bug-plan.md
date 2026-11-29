@@ -18,7 +18,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 | ----- | ------ | ------ | --------- |
 | 111   | B-1125 | merged | 4d1904aa4 |
 
-**Wave 39** (2026-11-29): synced dev (bca3da5be, brings B-1052's shared todo toast); slice 111 for B-1125, kept out of `apps/web/app/lib/` (code-health-13 hot).
+**Wave 39** (2026-11-29): synced dev (bca3da5be); slice 111 merged (4d1904aa4); CI components green (run 46264981096); sync skipped (up to date); PR #418, Codex out of credits: landing --no-review. Docs: toast `onClose` (components.md), todo Undo (todos.md).
 
 **Wave 37 landed** (2026-11-29): PR #409 (dev 3136071), Codex out of credits (--no-review), CI components green (runs 46251027852, 46251677366) + integration recheck after a forced dev sync (run 46252390637); no browser checks needed; to-test `2026-11-29-0532-fixes-bug.md`. B-1120 done (slice 110 merged e45940031); B-1109 closed as fixed by 50fa546d1 (same ci-key as B-1101). Slice worktree removed. `datastore:reset` was denied by the permission classifier this session (no stack here, so not needed).
 
