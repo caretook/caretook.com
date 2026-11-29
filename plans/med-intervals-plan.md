@@ -8,7 +8,7 @@
 | ----- | ---- | ------- | ---------------------------------------------- |
 | 1     | 1    | landed  | da2ae3b0d (95723c510, cda78f2aa)               |
 | 2     | 2    | landed  | 5b2e4a21d (b8e17a440)                          |
-| 3     | 3    | started |                                                |
+| 3     | 3    | merged  | bf3b7b9c1 (5e1e31673, 86dbe1b01)               |
 | 4     | 4    | planned |                                                |
 | 5     | 4    | planned |                                                |
 | 6     | 5    | planned |                                                |
@@ -18,7 +18,7 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now (2026-11-29):** wave 2 landed in dev (PR #386). New orchestrator took over after an interruption; no cut-off landing, synced (dev had nothing new). **Wave 3: slice 3 started** (worktree med-intervals-3, agent spawned on opus). B-938 stays in progress. Notes for later slices: `intervalSlots` needs `now` (slice 7's weekly sheet needs its own grid walk or an option); a from-given dose answers however late, so ids key by the instance's `at`; `everyMinutes: 30` gives two issues on one path (slice 4's form shows the first); other `asNeeded`/`scheduled` readers change in their slices.
+**Now (2026-11-29):** wave 2 landed in dev (PR #386). New orchestrator took over after an interruption; no cut-off landing, synced (dev had nothing new). **Wave 3: slice 3 merged** (bf3b7b9c1; agent on opus; 20 files, over the hook limit); CI `components` run requested. B-938 stays in progress. Notes for later slices: `intervalSlots` needs `now` (slice 7's weekly sheet needs its own grid walk or an option); a from-given dose answers however late, so ids key by the instance's `at`; `everyMinutes: 30` gives two issues on one path (slice 4's form shows the first); other `asNeeded`/`scheduled` readers change in their slices.
 
 ## Architectural decisions
 
