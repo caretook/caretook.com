@@ -4,6 +4,7 @@ import type { RecordInput, UndoOutcome } from "./recentActions";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearRecentActions,
+  dropAction,
   RECENT_ACTION_CAP,
   RECENT_ACTION_MS,
   RECENT_UNDO_TOAST_MS,
@@ -215,5 +216,22 @@ describe("recentActions", () => {
     expect(labels()).toEqual([]);
     expect(labels("other")).toEqual([]);
     expect(messages()).toEqual([]);
+  });
+
+  it("a quiet action is recorded without a toast and joins nothing", () => {
+    tick("Call the pharmacy");
+    record("Morning logged", "g", { quiet: true, join: { key: "todo-tick", merge: (p) => p } });
+    expect(labels()).toEqual(["Morning logged", "Done: Call the pharmacy"]);
+    expect(messages()).toEqual(["Done: Call the pharmacy"]);
+  });
+
+  it("drops an action without undoing it, closing its toast", async () => {
+    const undo = vi.fn(ok);
+    const { id } = record("Note deleted", "g", { undo });
+    dropAction(id);
+    expect(labels()).toEqual([]);
+    expect(shown.size).toBe(0);
+    expect(await undoAction(id)).toBeNull();
+    expect(undo).not.toHaveBeenCalled();
   });
 });

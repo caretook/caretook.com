@@ -16,7 +16,7 @@ import * as todosRoute from "../todos/route";
 // child from the field, a grandchild from a child's row; gone at the depth
 // limit and on a repeating todo), the rollup showing on the parent's page,
 // and a subtask's "Part of" link up; a parent's tick and Mark done waiting
-// on its subtasks, the delete confirm's count and the edit form's Repeat.
+// on its subtasks, the delete toast's count and the edit form's Repeat.
 // The tree rules themselves are
 // todoSubtasks.sync's and todoTree's tests. Each row shows its tags from
 // the tree's one tags query and tags from the row.
@@ -280,29 +280,29 @@ describe("a parent's tick", () => {
 });
 
 describe("deleting a parent", () => {
-  /** The open confirm's words, once Delete is asked from the page's ⋯. */
-  const askDelete = async (title: string) => {
+  /** Delete from the page's ⋯: at once, no confirm; the toast says what went. */
+  const deleteFromPage = async (title: string, toast: string) => {
     await expect.element(heading(title)).toBeInTheDocument();
     await userEvent.click(page.getByRole("button", { name: `Actions for ${title}` }));
     await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
-    await expect.element(page.getByRole("dialog", { name: "Delete this todo?" })).toBeVisible();
-    return document.querySelector("dialog[open]")?.textContent ?? "";
+    await expect.element(page.getByRole("alertdialog", { name: toast })).toBeVisible();
+    expect(document.querySelector("dialog[open]")).toBeNull();
   };
 
-  test("the confirm names every subtask that goes with it", async () => {
+  test("the toast names every subtask that went with it", async () => {
     await openParty(PARTY.id);
     // Its two subtasks and the invites' three.
-    expect(await askDelete("Plan the party")).toContain("its 5 subtasks");
+    await deleteFromPage("Plan the party", "Deleted: Plan the party and 5 subtasks");
   });
 
   test("a subtask with its own counts its own", async () => {
     await openParty(INVITES.id);
-    expect(await askDelete("Send the invites")).toContain("its 3 subtasks");
+    await deleteFromPage("Send the invites", "Deleted: Send the invites and 3 subtasks");
   });
 
   test("a todo with no subtasks names none", async () => {
     await openParty(HALL.id);
-    expect(await askDelete("Book the hall")).not.toContain("subtask");
+    await deleteFromPage("Book the hall", "Deleted: Book the hall");
   });
 });
 

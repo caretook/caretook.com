@@ -8,15 +8,15 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-29). Slice agents on opus (real logic in every slice).
 
-**Now:** wave 1 green (CI components run 46306516232 on `a84c43b40`; browser roundtrip, live-notes, sign-in, session-end pass; lean `--suite` skipped: the user asks first). PR #442; Codex out of credits, so landing `--no-review`. Docs folded (app-shell, data-layer, sync, todos, medications). Next after landing: rotate; the fresh session starts wave 2 (slices 2, 4, 5). Was: slices 1 and 3 started 2026-11-29 (worktrees `.loops/undo-first-1`, `-3`; agents on opus). B-1040 claimed. Slice 1 notes: `clearTodoUndo` kept as a one-line alias (8 component tests import it); slice 2 needs a drop-without-undo and a no-toast `place` in the store; todos.md's 10 s join line is stale (fold at landing). Slice 3 notes: its registry test is `packages/api/src/syncRestoreOwn.int.test.ts`; slices 4 and 5 must send the scrubbed columns (title, body, details, place, cancel_reason) in a restore PATCH; at landing fix `restoreOwnDose` in docs/domain/medications.md and the comment in `passLogs.sync.ts:150` (slice 2).
+**Now:** wave 1 landed in dev as `e1c48bfaf` (PR #442, tier components, run 46307576167; Codex out of credits, `--no-review`; report filed). Wave 2 (slices 2, 4, 5) all merged 2026-11-29; gate green (components, run 46310564731, 3a379ccf); slice worktrees removed; dev synced (brought migration 0059, datastore reset); now: components CI on the synced tip + `risa browser --changed` (phase2 roundtrip live-notes; no --suite without the user), then PR and Codex review (slice 4 edited the roundtrip and live-notes browser-check specs, unrun; check build budget for notes.sync's dynamic import at landing). Slice 4 follow-ups: removeEntry now scrubs the local copy like the server trigger (PowerSync PATCH carries only changed columns); old `routes/app/groups/timeline/useEntryRemoval.ts` deleted; timeline.md/live-notes.md to fold. Slice 2 follow-ups (fold at landing): docs/domain/medications.md and assistant.md still say 10 s for passUndo; `QuickEntryBox.tsx:32` and `EasyNow.tsx:17` comments say 10 s (fixes-ui hot, left). Slice 5 follow-ups: todos.md still describes TodoMenu's delete confirm and removeTodo's return; slice 6 must hand-complete the parent in `todoRestore.int.test.ts`'s third test once the rollup stops completing. Slice notes for wave 2: slice 2 needs a drop-without-undo and a no-toast `place` in `recentActions.ts` (slice 1 left neither); `clearTodoUndo` is a one-line alias kept for 8 component tests; slices 4 and 5 must send the scrubbed columns (title, body, details, place, cancel_reason) in a restore PATCH; the comment at `passLogs.sync.ts:150` still names `restoreOwnDose` (slice 2 may fix). Unit tests that stub `window` and load `forgetUserData` need the toastQueue mock (see `lib/sync/client.test.ts`).
 
 | Slice | Wave | State   | Merge into `prd/undo-first` (slice commits) |
 | ----- | ---- | ------- | ------------------------------------------- |
 | 1     | 1    | merged  | `0da35f7da` (`b8d8f956e`, `58e91d506`)      |
-| 2     | 2    | planned |                                             |
+| 2     | 2    | merged  | `fcce9c580` (`17c18c9fc`)                   |
 | 3     | 1    | merged  | `f69657e1e` (`bf9c91f3b`)                   |
-| 4     | 2    | planned |                                             |
-| 5     | 2    | planned |                                             |
+| 4     | 2    | started |                                             |
+| 5     | 2    | merged  | `60fc096f8` (`9007100de`, `a569429f5`)      |
 | 6     | 3    | planned |                                             |
 
 **Backlog:** claim a slice's item when it starts; `risa backlog done` an item when its last slice merges. B-1040 is not done when this topic lands: its rest is `undo-first-2`'s item (the report names it).

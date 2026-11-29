@@ -284,7 +284,7 @@ describe("Delete on a repeating todo", () => {
     expect(await live(device)).toEqual([BINS_ID]);
   });
 
-  test("Skip this one removes it and the next one shows in the list", async () => {
+  test("Skip this one removes it and the next one shows in the list, with no Undo", async () => {
     const device = await open();
     await askDelete("Put the bins out");
     await userEvent.click(page.getByRole("button", { name: "Skip this one" }));
@@ -292,9 +292,10 @@ describe("Delete on a repeating todo", () => {
     await expect.poll(() => live(device)).toEqual([NEXT.id]);
     await expect.poll(() => titles(NEXT.dueOn)).toEqual(["Put the bins out"]);
     expect(titles("today")).toEqual([]);
+    expect(page.getByRole("alertdialog").query()).toBeNull();
   });
 
-  test("Delete and stop repeating removes it with no next", async () => {
+  test("Delete and stop repeating removes it with no next; its Undo brings it back", async () => {
     const device = await open();
     await askDelete("Put the bins out");
     await userEvent.click(page.getByRole("button", { name: "Delete and stop repeating" }));
@@ -302,12 +303,20 @@ describe("Delete on a repeating todo", () => {
     await expect.poll(() => live(device)).toEqual([]);
     await expect.poll(() => row(BINS_ID)).toBeNull();
     expect(document.querySelector(`main [data-todo="${NEXT.id}"]`)).toBeNull();
+
+    await userEvent.click(
+      page
+        .getByRole("alertdialog", { name: "Deleted: Put the bins out" })
+        .getByRole("button", { name: "Undo" }),
+    );
+    await expect.poll(() => live(device)).toEqual([BINS_ID]);
+    await expect.poll(() => row(BINS_ID)).not.toBeNull();
   });
 
-  test("an ordinary todo keeps its one confirm", async () => {
+  test("an ordinary todo deletes at once, with no choice to make", async () => {
     await open();
     await askDelete("Fax the form");
-    await expect.element(page.getByRole("heading", { name: "Delete this todo?" })).toBeVisible();
-    expect(page.getByRole("button", { name: "Skip this one" }).query()).toBeNull();
+    await expect.element(page.getByRole("alertdialog", { name: "Deleted: Fax the form" })).toBeVisible();
+    expect(document.querySelector("dialog[open]")).toBeNull();
   });
 });

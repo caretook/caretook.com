@@ -194,7 +194,6 @@ describe("an Easy helper's timeline", () => {
     await waitUntil(() => isEasy() && rows().length === 2, "the rows");
     await userEvent.click(await found(() => actions(rowWith("Dizzy")!)));
     await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
-    await userEvent.click(page.getByRole("button", { name: "Delete", exact: true }));
     await expect
       .poll(async () => (await device.queued()).map((w) => [w.op, w.id, !!w.data?.deleted_at]))
       .toEqual([["PATCH", mine.id, true]]);
