@@ -8,7 +8,7 @@ import { at, fx, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../../../te
 import { clearUndo } from "~/lib/medications/passUndo";
 import { QUICK_ENTRY_PLACEHOLDER } from "~/components/quick-entry/quickEntryCopy";
 import { forgetRecentLines, recentLines, recordLine } from "~/lib/assistant/recentLines";
-import * as timeline from "./route";
+import * as timeline from "./timelineWithBox";
 import { rowWith, TIMELINE_URL } from "./timelineWorld";
 import { waitUntil } from "../../../../../test/found";
 import { addDays, dayInZone, timeInZone, zonedInstant } from "@caretook/data/domain";
