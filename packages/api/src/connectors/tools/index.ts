@@ -3,6 +3,7 @@ import type { Tool } from "../registry";
 import { addMedication } from "./addMedication";
 import { addProvider } from "./addProvider";
 import { groupOverview } from "./groupOverview";
+import { listGroups } from "./listGroups";
 import { latestVitals } from "./latestVitals";
 import { listMedications } from "./listMedications";
 import { listProviders } from "./listProviders";
@@ -37,6 +38,7 @@ import {
 // then writes; a new tool adds one line at the end of its group.
 export const CONNECTOR_TOOLS: readonly Tool[] = [
   // Reads
+  listGroups,
   groupOverview,
   listTimeline,
   latestVitals,
