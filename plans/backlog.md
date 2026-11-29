@@ -270,13 +270,13 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1107 | bug | landed | med-intervals | prd/med-intervals | Timeline medication strip shows the wrong next interval dose after today's last one: it assumes tomorrow repeats today's first time |
 | B-1108 | bug | landed | med-intervals | prd/med-intervals | A from-given interval dose overdue over a day gets different slot ids depending on when it's logged, so two offline members can write duplicates |
 | B-1109 | bug | triaged | fixes-bug |  | CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d… |
-| B-1110 | bug | in-progress | med-intervals | prd/med-intervals | Saving a medication form drops an interval schedule's own amount (only the connector can set it), so an edit silently clears it |
+| B-1110 | bug | ready | med-intervals | prd/med-intervals | Saving a medication form drops an interval schedule's own amount (only the connector can set it), so an edit silently clears it |
 | B-1111 | change | ready | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/routes/app/groups/timeline/ (part of B-907) |
 | B-1112 | change | ready | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/components/ui/ (part of B-907) |
 | B-1113 | change | ready | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/components/ outside ui/ (part of B-907) |
 | B-1114 | change | ready | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/routes/app/groups/ settings, planner, profile, todos, todo (part of B-907) |
 | B-1115 | change | ready | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in the other apps/web/app/routes/ tests, medications excepted (part of B-907) |
-| B-1116 | bug | in-progress | med-intervals | prd/med-intervals | An interval dose answered just before a range starts drops its in-range slot, so visit prep undercounts and yesterday loses an early-answered midnight dose |
+| B-1116 | bug | ready | med-intervals | prd/med-intervals | An interval dose answered just before a range starts drops its in-range slot, so visit prep undercounts and yesterday loses an early-answered midnight dose |
 
 ## Items
 
@@ -1412,10 +1412,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1110 · bug · Saving a medication form drops an interval schedule's own amount (only the connector can set it), so an edit silently clears it
 
-- status: in-progress
+- status: ready
 - prd: med-intervals
 - owner: prd/med-intervals
-- commit:
+- commit: 55721cdb7
 
 - 2026-11-29 (prd/med-intervals): Found in slice 4's hand-off (prd/med-intervals): IntervalFields has no amount field; medicationFromForm builds the interval kind without amount. Either show the amount or keep the stored one on save.
 
@@ -1469,9 +1469,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1116 · bug · An interval dose answered just before a range starts drops its in-range slot, so visit prep undercounts and yesterday loses an early-answered midnight dose
 
-- status: in-progress
+- status: ready
 - prd: med-intervals
 - owner: prd/med-intervals
-- commit:
+- commit: 55721cdb7
 
 - 2026-11-29 (prd/med-intervals): Codex P2 on PR #391 (13a0a65), dueDoses.ts:461 intervalDoseSlots: the seed-removal filter drops an instance whose answer is before the range even when its due time (instance.at) is inside it. Filter only instances whose at is also before the range. Not live until wave 4 lands; small.
