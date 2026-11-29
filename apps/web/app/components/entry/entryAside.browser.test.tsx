@@ -84,9 +84,10 @@ const expectMenuOverAvatar = async (li: HTMLElement) => {
   const { aside, menu, avatar } = parts(li);
   await settled(menu);
   // The ⋯ first, then the author: the column's two parts, nothing else.
+  const [first, second] = [...aside.children];
   expect(aside.children.length).toBe(2);
-  expect(aside.firstElementChild!.contains(menu)).toBe(true);
-  expect(aside.lastElementChild!.contains(avatar)).toBe(true);
+  expect(first?.contains(menu)).toBe(true);
+  expect(second?.contains(avatar)).toBe(true);
   const m = menu.getBoundingClientRect();
   const a = avatar.getBoundingClientRect();
   expect(Math.abs(m.left + m.width / 2 - (a.left + a.width / 2))).toBeLessThanOrEqual(1);
