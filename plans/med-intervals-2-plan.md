@@ -2,6 +2,16 @@
 
 > Source PRD: [`plans/med-intervals-2-prd.md`](med-intervals-2-prd.md). User-story numbers (US) refer to it. Backlog item B-981 (part 2 of B-938). As-needed Med times and the as-needed minimum gap (B-1146) follow in `med-intervals-3`.
 
+## Hand-over
+
+From the planner (2026-11-29), handing over at the context watch's soft limit. **Done:** this PRD and plan (7 slices, interval Med times) and two skeptic passes, both send-back (s147: fixed in this draft; s148: not yet fixed). The topic is flagged `hold`. **The user's answer (ask a561): "Rework and split".**
+
+**Left:**
+
+1. Fix s148: five callers pick a round by `passId` alone and would pick the wrong round of an interval Med time: `assistantActionService.ts` `passDoses` (the `give_pass` tool and the assistant's givePass), `apps/web/app/lib/assistant/quickEntry.sync.ts` (device give-pass), `apps/web/app/components/quick-entry/useQuickEntryPasses.ts` (the due flag and open count), `apps/web/app/routes/app/groups/timeline/new-dose/route.tsx` (`asked`), and `assistantActionService.ts` `roundOf` (`log_past_doses`: key by the round's moment through `passLogIdFor`/`DuePass.key`; clock ids byte for byte). Write one pure "current round of a Med time" rule in `duePasses.ts` (due now, else the next) that they all use. Also fix the PRD's resolver row to name these lookups, and say that `todays_doses` prints one `id <passId>` for several rounds and that `give_pass` takes the current round.
+2. Split as the user chose: **med-intervals-2** gets storage, the engine and the server and device reads (slices 1, 2, 4, 5 and 6 here; slice 3, the service, could go either way). **med-intervals-3** gets the current-round rule, the five lookups and the Med time form (slice 7). **med-intervals-4** gets as-needed Med times (file a new item split from B-981) and B-1146. Write a PRD and plan for med-intervals-3 on this branch (or leave it `to-write` with the note), add rows (`risa backlog prd add med-intervals-3`, `med-intervals-4`) and set `care-booklet-4`'s after to `care-booklet-3,med-intervals-4`. Set B-1146 to `prd=med-intervals-4`.
+3. The user has answered after the second send-back, so land with `hold` still on and no third skeptic; the report says how to lift it (`risa backlog prd set med-intervals-2 flags-=hold`). Then triage (B-981 note), set the row (`after=med-intervals hot=…`, see _How to run this plan_), land, report, `risa rm`.
+
 ## Status
 
 | Slice | Wave | State   | Merge into `prd/med-intervals-2` (slice commits) |
