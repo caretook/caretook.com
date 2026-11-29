@@ -223,9 +223,13 @@ describe("Print opens the care booklet", () => {
   test("a caretaker's booklet lists the emergency sheet and shows it, with the emergency contacts", async () => {
     await follow("caretaker");
     expect(picks()).toContain("emergency");
-    await expect
-      .element(getByCss("main [data-booklet-page=emergency] [data-emergency-sheet]"))
-      .toHaveTextContent(SAM.name);
+    const contacts = () =>
+      [
+        ...document.querySelectorAll(
+          "main [data-booklet-page=emergency] [data-emergency-sheet] [data-sheet-contact] [data-sheet-name]",
+        ),
+      ].map((el) => el.textContent?.trim());
+    await expect.poll(contacts).toContain(SAM.name);
   });
 
   test("a viewer's booklet lists neither the emergency sheet nor its content", async () => {
