@@ -292,6 +292,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1159 | feature | triaged | med-intervals-3 |  | Interval Med times, part 3: one current-round rule (due now, else the next) for the lookups that pick a round by passId alone (give_pass passDoses, the device's quick-entry give-pass, useQuickEntryPasses, the Dose sheet's asked, log_past_doses roundOf), and the Med time form's Every few hours (B-981, split by the user a561) |
 | B-1160 | feature | triaged | med-intervals-4 |  | As-needed Med times: a Med time given as needed, its medications together (B-981's other half, split by the user a561) |
 | B-1161 | bug | triaged | fixes-ui |  | Sign-in two-factor step: a locked account (ACCOUNT_TEMPORARILY_LOCKED, 15 minutes) shows the generic 'wait a minute' message |
+| B-1162 | change | triaged | code-health-15 |  | FormData text reads onto core/form.ts formString: the local text helpers in contactForm, periodFormData, providerFormData, todoFormData, detailsFormData, basicsFormData, helpActions, accountActions, suppressionsData, and the inline typeof reads in devices, assistants, home route, memberContact, PublicForm |
 
 ## Items
 
@@ -1496,3 +1497,12 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit:
 
 - 2026-11-29 (prd/account-security-4): From account-security-4 slice 4: Better Auth's lock answers 429, so the step shows requestFailure's generic rate-limit text though the lock lasts 15 minutes. A specific message in authMessages.
+
+### B-1162 · change · FormData text reads onto core/form.ts formString: the local text helpers in contactForm, periodFormData, providerFormData, todoFormData, detailsFormData, basicsFormData, helpActions, accountActions, suppressionsData, and the inline typeof reads in devices, assistants, home route, memberContact, PublicForm
+
+- status: triaged
+- prd: code-health-15
+- owner:
+- commit:
+
+- 2026-11-29 (plan/code-health-10): Cut from B-1078 by the code-health-10 planner, 2026-11-29: the shouldRevalidate half fills code-health-10's six slices. File list from plans/code-health-7-prd.md Notes (medications form modules are B-1088's); re-derive on dev.
