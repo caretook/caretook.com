@@ -8,9 +8,9 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now (2026-11-28, wave 3, landing):** slice 5 (opus) merged as 432ea8b5b; components green (run 46208601825); land hit dev brake B-1071 twice: `risa sync --force` as 46bd14aee (green, run 46209318458), then again as 787ec6e6f after care-booklet landed (components rerun out). Codex: one P2 filed as **B-1095** (typing resets Show to All: `tagsFilterBar` needs a query setter that keeps the Tags `?kind=`), thread answered and resolved; fix it in wave 4 beside slice 6. Tags doc folded. PR #374. Slice 5 notes: `useTagsTab`/`loadTagsTab` take a third `filter` arg (slice 6); "See all" adds `?all=<kind>`. Next: land wave 3, rotate; wave 4 = slice 6 (opus) plus B-1095.
+**History:** earlier hand-offs and landed waves' rows are in [`plans/tags-4-history.md`](tags-4-history.md) (`risa status-trim`).
 
-**Before (hand-over):** waves 1 (slices 1–3, PR #369) and 2 (slice 4, PR #371) **landed** in dev. Wave 2: merged 6d14b245f, `risa sync --force` past dev brake B-1071 as 7f612bf0d, components green (run 46207361737), Codex clean, tags doc folded; to-test `to-test/2026-11-28-1945-tags-4.md`, report a463. No slice worktrees left. Next session: wave 3 = slice 5 (the bar and its pure filter module; unit tests; model per the handbook's _Models_: opus, it has filter logic). Browser checks: `--changed` only, never `--suite` unasked (the user's standing rule). Filed earlier: B-1087 (fixes-bug), B-1089 (fixes-tooling flake). Notes: slice 1 changed `easyRoleRedirect` (easy roles on `/planner/tags` land on Upcoming; Past still goes to the Timeline); slice 4's row re-read on a row-only edit has no test of its own.
+**Now (2026-11-28, hand-over):** wave 3 (slice 5, opus, merged 432ea8b5b) **landed** in dev through PR #374 (components green, run 46210896214 on d32807a78; Codex clean); to-test `to-test/2026-11-28-2028-tags-4.md`; report filed. Dev brake B-1071 is cleared (backlog session), so unrelated landings no longer force `risa sync --force`. No slice worktrees left. Next session: wave 4 = slice 6 (Condensed/Full; opus) **plus B-1095** (Codex P2: typing or clearing the box resets Show to All; `tagsFilterBar` in `plannerFilters.tsx` uses `barOf`'s timeline `setQuery`, which drops the Tags `?kind=`; add a setter that keeps it and a unit test in `tagsTabFilters.test.ts`): give it to slice 6's agent as an extra or a fix agent. Slice 5 notes: `useTagsTab`/`loadTagsTab` take a third `filter` arg; "See all" adds `?all=<kind>`. Browser checks: `--changed` only, never `--suite` unasked.
 
 | Slice | Wave | State   | Merge into `prd/tags-4` (slice commits) |
 | ----- | ---- | ------- | --------------------------------------- |
@@ -18,7 +18,7 @@
 | 2     | 1    | merged  | ee10842f2 (dd68e8369)                   |
 | 3     | 1    | merged  | 9efb7b67f (12c7f2d9f)                   |
 | 4     | 2    | merged  | 6d14b245f (346d6dd5a)                   |
-| 5     | 3    | merged  | 432ea8b5b (ae88d9c6e)                   |
+| 5     | 3    | landed  | 432ea8b5b (ae88d9c6e)                   |
 | 6     | 4    | planned |                                         |
 
 ## Architectural decisions
