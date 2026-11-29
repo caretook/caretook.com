@@ -2,7 +2,7 @@ import type { SchemaTables, TableColumns } from "./syncConfig";
 
 import { syncedColumns } from "./syncConfig";
 
-// The database roles (hosting PRD), as idempotent SQL that `pnpm db:roles`
+// The database roles, as idempotent SQL that `pnpm db:roles`
 // applies with the migrations role after every migration:
 //
 // - migrations: DDL (CREATE on the database and the public schema); it owns

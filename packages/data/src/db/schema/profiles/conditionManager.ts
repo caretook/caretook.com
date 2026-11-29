@@ -8,7 +8,7 @@ import { uuidV5 } from "../../../domain/core/uuidV5";
 import { providerSchema } from "../providers/provider";
 import { recipientConditionSchema } from "./recipientCondition";
 
-// Who manages a condition (conditions slice 3): one row per (condition,
+// Who manages a condition: one row per (condition,
 // provider). The cardiologist for atrial fibrillation; the primary care
 // doctor and an endocrinologist for diabetes. Who diagnosed it is the
 // condition's own `diagnosed_by_id`.

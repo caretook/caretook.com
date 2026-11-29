@@ -2,7 +2,7 @@ import { z } from "zod";
 import { FALLBACK_TIME_ZONE, timeZoneZSchema } from "../core/timeZone";
 
 // "Who do you care for?": the form that starts a care group, shared by the
-// New care group sheet, /join/:code and the API (invites slice 5). Pure and
+// New care group sheet, /join/:code and the API. Pure and
 // client-safe.
 
 /** "<preferred or first name>'s care", the group name when none is given. */

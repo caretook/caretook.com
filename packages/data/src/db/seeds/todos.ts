@@ -14,7 +14,7 @@ import { addDays, localDate } from "../../domain/core/entryTiming";
 // overdue, today, later and undated; two done) and one for Dev Family 2.
 // Placed by days from today in the recipients' zone (both Los Angeles).
 // The last three link to a seeded provider, appointment and medication
-// (todos slice 3), by their seeds' keys. Then (planner-2) the todo that
+// by their seeds' keys. Then the todo that
 // replaced the pharmacy reminder, and a weekly repeating todo: last week's,
 // done, and the open one it made (its id is `nextTodoId` of the chain).
 // Then (todo-subtasks) a todo with three subtasks: one done; one done by its
@@ -101,7 +101,7 @@ export const DEV_FAMILY_TODOS: SeedTodo[] = [
     doneDaysAgo: 1,
     doneBy: "viewer@example.com",
   },
-  // Linked todos (todos slice 3).
+  // Linked todos.
   {
     title: "Ask Dr. Patel's office about the stress test",
     dueIn: 1,
