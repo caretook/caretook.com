@@ -7,7 +7,7 @@
 | Slice | Wave | State   | Merge into `prd/med-intervals` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
 | 1     | 1    | landed  | da2ae3b0d (95723c510, cda78f2aa)               |
-| 2     | 2    | merged  | 5b2e4a21d (b8e17a440)                          |     |
+| 2     | 2    | landed  | 5b2e4a21d (b8e17a440)                          |     |
 | 3     | 3    | planned |                                                |
 | 4     | 4    | planned |                                                |
 | 5     | 4    | planned |                                                |
@@ -18,7 +18,7 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now (2026-11-28):** wave 1 landed in dev through PR #384 (integration; `--no-review`: Codex out of credits; CI `file`, only dev's B-1101 project-data test). Slice 1 worktree removed; medications.md gained an _Intervals_ line. **Wave 2 (2026-11-28, fresh session):** synced (dev had only backlog commits); slice 2 (opus) handed off and merged as 5b2e4a21d; wave 2 CI `integration`: `file`, only dev's B-1101 project-data test (blamed). Sync: no merge needed. Slice worktree removed. PR #386 open; roundtrip browser check and Codex review running. Slice 2 notes: `everyMinutes: 30` gives two issues on one path (a form shows the first); other `asNeeded`/`scheduled` readers left for their slices. B-938 stays in progress (med-intervals-2 finishes it). Slice 1 notes for later slices: `intervalSlots` needs `now` (the weekly sheet, slice 7, needs its own grid walk or an option); a from-given dose answers however late, so ids key by the instance's `at`. `fixes-bug` has `apps/web/app/lib/medications/` hot: sync before slice 3.
+**Now (2026-11-29):** wave 2 landed in dev through PR #386 (integration; Codex clean; CI `file`, only dev's B-1101 project-data test; synced with `--force` for dev brake B-1103 first). Slice 2 worktree removed; medications.md notes the `interval` kind. **Next: wave 3, slice 3 (ready; on opus).** B-938 stays in progress. Notes for later slices: `intervalSlots` needs `now` (slice 7's weekly sheet needs its own grid walk or an option); a from-given dose answers however late, so ids key by the instance's `at`; `everyMinutes: 30` gives two issues on one path (slice 4's form shows the first); other `asNeeded`/`scheduled` readers change in their slices. `fixes-bug` has `apps/web/app/lib/medications/` hot: sync before slice 3.
 
 ## Architectural decisions
 
