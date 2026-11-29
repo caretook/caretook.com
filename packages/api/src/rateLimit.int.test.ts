@@ -386,10 +386,9 @@ describe("signed-in web routes", () => {
     expect(refused.status).toBe(429);
     expect(refused.headers.get("retry-after")).toBe(String(USER_LIMITS.default.windowMs / 1000));
 
-    const callbackDeps = {
-      ...deps,
-      userLimits: createUserLimits({ enabled: true, limits: { default: { limit: 1 } } }),
-    };
+    // Another user: the per-user count is shared in Postgres across limiters.
+    const other = await createUser("google-limit-callback");
+    const callbackDeps = { ...deps, getAuthUser: () => Promise.resolve(other.ctx.authUser) };
     const callback = () =>
       handleGoogleCallback(
         request(`/api/google/callback?code=fake-code&state=${randomUUID()}`, ip()),
