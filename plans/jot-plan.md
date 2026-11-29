@@ -12,13 +12,13 @@
 
 **Anchors (2026-11-29):** fixed slice 2's `timelineWorld.tsx` path. The rest are expected: `timelineWithBox.tsx` is slice 2's new file, `useKeyboardInset` moves into `keyboard.ts` in slice 4; slice 1's file count is justified below.
 
-| Slice | Wave | State                                               | Merge into `prd/jot` (slice commits) |
-| ----- | ---- | --------------------------------------------------- | ------------------------------------ |
-| 1     | 1    | working                                             |                                      |
-| 2     | 1    | handed off (b12874aaf, check green); merges after 1 |                                      |
-| 3     | 2    | planned                                             |                                      |
-| 4     | 2    | planned                                             |                                      |
-| 5     | 3    | planned                                             |                                      |
+| Slice | Wave | State   | Merge into `prd/jot` (slice commits) |
+| ----- | ---- | ------- | ------------------------------------ |
+| 1     | 1    | merged  | 6ec02e1b8 (26f4a5e14..e1723f63d)     |
+| 2     | 1    | merged  | baa66a97d (b12874aaf)                |
+| 3     | 2    | planned |                                      |
+| 4     | 2    | planned |                                      |
+| 5     | 3    | planned |                                      |
 
 **Backlog:** claim B-1083 when slice 1 starts; done after slice 5 merges. Its marketing half is B-1121 (Name Jot in the marketing copy, `fixes-ui`), which runs after this topic lands.
 
