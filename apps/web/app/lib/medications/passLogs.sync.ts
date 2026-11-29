@@ -1,11 +1,12 @@
 import type { ActionResult } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { DosePatch, MedicationWriteResult } from "./medications.sync";
+import type { DoseDetails } from "@caretook/data/schema";
 import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
 
 import { timelineEntryContentZSchema } from "@caretook/data/schema";
 import { eq } from "drizzle-orm";
-import { isDoseEntry, logDose, removeDoses, toMedicationEntry } from "./medications.sync";
+import { isDoseEntry, logDose, logDoses, removeDoses, toMedicationEntry } from "./medications.sync";
 import { timelineEntries } from "../sync/schema";
 import {
   forbidden,
@@ -137,3 +138,20 @@ export const removePassLog = async (db: SyncDb, groupId: string, passLogId: stri
     rows.map((r) => r.id),
   );
 };
+
+/** A dose of a log as it was, kept before the log is deleted so its Undo can write it again. */
+export type LoggedDose = { occurredAt: string; timeZone: string; details: DoseDetails };
+
+/**
+ * Bring a deleted log back (the timeline's Undo): its doses logged again in
+ * the same round, with the same status, amount, slot, note and time, as new
+ * rows in one transaction. A deleted dose's words are scrubbed on the server,
+ * so whatever brings it back supplies its content; the new rows are the
+ * undoer's.
+ */
+export const relogPassLog = (db: SyncDb, groupId: string, doses: readonly LoggedDose[]) =>
+  logDoses(
+    db,
+    groupId,
+    doses.map(({ occurredAt, timeZone, details }) => ({ ...details, occurredAt, timeZone })),
+  );
