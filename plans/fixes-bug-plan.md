@@ -23,7 +23,7 @@ Idle hand-over: no slice in flight.
 
 **Wave 33 landed** (2026-11-28): PR #375 (dev e65b9e8), Codex clean on the synced head, CI components green (run 46209216897) + components recheck after a forced dev sync (dev brake B-1071; run 46209946598); to-test `2026-11-28-2019-fixes-bug.md`. B-1094 done. Slice worktree removed.
 
-**Next (wave 34):** nothing runnable. B-1046 stays open for report 2 (needs a lead). Held: B-750, B-752. Gotcha: prettier pads the Status table, so match rows by number, not text.
+**Next (wave 34):** nothing runnable (rechecked 2026-11-28 after a restart: ingest clean, no triaged fixes-bug items; hot files cleared). B-1046 stays open for report 2 (needs a lead). Held: B-750, B-752. Gotcha: prettier pads the Status table, so match rows by number, not text.
 
 ## Wave 1
 
