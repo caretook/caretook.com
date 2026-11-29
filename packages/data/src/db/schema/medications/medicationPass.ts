@@ -135,6 +135,12 @@ export type PassLike = {
 
 const isLive = (pass: PassLike) => !pass.deletedAt;
 
+/** What a deleted pass reads as: its delete cleared its name (data-rights). */
+export const REMOVED_PASS = "Removed med time";
+
+/** A pass's name as screens show it: a deleted one's, cleared, reads `REMOVED_PASS`. */
+export const passLabel = (pass: Pick<PassLike, "name">) => pass.name.trim() || REMOVED_PASS;
+
 /**
  * Passes in the day's order: by time, then name. The `sort_order` column is
  * still written but no longer orders anything (B-701).
@@ -197,6 +203,15 @@ export const withoutPass = (
   ];
   return medicationScheduleZSchema.parse({ type: "scheduled", slots });
 };
+
+/**
+ * The upload's flag on a pass delete's schedule rewrite (the device's
+ * `_metadata` on each medication `removePass` rewrites, B-1006): the server's
+ * own delete rewrites every schedule naming the pass, so it drops a flagged
+ * PATCH's `schedule` (the device's copy may be stale) and applies the rest.
+ * A medication's own schedule edit is unflagged.
+ */
+export const PASS_REWRITE_METADATA = "medication:passRewrite";
 
 /** One slot of a schedule at its time of day. */
 export type TimedSlot = {

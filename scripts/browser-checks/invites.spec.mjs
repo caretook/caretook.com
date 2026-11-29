@@ -1,4 +1,4 @@
-// Invites PRD: accounts by invitation and sign-in by email. The account emails
+// Invites: accounts by invitation and sign-in by email. The account emails
 // are read from the dev mailbox (/dev/mail.json: the dev server, or a check
 // build on a localhost APP_URL). Smoke mode runs tests 1, 5 and 10. One test
 // per old step:
@@ -36,7 +36,7 @@
 //      button offline and the confirm are home/pendingRequests.browser.test.tsx's.)
 //  13. An access code's /join: one call makes the account, its group (as
 //      owner) and the redemption; the emailed confirmation opens the new
-//      group's timeline with the Invite someone card. A revoked code says so
+//      group on its setup pages, and Later reaches its timeline. A revoked code says so
 //      with no form, and signed out, staff pages ask to sign in.
 //
 // The invite page's views, the wrong-account view, the sign-in tabs, the
@@ -49,7 +49,7 @@
 // (inv<run>-…@example.com, with the seed password) and deletes them, their
 // mail and their outbox rows at the end (their invites, consent rows,
 // memberships, and test 13's group and code too).
-import { BASE, DEV_FAMILY, PASSWORD, expect, psql, signIn, test } from "./fixtures.mjs";
+import { BASE, DEV_FAMILY, PASSWORD, expect, psql, randomIp, signIn, test } from "./fixtures.mjs";
 
 const SYSTEM = "00000000-0000-0000-0000-000000000000";
 const RUN = `inv${Date.now().toString(36)}`;
@@ -223,12 +223,16 @@ const rpcCall = (page, path, json) =>
     { path, json },
   );
 
-/** What the server says an invite link is (public): its state, never the group's name. The page's views are component tests. */
+/**
+ * What the server says an invite link is (public): its state, never the group's name. The page's views are component
+ * tests. A raw Node fetch, so it sends its own client IP the way the devices do: a check build refuses an /rpc call
+ * without one (400), and per-IP limits count it.
+ */
 const previewOf = async (link) => {
   const token = link.split("/").pop();
   const res = await fetch(`${BASE}/rpc/invite/preview`, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-csrf-token": "orpc" },
+    headers: { "content-type": "application/json", "x-csrf-token": "orpc", "x-forwarded-for": randomIp() },
     body: JSON.stringify({ json: { token } }),
   });
   const text = await res.text();
@@ -474,7 +478,9 @@ test("3. reset a password by email", async ({ device }) => {
 
   await test.step("the new password signs in", async () => {
     await signIn(p, resetUser, newPassword, { home: true });
-    expect(await isOnApp(p)).toBe(true);
+    // signIn returns once the URL reaches /app, which the router pushes before /app renders
+    // (a transition), so the sign-in form can still be up: wait for it to go, never read once (B-802).
+    await expectOnApp(p);
   });
 
   const { page: again } = await device("reset-again");
@@ -1066,14 +1072,15 @@ test("13. /join: sign up with a code, confirm, the new group opens; a closed cod
     ).toBe("owner|1|1");
   });
 
-  await test.step("the confirmed link opens the new group's timeline, with the Invite someone card", async () => {
+  await test.step("the confirmed link opens the new group on its setup pages; Later reaches its timeline", async () => {
     const mail = await waitForMail(joiner, "verifyEmail");
     const link = mail.links.find((l) => l.includes("/verify-email?token="));
     await p.goto(pathAndSearch(link));
     await expect(heading(p)).toHaveText("Email confirmed", { timeout: 20_000 });
     await mainLink(p, "Continue to Caretook").click();
+    await p.waitForURL((u) => /\/setup\/providers$/.test(u.pathname), { timeout: 45_000 });
+    await p.locator("[data-setup-later]").click();
     await p.waitForURL((u) => /\/timeline$/.test(u.pathname), { timeout: 45_000 });
-    await expect(p.locator("[data-invite-card]")).toBeVisible({ timeout: 45_000 });
   });
 
   await test.step("a revoked code says so, with no form", async () => {

@@ -1,4 +1,4 @@
-// The marketing site's app screenshots (marketing PRD, slice 2). A generator,
+// The marketing site's app screenshots. A generator,
 // not a check: it signs in as the seed users and captures set screens at
 // 420 px, in light and dark, as WebP into apps/web/public/screenshots/.
 //

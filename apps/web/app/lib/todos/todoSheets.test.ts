@@ -46,7 +46,7 @@ describe("todo sheet guards", () => {
     expect(savesToTodos({ savedToTodos: true })).toBe(false);
     expect(savesToTodos(null)).toBe(false);
     expect(listSearch("?who=everyone&providerId=p")).toBe("?who=everyone");
-    // The tag filter is the list's too (tags PRD).
+    // The tag filter is the list's too.
     expect(listSearch("?tag=t1&providerId=p&who=mine")).toBe("?who=mine&tag=t1");
     // So is the view (todo-links-2).
     expect(listSearch("?subtasks=own&providerId=p&who=mine")).toBe("?who=mine&subtasks=own");

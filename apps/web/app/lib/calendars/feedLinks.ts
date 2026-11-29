@@ -1,4 +1,4 @@
-// The calendar feed's "Add to…" links (appointments-2, slice 5), made from
+// The calendar feed's "Add to…" links, made from
 // the feed's https URL: Apple takes `webcal://`, Google its `render?cid=`
 // page, Outlook its `addfromweb`. Pure; the URL (a secret) is never logged.
 

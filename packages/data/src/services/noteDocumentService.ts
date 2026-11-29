@@ -10,16 +10,7 @@ import type { ServiceContext } from "./types";
 
 import { SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
-import {
-  buildNoteDoc,
-  canHaveNoteDocument,
-  encodeNoteDoc,
-  mergeEditors,
-  noteDocumentCreateZSchema,
-  noteText,
-  noteUpdateCreateZSchema,
-  parseNoteEditors,
-} from "../db/schema";
+import { canHaveNoteDocument, noteDocumentCreateZSchema, noteUpdateCreateZSchema } from "../db/schema";
 import { isError, newError } from "../errors";
 import {
   carePeriodModel,
@@ -33,6 +24,8 @@ import {
 } from "../models";
 import { isWriterRole } from "../constants";
 import { isSystemUser, rejectError } from "../permissions";
+import { buildNoteDoc, encodeNoteDoc, noteText } from "../domain/live-notes/noteYjs";
+import { mergeEditors, parseNoteEditors } from "../domain/live-notes/noteEditors";
 
 // Live documents (collaborative notes) on note and event entries, on
 // providers, medications, care periods and todos. Write documents and updates through here, not the models: this
@@ -315,6 +308,9 @@ export const createForEntries = (ctx: ServiceContext, input: { groupId: string; 
  * who may write its owner (`mayWriteOwner`), on a visible document in the
  * same group.
  *
+ * The owner row is locked `FOR SHARE` and its deletion rechecked, so an
+ * append never lands after its owner's delete scrubbed the document.
+ *
  * Idempotent on `id`: a replay of an update already stored (or already
  * compacted away) changes nothing. Applying an update twice is harmless in
  * Yjs anyway, but this keeps the table free of duplicates.
@@ -328,6 +324,13 @@ export const appendUpdate = (ctx: ServiceContext, input: NoteUpdateCreateInput) 
     const doc = await visibleDocument(ctx, tx, documentId);
     if (isError(doc)) return doc;
     if (doc.groupId !== groupId) return immutable();
+
+    // Lock the owner and recheck its deletion under the lock (B-1053): the
+    // check above can race a delete, whose scrub trigger would clear the
+    // document and its updates before this one lands.
+    const owner = await noteDocumentModel.lockOwner(doc.subject, documentId, tx);
+    if (isError(owner)) return owner;
+    if (!owner || owner.deletedAt) return notFound();
 
     // Existence is checked as the system, so a taken id is refused cleanly.
     // A replay that arrives after compaction deleted the row is stored again:

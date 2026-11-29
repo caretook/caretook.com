@@ -14,18 +14,18 @@ import {
   newError,
   noteDocumentService,
   OWN_DOSE_COPY_METADATA,
+  PASS_REWRITE_METADATA,
   recordTagService,
   providerService,
   recipientAllergyService,
   recipientConditionService,
-  ROLLUP_METADATA,
   symptomTypeService,
   tagService,
   timelineEntryService,
   todoService,
-  UNDO_NEXT_METADATA,
   withTransaction,
 } from "@caretook/data";
+import { ROLLUP_METADATA, TICK_NEXT_METADATA, UNDO_NEXT_METADATA } from "@caretook/data/domain";
 
 // The upload registry: which device tables `sync.upload` writes, and how each
 // op maps onto the services (never the models, so RBAC and validation apply
@@ -238,7 +238,7 @@ const softDelete = (spec: SoftDeleteSpec): UploadEntry => {
         if (res === null || !res.created) return applied;
         if (data.deleted_at) return remove(inTx, op.id);
         return spec.afterPut ? spec.afterPut(inTx, op) : applied;
-      });
+      }, ctx);
     }
 
     // PATCH: only the columns that changed.
@@ -293,6 +293,13 @@ const timelineEntry = softDelete({
     }
     if (data.deleted_at) return remove(ctx, op.id);
     const content = mapped(TIMELINE_CONTENT, data);
+    // An Undo of one's own dose delete: the same row back, with the words the
+    // device kept (the delete scrubbed them here).
+    if ("deleted_at" in data) {
+      const restored = await timelineEntryService.restoreOwnDose(ctx, op.id, content);
+      if (isError(restored)) return restored;
+      if (restored) return applied;
+    }
     return Object.keys(content).length === 0 ? applied : update(ctx, op, content);
   },
 });
@@ -311,16 +318,27 @@ const provider = softDelete({
 // The service writes the timeline's change entry with each save, with an id
 // derived from the medication and the device's `updated_at`, so the copy of
 // that entry the device uploads next lands on the same row.
+const MEDICATION_CONTENT: ColumnMap = {
+  ...each("name strength form dose directions reason status started_on stopped_on stop_reason", text),
+  ...each("stop_note prescriber_id pharmacy_id last_filled_on quantity rx_number type", text),
+  schedule: json,
+  refills_left: int,
+};
+
 const medication = softDelete({
   service: medicationService,
   errors: "medicationService",
   fixed: GROUP_RECIPIENT,
   changedAt: true,
-  content: {
-    ...each("name strength form dose directions reason status started_on stopped_on stop_reason", text),
-    ...each("stop_note prescriber_id pharmacy_id last_filled_on quantity rx_number type", text),
-    schedule: json,
-    refills_left: int,
+  content: MEDICATION_CONTENT,
+  // A pass delete's rewrite (B-1006): the pass's delete already rewrote the
+  // schedule here, onto any edit made meanwhile, so the device's copy is dropped.
+  patch: async (ctx, op, { remove, update }) => {
+    const data = { ...op.data };
+    if (op.metadata === PASS_REWRITE_METADATA) delete data.schedule;
+    if (data.deleted_at) return remove(ctx, op.id);
+    const content = mapped(MEDICATION_CONTENT, data);
+    return Object.keys(content).length === 0 ? applied : update(ctx, op, content);
   },
 });
 
@@ -382,9 +400,11 @@ const appointmentSeries = softDelete({
 // todo: the done fields map to complete and reopen, so a viewer's offline
 // tick uploads; the server sets `done_by` to the uploader. The anchor and
 // chain (`repeat_starts_on`, `repeat_id`) follow the rule and due day on the
-// server (`repeatColumnsFor`), as on the device.
+// server (`repeatColumnsFor`), as on the device. `event_id` is legacy: no
+// stream carries it, and an old client's is accepted and ignored (links are
+// `timeline_entry_todo` rows).
 const TODO_CONTENT = each(
-  "title assignee_id assignee_name due_on due_time provider_id medication_id event_id repeat_rule",
+  "title assignee_id assignee_name due_on due_time provider_id medication_id repeat_rule",
   text,
 );
 
@@ -404,14 +424,17 @@ const todo = softDelete({
   // A subtask's parent (todo-subtasks): on create only; the service checks it.
   createOnly: { parent_id: text },
   handled: ["done_at", "repeat_id", "repeat_starts_on"],
-  serverSet: ["done_by", "via"],
+  serverSet: ["done_by", "via", "event_id"],
   // A repeating todo's later occurrence (its chain is another todo's): the
-  // twin of the row the server makes on the tick, or a device's skip.
+  // twin of the row the server makes on the tick (flagged: it never creates,
+  // B-387), or a device's skip.
   put: (ctx, op, input) => {
     const repeatId = text(op.data?.repeat_id);
     if (!repeatId || repeatId === op.id) return todoService.upsert(ctx, input as never);
     const occurrence = { ...input, repeatId, repeatStartsOn: text(op.data?.repeat_starts_on) };
-    return todoService.upsertOccurrence(ctx, occurrence as never);
+    return todoService.upsertOccurrence(ctx, occurrence as never, {
+      fromTick: op.metadata === TICK_NEXT_METADATA,
+    });
   },
   afterPut: async (ctx, op) => (op.data?.done_at ? setTodoDone(ctx, op.id, op.data.done_at) : applied),
   patch: async (ctx, op, { remove, update }) => {
@@ -425,12 +448,16 @@ const todo = softDelete({
       return outcome(await todoService.removeUndoneNext(ctx, op.id));
     if (data.deleted_at) return remove(ctx, op.id);
     // A repeating todo's later occurrence brought back (a tick or skip remade
-    // one an Undo took away); its content follows as an ordinary edit.
-    if ("deleted_at" in data) {
-      const res = await todoService.restoreOccurrence(ctx, op.id);
-      if (isError(res)) return res;
-    }
+    // one an Undo took away), with its content: the delete scrubbed it
+    // (data-rights). A tick's (flagged) never restores a chain stopped
+    // since: nothing is written, and the op is applied so the queue drains (B-1003).
     const content = mapped(TODO_CONTENT, data);
+    if ("deleted_at" in data) {
+      const fromTick = op.metadata === TICK_NEXT_METADATA;
+      const res = await todoService.restoreOccurrence(ctx, op.id, { fromTick, content });
+      if (isError(res)) return res;
+      if (res === null) return applied;
+    }
     // A tick or reopen decides the repeat on the server (a reopen whose next
     // was edited stops repeating there too), so a device's copy of it is ignored.
     if ("done_at" in data) delete content.repeatRule;

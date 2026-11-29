@@ -8,7 +8,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, recordTag, tag, TEST_GROUP } from "../../../../../test/fixtures";
 import * as entryRoute from "./route";
 
-// Tags on the entry page (tags slice 2, quick tags in tags-2 slice 4): every
+// Tags on the entry page, with quick tags: every
 // chip under the time, for every role; for whoever may tag it, an × on each
 // chip and "Add tag" opening the picker (`QuickTags`), and no Tags in ⋯. The
 // chips follow live. Adding a tag in the picker gives it a color no other

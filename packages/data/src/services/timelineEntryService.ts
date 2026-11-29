@@ -1,5 +1,7 @@
 import type { z } from "zod";
 import type {
+  DoseDetails,
+  DueDose,
   TimelineEntry,
   TimelineEntryCreateInput,
   TimelineEntryKind,
@@ -7,6 +9,7 @@ import type {
   TimelineEntryUpsertInput,
   Tx,
 } from "../db";
+import type { AppError } from "../errors";
 import type { Filter } from "../models";
 import type { IncludeDeleted } from "../models/timelineEntry";
 import type { ServiceContext } from "./types";
@@ -15,16 +18,11 @@ import { and, eq } from "drizzle-orm";
 import { SYSTEM_USER, isOwnRowLogger } from "../constants";
 import { dbMayFail, withTransaction } from "../db";
 import {
-  buildNoteDoc,
   canHaveNoteDocument,
-  canLogEntry,
+  changeTimes,
   doseDuplicateUploadSchema,
-  FUTURE_DATE_MESSAGE,
   isDoseDetails,
   isSymptomDetails,
-  isTooFarAhead,
-  noteText,
-  SERVER_FUTURE_SKEW_MS,
   isSystemWrittenKind,
   symptomTypeId,
   timelineEntryContentZSchema,
@@ -53,7 +51,9 @@ import {
   getById as getSymptomType,
   lockCatalog as lockSymptomCatalog,
 } from "./symptomTypeService";
-import { releaseEvent } from "./todoService";
+import { buildNoteDoc, noteText } from "../domain/live-notes/noteYjs";
+import { canLogEntry } from "../domain/timeline/entryRules";
+import { FUTURE_DATE_MESSAGE, isTooFarAhead, SERVER_FUTURE_SKEW_MS } from "../domain/core/entryTiming";
 export const schemaName = timelineEntryModel.schemaName;
 
 type K = typeof schemaName;
@@ -100,6 +100,20 @@ const refuseLoggerOnly = async (
 };
 
 /**
+ * `checkDoseMedication`'s answer for a dose whose medication (as the member
+ * sees it, deleted ones too) is in `medicationGroupId`, undefined for none.
+ */
+const doseMedicationRefusal = (groupId: string, medicationGroupId: string | undefined) =>
+  medicationGroupId === groupId
+    ? null
+    : newError({
+        code: "timelineEntryService:medicationNotInGroup",
+        meta: {
+          issues: [{ path: "details.medicationId", message: "Choose a medication in this care group" }],
+        },
+      });
+
+/**
  * A dose's medication must be in the entry's group, as the actor sees it. A
  * deleted medication still counts: its doses stay, and a replayed upload of
  * one must still land.
@@ -117,14 +131,7 @@ const checkDoseMedication = async (
     includeDeleted: true,
   });
   if (isError(medication)) return medication;
-  return medication?.groupId === groupId
-    ? null
-    : newError({
-        code: "timelineEntryService:medicationNotInGroup",
-        meta: {
-          issues: [{ path: "details.medicationId", message: "Choose a medication in this care group" }],
-        },
-      });
+  return doseMedicationRefusal(groupId, medication?.groupId);
 };
 
 /**
@@ -455,6 +462,35 @@ export const scheduleChanges = async (
   return changes;
 };
 
+/**
+ * Each of `medicationIds`' latest live dose (given, skipped or refused) before
+ * `before`, as the due-doses core reads one (`dueDoses`' `lastAnswers`).
+ */
+export const lastAnswers = async (
+  ctx: ServiceContext,
+  { groupId, medicationIds, before }: { groupId: string; medicationIds: readonly string[]; before: string },
+): Promise<(DueDose & { details: DoseDetails })[] | AppError> => {
+  const rows = await timelineEntryModel.latestDoses({
+    ...ctx,
+    filter: { groupId: { type: "eq", value: groupId } },
+    medicationIds,
+    before,
+  });
+  if (isError(rows)) return rows;
+  return rows.flatMap((entry) =>
+    isDoseDetails(entry.details)
+      ? [
+          {
+            id: entry.id,
+            occurredAt: new Date(entry.occurredAt).toISOString(),
+            details: entry.details,
+            createdBy: entry.createdBy,
+          },
+        ]
+      : [],
+  );
+};
+
 /** The newest reading of each vital type in a group, with the entry it came from. */
 export const latestVitals = (ctx: ServiceContext, { groupId }: { groupId: string }) =>
   timelineEntryModel.latestReadings({ ...ctx, filter: { groupId: { type: "eq", value: groupId } } });
@@ -534,7 +570,8 @@ const once = <T>(read: (key: string) => Promise<T>) => {
  * `create` for many entries in one INSERT (a series' visits: B-755). Each
  * entry gets create's checks, in create's order, with the reads they share
  * done once: the actor's role and the recipient per group, each series
- * once, and the series days taken in one read. Then one calendar push per
+ * once, every dose's medication in one read, and the series days taken in
+ * one read. Then one calendar push per
  * group with an event. All or nothing. Returns the entries in `inputs`' order.
  */
 export const createMany = (
@@ -553,9 +590,28 @@ export const createMany = (
       return checkSeriesOf(ctx, tx, { seriesId, groupId, kind });
     });
 
+    const parsedAll = inputs.map((input) => timelineEntryCreateZSchema.safeParse(input));
+    // Every dose's medication in one read, not one per dose (a Given all's: B-1051).
+    const medicationIds = [
+      ...new Set(
+        parsedAll.flatMap((p) =>
+          p.success && isDoseDetails(p.data.details) ? [p.data.details.medicationId] : [],
+        ),
+      ),
+    ];
+    const doseMedications = medicationIds.length
+      ? await medicationModel.list({
+          ...ctx,
+          tx,
+          includeDeleted: true,
+          filter: { id: { type: "inArray", value: medicationIds } },
+        })
+      : { data: [] };
+    if (isError(doseMedications)) return doseMedications;
+    const medicationGroup = new Map(doseMedications.data.map((m) => [m.id, m.groupId]));
+
     const entries = [];
-    for (const input of inputs) {
-      const parsed = timelineEntryCreateZSchema.safeParse(input);
+    for (const parsed of parsedAll) {
       if (!parsed.success) return invalid(parsed.error);
       const { recipientId, details, ...data } = parsed.data;
 
@@ -575,7 +631,9 @@ export const createMany = (
       const future = refuseFuture(data.kind, data.occurredAt);
       if (future) return future;
 
-      const medication = await checkDoseMedication(ctx, tx, data.groupId, details);
+      const medication = isDoseDetails(details)
+        ? doseMedicationRefusal(data.groupId, medicationGroup.get(details.medicationId))
+        : null;
       if (medication) return medication;
 
       const moved = await checkRescheduledTo(ctx, tx, data);
@@ -877,9 +935,10 @@ export const anotherMembersDose = (ctx: ServiceContext, id: string) =>
  *   Two first uploads of one id take turns, so the second is that duplicate.
  * - An id that exists but the actor can't see is refused, without saying
  *   whether it exists.
- * - A medication change is never created or edited here: one that exists
- *   (written by `medicationService` with the medication) is left as it is,
- *   and one that doesn't is refused.
+ * - A system change entry (medication or condition change) is never edited
+ *   here: one that exists (written by its service with the save) is left as
+ *   it is; one that doesn't is refused for members (`create`). One that does
+ *   create here is dated no later than now, as its service dates it (B-295).
  */
 export const upsert = (ctx: ServiceContext, input: TimelineEntryUpsertInput) =>
   withTransaction(async (tx) => {
@@ -919,7 +978,12 @@ export const upsert = (ctx: ServiceContext, input: TimelineEntryUpsertInput) =>
     });
     if (isError(existing)) return existing;
     if (!existing) {
-      const created = await create({ ...ctx, tx }, parsed.data);
+      // A device's copy of a change entry that arrived before its save: dated
+      // no later than now, as the save's own entry would be (B-295).
+      const data = isSystemWrittenKind(kind)
+        ? { ...parsed.data, occurredAt: changeTimes(occurredAt).date }
+        : parsed.data;
+      const created = await create({ ...ctx, tx }, data);
       if (isError(created) || kind !== "dose") return asCreated(created);
       const noted = await recordOwnDoseUpload(ctx, tx, id, groupId, scheduling, occurredAt);
       return noted ?? asCreated(created);
@@ -1010,9 +1074,55 @@ const recordOwnDoseUpload = async (
 };
 
 /**
+ * Undo of one's own dose delete (a device's PATCH clearing `deleted_at`):
+ * the same row comes back, its id, author, creation time and tags (a
+ * soft-deleted record keeps its links), with `input`'s words, which the
+ * device kept because the delete scrubbed them here. Only the member who
+ * deleted it, while they may still delete it (`restoreOwnDelete`, in SQL);
+ * the merged dose must be valid and its medication in the group. A dose
+ * that's live again, or deleted since by someone else, is left as it is and
+ * returned. Null for an entry that isn't a dose: it has no Undo here. A
+ * PUT's replay never comes here, so `mayRestoreDose`'s rules stand.
+ */
+export const restoreOwnDose = (ctx: ServiceContext, id: string, input: TimelineEntryUpdateInput) =>
+  withTransaction(async (tx) => {
+    const parsed = timelineEntryUpdateZSchema.safeParse(input);
+    if (!parsed.success) return invalid(parsed.error);
+    const locked = await timelineEntryModel.lockId(id, tx);
+    if (isError(locked)) return locked;
+    const visible = await timelineEntryModel.getById(id, { ...ctx, tx, includeDeleted: true });
+    if (isError(visible)) return visible;
+    if (!visible) return notFound();
+    if (visible.kind !== "dose") return null;
+    if (!visible.deletedAt || visible.updatedBy !== ctx.authUser?.id) return visible;
+
+    const merged = timelineEntryContentZSchema.safeParse({
+      kind: visible.kind,
+      title: parsed.data.title ?? visible.title,
+      body: parsed.data.body ?? visible.body,
+      occurredAt: toIso(visible.occurredAt),
+      timeZone: visible.timeZone,
+      details: parsed.data.details ?? visible.details,
+    });
+    if (!merged.success) return invalid(merged.error);
+    const { title, body, details } = merged.data;
+    const medication = await checkDoseMedication(ctx, tx, visible.groupId, details);
+    if (medication) return medication;
+
+    const restored = await timelineEntryModel.restoreOwnDelete(
+      id,
+      { title: title ?? null, body: body ?? null, details: details ?? null },
+      { ...ctx, tx },
+    );
+    if (isError(restored)) return restored;
+    if (!restored) return rejectError(ctx.authUser);
+    const queued = await enqueueCalendarPush(tx, { entryId: id }, "entry");
+    return queued ?? restored;
+  }, ctx);
+
+/**
  * Soft delete. The entry disappears from the timeline but syncs as deleted.
- * Todos linked to a deleted event lose the link in the same transaction
- * (todos PRD), as the todo table's FK does on a hard delete.
+ * Its todo links (`timeline_entry_todo`) stay: readers join live entries only.
  */
 export const remove = (ctx: ServiceContext, id: string) =>
   withTransaction(async (tx) => {
@@ -1026,8 +1136,6 @@ export const remove = (ctx: ServiceContext, id: string) =>
     const res = await timelineEntryModel.remove({ ...ctx, tx, filter: { id: { type: "eq", value: id } } });
     if (isError(res) && res.code === "baseModel:remove:nothingRemoved") return notFound();
     if (isError(res)) return res;
-    const released = await releaseEvent(tx, id);
-    if (isError(released)) return released;
     const queued = await enqueueCalendarPush(tx, { entryId: id }, "entry");
     return queued ?? res;
   }, ctx);

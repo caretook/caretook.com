@@ -15,9 +15,9 @@ import {
   world,
 } from "./medicationWorld";
 
-// Tags on medications (tags slice 5): chips on the list's rows and the
+// Tags on medications: chips on the list's rows and the
 // medication's page for every role, `QuickTags` on the page and the edit
-// sheet for writers (tags-2 slice 5; the picker is entry/entryTags'), and the
+// sheet for writers (the picker is entry/entryTags'), and the
 // list's Tag filter (`?tag=`) beside Status, Type and the search. The rows
 // tag too (`QuickTags`, tags-3), without opening the medication. The filter
 // functions are medicationList.test.ts's.
@@ -90,7 +90,7 @@ describe("tags on a medication", () => {
     await expect.poll(pageChips).toBe("Care home move,Knee");
     expect(await linksOf(device, LISINOPRIL.id)).toEqual(["Care home move", "Knee"]);
 
-    await pick("Heart");
+    await pick("Heart", "main header:has([data-medication-name])");
     await device.settle();
     await expect.poll(pageChips).toBe("Care home move,Heart,Knee");
     await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));

@@ -16,7 +16,7 @@ import {
   providerUrl,
 } from "../providers/providerWorld";
 
-// The provider page's Conditions region (conditions slice 3): what the
+// The provider page's Conditions region: what the
 // provider diagnosed or manages, active first, saying which; a deleted
 // condition left out; each opening its sheet over the profile; no region for
 // a provider with none, and the region going once their last one is gone.

@@ -1,4 +1,5 @@
-import type { ParsedSearch, SearchDocument, SearchItemType } from "@caretook/data/schema";
+import type { ParsedSearch } from "@caretook/data/domain";
+import type { SearchDocument, SearchItemType } from "@caretook/data/schema";
 import type { SyncDb } from "../sync/index";
 import type { SqlRunner } from "./searchTables.sync";
 
@@ -7,19 +8,17 @@ import {
   entrySearchDocument,
   medicationSearchDocument,
   parseProviderPhones,
-  parseSearch,
   providerSearchDocument,
   SEARCH_ITEM_TYPES,
   TAG_TARGET_COLUMNS,
   TAG_TARGETS,
   todoSearchDocument,
-  toFtsMatch,
 } from "@caretook/data/schema";
+import { toFtsMatch } from "@caretook/data/domain";
 import { previewText } from "../live-notes/notes.sync";
 import { createSearchTables, dropSearchTables, SEARCH_SOURCE_TABLES } from "./searchTables.sync";
 import { toLocalTimestamp } from "../timeline/timeline.sync";
 
-export { parseSearch };
 export { matchingTagIds } from "./tagMatch";
 
 // The device's search index: SQLite FTS5 over every entry, provider,
@@ -769,7 +768,7 @@ export const searchGroup = async (
 };
 
 /** The table of each taggable type, and what its list sorts by (entries newest first, the rest by name). */
-const TAGGED_SOURCES = {
+export const TAGGED_SOURCES = {
   entry: { table: "timeline_entry", name: "NULL", at: "r.occurred_at" },
   provider: { table: "provider", name: "r.name", at: "NULL" },
   medication: { table: "medication", name: "r.name", at: "NULL" },

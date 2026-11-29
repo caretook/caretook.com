@@ -1,4 +1,3 @@
-import type { PeriodSpan } from "@caretook/data/schema";
 import type {
   PrepEntry,
   PrepMedication,
@@ -11,6 +10,7 @@ import type {
 import { resolveUnits } from "@caretook/data/schema";
 import { describe, expect, it } from "vitest";
 import { hasVisitPrep, visitPrepHeading, visitPrepSection, visitWindow } from "./visitPrep";
+import type { PeriodSpan } from "@caretook/data/domain";
 
 // Times are fixed in the recipient's zone, Los Angeles. Daylight saving
 // ended on Sunday, Nov 1, 2026, inside most windows here.
@@ -358,6 +358,30 @@ describe("visitPrepSection", () => {
       "Current medications",
       "Lisinopril 10 mg · 1 tablet · Morning",
     ]);
+  });
+
+  it("names a deleted medication's change Removed medication changed, its summary gone", () => {
+    const gone: PrepMedication = {
+      ...OXY,
+      name: "",
+      strength: null,
+      dose: null,
+      deletedAt: "2026-11-12T18:00:00Z",
+    };
+    const lines = texts(
+      visitPrepSection(
+        data({
+          medications: [gone, LISINOPRIL],
+          entries: [
+            entry("medicationChange", "2026-11-03T18:00:00Z", {
+              details: { medicationId: OXY.id, change: "changed" },
+            }),
+          ],
+        }),
+        WINDOW,
+      ),
+    );
+    expect(lines.slice(1, 3)).toEqual(["Medication changes", "Removed medication changed (Nov 3)"]);
   });
 
   it("gives each vital's range, average and direction against the time before", () => {

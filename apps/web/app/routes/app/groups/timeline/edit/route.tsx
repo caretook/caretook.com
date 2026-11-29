@@ -3,7 +3,6 @@ import type { ActionResult } from "~/lib/core/api";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";
 
-import { canChangeEntry } from "@caretook/data/schema";
 import { useEffect, useMemo } from "react";
 import { redirect } from "react-router";
 import { QuickTags } from "~/components/tags";
@@ -14,7 +13,13 @@ import { sessionContext } from "~/lib/auth/session";
 import { medicationIdOf, medicationLabel } from "~/lib/medications/medicationEntries";
 import { useLiveQuery } from "~/lib/sync";
 import { medicationQuery, updateDose } from "~/lib/medications/medications.sync";
-import { readRows, toTimelineEntry, updateEntry } from "~/lib/timeline/timeline.sync";
+import {
+  entryByIdQuery,
+  liveEntryQuery,
+  readRows,
+  toTimelineEntry,
+  updateEntry,
+} from "~/lib/timeline/timeline.sync";
 import { DoseForm } from "../DoseForm";
 import { dosePatchFromForm } from "../doseFormData";
 import { entryUpdateFromForm, parseUnits } from "../entryFormData";
@@ -23,6 +28,7 @@ import { entryLabel } from "~/lib/timeline/entryLabels";
 import { Sheet } from "~/components/ui";
 import { useCloseSheet, useTimelineOutlet } from "../sheet";
 import { editSheetGuard } from "../sheetGuard";
+import { canChangeEntry } from "@caretook/data/domain";
 
 // Shared by web + native. `timeline/:entryId/edit`: a symptom's, vital's or
 // dose's edit sheet, over the timeline. A note or event goes to its page; a
@@ -30,15 +36,10 @@ import { editSheetGuard } from "../sheetGuard";
 // lands on the timeline. Its tags (`QuickTags`, tags-2) sit under the form:
 // each tap is its own local write, never part of Save.
 
-/** The entry as the device has it, in any group and deleted or not: the guard decides. */
-const entrySql = "SELECT * FROM timeline_entry WHERE id = ?";
-/** The same entry while the sheet is open: gone means deleted (or moved out of reach). */
-const liveEntrySql = "SELECT * FROM timeline_entry WHERE id = ? AND group_id = ? AND deleted_at IS NULL";
-
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
   const { db } = context.get(sessionContext);
-  const [row] = await readRows<EntryRow>(db, { sql: entrySql, params: [params.entryId] });
+  const [row] = await readRows<EntryRow>(db, entryByIdQuery(params.entryId));
   const entry = row ? toTimelineEntry(row) : null;
   const decision = editSheetGuard({
     groupId: group.id,
@@ -48,13 +49,17 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
     canChange: !!entry && canChangeEntry({ role: group.role, userId: group.userId, entry }),
   });
   if ("redirect" in decision) throw redirect(decision.redirect);
-  // A dose names its medication (deleted or not: the dose keeps it).
+  // A dose names its medication ("Removed medication" once it's deleted: the delete took its name).
   const medicationId = medicationIdOf(decision.sheet.entry);
   const [medication] = medicationId ? await readRows<MedicationRow>(db, medicationQuery(medicationId)) : [];
   return {
     ...decision.sheet,
     medicationName: medicationId
-      ? medicationLabel(medication?.name ? { name: medication.name, strength: medication.strength } : null)
+      ? medicationLabel(
+          medication?.name || medication?.deleted_at
+            ? { name: medication.name ?? "", strength: medication.strength, deletedAt: medication.deleted_at }
+            : null,
+        )
       : null,
   };
 }
@@ -69,7 +74,7 @@ export async function clientAction({
   const { db } = context.get(sessionContext);
   const form = await request.formData();
   // A dose is written through the medications module (its medication is fixed).
-  const [row] = await readRows<EntryRow>(db, { sql: entrySql, params: [params.entryId] });
+  const [row] = await readRows<EntryRow>(db, entryByIdQuery(params.entryId));
   if (row?.kind === "dose") {
     const result = await updateDose(db, params.entryId, dosePatchFromForm(form));
     return result.ok ? { ok: true } : result;
@@ -87,7 +92,8 @@ export default function EditEntrySheet({ loaderData, params }: Route.ComponentPr
   // Deleted on another device (or this one) while open: close, and show the timeline.
   // (`initial` must keep its identity across renders, or the hook resets on each one.)
   const initial = useMemo(() => [{ id: entry.id } as EntryRow], [entry.id]);
-  const live = useLiveQuery<EntryRow>(liveEntrySql, [entry.id, params.groupId], initial);
+  const liveQuery = liveEntryQuery(entry.id, params.groupId);
+  const live = useLiveQuery<EntryRow>(liveQuery.sql, liveQuery.params, initial);
   const gone = live.length === 0;
   useEffect(() => {
     if (gone) close();

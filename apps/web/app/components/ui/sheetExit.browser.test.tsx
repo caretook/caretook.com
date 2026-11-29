@@ -26,7 +26,7 @@ import * as todosRoute from "../../routes/app/groups/todos/route";
 import { Sheet } from "./index";
 import { pickTime } from "../../../test/timeSelect";
 
-// A sheet closes the way it opened (ui-kit-3 slice 6): a dismissal plays the
+// A sheet closes the way it opened: a dismissal plays the
 // exit and then tells the caller; a navigation that changes the path is held
 // for the exit; a search-only change and reduced motion hold nothing. It only
 // fades, on the kit's 240 ms; the panel doesn't move (B-613).
@@ -263,10 +263,15 @@ describe("closed by navigating", () => {
     await reduceMotion();
     const { location } = await openRouteSheet();
     expect(longest(await found(() => overlay()))).toBe(0);
+    const exit = watchExit();
     pressBack();
+    // Nothing holds it, but the router still lands in a React transition, a
+    // task of its own: after a long task (a busy runner) the overdue frame
+    // runs first, so wait for the landing (B-949), then that no exit played.
+    await expect.poll(location).toBe("/");
     await nextFrame();
-    expect(location()).toBe("/");
     expect(overlay()).toBeNull();
+    expect(exit.exitAt).toBeUndefined();
   });
 });
 

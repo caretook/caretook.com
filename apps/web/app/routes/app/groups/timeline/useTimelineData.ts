@@ -21,6 +21,7 @@ import { liveDotLabel } from "~/lib/live-notes/liveNow";
 import { withMedication } from "~/lib/medications/medicationEntries";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { useLiveDocuments } from "~/lib/live-notes/editors.sync";
+import { passLabel } from "@caretook/data/schema";
 import { useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import { useTimelineMedications } from "~/lib/medications/medicationTimeline.sync";
 import { cachedRichText, toPreviews, windowDocumentsQuery } from "~/lib/live-notes/notes.sync";
@@ -44,7 +45,7 @@ import { periodMarkers } from "~/lib/care-periods/periodMarkers";
 import { aheadQueries } from "./aheadQueries";
 import { useTimelinePeriods } from "./timelinePeriods";
 import { useHistoryCutoff } from "./useHistoryCutoff";
-import { daySummaryQuery, summariesOff, summarySince } from "./daySummaryRows";
+import { daySummaryQuery, summariesOff, summarySince } from "~/lib/timeline/daySummary.sync";
 import { keepPaging, startPaging, wasKept } from "./timelinePaging";
 import { isJumpState, jumpNotice } from "~/lib/timeline/timelineJump";
 import { readNewerWindow } from "~/lib/timeline/timelineNewer.sync";
@@ -382,7 +383,10 @@ export function useTimelineData({
       return row ? cachedRichText(row) : null;
     },
     providersOf: (id) => providersByEntry.get(id),
-    passNameOf: (id) => (id ? (passes.find((p) => p.id === id)?.name ?? null) : null),
+    passNameOf: (id) => {
+      const pass = id ? passes.find((p) => p.id === id) : undefined;
+      return pass ? passLabel(pass) : null;
+    },
     now,
     next: nextUp(toTimelineEntries(nextRows), now),
     periods,

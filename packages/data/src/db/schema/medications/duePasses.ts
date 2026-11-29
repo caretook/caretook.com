@@ -1,11 +1,13 @@
 import type { DoseSlot, DueDoses } from "./dueDoses";
-import type { DoseDetails } from "./medication";
+import type { DoseDetails, MedicationSchedule } from "./medication";
 import type { PassLike } from "./medicationPass";
 
 import { addDays } from "../../../domain/core/entryTiming";
 import { uuidV5 } from "../../../domain/core/uuidV5";
-import { dayInZone, zonedInstant } from "../../../domain/core/zonedDay";
+import { dayInZone, timeInZone, zonedInstant } from "../../../domain/core/zonedDay";
 import { isOpen } from "./dueDoses";
+import { intervalWindowMinutes } from "./intervalRule";
+import { passLabel } from "./medicationPass";
 
 // Today's slots rolled up into passes (medication rounds): what Today, the
 // Dose sheet, Upcoming and the timeline's medication strip show, and what
@@ -21,7 +23,11 @@ import { isOpen } from "./dueDoses";
 export type PassState = "upcoming" | "due" | "overdue" | "done";
 
 export type DuePass = {
-  /** `pass:<passId>`, or `<medicationId>@HH:MM` for a pass of one: unique for the day. */
+  /**
+   * `pass:<passId>`, or `<medicationId>@HH:MM` for a pass of one: unique for
+   * the day. An interval dose's is `<medicationId>@<its moment, ISO 8601>`,
+   * as two can share a day and clock time at a fall-back hour.
+   */
   key: string;
   /** The pass, or null for a time of its own. */
   passId: string | null;
@@ -44,6 +50,18 @@ export type DuePass = {
   passLogId: string | null;
 };
 
+const passNameIn = (byId: ReadonlyMap<string, Pick<PassLike, "name">>, id: string) => {
+  const pass = byId.get(id);
+  return pass ? passLabel(pass) : null;
+};
+
+/** A slot's pass key (`DuePass.key`): its pass's, else its medication's at its time (an interval dose's at its moment). */
+const passKeyOf = (slot: DoseSlot) => {
+  if (slot.passId) return `pass:${slot.passId}`;
+  const at = slot.medication.schedule.type === "interval" ? slot.at : slot.time;
+  return `${slot.medication.id}@${at}`;
+};
+
 /** Today's passes: named passes in the day's order by time, then name; a time of its own after a pass at the same time. */
 export function duePasses(
   due: Pick<DueDoses, "slots">,
@@ -52,7 +70,7 @@ export function duePasses(
   const byId = new Map(passes.map((p) => [p.id, p]));
   const groups = new Map<string, DoseSlot[]>();
   for (const slot of due.slots) {
-    const key = slot.passId ? `pass:${slot.passId}` : `${slot.medication.id}@${slot.time}`;
+    const key = passKeyOf(slot);
     groups.set(key, [...(groups.get(key) ?? []), slot]);
   }
   const out = [...groups.entries()].map(([key, slots]): DuePass => {
@@ -71,7 +89,7 @@ export function duePasses(
     return {
       key,
       passId: first.passId,
-      name: first.passId ? (byId.get(first.passId)?.name ?? null) : null,
+      name: first.passId ? passNameIn(byId, first.passId) : null,
       time: first.time,
       at: first.at,
       slots,
@@ -107,6 +125,44 @@ export const PASS_ROUND_NAMESPACE = "ab6f6bf5-b1a8-4e64-9897-b1c05ef519cf";
 
 /** How far a dose reaches for its slot, in minutes: `dueDoses`'s default window. */
 const SLOT_REACH_MINUTES = 120;
+
+const MINUTE = 60_000;
+
+/** Every moment `time` falls on `day` in `timeZone`: one, or two in a fall-back hour, or the moment after a gap. */
+const momentsOf = (day: string, time: string, timeZone: string) => {
+  const first = zonedInstant(day, time, timeZone);
+  const repeat = [30, 60]
+    .map((m) => new Date(first.getTime() + m * MINUTE))
+    .find((d) => timeInZone(d, timeZone) === time && dayInZone(d, timeZone) === day);
+  return repeat ? [first, repeat] : [first];
+};
+
+/**
+ * The moment of the interval dose a dose at `occurredAt` naming `time` is
+ * for: that time's nearest moment within the window, else its latest one
+ * before (a dose counted from when given is answered however late).
+ */
+export const doseSlotMoment = ({
+  occurredAt,
+  time,
+  timeZone,
+  windowMinutes,
+}: {
+  occurredAt: string | Date;
+  /** The instance's time, "HH:MM" in the recipient's zone. */
+  time: string;
+  timeZone: string;
+  windowMinutes: number;
+}) => {
+  const ms = new Date(occurredAt).getTime();
+  const given = dayInZone(new Date(ms), timeZone);
+  const moments = [addDays(given, -1), given, addDays(given, 1)].flatMap((d) => momentsOf(d, time, timeZone));
+  const off = (d: Date) => Math.abs(d.getTime() - ms);
+  const near = moments
+    .filter((d) => off(d) <= windowMinutes * MINUTE)
+    .reduce<Date | null>((best, d) => (!best || off(d) < off(best) ? d : best), null);
+  return near ?? moments.filter((d) => d.getTime() <= ms).at(-1) ?? moments[0]!;
+};
 
 /**
  * The recipient's day of the slot a dose at `occurredAt` is for: the day of
@@ -178,14 +234,26 @@ export const doseSlotIdFor = (
     timeZone,
     passTime,
     windowMinutes,
+    byMoment,
   }: {
     /** The recipient's zone. */
     timeZone: string;
     /** The time its pass falls at now, when it names a live pass. */
     passTime?: string | null;
     windowMinutes?: number;
+    /** An interval dose's (`slotIdReach`): keyed by its instance's moment, not its day and time. */
+    byMoment?: boolean;
   },
 ) => {
+  if (byMoment && dose.scheduledFor) {
+    const at = doseSlotMoment({
+      occurredAt: dose.occurredAt,
+      time: dose.scheduledFor,
+      timeZone,
+      windowMinutes: windowMinutes ?? SLOT_REACH_MINUTES,
+    });
+    return doseSlotId(dose.medicationId, dayInZone(at, timeZone), `@${at.toISOString()}`, dose.status);
+  }
   const slotKey = dose.passId || dose.scheduledFor;
   if (!slotKey) return null;
   const time = (dose.passId && passTime) || dose.scheduledFor;
@@ -194,6 +262,16 @@ export const doseSlotIdFor = (
     : dayInZone(new Date(dose.occurredAt), timeZone);
   return doseSlotId(dose.medicationId, day, slotKey, dose.status);
 };
+
+/**
+ * What `doseSlotIdFor` needs of a dose's medication: for an interval, its
+ * window (`intervalWindowMinutes`) and ids keyed by the instance's moment;
+ * nothing for a schedule of clock slots. Every dose writer passes it.
+ */
+export const slotIdReach = (schedule: MedicationSchedule): { windowMinutes?: number; byMoment?: boolean } =>
+  schedule.type === "interval"
+    ? { windowMinutes: intervalWindowMinutes(schedule.everyMinutes), byMoment: true }
+    : {};
 
 /** The round a new dose in this pass joins: the pass's, else the one its key and day derive. */
 export const passLogIdFor = (pass: Pick<DuePass, "passLogId" | "key" | "slots">) => {

@@ -9,7 +9,6 @@ import { redirect } from "react-router";
 import { MedicationStatusActions } from "~/components/medications";
 import { Sheet } from "~/components/ui";
 import { getGroup } from "~/lib/app-shell/group";
-import { medicationTitle, scheduleZoneNote } from "~/lib/medications/medicationDisplay";
 import { editMedicationGuard, sheetTab } from "~/lib/medications/medicationSheets";
 import { statusRequestFromForm } from "~/lib/medications/medicationStatusForm";
 import { sessionContext } from "~/lib/auth/session";
@@ -28,15 +27,17 @@ import {
   setMedicationConditions,
 } from "~/lib/profiles/medicationConditions.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
-import { MedicationForm } from "../MedicationForm";
+import { MedicationForm } from "~/components/medications";
 import { MedicationTags } from "../MedicationTags";
-import { issuesForSlotRows, medicationFromForm } from "../medicationFormData";
-import { loadFormSources, useCloseMedicationSheet, useMedicationFormSources } from "../medicationSheet";
+import { issuesForSlotRows, medicationFromForm } from "~/lib/medications/medicationFormData";
+import { loadFormSources, useMedicationFormSources } from "~/lib/medications/medicationFormSources";
+import { useCloseMedicationSheet } from "../medicationSheet";
+import { medicationTitle, scheduleZoneNote } from "@caretook/data/schema";
 
 // Shared by web + native. `medications/<tab>/:medicationId/edit`: the edit
 // sheet, over Schedule or the list (opened from a tab or from the
-// medication's page, over the list, which it goes back to), with its Tags
-// (tags PRD), the status actions (Mark completed, Discontinue, Restart) and Delete. A viewer, and a
+// medication's page, over the list, which it goes back to), with its Tags,
+// the status actions (Mark completed, Discontinue, Restart) and Delete. A viewer, and a
 // medication that's missing, deleted or in another group, land on the tab.
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {

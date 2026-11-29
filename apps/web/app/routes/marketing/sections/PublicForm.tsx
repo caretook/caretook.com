@@ -3,10 +3,11 @@ import type { FieldControl, FieldKind } from "~/components/ui/plain";
 import type { FieldCopy, FormThanksContent } from "./types";
 import type { FormFailure } from "./forms";
 
-import { HONEYPOT_FIELD } from "@caretook/data/schema";
 import { useEffect, useRef, useState } from "react";
 import { Button, Field, Notice } from "~/components/ui/plain";
 import { formFailure } from "./forms";
+import { FORM_SURFACE } from "./look";
+import { HONEYPOT_FIELD } from "@caretook/data/domain";
 
 // The marketing site's public forms' shared parts: the submit state (with
 // the time on the page and the honeypot), fields with labels and linked
@@ -180,7 +181,7 @@ export function PublicFormFrame({
   children: ReactNode;
 }) {
   return (
-    <div className="relative rounded-box bg-base-100 p-5 text-base-content shadow-sm sm:p-7">
+    <div className={`relative ${FORM_SURFACE}`}>
       <div role="status" aria-live="polite" data-form-thanks>
         {form.sent && (
           <>

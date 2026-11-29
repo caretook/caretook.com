@@ -17,10 +17,8 @@ import { rejectError } from "../permissions";
 // A link's id is derived from its pair (`entryTodoId`), so linking is
 // idempotent everywhere: a replay, or two devices linking the same todo.
 //
-// While `todo.event_id` exists (until a contract migration drops it), old
-// clients still write it: `todoService` mirrors it into link rows, and
-// `unlink` here clears it when it names the unlinked entry, so an old client
-// doesn't keep showing a removed link.
+// `todo.event_id` is legacy: no service writes it, and an old client's
+// `eventId` is ignored (`todoService`). Links are these rows only.
 
 export const schemaName = timelineEntryTodoModel.schemaName;
 
@@ -110,9 +108,9 @@ export const link = (ctx: ServiceContext, input: EntryTodoLinkInput) =>
   }, ctx);
 
 /**
- * The mirror's write (`todoService`, an old client's `eventId`): link the
- * pair as the actor, inside the caller's transaction, with both ends
- * already checked. A pair that's linked stays as it is.
+ * Link the pair as the actor, inside the caller's transaction, with both
+ * ends already checked (`assistantActionService`'s todo with an event). A
+ * pair that's linked stays as it is.
  */
 export const linkIn = async (
   ctx: ServiceContext,
@@ -126,29 +124,12 @@ export const linkIn = async (
 };
 
 /**
- * The mirror's removal: the pair's link goes, as the actor, inside the
- * caller's transaction. A pair that isn't linked is fine.
- */
-export const unlinkIn = async (ctx: ServiceContext, tx: Tx, entryId: string, todoId: string) => {
-  const res = await timelineEntryTodoModel.remove({
-    ...ctx,
-    tx,
-    filter: { id: { type: "eq", value: entryTodoId(entryId, todoId) } },
-  });
-  if (isError(res) && res.code === "baseModel:remove:nothingRemoved") return { ids: [] as string[] };
-  return res;
-};
-
-/**
  * Remove a link (a hard delete). Writers only. Removing a link that's
  * already gone is fine (a replay); one the actor can see but not remove is
- * refused. An old client's `todo.event_id` naming the unlinked entry is
- * cleared with it.
+ * refused.
  */
 export const unlink = (ctx: ServiceContext, id: string) =>
   withTransaction(async (tx) => {
-    const row = await timelineEntryTodoModel.getById(id, { ...ctx, tx });
-    if (isError(row)) return row;
     const res = await timelineEntryTodoModel.remove({
       ...ctx,
       tx,
@@ -160,14 +141,6 @@ export const unlink = (ctx: ServiceContext, id: string) =>
       if (isError(any)) return any;
       return any ? rejectError(ctx.authUser) : { ids: [] as string[] };
     }
-    if (!row) return res;
-
-    const cleared = await todoModel.update({
-      ...system(tx),
-      filter: { id: { type: "eq", value: row.todoId }, eventId: { type: "eq", value: row.entryId } },
-      data: { eventId: null },
-    });
-    if (isError(cleared) && cleared.code !== "baseModel:update:nothingUpdated") return cleared;
     return res;
   }, ctx);
 

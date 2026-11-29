@@ -2,15 +2,15 @@ import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
 import type { SyncDb } from "~/lib/sync";
+import type { PrefillEntryRow } from "~/lib/todos/todos.sync";
 
-import { NOTE_DOCUMENT_KINDS } from "@caretook/data/schema";
+import { NOTE_DOCUMENT_KINDS, scheduleZoneNote } from "@caretook/data/schema";
 import { redirect, useLocation } from "react-router";
 import { Sheet } from "~/components/ui";
 import { TODO_PREFILL_PARAMS } from "~/lib/todos/urls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
-import { scheduleZoneNote } from "~/lib/medications/medicationDisplay";
 import { sessionContext } from "~/lib/auth/session";
-import { createTodo } from "~/lib/todos/todos.sync";
+import { createTodo, prefillEntryQuery } from "~/lib/todos/todos.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { TodoForm } from "../TodoForm";
 import { todoFromForm } from "../todoFormData";
@@ -37,12 +37,7 @@ type EntryPrefill = { eventId: string | null; entryId: string | null };
 const entryPrefill = async (db: SyncDb, groupId: string, query: URLSearchParams): Promise<EntryPrefill> => {
   const eventId = query.get(TODO_PREFILL_PARAMS.eventId);
   const entryId = query.get(TODO_PREFILL_PARAMS.entryId);
-  const [entry] = entryId
-    ? await readRows<{ id: string; kind: string | null }>(db, {
-        sql: "SELECT id, kind FROM timeline_entry WHERE id = ? AND group_id = ? AND deleted_at IS NULL",
-        params: [entryId, groupId],
-      })
-    : [];
+  const [entry] = entryId ? await readRows<PrefillEntryRow>(db, prefillEntryQuery(groupId, entryId)) : [];
   if (entry?.kind === "event" && !eventId) return { eventId: entry.id, entryId: null };
   const linkable = !!entry && (NOTE_DOCUMENT_KINDS as readonly (string | null)[]).includes(entry.kind);
   return { eventId, entryId: linkable ? entry.id : null };

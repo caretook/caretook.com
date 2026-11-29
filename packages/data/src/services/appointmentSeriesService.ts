@@ -14,16 +14,11 @@ import type { ServiceContext } from "./types";
 import { SYSTEM_USER, isWriterRole } from "../constants";
 import { withTransaction } from "../db";
 import {
-  addDays,
   appointmentSeriesContentOf,
   appointmentSeriesContentZSchema,
   appointmentSeriesCreateZSchema,
   appointmentSeriesUpdateZSchema,
   appointmentSeriesUpsertZSchema,
-  dayInZone,
-  SERIES_AHEAD_DAYS,
-  seriesVisitFallbackId,
-  seriesVisitId,
 } from "../db/schema";
 import { firstDayFrom, seriesVisits } from "../domain/appointments/seriesVisits";
 import { isError, newError } from "../errors";
@@ -37,10 +32,13 @@ import {
   timelineEntryModel,
 } from "../models";
 import { isSystemUser, rejectError } from "../permissions";
-import { asCreated, unchanged } from "./upserted";
+import { createIfAbsent } from "./upserted";
 import * as entryProviderService from "./entryProviderService";
 import * as noteDocumentService from "./noteDocumentService";
 import * as timelineEntryService from "./timelineEntryService";
+import { addDays } from "../domain/core/entryTiming";
+import { dayInZone } from "../domain/core/zonedDay";
+import { SERIES_AHEAD_DAYS, seriesVisitFallbackId, seriesVisitId } from "../domain/appointments/repeatRule";
 
 // Repeating appointments and reminders (appointments-2). Write through here,
 // not the model: this is where the rule and template are validated, the
@@ -355,25 +353,19 @@ export const upsert = (
     if (!parsed.success) return invalid(parsed.error);
     const { id, groupId, recipientId, kind } = parsed.data;
 
-    const existing = await appointmentSeriesModel.getById(id, {
-      authUser: SYSTEM_USER,
+    return createIfAbsent({
+      ctx,
       tx,
-      includeDeleted: true,
+      getById: appointmentSeriesModel.getById,
+      id,
+      create: () => create({ ...ctx, tx }, input, opts),
+      immutable: (visible) =>
+        visible.groupId !== groupId ||
+        visible.kind !== kind ||
+        (recipientId !== undefined && visible.recipientId !== recipientId)
+          ? immutable()
+          : undefined,
     });
-    if (isError(existing)) return existing;
-    if (!existing) return asCreated(await create({ ...ctx, tx }, input, opts));
-
-    const visible = await appointmentSeriesModel.getById(id, { ...ctx, tx, includeDeleted: true });
-    if (isError(visible)) return visible;
-    if (!visible) return rejectError(ctx.authUser);
-
-    if (
-      visible.groupId !== groupId ||
-      visible.kind !== kind ||
-      (recipientId !== undefined && visible.recipientId !== recipientId)
-    )
-      return immutable();
-    return unchanged(visible);
   }, ctx);
 
 /**

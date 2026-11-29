@@ -62,9 +62,11 @@ describe("auth", () => {
       units: DEFAULT_UNITS,
       timelineView: DEFAULT_TIMELINE_VIEW,
       providersView: "rows",
+      tagsView: "rows",
       easyMode: "full",
       daySummary: "highlights",
       setupDismissed: [],
+      groupSetup: {},
     });
   });
 });
@@ -77,6 +79,7 @@ describe("me.updatePreferences", () => {
       units: { ...DEFAULT_UNITS, temperature: "c" },
       timelineView: DEFAULT_TIMELINE_VIEW,
       providersView: "rows",
+      tagsView: "rows",
       easyMode: "full",
       daySummary: "highlights",
     });
@@ -120,6 +123,7 @@ describe("me.updatePreferences", () => {
       { theme: "dark" },
       { timelineView: "grid" },
       { providersView: "grid" },
+      { tagsView: "grid" },
       { easyMode: "sometimes" },
       { daySummary: "some" },
       { setupDismissed: ["not-a-group"] },
@@ -206,6 +210,17 @@ describe("careGroup: group settings", () => {
     notes: null,
     timeZone: "America/Los_Angeles",
     ...over,
+  });
+
+  // The rules are careGroupService's (groupDelete.int.test.ts): one pass-through.
+  it("delete: the owner deletes the group by its name; a wrong name is a 400", async () => {
+    const s = await settingsSetup();
+    const wrong = await rejection(s.owner.careGroup.delete({ groupId: s.group.id, confirmName: "Other" }));
+    expect(wrong.code).toBe("BAD_REQUEST");
+    expect(await s.owner.careGroup.delete({ groupId: s.group.id, confirmName: s.group.name })).toEqual({
+      groupId: s.group.id,
+    });
+    expect(await s.viewer.careGroup.listMine()).toEqual([]);
   });
 
   describe("update", () => {

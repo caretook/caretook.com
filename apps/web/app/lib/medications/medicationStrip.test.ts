@@ -1,9 +1,7 @@
-import type { DueDose, DueMedication } from "./dueDoses";
-
 import { describe, expect, it } from "vitest";
-import { dueDoses } from "./dueDoses";
-import { duePasses } from "./duePasses";
 import { medCountText, medicationStrip, medicationStripText } from "./medicationStrip";
+import type { DueDose, DueMedication } from "@caretook/data/schema";
+import { dueDoses, duePasses } from "@caretook/data/schema";
 
 const LA = "America/Los_Angeles";
 const MORNING = "11111111-1111-4111-8111-111111111111";
@@ -46,7 +44,10 @@ const MEDS = [
 
 const stripAt = (now: string, doses: DueDose[] = [], medications = MEDS) =>
   medicationStrip(
-    duePasses(dueDoses({ medications, passes: PASSES, doses, now: at(now), timeZone: LA }), PASSES),
+    duePasses(
+      dueDoses({ lastAnswers: [], medications, passes: PASSES, doses, now: at(now), timeZone: LA }),
+      PASSES,
+    ),
   );
 const textAt = (now: string, doses: DueDose[] = [], medications = MEDS) => {
   const strip = stripAt(now, doses, medications);

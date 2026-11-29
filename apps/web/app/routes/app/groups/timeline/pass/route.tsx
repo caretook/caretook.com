@@ -6,7 +6,7 @@ import type { PassLogDose } from "./PassLogForm";
 
 import { useEffect, useMemo } from "react";
 import { redirect } from "react-router";
-import { canChangeEntry, doseDetailsZSchema } from "@caretook/data/schema";
+import { doseDetailsZSchema, passLabel } from "@caretook/data/schema";
 import { Sheet } from "~/components/ui";
 import { formString } from "~/lib/core/form";
 import { getGroup } from "~/lib/app-shell/group";
@@ -19,6 +19,7 @@ import { fromLocalTimestamp, readRows } from "~/lib/timeline/timeline.sync";
 import { useCloseSheet } from "../sheet";
 import { PassLogForm } from "./PassLogForm";
 import { passLogJoin, passLogPatchesFromForm, passSheetGuard } from "./passSheet";
+import { canChangeEntry } from "@caretook/data/domain";
 
 // Shared by web + native. `timeline/pass/:passLogId/edit`: the pass sheet,
 // over the timeline. One pass log's doses (the doses logged in one round),
@@ -35,19 +36,25 @@ const parseDetails = (value: string | null) => {
   }
 };
 
-/** The rows as the form shows them: each dose with its medication's name ("(removed)" once deleted). */
+/** The rows as the form shows them: each dose with its medication's name ("Removed medication" once deleted). */
 const toPassLogDoses = (rows: PassLogDoseRow[]): PassLogDose[] =>
   rows.flatMap((row) => {
     const details = parseDetails(row.details);
     if (!details || !row.occurred_at) return [];
     const name = medicationLabel(
-      row.medication_name ? { name: row.medication_name, strength: row.medication_strength } : null,
+      row.medication_name || row.medication_deleted_at
+        ? {
+            name: row.medication_name ?? "",
+            strength: row.medication_strength,
+            deletedAt: row.medication_deleted_at,
+          }
+        : null,
     );
     return [
       {
         id: row.id,
         occurredAt: fromLocalTimestamp(row.occurred_at),
-        medicationName: row.medication_deleted_at ? `${name} (removed)` : name,
+        medicationName: name,
         details,
       },
     ];
@@ -77,7 +84,9 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   const [pass] = passId
     ? await readRows<{ name: string | null }>(db, { sql: passNameSql, params: [passId] })
     : [];
-  return { rows, choices: toDoseChoices(choiceRows), passName: pass?.name ?? null };
+  // A deleted pass's name is cleared (data-rights): it reads as the timeline's row does.
+  const passName = pass ? passLabel({ name: pass.name ?? "" }) : null;
+  return { rows, choices: toDoseChoices(choiceRows), passName };
 }
 
 /** Local writes; live queries show them at once, and PowerSync uploads them. */

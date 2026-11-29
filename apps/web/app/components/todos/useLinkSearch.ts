@@ -1,18 +1,18 @@
-import type { TagRow } from "~/lib/tags/tags.sync";
+import type { TagRow, TaggedRecordIdRow } from "~/lib/tags/tags.sync";
 import type { LinkCandidate, LinkPick, LinkType } from "~/lib/todos/linkOptions";
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useGroup } from "~/lib/app-shell/group";
 import { recentlyViewed } from "~/lib/core/recentlyViewed";
 import { getSync, useLiveQuery } from "~/lib/sync";
-import { tagsQuery } from "~/lib/tags/tags.sync";
+import { taggedRecordIdsQuery, tagsQuery } from "~/lib/tags/tags.sync";
 import {
   matchingTagIds,
-  parseSearch,
   searchIndexStatus,
   subscribeSearchIndexChanges,
   subscribeSearchIndexStatus,
 } from "~/lib/search/search.sync";
+import { parseSearch } from "@caretook/data/domain";
 import { linkOptions, linkTypeWord } from "~/lib/todos/linkOptions";
 import { searchLinkables, suggestLinkables } from "~/lib/todos/linkSearch.sync";
 
@@ -23,7 +23,7 @@ const serverStatus = () => "preparing" as const;
 type Found = { query: string; candidates: LinkCandidate[]; wordType: LinkType | null };
 const NONE: Found = { query: "", candidates: [], wordType: null };
 const NO_TAGS: TagRow[] = [];
-const NO_LINKS: { id: string }[] = [];
+const NO_LINKS: TaggedRecordIdRow[] = [];
 
 /**
  * The "Link to…" box's options for the typed text, live: searched a moment
@@ -60,11 +60,8 @@ export function useLinkSearch(
   // A rename can make the text name a tag, or stop naming it: rerun on the names.
   const tagKey = JSON.stringify(tags.map((t) => [t.id, t.name]));
   const named = JSON.stringify(matchingTagIds(tags, parseSearch(linkTypeWord(query).rest)));
-  const links = useLiveQuery<{ id: string }>(
-    "SELECT id FROM record_tag WHERE group_id = ? AND tag_id IN (SELECT value FROM json_each(?)) ORDER BY id",
-    [groupId, named],
-    NO_LINKS,
-  );
+  const linksSource = taggedRecordIdsQuery(groupId, named);
+  const links = useLiveQuery<TaggedRecordIdRow>(linksSource.sql, linksSource.params, NO_LINKS);
   const linkKey = links.map((l) => l.id).join(",");
   const linkedKey = JSON.stringify(linked);
   const cameFromKey = cameFrom ? JSON.stringify(cameFrom) : "";

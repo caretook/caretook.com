@@ -1,9 +1,16 @@
 import type { PrintMedicationInput, PrintRecipient } from "../printSheet";
-import type { SchedulePass } from "../../../../../../lib/medications/medicationDisplay";
 
-import { slotAmount, slotTimes, sortPasses } from "@caretook/data/schema";
-import { clockTime, FORM_LABELS, medicationTitle } from "../../../../../../lib/medications/medicationDisplay";
+import {
+  slotAmount,
+  slotTimes,
+  sortPasses,
+  clockTime,
+  FORM_LABELS,
+  medicationTitle,
+  passLabel,
+} from "@caretook/data/schema";
 import { addDays, dayIn, printSheet } from "../printSheet";
+import type { SchedulePass } from "@caretook/data/schema";
 
 // The weekly bedside sheet's view model: one week in the recipient's zone, a
 // row per pass and medication with a box per day, then blank rows for
@@ -187,7 +194,7 @@ export const weeklySheet = ({
       if (!group) {
         group = {
           key,
-          name: known ? known.pass.name : null,
+          name: known ? passLabel(known.pass) : null,
           time: clockTime(slot.time),
           rows: [],
           // Passes first in their order, then times of their own by time.

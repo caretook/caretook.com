@@ -58,7 +58,6 @@ describe("the brake list", () => {
     "packages/data/src/permissions/permissions.test.ts",
     "packages/data/src/db/roles/roles.int.test.ts",
     "packages/api/src/connectors/readTools.int.test.ts",
-    "packages/data/src/db/easyMigration.int.test.ts",
     "packages/data/src/db/seeds/guard.int.test.ts",
   ])("covers %s", async (file) => {
     expect(isBrake(file, (await readLists(root)).brakes)).toBe(true);

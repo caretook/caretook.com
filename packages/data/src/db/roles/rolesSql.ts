@@ -9,7 +9,8 @@ import { syncedColumns } from "./syncConfig";
 //   the tables it creates.
 // - app: CONNECT, USAGE, SELECT/INSERT/UPDATE/DELETE on every table and
 //   USAGE/SELECT on sequences, no CREATE; default privileges give it the same
-//   on tables the migrations role creates later.
+//   on tables the migrations role creates later. APP_APPEND_ONLY_TABLES (the
+//   audit log) then lose UPDATE and DELETE.
 // - replication: REPLICATION, and SELECT on exactly the columns the sync
 //   config reads (`syncedColumns`), or on the whole table for
 //   REPLICATION_WHOLE_TABLES; nothing on any other table.
@@ -53,6 +54,8 @@ export const DEFAULT_ROLE_NAMES: RoleNames = {
  * - "care_group_member": `simple_mode` and `simple_mode_locked`, retired by the
  *   easy roles (migration 0036) and no longer synced, stay until a contract
  *   migration drops them.
+ * - "todo": `event_id`, retired by `timeline_entry_todo` links and no longer
+ *   synced, stays until a contract migration drops it.
  *
  * Keep this list short; the parser still refuses `*` in streams. A test
  * fails when a synced table can't be read with `SELECT *`.
@@ -63,7 +66,15 @@ export const REPLICATION_WHOLE_TABLES: readonly string[] = [
   "timeline_entry",
   "care_group",
   "care_group_member",
+  "todo",
 ];
+
+/**
+ * Tables the app role may INSERT into and SELECT from but never UPDATE or
+ * DELETE (account-security, B-332): the staff audit log. Revoked after the
+ * grant on every table, so each `pnpm db:roles` run restores it.
+ */
+export const APP_APPEND_ONLY_TABLES: readonly string[] = ["admin_audit_log"];
 
 const NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 
@@ -178,6 +189,10 @@ export const rolesSql = ({
     `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${a};`,
     `ALTER DEFAULT PRIVILEGES FOR ROLE ${m} IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${a};`,
     `ALTER DEFAULT PRIVILEGES FOR ROLE ${m} IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ${a};`,
+    // ...but append-only tables stay append-only: the app inserts and reads
+    // them, never changes or deletes a row. Their foreign keys' ON DELETE SET
+    // NULL runs as the table owner, so deleting a user or group still works.
+    ...APP_APPEND_ONLY_TABLES.map((table) => `REVOKE UPDATE, DELETE ON TABLE ${ident(table)} FROM ${a};`),
 
     // replication: exactly the synced columns. Revoking table privileges
     // revokes column privileges too, so a column a stream dropped goes.

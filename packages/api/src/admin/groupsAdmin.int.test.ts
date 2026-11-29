@@ -1,6 +1,9 @@
+import type { Tx } from "@caretook/data";
+
 import {
   adminAuditLogModel,
   careGroupMemberModel,
+  careGroupMemberService,
   careGroupService,
   carePeriodSchema,
   careRecipientDetailsSchema,
@@ -15,10 +18,11 @@ import {
   SYSTEM_USER,
   timelineEntrySchema,
   timelineEntryService,
+  withTransaction,
 } from "@caretook/data";
-import { setBackgroundRunner } from "@caretook/notifications";
+import { getSupportEmail, setBackgroundRunner } from "@caretook/notifications";
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createUser, ok } from "../../../data/test/fixtures";
 import { clientFor, codesOf } from "../testing";
 
@@ -86,6 +90,38 @@ const tagged = async (tag: string) => {
 };
 
 const tagOf = () => `G${randomUUID().slice(0, 8)}`;
+
+/** Every queued email named `name` to any of `to`. */
+const outboxTo = (name: string, to: string[]) =>
+  getDb().query.notificationOutboxSchema.findMany({
+    where: (t, { and, eq, inArray }) => and(eq(t.name, name), inArray(t.recipient, to)),
+  });
+
+/** Every audit row about `groupId`, of any action. */
+const allAuditFor = async (groupId: string) => {
+  const res = await adminAuditLogModel.search({
+    authUser: SYSTEM_USER,
+    filter: { target: groupId },
+    paginate: { page: 1, limit: 500 },
+  });
+  if (isError(res)) throw new Error(String(res.code));
+  return res.data.filter((e) => e.action !== "group.view");
+};
+
+/** `tagged`'s group with its owner gone (as when their account is deleted). */
+const ownerless = async (tag: string) => {
+  const world = await tagged(tag);
+  ok(
+    await careGroupMemberModel.remove({
+      ...system,
+      filter: {
+        groupId: { type: "eq", value: world.group.id },
+        userId: { type: "eq", value: world.owner.user.id },
+      },
+    }),
+  );
+  return world;
+};
 
 describe("admin.groups reads", () => {
   it("finds groups by group or recipient name, with members, owners and created date", async () => {
@@ -213,10 +249,8 @@ describe("admin.groups reads", () => {
     );
     expect(keysOf(res).filter((key) => contentColumns.has(key))).toEqual([]);
 
-    // Opening it records a view (in the background).
-    await expect
-      .poll(async () => (await auditFor(group.id, "group.view")).map((e) => e.actor?.id))
-      .toEqual([supportUser.id]);
+    // Opening it records a view before it answers.
+    expect((await auditFor(group.id, "group.view")).map((e) => e.actor?.id)).toEqual([supportUser.id]);
   });
 
   it("answers a 404 for an unknown group", async () => {
@@ -314,9 +348,9 @@ describe("admin.groups writes", () => {
       expect(await auditFor(group.id, action)).toEqual([]);
   });
 
-  it("sends an owner invite to an address, attested by the admin", async () => {
+  it("sends an owner invite to an address in an ownerless group, attested by the admin", async () => {
     const { api, user: adminUser } = await staff("admin");
-    const { group } = await tagged(tagOf());
+    const { group } = await ownerless(tagOf());
     const email = `new-owner-${randomUUID().slice(0, 8)}@example.com`;
     const sent = await api.admin.groups.inviteOwner({ groupId: group.id, email, reason: "Only owner died" });
     expect(sent.email).toBe(email);
@@ -337,6 +371,88 @@ describe("admin.groups writes", () => {
       "CONFLICT:careGroupInviteService:alreadyInvited",
     );
     expect(await auditFor(group.id, "group.inviteOwner")).toHaveLength(1);
+    // No owner, so no one to tell.
+    const told = await getDb().query.notificationOutboxSchema.findMany({
+      where: (t, { and, eq, like }) => and(eq(t.name, "staffGroupChange"), like(t.html, `%${group.id}%`)),
+    });
+    expect(told).toEqual([]);
+  });
+
+  it("refuses an owner invite into a group with an owner, writing no invite, email or audit row", async () => {
+    const { api } = await staff("admin");
+    const { group, owner, caretaker, viewer } = await tagged(tagOf());
+    const email = `extra-owner-${randomUUID().slice(0, 8)}@example.com`;
+    expect(
+      await codesOf(api.admin.groups.inviteOwner({ groupId: group.id, email, reason: "Asked by phone" })),
+    ).toBe("CONFLICT:groupAdminService:hasOwner");
+
+    const invites = await getDb().query.careGroupInviteSchema.findMany({
+      where: (t, { eq }) => eq(t.groupId, group.id),
+    });
+    expect(invites).toEqual([]);
+    const people = [email, owner.user.email, caretaker.user.email, viewer.user.email];
+    expect(
+      await getDb().query.notificationOutboxSchema.findMany({
+        where: (t, { inArray }) => inArray(t.recipient, people),
+      }),
+    ).toEqual([]);
+    expect(await allAuditFor(group.id)).toEqual([]);
+  });
+
+  it("emails every owner once per staff change, with no health details and no staff name", async () => {
+    const { api, user: adminUser } = await staff("admin");
+    const tag = tagOf();
+    const { group, owner, caretaker, viewer } = await tagged(tag);
+    const second = await createUser(`${tag}-second`);
+    ok(
+      await careGroupMemberModel.create({
+        ...system,
+        data: { groupId: group.id, userId: second.user.id, role: "owner" },
+      }),
+    );
+    const secret = `Secret-${randomUUID()}`;
+    ok(
+      await timelineEntryService.create(owner.ctx, {
+        groupId: group.id,
+        kind: "symptom",
+        details: { name: secret, severity: 3 },
+        occurredAt: "2026-11-10T19:30:00.000Z",
+        timeZone: "America/Los_Angeles",
+      }),
+    );
+    const reason = `Family asked ${secret}`;
+    const owners = [owner.user.email, second.user.email];
+    const others = [caretaker.user.email, viewer.user.email];
+
+    // Make owner: the two owners, and the new one.
+    await api.admin.groups.promoteOwner({ groupId: group.id, userId: caretaker.user.id, reason });
+    let rows = await outboxTo("staffGroupChange", [...owners, ...others]);
+    expect(rows.map((r) => r.recipient).sort()).toEqual([...owners, caretaker.user.email].sort());
+    expect(rows[0]!.text).toContain(`${tag}-caretaker`);
+
+    // Change role: the three owners, one each.
+    await api.admin.groups.changeRole({ groupId: group.id, userId: viewer.user.id, role: "admin", reason });
+    rows = await outboxTo("staffGroupChange", [...owners, ...others]);
+    expect(rows).toHaveLength(6);
+
+    // Remove: the three owners again; the viewer (now admin) hears nothing.
+    await api.admin.groups.removeMember({ groupId: group.id, userId: viewer.user.id, reason });
+    rows = await outboxTo("staffGroupChange", [...owners, ...others]);
+    expect(rows).toHaveLength(9);
+    expect(rows.filter((r) => r.recipient === viewer.user.email)).toEqual([]);
+    for (const to of [...owners, caretaker.user.email])
+      expect(rows.filter((r) => r.recipient === to)).toHaveLength(3);
+    // One per audit entry and owner.
+    expect(new Set(rows.map((r) => r.idempotencyKey)).size).toBe(9);
+
+    for (const row of rows) {
+      for (const part of [row.subject, row.html, row.text]) {
+        expect(part).not.toContain(secret);
+        expect(part).not.toContain(adminUser.email);
+        expect(part).not.toContain("grp-admin");
+      }
+      expect(row.text).toContain(getSupportEmail());
+    }
   });
 
   it("refuses support every write (a 403) and a member everything", async () => {
@@ -370,5 +486,136 @@ describe("admin.groups writes", () => {
       "group.inviteOwner",
     ])
       expect(await auditFor(group.id, action)).toEqual([]);
+  });
+});
+
+/** How many connections to this database wait on a lock. */
+const lockWaiters = async () => {
+  const res = await getDb().$client.query<{ n: number }>(
+    "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+  );
+  return res.rows[0]?.n ?? 0;
+};
+
+/**
+ * An owner's change and a staff change at once: `first` runs in a
+ * transaction held open; `second` starts, and once it waits on a lock, the
+ * first commits and the second finishes after it.
+ */
+const racing = async <A, B>(first: (tx: Tx) => Promise<A>, second: () => Promise<B>) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let ran = () => {};
+  const firstRan = new Promise<void>((resolve) => (ran = resolve));
+  const committed = withTransaction(async (tx) => {
+    const res = await first(tx);
+    ran();
+    if (!isError(res)) await held;
+    return res;
+  });
+  try {
+    await firstRan;
+    const later = second();
+    await vi.waitFor(async () => expect(await lockWaiters()).toBeGreaterThan(0), {
+      timeout: 10_000,
+      interval: 10,
+    });
+    release();
+    return { first: await committed, second: await later };
+  } finally {
+    release();
+  }
+};
+
+/** `userId`'s membership id in `groupId`. */
+const membershipIdOf = async (groupId: string, userId: string) => {
+  const m = ok(
+    await careGroupMemberModel.get({
+      ...system,
+      filter: { groupId: { type: "eq", value: groupId }, userId: { type: "eq", value: userId } },
+    }),
+  );
+  if (!m) throw new Error("no membership");
+  return m.id;
+};
+
+// Staff changes lock the membership before reading its role (account-security-2
+// slice 2, B-1019): a change that waited on an owner's names the role the
+// owner left, and an owner that change demoted hears of it only if still one.
+describe("admin.groups writes racing an owner's change", () => {
+  /** `tagged`'s group with a second owner, whose membership the owner changes. */
+  const twoOwners = async () => {
+    const { api } = await staff("admin");
+    const tag = tagOf();
+    const world = await tagged(tag);
+    const second = await createUser(`${tag}-second`);
+    ok(
+      await careGroupMemberModel.create({
+        ...system,
+        data: { groupId: world.group.id, userId: second.user.id, role: "owner" },
+      }),
+    );
+    const everyone = [world.owner, second, world.caretaker, world.viewer].map((u) => u.user.email);
+    return { api, ...world, second, everyone };
+  };
+
+  it("names the role after an owner's demotion in a staff role change, and tells the demoted no more", async () => {
+    const { api, group, owner, second, everyone } = await twoOwners();
+    const secondId = await membershipIdOf(group.id, second.user.id);
+    const reason = "Family asked by phone";
+
+    const { first, second: staffChange } = await racing(
+      (tx) => careGroupMemberService.updateRole({ ...owner.ctx, tx }, { id: secondId, role: "caretaker" }),
+      () =>
+        api.admin.groups.changeRole({ groupId: group.id, userId: second.user.id, role: "viewer", reason }),
+    );
+    ok(first);
+    expect(staffChange).toMatchObject({ role: "viewer" });
+    expect(await roleOf(group.id, second.user.id)).toBe("viewer");
+    expect(await auditFor(group.id, "group.changeRole")).toMatchObject([
+      { changes: { role: ["caretaker", "viewer"] } },
+    ]);
+
+    const rows = await outboxTo("staffGroupChange", everyone);
+    expect(rows.map((r) => r.recipient)).toEqual([owner.user.email]);
+    expect(rows[0]!.text).toContain("from a caretaker to a viewer");
+  });
+
+  it("names the role after an owner's demotion in a staff removal, and tells the demoted no more", async () => {
+    const { api, group, owner, second, everyone } = await twoOwners();
+    const secondId = await membershipIdOf(group.id, second.user.id);
+    const reason = "Family asked by phone";
+
+    const { first, second: removed } = await racing(
+      (tx) => careGroupMemberService.updateRole({ ...owner.ctx, tx }, { id: secondId, role: "admin" }),
+      () => api.admin.groups.removeMember({ groupId: group.id, userId: second.user.id, reason }),
+    );
+    ok(first);
+    expect(removed).toMatchObject({ userId: second.user.id });
+    expect(await roleOf(group.id, second.user.id)).toBeNull();
+    expect(await auditFor(group.id, "group.removeMember")).toMatchObject([
+      { changes: { role: ["admin", null] } },
+    ]);
+
+    const rows = await outboxTo("staffGroupChange", everyone);
+    expect(rows.map((r) => r.recipient)).toEqual([owner.user.email]);
+    expect(rows[0]!.text).toContain("(an admin)");
+  });
+
+  it("tells a member an owner promoted meanwhile of their removal, as a former owner", async () => {
+    const { api } = await staff("admin");
+    const { group, owner, caretaker, viewer } = await tagged(tagOf());
+    const caretakerId = await membershipIdOf(group.id, caretaker.user.id);
+    const everyone = [owner, caretaker, viewer].map((u) => u.user.email);
+
+    const { first } = await racing(
+      (tx) => careGroupMemberService.updateRole({ ...owner.ctx, tx }, { id: caretakerId, role: "owner" }),
+      () => api.admin.groups.removeMember({ groupId: group.id, userId: caretaker.user.id, reason: "Asked" }),
+    );
+    ok(first);
+    expect(await roleOf(group.id, caretaker.user.id)).toBeNull();
+    const rows = await outboxTo("staffGroupChange", everyone);
+    expect(rows.map((r) => r.recipient).sort()).toEqual([owner.user.email, caretaker.user.email].sort());
+    expect(rows[0]!.text).toContain("(an owner)");
   });
 });

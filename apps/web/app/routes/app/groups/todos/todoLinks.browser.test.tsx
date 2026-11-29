@@ -1,6 +1,5 @@
 import type { DeviceRoute } from "../../../../../test/device";
 
-import { encodeNoteDoc, noteDocFromText } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as editSheet from "./edit/route";
@@ -8,8 +7,9 @@ import * as newSheet from "./new/route";
 import * as todosRoute from "./route";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, entryTodo, fx, newId, todo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { encodeNoteDoc, noteDocFromText } from "@caretook/data/domain";
 
-// The todo sheets' links (todo-links slice 2): the shared "Link to" box
+// The todo sheets' links: the shared "Link to" box
 // (what it finds and in what order is linkToBox.browser.test.tsx's) and
 // the chosen links as chips with × (one provider, one medication, any notes
 // and events); the prefills from a provider's, medication's or event's page
@@ -202,7 +202,8 @@ describe("the todo sheet's links", () => {
     await open(`${LIST}/new?eventId=${OLD.id}&providerId=${GONE.id}`);
     const dialog = page.getByRole("dialog", { name: "Add a todo" });
     await expect.element(chips(dialog).getByText(/^Old visit · /)).toBeInTheDocument();
-    await expect.element(chips(dialog).getByText("Dr. Gone (removed)")).toBeInTheDocument();
+    await expect.element(chips(dialog).getByText("Removed item", { exact: true })).toBeInTheDocument();
+    expect(chips(dialog).element().textContent).not.toContain("Dr. Gone");
     await userEvent.fill(dialog.getByRole("textbox", { name: "Todo" }), "Follow up");
     await userEvent.click(dialog.getByRole("button", { name: "Add todo" }));
     await expect.element(dialog.getByText("Choose a provider in this care group")).toBeInTheDocument();
@@ -235,7 +236,7 @@ describe("the edit sheet's links", () => {
   test("shows its links, removed ones greyed; adds a note and removes an event on Save, uploading no `event_id`", async () => {
     const device = await edit();
     const dialog = page.getByRole("dialog", { name: "Edit todo" });
-    await expect.element(chips(dialog).getByText("Dr. Gone (removed)")).toBeInTheDocument();
+    await expect.element(chips(dialog).getByText("Removed item", { exact: true })).toBeInTheDocument();
     // A stopped medication stays on its chip.
     await expect.element(chips(dialog).getByText("Amoxicillin", { exact: true })).toBeInTheDocument();
     await expect.element(chips(dialog).getByText(/^Dental cleaning · .* \(cancelled\)$/)).toBeInTheDocument();

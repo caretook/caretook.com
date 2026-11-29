@@ -14,15 +14,15 @@ export const links: Route.LinksFunction = () => [
   // The upright face (B-415), by the same hashed URL app.css's @font-face uses,
   // so the text's first paint doesn't wait for the stylesheet to find it.
   { rel: "preload", href: fontSans, as: "font", type: "font/woff2", crossOrigin: "anonymous" },
-  // The draft brand icons (public/; marketing slice 1), for every page in both targets.
+  // The draft brand icons (public/), for every page in both targets.
   { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
   { rel: "icon", href: "/icons/icon-32.png", type: "image/png", sizes: "32x32" },
   { rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" },
-  // Installable from any page, marketing or app (onboarding slice 2).
+  // Installable from any page, marketing or app.
   { rel: "manifest", href: "/site.webmanifest" },
 ];
 
-// Staging's builds ask search engines to stay away from every page (hosting slice 1).
+// Staging's builds ask search engines to stay away from every page.
 const ROBOTS = robotsMeta(BUILD_APP_ENV);
 
 export function Layout({ children }: { children: React.ReactNode }) {

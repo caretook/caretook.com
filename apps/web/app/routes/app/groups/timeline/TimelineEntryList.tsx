@@ -10,7 +10,7 @@ import type { TimelineEntry } from "~/lib/core/rpc";
 import type { TimelineSearchState } from "./timelineSearch";
 import type { SectionAccent } from "~/lib/app-shell/sectionAccents";
 
-import { canChangeEntry, canHaveNoteDocument, parseSearch } from "@caretook/data/schema";
+import { canHaveNoteDocument } from "@caretook/data/schema";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import {
@@ -28,7 +28,7 @@ import { canReschedule } from "~/lib/appointments/eventReschedule";
 import { upcomingTitle } from "~/lib/appointments/upcomingLabels";
 import { canRemind } from "~/lib/calendars/remindMe";
 import { asksScope, ONLY_THIS_VISIT_STATE } from "~/lib/appointments/seriesScope";
-import { dayLabel, localTimeZone } from "~/lib/core/format";
+import { localTimeZone } from "~/lib/core/format";
 import { useGroup } from "~/lib/app-shell/group";
 import { sectionAccent } from "~/lib/app-shell/sectionAccents";
 import { useSymptomFilterTypes } from "~/lib/timeline/symptomFilter.sync";
@@ -44,19 +44,20 @@ import { NewerEntries } from "./NewerEntries";
 import { PassLogItem } from "./PassLogItem";
 import { PeriodMarkerItem } from "./PeriodMarkerItem";
 import { COLUMN_CAP, ROWS_BOX } from "./layout";
-import { OFFSCREEN_ROWS, ROW_SIZE, settledDays } from "./offscreenRows";
+import { offscreenRowsClass, ROW_SIZE, settledDays } from "./offscreenRows";
 import { summariesByDay } from "./daySummary";
 import { DaySummaryLine } from "./DaySummaryLine";
 import { SHEET_LINK_STATE } from "./sheet";
-import { TimelineEntryCard } from "./TimelineEntryCard";
-import { dayKeyIn, withMarkers } from "~/lib/timeline/timelineDays";
+import { dayKeyIn, shortDayLabel, withMarkers } from "~/lib/timeline/timelineDays";
 import { QuickAddPrefetch } from "./QuickAddMenu";
 import { useEntryRemoval } from "./useEntryRemoval";
+import { usePassLogRemoval } from "./usePassLogRemoval";
 import { useJumpLanding } from "./useJumpLanding";
 import { useGroupRecordTags } from "~/components/tags";
 
 // The entries' column (1024 px from `lg`), shared with the quick-add bar and the filter chips.
 export { COLUMN_CAP } from "./layout";
+import { canChangeEntry, parseSearch, dayLabel } from "@caretook/data/domain";
 
 const NO_SEARCH = { q: "", state: "none" } as const;
 
@@ -89,12 +90,13 @@ export type TimelineEntryListFilters = {
 
 /**
  * The entries, a section per day under a sticky heading (with the care
- * period that covers the day: `DayHeader`), as rows or cards,
+ * period that covers the day: `DayHeader`), each entry a `TimelineEntryRow`
+ * in the view's look (cards: Full; rows: Condensed),
  * with the care periods' boundary markers at their moments (filters on or
  * off; a day with only a marker gets its own section), each day's summary
  * line in its sticky header while no filter or search is on, then `OlderEntries`,
  * which loads older pages as the end comes near. Writers get each entry's ⋯ menu (an Easy
- * helper, those of the entries they made), with one delete confirm for the whole list, and each day heading's + menu; a writer's list
+ * helper, those of the entries they made), with one delete confirm for the whole list (a round's Delete has none: its toast's Undo), and each day heading's + menu; a writer's list
  * always has a Today heading, so today's + is always there. With no filter or
  * search on and nothing logged today, that heading says so and offers "Add an
  * entry" (`onAddEntry`), in place of the empty timeline's line. An empty
@@ -166,6 +168,7 @@ export function TimelineEntryList({
   const { search } = useLocation();
   const navigate = useNavigate();
   const removal = useEntryRemoval();
+  const roundRemoval = usePassLogRemoval(groupId);
   const cancelling = useEventCancel();
   const rescheduling = useEventReschedule(groupId, canWrite);
   const remind = useRemindMe(groupId);
@@ -190,7 +193,8 @@ export function TimelineEntryList({
             only: () => void navigate(appUrls.entry(groupId, entry.id), { state: ONLY_THIS_VISIT_STATE }),
           })
       : undefined;
-  const Entry = view === "cards" ? TimelineEntryCard : TimelineEntryRow;
+  // One display in both views: Full spaces the entries apart, Condensed sits them close (B-1015).
+  const look = view === "cards" ? "full" : "condensed";
   const group = useGroup();
   // The open-todo marks: one live query for the group (none in easy mode).
   const openTodos = useOpenTodoCounts(groupId, !easy);
@@ -218,9 +222,18 @@ export function TimelineEntryList({
       : undefined;
   const sections =
     adding && reachesToday && days[0]?.key !== todayKey
-      ? [{ key: todayKey, label: dayLabel(now.toISOString(), timeZone, now), entries: [] }, ...days]
+      ? [
+          {
+            key: todayKey,
+            label: dayLabel(now.toISOString(), timeZone, now),
+            short: shortDayLabel(todayKey, timeZone, now),
+            entries: [],
+          },
+          ...days,
+        ]
       : days;
-  // Days before the newest page skip drawing their rows while off screen (`offscreenRows`).
+  // Days before the newest page (and before Today) skip drawing their rows while off screen
+  // (`offscreenRows`; never on WebKit, B-1046).
   // A restored window's rows (Back to it, `timelinePaging.ts`) are new elements with no
   // remembered size, so its first frames draw them all: the page is as tall as the one left
   // when the scroll position comes back, and each row remembers its size before it skips again.
@@ -239,7 +252,7 @@ export function TimelineEntryList({
     setDrawnBound(windowBound);
     setDrawAll(true);
   }
-  const settled = drawAll ? NO_SETTLED : settledDays(sections);
+  const settled = drawAll ? NO_SETTLED : settledDays(sections, todayKey);
   // Each day's summary line (none while a filter or search is on: `summaryEntries` is null then; none when they're off).
   const summaries =
     summaryMode !== "off" &&
@@ -294,8 +307,9 @@ export function TimelineEntryList({
   const item = (entry: TimelineEntry, marked = false) => {
     const open = entryOpen({ groupId, entry, canWrite: mayChange(entry.createdBy), search });
     return (
-      <Entry
+      <TimelineEntryRow
         key={entry.id}
+        look={look}
         entry={entry}
         authorName={data.nameOf(entry.createdBy)}
         authorImage={data.imageOf(entry.createdBy)}
@@ -324,7 +338,7 @@ export function TimelineEntryList({
         }
         liveLabel={data.liveLabelOf(entry.id)}
         providers={data.providersOf(entry.id)}
-        richText={view === "cards" && canHaveNoteDocument(entry.kind) ? data.richTextOf(entry.id) : undefined}
+        richText={look === "full" && canHaveNoteDocument(entry.kind) ? data.richTextOf(entry.id) : undefined}
         search={marked ? parsed : undefined}
         easy={easy}
         openTodos={canHaveNoteDocument(entry.kind) ? openTodos.get(entry.id) : undefined}
@@ -351,8 +365,10 @@ export function TimelineEntryList({
         <h2 id="timeline-heading" className="sr-only">
           Timeline
         </h2>
-        {(removal.error || cancelling.error || scope.error) && (
-          <Message tone="error">{removal.error ?? cancelling.error ?? scope.error}</Message>
+        {(removal.error || roundRemoval.error || cancelling.error || scope.error) && (
+          <Message tone="error">
+            {removal.error ?? roundRemoval.error ?? cancelling.error ?? scope.error}
+          </Message>
         )}
         {/* Always there, so a search's first result is announced too. */}
         <p role="status" className="sr-only" data-search-status>
@@ -368,6 +384,7 @@ export function TimelineEntryList({
             <DayHeader
               dayKey={day.key}
               label={day.label}
+              short={day.short}
               newestAt={day.entries[0]?.occurredAt}
               groupId={groupId}
               periods={data.periods}
@@ -376,7 +393,7 @@ export function TimelineEntryList({
             />
             {day.entries.length > 0 && (
               <ol
-                className={`${LIST_CLASS[view]} ${ROW_SIZE[view]} ${settled.has(day.key) ? OFFSCREEN_ROWS : ""}`}
+                className={`${LIST_CLASS[view]} ${ROW_SIZE[view]} ${settled.has(day.key) ? offscreenRowsClass() : ""}`}
                 data-view={view}
               >
                 {/* Doses logged in one round fold into one pass log; care period markers keep their moments. */}
@@ -404,6 +421,11 @@ export function TimelineEntryList({
                       sheetTo={
                         it.entries.every((e) => mayChange(e.createdBy))
                           ? appUrls.passSheet(groupId, it.id, { search })
+                          : undefined
+                      }
+                      onDelete={
+                        it.entries.every((e) => mayChange(e.createdBy))
+                          ? () => void roundRemoval.remove(it.id, data.passNameOf(it.passId))
                           : undefined
                       }
                     />

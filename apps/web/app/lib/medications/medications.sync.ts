@@ -23,7 +23,6 @@ import {
   MEDICATION_FORMS,
   MEDICATION_STATUSES,
   MEDICATION_STOP_REASONS,
-  MEDICATION_TYPES,
   medicationChange,
   medicationChangeDetailsZSchema,
   medicationChangeId,
@@ -33,12 +32,13 @@ import {
   medicationUpdateZSchema,
   parseMedicationSchedule,
   schedulePassIds,
+  slotIdReach,
   timelineEntryContentZSchema,
   withoutPass,
 } from "@caretook/data/schema";
+import { MEDICATION_TYPES, dayInZone, scrubEntryDetails, scrubbedColumns } from "@caretook/data/domain";
 import { eq } from "drizzle-orm";
 import { changedColumns } from "../core/changedColumns";
-import { dayInZone } from "../core/zonedDay";
 import { newProviderRow } from "../providers/providers.sync";
 import { medications, noteDocuments, providers, timelineEntries } from "../sync/schema";
 import {
@@ -310,10 +310,6 @@ export const recipientQuery = (groupId: string): LocalQuery => ({
 // ---------------------------------------------------------------------------
 // Days in the recipient's zone
 // ---------------------------------------------------------------------------
-
-// The recipient's day (`dayInZone`) and its `[from, to)` moments for
-// `groupDosesQuery` (`dayBounds`), DST-safe: see `lib/core/zonedDay.ts`.
-export { dayBounds, dayInZone } from "../core/zonedDay";
 
 // ---------------------------------------------------------------------------
 // Writes
@@ -781,24 +777,39 @@ const doseRow = (
 });
 
 /**
- * The id a planned dose takes on this device: its slot's (`doseSlotIdFor`),
+ * The slot id a planned dose of `medication` asks for (`doseSlotIdFor`), with
+ * its schedule's reach (`slotIdReach`): an interval dose's is its instance's,
+ * keyed by that moment. Null for a dose naming no slot. Pure.
+ */
+export const plannedSlotId = (
+  { occurredAt, details }: { occurredAt: string; details: DoseDetails },
+  {
+    timeZone,
+    passTime,
+    schedule,
+  }: { timeZone: string; passTime?: string | null; schedule: MedicationSchedule },
+) => doseSlotIdFor({ ...details, occurredAt }, { timeZone, passTime, ...slotIdReach(schedule) });
+
+/**
+ * The id a planned dose takes on this device: its slot's (`plannedSlotId`),
  * unless a row here has it, live or deleted, or the batch already used it
  * (`used`); then a random one, so a deliberate extra dose or one logged again
  * after an Undo is a new row.
  */
 const plannedDoseId = async (
   db: SyncDb,
-  { occurredAt, details }: { occurredAt: string; details: DoseDetails },
-  timeZone: string,
+  dose: { occurredAt: string; details: DoseDetails },
+  { timeZone, schedule }: { timeZone: string; schedule: MedicationSchedule },
   used: ReadonlySet<string>,
 ) => {
-  const [pass] = details.passId
+  const { passId } = dose.details;
+  const [pass] = passId
     ? await readRows<{ time: string | null }>(db, {
         sql: "SELECT time FROM medication_pass WHERE id = ? AND deleted_at IS NULL",
-        params: [details.passId],
+        params: [passId],
       })
     : [];
-  const slotId = doseSlotIdFor({ ...details, occurredAt }, { timeZone, passTime: pass?.time });
+  const slotId = plannedSlotId(dose, { timeZone, passTime: pass?.time, schedule });
   if (!slotId || used.has(slotId)) return crypto.randomUUID();
   const [taken] = await readRows<{ id: string }>(db, {
     sql: "SELECT id FROM timeline_entry WHERE id = ?",
@@ -874,7 +885,7 @@ export const doseRows = async (
     const id = await plannedDoseId(
       db,
       { occurredAt: parsed.data.occurredAt, details: parsed.data.details as DoseDetails },
-      recipientZone,
+      { timeZone: recipientZone, schedule: medication.schedule },
       used,
     );
     used.add(id);
@@ -986,9 +997,21 @@ export const logDoseOfNewMedication = async (
   return { ok: true, id: planned.medication.id };
 };
 
+// A soft delete scrubs (data-rights): this device's copy of a dose it
+// deletes is left as the server's trigger leaves it (`SCRUB_SPECS`,
+// `scrubEntryDetails`), so an Undo that brings it back (`restorePassLog`)
+// uploads the words the server cleared.
+const SCRUBBED_ENTRY = Object.fromEntries(
+  Object.entries(scrubbedColumns("timeline_entry")).map(([column, value]) => [
+    column.replace(/_(\w)/g, (_, c: string) => c.toUpperCase()),
+    value,
+  ]),
+) as Partial<typeof timelineEntries.$inferInsert>;
+
 /**
- * Soft delete exactly these doses (Given all's Undo), in one local
- * transaction. Ones already gone, or not doses, are left alone.
+ * Soft delete exactly these doses (Given all's Undo, a round's delete), in
+ * one local transaction, scrubbed as the server scrubs them. Ones already
+ * gone, or not doses, are left alone.
  */
 export const removeDoses = async (db: SyncDb, ids: readonly string[]): Promise<ActionResult> => {
   const live: DoseEntry[] = [];
@@ -999,12 +1022,30 @@ export const removeDoses = async (db: SyncDb, ids: readonly string[]): Promise<A
   for (const entry of live) if (!(await mayChangeEntry(db, entry))) return forbidden;
   if (!live.length) return { ok: true };
   const now = nowTimestamp();
+  const liveMeds = new Set(
+    (
+      await readRows<{ id: string }>(db, {
+        sql: `SELECT id FROM medication WHERE deleted_at IS NULL AND id IN (${live.map(() => "?").join(", ")})`,
+        params: live.map((e) => e.details.medicationId),
+      })
+    ).map((r) => r.id),
+  );
   await db.drizzle.transaction(async (tx) => {
-    for (const entry of live)
+    for (const entry of live) {
+      const details = scrubEntryDetails("dose", entry.details, {
+        medicationLive: liveMeds.has(entry.details.medicationId),
+      });
       await tx
         .update(timelineEntries)
-        .set({ deletedAt: now, updatedAt: now, updatedBy: db.userId })
+        .set({
+          ...SCRUBBED_ENTRY,
+          details: JSON.stringify(details),
+          deletedAt: now,
+          updatedAt: now,
+          updatedBy: db.userId,
+        })
         .where(eq(timelineEntries.id, entry.id));
+    }
   });
   return { ok: true };
 };

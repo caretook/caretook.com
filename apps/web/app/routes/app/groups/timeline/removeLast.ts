@@ -1,5 +1,5 @@
 import type { TimelineEntryDetails } from "@caretook/data/schema";
-import type { LastEntryRow } from "./easyRows";
+import type { LastEntryRow } from "~/lib/timeline/easyEntries.sync";
 
 import { isSymptomDetails } from "@caretook/data/schema";
 import { isEntryKind, KIND_META } from "../../../../lib/timeline/entryDisplay";
@@ -17,7 +17,7 @@ export const removableEntry = <Row extends Pick<LastEntryRow, "created_at">>(
   row: Row | null | undefined,
   now: Date,
 ): Row | null => {
-  if (!row) return null;
+  if (!row?.created_at) return null;
   // PowerSync's text has microseconds (and may have a space for the T).
   const created = new Date(row.created_at.replace(" ", "T").replace(/(\.\d{3})\d+/, "$1"));
   const age = now.getTime() - created.getTime();

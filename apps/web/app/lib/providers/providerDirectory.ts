@@ -15,7 +15,7 @@ export type DirectoryFilters = {
   q: string;
   /** One type of provider, or null for every type. */
   type: ProviderType | null;
-  /** One tag's id (tags PRD), or null. Whether the group has it is the screen's to check (`activeTag`). */
+  /** One tag's id, or null. Whether the group has it is the screen's to check (`activeTag`). */
   tag?: string | null;
 };
 

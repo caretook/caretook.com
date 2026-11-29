@@ -1,7 +1,6 @@
 import { BackLink, EmptyState, LINK, Notice } from "~/components/ui";
 import { AdminCard } from "../AdminCard";
 import type { Route } from "./+types/route";
-import type { StaffSettableGroupRole } from "@caretook/data/schema";
 import type { AdminActionResult } from "../adminForms";
 
 import { ORPCError } from "@orpc/client";
@@ -12,12 +11,13 @@ import { adminFailure } from "../adminForms";
 import { adminUrls } from "../adminUrls";
 import { AuditEntryList } from "../AuditEntryList";
 import { auditSearch } from "../auditFilters";
-import { groupRoleLabel } from "@caretook/data/permissions";
+import { groupRoleLabel, isOwnerRole } from "@caretook/data/permissions";
 import { countText, dayText, recipientLabel } from "../groupDisplay";
 import { InviteOwnerForm } from "./InviteOwnerForm";
 import { MemberList } from "./MemberList";
+import type { StaffSettableGroupRole } from "@caretook/data/domain";
 
-// /admin/groups/:groupId (admin slice 4): one care group as staff see it:
+// /admin/groups/:groupId: one care group as staff see it:
 // its name and recipient's name, members (role, who invited them, when they
 // joined; each a link to the account's staff page), counts and dates, and
 // its recent audit entries. Never its care data. Admins (`groups.manage`)
@@ -83,7 +83,7 @@ export async function action({ request, params }: Route.ActionArgs): Promise<Adm
 
 export default function Group({ loaderData, actionData }: Route.ComponentProps) {
   const { group, audit, auditCount, canManage } = loaderData;
-  const owners = group.members.filter((m) => m.role === "owner").length;
+  const owners = group.members.filter((m) => isOwnerRole(m.role)).length;
   return (
     <>
       <BackLink to={adminUrls.groups()} label="All groups" />

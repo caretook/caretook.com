@@ -5,9 +5,11 @@ import {
   DEFAULT_DAY_SUMMARY_MODE,
   DEFAULT_EASY_MODE_SETTING,
   DEFAULT_PROVIDERS_VIEW,
+  DEFAULT_TAGS_VIEW,
   DEFAULT_TIMELINE_VIEW,
   DEFAULT_UNITS,
   EASY_MODE_SETTINGS,
+  mergeGroupSetup,
   mergeSetupDismissed,
 } from "@caretook/data/schema";
 import { useSyncExternalStore } from "react";
@@ -16,7 +18,7 @@ import { load } from "../core/api";
 import { rpc } from "../core/rpc";
 import { settingsPlan } from "./settingsPlan";
 
-// The signed-in user's settings (units, timeline and providers layouts, easy mode, day summaries). They live on
+// The signed-in user's settings (units, timeline, providers and tags layouts, easy mode, day summaries). They live on
 // `user.preferences`, which isn't synced, so the last copy is cached on the
 // device: screens still show the right units offline.
 //
@@ -31,27 +33,49 @@ import { settingsPlan } from "./settingsPlan";
 // Every change to what this device knows (a refresh, a save, a load) is
 // published to the settings store, so screens that read `useMySettings`
 // re-render when a refresh brings different values.
+//
+// Settings are *known* once the server has answered on this device (now, or
+// on an earlier visit: `settingsKnown`); until then they're defaults with any
+// pending change on top. A cache written only by a change saved offline on a
+// new device isn't known. What acts on what the account has already done
+// (the group setup redirect and nudges) waits for known settings, so a new or
+// wiped device never repeats it.
 
 export type MySettings = Pick<
   ApiOutputs["me"]["get"],
-  "units" | "timelineView" | "providersView" | "easyMode" | "daySummary" | "setupDismissed"
+  | "units"
+  | "timelineView"
+  | "providersView"
+  | "tagsView"
+  | "easyMode"
+  | "daySummary"
+  | "setupDismissed"
+  | "groupSetup"
 >;
-/** A change to some settings. `units` may name only some measures; `setupDismissed` adds to the list. */
+/**
+ * A change to some settings. `units` may name only some measures;
+ * `setupDismissed` adds to the list, and `groupSetup` names only the groups
+ * it changes and adds to each (`mergeGroupSetup`).
+ */
 export type SettingsChange = Partial<Omit<MySettings, "units">> & { units?: Partial<MySettings["units"]> };
 
 const DEFAULTS: MySettings = {
   units: DEFAULT_UNITS,
   timelineView: DEFAULT_TIMELINE_VIEW,
   providersView: DEFAULT_PROVIDERS_VIEW,
+  tagsView: DEFAULT_TAGS_VIEW,
   easyMode: DEFAULT_EASY_MODE_SETTING,
   daySummary: DEFAULT_DAY_SUMMARY_MODE,
   setupDismissed: [],
+  groupSetup: {},
 };
 
 const PREFIX = "caretook:settings:";
 const PENDING_PREFIX = "caretook:settings-pending:";
 const cacheKey = (userId: string) => `${PREFIX}${userId}`;
 const pendingKey = (userId: string) => `${PENDING_PREFIX}${userId}`;
+/** Set once the server has answered on this device; under `PREFIX`, so `forgetSettings` clears it. */
+const knownKey = (userId: string) => `${PREFIX}${userId}:known`;
 
 const readJson = <T>(key: string): T | null => {
   try {
@@ -76,6 +100,8 @@ const merge = <T extends SettingsChange>(base: T, change: SettingsChange): T => 
   if (base.units || change.units) next.units = { ...base.units, ...change.units };
   if (base.setupDismissed || change.setupDismissed)
     next.setupDismissed = mergeSetupDismissed(base.setupDismissed, change.setupDismissed);
+  if (base.groupSetup || change.groupSetup)
+    next.groupSetup = mergeGroupSetup(base.groupSetup, change.groupSetup);
   return next;
 };
 
@@ -113,12 +139,27 @@ const clearPending = (userId: string, sent: SettingsChange) => {
   const left: SettingsChange = { ...pending };
   if ("timelineView" in sent && same(left.timelineView, sent.timelineView)) delete left.timelineView;
   if ("providersView" in sent && same(left.providersView, sent.providersView)) delete left.providersView;
+  if ("tagsView" in sent && same(left.tagsView, sent.tagsView)) delete left.tagsView;
   if ("easyMode" in sent && same(left.easyMode, sent.easyMode)) delete left.easyMode;
   if ("daySummary" in sent && same(left.daySummary, sent.daySummary)) delete left.daySummary;
   if (left.setupDismissed && sent.setupDismissed) {
     const sentIds = new Set(sent.setupDismissed);
     left.setupDismissed = left.setupDismissed.filter((id) => !sentIds.has(id));
     if (left.setupDismissed.length === 0) delete left.setupDismissed;
+  }
+  if (left.groupSetup && sent.groupSetup) {
+    const groups: NonNullable<SettingsChange["groupSetup"]> = {};
+    for (const [groupId, entry] of Object.entries(left.groupSetup)) {
+      const gone = sent.groupSetup[groupId];
+      const retired = (entry.retired ?? []).filter((nudge) => !gone?.retired?.includes(nudge));
+      const kept = {
+        ...(entry.opened && !gone?.opened && { opened: true as const }),
+        ...(retired.length > 0 && { retired }),
+      };
+      if (Object.keys(kept).length > 0) groups[groupId] = kept;
+    }
+    left.groupSetup = groups;
+    if (Object.keys(groups).length === 0) delete left.groupSetup;
   }
   if (left.units && sent.units) {
     const units: Record<string, unknown> = { ...left.units };
@@ -150,6 +191,27 @@ const publish = (userId: string): MySettings => {
   return settings;
 };
 
+/** Users whose settings the server answered for in this session (for storage that can't keep `knownKey`). */
+const answered = new Set<string>();
+
+/**
+ * Whether this device knows the user's settings: the server has answered
+ * here, now or on an earlier visit, and its copy is in the cache. Until then
+ * `cachedSettings` is defaults with this device's pending changes on top. An
+ * answer this page heard but couldn't cache (storage refusing writes, or
+ * cleared since) isn't known: what `cachedSettings` gives is still defaults.
+ */
+export const settingsKnown = (userId: string): boolean =>
+  (answered.has(userId) || readJson<boolean>(knownKey(userId)) === true) && readCache(userId) !== null;
+
+/** The server answered: remember it, and tell listeners when that's news. */
+const markKnown = (userId: string) => {
+  const news = !settingsKnown(userId);
+  answered.add(userId);
+  writeJson(knownKey(userId), true);
+  if (news) for (const listener of listeners) listener();
+};
+
 /** Hear about every published change to anyone's settings. Returns the unsubscribe. */
 export const subscribeSettings = (listener: () => void) => {
   listeners.add(listener);
@@ -168,6 +230,14 @@ export const useMySettings = (userId: string, initial: MySettings): MySettings =
     subscribeSettings,
     () => published.get(userId)?.settings ?? initial,
     () => initial,
+  );
+
+/** `settingsKnown`, live: it turns true when a refresh answers. */
+export const useSettingsKnown = (userId: string): boolean =>
+  useSyncExternalStore(
+    subscribeSettings,
+    () => settingsKnown(userId),
+    () => false,
   );
 
 /** Remember settings on this device (after loading them, or after a change). */
@@ -224,10 +294,14 @@ const refresh = async (request: Request, userId: string, send: SettingsChange | 
     cacheSettings(userId, {
       units: me.units,
       timelineView: me.timelineView,
+      providersView: me.providersView,
+      tagsView: me.tagsView,
       easyMode: me.easyMode,
       daySummary: me.daySummary,
       setupDismissed: me.setupDismissed,
+      groupSetup: me.groupSetup,
     });
+    markKnown(userId);
     return "refreshed";
   } catch (e) {
     // Anything but a lost connection (a sign-in redirect, an API error) is real.
@@ -339,6 +413,7 @@ export const forgetSettings = () => {
   forgotten++;
   refreshing.clear();
   earlyAt.clear();
+  answered.clear();
   published.clear();
   snapshots.clear();
   try {

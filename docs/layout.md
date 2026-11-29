@@ -26,13 +26,13 @@ apps/web/                 @caretook/web (React Router 8, Vite 8)
                           layout/ (the /app frame: GroupMenu, SectionNav + TabBar, SyncIndicator, UserMenu), home/,
                           settings/ (layout, index, units, timeline, account),
                           groups/layout/ (the group route), groups/index/, groups/timeline/ (useTimelineData, TimelineHeader,
-                          TimelineEntryList, TimelineEntryCard, TimelineFilters, LatestVitals,
+                          TimelineEntryList, TimelineFilters, LatestVitals,
                           LiveNowBanner, QuickAddMenu, DayHeader, EntryForm, EntryKindPicker, SymptomFields, VitalReadingsFields,
                           VitalReadingRow, VitalField, VitalTypeMenu, useEntryFormSave, useEntryRemoval, new/, edit/),
                           groups/entry/ (loadEntry, useLiveEntry, EntryPageHeader, EntryHeader, EntryTitleRegion,
                           EntryTimeChip, EventTitleChips, ShareButton, share),
-                          groups/providers/ (DirectoryFilters, DirectoryResults, ProviderListItem, ProviderForm, PhoneFields,
-                          providerSheet, providerFormData, new/, edit/),
+                          groups/providers/ (DirectoryFilters, DirectoryResults, PhoneFields, providerSheet, new/, edit/),
+                          groups/setup/ (layout/: SetupProgress, setupPages; providers/, profile/, medications/, period/, step/),
                           groups/provider/ (loadProvider, useProviderNotes, ProviderHeader, ContactList),
                           groups/settings/ (layout, index, details/ + DetailsForms, members/ + MembersList; api, groupSettings)
                           groups/planner/ (the Planner: Upcoming list, past/), groups/medications/, groups/medication/ (a medication's page),
@@ -51,18 +51,24 @@ apps/web/                 @caretook/web (React Router 8, Vite 8)
                           ui/plain (the light entry), entry/ (EntryBody, EntryActions, KindIcon, TimelineEntryRow,
                           EntryOpenTarget, LiveDot, OpenTodosMark),
                           groups/ (NewGroupFields),
-                          notes/ (LiveNotesEditor, EditorAvatars), providers/ (ContactActions, ProviderTypeIcon),
+                          notes/ (LiveNotesEditor, EditorAvatars), providers/ (ContactActions, ProviderTypeIcon, ProviderForm,
+                          ProviderListItem, ProviderRowContact),
+                          medications/ (MedicationCard, MedicationForm and its fields), care-periods/ (PeriodForm,
+                          PlacePickerField, PeriodList), profiles/ (AllergiesSection, ConditionsSection),
                           settings/ (SettingsFrame, SettingsPage parts), shell/ (FirstSyncPending),
                           todos/ (TodoTick, TodoUndoStatus, LinkedTodos)
   app/lib/<area>/         every lib module, in a folder named after its docs/domain/ area (admin, app-shell, appointments, assistant,
                           auth, calendars, care-groups, connectors, care-periods, live-notes, marketing, medications, profiles, providers, search,
                           security-headers, timeline, todos) or core/ (api, rpc, form, contactForm, format, initials, paging,
                           redirect, zonedDay, urls); tests beside their modules; no index files: import the file
-                          <name>.sync.ts: an area's device queries (its tests .sync.test.ts, .sync.browser.test.tsx)
+                          <name>.sync.ts: an area's device queries, a screen's too (its tests .sync.test.ts, .sync.browser.test.tsx);
+                          shared reads: live-notes readNoteStart, tags taggedRecordIdsQuery
                           <area>/urls.ts: that area's URL builders and params; app-shell/appUrls.ts composes appUrls from them
                           (shared helpers in core/urls.ts)
   app/lib/sync/           plumbing only: client (lazy), index, schema, pageCache, useLiveRows, firstSync, uploader
-  app/libLayout.test.ts   the layout guard: nothing directly under lib/, area names, the sync/ allowlist, .sync.ts in areas
+  app/libLayout.test.ts   the layout guard: nothing directly under lib/, area names, the sync/ allowlist, .sync.ts in areas,
+                          device SQL only in *.sync.ts and sync/ (rows typed DeviceRow<table, cols> from sync/schema.ts)
+  app/lib/core/refusals.test.ts  device writers refuse through core/api.ts refuse/invalid and timeline.sync.ts canWrite
 packages/auth/            @caretook/auth (emails.ts: auth emails through notify)
 packages/notifications/   @caretook/notifications: registry, templates (react-email), notify + outbox, senders, cron, dev mail
 packages/api/             @caretook/api: router, procedures, errors, dto, sync upload (sync.ts, its table registry syncRegistry.ts), HTTP handler
@@ -76,7 +82,9 @@ packages/data/            @caretook/data
   src/permissions/        <area>.ts parts (each satisfies a partial Permissions), blocks.ts; permissions.ts spreads them
   src/db/                 client, types, migrate, clear, migrations/, seeds/
   src/db/schema/<area>/   tables + Zod (client-safe) by area, each folder with an index.ts; core/ holds the shared helpers (columns,
-                          uuidV5, timeZone, contactFields, entryTiming, rateLimit); index.ts lists the folders
+                          timeZone, contactFields, rateLimit); index.ts lists the folders; schemaLayout.test.ts keeps pure logic out
+  src/domain/<area>/      @caretook/data/domain: the pure logic (client-safe), same areas, an index.ts each; core/ has uuidV5,
+                          entryTiming, zonedDay, dayLabel
   src/google/             the Google Calendar client seam (client, real, fake), pushPlan, pullPlan
   src/models/, src/services/
 ```

@@ -24,7 +24,7 @@ import {
 import { CONNECTOR_READ_ONLY_BY_OWNER_LABEL } from "@caretook/data/schema";
 import { OFFLINE_ASSISTANTS } from "./assistants/assistants";
 
-// Group settings → Assistants (connectors slice 5): owners turn the switch
+// Group settings → Assistants: owners turn the switch
 // on, and off through a confirm saying how many it disconnects; owners and
 // admins see every member's connection and disconnect one; everyone else
 // sees the status and a link to their own connections. Online only, against
@@ -319,7 +319,7 @@ describe("group settings → Assistants' read only", () => {
   });
 });
 
-// The connect guide (connectors-2 slice 1): after the switch, for everyone.
+// The connect guide: after the switch, for everyone.
 const MCP_URL = mcpUrl(import.meta.env.VITE_API_ORIGIN, location.origin);
 const guide = () => document.querySelector<HTMLElement>('section[data-section="connect-guide"]');
 const guideUrl = () => guide()?.querySelector<HTMLInputElement>("input[data-guide-url]") ?? null;
@@ -390,7 +390,7 @@ describe("group settings → Assistants' connect guide", () => {
   });
 });
 
-// Asking the owners (connectors-2 slice 2): beside the off note, for
+// Asking the owners: beside the off note, for
 // everyone but owners, against stand-ins for `connector.myRequest` and
 // `connector.requestEnable`.
 const askButton = () => page.getByRole("button", { name: ASK_OWNERS });

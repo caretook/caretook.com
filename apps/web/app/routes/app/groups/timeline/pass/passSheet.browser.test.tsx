@@ -2,10 +2,10 @@ import type { DeviceRoute } from "../../../../../../test/device";
 import type { Fixture } from "../../../../../../test/fixtures";
 
 import { describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
-import { found } from "../../../../../../test/found";
+import { page, userEvent } from "vitest/browser";
+import { found, waitUntil } from "../../../../../../test/found";
 import { renderWithDevice } from "../../../../../../test/device";
-import { at, fx, medicationPass, newId } from "../../../../../../test/fixtures";
+import { at, fx, medicationPass, newId, recordTag, tag } from "../../../../../../test/fixtures";
 import * as timeline from "../route";
 import { TIMELINE_URL } from "../timelineWorld";
 import * as passSheet from "./route";
@@ -18,6 +18,10 @@ import * as passSheet from "./route";
 // timeline. The device never connects, so every write here is the offline
 // one too. The sheet's form rules are passSheet.test.ts's; the fold is
 // passLogs.test.ts's; the row's look is timelineStrips.browser.test.tsx's.
+// The row's ⋯ menu is the entries' (Edit, Copy link, Delete for writers;
+// Copy link for viewers): Edit opens the sheet, Delete removes the round with
+// no confirm (every dose of the round, even under a filter showing only
+// some), and its toast's Undo brings the same doses back.
 
 const ROUTES: DeviceRoute[] = [
   {
@@ -163,6 +167,27 @@ describe("a pass log", () => {
     expect(SHEET()).toBeNull();
   });
 
+  test("a deleted medication in the round reads Removed medication, in the row and on the sheet", async () => {
+    // Scrubbed as a delete leaves it: no name or strength.
+    const gone = { ...QC, row: { ...QC.row, name: "", strength: null, deleted_at: at() } };
+    const device = await renderWithDevice({
+      route: ROUTES,
+      url: DOSE_URL,
+      fixtures: [LOG_PASS, QA, QB, gone, QD, DA, DB, DC],
+    });
+    await expect.poll(rowText).toBe("Log: 2 given, 1 refused");
+    await userEvent.click(await found(() => row()?.querySelector("[data-pass-log-toggle]")));
+    await expect
+      .poll(() => [...row()!.querySelectorAll("[data-pass-log-doses] li")].map((li) => li.textContent))
+      .toContain("Removed medication: Refused");
+    await openSheet(device);
+    const legends = [...FORM()!.querySelectorAll("fieldset[data-pass-dose] legend")].map(
+      (l) => l.textContent,
+    );
+    expect(legends).toContain("Removed medication");
+    expect(legends.some((l) => l?.includes("(removed)"))).toBe(false);
+  });
+
   test("a viewer sees the row but no sheet link; the sheet's URL is the timeline, filters kept", async () => {
     const device = await open("viewer");
     await expect.poll(() => row()?.querySelector('a[aria-label^="Edit"]')).toBeNull();
@@ -170,5 +195,120 @@ describe("a pass log", () => {
     const sheet = await open("viewer", `${SHEET_URL}?kind=dose`);
     await expect.poll(() => sheet.location()).toBe(DOSE_URL);
     expect(SHEET()).toBeNull();
+  });
+});
+
+const actions = () => row()?.querySelector<HTMLButtonElement>('button[aria-label^="Actions for"]') ?? null;
+const menuItems = () => [...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent?.trim());
+const openMenu = async () => {
+  await userEvent.click(await found(actions));
+  await waitUntil(() => menuItems().length > 0, "the round's ⋯ menu");
+};
+/** The round's dose rows by id: who logged each, and whether it's live. */
+const authors = (device: { query: <T>(sql: string, p?: unknown[]) => Promise<T[]> }) =>
+  device.query<{ id: string; created_by: string | null; live: number }>(
+    "SELECT id, created_by, deleted_at IS NULL AS live FROM timeline_entry WHERE kind = 'dose' AND json_extract(details, '$.passLogId') = ? ORDER BY id",
+    [LOG],
+  );
+const REMOVED_TOAST = () => document.querySelector<HTMLElement>(`[data-pass-log-removed="${LOG}"]`);
+
+describe("a pass log's ⋯ menu", () => {
+  test("a writer's has Edit, Copy link and Delete; a viewer's has Copy link only", async () => {
+    const device = await open();
+    expect(actions()?.getAttribute("aria-label")).toMatch(/^Actions for Log log at /);
+    await openMenu();
+    expect(menuItems()).toEqual(["Edit", "Copy link", "Delete"]);
+    await userEvent.keyboard("{Escape}");
+    await waitUntil(() => !document.querySelector("[role=menu]"), "the menu closed");
+    await device.screen.unmount();
+
+    await open("viewer");
+    await openMenu();
+    expect(menuItems()).toEqual(["Copy link"]);
+  });
+
+  test("Edit opens the round's pass sheet", async () => {
+    const device = await open();
+    await openMenu();
+    await userEvent.click(page.getByRole("menuitem", { name: "Edit" }));
+    await expect.poll(() => device.location()).toBe(`${SHEET_URL}?kind=dose`);
+    await expect.poll(fieldsets).toBe(3);
+  });
+
+  test("Delete removes every dose in the round with no confirm; the toast's Undo brings them back", async () => {
+    const device = await open();
+    const before = await authors(device);
+    expect(before.map((r) => r.id).sort()).toEqual([DA.id, DB.id, DC.id].sort());
+    await openMenu();
+    await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
+    await expect.poll(row).toBeNull();
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    const gone = await logRows(device);
+    expect(gone).toHaveLength(3);
+    expect(gone.every((d) => d.live === 0)).toBe(true);
+
+    const toast = await found(REMOVED_TOAST);
+    expect(toast.textContent).toContain("Log log deleted");
+    await userEvent.click(
+      await found(() =>
+        [...(REMOVED_TOAST()?.querySelectorAll("button") ?? [])].find(
+          (b) => b.textContent?.trim() === "Undo",
+        ),
+      ),
+    );
+    await expect.poll(rowText).toBe("Log: 2 given, 1 refused");
+    const back = (await logRows(device)).filter((d) => d.live === 1);
+    expect(back).toEqual(
+      expect.arrayContaining([
+        { medicationId: QA.id, status: "given", amount: "1 tablet", live: 1 },
+        { medicationId: QB.id, status: "given", amount: "1 tablet", live: 1 },
+        { medicationId: QC.id, status: "refused", amount: "1 tablet", live: 1 },
+      ]),
+    );
+    expect(back).toHaveLength(3);
+
+    // The same rows came back (no new doses), each its author's, and the
+    // upload is their restore: a PATCH clearing deleted_at with the words the
+    // delete scrubbed, never a new PUT.
+    const ids = [DA.id, DB.id, DC.id];
+    expect(await authors(device)).toEqual(before);
+    const ops = (await device.queued()).filter((op) => ids.includes(op.id));
+    expect(ops.some((op) => op.op === "PUT")).toBe(false);
+    const undone = ops.filter((op) => op.data && "deleted_at" in op.data && op.data.deleted_at === null);
+    expect(undone.map((op) => op.id).sort()).toEqual([...ids].sort());
+    for (const op of undone)
+      expect(JSON.parse(String(op.data?.details))).toMatchObject({ amount: "1 tablet" });
+  });
+
+  test("under a filter that shows part of the round, Delete still removes every dose in it, and Undo brings them all back", async () => {
+    const AM = tag("Morning");
+    const device = await renderWithDevice({
+      route: ROUTES,
+      url: `${DOSE_URL}&tag=${AM.id}`,
+      fixtures: [...ROUND, AM, recordTag(AM.id, DA.id), recordTag(AM.id, DC.id)],
+    });
+    await expect.poll(rowText).toBe("Log: 1 given, 1 refused");
+    await openMenu();
+    await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
+    await expect.poll(row).toBeNull();
+    const gone = await logRows(device);
+    expect(gone).toHaveLength(3);
+    expect(gone.every((d) => d.live === 0)).toBe(true);
+
+    await userEvent.click(
+      await found(() =>
+        [...(REMOVED_TOAST()?.querySelectorAll("button") ?? [])].find(
+          (b) => b.textContent?.trim() === "Undo",
+        ),
+      ),
+    );
+    await expect.poll(async () => (await logRows(device)).filter((d) => d.live === 1).length).toBe(3);
+    expect((await logRows(device)).filter((d) => d.live === 1)).toEqual(
+      expect.arrayContaining([
+        { medicationId: QA.id, status: "given", amount: "1 tablet", live: 1 },
+        { medicationId: QB.id, status: "given", amount: "1 tablet", live: 1 },
+        { medicationId: QC.id, status: "refused", amount: "1 tablet", live: 1 },
+      ]),
+    );
   });
 });

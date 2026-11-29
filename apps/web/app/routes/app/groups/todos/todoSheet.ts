@@ -56,7 +56,7 @@ export function useAssigneeMembers(groupId: string, initial: MemberRow[]): Assig
   return useMemo(() => rows.map((r) => ({ userId: r.user_id, name: r.name })), [rows]);
 }
 
-// --- Link choices (todos slice 3) -------------------------------------------
+// --- Link choices -----------------------------------------------------------
 
 /** What the todo form's link pickers read: providers and medications (deleted too, for a chosen one's chip) and recent and upcoming events. */
 export type LinkChoiceRows = {

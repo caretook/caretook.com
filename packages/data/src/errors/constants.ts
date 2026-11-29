@@ -55,6 +55,9 @@ export const DB_ERRORS = {
   "db:reset:notStaging": {
     message: "Refusing to reset: only staging (APP_ENV=staging) can be wiped and reseeded",
   },
+  "db:reset:onboarding": {
+    message: "Failed to reset the onboarding test account",
+  },
   "db:reset:cycle": {
     message: "Refusing to reset: tables reference each other in a cycle, so there is no safe delete order",
   },
@@ -126,6 +129,9 @@ export const MODEL_ERRORS = {
   "careGroupMemberModel:lockOwners": {
     message: "Failed to lock group owners",
   },
+  "careGroupMemberModel:lockForChange": {
+    message: "Failed to lock the membership",
+  },
   "careGroupMemberModel:lockGroupMembers": {
     message: "Failed to lock group members",
   },
@@ -168,6 +174,9 @@ export const MODEL_ERRORS = {
   },
   "noteDocumentModel:lock": {
     message: "Failed to lock the live document",
+  },
+  "noteDocumentModel:lockOwner": {
+    message: "Failed to lock the live document's owner",
   },
   "noteDocumentModel:pending": {
     message: "Failed to count the live document's pending updates",
@@ -237,6 +246,15 @@ export const MODEL_ERRORS = {
   },
   "todoModel:restore": {
     message: "Failed to restore the todo",
+  },
+  "todoModel:lockById": {
+    message: "Failed to lock the todo",
+  },
+  "todoModel:transactionNow": {
+    message: "Failed to read the database's clock",
+  },
+  "todoModel:stampMadeAfter": {
+    message: "Failed to stamp the next todo's creation time",
   },
   "adminAuditLogModel:insert": {
     message: "Failed to record the audit entry",

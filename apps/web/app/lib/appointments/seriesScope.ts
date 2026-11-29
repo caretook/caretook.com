@@ -3,7 +3,7 @@ import type { TimedEntry } from "./upcoming";
 import { entryTiming } from "./upcoming";
 
 // When a change to a series visit asks "Only this visit" or "This and later
-// visits" (appointments-2, slice 2), and how the question is worded. Pure;
+// visits", and how the question is worded. Pure;
 // web:unit tests it. The writes are `planSeriesEdit`'s (`@caretook/data/series`).
 
 export type SeriesAction = "edit" | "cancel" | "reschedule" | "delete";

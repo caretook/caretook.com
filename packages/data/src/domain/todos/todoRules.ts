@@ -1,4 +1,4 @@
-import { EASY_ROLE_NAMES, WRITER_ROLES, hasGroupRole } from "../../constants/roles";
+import { WRITER_ROLES, completesOnlyAssigned, hasGroupRole } from "../../constants/roles";
 import { repeatText } from "../appointments/repeatRule";
 import { localDate } from "../core/entryTiming";
 
@@ -126,14 +126,11 @@ export const TODO_WRITER_ROLES = WRITER_ROLES;
 
 export const isTodoWriter = (role: string | null | undefined) => hasGroupRole(TODO_WRITER_ROLES, role);
 
-/**
- * The roles that may only tick (and untick) a todo assigned to them: a
- * viewer and both easy roles. Every other change is refused.
- */
-export const TODO_COMPLETER_ROLES = ["viewer", ...EASY_ROLE_NAMES] as const;
+/** The roles that may only tick (and untick) a todo assigned to them; from the role module. */
+export { TODO_COMPLETER_ROLES } from "../../constants/roles";
 
 /** Whether `role` only completes its own todos (`TODO_COMPLETER_ROLES`). */
-export const isTodoCompleter = (role: string | null | undefined) => hasGroupRole(TODO_COMPLETER_ROLES, role);
+export const isTodoCompleter = completesOnlyAssigned;
 
 /**
  * Whether someone may tick a todo done (or reopen it): writers always; a
@@ -236,3 +233,12 @@ export const todoRepeatText = (
  * explicit delete.
  */
 export const UNDO_NEXT_METADATA = "todo:undoNext";
+
+/**
+ * The upload's flag on a tick's next occurrence (the device's `_metadata` on
+ * the twin `completeTodo` writes, B-387): the server's own tick makes that
+ * row, so a flagged twin never creates one (`todoService.upsertOccurrence`).
+ * A stale tick's twin can't bring back a chain someone stopped meanwhile; a
+ * skip's twin is unflagged, a writer's create.
+ */
+export const TICK_NEXT_METADATA = "todo:tickNext";

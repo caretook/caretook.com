@@ -28,6 +28,7 @@ import {
   passStateText,
   passTitle,
 } from "./medicationDisplay";
+import { REMOVED_PASS } from "./medicationPass";
 
 const MED = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0001";
 const MORNING = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b9d1001";
@@ -90,6 +91,24 @@ describe("schedule wording", () => {
   it("says as needed, with the maximum when there is one", () => {
     expect(scheduleText({ type: "asNeeded", maxPerDay: 4 })).toBe("As needed, up to 4 a day");
     expect(scheduleText({ type: "asNeeded" })).toBe("As needed");
+  });
+  it("reads an interval with its anchor, and its amount when it differs from the usual dose", () => {
+    const every = (from: "due" | "given", everyMinutes: number, amount?: string) => ({
+      type: "interval" as const,
+      everyMinutes,
+      from,
+      startsAt: "2026-03-02T16:00:00.000Z",
+      ...(amount ? { amount } : {}),
+    });
+    expect(scheduleText(every("due", 240))).toBe("Every 4 hours, from the due time");
+    expect(scheduleText(every("given", 60))).toBe("Every hour, from when given");
+    expect(scheduleText(every("given", 360, "500 mg"))).toBe("Every 6 hours, from when given (500 mg)");
+    expect(scheduleText(every("due", 480, "2 tablets"), PASSES, "1 tablet")).toBe(
+      "Every 8 hours, from the due time (2 tablets)",
+    );
+    expect(scheduleText(every("due", 480, "1 tablet"), PASSES, "1 tablet")).toBe(
+      "Every 8 hours, from the due time",
+    );
   });
   it("notes the recipient's zone only when the device is elsewhere", () => {
     expect(scheduleZoneNote("America/Los_Angeles", "America/Los_Angeles")).toBeNull();
@@ -261,6 +280,20 @@ describe("change wording", () => {
       ),
     ).toBe("Changed schedule Morning and Evening → As needed, up to 2 a day");
     expect(scheduleChangeParts({ type: "asNeeded" }, at({ passId: MORNING }))).toBeNull();
+  });
+  it("names a deleted pass, its name cleared by the delete, Removed med time (data-rights)", () => {
+    const scrubbed = PASSES.map((p) => (p.id === MORNING ? { ...p, name: "" } : p));
+    const at = (...slots: ({ passId: string } | { time: string })[]) => ({
+      type: "scheduled" as const,
+      slots,
+    });
+    expect(scheduleText(at({ passId: MORNING }, { time: "14:00" }), scrubbed)).toBe(
+      `${REMOVED_PASS} and 14:00`,
+    );
+    expect(scheduleChangeParts(at({ passId: MORNING }), at({ passId: EVENING }), scrubbed)).toEqual([
+      "added to Evening",
+      `removed from ${REMOVED_PASS}`,
+    ]);
   });
   it("adds a schedule edit to a restart", () => {
     expect(

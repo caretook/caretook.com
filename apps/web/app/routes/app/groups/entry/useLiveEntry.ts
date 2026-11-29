@@ -8,7 +8,7 @@ import type { MaterializeInput } from "~/lib/live-notes/liveEntry.sync";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";
 import type { EntryPageData } from "./loadEntry";
 
-import { canChangeEntry, canHaveNoteDocument, noteText } from "@caretook/data/schema";
+import { canHaveNoteDocument } from "@caretook/data/schema";
 import { useCallback, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { toast } from "~/components/ui";
@@ -27,10 +27,11 @@ import {
   plannerReturnUrl,
 } from "~/lib/appointments/plannerReturn";
 import { entryOriginFrom, entryOriginState } from "~/lib/timeline/entryOrigin";
+import { entrySql } from "~/lib/timeline/entryPage.sync";
 import { materializeLiveEntry } from "~/lib/live-notes/liveEntry.sync";
 import { linkProvider } from "~/lib/providers/providers.sync";
 import { removeEntry, toTimelineEntry, updateEntry } from "~/lib/timeline/timeline.sync";
-import { entrySql } from "./loadEntry";
+import { canChangeEntry, noteText } from "@caretook/data/domain";
 
 export type LiveEntry = {
   /** The entry as it is now: the stored row (live), else the draft. */
@@ -181,7 +182,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
   /** Make a series from this entry (its first visit keeps the entry's id), with the schedule, title and place given. */
   const startSeries = useCallback(
     async (rule: string, from: { schedule: Schedule; title: string | null; place: string | null }) => {
-      if (!isLiveEntryKind(draft.kind)) return { ok: false as const, error: "Only notes and events repeat" };
+      if (draft.kind !== "event") return { ok: false as const, error: "Only events repeat" };
       const timing = draftTiming(from.schedule, {
         entryTimeZone: draft.timeZone,
         recipientTimeZone: recipient?.timeZone ?? draft.timeZone,

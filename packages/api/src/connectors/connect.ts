@@ -10,6 +10,7 @@ import {
   connectorGrantService,
   isConnectorScope,
   isEasyRole,
+  isOwnerRole,
   isError,
   readOnlyByOwner,
   scopesForRole,
@@ -158,7 +159,7 @@ const offGroups = async (authUser: AuthUser, groups: MemberGroup[]) => {
   for (const { enabled, groupReadOnly: _groupReadOnly, ...group } of groups) {
     if (enabled) continue;
     let askedAt: string | null = null;
-    if (group.role !== "owner") {
+    if (!isOwnerRole(group.role)) {
       const last = await assistantRequestService.latest({ authUser }, group.id);
       if (isError(last)) return last;
       askedAt = last ? new Date(last.requestedAt).toISOString() : null;

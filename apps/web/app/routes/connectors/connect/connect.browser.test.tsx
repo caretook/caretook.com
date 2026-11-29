@@ -12,10 +12,10 @@ import { found } from "../../../../test/found";
 import { connectReturn, ConnectSuccess } from "./ConnectConsent";
 import * as connect from "./route";
 
-// /connect (connectors PRD), on loader data: the client and where it returns
+// /connect, on loader data: the client and where it returns
 // to, the group picker, the scope by role (a viewer reads only), Connect
 // disabled until the consent is ticked, Cancel, the dead ends, and the
-// success step (connectors-2): the group, three examples, Return and the
+// success step: the group, three examples, Return and the
 // auto-return. Leaving the page is `connectReturn.go`, stood in for here. Which
 // groups are eligible, the signed query, the grant and the code are the
 // server's: packages/api/src/connectors/oauth.int.test.ts and
@@ -103,10 +103,21 @@ describe("/connect", () => {
     await expect.element(page.getByText(CONNECTOR_CONSENT_TEXT)).toBeVisible();
   });
 
+  // The server records CONNECTOR_CONSENT_VERSION on the grant
+  // (connectorGrant.int.test.ts); the page shows the words that version means.
+  test("shows the consent that names tags (connectors-5), on the tickbox", async () => {
+    await open(consent);
+    const checkbox = page.getByRole("checkbox");
+    await expect.element(checkbox).toHaveAccessibleName(/\btags\b/);
+    await expect.element(checkbox).not.toBeChecked();
+  });
+
   test("offers read and write to a caretaker, and read only to a viewer", async () => {
     await open(consent);
     await expect.element(radio("Read only")).toBeChecked();
     await expect.element(radio("Read and add entries")).toBeVisible();
+    // A caretaker may write, so no read-only line.
+    expect(document.querySelector("[data-read-only]")).toBeNull();
 
     await userEvent.click(radio("Read and add entries"));
     await userEvent.click(radio("Lee household (Uncle Lee)"));
@@ -220,7 +231,7 @@ describe("/connect", () => {
   });
 });
 
-// The empty state's groups (connectors-2 slice 2): each group with the
+// The empty state's groups: each group with the
 // switch off, where a member who isn't an owner asks its owners.
 const ASKED_AT = new Date(Date.now() - 86_400_000).toISOString();
 const offPage: ConnectPage = {
@@ -253,7 +264,8 @@ describe("/connect with no group that allows assistants", () => {
     // A viewer who asked yesterday: Asked on, no button.
     expect(viewerRow.querySelector("[data-asked-on]")?.textContent).toBe(askedOn(ASKED_AT));
     expect(viewerRow.querySelector("button")).toBeNull();
-    // An owner: no button, a link to turn it on.
+    // An owner: the owner's wording, no button, a link to turn it on.
+    expect(ownerRow.textContent).toContain("You’re an owner:");
     expect(ownerRow.querySelector("button")).toBeNull();
     expect(ownerRow.querySelector("a")?.getAttribute("href")).toBe("/app/groups/g-3/settings/assistants");
 

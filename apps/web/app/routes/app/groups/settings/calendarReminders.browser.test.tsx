@@ -13,8 +13,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { found } from "../../../../../test/found";
 import { fx, TEST_GROUP } from "../../../../../test/fixtures";
 
-// The Reminders card on Calendar & reminders (calendars, appointments-2
-// slice 6): turning reminder emails on, picking up to three lead times, the
+// The Reminders card on Calendar & reminders: turning reminder emails on, picking up to three lead times, the
 // note on todos, a viewer's own, and offline with nothing on the device. The
 // server is the test's stand-in for `calendars.settings.*`; what it decides
 // (and what the sweep sends) is in the integration tests.

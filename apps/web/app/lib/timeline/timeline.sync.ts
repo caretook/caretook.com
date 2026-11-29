@@ -5,29 +5,32 @@ import type {
   TimelineEntryUpdateInput,
   VitalReading,
 } from "@caretook/data/schema";
-import type { ActionResult } from "../core/api";
+import type { ActionResult, SchemaFailure } from "../core/api";
 import type { GroupMember, LatestVital, MyGroup, TimelineEntry } from "../core/rpc";
 import type { SyncDb } from "../sync/index";
 
 import { WRITERS, isLoggerRole } from "@caretook/data/permissions";
+import {
+  isKnownReading,
+  isSymptomDetails,
+  symptomTypeId,
+  timelineEntryContentZSchema,
+} from "@caretook/data/schema";
+import { and, eq, isNull } from "drizzle-orm";
+import { invalid as invalidAs } from "../core/api";
+import { changedColumns } from "../core/changedColumns";
+import { isEntryKind } from "./entryDisplay";
+import { addSymptomTypeIn } from "./symptomTypes.sync";
+import { TIMELINE_KINDS } from "./timelineFilters";
+import { timelineEntries } from "../sync/schema";
 import {
   DEVICE_FUTURE_SKEW_MS,
   FUTURE_DATE_MESSAGE,
   FUTURE_KINDS,
   canChangeEntry,
   canLogEntry,
-  isKnownReading,
-  isSymptomDetails,
   isTooFarAhead,
-  symptomTypeId,
-  timelineEntryContentZSchema,
-} from "@caretook/data/schema";
-import { and, eq, isNull } from "drizzle-orm";
-import { changedColumns } from "../core/changedColumns";
-import { isEntryKind } from "./entryDisplay";
-import { addSymptomTypeIn } from "./symptomTypes.sync";
-import { TIMELINE_KINDS } from "./timelineFilters";
-import { timelineEntries } from "../sync/schema";
+} from "@caretook/data/domain";
 
 // Local reads and writes for the timeline screens. Reads are plain SQL for
 // `useLiveQuery`; rows map to the same shapes the oRPC API returns, so the
@@ -177,7 +180,7 @@ export type EntryFilters = {
    */
   symptoms?: readonly string[] | null;
   /**
-   * Only entries carrying this tag (`?tag=`, tags PRD), by a `record_tag`
+   * Only entries carrying this tag (`?tag=`), by a `record_tag`
    * subquery; ANDed with `match`, never in place of it. None means every entry.
    */
   tag?: string | null;
@@ -393,6 +396,18 @@ export const upcomingQuery = (groupId: string, filters: EntryFilters, now: Date)
   return { sql: `SELECT * ${window.sql}`, params: window.params };
 };
 
+/** One entry as the device has it, in any group and deleted or not (an edit sheet's guard decides). */
+export const entryByIdQuery = (id: string): LocalQuery => ({
+  sql: "SELECT * FROM timeline_entry WHERE id = ?",
+  params: [id],
+});
+
+/** One of a group's live entries: no row means deleted (or moved out of reach). */
+export const liveEntryQuery = (id: string, groupId: string): LocalQuery => ({
+  sql: "SELECT * FROM timeline_entry WHERE id = ? AND group_id = ? AND deleted_at IS NULL",
+  params: [id, groupId],
+});
+
 export type GroupRow = {
   id: string;
   name: string | null;
@@ -497,11 +512,9 @@ export const readRows = <T>(db: SyncDb, query: LocalQuery) => db.powersync.getAl
 // Writes
 // ---------------------------------------------------------------------------
 
-export const invalid = (error: { issues: { path: PropertyKey[]; message: string }[] }): ActionResult => ({
-  ok: false,
-  error: "The timeline entry is invalid",
-  issues: error.issues.map(({ path, message }) => ({ path: path.map(String).join("."), message })),
-});
+/** A failed check of a timeline entry, as the core refusal. */
+export const invalid = (error: SchemaFailure): ActionResult =>
+  invalidAs("The timeline entry is invalid", error);
 
 export const forbidden: ActionResult = {
   ok: false,
@@ -519,6 +532,12 @@ export const groupFor = async (db: SyncDb, groupId: string) => {
   const rows = await readRows<GroupRow>(db, myGroupsQuery(db.userId));
   const row = rows.find((g) => g.id === groupId);
   return row ? toMyGroup(row) : null;
+};
+
+/** Whether this device's user may change setup and anyone's data in the group (the writer roles). */
+export const canWrite = async (db: SyncDb, groupId: string) => {
+  const group = await groupFor(db, groupId);
+  return !!group?.role && WRITER_ROLES.includes(group.role);
 };
 
 /** Whether this device's user may log in the group (writers, and an Easy helper). */

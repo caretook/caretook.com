@@ -7,6 +7,7 @@ import type {
   Tx,
 } from "../db";
 import type { IncludeDeleted } from "../models/medicationPass";
+import type { ChangeTimes } from "../db/schema";
 import type { ServiceContext } from "./types";
 
 import { SYSTEM_USER } from "../constants";
@@ -27,13 +28,13 @@ import {
   passMovedId,
   passNameTaken,
   timelineEntryContentZSchema,
-  toChangeTime,
   withoutPass,
+  changeTimes,
 } from "../db/schema";
 import { isError, newError } from "../errors";
 import { careRecipientModel, medicationModel, medicationPassModel, timelineEntryModel } from "../models";
 import { rejectError } from "../permissions";
-import { asCreated, unchanged } from "./upserted";
+import { createIfAbsent } from "./upserted";
 import { resolveRecipient } from "./medicationService";
 
 // A care group's medication passes (Morning, Evening…). Write through here,
@@ -58,8 +59,8 @@ const tooMany = () => newError({ code: "medicationPassService:tooMany" });
 /** When a save happened, as with medications: a device passes its row's `updated_at`. */
 export type PassWriteOptions = { changedAt?: string | null };
 
-const changeTimeOf = (opts: PassWriteOptions) =>
-  (opts.changedAt ? toChangeTime(opts.changedAt) : null) ?? new Date().toISOString();
+/** The save's change times: the device's for the entry's id, never later than now for its date. */
+const changeTimeOf = (opts: PassWriteOptions) => changeTimes(opts.changedAt);
 
 const system = (tx: Tx) => ({ authUser: SYSTEM_USER, tx });
 
@@ -95,7 +96,7 @@ const medicationsWithPass = async (tx: Tx, groupId: string, passId: string) => {
 const writeMoved = async (
   ctx: ServiceContext,
   tx: Tx,
-  { before, after, changedAt }: { before: MedicationPass; after: MedicationPass; changedAt: string },
+  { before, after, changedAt }: { before: MedicationPass; after: MedicationPass; changedAt: ChangeTimes },
 ) => {
   const medications = await medicationsWithPass(tx, after.groupId, after.id);
   if (isError(medications)) return medications;
@@ -106,7 +107,7 @@ const writeMoved = async (
   );
   if (!details) return null;
 
-  const id = passMovedId(after.id, changedAt);
+  const id = passMovedId(after.id, changedAt.key);
   const existing = await timelineEntryModel.getById(id, { ...system(tx), includeDeleted: true });
   if (isError(existing)) return existing;
   if (existing) return existing;
@@ -116,7 +117,7 @@ const writeMoved = async (
   const timeZone = recipient?.timeZone ?? "UTC";
   const content = timelineEntryContentZSchema.safeParse({
     kind: "medicationChange",
-    occurredAt: changedAt,
+    occurredAt: changedAt.date,
     timeZone,
     details,
   });
@@ -130,7 +131,7 @@ const writeMoved = async (
       groupId: after.groupId,
       recipientId: after.recipientId,
       kind: "medicationChange",
-      occurredAt: changedAt,
+      occurredAt: changedAt.date,
       timeZone,
       title: null,
       body: null,
@@ -248,16 +249,17 @@ export const upsert = (ctx: ServiceContext, input: MedicationPassUpsertInput, _o
     if (!parsed.success) return invalid(parsed.error);
     const { id, groupId, recipientId } = parsed.data;
 
-    const existing = await medicationPassModel.getById(id, { ...system(tx), includeDeleted: true });
-    if (isError(existing)) return existing;
-    if (!existing) return asCreated(await create({ ...ctx, tx }, input));
-
-    const visible = await medicationPassModel.getById(id, { ...ctx, tx, includeDeleted: true });
-    if (isError(visible)) return visible;
-    if (!visible) return rejectError(ctx.authUser);
-    if (visible.groupId !== groupId || (recipientId !== undefined && visible.recipientId !== recipientId))
-      return newError({ code: "medicationPassService:immutable" });
-    return unchanged(visible);
+    return createIfAbsent({
+      ctx,
+      tx,
+      getById: medicationPassModel.getById,
+      id,
+      create: () => create({ ...ctx, tx }, input),
+      immutable: (visible) =>
+        visible.groupId !== groupId || (recipientId !== undefined && visible.recipientId !== recipientId)
+          ? newError({ code: "medicationPassService:immutable" })
+          : undefined,
+    });
   }, ctx);
 
 /**

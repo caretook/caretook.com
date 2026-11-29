@@ -15,7 +15,8 @@ import type { DoseSlot, DoseWarning } from "./dueDoses";
 
 import { timeInZone } from "../../../domain/core/zonedDay";
 import { isPassSlot, slotKey } from "./medication";
-import { sortPasses } from "./medicationPass";
+import { passLabel, sortPasses } from "./medicationPass";
+import { intervalText } from "./intervalRule";
 
 // How medications, their schedules, doses and changes read on screen: the
 // list, the medication page and its history (and later the timeline's rows,
@@ -62,11 +63,11 @@ export const clockTime = (time: string) => time.replace(/^0(\d:)/, "$1");
 export const listText = (items: readonly string[]) =>
   items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 
-/** What schedule wording needs of a pass (deleted ones too, so old schedules keep their names). */
+/** What schedule wording needs of a pass (deleted ones too, so old schedules keep their slots: `REMOVED_PASS`). */
 export type SchedulePass = Pick<PassLike, "id" | "name" | "time" | "sortOrder">;
 
 /** A slot's amount as the schedule shows it: only when it's set and differs from the usual dose. */
-const shownAmount = (slot: ScheduleSlot, dose: string | null | undefined) => {
+const shownAmount = (slot: { amount?: string }, dose: string | null | undefined) => {
   const amount = slot.amount?.trim();
   return amount && amount !== dose?.trim() ? amount : null;
 };
@@ -96,16 +97,17 @@ const slotLabels = (
     return amount ? `${name} (${amount})` : name;
   };
   return [
-    ...inPasses.map((p) => label(p.name, p.slot)),
+    ...inPasses.map((p) => label(passLabel(p), p.slot)),
     ...own.map((slot) => label(clockTime(slot.time), slot)),
   ];
 };
 
 /**
  * "Morning and Evening", "Morning (1000 mg), Evening (500 mg) and 14:00",
- * "8:00 and 20:00", "As needed, up to 4 a day", "As needed". Passes read by
- * name, in their order, then times of their own; a slot's amount shows when
- * it differs from `dose` (the medication's usual dose).
+ * "8:00 and 20:00", "Every 4 hours, from when given (500 mg)", "As needed,
+ * up to 4 a day", "As needed". Passes read by name, in their order, then
+ * times of their own; a slot's (or an interval's) amount shows when it
+ * differs from `dose` (the medication's usual dose).
  */
 export const scheduleText = (
   schedule: MedicationSchedule,
@@ -113,6 +115,12 @@ export const scheduleText = (
   dose?: string | null,
 ) => {
   if (schedule.type === "scheduled") return listText(slotLabels(schedule.slots, passes, dose)) || "Every day";
+  if (schedule.type === "interval") {
+    const text = intervalText(schedule);
+    const amount = shownAmount(schedule, dose);
+    const capitalized = text.charAt(0).toUpperCase() + text.slice(1);
+    return amount ? `${capitalized} (${amount})` : capitalized;
+  }
   return schedule.maxPerDay ? `As needed, up to ${schedule.maxPerDay} a day` : "As needed";
 };
 
@@ -226,8 +234,11 @@ export const scheduleChangeParts = (
   const was = byKey(before.slots);
   const now = byKey(after.slots);
   const passOf = new Map(passes.map((p) => [p.id, p]));
-  const name = (slot: ScheduleSlot) =>
-    isPassSlot(slot) ? (passOf.get(slot.passId)?.name ?? "a med time") : clockTime(slot.time);
+  const name = (slot: ScheduleSlot) => {
+    if (!isPassSlot(slot)) return clockTime(slot.time);
+    const pass = passOf.get(slot.passId);
+    return pass ? passLabel(pass) : "a med time";
+  };
   // Passes in their order (unknown ones last), then times by time.
   const passRank = new Map(sortPasses(passes).map((p, index) => [p.id, index]));
   const rank = (slot: ScheduleSlot) =>

@@ -10,7 +10,7 @@ import { DeleteTagDialog } from "./DeleteTagDialog";
 const NO_USES: { uses: number }[] = [];
 
 /**
- * One tag's rename in the picker (tags PRD): the name in a box, saved as a
+ * One tag's rename in the picker: the name in a box, saved as a
  * local write (every chip follows), with a taken name refused inline. For an
  * owner, Delete too, after a native <dialog> naming how many records carry
  * the tag; the records stay. Who may open it is the picker's

@@ -1,12 +1,15 @@
 import type { SyncDb } from "../sync/index";
 import type { LocalQuery } from "../timeline/timeline.sync";
 import type { NoteBlock } from "./noteRichText";
+import type { NoteDocParts } from "./noteStart.sync";
 
-import { buildNoteDoc, fromBase64, noteText, toBase64 } from "@caretook/data/schema";
 import * as Y from "yjs";
 import { noteUpdates } from "../sync/schema";
 import { toLocalTimestamp } from "../timeline/timeline.sync";
 import { noteRichText } from "./noteRichText";
+import { buildNoteDoc, fromBase64, noteText, toBase64 } from "@caretook/data/domain";
+
+export { readNoteStart, type NoteDocParts } from "./noteStart.sync";
 
 // Live documents on this device. A document's state is its snapshot plus
 // every pending update row; both arrive through sync, so the editor works
@@ -135,8 +138,6 @@ const FROM_DB = Symbol("caretook:fromDb");
 const FLUSH_IDLE_MS = 250;
 /** …and at least this often while typing continues. */
 const FLUSH_MAX_MS = 1000;
-
-export type NoteDocParts = { snapshot: string | null; updates: { id: string; data: string | null }[] };
 
 const applyPart = (doc: Y.Doc, data: string | null) => {
   if (!data) return;

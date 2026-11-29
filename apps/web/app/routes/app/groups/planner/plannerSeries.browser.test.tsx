@@ -22,7 +22,7 @@ import {
 import { pickTime } from "../../../../../test/timeSelect";
 import { deviceTime } from "../../../../../test/zone";
 
-// Editing a series on the test device (appointments-2, slice 2): the
+// Editing a series on the test device: the
 // SeriesScopeDialog before Edit, Cancel, Reschedule and Delete on a series
 // visit's ⋯ (Upcoming, the timeline and the entry page), and before an edit
 // typed on a visit's page; both choices of each; the series sheet for "This
@@ -146,13 +146,14 @@ describe("the scope dialog in Upcoming", () => {
       "Cancel event",
       "Remind me",
       "Print",
+      "Copy link",
       "Delete",
     ]);
     await userEvent.keyboard("{Escape}");
     await device.screen.unmount();
 
     await openPlanner({ extra: SERIES, role: "viewer" });
-    expect(await rowMenu(FRI_20.id)).toEqual(["Remind me", "Print"]);
+    expect(await rowMenu(FRI_20.id)).toEqual(["Remind me", "Print", "Copy link"]);
     expect(SCOPE()).toBeNull();
   });
 

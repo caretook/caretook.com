@@ -44,15 +44,11 @@ export const CARE_GROUPS_PERMISSIONS = {
         emergencyRank: SYSTEM_ONLY,
         isPrimaryContact: SYSTEM_ONLY,
         emergencyDroppedAt: SYSTEM_ONLY,
-        // Retired by the easy roles (simple-mode PRD): nobody writes them.
-        simpleMode: SYSTEM_ONLY,
-        simpleModeLocked: SYSTEM_ONLY,
       },
     },
     update: {
       ...groupEntry(MANAGERS),
-      // A membership can change role, never group or user. The retired
-      // easy-mode columns (`simpleMode`, `simpleModeLocked`) aren't written.
+      // A membership can change role, never group or user.
       fields: {
         groupId: SYSTEM_ONLY,
         userId: SYSTEM_ONLY,
@@ -62,8 +58,6 @@ export const CARE_GROUPS_PERMISSIONS = {
         emergencyRank: SYSTEM_ONLY,
         isPrimaryContact: SYSTEM_ONLY,
         emergencyDroppedAt: SYSTEM_ONLY,
-        simpleMode: SYSTEM_ONLY,
-        simpleModeLocked: SYSTEM_ONLY,
       },
     },
     // Managers remove members; anyone can remove themselves (leave).
@@ -109,8 +103,10 @@ export const CARE_GROUPS_PERMISSIONS = {
   },
 
   // Who agreed to what a group shares, and when. Written only by the system
-  // (careGroupInviteService.accept); read by the group's owners and admins,
-  // and by the member themselves.
+  // (careGroupInviteService.accept, joinRequestService.requestWithLink); read
+  // by the group's owners and admins, and by the member themselves. A row
+  // whose group is gone matches no group rule, and one whose account is gone
+  // has no owner: only the system reads it then.
   careGroupConsentSchema: {
     ownerField: "userId",
     groupField: "groupId",

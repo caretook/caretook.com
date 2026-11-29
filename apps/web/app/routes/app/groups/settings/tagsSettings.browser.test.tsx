@@ -12,14 +12,15 @@ import { found } from "../../../../../test/found";
 import { QuickTags } from "~/components/tags";
 import { mergeTags } from "~/lib/tags/tags.sync";
 
-// The Tags page in group settings (tags-3 slice 2): the group's tags A to
+// The Tags page in group settings: the group's tags A to
 // Z, each a chip in its color with a live count of the live records carrying
 // it (one counts query); rename and recolor for whoever `canRenameTag`
 // allows, Delete for owners after the count confirm; a viewer sees the list
-// only. Merge (slice 4), owners only: the other tags in a select, a confirm
+// only. Merge, owners only: the other tags in a select, a confirm
 // naming both and the count, then every record carrying it has the other
 // tag once. The rules are tagRules.test.ts's; the picker's own rename and delete
-// are timelineTagEdit.browser.test.tsx's.
+// are timelineTagEdit.browser.test.tsx's. A tag's count links to search's
+// `?tag=` (plain text at 0).
 
 const BASE = "/app/groups/:groupId/settings";
 const ROUTES: DeviceRoute[] = [
@@ -118,6 +119,19 @@ describe("the Tags page", () => {
     await expect.poll(listed).toEqual(["Bills - 1 item", "Knee jade 0 items", "Urgent coral 2 items"]);
   });
 
+  test("a tag's count links to search's list of what carries it; at 0 it's plain text", async () => {
+    await open("viewer");
+    await found(LIST);
+    const uses = (id: string) => rowOf(id)?.querySelector<HTMLElement>("[data-tag-uses]");
+    expect(uses(URGENT.id)?.tagName).toBe("A");
+    expect(uses(URGENT.id)?.getAttribute("href")).toBe(
+      `/app/groups/${TEST_GROUP.id}/search?tag=${URGENT.id}`,
+    );
+    await expect.element(page.getByRole("link", { name: "3 items tagged Urgent, in search" })).toBeVisible();
+    expect(uses(BILLS.id)?.tagName).toBe("SPAN");
+    expect(rowOf(BILLS.id)?.querySelector("a")).toBeNull();
+  });
+
   test("a caretaker renames one and recolors one; no Delete", async () => {
     const device = await open("caretaker");
     await found(LIST);
@@ -187,8 +201,11 @@ describe("the Tags page", () => {
     expect(DIALOG()?.textContent).toContain("Merge “Urgent” into “Knee”?");
     expect(DIALOG()?.textContent).toContain("“Knee” goes on the 3 records tagged “Urgent”");
     await userEvent.click(confirm);
-    await device.settle();
+    // The merge reads (plain reads, which settle doesn't track) before its one write, so a settle
+    // right after the click can go quiet before the write lands. The dialog closes once the write
+    // is done: settle after that, so every live query (the list's and the note's chips) has rerun.
     await expect.poll(DIALOG).toBeNull();
+    await device.settle();
 
     await expect.poll(listed).toEqual(["Bills - 0 items", "Knee jade 3 items"]);
     // The note carried both: one Knee link. The symptom and the todo gain one; the deleted note's link goes.
@@ -198,7 +215,7 @@ describe("the Tags page", () => {
     expect(await linksTo("entry_id", SYMPTOM.id)).toEqual([{ tag_id: KNEE.id }]);
     expect(await linksTo("todo_id", CALL.id)).toEqual([{ tag_id: KNEE.id }]);
     expect(await device.query("SELECT id FROM tag WHERE id = ?", [URGENT.id])).toEqual([]);
-    expect(noteChips()).toEqual(["Knee"]);
+    await expect.poll(noteChips).toEqual(["Knee"]);
 
     // The picker no longer offers it.
     await userEvent.click(page.getByRole("button", { name: "Add tag" }));

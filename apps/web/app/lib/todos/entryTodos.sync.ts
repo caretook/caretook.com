@@ -2,10 +2,11 @@ import type { ActionResult } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
-import { entryTodoId, isTodoWriter } from "@caretook/data/schema";
+import { entryTodoId } from "@caretook/data/schema";
 import { eq } from "drizzle-orm";
 import { timelineEntryTodos } from "../sync/schema";
 import { forbidden, groupFor, nowTimestamp, readRows } from "../timeline/timeline.sync";
+import { isTodoWriter } from "@caretook/data/domain";
 
 // Which todos a timeline entry links, on this device (planner-3): the entry ↔
 // todo links (`timeline_entry_todo`), many to many. Writes queue for upload,
@@ -124,7 +125,7 @@ export const unlinkTodo = async (db: SyncDb, entryId: string, todoId: string): P
 };
 
 // ---------------------------------------------------------------------------
-// The todo page's Linked to (planner-3 slice 4)
+// The todo page's Linked to
 // ---------------------------------------------------------------------------
 
 /** The documents of a todo's live linked entries, as `NoteDocRow`s (their preview text: `previewText`). */

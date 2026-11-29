@@ -2,10 +2,17 @@ import type { GroupRoleName } from "../constants";
 import type { CareGroupMemberInsert, Tx } from "../db";
 import type { ServiceContext } from "./types";
 
-import { GROUP_MANAGER_ROLES } from "../constants";
+import {
+  GROUP_MANAGER_ROLES,
+  hasGroupRole,
+  isManagerRole,
+  isOwnerRole,
+  OWNER_ROLES,
+  SYSTEM_USER,
+} from "../constants";
 import { withTransaction } from "../db";
 import { isError, newError } from "../errors";
-import { careGroupMemberModel } from "../models";
+import { careGroupInviteModel, careGroupMemberModel } from "../models";
 import { isSystemUser } from "../permissions";
 import { getService } from "./baseService";
 import { removeForMember as removeCalendarSettings } from "./calendarSettingService";
@@ -22,6 +29,8 @@ export const schemaName = careGroupMemberModel.schemaName;
 //   - a member who goes keeps their open todos as a typed-in name
 //   - a member who goes loses their assistants' connections to the group
 //   - a member who goes loses their calendar settings, feed and reminder overrides there
+//   - a member who goes, or drops below manager, loses their waiting invites and
+//     links; an owner who stops being one loses their owner invites
 export const { get, getById, list } = getService(careGroupMemberModel);
 
 /** Whether the actor may touch owner memberships in `groupId`. */
@@ -30,7 +39,7 @@ const actorIsOwner = async (ctx: ServiceContext, groupId: string, tx: Tx) => {
   if (!ctx.authUser) return false;
   const role = await careGroupMemberModel.getRole(groupId, ctx.authUser.id, { tx });
   if (isError(role)) return role;
-  return role === "owner";
+  return isOwnerRole(role);
 };
 
 /** Fails when removing one owner from `groupId` would leave it with none. */
@@ -40,11 +49,43 @@ const ensureAnotherOwner = async (groupId: string, tx: Tx) => {
   return owners > 1 ? null : newError({ code: "careGroupMemberService:lastOwner" });
 };
 
-/** Load a membership the actor can see, inside `tx`. */
+/**
+ * Load a membership the actor can see, inside `tx`, locked first: the role
+ * it returns can't change under the owner-only and last-owner checks.
+ */
 const getTarget = async (ctx: ServiceContext, id: string, tx: Tx) => {
+  const locked = await careGroupMemberModel.lockForChange(id, tx);
+  if (locked) return locked;
   const target = await careGroupMemberModel.getById(id, { ...ctx, tx });
   if (isError(target)) return target;
   return target ?? newError({ code: "careGroupMemberService:notFound" });
+};
+
+/**
+ * Withdraw the waiting invites and links `userId` made in `groupId` (only
+ * their owner invites with `ownersOnly`), in `tx`: a manager's invites end
+ * with the role that let them make them. Staff and system invites (made by
+ * the system) are never theirs.
+ */
+const revokeInvitesOf = async (
+  groupId: string,
+  userId: string,
+  tx: Tx,
+  { ownersOnly = false }: { ownersOnly?: boolean } = {},
+) => {
+  const revoked = await careGroupInviteModel.update({
+    authUser: SYSTEM_USER,
+    tx,
+    filter: {
+      groupId: { type: "eq", value: groupId },
+      createdBy: { type: "eq", value: userId },
+      status: { type: "eq", value: "pending" },
+      ...(ownersOnly ? { role: { type: "inArray", value: [...OWNER_ROLES] } } : {}),
+    },
+    data: { status: "revoked" },
+  });
+  if (isError(revoked) && revoked.code !== "baseModel:update:nothingUpdated") return revoked;
+  return null;
 };
 
 /**
@@ -53,7 +94,7 @@ const getTarget = async (ctx: ServiceContext, id: string, tx: Tx) => {
  */
 export const create = (ctx: ServiceContext, data: CareGroupMemberInsert) =>
   withTransaction(async (tx) => {
-    if (data.role === "owner") {
+    if (isOwnerRole(data.role)) {
       const isOwner = await actorIsOwner(ctx, data.groupId, tx);
       if (isError(isOwner)) return isOwner;
       if (!isOwner) return newError({ code: "careGroupMemberService:ownerOnly" });
@@ -68,13 +109,13 @@ export const updateRole = (ctx: ServiceContext, { id, role }: { id: string; role
     if (isError(target)) return target;
     if (target.role === role) return target;
 
-    if (target.role === "owner" || role === "owner") {
+    if (isOwnerRole(target.role) || isOwnerRole(role)) {
       const isOwner = await actorIsOwner(ctx, target.groupId, tx);
       if (isError(isOwner)) return isOwner;
       if (!isOwner) return newError({ code: "careGroupMemberService:ownerOnly" });
     }
 
-    if (target.role === "owner") {
+    if (isOwnerRole(target.role)) {
       const lastOwner = await ensureAnotherOwner(target.groupId, tx);
       if (lastOwner) return lastOwner;
     }
@@ -86,7 +127,18 @@ export const updateRole = (ctx: ServiceContext, { id, role }: { id: string; role
       data: { role },
     });
     if (isError(updated)) return updated;
-    return updated[0] ?? newError({ code: "careGroupMemberService:notFound" });
+    const [changed] = updated;
+    if (!changed) return newError({ code: "careGroupMemberService:notFound" });
+
+    // Their invites end with the role that let them make them.
+    if (!isManagerRole(role)) {
+      const withdrawn = await revokeInvitesOf(target.groupId, target.userId, tx);
+      if (withdrawn) return withdrawn;
+    } else if (hasGroupRole(OWNER_ROLES, target.role) && !hasGroupRole(OWNER_ROLES, role)) {
+      const withdrawn = await revokeInvitesOf(target.groupId, target.userId, tx, { ownersOnly: true });
+      if (withdrawn) return withdrawn;
+    }
+    return changed;
   }, ctx);
 
 /** Remove a member. Owners can only be removed by an owner (or themselves). */
@@ -95,7 +147,7 @@ export const remove = (ctx: ServiceContext, id: string) =>
     const target = await getTarget(ctx, id, tx);
     if (isError(target)) return target;
 
-    if (target.role === "owner") {
+    if (isOwnerRole(target.role)) {
       const isSelf = target.userId === ctx.authUser?.id;
       if (!isSelf) {
         const isOwner = await actorIsOwner(ctx, target.groupId, tx);
@@ -124,6 +176,9 @@ export const remove = (ctx: ServiceContext, id: string) =>
     // And their Google calendar stops updating (revoked after commit; the calendar stays in Google).
     const unsynced = await disconnectGoogle(tx, target.groupId, target.userId);
     if (unsynced) return unsynced;
+    // The invites and links they made stop working (account-security).
+    const withdrawn = await revokeInvitesOf(target.groupId, target.userId, tx);
+    if (withdrawn) return withdrawn;
     return removed;
   }, ctx);
 

@@ -10,7 +10,7 @@ import { adminDay } from "../accountDisplay";
 import { adminUrls } from "../adminUrls";
 import { MAX_QUERY, parseUserSearch, userPageCount, userSearch } from "./userSearch";
 
-// /admin/users (admin PRD, slice 2): every account, newest first, 50 a page,
+// /admin/users: every account, newest first, 50 a page,
 // searched by part of a name or email (in the URL). Each opens the account's
 // page. Every staff member may search.
 

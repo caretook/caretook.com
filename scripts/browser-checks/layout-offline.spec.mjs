@@ -1,10 +1,10 @@
-// A timeline layout change made offline isn't lost (quick-fixes slice 2):
+// A timeline layout change made offline isn't lost:
 // it's kept pending on the device and reaches the server on the next online
 // load. Online it saves at once, and sign-out clears pending changes. The
 // layout also follows the account: a change made in another browser shows on
 // this one's next load, over its own cached copy.
 //
-// Units save the same way (quick-fixes slice 30): °F → °C chosen offline in
+// Units save the same way: °F → °C chosen offline in
 // Settings is pending, and the next online load sends it.
 //
 // What one device decides is settings.browser.test.tsx's: the Settings <->
@@ -161,9 +161,14 @@ test("a layout change made offline reaches the server; units too", { tag: "@smok
     await page.evaluate(() => history.go(-2));
     await rowsShown(page, timeline);
 
-    // Still offline: a row's edit link opens its edit sheet.
+    // Still offline: a row's edit link opens its edit sheet. The tap is a
+    // person's on the card's top padding, which only the stretched link covers:
+    // the row's middle can fall on its tag chips (their own controls, above the
+    // link; B-967), depending on how long the first row's tags are.
     await test.step("offline: a row's edit link opens its edit sheet", async () => {
-      await page.locator('main ol a[aria-label^="Edit "]').first().click({ timeout: 10_000 });
+      const edit = page.locator('main ol a[aria-label^="Edit "]').first();
+      const box = await edit.boundingBox({ timeout: 10_000 });
+      await edit.click({ position: { x: box.width / 2, y: 4 }, timeout: 10_000 });
       await expect(dialog.locator("form")).toBeVisible({ timeout: 10_000 });
       await expect(dialog).toHaveText(/Edit (symptom|vital|dose)/i);
     });

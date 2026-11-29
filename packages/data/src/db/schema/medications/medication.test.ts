@@ -2,6 +2,7 @@ import type { MedicationContent } from "./medication";
 
 import { describe, expect, it } from "vitest";
 import {
+  changeTimes,
   doseDetailsZSchema,
   medicationChange,
   medicationChangeDetailsZSchema,
@@ -171,6 +172,71 @@ describe("the schedule's slots", () => {
     ).toEqual(["14:00", "20:00"]);
     expect(schedulePassIds(a)).toEqual([MORNING]);
     expect(ownTimes({ type: "asNeeded" })).toEqual([]);
+  });
+});
+
+describe("an interval schedule", () => {
+  const interval = {
+    type: "interval",
+    everyMinutes: 240,
+    from: "due",
+    startsAt: "2026-03-02T08:00:00-08:00",
+  } as const;
+  const read = (value: unknown) => {
+    const schedule = normalizeSchedule(value);
+    if (!schedule) throw new Error("not a schedule");
+    return schedule;
+  };
+
+  it("parses and normalizes, from jsonb or JSON text, with the first dose in UTC", () => {
+    const stored = { ...interval, startsAt: "2026-03-02T16:00:00.000Z" };
+    expect(normalizeSchedule(interval)).toEqual(stored);
+    expect(normalizeSchedule(JSON.stringify(interval))).toEqual(stored);
+    expect(normalizeSchedule({ ...interval, from: "given", amount: " 500 mg " })).toEqual({
+      ...stored,
+      from: "given",
+      amount: "500 mg",
+    });
+    // An empty amount stores none.
+    expect(normalizeSchedule({ ...interval, amount: "" })).not.toHaveProperty("amount");
+    // Through the content schema too.
+    expect(parsed({ schedule: interval }).schedule).toEqual(stored);
+  });
+
+  it("refuses a bad one with field paths", () => {
+    // Each field once (a value can break two of its rules).
+    const paths = (value: Record<string, unknown>) => [
+      ...new Set(issuePaths(medicationScheduleZSchema, { ...interval, ...value })),
+    ];
+    expect(paths({ everyMinutes: 30 })).toEqual(["everyMinutes"]);
+    expect(paths({ everyMinutes: 1500 })).toEqual(["everyMinutes"]);
+    expect(paths({ everyMinutes: 90 })).toEqual(["everyMinutes"]);
+    expect(paths({ from: "taken" })).toEqual(["from"]);
+    expect(paths({ startsAt: "08:00" })).toEqual(["startsAt"]);
+    expect(paths({ startsAt: "2026-03-02T08:00:00" })).toEqual(["startsAt"]);
+    expect(paths({ amount: "x".repeat(121) })).toEqual(["amount"]);
+    expect(issuePaths(medicationScheduleZSchema, { type: "interval", from: "due" })).toEqual([
+      "everyMinutes",
+      "startsAt",
+    ]);
+    // Fields of the other kinds are refused.
+    expect(paths({ slots: [{ time: "08:00" }] })).toEqual([""]);
+    expect(paths({ maxPerDay: 4 })).toEqual([""]);
+  });
+
+  it("is the same schedule only with the same interval, anchor, first dose and amount", () => {
+    const a = read(interval);
+    expect(sameSchedule(a, read({ ...interval }))).toBe(true);
+    // The same moment written in another offset.
+    expect(sameSchedule(a, read({ ...interval, startsAt: "2026-03-02T16:00:00Z" }))).toBe(true);
+    expect(sameSchedule(a, read({ ...interval, everyMinutes: 360 }))).toBe(false);
+    expect(sameSchedule(a, read({ ...interval, from: "given" }))).toBe(false);
+    expect(sameSchedule(a, read({ ...interval, startsAt: "2026-03-02T09:00:00-08:00" }))).toBe(false);
+    expect(sameSchedule(a, read({ ...interval, amount: "2 tablets" }))).toBe(false);
+    expect(sameSchedule(a, { type: "asNeeded" })).toBe(false);
+    expect(sameSchedule({ type: "scheduled", slots: [{ time: "08:00" }] }, a)).toBe(false);
+    expect(ownTimes(a)).toEqual([]);
+    expect(schedulePassIds(a)).toEqual([]);
   });
 });
 
@@ -594,5 +660,32 @@ describe("medicationChangeId", () => {
     expect(toChangeTime("2026-11-17T21:45:25")).toBe("2026-11-17T21:45:25.000Z");
     expect(toChangeTime("")).toBeNull();
     expect(toChangeTime("2026-13-40T99:00:00Z")).toBeNull();
+  });
+});
+
+describe("changeTimes", () => {
+  const now = new Date("2026-11-17T12:00:00.000Z");
+
+  it("keys a time ahead by itself and dates it now", () => {
+    expect(changeTimes("2026-11-18T12:00:00.123000Z", now)).toEqual({
+      key: "2026-11-18T12:00:00.123Z",
+      date: "2026-11-17T12:00:00.000Z",
+    });
+  });
+
+  it("gives a time behind, or equal to now, for both", () => {
+    expect(changeTimes("2026-11-16 08:30:00+00", now)).toEqual({
+      key: "2026-11-16T08:30:00.000Z",
+      date: "2026-11-16T08:30:00.000Z",
+    });
+    expect(changeTimes(now, now)).toEqual({ key: now.toISOString(), date: now.toISOString() });
+  });
+
+  it("gives now for both when the time is missing or unreadable", () => {
+    const both = { key: now.toISOString(), date: now.toISOString() };
+    expect(changeTimes(undefined, now)).toEqual(both);
+    expect(changeTimes(null, now)).toEqual(both);
+    expect(changeTimes("", now)).toEqual(both);
+    expect(changeTimes("yesterday", now)).toEqual(both);
   });
 });

@@ -9,6 +9,9 @@ apps/web/app/lib/appointments/*.sync.ts  roundtrip live-notes
 # Visit prep's reads (live notes' prepared section): component tests
 # (components/visitPrep/visitPrep.browser.test.tsx).
 apps/web/app/lib/appointments/visitPrep.sync.ts -
+# The Planner's and Past tab's reads (pure query builders, unit-tested):
+# component tests (planner/*.browser.test.tsx).
+apps/web/app/lib/appointments/upcomingQueries.sync.ts -
 # The time fields and the reschedule sheet: component tests (upcoming/upcomingEvents and entry/entry).
 apps/web/app/components/schedule/        -
 # Fed to Upcoming (component tests).
@@ -21,3 +24,7 @@ apps/web/app/components/repeat/          -
 packages/data/src/db/seeds/appointmentSeries.ts -
 # Directory defaults: a new file here needs no rule.
 apps/web/app/lib/appointments/           -
+# The services and models the upload switch writes these tables through
+# (packages/api/src/syncRegistry.ts): roundtrip's sync matrix (6b) uploads each.
+packages/data/src/services/appointmentSeriesService.ts roundtrip
+packages/data/src/models/appointmentSeries/ roundtrip

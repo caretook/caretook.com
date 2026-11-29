@@ -1,8 +1,6 @@
 import type { DueDose, DueMedication } from "@caretook/data";
 
 import {
-  addDays,
-  dayInZone,
   doseText,
   dueDoses,
   duePasses,
@@ -13,7 +11,6 @@ import {
   normalizeSchedule,
   passTitle,
   slotStateText,
-  startOfDay,
   timelineEntryService,
 } from "@caretook/data";
 import { z } from "zod";
@@ -21,6 +18,7 @@ import { defineTool, READ_ANNOTATIONS } from "../registry";
 import { zonedIso } from "../time";
 import { entriesBetween } from "./readSupport";
 import { asMember, loadGroup, loadMembers } from "./shared";
+import { addDays, dayInZone, startOfDay } from "@caretook/data/domain";
 
 /** One slot as the assistant sees it, in the recipient's zone. */
 const toSlot = (
@@ -110,7 +108,26 @@ export const todaysDoses = defineTool({
       return [{ id: e.id, occurredAt: e.occurredAt, details, createdBy: e.createdBy }];
     });
 
-    const due = dueDoses({ medications, passes: passes.data, doses, changes, now: ctx.now, timeZone });
+    // Each interval medication's latest answer before then: a from-given one goes on from it.
+    const intervalIds = medications.filter((m) => m.schedule.type === "interval").map((m) => m.id);
+    const lastAnswers = intervalIds.length
+      ? await timelineEntryService.lastAnswers(asMember(ctx), {
+          groupId: ctx.groupId,
+          medicationIds: intervalIds,
+          before: from,
+        })
+      : [];
+    if (isError(lastAnswers)) return lastAnswers;
+
+    const due = dueDoses({
+      medications,
+      passes: passes.data,
+      doses,
+      lastAnswers,
+      changes,
+      now: ctx.now,
+      timeZone,
+    });
     const rounds = duePasses(due, passes.data).map((pass) => ({
       // The med time's id, what give_pass takes; null for a medication's own time.
       passId: pass.passId,

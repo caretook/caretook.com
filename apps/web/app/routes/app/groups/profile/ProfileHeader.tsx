@@ -1,26 +1,25 @@
 import type { RecipientProfile } from "~/lib/profiles/profile.sync";
 
 import { Pencil, Printer } from "lucide-react";
-import { canEditRecipient, canReadRecipient } from "@caretook/data/schema";
 import { Button, DetailHeader, UserAvatar } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { ageText, birthdayText, PROFILE_NEEDS_CONNECTION } from "~/lib/profiles/recipientDisplay";
 import { PROFILE_SHEET_STATE, useOnline } from "./profileSheet";
+import { canEditRecipient } from "@caretook/data/domain";
 
 /**
  * The profile's heading (`DetailHeader`): the recipient's avatar, the name
  * everyone uses, the full name when a preferred one is set, the birthday and
- * age (on the recipient's own day), and, for writers, the emergency sheet's
- * Print link (it opens offline too) and Edit (online only; offline it says
- * why it's disabled).
+ * age (on the recipient's own day), Print for every member (the care
+ * booklet, which opens offline too), and, for writers, Edit (online only;
+ * offline it says why it's disabled).
  */
 export function ProfileHeader({ profile }: { profile: RecipientProfile }) {
   const group = useGroup();
   const age = ageText(profile.dateOfBirth, profile.timeZone, new Date());
   const born = profile.dateOfBirth ? birthdayText(profile.dateOfBirth) : null;
   const fullName = profile.preferredName && profile.name !== profile.preferredName ? profile.name : null;
-  const printable = canReadRecipient(group.role, "details");
   const editable = canEditRecipient(group.role, "basics");
   return (
     <DetailHeader
@@ -40,12 +39,10 @@ export function ProfileHeader({ profile }: { profile: RecipientProfile }) {
         )
       }
       actions={
-        (printable || editable) && (
-          <div className="flex flex-wrap items-start justify-end gap-2">
-            {printable && <PrintLink groupId={group.id} />}
-            {editable && <EditBasics groupId={group.id} />}
-          </div>
-        )
+        <div className="flex flex-wrap items-start justify-end gap-2">
+          <PrintLink groupId={group.id} />
+          {editable && <EditBasics groupId={group.id} />}
+        </div>
       }
     />
   );
@@ -88,15 +85,15 @@ function EditBasics({ groupId }: { groupId: string }) {
   );
 }
 
-/** The emergency sheet (writers only: their devices have the details it prints). */
+/** The care booklet: every member prints the pages their device holds. */
 function PrintLink({ groupId }: { groupId: string }) {
   return (
     <Button
-      to={appUrls.profilePrint(groupId)}
+      to={appUrls.booklet(groupId)}
       prefetch="render"
       size="sm"
       icon={Printer}
-      aria-label="Print emergency sheet"
+      aria-label="Print care booklet"
       data-print-link=""
     >
       Print

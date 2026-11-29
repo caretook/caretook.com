@@ -67,6 +67,12 @@ describe("the kind icon", () => {
     },
   );
 
+  test("the Filter button shows the filter icon", async () => {
+    await openTimeline({ role: "owner" });
+    await waitUntil(() => !!filterButton(), "the Filter button");
+    expect(filterButton().querySelector("svg.lucide-list-filter")).not.toBeNull();
+  });
+
   test("a reload keeps the filter; another kind in the sheet changes it; a tap on an event opens it, and Back keeps the filter", async () => {
     const device = await openTimeline({ query: "?kind=symptom" });
     await expect.poll(rowKinds).toBe("Symptom: ");
@@ -217,11 +223,12 @@ describe("the author filter", () => {
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?author=${SAM.id}`);
   });
 
-  test("cards: the author's name is the control", async () => {
+  test("cards: the author's avatar is the control, as on rows", async () => {
     const device = await openTimeline();
     await waitUntil(() => rows().length > 0);
     await setView("Full");
-    expect(samLink().textContent?.trim()).toBe("Sam Okafor");
+    expect(samLink().getAttribute("aria-label")).toBe("Show only Sam Okafor's entries");
+    expect(samLink().closest("[data-entry-aside]")).not.toBeNull();
     await userEvent.click(samLink());
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?author=${SAM.id}`);
     expect(currentChips()).toBe(BY_SAM);

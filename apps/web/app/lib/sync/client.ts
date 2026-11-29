@@ -144,11 +144,18 @@ export const countWaiting = async (db: SyncDb | null): Promise<number> => {
  * kept (`writeKept`) so it expires if nobody comes back for it.
  */
 export const closeKept = async (db: SyncDb | null) => {
-  if (db) {
-    await db.powersync.disconnect();
-    await db.powersync.close();
-  }
+  await closeHandle(db);
   writeKept(Date.now());
+};
+
+/**
+ * Stop syncing and close this tab's handle, touching nothing stored: the
+ * file, its owner and any kept mark stay (a stale tab handing over, B-296).
+ */
+export const closeHandle = async (db: SyncDb | null) => {
+  if (!db) return;
+  await db.powersync.disconnect();
+  await db.powersync.close();
 };
 
 /**
@@ -157,7 +164,7 @@ export const closeKept = async (db: SyncDb | null) => {
  * (IndexedDB's blocks past the new end are deleted). The file itself stays:
  * deleting the IndexedDB database is blocked while PowerSync's shared worker
  * still holds it, and a blocked delete stays queued, so the next sign-in's
- * open waited behind it for good (app-shell 6g, quick-fixes slice 38).
+ * open waited behind it for good.
  */
 const purgeFreedPages = (powersync: AbstractPowerSyncDatabase) =>
   powersync.execute("VACUUM").catch((e: unknown) => console.warn("Couldn't vacuum the local database", e));
