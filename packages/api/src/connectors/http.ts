@@ -122,9 +122,26 @@ export const createMcpHandler = ({
       logError("mcp: verify failed", verified, { procedure: "mcp" });
       return json(rpcError(JSON_RPC.internalError, "Something went wrong"), 500);
     }
-    const fields = { actorId: verified.authUser.id, groupId: verified.groupId };
+    // The connection's first group: each connection reaches one group until
+    // a call can name its group.
+    const [only] = verified.groups;
+    if (!only) return unauthorized(true);
+    const context = {
+      authUser: { ...verified.authUser, groupRoles: { [only.groupId]: only.role } },
+      groupId: only.groupId,
+      role: only.role,
+      scope: only.scope,
+      readOnlyByOwner: only.readOnlyByOwner,
+      clientName: verified.clientName,
+    };
+    const fields = { actorId: verified.authUser.id, groupId: only.groupId };
 
-    if (!(await limiter.hit(verified.grantId))) return tooMany();
+    if (!(await limiter.hit(only.grantId))) return tooMany();
+    const touched = await connectorGrantService.touchGrant(only.grantId);
+    if (touched) {
+      logError("mcp: verify failed", touched, { procedure: "mcp" });
+      return json(rpcError(JSON_RPC.internalError, "Something went wrong"), 500);
+    }
 
     let message: unknown;
     try {
@@ -134,7 +151,7 @@ export const createMcpHandler = ({
     }
 
     try {
-      const reply = await handleMcp(message, { ...verified, now: now(), origin: appOrigin }, tools, prompts);
+      const reply = await handleMcp(message, { ...context, now: now(), origin: appOrigin }, tools, prompts);
       if (reply.kind === "accepted") return new Response(null, { status: 202 });
       if (reply.kind === "insufficientScope") {
         return json(reply.body, 403, { "www-authenticate": challenge('error="insufficient_scope", ') });
