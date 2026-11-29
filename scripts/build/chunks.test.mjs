@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { barrelIcons, clientChunks, iconGroup, iconOf, lucideNamesIn, pageKinds, routeKind } from "./chunks.mjs";
+import {
+  barrelIcons,
+  clientChunks,
+  helperGroups,
+  iconGroup,
+  iconOf,
+  lucideNamesIn,
+  pageKinds,
+  routeKind,
+} from "./chunks.mjs";
 
 const LUCIDE = "/r/node_modules/.pnpm/l/node_modules/lucide-react/dist/esm";
 const icon = (name) => `${LUCIDE}/icons/${name}.mjs`;
@@ -8,7 +17,7 @@ const app = (path) => `/r/apps/web/app/${path}`;
 const route = (path) => `${app(path)}?__react-router-build-client-route`;
 
 // A module graph: id → { importers, dynamicImporters }.
-const graph = (edges) => (id) => ({ importers: [], dynamicImporters: [], ...edges[id] });
+const graph = (edges) => (id) => ({ importers: [], dynamicImporters: [], importedIds: [], ...edges[id] });
 
 describe("routeKind", () => {
   it("counts /app, admin, dev, invite and join as the app", () => {
@@ -111,7 +120,10 @@ describe("clientChunks (B-966)", () => {
   const ctx = { getModuleInfo: graph({}) };
 
   function groupsOf(modules) {
-    const { plugin, codeSplitting } = clientChunks();
+    const {
+      plugins: [plugin],
+      codeSplitting,
+    } = clientChunks();
     plugin.transform(
       ["pill", "clock", "x", "bot"]
         .map((n) => `export { default as ${n[0].toUpperCase()}${n.slice(1)} } from './icons/${n}.mjs';`)
@@ -149,11 +161,91 @@ describe("clientChunks (B-966)", () => {
     const order = clientChunks()
       .codeSplitting.groups.toSorted((a, b) => b.priority - a.priority)
       .map((g) => g.debugName ?? g.name);
-    expect(order).toEqual(["react", "icons-public", "icons-marketing", "icons"]);
+    expect(order).toEqual(["react", "icons-public", "icons-marketing", "icons", "app-helpers", "landing-helpers"]);
   });
 
   it("leaves everything else to the automatic split", () => {
     expect(groupOf(app("components/ui/Sheet.tsx"))).toBeNull();
     expect(groupOf("/r/node_modules/.pnpm/r/node_modules/react/index.js")).toBe("react");
+  });
+});
+
+// The first /app load's small helpers (B-965), on a module graph: id →
+// { importers, importedIds }. Route modules and anything a helper would drag
+// in (rrule, yjs) are left to the automatic split.
+describe("helper groups (B-965)", () => {
+  const entry = app("entry.client.tsx");
+  const root = route("root.tsx");
+  const appLayout = route("routes/app/layout/route.tsx");
+  const timeline = route("routes/app/groups/timeline/route.tsx");
+  const medications = route("routes/app/groups/medications/route.tsx");
+  const signIn = route("routes/sign-in.tsx");
+  const pkg = (name) => `/r/node_modules/.pnpm/p/node_modules/${name}/index.js`;
+  const format = app("lib/core/format.ts");
+  const sections = app("lib/app-shell/groupSections.ts");
+  const dayLabel = "/r/packages/data/src/domain/core/dayLabel.ts";
+  const sheet = app("routes/app/groups/timeline/sheet.ts");
+  const noteStart = app("lib/live-notes/noteStart.ts");
+  const series = app("lib/appointments/series.ts");
+  const [a, b] = [app("lib/timeline/a.ts"), app("lib/timeline/b.ts")];
+  const [c, d] = [app("lib/timeline/c.ts"), app("lib/timeline/d.ts")];
+  const get = graph({
+    [format]: { importers: [root, entry] },
+    [sections]: { importers: [appLayout], importedIds: [format] },
+    [dayLabel]: { importers: [timeline, medications], importedIds: [sections] },
+    [sheet]: { importers: [timeline], importedIds: [dayLabel] },
+    [noteStart]: { importers: [timeline], importedIds: [pkg("yjs")] },
+    [pkg("yjs")]: { importers: [noteStart] },
+    [series]: { importers: [timeline], importedIds: [pkg("rrule")] },
+    [pkg("rrule")]: { importers: [series] },
+    [app("lib/medications/dose.ts")]: { importers: [medications] },
+    [app("lib/auth/sessionEpoch.ts")]: { importers: [appLayout, signIn] },
+    // A cycle with yjs behind it, and one without.
+    [a]: { importers: [timeline, b], importedIds: [b] },
+    [b]: { importers: [a], importedIds: [a, noteStart] },
+    [c]: { importers: [timeline, d], importedIds: [d] },
+    [d]: { importers: [c], importedIds: [c, format] },
+    [`${timeline.split("?")[0]}?route-chunk=clientLoader`]: { importers: [], importedIds: [sheet] },
+  });
+
+  it("puts the shell's helpers in `app-helpers` and the landing's in `landing-helpers`", () => {
+    const helperOf = helperGroups();
+    expect(helperOf(sections, get)).toBe("app-helpers");
+    expect(helperOf(dayLabel, get)).toBe("landing-helpers");
+    expect(helperOf(sheet, get)).toBe("landing-helpers");
+    expect(helperOf(c, get)).toBe("landing-helpers");
+    expect(helperOf(d, get)).toBe("landing-helpers");
+  });
+
+  it("leaves out route modules, startup code, public pages' helpers and other pages' helpers", () => {
+    const helperOf = helperGroups();
+    for (const id of [timeline, appLayout, root, `${timeline.split("?")[0]}?route-chunk=clientLoader`])
+      expect(helperOf(id, get), id).toBeNull();
+    expect(helperOf(format, get)).toBeNull();
+    expect(helperOf(app("lib/auth/sessionEpoch.ts"), get)).toBeNull();
+    expect(helperOf(app("lib/medications/dose.ts"), get)).toBeNull();
+  });
+
+  it("keeps rrule and yjs out: neither they nor a helper that imports them joins", () => {
+    const helperOf = helperGroups();
+    for (const id of [pkg("yjs"), pkg("rrule"), noteStart, series, a, b]) expect(helperOf(id, get), id).toBeNull();
+    // Asked in the other order, the cycle's answer is the same.
+    const fresh = helperGroups();
+    expect(fresh(b, get)).toBeNull();
+    expect(fresh(a, get)).toBeNull();
+  });
+
+  it("skips the groups' dependencies, and sets the entry signatures that needs", () => {
+    const { plugins, codeSplitting } = clientChunks();
+    const helpers = codeSplitting.groups.filter((g) => g.debugName?.endsWith("-helpers"));
+    expect(helpers.map((g) => g.includeDependenciesRecursively)).toEqual([false, false]);
+    const ctx = { getModuleInfo: get };
+    expect(helpers.map((g) => g.name(sections, ctx))).toEqual(["app-helpers", null]);
+    expect(helpers.map((g) => g.name(series, ctx))).toEqual([null, null]);
+    const signatures = plugins.find((p) => p.name === "caretook:entry-signatures");
+    expect(signatures.options({ input: "x", preserveEntrySignatures: "exports-only" })).toEqual({
+      input: "x",
+      preserveEntrySignatures: "allow-extension",
+    });
   });
 });
