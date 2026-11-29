@@ -16,7 +16,7 @@
 | 3     | 1    | merged                                           | 7fd270778 (35730374e)                          |
 | 4     | 1    | merged                                           | b834f0414 (5a6c8c78d)                          |
 | 5     | 1    | merged                                           | c46e2f1c9 (f4dd18d6c)                          |
-| 6     | 1    | started                                          |                                                |
+| 6     | 1    | merged                                           | d8b7ae954 (bd9e9b500)                          |
 | 2     | 2    | started (ready once 1 merged; lands with wave 1) |                                                |
 
 **Backlog:** claim B-1086 when slice 1 starts and `risa backlog done` it after slice 2; claim B-1088 when slice 3 starts and done it after the last of slices 3 to 6.
