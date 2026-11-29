@@ -17,7 +17,7 @@ Wave 1 (slices 1–3) landed in dev (72298bc8). Wave 2 (slices 4–7) landed as 
 | 13    | B-995  | merged                                                                       | b8fce03ff |
 | 14    | B-1098 | merged (createCarePeriodDocument existence check left, as every create does) | 208f95311 |
 
-**2026-11-28 (wave 7):** slices 13–14 merged; next the CI gate, PR, land. Slice 13's tooling check failed only on dev's B-1101 (paths.inbox, prompt golden). B-1096 still waits on med-intervals.
+**2026-11-28 (wave 7):** slices 13–14 merged; CI `components` `file` on 49086ec4 (run 46221415390), its one failure dev's (project-data.test.mjs, B-1101); PR #383 open, Codex review waiting; then land. Slice 13's tooling check failed only on dev's B-1101 (paths.inbox, prompt golden). B-1096 still waits on med-intervals.
 
 **2026-11-28 (fixes-nit, wave 6):** landed as b97cc35 through PR #382 (slices 11–12, B-1001, B-1064; merges 4a8543d6b, 32a4961c4). CI `components` `file` on 8c04268 (run 46220241167), its one failure dev's (project-data.test.mjs, B-1101); Codex clean; browser `--changed`: none needed. B-1067 closed as already fixed (12652460e, B-1060). to-test 2026-11-28-2232-fixes-nit.md; notifications doc folded (`groupRoleInProse`). Slice worktrees removed. Waiting: B-995 and B-1098 on code-health-8 (hot `apps/web/app/lib/`); B-1096 until med-intervals lands. Next: rotate; the next session checks those holds and writes wave 7. Format the plan with Prettier before each CI run.
 
