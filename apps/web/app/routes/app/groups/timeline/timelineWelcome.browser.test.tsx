@@ -194,7 +194,8 @@ describe("the full timeline and Jot", () => {
 
     await userEvent.click(add);
     await expect.poll(quickEntryIsOpen).toBe(true);
-    // The window is the group layout's: the timeline itself still shows no box.
-    expect(quickField()).toBeNull();
+    // The box is the Jot window's (the frame's sheet), not the page's.
+    await expect.poll(() => quickField()?.closest("dialog, [role=dialog]")).toBeTruthy();
+    expect(document.querySelector("main [data-quick-entry]")).toBeNull();
   });
 });
