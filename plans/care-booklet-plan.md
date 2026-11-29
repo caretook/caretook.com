@@ -8,12 +8,12 @@
 
 **From the user:** (none yet)
 
-**Now (2026-11-28):** wave 1 landed in dev through PR #370 (merge 3eb062cbc). Wave 2 started after a takeover: worktree `care-booklet-2` made, slice 2 agent spawned on **opus**; watch running. Backlog ingest at the boundary: nothing new for care-booklet. B-918 stays claimed until slice 5. Docs so far: `docs/domain/booklet.md` (started; complete it at the last landing) and AGENTS.md's _Area index_.
+**Now (2026-11-28):** wave 1 landed in dev through PR #370 (merge 3eb062cbc). Wave 2: slice 2 (opus) handed off (1fc283dff, check green) and merged (d0eb2fd6e); wave gate `risa ci run components` out. Keep `care-booklet-2` until the verdict is green. Filed B-1094 (fixes-bug): the print blocks' hard-coded ids clash once slice 3 puts the medication list beside the front page. Backlog ingest at the boundary: nothing new for care-booklet. B-918 stays claimed until slice 5. Docs so far: `docs/domain/booklet.md` (started; complete it at the last landing) and AGENTS.md's _Area index_.
 
 | Slice | Wave | State                             | Merge into `prd/care-booklet` (slice commits) |
 | ----- | ---- | --------------------------------- | --------------------------------------------- |
 | 1     | 1    | landed (merge 3eb062cbc, PR #370) |                                               |
-| 2     | 2    | in progress (opus)                |                                               |
+| 2     | 2    | merged d0eb2fd6e (1fc283dff)      |                                               |
 | 3     | 3    | planned                           |                                               |
 | 4     | 3    | planned                           |                                               |
 | 5     | 3    | planned                           |                                               |
