@@ -5,7 +5,7 @@ import type {
   TimelineEntryUpdateInput,
   VitalReading,
 } from "@caretook/data/schema";
-import type { ActionResult, SchemaFailure } from "../core/api";
+import type { ActionResult, Refusal, SchemaFailure } from "../core/api";
 import type { GroupMember, LatestVital, MyGroup, TimelineEntry } from "../core/rpc";
 import type { SyncDb } from "../sync/index";
 
@@ -22,7 +22,7 @@ import { changedColumns } from "../core/changedColumns";
 import { isEntryKind } from "./entryDisplay";
 import { addSymptomTypeIn } from "./symptomTypes.sync";
 import { TIMELINE_KINDS } from "./timelineFilters";
-import { timelineEntries } from "../sync/schema";
+import { noteUpdates, timelineEntries } from "../sync/schema";
 import {
   DEVICE_FUTURE_SKEW_MS,
   FUTURE_DATE_MESSAGE,
@@ -30,6 +30,8 @@ import {
   canChangeEntry,
   canLogEntry,
   isTooFarAhead,
+  scrubEntryDetails,
+  scrubbedColumns,
 } from "@caretook/data/domain";
 
 // Local reads and writes for the timeline screens. Reads are plain SQL for
@@ -736,22 +738,101 @@ export const updateEntry = async (
 };
 
 /**
- * Soft delete, so the deletion syncs to everyone's devices. Deleting an
- * event that others were rescheduled to leaves them cancelled, with no
- * link (in the same local transaction). Its todos keep their link rows,
- * which readers skip while the entry is deleted.
+ * What a delete clears, kept on this device (in memory) so its Undo can
+ * bring the same entry back: the row's words as they were, the visits whose
+ * "rescheduled to" link pointed at it, and its live document (snapshot and
+ * pending updates) as one Yjs update, or null when it has none.
  */
-export const removeEntry = async (db: SyncDb, id: string): Promise<ActionResult> => {
-  const entry = await existingEntry(db, id);
-  if (!entry) return { ok: true };
+export type KeptEntry = {
+  id: string;
+  groupId: string;
+  kind: string;
+  createdBy: string | null;
+  /** The scrubbed columns' values before the delete, as stored on this device. */
+  content: Pick<EntryRow, "title" | "body" | "details" | "place" | "cancel_reason">;
+  /** The visits rescheduled to it, whose link the delete cleared. */
+  rescheduled: string[];
+  /** The document's whole state (base64), or null. */
+  document: string | null;
+};
+
+export type RemoveEntryResult = { ok: true; kept: KeptEntry | null } | Refusal;
+
+/** Whether the medication a dose's or change's details name is live here (the scrub's carve-out). */
+const medicationLive = async (db: SyncDb, details: unknown) => {
+  const id = (details as { medicationId?: unknown } | null)?.medicationId;
+  if (typeof id !== "string") return false;
+  const rows = await readRows<{ id: string }>(db, {
+    sql: "SELECT id FROM medication WHERE id = ? AND deleted_at IS NULL",
+    params: [id],
+  });
+  return rows.length > 0;
+};
+
+/** The columns a delete clears (`SCRUB_SPECS.timeline_entry`), as the server's trigger leaves them. */
+const SCRUBBED_ENTRY = Object.fromEntries(
+  Object.entries(scrubbedColumns("timeline_entry")).map(([column, value]) => [
+    column.replace(/_(\w)/g, (_, c: string) => c.toUpperCase()),
+    value,
+  ]),
+) as Partial<typeof timelineEntries.$inferInsert>;
+
+/**
+ * Soft delete, so the deletion syncs to everyone's devices. This device's
+ * copy is scrubbed as the server's trigger scrubs it, and what that clears
+ * is returned (`kept`) for `restoreEntry`. Deleting an event that others
+ * were rescheduled to leaves them cancelled, with no link (in the same local
+ * transaction). Its todos keep their link rows, which readers skip while the
+ * entry is deleted.
+ */
+export const removeEntry = async (db: SyncDb, id: string): Promise<RemoveEntryResult> => {
+  const [row] = await readRows<EntryRow>(db, {
+    sql: "SELECT * FROM timeline_entry WHERE id = ? AND deleted_at IS NULL",
+    params: [id],
+  });
+  const entry = row ? toTimelineEntry(row) : null;
+  if (!row || !entry) return { ok: true, kept: null };
   const group = await groupFor(db, entry.groupId);
   if (!canChangeEntry({ role: group?.role, userId: db.userId, entry })) return forbidden;
+
+  const rescheduled =
+    entry.kind === "event"
+      ? await readRows<{ id: string }>(db, {
+          sql: "SELECT id FROM timeline_entry WHERE group_id = ? AND rescheduled_to = ? AND deleted_at IS NULL",
+          params: [entry.groupId, id],
+        })
+      : [];
+  const kept: KeptEntry = {
+    id,
+    groupId: entry.groupId,
+    kind: entry.kind,
+    createdBy: entry.createdBy,
+    content: {
+      title: row.title,
+      body: row.body,
+      details: row.details,
+      place: row.place ?? null,
+      cancel_reason: row.cancel_reason ?? null,
+    },
+    rescheduled: rescheduled.map((r) => r.id),
+    // Loaded here, not with this module: yjs stays out of the /app shell.
+    document: await (await import("../live-notes/notes.sync")).documentState(db, id),
+  };
+  const details = scrubEntryDetails(entry.kind, entry.details, {
+    medicationLive: await medicationLive(db, entry.details),
+  });
 
   const now = nowTimestamp();
   await db.drizzle.transaction(async (tx) => {
     await tx
       .update(timelineEntries)
-      .set({ deletedAt: now, updatedAt: now, updatedBy: db.userId })
+      .set({
+        ...SCRUBBED_ENTRY,
+        details: details ? JSON.stringify(details) : null,
+        deletedAt: now,
+        updatedAt: now,
+        updatedBy: db.userId,
+      })
       .where(eq(timelineEntries.id, id));
     if (entry.kind === "event") {
       await tx
@@ -768,6 +849,66 @@ export const removeEntry = async (db: SyncDb, id: string): Promise<ActionResult>
       // live entries, so the link just stops showing. The server clears an
       // old client's `event_id` (`releaseEvent`).
     }
+  });
+  return { ok: true, kept };
+};
+
+/**
+ * Undo a delete on this device (`removeEntry`'s `kept`), in one local
+ * transaction: the same row live again with the words it had (they upload
+ * with it: the server's `restoreOwn` takes them back, for the member who
+ * deleted it), the "rescheduled to" links on visits still live and unlinked,
+ * then the document as an ordinary `note_update` (after the row, so the
+ * server has a live owner for it). Refused as `removeEntry` refuses; an entry
+ * live again, or deleted since by someone else, is left alone.
+ */
+export const restoreEntry = async (db: SyncDb, kept: KeptEntry): Promise<ActionResult> => {
+  const [row] = await readRows<EntryRow>(db, {
+    sql: "SELECT * FROM timeline_entry WHERE id = ?",
+    params: [kept.id],
+  });
+  if (!row) return missing;
+  const group = await groupFor(db, kept.groupId);
+  if (!canChangeEntry({ role: group?.role, userId: db.userId, entry: { createdBy: row.created_by } }))
+    return forbidden;
+  if (!row.deleted_at || row.updated_by !== db.userId) return { ok: true };
+
+  const now = nowTimestamp();
+  await db.drizzle.transaction(async (tx) => {
+    await tx
+      .update(timelineEntries)
+      .set({
+        title: kept.content.title,
+        body: kept.content.body,
+        details: kept.content.details,
+        place: kept.content.place ?? null,
+        cancelReason: kept.content.cancel_reason ?? null,
+        deletedAt: null,
+        updatedAt: now,
+        updatedBy: db.userId,
+      })
+      .where(eq(timelineEntries.id, kept.id));
+    for (const visit of kept.rescheduled)
+      await tx
+        .update(timelineEntries)
+        .set({ rescheduledTo: kept.id, updatedAt: now, updatedBy: db.userId })
+        .where(
+          and(
+            eq(timelineEntries.id, visit),
+            eq(timelineEntries.groupId, kept.groupId),
+            isNull(timelineEntries.rescheduledTo),
+            isNull(timelineEntries.deletedAt),
+          ),
+        );
+    if (kept.document)
+      await tx.insert(noteUpdates).values({
+        id: crypto.randomUUID(),
+        groupId: kept.groupId,
+        documentId: kept.id,
+        data: kept.document,
+        createdAt: now,
+        createdBy: db.userId,
+      });
   });
   return { ok: true };
 };

@@ -22,7 +22,7 @@ Durable decisions every slice follows:
 
 - **No behaviour change, no migration, no new dependency.** Every existing test passes unchanged. A refusal's message, an error's code or issues, or an upsert's answer that would differ means stop and tell the orchestrator.
 - **Use the shared helper, delete the copy.** Device writers: `refuse` and `invalid` from `apps/web/app/lib/core/api.ts`, `canWrite` from `apps/web/app/lib/timeline/timeline.sync.ts`. todoService: `createIfAbsent` from `packages/data/src/services/upserted.ts`, `invalid(code, error)` from `packages/data/src/services/invalid.ts`. No re-export shims.
-- **Nothing under `lib/medications/`** (`med-intervals`' hot folder): the guard lists those writers with "swept in code-health-9".
+- **Nothing under `lib/medications/`:** its writers and their `refusals.test.ts` entries are `code-health-9`'s (B-1088). Leave those entries as they are, or absent if `code-health-9` has already removed them; never relabel them.
 - **One slice per guard per wave.** Slices 1, 3 and 5 each edit `refusals.test.ts` `EXCEPTIONS`, so they run in waves 1, 2 and 3; slice 4 alone edits `serviceLayout.test.ts`.
 - **Comments say what the code does** (code-health-3's plan-reference guard): no comment names a slice, a PRD or this plan.
 - **Loops don't edit AGENTS.md or existing docs.** The orchestrator folds the docs at landing (below).
@@ -34,7 +34,7 @@ Durable decisions every slice follows:
 - **What each slice owns:** the files its Build names; no file is shared within a wave.
 - **Other topics' hot files:** none running is touched. `code-health-6` (planned) shares `lib/tags/tags.sync.ts` and `lib/todos/todos.sync.ts` (slice 5): this topic runs after it (the row's `After`).
 - **Docs at landing (the orchestrator):** `docs/domain/data-layer.md`: PUTs go through `createIfAbsent`, which answers `null` when its create returns `WROTE_NOTHING`. `docs/domain/sync.md` (device writers): refusals come from core `refuse`/`invalid`, writer roles from `canWrite`.
-- **When it's done:** the refusals guard lists only the three medications writers; `serviceLayout.test.ts` lists no todoService entry.
+- **When it's done:** the refusals guard lists none of this topic's writers (at most the medications ones, until `code-health-9` lands); `serviceLayout.test.ts` lists no todoService entry.
 
 ---
 
@@ -52,7 +52,7 @@ Delete the local helpers and import `refuse` and `invalid` from `~/lib/core/api`
 - `apps/web/app/lib/appointments/series.sync.ts` (`refuse`; `CreateSeriesResult` stays),
 - `apps/web/app/lib/care-periods/carePeriods.sync.ts` (`refuse`, and `invalid` with "The care period is invalid").
 
-In `apps/web/app/lib/core/refusals.test.ts` `EXCEPTIONS`: drop those three; the three `medications/` entries get "swept in code-health-9".
+In `apps/web/app/lib/core/refusals.test.ts` `EXCEPTIONS`: drop those three (the `medications/` entries are `code-health-9`'s: leave them).
 
 **Acceptance criteria**
 
@@ -130,11 +130,11 @@ Stack: no · Reads: docs/domain/sync.md, docs/domain/todos.md, docs/domain/tags.
 - `apps/web/app/lib/tags/tags.sync.ts`: `refuse` goes for the core one.
 - `apps/web/app/lib/todos/todos.sync.ts`: `refuse` and `invalid` (with "The todo is invalid") go for the core ones.
 
-In `refusals.test.ts` `EXCEPTIONS`: drop those two, leaving only the three medications writers.
+In `refusals.test.ts` `EXCEPTIONS`: drop those two, leaving no entry of this topic's.
 
 **Acceptance criteria**
 
-- [ ] `refusals.test.ts` passes with only the three medications writers listed.
+- [ ] `refusals.test.ts` passes with none of this topic's writers listed (the medications ones, if still there, are `code-health-9`'s).
 - [ ] `lib/todos/todos.sync.browser.test.tsx`, `lib/todos/todoSubtasks.sync.browser.test.tsx` and the tag tests under `lib/tags/` pass unchanged; `pnpm typecheck` passes; `risa check` passes.
 
 **Blocks:** nothing.

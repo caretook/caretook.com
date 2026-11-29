@@ -114,16 +114,8 @@ const SUBMIT = () => SHEET()!.querySelector<HTMLButtonElement>('button[type="sub
 const menuItems = () => [...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent?.trim());
 const menuItem = (text: string) =>
   [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((m) => m.textContent?.trim() === text);
-const confirmDelete = async () => {
-  await expect.poll(() => document.querySelector("dialog[open]")).toBeTruthy();
-  await userEvent.click(
-    await found(() =>
-      [...document.querySelectorAll<HTMLButtonElement>("dialog[open] button")].find(
-        (b) => b.textContent?.trim() === "Delete",
-      ),
-    ),
-  );
-};
+/** Delete acts at once: no confirm opens. */
+const deletedAtOnce = () => expect(document.querySelector("dialog[open]")).toBeNull();
 const dayOf = (text: string) => rowWith(text)?.closest("section")?.querySelector("h3")?.textContent?.trim();
 const doses = (device: { query: <T>(sql: string) => Promise<T[]> }) =>
   device.query<{
@@ -211,8 +203,8 @@ describe("on the timeline", () => {
     await userEvent.click(await found(() => row()?.querySelector('button[aria-label^="Actions for"]')));
     await expect.poll(menuItems).toEqual(["Copy link", "Delete"]);
     await userEvent.click(await found(() => menuItem("Delete")));
-    await confirmDelete();
     await expect.poll(row).toBeUndefined();
+    deletedAtOnce();
     const [med] = await device.query<{ deleted_at: string | null }>(
       "SELECT deleted_at FROM medication WHERE id = ?",
       [LISINOPRIL.id],
@@ -373,8 +365,8 @@ describe("the Dose sheet", () => {
     );
     await expect.poll(menuItems).toEqual(["Edit", "Copy link", "Delete"]);
     await userEvent.click(await found(() => menuItem("Delete")));
-    await confirmDelete();
     await expect.poll(() => rowWith(LABEL)).toBeUndefined();
+    deletedAtOnce();
     expect((await doses(device)).some((d) => d.id === dose.id)).toBe(false);
   });
 

@@ -34,7 +34,8 @@ import { ROLLUP_METADATA, TICK_NEXT_METADATA, UNDO_NEXT_METADATA } from "@careto
 // A soft-delete table is a spec: its content columns, its fixed columns, its
 // service and whether it passes the device's `updated_at` as `changedAt`. One
 // generic handler (`softDelete`) turns it into PUT (`upsert`), PATCH
-// (`update`, or `remove` when it sets `deleted_at`) and DELETE (`remove`),
+// (`update`, or `remove` when it sets `deleted_at`, or the spec's `restore`
+// when it clears it) and DELETE (`remove`),
 // with one answer per situation on every table: a member who can read but
 // not write is `permissions:unauthorized`, a missing row the table's
 // `notFound`, a changed fixed column its `immutable`, a delete of a deleted
@@ -160,6 +161,8 @@ type SoftDeleteService = {
 type Writes = {
   remove: (ctx: Ctx, id: string) => Promise<Outcome>;
   update: (ctx: Ctx, op: CrudOp, content: Record<string, unknown>) => Promise<Outcome>;
+  /** The spec's `restore` (null when it has none): a refused restore is `applied`, with no write. */
+  restore: ((ctx: Ctx, op: CrudOp, content: Record<string, unknown>) => Promise<Outcome>) | null;
 };
 
 type SoftDeleteSpec = {
@@ -183,6 +186,13 @@ type SoftDeleteSpec = {
   ) => Promise<AppError | Upserted<unknown> | null>;
   /** A PUT's follow-up after the create (only when this PUT created the row). */
   afterPut?: (ctx: Ctx, op: CrudOp) => Promise<Outcome>;
+  /**
+   * An Undo of the uploader's own delete: a PATCH clearing `deleted_at`, with
+   * the content the device kept (the delete scrubbed it here). Null: not
+   * theirs to bring back, and the op is `applied` with no write. A table
+   * without one treats that PATCH as an ordinary update.
+   */
+  restore?(ctx: Ctx, id: string, content: Record<string, unknown>): Promise<unknown>;
   /** A PATCH, after the column checks, in place of the generic one. */
   patch?: (ctx: Ctx, op: CrudOp, writes: Writes) => Promise<Outcome>;
   /**
@@ -228,6 +238,12 @@ const softDelete = (spec: SoftDeleteSpec): UploadEntry => {
     return row ? unauthorized() : newError({ code: code("notFound") });
   };
 
+  const restoreOwn = spec.restore?.bind(spec);
+  const restore = restoreOwn
+    ? async (ctx: Ctx, op: CrudOp, content: Record<string, unknown>): Promise<Outcome> =>
+        outcome(await restoreOwn(ctx, op.id, content))
+    : null;
+
   const handle: Handler = async (ctx, op) => {
     const data = op.data ?? {};
     if (op.op === "DELETE") return remove(ctx, op.id);
@@ -255,9 +271,10 @@ const softDelete = (spec: SoftDeleteSpec): UploadEntry => {
     if (unknown.length > 0)
       return newError({ code: "sync:unknownColumn", meta: { table: op.table, columns: unknown } });
     if (Object.keys(spec.fixed).some((c) => c in data)) return newError({ code: code("immutable") });
-    if (spec.patch) return spec.patch(ctx, op, { remove, update });
+    if (spec.patch) return spec.patch(ctx, op, { remove, update, restore });
     if (data.deleted_at) return remove(ctx, op.id);
     const content = mapped(spec.content, data);
+    if (restore && "deleted_at" in data) return restore(ctx, op, content);
     return Object.keys(content).length === 0 ? applied : update(ctx, op, content);
   };
 
@@ -282,6 +299,7 @@ const timelineEntry = softDelete({
   // The service sets `cancelled_by`, like the audit columns. `via` syncs down only (connectors).
   // `symptom_type_id`: the service derives it from the name; the device's is ignored.
   serverSet: ["cancelled_by", "via", "symptom_type_id"],
+  restore: timelineEntryService.restoreOwn,
   // A dose logged and undone before it uploaded, onto another member's row:
   // their dose stands, live or deleted (B-614).
   put: async (ctx, op, input) => {
@@ -292,7 +310,7 @@ const timelineEntry = softDelete({
     }
     return timelineEntryService.upsert(ctx, input as never);
   },
-  patch: async (ctx, op, { remove, update }) => {
+  patch: async (ctx, op, { remove, update, restore }) => {
     const data = op.data ?? {};
     // The device's edit or Undo of its own copy, whose PUT was a duplicate (B-614).
     if (op.metadata === OWN_DOSE_COPY_METADATA) {
@@ -302,13 +320,9 @@ const timelineEntry = softDelete({
     }
     if (data.deleted_at) return remove(ctx, op.id);
     const content = mapped(TIMELINE_CONTENT, data);
-    // An Undo of one's own dose delete: the same row back, with the words the
-    // device kept (the delete scrubbed them here).
-    if ("deleted_at" in data) {
-      const restored = await timelineEntryService.restoreOwnDose(ctx, op.id, content);
-      if (isError(restored)) return restored;
-      if (restored) return applied;
-    }
+    // An Undo of one's own delete, any kind: the same row back, with the
+    // words the device kept (the delete scrubbed them here).
+    if (restore && "deleted_at" in data) return restore(ctx, op, content);
     return Object.keys(content).length === 0 ? applied : update(ctx, op, content);
   },
 });
@@ -468,6 +482,15 @@ const todo = softDelete({
     const content = mapped(TODO_CONTENT, data);
     if ("deleted_at" in data) {
       const fromTick = op.metadata === TICK_NEXT_METADATA;
+      const row = fromTick ? null : await todoService.getById(ctx, op.id, { includeDeleted: true });
+      if (isError(row)) return row;
+      // Any other todo: an Undo of the uploader's own delete, with the
+      // content the device kept. Not theirs to bring back: applied, no write.
+      if (row && !todoService.isOccurrence(row)) {
+        const restored = await todoService.restoreOwn(ctx, op.id, content);
+        if (isError(restored)) return restored;
+        return restored && "done_at" in data ? setTodoDone(ctx, op.id, data.done_at) : applied;
+      }
       const res = await todoService.restoreOccurrence(ctx, op.id, { fromTick, content });
       if (isError(res)) return res;
       if (res === null) return applied;

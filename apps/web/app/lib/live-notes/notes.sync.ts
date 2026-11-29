@@ -7,7 +7,7 @@ import * as Y from "yjs";
 import { noteUpdates } from "../sync/schema";
 import { toLocalTimestamp } from "../timeline/timeline.sync";
 import { noteRichText } from "./noteRichText";
-import { buildNoteDoc, fromBase64, noteText, toBase64 } from "@caretook/data/domain";
+import { buildNoteDoc, encodeNoteDoc, fromBase64, noteText, toBase64 } from "@caretook/data/domain";
 
 export { readNoteStart, type NoteDocParts } from "./noteStart.sync";
 
@@ -84,6 +84,24 @@ export const previewRichText = (row: NoteDocRow): NoteBlock[] | null => {
     const blocks = noteRichText(doc);
     doc.destroy();
     return blocks;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * A document's whole state (its snapshot and pending updates) as one Yjs
+ * update (base64), or null when it has none or can't be read: what a
+ * delete keeps so its Undo can put the text back (`restoreEntry`).
+ */
+export const documentState = async (db: SyncDb, id: string) => {
+  const [row] = await db.powersync.getAll<NoteDocRow>(documentPreviewQuery(id).sql, [id]);
+  if (!row) return null;
+  try {
+    const doc = buildNoteDoc(row.snapshot, pendingUpdates(row));
+    const state = encodeNoteDoc(doc);
+    doc.destroy();
+    return state;
   } catch {
     return null;
   }

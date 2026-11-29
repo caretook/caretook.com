@@ -35,6 +35,7 @@ export function EntryActions({
   printHref,
   onCopyLink,
   onDelete,
+  hitArea,
 }: {
   kind: TimelineEntryKind;
   /** Names the entry for screen readers, e.g. "Actions for note at 2:27 PM". */
@@ -58,6 +59,8 @@ export function EntryActions({
   onCopyLink?: () => void;
   /** Left out (viewers), there's no Delete. */
   onDelete?: () => void;
+  /** A 44px tap target around the 32px button (a row's aside, `EntryAside`). */
+  hitArea?: boolean;
 }) {
   const item = (action: EntryAction): MenuEntry => {
     switch (action) {
@@ -104,6 +107,7 @@ export function EntryActions({
       variant="ghost"
       size="sm"
       shape="square"
+      hitArea={hitArea}
       className="relative z-10 -my-1 shrink-0"
     >
       <Ellipsis className="size-4" aria-hidden="true" />

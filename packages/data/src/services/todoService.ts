@@ -417,17 +417,16 @@ const liveDescendantsOf = async (tx: Tx, todo: Todo) => {
 
 /**
  * The rollup: recompute the todo `parentId` names from its live children
- * (`rollupOf`), then its parent from theirs, up to the top. A parent whose
- * every live child is done is completed, with `actorId` (whose change
- * finished it) as `done_by` and `at` as `done_at`; a done one with an open
- * child reopens. Written as the system, so a viewer's tick of their own last
- * subtask completes a parent assigned to someone else. Decided by the rows
- * alone, so it's idempotent and two devices' changes land on the same
- * answer in either order. Runs in the caller's transaction; exported for
- * the upload switch (a device's flagged parent write). Returns null, or an
- * error.
+ * (`rollupOf`), then its parent from theirs, up to the top. A done one with
+ * an open child reopens; one whose every live child is done is left for
+ * someone to tick (never completed here). Written as the system, so a
+ * viewer's reopen of their own subtask reopens a parent assigned to someone
+ * else. Decided by the rows alone, so it's idempotent and two devices'
+ * changes land on the same answer in either order. Runs in the caller's
+ * transaction; exported for the upload switch (a device's flagged parent
+ * write). Returns null, or an error.
  */
-export const rollUp = async (tx: Tx, parentId: string | null, actorId: string, at: Date = new Date()) => {
+export const rollUp = async (tx: Tx, parentId: string | null) => {
   let id = parentId;
   for (let depth = 0; id && depth < MAX_TODO_DEPTH; depth++) {
     const parent = await todoModel.getById(id, system(tx));
@@ -441,12 +440,7 @@ export const rollUp = async (tx: Tx, parentId: string | null, actorId: string, a
     if (isError(children)) return children;
     const step = rollupOf(parent, children.data);
     if (step) {
-      const written = await write(
-        system(tx),
-        tx,
-        parent.id,
-        step === "complete" ? { doneAt: at.toISOString(), doneBy: actorId } : { doneAt: null, doneBy: null },
-      );
+      const written = await write(system(tx), tx, parent.id, { doneAt: null, doneBy: null });
       if (isError(written)) return written;
     }
     id = parent.parentId;
@@ -484,15 +478,11 @@ const lockVisible = async (ctx: ServiceContext, tx: Tx, id: string, opts: Includ
  * above it are recomputed from the server's rows (`rollUp`), whatever the
  * device wrote, so a late write never undoes a newer change and two
  * devices end on the same answer. Any member may (the rollup is the
- * system's; a viewer's tick of their last subtask finishes a parent that
- * isn't theirs): never `completionOnly`. `doneAt` is the device's tick
- * time, for a parent it completes. A deleted parent is left alone.
+ * system's; a viewer's reopen of their subtask reopens a parent that isn't
+ * theirs): never `completionOnly`. The device's `doneAt` is unused, as the
+ * rollup never completes a parent. A deleted parent is left alone.
  */
-export const rollUpUploaded = (
-  ctx: ServiceContext,
-  id: string,
-  { doneAt }: { doneAt?: string | null } = {},
-) =>
+export const rollUpUploaded = (ctx: ServiceContext, id: string, _upload: { doneAt?: string | null } = {}) =>
   withTransaction(async (tx) => {
     const parent = await todoModel.getById(id, { ...ctx, tx, includeDeleted: true });
     if (isError(parent)) return parent;
@@ -501,7 +491,7 @@ export const rollUpUploaded = (
     if (isError(role)) return role;
     if (!role) return rejectError(ctx.authUser);
     if (parent.deletedAt) return parent;
-    const rolled = await rollUp(tx, id, actorIdOf(ctx), tickTime(doneAt));
+    const rolled = await rollUp(tx, id);
     if (rolled) return rolled;
     return todoModel.getById(id, system(tx));
   }, ctx);
@@ -588,7 +578,7 @@ export const create = (ctx: ServiceContext, input: TodoCreateInput, opts: TodoWr
     const queued = await enqueueCalendarPush(tx, { todoId: created.id }, "todo");
     if (queued) return queued;
     // A new open subtask reopens a done parent (and up the chain).
-    const rolled = await rollUp(tx, created.parentId, actorIdOf(ctx));
+    const rolled = await rollUp(tx, created.parentId);
     return rolled ?? created;
   }, ctx);
 
@@ -673,7 +663,7 @@ export const complete = (ctx: ServiceContext, id: string, { doneAt }: { doneAt?:
     if (!canCompleteTodo({ role, userId: ctx.authUser?.id, todo: existing }))
       return isTodoCompleter(role) ? completionRefused() : rejectError(ctx.authUser);
     if (existing.doneAt) return existing;
-    // A parent is ticked by its subtasks (the rollup), never by hand while one is open.
+    // A parent is ticked by hand once its subtasks are done, never while one is open.
     const open = await hasOpenSubtasks(tx, existing);
     if (isError(open)) return open;
     if (open) return openSubtasks();
@@ -688,7 +678,7 @@ export const complete = (ctx: ServiceContext, id: string, { doneAt }: { doneAt?:
     const done = await write(ctx, tx, id, { doneAt: when.toISOString(), doneBy: actorIdOf(ctx) });
     if (isError(done)) return done;
     if (existing.parentId) {
-      const rolled = await rollUp(tx, existing.parentId, actorIdOf(ctx), when);
+      const rolled = await rollUp(tx, existing.parentId);
       if (rolled) return rolled;
     }
     if (!existing.repeatRule) return done;
@@ -717,7 +707,7 @@ export const reopen = (ctx: ServiceContext, id: string) =>
       // Only this todo reopens (its subtasks stay as they are); a done parent above it follows.
       const reopened = await write(ctx, tx, id, { doneAt: null, doneBy: null });
       if (isError(reopened)) return reopened;
-      return (await rollUp(tx, existing.parentId, actorIdOf(ctx))) ?? reopened;
+      return (await rollUp(tx, existing.parentId)) ?? reopened;
     }
 
     // A repeating todo: the next one goes when nobody has touched it (open,
@@ -887,6 +877,88 @@ export const restoreOccurrence = (
   }, ctx);
 
 /**
+ * A repeating todo's later occurrence: its chain is another todo's. Its
+ * restore is `restoreOccurrence`, every other todo's `restoreOwn`.
+ */
+export const isOccurrence = (todo: Pick<Todo, "id" | "repeatId">) =>
+  !!todo.repeatId && todo.repeatId !== todo.id;
+
+/**
+ * A restored todo's links, as the device kept them: each in the group,
+ * deleted or not (a provider deleted since stays linked, greyed).
+ */
+const checkKeptLinks = async (ctx: ServiceContext, tx: Tx, groupId: string, links: Links) => {
+  const seen = { ...ctx, tx, includeDeleted: true };
+  if (links.providerId) {
+    const provider = await providerModel.getById(links.providerId, seen);
+    if (isError(provider)) return provider;
+    if (provider?.groupId !== groupId) return badLink("providerId");
+  }
+  if (links.medicationId) {
+    const medication = await medicationModel.getById(links.medicationId, seen);
+    if (isError(medication)) return medication;
+    if (medication?.groupId !== groupId) return badLink("medicationId");
+  }
+  return null;
+};
+
+/**
+ * Undo of one's own todo delete (a device's PATCH clearing `deleted_at`):
+ * the same row comes back, its id, author, creation time, tags and entry
+ * links (a soft delete keeps them), with `content`, the columns the device
+ * kept because the delete scrubbed them here (title, assignee name, links).
+ * Only the member who deleted it, while they may still delete it
+ * (`restoreOwnDelete`, in SQL), and only under a live parent (a subtask
+ * whose parent stays deleted stays deleted with it). The merged todo must be
+ * valid, the assignee a member and the links in the group. Its parent then
+ * follows the children it has again (the rollup: a done parent reopens for
+ * an open subtask). Null, with nothing written, when it isn't theirs to
+ * bring back. Its notes come back after it, as an ordinary `note_update`.
+ * A repeating todo's later occurrence is `restoreOccurrence`'s.
+ */
+export const restoreOwn = (ctx: ServiceContext, id: string, content: TodoUpdateInput) =>
+  withTransaction(async (tx) => {
+    const parsed = todoUpdateZSchema.safeParse(content);
+    if (!parsed.success) return invalid(parsed.error);
+    const visible = await lockVisible(ctx, tx, id, { includeDeleted: true });
+    if (isError(visible)) return visible;
+    if (!visible) return notFound();
+    if (!visible.deletedAt || visible.updatedBy !== ctx.authUser?.id) return null;
+    if (visible.parentId) {
+      const parent = await liveParentOf(tx, visible.parentId);
+      if (isError(parent)) return parent;
+      if (!parent) return null;
+    }
+
+    // Only the scrubbed columns come back from the device; the rest stay as stored.
+    const { title, assigneeName, providerId, medicationId } = parsed.data;
+    const given = { title, assigneeName, providerId, medicationId };
+    const patch = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
+    const merged = todoContentZSchema.safeParse({ ...todoContentOf(visible), ...patch });
+    if (!merged.success) return invalid(merged.error);
+    const links = await checkKeptLinks(ctx, tx, visible.groupId, {
+      providerId: merged.data.providerId,
+      medicationId: merged.data.medicationId,
+    });
+    if (links) return links;
+
+    const restored = await todoModel.restoreOwnDelete(
+      id,
+      {
+        title: merged.data.title,
+        assigneeName: merged.data.assigneeName ?? null,
+        providerId: merged.data.providerId ?? null,
+        medicationId: merged.data.medicationId ?? null,
+      },
+      { ...ctx, tx },
+    );
+    if (isError(restored) || !restored) return restored;
+    const queued = await enqueueCalendarPush(tx, { todoId: id }, "todo");
+    if (queued) return queued;
+    return (await rollUp(tx, restored.parentId)) ?? restored;
+  }, ctx);
+
+/**
  * A device's copy of a later occurrence (PowerSync's upload of the row its
  * tick or skip made, with the id `nextTodoId` gives). When the server has
  * the row (it made it on the tick), the upload is satisfied as it is,
@@ -997,7 +1069,7 @@ export const remove = (ctx: ServiceContext, id: string) =>
       const queued = await enqueueCalendarPush(tx, { todoId }, "todo");
       if (queued) return queued;
     }
-    return (await rollUp(tx, existing.parentId, actorIdOf(ctx))) ?? res;
+    return (await rollUp(tx, existing.parentId)) ?? res;
   }, ctx);
 
 /**

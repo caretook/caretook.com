@@ -60,7 +60,8 @@ export function clientLoader({ context }: Route.ClientLoaderArgs) {
  * - from `sm`, the Jot button fixed lower right (`JotButton place="corner"`:
  *   the group layout's quick entry sheet), on group routes but not in the
  *   easy frame, where its shortcut works too (`useOfferQuickEntry`, phones
- *   included);
+ *   included). Only for a member who can log (`canLog`): a Viewer has no
+ *   Jot circle, button or keys;
  * - the toast region (`ToastRegion`, every screen's toasts), and `UpdateNotice`,
  *   which toasts "A new version is ready" when a new service worker waits;
  * - `PullToRefresh`: in the installed app, a pull down from the top reloads.
@@ -86,7 +87,8 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
   const groupFrame = groupId && !easy ? groupId : undefined;
   const severalGroups = useSeveralGroups(user.id);
   // Quick entry's sheet lives in the group layout: only a group that loaded has one.
-  const quickEntry = !!useRouteLoaderData<GroupContext>("group") && !!groupFrame;
+  // Offered only to a member who can log: a Viewer gets no Jot button, tab or keys.
+  const quickEntry = !!useRouteLoaderData<GroupContext>("group")?.canLog && !!groupFrame;
   // Its shortcut (`/`, Cmd/Ctrl+K) works where the button shows.
   useOfferQuickEntry(quickEntry);
   const compact = useScrolledDown();

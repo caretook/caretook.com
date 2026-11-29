@@ -44,8 +44,10 @@ describe("resetStaging", () => {
   });
 
   // Leave the worker's database as other files expect it: no seed, no users of ours.
-  // The wipe also deletes what earlier files left in this worker's database: after
-  // search.int.test.ts's 10,000 entries it took ~14 s on a busy machine (B-610).
+  // Each wipe also deletes what earlier files left in this worker's database
+  // (search.int.test.ts's 10,000 entries in one group): ~0.6 s alone with
+  // timeline_entry_rescheduled_to_idx, ~5.5 s without it (each deleted entry's
+  // rescheduled_to check scanned its whole group), past 60 s under CI load.
   afterAll(async () => {
     staging();
     await wipeStaging();
@@ -172,7 +174,7 @@ describe("resetStaging", () => {
       .where(eq(careGroupMemberSchema.userId, real!.id));
     expect(memberships.map((m) => m.groupId).sort()).toEqual([...groupIds].sort());
     expect(new Set(memberships.map((m) => m.role))).toEqual(new Set(["owner"]));
-    // A whole seed (one scrypt hash and one verify, B-466): ~1.6 s alone, so the default 5 s is too tight
-    // on a busy machine.
+    // The wipe of earlier files' rows (above), then two whole seeds (one scrypt hash and one verify
+    // each, B-466): ~2 s alone, so the default 5 s is too tight on a busy machine.
   }, 60_000);
 });

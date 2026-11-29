@@ -108,8 +108,9 @@ describe("the medication pages in the booklet", () => {
           return [id, { page: style?.getPropertyValue("page"), breaks: style?.breakBefore === "page" }];
         }),
       );
+    // The cover prints first, so each of these starts a new sheet.
     await expect.poll(printed).toEqual({
-      front: { page: "auto", breaks: false },
+      front: { page: "auto", breaks: true },
       medications: { page: "auto", breaks: true },
       weekly: { page: "weekly", breaks: true },
     });

@@ -24,8 +24,9 @@ export const DEFAULT_ORDER = [
 // Soft-deleted todos are hidden unless a read asks for them, and can't be
 // edited; `remove` sets `deletedAt`. Writes go through todoService, which
 // validates content, checks the assignee and links, and limits viewers to
-// completing their own todos.
-export const { get, getById, list, create, update, remove } = softDeleteFunctions({
+// completing their own todos. `restoreOwnDelete` brings back the actor's own
+// delete (an Undo).
+export const { get, getById, list, create, update, remove, restoreOwnDelete } = softDeleteFunctions({
   schemaName,
   dbToModel,
   defaultOrder: DEFAULT_ORDER,

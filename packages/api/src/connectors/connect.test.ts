@@ -2,7 +2,7 @@ import type { AuthUser } from "@caretook/data";
 import type { IpLimits, UserLimits } from "../rateLimit";
 
 import { describe, expect, it, vi } from "vitest";
-import { acceptedOAuthScopes, connectChoices, connectMember } from "./connect";
+import { acceptedOAuthScopes, connectChoices, connectMember, joinedNames } from "./connect";
 
 const ALL = ["group:read", "group:write", "offline_access"];
 
@@ -92,5 +92,13 @@ describe("connectMember", () => {
     expect(result).toBeInstanceOf(Response);
     expect((result as Response).status).toBe(429);
     expect((result as Response).headers.get("retry-after")).toBe("60");
+  });
+});
+
+describe("the success step's group names", () => {
+  it("join one, two or three names as a sentence does", () => {
+    expect(joinedNames(["Maple House"])).toBe("Maple House");
+    expect(joinedNames(["Maple House", "Birch House"])).toBe("Maple House and Birch House");
+    expect(joinedNames(["A", "B", "C"])).toBe("A, B and C");
   });
 });

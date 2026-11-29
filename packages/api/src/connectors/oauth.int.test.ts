@@ -1,3 +1,4 @@
+import type { Auth } from "@caretook/auth";
 import type { AuthUser } from "@caretook/data";
 
 import {
@@ -5,13 +6,15 @@ import {
   connectorAuthServerMetadata,
   getAuth,
   getAuthUser,
+  validateConnectorToken,
   withConnectorAuthorizePage,
 } from "@caretook/auth";
-import { assistantRequestService, careGroupService, connectorGrantService } from "@caretook/data";
+import { assistantRequestService, careGroupService, connectorGrantService, isError } from "@caretook/data";
 import { describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
 import { loadConnectPage, submitConnectPage } from "./connect";
 import { protectedResourceMetadata } from "./discovery";
+import { handleMcp } from "./protocol";
 import {
   authForm,
   authorize,
@@ -19,13 +22,16 @@ import {
   connectForm,
   enablePasswordSignIn,
   exchangeCode,
+  groupFields,
   pkce,
   redirectOf,
   registerClient,
   signInCookies,
   TEST_ORIGIN,
   TEST_REDIRECT_URI,
+  toolRequest,
 } from "./testing";
+import { CONNECTOR_TOOLS } from "./tools";
 
 // The OAuth dance in process against the app's Better Auth instance: what
 // Claude's or ChatGPT's server and the member's browser do, step by step.
@@ -55,7 +61,10 @@ const atConsent = async (email: string, scope?: string) => {
   return { client, verifier, cookies, page, authUser, search: page.search.slice(1) };
 };
 
-const consentTo = async (at: Awaited<ReturnType<typeof atConsent>>, fields: Record<string, string>) =>
+const consentTo = async (
+  at: Awaited<ReturnType<typeof atConsent>>,
+  fields: Parameters<typeof connectForm>[0],
+) =>
   submitConnectPage({
     authUser: at.authUser,
     search: at.search,
@@ -187,7 +196,10 @@ describe("the OAuth dance", () => {
     expect(ok(await loadConnectPage(at.authUser, tampered))).toEqual({ state: "invalid" });
     expect(
       errorOf(
-        await consentTo({ ...at, search: tampered }, { groupId: m.group.id, scope: "read", consent: "on" }),
+        await consentTo(
+          { ...at, search: tampered },
+          { ...groupFields([{ groupId: m.group.id, scope: "read" }]), consent: "on" },
+        ),
       ),
     ).toMatch(/expired/);
   });
@@ -195,7 +207,9 @@ describe("the OAuth dance", () => {
   it("needs the consent ticked, and Cancel connects nothing", async () => {
     const m = await member();
     const at = await atConsent(m.email);
-    expect(errorOf(await consentTo(at, { groupId: m.group.id, scope: "read" }))).toMatch(/Tick/);
+    expect(errorOf(await consentTo(at, groupFields([{ groupId: m.group.id, scope: "read" }])))).toMatch(
+      /Tick/,
+    );
     const cancelled = await consentTo(at, { intent: "cancel" });
     expect("redirect" in cancelled && new URL(cancelled.redirect).searchParams.get("error")).toBe(
       "access_denied",
@@ -208,8 +222,7 @@ describe("the OAuth dance", () => {
     const m = await member();
     const at = await atConsent(m.email);
     const outcome = await consentTo(at, {
-      groupId: m.group.id,
-      scope: "read",
+      ...groupFields([{ groupId: m.group.id, scope: "read" }]),
       consent: "on",
       intent: "connect",
     });
@@ -221,7 +234,11 @@ describe("the OAuth dance", () => {
     const m = await member();
     const at = await atConsent(m.email);
     const code = codeFrom(
-      await consentTo(at, { groupId: m.group.id, scope: "readWrite", consent: "on", intent: "connect" }),
+      await consentTo(at, {
+        ...groupFields([{ groupId: m.group.id, scope: "readWrite" }]),
+        consent: "on",
+        intent: "connect",
+      }),
     );
 
     const [grant] = ok(await connectorGrantService.listMine(m.ctx));
@@ -268,7 +285,9 @@ describe("the OAuth dance", () => {
 
     // Revocation (a fresh connection: the replay above ended the last one's family).
     const again = await atConsent(m.email);
-    const code2 = codeFrom(await consentTo(again, { groupId: m.group.id, scope: "read", consent: "on" }));
+    const code2 = codeFrom(
+      await consentTo(again, { ...groupFields([{ groupId: m.group.id, scope: "read" }]), consent: "on" }),
+    );
     const second = (await (await exchangeCode(again.client.client_id, code2, again.verifier)).json()) as {
       refresh_token: string;
       scope: string;
@@ -291,7 +310,9 @@ describe("the OAuth dance", () => {
   it("asks again after a disconnect, instead of reusing the old consent", async () => {
     const m = await member();
     const at = await atConsent(m.email);
-    codeFrom(await consentTo(at, { groupId: m.group.id, scope: "read", consent: "on" }));
+    codeFrom(
+      await consentTo(at, { ...groupFields([{ groupId: m.group.id, scope: "read" }]), consent: "on" }),
+    );
     const [grant] = ok(await connectorGrantService.listMine(m.ctx));
     ok(await connectorGrantService.revoke(m.ctx, grant!.id));
 
@@ -340,6 +361,184 @@ describe("the OAuth dance", () => {
       });
       expect(res.status, path).toBe(404);
     }
+  });
+});
+
+describe("connecting several groups", () => {
+  /** A member with two groups that allow assistants: "Maple House" and "Birch House". */
+  const twoGroups = async (label: string) => {
+    const m = await member(label);
+    const { group: second } = await createGroup(m);
+    for (const [id, name] of [
+      [m.group.id, "Maple House"],
+      [second.id, "Birch House"],
+    ] as const)
+      ok(
+        await careGroupService.update(m.ctx, {
+          filter: { id: { type: "eq", value: id } },
+          data: { name, connectorsEnabled: true },
+        }),
+      );
+    return { ...m, a: m.group.id, b: second.id };
+  };
+
+  /** A token's verified groups, keyed by group. */
+  const verifiedGroups = async (accessToken: string) => {
+    const verified = ok(await connectorGrantService.verify(accessToken, validateConnectorToken()));
+    return { verified, byGroup: new Map(verified.groups.map((g) => [g.groupId, g])) };
+  };
+
+  it("makes a grant per group and one token: read in A, write in B", async () => {
+    const m = await twoGroups("connect-two");
+    const at = await atConsent(m.email);
+    const outcome = await consentTo(at, {
+      ...groupFields([
+        { groupId: m.a, scope: "read" },
+        { groupId: m.b, scope: "readWrite" },
+      ]),
+      consent: "on",
+      intent: "connect",
+    });
+    expect(outcome).toMatchObject({
+      connected: { groupName: "Maple House and Birch House", clientName: "Test Claude" },
+    });
+    const code = codeFrom(outcome);
+
+    const grants = ok(await connectorGrantService.listMine(m.ctx));
+    expect(grants.map((g) => [g.groupId, g.scope]).sort()).toEqual(
+      [
+        [m.a, "read"],
+        [m.b, "readWrite"],
+      ].sort(),
+    );
+
+    const res = await exchangeCode(at.client.client_id, code, at.verifier);
+    expect(res.status).toBe(200);
+    const tokens = (await res.json()) as { access_token: string; scope: string };
+    expect(tokens.scope).toBe("group:read group:write offline_access");
+
+    const { verified, byGroup } = await verifiedGroups(tokens.access_token);
+    expect(byGroup.get(m.a)).toMatchObject({ scope: "read", role: "owner" });
+    expect(byGroup.get(m.b)).toMatchObject({ scope: "readWrite", role: "owner" });
+
+    // The connection as /mcp hands it to the protocol, each call naming its group.
+    const addNote = (groupId: string) =>
+      handleMcp(
+        toolRequest("add_note", { text: "Ate most of the soup.", group: groupId }),
+        { ...verified, now: new Date() },
+        CONNECTOR_TOOLS,
+      );
+    const wrote = await addNote(m.b);
+    expect(wrote.kind).toBe("response");
+    expect(wrote).not.toHaveProperty("body.error");
+    expect(wrote).not.toHaveProperty("body.result.isError");
+    expect(wrote).toMatchObject({ usedGrantId: byGroup.get(m.b)!.grantId });
+    expect((await addNote(m.a)).kind).toBe("insufficientScope");
+  });
+
+  it("names three groups in a list, and asks only to read when every group reads", async () => {
+    const m = await twoGroups("connect-three");
+    const { group: third } = await createGroup(m);
+    ok(
+      await careGroupService.update(m.ctx, {
+        filter: { id: { type: "eq", value: third.id } },
+        data: { name: "Cedar House", connectorsEnabled: true },
+      }),
+    );
+    const at = await atConsent(m.email);
+    const outcome = await consentTo(at, {
+      ...groupFields([m.a, m.b, third.id].map((groupId) => ({ groupId, scope: "read" as const }))),
+      consent: "on",
+    });
+    expect(outcome).toMatchObject({ connected: { groupName: "Maple House, Birch House and Cedar House" } });
+    const res = await exchangeCode(at.client.client_id, codeFrom(outcome), at.verifier);
+    expect(((await res.json()) as { scope: string }).scope).toBe("group:read offline_access");
+    expect(ok(await connectorGrantService.listMine(m.ctx))).toHaveLength(3);
+  });
+
+  it("narrows write to read in every group when the assistant didn't ask to write", async () => {
+    const m = await twoGroups("connect-two-read");
+    const at = await atConsent(m.email, "group:read offline_access");
+    codeFrom(
+      await consentTo(at, {
+        ...groupFields([
+          { groupId: m.a, scope: "readWrite" },
+          { groupId: m.b, scope: "readWrite" },
+        ]),
+        consent: "on",
+      }),
+    );
+    const grants = ok(await connectorGrantService.listMine(m.ctx));
+    expect(grants.map((g) => g.scope)).toEqual(["read", "read"]);
+  });
+
+  it("refuses no tick, and a ticked group with no scope, granting nothing", async () => {
+    const m = await twoGroups("connect-no-tick");
+    const at = await atConsent(m.email);
+    expect(errorOf(await consentTo(at, { consent: "on", intent: "connect" }))).toBe("Choose a care group.");
+    expect(
+      errorOf(
+        await consentTo(at, {
+          groupId: [m.a, m.b],
+          [`scope:${m.a}`]: "read",
+          consent: "on",
+        }),
+      ),
+    ).toBe("Choose what the assistant may do.");
+    // A scope names its group: a plain one is no answer, even for a lone group.
+    expect(errorOf(await consentTo(at, { groupId: m.a, scope: "read", consent: "on" }))).toBe(
+      "Choose what the assistant may do.",
+    );
+    expect(ok(await connectorGrantService.listMine(m.ctx))).toEqual([]);
+  });
+
+  it("refuses the whole list when one group can't be connected", async () => {
+    const m = await twoGroups("connect-one-off");
+    const { group: off } = await createGroup(m); // the switch stays off
+    const at = await atConsent(m.email);
+    const outcome = await consentTo(at, {
+      ...groupFields([
+        { groupId: m.a, scope: "read" },
+        { groupId: off.id, scope: "read" },
+      ]),
+      consent: "on",
+    });
+    expect(errorOf(outcome)).toBeTruthy();
+    expect(ok(await connectorGrantService.listMine(m.ctx))).toEqual([]);
+  });
+
+  it("takes every new grant back when the plugin refuses", async () => {
+    const m = await twoGroups("connect-refused");
+    const at = await atConsent(m.email);
+    const refusing = () => {
+      const real = getAuth();
+      return {
+        ...real,
+        api: {
+          ...real.api,
+          oauth2Consent: () => Promise.reject(new Error("the plugin refused")),
+        },
+      } as unknown as Auth;
+    };
+    await expect(
+      submitConnectPage(
+        {
+          authUser: at.authUser,
+          search: at.search,
+          headers: at.cookies,
+          form: connectForm({
+            ...groupFields([
+              { groupId: m.a, scope: "read" },
+              { groupId: m.b, scope: "readWrite" },
+            ]),
+            consent: "on",
+          }),
+        },
+        refusing,
+      ),
+    ).rejects.toThrow("the plugin refused");
+    const grants = await connectorGrantService.listMine(m.ctx);
+    expect(isError(grants) ? grants : grants.length).toBe(0);
   });
 });
 

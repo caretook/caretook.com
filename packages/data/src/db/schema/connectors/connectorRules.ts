@@ -1,5 +1,5 @@
 // The rules for connecting a member's own AI assistant (Claude, ChatGPT…)
-// to one care group, shared by the server
+// to one or more care groups, shared by the server
 // (connectorGrantService, /mcp) and the consent page (/connect). Pure and
 // client-safe; the server stays the authority.
 
@@ -31,9 +31,9 @@ export const OAUTH_SCOPES = [
  * grant. Change the text and the version together: a recorded version must
  * always mean the words that person saw.
  */
-export const CONNECTOR_CONSENT_VERSION = "2026-11-27";
+export const CONNECTOR_CONSENT_VERSION = "2026-11-29";
 export const CONNECTOR_CONSENT_TEXT =
-  "I understand that connecting sends this care group's information that I can see (its timeline, notes, vitals, medications, appointments, todos, providers, tags and the care recipient's medical profile, including allergies and conditions, but no one's contact details) to the AI assistant I chose, under that company's terms. I can disconnect it at any time.";
+  "I understand that connecting sends the information I can see in the care groups I tick (each group's timeline, notes, vitals, medications, appointments, todos, providers, tags and the care recipient's medical profile, including allergies and conditions, but no one's contact details) to the AI assistant I chose, under that company's terms. I can disconnect it from any of them at any time.";
 
 /** The longest client name we keep or show (names come from the client's own registration). */
 export const CONNECTOR_CLIENT_NAME_MAX = 40;

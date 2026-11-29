@@ -7,7 +7,7 @@ const noOffer = () => null;
 
 /**
  * The Undo after Given all: "Morning logged · Undo" in one polite status
- * line for about 10 s (`lib/medications/passUndo.ts`), for this group's last round.
+ * line for about 20 s (`lib/medications/passUndo.ts`), for this group's last round.
  * Undo soft-deletes exactly the doses it wrote; the pass is open again
  * (quick entry's: every entry its line wrote).
  * The live region is always rendered (empty when there's nothing to undo),

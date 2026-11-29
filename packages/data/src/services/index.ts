@@ -124,9 +124,11 @@ export { connectorGrantService };
 export type {
   ConnectorConnectionView,
   ConnectorGrantView,
+  GrantGroup,
   ValidateToken,
   ValidatedToken,
-  VerifiedConnector,
+  VerifiedConnection,
+  VerifiedGroup,
 } from "./connectorGrantService";
 
 import * as assistantRequestService from "./assistantRequestService";

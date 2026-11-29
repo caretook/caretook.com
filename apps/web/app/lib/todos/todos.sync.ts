@@ -1,5 +1,6 @@
 import type { TodoContent, TodoUpdateInput } from "@caretook/data/schema";
 import type { ActionResult } from "../core/api";
+import type { NoteDocParts } from "../live-notes/noteStart.sync";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow, timelineEntries } from "../sync/schema";
 import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
@@ -21,6 +22,7 @@ import {
   canHaveSubtask,
   clampDue,
   DUE_AFTER_PARENT_ISSUE,
+  fromBase64,
   inheritedDue,
   isDueAfterParent,
   isTodoCompleter,
@@ -31,10 +33,11 @@ import {
   rollupOf,
   SIBLING_ORDER_SQL,
   TICK_NEXT_METADATA,
+  toBase64,
   UNDO_NEXT_METADATA,
 } from "@caretook/data/domain";
 import { eq, getTableColumns, inArray, sql } from "drizzle-orm";
-import { noteDocuments, recordTags, timelineEntryTodos, todos } from "../sync/schema";
+import { noteDocuments, noteUpdates, recordTags, timelineEntryTodos, todos } from "../sync/schema";
 import { recordTagRow } from "../tags/tags.sync";
 import { forbidden, fromLocalTimestamp, groupFor, nowTimestamp, readRows } from "../timeline/timeline.sync";
 import { entryTodoRow } from "./entryTodos.sync";
@@ -478,11 +481,12 @@ export const plannedTodo = async (
   };
 };
 
-// The rollup on the device: a child's tick, reopen or
-// delete, or a new subtask, moves its parent chain in the same local
-// transaction, as `todoService.rollUp` does on the server. Each parent's
-// write is flagged (`ROLLUP_METADATA`), so the upload recomputes it from the
-// server's rows rather than replaying it as a complete or reopen.
+// The rollup on the device: a child's reopen, delete or
+// restore, or a new subtask, moves its parent chain in the same local
+// transaction, as `todoService.rollUp` does on the server (it never
+// completes one: `rollupOf`). Each parent's write is flagged
+// (`ROLLUP_METADATA`), so the upload recomputes it from the server's rows
+// rather than replaying it as a reopen.
 
 type Tx = Parameters<Parameters<SyncDb["drizzle"]["transaction"]>[0]>[0];
 
@@ -492,12 +496,12 @@ type TreeChange = { id: string; parentId: string | null; doneAt: string | null; 
 /**
  * The parent writes `change` makes, from its parent up to the top: each is
  * `rollupOf` its live children here, `change` (and the writes below it)
- * counted as written. A completed parent is done at `at` by this user.
- * Returns the writes to run in the caller's transaction (none: a no-op).
+ * counted as written: each a reopen. Returns the writes to run in the
+ * caller's transaction (none: a no-op).
  */
-const planRollup = async (db: SyncDb, change: TreeChange, at: string) => {
+const planRollup = async (db: SyncDb, change: TreeChange) => {
   const changed = new Map([[change.id, change]]);
-  const writes: { id: string; doneAt: string | null }[] = [];
+  const writes: string[] = [];
   let id = change.parentId;
   for (let depth = 0; id && depth < MAX_TODO_DEPTH; depth++) {
     const [parent] = await readRows<{
@@ -517,9 +521,8 @@ const planRollup = async (db: SyncDb, change: TreeChange, at: string) => {
     ];
     const step = rollupOf({ doneAt: parent.done_at }, children);
     if (step) {
-      const doneAt = step === "complete" ? at : null;
-      writes.push({ id, doneAt });
-      changed.set(id, { id, parentId: parent.parent_id ?? null, doneAt, deletedAt: null });
+      writes.push(id);
+      changed.set(id, { id, parentId: parent.parent_id ?? null, doneAt: null, deletedAt: null });
     }
     id = parent.parent_id ?? null;
   }
@@ -527,8 +530,7 @@ const planRollup = async (db: SyncDb, change: TreeChange, at: string) => {
     for (const write of writes) {
       // `_metadata` is PowerSync's, outside the Drizzle table (as an Undo's flag).
       await tx.run(
-        sql`UPDATE todo SET done_at = ${write.doneAt}, done_by = ${write.doneAt ? db.userId : null},
-              _metadata = ${ROLLUP_METADATA} WHERE id = ${write.id}`,
+        sql`UPDATE todo SET done_at = NULL, done_by = NULL, _metadata = ${ROLLUP_METADATA} WHERE id = ${write}`,
       );
     }
   };
@@ -574,11 +576,7 @@ export const createTodo = async (db: SyncDb, groupId: string, input: TodoInput):
   const linked = [...new Set([eventId, ...entries].filter((id): id is string => !!id))];
   // A new open subtask reopens a done parent (and those above it).
   const rollup = row.parentId
-    ? await planRollup(
-        db,
-        { id: row.id, parentId: row.parentId, doneAt: null, deletedAt: null },
-        nowTimestamp(),
-      )
+    ? await planRollup(db, { id: row.id, parentId: row.parentId, doneAt: null, deletedAt: null })
     : null;
   await db.drizzle.transaction(async (tx) => {
     // The todo first, so the upload queue has it before its links.
@@ -902,29 +900,51 @@ const doneRefusal = async (db: SyncDb, existing: LocalTodo) => {
   return isTodoCompleter(group?.role) ? completionOnly : (forbidden as Refusal);
 };
 
+/** A parent a tick left open with every live subtask done, for this member to tick too. */
+export type ParentReady = { id: string; title: string };
+
+/**
+ * The parent `todo`'s tick left ready (`ParentReady`): live and open, every
+ * other live child done, and this member may tick it (`canCompleteTodo`).
+ * A viewer's parent that isn't theirs waits for someone who may. Else null.
+ */
+const readyParent = async (db: SyncDb, todo: LocalTodo): Promise<ParentReady | null> => {
+  if (!todo.parentId) return null;
+  const parent = await liveTodo(db, todo.parentId);
+  if (!parent || parent.doneAt) return null;
+  const [open] = await readRows<{ id: string }>(db, {
+    sql: "SELECT id FROM todo WHERE parent_id = ? AND id != ? AND deleted_at IS NULL AND done_at IS NULL LIMIT 1",
+    params: [parent.id, todo.id],
+  });
+  if (open || (await doneRefusal(db, parent))) return null;
+  return { id: parent.id, title: parent.title };
+};
+
 /**
  * Tick a todo done (writers, or a viewer or an easy role on their own todo). Ticking a done
- * one is fine. A repeating todo's next occurrence, and a subtask's parent
- * chain (the rollup), are written in the same local transaction.
+ * one is fine. A repeating todo's next occurrence is written in the same
+ * local transaction. A subtask's parent stays open (the rollup never
+ * completes one): `parentReady` names it when this tick left it ready.
  */
-export const completeTodo = async (db: SyncDb, id: string): Promise<TodoWriteResult> => {
+export const completeTodo = async (
+  db: SyncDb,
+  id: string,
+): Promise<{ ok: true; id: string; parentReady: ParentReady | null } | Refusal> => {
   const existing = await liveTodo(db, id);
   if (!existing) return todoMissing;
   const refusal = await doneRefusal(db, existing);
   if (refusal) return refusal;
-  if (existing.doneAt) return { ok: true, id };
+  if (existing.doneAt) return { ok: true, id, parentReady: null };
   // The tick's time is the next's `created_at` too: `laterInChain` finds it as
   // made at or after `done_at`. A new next is flagged as the tick's (B-387).
   const now = nowTimestamp();
   const next = await planNext(db, existing, { tickedAt: now, metadata: TICK_NEXT_METADATA });
-  const rollup = await planRollup(db, { id, parentId: existing.parentId, doneAt: now, deletedAt: null }, now);
   await db.drizzle.transaction(async (tx) => {
     // Only the done columns change, so the upload maps it to complete.
     await tx.update(todos).set({ doneAt: now, doneBy: db.userId }).where(eq(todos.id, id));
     await next?.(tx);
-    await rollup(tx);
   });
-  return { ok: true, id };
+  return { ok: true, id, parentReady: await readyParent(db, existing) };
 };
 
 /**
@@ -986,11 +1006,7 @@ export const reopenTodo = async (db: SyncDb, id: string): Promise<TodoWriteResul
     untouched = isUntouchedNext(existing, next) && !touches.length;
   }
   const now = nowTimestamp();
-  const rollup = await planRollup(
-    db,
-    { id, parentId: existing.parentId, doneAt: null, deletedAt: null },
-    now,
-  );
+  const rollup = await planRollup(db, { id, parentId: existing.parentId, doneAt: null, deletedAt: null });
   await db.drizzle.transaction(async (tx) => {
     // The done columns (and a stopped repeat, which the server decides for
     // itself): the upload maps it to reopen.
@@ -1035,7 +1051,12 @@ export const skipTodo = async (db: SyncDb, id: string): Promise<TodoWriteResult>
   return { ok: true, id };
 };
 
-/** The live todos under `id` (its subtasks, theirs, …), not `id` itself. */
+/**
+ * The live todos under `id` (its subtasks, theirs, …), not `id` itself,
+ * parents before their children, and open ones before done ones on each
+ * level (so bringing them back in this order never finishes a parent on the
+ * way: the rollup).
+ */
 const liveDescendantIds = async (db: SyncDb, id: string) =>
   (
     await readRows<{ id: string }>(db, {
@@ -1045,36 +1066,156 @@ const liveDescendantIds = async (db: SyncDb, id: string) =>
               SELECT t.id, below.depth + 1 FROM todo t JOIN below ON t.parent_id = below.id
                 WHERE t.deleted_at IS NULL AND below.depth < ?
             )
-            SELECT id FROM below`,
+            SELECT below.id FROM below JOIN todo t ON t.id = below.id
+            ORDER BY below.depth, t.done_at IS NOT NULL, t.created_at, t.id`,
       params: [id, MAX_TODO_DEPTH],
     })
   ).map((r) => r.id);
+
+/** A todo's scrubbed columns as they were before its delete (what its Undo writes back). */
+type KeptTodo = { id: string; content: Partial<typeof todos.$inferInsert> };
+
+/**
+ * What a todo delete took away (`removeTodo`), as it was on this device,
+ * for its Undo (`restoreTodo`): the todo, then its live descendants (parents
+ * first), each with the columns the delete scrubbed, and their notes, each
+ * the document's snapshot and updates (the server empties them). Memory
+ * only, like the Undo that holds it.
+ */
+export type RemovedTodos = {
+  groupId: string;
+  title: string;
+  rows: readonly KeptTodo[];
+  documents: readonly { id: string; parts: NoteDocParts }[];
+};
+
+export type TodoRemoval = { ok: true; removed: RemovedTodos | null } | Refusal;
+
+const SCRUBBED_TODO_KEYS = Object.keys(SCRUBBED_TODO) as (keyof typeof todos.$inferInsert)[];
+
+/** The scrubbed columns of `ids` as they are now, in that order, and the notes they have. */
+const keptTodos = async (db: SyncDb, groupId: string, title: string, ids: readonly string[]) => {
+  const marks = ids.map(() => "?").join(", ");
+  const rows = await db.drizzle
+    .select()
+    .from(todos)
+    .where(inArray(todos.id, [...ids]));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const kept = ids.flatMap((id) => {
+    const row = byId.get(id);
+    if (!row) return [];
+    const content = Object.fromEntries(SCRUBBED_TODO_KEYS.map((key) => [key, row[key] ?? null]));
+    return [{ id, content }];
+  });
+  const docs = await readRows<{ id: string; snapshot: string | null }>(db, {
+    sql: `SELECT id, snapshot FROM note_document WHERE id IN (${marks})`,
+    params: [...ids],
+  });
+  const updates = docs.length
+    ? await readRows<{ id: string; document_id: string; data: string | null }>(db, {
+        sql: `SELECT id, document_id, data FROM note_update WHERE document_id IN (${marks})
+              ORDER BY created_at, id`,
+        params: [...ids],
+      })
+    : [];
+  const documents = docs.flatMap((doc) => {
+    const own = updates.filter((u) => u.document_id === doc.id && u.data);
+    return doc.snapshot || own.length
+      ? [
+          {
+            id: doc.id,
+            parts: { snapshot: doc.snapshot, updates: own.map(({ id, data }) => ({ id, data })) },
+          },
+        ]
+      : [];
+  });
+  return { groupId, title, rows: kept, documents } satisfies RemovedTodos;
+};
 
 /**
  * Soft delete (writers), with its live subtasks and theirs in the same
  * local transaction (as `todoService.remove`). The todo goes first, so the
  * server's cascade has taken the rest before their own deletes upload
  * (replays); then its parent chain follows the children left (the rollup).
- * Deleting what's gone is fine.
+ * Returns what it took away, as it was, for `restoreTodo` (null when the
+ * todo was gone already: deleting what's gone is fine).
  */
-export const removeTodo = async (db: SyncDb, id: string): Promise<ActionResult> => {
+export const removeTodo = async (db: SyncDb, id: string): Promise<TodoRemoval> => {
   const existing = await liveTodo(db, id);
-  if (!existing) return { ok: true };
+  if (!existing) return { ok: true, removed: null };
   const group = await groupFor(db, existing.groupId);
-  if (!isTodoWriter(group?.role)) return forbidden;
+  if (!isTodoWriter(group?.role)) return forbidden as Refusal;
   const below = await liveDescendantIds(db, id);
+  const removed = await keptTodos(db, existing.groupId, existing.title, [id, ...below]);
   const now = nowTimestamp();
-  const removed = { ...SCRUBBED_TODO, deletedAt: now, updatedAt: now, updatedBy: db.userId };
-  const rollup = await planRollup(
-    db,
-    { id, parentId: existing.parentId, doneAt: existing.doneAt, deletedAt: now },
-    now,
-  );
+  const scrubbed = { ...SCRUBBED_TODO, deletedAt: now, updatedAt: now, updatedBy: db.userId };
+  const rollup = await planRollup(db, {
+    id,
+    parentId: existing.parentId,
+    doneAt: existing.doneAt,
+    deletedAt: now,
+  });
   await db.drizzle.transaction(async (tx) => {
-    await tx.update(todos).set(removed).where(eq(todos.id, id));
-    if (below.length) await tx.update(todos).set(removed).where(inArray(todos.id, below));
+    await tx.update(todos).set(scrubbed).where(eq(todos.id, id));
+    if (below.length) await tx.update(todos).set(scrubbed).where(inArray(todos.id, below));
     await rollup(tx);
   });
+  return { ok: true, removed };
+};
+
+/**
+ * Undo a delete (`removeTodo`'s `removed`; writers): each row still deleted
+ * here comes back with the columns the delete scrubbed, parents first, each
+ * in a local transaction of its own (its own upload, so the server's
+ * `restoreOwn` decides each, and refuses another member's delete), with its
+ * parent chain following it (the rollup). Then their notes, each document
+ * as one update. Rows the server keeps deleted come back deleted by sync.
+ */
+export const restoreTodo = async (db: SyncDb, removed: RemovedTodos): Promise<ActionResult> => {
+  const group = await groupFor(db, removed.groupId);
+  if (!isTodoWriter(group?.role)) return forbidden;
+  const restored = new Set<string>();
+  for (const { id, content } of removed.rows) {
+    const [row] = await readRows<TodoRow>(db, todoQuery(id));
+    if (!row?.deleted_at) continue;
+    // A subtask whose parent stays deleted stays deleted with it, as on the server.
+    if (row.parent_id) {
+      const [parent] = await readRows<TodoRow>(db, todoQuery(row.parent_id));
+      if (!parent || parent.deleted_at) continue;
+    }
+    const now = nowTimestamp();
+    const rollup = await planRollup(db, {
+      id,
+      parentId: row.parent_id ?? null,
+      doneAt: row.done_at ?? null,
+      deletedAt: null,
+    });
+    await db.drizzle.transaction(async (tx) => {
+      await tx
+        .update(todos)
+        .set({ ...content, deletedAt: null, updatedAt: now, updatedBy: db.userId })
+        .where(eq(todos.id, id));
+      await rollup(tx);
+    });
+    restored.add(id);
+  }
+  const documents = removed.documents.filter((d) => restored.has(d.id));
+  if (!documents.length) return { ok: true };
+  // Yjs loads only here, as with the note editor (never in the shell's chunks).
+  const Y = await import("yjs");
+  for (const { id, parts } of documents) {
+    const pieces = [parts.snapshot, ...parts.updates.map((u) => u.data)].flatMap((p) =>
+      p ? [fromBase64(p)] : [],
+    );
+    await db.drizzle.insert(noteUpdates).values({
+      id: crypto.randomUUID(),
+      groupId: removed.groupId,
+      documentId: id,
+      data: toBase64(Y.mergeUpdates(pieces)),
+      createdAt: nowTimestamp(),
+      createdBy: db.userId,
+    });
+  }
   return { ok: true };
 };
 

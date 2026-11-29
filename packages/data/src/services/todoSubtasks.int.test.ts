@@ -165,9 +165,9 @@ describe("todoService: subtasks", () => {
   });
 });
 
-// The rollup (a parent follows its live children, up to the top, as
-// the system with the actor as `done_by`), `openSubtasks`, and the cascading
-// delete.
+// The rollup (a done parent reopens when a live child is open, up to the
+// top, as the system; it never completes one), `openSubtasks`, and the
+// cascading delete.
 describe("todoService: the rollup and the cascading delete", () => {
   const stateOf = async (ctx: Parameters<typeof todoService.getById>[0], id: string) => {
     const todo = ok(await todoService.getById(ctx, id, { includeDeleted: true }));
@@ -175,7 +175,7 @@ describe("todoService: the rollup and the cascading delete", () => {
     return { done: !!todo.doneAt, doneBy: todo.doneBy, deleted: !!todo.deletedAt };
   };
 
-  it("ticking the last open sub-subtask completes its parent and grandparent; reopening it reopens both", async () => {
+  it("ticking the last open sub-subtask leaves its parent and grandparent open; reopening it reopens both once ticked", async () => {
     const { u, addTodo } = await setup();
     const top = await addTodo();
     const sub = await addTodo({ title: "Pack a bag", parentId: top.id });
@@ -188,14 +188,17 @@ describe("todoService: the rollup and the cascading delete", () => {
 
     ok(await todoService.complete(u.admin.ctx, last.id));
     for (const id of [sub.id, top.id])
-      expect(await stateOf(u.owner.ctx, id)).toEqual({ done: true, doneBy: u.admin.user.id, deleted: false });
-    // Written as the system, not the actor.
-    const parent = ok(await todoService.getById(u.owner.ctx, top.id))!;
-    expect(parent.updatedBy).not.toBe(u.admin.user.id);
+      expect(await stateOf(u.owner.ctx, id)).toEqual({ done: false, doneBy: null, deleted: false });
+    // Ticked by hand, bottom up.
+    ok(await todoService.complete(u.admin.ctx, sub.id));
+    ok(await todoService.complete(u.admin.ctx, top.id));
 
     ok(await todoService.reopen(u.caretaker.ctx, last.id));
     for (const id of [sub.id, top.id])
       expect(await stateOf(u.owner.ctx, id)).toEqual({ done: false, doneBy: null, deleted: false });
+    // Written as the system, not the actor.
+    const parent = ok(await todoService.getById(u.owner.ctx, top.id))!;
+    expect(parent.updatedBy).not.toBe(u.caretaker.user.id);
     // The other children are as they were.
     for (const id of [sibling.id, first.id])
       expect(await stateOf(u.owner.ctx, id)).toMatchObject({ done: true });
@@ -206,6 +209,7 @@ describe("todoService: the rollup and the cascading delete", () => {
     const top = await addTodo();
     const sub = await addTodo({ title: "Pack a bag", parentId: top.id });
     ok(await todoService.complete(u.caretaker.ctx, sub.id));
+    ok(await todoService.complete(u.caretaker.ctx, top.id));
     expect(await stateOf(u.owner.ctx, top.id)).toMatchObject({ done: true });
 
     // A done parent at the middle level takes a new open subtask: both above reopen.
@@ -213,18 +217,14 @@ describe("todoService: the rollup and the cascading delete", () => {
     for (const id of [sub.id, top.id]) expect(await stateOf(u.owner.ctx, id)).toMatchObject({ done: false });
   });
 
-  it("deleting the last open subtask with done siblings completes the parent; deleting the only one leaves it", async () => {
+  it("deleting the last open subtask with done siblings leaves the parent open; so does deleting the only one", async () => {
     const { u, addTodo } = await setup();
     const top = await addTodo();
     const done = await addTodo({ title: "Pack a bag", parentId: top.id });
     const open = await addTodo({ title: "Call the dog sitter", parentId: top.id });
     ok(await todoService.complete(u.caretaker.ctx, done.id));
     ok(await todoService.remove(u.owner.ctx, open.id));
-    expect(await stateOf(u.caretaker.ctx, top.id)).toEqual({
-      done: true,
-      doneBy: u.owner.user.id,
-      deleted: false,
-    });
+    expect(await stateOf(u.caretaker.ctx, top.id)).toEqual({ done: false, doneBy: null, deleted: false });
 
     const lone = await addTodo({ title: "Lone parent" });
     const only = await addTodo({ title: "Only step", parentId: lone.id });
@@ -232,7 +232,7 @@ describe("todoService: the rollup and the cascading delete", () => {
     expect(await stateOf(u.caretaker.ctx, lone.id)).toMatchObject({ done: false });
   });
 
-  it("a viewer's tick of their own last subtask completes a parent assigned to someone else", async () => {
+  it("a viewer's tick of their own last subtask leaves a parent assigned to someone else open, for them", async () => {
     const { u, addTodo } = await setup();
     const top = await addTodo({ assigneeId: u.caretaker.user.id });
     const theirs = await addTodo({ title: "Pack a bag", parentId: top.id });
@@ -240,13 +240,11 @@ describe("todoService: the rollup and the cascading delete", () => {
     ok(await todoService.complete(u.caretaker.ctx, theirs.id));
 
     ok(await todoService.complete(u.viewer.ctx, mine.id));
-    expect(await stateOf(u.owner.ctx, top.id)).toEqual({
-      done: true,
-      doneBy: u.viewer.user.id,
-      deleted: false,
-    });
-    // The viewer still can't tick the parent by hand.
-    expect(codeOf(await todoService.reopen(u.viewer.ctx, top.id))).toBe("todoService:completionOnly");
+    expect(await stateOf(u.owner.ctx, top.id)).toEqual({ done: false, doneBy: null, deleted: false });
+    // The viewer can't tick the parent by hand; its assignee can.
+    expect(codeOf(await todoService.complete(u.viewer.ctx, top.id))).toBe("todoService:completionOnly");
+    ok(await todoService.complete(u.caretaker.ctx, top.id));
+    expect(await stateOf(u.owner.ctx, top.id)).toMatchObject({ done: true, doneBy: u.caretaker.user.id });
   });
 
   it("refuses completing a parent with open live subtasks (openSubtasks), for a viewer and a writer", async () => {
@@ -260,17 +258,17 @@ describe("todoService: the rollup and the cascading delete", () => {
       expect(codeOf(await todoService.complete(who.ctx, top.id))).toBe("todoService:openSubtasks");
     expect(await stateOf(u.owner.ctx, top.id)).toMatchObject({ done: false });
 
-    // Its subtasks done, ticking it is the rollup's; reopening by hand reopens only the parent.
-    ok(await todoService.complete(u.caretaker.ctx, open.id));
-    expect(await stateOf(u.owner.ctx, top.id)).toMatchObject({ done: true });
-    ok(await todoService.reopen(u.viewer.ctx, top.id));
-    expect(await stateOf(u.owner.ctx, top.id)).toMatchObject({ done: false });
-    expect(await stateOf(u.owner.ctx, open.id)).toMatchObject({ done: true });
-    // A replayed tick of the done subtask changes nothing; a hand tick now goes through.
+    // Its subtasks done, the parent stays open; a hand tick goes through.
     ok(await todoService.complete(u.caretaker.ctx, open.id));
     expect(await stateOf(u.owner.ctx, top.id)).toMatchObject({ done: false });
     ok(await todoService.complete(u.viewer.ctx, top.id));
     expect(await stateOf(u.owner.ctx, top.id)).toMatchObject({ done: true, doneBy: u.viewer.user.id });
+    // Reopening it by hand reopens only the parent; a replayed tick of the done subtask changes nothing.
+    ok(await todoService.reopen(u.viewer.ctx, top.id));
+    expect(await stateOf(u.owner.ctx, top.id)).toMatchObject({ done: false });
+    expect(await stateOf(u.owner.ctx, open.id)).toMatchObject({ done: true });
+    ok(await todoService.complete(u.caretaker.ctx, open.id));
+    expect(await stateOf(u.owner.ctx, top.id)).toMatchObject({ done: false });
   });
 
   it("deleting a parent soft-deletes every live descendant in one transaction; a viewer deletes nothing", async () => {
@@ -305,8 +303,9 @@ describe("todoService: the rollup and the cascading delete", () => {
     const top = await addTodo();
     const sub = await addTodo({ title: "Pack a bag", parentId: top.id });
     ok(await todoService.complete(u.caretaker.ctx, sub.id));
+    ok(await todoService.complete(u.caretaker.ctx, top.id));
     const before = ok(await todoService.getById(u.owner.ctx, top.id))!;
-    expect(await withTransaction((tx) => todoService.rollUp(tx, top.id, u.owner.user.id))).toBeNull();
+    expect(await withTransaction((tx) => todoService.rollUp(tx, top.id))).toBeNull();
     const after = ok(await todoService.getById(u.owner.ctx, top.id))!;
     expect(after).toMatchObject({ doneAt: before.doneAt, doneBy: u.caretaker.user.id });
   });

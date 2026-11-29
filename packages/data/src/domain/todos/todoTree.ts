@@ -35,13 +35,15 @@ export const canHaveSubtask = (
 const liveOnly = <T extends Pick<TodoTreeFields, "deletedAt">>(children: readonly T[]) =>
   children.filter((c) => !c.deletedAt);
 
-export type Rollup = "complete" | "reopen";
+export type Rollup = "reopen";
 
 /**
- * What a parent's children make of it: `complete` when every live child is
- * done and it's open, `reopen` when one is open and it's done, else null.
- * Deleted children don't count, and with no live child the parent is left
- * as it is. Decided by the children alone, so it's idempotent.
+ * What a parent's children make of it: `reopen` when one is open and it's
+ * done, else null. Never `complete`: a parent whose every live child is done
+ * waits for someone to tick it (the tick's toast offers to), since finishing
+ * it on its own was too smart (B-1050); parents finished that way before stay
+ * done. Deleted children don't count, and with no live child the parent is
+ * left as it is. Decided by the children alone, so it's idempotent.
  */
 export const rollupOf = (
   parent: Pick<TodoTreeFields, "doneAt">,
@@ -50,9 +52,7 @@ export const rollupOf = (
   const live = liveOnly(children);
   if (!live.length) return null;
   const allDone = live.every((c) => !!c.doneAt);
-  if (allDone && !parent.doneAt) return "complete";
-  if (!allDone && parent.doneAt) return "reopen";
-  return null;
+  return !allDone && parent.doneAt ? "reopen" : null;
 };
 
 /** How far along a parent is: its live children, and how many are done. */

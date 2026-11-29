@@ -15,22 +15,19 @@ Small UI fixes: look, layout, wording and flow. There is no PRD: this plan is th
 
 Landing mode: **run everything through** (started run-through, 2026-11-22; resumed run-through 2026-11-24). Start every ready slice, land each green wave, clean up; questions and reports only through `pnpm prd ask`.
 
-Waves 1–4 landed (PR #78, #84, #86, #158); details in the history file. Wave 4 landed 2026-11-24 as dev 536d157, `--no-review` (Codex out of credits), CI components green (run 45459634923) then flake after the sync (B-778, not ours); report a195; to-test/2026-11-24-1401-fixes-ui.md.
-
-**Syncing (from the backlog session, 2026-11-24):** B-771, B-773, B-774 are in dev (origin/dev e19c42ab): `pnpm prd sync` now brings dev's CI lists, so no hand sync. At the wave boundary (not mid-wave): `git fetch origin`, check local `dev` is origin's, then `pnpm prd sync`. This first sync may rerun our tier once (B-773 touches `scripts/ci`); if a later sync sharing no files triggers a second run, tell the backlog session (B-720).
-
 Notes for every wave:
 
 - Run checks with `NODE_OPTIONS=--max-old-space-size=6144` until B-576 is confirmed fixed.
 
-**Wave 29 (sixth session, 2026-11-29):** slice 130 (B-1143 header buttons 44px; opus) handed off (check green on 56529b590), merged d15aab844; CI components green (run 46291388464, 2edae3b0); synced dev (a853ef732, no migrations), recheck green (run 46291904729, e9b5605f). Slice 131 (B-1144, blocks the staging candidate, backlog session's relay; opus) added before landing: cause was the check (a newer note's kind link took `.first()` between reading the href and the click; CI log showed `?kind=note`), fixed in the spec, app unchanged, session-end 5/5; merged 8058c1116; CI components green (run 46292647583, 7c74f368); PR #437 open, Codex out of credits (land --no-review); browser app-shell, sign-in, session-end, ui pass (each alone; run one per `risa browser` call). Landing. Landing mode: run everything through.
-
-**Wave 28 landed 2026-11-29** as dev adfa136 through PR #432. Slices 124 (B-1126 centred `Sheet` inside `useViewportInsets`; opus, fcc309488), 125 (B-1128 `openQuickEntry` `flushSync` + focus in the tap; opus, a446723f5), 126 (B-1136 pull spinner at the top, `html` primary while pulled; opus, 090242e73), 127 (B-1138 fixed header shrinking on scroll, `--app-header-h`; opus, 35680bf84, CI fix 2a6d4f999 for `staff` and `timelineBlank`), 128 (B-1139 toast region placement; opus, 6ba81b705), 129 (B-1140 `useQuickEntryWarm`/`useQuickEntryReads`, ~11 live reads held per group page after idle; opus, 660c44e22). Browser `--changed`: 4/4 pass after `datastore:reset` (no `--suite`). Slice worktrees removed.
+**Eighth session (2026-11-29):** wave 30 landed (dev 3e45073, PR #439; details in the history). **Wave 31 running:** slices 134 (B-1150 booklet contacts two columns), 135 (B-1153 Viewers see no Jot), 136 (B-1154 pull moves the whole frame), all opus, all merged. CI components green on 3ae991a6 (run 46314561121); `risa sync` merged dev (brought migrations 0058, 0059; `datastore:reset` was refused by the permission classifier, not run); browser sign-in, session-end, ui pass on the synced tip; components recheck green (run 46315183818, 67ccdece). PR #449; Codex out of credits: landing `--no-review`. Docs folded into booklet, app-shell. Follow-up filed: B-1157 (empty Timeline "Add an entry" for Viewers). Browser checks: one check per `risa browser` call. Landing mode: run everything through.
 
 | Slice | Item   | State  | Merge     |
 | ----- | ------ | ------ | --------- |
-| 130   | B-1143 | merged | d15aab844 |
-| 131   | B-1144 | merged | 8058c1116 |
+| 134   | B-1150 | merged | 8ad4bd111 |
+| 135   | B-1153 | merged | c4c7a9687 |
+| 136   | B-1154 | merged | ec9074818 |
+
+**Wave 28 landed 2026-11-29** as dev adfa136 through PR #432. Slices 124 (B-1126 centred `Sheet` inside `useViewportInsets`; opus, fcc309488), 125 (B-1128 `openQuickEntry` `flushSync` + focus in the tap; opus, a446723f5), 126 (B-1136 pull spinner at the top, `html` primary while pulled; opus, 090242e73), 127 (B-1138 fixed header shrinking on scroll, `--app-header-h`; opus, 35680bf84, CI fix 2a6d4f999 for `staff` and `timelineBlank`), 128 (B-1139 toast region placement; opus, 6ba81b705), 129 (B-1140 `useQuickEntryWarm`/`useQuickEntryReads`, ~11 live reads held per group page after idle; opus, 660c44e22). Browser `--changed`: 4/4 pass after `datastore:reset` (no `--suite`). Slice worktrees removed.
 
 **Wave 25 landed 2026-11-28** as dev ca413eb91 through PR #381 (Codex clean on 03f5566 after 2 rounds; docs fold after it), CI components green (run 46217822666, 03f5566c); landed on an unsynced tip (dev's 2 commits shared no file). to-test/2026-11-28-2204-fixes-ui.md; report filed. Slices 116 (B-1084 pass log ⋯ via `EntryMenu`, `usePassLogRemoval`, Undo re-logs via `relogPassLog`; opus, c02cc7195), 117 (B-1085 condensed `ASIDE_CLASS[look]` one 24px line, ⋯ and avatar side by side; opus, d25eaac6f), 118 (B-1091 `ListFilter`; sonnet, b2115bcbe), 119 (B-1048 symptom and tag counts link; opus, 4f9dbe973), 120 (B-1047 `usePullToRefresh`, standalone only; opus, c839dee42, Codex fix bd408070c), 121 (B-1070 meta 'the free shared care journal', decided by skeptic s120, ask a474; sonnet, b29c9b39b). Browser `--changed`: 5/5 pass after `datastore:reset` (sync had brought migrations: reset after every sync that brings them). Codex follow-ups: B-1099 (Undo re-logs as new rows, credited to the undoer, drops tags), B-1100 (delete under a filter deletes only the visible doses), both fixes-bug. Docs folded into timeline, app-shell, marketing. Slice worktrees removed. Waiting: B-1052 (todo Undo as the shared toast) until code-health-6 frees `routes/app/groups/planner/` (its hot files): slice table above: none in flight.
 
@@ -1952,3 +1949,86 @@ Stack: yes · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domai
 - [ ] Component test: scrolling to just past the threshold and back by a pixel or two doesn't toggle compact each time (if hysteresis is the fix).
 - [ ] `risa browser session-end` passes 5 times in a row under `caffeinate -i`.
 - [ ] Existing `headerSticky`, `headerFit`, `frame` and `timelineHeader` tests pass.
+
+## Wave 30 (written 2026-11-29 by the orchestrator, from the triaged fixes-ui items)
+
+Slices 132, 133. Staging stays held until both are in dev (the user's word in _Status_).
+
+## Slice 132: Timeline rows put the ⋯ above the avatar in both looks (B-1145)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/timeline.md · Tests: component · Check: apps/web/app/components/entry/
+
+**Problem.** The user (2026-11-29): "why is the ... menu to the left of the user avatar on condensed and above on full view of the timeline? it should be above on both and they should share a component". Today `apps/web/app/components/entry/layout.ts`'s `ASIDE_CLASS` stacks the ⋯ over the avatar in Full and puts them side by side on the first text line in Condensed (B-1085), and `TimelineEntryRow.tsx` (B-1015) and the pass log rows (B-1084) use it.
+
+**Build.** One shared aside component in `components/entry/` (the ⋯ menu above the author's avatar, one column) used by both looks of `TimelineEntryRow` and by the pass log rows, replacing `ASIDE_CLASS[look]` (drop it, or keep only what the one component needs). Condensed stays compact: the ⋯ keeps its 44px tap area (hit area, as B-1143 did for the header: `hitArea` or the existing pattern) without making the condensed row taller than the stack needs; the ⋯ lines up with the row's first text line and the kind icon. Update the doc comments in `layout.ts` and `TimelineEntryRow.tsx` to the new rule; say in the hand-off what the area docs (components, timeline) should now say (the orchestrator folds it in).
+
+**Acceptance criteria.**
+
+- [ ] Both looks render the ⋯ above the author's avatar, from one shared component (a test asserts the order and that both looks and the pass log use it).
+- [ ] The ⋯'s tap area is at least 44×44 in both looks, and it doesn't overlap the avatar's.
+- [ ] The Condensed row's height grows by no more than the stacked aside needs (say the before and after heights in the hand-off).
+- [ ] Existing `TimelineEntryRow`, pass log and timeline tests pass (update those that pinned side by side).
+
+## Slice 133: Sheet titles and Close sit in the top padding (B-1147)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/ui-kit.md · Tests: component · Check: apps/web/app/components/ui/sheetPlacement.browser.test.tsx
+
+**Problem.** The user (2026-11-29): the Jot dialog's label and close X should sit in the modal's top padding, so the 'Jot down what happened' box looks evenly centered in the modal (equal space on every side) when the dialog is just that box. The header row is the shared `Sheet`'s (`apps/web/app/components/ui/Sheet.tsx`, the `mb-1 flex … justify-between` row with `Heading` and the Close `IconButton`); Jot (`components/quick-entry/QuickEntrySheet.tsx`) uses it with `placement="center"`.
+
+**Build.** In the shared `Sheet` (so every sheet and modal gets it, both placements unless one has a reason, written in the code): the title and Close row sits inside the panel's top padding rather than below it, so the content's space from the panel edge is the same on the top as on the sides and bottom. Keep the Close button's 44px tap area (B-1143) and the heading's readable size; don't let the row overlap content. Don't change Jot's own markup unless it adds its own extra padding that breaks the even spacing.
+
+**Acceptance criteria.**
+
+- [ ] Component test: in a centred `Sheet` whose only child is one box, the box's top, left, right and bottom gaps to the panel edge are equal (within 1px), with the title and Close still visible above it.
+- [ ] Close's tap area is still at least 44×44; the title row doesn't overlap the content.
+- [ ] The same in a bottom (`placement` default) sheet, or the code says why it differs.
+- [ ] Existing `Sheet`, `sheetPlacement`, `sheetKeyboard` and `quickEntrySheet` tests pass.
+
+## Wave 31 (written 2026-11-29 by the orchestrator, from the triaged fixes-ui items)
+
+Slices 134, 135, 136.
+
+## Slice 134: Booklet contacts: Call first and Care team are the two columns (B-1150)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/booklet.md · Tests: component · Check: apps/web/app/routes/app/groups/booklet/contactsPage.browser.test.tsx
+
+**Problem.** The user (2026-11-29): on the care booklet's contacts page, 'Call first' and 'Care team' should sit side by side, Call first the left column and Care team the right, each list one column reading down; today each list splits into two columns of its own, which is hard to read. The page is `apps/web/app/routes/app/groups/booklet/pages/contacts.tsx` (its `LIST` grid is `sm:`/`print:grid-cols-2` per list).
+
+**Build.** Make the two lists the columns: from `sm` and in print, Call first on the left and Care team on the right, each a single column reading down; on a phone, stacked (Call first above Care team). Keep each card's look; a list that is empty or missing still lays out without leaving a gap that misleads (the other list may take the width, or the column stays with its empty state: pick the one the page already uses for an empty list).
+
+**Acceptance criteria.**
+
+- [ ] Component test: at a `sm`+ width, the Call first list's left edge is left of the Care team list's, their tops line up, and within each list every card shares one left edge (one column).
+- [ ] At a phone width, Care team sits below Call first.
+- [ ] Print CSS gives the same two columns (a test on the print classes, or a print-media check if the harness has one).
+- [ ] Existing booklet tests pass.
+
+## Slice 135: Viewers see no Jot tab or button (B-1153)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/app-shell.md, docs/domain/assistant.md · Tests: component · Check: apps/web/app/routes/app/layout/tabBarJot.browser.test.tsx
+
+**Problem.** The user (2026-11-29): 'We need to hide Jot from Viewers in the mobile footer nav and the icon on desktop/tablet'; the desktop and tablet one is the fixed button at the bottom right ('there is no jot icon in the header'). Today a Viewer sees them and gets the reader refusal. Easy viewers already skip the nav bar and the fixed button: nothing needed there. Code: `apps/web/app/routes/app/layout/JotButton.tsx`, `SectionNav.tsx`, `route.tsx`; `useOfferQuickEntry` (`canLog`).
+
+**Build.** For a member who can't log (the Viewer role), hide the phone tab bar's Jot tab and the fixed bottom-right Jot button, and turn off its `/` and Cmd/Ctrl+K shortcuts, gated on the existing `canLog` (people who can't act see no controls). The tab bar still lays out evenly without the Jot slot. `READER_REFUSAL` stays for any other way in. Don't change what members who can log see.
+
+**Acceptance criteria.**
+
+- [ ] Component test: as a Viewer, the tab bar has no Jot tab, its remaining tabs fill the bar evenly, and no fixed Jot button renders at a tablet or desktop width.
+- [ ] As a Viewer, `/` and Cmd/Ctrl+K don't open Jot.
+- [ ] As a Caretaker, the Jot tab, the fixed button and both shortcuts work as before.
+- [ ] Existing `tabBarJot`, `tabBarKeyboard`, `frame` and quick-entry tests pass.
+
+## Slice 136: Pull to refresh moves the whole frame (B-1154)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/app-shell.md · Tests: component · Check: apps/web/app/routes/app/layout/pullToRefresh.browser.test.tsx
+
+**Problem.** The user (2026-11-29): 'on pull to refresh, the header nav and footer nav on mobile stay fixed and it looks bad.' The frame should move as one with the pull. Follows B-1136 (spinner pinned at the top, primary colour behind the pull). Code: `apps/web/app/routes/app/layout/PullToRefresh.tsx`, `usePullToRefresh.ts`; the fixed header (`--app-header-h`, B-1138) and the phone tab bar.
+
+**Build.** While the page is pulled (phones, standalone only, as today), the fixed header and the phone tab bar translate down with the content by the same pull distance, and spring back with it on release or refresh; the spinner stays in the revealed space above the header. Use transforms only (no layout shift), honour reduced motion as the hook already does, and leave the header's shrink-on-scroll (B-1138) and the keyboard-hidden tab bar (B-664) working. Say in the hand-off how it looks, for the user's eye.
+
+**Acceptance criteria.**
+
+- [ ] Component test: mid-pull, the header, the content and the tab bar are all moved down by the same distance (within 1px); after release they're back at rest.
+- [ ] The spinner sits above the header in the revealed space, not under it.
+- [ ] Off standalone or with no pull, nothing moves; reduced motion behaves as before.
+- [ ] Existing `pullToRefresh`, `headerSticky`, `frame` and `tabBarKeyboard` tests pass.

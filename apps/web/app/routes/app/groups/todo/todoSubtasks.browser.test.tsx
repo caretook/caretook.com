@@ -14,9 +14,9 @@ import * as todosRoute from "../todos/route";
 // The todo page's Subtasks band: the live subtasks as the shared tree, children
 // and grandchildren nested, with their ticks and progress, writers' adds (a
 // child from the field, a grandchild from a child's row; gone at the depth
-// limit and on a repeating todo), the rollup showing on the parent's page,
+// limit and on a repeating todo), the parent left open by its last subtask,
 // and a subtask's "Part of" link up; a parent's tick and Mark done waiting
-// on its subtasks, the delete confirm's count and the edit form's Repeat.
+// on its subtasks, the delete toast's count and the edit form's Repeat.
 // The tree rules themselves are
 // todoSubtasks.sync's and todoTree's tests. Each row shows its tags from
 // the tree's one tags query and tags from the row.
@@ -174,7 +174,7 @@ describe("the Subtasks band", () => {
       .toBeInTheDocument();
   });
 
-  test("ticking the last open subtask shows the parent done", async () => {
+  test("ticking the last open subtask leaves the parent open; the toast's Mark done ticks it", async () => {
     const packed = todo({ ...PACK_FIELDS, doneAt: hoursAgo(1), doneBy: SAM_ID });
     await open(TOP_FIELDS.id, "caretaker", [SAM, TOP, packed, LABEL]);
     await expect.element(PROGRESS()).toHaveTextContent("1 of 2 done");
@@ -182,6 +182,16 @@ describe("the Subtasks band", () => {
 
     await userEvent.click(page.getByRole("checkbox", { name: "Mark “Label the boxes” done" }));
     await expect.element(PROGRESS()).toHaveTextContent("2 of 2 done");
+    const toast = page.getByRole("alertdialog", {
+      name: "Done: Label the boxes. Mark “Get ready for the move” done too?",
+    });
+    await expect.element(toast).toBeVisible();
+    expect(badge()).toBeNull();
+    await expect
+      .element(page.getByRole("button", { name: "Mark “Get ready for the move” done" }))
+      .toBeEnabled();
+
+    await userEvent.click(toast.getByRole("button", { name: "Mark done" }));
     await expect.poll(badge).toBe("Done");
     await expect.element(page.getByRole("button", { name: "Reopen “Get ready for the move”" })).toBeVisible();
   });
@@ -259,13 +269,14 @@ describe("a parent's tick", () => {
 
     expect((await completeTodo(device.db, LAST_CARD.id)).ok).toBe(true);
     await device.settle();
-    const done = list.getByRole("checkbox", { name: "Reopen “Send the invites”" });
-    await expect.element(done).toBeEnabled();
-    await expect.element(done).toBeChecked();
+    // Its subtasks all done, it stays open and its tick is ready.
+    const ready = list.getByRole("checkbox", { name: "Mark “Send the invites” done" });
+    await expect.element(ready).toBeEnabled();
+    await expect.element(ready).not.toBeChecked();
     await expect.element(rowOf(INVITES.id).getByCss("[data-todo-progress]")).toHaveTextContent("3 of 3 done");
   });
 
-  test("the page's Mark done waits too, and its last subtask's tick completes it", async () => {
+  test("the page's Mark done waits too, and its last subtask's tick makes it ready", async () => {
     await openParty(INVITES.id);
     await expect.element(heading("Send the invites")).toBeInTheDocument();
     await expect.element(page.getByRole("button", { name: "Mark “Send the invites” done" })).toBeDisabled();
@@ -274,35 +285,35 @@ describe("a parent's tick", () => {
       .toContain("2 of 3");
 
     await userEvent.click(page.getByRole("checkbox", { name: "Mark “Post the last card” done" }));
-    await expect.element(page.getByRole("button", { name: "Reopen “Send the invites”" })).toBeEnabled();
+    await expect.element(page.getByRole("button", { name: "Mark “Send the invites” done" })).toBeEnabled();
     await expect.element(getByCss("[data-completion-progress]")).not.toBeInTheDocument();
   });
 });
 
 describe("deleting a parent", () => {
-  /** The open confirm's words, once Delete is asked from the page's ⋯. */
-  const askDelete = async (title: string) => {
+  /** Delete from the page's ⋯: at once, no confirm; the toast says what went. */
+  const deleteFromPage = async (title: string, toast: string) => {
     await expect.element(heading(title)).toBeInTheDocument();
     await userEvent.click(page.getByRole("button", { name: `Actions for ${title}` }));
     await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
-    await expect.element(page.getByRole("dialog", { name: "Delete this todo?" })).toBeVisible();
-    return document.querySelector("dialog[open]")?.textContent ?? "";
+    await expect.element(page.getByRole("alertdialog", { name: toast })).toBeVisible();
+    expect(document.querySelector("dialog[open]")).toBeNull();
   };
 
-  test("the confirm names every subtask that goes with it", async () => {
+  test("the toast names every subtask that went with it", async () => {
     await openParty(PARTY.id);
     // Its two subtasks and the invites' three.
-    expect(await askDelete("Plan the party")).toContain("its 5 subtasks");
+    await deleteFromPage("Plan the party", "Deleted: Plan the party and 5 subtasks");
   });
 
   test("a subtask with its own counts its own", async () => {
     await openParty(INVITES.id);
-    expect(await askDelete("Send the invites")).toContain("its 3 subtasks");
+    await deleteFromPage("Send the invites", "Deleted: Send the invites and 3 subtasks");
   });
 
   test("a todo with no subtasks names none", async () => {
     await openParty(HALL.id);
-    expect(await askDelete("Book the hall")).not.toContain("subtask");
+    await deleteFromPage("Book the hall", "Deleted: Book the hall");
   });
 });
 

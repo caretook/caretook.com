@@ -1,6 +1,7 @@
 import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
+import { commands } from "vitest/browser";
 import * as booklet from "./route";
 import { page as contactsPage } from "./pages/contacts";
 import { renderWithDevice } from "../../../../../test/device";
@@ -18,7 +19,9 @@ import {
 // emergency order with the primary marked), the care team with what they
 // share, providers to call with the after-hours numbers called out, and
 // pharmacies; a viewer's page leaves the outside contacts out, and a section
-// with nothing in it is left out.
+// with nothing in it is left out. From `sm` and in print, Call first and Care
+// team are the page's two columns, each list reading down one; on a phone,
+// stacked.
 
 const URL = `/app/groups/${TEST_GROUP.id}/booklet?pages=contacts`;
 const ROUTE = { path: "/app/groups/:groupId/booklet", module: booklet };
@@ -102,14 +105,17 @@ const PROVIDERS = [
 
 const open = ({
   role = "owner",
+  members,
   world = [DETAILS, PROVIDERS],
-}: { role?: GroupRole; world?: Fixtures } = {}) =>
+  width,
+}: { role?: GroupRole; members?: Fixtures; world?: Fixtures; width?: number } = {}) =>
   renderWithDevice({
     route: ROUTE,
     url: URL,
     role,
     bareDevice: true,
-    fixtures: [fx.group(), fx.recipient(), MEMBERS(role), world],
+    width,
+    fixtures: [fx.group(), fx.recipient(), members ?? MEMBERS(role), world],
   });
 
 const contacts = () => document.querySelector("main [data-booklet-page=contacts]");
@@ -132,6 +138,14 @@ const rows = (id: string, rowSel = "li") =>
       ].join(" | ") + (li.hasAttribute("data-primary") ? " *" : ""),
   );
 const text = (id: string) => sectionEl(id)?.textContent ?? "";
+const box = (el: Element | null | undefined) => {
+  if (!el) throw new Error("no element");
+  return el.getBoundingClientRect();
+};
+/** The left edges of a section's cards, rounded, with no repeats. */
+const cardLefts = (id: string) => [
+  ...new Set([...(sectionEl(id)?.querySelectorAll("li") ?? [])].map((li) => Math.round(box(li).left))),
+];
 
 describe("the care team contacts page", () => {
   test("an owner's page: call first in order with the primary and an outside contact, the care team, providers with after hours, pharmacies", async () => {
@@ -197,5 +211,50 @@ describe("the care team contacts page", () => {
       world: [fx.provider({ type: "pharmacy", name: "Birch Street Pharmacy", specialty: null })],
     });
     await expect.poll(sections).toEqual(["callFirst", "careTeam", "pharmacies"]);
+  });
+
+  describe("call first and the care team", () => {
+    afterEach(() => commands.media(null));
+
+    const sideBySide = () => {
+      const callFirst = box(sectionEl("callFirst"));
+      const careTeam = box(sectionEl("careTeam"));
+      expect(callFirst.left).toBeLessThan(careTeam.left);
+      expect(callFirst.right).toBeLessThanOrEqual(careTeam.left);
+      expect(Math.round(callFirst.top)).toBe(Math.round(careTeam.top));
+      expect(cardLefts("callFirst")).toHaveLength(1);
+      expect(cardLefts("careTeam")).toHaveLength(1);
+    };
+
+    test("from sm they are the two columns, Call first on the left, each list one column", async () => {
+      await open({ width: 1024 });
+      await expect.poll(sections).toEqual(["callFirst", "careTeam", "providers", "pharmacies"]);
+      sideBySide();
+    });
+
+    test("on a phone the care team sits below call first", async () => {
+      await open();
+      await expect.poll(sections).toEqual(["callFirst", "careTeam", "providers", "pharmacies"]);
+      expect(box(sectionEl("careTeam")).top).toBeGreaterThanOrEqual(box(sectionEl("callFirst")).bottom);
+      expect(Math.round(box(sectionEl("careTeam")).left)).toBe(Math.round(box(sectionEl("callFirst")).left));
+    });
+
+    test("in print they are the two columns, even at a phone's width", async () => {
+      await open();
+      await expect.poll(sections).toEqual(["callFirst", "careTeam", "providers", "pharmacies"]);
+      await commands.media("print");
+      sideBySide();
+    });
+
+    test("with nothing to call first, the care team takes the page's width", async () => {
+      await open({
+        width: 1024,
+        members: [fx.member({ id: MEMBERSHIP.me, userId: TEST_USER.id, role: "owner", emergencyRank: null })],
+        world: [],
+      });
+      await expect.poll(sections).toEqual(["careTeam"]);
+      expect(contacts()?.querySelector("[data-contacts-columns]")).toBeNull();
+      expect(box(sectionEl("careTeam")).width).toBeGreaterThan(box(contacts()).width * 0.75);
+    });
   });
 });

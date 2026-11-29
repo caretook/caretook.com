@@ -172,6 +172,12 @@ export const timelineEntrySchema = pgTable(
       columns: [t.groupId, t.rescheduledTo],
       foreignColumns: [t.groupId, t.id],
     }),
+    // That FK's check: deleting an entry finds the events pointing at it here,
+    // not by scanning its whole group, so deleting a group's N entries at once
+    // (a group's cascade, staging's reset) is linear, not N².
+    index("timeline_entry_rescheduled_to_idx")
+      .on(t.groupId, t.rescheduledTo)
+      .where(sql`${t.rescheduledTo} IS NOT NULL`),
     // A visit's series, in the same group. Hand-edited to ON DELETE SET NULL
     // ("series_id") in the migration: hard-deleting a series keeps its visits.
     foreignKey({
