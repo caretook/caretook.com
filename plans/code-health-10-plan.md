@@ -12,14 +12,14 @@
 
 **Now:** wave 1 starting 2026-11-29 (slices 1 to 5 on sonnet, 6 on opus after). Base 8385a7aeb, level with dev, has code-health-9's `lib/core/revalidate.ts`. Anchors clean but for slice 6's new test file.
 
-| Slice | Wave | State   | Merge into `prd/code-health-10` (slice commits) |
-| ----- | ---- | ------- | ----------------------------------------------- |
-| 1     | 1    | started |                                                 |
-| 2     | 1    | started |                                                 |
-| 3     | 1    | started |                                                 |
-| 4     | 1    | started |                                                 |
-| 5     | 1    | started |                                                 |
-| 6     | 2    | planned |                                                 |
+| Slice | Wave | State      | Merge into `prd/code-health-10` (slice commits) |
+| ----- | ---- | ---------- | ----------------------------------------------- |
+| 1     | 1    | started    |                                                 |
+| 2     | 1    | handed off |                                                 |
+| 3     | 1    | started    |                                                 |
+| 4     | 1    | started    |                                                 |
+| 5     | 1    | started    |                                                 |
+| 6     | 2    | planned    |                                                 |
 
 **Backlog:** claim B-1078 when the first slice starts and `risa backlog done` it after slice 6.
 
