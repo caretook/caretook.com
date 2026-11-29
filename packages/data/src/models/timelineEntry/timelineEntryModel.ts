@@ -2,7 +2,7 @@ import type { TimelineEntry, Tx } from "../../db";
 import type { QuerySelectArgs } from "../base/queryHelpers";
 import type { IncludeDeleted } from "../base/softDeleteModel";
 
-import { and, desc, isNotNull, sql } from "drizzle-orm";
+import { and, desc, inArray, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, SYSTEM_USER } from "../../constants";
 import { dbMayFail, txOrDb } from "../../db";
@@ -129,6 +129,46 @@ export const latestReadings = async (args: Omit<QuerySelectArgs<K>, "orderBy" | 
   );
   if (isError(res)) return res;
   return res.rows;
+};
+
+/**
+ * The newest live dose of each of `medicationIds` before `before` (one row
+ * per medication, newest entry wins), scoped like `listPage`: what a
+ * from-given interval goes on from.
+ */
+export const latestDoses = async (
+  args: Omit<QuerySelectArgs<K>, "orderBy" | "paginate" | "with"> & {
+    medicationIds: readonly string[];
+    /** ISO 8601, exclusive. */
+    before: string;
+  },
+) => {
+  if (!args.medicationIds.length) return [];
+  const where = generateQueryWhere(schemaName, "list", {
+    ...args,
+    filter: live({ ...args.filter, kind: { type: "eq", value: "dose" } }),
+  });
+  if (isError(where)) return where;
+
+  const t = timelineEntrySchema;
+  const medicationId = sql<string>`${t.details}->>'medicationId'`;
+  const rows = await dbMayFail(
+    () =>
+      txOrDb(args.tx)
+        .selectDistinctOn([medicationId])
+        .from(t)
+        .where(
+          and(
+            where,
+            inArray(medicationId, [...args.medicationIds]),
+            sql`${t.occurredAt} < ${args.before}::timestamptz`,
+          ),
+        )
+        .orderBy(medicationId, desc(t.occurredAt), desc(t.id)),
+    "timelineEntryModel:list",
+  );
+  if (isError(rows)) return rows;
+  return rows.map(dbToModel);
 };
 
 /**

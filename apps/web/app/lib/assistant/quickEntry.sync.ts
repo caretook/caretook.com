@@ -1,10 +1,8 @@
 import type { AssistantAction, TimelineEntryContent } from "@caretook/data/schema";
 import type { ActionResult, FieldIssue } from "../core/api";
 import type { SyncDb } from "../sync/index";
-import type { PassRow } from "../medications/medicationPasses.sync";
-import type { MedicationRow, RecipientRow } from "../medications/medications.sync";
+import type { MedicationRow } from "../medications/medications.sync";
 import type { ProviderRow } from "../providers/providers.sync";
-import type { EntryRow } from "../timeline/timeline.sync";
 
 import { isLoggerRole, isWriterRole } from "@caretook/data/permissions";
 import { eq } from "drizzle-orm";
@@ -14,22 +12,8 @@ import {
   isSymptomDetails,
   timelineEntryContentZSchema,
 } from "@caretook/data/schema";
-import { scheduleChangesQuery } from "../appointments/visitPrep.sync";
-import {
-  dosesSinceQuery,
-  dueMedicationsQuery,
-  duePassesQuery,
-  dueChangesFrom,
-  toDueDoses,
-  yesterdayStart,
-} from "../medications/dueDoses.sync";
-import {
-  claimDoseIds,
-  doseRows,
-  medicationQuery,
-  recipientQuery,
-  toMedication,
-} from "../medications/medications.sync";
+import { loadDueDoses, toDueDoses } from "../medications/dueDoses.sync";
+import { claimDoseIds, doseRows, medicationQuery, toMedication } from "../medications/medications.sync";
 import { toPasses } from "../medications/medicationPasses.sync";
 import { providerQuery, toProvider } from "../providers/providers.sync";
 import {
@@ -348,17 +332,7 @@ const passDoses = async (
   const future = futureRefusal("dose", action.occurredAt);
   if (future && !future.ok) return future;
   // What's due on that day (as `loadDueDoses` reads today's).
-  const [recipient, medications, passes] = await Promise.all([
-    readRows<RecipientRow>(db, recipientQuery(groupId)),
-    readRows<MedicationRow>(db, dueMedicationsQuery(groupId)),
-    readRows<PassRow>(db, duePassesQuery(groupId)),
-  ]);
-  const zone = recipient[0]?.time_zone || "UTC";
-  const [doses, changes] = await Promise.all([
-    readRows<EntryRow>(db, dosesSinceQuery(groupId, yesterdayStart(at, zone))),
-    readRows<EntryRow>(db, scheduleChangesQuery(groupId, dueChangesFrom(at, zone))),
-  ]);
-  const rows = { recipient, medications, passes, doses, changes };
+  const rows = await loadDueDoses(db, groupId, at);
   const passRow = rows.passes.find((p) => p.id === action.passId);
   if (!passRow || passRow.deleted_at || passRow.group_id !== groupId)
     return { ok: false, error: "That med time is gone. It may have been deleted.", issues: [] };

@@ -1,13 +1,14 @@
 import type { MedicationRow } from "./medications.sync";
 import type { EntryRow } from "../timeline/timeline.sync";
 
-import { medicationChangeId } from "@caretook/data/schema";
+import { doseSlotId, medicationChangeId } from "@caretook/data/schema";
 import { describe, expect, it } from "vitest";
 import {
   groupDosesQuery,
   medicationEntriesQuery,
   medicationNamesQuery,
   medicationsQuery,
+  plannedSlotId,
   quickAddRows,
   toMedication,
   toMedicationEntries,
@@ -315,5 +316,32 @@ describe("quickAddRows (the Dose sheet's + New medication)", () => {
     expect(!unknown.ok && unknown.issues.map((i) => i.path)).toEqual(["type"]);
     const badDose = plan({}, { occurredAt: "" });
     expect(!badDose.ok && badDose.error).toBe("The dose is invalid");
+  });
+});
+
+describe("plannedSlotId (the device's dose ids)", () => {
+  const ZONE = "America/Los_Angeles";
+  // Every 4 hours from 23:30 on the 16th (07:30Z on the 17th).
+  const interval = {
+    type: "interval",
+    everyMinutes: 240,
+    from: "given",
+    startsAt: "2026-11-17T07:30:00.000Z",
+  } as const;
+  const idAt = (occurredAt: string, schedule: Parameters<typeof plannedSlotId>[1]["schedule"]) =>
+    plannedSlotId(
+      { occurredAt, details: { medicationId: MEDICATION_ID, status: "given", scheduledFor: "23:30" } },
+      { timeZone: ZONE, schedule },
+    );
+
+  it("gives an interval dose near midnight its instance's id, keyed by the moment", () => {
+    const late = idAt("2026-11-17T08:20:00.000Z", interval);
+    expect(late).toBe(idAt("2026-11-17T07:30:00.000Z", interval));
+    expect(late).toBe(doseSlotId(MEDICATION_ID, "2026-11-16", "@2026-11-17T07:30:00.000Z", "given"));
+    // A clock slot at the same time keeps its day-and-time id.
+    const clock = { type: "scheduled", slots: [{ time: "23:30" }] } as const;
+    expect(idAt("2026-11-17T08:20:00.000Z", clock)).toBe(
+      doseSlotId(MEDICATION_ID, "2026-11-16", "23:30", "given"),
+    );
   });
 });
