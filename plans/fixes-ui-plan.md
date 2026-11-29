@@ -18,10 +18,15 @@ Notes for every wave:
 
 **Restarted 2026-11-28 (third session), run-through:** landing mode run everything through. No cut-off landing; ingest empty; synced dev (7d3e0db8f). Fixed 3 stale anchors (slices 111, 114: removed files). Wave 25: slices 116–121 (B-1084, B-1085, B-1091, B-1048, B-1047, B-1070); 117 waits for 116. B-1070's wording decided by the skeptic (s120, ask a474, user can veto): "the free shared care journal". B-1052 waits: planner/ is code-health-6's hot. Hot: `components/entry/`, `routes/app/groups/timeline/`, `components/medications/`, `lib/medications/`, `components/ui/FilterMenu`, `routes/app/groups/settings/symptoms/`, `routes/app/groups/settings/tags/`, `routes/app/layout/`, `routes/marketing/`.
 
-**Hand-over (2026-11-29, fourth session):** none in flight (slice table below). Wave 27 landed as dev 62892fb (PR #421, `--no-review`: Codex out of credits; CI components green, run 46268041753, after `risa sync --force` past dev brake B-1103); to-test/2026-11-29-0840-fixes-ui.md; report filed; details in the history file. B-1124 decided by skeptic s136 (ask a532, user can veto): keep 40% glass in both themes; dropped (reopen if vetoed). No fixes-ui item waits. Lesson: in a dev sync resolve conflicts by hunk, never `git checkout --ours` a file.
+**Hand-over (2026-11-29, fourth session):** Wave 27 landed as dev 62892fb (PR #421, `--no-review`: Codex out of credits; CI components green, run 46268041753, after `risa sync --force` past dev brake B-1103); to-test/2026-11-29-0840-fixes-ui.md; report filed; details in the history file. B-1124 decided by skeptic s136 (ask a532, user can veto): keep 40% glass in both themes; dropped (reopen if vetoed). Lesson: in a dev sync resolve conflicts by hunk, never `git checkout --ours` a file.
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+**Fifth session (2026-11-29), run-through:** landing mode run everything through. Ingest empty; synced dev fc218cbf1 (brought migrations 0056, 0057: `datastore:reset` before browser checks; B-1127 Jot first-tap render is in). Wave 28: slices 124 (B-1126 Jot window clipped by the keyboard, standalone), 125 (B-1128 focus Jot's field in the tap; waits for 124), 126 (B-1136 pull-to-refresh spinner pinned, primary colour). Models: opus for all three. Hot: `components/quick-entry/`, `components/ui/Sheet`, `lib/app-shell/keyboard`, `routes/app/layout/`.
+
+| Slice | Item   | State         | Merge |
+| ----- | ------ | ------------- | ----- |
+| 124   | B-1126 | starting      |       |
+| 125   | B-1128 | waits for 124 |       |
+| 126   | B-1136 | starting      |       |
 
 **Wave 25 landed 2026-11-28** as dev ca413eb91 through PR #381 (Codex clean on 03f5566 after 2 rounds; docs fold after it), CI components green (run 46217822666, 03f5566c); landed on an unsynced tip (dev's 2 commits shared no file). to-test/2026-11-28-2204-fixes-ui.md; report filed. Slices 116 (B-1084 pass log ⋯ via `EntryMenu`, `usePassLogRemoval`, Undo re-logs via `relogPassLog`; opus, c02cc7195), 117 (B-1085 condensed `ASIDE_CLASS[look]` one 24px line, ⋯ and avatar side by side; opus, d25eaac6f), 118 (B-1091 `ListFilter`; sonnet, b2115bcbe), 119 (B-1048 symptom and tag counts link; opus, 4f9dbe973), 120 (B-1047 `usePullToRefresh`, standalone only; opus, c839dee42, Codex fix bd408070c), 121 (B-1070 meta 'the free shared care journal', decided by skeptic s120, ask a474; sonnet, b29c9b39b). Browser `--changed`: 5/5 pass after `datastore:reset` (sync had brought migrations: reset after every sync that brings them). Codex follow-ups: B-1099 (Undo re-logs as new rows, credited to the undoer, drops tags), B-1100 (delete under a filter deletes only the visible doses), both fixes-bug. Docs folded into timeline, app-shell, marketing. Slice worktrees removed. Waiting: B-1052 (todo Undo as the shared toast) until code-health-6 frees `routes/app/groups/planner/` (its hot files): slice table above: none in flight.
 
@@ -1812,3 +1817,50 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/marketing.md, docs/domain/
 
 - [ ] The features page's quick-entry section and the home page's timeline item each name Jot.
 - [ ] Unit test: `features/content.test.ts` still passes (section order unchanged); add a check that the `quick-entry` section mentions Jot, if a structural one fits.
+
+## Wave 28 (written 2026-11-29 by the orchestrator, from the triaged fixes-ui items)
+
+No migration, no dependency. Three slices. B-1127 (fixes-perf: Jot's window and field render on the first tap) is in dev and synced in, so the field exists within the tap. 125 waits for 124: both change the Jot window (`QuickEntrySheet`, its opener and the centred `Sheet`).
+
+## Slice 124: The Jot window stays whole when the keyboard opens in the installed app (B-1126)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/ui-kit.md, docs/domain/app-shell.md, docs/domain/assistant.md · Tests: component · Check: apps/web/app/components/ui/sheetKeyboard.browser.test.tsx (new)
+
+**Problem.** In the installed PWA (display-mode standalone) on iPhone, focusing Jot's field opens the keyboard and the whole centred Jot window shifts up so its top (the field's top edge) is clipped under the status bar. Safari in a tab is fine. Likely the centred placement (`Sheet` `placement="center"`) and `useKeyboardInset` (`lib/app-shell/keyboard.ts`) lifting it by the keyboard's height while iOS standalone also scrolls or resizes the layout viewport, so the lift is counted twice, or the window's top isn't bounded by the safe area.
+
+**Build.** Find the cause (log the visual viewport's `height`, `offsetTop` and `window.innerHeight` in a standalone-like test, or reason from the code) and fix it in the shared centred sheet or the keyboard inset, not with a Jot-only patch, so every centred sheet benefits. With the keyboard open, the window sits in the visible area above the keyboard and below the top safe-area inset (`env(safe-area-inset-top)`), its top never above it; if it can't fit, it shrinks (its body scrolls), it doesn't slide up. Keep the browser-tab behaviour, the tab bar's keyboard hiding (B-664) and the toasts' lift as they are. Write the cause in a comment where the fix is.
+
+**Acceptance criteria.**
+
+- [ ] Component test: with a simulated keyboard (a visual viewport shorter than the layout, with an `offsetTop` as iOS standalone gives), the centred sheet's top is at or below the top inset and its bottom above the keyboard.
+- [ ] Component test: a window taller than the space left scrolls inside rather than moving above the top.
+- [ ] Existing `tabBarKeyboard`, `quickEntrySheet` and sheet tests pass.
+
+## Slice 125: Jot focuses its field on open so the keyboard comes up at once (B-1128)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/assistant.md · Tests: component · Blocked by: 124 · Check: apps/web/app/components/quick-entry/quickEntryTapFocus.browser.test.tsx (new)
+
+**Blocked by:** slice 124.
+
+**Problem.** The user: "need to focus on input box on open so user can immediately start typing." Opening Jot (the tab bar's `JotButton`, the header's, the timeline's) focuses the box through `focusWhenThere` (`useQuickEntryShortcut.ts`), which waits a `requestAnimationFrame`; iOS raises the keyboard only for a `focus()` inside the tap's own handler, so on a phone the field is focused late or without a keyboard.
+
+**Build.** Focus synchronously in the tap: each opener's click handler opens the sheet and focuses the field in the same handler (`flushSync` the open so the field exists, or, if the sheet can't mount synchronously, focus a hidden off-screen text field in the handler and move focus to the box once it mounts, a known iOS keyboard trick; pick one and say why in a comment). One shared open-and-focus path for every opener (`openQuickEntry` or a helper beside it), not a fix per button. Keep `/` and Cmd/Ctrl+K working (keys need no tap; `focusWhenThere` may stay for them) and keep the tips panel's rule (B-1071's "the user's own focus") as it is.
+
+**Acceptance criteria.**
+
+- [ ] Component test: clicking the Jot button leaves the box as `document.activeElement` by the end of the click handler (checked synchronously after the click, no waiting).
+- [ ] Component test: the shortcut keys still open Jot with the box focused.
+- [ ] Existing `quickEntrySheet`, `quickEntryFirstOpen`, `tabBarJot` and `quickEntryShortcut` tests pass.
+
+## Slice 126: Pull to refresh shows its spinner at the top of the screen, on the primary colour (B-1136)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/app-shell.md · Tests: component · Check: apps/web/app/routes/app/layout/pullToRefresh.browser.test.tsx
+
+**Problem.** The user: "the reload spinner on 'pull to refresh' should pin to the body so it appears above the fold. Also set body color and whatever else needs to be set to primary so pull shows some more color." Today the indicator (`routes/app/layout/PullToRefresh.tsx`, `usePullToRefresh.ts`, B-1047) is `fixed … top-16` and can sit out of view during the pull; what shows behind the pulled page is the plain base colour.
+
+**Build.** Pin the indicator to the top of the viewport (below the top safe-area inset, above the header), following the pull, so it is visible from the first pixels of the pull. While pulling (and refreshing), what shows above the pulled page is the theme's `primary` (the body or `html` background during the pull, with the spinner in `primary-content` on it), in both themes, and goes back to normal when the pull ends or is cancelled. Use daisyUI tokens, not raw colours; no change outside standalone mode; respect reduced motion as now.
+
+**Acceptance criteria.**
+
+- [ ] Component test: during a pull the indicator is in view at the top (its position doesn't depend on scroll) and the pull surface uses the primary colour; after release or cancel the background is back to normal.
+- [ ] Existing `pullToRefresh` tests pass.
