@@ -1,4 +1,5 @@
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow, careGroupMembers, users } from "../sync/schema";
 
 import type { EmergencySave } from "../profiles/emergencyList";
 import type { OutsideContact } from "@caretook/data/schema";
@@ -53,6 +54,24 @@ export const waitForMembership = async (
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   }
 };
+
+/** A member's look: their membership and their avatar choice (`memberLooksQuery`). */
+export type MemberLookRow = DeviceRow<typeof careGroupMembers, "id" | "user_id" | "created_at"> &
+  DeviceRow<typeof users, "avatar_color" | "avatar_icon">;
+
+/** The group's members with their avatar choices, for the member-aware avatar. */
+export const memberLooksQuery = (groupId: string) => ({
+  sql: `SELECT m.id, m.user_id, m.created_at, u.avatar_color, u.avatar_icon
+        FROM care_group_member m LEFT JOIN "user" u ON u.id = m.user_id
+        WHERE m.group_id = ?`,
+  params: [groupId],
+});
+
+/** How many members of `groupId` there are besides `userId` (the invite card). */
+export const otherMembersQuery = (groupId: string, userId: string) => ({
+  sql: `SELECT count(*) AS others FROM care_group_member WHERE group_id = ? AND user_id != ?`,
+  params: [groupId, userId],
+});
 
 /** A member with who invited them and when they joined (the Members page). */
 export type MemberDetailRow = {

@@ -8,7 +8,7 @@ import type {
   MedicationStatus,
   MedicationUpdateInput,
 } from "@caretook/data/schema";
-import type { ActionResult } from "../core/api";
+import type { ActionResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { ProviderRow } from "../providers/providers.sync";
 import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
@@ -41,14 +41,14 @@ import { eq } from "drizzle-orm";
 import { changedColumns } from "../core/changedColumns";
 import { newProviderRow } from "../providers/providers.sync";
 import { medications, noteDocuments, providers, timelineEntries } from "../sync/schema";
+import { refuse, invalid } from "../core/api";
 import {
+  canWrite,
   forbidden,
   fromLocalTimestamp,
-  groupFor,
   nowTimestamp,
   readRows,
   toLocalTimestamp,
-  WRITER_ROLES,
   mayChangeEntry,
   mayLog,
 } from "../timeline/timeline.sync";
@@ -315,19 +315,7 @@ export const recipientQuery = (groupId: string): LocalQuery => ({
 // Writes
 // ---------------------------------------------------------------------------
 
-type Refusal = Extract<ActionResult, { ok: false }>;
 export type MedicationWriteResult = { ok: true; id: string } | Refusal;
-
-const refuse = (error: string, issues: Refusal["issues"] = []): Refusal => ({ ok: false, error, issues });
-
-const invalid = (
-  error: { issues: { path: PropertyKey[]; message: string }[] },
-  what = "The medication is invalid",
-): Refusal =>
-  refuse(
-    what,
-    error.issues.map(({ path, message }) => ({ path: path.map(String).join("."), message })),
-  );
 
 const medicationMissing = refuse("That medication is gone. It may have been deleted.");
 const doseMissing = refuse("That entry is gone. It may have been deleted.");
@@ -335,11 +323,6 @@ const badPrescriber = refuse("The prescriber must be a clinician or practice in 
   { ...BAD_PRESCRIBER_ISSUE },
 ]);
 const badPharmacy = refuse("The pharmacy must be a pharmacy in this care group", [{ ...BAD_PHARMACY_ISSUE }]);
-
-const canWrite = async (db: SyncDb, groupId: string) => {
-  const group = await groupFor(db, groupId);
-  return !!group?.role && WRITER_ROLES.includes(group.role);
-};
 
 const localMedication = async (db: SyncDb, id: string) => {
   const [row] = await readRows<MedicationRow>(db, medicationQuery(id));
@@ -551,7 +534,7 @@ export const newMedicationRows = async (
   const recipient = await recipientOf(db, groupId);
   if (!recipient) return refuse("This care group has no care recipient yet");
   const parsed = contentSchema(opts).safeParse(input);
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) return invalid("The medication is invalid", parsed.error);
   const badProviders = await checkProviders(db, groupId, parsed.data, added);
   if (badProviders) return badProviders;
   const schedule = await checkPasses(db, groupId, parsed.data.schedule);
@@ -612,7 +595,7 @@ export const updateMedication = async (
   if (!(await canWrite(db, existing.groupId))) return forbidden as Refusal;
 
   const shape = medicationUpdateZSchema.safeParse(patch);
-  if (!shape.success) return invalid(shape.error);
+  if (!shape.success) return invalid("The medication is invalid", shape.error);
   const added = await newProviderRows(db, existing.groupId, newProviders);
   if ("ok" in added) return added;
   const defined = Object.fromEntries(
@@ -620,7 +603,7 @@ export const updateMedication = async (
   );
   const before = medicationContentOf(existing);
   const merged = contentSchema(opts).safeParse({ ...before, ...defined });
-  if (!merged.success) return invalid(merged.error);
+  if (!merged.success) return invalid("The medication is invalid", merged.error);
   const badProviders = await checkProviders(
     db,
     existing.groupId,
@@ -881,7 +864,7 @@ export const doseRows = async (
       { medicationId, ...rest },
       { occurredAt: occurredAt ?? new Date().toISOString(), timeZone: timeZone ?? deviceTimeZone() },
     );
-    if (!parsed.success) return invalid(parsed.error, "The dose is invalid");
+    if (!parsed.success) return invalid("The dose is invalid", parsed.error);
     const id = await plannedDoseId(
       db,
       { occurredAt: parsed.data.occurredAt, details: parsed.data.details as DoseDetails, slotAt },
@@ -947,10 +930,9 @@ export const quickAddRows = (
   const { occurredAt, timeZone, ...details } = dose;
   const parsedDose = doseContent({ medicationId: ctx.id, ...details }, { occurredAt, timeZone });
   if (!content.success || !parsedDose.success)
-    return invalid(
-      { issues: [...(content.error?.issues ?? []), ...(parsedDose.error?.issues ?? [])] },
-      content.success ? "The dose is invalid" : "The medication is invalid",
-    );
+    return invalid(content.success ? "The dose is invalid" : "The medication is invalid", {
+      issues: [...(content.error?.issues ?? []), ...(parsedDose.error?.issues ?? [])],
+    });
   const rows = medicationRows(content.data, ctx);
   const doseCtx = { id: ctx.doseId, now: ctx.now, groupId: ctx.groupId, userId: ctx.userId };
   return { ok: true as const, ...rows, dose: doseRow(parsedDose.data, rows.medication, doseCtx) };
@@ -1069,7 +1051,7 @@ export const updateDose = async (
     { ...entry.details, ...details },
     { occurredAt: occurredAt ?? entry.occurredAt, timeZone: entry.timeZone },
   );
-  if (!parsed.success) return invalid(parsed.error, "The dose is invalid");
+  if (!parsed.success) return invalid("The dose is invalid", parsed.error);
 
   // Only what changed (the details as JSON values, as the server compares them).
   const changed = changedColumns(
