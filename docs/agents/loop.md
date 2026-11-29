@@ -1,11 +1,11 @@
 <!-- The whole handbook: `risa doc loop`. -->
 
-- Work only in your worktree. Run `source ~/.nvm/nvm.sh && nvm use` in every shell (Node 24).
+- Work only inside your worktree. Run `source ~/.nvm/nvm.sh && nvm use` in every shell (Node 24).
 - Your stack is your own: `pnpm datastore:reset`, `pnpm test`, `docker compose …` and `pnpm dev` use your ports. Never touch the main checkout, other worktrees or other Compose projects.
 - Serve with `risa serve` (`WEB_PORT` pins the port; `--restart` after merges); after a `sync-config.yaml` edit, `docker compose restart powersync`.
 - Keep shared-file edits small. Never edit AGENTS.md or `docs/` (the orchestrator folds them); the backlog only via `risa backlog note`.
 - Comments say what code does, never a slice, PRD or plan (guard: `planRefs.test.mjs`; its `SWEPT` folders fail any, bar `LEFT` files).
-- **Commit on your branch**, then check (`risa check` refuses a dirty tree; fix in more commits): Conventional Commits scoped to the topic, with the attribution line. Merge, rebase or push no other branch (but a fix's merge); never set `CARETOOK_ALLOW_PROTECTED`. Delete scratch scripts first.
+- **Commit on your branch**, then check (`risa check` refuses a dirty tree; fix in more commits): Conventional Commits scoped to the topic, with attribution. Merge, rebase or push no other branch (but a fix's merge, above); never set `CARETOOK_ALLOW_PROTECTED`. Delete scratch scripts first.
 
 ## Your worktree and stack
 
