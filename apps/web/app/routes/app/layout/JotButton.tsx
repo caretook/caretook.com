@@ -15,7 +15,7 @@ import { openQuickEntry } from "~/lib/assistant/quickEntryOpen";
  * - `corner`: from `sm`, fixed lower right (`data-jot-corner`, 56px,
  *   1.5rem in plus the safe area), under modals (`z-40`). It hides while the
  *   on-screen keyboard is open (`useKeyboardOpen`), like the tab bar.
- *   Toasts lift over it (app.css).
+ *   Toasts stop short of it, beside it (app.css).
  */
 export function JotButton({ place, className = "" }: { place: "bar" | "corner"; className?: string }) {
   const keyboard = useKeyboardOpen();
