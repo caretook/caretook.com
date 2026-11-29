@@ -482,6 +482,15 @@ const todo = softDelete({
     const content = mapped(TODO_CONTENT, data);
     if ("deleted_at" in data) {
       const fromTick = op.metadata === TICK_NEXT_METADATA;
+      const row = fromTick ? null : await todoService.getById(ctx, op.id, { includeDeleted: true });
+      if (isError(row)) return row;
+      // Any other todo: an Undo of the uploader's own delete, with the
+      // content the device kept. Not theirs to bring back: applied, no write.
+      if (row && !todoService.isOccurrence(row)) {
+        const restored = await todoService.restoreOwn(ctx, op.id, content);
+        if (isError(restored)) return restored;
+        return restored && "done_at" in data ? setTodoDone(ctx, op.id, data.done_at) : applied;
+      }
       const res = await todoService.restoreOccurrence(ctx, op.id, { fromTick, content });
       if (isError(res)) return res;
       if (res === null) return applied;

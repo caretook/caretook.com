@@ -1,4 +1,4 @@
-import { noteDocumentService, timelineEntryService } from "@caretook/data";
+import { noteDocumentService, timelineEntryService, todoService } from "@caretook/data";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createWorld, newYDoc, ok, typeParagraph } from "../../data/test/fixtures";
@@ -59,5 +59,26 @@ describe("sync.upload: an Undo of one's own delete", () => {
       ["applied"],
     );
     expect((await stored()).title).toBe("Slept well");
+  });
+
+  it("brings a todo back through restoreOwn, a viewer's Undo changes nothing", async () => {
+    const { u, group } = await createWorld();
+    const caretaker = clientFor(u.caretaker.ctx.authUser);
+    const viewer = clientFor(u.viewer.ctx.authUser);
+    const todo = ok(
+      await todoService.create(u.caretaker.ctx, { groupId: group.id, title: "Call the pharmacy" }),
+    )!;
+    ok(await todoService.remove(u.caretaker.ctx, todo.id));
+    const stored = async () => ok(await todoService.getById(u.owner.ctx, todo.id, { includeDeleted: true }))!;
+    const undo = patchOp("todo", todo.id, {
+      deleted_at: null,
+      title: "Call the pharmacy",
+      updated_at: sqliteTime(),
+    });
+
+    expect(await outcomes(viewer, [undo])).toEqual(["applied"]);
+    expect((await stored()).deletedAt).not.toBeNull();
+    expect(await outcomes(caretaker, [undo])).toEqual(["applied"]);
+    expect(await stored()).toMatchObject({ deletedAt: null, title: "Call the pharmacy" });
   });
 });
