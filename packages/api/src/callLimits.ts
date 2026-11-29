@@ -88,6 +88,7 @@ export const LIMITS = {
   "betterAuth.email": betterAuth(3, 60, "/request-password-reset, /send-verification-email"),
   "betterAuth.magicLink": betterAuth(5, 60, "magic-link plugin"),
   "betterAuth.emailOtp": betterAuth(3, 60, "email-OTP plugin"),
+  "betterAuth.twoFactor": betterAuth(3, 10, "two-factor plugin, /two-factor/*"),
   "betterAuth.oauthAuthorize": betterAuth(30, 60, "OAuth provider, /oauth2/authorize"),
   "betterAuth.oauthToken": betterAuth(20, 60, "OAuth provider, /oauth2/token"),
   "betterAuth.oauthIntrospect": betterAuth(100, 60, "OAuth provider, /oauth2/introspect"),
@@ -292,6 +293,16 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
     limits: ["auth.verificationEmail", "betterAuth.email"],
   },
   "/api/auth/verify-email": authPublic(),
+  // Two-factor: setup, new codes and turning off need a session; the
+  // sign-in step's verify calls carry the challenge cookie instead (or a
+  // session, when setup confirms its first code). /two-factor/send-otp and
+  // /two-factor/verify-otp are off (disabledPaths).
+  "/api/auth/two-factor/enable": authSession("betterAuth.twoFactor"),
+  "/api/auth/two-factor/disable": authSession("betterAuth.twoFactor"),
+  "/api/auth/two-factor/get-totp-uri": authSession("betterAuth.twoFactor"),
+  "/api/auth/two-factor/generate-backup-codes": authSession("betterAuth.twoFactor"),
+  "/api/auth/two-factor/verify-totp": authPublic("betterAuth.twoFactor"),
+  "/api/auth/two-factor/verify-backup-code": authPublic("betterAuth.twoFactor"),
   "/api/auth/get-session": authSession(),
   "/api/auth/sign-out": authSession(),
   "/api/auth/verify-password": authSession(),
