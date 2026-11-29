@@ -1,5 +1,6 @@
 import type { QuickEntryReading, UnitChoices, DuePass } from "@caretook/data/schema";
 import type { QuickEntryCard, SymptomChoice } from "./quickEntryCards";
+import type { QuickEntryReads } from "./useQuickEntryReads";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
@@ -14,7 +15,6 @@ import { recentLineFor, recordLine } from "~/lib/assistant/recentLines";
 import { getSync } from "~/lib/sync";
 import { inNewTab, runCommand } from "~/lib/assistant/runCommand";
 import { runActions } from "~/lib/assistant/quickEntry.sync";
-import { useSymptomTypes } from "~/lib/timeline/symptomTypes.sync";
 import {
   buildCards,
   canSaveCards,
@@ -36,8 +36,6 @@ import {
 } from "./quickEntryCards";
 import { commandTarget, GO_TO_AHEAD, IN_NEW_TAB, READER_REFUSAL } from "./quickEntryCopy";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
-import { useQuickEntryData } from "./useQuickEntryData";
-import { useQuickEntryPasses } from "./useQuickEntryPasses";
 import { pageContextFor, readCommand } from "@caretook/data/domain";
 import { actionPreview } from "@caretook/data/schema";
 
@@ -55,16 +53,23 @@ const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
  * transaction, then Undo for about 10 s, which removes the whole line) and
  * Edit (the usual sheet, filled in), and the due passes offered as one tap
  * (`givePass`: Given all, with the same Undo). The line is read against the
- * group's medications, passes and providers on this device, in the user's
+ * group's medications, passes and providers on this device (`reads`), in the user's
  * `units` and the recipient's time zone, so it all works offline.
  */
-export function useQuickEntry({ groupId, units }: { groupId: string; units: UnitChoices }) {
+export function useQuickEntry({
+  groupId,
+  units,
+  reads,
+}: {
+  groupId: string;
+  units: UnitChoices;
+  /** What the line is read against, from the device (`useQuickEntryReads`). */
+  reads: QuickEntryReads;
+}) {
   const group = useGroup();
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
-  const { medications, providers, members } = useQuickEntryData(groupId);
-  const { passes, dueNow } = useQuickEntryPasses(groupId);
-  const symptoms = useSymptomTypes(groupId);
+  const { medications, providers, members, passes, dueNow, symptoms } = reads;
   const passLog = usePassLog(groupId);
   const [text, setTextState] = useState("");
   const [chosen, setChosen] = useState<ReadonlyMap<string, number>>(new Map());

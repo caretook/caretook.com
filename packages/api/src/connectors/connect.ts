@@ -1,5 +1,6 @@
 import type { AppError, AuthUser, ConnectorScope, GroupRoleName } from "@caretook/data";
 import type { Auth } from "@caretook/auth";
+import type { IpLimits, UserLimits } from "../rateLimit";
 
 import { getAuth, isSignedConnectQuery } from "@caretook/auth";
 import {
@@ -15,6 +16,7 @@ import {
   readOnlyByOwner,
   scopesForRole,
 } from "@caretook/data";
+import { limitSignedInRoute } from "../rateLimit";
 
 // /connect's server side, framework-free so the OAuth
 // integration test drives the same code the page does. Better Auth's OAuth
@@ -167,6 +169,39 @@ const offGroups = async (authUser: AuthUser, groups: MemberGroup[]) => {
     off.push({ ...group, askedAt });
   }
   return off;
+};
+
+/** The web route the member check counts requests on. */
+const CONNECT_ROUTE = "/connect";
+
+/**
+ * The signed-in member for a /connect request: counted on the per-IP
+ * signed-in ceiling before the session is read, and on the member's
+ * per-user default once it is. Resolves to the member, null when signed
+ * out, the session reader's error, or the Response to answer with (a 429
+ * with `retry-after`, or production's 400 for no client IP). The session
+ * reader is injected (the web app reads it live); the limits are the
+ * process's unless given.
+ */
+export const connectMember = async (
+  request: Request,
+  {
+    getAuthUser,
+    ipLimits,
+    userLimits,
+  }: {
+    getAuthUser: (headers: Headers) => Promise<AuthUser | null | AppError>;
+    ipLimits?: IpLimits;
+    userLimits?: UserLimits;
+  },
+): Promise<AuthUser | null | AppError | Response> => {
+  const limits = { ipLimits, userLimits };
+  const ipRefused = await limitSignedInRoute(request, CONNECT_ROUTE, limits);
+  if (ipRefused) return ipRefused;
+  const authUser = await getAuthUser(request.headers);
+  if (!authUser || isError(authUser)) return authUser;
+  const userRefused = await limitSignedInRoute(request, CONNECT_ROUTE, { ...limits, authUser });
+  return userRefused ?? authUser;
 };
 
 /** The consent page for a signed-in member; `invalid` for a query the plugin didn't sign, or an expired one. */

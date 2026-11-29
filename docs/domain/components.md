@@ -3,10 +3,10 @@
 ## Layout
 
 - **`ui/`** holds the primitives, the only importers of `react-aria-components`; their contracts and which to use are in [ui-kit](ui-kit.md). **The guard** (`caretook/no-kit-classes` and a restricted import) fails lint on React Aria or a raw `btn`, `card`, `badge` or `alert` class outside `ui/`, marketing, printed sheets, `/dev/ui`.
-- **Feature folders:** `brand/`, `contact/`, `entry/` (`RepeatMark`, `SeriesScopeDialog`, `RemindMeSheet`), `groups/`, `medications/`, `notes/`, `providers/` ([providers](providers.md)), `quick-entry/`, `repeat/` (`RepeatField`, `RepeatSheet`, `SeriesEditSheet`), `schedule/`, `settings/`, `shell/`, `todos/`, `visitPrep/`.
+- **Feature folders:** `brand/`, `contact/`, `entry/` (`RepeatMark`, `SeriesScopeDialog`, `RemindMeSheet`), `groups/`, `medications/`, `notes/`, `print/`, `providers/` ([providers](providers.md)), `quick-entry/`, `repeat/` (`RepeatField`, `RepeatSheet`, `SeriesEditSheet`), `schedule/`, `settings/`, `shell/`, `todos/`, `visitPrep/`.
 - **Import through a folder's `index.ts`**, never a file inside it; a route never imports another route's folder. An index brings its whole chunk: keep heavy pieces out of indexes light routes use.
 - **A component lives beside its route** until a second route needs it (then a feature folder or `ui/`).
-- `components/todos/` (`TodoTick`, `useTodoTick` (Undo in the toast), `LinkedTodos`, `useLinkedTodos`, `TodoTreeMarks`; `TodoRow` (looks `list`, `card`, `easy`, `context`), `TodoTree` (`adding`: quick add per row), `TodoQuickAdd` (a parent, a `link`, or both), `LinkToBox`).
+- `components/todos/` (`TodoTick`, `useTodoTick` (toast Undo), `LinkedTodos`, `useLinkedTodos`, `TodoTreeMarks`; `TodoRow` (looks `list`, `card`, `easy`, `context`), `TodoTree` (`adding`: quick add per row), `TodoQuickAdd` (a parent, a `link`, or both), `LinkToBox`).
 
 ## Rules
 

@@ -1,10 +1,10 @@
-import type { WeeklySheet } from "./weeklySheet";
+import type { WeeklySheet } from "~/components/print/weekly";
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useNavigate } from "react-router";
+import { parseWeekStart } from "~/components/print/weekly";
 import { Button, Field } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { parseWeekStart } from "./weeklySheet";
 
 /**
  * Which week the sheet is: the week before or after, this week, or a start

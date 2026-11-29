@@ -1,6 +1,6 @@
 # Connectors (a member's own Claude or ChatGPT, over MCP)
 
-PRDs: `plans/connectors{,-2,-3,-5}-prd.md`. A member connects their own assistant to **one care group**: it reads what they see, writes by quick entry's rules. **No MCP SDK**. **Web only:** `/mcp`, `/connect` (a server loader), `/.well-known/` (`routes/connectors/routes.ts`).
+A member connects their own assistant to **one care group**: it reads what they see, writes by quick entry's rules. **No MCP SDK**. **Web only:** `/mcp`, `/connect` (a server loader), `/.well-known/` (`routes/connectors/routes.ts`).
 
 ## OAuth (`packages/auth/src/connectors.ts`)
 
@@ -11,7 +11,7 @@ PRDs: `plans/connectors{,-2,-3,-5}-prd.md`. A member connects their own assistan
 
 ## Consent (`/connect`)
 
-- Authorize sends to `/connect?…&sig=…` (signed, 10 min); signed out, `/sign-in`. **It reads the session live** (`getAuthUser(…, { live: true })`): it mints tokens. A dead end: HTML (`withConnectorAuthorizePage`).
+- Authorize sends to `/connect?…&sig=…` (signed, 10 min); signed out, `/sign-in`. It reads the session live (`getAuthUser(…, { live: true })`): it mints tokens. `connectMember` (`connect.ts`) rate-limits it. A dead end: HTML (`withConnectorAuthorizePage`).
 - `ConnectConsent.tsx`: client and redirect host, groups with the switch on, scope by role, the consent checkbox (`CONNECTOR_CONSENT_TEXT`, `_VERSION`; new words, new version, pinned by hash), Connect, Cancel. None on: the off groups, the ask button (non-owners) or Assistants' link (owners).
 - **Success:** `{ connected }`: "Connected to <group>", examples, return. **Needs JS:** CSP `form-action 'self'` blocks a cross-origin 302, so `window.location`.
 
@@ -20,7 +20,7 @@ PRDs: `plans/connectors{,-2,-3,-5}-prd.md`. A member connects their own assistan
 - One grant binds a token to one group (`scope` `read|readWrite`, `consent_version`, `revoked_at`). One live grant per user and client; a new one ends the old's tokens.
 - `PERMISSIONS.connector_grant`: read, delete: the member, owners, admins; create, update: `system`.
 - **`verify(token)` is the only way into `/mcp`.** Each call rechecks account, membership, role (`scopesForRole`: viewers read, easy roles none), the switch and read only; token scopes narrow it (`effectiveScope`). It returns the member (`roleNames: ["member"]`), stamping `last_used_at` each minute. `groupId` comes from the grant, never tool input.
-- `revoke` ends the tokens and the `oauth_consent` row. `revokeForMember` runs in `careGroupMemberService.remove`/`leave`. `revokeAllForUser` ends every grant: after `/revoke-sessions` and `/revoke-other-sessions` (`sessionsEnded.ts`), in `onPasswordReset`, staff sign-out-all and disable. `/revoke-session` ends none (the plugin ends that session's access token; the refresh token keeps the connection).
+- `revoke` ends the tokens and the `oauth_consent` row. `revokeForMember` runs in `careGroupMemberService.remove`/`leave`. `revokeAllForUser` ends every grant: after `/revoke-sessions`, `/revoke-other-sessions`, `/change-password` (`sessionsEnded.ts`), `onPasswordReset`, staff sign-out-all and disable. `/revoke-session` ends none (the refresh token keeps the connection).
 - **The switch** `care_group.connectors_enabled` (default off; Dev Family on): owners only (`careGroupService.update`); off revokes every grant.
 - **Read only** `connectors_read_only` (synced): owners only, survives the switch, revokes nothing. `verify` narrows each call; grants keep their scope. A blocked write: `mcp:groupReadOnly`, not a 403; only `readOnlyByOwner` names the owner.
 

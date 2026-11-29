@@ -2,10 +2,14 @@ import type { RefObject } from "react";
 
 import { useEffect, useRef, useState } from "react";
 import { NavigationType, useLocation, useNavigationType } from "react-router";
+import { appHeaderCover } from "~/lib/app-shell/appHeader";
 import { isJumpState } from "~/lib/timeline/timelineJump";
 
 /** Room above the landed day, so its heading isn't against the screen's edge. */
-export const LANDING_GAP = 8;
+const LANDING_GAP = 8;
+
+/** Where a landed target's top goes: `LANDING_GAP` under the /app header (the screen's top without one). */
+export const landingTop = () => appHeaderCover() + LANDING_GAP;
 
 /** What the reader does that ends the hold: their own scrolling or a tap or key wins over it. */
 const INTENTS = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
@@ -20,7 +24,7 @@ let heldAt: number | null = null;
 export const landingHeld = () => heldAt !== null && Math.abs(window.scrollY - heldAt) <= 1;
 
 /**
- * Keep the landed target `LANDING_GAP` from the top while the page around it
+ * Keep the landed target at `landingTop()` while the page around it
  * changes size (the setup, invite or Today card coming in once their queries
  * answer), until the reader scrolls, taps or types. A scroll that isn't the
  * hold's own (the reader's, or a script's) ends it too, so nothing pulls the
@@ -32,7 +36,7 @@ function holdInPlace(target: Element, list: Element | null) {
   heldAt = expected;
   const pin = () => {
     if (!target.isConnected) return release();
-    const off = target.getBoundingClientRect().top - LANDING_GAP;
+    const off = target.getBoundingClientRect().top - landingTop();
     if (Math.abs(off) < 1) return;
     window.scrollTo({ top: window.scrollY + off });
     expected = window.scrollY;
@@ -85,7 +89,7 @@ export function useJumpLanding(list: RefObject<HTMLElement | null>, jumped: bool
       const target =
         el?.querySelector("[data-jump-notice]") ?? el?.querySelector("section[aria-labelledby^='day-']");
       if (!target) return;
-      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - LANDING_GAP });
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - landingTop() });
       pinned.current = target;
     });
     return () => cancelAnimationFrame(frame);

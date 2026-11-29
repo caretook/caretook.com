@@ -238,7 +238,7 @@ const check = () =>
 const recheck = (userId: string, going: string) => {
   const from = window.location.href;
   const here = () => (window.location.href === from ? going : window.location.href);
-  check().then(
+  return check().then(
     (session) => {
       if (session === "signedOut") window.location.assign(signInUrl(new Request(here())));
       else if (session === "unverified") window.location.assign(accountUrls.verifyEmail());
@@ -254,7 +254,7 @@ const freshSession = (request: Request): Session | null => {
   const confirmed = lastConfirmed(known.user.id);
   const now = Date.now();
   if (sessionFreshness(confirmed, now) !== "fresh") return null;
-  if (shouldRecheck(confirmed, now)) recheck(known.user.id, request.url);
+  if (shouldRecheck(confirmed, now)) void recheck(known.user.id, request.url);
   return { user: known.user, db: known.db };
 };
 
@@ -269,6 +269,37 @@ export const requireSession = async (request: Request): Promise<Session> => {
   if (session === "signedOut") throw redirect(signInUrl(request));
   return session;
 };
+
+/**
+ * Ask the server about this device's session now, not when a recheck falls
+ * due, and answer as a background recheck does. After a password change,
+ * which replaces this device's session with a new one: the session id
+ * remembered for an offline sign-out becomes the new session's. A check
+ * already under way started before the change, so this one waits it out and
+ * asks again.
+ */
+export const checkSessionNow = async (userId: string) => {
+  await inflight?.catch(() => undefined);
+  await recheck(userId, window.location.href);
+};
+
+/**
+ * A change the server has taken to the signed-in user's own name or email:
+ * merged into the session this page knows and the cached user, so the next
+ * navigation (or a revalidation) shows it without a fresh session check, and
+ * an offline start shows it too. Nothing changes for nobody signed in.
+ */
+export const updateSessionUser = (changes: Partial<Pick<SessionUser, "name" | "email">>) => {
+  if (known) known = { ...known, user: { ...known.user, ...changes } };
+  const cached = cachedUser();
+  if (cached && (!known || cached.id === known.user.id)) cacheUser({ ...cached, ...changes });
+};
+
+/** The cached signed-in user, the one an offline start opens with (null for none). */
+export const cachedSessionUser = (): SessionUser | null => cachedUser();
+
+/** Cache `user` as the signed-in user, as a confirmed session check does. */
+export const cacheSessionUser = (user: SessionUser) => cacheUser(user);
 
 /** What `requireSession` resolves to. */
 export type Session = { user: SessionUser; db: SyncDb };

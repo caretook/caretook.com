@@ -1,4 +1,4 @@
-import type { PrintMedicationInput, PrintRecipient } from "../printSheet";
+import type { PrintMedicationInput, PrintRecipient } from "../medications/printSheet";
 
 import type { MedicationSchedule, ScheduleChange } from "@caretook/data/schema";
 

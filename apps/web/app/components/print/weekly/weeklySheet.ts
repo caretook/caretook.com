@@ -1,4 +1,4 @@
-import type { PrintMedicationInput, PrintRecipient } from "../printSheet";
+import type { PrintMedicationInput, PrintRecipient } from "../medications/printSheet";
 
 import {
   slotAmount,
@@ -12,7 +12,7 @@ import {
   scheduleHistory,
 } from "@caretook/data/schema";
 import { startOfDay, zonedInstant } from "@caretook/data/domain";
-import { addDays, dayIn, isZone, printSheet } from "../printSheet";
+import { addDays, dayIn, isZone, printSheet } from "../medications/printSheet";
 import type { ScheduleChange, ScheduleHistory, SchedulePass } from "@caretook/data/schema";
 
 // The weekly bedside sheet's view model: one week in the recipient's zone, a

@@ -151,17 +151,31 @@ const limitSession = async (
 };
 
 /**
+ * A password change always ends every other session, whatever the request
+ * sent: whoever else had the account loses it (and its assistants, in
+ * sessionsEnded.ts). Better Auth replaces the caller's own session with a
+ * new one either way.
+ */
+const forceRevokeOtherSessions = (path: string, body: unknown) =>
+  path === "/change-password" && body && typeof body === "object"
+    ? { ...body, revokeOtherSessions: true }
+    : null;
+
+/**
  * Before every endpoint. Requests carrying a session count toward its limit
  * first (above). PowerSync's token (`/token`, the jwt plugin)
  * always reads the live session, never the cookie cache, whatever the
  * request's query says (B-140): a revoked session can't open a new sync
- * connection. The path is matched exactly (liveSession.ts). Sign-in counts
- * toward our limits and refuses a disabled account (above).
+ * connection. The path is matched exactly (liveSession.ts). A password
+ * change ends the other sessions (above). Sign-in counts toward our limits
+ * and refuses a disabled account (above).
  */
 const beforeHooks = (limits: AuthLimits) =>
   createAuthMiddleware(async (ctx) => {
     await limitSession(limits, ctx.request, ctx.headers, ctx.context.authCookies.sessionToken.name);
     if (readsLiveSession(ctx.path)) return { context: { query: { ...ctx.query, disableCookieCache: true } } };
+    const changePassword = forceRevokeOtherSessions(ctx.path, ctx.body);
+    if (changePassword) return { context: { body: changePassword } };
     await limitRegistration(limits, ctx.path, ctx.headers);
     const answer = await limitSignIn(limits, ctx.path, ctx.body);
     if (answer) return ctx.json(answer);

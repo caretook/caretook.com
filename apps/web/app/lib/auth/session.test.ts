@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { confirmedSessionId, signOutOnServer } from "./pendingSignOut";
-import { endSession, requireSession, wipeDevice } from "./session";
+import { endSession, requireSession, updateSessionUser, wipeDevice } from "./session";
 
 // The session check's two new duties (B-290), with the
 // server and the local database faked:
@@ -233,5 +233,19 @@ describe("a fresh session's background recheck finds it ended (B-869)", () => {
     location.href = "https://caretook.invalid/app/groups/g1/todos";
     await ended();
     expect(location.assign).toHaveBeenCalledWith(signInBackTo("/app/groups/g1/todos"));
+  });
+});
+
+describe("updateSessionUser: a name the server took", () => {
+  it("shows in the known session and the cached user, without asking again", async () => {
+    auth.getSession.mockResolvedValue(signedIn(USER, "s1"));
+    await requireSession(request());
+    updateSessionUser({ name: "Fictional Renamed" });
+    const session = await requireSession(request());
+    expect(session.user).toMatchObject({ id: "u1", name: "Fictional Renamed", email: USER.email });
+    expect(auth.getSession).toHaveBeenCalledOnce();
+    expect(JSON.parse(localStorage.getItem("caretook:session-user")!)).toMatchObject({
+      name: "Fictional Renamed",
+    });
   });
 });
