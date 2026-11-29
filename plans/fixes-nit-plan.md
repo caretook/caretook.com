@@ -17,7 +17,7 @@ Wave 1 (slices 1–3) landed in dev (72298bc8). Wave 2 (slices 4–7) landed as 
 | 11    | B-1001 | merged (opus) | 4a8543d6b |
 | 12    | B-1064 | merged (opus) | 32a4961c4 |
 
-**2026-11-28 (fixes-nit, wave 6):** wave 6 written (slices 11–12). B-1067 closed as already fixed (12652460e, B-1060). B-995 and B-1098 wait on code-health-8 (hot `apps/web/app/lib/`); B-1096 waits for med-intervals to land. Both slices merged; wave CI run next. Format the plan with Prettier before each CI run.
+**2026-11-28 (fixes-nit, wave 6):** wave 6 written (slices 11–12). B-1067 closed as already fixed (12652460e, B-1060). B-995 and B-1098 wait on code-health-8 (hot `apps/web/app/lib/`); B-1096 waits for med-intervals to land. Both slices merged. CI `components` on fbba70d7 (run 46219519093): `file`, its one failure dev's (project-data.test.mjs, B-1101), blamed. `risa sync`: up to date. Browser `--changed`: none needed. PR #382 open; Codex review waiting. Format the plan with Prettier before each CI run.
 
 Earlier: wave 5 (slice 10, B-950) landed 2026-11-27 as b0025a31f through PR #300 (see history). Lessons: a sonnet docs trim drops rules as "wording"; diff it line by line. A move slice past 12 files trips the hook's warning: fine for import-only churn.
 
