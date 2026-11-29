@@ -18,14 +18,16 @@ Notes for every wave:
 
 **Restarted 2026-11-28 (third session), run-through:** landing mode run everything through. No cut-off landing; ingest empty; synced dev (7d3e0db8f). Fixed 3 stale anchors (slices 111, 114: removed files). Wave 25: slices 116–121 (B-1084, B-1085, B-1091, B-1048, B-1047, B-1070); 117 waits for 116. B-1070's wording decided by the skeptic (s120, ask a474, user can veto): "the free shared care journal". B-1052 waits: planner/ is code-health-6's hot. Hot: `components/entry/`, `routes/app/groups/timeline/`, `components/medications/`, `lib/medications/`, `components/ui/FilterMenu`, `routes/app/groups/settings/symptoms/`, `routes/app/groups/settings/tags/`, `routes/app/layout/`, `routes/marketing/`.
 
-| Slice | Item   | State                                           | Merge |
-| ----- | ------ | ----------------------------------------------- | ----- |
-| 116   | B-1084 | started (opus)                                  |       |
-| 117   | B-1085 | waits for 116 (opus)                            |       |
-| 118   | B-1091 | handed off 4b7f23641, merges after 116 (sonnet) |       |
-| 119   | B-1048 | handed off 9ea1b7365, merges after 116 (opus)   |       |
-| 120   | B-1047 | started (opus)                                  |       |
-| 121   | B-1070 | started (sonnet)                                |       |
+| Slice | Item   | State            | Merge     |
+| ----- | ------ | ---------------- | --------- |
+| 116   | B-1084 | merged (opus)    | c02cc7195 |
+| 117   | B-1085 | started (opus)   |           |
+| 118   | B-1091 | merged (sonnet)  | b2115bcbe |
+| 119   | B-1048 | merged (opus)    | 4f9dbe973 |
+| 120   | B-1047 | started (opus)   |           |
+| 121   | B-1070 | started (sonnet) |           |
+
+Follow-up from slice 116: B-1099 (fixes-bug): Undo of a deleted round re-logs as new rows credited to whoever undid it.
 
 **Wave 24 landed 2026-11-28** as dev 76ff2f2 through PR #333 (Codex clean on 4b6e82f; docs fold after it), CI components green (run 46160421549, 4b6e82fb) after one fix (slice 114 broke plannerAddTodo's page Edit test; fix 126253a21, merge 3f1db7e6e); landed on an unsynced tip (dev's 3 commits shared no file). to-test/2026-11-28-1046-fixes-ui.md; report filed. Slices 114 (B-1022 shared `TodoMenu` on `list`-look rows and the todo page header, delete on the device, todo route's clientAction gone, not on Upcoming cards; opus, 99c5a2939) and 115 (B-1023 Add tag's gap is padding on the item before it; opus, fb20719d5). Browser `--changed`: none mapped. Docs folded into todos (trimmed to budget) and tags. Slice worktrees removed. No fixes-ui item waits: topic idle (slice table above: none in flight).
 
