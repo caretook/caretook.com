@@ -45,7 +45,7 @@ export const homeContent = {
       {
         icon: "timeline",
         title: "One shared timeline",
-        body: "Log what happened today, a symptom, a reading or a visit in a few taps, or type it in one line. Everyone in the family sees the same timeline, in order.",
+        body: "Log what happened today, a symptom, a reading or a visit in a few taps, or jot it in one line with Jot. Everyone in the family sees the same timeline, in order.",
       },
       {
         icon: "notes",

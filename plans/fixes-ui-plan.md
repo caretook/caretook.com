@@ -16,13 +16,13 @@ Notes for every wave:
 
 - Run checks with `NODE_OPTIONS=--max-old-space-size=6144` until B-576 is confirmed fixed.
 
-**Session 2026-11-29 (wave 26), run-through:** landing mode run everything through. Ingest empty. Wave 26: slice 122 (B-1052; code-health-6 done, planner/ free). B-1121 and B-1124 wait for jot to land in dev (jot's hot files: marketing content after marketing-4, tab bar glass). Hot set to slice 122's paths. Slice 122 merged 047a89faa; CI components flake (run 46256296133, quarantined emergency test, not ours) after a static brake on my plan formatting (fixed). Synced dev (jot landed) as cd1c267ab: two todo test conflicts kept ours (toast assertions); sync brought migration 0055, datastore reset, served at :6373. Browser `--changed`: none mapped. Synced-tip CI file (run 46256920961): my sync had taken two todo tests whole with `--ours`, dropping dev's comment sweep; re-merged by hunk (47cfaf683). CI components green (run 46257688248, 47cfaf68). PR #413 open; Codex review waiting. Next: triage, land, docs fold. Docs at landing: todos.md and components.md still name `TodoUndoStatus`.
-
 **Restarted 2026-11-28 (third session), run-through:** landing mode run everything through. No cut-off landing; ingest empty; synced dev (7d3e0db8f). Fixed 3 stale anchors (slices 111, 114: removed files). Wave 25: slices 116–121 (B-1084, B-1085, B-1091, B-1048, B-1047, B-1070); 117 waits for 116. B-1070's wording decided by the skeptic (s120, ask a474, user can veto): "the free shared care journal". B-1052 waits: planner/ is code-health-6's hot. Hot: `components/entry/`, `routes/app/groups/timeline/`, `components/medications/`, `lib/medications/`, `components/ui/FilterMenu`, `routes/app/groups/settings/symptoms/`, `routes/app/groups/settings/tags/`, `routes/app/layout/`, `routes/marketing/`.
 
-| Slice | Item                                   | State                                  | Merge     |
-| ----- | -------------------------------------- | -------------------------------------- | --------- |
-| 122   | B-1052 todo tick Undo via shared toast | merged (opus, 601d3e2cd); wave CI next | 047a89faa |
+**Wave 27 (2026-11-29, fourth session, run-through):** synced dev (e8b9ba10c). Slice 123: B-1121 Jot in the marketing copy (opus, 565a28131, merge 75106c215). Wave run: CI components green (run 46267206452, aaa9d89d); sync skipped (dev shares no file); browser `--changed` marketing pass; slice worktree removed; PR #421 open; Codex out of credits (review exit 4), landing `--no-review`. Docs folded into marketing (Jot naming). Land refused (dev moved, brake B-1103 live): `risa sync --force` (46624467), recheck CI components running. B-1124 (dark tab bar glass) decided by skeptic s136 (ask a532, user can veto): keep 40% in both themes, as the user chose on B-1083; dropped, no slice. Hot: `routes/marketing/features/`, `routes/marketing/home/`. Wave 26 landed as dev ad45703a5 (PR #413; history file). Lesson: in a dev sync resolve conflicts by hunk, never `git checkout --ours` a file.
+
+| Slice | Item   | State                    | Merge     |
+| ----- | ------ | ------------------------ | --------- |
+| 123   | B-1121 | merged (opus, 565a28131) | 75106c215 |
 
 **Wave 25 landed 2026-11-28** as dev ca413eb91 through PR #381 (Codex clean on 03f5566 after 2 rounds; docs fold after it), CI components green (run 46217822666, 03f5566c); landed on an unsynced tip (dev's 2 commits shared no file). to-test/2026-11-28-2204-fixes-ui.md; report filed. Slices 116 (B-1084 pass log ⋯ via `EntryMenu`, `usePassLogRemoval`, Undo re-logs via `relogPassLog`; opus, c02cc7195), 117 (B-1085 condensed `ASIDE_CLASS[look]` one 24px line, ⋯ and avatar side by side; opus, d25eaac6f), 118 (B-1091 `ListFilter`; sonnet, b2115bcbe), 119 (B-1048 symptom and tag counts link; opus, 4f9dbe973), 120 (B-1047 `usePullToRefresh`, standalone only; opus, c839dee42, Codex fix bd408070c), 121 (B-1070 meta 'the free shared care journal', decided by skeptic s120, ask a474; sonnet, b29c9b39b). Browser `--changed`: 5/5 pass after `datastore:reset` (sync had brought migrations: reset after every sync that brings them). Codex follow-ups: B-1099 (Undo re-logs as new rows, credited to the undoer, drops tags), B-1100 (delete under a filter deletes only the visible doses), both fixes-bug. Docs folded into timeline, app-shell, marketing. Slice worktrees removed. Waiting: B-1052 (todo Undo as the shared toast) until code-health-6 frees `routes/app/groups/planner/` (its hot files): slice table above: none in flight.
 
@@ -1796,3 +1796,20 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain
 - [ ] Component test: ticking a todo shows a toast with the todo's name and an Undo action; Undo un-ticks it.
 - [ ] Component test: three quick ticks show one toast ("Done: 3 to-dos") whose Undo restores all three.
 - [ ] No inline "Done: … Undo" line remains in the page; `TodoUndoStatus` is gone.
+
+## Wave 27 (written 2026-11-29 by the orchestrator, from the triaged fixes-ui items)
+
+No migration, no dependency. Jot has landed and marketing-4 is done, so B-1121 and B-1124 are free to run.
+
+## Slice 123: The marketing copy names quick entry Jot (B-1121)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/marketing.md, docs/domain/assistant.md · Tests: unit
+
+**Problem.** The app calls quick entry Jot (B-1083, `JOT` in `components/quick-entry/quickEntryCopy.ts`), but the marketing pages don't: the features page's quick-entry section ("Log it in seconds, typed or spoken") and the home page's "type it in one line" never say Jot.
+
+**Build.** In `routes/marketing/features/content.ts`, the `quick-entry` section names Jot (its heading or first paragraph, and where it fits the points), e.g. "Jot it down in seconds, typed or spoken" and "…tap Jot and type it…". In `routes/marketing/home/content.ts`, the timeline item's "or type it in one line" names Jot ("or jot it in one line with Jot"). Keep the section `id` and icon, the rest of the wording, and each line's length about the same. Leave the app's own copy alone. Tests check structure, never the prose word for word.
+
+**Acceptance criteria.**
+
+- [ ] The features page's quick-entry section and the home page's timeline item each name Jot.
+- [ ] Unit test: `features/content.test.ts` still passes (section order unchanged); add a check that the `quick-entry` section mentions Jot, if a structural one fits.
