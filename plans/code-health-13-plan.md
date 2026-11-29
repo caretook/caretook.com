@@ -8,7 +8,7 @@
 
 **Landing mode:** run everything through (dispatcher start, 2026-11-29). Slices on opus (Opus 5.5).
 
-**Wave 1:** slice 1 merged (87a6c10a6); 42 comment lines in 16 files; ~365 topic lines remain for slices 2-6. invites.spec.mjs (free-limits-2 hot) had no topic lines, so not in LEFT. Next: wave CI run, sync, PR, land.
+**Wave 1:** slice 1 merged (87a6c10a6); 42 comment lines in 16 files; ~365 topic lines remain for slices 2-6. invites.spec.mjs (free-limits-2 hot) had no topic lines, so not in LEFT. Wave CI full green on 0b30795ee (run 46262044129; first run braked on my plan formatting); sync: up to date. Next: PR, Codex review, land.
 
 **Running topics at wave 1 start:** free-limits-2 (hot: `scripts/browser-checks/invites.spec.mjs`).
 
