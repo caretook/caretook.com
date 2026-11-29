@@ -3,7 +3,7 @@ import type { QueuedToast } from "react-aria-components";
 import type { ToastContent } from "./toastQueue";
 
 import { X } from "lucide-react";
-import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import {
   Text,
   UNSTABLE_Toast as AriaToast,
@@ -11,6 +11,7 @@ import {
   UNSTABLE_ToastList as AriaToastList,
   UNSTABLE_ToastRegion as AriaToastRegion,
 } from "react-aria-components";
+import { useKeyboardInset } from "~/lib/app-shell/keyboard";
 import { Button } from "./Button";
 import { IconButton } from "./IconButton";
 import {
@@ -101,30 +102,4 @@ function ToastItem({ toast }: { toast: QueuedToast<ToastContent> }) {
       <IconButton icon={X} label="Dismiss" onPress={() => dismissToast(toast.key)} />
     </AriaToast>
   );
-}
-
-/**
- * How far the on-screen keyboard covers the bottom of the layout viewport
- * (iOS and Android browsers overlay it; a web view that resizes for it, such
- * as Capacitor's, gives 0). 0 while zoomed in, where the visual viewport is
- * small for another reason.
- */
-function useKeyboardInset() {
-  const [inset, setInset] = useState(0);
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    if (!viewport) return;
-    const update = () => {
-      const covered = window.innerHeight - viewport.height - viewport.offsetTop;
-      setInset(viewport.scale > 1.01 ? 0 : Math.max(0, Math.round(covered)));
-    };
-    update();
-    viewport.addEventListener("resize", update);
-    viewport.addEventListener("scroll", update);
-    return () => {
-      viewport.removeEventListener("resize", update);
-      viewport.removeEventListener("scroll", update);
-    };
-  }, []);
-  return inset;
 }
