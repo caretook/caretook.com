@@ -7,8 +7,7 @@ import { fx, series, TEST_GROUP } from "../../../../../test/fixtures";
 import { laTime, NOW, PLANNER_ROUTES } from "../planner/plannerWorld";
 import { renderWithDevice } from "../../../../../test/device";
 
-// Repeating appointments on the test device (appointments-2,
-// slice 1): the repeat field and its preview in a new appointment's sheet,
+// Repeating appointments on the test device: the repeat field and its preview in a new appointment's sheet,
 // saving a draft as a series offline (the series and every visit in one
 // local transaction, queued for upload), no Repeat on a note, the repeat text
 // on a visit's page (viewers too), and the repeat mark in the Planner, the

@@ -23,14 +23,49 @@ import { describe, expect, it } from "vitest";
 const CUTOFF = new Date("2026-11-29T00:00:00-05:00");
 
 /** Path prefixes whose comment lines naming a slice or a PRD fail whatever their date. */
-const SWEPT = ["scripts/", "apps/web/test/", "apps/web/react-router.config.ts"];
+const SWEPT = [
+  "scripts/",
+  "apps/web/test/",
+  "apps/web/react-router.config.ts",
+  "apps/web/app/routes/app/groups/timeline/",
+  "apps/web/app/routes/app/groups/entry/",
+  "apps/web/app/routes/app/groups/period/",
+  "apps/web/app/routes/app/groups/layout/",
+  "apps/web/app/routes/app/groups/settings/",
+];
 
 /**
  * Files under SWEPT left as they are: a running topic's hot file (`{ topic }`)
  * or a line that can't change without a code change (`{ why: "code" }`).
  * @type {Record<string, { topic: string } | { why: "code" }>}
  */
-const LEFT = {};
+const LEFT = {
+  "apps/web/app/routes/app/groups/settings/symptoms/route.tsx": { topic: "fixes-ui" },
+  "apps/web/app/routes/app/groups/settings/tags/route.tsx": { topic: "fixes-ui" },
+  "apps/web/app/routes/app/groups/timeline/EasyNow.tsx": { topic: "fixes-ui" },
+  "apps/web/app/routes/app/groups/timeline/EasyTimeline.tsx": { topic: "fixes-ui" },
+  "apps/web/app/routes/app/groups/timeline/EasyTodos.tsx": { topic: "fixes-ui" },
+  "apps/web/app/routes/app/groups/timeline/removeLast.ts": { topic: "fixes-ui" },
+  "apps/web/app/routes/app/groups/timeline/SymptomGate.tsx": { topic: "fixes-ui" },
+  "apps/web/app/routes/app/groups/timeline/timelineBlank.browser.test.tsx": { topic: "fixes-ui" },
+  "apps/web/app/routes/app/groups/timeline/timelineConditions.browser.test.tsx": { topic: "fixes-ui" },
+  "apps/web/app/routes/app/groups/timeline/timelineEasyLock.browser.test.tsx": { topic: "fixes-ui" },
+  "apps/web/app/routes/app/groups/timeline/timelineEasyNow.browser.test.tsx": { topic: "fixes-ui" },
+  "apps/web/app/routes/app/groups/timeline/timelineEasyTiles.browser.test.tsx": { topic: "fixes-ui" },
+  "apps/web/app/routes/app/groups/timeline/timelineEasyTodos.browser.test.tsx": { topic: "fixes-ui" },
+  "apps/web/app/routes/app/groups/timeline/TimelineEntryList.tsx": { topic: "fixes-ui" },
+  "apps/web/app/routes/app/groups/timeline/timelineHeader.browser.test.tsx": { topic: "fixes-ui" },
+  "apps/web/app/routes/app/groups/timeline/timelineQuickEntryTodos.browser.test.tsx": { topic: "fixes-ui" },
+  "apps/web/app/routes/app/groups/timeline/timelineRemembered.browser.test.tsx": { topic: "fixes-ui" },
+  "apps/web/app/routes/app/groups/timeline/timelineSearch.browser.test.tsx": { topic: "fixes-ui" },
+  "apps/web/app/routes/app/groups/timeline/timelineSymptomCatalog.browser.test.tsx": { topic: "fixes-ui" },
+  "apps/web/app/routes/app/groups/timeline/timelineSymptomFilter.browser.test.tsx": { topic: "fixes-ui" },
+  "apps/web/app/routes/app/groups/timeline/timelineSymptomGate.browser.test.tsx": { topic: "fixes-ui" },
+  "apps/web/app/routes/app/groups/timeline/timelineTagEdit.browser.test.tsx": { topic: "fixes-ui" },
+  "apps/web/app/routes/app/groups/timeline/timelineTagFilter.browser.test.tsx": { topic: "fixes-ui" },
+  "apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx": { topic: "fixes-ui" },
+  "apps/web/app/routes/app/groups/timeline/todayCard.browser.test.tsx": { topic: "fixes-ui" },
+};
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const SELF = "scripts/build/planRefs.test.mjs";

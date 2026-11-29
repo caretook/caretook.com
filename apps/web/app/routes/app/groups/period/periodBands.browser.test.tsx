@@ -4,7 +4,7 @@ import { bandNames, bandsAlternate } from "../../../../../test/bands";
 import { renderWithDevice } from "../../../../../test/device";
 import { HOME_NOW, HOSPITAL, PERIOD_ROUTES, periodUrl, track } from "../periods/periodWorld";
 
-// The care period page in bands (ui-kit slice 6): the header band, then
+// The care period page in bands: the header band, then
 // each part as a named band in today's order; a viewer sees the same parts
 // (only the actions differ), and a part with nothing to show (no place at
 // home) leaves no band.
