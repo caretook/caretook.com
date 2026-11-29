@@ -457,8 +457,12 @@ const intervalDoseSlots = (medications: readonly DueMedication[], input: Interva
         from: new Date(Math.max(fromMs, span.from)),
         to: new Date(Math.min(input.to.getTime(), span.to)),
       })
-        // An answer from before the range is only where the chain goes on from.
-        .filter((instance) => !instance.dose || msOf(instance.dose.occurredAt) >= fromMs)
+        // An instance due and answered before the range is only where the chain
+        // goes on from; one due inside it keeps a dose given just before it.
+        .filter(
+          (instance) =>
+            !instance.dose || msOf(instance.dose.occurredAt) >= fromMs || msOf(instance.at) >= fromMs,
+        )
         .map((instance): DoseSlot => ({
           medication,
           day: instance.day,

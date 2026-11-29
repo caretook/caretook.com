@@ -1014,16 +1014,18 @@ export const logPastDoses = (
     const from = days[0];
     const last = days.at(-1);
     let record: DoseRecord = { days: [] };
+    // An interval dose's id keys by its instance's moment, as log_dose and the device give it.
     const slotIdOf = (slot: DoseSlot, status: DoseDetails["status"], passTime: string | undefined) =>
       doseSlotIdFor(
         {
           medicationId: slot.medication.id,
           status,
           occurredAt: slot.at,
+          slotAt: slot.at,
           passId: slot.passId,
           scheduledFor: slot.time,
         },
-        { timeZone, passTime },
+        { timeZone, passTime, ...slotIdReach(slot.medication.schedule) },
       );
     let passTimeOf = (_passId: string | null): string | undefined => undefined;
 

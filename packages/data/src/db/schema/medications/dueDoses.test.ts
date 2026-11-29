@@ -1197,6 +1197,34 @@ describe("dueDoses: interval medications", () => {
     expect(run([med({ id: "clock" })], [], plus(PM, 120)).tomorrow).toEqual([]);
   });
 
+  it("counts an instance due inside a range and answered just before it", () => {
+    // Every 4 hours from due, from 00:30 on the 19th; the 00:30 dose given at 23:50 the night before.
+    const start = "2026-11-19T08:30:00.000Z";
+    const early = dose("iv", "2026-11-19T07:50:00.000Z");
+    const between = doseSlotsBetween({
+      medications: [interval("iv", every(4, "due", start))],
+      doses: [early],
+      from: "2026-11-19T08:00:00.000Z",
+      to: "2026-11-19T17:00:00.000Z",
+      timeZone: LA,
+    });
+    expect(between.map((s) => `${s.day} ${s.time} ${s.state}`)).toEqual([
+      "2026-11-19 00:30 given",
+      "2026-11-19 04:30 missed",
+      "2026-11-19 08:30 due",
+    ]);
+    expect(between[0]!.dose).toBe(early);
+    expect(missedDoseCounts(between)).toMatchObject([{ missed: 1, slots: 2 }]);
+    // Yesterday keeps it too: due at 00:30 yesterday, given late the night before (a last answer).
+    const result = runWith(
+      [interval("iv", every(4, "due", start))],
+      [],
+      new Date("2026-11-20T18:00:00.000Z"),
+      [early],
+    );
+    expect(rows(result.yesterday)[0]).toBe("iv 2026-11-19 00:30 given");
+  });
+
   it("goes on from the latest answer older than yesterday, from given", () => {
     const rule = every(24, "given", "2026-11-10T16:00:00.000Z");
     const now = plus(AM, 60);
