@@ -8,13 +8,15 @@
 
 **Landing mode:** run everything through (dispatcher start, 2026-11-29). Slices on opus (Opus 5.5).
 
-**Wave 1:** slice 1 merged (87a6c10a6); 42 comment lines in 16 files; ~365 topic lines remain for slices 2-6. invites.spec.mjs (free-limits-2 hot) had no topic lines, so not in LEFT. Wave CI full green on 0b30795ee (run 46262044129; first run braked on my plan formatting); sync: up to date. Next: PR, Codex review, land.
+**Wave 1:** landed in dev as 0946e43ba via PR #415 (2026-11-29), CI full green (run 46262044129); Codex out of credits, landed --no-review; report filed. Slice 1 worktree removed; hot files back to the guard alone. 42 comment lines in 16 files; ~365 topic lines remain. `invites.spec.mjs` (free-limits-2 hot) had no topic lines, so it's not in `LEFT`.
 
-**Running topics at wave 1 start:** free-limits-2 (hot: `scripts/browser-checks/invites.spec.mjs`).
+**Next (fresh session):** wave 2: `risa backlog ingest`/`list`, check running topics, set hot to the guard plus slice 2's prefixes, `risa slice code-health-13 2`, opus agent. Docs at landing: none until slice 6 (loop.md guard line).
+
+**Lesson:** after hand-editing the Status table, run `pnpm exec prettier --write` on the plan before a CI run.
 
 | Slice | Wave | State   | Merge into `prd/code-health-13` (slice commits) |
 | ----- | ---- | ------- | ----------------------------------------------- |
-| 1     | 1    | merged  | 87a6c10a6 (11fae541d, a61fe9576)                |
+| 1     | 1    | landed  | 87a6c10a6 (11fae541d, a61fe9576)                |
 | 2     | 2    | planned |                                                 |
 | 3     | 3    | planned |                                                 |
 | 4     | 4    | planned |                                                 |
