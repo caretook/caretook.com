@@ -95,7 +95,7 @@ const reasonFor = (code: string, issues: Issue[]): string | null => {
   // Subtasks.
   if (code === "todoService:badParent")
     return "the to-do it goes under is gone, repeats, or is already three levels deep";
-  if (code === "todoService:openSubtasks") return "it's done once its subtasks are; tick those first";
+  if (code === "todoService:openSubtasks") return "its subtasks aren't all done; tick those first";
   if (code === "todoService:repeatWithSubtasks") return "a subtask, or a to-do with subtasks, can't repeat";
   if (code === "sync:readOnlyTable") return "it can't be changed from this device";
   if (code.endsWith(":notFound")) return "it isn't there any more";
