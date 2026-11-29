@@ -297,7 +297,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1161 | bug | triaged | fixes-ui |  | Sign-in two-factor step: a locked account (ACCOUNT_TEMPORARILY_LOCKED, 15 minutes) shows the generic 'wait a minute' message |
 | B-1162 | change | triaged | code-health-15 |  | FormData text reads onto core/form.ts formString: the local text helpers in contactForm, periodFormData, providerFormData, todoFormData, detailsFormData, basicsFormData, helpActions, accountActions, suppressionsData, and the inline typeof reads in devices, assistants, home route, memberContact, PublicForm |
 | B-1163 | chore | landed | fixes-nit | prd/fixes-nit | Leftovers of code-health-9: libLayout.test.ts's comment says files still hold SQL, and three trimmed wordings in components.md |
-| B-1164 | bug | in-progress | fixes-bug | prd/fixes-bug | Connector read tools leave record ids (and nextCursor) out of their text, so an assistant that reads only text can't append, update, tag or page |
+| B-1164 | bug | ready | fixes-bug | prd/fixes-bug | Connector read tools leave record ids (and nextCursor) out of their text, so an assistant that reads only text can't append, update, tag or page |
 | B-1165 | bug | in-progress | fixes-bug | prd/fixes-bug | Server search: a quoted phrase with a hyphenated word finds nothing when a word comes before it ("dentist follow-up") |
 | B-1166 | change | triaged | quick-entry-5 |  | Jot decides by the text's length whether words go in the title or the body, the same way for notes and events |
 | B-1167 | bug | triaged | fixes-bug |  | Connector dose and overview read tools (todays_doses, dose_schedule, past_doses, latest_vitals, group_overview) leave record ids out of their text (rest of B-1164) |
@@ -1541,10 +1541,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1164 · bug · Connector read tools leave record ids (and nextCursor) out of their text, so an assistant that reads only text can't append, update, tag or page
 
-- status: in-progress
+- status: ready
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: 4aaa5d8da
 
 - 2026-11-29 (Robert Bo Davis): Reported by the user on staging 2026-11-29: Claude through the connector could not append to an event, no read tool gave it an id. Confirmed in code: protocol.ts sends text and structuredContent, and the ids and nextCursor are only in structuredContent; whether Claude passes that on is the report, not checked. A count over tools/*.ts found an id in the text only in list_groups and todays_doses (passId), so log_dose, conditions, tags, todos and providers are affected too. Fix: every read tool lists each record id in its text in one shared form (and the real nextCursor where it says to pass it back), with a test over the registry that every id in structured is in text; keep page sizes in mind.
 
@@ -1578,6 +1578,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit:
 
 - 2026-11-29 (prd/fixes-bug): Split from B-1164: todaysDoses.ts and doseSchedule.ts are med-intervals-2's hot files, so this waits until it lands; uses the shared id form slice fixes-bug/115 adds, and empties that slice's test's pending list.
+- 2026-11-29 (prd/fixes-bug): Slice 115 (merged): use tools/textIds.ts; empty IDS_PENDING_B1167 in readTools.int.test.ts.
 
 ### B-1168 · change · Tabs redesigned to match the phone footer nav: a floating rounded bar with the active tab as an inset tinted pill, keeping each section's accent colour for the active highlight
 
