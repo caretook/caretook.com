@@ -73,6 +73,7 @@ export default function GroupSymptoms({ loaderData }: Route.ComponentProps) {
             {active.map((row) => (
               <SymptomCatalogRow
                 key={row.id}
+                groupId={group.id}
                 row={row}
                 canArchive={archive}
                 canDelete={replace}
@@ -92,6 +93,7 @@ export default function GroupSymptoms({ loaderData }: Route.ComponentProps) {
             {archived.map((row) => (
               <SymptomCatalogRow
                 key={row.id}
+                groupId={group.id}
                 row={row}
                 canArchive={archive}
                 canDelete={replace}

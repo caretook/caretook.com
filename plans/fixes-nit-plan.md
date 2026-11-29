@@ -6,14 +6,22 @@ Small nits: small tidies that users won't notice. There is no PRD: this plan is 
 
 **History:** earlier hand-offs and landed waves' rows are in [`plans/fixes-nit-history.md`](fixes-nit-history.md) (`pnpm prd status-trim`).
 
+**From the user:** 2026-11-21: "Run everything through", "Every ready slice", "run in auto mode".
+
 Landing mode: **run everything through** (the user, 2026-11-21: "Run everything through", "Every ready slice", "run in auto mode"; the dispatcher's run-through start again 2026-11-26). Land each green wave, clean up, ask only real questions (through `pnpm prd ask`). B-379: **track only** (the user: file backlog items for each contract step, no migration now).
 
 Wave 1 (slices 1–3) landed in dev (72298bc8). Wave 2 (slices 4–7) landed as a1d501f7 (PR #239). Wave 3 (slice 8, B-931) landed 2026-11-26 as 30315b3 through PR #240: CI `components` green on 87f36114 (run 45916082224), browser `--changed` 2/2, Codex out of credits (`--no-review`); report a292 filed; ui-kit _Tokens_ unchanged (the /80 → `text-muted`, /40 → `text-faint` picks live in the code). Slice worktree removed.
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+| Slice | Item   | State                                                                        | Merge     |
+| ----- | ------ | ---------------------------------------------------------------------------- | --------- |
+| 13    | B-995  | merged                                                                       | b8fce03ff |
+| 14    | B-1098 | merged (createCarePeriodDocument existence check left, as every create does) | 208f95311 |
 
-Idle hand-over, no slice in flight. Wave 5 (slice 10, B-950, opus; merge 0775cdcca) landed 2026-11-27 as b0025a31f through PR #300: CI `components` green (run 46095301864), browser `--changed` roundtrip 1/1, Codex clean; report filed; `docs/layout.md` folded (the timeline doc stayed as is: it sits at its budget). The first run failed only on the plan's own Prettier format (the orchestrator's _Status_ edit): format the plan before each CI run. Slice worktree removed. The quarantined `timelineJumpPaging.browser.test.tsx` failed in the landing's listing (quarantined, not blocking). **2026-11-27 (fixes-nit-34, after a restart):** reconciled, nothing in flight. B-995 waits: code-health (running) holds `routes/app/groups/settings/calendar/`; asked code-health-fd to message on landing, and a background check watches `risa backlog prd list`. When it lands: `risa sync`, then write wave 6. Earlier note: B-995 (move `reminderChoices` out of the settings calendar route so `components/entry/RemindMeSheet` stops importing a route), triaged for fixes-nit; check `risa backlog prd list` for `routes/app/groups/settings/calendar/` or `lib/calendars/` hot (push-notifications holds both while it runs), then write it as wave 6, slice 11 (opus). Lessons: a sonnet docs trim drops rules as "wording"; diff it line by line. A move slice past 12 files trips the hook's warning: fine for import-only churn.
+**2026-11-28 (wave 7):** slices 13–14 merged; CI `components` `file` on 49086ec4 (run 46221415390), its one failure dev's (project-data.test.mjs, B-1101); PR #383 open, Codex review waiting; then land. Slice 13's tooling check failed only on dev's B-1101 (paths.inbox, prompt golden). B-1096 still waits on med-intervals.
+
+**2026-11-28 (fixes-nit, wave 6):** landed as b97cc35 through PR #382 (slices 11–12, B-1001, B-1064; merges 4a8543d6b, 32a4961c4). CI `components` `file` on 8c04268 (run 46220241167), its one failure dev's (project-data.test.mjs, B-1101); Codex clean; browser `--changed`: none needed. B-1067 closed as already fixed (12652460e, B-1060). to-test 2026-11-28-2232-fixes-nit.md; notifications doc folded (`groupRoleInProse`). Slice worktrees removed. Waiting: B-995 and B-1098 on code-health-8 (hot `apps/web/app/lib/`); B-1096 until med-intervals lands. Next: rotate; the next session checks those holds and writes wave 7. Format the plan with Prettier before each CI run.
+
+Earlier: wave 5 (slice 10, B-950) landed 2026-11-27 as b0025a31f through PR #300 (see history). Lessons: a sonnet docs trim drops rules as "wording"; diff it line by line. A move slice past 12 files trips the hook's warning: fine for import-only churn.
 
 ## Wave 1 (written 2026-11-21 by the orchestrator, from the triaged fixes-nit items)
 
@@ -199,5 +207,81 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/layout
 
 - [ ] No file outside `routes/app/groups/timeline/` imports from it; `components/entry/` imports nothing from `routes/`.
 - [ ] The existing timeline, provider and entry component tests pass; `risa check --quick "slice hand-off"` passes.
+
+**Blocks:** none. **Blocked by:** none.
+
+## Wave 6 (written 2026-11-28 by the orchestrator, from the triaged fixes-nit items)
+
+B-995 and B-1098 wait: both touch `apps/web/app/lib/`, a hot path of the running code-health-8. B-1096 waits for med-intervals to land (its note). B-1067 was already fixed on dev by 12652460e (B-1060); closed against it.
+
+## Slice 11: The todo page's header comment names today's todoDisplay (B-1001)
+
+Stack: no · Reads: plans/fixes-rules.md · Tests: none (a comment)
+
+**Problem.** `apps/web/app/routes/app/groups/todo/todoPage.ts` (about line 6) points at `lib/todos/todoDisplay.ts`, which is gone; it is now `domain/todos/todoDisplay.ts` in `@caretook/data/domain`.
+
+**Build.** Confirm where `todoDisplay.ts` lives now, and make the comment name it (`@caretook/data`'s `domain/todos/todoDisplay.ts`). Change nothing else.
+
+**Acceptance criteria.**
+
+- [ ] The comment names a file that exists; no other line changes.
+- [ ] `risa check --quick "slice hand-off"` passes.
+
+**Blocks:** none. **Blocked by:** none.
+
+## Slice 12: The emails take their role words from the role module (B-1064)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/care-groups.md, docs/domain/notifications.md · Tests: unit · Check: packages/data/src/constants/roles.test.ts
+
+**Problem.** `packages/notifications/src/templates/{groupInvite,joinRequests,staffGroupChange}.tsx` each keep their own `ROLE_LABELS` map of prose role words ("an owner", "a caretaker", "an Easy helper"…), beside the role module's labels in `packages/data/src/constants/roles.ts`.
+
+**Build.**
+
+- In `roles.ts`, give each role its prose form once (on `GROUP_ROLES` or a helper next to `groupRoleLabel`, say `groupRoleInProse(role)`), exported where `groupRoleLabel` is (`@caretook/data/permissions`). The words stay exactly today's: "an owner", "an admin", "a caretaker", "a viewer", "an Easy helper", "an Easy viewer".
+- The three templates use it and drop their maps (`joinRequests`' `LinkRole` is a subset of the group roles). Email text doesn't change.
+- Leave other prose (such as "an owner or admin approves") alone.
+
+**Acceptance criteria.**
+
+- [ ] No `ROLE_LABELS` map left in the three templates; each role's prose form lives once in `roles.ts`.
+- [ ] Unit test in `roles.test.ts`: every role has its prose form, with the exact words above. The notification template tests pass unchanged.
+- [ ] `risa check --quick "slice hand-off"` passes.
+
+**Blocks:** none. **Blocked by:** none.
+
+## Wave 7 (written 2026-11-28 by the orchestrator, from the triaged fixes-nit items)
+
+B-1096 still waits for med-intervals to land (its note; med-intervals is planned, not landed).
+
+## Slice 13: The reminder choices live in lib/calendars (B-995)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/calendars.md · Tests: unit (moved)
+
+**Problem.** `components/entry/RemindMeSheet.tsx` imports `~/routes/app/groups/settings/calendar/reminderChoices`, against components.md's rule that shared components never import `routes/`. `scripts/project/browser-run.test.mjs` also names the old `TimelineEntryRow` path (moved to `components/entry/` by slice 10) as a sample.
+
+**Build.** A move, no behaviour change.
+
+- `git mv` `routes/app/groups/settings/calendar/reminderChoices.ts` and its test into `apps/web/app/lib/calendars/`; point `RemindMeSheet.tsx`, `RemindersCard.tsx` and anything else a repo-wide search finds at `~/lib/calendars/reminderChoices`. No shim at the old path.
+- In `scripts/project/browser-run.test.mjs`, make the sample path name a file that exists (`components/entry/TimelineEntryRow.tsx`) only if the test is about a sample path, not the real file; keep its assertions otherwise the same.
+
+**Acceptance criteria.**
+
+- [ ] No file under `components/` imports from `routes/` for reminder choices; the old file and test are gone, the test passes at its new place.
+- [ ] `pnpm test:tooling` passes; `risa check --quick "slice hand-off"` passes.
+
+**Blocks:** none. **Blocked by:** none.
+
+## Slice 14: The care period page opens its live note through readNoteStart (B-1098)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/live-notes.md, docs/domain/care-periods.md · Tests: component (existing)
+
+**Problem.** `readCarePeriodPage` (`apps/web/app/lib/care-periods/carePeriods.sync.ts`, about line 121) reads `note_document` and `note_update` inline, the same two reads `readNoteStart` (`lib/live-notes/notes.sync.ts`) does for the entry, provider and todo loaders.
+
+**Build.** Have `readCarePeriodPage` call `readNoteStart(db, periodId, groupId)` (still in the `Promise.all` with the track and place reads) and return its `hasDocument` and `initial` unchanged in shape. Drop the inline SQL and any imports it leaves unused. Same rows, no behaviour change.
+
+**Acceptance criteria.**
+
+- [ ] No `note_document` or `note_update` SQL left in `carePeriods.sync.ts`; the return shape is unchanged.
+- [ ] The existing care period tests pass; `risa check --quick "slice hand-off"` passes.
 
 **Blocks:** none. **Blocked by:** none.

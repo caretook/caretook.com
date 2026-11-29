@@ -58,6 +58,18 @@ const picks = () =>
   [...document.querySelectorAll<HTMLInputElement>("main [data-booklet-pick]")].map(
     (box) => `${box.dataset.bookletPick}${box.checked ? "+" : "-"}`,
   );
+/** Whether each entry is ticked, by id: the booklet's other pages come and go by role, so tests name their own. */
+const ticked = () =>
+  Object.fromEntries(
+    [...document.querySelectorAll<HTMLInputElement>("main [data-booklet-pick]")].map((box) => [
+      box.dataset.bookletPick ?? "",
+      box.checked,
+    ]),
+  );
+const tickedOthers = () =>
+  Object.entries(ticked())
+    .filter(([id, on]) => id !== "front" && on)
+    .map(([id]) => id);
 const lines = (): Record<string, string | undefined> =>
   Object.fromEntries(
     [...(front()?.querySelectorAll<HTMLElement>("[data-front-line]") ?? [])].map(
@@ -80,7 +92,8 @@ afterEach(async () => {
 describe("the care booklet", () => {
   test("an owner sees the checklist, all ticked, and the front page: the profile, allergies and conditions, the header in her zone", async () => {
     await open();
-    await expect.poll(picks).toEqual(["front+"]);
+    await expect.poll(() => ticked().front).toBe(true);
+    expect(picks().every((p) => p.endsWith("+"))).toBe(true);
     await expect.element(page.getByRole("checkbox", { name: /Profile/ })).toBeChecked();
     await expect.poll(lines).toEqual({
       name: "June Moreno",
@@ -114,22 +127,29 @@ describe("the care booklet", () => {
     await userEvent.click(printButton());
     expect(print).toHaveBeenCalledTimes(1);
 
+    const others = tickedOthers();
     await userEvent.click(page.getByRole("checkbox", { name: /Profile/ }));
-    await expect.poll(device.location).toBe(`${URL}?pages=`);
-    await expect.poll(picks).toEqual(["front-"]);
-    await expect.element(printButton()).toBeDisabled();
+    await expect.poll(() => ticked().front).toBe(false);
     expect(front()).toBeNull();
+    // The other pages stay ticked; unticking them too empties ?pages= and disables Print.
+    expect(tickedOthers()).toEqual(others);
+    for (const id of others) await userEvent.click(getByCss(`main [data-booklet-pick="${id}"]`));
+    await expect.poll(device.location).toBe(`${URL}?pages=`);
+    await expect.poll(() => picks().every((p) => p.endsWith("-"))).toBe(true);
+    await expect.element(printButton()).toBeDisabled();
   });
 
   test("?pages=front opened directly ticks only it", async () => {
     await open({ url: `${URL}?pages=front` });
-    await expect.poll(picks).toEqual(["front+"]);
+    await expect.poll(() => ticked().front).toBe(true);
+    expect(tickedOthers()).toEqual([]);
     await expect.element(getByCss("main [data-booklet-page=front]")).toBeInTheDocument();
   });
 
   test("an empty ?pages= opens with nothing ticked", async () => {
     await open({ url: `${URL}?pages=` });
-    await expect.poll(picks).toEqual(["front-"]);
+    await expect.poll(() => ticked().front).toBe(false);
+    expect(picks().every((p) => p.endsWith("-"))).toBe(true);
     await expect.element(printButton()).toBeDisabled();
   });
 
@@ -147,24 +167,26 @@ describe("the care booklet", () => {
         checklist: shown(document.querySelector("[data-booklet-checklist]")),
         controls: [...document.querySelectorAll("button, a, input")].filter(shown).length,
         pages: pages.filter(shown).length,
-        breaks: pages.map((p) => getComputedStyle(p).breakBefore === "page"),
+        breaks: pages.map((p, i) => (getComputedStyle(p).breakBefore === "page") === i > 0),
         background: getComputedStyle(document.body).backgroundColor,
       };
     };
+    const count = picks().length;
     await expect.poll(layout).toEqual({
       header: false,
       tabBar: false,
       checklist: false,
       controls: 0,
-      pages: 1,
-      breaks: [false],
+      // Every ticked page prints; the first starts the paper, each later one a new sheet.
+      pages: count,
+      breaks: Array.from({ length: count }, () => true),
       background: "rgb(255, 255, 255)",
     });
   });
 
   test("a viewer gets the front page", async () => {
     await open({ role: "viewer" });
-    await expect.poll(picks).toEqual(["front+"]);
+    await expect.poll(() => ticked().front).toBe(true);
     await expect.poll(() => lines().codeStatus).toBe("DNR");
     expect(texts("[data-print-allergy]")).toHaveLength(3);
   });

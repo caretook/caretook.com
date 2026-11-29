@@ -19,7 +19,8 @@ import { mergeTags } from "~/lib/tags/tags.sync";
 // only. Merge (slice 4), owners only: the other tags in a select, a confirm
 // naming both and the count, then every record carrying it has the other
 // tag once. The rules are tagRules.test.ts's; the picker's own rename and delete
-// are timelineTagEdit.browser.test.tsx's.
+// are timelineTagEdit.browser.test.tsx's. A tag's count links to search's
+// `?tag=` (plain text at 0).
 
 const BASE = "/app/groups/:groupId/settings";
 const ROUTES: DeviceRoute[] = [
@@ -116,6 +117,19 @@ describe("the Tags page", () => {
     await device.sync(fx.note({ id: NOTE.id, occurredAt: NOTE_AT, deletedAt: minutesAgo(0) }));
     await device.settle();
     await expect.poll(listed).toEqual(["Bills - 1 item", "Knee jade 0 items", "Urgent coral 2 items"]);
+  });
+
+  test("a tag's count links to search's list of what carries it; at 0 it's plain text", async () => {
+    await open("viewer");
+    await found(LIST);
+    const uses = (id: string) => rowOf(id)?.querySelector<HTMLElement>("[data-tag-uses]");
+    expect(uses(URGENT.id)?.tagName).toBe("A");
+    expect(uses(URGENT.id)?.getAttribute("href")).toBe(
+      `/app/groups/${TEST_GROUP.id}/search?tag=${URGENT.id}`,
+    );
+    await expect.element(page.getByRole("link", { name: "3 items tagged Urgent, in search" })).toBeVisible();
+    expect(uses(BILLS.id)?.tagName).toBe("SPAN");
+    expect(rowOf(BILLS.id)?.querySelector("a")).toBeNull();
   });
 
   test("a caretaker renames one and recolors one; no Delete", async () => {

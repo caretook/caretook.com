@@ -1,7 +1,7 @@
 import type { CarePeriodContent, CarePeriodContentInput, CarePeriodUpdateInput } from "@caretook/data/schema";
 import type { ActionResult } from "../core/api";
 import type { SyncDb } from "../sync/index";
-import type { DeviceRow, careRecipients, noteUpdates } from "../sync/schema";
+import type { DeviceRow, careRecipients } from "../sync/schema";
 import type { ProviderRow } from "../providers/providers.sync";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
@@ -14,6 +14,7 @@ import {
   isCarePeriodType,
 } from "@caretook/data/schema";
 import { eq } from "drizzle-orm";
+import { readNoteStart } from "../live-notes/notes.sync";
 import { newProviderRow, providerQuery, providersQuery } from "../providers/providers.sync";
 import { carePeriods, noteDocuments, providers } from "../sync/schema";
 import {
@@ -121,29 +122,14 @@ const livePeriod = async (db: SyncDb, id: string) => {
 export const readCarePeriodPage = async (db: SyncDb, groupId: string, periodId: string) => {
   const period = await livePeriod(db, periodId);
   if (!period || period.groupId !== groupId) return null;
-  const [trackRows, placeRows, [doc]] = await Promise.all([
+  const [trackRows, placeRows, { hasDocument, initial }] = await Promise.all([
     readRows<CarePeriodRow>(db, carePeriodsQuery(groupId)),
     period.placeProviderId
       ? readRows<ProviderRow>(db, providerQuery(period.placeProviderId))
       : Promise.resolve([]),
-    readRows<DeviceRow<typeof noteDocuments, "id" | "snapshot">>(db, {
-      sql: "SELECT id, snapshot FROM note_document WHERE id = ? AND group_id = ?",
-      params: [periodId, groupId],
-    }),
+    readNoteStart(db, periodId, groupId),
   ]);
-  const updates = doc
-    ? await readRows<DeviceRow<typeof noteUpdates, "id" | "data">>(db, {
-        sql: "SELECT id, data FROM note_update WHERE document_id = ?",
-        params: [periodId],
-      })
-    : [];
-  return {
-    period,
-    trackRows,
-    placeRows,
-    hasDocument: !!doc,
-    initial: { snapshot: doc?.snapshot ?? null, updates },
-  };
+  return { period, trackRows, placeRows, hasDocument, initial };
 };
 
 // ---------------------------------------------------------------------------

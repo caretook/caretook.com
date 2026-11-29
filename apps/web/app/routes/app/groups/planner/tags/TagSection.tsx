@@ -1,4 +1,5 @@
 import type { TagRow } from "~/lib/tags/tags.sync";
+import type { TagsTabKind } from "./tagsTabFilters";
 
 import type { ReactNode } from "react";
 
@@ -16,17 +17,19 @@ export const tagItemCount = (n: number) => (n === 0 ? "No items" : n === 1 ? "1 
  * shared chip look, in its color, as `TagChips` and the settings Tags page
  * show it), how many live records carry it, its first few items
  * (`children`), and, past those, "See all n" to search's `?tag=`, which
- * lists every one of them.
+ * lists every one of them (with a kind shown, search's section of that kind).
  */
 export function TagSection({
   tag,
   uses,
   groupId,
+  kind = "all",
   children,
 }: {
   tag: TagRow;
   uses: number;
   groupId: string;
+  kind?: TagsTabKind;
   children?: ReactNode;
 }) {
   const heading = useId();
@@ -49,7 +52,7 @@ export function TagSection({
         </span>
         {uses > TAG_TAB_ITEMS && (
           <Link
-            to={appUrls.search(groupId, null, { tag: tag.id })}
+            to={appUrls.search(groupId, null, { tag: tag.id, all: kind === "all" ? null : kind })}
             className={`${LINK} link-hover ms-auto text-sm`}
             data-tag-see-all={tag.id}
           >

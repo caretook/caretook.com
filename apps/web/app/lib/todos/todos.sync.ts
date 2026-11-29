@@ -1,6 +1,7 @@
 import type { TodoContent, TodoUpdateInput } from "@caretook/data/schema";
 import type { ActionResult } from "../core/api";
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow, timelineEntries } from "../sync/schema";
 import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
 
 import {
@@ -1250,6 +1251,15 @@ export const chosenEntriesQuery = (groupId: string, ids: readonly string[]): Loc
         WHERE e.id IN (SELECT value FROM json_each(?)) AND e.group_id = ? AND e.deleted_at IS NULL
           AND e.kind IN (${KIND_LIST})`,
   params: [JSON.stringify(ids), groupId, ...NOTE_DOCUMENT_KINDS],
+});
+
+/** A prefilled entry's id and kind, for the add sheet's link. */
+export type PrefillEntryRow = DeviceRow<typeof timelineEntries, "id" | "kind">;
+
+/** The add sheet's `?entryId=`: the entry, when it's live and in the group. */
+export const prefillEntryQuery = (groupId: string, entryId: string): LocalQuery => ({
+  sql: "SELECT id, kind FROM timeline_entry WHERE id = ? AND group_id = ? AND deleted_at IS NULL",
+  params: [entryId, groupId],
 });
 
 import { toLocalTimestamp } from "../timeline/timeline.sync";

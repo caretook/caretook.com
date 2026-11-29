@@ -11,7 +11,7 @@ import {
   VITAL_TYPES,
   VITALS,
 } from "@caretook/data/schema";
-import { dayKeyIn } from "../../../../lib/timeline/timelineDays";
+import { BASELINE_DAYS, dayKeyIn, shiftDayKey } from "../../../../lib/timeline/timelineDays";
 
 // The one line under each day's heading on the timeline: how the day went,
 // from its entries and the 7 days before it. Pure, so web:unit tests it; the
@@ -277,22 +277,6 @@ export const daySummary = (
   const parts = lines.flatMap((l) => l.parts);
   return { parts, highlights: parts.filter((p) => p.highlight), lines };
 };
-
-const DAY_MS = 86_400_000;
-
-/** A day key ("2026-11-17") moved by whole calendar days; DST can't shift it. */
-export const shiftDayKey = (key: string, days: number) =>
-  new Date(Date.parse(`${key}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
-
-/** How many days before a day its baseline covers. */
-export const BASELINE_DAYS = 7;
-
-/**
- * An instant no later than the start of the baseline of the day `key` in any
- * time zone: midnight UTC a day earlier than the baseline's first day (zones
- * are at most 14 hours ahead). What the summaries' query reads from.
- */
-export const baselineStart = (key: string) => `${shiftDayKey(key, -(BASELINE_DAYS + 1))}T00:00:00.000Z`;
 
 /**
  * Each day's summary (by its key in `timeZone`, the timeline's sections),

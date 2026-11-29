@@ -4,8 +4,9 @@ import { condition, fx, medicationPass } from "../../../../../../test/fixtures";
 import { getByCss } from "../../../../../../test/locators";
 import { juneAge, openProfile, PRINT_URL, SAM } from "../profileWorld";
 
-// The emergency sheet as a page (profiles.mjs's slice 6 steps): the
-// profile's Print link, what the sheet shows from the device, the Print
+// The emergency sheet as a page (profiles.mjs's slice 6 steps): its own
+// URL (the profile's Print opens the care booklet, which holds it as a page:
+// ../profile.browser.test.tsx), what the sheet shows from the device, the Print
 // button, offline, and how it prints (print media at 420 and 1280, light and
 // dark: no frame or controls, black on white, within one Letter page). The
 // sheet's content rules are unit-tested (emergencyPrintSheet.test.ts), its
@@ -98,10 +99,8 @@ afterEach(async () => {
 });
 
 describe("the emergency sheet", () => {
-  test("the profile's Print link opens it: the name, birthday, age and day printed, every section in order, the contacts and team", async () => {
-    const device = await openProfile({ fixtures: WORLD });
-    await userEvent.click(page.getByRole("link", { name: "Print emergency sheet" }));
-    await expect.poll(device.location).toBe(PRINT_URL);
+  test("its URL opens it: the name, birthday, age and day printed, every section in order, the contacts and team", async () => {
+    await openProfile({ url: PRINT_URL, fixtures: WORLD });
     await expect.poll(sheetSections).toEqual(SECTIONS);
     const field = (f: string) => sheet()!.querySelector(`[data-sheet-field="${f}"]`)?.textContent?.trim();
     expect(field("name")).toBe("June Moreno (Grandma June)");

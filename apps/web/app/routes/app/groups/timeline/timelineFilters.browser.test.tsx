@@ -67,6 +67,12 @@ describe("the kind icon", () => {
     },
   );
 
+  test("the Filter button shows the filter icon", async () => {
+    await openTimeline({ role: "owner" });
+    await waitUntil(() => !!filterButton(), "the Filter button");
+    expect(filterButton().querySelector("svg.lucide-list-filter")).not.toBeNull();
+  });
+
   test("a reload keeps the filter; another kind in the sheet changes it; a tap on an event opens it, and Back keeps the filter", async () => {
     const device = await openTimeline({ query: "?kind=symptom" });
     await expect.poll(rowKinds).toBe("Symptom: ");

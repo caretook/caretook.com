@@ -1,23 +1,28 @@
 import type { Route } from "./+types/route";
-import type { TagTarget } from "@caretook/data/schema";
+import type { TagTarget, TagsView } from "@caretook/data/schema";
 import type { GroupTagRow } from "~/lib/tags/tags.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 import type { TagItemsContext } from "./TagItems";
+import type { ShouldRevalidateFunctionArgs } from "react-router";
 
-import { useMemo } from "react";
-import { redirect } from "react-router";
+import { useMemo, useState } from "react";
+import { redirect, useLocation } from "react-router";
 import { useGroupRecordTags } from "~/components/tags";
+import { LayoutMenu } from "~/components/settings";
 import { EmptyState, Page } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
-import { useCachedSettings } from "~/lib/app-shell/me";
+import { saveSettings, useCachedSettings } from "~/lib/app-shell/me";
 import { sessionContext } from "~/lib/auth/session";
 import { useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import { useLiveQuery } from "~/lib/sync";
 import { membersQuery, toMember } from "~/lib/timeline/timeline.sync";
 import { PlannerHeader } from "../PlannerHeader";
+import { tagsFilterBar } from "../plannerFilters";
+import { onlyQueryChanged, plannerQueryOf } from "../upcomingFilters";
 import { TagItems } from "./TagItems";
 import { TagSection } from "./TagSection";
+import { parseTagsTabFilters } from "./tagsTabFilters";
 import { loadTagsTab, useTagsTab } from "./useTagsTab";
 
 // Shared by web + native. The Planner's Tags tab: every tag of the group,
@@ -26,17 +31,34 @@ import { loadTagsTab, useTagsTab } from "./useTagsTab";
 // search's `?tag=` past those. Read from the device's copy (`useTagsTab`:
 // live, so it works offline and follows another device's change). It
 // manages nothing: rename, color, merge and delete stay on the settings
-// Tags page; the rows' own tag control untags. The easy roles have no
-// Planner tabs, so they land on Upcoming.
+// Tags page; the rows' own tag control untags. The bar's box keeps the tags
+// whose name it names, as typed, and its Show (`?kind=`) one kind of record.
+// View options picks the rows' layout, Condensed (the default) or Full, for
+// entries and providers (`tagsView`, the tab's own setting). The easy roles
+// have no Planner tabs, so they land on Upcoming.
 
 export const meta = () => [{ title: "Tags · Planner · Caretook" }];
 
-export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
+export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   const { groupId } = params;
   const group = getGroup(context);
   if (group.easyRole) throw redirect(appUrls.planner(groupId));
   const { db } = context.get(sessionContext);
-  return loadTagsTab(db, groupId);
+  const { search } = new URL(request.url);
+  const { kind } = parseTagsTabFilters(search);
+  return { kind, ...(await loadTagsTab(db, groupId, { q: plannerQueryOf(search), kind })) };
+}
+
+/** The live reads follow every change and the text; only a new kind reruns the loader. */
+export function shouldRevalidate({
+  formMethod,
+  currentUrl,
+  nextUrl,
+  defaultShouldRevalidate,
+}: ShouldRevalidateFunctionArgs) {
+  if (formMethod) return false;
+  if (onlyQueryChanged(currentUrl, nextUrl)) return false;
+  return defaultShouldRevalidate;
 }
 
 const NO_TAGS: GroupTagRow[] = [];
@@ -44,21 +66,30 @@ const NO_MEMBERS: MemberRow[] = [];
 
 export default function PlannerTags({ loaderData, params }: Route.ComponentProps) {
   const { groupId } = params;
+  const { kind } = loaderData;
   const group = useGroup();
-  const { groups, rows } = useTagsTab(groupId, loaderData);
+  // The box filters as you type; the URL follows (see `SearchFilterBar`).
+  const urlQuery = plannerQueryOf(useLocation().search);
+  const [text, setText] = useState(urlQuery);
+  const { groups, rows } = useTagsTab(groupId, loaderData, { q: text, kind });
   const context = useItemsContext(groupId, group);
+  const [view, setView] = useTagsView(group.userId);
+  const bar = tagsFilterBar({ value: text, urlQuery, onChange: setText }, kind);
+  const filtered = Boolean(text.trim()) || kind !== "all";
 
   return (
     <Page data-planner-tags="">
-      <PlannerHeader view="tags" />
+      <PlannerHeader view="tags" bar={bar} actions={<LayoutMenu view={view} onChange={setView} />} />
       {groups.length ? (
         <div className="space-y-5" data-tags-tab="">
           {groups.map(({ tag, total, items }) => (
-            <TagSection key={tag.id} tag={tag} uses={total} groupId={groupId}>
-              <TagItems items={items} context={{ ...context, rows }} />
+            <TagSection key={tag.id} tag={tag} uses={total} groupId={groupId} kind={kind}>
+              <TagItems items={items} context={{ ...context, rows, view }} />
             </TagSection>
           ))}
         </div>
+      ) : filtered ? (
+        <EmptyState data-tags-empty="">No tags match these filters.</EmptyState>
       ) : (
         <EmptyState data-tags-empty="">No tags yet. Add one from any record&rsquo;s Add tag.</EmptyState>
       )}
@@ -66,8 +97,24 @@ export default function PlannerTags({ loaderData, params }: Route.ComponentProps
   );
 }
 
+/**
+ * The tab's Condensed/Full layout (`tagsView`, apart from the timeline's and
+ * the providers list's), read live from the settings store, so a change shows
+ * at once; offline it's saved on the next online visit (`saveSettings`).
+ */
+function useTagsView(userId: string) {
+  const current = useCachedSettings(userId).tagsView;
+  const changeView = (next: TagsView) => {
+    saveSettings(userId, { tagsView: next }).catch(() => undefined);
+  };
+  return [current, changeView] as const;
+}
+
 /** What every tag's rows share, read once for the tab: tags per kind, members, passes, units. */
-function useItemsContext(groupId: string, group: ReturnType<typeof useGroup>): Omit<TagItemsContext, "rows"> {
+function useItemsContext(
+  groupId: string,
+  group: ReturnType<typeof useGroup>,
+): Omit<TagItemsContext, "rows" | "view"> {
   const byKind: Record<TagTarget, Map<string, GroupTagRow[]>> = {
     entry: useGroupRecordTags(groupId, "entry"),
     todo: useGroupRecordTags(groupId, "todo"),

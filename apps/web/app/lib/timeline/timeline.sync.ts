@@ -396,6 +396,18 @@ export const upcomingQuery = (groupId: string, filters: EntryFilters, now: Date)
   return { sql: `SELECT * ${window.sql}`, params: window.params };
 };
 
+/** One entry as the device has it, in any group and deleted or not (an edit sheet's guard decides). */
+export const entryByIdQuery = (id: string): LocalQuery => ({
+  sql: "SELECT * FROM timeline_entry WHERE id = ?",
+  params: [id],
+});
+
+/** One of a group's live entries: no row means deleted (or moved out of reach). */
+export const liveEntryQuery = (id: string, groupId: string): LocalQuery => ({
+  sql: "SELECT * FROM timeline_entry WHERE id = ? AND group_id = ? AND deleted_at IS NULL",
+  params: [id, groupId],
+});
+
 export type GroupRow = {
   id: string;
   name: string | null;

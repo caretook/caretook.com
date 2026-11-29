@@ -16,24 +16,26 @@ Notes for every wave:
 
 - Run checks with `NODE_OPTIONS=--max-old-space-size=6144` until B-576 is confirmed fixed.
 
-**Restarted 2026-11-27 (this session), run-through:** landing mode run everything through. Anchors ok, ingest empty, prd/fixes-ui = dev (1e628db49). Wave 21: B-975 (marketing AI 'will not') slice 108 on sonnet; B-980 (subtask add button on the title line) slice 109 on opus; parallel.
+**Restarted 2026-11-28 (third session), run-through:** landing mode run everything through. No cut-off landing; ingest empty; synced dev (7d3e0db8f). Fixed 3 stale anchors (slices 111, 114: removed files). Wave 25: slices 116–121 (B-1084, B-1085, B-1091, B-1048, B-1047, B-1070); 117 waits for 116. B-1070's wording decided by the skeptic (s120, ask a474, user can veto): "the free shared care journal". B-1052 waits: planner/ is code-health-6's hot. Hot: `components/entry/`, `routes/app/groups/timeline/`, `components/medications/`, `lib/medications/`, `components/ui/FilterMenu`, `routes/app/groups/settings/symptoms/`, `routes/app/groups/settings/tags/`, `routes/app/layout/`, `routes/marketing/`.
 
-**Wave 21 landed 2026-11-27** as dev 40ff2e6 through PR #297 (Codex clean on 75f1874), CI components green on the synced tip (run 46092112343, 6f0b5cce); to-test/2026-11-27-2025-fixes-ui.md. Slices 108 (B-975 marketing AI 'will not', sonnet, 1689bd40d) and 109 (B-980 subtask add on the title line via `TodoQuickAdd inline`, opus, c5e753432). Sync conflict in TodoTree (todo-links-2's `chain`), kept both. Browser `--changed --base dev`: marketing pass. Docs folded into todos. Slice worktrees removed. Lesson: format the plan after every Status edit, not only after writing slices (slice 108's check tripped on it). No fixes-ui item waits: topic closed.
+| Slice | Item   | State                                                  | Merge     |
+| ----- | ------ | ------------------------------------------------------ | --------- |
+| 116   | B-1084 | merged (opus)                                          | c02cc7195 |
+| 117   | B-1085 | merged (opus; condensed ⋯ and avatar now side by side) | d25eaac6f |
+| 118   | B-1091 | merged (sonnet)                                        | b2115bcbe |
+| 119   | B-1048 | merged (opus)                                          | 4f9dbe973 |
+| 120   | B-1047 | merged (opus)                                          | c839dee42 |
+| 121   | B-1070 | merged (sonnet)                                        | b29c9b39b |
 
-**Restarted 2026-11-27 (next session), run-through:** landing mode run everything through. Anchors ok, ingest empty, prd/fixes-ui = dev (fae76d70c). Wave 22: B-999 (day headers abbreviate the weekday on phones) slice 110 on opus. Hot: `routes/app/groups/timeline/`, `lib/timeline/`.
+**Wave 25 green:** CI components run 46216712626 on e5686921 (green); sync: no merge needed. PR #381; Codex review and browser `--changed --base dev` (roundtrip, sign-in, session-end, ui, marketing; no `--suite` unasked) running. Server :6273.
 
-**Wave 22 landed 2026-11-27** as dev f41af6ffc through PR #305 (Codex clean on 88d910a), CI components green on the synced tip (run 46102756026, a4d044ac; the sync brought seeds, datastore reset); landed on an unsynced tip (dev's 1 commit shared no file). to-test/2026-11-27-2235-fixes-ui.md. Slice 110 (B-999 `shortDayLabel` below `sm`, full label stays the heading's name; opus, 4b24c08e0). Browser `--changed`: none mapped. Docs folded into timeline (trimmed to stay under budget). Slice worktree removed. No fixes-ui item waits: topic closed.
+**Codex on e568692:** 2 findings. Pull-to-refresh second finger leaves `armed` (breaking): fixed b440c6e37, re-merged bd408070c, replied and resolved. Pass log delete under a filter: B-1100 (fixes-bug), replied and resolved.
 
-**Restarted 2026-11-28, run-through:** landing mode run everything through. Fixed 2 stale anchors (slices 96, 97: forms moved to `components/`). Ingest empty, prd/fixes-ui = dev (04f86cd85). Wave 23: slices 111 (B-1015), 112 (B-1016), 113 (B-1021), all opus, parallel. Hot: `components/entry/`, `routes/app/groups/timeline/`, `routes/app/groups/todos/`, `lib/todos/`, `components/tags/`.
+**Browser `--changed --base dev`:** 5/5 pass (roundtrip, sign-in, session-end, ui, marketing) after `datastore:reset` (the first run hit a missing `group_limit` column from the sync). CI components rerun and Codex `--again` on bd408070c running.
 
-**Restarted 2026-11-28 (next session), run-through:** landing mode run everything through. No cut-off landing; ingest empty; sync: up to date with dev (prd/fixes-ui = dev + the wave 23 docs commit b16e882e4). Wave 24: slices 114 (B-1022), 115 (B-1023), both opus, parallel. Hot: `components/todos/`, `routes/app/groups/todo/`, `routes/app/groups/todos/`, `routes/app/groups/planner/`, `lib/todos/`, `components/tags/`.
+Follow-up from slice 116: B-1099 (fixes-bug): Undo of a deleted round re-logs as new rows credited to whoever undid it.
 
-| Slice | Item                  | State                                                                                              | Merge     |
-| ----- | --------------------- | -------------------------------------------------------------------------------------------------- | --------- |
-| 114   | B-1022 (todo ⋯ menu)  | merged (opus; `TodoMenu` in components/todos, todo route clientAction gone, not on Upcoming cards) | 99c5a2939 |
-| 115   | B-1023 (add-tag wrap) | merged (opus; pr-1.5 on the item before Add tag)                                                   | fb20719d5 |
-
-Wave 24 gate: CI components on 62284cd9 failed (run 46159215768): plannerAddTodo "a todo's page Edit still comes back" (blame: ours, slice 114); fix sent to slice 114's agent; fix 126253a21 merged as 3f1db7e6e (plannerAddTodo and easyRolePages tests go through the ⋯); rerun green (run 46160421549, 4b6e82fb); sync: no merge needed. PR #333 opened, Codex clean on 4b6e82f. Browser `--changed`: none mapped. Docs folded into todos (`TodoMenu`, trimmed to stay under budget) and tags. Landing now. Docs to fold at landing: todos.md still names `SKIP_INTENT` and TodoHeader's own Edit; point it at `TodoMenu`.
+**Wave 24 landed 2026-11-28** as dev 76ff2f2 through PR #333 (Codex clean on 4b6e82f; docs fold after it), CI components green (run 46160421549, 4b6e82fb) after one fix (slice 114 broke plannerAddTodo's page Edit test; fix 126253a21, merge 3f1db7e6e); landed on an unsynced tip (dev's 3 commits shared no file). to-test/2026-11-28-1046-fixes-ui.md; report filed. Slices 114 (B-1022 shared `TodoMenu` on `list`-look rows and the todo page header, delete on the device, todo route's clientAction gone, not on Upcoming cards; opus, 99c5a2939) and 115 (B-1023 Add tag's gap is padding on the item before it; opus, fb20719d5). Browser `--changed`: none mapped. Docs folded into todos (trimmed to budget) and tags. Slice worktrees removed. No fixes-ui item waits: topic idle (slice table above: none in flight).
 
 **Wave 23 landed 2026-11-28** as dev cbed7d899 through PR #330 (Codex clean on 2838d42), CI components green (run 46156373520, 89bd9f2c); sync skipped (dev shared no file), landed on an unsynced tip. to-test/2026-11-28-0957-fixes-ui.md. Slices 111 (B-1015 one `TimelineEntryRow` with `look`, `TimelineEntryCard` gone, `PassLogItem` follows; opus, 1bca848ec), 112 (B-1016 Done as trees via `doneTreePage`; opus, e8c1c0298), 113 (B-1021 add-tag button is the chips list's last item; opus, 299ddb718). Browser `--changed`: roundtrip pass (no `--suite`: the user wants it asked first). Docs folded into components, timeline, todos, layout (trimmed to stay at or under dev). Slice worktrees removed. Waiting for the next wave: B-1022 (todo rows get a ⋯ menu), B-1023 (add-tag wraps 6px in on narrow rows).
 
@@ -1628,9 +1630,9 @@ No migration, no dependency. The three slices run in parallel; slice 113 stays i
 
 Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/timeline.md · Tests: component
 
-**Problem.** The timeline's two views use two components: `routes/app/groups/timeline/TimelineEntryCard.tsx` (Full, "cards") and `components/entry/TimelineEntryRow.tsx` (Condensed); `TimelineEntryList.tsx` picks one (`view === "cards" ? TimelineEntryCard : TimelineEntryRow`). The user's words (2026-11-28): "I'd like for them to merge and just have a full/condensed view. Full SHOULD have more spacing between items whereas condensed has less. I like the way time is laid out on current full screen more (it leaves more column width for content). Both should use user avatar for user information the same way as the current condensed view."
+**Problem.** The timeline's two views use two components: TimelineEntryCard (in the timeline route folder; removed by this slice) (Full, "cards") and `components/entry/TimelineEntryRow.tsx` (Condensed); `TimelineEntryList.tsx` picks one (`view === "cards" ? TimelineEntryCard : TimelineEntryRow`). The user's words (2026-11-28): "I'd like for them to merge and just have a full/condensed view. Full SHOULD have more spacing between items whereas condensed has less. I like the way time is laid out on current full screen more (it leaves more column width for content). Both should use user avatar for user information the same way as the current condensed view."
 
-**Build.** One component in `components/entry/` (keep the name `TimelineEntryRow`, or rename it with every caller updated) taking `EntryViewProps` plus a `look: "full" | "condensed"` prop, modelled on `ProviderCard`'s look (shared-displays, B-961). Both looks use the current Full card's time layout (the one leaving more column width for content) and the current Condensed row's author avatar (`AuthorCircle`) for who wrote it. Full spaces entries further apart, Condensed closer; otherwise the looks match. `TimelineEntryList` passes the look from its view; delete `TimelineEntryCard.tsx`. Other callers of `TimelineEntryRow` (search `EntryResultItem`, provider `LinkedEntries`, `TodoEntryLinks`, `UpcomingEntryCard` if it uses it) keep working on the look they show today's closest match to (condensed by default). Update the doc comments.
+**Build.** One component in `components/entry/` (keep the name `TimelineEntryRow`, or rename it with every caller updated) taking `EntryViewProps` plus a `look: "full" | "condensed"` prop, modelled on `ProviderCard`'s look (shared-displays, B-961). Both looks use the current Full card's time layout (the one leaving more column width for content) and the current Condensed row's author avatar (`AuthorCircle`) for who wrote it. Full spaces entries further apart, Condensed closer; otherwise the looks match. `TimelineEntryList` passes the look from its view; delete TimelineEntryCard. Other callers of `TimelineEntryRow` (search `EntryResultItem`, provider `LinkedEntries`, `TodoEntryLinks`, `UpcomingEntryCard` if it uses it) keep working on the look they show today's closest match to (condensed by default). Update the doc comments.
 
 **Acceptance criteria.**
 
@@ -1676,7 +1678,7 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain
 
 **Problem.** The user (2026-11-28): "The todo items in the planner todos tab should have a hamburger menu to the right of the add subtask icon button that allows direct edit and delete. Edit should move into the hamburger on the todo display page." And: "shared components that go back to the right place for all of that if possible".
 
-**Build.** One shared todo menu (the existing ⋯ look: `components/ui` `Menu` with the `Ellipsis` icon, as `routes/app/groups/todo/TodoActions.tsx` and the timeline's `EntryMenu` use; not a new hamburger icon) with Edit, Reopen (only once done) and Delete, used by `components/todos/TodoRow.tsx` (right of the add-subtask button, so it shows wherever todo rows appear: planner Todos tab, Todos page, Done) and by the todo page header (`TodoHeader`: its actions become ⋯ only). Move what both need (the menu, the delete confirm naming subtasks, `RepeatDeleteDialog`'s skip-or-stop for an open repeating todo, the intents) into `components/todos/` so there's one edit sheet and one delete flow. Each returns to where it was opened: Edit from a row opens the same edit sheet and closes back to that row's list with its scroll kept, not the todo page; Delete from a row stays on the list (the row leaves); from the todo page, Edit comes back to the page and Delete goes back to the list the page was opened from (as today). Writers only: readers see no menu. Keep the row's tap targets spaced from the add-subtask button.
+**Build.** One shared todo menu (the existing ⋯ look: `components/ui` `Menu` with the `Ellipsis` icon, as the todo page's TodoActions (replaced by this slice) and the timeline's `EntryMenu` use; not a new hamburger icon) with Edit, Reopen (only once done) and Delete, used by `components/todos/TodoRow.tsx` (right of the add-subtask button, so it shows wherever todo rows appear: planner Todos tab, Todos page, Done) and by the todo page header (`TodoHeader`: its actions become ⋯ only). Move what both need (the menu, the delete confirm naming subtasks, `RepeatDeleteDialog`'s skip-or-stop for an open repeating todo, the intents) into `components/todos/` so there's one edit sheet and one delete flow. Each returns to where it was opened: Edit from a row opens the same edit sheet and closes back to that row's list with its scroll kept, not the todo page; Delete from a row stays on the list (the row leaves); from the todo page, Edit comes back to the page and Delete goes back to the list the page was opened from (as today). Writers only: readers see no menu. Keep the row's tap targets spaced from the add-subtask button.
 
 **Acceptance criteria.**
 
@@ -1698,3 +1700,90 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain
 
 - [ ] Component test: in a narrow container where the button wraps, its left edge matches the first chip's within 1px; in a wide one it keeps its spacing from the last chip and its vertical centre matches the chips' within 1px.
 - [ ] Existing tags tests pass.
+
+## Wave 25 (written 2026-11-28 by the orchestrator, from the triaged fixes-ui items)
+
+No migration, no dependency. Slices 116, 118, 119, 120 and 121 run in parallel; slice 117 waits for 116 (both edit the timeline's rows). B-1052 (todo Undo as the shared toast) waits for a later wave: it touches `routes/app/groups/planner/`, a running topic's (code-health-6) hot files.
+
+## Slice 116: Med time rows on the timeline get the shared ⋯ menu (B-1084)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/timeline.md, docs/domain/medications.md · Tests: component
+
+**Problem.** A round's folded doses on the timeline (`routes/app/groups/timeline/PassLogItem.tsx`) have no ⋯ menu, unlike every other entry. The user (2026-11-28): the menu holds Edit, Copy link, Delete.
+
+**Build.** Give `PassLogItem` the shared `EntryMenu` (`components/entry/TimelineEntryRow.tsx`, with `EntryActions`' items; no new menu) in the same trailing place other rows have it. Edit opens the round's pass sheet (`timelineUrls`' pass sheet, as tapping the row does today); Copy link copies its day's link; Delete removes the whole round through `removeDoses` (`components/medications/usePassLog.ts`, `lib/medications/passLogs.sync.ts`) with the shared Undo toast and no confirm. Writers with delete permission see Delete; viewers get Copy link only.
+
+**Acceptance criteria.**
+
+- [ ] Component test: a writer's med time row shows ⋯ with Edit, Copy link and Delete; a viewer's shows Copy link only.
+- [ ] Component test: Edit opens that round's pass sheet; Delete removes the round's doses, shows the Undo toast, and Undo brings them back.
+- [ ] Existing timeline and pass-log tests pass.
+
+## Slice 117: Condensed timeline rows align the kind icon, ⋯ and avatar with the row's centre text (B-1085)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/timeline.md · Tests: component
+
+**Blocked by:** slice 116.
+
+**Problem.** The user (2026-11-28): "icons in condensed view (type icon on left, hamburger menu and user avatar on right) aren't properly aligned with the center text", then "aligned vertically".
+
+**Build.** In `components/entry/TimelineEntryRow.tsx`'s condensed look, centre the kind icon and the `[data-entry-aside]` / `[data-entry-trailing]` parts (⋯ and the author avatar) on the row's text line, for one-line rows and with the first line of a wrapped one. The Full look keeps its layout. Pass log rows (`PassLogItem`, which got the ⋯ in slice 116) line up the same way.
+
+**Acceptance criteria.**
+
+- [ ] Component test: in the condensed look, the kind icon's, the ⋯'s and the avatar's vertical centres match the title line's within 1px, for a normal entry and a med time row.
+- [ ] Existing timeline tests pass.
+
+## Slice 118: The filter control uses a filter icon, not a settings-like one (B-1091)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/ui-kit.md · Tests: component
+
+**Problem.** The filter buttons use lucide's `SlidersHorizontal`, which reads as settings (`components/ui/FilterMenu.tsx`, `routes/app/groups/timeline/TimelineFilters.tsx`).
+
+**Build.** Swap it for lucide's filter icon (`ListFilter`, or `Funnel` if the pinned lucide has it and it reads better) in both places, so every filter control shows the same icon. Grep for any other `SlidersHorizontal` used as a filter and swap it too. No other change.
+
+**Acceptance criteria.**
+
+- [ ] Component test: the shared filter menu's button and the timeline's filter button render the filter icon (a test id or the lucide class, not markup snapshots).
+- [ ] Existing filter-menu and timeline-filter tests pass.
+
+## Slice 119: A symptom's entry count in the catalog links to the timeline filtered to it (B-1048)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/timeline.md, docs/domain/tags.md · Tests: component
+
+**Problem.** An alpha tester wants to find the last time a symptom happened without scrolling. The user (2026-11-28): no link at 0 entries.
+
+**Build.** In `routes/app/groups/settings/symptoms/SymptomCatalogRow.tsx`, make the entry count (`entryCount`) a link to `timelineUrls.timeline(groupId, …)` with the filter search `lib/timeline/timelineFilters.ts` builds for `kind=symptom` and that symptom (`symptom=<id>`); plain text, no link, at 0. Use the same shared link look other in-row links use. If the tags settings rows (`routes/app/groups/settings/tags/TagSettingsRow.tsx`, `itemCount`) can link to a list filtered to that tag the same way with an existing URL, link them the same way; else leave them and say so in the hand-off.
+
+**Acceptance criteria.**
+
+- [ ] Component test: a symptom with entries shows its count as a link to the timeline with `kind=symptom&symptom=<id>`; one with 0 shows plain text.
+- [ ] Component test: following the link opens the timeline with that symptom filter on.
+- [ ] Existing symptom catalog (and tag settings, if changed) tests pass.
+
+## Slice 120: Pull down to refresh in the installed app (B-1047)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/app-shell.md · Tests: component
+
+**Problem.** The installed PWA (display-mode standalone) has no reload control; a tester had to close and reopen the app to recover a stuck screen (B-1046).
+
+**Build.** In the `/app` frame (`routes/app/layout/route.tsx`, a small hook beside it), only when `matchMedia("(display-mode: standalone)")` matches: pulling down past a threshold while the page is scrolled to the top shows a small pull indicator (a kit spinner or arrow, with an accessible label) and on release reloads the page. It doesn't start mid-scroll, inside an open sheet or dialog, or in a scrolled inner list, doesn't fight the timeline's infinite scroll (which loads older entries at the bottom), and is off in a normal browser tab (its own pull-to-refresh stays). Respect reduced motion for the indicator.
+
+**Acceptance criteria.**
+
+- [ ] Component test: in standalone mode, a pull from the top past the threshold reloads (a stubbed reload); a short pull or one starting scrolled down doesn't.
+- [ ] Component test: outside standalone mode nothing is attached; with a dialog open a pull doesn't reload.
+- [ ] Existing frame tests pass.
+
+## Slice 121: Marketing meta descriptions call Caretook the shared care journal, like the hero (B-1070)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/marketing.md · Tests: unit
+
+**Problem.** The hero says "A shared care journal, made by caregivers who've been there." (B-855), but four meta descriptions still say "the free care notebook for families". Decided for the user (ask a474, they can veto): "the free shared care journal".
+
+**Build.** In `routes/marketing/home/content.ts`, `features/content.ts`, `about/content.ts` and `faq/content.ts`, replace "the free care notebook for families" with "the free shared care journal", rewording the rest of each line only where it then repeats "shared" (home's "a shared place to keep track…"). Keep each description's length about the same. Update `routes/marketing/site/meta.test.ts` so it checks structure (each page has a description of a sane length naming Caretook), not the phrase word for word.
+
+**Acceptance criteria.**
+
+- [ ] No marketing page's meta description says "care notebook".
+- [ ] Unit test: `site/meta.test.ts` passes, checking structure rather than the old phrase.

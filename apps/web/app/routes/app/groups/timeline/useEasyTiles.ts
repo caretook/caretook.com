@@ -1,13 +1,13 @@
 import type { EasyTile, EasyTiles } from "@caretook/data/schema";
 import type { RecipientWords } from "~/lib/assistant/easyTiles";
-import type { LearnedRow } from "./easyRows";
+import type { LearnedRow } from "~/lib/timeline/easyEntries.sync";
 
 import { useMemo, useState } from "react";
 import { useGroup } from "~/lib/app-shell/group";
 import { groupTiles, recipientWords } from "~/lib/assistant/easyTiles";
 import { useEasySetup } from "~/lib/assistant/easyMode.sync";
 import { useRememberedQuery } from "~/lib/sync/useRememberedQuery";
-import { learnedEntriesQuery, toLearnedEntry } from "./easyRows";
+import { learnedEntriesQuery, toLearnedEntry } from "~/lib/timeline/easyEntries.sync";
 
 const NO_ENTRIES: LearnedRow[] = [];
 
