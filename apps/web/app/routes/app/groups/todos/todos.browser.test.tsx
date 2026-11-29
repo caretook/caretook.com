@@ -143,7 +143,7 @@ describe("the todo list", () => {
     expect(document.querySelector('main nav[aria-label="Filters on"]')).toBeNull();
     expect(device.location()).toBe(LIST);
 
-    // Assigned to (Everyone first and checked), then Subtasks on its default (todo-links-2).
+    // Assigned to (Everyone first and checked), then Subtasks on its default.
     await openFilters();
     const menu = page.getByRole("menu", { name: "Filter todos" });
     await expect.element(menu).toBeVisible();

@@ -42,7 +42,7 @@ describe("parseUpcomingFilters", () => {
       view: "tree",
     });
     expect(parseUpcomingFilters(`?tag=${T}`).tag).toBe(T);
-    // The todo view (todo-links-2).
+    // The todo view.
     expect(parseUpcomingFilters("?show=todos&subtasks=own")).toMatchObject({ show: "todos", view: "own" });
   });
 

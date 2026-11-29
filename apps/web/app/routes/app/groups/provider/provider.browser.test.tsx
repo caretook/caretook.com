@@ -438,7 +438,7 @@ describe("Copy to another group", () => {
     device = await open(providerUrl(PATEL.id), { role: "caretaker", fixtures: [directory(), SAM] });
     await waitUntil(() => !!NOTES(), "the page");
     await device.settle();
-    // No copy target and no Tags in the ⋯ (tags-2's `QuickTags`): no ⋯ at all, Edit still there.
+    // No copy target and no Tags in the ⋯ (tags are the header's `QuickTags`): no ⋯ at all, Edit still there.
     expect(ACTIONS()).toBeNull();
     expect(document.querySelector("main header [data-edit-provider]")).not.toBeNull();
     await device.screen.unmount();

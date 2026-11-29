@@ -13,7 +13,7 @@ import { todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../../../test
 import { clearTodoUndo } from "~/lib/todos/todoUndo";
 import { addDays, localDate } from "@caretook/data/domain";
 
-// Repeating todos on the screens (planner-2): the form's Repeat (off without
+// Repeating todos on the screens: the form's Repeat (off without
 // a due day, saved and reopened as chosen, turned off), the row's mark and
 // the page's wording, a tick bringing the next one and Undo taking it away,
 // and Delete's Skip this one / Delete and stop repeating. The writes'
