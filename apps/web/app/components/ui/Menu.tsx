@@ -20,7 +20,7 @@ import { useHref, useNavigate } from "react-router";
 import { buttonClass } from "./buttonClass";
 import { Chevron } from "./Chevron";
 import { chosenKey, linkOptions, normalizeMenu, sectionName } from "./menuModel";
-import { SURFACE } from "./styles";
+import { HIT_AREA, SURFACE } from "./styles";
 
 // Link items' router options (their history state) are React Router's.
 declare module "react-aria-components" {
@@ -46,7 +46,9 @@ const ITEM =
  *
  * The trigger takes a button's look (`variant`, `size`, `shape`, through
  * `buttonClass`), so it matches the buttons beside it; `className` only adds
- * outer classes.
+ * outer classes. `hitArea` gives the trigger a 44px tap target around a
+ * smaller look (`HIT_AREA`): only the /app header uses it, where its menus
+ * can't grow.
  *
  * The menu is named by the button (its `label`, else its text) unless
  * `menuLabel` is given. Link items navigate through React Router, with their
@@ -68,6 +70,7 @@ export function Menu({
   width = "sm",
   scrollable,
   title,
+  hitArea,
   ...data
 }: {
   /** The button's accessible name, when its content is only an icon or needs more words. */
@@ -90,13 +93,17 @@ export function Menu({
   scrollable?: boolean;
   /** The button's tooltip (e.g. the same words as an icon-only button's `label`). */
   title?: string;
+  /** A 44px hit area around a smaller trigger (the /app header only). */
+  hitArea?: boolean;
   /** `data-*` attributes for the button (hooks for tests and checks). */
   [data: `data-${string}`]: string | boolean | undefined;
 }) {
   const navigate = useNavigate();
   // A sheet opened from an item finds this button to return focus to (the item is gone by then).
   const triggerKey = useId();
-  const triggerClass = `${buttonClass({ variant, size, shape })} ${className ?? ""}`.trim();
+  const triggerClass = [buttonClass({ variant, size, shape }), hitArea ? HIT_AREA : "", className ?? ""]
+    .filter(Boolean)
+    .join(" ");
   const entries = useMemo(() => normalizeMenu(items), [items]);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const toggle = (id: string) =>
