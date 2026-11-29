@@ -19,7 +19,7 @@ Notes for every wave:
 
 - Run checks with `NODE_OPTIONS=--max-old-space-size=6144` until B-576 is confirmed fixed.
 
-**Eighth session (2026-11-29):** wave 30 landed (dev 3e45073, PR #439; details in the history). **Wave 31 running:** slices 134 (B-1150 booklet contacts two columns), 135 (B-1153 Viewers see no Jot), 136 (B-1154 pull moves the whole frame), all opus, all merged. CI components green on 3ae991a6 (run 46314561121); `risa sync` merged dev (brought migrations 0058, 0059; `datastore:reset` was refused by the permission classifier, not run); browser sign-in, session-end, ui pass on the synced tip; components recheck running. Follow-up filed: B-1157 (empty Timeline "Add an entry" for Viewers). Browser checks: one check per `risa browser` call. Landing mode: run everything through.
+**Eighth session (2026-11-29):** wave 30 landed (dev 3e45073, PR #439; details in the history). **Wave 31 running:** slices 134 (B-1150 booklet contacts two columns), 135 (B-1153 Viewers see no Jot), 136 (B-1154 pull moves the whole frame), all opus, all merged. CI components green on 3ae991a6 (run 46314561121); `risa sync` merged dev (brought migrations 0058, 0059; `datastore:reset` was refused by the permission classifier, not run); browser sign-in, session-end, ui pass on the synced tip; components recheck green (run 46315183818, 67ccdece). PR #449; Codex out of credits: landing `--no-review`. Docs folded into booklet, app-shell. Follow-up filed: B-1157 (empty Timeline "Add an entry" for Viewers). Browser checks: one check per `risa browser` call. Landing mode: run everything through.
 
 | Slice | Item   | State  | Merge     |
 | ----- | ------ | ------ | --------- |
