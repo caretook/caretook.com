@@ -35,6 +35,8 @@ Idle hand-over after wave 37: no slice in flight.
 
 **Wave 36 check** (2026-11-29, after a restart): no journal, no slice worktrees; ingest found nothing; no triaged fixes-bug items (B-1101 has left the topic). Closing (`risa rm fixes-bug`).
 
+**Wave 38 check** (2026-11-29, after a restart): no journal, no slice worktrees or unmerged slices; ingest found nothing new; no triaged fixes-bug items (B-1046 stays in-progress, held for report 2). Closing (`risa rm fixes-bug`).
+
 **Next:** check `risa backlog list` for triaged fixes-bug items; none means rotate (a standing topic with nothing runnable closes). Held: B-750, B-752; B-1046 open for report 2.
 
 ## Wave 1
