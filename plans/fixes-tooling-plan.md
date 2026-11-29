@@ -23,7 +23,7 @@ Small tooling fixes: scripts, checks, tests and flakes. There is no PRD: this pl
 | ----- | ------ | -------------------------------------------------------- | ----- |
 | 121   | B-1111 | agent working (opus)                                     | —     |
 | 122   | B-1112 | handed off a1e660a56 (1 file; the rest pin fixture text) | —     |
-| 123   | B-1113 | agent working (opus)                                     | —     |
+| 123   | B-1113 | handed off 8cc51bd3d (15 test files)                     | —     |
 | 124   | B-1114 | agent working (opus)                                     | —     |
 | 125   | B-1115 | agent working (opus)                                     | —     |
 
