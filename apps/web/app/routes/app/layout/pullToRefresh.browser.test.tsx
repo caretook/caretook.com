@@ -215,7 +215,11 @@ describe("pull to refresh in the installed app", () => {
   // B-1154: the whole frame follows the pull, the header and the tab bar with
   // the screen, and the indicator sits in the strip uncovered above them.
   const frameTops = () =>
-    ["header", "main", "[data-tab-bar]"].map((s) => document.querySelector(s)!.getBoundingClientRect().top);
+    ["header", "main", "[data-tab-bar]"].map(
+      (s) => document.querySelector(s)?.getBoundingClientRect().top ?? NaN,
+    );
+  /** The header's own transform: `none` between pulls. */
+  const headerTransform = () => getComputedStyle(document.querySelector("header") as Element).transform;
 
   test("mid-pull the header, the screen and the tab bar move down together, then come back", async () => {
     displayMode(true);
@@ -224,13 +228,13 @@ describe("pull to refresh in the installed app", () => {
     await expect.element(page.getByText("Slept well")).toBeVisible();
     await expect.element(page.getByRole("navigation", { name: "Group sections" })).toBeVisible();
     const rest = frameTops();
-    expect(getComputedStyle(document.querySelector("header")!).transform).toBe("none");
+    expect(headerTransform()).toBe("none");
 
     drag(pullTarget(), 300, { release: false });
     await expect.poll(pullState).toBe("armed");
-    const moved = frameTops().map((top, i) => top - rest[i]!);
-    expect(moved[0]).toBeGreaterThan(50);
-    for (const by of moved) expect(Math.abs(by - moved[0]!)).toBeLessThanOrEqual(1);
+    const [first = NaN, ...others] = frameTops().map((top, i) => top - (rest[i] ?? NaN));
+    expect(first).toBeGreaterThan(50);
+    for (const by of others) expect(Math.abs(by - first)).toBeLessThanOrEqual(1);
 
     // The indicator is in the uncovered strip, above the moved header.
     const chip = indicator()!.firstElementChild!.getBoundingClientRect();
@@ -244,7 +248,7 @@ describe("pull to refresh in the installed app", () => {
     );
     await expect.poll(() => document.documentElement.dataset.pull ?? null).toBeNull();
     expect(frameTops()).toEqual(rest);
-    expect(getComputedStyle(document.querySelector("header")!).transform).toBe("none");
+    expect(headerTransform()).toBe("none");
   });
 
   test("on refresh the frame stays down at the threshold with the indicator above the header", async () => {
@@ -255,8 +259,10 @@ describe("pull to refresh in the installed app", () => {
     const rest = frameTops();
     drag(pullTarget(), 300);
     await expect.poll(pullState).toBe("refreshing");
-    for (const [i, top] of frameTops().entries())
-      expect(Math.abs(top - rest[i]! - pullRefresh.threshold)).toBeLessThanOrEqual(1);
+    for (const [i, top] of frameTops().entries()) {
+      const by = top - (rest[i] ?? NaN);
+      expect(Math.abs(by - pullRefresh.threshold)).toBeLessThanOrEqual(1);
+    }
     const chip = indicator()!.firstElementChild!.getBoundingClientRect();
     expect(chip.bottom).toBeLessThanOrEqual(document.querySelector("header")!.getBoundingClientRect().top);
   });
