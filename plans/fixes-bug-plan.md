@@ -16,8 +16,9 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 | Slice | Item | State | Merge |
 | ----- | ---- | ----- | ----- |
+| 112 | B-1135 | started (opus) | |
 
-Idle hand-over after wave 39: no slice in flight.
+**Wave 41** (2026-11-29, after a restart): no journal, no slice worktrees; anchors fixed (slice 106's old inbox path reworded). Slice 112 written for B-1135 (staging reset vs the append-only audit log); hot `packages/data/src/db/resetStaging`.
 
 **Wave 40 check** (2026-11-29): no slice worktrees or unmerged slices; ingest found nothing new; no triaged fixes-bug items (B-752 parked under ci-flakes; B-1046 in-progress, held for report 2). Anchors flag slice 106 (`plans/inbox.md` not on dev): fix before the next slice is written. Nothing runnable: rotated to close.
 
@@ -1166,9 +1167,9 @@ Three items: the project-data check failing on dev (B-1101), and two from a Code
 
 Stack: no · Reads: plans/fixes-rules.md, docs/agents/project-config.md · Tests: unit · Check: scripts/project/project-data.test.mjs
 
-Since b7de742c5 (the inbox moved to its store, `risa.json`'s top-level `inbox.repo`) `plans/inbox.md` is gone, but `risa.json` still names it as `paths.inbox`, and `scripts/project/prompt-golden.txt` no longer matches the rendered prompts. `RISA_CONFIG=$PWD/risa.json risa project-check` prints both problems; CI's `project-data.test.mjs` fails on dev (`risa backlog show B-1101`).
+Since b7de742c5 (the inbox moved to its store, `risa.json`'s top-level `inbox.repo`) the old plans inbox file is gone, but `risa.json` still names it as `paths.inbox`, and `scripts/project/prompt-golden.txt` no longer matches the rendered prompts. `RISA_CONFIG=$PWD/risa.json risa project-check` prints both problems; CI's `project-data.test.mjs` fails on dev (`risa backlog show B-1101`).
 
-- Drop or correct `paths.inbox` as the tool now expects (read `risa doc project-config` for the inbox store's keys; don't recreate `plans/inbox.md`). Then regenerate the golden (`project-check.mjs --write-golden`, as the check says) and read its diff: it should show only the inbox move's prompt changes; anything else, say so in the hand-off.
+- Drop or correct `paths.inbox` as the tool now expects (read `risa doc project-config` for the inbox store's keys; don't recreate the old inbox file). Then regenerate the golden (`project-check.mjs --write-golden`, as the check says) and read its diff: it should show only the inbox move's prompt changes; anything else, say so in the hand-off.
 - `RISA_CONFIG=$PWD/risa.json risa project-check` prints `project-check: ok`; `CI=1 pnpm exec vitest run scripts/project/project-data.test.mjs` passes; `pnpm test:tooling` passes. Tooling only: no app code.
 
 ### Slice 107: deleting a med round under a filter deletes the whole round (B-1100)
@@ -1225,3 +1226,16 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/todos.md, docs/domain/comp
 - When the Undo toast closes without its Undo (the x, or any dismissal other than a newer tick replacing it), end its offer (`clearTodoUndo(offer.key)`), so the next tick starts a fresh "Done: <title>" offer. A toast replaced by the next tick keeps joining as today; Undo and timeout behave as today.
 - Don't edit `apps/web/app/lib/` (code-health-13's hot files): the fix lives in `components/todos/useTodoTick.ts` and, if the toast needs to say when it closes, a small addition to the shared queue in `components/ui/toastQueue.ts` (an `onClose` on `toast()` or similar, documented there), used through its public API. If it can't be done without touching `lib/`, say so in the hand-off.
 - Component test: tick a fictional todo, close its toast with the x, tick another within 10 s; the toast reads "Done: <second title>" and its Undo reopens only the second. A second tick before closing still reads "Done: 2 to-dos".
+
+## Wave 41
+
+One item, from staging's failed reset run 46283259367: the wipe deletes from the append-only audit log (B-1135).
+
+### Slice 112: staging's reset keeps the append-only audit log out of the wipe (B-1135)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/admin.md, docs/domain/data-layer.md · Tests: unit · Check: packages/data/src/db/resetStaging.test.ts
+
+Since the audit log went append-only (B-332), the app role has no DELETE on `admin_audit_log` (`APP_APPEND_ONLY_TABLES` in `packages/data/src/db/roles/rolesSql.ts`), but `wipeStaging` (`packages/data/src/db/resetStaging.ts`) empties every public table not in `KEPT_TABLES`, so `DELETE FROM admin_audit_log` fails with permission denied (42501) and the whole reset rolls back (`risa backlog show B-1135`).
+
+- `wipeStaging` leaves every table in `APP_APPEND_ONLY_TABLES` alone, as it does `KEPT_TABLES` (import the list; don't copy it), and its doc comment says so. Confirm from the migrations that the audit log's references to users and groups are `ON DELETE SET NULL`, so the wipe and the seeded-user delete still pass; if one isn't, say so in the hand-off and change no schema.
+- Unit test (`resetStaging.test.ts`): the tables the wipe would empty never include an append-only table (pull the filter into a small exported helper if that's what makes it testable). `KEPT_TABLES`' own test stays as it is.
