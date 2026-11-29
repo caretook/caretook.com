@@ -8,7 +8,7 @@ _From the user:_ none yet.
 
 **Landing mode: run everything through** (started run-through by the dispatcher). Codex reviews the PR; land each green wave without asking.
 
-Wave 1 (slices 1 to 3) started 2026-11-29: worktrees `.loops/marketing-4-<n>` made, one background agent each; all three merged, wave CI run next, agents on sonnet (plan's `Model: sonnet`). Backlog: B-1035 only; nothing new for this topic.
+Wave 1 (slices 1 to 3) started 2026-11-29: worktrees `.loops/marketing-4-<n>` made, one background agent each; all three merged; components green on 6935597d (run 46249148837; first run failed only on Prettier in this plan); slice worktrees removed; dev synced (7d2adedf9); integration recheck and `marketing` browser check running, then PR and Codex review, agents on sonnet (plan's `Model: sonnet`). Backlog: B-1035 only; nothing new for this topic.
 
 | Slice | Wave | State  | Merge into `prd/marketing-4` (slice commits) |
 | ----- | ---- | ------ | -------------------------------------------- |
