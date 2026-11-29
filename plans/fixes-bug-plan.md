@@ -1242,3 +1242,14 @@ Since the audit log went append-only (B-332), the app role has no DELETE on `adm
 
 - `wipeStaging` leaves every table in `APP_APPEND_ONLY_TABLES` alone, as it does `KEPT_TABLES` (import the list; don't copy it), and its doc comment says so. Confirm from the migrations that the audit log's references to users and groups are `ON DELETE SET NULL`, so the wipe and the seeded-user delete still pass; if one isn't, say so in the hand-off and change no schema.
 - Unit test (`resetStaging.test.ts`): the tables the wipe would empty never include an append-only table (pull the filter into a small exported helper if that's what makes it testable). `KEPT_TABLES`' own test stays as it is.
+
+## Wave 43
+
+### Slice 113: Jot reads a vital's unit or keyword on either side of the number, spaced or not (B-1148)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/assistant.md, docs/domain/timeline.md · Tests: unit · Check: packages/data/src/db/schema/assistant/quickEntry.test.ts
+
+Jot's vitals parsing (`tokenize` and `readVitalValue` in `packages/data/src/db/schema/assistant/quickEntry.ts`) reads "97bpm" and "97 bpm" but not "bpm 97" or "bpm97", and "97 hr" but not "97hr" (`risa backlog show B-1148`). `tokenize` splits a keyword joined before its number only for `VITAL_SINGLE_WORDS`, and a word joined after its number only when it isn't in `UNIT_WORDS`; a unit before its number (`UNIT_WORDS`, `IMPLYING_UNITS`) isn't read at all.
+
+- Every unit and keyword that names or implies a vital reads the same in all four forms: number then word with and without a space, word then number with and without a space. Where a word means two things ("hr": heart rate as a keyword, sleep hours as a unit), the joined form reads exactly as the spaced form does today; say in the hand-off which reading each ambiguous word gets. Readings that pass today keep passing (the existing tests stay as they are).
+- Table test (`quickEntry.test.ts`): for every entry in `UNIT_WORDS` and `IMPLYING_UNITS` and every vital keyword, each of the four forms gives the same vital, value and unit; generate the rows from the lists so a new unit is covered without a new test.
