@@ -18,7 +18,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 31 landed** (2026-11-28): PR #368 (dev 7d63d9050), Codex clean, CI integration green (run 46205145978) after a forced dev sync (dev brake n290, B-1071 build job); to-test `2026-11-28-1915-fixes-bug.md`. B-1066 done. Slice worktree removed.
 
-**Wave 32** (2026-11-28): tags-4 wave 1 landed in dev (PR #369; its later slices won't touch me.ts's refresh); dev force-synced; slice 104 (B-1087) merged as 4da127e7c (opus); wave gate: CI components. B-1046 stays open for report 2 (needs a lead). Held: B-750, B-752. Gotcha: prettier pads the Status table, so match rows by number, not text.
+**Wave 32** (2026-11-28): tags-4 wave 1 landed in dev (PR #369; its later slices won't touch me.ts's refresh); dev force-synced; slice 104 (B-1087) merged as 4da127e7c (opus); CI components green (run 46206667696); slice worktree removed; PR #372 open, Codex review waiting. B-1046 stays open for report 2 (needs a lead). Held: B-750, B-752. Gotcha: prettier pads the Status table, so match rows by number, not text.
 
 ## Wave 1
 
