@@ -8,16 +8,16 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-29). Slice agents on opus (real logic in every slice).
 
-**Now:** wave 2 landed in dev as `89d7b0744` (2026-11-29; PR #445, tier components, run 46311261140 verdict flake: `print.browser.test.tsx` weekly chart, not this branch's, filed B-1156; Codex out of credits, `--no-review`; browser checks phase2, roundtrip, live-notes passed; to-test `2026-11-29-1623-undo-first.md`). Docs folded (app-shell, medications, assistant, live-notes, timeline, todos). Wave 3 (slice 6, B-1050) is ready: slices 1 and 5 merged. Slice 6 notes: `todoRestore.int.test.ts`'s third test relies on the rollup completing a parent when its last open subtask is deleted: hand-complete the parent instead; `todos.sync.ts`'s `removeTodo`/`restoreTodo` call `planRollup`. The gate of wave 3 reruns `roundtrip`. Left for undo-first-2: `QuickEntryBox.tsx:32`, `EasyNow.tsx:17` comments still say 10 s (fixes-ui hot); `UpcomingList` still confirms its delete. Next plan: slices 4 (20 files) and 5 (13) were over the size hook's 12.
+**Now:** wave 3 under way (2026-11-29): prd/undo-first synced with dev (CI lists only); B-1050 claimed; slice 6 worktree `undo-first-6` made, its agent spawned on opus. Before: wave 2 landed in dev as `89d7b0744` (2026-11-29; PR #445, tier components, run 46311261140 verdict flake: `print.browser.test.tsx` weekly chart, not this branch's, filed B-1156; Codex out of credits, `--no-review`; browser checks phase2, roundtrip, live-notes passed; to-test `2026-11-29-1623-undo-first.md`). Docs folded (app-shell, medications, assistant, live-notes, timeline, todos). Wave 3 (slice 6, B-1050) is ready: slices 1 and 5 merged. Slice 6 notes: `todoRestore.int.test.ts`'s third test relies on the rollup completing a parent when its last open subtask is deleted: hand-complete the parent instead; `todos.sync.ts`'s `removeTodo`/`restoreTodo` call `planRollup`. The gate of wave 3 reruns `roundtrip`. Left for undo-first-2: `QuickEntryBox.tsx:32`, `EasyNow.tsx:17` comments still say 10 s (fixes-ui hot); `UpcomingList` still confirms its delete. Next plan: slices 4 (20 files) and 5 (13) were over the size hook's 12.
 
 | Slice | Wave | State   | Merge into `prd/undo-first` (slice commits) |
 | ----- | ---- | ------- | ------------------------------------------- |
 | 1     | 1    | merged  | `0da35f7da` (`b8d8f956e`, `58e91d506`)      |
 | 2     | 2    | merged  | `fcce9c580` (`17c18c9fc`)                   |
 | 3     | 1    | merged  | `f69657e1e` (`bf9c91f3b`)                   |
-| 4     | 2    | started |                                             |
+| 4     | 2    | merged  | `ed3be760a`                                 |
 | 5     | 2    | merged  | `60fc096f8` (`9007100de`, `a569429f5`)      |
-| 6     | 3    | planned |                                             |
+| 6     | 3    | started |                                             |
 
 **Backlog:** claim a slice's item when it starts; `risa backlog done` an item when its last slice merges. B-1040 is not done when this topic lands: its rest is `undo-first-2`'s item (the report names it).
 
