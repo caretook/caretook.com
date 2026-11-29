@@ -19,7 +19,9 @@
 | 6     | 1    | merged               | d8b7ae954 (bd9e9b500)                          |
 | 2     | 2    | merged (with wave 1) | 81002b4e1 (25e120f5d)                          |
 
-**Backlog:** claim B-1086 when slice 1 starts and `risa backlog done` it after slice 2; claim B-1088 when slice 3 starts and done it after the last of slices 3 to 6.
+**Wave 1 run:** components green on dd253e62 (run 46317697567); dev sync needed no merge; slice worktrees removed; PR #450 open; Codex out of credits (lands --no-review); docs folded (layout.md, components.md). Browser checks (roundtrip app-shell first-sync invites) running; then land, then `risa rm code-health-9` (last wave).
+
+**Backlog:** B-1086, B-1088 done. Was: claim B-1086 when slice 1 starts and `risa backlog done` it after slice 2; claim B-1088 when slice 3 starts and done it after the last of slices 3 to 6.
 
 ## Architectural decisions
 
