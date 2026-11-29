@@ -1,4 +1,4 @@
-import { GROUP_ROLE_NAMES, type GroupRoleName } from "@caretook/data/permissions";
+import { GROUP_ROLE_NAMES, groupRoleInProse } from "@caretook/data/permissions";
 import { z } from "zod";
 import { defineNotification } from "../define";
 import { ButtonLink, EmailLayout, Muted, Paragraph } from "./layout";
@@ -11,14 +11,6 @@ import { ButtonLink, EmailLayout, Muted, Paragraph } from "./layout";
 // gives the support address to ask about it.
 
 const roleZ = z.enum(GROUP_ROLE_NAMES);
-const ROLE_LABELS: Record<GroupRoleName, string> = {
-  owner: "an owner",
-  admin: "an admin",
-  caretaker: "a caretaker",
-  viewer: "a viewer",
-  easy_helper: "an Easy helper",
-  easy_viewer: "an Easy viewer",
-};
 const nameZ = z.string().trim().min(1).max(254);
 
 const changeZ = z.discriminatedUnion("kind", [
@@ -34,11 +26,11 @@ const whatChanged = (change: z.output<typeof changeZ>, groupName: string) => {
     case "ownerInvited":
       return `invited ${change.email} to be an owner of ${groupName}'s care group`;
     case "madeOwner":
-      return `made ${change.memberName} an owner of ${groupName}'s care group (they were ${ROLE_LABELS[change.from]})`;
+      return `made ${change.memberName} an owner of ${groupName}'s care group (they were ${groupRoleInProse(change.from)})`;
     case "roleChanged":
-      return `changed ${change.memberName} from ${ROLE_LABELS[change.from]} to ${ROLE_LABELS[change.to]} in ${groupName}'s care group`;
+      return `changed ${change.memberName} from ${groupRoleInProse(change.from)} to ${groupRoleInProse(change.to)} in ${groupName}'s care group`;
     case "removed":
-      return `removed ${change.memberName} (${ROLE_LABELS[change.from]}) from ${groupName}'s care group`;
+      return `removed ${change.memberName} (${groupRoleInProse(change.from)}) from ${groupName}'s care group`;
   }
 };
 

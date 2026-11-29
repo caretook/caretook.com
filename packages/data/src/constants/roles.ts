@@ -52,6 +52,7 @@ export const GROUP_ROLES = [
   {
     name: "owner",
     label: "Owner",
+    inProse: "an owner",
     group: "regular",
     description: "Runs the group: can change everything, owners included, and can delete the group.",
     sees: "Everything in the group, including the care recipient's contact details, insurance and outside contacts.",
@@ -61,6 +62,7 @@ export const GROUP_ROLES = [
   {
     name: "admin",
     label: "Admin",
+    inProse: "an admin",
     group: "regular",
     description:
       "Helps run the group: invites and manages members, but can't change owners or delete the group.",
@@ -71,6 +73,7 @@ export const GROUP_ROLES = [
   {
     name: "caretaker",
     label: "Caretaker",
+    inProse: "a caretaker",
     group: "regular",
     description: "Adds and changes care information, but doesn't manage the group or its members.",
     sees: "Everything about the care, including the care recipient's contact details, insurance and outside contacts.",
@@ -80,6 +83,7 @@ export const GROUP_ROLES = [
   {
     name: "viewer",
     label: "Viewer",
+    inProse: "a viewer",
     group: "regular",
     description: "Sees care information but can't change it, apart from ticking off todos assigned to them.",
     sees: "The timeline, medications, providers, events, todos and the care recipient's basic profile. Not the recipient's phone numbers, email, address, insurance or outside contacts.",
@@ -88,6 +92,7 @@ export const GROUP_ROLES = [
   {
     name: "easy_helper",
     label: "Easy helper",
+    inProse: "an Easy helper",
     group: "easier",
     description:
       "For someone who isn't comfortable with apps or who has memory or thinking difficulties. Large type, one screen, a few big buttons: they log care and tick off todos assigned to them.",
@@ -98,6 +103,7 @@ export const GROUP_ROLES = [
   {
     name: "easy_viewer",
     label: "Easy viewer",
+    inProse: "an Easy viewer",
     group: "easier",
     description:
       "For someone who isn't comfortable with apps or who has memory or thinking difficulties. Large type, one screen: they read and tick off todos assigned to them.",
@@ -107,6 +113,8 @@ export const GROUP_ROLES = [
 ] as const satisfies readonly {
   name: GroupRoleName;
   label: string;
+  /** The role in a sentence, with its article ("an Easy helper"), as the emails say it. */
+  inProse: string;
   group: GroupRoleGroup;
   description: string;
   /** What the role can see, in plain words. */
@@ -121,6 +129,10 @@ export const isGroupRoleName = (name: unknown): name is GroupRoleName =>
 /** A role's label ("Easy helper"); an unknown role reads as it is. */
 export const groupRoleLabel = (role: string): string =>
   GROUP_ROLES.find((r) => r.name === role)?.label ?? role;
+
+/** A role in a sentence, with its article ("an Easy helper"); an unknown role reads as it is. */
+export const groupRoleInProse = (role: string): string =>
+  GROUP_ROLES.find((r) => r.name === role)?.inProse ?? role;
 
 // ---------------------------------------------------------------------------
 // What each role may do: the capability table is the one place that says it,
