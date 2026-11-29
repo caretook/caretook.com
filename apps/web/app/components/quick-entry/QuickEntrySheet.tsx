@@ -1,3 +1,5 @@
+import type { RefObject } from "react";
+
 import { useEffect, useRef } from "react";
 import { useLocation } from "react-router";
 import { Sheet } from "~/components/ui";
@@ -12,6 +14,8 @@ import {
 import { QuickEntryBox } from "./QuickEntryBox";
 import { JOT } from "./quickEntryCopy";
 import { focusWhenThere, useQuickEntryShortcut } from "./useQuickEntryShortcut";
+import { useQuickEntryReads } from "./useQuickEntryReads";
+import { useQuickEntryWarm } from "./useQuickEntryWarm";
 
 // Quick entry from any group page: the shared box in a kit `Sheet`, mounted
 // once in the group layout (it needs the group) and opened from anywhere by
@@ -28,14 +32,20 @@ import { focusWhenThere, useQuickEntryShortcut } from "./useQuickEntryShortcut";
  * `/` and Cmd/Ctrl+K open it (`useQuickEntryShortcut`); from any opener it
  * opens with the box focused. A centred card sized to the box
  * (`placement="center"`), above the on-screen keyboard.
+ *
+ * It opens on the tap: the window and its field are in the tap's own render,
+ * with the box's device reads already in hand. The sheet holds them
+ * (`useQuickEntryReads`) from the page's first idle moment or an opener's
+ * press (`useQuickEntryWarm`), so the tap neither waits for them nor
+ * renders the box twice. Opening them on the tap had PowerSync look up each
+ * query's tables, then run them, one at a time: the names, passes and
+ * suggestions came in most of a second after the window.
  */
 export function QuickEntrySheet() {
   const shown = useQuickEntryOpen();
   const keys = useQuickEntryOffered();
   const field = useRef<HTMLTextAreaElement>(null);
-  useQuickEntryShortcut({ on: keys, open: openQuickEntry, field });
-  const group = useGroup();
-  const { units } = useCachedSettings(group.userId);
+  const warm = useQuickEntryWarm(shown);
   const { pathname } = useLocation();
   const opened = useRef(pathname);
   useEffect(() => {
@@ -46,11 +56,20 @@ export function QuickEntrySheet() {
   useEffect(() => {
     if (shown) focusWhenThere(field);
   }, [shown]);
+  useQuickEntryShortcut({ on: keys, open: openQuickEntry, field });
   // Leaving the group (another group remounts the layout) closes it.
   useEffect(() => closeQuickEntry, []);
+  return warm ? <ReadySheet shown={shown} field={field} /> : null;
+}
+
+/** The sheet with its box's reads held, open or not. */
+function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTextAreaElement | null> }) {
+  const group = useGroup();
+  const { units } = useCachedSettings(group.userId);
+  const reads = useQuickEntryReads(group.id);
   return (
     <Sheet isOpen={shown} onOpenChange={(next) => !next && closeQuickEntry()} title={JOT} placement="center">
-      <QuickEntryBox groupId={group.id} units={units} fieldRef={field} />
+      <QuickEntryBox groupId={group.id} units={units} fieldRef={field} reads={reads} />
     </Sheet>
   );
 }
