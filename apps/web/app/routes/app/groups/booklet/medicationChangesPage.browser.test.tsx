@@ -15,7 +15,8 @@ import { getByCss } from "../../../../../test/locators";
 
 const BASE = `/app/groups/${TEST_GROUP.id}/booklet`;
 const ROUTE = { path: "/app/groups/:groupId/booklet", module: booklet };
-const ROLES: GroupRole[] = ["owner", "admin", "caretaker", "viewer", "easy_helper", "easy_viewer"];
+// Every role that opens the booklet (the easy roles never reach it).
+const ROLES: GroupRole[] = ["owner", "admin", "caretaker", "viewer"];
 
 const open = (role: GroupRole = "owner", url = `${BASE}?pages=${changesPage.id}`) =>
   renderWithDevice({
