@@ -10,12 +10,8 @@ _From the user:_ (none yet)
 
 **Models:** every slice on opus (none marked `Model: sonnet`).
 
-**Where it stands:** all six slices merged, worktrees removed, docs folded and within budget; B-85 is `ready`. **Next: land** (the last landing). No slice in flight, no run or review out.
+**Where it stands:** all waves landed, 28b5e54f3 through PR 453 (2026-11-29), without a Codex review (out of credits). B-85 is landed. Next: land these docs, then `risa rm account-security-4`.
 
-- **CI:** run 46319569069, full, **green** on f7dcdc970 (only docs since). Land refused unsynced (dev brake notice B-1103 live), so `risa sync --force` merged dev (a7f14f7ea, recheck green; dev moved and land refused again), then daaf433a0: its `components` recheck is out, then land. Backlog session asked whether notice n318 is stale; never withdraw it or `--force` here. Browser jobs were skipped in CI and no browser check was run (the PRD plans none; the user wants to be asked before any `--suite`).
-- **PR 453.** `risa review --wait` exited 4, Codex out of credits: land with `--no-review`, unasked, and say in the report that Codex didn't review it.
-- **Steps:** `risa pr account-security-4 --tier full` (this commit moved the tip); `risa land account-security-4 --tier full --no-review -m "feat(account-security-4): two-factor sign-in on every way in, with backup codes and an admin's reset (B-85)"`; `risa ask --topic account-security-4 --report`; `risa status-trim`; `risa rm account-security-4` last.
-- **For the report:** try it at http://localhost:6173 (served; this worktree's database is migrated and seeded; sign-in, the step and the 404 on `send-otp` answer, no signed-in flow was tried). By hand: turn it on at `/app/settings/account`, sign in by password, code and link, use a backup code twice, reset it at `/admin/users`. The main checkout needs its migration (`risa ready` says `pnpm datastore:reset`, which wipes local data: the user's call).
 - **Found in review, fixed:** Better Auth's verify endpoints took `trustDevice: true`; the before hook forces it off (1ecaf2ff6; tests fail without it). Trust stored earlier would still count; the feature was never deployed, and no database was checked for any.
 - **Decisions:** the plugin sits first in `plugins` (bearer); `twoFactorStepUrl` copies `accountUrls.twoFactor`, and no one test compares them; the staging reset keeps `two_factor` (beyond the plan).
 - **Follow-ups filed, triaged by the orchestrator for the user's review:** B-1158 (share `useSubmitOnce` with the two-factor card, fixes-nit), B-1161 (a locked account shows the generic "wait a minute" message, fixes-ui). Cut from B-85: B-1151 (required for owners, admins and staff; breached passwords), B-1152 (QR code).
