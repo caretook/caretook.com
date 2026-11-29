@@ -7,6 +7,7 @@ Small UI fixes: look, layout, wording and flow. There is no PRD: this plan is th
 **From the user:**
 
 - 2026-11-29 (relayed by the backlog session): "jot open time on initial click is still way too slow"; "move it to fixes-ui" (B-1140).
+- 2026-11-29 (relayed by the backlog session): "Hold and send to UI fixes" (B-1144, when staging candidate rc/20261129-1733 braked); take it next.
 - 2026-11-29 (relayed by the backlog session): "add all those ui nits to running fixes-ui or its next wave so they get picked up soon" (B-1138, B-1139).
 
 **History:** earlier hand-offs and landed waves' rows are in [`plans/fixes-ui-history.md`](fixes-ui-history.md) (`pnpm prd status-trim`).
@@ -21,7 +22,7 @@ Notes for every wave:
 
 - Run checks with `NODE_OPTIONS=--max-old-space-size=6144` until B-576 is confirmed fixed.
 
-**Wave 29 (sixth session, 2026-11-29):** slice 130 (B-1143 header buttons 44px; opus) handed off (check green on 56529b590), merged d15aab844; CI components green (run 46291388464, 2edae3b0); synced dev (a853ef732, no migrations), recheck running. Landing mode: run everything through.
+**Wave 29 (sixth session, 2026-11-29):** slice 130 (B-1143 header buttons 44px; opus) handed off (check green on 56529b590), merged d15aab844; CI components green (run 46291388464, 2edae3b0); synced dev (a853ef732, no migrations). Slice 131 (B-1144, blocks the staging candidate, backlog session's relay; opus) added before landing; recheck after it merges. Landing mode: run everything through.
 
 **Wave 28 landed 2026-11-29** as dev adfa136 through PR #432. Slices 124 (B-1126 centred `Sheet` inside `useViewportInsets`; opus, fcc309488), 125 (B-1128 `openQuickEntry` `flushSync` + focus in the tap; opus, a446723f5), 126 (B-1136 pull spinner at the top, `html` primary while pulled; opus, 090242e73), 127 (B-1138 fixed header shrinking on scroll, `--app-header-h`; opus, 35680bf84, CI fix 2a6d4f999 for `staff` and `timelineBlank`), 128 (B-1139 toast region placement; opus, 6ba81b705), 129 (B-1140 `useQuickEntryWarm`/`useQuickEntryReads`, ~11 live reads held per group page after idle; opus, 660c44e22). Browser `--changed`: 4/4 pass after `datastore:reset` (no `--suite`). Slice worktrees removed.
 
@@ -1918,7 +1919,7 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain
 
 ## Wave 29 (written 2026-11-29 by the orchestrator, from the triaged fixes-ui items)
 
-Slice 130.
+Slices 130, 131 (131 added 2026-11-29 on the backlog session's relay: B-1144 blocks the staging candidate).
 
 ## Slice 130: The /app header's buttons are 44px tap targets (B-1143)
 
@@ -1933,3 +1934,19 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain
 - [ ] Component test: search, the group menu trigger and the account menu trigger each have a hit area at least 44×44px, at full height and compact.
 - [ ] Component test: the hit areas don't overlap each other, and the header still fits at 320px without wrapping or horizontal scroll.
 - [ ] Existing `headerFit`, `headerSticky`, `frame` and `groupMenuPeriod` tests pass.
+
+## Slice 131: Tapping a Timeline row's link lands while the header shrinks (B-1144)
+
+Stack: yes · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/app-shell.md, docs/domain/timeline.md · Tests: component, browser · Check: apps/web/app/routes/app/layout/headerSticky.browser.test.tsx
+
+**Problem.** The staging candidate rc/20261129-1733 (PR #433, run 46290295908) braked: `check:session-end` timed out in `page.waitForURL` at `scripts/browser-checks/session-end.spec.mjs:244`, right after `kindFilter.click()`, then passed on the rerun. Wave 28 made the `/app` header fixed and compact past `APP_HEADER.compactPast` (slice 127, B-1138: `useScrolledDown`, `--app-header-h`, the Timeline's sticky `DayHeader` at `top: var(--app-header-h)`). Suspect: the click's scroll-into-view crosses the compact threshold, so the header (and the sticky day header under it) changes height and moves while the tap is in flight, and the click lands on the header or day header instead of the link. An earlier fix on this step was B-1054.
+
+**Build.** Confirm the cause first (reproduce under load or with slowed animation: scroll the row into view the way Playwright does and see what is under the pointer during the transition); write what you found in the hand-off. If it is the header, fix the app, not only the test: content under a tap must not move or be covered when the header compacts (e.g. sticky things below the header don't animate their `top`; scroll-into-view and `scroll-padding-top` account for the full header height so a scrolled-to row is never under the header; the compact switch has hysteresis so a scroll ending near the threshold doesn't flip it back and forth). Keep slice 127's look (sticky, shrinks with motion, none under reduced motion) and slice 130's hit areas. If the cause is elsewhere, fix that and say so. Touch the browser check only to remove a race the app can't own, and say why.
+
+**Acceptance criteria.**
+
+- [ ] Hand-off says what was under the pointer when the click missed, and why.
+- [ ] Component test: a Timeline row's link scrolled into view across the compact threshold and tapped navigates (the element at the tap point is the link, before and after the header's transition).
+- [ ] Component test: scrolling to just past the threshold and back by a pixel or two doesn't toggle compact each time (if hysteresis is the fix).
+- [ ] `risa browser session-end` passes 5 times in a row under `caffeinate -i`.
+- [ ] Existing `headerSticky`, `headerFit`, `frame` and `timelineHeader` tests pass.
