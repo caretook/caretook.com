@@ -1,5 +1,6 @@
 import type { FilterMenuProps, SearchFilterBarProps } from "~/components/ui";
 import type { UpcomingShow } from "./upcomingFilters";
+import type { TagsTabKind } from "./tags/tagsTabFilters";
 import type { TodoView } from "~/lib/todos/todoView";
 
 import { MemberAvatar } from "~/components/members";
@@ -7,13 +8,14 @@ import { clearAuthor, setAuthor, setQuery } from "~/lib/timeline/timelineFilters
 import { setTagFilter } from "~/lib/tags/tagFilter";
 import { setTodoView } from "~/lib/todos/todoView";
 import { pastTagChip, setShow, upcomingFilterSections } from "./upcomingFilters";
+import { clearTagsTabFilters, tagsKindSection } from "./tags/tagsTabFilters";
 
 // The Planner tabs' search and filter bars (the header puts each under the
 // tabs; it acts on the open tab only): the search box (`?q=`, which the tab
 // links never carry), and each tab's own Filter menu. Upcoming: Show, Tag
 // (when the group has tags) and Subtasks (`?subtasks=own`; todo-links-2), and the author as an extra chip (set from
 // a card's initials). Past: By (the author), and the tag carried from
-// Upcoming as a chip. Todos: its own (`todos/TodoFilters`).
+// Upcoming as a chip. Tags: Show (the kind of record). Todos: its own (`todos/TodoFilters`).
 
 type Named = { id: string; name: string };
 
@@ -97,3 +99,11 @@ export const pastFilterBar = (
       ],
     };
   });
+
+/** The Tags tab's bar: one section, Show (`?kind=`); Clear filters drops the kind and keeps the box's text. */
+export const tagsFilterBar = (text: BarText, kind: TagsTabKind): SearchFilterBarProps =>
+  barOf(text, (search) => ({
+    label: "Filter tags",
+    clear: clearTagsTabFilters(search),
+    sections: [tagsKindSection(search, kind)],
+  }));
