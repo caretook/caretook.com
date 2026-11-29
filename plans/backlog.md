@@ -24,7 +24,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `orchestration-split-4` | done | `orchestration-split-3` | `scripts/loops/`, `scripts/ci/`, `scripts/project/project-data.test.mjs`, `vitest.config.ts`, `docs/agents/project-config.md` | Stage 1d of B-543, before the Risa move: the core's tests stand alone in a copy holding only the core files |
 | `orchestration-split-3` | done | `orchestration-split-2` | `scripts/loops/`, `scripts/backlog/`, `scripts/ci/`, `scripts/project/`, `scripts/deploy/workflows`, `.githooks/`, `package.json`, `vitest.config.ts`, `.github/workflows/`, `docs/`, `apps/web/test/`, `risa.json` | — |
 | `todo-subtasks-2` | done | `todo-subtasks` | `apps/web/app/lib/todos/todoList.ts`, `apps/web/app/lib/todos/plannerTodos.ts`, `apps/web/app/lib/todos/todoStrip.ts`, `apps/web/app/components/todos/`, `apps/web/app/routes/app/groups/todos/`, `apps/web/app/routes/app/groups/planner/`, `apps/web/app/routes/app/groups/timeline/` | — |
-| `fixes-nit` | standing | — | — | plan: plans/fixes-nit-plan.md, rules: plans/fixes-rules.md |
+| `fixes-nit` | standing | — | `apps/web/app/components/print/`, `apps/web/app/routes/app/groups/medications/print/`, `apps/web/app/routes/app/groups/profile/print/`, `apps/web/app/routes/app/groups/booklet/`, `docs/domain/booklet.md`, `docs/domain/components.md` | plan: plans/fixes-nit-plan.md, rules: plans/fixes-rules.md |
 | `test-time-gates` | done | `orchestration-split-2` | `scripts/loops/check-`, `scripts/loops/metrics`, `scripts/loops/land.test.mjs`, `scripts/loops/recover.test.mjs`, `scripts/loops/rotate.test.mjs`, `scripts/loops/dispatch.test.mjs`, `scripts/project/check-body`, `scripts/ci/`, `.github/workflows/ci.yml`, `vitest.config.ts`, `risa.json` | to write (B-837): time limit gates for component tests, unit tests and the local quick check (aim 5 min, warn past 5, fail past 6, slowest files on a breach), with B-772 (trim slow component tests), B-781 (check time apart from waits) and B-370 (guards the quick check always runs). Cut from fixes-tooling by the user 2026-11-26 to run first |
 | `test-time-gates-2` | done | `test-time-gates` | `.github/workflows/ci.yml`, `scripts/ci/tiers`, `scripts/ci/component-durations.json`, `scripts/ci/ci.test.mjs`, `scripts/ci/shards.test.mjs`, `scripts/ci/verdict.test.mjs`, `scripts/ci/browser-job.test.mjs`, `scripts/deploy/workflows.test.mjs`, `scripts/loops/time-gate`, `scripts/loops/recover.test`, `scripts/loops/recover-`, `scripts/loops/rotate.test`, `scripts/loops/rotate-` | — |
 | `tags` | done | `symptom-catalog` | `packages/data/src/db/schema/tags/`, `packages/data/src/services/todoService.ts`, `packages/api/src/syncRegistry.ts`, `powersync/sync-config.yaml`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/tags/`, `apps/web/app/lib/timeline/timelineFilters.ts`, `apps/web/app/lib/timeline/timeline.sync.ts`, `apps/web/app/routes/app/groups/timeline/FilterSheet.tsx`, `apps/web/app/routes/app/groups/timeline/TimelineFilters.tsx`, `apps/web/app/routes/app/groups/timeline/TimelineEntryRow.tsx`, `apps/web/app/routes/app/groups/entry/`, `apps/web/app/routes/app/groups/todo/`, `apps/web/app/routes/app/groups/todos/`, `apps/web/app/components/todos/`, `apps/web/app/routes/app/groups/planner/`, `apps/web/app/routes/app/groups/providers/`, `apps/web/app/routes/app/groups/medications/`, `apps/web/app/routes/app/groups/search/`, `scripts/browser-checks/sync-matrix.mjs` | to write (B-548): group-wide tags on every record, filterable on each list and in search; adds a migration |
@@ -145,11 +145,12 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `quick-entry-3` | done | — | `apps/web/app/routes/app/layout/`, `apps/web/app/routes/app/groups/layout/`, `apps/web/app/components/quick-entry/`, `apps/web/app/lib/assistant/runCommand`, `packages/data/src/domain/assistant/`, `packages/data/src/db/schema/assistant/quickEntry.ts` | — |
 | `quick-entry-find` | hold (2026-11-29: the user holds Jot's advanced commands (find, go to, undo/fix, act on existing) to discuss with alpha testers) | `quick-entry-3` | — | — |
 | `jot-search-filter` | hold (2026-11-29: User wants to think more and discuss with alpha testers) | `quick-entry-find` | — | — |
-| `undo-first` | — | `quick-entry-3` | — | — |
+| `undo-first` | — | `quick-entry-3` | `apps/web/app/lib/app-shell/recentActions`, `apps/web/app/lib/todos/`, `apps/web/app/components/todos/`, `apps/web/app/lib/medications/passUndo`, `apps/web/app/lib/timeline/timeline.sync.ts`, `apps/web/app/components/entry/useEntryRemoval`, `apps/web/app/routes/app/groups/entry/EntryPageHeader.tsx`, `apps/web/app/routes/app/groups/timeline/TimelineEntryList.tsx`, `apps/web/app/lib/auth/forgetUserData.ts`, `packages/data/src/models/base/softDeleteModel.ts`, `packages/data/src/models/timelineEntry/`, `packages/data/src/services/timelineEntryService.ts`, `packages/data/src/services/todoService.ts`, `packages/data/src/domain/todos/todoTree.ts`, `packages/api/src/syncRegistry.ts`, `packages/api/src/connectors/tools/listTodos.ts` | — |
 | `quick-entry-4` | — | `undo-first` | — | — |
 | `onboarding-3` | — | `onboarding-2`, `quick-entry-4` | — | — |
-| `account-security-3` | — | `account-security-2` | — | — |
+| `account-security-3` | — | `account-security-2` | `packages/data/src/services/userService.ts`, `packages/api/src/app-shell/me.ts`, `packages/api/src/callLimits.ts`, `packages/api/src/rateLimit.ts`, `packages/api/src/calendars/googleRoutes.ts`, `packages/api/src/connectors/connect.ts`, `packages/auth/src/auth.ts`, `packages/auth/src/sessionsEnded.ts`, `apps/web/app/routes/app/settings/account/`, `apps/web/app/lib/auth/session.ts`, `apps/web/app/.server/connectors.ts` | — |
 | `account-security-4` | — | `account-security-3` | — | — |
+| `account-security-5` | — | `account-security-3` | — | email change, cut from B-338; design in plans/account-security-3-prd.md Notes |
 | `connectors-6` | — | `account-security-2` | — | — |
 | `care-booklet-3` | — | `care-booklet` | — | — |
 | `data-rights-3` | — | `data-rights-2` | — | — |
@@ -162,6 +163,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `planner-slots` | — | `entry-members` | — | Open slots, I'll take it, Needs someone and Assigned to me filters |
 | `shift-scheduling` | hold (2026-11-29: brainstorm; design after open slots have been used a while (user, 2026-11-29)) | `planner-slots` | — | Brainstorm only |
 | `card-avatars` | hold (2026-11-29: design it with the user in an interactive session, not by an unattended planner (user, 2026-11-29)) | — | — | — |
+| `undo-first-2` | — | `undo-first` | — | — |
 
 ## Summary
 
@@ -252,7 +254,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1088 | change | triaged | code-health-9 |  | The medications sweeps of code-health-7: the three lib/medications device writers onto the shared refuse, invalid and canWrite, medicationService onto the one invalid, medicationFormData and medicationStatusForm onto formString, and the medications sheet routes' shouldRevalidate onto the shared one |
 | B-1092 | feature | triaged | jot-search-filter |  | Jot can search and filter the timeline by symptoms, medication doses, or any other filter we can… |
 | B-1093 | feature | triaged | jot-search-filter |  | Jot can search anything, not just filter; may need a keyword to trigger search |
-| B-1096 | chore | triaged | fixes-nit |  | Move the medication list, weekly and emergency print sheets into a shared print feature folder so the booklet stops importing route folders |
+| B-1096 | chore | ready | fixes-nit | prd/fixes-nit | Move the medication list, weekly and emergency print sheets into a shared print feature folder so the booklet stops importing route folders |
 | B-1109 | bug | staging | fixes-bug |  | CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d… |
 | B-1117 | chore | staging | code-health-13 | prd/code-health-13 | Widen the plan-reference guard to comments naming a topic without the word PRD (hyphenated topic names from the PRD table, like '(appointments-2)', '(tags-2)': about 455 lines in 307 files, most in apps/), and rewrite them to say what the code does |
 | B-1120 | bug | staging | fixes-bug | prd/fixes-bug | Weekly sheet lays out each day by the present schedule only, not the timing that day had, so a mid-week schedule change (clock or interval) prints wrong lines for the earlier days |
@@ -273,9 +275,11 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1135 | bug | landed | fixes-bug | prd/fixes-bug | Reset staging fails: the wipe deletes from admin_audit_log, which the app role can't DELETE since the audit log went append-only (B-332); keep APP_APPEND_ONLY_TABLES out of the wipe |
 | B-1136 | change | ready | fixes-ui | prd/fixes-ui | Pull to refresh: pin the spinner to the body so it shows above the fold; set the body background… |
 | B-1137 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx: the list's Tag filter ?tag= narro… |
-| B-1138 | change | in-progress | fixes-ui | prd/fixes-ui | Top nav header sticky on scroll, shrinking a bit with smooth motion once the user starts scrolling;… |
-| B-1139 | bug | in-progress | fixes-ui | prd/fixes-ui | New version reload prompt sits too high on every screen size |
-| B-1140 | bug | in-progress | fixes-ui | prd/fixes-ui | Jot first open is still too slow after B-1127's fix |
+| B-1138 | change | ready | fixes-ui | prd/fixes-ui | Top nav header sticky on scroll, shrinking a bit with smooth motion once the user starts scrolling;… |
+| B-1139 | bug | ready | fixes-ui | prd/fixes-ui | New version reload prompt sits too high on every screen size |
+| B-1140 | bug | ready | fixes-ui | prd/fixes-ui | Jot first open is still too slow after B-1127's fix |
+| B-1141 | change | triaged | undo-first-2 |  | Act first, Undo after, part 2: the recent actions list, the other deletes act first (medication, pass, provider, care period, allergy, condition, Remove my last entry, a series's This and later, the planner's entry delete), Undo of an edit, quick entry sheet closes on Save with the toast Undo, the parent todo tick (ask a544) |
+| B-1142 | feature | triaged | account-security-5 |  | Account settings: change your email (current inbox approves, new inbox confirms); cut from B-338 |
 
 ## Items
 
@@ -434,6 +438,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-21 (Robert Bo Davis): Code review 2026-11-21, from a reviewer's reading, not re-verified by the backlog session. routes/app/settings/account/route.tsx. Staff cannot edit them either. Tracked nowhere before this review.
 - 2026-11-25 (plan/account-security): Cut from account-security by its planner (2026-11-25) to keep that PRD at seven slices: two-factor and the breached-password check, editable account settings, one assistant in several groups go to account-security-2 (to write, after account-security). Note for its planner: Better Auth's twoFactor gates only password sign-in, so the email link and code need the second factor too.
 - 2026-11-28 (plan/account-security-2): Cut from account-security-2 by its planner (2026-11-28; the user kept the five follow-ups there, a397): B-338 to account-security-3 (after account-security-2), B-85 to account-security-4 (after account-security-3: enrollment on the settings page, breached check on its password change), B-340 to connectors-6 (after account-security-2; needs a product question: one connection over several groups vs one per group, since verify finds the grant by user and client). Better Auth 1.7.25 notes in plans/account-security-2-prd.md, Notes.
+- 2026-11-29 (plan/account-security-3): Planned in plans/account-security-3-prd.md (2026-11-29): B-338 ships name and password (slices 1-4), its email half cut to B-1142 (account-security-5); B-1072 is slices 5 and 6.
 
 ### B-340 · change · A member in two groups can connect a given assistant to only one (one grant per user and client)
 
@@ -959,6 +964,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 - 2026-11-28 (Robert Bo Davis): User 2026-11-28: 'I'd like to eventually move away from "confirmations" and into "default action taken let me know if you want to roll back" so a user can use the site as much as possible hands free.' Chose app-wide.
 - 2026-11-28 (plan/quick-entry-3): 2026-11-28: follow-on of quick-entry-3; its PRD's 'The whole plan' section sets this topic's scope and the confirms that go and stay. Plan from it.
+- 2026-11-29 (plan/undo-first): 2026-11-29 (plan/undo-first): planned in plans/undo-first-prd.md and -plan.md (6 slices). B-1040's rest (recent actions list, the other deletes, Undo of an edit, quick entry sheet closing on Save, the parent tick per ask a544) goes to undo-first-2, on its own item.
 
 ### B-1041 · feature · Quick entry undo and fix commands: 'undo', 'undo that', 'change that to …', 'delete that'
 
@@ -1026,6 +1032,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-28 (Robert Bo Davis): From the inbox: Finishing a todo's last subtask silently completes the parent and it vanishes from the list; instead the action message asks 'Mark <parent> done too?' with Undo there (alpha tester)
 - 2026-11-28 (Robert Bo Davis): User 2026-11-28: 'that is one of those "too smart" things that isn't intuitive. ... I'll refine it once the flash messenger is in place (the little popup that tells you what happened and what you can do) to say something like "do you want to mark the main task as complete?" and put the undo there too.' Waits for undo-first's action message (B-1040). Today: todoService.rollUp completes the parent as the system (docs/domain/todos.md, Rollup). Open for the planner to ask: the tester also found a parent with open subtasks can't be ticked (TodoTick disables it) and likes adding already-done things to tick off; whether a parent tick should be allowed (completing its subtasks, with Undo) is the user's call.
 - 2026-11-28 (Robert Bo Davis): Builds on B-1052 (todo Undo moves into the shared toast).
+- 2026-11-29 (plan/undo-first): 2026-11-29 (plan/undo-first): planned in plans/undo-first-prd.md and -plan.md (6 slices). B-1040's rest (recent actions list, the other deletes, Undo of an edit, quick entry sheet closing on Save, the parent tick per ask a544) goes to undo-first-2, on its own item.
 
 ### B-1061 · chore · Drop the simple-mode columns (care_group_member.simple_mode, simple_mode_locked, care_group.simple_tiles) and strip the user.preferences simpleMode key, after contract-migrations takes them out of the Drizzle schema
 
@@ -1069,6 +1076,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit:
 
 - 2026-11-28 (prd/account-security-2): Found by account-security-2 slice 6 (the limits manifest). Proposed for account-security-3; the user reviews.
+- 2026-11-29 (plan/account-security-3): Planned in plans/account-security-3-prd.md (2026-11-29): B-338 ships name and password (slices 1-4), its email half cut to B-1142 (account-security-5); B-1072 is slices 5 and 6.
 
 ### B-1075 · change · Derive the remaining hand-typed device row types (about 84) from the device schema with code-health-3's DeviceRow helper
 
@@ -1159,10 +1167,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1096 · chore · Move the medication list, weekly and emergency print sheets into a shared print feature folder so the booklet stops importing route folders
 
-- status: triaged
+- status: ready
 - prd: fixes-nit
-- owner:
-- commit:
+- owner: prd/fixes-nit
+- commit: 8ce49c7f6
 
 - 2026-11-28 (prd/care-booklet): From care-booklet (PRD Notes, the import exception): booklet pages import them through index.ts in medications/print/, medications/print/week/ and profile/print/. Do it after med-intervals lands.
 
@@ -1361,31 +1369,49 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1138 · change · Top nav header sticky on scroll, shrinking a bit with smooth motion once the user starts scrolling;…
 
-- status: in-progress
+- status: ready
 - prd: fixes-ui
 - owner: prd/fixes-ui
-- commit:
+- commit: 6ba81b705
 
 - 2026-11-29 (prd/med-intervals): From the inbox: Top nav header sticky on scroll, shrinking a bit with smooth motion once the user starts scrolling; Timeline's sticky headers adjust to it; search and menus stay reachable while scrolling / 2026-11-29, the user: 'I'd like the top nav header to be sticky on scroll, but to shrink down a bit with pretty motion when the user starts scrolling. Obviously timeline headers will need to adjust. I don't want users to lose access to search and their menus while scrolling.' Related: B-325 (no top safe-area inset on the header or sticky day headers); respect reduced motion. (inbox key 619c9d6fbd91)
 - 2026-11-29 (Robert Bo Davis): Triaged to fixes-ui: app frame layout and motion, a few files (app layout header, Timeline sticky day headers). If it grows past a fix, move it to an app-shell topic.
 
 ### B-1139 · bug · New version reload prompt sits too high on every screen size
 
-- status: in-progress
+- status: ready
 - prd: fixes-ui
 - owner: prd/fixes-ui
-- commit:
+- commit: 6ba81b705
 
 - 2026-11-29 (Robert Bo Davis): From the inbox: 2026-11-29, the user: 'Also the new version reload prompt is way too high up on all screen sizes.' Code near apps/web/app/lib/app-shell/serviceWorkerRegister.ts. (inbox key bfa7d66dc8ed)
 - 2026-11-29 (Robert Bo Davis): Triaged to fixes-ui: placement of the app frame's reload prompt.
 
 ### B-1140 · bug · Jot first open is still too slow after B-1127's fix
 
-- status: in-progress
+- status: ready
 - prd: fixes-ui
 - owner: prd/fixes-ui
-- commit:
+- commit: 660c44e22
 
 - 2026-11-29 (Robert Bo Davis): From the inbox: 2026-11-29, the user (on staging with 859711b98): 'jot open time on initial click is still way too slow'. B-1127's fix (slice 17) only deferred the suggestions until after the paint; it didn't preload the lazy Jot chunk. Next: measure what the first tap waits on (chunk fetch, parser, local database queries), preload the chunk when the app is idle or on pointerdown, and render the window and input with no waiting. Coordinate with B-1128 (focus on open, fixes-ui, in progress). (inbox key e9a489314fef)
 - 2026-11-29 (Robert Bo Davis): Triaged to fixes-perf: speed, follow-up of B-1127 there.
 - 2026-11-29 (Robert Bo Davis): 2026-11-29: moved to fixes-ui on the user's word ('move it to fixes-ui'), to be picked up in the running wave.
+
+### B-1141 · change · Act first, Undo after, part 2: the recent actions list, the other deletes act first (medication, pass, provider, care period, allergy, condition, Remove my last entry, a series's This and later, the planner's entry delete), Undo of an edit, quick entry sheet closes on Save with the toast Undo, the parent todo tick (ask a544)
+
+- status: triaged
+- prd: undo-first-2
+- owner:
+- commit:
+
+- 2026-11-29 (plan/undo-first): 2026-11-29 (plan/undo-first): the rest of B-1040, cut from undo-first to keep it at six slices; scope in plans/undo-first-prd.md, The whole plan.
+
+### B-1142 · feature · Account settings: change your email (current inbox approves, new inbox confirms); cut from B-338
+
+- status: triaged
+- prd: account-security-5
+- owner:
+- commit:
+
+- 2026-11-29 (plan/account-security-3): Cut from B-338 by account-security-3's planner (2026-11-29) to keep that PRD at six slices; B-338 ships name and password. Design and skeptic s141's fixes in plans/account-security-3-prd.md, Notes (for account-security-5's planner).
