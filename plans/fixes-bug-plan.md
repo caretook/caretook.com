@@ -16,9 +16,9 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 | Slice | Item  | State          | Merge |
 | ----- | ----- | -------------- | ----- |
-| 117   | B-344 | ready          | —     |
-| 118   | B-346 | ready          | —     |
-| 119   | B-349 | ready          | —     |
+| 117   | B-344 | started        | —     |
+| 118   | B-346 | started        | —     |
+| 119   | B-349 | started        | —     |
 | 120   | B-345 | blocked by 117 | —     |
 
 **Wave 41 landed** (2026-11-29): PR #429 (dev 4eb8397), Codex out of credits (--no-review), CI integration green (run 46284269615) + on the synced tip a32a8498 (run 46284752131); no browser checks needed; to-test `2026-11-29-1140-fixes-bug.md`. B-1135 done (slice 112 merged ff0640f11: the wipe skips `APP_APPEND_ONLY_TABLES`; the audit log has no FKs since 0052). Anchors fixed (slice 106's old inbox path reworded). Slice worktree removed.
@@ -1295,7 +1295,7 @@ Drizzle 0.45's migrator compares each journal entry's `when` with the last appli
 
 ### Slice 118: a Vercel server without APP_ENV refuses instead of failing open (B-346)
 
-Stack: no · Reads: plans/fixes-rules.md, docs/domain/api.md, docs/domain/notifications.md · Tests: unit · Check: apps/web/app/.server/deployEnv.test.ts, packages/notifications/src/config.test.ts
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/api.md, docs/domain/notifications.md · Tests: unit · Check: apps/web/app/.server/deployEnv.test.ts, packages/notifications/src/notifications.test.ts
 
 `serverDeployEnvProblems` (`apps/web/app/.server/deployEnv.ts`) returns no problems when `APP_ENV` is unset, and `packages/notifications/src/config.ts` applies the mail allowlist only when `APP_ENV` is exactly `staging`, so a missing or mistyped `APP_ENV` in Vercel turns off both (`risa backlog show B-346`).
 
