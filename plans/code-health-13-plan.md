@@ -16,7 +16,9 @@
 
 **Wave 4:** landed in dev as 15bb3d6 via PR #419 (2026-11-29), CI components green (run 46267087996, dac235e9, after `risa sync --force` for the live B-1103 brake); Codex out of credits, landed --no-review; report filed. Slice 4: 66 comment lines in 49 files; `NAMED`'s 12 `apps/` entries collapsed to `apps/`; `LEFT` unchanged (the three `lib/medications/` files). Worktree removed; hot files back to the guard alone.
 
-**Wave 5:** slice 5 merged as 6f5d73d2e (54caebe8b): 81 comment lines in 52 files; four prefixes in `NAMED`; `LEFT` unchanged (seven free-limits-2 files, three `lib/medications/`). Gate: `risa ci run full` (tier full: seeds touched). Then sync, PR, land. Docs at landing: none until slice 6 (loop.md guard line). GitHub's GraphQL 504s often on `risa pr`/`land`: retry.
+**Wave 5:** landed in dev as 7d4266a via PR #422 (2026-11-29), CI full green (run 46269097283, 96da5e3b, after `risa sync --force` for the live B-1103 brake); Codex out of credits, landed --no-review; report filed. Slice 5: 81 comment lines in 52 files; `NAMED` gained `packages/api/`, `packages/auth/`, `packages/notifications/`, `packages/data/src/db/`; `LEFT` unchanged (seven free-limits-2 files, three `lib/medications/`). Worktree removed; hot files back to the guard alone.
+
+**Next (fresh session):** wave 6, the last: `risa backlog ingest`/`list`, `risa backlog prd list` for running topics (at wave 5: fixes-ui (marketing only), free-limits-2 holding the seven `LEFT` files: if still running, slice 6 keeps them in `LEFT`), set hot to the guard plus `packages/data/src/domain/`, `errors/`, `google/`, `permissions/`, `utils/`, `services/` and the `LEFT` files it retries, `risa slice code-health-13 6`, opus agent (paste the prompt text itself, plus a note naming the running topics' hot files). At landing: `risa backlog done B-1117` (or note remaining `LEFT` entries on it and keep it open), docs: `docs/agents/loop.md`'s guard line gains "or a topic's name" if slice 6 merged the lists; then `risa rm code-health-13` last. `land` refuses while the B-1103 brake is live and dev moved: `risa sync --force`, CI again, land. GitHub's GraphQL 504s often on `risa pr`/`land`: retry.
 
 **Lesson:** after hand-editing the Status table, run `pnpm exec prettier --write` on the plan before a CI run.
 
@@ -26,7 +28,7 @@
 | 2     | 2    | landed  | afd3f818c (eae8d86ba)                           |
 | 3     | 3    | landed  | 9c1c56610 (c4c0d4593)                           |
 | 4     | 4    | landed  | 6337d4ea9 (edbc81c46)                           |
-| 5     | 5    | merged  | 6f5d73d2e (54caebe8b)                           |
+| 5     | 5    | landed  | 6f5d73d2e (54caebe8b)                           |
 | 6     | 6    | planned |                                                 |
 
 **Backlog:** claim B-1117 when slice 1 starts; `risa backlog done` it when slice 6 merges.
