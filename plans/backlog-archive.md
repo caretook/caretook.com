@@ -759,6 +759,7 @@ Finished items (landed, staging, live and dropped), moved here from [backlog.md]
 | B-788 | change | staging | fixes-ui | prd/fixes-ui | Offline page loads outside /app (/, /sign-in) show the browser's offline page; consider an offline fallback page from the service worker |
 | B-789 | change | dropped | self-recovery-2 |  | A landing journal (even one whose pid is dead) holds a session's resume after a usage limit with only a waits line each tick; file one report so the user runs pnpm prd land --resume |
 | B-790 | bug | staging | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/groups/timeline/timelineScroll.browser.test.tsx: infinite scroll three pages down, an… |
+| B-791 | bug | staging | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/groups/profile/emergency.browser.test.tsx: the owner's sheet builds the list: a membe… |
 | B-792 | bug | staging | fixes-bug | prd/fixes-bug | Connectors: todays_doses doesn't return a med time's id, so a member's AI can't find the passId give_pass needs |
 | B-793 | bug | staging | fixes-ui | prd/fixes-ui | Staging candidate braked: roundtrip's 'add: shows on this device at once' takes just over its 2 s budget (2007 ms, 2069 ms on rerun) |
 | B-794 | plan | dropped | risa-next |  | Risa: a central agent that gathers from several repos and prioritises across them |
@@ -866,6 +867,7 @@ Finished items (landed, staging, live and dropped), moved here from [backlog.md]
 | B-904 | bug | staging | fixes-ui | prd/fixes-ui | Offline banner still shows at random on local dev while online, after the 10 s grace (B-840) |
 | B-905 | change | staging | fixes-ui | prd/fixes-ui | Offline banner: build it from the UI kit (Notice, or a kit banner) and stop it shifting the page when it opens |
 | B-906 | change | staging | fixes-ui | prd/fixes-ui | Timeline Today header: put the add-care-period button right next to the care period display so they read as related |
+| B-907 | change | landed | fixes-tooling | prd/fixes-tooling | Tests: drop assertions that pin fixed UI copy word for word |
 | B-908 | change | staging | fixes-ui | prd/fixes-ui | One standard full-page loader: the app loader's look under the header, a custom message, and a go-back way out when a load hangs |
 | B-909 | change | staging | fixes-ui | prd/fixes-ui | Providers list: a Condensed and Full layout like the timeline's, with the same icons and a shared control, Condensed by default |
 | B-910 | chore | landed | fixes-perf | prd/fixes-perf | Share identical live-query watches: after Back the timeline runs 38 watches, 11 exact duplicates (same SQL and params, e.g. medication_pass x3, members x3) |
@@ -878,6 +880,7 @@ Finished items (landed, staging, live and dropped), moved here from [backlog.md]
 | B-917 | feature | staging | connectors-3 | prd/connectors-3 | Connector: a member's AI reads a photo of a hand-filled weekly medication sheet and logs its doses, adding only what isn't already logged |
 | B-918 | feature | staging | care-booklet | prd/care-booklet | Printed care booklet: the profile (allergies, conditions) as the front page, then the medication list, weekly sheet and other sheets; print all of it or only the pages that changed |
 | B-920 | feature | landed | symptom-catalog-3 | prd/symptom-catalog-3 | Delete a symptom on the Symptoms page by picking a replacement: entries move to it, and the deleted name keeps pointing there (B-890's delete half) |
+| B-921 | bug | staging | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx: tagging an entry a writer applies, rem… |
 | B-922 | bug | staging | fixes-tooling | prd/fixes-tooling | Browser check ui.spec: 420 add sheet measures the sheet before it lays out (0×0), a read-before-render race |
 | B-923 | change | staging | fixes-ui | prd/fixes-ui | Provider form: specialty suggests from a hardcoded list of common specialties as you type (free text still allowed) |
 | B-924 | bug | staging | fixes-ui | prd/fixes-ui | Provider page header on mobile: the Copy to another group, Tags and Edit buttons overlap the provider's name and run off the right edge |
@@ -909,6 +912,7 @@ Finished items (landed, staging, live and dropped), moved here from [backlog.md]
 | B-951 | bug | landed | fixes-bug | prd/fixes-bug | Browser check roundtrip fails at its tags step: two devices naming the same tag (different case) agree on one id but the server holds 0 tags and 0 links (roundtrip.spec.mjs:61) |
 | B-952 | chore | dropped | fixes-tooling |  | Standing PRD with only blocked items (held, waiting on another topic) holds a lane idle: after a landing with nothing runnable it should close itself (prd rm) so the dispatcher starts the next topic |
 | B-953 | bug | dropped | fixes-tooling |  | Tooling test loops/stack.test.mjs 'rm.sh from inside the worktree it removes (B-812)' fails 2 of 3 on dev: the orchestrator session isn't ended (expected SIGTERM, got null) |
+| B-954 | bug | dropped | fixes-tooling |  | Browser checks and prd serve run on a stack whose applied migrations are behind the repo's, so a missing column fails a check far from its cause |
 | B-955 | change | staging | tags-3 | prd/tags-3 | One tag control everywhere tags show: icon-only tag-plus Add button, × right beside the name, more room before Add, Undo toast on remove; list rows (Todos, Planner, providers, medications) get it too |
 | B-956 | change | landed | fixes-perf | prd/fixes-perf | Live queries set state on every answer even when the rows are unchanged, so an off-screen note keystroke still re-renders Timeline/Planner |
 | B-957 | change | landed | fixes-ui | prd/fixes-ui | First load: a friendlier loading screen with progress |
@@ -919,6 +923,7 @@ Finished items (landed, staging, live and dropped), moved here from [backlog.md]
 | B-962 | change | landed | fixes-ui | prd/fixes-ui | Live note full screen fills the entire screen (no centered column, padding or rounded frame), with a short 'attached to' title in the note's own header bar, left of Exit full screen |
 | B-963 | change | landed | fixes-perf | prd/fixes-perf | Easy mode's Upcoming reruns its local query every minute because its window is rounded to the useNow tick |
 | B-964 | feature | landed | todo-links-2 | prd/todo-links-2 | View option to split todo trees into individual due todos (trees stay the default) |
+| B-965 | change | landed | fixes-perf | prd/fixes-perf | Group the tiny shared app helper chunks on the first /app load |
 | B-966 | change | landed | fixes-perf | prd/fixes-perf | Marketing and sign-in pages load the whole shared icons chunk (~5-10.5 KB gz) since slice 11 grouped lucide icons |
 | B-967 | bug | staging | fixes-tooling | prd/fixes-tooling | Browser check layout-offline fails at 'offline: a row's edit link opens its edit sheet': the row's tag chips cover the Edit link's centre |
 | B-968 | bug | staging | fixes-bug | prd/fixes-bug | …: apps/web/app/routes/app/groups/settings/calendarGoogle.browser.test.tsx fails in America/New_York |
@@ -975,13 +980,16 @@ Finished items (landed, staging, live and dropped), moved here from [backlog.md]
 | B-1023 | bug | landed | fixes-ui | prd/fixes-ui | When the add-tag button wraps to its own line in a narrow row it starts 6px in from the left |
 | B-1024 | feature | staging | care-booklet | prd/care-booklet | Printed todo sheet, hand-fillable (check off, write in new todos), as a care booklet page |
 | B-1031 | feature | staging | care-booklet | prd/care-booklet | Printed care team contacts sheet: group members and who to call for what, with after-hours and pharmacy numbers, as a care booklet page |
+| B-1035 | feature | landed | marketing-4 | prd/marketing-4 | Marketing: the printed care booklet where it fits (features page, home, how-it-works): Caretook is designed for non-technical caregivers who prefer pen and paper, with two-way communication when a connector is used |
 | B-1036 | bug | landed | free-limits | prd/free-limits | Group limit: read limits.groupsStarted before careGroupService.create opens its transaction, so a cold settings cache doesn't take a second pool connection while the user row is locked |
 | B-1038 | feature | staging | quick-entry-3 | prd/quick-entry-3 | Quick entry on every page: a button in the app frame, / and Cmd+K on desktop, and aware of the page it opens on (a provider's page links that provider) |
 | B-1039 | feature | staging | quick-entry-3 | prd/quick-entry-3 | Quick entry 'go to <page>' and 'open <page> in a new tab' (with other wordings) to move around the site |
+| B-1045 | bug | dropped | fixes-tooling |  | Inbox handoff (risa rotate --self) didn't work |
 | B-1047 | feature | staging | fixes-ui | prd/fixes-ui | Pull down to refresh in the installed PWA (no browser reload control there; a tester had to close… |
 | B-1048 | feature | staging | fixes-ui | prd/fixes-ui | Symptom catalog list: make each symptom's entry count a link to the timeline already filtered to… |
 | B-1049 | bug | staging | fixes-bug | prd/fixes-bug | A deleted medication pass's name is scrubbed, so the connector's listMedications shows blank pass names in an old schedule (it reads deleted passes on purpose) |
 | B-1051 | bug | staging | fixes-tooling | prd/fixes-tooling | CI flake: assistantActionManyMedications.int.test.ts 'givePass gives every medication in the pass, past the first 100' times out at 5 s under load |
+| B-1052 | change | landed | fixes-ui | prd/fixes-ui | Todo tick Undo shows in the page (an inline 'Done: … Undo' line under the list) instead of the… |
 | B-1053 | bug | staging | fixes-bug | prd/fixes-bug | A note upload that overlaps a delete can append a note_update after the scrub cleared the document, so the deleted note keeps new content |
 | B-1054 | bug | staging | fixes-tooling | prd/fixes-tooling | Browser check session-end fails at line 120: no symptom row in the caretaker's first timeline page, so main a[href*=kind=symptom] is never visible (assumes seed data in view) |
 | B-1055 | change | landed | code-health-3 | prd/code-health-3 | The device side of the one-helper cleanup and the services' one invalid: refuse, invalid and canWrite repeated in the *.sync.ts writers, FormData reads that skip core/form.ts formString, the identical shouldRevalidate in the group routes, the 24 local invalid definitions in services, and todoService's upsert onto createIfAbsent (empties code-health-2's upsert guard's todoService exception) |
@@ -991,23 +999,48 @@ Finished items (landed, staging, live and dropped), moved here from [backlog.md]
 | B-1059 | bug | staging | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/layout/frame.browser.test.tsx: the group menu and the last group names the current gr… |
 | B-1060 | change | landed | code-health-5 | prd/code-health-5 | The services' and the API's group-role-name checks onto the role module (careGroupMemberService, careGroupInviteService, careGroupService, groupAdminService, assistantRequestService, calendarSettingService, connectors connect and groupOverview), the group details settings page and the profile test world (its isWriter treats easy roles as writers): empties the role guard's 'swept by code-health-5' entries |
 | B-1064 | change | staging | fixes-nit | prd/fixes-nit | The group invite, join request and staff group change emails each write out role labels ('an owner', 'a caretaker'…) by hand: one label per role from the role module |
+| B-1065 | bug | staging | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/groups/timeline/todayCard.browser.test.tsx: the Today card's rows every row but vital… |
 | B-1066 | bug | staging | fixes-bug | prd/fixes-bug | Deleting a care group leaves a pending joinDeclined email unskipped: its key is joinDeclined:<requestId>:<userId> and it links only to /app, so skipGroupMail misses it |
 | B-1067 | chore | staging | fixes-nit |  | careGroupService.remove and the Details route compare group roles as strings ('owner'), against care-groups' rule to use isOwnerRole; also the connectors check at careGroupService.ts:102 |
+| B-1068 | bug | staging | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/groups/timeline/timelineTagEdit.browser.test.tsx: deleting a tag an owner deletes a tag after a dialog naming its records |
+| B-1069 | chore | landed | fixes-tooling | prd/fixes-tooling | Recheck the realpath wrapper in pnpm test:tooling once Risa ships RISA-1093 |
 | B-1070 | change | staging | fixes-ui | prd/fixes-ui | Marketing meta descriptions say 'care notebook for families' while the hero now says 'A shared care journal' |
 | B-1071 | bug | staging | fixes-bug | prd/fixes-bug | CI: the build job fails on dev |
+| B-1073 | chore | staging | fixes-tooling | prd/fixes-tooling | The limits manifest's betterAuth.* numbers (copied from Better Auth 1.7.25) and its hand-listed HTTP routes aren't checked against Better Auth or routes.ts, so an upgrade or a new route can drift unnoticed |
 | B-1074 | change | staging | code-health-6 | prd/code-health-6 | Move the remaining device SQL into area *.sync.ts files (search, planner, entry, timeline, todo, provider, medication pages): empties code-health-3's device SQL guard in libLayout.test.ts |
 | B-1080 | chore | staging | code-health-8 | prd/code-health-8 | Rewrite the existing plan-reference comments ('slice N', PRD names; about 500 lines in 381 files) to say what the code does |
+| B-1081 | change | landed | fixes-perf | prd/fixes-perf | Drop the savepoint a service's own transaction opens inside a sync write (two of a PATCH's round trips), keeping replayed DELETEs and nothingUpdated updates applied |
+| B-1082 | bug | landed | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx: the list's Tag filter ?tag= narro… |
+| B-1083 | feature | landed | jot | prd/jot | Jot: quick entry renamed Jot, opened from a raised center button in the phone tab bar into a… |
 | B-1084 | bug | staging | fixes-ui | prd/fixes-ui | Med time rows on the timeline (a round's folded doses, PassLogItem) have no ⋯ menu like every other… |
 | B-1085 | bug | staging | fixes-ui | prd/fixes-ui | Condensed timeline rows: the kind icon on the left and the ⋯ menu and author avatar on the right… |
 | B-1087 | bug | staging | fixes-bug | prd/fixes-bug | Settings refresh drops providersView: the background refresh in lib/app-shell/me.ts caches the server's copy without providersView, so a providers layout changed on another device never reaches this device's cache |
+| B-1089 | bug | staging | fixes-tooling | prd/fixes-tooling | Browser check flake: layout-offline.spec.mjs 'online: nothing left pending' reads the pending key right after the server shows cards, before the client's clearPending runs (failed once at load 12, passed alone 3x) |
+| B-1090 | chore | landed | code-health-12 | prd/code-health-12 | Rewrite the plan-reference comments ('slice N', PRD names) under packages/ (about 331 lines in 268 files) to say what the code does, extending the plan-reference guard's swept list; plus any files code-health-8 left over |
 | B-1091 | bug | staging | fixes-ui | prd/fixes-ui | The filter icon is wrong everywhere: it looks like a settings icon, not a filter icon |
 | B-1094 | bug | staging | fixes-bug | prd/fixes-bug | Print blocks PrintAllergies and PrintConditions hard-code their ids (print-allergies, print-conditions): two on one page (the booklet's front page and medication list) duplicate ids and cross their aria-labelledby |
 | B-1095 | bug | staging | tags-4 | prd/tags-4 | Tags tab: typing or clearing the search box resets Show to All (tagsFilterBar's barOf uses the timeline's setQuery, which drops a ?kind= it doesn't know) |
+| B-1097 | bug | staging | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx: quick tags on rows on a full card a ca… |
 | B-1098 | change | staging | fixes-nit | prd/fixes-nit | readCarePeriodPage (lib/care-periods/carePeriods.sync.ts) runs the live-note start's two reads inline: move it onto readNoteStart |
 | B-1099 | bug | staging | fixes-bug | prd/fixes-bug | Undoing a med round's delete from the timeline ⋯ writes the doses again as new rows credited to whoever undid it, not the original logger (no server restore for one's own delete) |
 | B-1100 | bug | staging | fixes-bug | prd/fixes-bug | Deleting a med round from the timeline ⋯ under a tag or search filter deletes only the filtered doses, though the toast says the log was deleted |
 | B-1101 | bug | staging | risa-pin |  | CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d… |
+| B-1102 | bug | staging | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/layout/groupMenuPeriod.browser.test.tsx: the group menu's care period a group without… |
 | B-1103 | bug | staging | fixes-bug | prd/fixes-bug | CI: the build job fails on dev |
+| B-1104 | bug | staging | fixes-tooling | prd/fixes-tooling | Flaky booklet browser test: unticking the front page empties ?pages= and disables Print |
+| B-1105 | bug | landed | med-intervals | prd/med-intervals | From-given interval chain seeds from the newest dose before yesterday even when it was an extra, so an overdue instance shifts when the query window moves |
+| B-1106 | bug | landed | med-intervals | prd/med-intervals | Switching a medication from a clock schedule to an interval drops yesterday's clock slots, so its given and missed doses vanish from yesterday and missed |
+| B-1107 | bug | landed | med-intervals | prd/med-intervals | Timeline medication strip shows the wrong next interval dose after today's last one: it assumes tomorrow repeats today's first time |
+| B-1108 | bug | landed | med-intervals | prd/med-intervals | A from-given interval dose overdue over a day gets different slot ids depending on when it's logged, so two offline members can write duplicates |
+| B-1110 | bug | landed | med-intervals | prd/med-intervals | Saving a medication form drops an interval schedule's own amount (only the connector can set it), so an edit silently clears it |
+| B-1111 | change | landed | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/routes/app/groups/timeline/ (part of B-907) |
+| B-1112 | change | landed | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/components/ui/ (part of B-907) |
+| B-1113 | change | landed | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/components/ outside ui/ (part of B-907) |
+| B-1114 | change | landed | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/routes/app/groups/ settings, planner, profile, todos, todo (part of B-907) |
+| B-1115 | change | landed | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in the other apps/web/app/routes/ tests, medications excepted (part of B-907) |
+| B-1116 | bug | landed | med-intervals | prd/med-intervals | An interval dose answered just before a range starts drops its in-range slot, so visit prep undercounts and yesterday loses an early-answered midnight dose |
+| B-1118 | change | landed | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in the app/groups/booklet/ and periods/ tests (part of B-907) |
+| B-1119 | change | landed | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in the app/groups/medication/ tests (part of B-907) |
 
 ## Items
 
@@ -9170,6 +9203,18 @@ Finished items (landed, staging, live and dropped), moved here from [backlog.md]
 - 2026-11-24 (Robert Bo Davis): [ci-key 43621eb66fd1] Flaked (passed on its rerun); found by prd/fixes-ui.
 - 2026-11-28 (slice/fixes-tooling/97): Slice 97: the race, read from the code: the sentinel is still in range when the fourth page lands, so a fifth can start before the scroll away and land between the row counts. The test now waits for any page still loading. 20/20 in both zones; out of quarantine. retry: 2 was already gone.
 
+### B-791 · bug · CI flake: apps/web/app/routes/app/groups/profile/emergency.browser.test.tsx: the owner's sheet builds the list: a membe…
+
+- status: staging
+- prd: fixes-tooling
+- owner: prd/fixes-tooling
+- commit: 16f46082e
+
+- 2026-11-24 (Robert Bo Davis): [ci-key c4d6cc19d31a] Flaked (passed on its rerun); found by 65529f69 in https://github.com/caretook/caretook.com/actions/runs/45501768335.
+- 2026-11-24 (prd/fixes-ui): fixes-ui orchestrator 2026-11-24: in quarantine it passed on CI run 45539558339 (14363355) and failed on 45542165290 (b951e50b), both after fixes-ui slice 71 (B-801) renamed EmergencyForm's labels (an outside contact's Name and Phone now required, label text 'Name*'). Check the failure isn't that rename before calling it the old flake.
+- 2026-11-28 (prd/fixes-tooling): 2026-11-28: failed again in quarantine on fixes-tooling's full run 46174655374 (517e978c). Waits on data-rights (profile routes are its hot files).
+- 2026-11-29 (slice/fixes-tooling/119): slice 119: cause shown. The Save refusal is a fetcher result (not an input event), so React commits aria-invalid a task before the passive effect that focuses the field; the test read focus synchronously in that gap (CI: expected '' to be 'phone', line 134; a probe saw <body> focused when aria-invalid landed). Not the B-801 label rename (the test locates by data-outside-field). Fix: await expect.poll(focusedName). Quarantine line removed from scripts/ci/quarantine.txt. 20/20 locally for this test (35ca84890).
+
 ### B-792 · bug · Connectors: todays_doses doesn't return a med time's id, so a member's AI can't find the passId give_pass needs
 
 - status: staging
@@ -10270,6 +10315,20 @@ Finished items (landed, staging, live and dropped), moved here from [backlog.md]
 
 - 2026-11-26 (Robert Bo Davis): From the user (2026-11-26): the add-a-care-period icon on the Today header in the timeline sits too far from the care period display; move it much closer so the two read as one group. Triage: fixes-ui (layout).
 
+### B-907 · change · Tests: drop assertions that pin fixed UI copy word for word
+
+- status: landed
+- prd: fixes-tooling
+- owner: prd/fixes-tooling
+- commit: 566a5894d
+
+- 2026-11-26 (Robert Bo Davis): About 50 app test files assert exact wording. Keep the ones testing text the code builds (dose counts, repeat labels, dates) and legally versioned text (waitlist consent). Replace plain fixed-label pins with role/structure checks. User's word 2026-11-26: copy changes shouldn't mean editing tests.
+- 2026-11-27 (Robert Bo Davis): Triaged 2026-11-27: test-only change, fixes-tooling (the no-word-for-word-copy rule; legal consent text excepted)
+- 2026-11-29 (prd/fixes-tooling): 2026-11-29: split into B-1111..B-1115 (wave 18, slices 121-125); B-907 stays for the medications/medication tests, after med-intervals.
+- 2026-11-29 (prd/fixes-tooling): 2026-11-29: also left for later: app/groups/booklet/ and app/groups/periods/ tests (named by no wave-18 slice).
+- 2026-11-29 (prd/fixes-tooling): 2026-11-29: booklet/ and periods/ tests done as B-1118 (wave 19, slice 126); B-907 keeps medications/ and medication/ until med-intervals lands.
+- 2026-11-29 (prd/fixes-tooling): 2026-11-29: medication/ (singular) tests split off as the new item above (wave 20); B-907 keeps medications/ until med-intervals lands.
+
 ### B-908 · change · One standard full-page loader: the app loader's look under the header, a custom message, and a go-back way out when a load hangs
 
 - status: staging
@@ -10389,6 +10448,18 @@ Finished items (landed, staging, live and dropped), moved here from [backlog.md]
 - commit: 692385602
 
 - 2026-11-26 (plan/symptom-catalog-2): Split from B-890 by the symptom-catalog-2 planner (2026-11-26): B-890's archive half and the page are symptom-catalog-2; the delete half is symptom-catalog-3 so each topic stays about six slices. PRD: plans/symptom-catalog-2-prd.md; plan: plans/symptom-catalog-3-plan.md.
+
+### B-921 · bug · CI flake: apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx: tagging an entry a writer applies, rem…
+
+- status: staging
+- prd: fixes-tooling
+- owner:
+- commit: 2bb324379
+
+- 2026-11-26 (Robert Bo Davis): [ci-key 6efb926e1a4d] Flaked (passed on its rerun); found by prd/orchestration-split-3. First failure: AssertionError: expected '+1' to be null at http://127.0.0.1:36287/home/runner/work/caretook.com/caretook.com/apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx?import&browserv=1812567600000:129:25 at async http://127.0.0.1:36287/node_modules/.vite/vitest/58cf8ec96f1f9266cf3c45bffb8a3488ce3393e3/deps/plugins.DPQHVT0p-BV8Vq--D.js?v=b6978a4e:5247:20
+- 2026-11-27 (prd/tags-2): tags-2 slice 6 (e314f75b) renamed the quarantined test and made every '+N' check poll; passed alone with CARETOOK_QUARANTINE=run. Candidate to close once quarantine runs show it steady.
+- 2026-11-29 (slice/fixes-tooling/115): slice 115: a different cause, already fixed: the old test's 'Off again' step asserted +N right after a chips poll that passed at once (chips unchanged), before the write landed; e314f75b's polls fixed that, and the current test has no such step. Its renamed test passed 20/20 in quarantine mode; closable.
+- 2026-11-29 (prd/fixes-tooling): 2026-11-29 fixes-tooling slice 115: a different cause from B-1097, already fixed by e314f75b (polls replaced one-shot reads); the renamed test passed 20/20 with CARETOOK_QUARANTINE=run. Closed with wave 17.
 
 ### B-922 · bug · Browser check ui.spec: 420 add sheet measures the sheet before it lays out (0×0), a read-before-render race
 
@@ -10704,6 +10775,20 @@ Finished items (landed, staging, live and dropped), moved here from [backlog.md]
 - 2026-11-27 (Robert Bo Davis): 2026-11-27: same cause as B-932 (session env leaks into the rm.sh tests); passes with RISA_*/CLAUDE* unset. Fix with B-932.
 - 2026-11-27 (Robert Bo Davis): Moved to Risa as RISA-<same number> with B-543 (2026-11-27); Risa's plans/backlog.md has it now.
 
+### B-954 · bug · Browser checks and prd serve run on a stack whose applied migrations are behind the repo's, so a missing column fails a check far from its cause
+
+- status: dropped
+- prd: fixes-tooling
+- owner:
+- commit:
+
+- 2026-11-27 (prd/fixes-bug): From fixes-bug slice 75 (B-951), 2026-11-27: the roundtrip tags failure was a stack without migration 0048 (tag.color) after a dev sync with no datastore:reset; every tag upload failed sync:failed and the server held 0:0. Wanted: pnpm prd browser (and prd serve) refuse, or warn, when the stack's applied migrations are behind packages/data's, naming pnpm datastore:reset.
+- 2026-11-27 (prd/fixes-bug): Hit again 2026-11-27 on fixes-bug's own stack (loop1) at wave 17's browser checks: roundtrip failed with uploads waiting:2 on both devices; pnpm datastore:reset made it pass.
+- 2026-11-28 (prd/fixes-tooling): Hit again 2026-11-28 (fixes-tooling wave 12): after risa sync merged free-limits' user.group_limit, serve --restart kept the old schema; sign-in 500'd (column group_limit does not exist) and both browser checks failed at sign-in; pnpm datastore:migrate fixed it.
+- 2026-11-28 (prd/fixes-tooling): 2026-11-28 (prd/fixes-tooling wave 14): same family: a dev merge into a running PRD worktree rewrote powersync/sync-config.yaml (tag.color, 46b45b175) but the stack's PowerSync kept the old sync rules for ~2 h, so roundtrip failed at 'tag's 7 streamed columns' (color → null) even after datastore:migrate; docker restart of that worktree's powersync container fixed it. risa sync / serve --restart should restart PowerSync when powersync/ changed.
+- 2026-11-29 (Robert Bo Davis): Dropped here: Risa tooling, sent to Risa's backlog with risa message (2026-11-29).
+- 2026-11-29 (Robert Bo Davis): Filed in Risa as RISA-1179.
+
 ### B-955 · change · One tag control everywhere tags show: icon-only tag-plus Add button, × right beside the name, more room before Add, Undo toast on remove; list rows (Todos, Planner, providers, medications) get it too
 
 - status: staging
@@ -10799,6 +10884,17 @@ Finished items (landed, staging, live and dropped), moved here from [backlog.md]
 - 2026-11-27 (Robert Bo Davis): Backlog session 2026-11-27: triaged to todo-links, the next todos topic, which runs after todo-subtasks-3 as the note asks.
 - 2026-11-27 (plan/todo-links): Moved from todo-links to the follow-on topic todo-links-2 (2026-11-27 planner): unrelated to links, keeps todo-links at six slices (preference: cut into follow-on topics).
 - 2026-11-27 (plan/todo-links-2): Planned 2026-11-27 (plan/todo-links-2): two slices, Todos tab then Upcoming; a ?subtasks=own Filter menu view, trees stay the default.
+
+### B-965 · change · Group the tiny shared app helper chunks on the first /app load
+
+- status: landed
+- prd: fixes-perf
+- owner: prd/fixes-perf
+- commit: 3ae86f548
+
+- 2026-11-27 (slice/fixes-perf/11): From fixes-perf slice 11 (B-960): after the icons group, the first /app load still fetches ~74 shared app chunks under 2 KB (lib/, components/, packages/data schema helpers) plus ~22 tiny React Router route-chunk stubs. A plain codeSplitting group over app code doesn't work: a group takes its modules' dependencies (includeDependenciesRecursively), so an entriesAware group with a merge threshold dragged rrule and yjs into the /app shell and blew the entry to 209 KB gz. includeDependenciesRecursively: false needs preserveEntrySignatures 'allow-extension' or false, which React Router's client build overrides to 'exports-only' (INVALID_OPTION). Options: a Vite plugin hook setting preserveEntrySignatures for the client build (check React Router's route exports still hold) with strictExecutionOrder, or Rolldown's experimentalInlineCommonChunks (experimental). Measure with the slice-11 bench (HTTP/1.1 is where it pays).
+- 2026-11-27 (prd/fixes-perf): Wave 3 (2026-11-27): written as fixes-perf slice 14 but not started: disk 5 GB free, under Risa's 10 GB stack line. Runs next wave as slice 14 (already in the plan) once there is space.
+- 2026-11-29 (slice/fixes-perf/14): Slice 14 (c23c8d15): app-helpers + landing-helpers groups (includeDependenciesRecursively false; a plugin sets preserveEntrySignatures allow-extension for the client build; no strictExecutionOrder). First /app timeline load 142 -> 133 JS files (static), 121 -> 112 requests; shaped HTTP/1.1 (1.6 Mbps/750 kbps/150 ms, web origin only) first row median 10.54 -> 10.05 s interleaved. Tried and dropped: strictExecutionOrder (+~45 KB gz on that load), experimentalInlineCommonChunks (needs preserveEntrySignatures false, which strips route modules' exports), helpers whose imports only the shell loads (85 files, but the app breaks after sign-in without strict order, and yjs reaches the shell with it). The rest of the small chunks import code outside startup (lib/sync, schema, ...) or are shared with public pages.
 
 ### B-966 · change · Marketing and sign-in pages load the whole shared icons chunk (~5-10.5 KB gz) since slice 11 grouped lucide icons
 
@@ -11341,6 +11437,19 @@ Finished items (landed, staging, live and dropped), moved here from [backlog.md]
 - 2026-11-28 (Robert Bo Davis): User 2026-11-28: the goal is that someone who isn't in Caretook can manage the patient's care from the printed booklet (B-918) with written notes and all the info they need; anything written by hand comes back through a connected agent (B-1034, B-1026). Write-in sheets keep marks easy for an AI to read.
 - 2026-11-28 (plan/care-booklet): Planned in plans/care-booklet-prd.md and -plan.md (7 slices: the booklet frame, front page, existing sheets, providers list, contacts, todo sheet). Skeptics s106 (send-back, slice 1 split), s107 (go).
 
+### B-1035 · feature · Marketing: the printed care booklet where it fits (features page, home, how-it-works): Caretook is designed for non-technical caregivers who prefer pen and paper, with two-way communication when a connector is used
+
+- status: landed
+- prd: marketing-4
+- owner: prd/marketing-4
+- commit: e60ec2841
+
+- 2026-11-28 (Robert Bo Davis): User 2026-11-28: 'need a marketing topic to add info about the booklet feature where appropriate when it is done. Highight that caretook is designed to work with non-technical users who prefer pen and paper... with 2 way communication if a connector is used.' Booklet: B-918 and its sheets; read-back: B-917 (shipped), B-1026, B-1034 (care-booklet-2). Claim only what has shipped; follow the marketing copy rules (no word-for-word copy tests).
+- 2026-11-28 (Robert Bo Davis): User 2026-11-28: 'I want to approve/review the updates during planning for the marketing-4'. The planner shows each proposed page change and its draft copy in an ask that waits for the user, and writes the plan only from what the user approves.
+- 2026-11-28 (Robert Bo Davis): marketing-4 held 2026-11-28 so the dispatcher doesn't plan it unattended; when care-booklet lands, the backlog session offers to plan it inline with the user reviewing each page change and draft copy.
+- 2026-11-28 (Robert Bo Davis): User 2026-11-28: 'take marketing-4 off hold and let dispatch handle it. The planner should ask questions for approval'. Hold lifted; the dispatcher's planner files each proposed page change and its draft copy as an ask for the user's approval and writes the plan only from what is approved.
+- 2026-11-29 (plan/marketing-4): Planned 2026-11-29: plans/marketing-4-plan.md, three slices (features, home, FAQ); the user approved each page's copy as drafted (asks a481, a482, a483).
+
 ### B-1036 · bug · Group limit: read limits.groupsStarted before careGroupService.create opens its transaction, so a cold settings cache doesn't take a second pool connection while the user row is locked
 
 - status: landed
@@ -11367,6 +11476,20 @@ Finished items (landed, staging, live and dropped), moved here from [backlog.md]
 - commit: f2d90201b
 
 - 2026-11-28 (Robert Bo Davis): User 2026-11-28: 'The ez entry box is very close to graduation from a "timeline feature" to a "alternative primary interface to the site"... Lets plan "BIG" and then slice into manageable steps'. Planned inline in the backlog session.
+
+### B-1045 · bug · Inbox handoff (risa rotate --self) didn't work
+
+- status: dropped
+- prd: fixes-tooling
+- owner:
+- commit:
+
+- 2026-11-28 (Robert Bo Davis): From the inbox: risa rotate --self reported 'Opened inbox in a new background iTerm2 tab' but the handoff did not take effect, per the user.
+- 2026-11-28 (Robert Bo Davis): A Risa bug (risa rotate --self); passed to the risa backlog session 2026-11-28.
+- 2026-11-28 (Robert Bo Davis): Filed in Risa as RISA-1082 (related: RISA-1077). The fix comes with a Risa tag.
+- 2026-11-28 (Robert Bo Davis): RISA-1082 (rotate --self reports whether the hand-off took) shipped in Risa v0.2.2 (0a8c02c), 2026-11-28; Caretook gets it once its Risa pin moves to v0.2.2.
+- 2026-11-29 (Robert Bo Davis): Dropped here: Risa tooling, sent to Risa's backlog with risa message (2026-11-29).
+- 2026-11-29 (Robert Bo Davis): Filed in Risa as RISA-1178.
 
 ### B-1047 · feature · Pull down to refresh in the installed PWA (no browser reload control there; a tester had to close…
 
@@ -11408,6 +11531,16 @@ Finished items (landed, staging, live and dropped), moved here from [backlog.md]
 
 - 2026-11-28 (prd/fixes-tooling): 2026-11-28 (fixes-tooling slice 102): timed out at 5000 ms once in 10 runs of packages/data integration at machine load 20-27; the earlier fix is archived B-986.
 - 2026-11-28 (slice/fixes-tooling/109): 2026-11-28 (fixes-tooling slice 109): cause shown: givePass made ~1,000 round trips for 101 medications (a lock and a read per slot id, then a create per dose with ~8 queries each). Unloaded 0.9-1.1 s (plan 221 ms, write 893 ms); at load 18-48 the givePass ran 13.7 s (plan 1.4 s, write 12.2 s) and timed out at 5 s every time. Now set-based (lockIds, one read, createMany with one dose-medication read): 90-120 ms unloaded, 89-1186 ms at load 47-127.
+
+### B-1052 · change · Todo tick Undo shows in the page (an inline 'Done: … Undo' line under the list) instead of the…
+
+- status: landed
+- prd: fixes-ui
+- owner: prd/fixes-ui
+- commit: 047a89faa
+
+- 2026-11-28 (Robert Bo Davis): From the inbox: Todo tick Undo shows in the page (an inline 'Done: … Undo' line under the list) instead of the shared toast overlay; move it to the shared toast like other done actions
+- 2026-11-28 (Robert Bo Davis): User 2026-11-28: 'they sould appear in a small overlay'. The shared toast exists (B-669, ui/Toast, toast({ message, undo })) but todo ticks still use their own TodoUndoStatus region (components/todos/TodoUndoStatus.tsx, used in ~10 places: todos, planner, timeline EasyTodos, entry, todo page, linked todos). Replace it with toast(); keep B-192 (several quick ticks: one Undo covering all of them, e.g. 'Done: 3 to-dos · Undo') and the screen-reader announcement. B-1050 (ask before marking the parent done) builds on this.
 
 ### B-1053 · bug · A note upload that overlaps a delete can append a note_update after the scrub cleared the document, so the deleted note keeps new content
 
@@ -11502,6 +11635,16 @@ Finished items (landed, staging, live and dropped), moved here from [backlog.md]
 
 - 2026-11-28 (prd/code-health-4): Follow-up from code-health-4 slice 2 (B-363): the templates' role enums now come from the role module, the prose labels don't.
 
+### B-1065 · bug · CI flake: apps/web/app/routes/app/groups/timeline/todayCard.browser.test.tsx: the Today card's rows every row but vital…
+
+- status: staging
+- prd: fixes-tooling
+- owner: prd/fixes-tooling
+- commit: bf7743058
+
+- 2026-11-28 (Robert Bo Davis): [ci-key 99624022e8e6] Flaked (passed on its rerun); found by prd/fixes-bug. First failure: Error: Cannot find element with locator: getByRole('heading', { name: 'Probe /app/groups/7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1b01/todos?who=everyone' }) ARIA tree: - main: - heading "Timeline" [level=1] - button "Easy mode" - region "Today": - heading "Today" [level=2]: - button "Today" [expanded] - list: - listitem: - text: "Needs attention: Latest vitals: BP 130/85 mmHg" - time: 2d ago - listitem: - text: "Coming up soon:" - link "N…
+- 2026-11-29 (slice/fixes-tooling/113): Cause: Playwright checks only the press's hit target; a See all link moving between press and release (rows above still settling) gets no click, userEvent.click resolves, nothing navigates (shown deterministically with a mousedown-time layout shift). Fix: followSeeAll waits for the rows settled (Collapse data-settled, device.settle, stopsMoving), then polls the location before the heading. 20/20 under load. Slice 113, 70585dd1d.
+
 ### B-1066 · bug · Deleting a care group leaves a pending joinDeclined email unskipped: its key is joinDeclined:<requestId>:<userId> and it links only to /app, so skipGroupMail misses it
 
 - status: staging
@@ -11521,6 +11664,26 @@ Finished items (landed, staging, live and dropped), moved here from [backlog.md]
 
 - 2026-11-28 (prd/data-rights): Seen at data-rights wave 3's dev sync: dev added GROUP_ROLE_CAPABILITIES and isOwnerRole; slice 6's ownerOnly check and the Delete card's owner gate use === 'owner', like the older lines beside them.
 - 2026-11-28 (prd/fixes-nit): 2026-11-28 (prd/fixes-nit): Already fixed on dev by 12652460e (code-health-5, B-1060): careGroupService.ts:103 and :242 and the Details route use isOwnerRole; no string role compare left outside seeds. Closed with that commit.
+
+### B-1068 · bug · CI flake: apps/web/app/routes/app/groups/timeline/timelineTagEdit.browser.test.tsx: deleting a tag an owner deletes a tag after a dialog naming its records
+
+- status: staging
+- prd: fixes-tooling
+- owner: prd/fixes-tooling
+- commit: bf7743058
+
+- 2026-11-28 (prd/code-health-4): Flaked in components-4 on prd/code-health-4 run 46187226019 (049e799a); the branch didn't touch it; passed on the recheck run 46187839305.
+- 2026-11-29 (slice/fixes-tooling/114): Cause: TagEditor's record count read 0 until its live query answered; a Delete pressed first (under load) opened the dialog saying 'no records'. Fixed in the screen: the dialog opens only once the count is known (slice 114, b52016967).
+
+### B-1069 · chore · Recheck the realpath wrapper in pnpm test:tooling once Risa ships RISA-1093
+
+- status: landed
+- prd: fixes-tooling
+- owner: prd/fixes-tooling
+- commit: 60413e5c8
+
+- 2026-11-28 (Robert Bo Davis): From the inbox: package.json's test:tooling calls Risa's runner through $(realpath …), a workaround for RISA-1048 (through the node_modules symlink the runner ran nothing and exited 0). v0.2.3 (pinned 2026-11-28) fixes the runner: the plain path ran all 35 files. Kept on the user's word until RISA-1093 (about 20 other Risa entry points with the same symlink no-op) is in a pinned release; then drop the wrapper and trim step 4 of docs/agents/project-config.md (Updating Risa).
+- 2026-11-28 (Robert Bo Davis): Triaged to fixes-tooling: a one-line script change plus a doc step. Not runnable until RISA-1093 is in a release Caretook pins; Risa's backlog session was asked to say when.
 
 ### B-1070 · change · Marketing meta descriptions say 'care notebook for families' while the hero now says 'A shared care journal'
 
@@ -11543,6 +11706,15 @@ Finished items (landed, staging, live and dropped), moved here from [backlog.md]
 - 2026-11-28 (prd/fixes-bug): fixes-bug triage: first failure is prd/code-health-4 run 46189381963 at 14771cece, before fixes-bug wave 29 landed. Likely cause: f89bcae4f (code-health-4 slice 3, B-363) imports isOwnerRole from @caretook/data/permissions in app-shell groupSetup.ts/setupRedirect.ts, pulling the whole PERMISSIONS map (incl. live-notes) into the app chunk. Suggested to code-health-4 to fix on its branch (lean roles import).
 - 2026-11-28 (prd/code-health-4): Bisected (first-parent dev, local pnpm build:budget): good f8b7daa59 (app 350693 B gzip), first bad 9741f478a feat(quick-entry-3): quick entry from any group page (wave 1, B-1038, B-1039), which pulls noteYjs/yjs into the app group (488 KB). Not code-health-4: dev before its first landing (ba0a2e715) is already over, and reverting its app files on the tip changes nothing.
 
+### B-1073 · chore · The limits manifest's betterAuth.* numbers (copied from Better Auth 1.7.25) and its hand-listed HTTP routes aren't checked against Better Auth or routes.ts, so an upgrade or a new route can drift unnoticed
+
+- status: staging
+- prd: fixes-tooling
+- owner: prd/fixes-tooling
+- commit: 16f46082e
+
+- 2026-11-28 (prd/account-security-2): Found by account-security-2 slice 6 (packages/api/src/callLimits.ts). The user reviews.
+
 ### B-1074 · change · Move the remaining device SQL into area *.sync.ts files (search, planner, entry, timeline, todo, provider, medication pages): empties code-health-3's device SQL guard in libLayout.test.ts
 
 - status: staging
@@ -11563,6 +11735,40 @@ Finished items (landed, staging, live and dropped), moved here from [backlog.md]
 
 - 2026-11-28 (plan/code-health-3): Cut from B-368 by the code-health-3 planner, 2026-11-28: code-health-3 lands the loop rule and a guard on new ones.
 - 2026-11-28 (plan/code-health-8): Planned by code-health-8 (2026-11-28): apps/ and scripts/ in six slices plus the guard's swept list; the packages/ half cut to B-1090 (code-health-10).
+
+### B-1081 · change · Drop the savepoint a service's own transaction opens inside a sync write (two of a PATCH's round trips), keeping replayed DELETEs and nothingUpdated updates applied
+
+- status: landed
+- prd: fixes-perf
+- owner: prd/fixes-perf
+- commit: 3ae86f548
+
+- 2026-11-28 (plan/code-health-3): Cut from B-369 by the code-health-3 planner, 2026-11-28: syncRegistry answers applied after a service's notFound, which only the savepoint keeps safe (skeptic s111); needs a design. code-health-3's statement budget test measures it.
+- 2026-11-28 (prd/code-health-3): Measured in code-health-3 slice 2 (packages/api/src/syncStatements.int.test.ts pins the ceilings): PATCH 7 (begin, savepoint, select, update, select re-read, release, commit), DELETE 8, replayed DELETE 8, ten-op write 52. The savepoint costs 2 per op (20 of 52). Also seen: a provider DELETE reads the row twice before updating, and a PATCH's re-read after the update could fold into it (update … returning).
+
+### B-1082 · bug · CI flake: apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx: the list's Tag filter ?tag= narro…
+
+- status: landed
+- prd: fixes-tooling
+- owner: prd/fixes-tooling
+- commit: 566a5894d
+
+- 2026-11-28 (Robert Bo Davis): [ci-key 7b8ee58fad35] Flaked (passed on its rerun); found by prd/code-health-3. First failure: Error: expected { q: 'n', …(1) } to deeply equal { q: 'lisin', …(1) } at Proxy.__VITEST_POLL_CHAIN__ (http://127.0.0.1:33215/node_modules/.vite/vitest/58cf8ec96f1f9266cf3c45bffb8a3488ce3393e3/deps/index.CZzC1gGg-CNxlpHSe.js?v=02db4dbc:5950:47) at http://127.0.0.1:33215/home/runner/work/caretook.com/caretook.com/apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx?import&browserv=1812567600000:164:43 at async http://127.0.0.1:33215/node_modules/.vite/vitest/58cf…
+- 2026-11-29 (slice/fixes-tooling/129): Cause shown: with no wait after a filter choice, repeat 9/20 failed with the field at 'isin' (a keystroke dropped). SearchFilterBar re-synced the box to ?q= on every non-box navigation, so a choice rendering after the first keystroke reset it. Fixed in SearchFilterBar (sync only when ?q= changes); the test types at once and passes 50/50 and 20/20 repeats.
+- 2026-11-29 (slice/fixes-tooling/129): Cause: SearchFilterBar re-synced the box on every non-box navigation; a filter choice rendering after the first keystroke reset it (shown: repeat 9/20 failed, field 'isin'). Fixed in the screen; test passes 50/50 and 20/20 repeats.
+
+### B-1083 · feature · Jot: quick entry renamed Jot, opened from a raised center button in the phone tab bar into a…
+
+- status: landed
+- prd: jot
+- owner: prd/jot
+- commit: dc7c78dd3
+
+- 2026-11-28 (Robert Bo Davis): From the inbox: Jot: quick entry renamed Jot, opened from a raised center button in the phone tab bar into a centered window; the full-app timeline drops its own entry box / Mockup (approved 2026-11-28): https://claude.ai/artifact/J6AuvXYCmSfmxrPBrT5Bno. Name: 'Jot' everywhere users see quick entry (app, marketing copy). Tab bar (phones): one glass pill 56px tall, Timeline and Providers left, Medications and Planner right, a 68px Jot circle centred and raised above the bar's top edge with its own shadow. Circle: solid deep navy in light mode, white in dark mode; a thin inner ring 3px in from the edge, 1.5px, finer than the icon; pen and squiggle icon (a slanted pen above a wavy line, custom SVG, not the edit Pencil) about 40px, the ring and icon both primary (lighter indigo on navy, the app's indigo on white). The current-section pill can't slide across the centre gap: slide within each side or fade across. Tab bar glass more see-through in both themes (about 40% surface, was 85% light, 70% dark), stronger blur. Window: centred (the kit Sheet in a centred placement, not a new overlay), starts one line, grows and shrinks with the box smoothly (--motion, none under reduced motion), moves up above the on-screen keyboard. Hints only as today: examples on focus of the empty box, usual and recent under the sparkles button; nothing else in the window. Placeholder: 'Jot down what happened…'. Header quick entry button goes on phones (wide screens keep it and the / and Cmd/Ctrl+K shortcut). Once this ships, the full-app timeline removes its inline quick entry box; easy mode keeps its box.
+- 2026-11-28 (Robert Bo Davis): Proposed quick-entry-4 (the quick entry topic). From the user 2026-11-28: 'the colors are NOT right on that mockup, but the orchestrator will fix it' - take colours from the theme tokens (primary, base), not the mockup's hexes.
+- 2026-11-29 (Robert Bo Davis): Moved from quick-entry-4 to its own topic jot, first in the queue (user, 2026-11-29): the rename and tab-bar button need nothing from quick-entry-find or undo-first. The mockup's colors are wrong; the orchestrator fixes them (user, 2026-11-28).
+- 2026-11-29 (plan/jot): Planned in plans/jot-prd.md and plans/jot-plan.md (2026-11-29): five slices; the marketing copy half split out as B-1121 (fixes-ui), after jot lands.
+- 2026-11-29 (prd/jot): jot wave 1 merged: slices 1 (6ec02e1b8), 2 (baa66a97d)
 
 ### B-1084 · bug · Med time rows on the timeline (a round's folded doses, PassLogItem) have no ⋯ menu like every other…
 
@@ -11594,6 +11800,28 @@ Finished items (landed, staging, live and dropped), moved here from [backlog.md]
 - 2026-11-28 (prd/tags-4): Found by tags-4 slice 2 (2026-11-28). Fix: add providersView: me.providersView to the cacheSettings call in refresh(); tags-4 already adds tagsView there.
 - 2026-11-28 (prd/fixes-bug): fixes-bug (2026-11-28): held until tags-4 lands; me.ts is its hot file and it edits the same cacheSettings call
 
+### B-1089 · bug · Browser check flake: layout-offline.spec.mjs 'online: nothing left pending' reads the pending key right after the server shows cards, before the client's clearPending runs (failed once at load 12, passed alone 3x)
+
+- status: staging
+- prd: fixes-tooling
+- owner: prd/fixes-tooling
+- commit: 16f46082e
+
+- 2026-11-28 (prd/tags-4): Seen by tags-4 wave 1, 2026-11-28 (log layout-offline-20261128-191752). Fix: poll pendingCount to 0 (expect.poll) instead of one read at layout-offline.spec.mjs:94.
+- 2026-11-29 (slice/fixes-tooling/116): Fixed in slice 116 (de1456029): the server commits before saveSettings' rpc answer reaches the page, and clearPending runs only on that answer; step 94 now polls pendingCount to 0. 3/3 on the slice stack.
+
+### B-1090 · chore · Rewrite the plan-reference comments ('slice N', PRD names) under packages/ (about 331 lines in 268 files) to say what the code does, extending the plan-reference guard's swept list; plus any files code-health-8 left over
+
+- status: landed
+- prd: code-health-12
+- owner: prd/code-health-12
+- commit: 56ab0b6fd
+
+- 2026-11-28 (plan/code-health-8): Cut from B-1080 by the code-health-8 planner, 2026-11-28: code-health-8 sweeps apps/ and scripts/ and adds the guard's swept list; this is the packages/ half.
+- 2026-11-28 (plan/code-health-8): Moved to code-health-12 (code-health-10 was already taken by B-1078).
+- 2026-11-28 (prd/code-health-8): code-health-8 left 36 files, all fixes-ui's hot files, in planRefs.test.mjs's LEFT: components/entry/ (3), components/medications/ (4), lib/medications/ (2), groups/settings/symptoms|tags route.tsx, groups/timeline/ (25), routes/app/layout/signOut.browser.test.tsx, routes/marketing/site/seo.test.ts. Also unmatched topic names (e.g. '(sync-safety, B-285)', 'todo-links-2', 'The PRD's decisions' in localCopyRules.ts).
+- 2026-11-29 (plan/code-health-12): code-health-12 planned (2026-11-29): six one-per-wave slices sweep packages/ (api; auth, notifications, data scripts; data small folders; data db; data services) and retry code-health-8's LEFT files; bare topic names went to B-1117.
+
 ### B-1091 · bug · The filter icon is wrong everywhere: it looks like a settings icon, not a filter icon
 
 - status: staging
@@ -11620,6 +11848,16 @@ Finished items (landed, staging, live and dropped), moved here from [backlog.md]
 - commit: af5846588
 
 - 2026-11-28 (prd/tags-4): Codex on PR #374 (plannerFilters.tsx:105, thread PRRT_kwDOVx-WLM69Jut4): give tagsFilterBar a query setter that keeps the Tags ?kind=. Fold into wave 4 (slice 6 touches the same route), with a unit test in tagsTabFilters.test.ts.
+
+### B-1097 · bug · CI flake: apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx: quick tags on rows on a full card a ca…
+
+- status: staging
+- prd: fixes-tooling
+- owner: prd/fixes-tooling
+- commit: 16f46082e
+
+- 2026-11-28 (Robert Bo Davis): [ci-key 6c131ae47609] Flaked (passed on its rerun); found by prd/code-health-6. First failure: Error: expected '+1' to be null at Proxy.__VITEST_POLL_CHAIN__ (http://127.0.0.1:35047/node_modules/.vite/vitest/58cf8ec96f1f9266cf3c45bffb8a3488ce3393e3/deps/index.CZzC1gGg-CNxlpHSe.js?v=98c497a5:5950:47) at http://127.0.0.1:35047/home/runner/work/caretook.com/caretook.com/apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx?import&browserv=1812567600000:187:60 at async http://127.0.0.1:35047/node_modules/.vite/vitest/58cf8ec96f1f9266cf3c45bffb8a3488ce3393e3/deps/p…
+- 2026-11-29 (slice/fixes-tooling/115): slice 115 (d4ae8098c): cause was the picker painting its toggles before the record's own tags query answered (Urgent unticked on first paint 10/10); the tap re-tagged instead of untagging, so +1 stayed. Fixed in TagPickerSheet (useLoadedRecordTags); 20/20 in quarantine mode.
 
 ### B-1098 · change · readCarePeriodPage (lib/care-periods/carePeriods.sync.ts) runs the live-note start's two reads inline: move it onto readNoteStart
 
@@ -11682,6 +11920,16 @@ Finished items (landed, staging, live and dropped), moved here from [backlog.md]
 - 2026-11-29 (Robert Bo Davis): Fails on dev too; found by prd/med-intervals in https://github.com/caretook/caretook.com/actions/runs/46231019456. First failure: AssertionError: the check's lines: expected 'scripts/project/prompt-golden.txt:667…' to contain 'project-check: ok' at /home/runner/work/caretook.com/caretook.com/scripts/project/project-data.test.mjs:27:59 at file:///home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/vitest@5.1.0_@types+node@24.19.2_@vitest+browser-playwright@5.1.0_@vitest+ui@5.1.0_vite_4ad326831fd8730b7608e0cf2df5ee30/node_modules/vitest/dist/chunks/run.CjdgFZiW.js:1632:35 at file:///home/runner/work/ca…
 - 2026-11-29 (Robert Bo Davis): Fails on dev too; found by prd/code-health-8 in https://github.com/caretook/caretook.com/actions/runs/46231380757. First failure: AssertionError: the check's lines: expected 'scripts/project/prompt-golden.txt:667…' to contain 'project-check: ok' at /home/runner/work/caretook.com/caretook.com/scripts/project/project-data.test.mjs:27:59 at file:///home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/vitest@5.1.0_@types+node@24.19.2_@vitest+browser-playwright@5.1.0_@vitest+ui@5.1.0_vite_4ad326831fd8730b7608e0cf2df5ee30/node_modules/vitest/dist/chunks/run.CjdgFZiW.js:1632:35 at file:///home/runner/work/ca…
 
+### B-1102 · bug · CI flake: apps/web/app/routes/app/layout/groupMenuPeriod.browser.test.tsx: the group menu's care period a group without…
+
+- status: staging
+- prd: fixes-tooling
+- owner: prd/fixes-tooling
+- commit: 16f46082e
+
+- 2026-11-28 (Robert Bo Davis): [ci-key 08ed3247a545] Flaked (passed on its rerun); found by prd/fixes-nit. First failure: Error: STACK_TRACE_ERROR at new m (http://127.0.0.1:43793/@fs/home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/@vitest+browser@5.1.0_vite@8.3.8_@types+node@24.19.2_esbuild@0.28.2_jiti@2.7.0_tsx@4.23.15__vitest@5.1.0/node_modules/@vitest/browser/dist/locators-GsmO59Q9.js?v=7b9b6600:1:1748) at new h (http://127.0.0.1:43793/@fs/home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/@vitest+browser@5.1.0_vite@8.3.8_@types+node@24.19.2_esbuild@0.28.2_jiti@2.7.0_tsx@4.23.1…
+- 2026-11-29 (slice/fixes-tooling/117): Cause (slice 117, reproduced 3/30 under load ~45): the reopen came ~140ms after selecting Grandpa Lou, while the first menu still played its exit; the reopened menu never took focus, so Escape went unhandled, the menu stayed open, the page stayed inert and the next trigger click (line 126) timed out ('element is inert'). openMenu now waits for the last menu gone and focus in the new one; Escape waits for the menu to close. 60/60 under load. Quarantine entry left for risa ci to remove.
+
 ### B-1103 · bug · CI: the build job fails on dev
 
 - status: staging
@@ -11691,3 +11939,137 @@ Finished items (landed, staging, live and dropped), moved here from [backlog.md]
 
 - 2026-11-28 (prd/code-health-8): [ci-key job-build] Fails on dev too (a brake); found by prd/code-health-8 in https://github.com/caretook/caretook.com/actions/runs/46223038217.
 - 2026-11-28 (prd/code-health-8): Fails on dev too (a brake); found by b7d6236a in https://github.com/caretook/caretook.com/actions/runs/46223038217.
+
+### B-1104 · bug · Flaky booklet browser test: unticking the front page empties ?pages= and disables Print
+
+- status: staging
+- prd: fixes-tooling
+- owner: prd/fixes-tooling
+- commit: 16f46082e
+
+- 2026-11-29 (prd/med-intervals): Flaked (failed, then flaky) in prd/med-intervals CI components run https://github.com/caretook/caretook.com/actions/runs/46229209256 at 11d737e5; med-intervals touches no booklet or print file. apps/web/app/routes/app/groups/booklet/booklet.browser.test.tsx
+- 2026-11-29 (slice/fixes-tooling/118): Cause: a tick built ?pages= from the last render's URL, so a tick made before the previous one's navigation committed lost it (deterministic repro: two DOM clicks in one task). Fixed in route.tsx (ticks build on the last one asked for); new component test; 20/20. Slice 118, e09a74138.
+
+### B-1105 · bug · From-given interval chain seeds from the newest dose before yesterday even when it was an extra, so an overdue instance shifts when the query window moves
+
+- status: landed
+- prd: med-intervals
+- owner: prd/med-intervals
+- commit: 65af93c7d
+
+- 2026-11-29 (prd/med-intervals): Codex P2 on PR #387 (slice 3, 11d737e). Not live: no interval schedule can be saved until slice 4; fix before slice 4 lands. dueDoses.ts intervalDoseSlots lastAnswer; lastAnswersQuery (dueDoses.sync.ts) and timelineEntryModel.latestDoses keep only the latest row. Keep the dose that actually answered the chain.
+
+### B-1106 · bug · Switching a medication from a clock schedule to an interval drops yesterday's clock slots, so its given and missed doses vanish from yesterday and missed
+
+- status: landed
+- prd: med-intervals
+- owner: prd/med-intervals
+- commit: 65af93c7d
+
+- 2026-11-29 (prd/med-intervals): Codex P2 on PR #387 (slice 3, 11d737e). Not live: no interval schedule can be saved until slice 4; fix before slice 4 lands. dueDoses.ts filters interval meds out before expandSlots; history.slotsOn could rebuild them. Overlaps slice 5 (scheduleHistory).
+
+### B-1107 · bug · Timeline medication strip shows the wrong next interval dose after today's last one: it assumes tomorrow repeats today's first time
+
+- status: landed
+- prd: med-intervals
+- owner: prd/med-intervals
+- commit: 4bbca2df9
+
+- 2026-11-29 (prd/med-intervals): Codex P2 on PR #387 (slice 3, 11d737e). Not live: no interval schedule can be saved until slice 4; fix before slice 4 lands. dueDoses.ts isToday drops tomorrow's instance; useMedicationStrip/medicationStrip fall back to a daily repeat. Pass the real upcoming instance.
+- 2026-11-29 (slice/med-intervals/8): Slice 8 (2edc92a0d): DueDoses.tomorrow holds each interval medication's next dose past midnight; the strip picks the earlier of it and the clock passes' repeat.
+
+### B-1108 · bug · A from-given interval dose overdue over a day gets different slot ids depending on when it's logged, so two offline members can write duplicates
+
+- status: landed
+- prd: med-intervals
+- owner: prd/med-intervals
+- commit: 4bbca2df9
+
+- 2026-11-29 (prd/med-intervals): Codex P2 on PR #387 (slice 3, 11d737e). Not live: no interval schedule can be saved until slice 4; fix before slice 4 lands. duePasses.ts doseSlotMoment rebuilds the moment from scheduledFor+occurredAt; at the window edge it picks a different day. Carry the instance's actual at through dose planning. Sync correctness.
+- 2026-11-29 (prd/med-intervals): Slice 5 (cffb7e819): Given all, the strip and server log_dose key by the instance's moment. One-tap Given (todayDose.ts) and the Dose sheet still rebuild it: slice 8.
+- 2026-11-29 (slice/med-intervals/8): Slice 8 (2edc92a0d): one-tap Given/Skipped/Refused (usePassLog.logSlot via slotDose) and the Dose sheet (hidden slotAt) carry the interval slot's moment; todayDose.ts is only As-needed Log, so it needed no change.
+- 2026-11-29 (slice/med-intervals/8): Slice 8 (2edc92a0d): one-tap Given, Skipped and Refused (usePassLog.logSlot via slotDose) and the Dose sheet (a hidden slotAt) carry the interval slot's moment. todayDose.ts serves only the As-needed Log, so it needed no change.
+
+### B-1110 · bug · Saving a medication form drops an interval schedule's own amount (only the connector can set it), so an edit silently clears it
+
+- status: landed
+- prd: med-intervals
+- owner: prd/med-intervals
+- commit: 55721cdb7
+
+- 2026-11-29 (prd/med-intervals): Found in slice 4's hand-off (prd/med-intervals): IntervalFields has no amount field; medicationFromForm builds the interval kind without amount. Either show the amount or keep the stored one on save.
+
+### B-1111 · change · Tests: drop word-for-word copy pins in apps/web/app/routes/app/groups/timeline/ (part of B-907)
+
+- status: landed
+- prd: fixes-tooling
+- owner: prd/fixes-tooling
+- commit: 7082d864d
+
+- 2026-11-29 (prd/fixes-tooling): Split from B-907 (no word-for-word UI copy pins; keep built text and legally versioned text).
+
+### B-1112 · change · Tests: drop word-for-word copy pins in apps/web/app/components/ui/ (part of B-907)
+
+- status: landed
+- prd: fixes-tooling
+- owner: prd/fixes-tooling
+- commit: 7082d864d
+
+- 2026-11-29 (prd/fixes-tooling): Split from B-907 (no word-for-word UI copy pins; keep built text and legally versioned text).
+
+### B-1113 · change · Tests: drop word-for-word copy pins in apps/web/app/components/ outside ui/ (part of B-907)
+
+- status: landed
+- prd: fixes-tooling
+- owner: prd/fixes-tooling
+- commit: 7082d864d
+
+- 2026-11-29 (prd/fixes-tooling): Split from B-907 (no word-for-word UI copy pins; keep built text and legally versioned text).
+
+### B-1114 · change · Tests: drop word-for-word copy pins in apps/web/app/routes/app/groups/ settings, planner, profile, todos, todo (part of B-907)
+
+- status: landed
+- prd: fixes-tooling
+- owner: prd/fixes-tooling
+- commit: 1fa629a1e
+
+- 2026-11-29 (prd/fixes-tooling): Split from B-907 (no word-for-word UI copy pins; keep built text and legally versioned text).
+- 2026-11-29 (slice/fixes-tooling/124): Slice 124 part 1 (705f0f02a): settings/ done, 15 files, 172 tests green. planner/, profile/, todos/, todo/ still to do (context hand-off).
+- 2026-11-29 (slice/fixes-tooling/124): Slice 124 part 2 (4a28fac0f): planner/, profile/, todos/, todo/ done (14 files); slice check passed. Slice complete.
+
+### B-1115 · change · Tests: drop word-for-word copy pins in the other apps/web/app/routes/ tests, medications excepted (part of B-907)
+
+- status: landed
+- prd: fixes-tooling
+- owner: prd/fixes-tooling
+- commit: 67ef31b31
+
+- 2026-11-29 (prd/fixes-tooling): Split from B-907 (no word-for-word UI copy pins; keep built text and legally versioned text).
+- 2026-11-29 (slice/fixes-tooling/125): Part two (22d2a5b1b): 33 files under app/groups entry, layout, search, setup, providers, provider; app/layout signOut, pullToRefresh, typeface; connectors; marketing (layout, pages, meta); sign-in. Per-file counts in slice 125's hand-off. Inline copy with no export (Delete this note?, Event saved, No providers match, Choose at least one day, the no-recipient error) was dropped or made structural.
+
+### B-1116 · bug · An interval dose answered just before a range starts drops its in-range slot, so visit prep undercounts and yesterday loses an early-answered midnight dose
+
+- status: landed
+- prd: med-intervals
+- owner: prd/med-intervals
+- commit: 55721cdb7
+
+- 2026-11-29 (prd/med-intervals): Codex P2 on PR #391 (13a0a65), dueDoses.ts:461 intervalDoseSlots: the seed-removal filter drops an instance whose answer is before the range even when its due time (instance.at) is inside it. Filter only instances whose at is also before the range. Not live until wave 4 lands; small.
+
+### B-1118 · change · Tests: drop word-for-word copy pins in the app/groups/booklet/ and periods/ tests (part of B-907)
+
+- status: landed
+- prd: fixes-tooling
+- owner: prd/fixes-tooling
+- commit: b0826155f
+
+- 2026-11-29 (prd/fixes-tooling): Split from B-907 (no word-for-word UI copy pins; keep built text and legally versioned text). Wave 19, slice 126.
+
+### B-1119 · change · Tests: drop word-for-word copy pins in the app/groups/medication/ tests (part of B-907)
+
+- status: landed
+- prd: fixes-tooling
+- owner: prd/fixes-tooling
+- commit: 354505e61
+
+- 2026-11-29 (prd/fixes-tooling): 2026-11-29: split from B-907; medication/ (singular) isn't med-intervals' hot path (only medications/ is), so it runs now; B-907 keeps medications/ and the umbrella.
