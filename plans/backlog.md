@@ -259,7 +259,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1126 | bug | triaged | fixes-ui |  | Jot window jumps up and cuts off its top when the keyboard opens (installed PWA only) |
 | B-1127 | bug | ready | fixes-perf | prd/fixes-perf | Jot is too slow to open on the first tap; quick entry has to feel instant |
 | B-1128 | bug | triaged | fixes-ui |  | Jot doesn't focus its input on open; the user should be able to type at once |
-| B-1129 | change | inbox |  |  | Tab bar and Jot, design pass 4: tinted inset active tab, Fable's timeline icon and Jot mark,… |
+| B-1129 | change | triaged | hotfix-jot-nav |  | Tab bar and Jot, design pass 4: tinted inset active tab, Fable's timeline icon and Jot mark,… |
 
 ## Items
 
@@ -1253,9 +1253,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1129 · change · Tab bar and Jot, design pass 4: tinted inset active tab, Fable's timeline icon and Jot mark,…
 
-- status: inbox
-- prd:
+- status: triaged
+- prd: hotfix-jot-nav
 - owner:
 - commit:
 
 - 2026-11-29 (Robert Bo Davis): From the inbox: Tab bar and Jot, design pass 4: tinted inset active tab, Fable's timeline icon and Jot mark, thinner bar; Jot floats lower right on tablet and desktop / Approved by the user 2026-11-29 ('That is it. Send it. I want it Asap.'). Spec: /Users/bo/git/caretook/caretook.com/.local/jot-footer-nav/pass-4.html (mockup, approved) and README.md + icons/ there (Fable's handoff; use only the parts below). Mockup: https://claude.ai/artifact/8XCMiZFJSaMVT5KMWZJpbk. Phone tab bar: 48px tall (was 3.5rem); active tab a tinted pill inset 4px (primary 16% light / 34% dark, icon primary deepened / lightened), not solid primary; Timeline icon = Fable's icons/timeline.svg; other tabs stay lucide. Jot circle stays 68px, raised 14px above the bar's top (overhangs ~6px below); its mark = Fable's icons/jot.svg on a primary disc, 1.5px white rim (90% light / 30% dark) and a primary glow; colours from theme tokens, not Fable's hexes. Tablet and desktop: Jot leaves the header and is a fixed 56px button lower right, 24px in plus safe area; toasts clear it. Header current section uses the same tint. (inbox key 7838ba089cf4)
+- 2026-11-29 (Robert Bo Davis): Hotfix on the user's word (ASAP), hotfix/jot-nav. Safe alongside fixes-perf (it touches only quick-entry suggestions, not the tab bar or header).
