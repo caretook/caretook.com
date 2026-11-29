@@ -8,7 +8,9 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now (2026-11-28, hand-over):** waves 1 (slices 1–3, PR #369) and 2 (slice 4, PR #371) **landed** in dev. Wave 2: merged 6d14b245f, `risa sync --force` past dev brake B-1071 as 7f612bf0d, components green (run 46207361737), Codex clean, tags doc folded; to-test `to-test/2026-11-28-1945-tags-4.md`, report a463. No slice worktrees left. Next session: wave 3 = slice 5 (the bar and its pure filter module; unit tests; model per the handbook's _Models_: opus, it has filter logic). Browser checks: `--changed` only, never `--suite` unasked (the user's standing rule). Filed earlier: B-1087 (fixes-bug), B-1089 (fixes-tooling flake). Notes: slice 1 changed `easyRoleRedirect` (easy roles on `/planner/tags` land on Upcoming; Past still goes to the Timeline); slice 4's row re-read on a row-only edit has no test of its own.
+**Now (2026-11-28, wave 3):** synced (already up to date with dev); slice 5 started: worktree `tags-4-5`, agent spawned on opus. Backlog checked: nothing new for tags-4.
+
+**Before (hand-over):** waves 1 (slices 1–3, PR #369) and 2 (slice 4, PR #371) **landed** in dev. Wave 2: merged 6d14b245f, `risa sync --force` past dev brake B-1071 as 7f612bf0d, components green (run 46207361737), Codex clean, tags doc folded; to-test `to-test/2026-11-28-1945-tags-4.md`, report a463. No slice worktrees left. Next session: wave 3 = slice 5 (the bar and its pure filter module; unit tests; model per the handbook's _Models_: opus, it has filter logic). Browser checks: `--changed` only, never `--suite` unasked (the user's standing rule). Filed earlier: B-1087 (fixes-bug), B-1089 (fixes-tooling flake). Notes: slice 1 changed `easyRoleRedirect` (easy roles on `/planner/tags` land on Upcoming; Past still goes to the Timeline); slice 4's row re-read on a row-only edit has no test of its own.
 
 | Slice | Wave | State   | Merge into `prd/tags-4` (slice commits) |
 | ----- | ---- | ------- | --------------------------------------- |
@@ -16,7 +18,7 @@
 | 2     | 1    | merged  | ee10842f2 (dd68e8369)                   |
 | 3     | 1    | merged  | 9efb7b67f (12c7f2d9f)                   |
 | 4     | 2    | merged  | 6d14b245f (346d6dd5a)                   |
-| 5     | 3    | planned |                                         |
+| 5     | 3    | working |                                         |
 | 6     | 4    | planned |                                         |
 
 ## Architectural decisions
