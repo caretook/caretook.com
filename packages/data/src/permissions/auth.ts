@@ -48,6 +48,8 @@ export const AUTH_PERMISSIONS = {
         disabledReason: SYSTEM_ONLY,
         // The account's own group limit: staff set it as the system.
         groupLimit: SYSTEM_ONLY,
+        // Two-factor is turned on and off through Better Auth, as the system.
+        twoFactorEnabled: SYSTEM_ONLY,
       },
     },
     // Members can delete their own account (a consumer-health-data requirement).
@@ -74,6 +76,8 @@ export const AUTH_PERMISSIONS = {
   verificationSchema: SYSTEM_ONLY_SCHEMA,
 
   jwksSchema: SYSTEM_ONLY_SCHEMA,
+
+  twoFactorSchema: SYSTEM_ONLY_SCHEMA,
 
   // The OAuth provider plugin's tables, likewise.
   oauthClientSchema: SYSTEM_ONLY_SCHEMA,
