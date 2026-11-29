@@ -10,6 +10,8 @@
 
 **Models:** every slice on opus (each moves queries and derives row types: real logic).
 
+**Wave 1:** slice 1 worktree `.loops/code-health-6-1` made, opus agent spawned 2026-11-28; `risa watch` running.
+
 | Slice | Wave | State   | Merge into `prd/code-health-6` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
 | 1     | 1    | started |                                                |
