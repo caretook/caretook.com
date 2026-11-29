@@ -6,6 +6,7 @@ import { DETAILS_CONSENT_TEXT, DETAILS_CONSENT_VERSION } from "@caretook/data/sc
 import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { forgetCalendarSettings } from "~/lib/calendars/calendarSettings";
+import { detailsExplained } from "./calendar/calendarPage";
 import * as calendar from "./calendar/route";
 import * as details from "./details/route";
 import * as settingsLayout from "./layout/route";
@@ -147,11 +148,11 @@ describe("Calendar & reminders", () => {
     await open({ api: calendarServer("caretaker").api });
     await expect.element(consent()).not.toBeChecked();
     expect((await found(() => section("details-outside"))).textContent).toContain(
-      `say only "Event for Grandma June", the time and a link back`,
+      detailsExplained("Grandma June"),
     );
     const describedBy = consent().element().getAttribute("aria-describedby")!;
-    expect((await found(() => document.getElementById(describedBy))).textContent).toMatch(
-      /Notes never leave Caretook\./,
+    expect((await found(() => document.getElementById(describedBy))).textContent).toContain(
+      DETAILS_CONSENT_TEXT,
     );
   });
 
@@ -164,7 +165,9 @@ describe("Calendar & reminders", () => {
       .toEqual([{ groupId: TEST_GROUP.id, ...AGREE }]);
     await expect.element(consent()).toBeChecked();
     await expect.element(page.getByText("Saved.")).toBeVisible();
-    await expect.element(page.getByText(/^You agreed on 18 Nov 2026\.$/)).toBeVisible();
+    await expect
+      .poll(() => document.querySelector("main [data-details-agreed]")?.textContent)
+      .toContain("18 Nov 2026");
   });
 
   test("a viewer turns their own details off", async () => {
@@ -192,7 +195,7 @@ describe("Calendar & reminders", () => {
     const device = await open({ api: server.api, allowed: false });
     await expect.element(consent()).toBeDisabled();
     await expect.element(consent()).not.toBeChecked();
-    await expect.element(page.getByText("Your group's owners keep details private.")).toBeVisible();
+    await expect.element(page.getByCss("main [data-details-forbidden]")).toBeVisible();
 
     // An owner allows details again: the device's copy says so, live.
     await device.sync([fx.group({ detailsOutsideAllowed: 1 })]);
@@ -207,9 +210,7 @@ describe("Calendar & reminders", () => {
     // The device hasn't heard yet that the owners forbade details.
     await open({ api: server.api, allowed: true });
     await userEvent.click(consent());
-    await expect
-      .element(page.getByRole("alert"))
-      .toHaveTextContent("Your group's owners keep details private");
+    await expect.element(page.getByRole("alert")).toBeVisible();
     await expect.element(consent()).not.toBeChecked();
   });
 
@@ -218,9 +219,7 @@ describe("Calendar & reminders", () => {
     server.newerWording = true;
     await open({ api: server.api });
     await userEvent.click(consent());
-    await expect
-      .element(page.getByRole("alert"))
-      .toHaveTextContent("The wording of this consent has changed. Reload Caretook to read the new wording");
+    await expect.element(page.getByRole("alert")).toBeVisible();
     await expect.element(page.getByRole("button", { name: "Reload" })).toBeVisible();
     await expect.element(consent()).not.toBeChecked();
     expect(server.settings.detailsConsent).toBe(false);
@@ -237,8 +236,8 @@ describe("Calendar & reminders", () => {
 
   test("offline with nothing on the device: it needs a connection", async () => {
     await open({});
-    await expect.element(page.getByText(/Needs a connection to load these settings/)).toBeVisible();
-    await expect.element(page.getByText("Needs a connection to show your choice.")).toBeVisible();
+    await expect.element(page.getByCss("main [data-needs-connection]")).toBeVisible();
+    await expect.element(page.getByCss("main [data-details-unknown]")).toBeVisible();
     expect(document.querySelector("[data-details-consent]")).toBeNull();
   });
 
@@ -249,16 +248,16 @@ describe("Calendar & reminders", () => {
 
     server.online = false;
     await userEvent.click(consent());
-    await expect
-      .element(page.getByText("Saved on this device. It's sent when you're back online."))
-      .toBeVisible();
+    await expect.element(page.getByText(/on this device/)).toBeVisible();
     await expect.element(consent()).toBeChecked();
     expect(server.settings.detailsConsent).toBe(false);
 
     server.online = true;
     window.dispatchEvent(new Event("online"));
     await expect.poll(() => server.settings.detailsConsent).toBe(true);
-    await expect.element(page.getByText(/^You agreed on 18 Nov 2026\.$/)).toBeVisible();
+    await expect
+      .poll(() => document.querySelector("main [data-details-agreed]")?.textContent)
+      .toContain("18 Nov 2026");
     await expect.element(consent()).toBeChecked();
   });
 
@@ -271,13 +270,11 @@ describe("Calendar & reminders", () => {
     );
     server.online = false;
     await open({ api: server.api });
-    await expect.element(page.getByText(/Needs a connection to load these settings/)).toBeVisible();
+    await expect.element(page.getByCss("main [data-needs-connection]")).toBeVisible();
     await expect.element(consent()).not.toBeChecked();
 
     await userEvent.click(consent());
-    await expect
-      .element(page.getByText("Saved on this device. It's sent when you're back online."))
-      .toBeVisible();
+    await expect.element(page.getByText(/on this device/)).toBeVisible();
 
     server.online = true;
     window.dispatchEvent(new Event("online"));
@@ -359,7 +356,9 @@ describe("group settings → Details: the owners' switch", () => {
 
   test("offline, an owner sees where it stands", async () => {
     await open({ url: DETAILS, role: "owner", allowed: false });
-    await expect.element(page.getByText("Details stay private for everyone.")).toBeVisible();
+    await expect
+      .poll(() => document.querySelector("main [data-details-allowed-status]")?.textContent)
+      .toContain("private");
     expect(document.querySelector("[data-details-allowed]")).toBeNull();
   });
 

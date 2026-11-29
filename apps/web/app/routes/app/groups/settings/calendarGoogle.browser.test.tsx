@@ -5,7 +5,15 @@ import type { GoogleStatus } from "./calendar/useGoogleStatus";
 import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { forgetCalendarSettings } from "~/lib/calendars/calendarSettings";
-import { syncedText } from "./calendar/googleCardView";
+import {
+  DISCONNECT_MESSAGE,
+  GOOGLE_ERROR_TEXT,
+  GOOGLE_EXPLAINED,
+  GOOGLE_OFFLINE,
+  GOOGLE_OUTCOME_TEXT,
+  GOOGLE_UNAVAILABLE,
+  syncedText,
+} from "./calendar/googleCardView";
 import * as calendar from "./calendar/route";
 import * as settingsLayout from "./layout/route";
 import { apiCalls } from "../../../../../test/api";
@@ -98,12 +106,12 @@ describe("the Google Calendar card", () => {
     const connect = page.getByRole("link", { name: "Connect Google Calendar" });
     await expect.element(connect).toBeVisible();
     expect(connect.element().getAttribute("href")).toBe(`/api/google/connect?groupId=${TEST_GROUP.id}`);
-    await expect.poll(() => card()?.textContent).toContain("Your other calendars are never read or changed.");
+    await expect.poll(() => card()?.textContent).toContain(GOOGLE_EXPLAINED);
   });
 
   test("says when Google isn't set up here", async () => {
     await open({ api: googleServer("caretaker", { connected: false, configured: false }).api });
-    await expect.element(page.getByText("Google Calendar isn't set up here yet.")).toBeVisible();
+    await expect.element(page.getByText(GOOGLE_UNAVAILABLE)).toBeVisible();
     await expect.poll(() => card()?.querySelector("a")).toBeNull();
   });
 
@@ -112,8 +120,9 @@ describe("the Google Calendar card", () => {
     await expect.element(page.getByText("Caretook: Grandma June")).toBeVisible();
     // In the viewer's zone (9:05 in Los Angeles, 12:05 in New York); the wording
     // itself is pinned in googleCardView.test.ts.
-    const synced = syncedText(PUSHED_AT);
-    await expect.element(page.getByText(`Last synced ${synced}.`)).toBeVisible();
+    await expect
+      .poll(() => document.querySelector("[data-google-synced]")?.textContent)
+      .toContain(syncedText(PUSHED_AT));
     await expect.element(disconnectButton()).toBeVisible();
     await expect.poll(() => card()?.querySelector("[data-google-error]")).toBeNull();
   });
@@ -121,7 +130,7 @@ describe("the Google Calendar card", () => {
   test("after a refused token, says so and offers Reconnect Google", async () => {
     await open({ api: googleServer("caretaker", { ...CONNECTED, error: "revoked" }).api });
     const error = await found(() => card()?.querySelector("[data-google-error]"));
-    expect(error.textContent).toContain("Google stopped Caretook's access");
+    expect(error.textContent).toBe(GOOGLE_ERROR_TEXT.revoked);
     const reconnect = page.getByRole("link", { name: "Reconnect Google" });
     expect(reconnect.element().getAttribute("href")).toBe(`/api/google/connect?groupId=${TEST_GROUP.id}`);
   });
@@ -131,8 +140,7 @@ describe("the Google Calendar card", () => {
     await open({ api: server.api });
     await userEvent.click(disconnectButton());
     const dialog = await found(() => document.querySelector<HTMLDialogElement>("dialog[open]"));
-    expect(dialog.textContent).toContain("Disconnect Google Calendar?");
-    expect(dialog.textContent).toContain("The calendar stays in Google but stops updating.");
+    expect(dialog.textContent).toContain(DISCONNECT_MESSAGE);
 
     // Cancel keeps it.
     await userEvent.click(page.getByRole("button", { name: "Cancel" }));
@@ -150,7 +158,9 @@ describe("the Google Calendar card", () => {
 
   test("says how Connect went when Google sends the member back", async () => {
     await open({ url: `${CALENDAR}?google=connected`, api: googleServer("caretaker", CONNECTED).api });
-    await expect.element(page.getByText(/^Google Calendar is connected\./)).toBeVisible();
+    await expect
+      .element(page.getByCss("[data-google-outcome]"))
+      .toHaveTextContent(GOOGLE_OUTCOME_TEXT.connected!.text);
   });
 
   test("says when the sign-in at Google expired", async () => {
@@ -158,16 +168,14 @@ describe("the Google Calendar card", () => {
       url: `${CALENDAR}?google=expired`,
       api: googleServer("caretaker", { connected: false, configured: true }).api,
     });
-    await expect
-      .element(page.getByRole("alert"))
-      .toHaveTextContent("That Google sign-in expired. Try Connect again.");
+    await expect.element(page.getByRole("alert")).toHaveTextContent(GOOGLE_OUTCOME_TEXT.expired!.text);
   });
 
   test("needs a connection", async () => {
     const server = googleServer("caretaker", CONNECTED);
     server.online = false;
     await open({ api: server.api });
-    await expect.element(page.getByText("Needs a connection to show Google Calendar.")).toBeVisible();
+    await expect.element(page.getByText(GOOGLE_OFFLINE)).toBeVisible();
     await expect.poll(() => card()?.querySelector("button, a")).toBeNull();
   });
 });
