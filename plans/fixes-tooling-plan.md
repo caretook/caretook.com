@@ -24,8 +24,16 @@ Small tooling fixes: scripts, checks, tests and flakes. There is no PRD: this pl
 - **Watch:** wait on a check with `risa wait check`; confirm any failure alone 3x before calling it a flake. Agent shells need Node 24 first on PATH (`$HOME/.nvm/versions/node/v24.*/bin`).
 - Gotchas: this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`).
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+| Slice | Item   | State                                   | Merge |
+| ----- | ------ | --------------------------------------- | ----- |
+| 113   | B-1065 | working (opus agent spawned 2026-11-29) | —     |
+| 114   | B-1068 | working (opus agent spawned 2026-11-29) | —     |
+| 115   | B-1097 | working (opus agent spawned 2026-11-29) | —     |
+| 116   | B-1089 | working (opus agent spawned 2026-11-29) | —     |
+| 117   | B-1102 | working (opus agent spawned 2026-11-29) | —     |
+| 118   | B-1104 | working (opus agent spawned 2026-11-29) | —     |
+| 119   | B-791  | working (opus agent spawned 2026-11-29) | —     |
+| 120   | B-1073 | working (opus agent spawned 2026-11-29) | —     |
 
 ## Wave 1
 
