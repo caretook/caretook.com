@@ -28,6 +28,9 @@ const picks = () =>
   [...document.querySelectorAll<HTMLInputElement>("main [data-booklet-pick]")].map(
     (box) => `${box.dataset.bookletPick}${box.checked ? "+" : "-"}`,
   );
+/** These pages' entries, in the checklist's order: the booklet's other pages come and go by role. */
+const OURS = ["front", "medications", "weekly"];
+const ourPicks = () => picks().filter((p) => OURS.includes(p.slice(0, -1)));
 const shownPages = () =>
   [...document.querySelectorAll<HTMLElement>("main [data-booklet-page]")].map((p) => p.dataset.bookletPage);
 const within = (id: string, sel: string) =>
@@ -68,8 +71,8 @@ afterEach(async () => {
 describe("the medication pages in the booklet", () => {
   test("a member's booklet has the front page, the medication list and the weekly chart in order, all ticked; the list as on its own page; the chart from this Monday with G, S and R boxes", async () => {
     await open();
-    await expect.poll(picks).toEqual(["front+", "medications+", "weekly+"]);
-    expect(shownPages()).toEqual(["front", "medications", "weekly"]);
+    await expect.poll(ourPicks).toEqual(["front+", "medications+", "weekly+"]);
+    expect(shownPages().filter((id) => id && OURS.includes(id))).toEqual(OURS);
     await expect.poll(listPage).toEqual({
       lisinopril: true,
       allergies: ["Penicillin (hives, severe)"],
@@ -87,7 +90,7 @@ describe("the medication pages in the booklet", () => {
 
   test("a viewer gets both pages", async () => {
     await open("viewer");
-    await expect.poll(picks).toEqual(["front+", "medications+", "weekly+"]);
+    await expect.poll(ourPicks).toEqual(["front+", "medications+", "weekly+"]);
     await expect.poll(() => listPage().lisinopril).toBe(true);
     await expect.poll(() => weeklyPage().firstDay).toBe(THIS_MONDAY);
   });
