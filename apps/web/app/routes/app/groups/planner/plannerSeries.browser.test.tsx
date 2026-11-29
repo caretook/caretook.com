@@ -337,14 +337,25 @@ describe("the card's time line", () => {
 });
 
 describe("on the timeline", () => {
-  test("an upcoming visit's ⋯ asks; one that has started doesn't (the plain confirm)", async () => {
-    await openPlanner({ url: TIMELINE_URL, extra: SERIES });
+  test("an upcoming visit's ⋯ asks; one that has started doesn't (it goes at once)", async () => {
+    const device = await openPlanner({ url: TIMELINE_URL, extra: SERIES });
     const rowActions = (id: string) =>
       getByCss(`main li:has(a[href$="/entries/${id}"]) button[aria-label^="Actions for"]`);
     await openMenu(rowActions(WED_18.id));
     expect(menuItems()).not.toContain("Edit");
     await userEvent.click(menuItem("Delete"));
-    await expect.poll(() => document.querySelector("dialog[open]")).not.toBeNull();
+    await expect
+      .poll(
+        async () =>
+          (
+            await device.query<{ gone: number }>(
+              `SELECT deleted_at IS NOT NULL AS gone FROM timeline_entry WHERE id = ?`,
+              [WED_18.id],
+            )
+          )[0]?.gone,
+      )
+      .toBe(1);
+    expect(document.querySelector("dialog[open]")).toBeNull();
     expect(SCOPE()).toBeNull();
   });
 });

@@ -11,6 +11,7 @@ export type { ScopeAsk } from "./useSeriesScope";
 export { useSeriesScope } from "./useSeriesScope";
 export { useRemindMe } from "./useRemindMe";
 export { useEventCancel } from "./useEventCancel";
+export { entryDeletedLabel, useEntryRemoval } from "./useEntryRemoval";
 export type { RescheduleTarget } from "./useEventReschedule";
 export { useEventReschedule } from "./useEventReschedule";
 export { MedicationHeading } from "./MedicationEntryText";

@@ -97,10 +97,7 @@ function TodoPage({ loaderData, params }: Route.ComponentProps) {
           state={page.state}
           via={todo.via}
           editors={!deleted && <EditorAvatars documentId={todoId} groupId={groupId} viewerId={db.userId} />}
-          actions={
-            group.canWrite &&
-            !deleted && <TodoMenu todo={todo} subtasks={tree.descendants.length} onDelete={deleting} />
-          }
+          actions={group.canWrite && !deleted && <TodoMenu todo={todo} onDelete={deleting} />}
           tags={
             !deleted &&
             (mayTag || tags.length > 0) && (
