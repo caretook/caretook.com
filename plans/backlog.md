@@ -136,7 +136,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `care-booklet` | done | `data-rights` | `apps/web/app/routes/app/groups/booklet/`, `apps/web/app/lib/booklet/`, `apps/web/app/lib/app-shell/appUrls.ts`, `apps/web/app/routes.ts`, `scripts/project/check-areas.d/booklet`, `apps/web/app/routes/app/groups/profile/ProfileHeader.tsx`, `apps/web/app/routes/app/groups/profile/profile.browser.test.tsx`, `apps/web/app/routes/app/groups/profile/print/index.ts`, `apps/web/app/routes/app/groups/medications/print/index.ts`, `apps/web/app/routes/app/groups/medications/print/week/index.ts` | Printed care booklet (B-918): profile front page, medication list, weekly sheet, emergency sheet, providers list; pick pages by hand. Released 2026-11-28 after inline triage; guide pages (B-919) in care-booklet-2. |
 | `marketing-4` | done | `care-booklet` | `apps/web/app/routes/marketing/features/content`, `apps/web/app/routes/marketing/home/content`, `apps/web/app/routes/marketing/faq/content` | Marketing for the printed care booklet (B-1035), once care-booklet lands. Describe two-way (written notes coming back through a connected AI) only for sheets whose read-back has shipped: the weekly medication sheet (B-917) now, the rest with care-booklet-2. **The user reviews and approves the copy during planning:** the planner files an ask (--waits) with each proposed page change and its draft text, and lands the plan only after the user approves. |
 | `care-booklet-2` | hold (2026-11-28: needs a guide content source; WAY off (user, 2026-11-26)) | `care-booklet`, `care-booklet-3` | — | Printed medication guide pages (B-919), split from care-booklet on the user's word 2026-11-28: needs a source for guide content (vendor or member-written) and a look at what we may print. |
-| `med-intervals` | — | `connectors-3` | `packages/data/src/db/schema/medications/`, `apps/web/app/lib/medications/`, `apps/web/app/routes/app/groups/medications/`, `packages/data/src/services/assistantActionService.ts`, `packages/data/src/services/medicationService.ts`, `packages/api/src/connectors/tools/` | Every-N-hours schedules for medications and Med times (B-938). |
+| `med-intervals` | done | `connectors-3` | `packages/data/src/db/schema/medications/`, `apps/web/app/lib/medications/`, `apps/web/app/routes/app/groups/medications/`, `packages/data/src/services/assistantActionService.ts`, `packages/data/src/services/medicationService.ts`, `packages/api/src/connectors/tools/` | Every-N-hours schedules for medications and Med times (B-938). |
 | `i18n` | alone | `simple-mode` | `apps/web/app/components/`, `apps/web/app/lib/core/format.ts`, `packages/data/`, `apps/web/app/root.tsx`, `packages/notifications/`, `pnpm-workspace.yaml`, `scripts/build/budget.json` | [PRD](i18n-prd.md), [plan](i18n-plan.md): 11 slices, waves 1 → 2 → (3, 4, 5, 6) → (7, 8, 9, 10) → 11: a per-user language (English and Spanish, AI-drafted, review before launch) in `user.preferences` with a cookie for server rendering; typed catalogs on `i18next` and `react-i18next`; format helpers, error codes and label maps take the language; the app swept area by area; emails, the invite's language, calendar text and the public site at `/es/`; a lint rule against literal text (`eslint-plugin-i18next`, dev). Quick entry is a plain box for non-English users; search matching, the connector and `/admin` stay English (B-209). Slice 8 adds a migration (one nullable invite column); three dependencies approved 2026-11-21; slice 1 needs a stack. **Ready to start** once its start condition holds · Depends on: `list-filters` (last item B-249), `planner-2` (last item B-248), the current `quick-fixes` wave and `simple-mode` (last items B-221, B-400) in `dev`; **runs alone** (tooling-only work beside it) · Hot files: every user-facing string: all `/app`, sign-in and marketing routes, `components/`, `lib/core/format.ts` and the other format helpers, the label maps in `packages/data` schema, `userPreferences.ts`, `root.tsx`, the service worker, `packages/notifications` templates and registry, the invite schema and service, `calendarText.ts`, ESLint config, `pnpm-workspace.yaml`, `scripts/build/budget.json` |
 | `med-intervals-2` | — | `med-intervals` | — | Interval Med times and as-needed Med times; part 2 of B-938 (B-981) |
 | `tags-4` | — | `tags-3` | `apps/web/app/routes/app/groups/planner/`, `apps/web/app/lib/appointments/urls.ts`, `apps/web/app/lib/tags/tagItems`, `apps/web/app/lib/search/search.sync.ts`, `apps/web/app/routes/app/groups/search/loadSearch.ts`, `apps/web/app/routes/app/groups/search/EntryResultItem.tsx`, `apps/web/app/routes/app/groups/search/ProviderResultItem.tsx`, `packages/data/src/db/schema/app-shell/userPreferences.ts`, `packages/data/src/db/schema/schemaExports.test.ts`, `packages/api/src/app-shell/me.ts`, `packages/api/src/router.int.test.ts`, `apps/web/app/lib/app-shell/me.ts` | — |
@@ -271,9 +271,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1142 | feature | triaged | account-security-5 |  | Account settings: change your email (current inbox approves, new inbox confirms); cut from B-338 |
 | B-1143 | change | landed | fixes-ui | prd/fixes-ui | The /app header's buttons (search, group menu, account menu) are 32px tall, under the 44px tap target |
 | B-1144 | bug | landed | fixes-ui | prd/fixes-ui | Sign-out browser check (session-end) flaked on the staging candidate: tapping a row's kind filter… |
-| B-1145 | change | ready | fixes-ui | prd/fixes-ui | Timeline rows: the ⋯ menu sits above the author's avatar in both looks (Condensed puts it to the… |
+| B-1145 | change | landed | fixes-ui | prd/fixes-ui | Timeline rows: the ⋯ menu sits above the author's avatar in both looks (Condensed puts it to the… |
 | B-1146 | feature | triaged | med-intervals-2 |  | As-needed medications: a minimum hours between doses (e.g. at least 4 h), shown on Today and the… |
-| B-1147 | bug | ready | fixes-ui | prd/fixes-ui | Jot dialog: the label and close X should sit in the modal's top padding, so the 'Jot down what… |
+| B-1147 | bug | landed | fixes-ui | prd/fixes-ui | Jot dialog: the label and close X should sit in the modal's top padding, so the 'Jot down what… |
 | B-1148 | bug | landed | fixes-bug | prd/fixes-bug | Jot symptom/vitals parsing misses a unit before the number or with no space: 'bpm 97' and 'bpm97'… |
 | B-1149 | bug | triaged | fixes-bug |  | Printed to-do list (care booklet): nested to-dos' indents look wrong; every depth should print a… |
 | B-1150 | change | triaged | fixes-ui |  | Care booklet contacts page: 'Call first' and 'Care team' side by side, Call first the left column… |
@@ -1311,7 +1311,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1145 · change · Timeline rows: the ⋯ menu sits above the author's avatar in both looks (Condensed puts it to the…
 
-- status: ready
+- status: landed
 - prd: fixes-ui
 - owner: prd/fixes-ui
 - commit: 037ec6bd8
@@ -1331,7 +1331,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1147 · bug · Jot dialog: the label and close X should sit in the modal's top padding, so the 'Jot down what…
 
-- status: ready
+- status: landed
 - prd: fixes-ui
 - owner: prd/fixes-ui
 - commit: 037ec6bd8
