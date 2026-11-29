@@ -7,16 +7,16 @@ import { useMemo } from "react";
 import { useLiveQuery } from "../sync/index";
 import { symptomTypes } from "../sync/schema";
 
-// The group's symptom catalog on the device (symptom-catalog): the names the
+// The group's symptom catalog on the device: the names the
 // symptom sheet suggests, read from the local copy, so they work offline.
 // Rows arrive by sync (`symptom_type`, every member's), or are added here
 // with the entry that first uses a name (one local write; uploaded as a PUT
-// the server makes idempotent). Archiving and merging are the server's
-// (symptom-catalog-2): an archived row stays in the catalog, `archived`, so
+// the server makes idempotent). Archiving and merging are the server's:
+// an archived row stays in the catalog, `archived`, so
 // typing its name exactly still reuses it, but suggestions leave it out; a
 // tombstone (`replaced_by_id`, merged into another row) is never returned.
-// A write naming a tombstone saves as its replacement (symptom-catalog-3:
-// `resolveSymptom`, as the server does), so an offline entry shows the
+// A write naming a tombstone saves as its replacement
+// (`resolveSymptom`, as the server does), so an offline entry shows the
 // name it will have once uploaded.
 
 export type SymptomTypeRow = { id: string; name: string; archived: boolean };

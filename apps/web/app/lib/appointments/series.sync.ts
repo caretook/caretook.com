@@ -28,7 +28,7 @@ import {
 } from "../timeline/timeline.sync";
 import { addDays, dayInZone, SERIES_AHEAD_DAYS, seriesVisitId } from "@caretook/data/domain";
 
-// Repeating appointments on the device (appointments-2).
+// Repeating appointments on the device.
 // `createSeries` writes a series and its visits in one local transaction;
 // `seriesQuery` reads one for the entry page. Expanding a rule needs rrule
 // (`@caretook/data/series`), loaded here only when a series is written, so

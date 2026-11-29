@@ -20,7 +20,7 @@ import { readRows, toLocalTimestamp, toTimelineEntry } from "~/lib/timeline/time
 import { linkSuggestions, linkTypeWord, SUGGESTED_UPCOMING } from "./linkOptions";
 import { isEmptySearch, parseSearch } from "@caretook/data/domain";
 
-// The "Link to…" box's search (todo-links): what a todo can link to (its
+// The "Link to…" box's search: what a todo can link to (its
 // provider and medication slots, live notes and events) that matches the
 // typed text, through site search's device index and its tag match, in
 // site search's order. `lib/search` is used through its exports only.
