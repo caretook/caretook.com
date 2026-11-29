@@ -13,7 +13,7 @@ import { CopyToGroup, useCopyTargets } from "./CopyToGroup";
  * A writer's actions on a provider, the shape of every `DetailHeader`'s:
  * Edit (the directory's sheet, which comes back here) and ⋯ with Copy to
  * another group (when you write in another group); without it, no ⋯.
- * Tags are the header's `QuickTags` (tags-2). `onCopied` gets the copy's
+ * Tags are the header's `QuickTags`. `onCopied` gets the copy's
  * status line.
  */
 export function ProviderActions({

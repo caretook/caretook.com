@@ -12,7 +12,9 @@
 
 **Wave 2:** landed in dev as 6843361 via PR #416 (2026-11-29), CI components green (run 46263425865, bdb39589); Codex out of credits, landed --no-review; report filed. Slice 2: 86 comment lines in 70 files, 8 prefixes appended to `NAMED`, `LEFT` unchanged. Worktree removed; hot files back to the guard alone. GitHub's GraphQL gave two transient 504s on `land`'s PR read; a retry went through.
 
-**Wave 3:** slice 3 merged as 9c1c56610 (c4c0d4593): 62 comment lines in 39 files; `NAMED` has `apps/web/app/lib/` (replacing `lib/sync/`); `LEFT` gained three `lib/medications/` files (med-intervals; they still name `data-rights`, slice 6 retries). CI components green (run 46264777813, 89945a85); dev sync not needed; worktree removed; PR and Codex review next. Docs at landing: none until slice 6 (loop.md guard line).
+**Wave 3:** landed in dev as 37eb90bfa via PR #417 (2026-11-29), CI components green (run 46264777813, 89945a85); Codex out of credits, landed --no-review; report filed. Slice 3: 62 comment lines in 39 files, `NAMED` has `apps/web/app/lib/`; `LEFT` gained three `lib/medications/` files (med-intervals; they still name `data-rights`, slice 6 retries). Worktree removed; hot files back to the guard alone.
+
+**Wave 4:** started 2026-11-29 (fresh session after rotation). Running at start: fixes-bug, free-limits-2 (no hot files under `routes/app/groups/`; tags-4 and med-intervals planned, so `planner/` and `medications/` are swept). Hot set to the guard plus `apps/web/app/routes/app/groups/`. Slice 4 handed off (66 comment lines in 49 files; `NAMED`'s 12 `apps/` entries collapsed to `apps/`; nothing skipped, `LEFT` unchanged) and merged as 6337d4ea9. CI components green (run 46266164177, 5518a103); sync skipped (dev shares no file). PR #419 opened (GitHub GraphQL 504s twice, retry went through); Codex review waiting. Docs at landing: none until slice 6 (loop.md guard line).
 
 **Lesson:** after hand-editing the Status table, run `pnpm exec prettier --write` on the plan before a CI run.
 
@@ -20,8 +22,8 @@
 | ----- | ---- | ------- | ----------------------------------------------- |
 | 1     | 1    | landed  | 87a6c10a6 (11fae541d, a61fe9576)                |
 | 2     | 2    | landed  | afd3f818c (eae8d86ba)                           |
-| 3     | 3    | merged  | 9c1c56610 (c4c0d4593)                           |
-| 4     | 4    | planned |                                                 |
+| 3     | 3    | landed  | 9c1c56610 (c4c0d4593)                           |
+| 4     | 4    | merged  | 6337d4ea9 (edbc81c46)                           |
 | 5     | 5    | planned |                                                 |
 | 6     | 6    | planned |                                                 |
 
