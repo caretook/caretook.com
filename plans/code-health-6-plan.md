@@ -10,11 +10,11 @@
 
 **Models:** every slice on opus (each moves queries and derives row types: real logic).
 
-**Wave 1:** slice 1 worktree `.loops/code-health-6-1` made, opus agent spawned 2026-11-28; `risa watch` running.
+**Wave 1:** slice 1 worktree `.loops/code-health-6-1` made, opus agent spawned 2026-11-28; handed off (slice check green on d7c108373), merged 6b730bdc8. Wave gate: `risa ci run components` requested. Slice 1 noted `readCarePeriodPage` (`lib/care-periods/carePeriods.sync.ts`) still runs the two note reads inline: not on the guard list, out of scope; a candidate follow-up.
 
 | Slice | Wave | State   | Merge into `prd/code-health-6` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | started |                                                |
+| 1     | 1    | merged  | 6b730bdc8 (75ce7e84d, d7c108373)               |
 | 2     | 2    | planned |                                                |
 | 3     | 2    | planned |                                                |
 | 4     | 2    | planned |                                                |
