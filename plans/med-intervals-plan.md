@@ -18,7 +18,7 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now (2026-11-28):** wave 1 landed in dev through PR #384 (integration; `--no-review`: Codex out of credits; CI `file`, only dev's B-1101 project-data test). Slice 1 worktree removed; medications.md gained an _Intervals_ line. **Wave 2 (2026-11-28, fresh session):** synced (dev had only backlog commits); slice 2 started on opus. B-938 stays in progress (med-intervals-2 finishes it). Slice 1 notes for later slices: `intervalSlots` needs `now` (the weekly sheet, slice 7, needs its own grid walk or an option); a from-given dose answers however late, so ids key by the instance's `at`. `fixes-bug` has `apps/web/app/lib/medications/` hot: sync before slice 3.
+**Now (2026-11-28):** wave 1 landed in dev through PR #384 (integration; `--no-review`: Codex out of credits; CI `file`, only dev's B-1101 project-data test). Slice 1 worktree removed; medications.md gained an _Intervals_ line. **Wave 2 (2026-11-28, fresh session):** synced (dev had only backlog commits); slice 2 started on opus (worktree med-intervals-2, agent spawned). B-938 stays in progress (med-intervals-2 finishes it). Slice 1 notes for later slices: `intervalSlots` needs `now` (the weekly sheet, slice 7, needs its own grid walk or an option); a from-given dose answers however late, so ids key by the instance's `at`. `fixes-bug` has `apps/web/app/lib/medications/` hot: sync before slice 3.
 
 ## Architectural decisions
 
