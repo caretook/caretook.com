@@ -274,7 +274,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1082 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx: the list's Tag filter ?tag= narro… |
 | B-1083 | feature | triaged | quick-entry-4 |  | Jot: quick entry renamed Jot, opened from a raised center button in the phone tab bar into a… |
 | B-1084 | bug | ready | fixes-ui | prd/fixes-ui | Med time rows on the timeline (a round's folded doses, PassLogItem) have no ⋯ menu like every other… |
-| B-1085 | bug | in-progress | fixes-ui | prd/fixes-ui | Condensed timeline rows: the kind icon on the left and the ⋯ menu and author avatar on the right… |
+| B-1085 | bug | ready | fixes-ui | prd/fixes-ui | Condensed timeline rows: the kind icon on the left and the ⋯ menu and author avatar on the right… |
 | B-1086 | change | triaged | code-health-9 |  | Move the last device SQL into area *.sync.ts files (the member looks hook, the invite card, the medication page loader, the pass route): empties code-health-3's device SQL guard in libLayout.test.ts |
 | B-1087 | bug | landed | fixes-bug | prd/fixes-bug | Settings refresh drops providersView: the background refresh in lib/app-shell/me.ts caches the server's copy without providersView, so a providers layout changed on another device never reaches this device's cache |
 | B-1088 | change | triaged | code-health-9 |  | The medications sweeps of code-health-7: the three lib/medications device writers onto the shared refuse, invalid and canWrite, medicationService onto the one invalid, medicationFormData and medicationStatusForm onto formString, and the medications sheet routes' shouldRevalidate onto the shared one |
@@ -1473,10 +1473,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1085 · bug · Condensed timeline rows: the kind icon on the left and the ⋯ menu and author avatar on the right…
 
-- status: in-progress
+- status: ready
 - prd: fixes-ui
 - owner: prd/fixes-ui
-- commit:
+- commit: d25eaac6f
 
 - 2026-11-28 (Robert Bo Davis): From the inbox: Condensed timeline rows: the kind icon on the left and the ⋯ menu and author avatar on the right aren't vertically aligned with the row's centre text
 - 2026-11-28 (Robert Bo Davis): Proposed fixes-ui: layout. From the user 2026-11-28: 'icons in condensed view (type icon on left, hamburger menu and user avatar on right) aren't properly aligned with the center text.' then 'aligned vertically'. TimelineEntryRow's condensed look; ⋯ and author sit in [data-entry-aside]. Do alongside B-1084 (med time rows get the ⋯) so pass log rows align too.
