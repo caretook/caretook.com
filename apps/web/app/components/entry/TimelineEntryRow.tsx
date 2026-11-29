@@ -21,7 +21,7 @@ import { actionsLabel, entryLabel, rowDayLabel } from "~/lib/timeline/entryLabel
 import { EntryOpenTarget } from "./EntryOpenTarget";
 import { LiveDot } from "./LiveDot";
 import { OpenTodosMark } from "./OpenTodosMark";
-import { ASIDE_CLASS } from "./layout";
+import { ASIDE_CLASS, CONDENSED_LINE } from "./layout";
 import { entryLinkPath } from "~/lib/timeline/timelineLinks";
 import type { ParsedSearch } from "@caretook/data/domain";
 
@@ -117,12 +117,13 @@ const LOOK_CLASS: Record<EntryLook, string> = {
 /**
  * One timeline entry, the same display everywhere (shared-displays, B-1015):
  * the kind icon, the entry's body with its first line beside the time (so
- * the text gets the width; the day over it `elsewhere`), then a right-hand
- * column with the ⋯ menu (Copy link for every role) and, under it, the
- * author's avatar (a filter). `look` is the timeline's view: Full spaces
- * entries apart and shows all the text (a note's or event's formatted, from
- * `richText`); Condensed (the default, off the timeline too) sits closer and
- * clamps the text to two lines, with "More". `tagsReadOnly` shows its tags
+ * the text gets the width; the day over it `elsewhere`), then the ⋯ menu
+ * (Copy link for every role) and the author's avatar (a filter). `look` is
+ * the timeline's view: Full spaces entries apart, shows all the text (a
+ * note's or event's formatted, from `richText`) and puts the avatar under
+ * the ⋯; Condensed (the default, off the timeline too) sits closer, clamps
+ * the text to two lines, with "More", and centres the kind icon, the ⋯, the
+ * avatar and `trailing` on the text's first line. `tagsReadOnly` shows its tags
  * as chips only (search's easy roles, as on the Planner); `trailing` (a todo
  * link's Remove) sits at the row's end, above the open target; `data-*`
  * props go on the row's `<li>`.
@@ -178,7 +179,7 @@ export function TimelineEntryRow({
         providers={providers}
         richText={full ? richText : undefined}
         search={search}
-        className={`${full ? "space-y-0.5" : "pt-0.5"} ${cancelled ? CANCELLED_TEXT : ""}`}
+        className={`${full ? "space-y-0.5" : ""} ${cancelled ? CANCELLED_TEXT : ""}`}
         aside={
           <>
             {liveLabel && <LiveDot label={liveLabel} />}
@@ -199,8 +200,8 @@ export function TimelineEntryRow({
           </>
         }
       />
-      {/* The right column: the ⋯ menu, the author under it, so the text gets the width. */}
-      <div className={`${ASIDE_CLASS} w-8`} data-entry-aside>
+      {/* The ⋯ menu and the author at the end (Full: the author under it), so the text gets the width. */}
+      <div className={ASIDE_CLASS[look]} data-entry-aside>
         <EntryMenu entry={entry} onEdit={onEdit} cancel={cancel} onRemind={onRemind} onDelete={onDelete} />
         {plain ? (
           <AuthorCircle
@@ -214,7 +215,10 @@ export function TimelineEntryRow({
         )}
       </div>
       {trailing && (
-        <div className="relative z-10 flex shrink-0 items-center gap-1 self-center" data-entry-trailing="">
+        <div
+          className={`relative z-10 flex shrink-0 items-center gap-1 ${full ? "self-center" : CONDENSED_LINE}`}
+          data-entry-trailing=""
+        >
           {trailing}
         </div>
       )}

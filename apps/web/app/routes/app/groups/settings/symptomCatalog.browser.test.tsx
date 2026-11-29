@@ -6,6 +6,7 @@ import { page, userEvent } from "vitest/browser";
 import * as settingsIndex from "./index/route";
 import * as settingsLayout from "./layout/route";
 import * as symptomsPage from "./symptoms/route";
+import { rows, TIMELINE_ROUTES } from "../timeline/timelineWorld";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, symptomType, TEST_GROUP } from "../../../../../test/fixtures";
@@ -22,7 +23,8 @@ import { NEEDS_CONNECTION } from "./groupSettings";
 // syncSymptomTypes.int.test.ts's. Owners delete a symptom into another
 // active one: the dialog names both and how many
 // entries move, `replace` runs online, and the row leaves once its tombstone
-// syncs back.
+// syncs back. A symptom's count links to the timeline filtered to it
+// (plain text at 0).
 
 const BASE = "/app/groups/:groupId/settings";
 const ROUTES: DeviceRoute[] = [
@@ -34,6 +36,7 @@ const ROUTES: DeviceRoute[] = [
       { path: `${BASE}/symptoms`, module: symptomsPage },
     ],
   },
+  ...TIMELINE_ROUTES,
 ];
 const SETTINGS = `/app/groups/${TEST_GROUP.id}/settings`;
 const SYMPTOMS = `${SETTINGS}/symptoms`;
@@ -173,6 +176,40 @@ describe("the Symptoms page", () => {
     const row = LIST("active")!.querySelector(`[data-symptom-row="${NAUSEA.id}"]`)!;
     await expect.poll(() => row.textContent).toContain(NEEDS_CONNECTION);
     expect(listed("active")).toEqual(["Nausea · 2 entries", "Sore knee · 0 entries"]);
+  });
+});
+
+describe("a symptom's entry count", () => {
+  const countOf = (id: string) =>
+    document.querySelector<HTMLElement>(`[data-symptom-row="${id}"] [data-symptom-entries]`);
+
+  test("links to the timeline filtered to that symptom; at 0 it's plain text", async () => {
+    await open("viewer");
+    await found(() => LIST("active"));
+    const nausea = countOf(NAUSEA.id)!;
+    expect(nausea.tagName).toBe("A");
+    expect(nausea.getAttribute("href")).toBe(
+      `/app/groups/${TEST_GROUP.id}/timeline?kind=symptom&symptom=${NAUSEA.id}`,
+    );
+    expect(countOf(DIZZY.id)?.getAttribute("href")).toBe(
+      `/app/groups/${TEST_GROUP.id}/timeline?kind=symptom&symptom=${DIZZY.id}`,
+    );
+    const knee = countOf(KNEE.id)!;
+    expect(knee.tagName).toBe("SPAN");
+    expect(knee.textContent).toBe("0 entries");
+    expect(LIST("active")?.querySelector(`[data-symptom-row="${KNEE.id}"] a`)).toBeNull();
+  });
+
+  test("following it opens the timeline with that symptom's filter on", async () => {
+    const device = await open("viewer");
+    await found(() => LIST("active"));
+    await userEvent.click(page.getByRole("link", { name: "2 entries of Nausea, on the timeline" }));
+    await expect
+      .poll(device.location)
+      .toBe(`/app/groups/${TEST_GROUP.id}/timeline?kind=symptom&symptom=${NAUSEA.id}`);
+    await expect.poll(() => rows().length).toBe(2);
+    expect(rows().every((li) => /nausea/i.test(li.textContent ?? ""))).toBe(true);
+    await expect.element(page.getByRole("link", { name: "Nausea: clear this filter" })).toBeVisible();
   });
 });
 

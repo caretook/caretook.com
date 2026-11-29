@@ -15,7 +15,7 @@ export const content = {
   meta: {
     title: "Features",
     description:
-      "What's in Caretook, the free care notebook for families: a shared timeline, logging in seconds, an easy mode, notes written together, medications, todos, providers and sharing.",
+      "What's in Caretook, the free shared care journal: a timeline, logging in seconds, an easy mode, notes written together, medications, todos, providers and sharing.",
   } satisfies PageMeta,
 
   intro: {

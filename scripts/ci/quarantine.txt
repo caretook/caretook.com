@@ -9,3 +9,4 @@ apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx	quick tags
 apps/web/app/routes/app/groups/timeline/todayCard.browser.test.tsx	the Today card's rows every row but vitals ends in See all, alike, to its full view	B-1065
 apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx	the list's Tag filter ?tag= narrows the list, keeps the status and the search, and shows a chip	B-1082
 apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx	quick tags on rows on a full card a caretaker adds and removes a tag, and +N opens the picker	B-1097
+apps/web/app/routes/app/layout/groupMenuPeriod.browser.test.tsx	the group menu's care period a group without periods has no icon (Care periods stays); a period arriving there shows without a reload; switching back shows the first group's own	B-1102

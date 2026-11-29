@@ -4,7 +4,7 @@ import type { PeriodChoice } from "~/lib/care-periods/periodSearch";
 import type { ReactNode } from "react";
 
 import { VITALS } from "@caretook/data/schema";
-import { CalendarRange, Search, SlidersHorizontal, Tag, X } from "lucide-react";
+import { CalendarRange, ListFilter, Search, Tag, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { MemberAvatar } from "~/components/members";
@@ -176,7 +176,7 @@ export function FilterChips({
         />
         <IconButton
           label={count ? `Filter, ${count} on` : "Filter"}
-          icon={SlidersHorizontal}
+          icon={ListFilter}
           count={count}
           haspopup="dialog"
           onPress={() => setSheetOpen(true)}
