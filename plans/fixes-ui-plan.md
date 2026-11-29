@@ -19,13 +19,13 @@ Notes for every wave:
 
 - Run checks with `NODE_OPTIONS=--max-old-space-size=6144` until B-576 is confirmed fixed.
 
-**Eighth session (2026-11-29):** wave 30 landed (dev 3e45073, PR #439; details in the history). **Wave 31 running:** slices 134 (B-1150 booklet contacts two columns), 135 (B-1153 Viewers see no Jot), 136 (B-1154 pull moves the whole frame), all opus. Browser checks: one check per `risa browser` call. Landing mode: run everything through.
+**Eighth session (2026-11-29):** wave 30 landed (dev 3e45073, PR #439; details in the history). **Wave 31 running:** slices 134 (B-1150 booklet contacts two columns), 135 (B-1153 Viewers see no Jot), 136 (B-1154 pull moves the whole frame), all opus, worktrees made and agents spawned. Browser checks: one check per `risa browser` call. Landing mode: run everything through.
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
-| 134 | B-1150 | started (opus) | |
-| 135 | B-1153 | started (opus) | |
-| 136 | B-1154 | started (opus) | |
+| Slice | Item   | State          | Merge     |
+| ----- | ------ | -------------- | --------- |
+| 134   | B-1150 | merged         | 8ad4bd111 |
+| 135   | B-1153 | started (opus) |           |
+| 136   | B-1154 | started (opus) |           |
 
 **Wave 28 landed 2026-11-29** as dev adfa136 through PR #432. Slices 124 (B-1126 centred `Sheet` inside `useViewportInsets`; opus, fcc309488), 125 (B-1128 `openQuickEntry` `flushSync` + focus in the tap; opus, a446723f5), 126 (B-1136 pull spinner at the top, `html` primary while pulled; opus, 090242e73), 127 (B-1138 fixed header shrinking on scroll, `--app-header-h`; opus, 35680bf84, CI fix 2a6d4f999 for `staff` and `timelineBlank`), 128 (B-1139 toast region placement; opus, 6ba81b705), 129 (B-1140 `useQuickEntryWarm`/`useQuickEntryReads`, ~11 live reads held per group page after idle; opus, 660c44e22). Browser `--changed`: 4/4 pass after `datastore:reset` (no `--suite`). Slice worktrees removed.
 
