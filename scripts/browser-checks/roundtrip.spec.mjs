@@ -290,8 +290,6 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     await press(A, `${rowWith(name)}.querySelector('button[aria-label^="Actions"]')`);
     await wf(A, menuItem("Delete"));
     await press(A, menuItem("Delete"));
-    await wf(A, `document.querySelector("dialog[open] .btn-error")`);
-    await press(A, `document.querySelector("dialog[open] .btn-error")`);
     await wf(A, `!${rowWith(name)}`);
     const delMs = await timeUntil(B, `!${rowWith(name)}`);
     await check("delete: disappears for the other member", true, `${delMs} ms`);
@@ -329,8 +327,6 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     await press(A, `${rowWith(deletedNoteTitle)}.querySelector('button[aria-label^="Actions"]')`);
     await wf(A, menuItem("Delete"));
     await press(A, menuItem("Delete"));
-    await wf(A, `document.querySelector("dialog[open] .btn-error")`);
-    await press(A, `document.querySelector("dialog[open] .btn-error")`);
     const scrubbed = await noteOnB((r) => !!r.deleted_at && r.title === null && r.body === null && !r.text);
     await check(
       "note delete: the other device's copy has no title, body or text",
