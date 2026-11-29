@@ -12,16 +12,16 @@
 
 **Now (2026-11-29):** wave 1 merged; its full CI run is out (tier full: the migration). Slices 3 and 5 working (opus agents, worktrees `-3`, `-5`). Wave 1 lands on green; then drain 3 and 5 and rotate.
 
-**Open notes:** slice 1 kept the `connectorGrantModel:getLive` error code (slice 5's `protocol.test.ts` uses it): slice 5 switches the test to `listLive` and drops it. `listLive` orders same-`consentedAt` grants by id: resolve groups by id or name, never position. `docs/domain/connectors.md` still says one grant per user and client and that verify stamps: fold at landing. Slice 2 also moved `LEGAL_VERSIONS` privacy dates (legalVersions test).
+**Open notes:** slice 1 kept the `connectorGrantModel:getLive` error code (slice 5's `protocol.test.ts` uses it): slice 5 switches the test to `listLive` and drops it. `listLive` orders same-`consentedAt` grants by id: resolve groups by id or name, never position. `docs/domain/connectors.md` still says one grant per user and client and that verify stamps: fold at landing. Slice 5: only `tools/call` stamps `last_used_at` now (fold into docs); `ToolContext` lacks the connection, slice 6 threads `connection.groups` through `contextFor`. Slice 2 also moved `LEGAL_VERSIONS` privacy dates (legalVersions test).
 
-| Slice | Wave | State   | Merge into `prd/connectors-6` (slice commits) |
-| ----- | ---- | ------- | --------------------------------------------- |
-| 1     | 1    | merged  | b1fcd0458 (cb356688b, 527dda8e0)              |     |
-| 2     | 1    | merged  | 111733ea4 (80734287c, da0b1fcbb)              |     |
-| 3     | 2    | working |                                               |
-| 4     | 3    | planned |                                               |
-| 5     | 2    | working |                                               |
-| 6     | 3    | planned |                                               |
+| Slice | Wave | State                                  | Merge into `prd/connectors-6` (slice commits) |
+| ----- | ---- | -------------------------------------- | --------------------------------------------- |
+| 1     | 1    | merged                                 | b1fcd0458 (cb356688b, 527dda8e0)              |     |
+| 2     | 1    | merged                                 | 111733ea4 (80734287c, da0b1fcbb)              |     |
+| 3     | 2    | working                                |                                               |
+| 4     | 3    | planned                                |                                               |
+| 5     | 2    | handed off (be11f0e03; merges after 3) |                                               |
+| 6     | 3    | planned                                |                                               |
 
 ## Architectural decisions
 
