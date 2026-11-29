@@ -3,9 +3,10 @@ import type { Route } from "./+types/route";
 import type { GroupContext } from "~/lib/app-shell/groupContext";
 
 import { isRouteErrorResponse, Link, Outlet, useLocation, useParams, useRouteLoaderData } from "react-router";
-import { MessageSquarePlus, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { FullLogo } from "~/components/brand";
 import { openQuickEntry, useOfferQuickEntry } from "~/lib/assistant/quickEntryOpen";
+import { JotIcon } from "~/components/quick-entry/JotIcon";
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
 import { FirstSyncPending } from "~/components/shell";
 import { Button, IconButton, ToastRegion } from "~/components/ui";
@@ -51,14 +52,15 @@ export function clientLoader({ context }: Route.ClientLoaderArgs) {
  * - header `group` (left): the Caretook link, then `GroupMenu` on group routes;
  * - header `sections` (wide screens): `SectionNav` on group routes;
  * - header `search`: the magnifier that opens the group's search, on group routes,
- *   and before it the quick entry button (`openQuickEntry`: the group layout's
- *   sheet), on group routes but not in the easy frame, where its shortcut
- *   works too (`useOfferQuickEntry`);
+ *   and before it the Jot button (`openQuickEntry`: the group layout's quick
+ *   entry sheet), from `sm`, on group routes but not in the easy frame, where
+ *   its shortcut works too (`useOfferQuickEntry`, phones included);
  * - header `status`: `SyncIndicator`;
  * - header `user`: `UserMenu`;
  * - `announcement`: staff's banner (`Announcement`), when there is one;
  * - the outlet;
- * - `TabBar` (phones) under the outlet, on group routes;
+ * - `TabBar` (phones) under the outlet, on group routes, with the Jot circle
+ *   where the header's Jot button would be (phones have no header button);
  * - the toast region (`ToastRegion`, every screen's toasts), and `UpdateNotice`,
  *   which toasts "A new version is ready" when a new service worker waits;
  * - `PullToRefresh`: in the installed app, a pull down from the top reloads.
@@ -96,7 +98,13 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
         {groupId && (
           <div data-region="search" className="flex items-center gap-1">
             {quickEntry && (
-              <IconButton onPress={openQuickEntry} icon={MessageSquarePlus} label={JOT} haspopup="dialog" />
+              <IconButton
+                onPress={openQuickEntry}
+                icon={JotIcon}
+                label={JOT}
+                haspopup="dialog"
+                className="max-sm:hidden"
+              />
             )}
             <IconButton to={appUrls.search(groupId)} icon={Search} label="Search this care group" />
           </div>
@@ -113,7 +121,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
       </div>
       <OfflineBanner />
       <Outlet />
-      {groupFrame && <TabBar groupId={groupFrame} pathname={pathname} />}
+      {groupFrame && <TabBar groupId={groupFrame} pathname={pathname} jot={quickEntry} />}
       <UpdateNotice />
       <PullToRefresh />
       <ToastRegion />
