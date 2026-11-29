@@ -38,7 +38,10 @@ const practiceInUse = () =>
 
 const practiceHasProviders = () => newError({ code: "providerService:practiceHasProviders" });
 
-/** Whether any live provider in the group names this one as its practice. Deleted ones don't count. */
+/**
+ * Whether any live provider in the group names this one as its practice.
+ * Deleted ones don't count. Unpaged, so no COUNT: a practice's providers are few.
+ */
 const hasLiveDependents = async (
   ctx: ServiceContext,
   tx: Tx,
@@ -48,7 +51,6 @@ const hasLiveDependents = async (
     ...ctx,
     tx,
     filter: { groupId: { type: "eq", value: groupId }, practiceId: { type: "eq", value: id } },
-    paginate: { limit: 1, page: 1 },
   });
   if (isError(dependents)) return dependents;
   return dependents.data.length > 0;

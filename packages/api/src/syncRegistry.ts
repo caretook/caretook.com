@@ -47,7 +47,7 @@ import { ROLLUP_METADATA, TICK_NEXT_METADATA, UNDO_NEXT_METADATA } from "@careto
 // schema and powersync/sync-config.yaml.
 
 /** The uploader; `tx` while a PUT and its follow-ups run as one transaction. */
-type Ctx = { authUser: AuthUser; tx?: Tx };
+type Ctx = { authUser: AuthUser; tx?: Tx; inline?: Tx };
 export type Outcome = AppError | { ok: true };
 type Handler = (ctx: Ctx, op: CrudOp) => Promise<Outcome>;
 
@@ -185,12 +185,21 @@ type SoftDeleteSpec = {
   afterPut?: (ctx: Ctx, op: CrudOp) => Promise<Outcome>;
   /** A PATCH, after the column checks, in place of the generic one. */
   patch?: (ctx: Ctx, op: CrudOp, writes: Writes) => Promise<Outcome>;
+  /**
+   * The service's `update` and `remove` run in the write's transaction with
+   * no savepoint of their own (`withTransaction`'s `inline`). Only for a
+   * service whose `remove` writes nothing before a `notFound` (the one
+   * failure answered `applied`, a replayed delete); any other failure of
+   * either refuses or fails the whole write, which rolls it all back.
+   */
+  inline?: true;
 };
 
 const softDelete = (spec: SoftDeleteSpec): UploadEntry => {
   const { service } = spec;
   const code = (suffix: "immutable" | "notFound") => `${spec.errors}:${suffix}` as ErrorCode;
   const opts = (op: CrudOp) => (spec.changedAt ? { changedAt: text(op.data?.updated_at) } : undefined);
+  const own = (ctx: Ctx): Ctx => (spec.inline && ctx.tx ? { ...ctx, inline: ctx.tx } : ctx);
   const columns = columnsOf({
     content: Object.keys(spec.content),
     fixed: Object.keys(spec.fixed),
@@ -201,7 +210,7 @@ const softDelete = (spec: SoftDeleteSpec): UploadEntry => {
 
   /** Soft delete. Deleting a deleted row is a replay: fine. One more read tells a reader from no row. */
   const remove = async (ctx: Ctx, id: string): Promise<Outcome> => {
-    const res = await service.remove(ctx, id);
+    const res = await service.remove(own(ctx), id);
     if (!isError(res)) return applied;
     if (res.code !== code("notFound")) return res;
     const row = await service.getById(ctx, id, { includeDeleted: true });
@@ -211,7 +220,7 @@ const softDelete = (spec: SoftDeleteSpec): UploadEntry => {
 
   /** Nothing updated: a member who can read but not write, or no row. */
   const update = async (ctx: Ctx, op: CrudOp, content: Record<string, unknown>): Promise<Outcome> => {
-    const res = await service.update(ctx, op.id, content, opts(op));
+    const res = await service.update(own(ctx), op.id, content, opts(op));
     if (isError(res) && res.code !== "baseModel:update:nothingUpdated") return res;
     if (!isError(res) && res) return applied;
     const row = await service.getById(ctx, op.id);
@@ -307,6 +316,7 @@ const timelineEntry = softDelete({
 const provider = softDelete({
   service: providerService,
   errors: "providerService",
+  inline: true,
   fixed: { group_id: text },
   content: {
     ...each("type name specialty practice_id email address website status", text),
@@ -356,6 +366,7 @@ const medicationPass = softDelete({
 const recipientAllergy = softDelete({
   service: recipientAllergyService,
   errors: "recipientAllergyService",
+  inline: true,
   fixed: GROUP_RECIPIENT,
   content: each("substance reaction severity", text),
 });
@@ -363,6 +374,7 @@ const recipientAllergy = softDelete({
 const carePeriod = softDelete({
   service: carePeriodService,
   errors: "carePeriodService",
+  inline: true,
   fixed: GROUP_RECIPIENT,
   content: {
     ...each("type label place_provider_id place_detail", text),
@@ -377,6 +389,7 @@ const carePeriod = softDelete({
 const recipientCondition = softDelete({
   service: recipientConditionService,
   errors: "recipientConditionService",
+  inline: true,
   fixed: GROUP_RECIPIENT,
   changedAt: true,
   content: { ...each("name status note diagnosed_by_id", text), ...each("since_year since_month", int) },
@@ -387,6 +400,7 @@ const recipientCondition = softDelete({
 const appointmentSeries = softDelete({
   service: appointmentSeriesService,
   errors: "appointmentSeriesService",
+  inline: true,
   fixed: { ...GROUP_RECIPIENT, kind: text },
   createOnly: { topped_up_through: text },
   content: {
