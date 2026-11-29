@@ -62,6 +62,7 @@ describe("auth", () => {
       units: DEFAULT_UNITS,
       timelineView: DEFAULT_TIMELINE_VIEW,
       providersView: "rows",
+      tagsView: "rows",
       easyMode: "full",
       daySummary: "highlights",
       setupDismissed: [],
@@ -78,6 +79,7 @@ describe("me.updatePreferences", () => {
       units: { ...DEFAULT_UNITS, temperature: "c" },
       timelineView: DEFAULT_TIMELINE_VIEW,
       providersView: "rows",
+      tagsView: "rows",
       easyMode: "full",
       daySummary: "highlights",
     });
@@ -121,6 +123,7 @@ describe("me.updatePreferences", () => {
       { theme: "dark" },
       { timelineView: "grid" },
       { providersView: "grid" },
+      { tagsView: "grid" },
       { easyMode: "sometimes" },
       { daySummary: "some" },
       { setupDismissed: ["not-a-group"] },

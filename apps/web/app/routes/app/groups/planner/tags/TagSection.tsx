@@ -1,0 +1,48 @@
+import type { TagRow } from "~/lib/tags/tags.sync";
+
+import { useId } from "react";
+import { Link } from "react-router";
+import { Badge, LINK, tagColorClass } from "~/components/ui";
+import { appUrls } from "~/lib/app-shell/appUrls";
+
+/** "No items", "1 item", "3 items". */
+export const tagItemCount = (n: number) => (n === 0 ? "No items" : n === 1 ? "1 item" : `${n} items`);
+
+/**
+ * One tag on the Planner's Tags tab: a section headed by the tag's chip (the
+ * shared chip look, in its color, as `TagChips` and the settings Tags page
+ * show it), how many live records carry it, and, when any do, "See all" to
+ * search's `?tag=`, which lists every one of them.
+ */
+export function TagSection({ tag, uses, groupId }: { tag: TagRow; uses: number; groupId: string }) {
+  const heading = useId();
+  const fill = tagColorClass(tag.color);
+  return (
+    <section aria-labelledby={heading} className="space-y-2" data-tag-section={tag.id}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h2 id={heading} className="flex min-w-0 max-w-full">
+          <Badge
+            className="max-w-full"
+            fill={fill}
+            data-tag-chip={tag.id}
+            data-tag-color={fill ? (tag.color ?? undefined) : undefined}
+          >
+            <span className="truncate">{tag.name}</span>
+          </Badge>
+        </h2>
+        <span className="text-muted text-sm" data-tag-uses="">
+          {tagItemCount(uses)}
+        </span>
+        {uses > 0 && (
+          <Link
+            to={appUrls.search(groupId, null, { tag: tag.id })}
+            className={`${LINK} link-hover ms-auto text-sm`}
+            data-tag-see-all={tag.id}
+          >
+            See all<span className="sr-only"> tagged {tag.name}</span>
+          </Link>
+        )}
+      </div>
+    </section>
+  );
+}
