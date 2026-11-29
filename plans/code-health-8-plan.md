@@ -10,12 +10,12 @@
 
 **2026-11-28:** resumed after a restart; nothing had started (prd +0 dev, no slice branches). `risa anchors` warns only on names slice 1 creates (`SWEPT`, `sweptFailures`, `LEFT`): not stale. Running topic at wave 1: `fixes-ui`. Wave 1: slice 1 started (worktree code-health-8-1, opus agent spawned; hot set to the guard plus `scripts/`, `apps/web/test/`, `apps/web/react-router.config.ts`).
 
-**Slice 1 handed off** with its slice check red only on dev's breakage: dev's `risa.json` still has `paths.inbox = plans/inbox.md`, which b7de742c5 removed, and `scripts/project/prompt-golden.txt:651` differs (the inbox prompt). Asked the backlog session (Adm Ross) to fix it on dev. Merged as 221749a6c. Wave 1 gate: `full` (`scripts/deploy/env.mjs` has no rule); CI run requested.
+**Slice 1 handed off** with its slice check red only on dev's breakage: dev's `risa.json` still has `paths.inbox = plans/inbox.md`, which b7de742c5 removed, and `scripts/project/prompt-golden.txt:651` differs (the inbox prompt). Asked the backlog session (Adm Ross) to fix it on dev. Merged as 221749a6c. Wave 1 gate: `full` (`scripts/deploy/env.mjs` has no rule); CI run requested. Wave 1 can't go green until Risa's fixes for RISA-1132 and RISA-1133 are pinned on dev (backlog: don't file an item; it'll message when pinned). Meanwhile wave 2 (slice 2, opus) started: it is ready, and it touches no `scripts/project/`. Running topic at its start: `fixes-ui` (hot: `groups/timeline/`, `groups/settings/symptoms/`, `groups/settings/tags/` → LEFT).
 
 | Slice | Wave | State   | Merge into `prd/code-health-8` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
 | 1     | 1    | merged  | 221749a6c (737c16caa)                          |
-| 2     | 2    | planned |                                                |
+| 2     | 2    | started |                                                |
 | 3     | 3    | planned |                                                |
 | 4     | 4    | planned |                                                |
 | 5     | 5    | planned |                                                |
