@@ -14,9 +14,9 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State           | Merge |
-| ----- | ------ | --------------- | ----- |
-| 111   | B-1125 | starting (Opus) |       |
+| Slice | Item   | State                | Merge |
+| ----- | ------ | -------------------- | ----- |
+| 111   | B-1125 | working (Opus agent) |       |
 
 **Wave 39** (2026-11-29): synced dev (bca3da5be, brings B-1052's shared todo toast); slice 111 for B-1125, kept out of `apps/web/app/lib/` (code-health-13 hot).
 
