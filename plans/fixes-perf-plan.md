@@ -4,6 +4,8 @@ Small performance fixes: speed and load. There is no PRD: this plan is the whole
 
 ## Status
 
+**From the user:** none quoted yet (the run-through landing mode came with the dispatcher's start).
+
 **Landing mode: run everything through** (started run-through; land each green wave, clean up, ask only real questions via `pnpm prd ask`).
 
 **History:** earlier hand-offs and landed waves' rows are in [`plans/fixes-perf-history.md`](fixes-perf-history.md) (`pnpm prd status-trim`).
@@ -16,10 +18,13 @@ Small performance fixes: speed and load. There is no PRD: this plan is the whole
 
 **Wave 3 landed aaffdfedb** (PR #302, 2026-11-27, Codex clean; full CI green, run 46099746878; changed browser checks 11/11 after `pnpm datastore:reset` for dev's migration 0049). Slice 13 (B-966, Opus) merged 341b757c7; worktree removed. Doc fold: app-shell.md (chunk groups in `scripts/build/chunks.mjs`).
 
-**Next (hand-over):** slice 14 (B-965, already written in _Wave 3_, Opus) is ready but not started: the disk had 5 GB free, under Risa's 10 GB stack line (`risa reclaim` frees only ~224 MB); skeptic decided to defer it (ask a362). Start it with `risa slice fixes-perf 14` once `df -h .` shows over 10 GB; if still low, file a `--waits` question asking the user to free space. Global `risa` is v0.1.7 but the repo pins v0.1.2: `risa status-trim` needs `pnpm exec risa`.
+**Wave 4** (2026-11-29): synced dev (55768d62c, app-shell.md conflict: dev's text plus the chunk-group note, trimmed under budget 31bfcf5a7). Disk now 219 GB free. Slices 14 (B-965), 15 (B-1037), 16 (B-1081), all Opus, run at once. Global `risa` is newer than the repo pin: `risa status-trim` may need `pnpm exec risa`.
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+| Slice | Item   | State    | Merge |
+| ----- | ------ | -------- | ----- |
+| 14    | B-965  | starting |       |
+| 15    | B-1037 | starting |       |
+| 16    | B-1081 | starting |       |
 
 ## Wave 1
 
@@ -237,7 +242,7 @@ Stack: yes · Reads: plans/fixes-rules.md, docs/domain/marketing.md, docs/domain
 
 ### Slice 14: the tiny shared app helper chunks are grouped (B-965)
 
-Stack: yes · Reads: plans/fixes-rules.md, docs/domain/app-shell.md · Tests: unit
+Stack: yes · Reads: plans/fixes-rules.md, docs/domain/app-shell.md · Tests: unit · Check: scripts/build/chunks.test.mjs
 
 **Problem.** After the icons group, the first `/app` load still fetches ~74 shared app chunks under 2 KB (`lib/`, `components/`, `packages/data` schema helpers) plus ~22 tiny React Router route-chunk stubs. A plain codeSplitting group over app code fails: a group takes its modules' dependencies, so an entries-aware group dragged rrule and yjs into the `/app` shell (entry 209 KB gz); `includeDependenciesRecursively: false` needs `preserveEntrySignatures` `allow-extension` or `false`, which React Router's client build overrides to `exports-only` (INVALID_OPTION).
 
@@ -250,3 +255,40 @@ Stack: yes · Reads: plans/fixes-rules.md, docs/domain/app-shell.md · Tests: un
 - [ ] `risa check --quick "slice hand-off"` passes.
 
 **Blocks:** none. **Blocked by:** slice 13.
+
+## Wave 4
+
+Slice 14 (B-965, above) runs in this wave. As before: **first measure or reproduce**; if it doesn't pay, say so with the numbers and change no app code. Behaviour never changes: only the work done to produce it. The three slices touch separate files and run at once.
+
+### Slice 15: the components tier's first shard runs under 275 s (B-1037)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md · Tests: unit, component · Check: scripts/ci/shards.test.mjs
+
+**Problem.** In the `components` CI tier, shard 1's test step took ~303 s (runs 46164085462 and 46165126670) against 199-216 s for shards 2-4, although `scripts/ci/component-durations.json` balances them (432 s of files each): shard 1's files ran ~20% over the table, the others 13-20% under. So the `components` time gate in `scripts/ci/tiers.json` (`gates.measures.components`) stays unarmed. Slowest in shard 1 (actual s, table s): `ui/inScreens` 49.7 (50.5), `timeline/timelineHeader` 37.0 (24), `ui/primitives` 24.0 (20.5), `planner/plannerEvents` 21.9 (15.3), `timeline/timelineCarePeriods` 21.3, `timeline/timelineJumpPaging` 20.3 (14.3), `ui/sheetGuard` 18.7, `timeline/timelineQuickEntrySuggestions` 17.9 (12.1).
+
+**Build.** Find from the last few components runs' per-file timings (`gh run view`, the shard logs) why shard 1 runs slow: which files `scripts/ci/shards.mjs` puts there and whether the heavy timeline files contend when they share a shard. Then fix the cause with the smallest change: spread files that contend across shards in `shards.mjs` (a rule, not a hand list), refresh the durations table, or speed the one or two slowest files (shared setup, fewer renders) without dropping what they assert. Leave `timelineTag*` and `todayCard.browser.test.tsx` alone (fixes-tooling's hot files). Arm `components` in `tiers.json` only once a components run on the branch shows every shard at most 275 s; else leave it unarmed and give the numbers.
+
+**Acceptance criteria.**
+
+- [ ] The hand-off has a before and after table of each shard's test-step time, with run links.
+- [ ] Unit test in `scripts/ci/shards.test.mjs` of what changes in the sharding (if it changes).
+- [ ] Any sped-up component test keeps every assertion it had.
+- [ ] `risa check --quick "slice hand-off"` passes.
+
+**Blocks:** none. **Blocked by:** none.
+
+### Slice 16: a sync write skips the savepoint around a service's own transaction (B-1081)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/sync.md, docs/domain/data-layer.md, docs/domain/api.md · Tests: integration · Check: packages/api/src/syncStatements.int.test.ts
+
+**Problem.** Each op of `sync.upload` (`packages/api/src/sync.ts`, `syncRegistry.ts`) runs its service inside the upload's transaction, and the service's own `transaction` opens a savepoint (`packages/data/src/db/client.ts`): 2 of a PATCH's 7 statements, 20 of a ten-op write's 52 (`syncStatements.int.test.ts` pins them). The savepoint is what keeps an op safe when its service fails after writing (a `notFound` or `baseModel:update:nothingUpdated` that `syncRegistry` answers as applied, `syncRegistry.ts` around 215): the rollback to it undoes the partial write while the upload carries on (skeptic s111). Also seen: a provider DELETE reads the row twice before updating, and a PATCH re-reads after the update (could be `update … returning`).
+
+**Build.** Measure first (the statement counts above). Then find which services can fail after a write inside a sync op. Drop the savepoint only where none can (a service whose failures all come before its first write, or one that reports them before writing), by an explicit opt-in the sync path passes, never by default; keep it wherever a partial write could survive. Fold the PATCH re-read and the provider DELETE's double read if it stays within the file budget. Replayed DELETEs and `nothingUpdated` updates still answer applied; a failed op still leaves no partial write; RBAC and audits unchanged. Leave `medicationService.ts` and `assistantActionService.ts` alone (med-intervals' hot files). If no op can safely drop it, change no app code and `risa backlog note B-1081` what you found.
+
+**Acceptance criteria.**
+
+- [ ] Integration test: `syncStatements.int.test.ts`'s ceilings drop for the ops that changed (PATCH, DELETE, ten-op write), and the hand-off gives before and after counts.
+- [ ] Integration test: a replayed DELETE and a `nothingUpdated` PATCH still answer applied; an op whose service fails after a write leaves no row changed and the upload's other ops still apply (the existing `syncReplay.int.test.ts` and `syncFailures.int.test.ts` pass unchanged).
+- [ ] `risa check --quick "slice hand-off"` passes.
+
+**Blocks:** none. **Blocked by:** none.
