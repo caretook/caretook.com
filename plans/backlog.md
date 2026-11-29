@@ -290,7 +290,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1098 | change | landed | fixes-nit | prd/fixes-nit | readCarePeriodPage (lib/care-periods/carePeriods.sync.ts) runs the live-note start's two reads inline: move it onto readNoteStart |
 | B-1099 | bug | ready | fixes-bug | prd/fixes-bug | Undoing a med round's delete from the timeline ⋯ writes the doses again as new rows credited to whoever undid it, not the original logger (no server restore for one's own delete) |
 | B-1100 | bug | ready | fixes-bug | prd/fixes-bug | Deleting a med round from the timeline ⋯ under a tag or search filter deletes only the filtered doses, though the toast says the log was deleted |
-| B-1101 | bug | ready | fixes-bug | prd/fixes-bug | CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d… |
+| B-1101 | bug | triaged | fixes-bug | prd/fixes-bug | CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d… |
 | B-1102 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/layout/groupMenuPeriod.browser.test.tsx: the group menu's care period a group without… |
 | B-1103 | bug | triaged | fixes-bug |  | CI: the build job fails on dev |
 
@@ -1625,7 +1625,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1101 · bug · CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d…
 
-- status: ready
+- status: triaged
 - prd: fixes-bug
 - owner: prd/fixes-bug
 - commit: 1108fd92d
@@ -1638,6 +1638,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-28 (prd/fixes-bug): Fixed on dev by 763676fc2 (pin Risa v0.2.7, drop paths.inbox, golden); slice 106 made no commits; project-check ok on prd/fixes-bug after the dev sync 1108fd92d.
 - 2026-11-28 (prd/code-health-8): Fails on dev too; found by prd/code-health-8 in https://github.com/caretook/caretook.com/actions/runs/46223038217. First failure: AssertionError: the check's lines: expected 'scripts/project/prompt-golden.txt:667…' to contain 'project-check: ok' at /home/runner/work/caretook.com/caretook.com/scripts/project/project-data.test.mjs:27:59 at file:///home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/vitest@5.1.0_@types+node@24.19.2_@vitest+browser-playwright@5.1.0_@vitest+ui@5.1.0_vite_4ad326831fd8730b7608e0cf2df5ee30/node_modules/vitest/dist/chunks/run.CjdgFZiW.js:1632:35 at file:///home/runner/work/ca…
 - 2026-11-28 (prd/med-intervals): Fails on dev too; found by prd/med-intervals in https://github.com/caretook/caretook.com/actions/runs/46223643318. First failure: AssertionError: the check's lines: expected 'plans/inbox.md: missing (paths.inbox)…' to contain 'project-check: ok' at /home/runner/work/caretook.com/caretook.com/scripts/project/project-data.test.mjs:27:59 at file:///home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/vitest@5.1.0_@types+node@24.19.2_@vitest+browser-playwright@5.1.0_@vitest+ui@5.1.0_vite_4ad326831fd8730b7608e0cf2df5ee30/node_modules/vitest/dist/chunks/run.CjdgFZiW.js:1632:35 at file:///home/runner/work/ca…
+- 2026-11-28 (prd/code-health-8): Fails on dev too; found by b7d6236a in https://github.com/caretook/caretook.com/actions/runs/46223038217. First failure: AssertionError: the check's lines: expected 'scripts/project/prompt-golden.txt:667…' to contain 'project-check: ok' at /home/runner/work/caretook.com/caretook.com/scripts/project/project-data.test.mjs:27:59 at file:///home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/vitest@5.1.0_@types+node@24.19.2_@vitest+browser-playwright@5.1.0_@vitest+ui@5.1.0_vite_4ad326831fd8730b7608e0cf2df5ee30/node_modules/vitest/dist/chunks/run.CjdgFZiW.js:1632:35 at file:///home/runner/work/ca…
+- 2026-11-28 (prd/fixes-bug): Not fixed by 763676fc2: CI run 46224073782 (prd/fixes-bug ac752812, Risa v0.2.7) still fails, now at prompt-golden.txt:667. Cause is in Risa: renderPrompts renders the inbox prompt from the live inbox store (inbox.sh runs inbox-store.mjs projects against git@github.com:robert-bo-davis/risa-inbox.git), so the golden written on the user's machine ('`risa`, no checkout on this machine') never matches CI's. Reproduced locally with HOME/XDG pointed at an empty dir. Fix in Risa (stub the store in renderPrompts, as prompt-golden.test.mjs does), then re-pin and --write-golden.
+- 2026-11-28 (Robert Bo Davis): 2026-11-28 (backlog): not fixed by v0.2.7 after all. The golden's inbox case renders from the machine's ~/.risa inbox store, so CI (no store) fails at line 667; reproduce with HOME set to an empty dir. A Risa bug, reported to Risa; the fix is a Risa release, then regenerate the golden.
 
 ### B-1102 · bug · CI flake: apps/web/app/routes/app/layout/groupMenuPeriod.browser.test.tsx: the group menu's care period a group without…
 
@@ -1656,3 +1659,4 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit:
 
 - 2026-11-28 (prd/code-health-8): [ci-key job-build] Fails on dev too (a brake); found by prd/code-health-8 in https://github.com/caretook/caretook.com/actions/runs/46223038217.
+- 2026-11-28 (prd/code-health-8): Fails on dev too (a brake); found by b7d6236a in https://github.com/caretook/caretook.com/actions/runs/46223038217.
