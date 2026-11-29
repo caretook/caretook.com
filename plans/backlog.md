@@ -284,6 +284,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1092 | feature | inbox |  |  | Jot can search and filter the timeline by symptoms, medication doses, or any other filter we can… |
 | B-1093 | feature | inbox |  |  | Jot can search anything, not just filter; may need a keyword to trigger search |
 | B-1094 | bug | ready | fixes-bug | prd/fixes-bug | Print blocks PrintAllergies and PrintConditions hard-code their ids (print-allergies, print-conditions): two on one page (the booklet's front page and medication list) duplicate ids and cross their aria-labelledby |
+| B-1095 | bug | triaged | tags-4 |  | Tags tab: typing or clearing the search box resets Show to All (tagsFilterBar's barOf uses the timeline's setQuery, which drops a ?kind= it doesn't know) |
 
 ## Items
 
@@ -1554,3 +1555,12 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit: 48807e7a0
 
 - 2026-11-28 (prd/care-booklet): Found by care-booklet slice 2 (2026-11-28): the booklet renders both blocks on the front page and again on the medication list page (slice 3). Fix: useId in components/medications' print blocks.
+
+### B-1095 · bug · Tags tab: typing or clearing the search box resets Show to All (tagsFilterBar's barOf uses the timeline's setQuery, which drops a ?kind= it doesn't know)
+
+- status: triaged
+- prd: tags-4
+- owner:
+- commit:
+
+- 2026-11-28 (prd/tags-4): Codex on PR #374 (plannerFilters.tsx:105, thread PRRT_kwDOVx-WLM69Jut4): give tagsFilterBar a query setter that keeps the Tags ?kind=. Fold into wave 4 (slice 6 touches the same route), with a unit test in tagsTabFilters.test.ts.
