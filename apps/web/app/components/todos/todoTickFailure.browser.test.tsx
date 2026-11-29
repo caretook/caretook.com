@@ -52,7 +52,7 @@ describe("a todo write that throws", () => {
 
     await userEvent.click(page.getByRole("checkbox", { name: `Mark “${TITLE}” done` }));
 
-    await expect.element(page.getByText(FAILED)).toBeInTheDocument();
+    await expect.element(page.getByRole("alert")).toBeVisible();
     await device.settle();
     expect(await doneAt(device)).toBeNull();
     await expect.element(page.getByRole("checkbox", { name: `Mark “${TITLE}” done` })).not.toBeChecked();
