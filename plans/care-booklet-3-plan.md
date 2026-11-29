@@ -8,15 +8,15 @@
 
 **From the user:** (none yet)
 
-**Now:** wave 1 starting (slices 1, 2, 5), agents on opus (real logic and new UX). No new backlog items at the wave-1 boundary.
+**Now:** wave 1 running: slices 1, 2, 5 worktrees made, agents spawned on opus (real logic and new UX) 2026-11-29. No new backlog items at the wave-1 boundary.
 
 | Slice | Wave | State   | Merge into `prd/care-booklet-3` (slice commits) |
 | ----- | ---- | ------- | ----------------------------------------------- |
-| 1     | 1    | planned |                                                 |
-| 2     | 1    | planned |                                                 |
+| 1     | 1    | working |                                                 |
+| 2     | 1    | working |                                                 |
 | 3     | 2    | planned |                                                 |
 | 4     | 2    | planned |                                                 |
-| 5     | 1    | planned |                                                 |
+| 5     | 1    | working |                                                 |
 
 **Backlog:** claim B-1025 with slice 1, B-1030 with slice 2, B-1027 with slice 3, B-1029 with slice 4, B-1033 with slice 5; `risa backlog done` each after its slice merges.
 
