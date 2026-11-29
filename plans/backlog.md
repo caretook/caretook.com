@@ -273,7 +273,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1135 | bug | ready | fixes-bug | prd/fixes-bug | Reset staging fails: the wipe deletes from admin_audit_log, which the app role can't DELETE since the audit log went append-only (B-332); keep APP_APPEND_ONLY_TABLES out of the wipe |
 | B-1136 | change | in-progress | fixes-ui | prd/fixes-ui | Pull to refresh: pin the spinner to the body so it shows above the fold; set the body background… |
 | B-1137 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx: the list's Tag filter ?tag= narro… |
-| B-1138 | change | inbox |  |  | Top nav header sticky on scroll, shrinking a bit with smooth motion once the user starts scrolling;… |
+| B-1138 | change | triaged | fixes-ui |  | Top nav header sticky on scroll, shrinking a bit with smooth motion once the user starts scrolling;… |
 
 ## Items
 
@@ -1359,9 +1359,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1138 · change · Top nav header sticky on scroll, shrinking a bit with smooth motion once the user starts scrolling;…
 
-- status: inbox
-- prd:
+- status: triaged
+- prd: fixes-ui
 - owner:
 - commit:
 
 - 2026-11-29 (prd/med-intervals): From the inbox: Top nav header sticky on scroll, shrinking a bit with smooth motion once the user starts scrolling; Timeline's sticky headers adjust to it; search and menus stay reachable while scrolling / 2026-11-29, the user: 'I'd like the top nav header to be sticky on scroll, but to shrink down a bit with pretty motion when the user starts scrolling. Obviously timeline headers will need to adjust. I don't want users to lose access to search and their menus while scrolling.' Related: B-325 (no top safe-area inset on the header or sticky day headers); respect reduced motion. (inbox key 619c9d6fbd91)
+- 2026-11-29 (Robert Bo Davis): Triaged to fixes-ui: app frame layout and motion, a few files (app layout header, Timeline sticky day headers). If it grows past a fix, move it to an app-shell topic.
