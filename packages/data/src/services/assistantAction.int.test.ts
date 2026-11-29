@@ -484,7 +484,7 @@ describe("assistantActionService.run: dose ids", () => {
 
   it("answers an interval medication's due instance with its slot id, a second dose on a random one", async () => {
     const { u, group, run, entriesOf, recipient } = await setup();
-    // Every 4 hours from due, the first due 30 minutes ago.
+    // Every 4 hours from due, the first due 30 minutes ago: before the medication was added, and due still.
     const startsAt = minutesAgo(30);
     const schedule = { type: "interval" as const, everyMinutes: 240, from: "due" as const, startsAt };
     const medication = ok(

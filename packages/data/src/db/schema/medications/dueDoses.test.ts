@@ -1131,6 +1131,21 @@ describe("dueDoses: interval medications", () => {
     expect(overdue(after)).toEqual(["2026-11-17T22:00:00.000Z overdue"]);
   });
 
+  it("a medication added with its first dose due 30 minutes before is due, and a dose answers it", () => {
+    const added = "2026-11-19T16:30:12.345Z";
+    const rule = every(4, "due", "2026-11-19T16:00:12.345Z");
+    const m = { ...interval("m", rule), createdAt: added };
+    const started = { id: "started", occurredAt: added, details: { medicationId: "m", change: "started" } };
+    const now = new Date("2026-11-19T16:31:00.000Z");
+    const run = (doses: DueDose[]) =>
+      dueDoses({ medications: [m], doses, lastAnswers: [], changes: [started], now, timeZone: LA });
+    expect(rows(run([]).slots)).toEqual(["m 2026-11-19 08:00 due", "m 2026-11-19 12:00 upcoming"]);
+    expect(rows(run([dose("m", "2026-11-19T16:30:30.000Z")]).slots)).toEqual([
+      "m 2026-11-19 08:00 given",
+      "m 2026-11-19 12:00 upcoming",
+    ]);
+  });
+
   it("after a switch from clock slots to an interval today, yesterday's clock doses stay", () => {
     const rule = every(6, "due", "2026-11-19T20:00:00.000Z");
     const switched = {
