@@ -8,7 +8,7 @@ import { careGroupSchema } from "../care-groups/careGroup";
 import { audits, timestamps } from "../core/columns";
 import { SYMPTOM_NAME_MAX, symptomKey, symptomName, symptomTypeId } from "./symptomCatalog";
 
-// A care group's symptom catalog (symptom-catalog PRD): one row per symptom
+// A care group's symptom catalog: one row per symptom
 // the group logs, the defaults (`DEFAULT_SYMPTOMS`) copied in when the group
 // is made. `name` is the first spelling; `name_key` folds case and spaces
 // (`symptomKey`), one row per key. The id is derived from the group and the

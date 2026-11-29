@@ -7,7 +7,7 @@ export const SUPPRESSED_ERROR = "suppressed";
 /** The outbox's `last_error` for a row skipped because its expiry passed before it could be sent. */
 export const EXPIRED_ERROR = "expired";
 
-// Staff account help (admin PRD, slice 2): the inputs of /admin/users and an
+// Staff account help: the inputs of /admin/users and an
 // account's page, and how a sent email's failure reads there. Pure and
 // client-safe: the service, the API and the pages share it.
 
@@ -36,7 +36,7 @@ export const revokeSessionZSchema = accountHelpZSchema.extend({ sessionId: z.uui
 export type RevokeSessionInput = z.input<typeof revokeSessionZSchema>;
 
 /**
- * A staff role change (admin PRD, slice 3): who, the new role, and why. The
+ * A staff role change: who, the new role, and why. The
  * role is any string here; `roleChangeRefusal` refuses one that isn't
  * assignable, with its own message.
  */
@@ -47,7 +47,7 @@ export type SetRoleInput = z.input<typeof setRoleZSchema>;
  * A short code for why an email wasn't sent, never the sender's whole
  * message (it can quote the address or the provider's details): a skip
  * outside production is `notAllowlisted`, a suppressed address's skip
- * `suppressed` (hosting PRD), an expired one's `expired`; a provider error's name
+ * `suppressed`, an expired one's `expired`; a provider error's name
  * (Resend's `validation_error: …` → `validation_error`); anything else
  * `error`. Null when there was none.
  */
@@ -65,7 +65,7 @@ export const mailErrorCode = (status: string, lastError: string | null | undefin
 export const GROUP_LIMIT_MAX = 1000;
 
 /**
- * One account's own care group limit (free-limits PRD): who, a whole number
+ * One account's own care group limit: who, a whole number
  * from 1 to `GROUP_LIMIT_MAX` or null for the `limits.groupsStarted`
  * default, and why.
  */

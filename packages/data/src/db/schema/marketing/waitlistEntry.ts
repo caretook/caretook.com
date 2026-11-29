@@ -7,7 +7,7 @@ import { check, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
 import { CARING_FOR, HEARD_FROM_MAX } from "../../../domain/marketing/publicFormRules";
 
-// Someone waiting to start using Caretook (marketing slice 4), from the
+// Someone waiting to start using Caretook, from the
 // marketing site's waitlist form. One row per address: the email is stored
 // trimmed and lowercased (a check enforces it), so the unique index is
 // case-insensitive, and joining again updates the row. No IP address or user

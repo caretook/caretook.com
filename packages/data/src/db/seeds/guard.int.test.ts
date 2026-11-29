@@ -7,7 +7,7 @@ import { userSchema } from "../schema";
 import { isError } from "../../errors";
 import { DEV_SEED_PASSWORD } from "./guard";
 
-// The seed guard (hosting slice 1), through seed() itself against the test
+// The seed guard, through seed() itself against the test
 // database: each refusal returns before anything is written.
 
 const seededAdmin = () => getDb().select().from(userSchema).where(eq(userSchema.email, "admin@example.com"));

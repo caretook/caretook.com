@@ -46,6 +46,7 @@ const SWEPT = [
   "packages/data/src/models/",
   "packages/data/src/permissions/",
   "packages/data/src/utils/",
+  "packages/data/src/db/",
 ];
 
 /**
@@ -94,6 +95,9 @@ const LEFT = {
   "packages/api/src/care-groups/groups.ts": { topic: "free-limits-2" },
   "packages/auth/src/limits.ts": { topic: "free-limits-2" },
   "packages/auth/src/tickets.ts": { topic: "free-limits-2" },
+  "packages/data/src/db/schema/auth/legalAcceptance.ts": { topic: "free-limits-2" },
+  "packages/data/src/db/schema/auth/oauth.ts": { topic: "free-limits-2" },
+  "packages/data/src/db/schema/auth/user.ts": { topic: "free-limits-2" },
 };
 
 const root = fileURLToPath(new URL("../../", import.meta.url));

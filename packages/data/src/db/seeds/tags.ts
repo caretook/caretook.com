@@ -34,8 +34,8 @@ import {
 import { entryId as devEntryId } from "./timelineEntries";
 import { seedRows as todoRows } from "./todos";
 
-// Fictional tags on every seed group's records (tags slice 1; more groups and
-// colors in tags-2): a few shared tags per group, each on records of more
+// Fictional tags on every seed group's records:
+// a few shared tags per group, each on records of more
 // than one type, so every target (a note, an event, a todo, a provider and a
 // medication) carries one. Records are found by their seeds' titles and keys:
 // an entry by its title, `#<n>` (its place in the group's entry seeds) or
