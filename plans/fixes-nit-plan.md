@@ -17,7 +17,7 @@ Wave 1 (slices 1–3) landed in dev (72298bc8). Wave 2 (slices 4–7) landed as 
 | 16    | B-1155 | merged, done | 5a8df5186 |
 | 17    | B-1163 | merged, done | a417a7920 |
 
-**2026-11-29 (fixes-nit, wave 9, in flight):** run-through start again (landing mode unchanged). Synced dev by force (4f43ca2df). Slices 16 and 17 start side by side. B-1158 (Share useSubmitOnce) waits for account-security-4. Next: merge in plan order, `risa tier`, the CI run, PR, land.
+**2026-11-29 (fixes-nit, wave 9, in flight):** run-through start again (landing mode unchanged). Synced dev by force (4f43ca2df). Slices 16 and 17 start side by side. B-1158 (Share useSubmitOnce) waits for account-security-4. Both merged; CI `components` requested on the tip. Next: PR, land.
 
 **2026-11-29 (fixes-nit, wave 8):** landed as 952a21b through PR #430 (slice 15, B-1096; merge 8ce49c7f6), after a forced sync (a stale B-1103 brake notice; dev brought only plans). CI `full` green on f2b8bffc (run 46286820348); Codex out of credits (`--no-review`); browser `--changed`: none needed. Docs folded by the slice (booklet.md, components.md `print/`). to-test 2026-11-29-1205-fixes-nit.md; report filed. Slice worktree removed. No triaged fixes-nit item waits. Next: the next session runs a boundary check (ingest, list) and writes wave 9 if anything is triaged. Lesson: a 3-sheet move ran to 33 files (hook warning); fine for renames.
 
