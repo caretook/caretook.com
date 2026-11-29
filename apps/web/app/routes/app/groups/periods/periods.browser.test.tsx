@@ -6,6 +6,8 @@ import { useNavigate } from "react-router";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
+import { getByCss } from "../../../../../test/locators";
+import { placeChipLabel, REMOVED_PLACE } from "~/lib/care-periods/periodPlaces";
 import { createCarePeriod, removeCarePeriod, updateCarePeriod } from "~/lib/care-periods/carePeriods.sync";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, TEST_TIME_ZONE } from "../../../../../test/fixtures";
@@ -34,7 +36,8 @@ import {
   TRACK_SQL,
   typeRadio,
 } from "./periodWorld";
-import { dayInZone, startOfDay, timeInZone } from "@caretook/data/domain";
+import { dayInZone, FUTURE_DATE_MESSAGE, startOfDay, timeInZone } from "@caretook/data/domain";
+import { OTHER_NEEDS_LABEL_ISSUE } from "@caretook/data/schema";
 
 // The periods page and its add sheet (care-periods.mjs's list, add, earlier,
 // offline, tie and viewer steps): the track newest first with Now, adding
@@ -115,14 +118,14 @@ describe("the periods page", () => {
       startedAt: at(daysAgo(4)),
     });
     await open({ fixtures: [place, stay] });
-    await expect.poll(() => listRows().find((r) => r.id === stay.id)?.place).toBe("Removed place, Room 3");
+    await expect.poll(() => listRows().find((r) => r.id === stay.id)?.place).toBe(`${REMOVED_PLACE}, Room 3`);
     const shown = document.querySelector(`[data-period="${stay.id}"] [data-period-place] > span`);
     expect(shown?.classList.contains("text-faint")).toBe(true);
   });
 
   test("a group with no periods says so, and a writer gets the header's +, Add period", async () => {
     await open({ fixtures: [] });
-    await expect.element(page.getByText(/^No care periods yet\. Add where care is now/)).toBeVisible();
+    await expect.element(getByCss("main [data-periods-empty]")).toBeVisible();
     const add = page.getByRole("link", { name: "Add period" });
     await expect.element(add).toHaveAttribute("title", "Add period");
     expect(add.element()).toBe(ADD());
@@ -142,12 +145,12 @@ describe("adding a period", () => {
     // Other with no label: the field says so.
     await userEvent.click(await found(() => typeRadio("Other")));
     await userEvent.click(submit());
-    await expect.poll(() => errorOf("label")).toBe("Say what this is");
+    await expect.poll(() => errorOf("label")).toBe(OTHER_NEEDS_LABEL_ISSUE.message);
 
     await userEvent.click(await found(() => typeRadio("Hospital")));
     await userEvent.fill(await found(() => field("label")), "Ward 7");
     await pickPlace("Lakeview Medical", 'Add "Lakeview Medical" as a new place');
-    await expect.poll(pickerChip).toBe("Lakeview Medical (new)");
+    await expect.poll(pickerChip).toBe(placeChipLabel("Lakeview Medical", { isNew: true }));
     await userEvent.fill(await found(() => field("placeDetail")), "Room 7");
     await userEvent.click(submit());
 
@@ -311,8 +314,7 @@ describe("the type choice", () => {
       await waitUntil(() => options().length === 10, "the ten types");
       const all = options();
       const group = FORM()!.querySelector<HTMLElement>('[role="radiogroup"]')!;
-      const labelId = group.getAttribute("aria-labelledby") ?? "";
-      expect(document.getElementById(labelId)?.textContent).toBe("Where is care now?*");
+      expect(page.getByRole("radiogroup", { name: /^Where is care now\?/ }).element()).toBe(group);
 
       const rects = all.map((o) => o.box.getBoundingClientRect());
       const lefts = distinct(rects.map((r) => r.left));
@@ -409,7 +411,7 @@ describe("the device's writes", () => {
     });
     expect(future).toMatchObject({
       ok: false,
-      issues: [{ path: "startedAt", message: "Can't be in the future" }],
+      issues: [{ path: "startedAt", message: FUTURE_DATE_MESSAGE }],
     });
     expect(await device.queued()).toEqual([]);
   });
@@ -499,7 +501,7 @@ const rowOf = (f: ReturnType<typeof fx.period>) => {
 describe("the page title", () => {
   test("is one h1, Care periods", async () => {
     await open();
-    await expect.poll(() => document.querySelector("main h1")?.textContent).toBe("Care periods");
+    await expect.element(page.getByRole("heading", { level: 1, name: "Care periods" })).toBeVisible();
     expect(document.querySelectorAll("h1")).toHaveLength(1);
   });
 });
