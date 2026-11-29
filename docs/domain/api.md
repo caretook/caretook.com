@@ -52,6 +52,6 @@ From `CALL_LIMITS` (`src/callLimits.ts`). Its tests fail on a procedure or Bette
 - `sign-in/social`, `sign-up/email`, `change-password`, `change-email`: · BA 3/10 s
 - `oauth2/register`: · 600/min, BA 5/min; `authorize` `token` `introspect` `revoke`: · BA 30, 20, 100, 30/min
 - the rest of `/api/auth/*`: · BA 100/10 s; any request with a session: · · 300/min a session
-- `/mcp`: · 600/min · 60/min a grant; `/api/calendar/:file`: · 60/min · 30/min a token; `/api/google/connect` `callback`: 300/min · 6,000/min; `/admin/*`: its procedures' 300/min
+- `/mcp`: · 600/min · 60/min a grant; `/api/calendar/:file`: · 60/min · 30/min a token; `/api/google/connect` `callback`, `/connect`: 300/min · 6,000/min; `/admin/*`: its procedures' 300/min
 - `/api/cron/*`: `CRON_SECRET`; `/api/webhooks/resend`: Svix's signature
-- None: `/connect` (session read in process), `/api/reminders/unsubscribe/:token` (signed token), `/.well-known/*` (static), `/dev/*` (404)
+- None: `/api/reminders/unsubscribe/:token` (signed token), `/.well-known/*` (static), `/dev/*` (404)
