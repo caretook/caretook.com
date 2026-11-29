@@ -8,16 +8,16 @@
 
 **Landing mode:** run everything through (2026-11-29, the run-through start): start every ready slice, land each green wave, ask only real questions.
 
-**Now:** wave 1 (slices 1 and 2) starting, both on opus.
+**Now:** wave 1: slices 1 and 2 have worktrees and an opus agent each (spawned 2026-11-29). B-665, B-858, B-901 claimed.
 
-| Slice | Wave | State | Merge into `prd/onboarding-3` (slice commits) |
-| ----- | ---- | ----- | --------------------------------------------- |
-| 1     | 1    | —     |                                               |
-| 2     | 1    | —     |                                               |
-| 3     | 2    | —     |                                               |
-| 4     | 3    | —     |                                               |
-| 5     | 3    | —     |                                               |
-| 6     | 4    | —     |                                               |
+| Slice | Wave | State   | Merge into `prd/onboarding-3` (slice commits) |
+| ----- | ---- | ------- | --------------------------------------------- |
+| 1     | 1    | working |                                               |
+| 2     | 1    | working |                                               |
+| 3     | 2    | —       |                                               |
+| 4     | 3    | —       |                                               |
+| 5     | 3    | —       |                                               |
+| 6     | 4    | —       |                                               |
 
 ## Decisions every slice follows
 
