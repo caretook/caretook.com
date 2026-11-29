@@ -218,6 +218,94 @@ describe("the rows", () => {
   });
 });
 
+describe("medications every few hours", () => {
+  const interval = (everyHours: number, from: "due" | "given", startsAt: string) => ({
+    type: "interval" as const,
+    everyMinutes: everyHours * 60,
+    from,
+    startsAt,
+  });
+  const byDay = (lines: (string | null)[][]) => lines[0]!.map((_, d) => lines.map((line) => line[d]));
+
+  it("from the due time, print each day's doses with their times, from the first dose on", () => {
+    const s = sheet([
+      // From 6:00 on Tuesday, Nov 17 (14:00 UTC): three a day, none on Monday.
+      med({
+        name: "Ondansetron",
+        strength: "4 mg",
+        dose: "1 tablet",
+        schedule: interval(8, "due", "2026-11-17T14:00:00Z"),
+      }),
+    ]);
+    expect(s.groups).toEqual([]);
+    expect(s.asNeeded).toEqual([]);
+    expect(s.intervals).toHaveLength(1);
+    const row = s.intervals[0]!;
+    expect(row).toMatchObject({
+      title: "Ondansetron 4 mg",
+      amount: "1 tablet",
+      rule: "Every 8 hours, from the due time",
+    });
+    expect(byDay(row.lines)).toEqual([
+      [null, null, null],
+      ...Array.from({ length: 6 }, () => ["6:00", "14:00", "22:00"]),
+    ]);
+  });
+
+  it("from the due time, give a day that fits fewer doses an empty line", () => {
+    // Every 5 hours from midnight Monday: five on Monday to Thursday, four on Friday.
+    const s = sheet([med({ name: "Five", schedule: interval(5, "due", "2026-11-16T08:00:00Z") })]);
+    const days = byDay(s.intervals[0]!.lines);
+    expect(days[0]).toEqual(["0:00", "5:00", "10:00", "15:00", "20:00"]);
+    expect(days[3]).toEqual(["3:00", "8:00", "13:00", "18:00", "23:00"]);
+    expect(days[4]).toEqual(["4:00", "9:00", "14:00", "19:00", null]);
+  });
+
+  it("from the due time, count elapsed hours across a clock change: seven on the fall-back Sunday", () => {
+    // Every 4 hours from 0:00 PDT on Monday, Oct 26; clocks go back at 2:00 on Sunday, Nov 1.
+    const s = sheet(
+      [med({ name: "Four", schedule: interval(4, "due", "2026-10-26T07:00:00Z") })],
+      "2026-10-26",
+    );
+    const days = byDay(s.intervals[0]!.lines);
+    expect(days[0]).toEqual(["0:00", "4:00", "8:00", "12:00", "16:00", "20:00", null]);
+    expect(days[6]).toEqual(["0:00", "3:00", "7:00", "11:00", "15:00", "19:00", "23:00"]);
+  });
+
+  it("from when given, leave each line's time blank, as many a day as the interval fits, from the first dose's day", () => {
+    const s = sheet([
+      // First due at 9:00 on Wednesday, Nov 18.
+      med({
+        name: "Lorazepam",
+        dose: "1 tablet",
+        schedule: { ...interval(4, "given", "2026-11-18T17:00:00Z"), amount: "half a tablet" },
+      }),
+      med({ name: "Daily", schedule: interval(24, "given", "2026-11-01T17:00:00Z") }),
+    ]);
+    expect(s.intervals.map((r) => [r.title, r.amount, r.rule])).toEqual([
+      ["Daily", null, "Every 24 hours, from when given"],
+      ["Lorazepam", "half a tablet", "Every 4 hours, from when given"],
+    ]);
+    expect(byDay(s.intervals[0]!.lines)).toEqual(Array.from({ length: 7 }, () => [""]));
+    const lorazepam = byDay(s.intervals[1]!.lines);
+    expect(lorazepam.slice(0, 2)).toEqual([Array<null>(6).fill(null), Array<null>(6).fill(null)]);
+    expect(lorazepam.slice(2)).toEqual(Array.from({ length: 5 }, () => Array<string>(6).fill("")));
+  });
+
+  it("leave out stopped ones and one whose first dose is after the week", () => {
+    const s = sheet([
+      med({
+        name: "Stopped",
+        status: "completed",
+        stoppedOn: "2026-11-10",
+        schedule: interval(6, "due", "2026-11-01T17:00:00Z"),
+      }),
+      med({ name: "Later", schedule: interval(6, "due", "2026-12-01T17:00:00Z") }),
+    ]);
+    expect(s.intervals).toEqual([]);
+  });
+});
+
 describe("as-needed rows", () => {
   it("come by name, with the dose, the limit and blank lines", () => {
     const s = sheet([

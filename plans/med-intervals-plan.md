@@ -4,22 +4,22 @@
 
 ## Status
 
-| Slice | Wave | State   | Merge into `prd/med-intervals` (slice commits)                        |
-| ----- | ---- | ------- | --------------------------------------------------------------------- |
-| 1     | 1    | landed  | da2ae3b0d (95723c510, cda78f2aa)                                      |
-| 2     | 2    | landed  | 5b2e4a21d (b8e17a440)                                                 |
-| 3     | 3    | landed  | bf3b7b9c1 (5e1e31673, 86dbe1b01)                                      |
-| 4     | 4    | landed  | a452f7dd1 (b6bdbc04b, cc81c1833)                                      |
-| 5     | 4    | landed  | cffb7e819, fix d1616eba7 (0a1dd6ac6, 8cd775052, d5b8e9b73, 3de592475) |
-| 8     | 4    | landed  | 4bbca2df9 (2edc92a0d, 8a9a39ac6)                                      |
-| 6     | 5    | landed  | 55721cdb7 (d785c82b3, 649eb4cf5, 8c7bd2f80)                           |
-| 7     | 6    | planned |                                                                       |
+| Slice | Wave | State  | Merge into `prd/med-intervals` (slice commits)                        |
+| ----- | ---- | ------ | --------------------------------------------------------------------- |
+| 1     | 1    | landed | da2ae3b0d (95723c510, cda78f2aa)                                      |
+| 2     | 2    | landed | 5b2e4a21d (b8e17a440)                                                 |
+| 3     | 3    | landed | bf3b7b9c1 (5e1e31673, 86dbe1b01)                                      |
+| 4     | 4    | landed | a452f7dd1 (b6bdbc04b, cc81c1833)                                      |
+| 5     | 4    | landed | cffb7e819, fix d1616eba7 (0a1dd6ac6, 8cd775052, d5b8e9b73, 3de592475) |
+| 8     | 4    | landed | 4bbca2df9 (2edc92a0d, 8a9a39ac6)                                      |
+| 6     | 5    | landed | 55721cdb7 (d785c82b3, 649eb4cf5, 8c7bd2f80)                           |
+| 7     | 6    | merged | 58d89bfbf (5d09ca1c3)                                                 |
 
 **From the user:** (none yet)
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now (2026-11-29):** wave 4 landed in dev as 3c81f0cee (PR #391; see history). Synced: up to date. **Wave 5: slice 6 (opus) handed off (check green on 8c7bd2f80) and merged as 55721cdb7; components green (run 46237254938), synced with dev, components rerun on the synced tip; PR #393 open; Codex out of credits (exit 4), so land --no-review. Slice 6 worktree removed; docs folded (connectors.md, medications.md). Landing now; next: wave 6 (slice 7) in a fresh session after rotate**, with B-1116 and B-1110 folded into it (keep the stored amount on save; no new UX); the backlog session agreed. B-938 stays in progress. Notes for later slices: `intervalSlots` needs `now` (slice 7's weekly sheet needs its own grid walk or an option); from due over 4 h, a dose 2–4 h after an overdue instance answers nothing (window rule); interval pass keys contain an ISO moment; the connector's `dose_schedule` reads no doses, so from given shows no next once given (slice 7's wording); sure answers use the current rule's gap, so on a change day an old from-given span's seed can be slightly off; `DueDoses.tomorrow` is read only by the strip. From slice 6: `lockDoseSlot` keys by medication, day and time (two fall-back instances share a lock: over-locks only); `logPastDoses`' `slotIdOf` keys by the current schedule, like `log_dose`;
+**Now (2026-11-29):** **wave 6 (the last) landing**: slice 7 merged as 58d89bfbf; components green on 52e277d9 (run 46241530834) after a format-only brake on my own Status edit; `risa sync` needed no merge; no browser checks needed (`--changed`); PR #398; Codex out of credits, so landing `--no-review`. Docs folded (medications.md weekly sheet intervals; connectors.md `add_medication` interval, `todays_doses` `interval`, `dose_schedule` `intervals`). Follow-up B-1120 (fixes-bug, triaged): the weekly sheet uses today's rules for every day. B-938 stays in progress (med-intervals-2 finishes it). After landing: report, then `risa rm med-intervals`.
 
 ## Architectural decisions
 

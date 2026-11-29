@@ -5,16 +5,19 @@ import {
   slotTimes,
   sortPasses,
   clockTime,
+  doseSlotsBetween,
   FORM_LABELS,
+  intervalText,
   medicationTitle,
   passLabel,
 } from "@caretook/data/schema";
-import { addDays, dayIn, printSheet } from "../printSheet";
+import { startOfDay } from "@caretook/data/domain";
+import { addDays, dayIn, isZone, printSheet } from "../printSheet";
 import type { SchedulePass } from "@caretook/data/schema";
 
 // The weekly bedside sheet's view model: one week in the recipient's zone, a
-// row per pass and medication with a box per day, then blank rows for
-// as-needed medications. Pure: no React or database here; web:unit tests it,
+// row per pass and medication with a box per day, a line per expected dose
+// for medications every few hours, then blank rows for as-needed medications. Pure: no React or database here; web:unit tests it,
 // and the print page renders it from the device's local copy (so it works
 // offline). Imports are relative so web:unit can load it without Vite.
 
@@ -58,6 +61,22 @@ export type WeeklyGroup = {
   rows: WeeklyRow[];
 };
 
+/**
+ * A medication every few hours: a line per dose expected on the busiest day.
+ * `lines[i][d]` is the `i`th dose on the sheet's `d`th day: its clock time
+ * ("8:00") from the due time; "" from when given (its time can't be known
+ * ahead, so it's written in); null when that day expects fewer.
+ */
+export type WeeklyIntervalRow = {
+  medicationId: string;
+  title: string;
+  form: string | null;
+  amount: string | null;
+  /** "Every 4 hours, from when given". */
+  rule: string;
+  lines: (string | null)[][];
+};
+
 /** An as-needed medication: blank rows to write the time and initials in. */
 export type WeeklyAsNeeded = {
   medicationId: string;
@@ -89,6 +108,8 @@ export type WeeklySheet = {
   label: string;
   days: WeeklyDay[];
   groups: WeeklyGroup[];
+  /** The "Every few hours" group's medications, by name. */
+  intervals: WeeklyIntervalRow[];
   asNeeded: WeeklyAsNeeded[];
   /** The week before and after, and this week (its Monday in the recipient's zone). */
   previousStart: string;
@@ -136,6 +157,54 @@ const byName = (a: { name: string; id: string }, b: { name: string; id: string }
 
 const blank = (value: string | null | undefined) => (value?.trim() ? value.trim() : null);
 
+const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** The interval medications' rows (`WeeklyIntervalRow`) over `days`, in `timeZone` (the device's when unknown). */
+const intervalRows = (
+  live: readonly PrintMedicationInput[],
+  days: readonly WeeklyDay[],
+  timeZone: string | null | undefined,
+): WeeklyIntervalRow[] => {
+  const zone = isZone(timeZone) ? timeZone : Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const first = days[0]?.day;
+  const last = days.at(-1)?.day;
+  const medications = live.filter((m) => m.schedule.type === "interval");
+  if (!first || !last || !medications.length) return [];
+  // Every dose the week expects: with no doses and no `now`, nothing is answered or cut short.
+  const slots = doseSlotsBetween({
+    medications: medications.map((m) => ({ ...m, deletedAt: m.deletedAt ?? null })),
+    doses: [],
+    from: startOfDay(first, zone),
+    to: startOfDay(addDays(last, 1), zone),
+    timeZone: zone,
+  });
+  return medications.flatMap((m): WeeklyIntervalRow[] => {
+    if (m.schedule.type !== "interval") return [];
+    const rule = m.schedule;
+    const firstDay = dayIn(new Date(rule.startsAt), zone);
+    const perDay = days.map((d): string[] => {
+      if (rule.from === "given")
+        return d.day < firstDay ? [] : Array.from({ length: Math.ceil(1440 / rule.everyMinutes) }, () => "");
+      return slots
+        .filter((s) => s.medication.id === m.id && s.day === d.day)
+        .sort((a, b) => a.at.localeCompare(b.at))
+        .map((s) => clockTime(s.time));
+    });
+    const count = Math.max(0, ...perDay.map((times) => times.length));
+    if (!count) return [];
+    return [
+      {
+        medicationId: m.id,
+        title: medicationTitle(m),
+        form: m.form ? FORM_LABELS[m.form] : null,
+        amount: slotAmount(m, rule),
+        rule: capitalized(intervalText(rule)),
+        lines: Array.from({ length: count }, (_, i) => perDay.map((times) => times[i] ?? null)),
+      },
+    ];
+  });
+};
+
 /**
  * The weekly sheet for a group's current medications:
  *
@@ -144,6 +213,11 @@ const blank = (value: string | null | undefined) => (value?.trim() ? value.trim(
  * - a group per pass that has medications, in the passes' order, then one per
  *   time of its own, by time; in each, its medications by name, with the
  *   slot's amount (else the usual dose);
+ * - each medication every few hours, by name: from the due time, each day's
+ *   doses as the due-dose core lays them out (`doseSlotsBetween`, from the
+ *   rule's first dose on), with their times; from when given, as many lines a
+ *   day as the interval fits in 24 hours, from the first dose's day, the
+ *   times left blank;
  * - each as-needed medication, by name, with `AS_NEEDED_LINES` blank rows.
  *
  * Stopped and deleted medications are left out, and a slot in a pass this
@@ -213,6 +287,8 @@ export const weeklySheet = ({
     }
   }
 
+  const intervals = intervalRows(live, days, recipient?.timeZone);
+
   const asNeeded: WeeklyAsNeeded[] = live.flatMap((m) =>
     m.schedule.type === "asNeeded"
       ? [
@@ -238,6 +314,7 @@ export const weeklySheet = ({
     groups: [...groups.values()]
       .sort((a, b) => a.order[0] - b.order[0] || a.order[1].localeCompare(b.order[1]))
       .map(({ order: _order, ...group }) => group),
+    intervals,
     asNeeded,
     previousStart: addDays(current, -7),
     nextStart: addDays(current, 7),
