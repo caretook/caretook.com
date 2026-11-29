@@ -4,11 +4,11 @@
 
 ## Status
 
-**Landing mode:** (none yet)
+**Landing mode:** run everything through (started run-through by the dispatcher): start every ready slice, land each green wave, ask only real questions via `risa ask`.
 
 **From the user:** (none yet)
 
-**Now:** planned; no slice started.
+**Now:** wave 1 starting (slices 1, 2, 5), agents on opus (real logic and new UX). No new backlog items at the wave-1 boundary.
 
 | Slice | Wave | State   | Merge into `prd/care-booklet-3` (slice commits) |
 | ----- | ---- | ------- | ----------------------------------------------- |
