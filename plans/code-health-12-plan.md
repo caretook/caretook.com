@@ -8,14 +8,14 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher). Slice agents on opus.
 
-**Now (2026-11-29):** wave 4 started after a takeover (no cut-off landing; nothing in flight). Wave 3 landed in dev through PR #405 (dev 48ce41f), without Codex review (out of credits). Slice 4: handed off (2ff1f884b, 82 comment lines in 60 files; `LEFT` +3 `schema/auth/` files for free-limits-2), merged as 5c6cf3bbb; wave gate `risa ci run full` (tier proposed for the seeds) under way. Running topics at its start: free-limits-2 (hot `schema/auth/`, `schema/care-groups/inviteRules.ts`, `migrations/`), marketing-4 (nothing under `packages/`); med-intervals no longer runs, so `schema/medications/` is swept. Hot files set to the guard plus `packages/data/src/db/`. Backlog ingest at the boundary: nothing new for this topic. `LEFT` so far: `packages/auth/src/limits.ts`, `tickets.ts` (free-limits-2). Lessons: run Prettier after every _Status_ edit; integration flakes in touched files need a rerun; dev moves fast, so land right after the gate; a live dev brake makes land ask for `risa sync --force` and a check.
+**Now (2026-11-29):** wave 4 landed in dev through PR #407 (dev 74bd66d) at tier full (runs 46249938027, components recheck 46250591431), without Codex review (out of credits). Slice 4 worktree removed; hot files back to the guard alone. Next: wave 5 (slice 5, `packages/data/src/services/`). At its start re-check running topics (`risa backlog prd list`) and set hot files to the guard plus `packages/data/src/services/`; at slice 5's end, collapse to `packages/data/` only if nothing under it is left outside `LEFT`. `LEFT` so far (all free-limits-2): `packages/auth/src/limits.ts`, `tickets.ts`, `packages/data/src/db/schema/auth/legalAcceptance.ts`, `oauth.ts`, `user.ts`. Lessons: run Prettier after every _Status_ edit; dev moves fast, so `risa sync` can say "no merge" and `risa pr` still ask for one moments later: rerun `risa sync`; land carries a full green over a dev sync with a components recheck.
 
 | Slice | Wave | State   | Merge into `prd/code-health-12` (slice commits) |
 | ----- | ---- | ------- | ----------------------------------------------- |
 | 1     | 1    | landed  | 93c65dff8 (549102efd)                           |
 | 2     | 2    | landed  | 81ec88e1e (518daafea)                           |
 | 3     | 3    | landed  | 62946ec88 (25d887abb)                           |
-| 4     | 4    | merged  | 5c6cf3bbb (2ff1f884b)                           |
+| 4     | 4    | landed  | 5c6cf3bbb (2ff1f884b)                           |
 | 5     | 5    | planned |                                                 |
 | 6     | 6    | planned |                                                 |
 
