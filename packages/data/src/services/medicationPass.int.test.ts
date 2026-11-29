@@ -9,7 +9,7 @@ import { careRecipientSchema, medicationSchema, passMovedId, timelineEntrySchema
 import { isError } from "../errors";
 import { medicationPassService, medicationService, recipientAllergyService } from ".";
 
-// Medication passes (medications-2 slice 1): names, the cap, retimes with
+// Medication passes: names, the cap, retimes with
 // their timeline entry, deletes that turn passes into times, permissions, and
 // the recipient's allergies. Every test builds its own group and users.
 

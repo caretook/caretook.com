@@ -9,7 +9,7 @@ import { adminAuditLogSchema } from "../db/schema";
 import { isError } from "../errors";
 import { dbAccessService } from ".";
 
-// `pnpm db:access` (hosting slice 2): a staff member's personal role reads but
+// `pnpm db:access`: a staff member's personal role reads but
 // can't write, expires, is dropped by revoke, and each step is audited. The
 // fixture emails are unique, so the role names are too; every role made here
 // is dropped afterwards (roles are shared by every worktree's test database).
@@ -198,7 +198,7 @@ describe("dbAccessService", () => {
     const password = randomPassword();
     const first = ok(await dbAccessService.grant({ email: user.email, hours: 1, password }));
     made.add(first.role);
-    // What a grant gave before slice 9.
+    // What a grant gave before the excluded list: every table.
     await getDb().execute(sql.raw(`GRANT SELECT ON ALL TABLES IN SCHEMA public TO ${ident(first.role)}`));
     ok(await dbAccessService.grant({ email: user.email, hours: 1, password }));
     const staff = await connectAs(first.role, password);

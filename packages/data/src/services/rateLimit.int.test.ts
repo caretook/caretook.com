@@ -6,7 +6,7 @@ import { RATE_LIMIT_LONGEST_WINDOW_MS, rateLimitHitSchema, rateLimitSchema } fro
 import { isError } from "../errors";
 import * as rateLimitService from "./rateLimitService";
 
-// The rate-limit purge (hosting PRD, slice 3), run by the outbox cron's
+// The rate-limit purge, run by the outbox cron's
 // sweep. The limiter itself is tested in packages/api (rateLimit.int.test.ts).
 
 const scope = () => `test.${randomUUID().slice(0, 8)}`;

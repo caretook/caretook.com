@@ -5,7 +5,7 @@ import { appSettingModel } from "../models";
 import { createUser } from "../../test/fixtures";
 import * as appSettingService from "./appSettingService";
 
-// The settings service (admin slice 5): defaults, the per-process cache and
+// The settings service: defaults, the per-process cache and
 // its expiry, and who may change what. The router's tests cover the
 // consumers (settingsAdmin.int.test.ts in @caretook/api).
 

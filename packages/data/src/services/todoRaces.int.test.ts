@@ -10,7 +10,7 @@ import { isError } from "../errors";
 import { todoModel } from "../models";
 import { todoService } from ".";
 
-// A repeating todo's tick and reopen under races (sync-safety-2 slice 2):
+// A repeating todo's tick and reopen under races:
 // the todo row is locked before a tick, reopen, skip, Undo or restore reads
 // it, so two ticks at once make one next occurrence (B-384); reopen finds
 // the successor by when it was made, not by its due day (B-383). The

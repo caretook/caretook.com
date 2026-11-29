@@ -38,15 +38,7 @@ const SWEPT = [
   "packages/api/",
   "packages/auth/",
   "packages/notifications/",
-  "packages/data/scripts/",
-  "packages/data/src/constants/",
-  "packages/data/src/domain/",
-  "packages/data/src/errors/",
-  "packages/data/src/google/",
-  "packages/data/src/models/",
-  "packages/data/src/permissions/",
-  "packages/data/src/utils/",
-  "packages/data/src/db/",
+  "packages/data/",
 ];
 
 /**

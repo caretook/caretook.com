@@ -29,7 +29,7 @@ import * as googleConnectionService from "./googleConnectionService";
 import * as todoService from "./todoService";
 import * as timelineEntryService from "./timelineEntryService";
 
-// Google Calendar pull (appointments-2 slice 9), against the in-memory fake
+// Google Calendar pull, against the in-memory fake
 // playing the member in Google: moves, deletes and new events come back and
 // are written as that member; what their role can't do is put back by the
 // next push. Pushes run as in production (after the commit, captured here
