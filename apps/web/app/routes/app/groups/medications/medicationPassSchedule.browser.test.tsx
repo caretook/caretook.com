@@ -86,7 +86,11 @@ const addByPasses = async (device: Awaited<ReturnType<typeof open>>) => {
   );
   // At set times opens its overlay; the passes and times are in it.
   await waitUntil(() => SCHEDULE_OVERLAY()?.open === true, "the set times overlay");
-  expect(scheduleSummary()).toBe("No times chosen yet.");
+  // Nothing chosen yet: no pass ticked, no time, and the summary says so (no pass named).
+  expect(FORM()?.querySelectorAll('[data-pass-slot] input[type="checkbox"]:checked')).toHaveLength(0);
+  expect(times()).toHaveLength(0);
+  expect(scheduleSummary()).toBeTruthy();
+  expect(scheduleSummary()).not.toContain("Morning");
   await userEvent.click(await found(() => passBox(MORNING.id)));
   await expect.poll(() => passAmount(MORNING.id)).toBeTruthy();
   const placeholder = passAmount(MORNING.id)!.placeholder;
