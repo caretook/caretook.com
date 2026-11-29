@@ -79,7 +79,7 @@ export const seed = async () => {
     // Last, once every seed has made its accounts.
     const { updated } = await accounts.rotateStagingPasswords();
     if (updated) console.log(`Set ${updated} seeded account(s) to the current SEED_USER_PASSWORD`);
-    // The symptom catalog (symptom-catalog): seeds insert groups and entries
+    // The symptom catalog: seeds insert groups and entries
     // directly, after migrate's backfill ran, so it runs again here.
     const symptoms = await backfillSymptomTypes();
     if (isError(symptoms)) throw symptoms;

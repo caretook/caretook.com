@@ -18,7 +18,7 @@ import { isSystemUser } from "../permissions";
 import { readReminderUnsubscribeToken, reminderUnsubscribeToken } from "../utils/unsubscribeToken";
 import { enqueue as enqueueCalendarPush } from "./calendarSyncService";
 
-// A member's calendar settings for one care group (appointments-2): reminder
+// A member's calendar settings for one care group: reminder
 // emails, the details consent, and their feed. Every member,
 // viewers included, reads and writes only their own, through the model's
 // `owned` scope; this checks they're in the group, records the consent with
@@ -184,7 +184,7 @@ export const update = (
         row = created;
       }
     }
-    // Turning details on or off rewrites what's in their Google calendar (appointments-2).
+    // Turning details on or off rewrites what's in their Google calendar.
     if ("detailsConsentAt" in data) {
       const queued = await enqueueCalendarPush(tx, { memberId: userId, inGroup: groupId }, "consent");
       if (queued) return queued;

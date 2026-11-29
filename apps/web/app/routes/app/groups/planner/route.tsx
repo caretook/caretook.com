@@ -20,7 +20,7 @@ import { useUpcomingData } from "./useUpcomingData";
 // counts as upcoming is worked out from the clock (`lib/appointments/upcoming`), never
 // stored. `?kind=event` (events only), `?show=todos` (todos only), `?author=`,
 // `?tag=` (events and todos) and the search box's `?q=` filter it;
-// `?subtasks=own` lists each dated todo on its own row (todo-links-2).
+// `?subtasks=own` lists each dated todo on its own row.
 // For the easy roles it's the list alone, read-only: no Add, tabs, filters
 // or row menus (they tick only their own todos).
 

@@ -12,7 +12,7 @@ import { todoRepeatLine } from "@caretook/data/domain";
 const RepeatSheet = lazy(() => import("~/components/repeat").then((m) => ({ default: m.RepeatSheet })));
 
 /**
- * How a todo repeats (planner-2), under its due day: a button saying the
+ * How a todo repeats, under its due day: a button saying the
  * repeat ("Doesn't repeat", "Repeats weekly on Monday") that opens the
  * repeat sheet, with the same choices as appointments. Off until there's a
  * due day (the repeat starts there). Posts the rule as `repeatRule` (empty:

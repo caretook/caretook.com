@@ -20,7 +20,7 @@ import {
 // medication's page for every role, `QuickTags` on the page and the edit
 // sheet for writers (the picker is entry/entryTags'), and the
 // list's Tag filter (`?tag=`) beside Status, Type and the search. The rows
-// tag too (`QuickTags`, tags-3), without opening the medication. The filter
+// tag too (`QuickTags`), without opening the medication. The filter
 // functions are medicationList.test.ts's.
 
 const HEART = tag("Heart");

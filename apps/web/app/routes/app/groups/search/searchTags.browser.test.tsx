@@ -15,7 +15,7 @@ import { deleteTag, recolorTag, renameTag, tagRecord } from "~/lib/tags/tags.syn
 // section to the items carrying the tag; with no text it lists each type's
 // tagged live items (entries newest first, the rest A to Z), conditions
 // left out (they can't carry one). Soft-deleted items never show. The
-// device is offline throughout. The URLs are urls.test.ts's. Tags-3: the
+// device is offline throughout. The URLs are urls.test.ts's. The
 // tags are colored filter chips, one on at a time; text naming a tag finds
 // what carries it (as a title match, with the tag's chip on the result),
 // exclusions still applied.

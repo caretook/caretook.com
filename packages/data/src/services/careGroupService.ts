@@ -38,7 +38,7 @@ export type CareGroupCreateData = CareGroupInsert & {
  * free plan's limit is refused first (`groupLimitService:atLimit`).
  */
 export const create = async (ctx: ServiceContext, { recipient, ...data }: CareGroupCreateData) => {
-  // The free plan's cap (free-limits): the setting is read before the
+  // The free plan's cap: the setting is read before the
   // transaction opens (B-1036), then checked first inside it, the user's row
   // locked until commit.
   const limited = ctx.authUser && !isSystemUser(ctx.authUser) ? ctx.authUser.id : null;
@@ -85,7 +85,7 @@ export const list = (ctx: ServiceContext, opts: ServiceSelectArgs<K> = {}) =>
  * Assistants switch (`connectorsEnabled`) is owners' only,
  * one group at a time; turning it off revokes every member's connection in
  * the same transaction, and turning it on restores none. Read only
- * (`connectorsReadOnly`, assistant-access) is owners' only the same way and
+ * (`connectorsReadOnly`) is owners' only the same way and
  * revokes nothing.
  */
 export const update = (ctx: ServiceContext, opts: ServiceUpdateArgs<K>) => {
@@ -176,7 +176,7 @@ const googleMembers = (tx: Tx, groupId: string) =>
   });
 
 /**
- * Delete `groupId` inside `tx`, as the system (data-rights; account
+ * Delete `groupId` inside `tx`, as the system (account
  * deletion reuses it): every assistant grant revoked, every member's Google
  * connection disconnected (revoked at Google after commit, logged, never
  * blocking), the group's waiting mail skipped, `group.deleted` in the audit

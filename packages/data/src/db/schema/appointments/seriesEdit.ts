@@ -1,4 +1,4 @@
-// Editing a series (appointments-2, B-60): what a change to one visit writes,
+// Editing a series (B-60): what a change to one visit writes,
 // for "Only this visit" and "This and later visits". Pure and client-safe,
 // over `seriesVisits` (so rrule), and part of the `@caretook/data/series`
 // entry: the web app loads it only when a series edit runs.

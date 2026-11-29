@@ -69,7 +69,7 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
   const deleted = !live || !!live.deletedAt || live.groupId !== groupId;
   // Recently viewed (B-947): the todo link box suggests it.
   useRecordView(userId, "provider", deleted ? null : providerId);
-  // Tags (tags-2): every chip for every role; × and Add tag for whoever may tag it (`QuickTags`).
+  // Tags: every chip for every role; × and Add tag for whoever may tag it (`QuickTags`).
   const tags = useRecordTags("provider", providerId);
   const mayTag =
     !deleted && canTagRecord(role, { target: "provider", createdBy: provider.createdBy }, userId);

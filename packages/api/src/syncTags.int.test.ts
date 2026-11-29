@@ -10,7 +10,7 @@ import { clientFor, deleteOp, outcomes, patchOp, putOp, sqliteTime } from "./tes
 // `record_tag` PUT links and DELETE unlinks, null targets pass as null so
 // none or two are refused; a taken name, a refused rename and a link to a
 // deleted tag are rejected (recorded as not saved on the device). A tag's
-// color (tags-2) rides its PUT (none: the server picks an unused one) and a
+// color rides its PUT (none: the server picks an unused one) and a
 // color PATCH recolors it, under rename's rule. Each test makes its own
 // users and group.
 
@@ -103,7 +103,7 @@ describe("sync.upload: tag and record_tag", () => {
 
   it("two devices adding one name in different case, each with its own color, keep one tag and its link (B-951)", async () => {
     const { u, group, entry, tagOf, links, caretaker, owner } = await setup();
-    // As createTag writes them since tags-2: the folded key's id, a color
+    // As createTag writes them: the folded key's id, a color
     // each device picked alone, and the audit columns of its user.
     const id = tagId(group.id, "same tag");
     const devicePut = (name: string, color: string, by: string) =>

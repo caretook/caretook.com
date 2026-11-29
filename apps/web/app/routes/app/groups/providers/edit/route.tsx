@@ -27,7 +27,7 @@ import { editProviderGuard } from "../providerSheetGuard";
 // Shared by web + native. `providers/:providerId/edit`: the edit sheet, over
 // the directory, with Delete (soft, after a confirm). A viewer, and a
 // provider that's missing, deleted or in another group, land on the list.
-// Its tags (`QuickTags`, tags-2) sit under the form: each tap is its own
+// Its tags (`QuickTags`) sit under the form: each tap is its own
 // local write, never part of Save.
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
