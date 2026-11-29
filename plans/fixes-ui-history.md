@@ -4,6 +4,15 @@ Finished-wave history moved out of [the plan](fixes-ui-plan.md)'s _Status_ by `p
 
 ## Trimmed 2026-11-29
 
+**Wave 29 (sixth session, 2026-11-29):** slice 130 (B-1143 header buttons 44px; opus) handed off (check green on 56529b590), merged d15aab844; CI components green (run 46291388464, 2edae3b0); synced dev (a853ef732, no migrations), recheck green (run 46291904729, e9b5605f). Slice 131 (B-1144, blocks the staging candidate, backlog session's relay; opus) added before landing: cause was the check (a newer note's kind link took `.first()` between reading the href and the click; CI log showed `?kind=note`), fixed in the spec, app unchanged, session-end 5/5; merged 8058c1116; CI components green (run 46292647583, 7c74f368); PR #437 open, Codex out of credits (land --no-review); browser app-shell, sign-in, session-end, ui pass (each alone; run one per `risa browser` call). Landing. Landing mode: run everything through.
+
+| Slice | Item   | State  | Merge     |
+| ----- | ------ | ------ | --------- |
+| 131   | B-1144 | merged | 8058c1116 |
+| 130   | B-1143 | merged | d15aab844 |
+
+## Trimmed 2026-11-29
+
 **Hand-over (2026-11-29, fourth session):** Wave 27 landed as dev 62892fb (PR #421, `--no-review`: Codex out of credits; CI components green, run 46268041753, after `risa sync --force` past dev brake B-1103); to-test/2026-11-29-0840-fixes-ui.md; report filed; details in the history file. B-1124 decided by skeptic s136 (ask a532, user can veto): keep 40% glass in both themes; dropped (reopen if vetoed). Lesson: in a dev sync resolve conflicts by hunk, never `git checkout --ours` a file.
 
 ## Trimmed 2026-11-29
