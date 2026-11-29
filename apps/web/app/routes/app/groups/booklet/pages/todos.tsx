@@ -12,6 +12,7 @@ import { membersQuery, readRows } from "~/lib/timeline/timeline.sync";
 import { todoTrees } from "~/lib/todos/todoTreeView";
 import { todosQuery, toTodos } from "~/lib/todos/todos.sync";
 import { BookletPageHeader } from "../BookletPageHeader";
+import { MarksLine, TickBox } from "../WriteIn";
 
 // The booklet's todo sheet: the group's open todos to tick off by hand, in
 // the Todos tab's order (overdue and today first, then by due day, undated
@@ -66,7 +67,6 @@ export const todoSheet = (
 
 const TITLE = "Todos";
 const MARKS = "Tick the box when it's done and add your initials. Write new todos on the blank lines.";
-const BOX = "border-base-content inline-block size-6 border-2 align-middle";
 const CELL = "border-base-300 border-b px-2 py-2 align-middle";
 const INDENT = ["", "pl-8", "pl-14"];
 
@@ -93,9 +93,7 @@ function TodosSheet({ groupId, initial, now }: BookletSheetProps<TodosRows>) {
       data-booklet-todos=""
     >
       <BookletPageHeader title={TITLE} headingId={headingId} now={now} />
-      <p className="text-sm" data-booklet-marks="">
-        {MARKS}
-      </p>
+      <MarksLine marks={MARKS} />
       <table className="w-full border-collapse text-left">
         <thead className="text-base-content/70 text-sm">
           <tr>
@@ -112,7 +110,7 @@ function TodosSheet({ groupId, initial, now }: BookletSheetProps<TodosRows>) {
           {rows.map((row) => (
             <tr key={row.id} data-booklet-todo={row.id} data-todo-depth={row.depth}>
               <td className={CELL}>
-                <span className={BOX} data-todo-box="" aria-hidden="true" />
+                <TickBox data-todo-box="" />
               </td>
               <td className={`${CELL} ${INDENT[row.depth] ?? INDENT.at(-1)}`} data-todo-field="title">
                 {row.title}
@@ -135,7 +133,7 @@ function TodosSheet({ groupId, initial, now }: BookletSheetProps<TodosRows>) {
           {Array.from({ length: TODO_WRITE_IN_ROWS }, (_, n) => (
             <tr key={`write-in-${n}`} className="h-12" data-booklet-write-in="">
               <td className={CELL}>
-                <span className={BOX} data-todo-box="" aria-hidden="true" />
+                <TickBox data-todo-box="" />
               </td>
               <td className={CELL} />
               <td className={CELL} />
