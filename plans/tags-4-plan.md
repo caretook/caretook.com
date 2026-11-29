@@ -4,11 +4,17 @@
 
 ## Status
 
+**From the user:** none yet.
+
+**Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
+
+**Now:** wave 1 (slices 1, 2, 3) started 2026-11-28; B-972 claimed. Models: all three on opus.
+
 | Slice | Wave | State   | Merge into `prd/tags-4` (slice commits) |
 | ----- | ---- | ------- | --------------------------------------- |
-| 1     | 1    | planned |                                         |
-| 2     | 1    | planned |                                         |
-| 3     | 1    | planned |                                         |
+| 1     | 1    | started |                                         |
+| 2     | 1    | started |                                         |
+| 3     | 1    | started |                                         |
 | 4     | 2    | planned |                                         |
 | 5     | 3    | planned |                                         |
 | 6     | 4    | planned |                                         |
