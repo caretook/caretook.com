@@ -8,12 +8,12 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-29). Slice agents on opus (real logic in every slice).
 
-**Now:** wave 1 landed in dev as `e1c48bfaf` (PR #442, tier components, run 46307576167; Codex out of credits, `--no-review`; report filed). Wave 2 (slices 2, 4, 5) started 2026-11-29 by the second orchestrator: worktrees made, agents spawned on opus. Slice notes for wave 2: slice 2 needs a drop-without-undo and a no-toast `place` in `recentActions.ts` (slice 1 left neither); `clearTodoUndo` is a one-line alias kept for 8 component tests; slices 4 and 5 must send the scrubbed columns (title, body, details, place, cancel_reason) in a restore PATCH; the comment at `passLogs.sync.ts:150` still names `restoreOwnDose` (slice 2 may fix). Unit tests that stub `window` and load `forgetUserData` need the toastQueue mock (see `lib/sync/client.test.ts`).
+**Now:** wave 1 landed in dev as `e1c48bfaf` (PR #442, tier components, run 46307576167; Codex out of credits, `--no-review`; report filed). Wave 2 (slices 2, 4, 5) started 2026-11-29 by the second orchestrator: worktrees made, agents spawned on opus. Slice 2 follow-ups (fold at landing): docs/domain/medications.md and assistant.md still say 10 s for passUndo; `QuickEntryBox.tsx:32` and `EasyNow.tsx:17` comments say 10 s (fixes-ui hot, left). Slice notes for wave 2: slice 2 needs a drop-without-undo and a no-toast `place` in `recentActions.ts` (slice 1 left neither); `clearTodoUndo` is a one-line alias kept for 8 component tests; slices 4 and 5 must send the scrubbed columns (title, body, details, place, cancel_reason) in a restore PATCH; the comment at `passLogs.sync.ts:150` still names `restoreOwnDose` (slice 2 may fix). Unit tests that stub `window` and load `forgetUserData` need the toastQueue mock (see `lib/sync/client.test.ts`).
 
 | Slice | Wave | State   | Merge into `prd/undo-first` (slice commits) |
 | ----- | ---- | ------- | ------------------------------------------- |
 | 1     | 1    | merged  | `0da35f7da` (`b8d8f956e`, `58e91d506`)      |
-| 2     | 2    | started |                                             |
+| 2     | 2    | merged  | `fcce9c580` (`17c18c9fc`)                   |
 | 3     | 1    | merged  | `f69657e1e` (`bf9c91f3b`)                   |
 | 4     | 2    | started |                                             |
 | 5     | 2    | started |                                             |
