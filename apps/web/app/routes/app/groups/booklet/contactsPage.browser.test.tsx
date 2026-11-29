@@ -1,7 +1,7 @@
 import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 
 import { afterEach, describe, expect, test } from "vitest";
-import { commands, page } from "vitest/browser";
+import { commands } from "vitest/browser";
 import * as booklet from "./route";
 import { page as contactsPage } from "./pages/contacts";
 import { renderWithDevice } from "../../../../../test/device";
@@ -107,12 +107,14 @@ const open = ({
   role = "owner",
   members,
   world = [DETAILS, PROVIDERS],
-}: { role?: GroupRole; members?: Fixtures; world?: Fixtures } = {}) =>
+  width,
+}: { role?: GroupRole; members?: Fixtures; world?: Fixtures; width?: number } = {}) =>
   renderWithDevice({
     route: ROUTE,
     url: URL,
     role,
     bareDevice: true,
+    width,
     fixtures: [fx.group(), fx.recipient(), members ?? MEMBERS(role), world],
   });
 
@@ -212,10 +214,7 @@ describe("the care team contacts page", () => {
   });
 
   describe("call first and the care team", () => {
-    afterEach(async () => {
-      await commands.media(null);
-      await page.viewport(420, 900);
-    });
+    afterEach(() => commands.media(null));
 
     const sideBySide = () => {
       const callFirst = box(sectionEl("callFirst"));
@@ -228,8 +227,7 @@ describe("the care team contacts page", () => {
     };
 
     test("from sm they are the two columns, Call first on the left, each list one column", async () => {
-      await page.viewport(1024, 900);
-      await open();
+      await open({ width: 1024 });
       await expect.poll(sections).toEqual(["callFirst", "careTeam", "providers", "pharmacies"]);
       sideBySide();
     });
@@ -249,8 +247,8 @@ describe("the care team contacts page", () => {
     });
 
     test("with nothing to call first, the care team takes the page's width", async () => {
-      await page.viewport(1024, 900);
       await open({
+        width: 1024,
         members: [fx.member({ id: MEMBERSHIP.me, userId: TEST_USER.id, role: "owner", emergencyRank: null })],
         world: [],
       });
