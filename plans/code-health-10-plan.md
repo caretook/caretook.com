@@ -19,7 +19,7 @@
 | 1     | 1    | merged     | f97666722 (0d1e221c8)                           |
 | 2     | 1    | merged     | 394914f03 (0afc6650e)                           |
 | 3     | 1    | started    |                                                 |
-| 4     | 1    | started    |                                                 |
+| 4     | 1    | handed off |                                                 |
 | 5     | 1    | handed off |                                                 |
 | 6     | 2    | planned    |                                                 |
 
