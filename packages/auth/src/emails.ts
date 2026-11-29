@@ -19,7 +19,7 @@ import { addressKey } from "./limits";
 // Links are built by the templates from APP_URL, never from Better Auth's
 // `url` (its origin comes from config too, but the templates own the paths).
 //
-// A disabled account (admin PRD, slice 3) gets none of these: each sender
+// A disabled account gets none of these: each sender
 // checks in the background, after the answer, and sends nothing, so the
 // response is the one an unknown address gets.
 //
