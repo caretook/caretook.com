@@ -230,14 +230,21 @@ describe("toTsQuery", () => {
     expect(spellings('"dentist follow-up"')).toEqual([
       "'dentist' <-> 'follow' <-> 'up'",
       "'dentist' <-> 'foll':* <-> 'follow' <-> 'up'",
-      "'dentist' <-> 'follow' <-> 'up':* <-> 'up'",
-      "'dentist' <-> 'foll':* <-> 'follow' <-> 'up':* <-> 'up'",
     ]);
     expect(spellings('"dentist follow-up x-ray"')[1]).toBe(
       "'dentist' <-> 'foll':* <-> 'follow' <-> 'up' <-> 'x':* <-> 'x' <-> 'ray'",
     );
     // Several words of one hyphenated word take one extra token, before the first.
     expect(spellings('"meet mother-in-law"')[1]).toBe("'meet' <-> 'moth':* <-> 'mother' <-> 'in' <-> 'law'");
+  });
+
+  it("never guards a word with a stop word, which Postgres would drop", () => {
+    expect(spellings('"caffeine withdrawal"')[1]).toBe("'caffeine' <-> 'withd':* <-> 'withdrawal'");
+    // A stop word is read whole with what it joins to, or not at all.
+    expect(spellings('"nurse on-call"')[1]).toBe("'nurse' <-> 'on-call'");
+    expect(spellings('"chart up to date"')[1]).toBe("'chart' <-> 'up-to-date'");
+    expect(spellings('"visit on-hold-up today"')[1]).toBe("'visit' <-> 'on-hold-up' <-> 'up' <-> 'today'");
+    expect(spellings('"walk in"')).toEqual(["'walk' <-> 'in'"]);
   });
 
   it("asks for a stem-proof start, and reads a number after a hyphen as signed", () => {

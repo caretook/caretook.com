@@ -13,6 +13,17 @@ const ON_CALL = "Nurse on-call rota";
 const IN_LAW = "Lunch with mother-in-law Petra";
 const COVID = "Pharmacy covid-19 shot";
 const EXTRA = "Left sore knee";
+// What a phrase's stop words (or words starting like one) must not let in.
+const BREATH = "Short of breath";
+const BREATH_BOUTS = "Short bouts of breath";
+const BREATH_DEEP = "Short of deep breath";
+const CAFFEINE = "Caffeine withdrawal";
+const CAFFEINE_HEADACHE = "Caffeine headache withdrawal";
+const CAFFEINE_COMPOUND = "Caffeine withdrawal-symptom list";
+const NURSE_BETWEEN = "Nurse took on call rota";
+const CHART = "Chart up-to-date again";
+const CHART_BETWEEN = "Chart kept up to date";
+const SHELF = "Bought off-the-shelf-brace today";
 
 export const PHRASE_TITLES = [
   HYPHENATED,
@@ -27,6 +38,16 @@ export const PHRASE_TITLES = [
   IN_LAW,
   COVID,
   EXTRA,
+  BREATH,
+  BREATH_BOUTS,
+  BREATH_DEEP,
+  CAFFEINE,
+  CAFFEINE_HEADACHE,
+  CAFFEINE_COMPOUND,
+  NURSE_BETWEEN,
+  CHART,
+  CHART_BETWEEN,
+  SHELF,
 ];
 
 /** A search and the titles it finds. `serverFinds`: a known, accepted difference on Postgres. */
@@ -66,6 +87,18 @@ export const PHRASE_CASES: PhraseCase[] = [
   { q: '"lunch with mother-in-law"', finds: [IN_LAW] },
   { q: "covid-19", finds: [COVID] },
   { q: '"pharmacy covid-19 shot"', finds: [COVID] },
+  // Stop words, and words starting like one, leave no gap another word fits in.
+  { q: '"short of breath"', finds: [BREATH] },
+  { q: 'breath -"short of breath"', finds: [BREATH_BOUTS, BREATH_DEEP] },
+  { q: '"short of-breath"', finds: [BREATH] },
+  { q: '"caffeine withdrawal"', finds: [CAFFEINE, CAFFEINE_COMPOUND] },
+  { q: 'caffeine -"caffeine withdrawal"', finds: [CAFFEINE_HEADACHE] },
+  { q: 'nurse -"nurse on-call"', finds: [NURSE_BETWEEN] },
+  { q: 'nurse -"nurse on call"', finds: [NURSE_BETWEEN] },
+  { q: '"chart up to date"', finds: [CHART] },
+  { q: '"chart up-to-date again"', finds: [CHART] },
+  { q: 'chart -"chart up-to-date"', finds: [CHART_BETWEEN] },
+  { q: '"bought off-the-shelf-brace today"', finds: [SHELF] },
   // In order, and with no other word between.
   { q: '"follow-up dentist"', finds: [] },
   { q: '"left knee"', finds: [XRAY] },

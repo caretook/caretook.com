@@ -10,6 +10,8 @@
 // ("walked" finds "walking") is the tokenizer's (FTS5 `porter`, Postgres
 // `english`). This module is the only place a match string is built.
 
+import { TS_STOP_WORDS } from "./searchStopWords";
+
 /** Longest query text read; the rest is ignored. */
 export const SEARCH_MAX_LENGTH = 200;
 /** Most terms (included and excluded) read; more are ignored, keeping the match expression small. */
@@ -152,25 +154,58 @@ const tsLexeme = (word: string, prefix = false) => `'${word.replace(/'/g, "''")}
 
 /** Most spellings of one phrase tried (the plain one included), so a long phrase can't grow the query without bound. */
 const MAX_SPELLINGS = 8;
-/** Letters of a word that the hyphenated token holding it must start with. */
+/** Letters of a word that the hyphenated token holding it must start with (more when those spell a stop word). */
 const COMPOUND_PREFIX = 4;
 
 const isNumber = (word: string) => /^\p{Nd}+$/u.test(word);
 
 /**
- * A word where the indexed text may have a hyphen. Postgres indexes
- * "follow-up" as three tokens in a row ("follow-up", "follow", "up"), so a
- * token starting like the word comes right before it. Only the first letters
- * are asked for, because the parts are stemmed and the whole isn't
- * ("dizzy-spell" holds "dizzi"), and never a final "y", which stems to "i". A
- * stop word as the first part ("on-call") is dropped with its token, leaving
- * a gap that any one word fills. A number after a hyphen is one token
- * instead, with the hyphen as its sign ("covid-19" → "covid", "-19").
+ * How a hyphenated token holding this word first starts: its first letters,
+ * because the parts are stemmed and the whole isn't ("dizzy-spell" holds
+ * "dizzi"), and never a final "y", which stems to "i". Never a stop word
+ * either ("withdrawal" → "withd"), which the query would drop.
  */
-const tsHyphenated = (word: string, prefix: boolean) => {
-  if (isNumber(word)) return tsLexeme(`-${word}`, prefix);
-  const start = [...word].slice(0, COMPOUND_PREFIX).join("").replace(/(.)y$/u, "$1");
-  return `${tsLexeme(start, true)} <-> ${tsLexeme(word, prefix)}`;
+const compoundStart = (word: string) => {
+  const letters = [...word];
+  for (let n = COMPOUND_PREFIX; n <= Math.max(letters.length, COMPOUND_PREFIX); n++) {
+    const start = letters.slice(0, n).join("").replace(/(.)y$/u, "$1");
+    if (!TS_STOP_WORDS.has(start)) return start;
+  }
+  return word;
+};
+
+/**
+ * A phrase's words from `at`, where the indexed text may have a hyphen: their
+ * lexemes and where the next word is, or null when there is no such reading.
+ * Postgres indexes "follow-up" as three tokens in a row ("follow-up",
+ * "follow", "up"), so a token starting like the word comes right before it. A
+ * stop word can't ask for that, so it is read with the words up to the next
+ * one that isn't (and any typed hyphenated on to those) as one hyphenated
+ * word, whole ("on-call", "up-to-date"), which Postgres splits the same way.
+ * A number after a hyphen is one token, with the hyphen as its sign
+ * ("covid-19" → "covid", "-19").
+ */
+const tsHyphenated = (
+  { words, prefix, hyphens = [] }: SearchTerm,
+  at: number,
+): { lexemes: string[]; next: number } | null => {
+  const last = words.length - 1;
+  const word = words[at]!;
+  if (isNumber(word)) return { lexemes: [tsLexeme(`-${word}`, prefix && at === last)], next: at + 1 };
+  if (!TS_STOP_WORDS.has(word)) {
+    const start = tsLexeme(compoundStart(word), true);
+    return { lexemes: [start, tsLexeme(word, prefix && at === last)], next: at + 1 };
+  }
+  let end = at;
+  while (end <= last && TS_STOP_WORDS.has(words[end]!)) end++;
+  if (end > last || isNumber(words[end]!)) return null;
+  while (hyphens.includes(end + 1) && !isNumber(words[end + 1]!)) end++;
+  const lexemes = [tsLexeme(words.slice(at, end + 1).join("-"), prefix && end === last)];
+  // Stop words that end it take places the split doesn't count; on their own they do.
+  let tail = end;
+  while (TS_STOP_WORDS.has(words[tail]!)) tail--;
+  lexemes.push(...words.slice(tail + 1, end + 1).map((w) => tsLexeme(w)));
+  return { lexemes, next: end + 1 };
 };
 
 /** The sets of `size` items, in the items' order. */
@@ -181,14 +216,28 @@ const combinations = (items: number[], size: number): number[][] =>
         combinations(items.slice(i + 1), size - 1).map((others) => [item, ...others]),
       );
 
+/** A phrase with these words read as hyphenated, where they can be. */
+const tsSpelling = (term: SearchTerm, hyphenated: number[]) => {
+  const lexemes: string[] = [];
+  for (let i = 0; i < term.words.length;) {
+    const read = hyphenated.includes(i) ? tsHyphenated(term, i) : null;
+    lexemes.push(
+      ...(read?.lexemes ?? [tsLexeme(term.words[i]!, term.prefix && i === term.words.length - 1)]),
+    );
+    i = read?.next ?? i + 1;
+  }
+  return `(${lexemes.join(" <-> ")})`;
+};
+
 /**
- * The sets of a phrase's words to read as hyphenated (see `tsHyphenated`),
- * likeliest first: none, all the typed ones, then ever larger sets, the typed
- * ones leading. The first word needs none: what comes before it isn't part of
- * the phrase.
+ * A phrase's spellings, likeliest first: plain, with all the typed hyphens,
+ * then with ever larger sets of words read as hyphenated, the typed ones
+ * leading. The first word needs none: what comes before it isn't part of the
+ * phrase.
  */
-const hyphenations = ({ words, hyphens = [] }: SearchTerm): number[][] => {
-  const all = words.map((_, i) => i).slice(1);
+const tsSpellings = (term: SearchTerm): string[] => {
+  const { words, hyphens = [] } = term;
+  const all = words.map((_, i) => i).filter((i) => i > 0 && tsHyphenated(term, i));
   // A typed run's extra token is before its first word; a number's sign is its own.
   const typed = all.filter((i) =>
     hyphens.includes(i) ? isNumber(words[i]!) : hyphens.includes(i + 1) && !isNumber(words[i + 1]!),
@@ -196,21 +245,11 @@ const hyphenations = ({ words, hyphens = [] }: SearchTerm): number[][] => {
   // No more words than spellings could use, which also bounds the combinations.
   const order = [...typed, ...all.filter((i) => !typed.includes(i))].slice(0, MAX_SPELLINGS);
   const sets = [[], typed, ...order.flatMap((_, i) => combinations(order, i + 1))];
-  const distinct = new Map(sets.map((set) => [[...set].sort((a, b) => a - b).join(), set]));
-  return [...distinct.values()].slice(0, MAX_SPELLINGS);
+  return [...new Set(sets.map((set) => tsSpelling(term, set)))].slice(0, MAX_SPELLINGS);
 };
 
 const tsTerm = (term: SearchTerm) => {
-  if (term.words.length > 1) {
-    const last = term.words.length - 1;
-    const spellings = hyphenations(term).map((hyphenated) => {
-      const lexemes = term.words.map((word, i) =>
-        (hyphenated.includes(i) ? tsHyphenated : tsLexeme)(word, term.prefix && i === last),
-      );
-      return `(${lexemes.join(" <-> ")})`;
-    });
-    return `(${spellings.join(" | ")})`;
-  }
+  if (term.words.length > 1) return `(${tsSpellings(term).join(" | ")})`;
   if (!term.prefix) return tsLexeme(term.words[0]!);
   const forms = prefixForms(term.words[0]!).map((form) => tsLexeme(form, true));
   return forms.length === 1 ? forms[0]! : `(${forms.join(" | ")})`;
