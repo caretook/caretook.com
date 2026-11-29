@@ -112,7 +112,11 @@ describe("an entry's Todos", () => {
     expect(SECTION()?.querySelector(`[data-todo="${LATER.id}"] [data-todo-due]`)?.textContent).toMatch(
       /^Done by you · /,
     );
-    await userEvent.click(page.getByRole("button", { name: "Undo Ask about the stress test" }));
+    await userEvent.click(
+      page
+        .getByRole("alertdialog", { name: "Done: Ask about the stress test" })
+        .getByRole("button", { name: "Undo" }),
+    );
     await expect.poll(openTitles).toEqual(["Call the pharmacy back", "Ask about the stress test"]);
     const [row] = await device.query<{ done_at: string | null }>("SELECT done_at FROM todo WHERE id = ?", [
       LATER.id,
