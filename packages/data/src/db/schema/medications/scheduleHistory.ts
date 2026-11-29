@@ -1,11 +1,11 @@
 import type { MedicationSchedule, MedicationStatus } from "./medication";
-import type { PassLike, TimedSlot } from "./medicationPass";
+import type { PassLike, PassTiming, TimedSlot } from "./medicationPass";
 
 import { addDays } from "../../../domain/core/entryTiming";
 import { dayInZone, zonedInstant } from "../../../domain/core/zonedDay";
 import { intervalWindowMinutes } from "./intervalRule";
-import { normalizeSchedule } from "./medication";
-import { scheduleHasPass, slotTimes } from "./medicationPass";
+import { normalizeSchedule, passTimingZSchema } from "./medication";
+import { scheduleHasPass, scheduleWithPasses, slotTimes } from "./medicationPass";
 
 // What a medication's schedule (and usual dose) was on a past day, read from
 // its change entries: start from the present and undo each later change. Pure; the
@@ -20,9 +20,14 @@ export type IntervalSchedule = Extract<MedicationSchedule, { type: "interval" }>
  * Infinity. A dose or pass edit in between doesn't split it. One that doesn't
  * follow another rule (the medication added, switched to an interval,
  * resumed) starts a window before its first dose when that is due up to an
- * interval before the change, so a first dose set in the past is due.
+ * interval before the change, so a first dose set in the past is due. An
+ * interval med time's rule (its `passId` set) does so only where the med time
+ * itself changed: a medication joining it starts when it joins.
  */
 export type IntervalSpan = { rule: IntervalSchedule; from: number; to: number };
+
+/** What the history needs of a pass. */
+export type HistoryPass = Pick<PassLike, "id" | "time" | "timing">;
 
 /** A `medicationChange` entry (deleted ones count: deleting the line doesn't undo the change). */
 export type ScheduleChange = {
@@ -47,8 +52,8 @@ export type ScheduleHistoryMedication = {
 
 export type ScheduleHistoryInput = {
   medication: ScheduleHistoryMedication;
-  /** The group's passes, deleted ones too, at their current times. */
-  passes?: readonly Pick<PassLike, "id" | "time">[];
+  /** The group's passes, deleted ones too, at their current times and timings. */
+  passes?: readonly HistoryPass[];
   /** The group's change entries from the first day asked about on, any order. */
   changes?: readonly ScheduleChange[];
   /** The recipient's IANA zone. */
@@ -64,7 +69,7 @@ export type ScheduleHistory = {
   /**
    * The slots `day` has: the schedule at the end of that day, at that
    * moment's pass times, keeping a slot only if it was on the schedule at
-   * its own moment. One per key.
+   * its own moment. One per key. None while it's in an interval pass.
    */
   slotsOn: (day: string) => TimedSlot[];
   /**
@@ -73,28 +78,43 @@ export type ScheduleHistory = {
    * that day). A time the schedule has since dropped still names the slot it
    * was, when that slot is within `windowMinutes` of the dose (so a 23:30 dose
    * at 00:10 keeps last night's slot through a change at 00:05); else a time
-   * its day's schedule no longer has names nothing.
+   * a time its day's schedule no longer has names nothing. Null for a round of
+   * the interval pass it was in then: it answers no clock slot.
    */
-  doseName: (dose: { occurredAt: string; details: DoseSlotName }, windowMinutes?: number) => DoseSlotName;
+  doseName: (
+    dose: { occurredAt: string; details: DoseSlotName },
+    windowMinutes?: number,
+  ) => DoseSlotName | null;
   /** The usual dose at a moment (ms): the medication's dose then, as its change entries undo it. */
   doseAt: (ms: number) => string | null;
   /**
    * The interval rules it was taken on that overlap `[fromMs, toMs)`, in
    * time order, each with its whole span (not cut to the range). None while
-   * stopped, on clock slots or as needed.
+   * stopped, on clock slots or as needed. In an interval pass, the
+   * pass's rule, with its `passId`.
    */
   intervalsBetween: (fromMs: number, toMs: number) => IntervalSpan[];
 };
 
 type State = {
   schedule: MedicationSchedule;
-  passTimes: ReadonlyMap<string, string>;
+  /** Each pass's clock time and timing. */
+  passes: ReadonlyMap<string, { time: string; timing: PassTiming }>;
   taking: boolean;
   dose: string | null;
 };
 
 type Parsed =
-  | { type: "move"; ms: number; id: string; passId: string; beforeTime: string; medicationIds: unknown }
+  | {
+      type: "move";
+      ms: number;
+      id: string;
+      passId: string;
+      beforeTime: string;
+      /** The timing before it (null: a clock time), when the change was one of timing. */
+      beforeTiming?: PassTiming;
+      medicationIds: unknown;
+    }
   | {
       type: "own";
       ms: number;
@@ -117,12 +137,14 @@ const parseChange = ({ id, occurredAt, details }: ScheduleChange, medicationId: 
   if (!d || Number.isNaN(ms)) return null;
   if (d.change === "passMoved") {
     if (typeof d.passId !== "string" || typeof d.beforeTime !== "string") return null;
+    const timing = "beforeTiming" in d ? passTimingZSchema.safeParse(d.beforeTiming) : null;
     return {
       type: "move",
       ms,
       id,
       passId: d.passId,
       beforeTime: d.beforeTime,
+      ...(timing?.success ? { beforeTiming: timing.data } : {}),
       medicationIds: d.medicationIds,
     };
   }
@@ -143,9 +165,11 @@ const parseChange = ({ id, occurredAt, details }: ScheduleChange, medicationId: 
 /** The state just before a change, from the state just after it. */
 const undo = (state: State, change: Parsed): State => {
   if (change.type === "move") {
-    const passTimes = new Map(state.passTimes);
-    passTimes.set(change.passId, change.beforeTime);
-    return { ...state, passTimes };
+    const passes = new Map(state.passes);
+    const after = passes.get(change.passId)?.timing ?? null;
+    const timing = change.beforeTiming === undefined ? after : change.beforeTiming;
+    passes.set(change.passId, { time: change.beforeTime, timing });
+    return { ...state, passes };
   }
   const schedule = change.before ?? state.schedule;
   const dose = change.beforeDose === undefined ? state.dose : change.beforeDose;
@@ -155,13 +179,33 @@ const undo = (state: State, change: Parsed): State => {
   return { ...state, schedule, dose };
 };
 
-const timedSlots = ({ schedule, passTimes }: State) =>
-  slotTimes(
-    schedule,
-    [...passTimes].map(([id, time]) => ({ id, time })),
-  );
+const passList = (state: State): HistoryPass[] => [...state.passes].map(([id, pass]) => ({ id, ...pass }));
 
-/** The same rule (amount aside): one span, so its chain and grid run on. */
+/** The schedule as it read then, through its passes. */
+const readSchedule = (state: State) => scheduleWithPasses(state.schedule, passList(state));
+
+const timedSlots = (state: State) => slotTimes(readSchedule(state), passList(state));
+
+/**
+ * A schedule already read through an interval pass (`scheduleWithPasses`), as
+ * the slot in that pass it was read from, so its history can be: while the
+ * pass is known. Any other is unchanged (the same object).
+ */
+export const unreadSchedule = (
+  schedule: MedicationSchedule,
+  passes: readonly Pick<PassLike, "id">[],
+): MedicationSchedule => {
+  if (schedule.type !== "interval" || !schedule.passId) return schedule;
+  const { passId, amount } = schedule;
+  if (!passes.some((p) => p.id === passId)) return schedule;
+  return { type: "scheduled", slots: [amount ? { passId, amount } : { passId }] };
+};
+
+/**
+ * The same rule (amount aside): one span, so its chain and grid run on. The
+ * pass aside too: a deleted interval pass leaves its medications its rule, and
+ * their next dose stays when it was.
+ */
 const sameRule = (a: IntervalSchedule, b: IntervalSchedule) =>
   a.everyMinutes === b.everyMinutes && a.from === b.from && Date.parse(a.startsAt) === Date.parse(b.startsAt);
 
@@ -174,11 +218,12 @@ const sameSlot = (a: TimedSlot, b: TimedSlot) => a.time === b.time || (!!a.passI
  * reading the present.
  */
 export function scheduleHistory({
-  medication,
+  medication: given,
   passes = [],
   changes = [],
   timeZone,
 }: ScheduleHistoryInput): ScheduleHistory {
+  const medication = { ...given, schedule: unreadSchedule(given.schedule, passes) };
   const parsed = changes
     .flatMap((change) => parseChange(change, medication.id) ?? [])
     .sort((a, b) => b.ms - a.ms || b.id.localeCompare(a.id));
@@ -194,13 +239,13 @@ export function scheduleHistory({
   const stopRecorded = own.some((c) => c.change === "stopped");
   let state: State = {
     schedule: medication.schedule,
-    passTimes: new Map(passes.map((p) => [p.id, p.time])),
+    passes: new Map(passes.map((p) => [p.id, { time: p.time, timing: p.timing ?? null }])),
     taking: medication.status === "current" || !stopRecorded,
     dose: medication.dose ?? null,
   };
-  const spans: { from: number; state: State }[] = [];
+  const spans: { from: number; state: State; by?: Parsed }[] = [];
   for (const change of parsed) {
-    spans.push({ from: change.ms, state });
+    spans.push({ from: change.ms, state, by: change });
     state = undo(state, change);
   }
   spans.push({ from: Number.NEGATIVE_INFINITY, state });
@@ -245,8 +290,15 @@ export function scheduleHistory({
 
   const doseName: ScheduleHistory["doseName"] = ({ occurredAt, details }, windowMinutes = 120) => {
     const ms = new Date(occurredAt).getTime();
-    if (!hasHistory || !details.scheduledFor || Number.isNaN(ms)) return details;
+    if (!hasHistory || Number.isNaN(ms)) return details;
     const time = details.scheduledFor;
+    if (details.passId) {
+      // A round of the interval pass it was in then, unless it names a clock slot from just before.
+      const read = readSchedule(stateAt(ms));
+      if (read.type === "interval" && read.passId === details.passId)
+        return time && hadSlotNear(ms, time, details.passId, windowMinutes) ? { scheduledFor: time } : null;
+    }
+    if (!time) return details;
     const then = timedSlots(stateAt(ms));
     if (details.passId) {
       // A pass moved since the device read it: the time says which of its slots.
@@ -269,22 +321,24 @@ export function scheduleHistory({
       : Number.POSITIVE_INFINITY;
   const intervals: IntervalSpan[] = [];
   const oldestFirst = [...spans].reverse();
-  for (const [i, { from, state: s }] of oldestFirst.entries()) {
-    if (!s.taking || s.schedule.type !== "interval") continue;
+  for (const [i, { from, state: s, by }] of oldestFirst.entries()) {
+    const rule = s.taking ? readSchedule(s) : null;
+    if (rule?.type !== "interval") continue;
     const start = Math.max(from, added);
     const end = Math.min(oldestFirst[i + 1]?.from ?? Number.POSITIVE_INFINITY, stopMs);
     if (start >= end) continue;
     const last = intervals.at(-1);
-    if (last && last.to === start && sameRule(last.rule, s.schedule)) {
-      intervals[intervals.length - 1] = { rule: s.schedule, from: last.from, to: end };
+    if (last && last.to === start && sameRule(last.rule, rule)) {
+      intervals[intervals.length - 1] = { rule, from: last.from, to: end };
     } else {
       // Not after another rule (added, switched from clock slots or as needed,
       // resumed): a first dose set up to an interval before is due from then.
-      const first = Date.parse(s.schedule.startsAt);
+      const first = Date.parse(rule.startsAt);
+      const began = !rule.passId || (by?.type === "move" && by.passId === rule.passId);
       const earlier =
-        !(last && last.to === start) && first < start && first >= start - s.schedule.everyMinutes * MINUTE;
-      const from = earlier ? first - intervalWindowMinutes(s.schedule.everyMinutes) * MINUTE : start;
-      intervals.push({ rule: s.schedule, from, to: end });
+        began && !(last && last.to === start) && first < start && first >= start - rule.everyMinutes * MINUTE;
+      const from = earlier ? first - intervalWindowMinutes(rule.everyMinutes) * MINUTE : start;
+      intervals.push({ rule, from, to: end });
     }
   }
   const intervalsBetween = (fromMs: number, toMs: number) =>
