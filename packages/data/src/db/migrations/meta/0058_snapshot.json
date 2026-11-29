@@ -1,5 +1,5 @@
 {
-  "id": "3b0ee1f5-d702-44f8-8c70-5e8faa153656",
+  "id": "de595f61-242c-466a-a269-24cb6b1fbb29",
   "prevId": "00810a6f-e04f-4fff-9c6e-8ac9eb984474",
   "version": "7",
   "dialect": "postgresql",
@@ -4563,12 +4563,6 @@
               "isExpression": false,
               "asc": true,
               "nulls": "last"
-            },
-            {
-              "expression": "group_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
             }
           ],
           "isUnique": true,
@@ -8555,6 +8549,28 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "timeline_entry_rescheduled_to_idx": {
+          "name": "timeline_entry_rescheduled_to_idx",
+          "columns": [
+            {
+              "expression": "group_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "rescheduled_to",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"timeline_entry\".\"rescheduled_to\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
