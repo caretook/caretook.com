@@ -8,15 +8,15 @@
 
 **From the user:** (none yet)
 
-**Now:** wave 1 CI (run 46309868518) brake fixed: plan format, and slice 5's test fix (919248784) merged at e873dff23; CI rerun requested. Wave 1 merged (slices 2, 5 merged ahead of slice 1: disjoint files, to start wave 2 early). Wave 1 CI run (components) requested on 5ce460f47. Wave 2: slice 3 merged; slice 4 working on opus. Easy roles get Not found on the whole booklet route (existing): "every role" tests cover owner, admin, caretaker, viewer. Pages may hold no SQL (`libLayout.test.ts`): use `lib/` query helpers.
+**Now:** all five slices merged (tip 9a4272aa8); one components CI run gates waves 1 and 2 together (wave 1's brake run 46309868518 fixed: plan format, slice 5's test fix 919248784). Slice 4 moved visit prep's `SectionPreview` into a shared `components/visitPrep/VisitPrepLines.tsx` (one display; note in appointments.md at landing). Easy roles get Not found on the whole booklet route (existing). Pages hold no SQL (`libLayout.test.ts`).
 
-| Slice | Wave | State   | Merge into `prd/care-booklet-3` (slice commits) |
-| ----- | ---- | ------- | ----------------------------------------------- |
-| 1     | 1    | merged  | 5ce460f47 (384535a77, b1684b421, b9e4eadd7)     |
-| 2     | 1    | merged  | 0765d2ece (e0ac07a7a, f493c0b28)                |
-| 3     | 2    | merged  | 73804098b (40190c1a7)                           |
-| 4     | 2    | working |                                                 |
-| 5     | 1    | merged  | 31b3947c2 (f3b4d0aa9)                           |
+| Slice | Wave | State  | Merge into `prd/care-booklet-3` (slice commits) |
+| ----- | ---- | ------ | ----------------------------------------------- |
+| 1     | 1    | merged | 5ce460f47 (384535a77, b1684b421, b9e4eadd7)     |
+| 2     | 1    | merged | 0765d2ece (e0ac07a7a, f493c0b28)                |
+| 3     | 2    | merged | 73804098b (40190c1a7)                           |
+| 4     | 2    | merged | 9a4272aa8 (19ace4632, 9667f668e, fdb577fdc)     |
+| 5     | 1    | merged | 31b3947c2 (f3b4d0aa9)                           |
 
 **Backlog:** claim B-1025 with slice 1, B-1030 with slice 2, B-1027 with slice 3, B-1029 with slice 4, B-1033 with slice 5; `risa backlog done` each after its slice merges.
 
