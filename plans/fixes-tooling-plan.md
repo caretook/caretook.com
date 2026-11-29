@@ -15,14 +15,15 @@ Small tooling fixes: scripts, checks, tests and flakes. There is no PRD: this pl
 
 - **Wave 17 landed** (2026-11-29) as 2d5130c48 through PR #389 at full (run 46232962622 green on the synced tip b609802; Codex clean on a85b135); to-test/2026-11-29-0129-fixes-tooling.md. Slices 113–120 (all opus). Real screen bugs fixed: TagEditor's delete dialog opened before its count loaded (B-1068); TagPickerSheet drew a tag that's on as off before the record's tags loaded (B-1097); the booklet lost a tick made before the URL caught up (B-1104). Test races: See all clicked while moving (B-1065), group menu reopened mid-exit (B-1102), error focus read early (B-791, out of quarantine), layout-offline pending polled (B-1089); B-1073 adds `callLimits.test.ts`. B-921 closed (fixed earlier). The first full run failed only dev's project-data test (B-1109). Browser check layout-offline 1/1; the lean suite needs the user's word first (denied unasked). Folded: tags.md, booklet.md, api.md. Lesson: Vitest 5 has no `--repeat` (use a temporary `{ repeats: n }`); a click on an element still moving can miss without failing.
 - **Wave 18 landed** (2026-11-29) as 6a8e76a through PR #394 at components (run 46237943329 green on the synced tip 9fee83a; **Codex out of credits: not reviewed**, landed `--no-review`); to-test/2026-11-29-0233-fixes-tooling.md. B-907 split into B-1111..B-1115, slices 121–125 (all opus; tests only, ~107 test files): tests stop pinning fixed UI copy, checking the code's exported constants and builders, `data-*` hooks, roles or state instead; built, legal and role-and-name checks stay. 124 and 125 each needed a `--continue` agent after a context hand-off (slices of 25+ files are too big: split to ~12). Browser checks: none mapped. Folded: components.md (_No fixed copy_). Inline copy with no export ("Delete this note?", "Event saved", "No providers match", …) lost its check or became structural.
-- **Wave 19** (2026-11-29): slice 126 (B-1118, opus) merged as b0826155f; components green on b783bcb (run 46239641323); PR #396; Codex out of credits (landing `--no-review`). Land refused on a live dev brake (B-1103, already fixed in staging): `risa sync --force` merged dev (e90be58ce, med-intervals wave 5); components rerun on the synced tip, then land. B-907 keeps medications/ and medication/ (med-intervals still runs).
+- **Wave 19 landed** (2026-11-29) as a8d1857 through PR #396 at components (run 46240140157 green on the synced tip e90be58; **Codex out of credits: not reviewed**, landed `--no-review`); to-test/2026-11-29-0300-fixes-tooling.md. Slice 126 (B-1118, opus): the booklet/ and periods/ tests read copy from exported titles, marks and messages, or check structure. Land first refused on a dev-brake notice (B-1103, already fixed): `risa sync --force`, rerun, land. Browser checks: none mapped. Nothing new to fold (components.md's _No fixed copy_ covers it).
+- **Wave 20** (2026-11-29): slice 127 (B-1119, split from B-907: the medication/ tests; medication/ isn't med-intervals' hot path), opus. Merged 354505e61 (only medication.browser.test.tsx changed; medicationBack and medicationBands check role-and-name, left). Synced (nothing new). CI components run out on d060db4. After it: B-907's medications/ tests and B-1082 once med-intervals lands (check `risa backlog prd list`).
 - **Waiting triaged items for later waves:** B-1082 and B-907's rest (after med-intervals), B-1069 (after RISA-1093 ships), B-750 and B-752 (parked, not runnable), B-863 (Risa tooling, held), B-954 (Risa's `serve`/`browser`: belongs in Risa), B-977 (a deploy-workflow feature, not a fix), B-1045 (`risa rotate --self`: Risa tooling, likely Risa's).
 - **Watch:** wait on a check with `risa wait check`; confirm any failure alone 3x before calling it a flake. Agent shells need Node 24 first on PATH (`$HOME/.nvm/versions/node/v24.*/bin`).
 - Gotchas: this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`).
 
 | Slice | Item   | State  | Merge     |
 | ----- | ------ | ------ | --------- |
-| 126   | B-1118 | merged | b0826155f |
+| 127   | B-1119 | merged | 354505e61 |
 
 ## Wave 1
 
@@ -1273,5 +1274,17 @@ B-907's rest that no running topic holds, as B-1118: the `app/groups/booklet/` a
 Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/booklet.md, docs/domain/care-periods.md · Tests: component · Blocked by: none · Check: apps/web/app/routes/app/groups/
 
 Wave 18's rule, for the six tests under `apps/web/app/routes/app/groups/booklet/` (`booklet`, `contactsPage`, `medicationPages`, `providersPage`, `todosPage`) and `periods/` (`periods`). Booklet text the code builds (dose lines, dates, names from fixtures, counts) stays.
+
+- Component tests: every changed file passes; the hand-off's per-file count.
+
+## Wave 20
+
+Wave 18's rule (components.md, _No fixed copy_): tests read fixed copy from the code's exported constants and builders, or check `data-*` hooks, roles or state instead; text the code builds, legal text and role-and-name checks stay. Never touch `apps/web/app/routes/app/groups/medications/` (med-intervals' hot path).
+
+### Slice 127: the medication page tests stop pinning fixed copy (B-1119)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/medications.md · Tests: component · Blocked by: none · Check: apps/web/app/routes/app/groups/medication/
+
+Wave 18's rule, for the three tests under `apps/web/app/routes/app/groups/medication/` (`medication`, `medicationBack`, `medicationBands`). Text the code builds (dose lines, schedules, dates, names from fixtures, counts) stays.
 
 - Component tests: every changed file passes; the hand-off's per-file count.
