@@ -27,7 +27,7 @@ export function RemoveLink({ name, onRemove }: { name: string; onRemove: () => v
 /**
  * A link to a provider or medication deleted since: "Removed item", greyed,
  * under what it was ("Provider", "Medication"), opening nothing; writers'
- * Remove clears the slot. Not its kind's card, on purpose (data-rights): a
+ * Remove clears the slot. Not its kind's card, on purpose: a
  * delete scrubs the row, so the card has no name, details or actions left to
  * show, and every removed link reads the same here and on the sheet's chips
  * (`chosenLinkChip`).

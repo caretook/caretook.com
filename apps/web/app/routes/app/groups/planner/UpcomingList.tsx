@@ -44,7 +44,7 @@ const LIST_CLASS = "rounded-box border-base-300 bg-base-100 divide-base-200 divi
  * tab's paging). Each event is the entry display's Planner look
  * (`UpcomingEntryCard`): this list works out its place, Call and Directions
  * (the footer), rescheduled link and return state, and passes its ⋯
- * callbacks. Each shows its tags (`RowTags`, tags-3: two chips,
+ * callbacks. Each shows its tags (`RowTags`: two chips,
  * then "+N", and Add tag for whoever may tag it). Each has a ⋯ menu: for
  * writers, Prepare for an
  * upcoming appointment, Reschedule, then Cancel or Undo cancel for events,
@@ -52,10 +52,10 @@ const LIST_CLASS = "rounded-box border-base-300 bg-base-100 divide-base-200 divi
  * for viewers, Print and Copy link. A series visit's Edit, Reschedule, Cancel and Delete
  * ask Only this visit or This and later visits first (`useSeriesScope`).
  * The Planner tab's sections can also hold todo trees, one per day
- * (`plannerDayTrees`; todo-subtasks-3): the shared `TodoTree`, its top row
+ * (`plannerDayTrees`): the shared `TodoTree`, its top row
  * in the `card` look (lined up with the day's events) and its steps
  * indented under it; a step due before its top-level todo shows under its
- * dimmed ancestors. With subtasks on their own (`data.parentOf`, todo-links-2)
+ * dimmed ancestors. With subtasks on their own (`data.parentOf`)
  * each tree is one todo, a subtask's card with its "Part of" line. Writers get each row's quick add. One tick for the list
  * (Undo in the shared toast).
  * `readOnly` (the easy roles' Planner): no ⋯ menus, no filter links, and tags as chips only.

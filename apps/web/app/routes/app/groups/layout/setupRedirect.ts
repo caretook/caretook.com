@@ -9,8 +9,8 @@ import { firstUnfinishedStep, setsUpGroup, setupOpened, setupRedirectStep } from
 import { cachedSettings, loadSettings, settingsKnown } from "~/lib/app-shell/me";
 import { onSetupPage } from "~/lib/app-shell/setupNudges";
 
-// A creator's first open of a group goes to its setup pages (onboarding-2,
-// B-670): the group layout's middleware asks this on every page load under
+// A creator's first open of a group goes to its setup pages
+// (B-670): the group layout's middleware asks this on every page load under
 // the group. The rules are `setupRedirectStep`'s (pure); this reads what
 // they need from the device: the group's synced facts, and the account's
 // cached settings. The setup pages store `opened` on open, so the redirect

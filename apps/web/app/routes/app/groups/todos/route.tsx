@@ -23,9 +23,9 @@ import { useTodoList } from "./useTodoList";
 // todos, read from the device's local copy (live, so it works offline and
 // follows other members' changes): the open ones the Filter menu's Assigned
 // to shows (Everyone, or `?who=` Mine / Unassigned) and the search box's text
-// (`?q=`) keeps, as trees (todo-subtasks-3: a subtask shows only in its tree,
+// (`?q=`) keeps, as trees (a subtask shows only in its tree,
 // with a quick add on each row for writers; or, with `?subtasks=own`, each on
-// its own row with "Part of": todo-links-2) in sections by due, then Done (trees too). A tick
+// its own row with "Part of") in sections by due, then Done (trees too). A tick
 // completes a todo on the device, with Undo. The add and edit sheets render
 // over it (the header's Add menu opens the add sheet).
 

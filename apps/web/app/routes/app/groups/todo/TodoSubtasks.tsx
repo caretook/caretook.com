@@ -11,7 +11,7 @@ import { useGroup } from "~/lib/app-shell/group";
 import { todoTrees } from "~/lib/todos/todoTreeView";
 
 /**
- * The Subtasks band (todo-subtasks; the tree, todo-subtasks-3): "n of m
+ * The Subtasks band: "n of m
  * done" over the shared `TodoTree` of every live todo under this one
  * (children and grandchildren nested, done ones struck in place), each row
  * with its tick for whoever may complete it (a parent's waits on its own
@@ -55,7 +55,7 @@ export function TodoSubtasks({
     () => todoTrees(descendants, { now, timeZone, rootId: todo.id }),
     [descendants, now, timeZone, todo.id],
   );
-  // The rows' tags: one query for the whole tree, never one per row (tags-3).
+  // The rows' tags: one query for the whole tree, never one per row.
   const tags = useGroupRecordTags(group.id, "todo");
   const adding = mayAddSubtask(group.role, ancestors, todo);
   if (!subtasks.length && !adding) return null;
