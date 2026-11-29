@@ -10,9 +10,11 @@
 
 **Landing mode:** run everything through. **Models:** every slice on opus (no `Model:` lines). **Item:** B-340.
 
-**Now (2026-11-29):** waves 1 and 2 (slices 1, 2, 3, 5) merged; they land together. Full CI run 46307625387 on 43e63a14: brake, the branch's own (slices 3+5 and 1+5 meet: oauth.int.test.ts typecheck and read-in-A-write-in-B, two connectorGrant verify cases); slice 5's fix (aa74d1245) merged; full CI green (run 46308912366 on cc0e6ca5). Slice worktrees 1, 2, 3, 5 removed. `risa sync` brought dev's 0058 migration: ours regenerated as `0059_connector_grant_per_group.sql` (same SQL), merge 1ee787a8e; full recheck out. Connectors doc folded for slices 1-5 (slice 4's page and 6's `list_groups` fold at the last landing). Then wave 3 (slices 4, 6) in a fresh session.
+**Now (2026-11-29):** waves 1-2 (slices 1, 2, 3, 5) **landed** in dev through PR #444 (land commit on dev 1f4dfec; tier full green, run 46309592494; `--no-review`: Codex out of credits; report a569). Their worktrees are removed. **Next: wave 3, slices 4 and 6, both ready** (4 needs 2, 3; 6 needs 3, 5: all merged). Start both on opus at the session start (after `risa backlog ingest`/`list`).
 
-**Open notes:** slice 1 kept the `connectorGrantModel:getLive` error code (slice 5's `protocol.test.ts` uses it): slice 5 switches the test to `listLive` and drops it. `listLive` orders same-`consentedAt` grants by id: resolve groups by id or name, never position. `docs/domain/connectors.md` still says one grant per user and client and that verify stamps: fold at landing. Slice 5: only `tools/call` stamps `last_used_at` now (fold into docs); `ToolContext` lacks the connection, slice 6 threads `connection.groups` through `contextFor`. Slice 2 also moved `LEGAL_VERSIONS` privacy dates (legalVersions test).
+**For wave 3's agents:** slice 3 kept a plain `scope` field for one ticked group until slice 4; slice 4 posts `scope:<id>` per group (it may drop the plain `scope` from `submitConnectPage`). `ToolContext` lacks the connection: slice 6 sets `connectionGroups` in `protocol.ts`'s `contextFor` from `connection.groups` (`VerifiedGroup` has `name`). Only `tools/call` stamps `last_used_at`: slice 6's "stamps only B" test uses a tool call. The migration is `0059_connector_grant_per_group.sql` (renumbered at the sync).
+
+**At the last landing:** fold slice 4 (the consent page ticks) and slice 6 (`list_groups`) into `docs/domain/connectors.md` (at 10,184 B of 10 KB: trim what you add); B-340 done; `risa rm connectors-6`.
 
 | Slice | Wave | State   | Merge into `prd/connectors-6` (slice commits) |
 | ----- | ---- | ------- | --------------------------------------------- |
