@@ -21,12 +21,13 @@ Notes for every wave:
 
 - Run checks with `NODE_OPTIONS=--max-old-space-size=6144` until B-576 is confirmed fixed.
 
-**Hand-over (2026-11-29, fifth session):** none in flight (slice table below). Wave 28 landed as dev adfa136 (PR #432, `--no-review`: Codex out of credits; CI components green, run 46289548476, after `risa sync --force` past dev brake B-1103); to-test/2026-11-29-1233-fixes-ui.md; report a552; backlog session told (it cuts the staging candidate). Docs folded into ui-kit, app-shell, assistant (trimmed to dev's size). Waiting for the next wave: B-1143 (header buttons 32px, under 44). Landing mode: run everything through.
+**Wave 29 (sixth session, 2026-11-29):** slice 130 (B-1143 header buttons 44px; opus) starting. Landing mode: run everything through.
 
 **Wave 28 landed 2026-11-29** as dev adfa136 through PR #432. Slices 124 (B-1126 centred `Sheet` inside `useViewportInsets`; opus, fcc309488), 125 (B-1128 `openQuickEntry` `flushSync` + focus in the tap; opus, a446723f5), 126 (B-1136 pull spinner at the top, `html` primary while pulled; opus, 090242e73), 127 (B-1138 fixed header shrinking on scroll, `--app-header-h`; opus, 35680bf84, CI fix 2a6d4f999 for `staff` and `timelineBlank`), 128 (B-1139 toast region placement; opus, 6ba81b705), 129 (B-1140 `useQuickEntryWarm`/`useQuickEntryReads`, ~11 live reads held per group page after idle; opus, 660c44e22). Browser `--changed`: 4/4 pass after `datastore:reset` (no `--suite`). Slice worktrees removed.
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+| Slice | Item   | State    | Merge |
+| ----- | ------ | -------- | ----- |
+| 130   | B-1143 | starting |       |
 
 **Wave 25 landed 2026-11-28** as dev ca413eb91 through PR #381 (Codex clean on 03f5566 after 2 rounds; docs fold after it), CI components green (run 46217822666, 03f5566c); landed on an unsynced tip (dev's 2 commits shared no file). to-test/2026-11-28-2204-fixes-ui.md; report filed. Slices 116 (B-1084 pass log ⋯ via `EntryMenu`, `usePassLogRemoval`, Undo re-logs via `relogPassLog`; opus, c02cc7195), 117 (B-1085 condensed `ASIDE_CLASS[look]` one 24px line, ⋯ and avatar side by side; opus, d25eaac6f), 118 (B-1091 `ListFilter`; sonnet, b2115bcbe), 119 (B-1048 symptom and tag counts link; opus, 4f9dbe973), 120 (B-1047 `usePullToRefresh`, standalone only; opus, c839dee42, Codex fix bd408070c), 121 (B-1070 meta 'the free shared care journal', decided by skeptic s120, ask a474; sonnet, b29c9b39b). Browser `--changed`: 5/5 pass after `datastore:reset` (sync had brought migrations: reset after every sync that brings them). Codex follow-ups: B-1099 (Undo re-logs as new rows, credited to the undoer, drops tags), B-1100 (delete under a filter deletes only the visible doses), both fixes-bug. Docs folded into timeline, app-shell, marketing. Slice worktrees removed. Waiting: B-1052 (todo Undo as the shared toast) until code-health-6 frees `routes/app/groups/planner/` (its hot files): slice table above: none in flight.
 
@@ -1914,3 +1915,21 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain
 - [ ] Component test: on the first open the field is in the DOM and visible in the same task as the click (no awaited promise before it renders).
 - [ ] Component test: the work found to block the first open now runs before the tap (on idle or pointerdown) or after the paint; a test pins it (e.g. the warm-up was called before the click, or the slow query resolves after the field shows).
 - [ ] Existing `quickEntrySheet`, `quickEntryFirstOpen` and `tabBarJot` tests pass.
+
+## Wave 29 (written 2026-11-29 by the orchestrator, from the triaged fixes-ui items)
+
+Slice 130.
+
+## Slice 130: The /app header's buttons are 44px tap targets (B-1143)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/ui-kit.md, docs/domain/app-shell.md · Tests: component · Check: apps/web/app/routes/app/layout/headerFit.browser.test.tsx
+
+**Problem.** From slice 127 (B-1138): the `/app` frame's header buttons (search's `IconButton`, the `GroupMenu` trigger, the `UserMenu` trigger, in `routes/app/layout/`) are 32px tall, under the 44px tap target. They keep that size when the header is compact, so enlarging them changes the layout `headerFit` covers.
+
+**Build.** Give the three header controls a 44px hit area at full and compact height. Prefer growing the hit area without growing the look (a 44px box around the 32px visual, or a `::before` hit area, through the shared `IconButton` and menu-trigger primitives in `ui/` rather than one-off classes in the header) so the header keeps its height and its fit at 320, 375 and 640px; neighbours keep room between hit areas (no overlap). If the shared primitive gains an option, use it for the header only and say so in its comment. Don't change the header's sticky or compact behaviour (slice 127), the sync indicator, or `PullToRefresh.tsx`.
+
+**Acceptance criteria.**
+
+- [ ] Component test: search, the group menu trigger and the account menu trigger each have a hit area at least 44×44px, at full height and compact.
+- [ ] Component test: the hit areas don't overlap each other, and the header still fits at 320px without wrapping or horizontal scroll.
+- [ ] Existing `headerFit`, `headerSticky`, `frame` and `groupMenuPeriod` tests pass.
