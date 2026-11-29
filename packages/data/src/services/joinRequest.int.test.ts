@@ -4,8 +4,14 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { createUser, createWorld, ok, system } from "../../test/fixtures";
+import { SYSTEM_USER } from "../constants";
 import { getDb } from "../db";
-import { careGroupInviteSchema, careGroupJoinRequestSchema, CONSENT_VERSION } from "../db/schema";
+import {
+  careGroupInviteSchema,
+  careGroupJoinRequestSchema,
+  careGroupMemberSchema,
+  CONSENT_VERSION,
+} from "../db/schema";
 import { isError } from "../errors";
 import { careGroupConsentModel, careGroupMemberModel } from "../models";
 import { careGroupInviteService, joinRequestService, timelineEntryService } from ".";
@@ -58,6 +64,13 @@ const ask = (actor: Actor, token: string, mail?: JoinMailer) =>
   );
 
 const roleOf = (groupId: string, userId: string) => careGroupMemberModel.getRole(groupId, userId);
+
+/** The waiting request's id from an ask that made or found one. */
+const requestIdOf = (res: Awaited<ReturnType<typeof ask>>) => {
+  const asked = ok(res);
+  if (asked.status !== "requested" || !asked.requestId) throw new Error("expected a request");
+  return asked.requestId;
+};
 
 describe("creating a link", () => {
   it("lets owners and admins make caretaker and viewer links only", async () => {
@@ -237,9 +250,8 @@ describe("answering a request", () => {
     const s = await setup();
     const made = await link(s.owner, s.groupId);
     const joiner = await createUser("link-req");
-    const asked = ok(await ask(joiner, made.token));
-    if (asked.status !== "requested") throw new Error("expected a request");
-    return { ...s, joiner, requestId: asked.requestId, link: made };
+    const requestId = requestIdOf(await ask(joiner, made.token));
+    return { ...s, joiner, requestId, link: made };
   };
 
   it("approve makes the requester a member with the link's role and emails them", async () => {
@@ -311,6 +323,57 @@ describe("answering a request", () => {
   });
 });
 
+describe("approving rechecks the request's link (B-1017)", () => {
+  const asked = async (maker: "owner" | "admin" = "admin") => {
+    const s = await setup();
+    const made = await link(s[maker], s.groupId);
+    const joiner = await createUser("recheck-joiner");
+    const requestId = requestIdOf(await ask(joiner, made.token));
+    return { ...s, joiner, requestId, link: made };
+  };
+  const statusOf = async (s: { groupId: string; joiner: { user: { id: string } } }) =>
+    (await requestsOf(s.groupId, s.joiner.user.id)).map((r) => r.status);
+
+  it("refuses a waiting request whose link's maker was removed, as a revoked link; decline still works", async () => {
+    const s = await asked("admin");
+    // Removed directly, as a request waiting from before the service revoked their links would be.
+    await getDb()
+      .delete(careGroupMemberSchema)
+      .where(
+        and(eq(careGroupMemberSchema.groupId, s.groupId), eq(careGroupMemberSchema.userId, s.admin.user.id)),
+      );
+    const res = await joinRequestService.approve(s.owner.ctx, s.requestId);
+    expect(codeOf(res)).toBe("careGroupInviteService:unusable");
+    expect(isError(res) && res.meta).toMatchObject({ state: "revoked" });
+    expect(await roleOf(s.groupId, s.joiner.user.id)).toBeNull();
+    expect(await statusOf(s)).toEqual(["pending"]);
+
+    ok(await joinRequestService.decline(s.owner.ctx, s.requestId));
+    expect(await statusOf(s)).toEqual(["declined"]);
+    expect(await roleOf(s.groupId, s.joiner.user.id)).toBeNull();
+  });
+
+  it("refuses a waiting request whose link was revoked", async () => {
+    const s = await asked();
+    ok(await careGroupInviteService.revoke(s.owner.ctx, s.link.invite.id));
+    expect(codeOf(await joinRequestService.approve(s.owner.ctx, s.requestId))).toBe(
+      "careGroupInviteService:unusable",
+    );
+    expect(await roleOf(s.groupId, s.joiner.user.id)).toBeNull();
+    expect(await statusOf(s)).toEqual(["pending"]);
+  });
+
+  it("approves a request through a link the system made", async () => {
+    const s = await asked();
+    await getDb()
+      .update(careGroupInviteSchema)
+      .set({ createdBy: SYSTEM_USER.id })
+      .where(eq(careGroupInviteSchema.id, s.link.invite.id));
+    ok(await joinRequestService.approve(s.owner.ctx, s.requestId));
+    expect(await roleOf(s.groupId, s.joiner.user.id)).toBe("viewer");
+  });
+});
+
 /** Move a request's decision `days` into the past. */
 const decidedDaysAgo = (requestId: string, days: number) =>
   getDb()
@@ -332,25 +395,33 @@ describe("asking again after a decline or withdrawal (B-334)", () => {
       const s = await setup();
       const made = await link(s.owner, s.groupId);
       const joiner = await createUser(`reask-${answer}`);
-      const first = ok(await ask(joiner, made.token));
-      if (first.status !== "requested") throw new Error("expected a request");
-      if (answer === "declined") ok(await joinRequestService.decline(s.owner.ctx, first.requestId));
-      else ok(await joinRequestService.withdraw(joiner.ctx, first.requestId));
+      const firstId = requestIdOf(await ask(joiner, made.token));
+      if (answer === "declined") ok(await joinRequestService.decline(s.owner.ctx, firstId));
+      else ok(await joinRequestService.withdraw(joiner.ctx, firstId));
 
-      // Just inside the cooldown.
-      await decidedDaysAgo(first.requestId, REASK_COOLDOWN_DAYS - 0.01);
+      // Just inside the cooldown: "requested", but no request is waiting, so none is handed back (B-1018).
+      await decidedDaysAgo(firstId, REASK_COOLDOWN_DAYS - 0.01);
       const { sent, mail } = recordingMailer();
       const again = ok(await ask(joiner, made.token, mail));
       expect(again).toMatchObject({ status: "requested", groupId: s.groupId, role: "viewer" });
+      expect(again).not.toHaveProperty("requestId");
       expect(sent).toHaveLength(0);
-      expect(await requestsOf(s.groupId, joiner.user.id)).toEqual([{ id: first.requestId, status: answer }]);
+      expect(await requestsOf(s.groupId, joiner.user.id)).toEqual([{ id: firstId, status: answer }]);
+      const waiting = ok(
+        await joinRequestService.list(joiner.ctx, {
+          filter: {
+            userId: { type: "eq", value: joiner.user.id },
+            status: { type: "eq", value: "pending" },
+          },
+        }),
+      ).data;
+      expect(waiting).toEqual([]);
       expect(ok(await careGroupInviteService.getById(s.owner.ctx, made.invite.id))?.useCount).toBe(1);
       expect(await roleOf(s.groupId, joiner.user.id)).toBeNull();
 
       // Past it, asking works again: a new pending request, emailed to managers.
-      await decidedDaysAgo(first.requestId, REASK_COOLDOWN_DAYS + 0.01);
-      const later = ok(await ask(joiner, made.token, mail));
-      expect(later.status === "requested" && later.requestId).not.toBe(first.requestId);
+      await decidedDaysAgo(firstId, REASK_COOLDOWN_DAYS + 0.01);
+      expect(requestIdOf(await ask(joiner, made.token, mail))).not.toBe(firstId);
       expect(sent.map((n) => n.kind)).toEqual(["joinRequested"]);
       expect((await requestsOf(s.groupId, joiner.user.id)).map((r) => r.status).sort()).toEqual(
         [answer, "pending"].sort(),
@@ -362,9 +433,8 @@ describe("asking again after a decline or withdrawal (B-334)", () => {
     const s = await setup();
     const other = await setup();
     const joiner = await createUser("reask-elsewhere");
-    const there = ok(await ask(joiner, (await link(other.owner, other.groupId)).token));
-    if (there.status !== "requested") throw new Error("expected a request");
-    ok(await joinRequestService.decline(other.owner.ctx, there.requestId));
+    const there = requestIdOf(await ask(joiner, (await link(other.owner, other.groupId)).token));
+    ok(await joinRequestService.decline(other.owner.ctx, there));
     const { sent, mail } = recordingMailer();
     ok(await ask(joiner, (await link(s.owner, s.groupId)).token, mail));
     expect(sent.map((n) => n.kind)).toEqual(["joinRequested"]);

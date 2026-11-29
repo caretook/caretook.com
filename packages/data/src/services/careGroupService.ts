@@ -2,10 +2,11 @@ import type { CareGroupInsert, CareRecipientInsert, Tx } from "../db";
 import type { ServiceContext, ServiceSelectArgs, ServiceUpdateArgs } from "./types";
 
 import { and, eq, isNull, like, or, sql } from "drizzle-orm";
-import { DEFAULT_PAGE_SIZE, SYSTEM_USER } from "../constants";
+import { DEFAULT_PAGE_SIZE, isOwnerRole, SYSTEM_USER } from "../constants";
 import { dbMayFail, txOrDb, withTransaction } from "../db";
 import {
   careGroupInviteSchema,
+  careGroupJoinRequestSchema,
   careGroupSchema,
   confirmsGroupName,
   googleCalendarConnectionSchema,
@@ -99,7 +100,7 @@ export const update = (ctx: ServiceContext, opts: ServiceUpdateArgs<K>) => {
     if (!isSystemUser(ctx.authUser)) {
       const role = ctx.authUser ? await careGroupMemberModel.getRole(groupId, ctx.authUser.id, { tx }) : null;
       if (isError(role)) return role;
-      if (role !== "owner") return newError({ code: "careGroupService:connectorsOwnerOnly" });
+      if (!isOwnerRole(role)) return newError({ code: "careGroupService:connectorsOwnerOnly" });
     }
     const updated = await careGroupModel.update({ ...ctx, ...opts, tx });
     if (isError(updated)) return updated;
@@ -132,6 +133,16 @@ const skipGroupMail = (tx: Tx, groupId: string) =>
       like(outbox.idempotencyKey, `groupInvite:${id}:%`),
       like(outbox.idempotencyKey, `ownerInvite:${id}:%`),
     ]);
+    // Join mail is keyed `<kind>:<requestId>:<userId>`; a decline links only to `/app`.
+    const requests = await db
+      .select({ id: careGroupJoinRequestSchema.id })
+      .from(careGroupJoinRequestSchema)
+      .where(eq(careGroupJoinRequestSchema.groupId, groupId));
+    const joinKeys = requests.flatMap(({ id }) =>
+      (["joinRequested", "joinApproved", "joinDeclined"] as const).map((kind) =>
+        like(outbox.idempotencyKey, `${kind}:${id}:%`),
+      ),
+    );
     await db
       .update(outbox)
       .set({ status: "skipped", lastError: "groupDeleted", updatedBy: SYSTEM_USER.id, updatedAt: sql`now()` })
@@ -142,6 +153,7 @@ const skipGroupMail = (tx: Tx, groupId: string) =>
             like(outbox.idempotencyKey, `reminder:%:${groupId}:%`),
             sql`position(${`/app/groups/${groupId}`} in ${outbox.text}) > 0`,
             ...inviteKeys,
+            ...joinKeys,
           ),
         ),
       );
@@ -227,7 +239,7 @@ export const remove = (
       const role = await careGroupMemberModel.getRole(groupId, ctx.authUser.id, { tx });
       if (isError(role)) return role;
       if (!role) return newError({ code: "careGroupService:notFound" });
-      if (role !== "owner") return newError({ code: "careGroupService:ownerOnly" });
+      if (!isOwnerRole(role)) return newError({ code: "careGroupService:ownerOnly" });
     }
     if (!confirmsGroupName(confirmName, group.name)) return newError({ code: "careGroupService:wrongName" });
     return deleteGroup(tx, { groupId, actorId: isSystemUser(ctx.authUser) ? null : ctx.authUser.id });

@@ -475,6 +475,111 @@ describe("per-address sign-in limits (limits on)", () => {
   });
 });
 
+describe("per-address reset and verification email limits (limits on, low counts)", () => {
+  const limited = createAuth({
+    limits: createAuthLimits({ enabled: true, limits: { resetEmail: 2, verificationEmail: 2 } }),
+  });
+  /** A POST through the handler, as a browser sends it, from its own client IP. */
+  const post = (path: string, body: unknown) =>
+    limited.handler(
+      new Request(`http://localhost:5173/api/auth${path}`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:5173",
+          "x-forwarded-for": randomIp(),
+        },
+        body: JSON.stringify(body),
+      }),
+    );
+  const names = async (email: string) => (await mailTo(email)).map((m) => m.name);
+
+  it("answers a reset request past the limit as the first, from any IP, and queues nothing", async () => {
+    const login = await createLogin();
+    const first = await post("/request-password-reset", { email: login.email });
+    const firstBody: unknown = await first.json();
+    await post("/request-password-reset", { email: login.email });
+    expect(await names(login.email)).toEqual(["resetPassword", "resetPassword"]);
+
+    // Another case of the address is the same address (Better Auth refuses spaces itself).
+    const third = await post("/request-password-reset", { email: login.email.toUpperCase() });
+    expect(third.status).toBe(first.status);
+    expect(await third.json()).toEqual(firstBody);
+    expect(await names(login.email)).toEqual(["resetPassword", "resetPassword"]);
+
+    // Another address is unaffected.
+    const other = await createLogin();
+    await post("/request-password-reset", { email: other.email });
+    expect(await names(other.email)).toEqual(["resetPassword"]);
+  });
+
+  it("answers a verification resend past the limit as the first, and queues nothing", async () => {
+    const login = await createLogin({ verified: false });
+    const first = await post("/send-verification-email", { email: login.email });
+    const firstBody: unknown = await first.json();
+    await post("/send-verification-email", { email: login.email });
+    expect(await names(login.email)).toEqual(["verifyEmail", "verifyEmail"]);
+
+    const third = await post("/send-verification-email", { email: login.email });
+    expect(third.status).toBe(first.status);
+    expect(await third.json()).toEqual(firstBody);
+    expect(await names(login.email)).toEqual(["verifyEmail", "verifyEmail"]);
+  });
+
+  it("counts the resend on an unverified account's password sign-in, and sends none past it", async () => {
+    const login = await createLogin({ verified: false });
+    const signInUnverified = async () => {
+      const res = await post("/sign-in/email", { email: login.email, password: PASSWORD });
+      expect(res.status).toBe(403);
+      expect(((await res.json()) as { code?: string }).code).toBe("EMAIL_NOT_VERIFIED");
+    };
+    await signInUnverified();
+    await post("/send-verification-email", { email: login.email });
+    expect(await names(login.email)).toEqual(["verifyEmail", "verifyEmail"]);
+
+    // Past the limit the sign-in answers as before, and no link goes out.
+    await signInUnverified();
+    expect(await names(login.email)).toEqual(["verifyEmail", "verifyEmail"]);
+  });
+});
+
+describe("the per-session limit (limits on, low counts)", () => {
+  const limited = createAuth({ limits: createAuthLimits({ enabled: true, limits: { session: 3 } }) });
+  const listSessions = (headers: Headers) =>
+    limited.handler(new Request("http://localhost:5173/api/auth/list-sessions", { headers }));
+
+  it("answers 429 with retry-after past a session's count; the user's other session is unaffected", async () => {
+    const login = await createLogin();
+    const first = cookieHeaders(await signIn(login.email));
+    const second = await signIn(login.email);
+    for (let i = 0; i < 3; i++) expect((await listSessions(first)).status).toBe(200);
+
+    const refused = await listSessions(first);
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
+
+    // The same user's other session has its own count, by cookie or bearer.
+    expect((await listSessions(cookieHeaders(second))).status).toBe(200);
+    const bearer = new Headers({ authorization: `Bearer ${second.headers.get("set-auth-token")}` });
+    expect((await listSessions(bearer)).status).toBe(200);
+    // The bearer and the cookie are one session: its third request, then a 429.
+    expect((await listSessions(bearer)).status).toBe(200);
+    expect((await listSessions(cookieHeaders(second))).status).toBe(429);
+  });
+
+  it("counts sign-out too, and leaves requests without a session alone", async () => {
+    const login = await createLogin();
+    const headers = cookieHeaders(await signIn(login.email));
+    for (let i = 0; i < 3; i++) await listSessions(headers);
+    headers.set("origin", "http://localhost:5173");
+    const signOut = await limited.handler(
+      new Request("http://localhost:5173/api/auth/sign-out", { method: "POST", headers }),
+    );
+    expect(signOut.status).toBe(429);
+    for (let i = 0; i < 5; i++) expect((await listSessions(new Headers())).status).toBe(401);
+  });
+});
+
 describe("Better Auth's /update-user", () => {
   it("is off (404): name and image change only through our procedures", async () => {
     const login = await createLogin();

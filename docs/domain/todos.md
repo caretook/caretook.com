@@ -6,19 +6,19 @@ PRD: [`tasks-prd`](../../plans/tasks-prd.md). A todo: title, assignee, due day a
 
 - **Table `todo`**: `id` (UUID, device-made), `group_id`, `recipient_id` (composite FK), `title`, `assignee_id` (null when the account is deleted), `assignee_name`, `due_on`, `due_time` (`HH:MM`), `done_at`, `done_by`, `provider_id`, `medication_id` (composite FKs, `NO ACTION`), `event_id` (legacy, below), `deleted_at`, timestamps, audits; unique `(group_id, id)`.
   - Checks: not both assignee columns; `due_time` needs `due_on`; `done_at` with `done_by`.
-  - **Two hand edits in the SQL:** `event_id`'s FK `ON DELETE SET NULL ("event_id")`; the `ALTER PUBLICATION`.
+  - **Hand edits in the SQL:** `event_id`'s FK `ON DELETE SET NULL ("event_id")`; the `ALTER PUBLICATION`.
   - `note_document.todo_id` (the `todo` subject; see [live-notes](live-notes.md)).
 - **Due time is wall-clock in the recipient's zone.** `db/schema/todos/todoRules.ts` (pure, both sides) has `todoState`, `todoOrder` (overdue first, undated last), `doneOrder`, `assigneeOf`, `TODO_WRITER_ROLES`/`isTodoWriter`, `canCompleteTodo` and `completionOnly`.
 - **Permissions** (`PERMISSIONS.todo`): read any member; create, delete (soft) writers; update writers, viewers. **The service limits viewers and easy roles** to completing their own todos (`completionOnly`, 403). Free-text assignee: writers only.
 - **`todoService`** (`todoModel`): checks assignee and links are in the group (`todoService:badLink`). `via` is server-only ([connectors](connectors.md)).
   - **The leaver:** `releaseAssignee` (`careGroupMemberService.remove`) sets their open todos' `assignee_name` to their name ("Former member" if none).
-  - **A deleted event:** `releaseEvent` (in `timelineEntryService.remove`) clears only `event_id` on its todos (link rows stay).
+  - **A deleted event:** its link rows and `event_id` stay.
 - **Sync:** [sync](sync.md) (`care_groups`, soft-deleted too; `todoOp`).
 
 ## Entry links
 
 - ✅ **`timeline_entry_todo`** links entries and todos many-to-many: id `entryTodoId` (UUID v5 of the pair), cascading composite FKs, unique pair, hard-delete unlink; PUT/DELETE via `linkTable`. Only notes and events (`NOTE_DOCUMENT_KINDS`). Soft deletes keep link rows. Who links: `WRITERS`.
-- ✅ **`todo.event_id` is legacy** (a contract migration drops it); new clients never write it. Only `todoService` (mirrors an old client's `eventId` into link rows), `releaseEvent` and `entryTodoService.unlink` touch it.
+- ✅ **`todo.event_id` is legacy**: no service writes it, no stream carries it (`todo` is in `REPLICATION_WHOLE_TABLES`), an old client's upload of it is ignored (`serverSet`, no link row). It leaves Drizzle in `contract-migrations-2` and drops in `-3`.
 - ✅ **Touched:** a next with any link row is touched (`isTouched`, `reopenTodo`).
 - ✅ **Device** (`lib/todos/entryTodos.sync.ts`): `linkTodo`, `unlinkTodo`, `entryTodoRow`; `entryTodosQuery`, `todoEntriesQuery`, `openTodoCountsQuery`. `createTodo`, `updateTodo` write link rows in their transaction; never `eventId`.
 

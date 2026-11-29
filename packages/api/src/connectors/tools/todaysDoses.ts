@@ -108,7 +108,26 @@ export const todaysDoses = defineTool({
       return [{ id: e.id, occurredAt: e.occurredAt, details, createdBy: e.createdBy }];
     });
 
-    const due = dueDoses({ medications, passes: passes.data, doses, changes, now: ctx.now, timeZone });
+    // Each interval medication's latest answer before then: a from-given one goes on from it.
+    const intervalIds = medications.filter((m) => m.schedule.type === "interval").map((m) => m.id);
+    const lastAnswers = intervalIds.length
+      ? await timelineEntryService.lastAnswers(asMember(ctx), {
+          groupId: ctx.groupId,
+          medicationIds: intervalIds,
+          before: from,
+        })
+      : [];
+    if (isError(lastAnswers)) return lastAnswers;
+
+    const due = dueDoses({
+      medications,
+      passes: passes.data,
+      doses,
+      lastAnswers,
+      changes,
+      now: ctx.now,
+      timeZone,
+    });
     const rounds = duePasses(due, passes.data).map((pass) => ({
       // The med time's id, what give_pass takes; null for a medication's own time.
       passId: pass.passId,

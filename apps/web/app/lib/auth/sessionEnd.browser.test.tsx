@@ -8,7 +8,7 @@ import { countWaiting, open, setTestDatabaseFile } from "../sync/client";
 import { getSync, installTestDatabase } from "../sync/index";
 import { TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../test/fixtures";
 
-// A session the server ended (sync-safety slice 4, B-290), on a real local
+// A session the server ended (B-290), on a real local
 // database (a file of its own, never connected) through the device client's
 // `open` and the session's `endSession`: with a change waiting, the copy is
 // kept closed for its owner and everything else cached about them is

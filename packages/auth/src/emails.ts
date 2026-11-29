@@ -5,7 +5,10 @@ import { getDb, isError, logError, userSchema } from "@caretook/data";
 import { inBackground, notify } from "@caretook/notifications";
 import { createHash, randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
+import type { AuthLimits } from "./limits";
+
 import { isDisabledEmail } from "./disabled";
+import { addressKey } from "./limits";
 
 // Better Auth's email callbacks, sent through @caretook/notifications' outbox.
 //
@@ -19,6 +22,10 @@ import { isDisabledEmail } from "./disabled";
 // A disabled account (admin PRD, slice 3) gets none of these: each sender
 // checks in the background, after the answer, and sends nothing, so the
 // response is the one an unknown address gets.
+//
+// Reset and verification emails count toward a per-address limit (limits.ts,
+// B-1011), also in the background: past it nothing is queued, and the answer
+// is the one every request gets.
 
 /** The outbox keys on a hash, so a raw token is never part of a key. */
 export const keyFor = (name: string, secret: string) =>
@@ -43,17 +50,21 @@ const callbackPathOf = (url: string) => {
 
 type AuthEmailUser = { email: string; name?: string | null };
 
-export const sendVerificationEmail = ({
-  user,
-  url,
-  token,
-}: {
-  user: AuthEmailUser;
-  url: string;
-  token: string;
-}) => {
+export const sendVerificationEmail = (
+  {
+    user,
+    url,
+    token,
+  }: {
+    user: AuthEmailUser;
+    url: string;
+    token: string;
+  },
+  limits: AuthLimits,
+) => {
   const next = callbackPathOf(url);
   inBackground(async () => {
+    if (!(await limits.hit("verificationEmail", addressKey(user.email)))) return;
     if (await isDisabledEmail(user.email)) return;
     logFailure("verifyEmail")(
       await notify("verifyEmail", {
@@ -69,8 +80,12 @@ export const sendVerificationEmail = ({
   return Promise.resolve();
 };
 
-export const sendResetPassword = ({ user, token }: { user: AuthEmailUser; token: string }) => {
+export const sendResetPassword = (
+  { user, token }: { user: AuthEmailUser; token: string },
+  limits: AuthLimits,
+) => {
   inBackground(async () => {
+    if (!(await limits.hit("resetEmail", addressKey(user.email)))) return;
     if (await isDisabledEmail(user.email)) return;
     logFailure("resetPassword")(
       await notify("resetPassword", {

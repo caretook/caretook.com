@@ -3,7 +3,7 @@ import type { AppError } from "../errors";
 import type { AssistantRequestModel } from "../models";
 import type { ServiceContext } from "./types";
 
-import { SYSTEM_USER } from "../constants";
+import { isOwnerRole, SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
 import { ASSISTANT_REQUEST_WINDOW_DAYS } from "../db/schema";
 import { isError, newError } from "../errors";
@@ -123,7 +123,7 @@ export const request = (
     const role = await assistantRequestModel.lockMembership(groupId, actor.id, tx);
     if (isError(role)) return role;
     if (!role) return newError({ code: "assistantRequestService:notMember" });
-    if (role === "owner") return newError({ code: "assistantRequestService:owner" });
+    if (isOwnerRole(role)) return newError({ code: "assistantRequestService:owner" });
     const group = await careGroupModel.getById(groupId, system(tx));
     if (isError(group)) return group;
     if (!group) return newError({ code: "assistantRequestService:notMember" });

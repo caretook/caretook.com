@@ -8,12 +8,14 @@ import {
   noteDocumentService,
   OWN_DOSE_COPY_METADATA,
   providerService,
+  recordTagService,
+  tagService,
   timelineEntryService,
 } from "@caretook/data";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../data/test/fixtures";
-import { clientFor, sqliteTime, upload } from "./testing";
+import { clientFor, outcomes, sqliteTime, upload } from "./testing";
 import { addDays, dayInZone, zonedInstant } from "@caretook/data/domain";
 
 // sync.upload for the medication list: rows as a device's SQLite holds them
@@ -843,6 +845,7 @@ describe("sync.upload: two members' doses for one slot", () => {
     const rows = await doses();
     expect(rows).toHaveLength(2);
     const due = dueDoses({
+      lastAnswers: [],
       medications: [{ ...medication, createdAt: "2020-01-01T00:00:00.000Z", startedOn: null }],
       doses: rows.map((row) => ({
         id: row.id,
@@ -855,6 +858,61 @@ describe("sync.upload: two members' doses for one slot", () => {
       windowMinutes: 24 * 60,
     });
     expect(due.slots.find((slot) => slot.time === "08:00")?.dose?.id).toBe(given.id);
+  });
+
+  it("brings a member's own deleted round back on their Undo, with its ids, author and tags; a replayed PUT doesn't (B-1099)", async () => {
+    const { medication, put, owner, caretaker } = await doseSetup([{ time: "08:00" }, { time: "20:00" }]);
+    const groupId = medication.groupId;
+    const passLogId = randomUUID();
+    const round = [
+      put("given", sqliteTime(-60 * 60_000), "With breakfast"),
+      put("skipped", sqliteTime(-60 * 60_000), "Asleep", "20:00"),
+    ].map((op) => {
+      const details = { ...(JSON.parse(op.data.details) as object), passLogId };
+      return { ...op, data: { ...op.data, details: JSON.stringify(details) } };
+    });
+    expect(await outcomes(caretaker.api, round)).toEqual(["applied", "applied"]);
+    const tag = ok(await tagService.create(caretaker.ctx, { groupId, name: "Morning" }))!;
+    ok(await recordTagService.link(caretaker.ctx, { groupId, tagId: tag.id, entryId: round[0]!.id }));
+    const stored = async (id: string) =>
+      ok(await timelineEntryService.getById(owner.ctx, id, { includeDeleted: true }))!;
+    const before = await Promise.all(round.map((op) => stored(op.id)));
+
+    const at = sqliteTime(0);
+    const patch = (data: Record<string, unknown>) =>
+      round.map((op) => ({ op: "PATCH" as const, table: "timeline_entry", id: op.id, data }));
+    expect(await outcomes(caretaker.api, patch({ deleted_at: at, updated_at: at }))).toEqual([
+      "applied",
+      "applied",
+    ]);
+    expect((await stored(round[0]!.id)).details).not.toHaveProperty("note");
+
+    // A replay of the original upload by the one who deleted it stays deleted (B-627).
+    expect(await outcomes(caretaker.api, round)).toEqual(["applied", "applied"]);
+    // Nor does another member's Undo bring back someone else's delete.
+    const undo = round.map((op) => ({
+      op: "PATCH" as const,
+      table: "timeline_entry",
+      id: op.id,
+      data: { deleted_at: null, details: op.data.details, updated_at: sqliteTime(0) },
+    }));
+    expect(await outcomes(owner.api, undo)).toEqual(["applied", "applied"]);
+    for (const op of round) expect((await stored(op.id)).deletedAt).not.toBeNull();
+
+    expect(await outcomes(caretaker.api, undo)).toEqual(["applied", "applied"]);
+    for (const [i, op] of round.entries()) {
+      const back = await stored(op.id);
+      expect(back).toMatchObject({
+        id: op.id,
+        deletedAt: null,
+        createdBy: caretaker.user.id,
+        createdAt: before[i]!.createdAt,
+        occurredAt: before[i]!.occurredAt,
+        details: JSON.parse(op.data.details) as object,
+      });
+    }
+    const tags = ok(await recordTagService.listForRecord(owner.ctx, "entry", round[0]!.id)).data;
+    expect(tags.map((t) => t.tagId)).toEqual([tag.id]);
   });
 
   describe("a retried upload after a time edit (B-726)", () => {

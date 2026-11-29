@@ -1,3 +1,6 @@
+import type { InferSelectModel } from "drizzle-orm";
+import type { SQLiteTable } from "drizzle-orm/sqlite-core";
+
 import { getTableName } from "drizzle-orm";
 import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
@@ -8,6 +11,25 @@ import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 // SQLite has no uuid, timestamptz or jsonb: ids are text, timestamps are
 // PowerSync's ISO text ("2026-11-17T10:00:00.000000Z", see `toLocalTimestamp`),
 // and JSON is text. Every table needs a text `id` primary key.
+
+type ColumnsOf<T extends SQLiteTable> = T["_"]["columns"];
+
+/** A table's column names as SQLite holds them (snake_case): what a raw query selects. */
+export type DeviceColumn<T extends SQLiteTable> = ColumnsOf<T>[keyof ColumnsOf<T>]["_"]["name"];
+
+/**
+ * The row a raw query (`readRows`, `useLiveQuery`) returns from a table:
+ * snake_case keys, each typed and nullable as the table declares it. Name
+ * the columns the query selects, or none for `SELECT *`. A computed column
+ * (`… AS place_name`) is added with `&`.
+ */
+export type DeviceRow<T extends SQLiteTable, C extends DeviceColumn<T> = DeviceColumn<T>> = {
+  [
+    K in keyof ColumnsOf<T> & keyof InferSelectModel<T> as ColumnsOf<T>[K]["_"]["name"] extends C
+      ? ColumnsOf<T>[K]["_"]["name"]
+      : never
+  ]: InferSelectModel<T>[K];
+};
 
 export const careGroups = sqliteTable("care_group", {
   id: text("id").primaryKey(),
@@ -353,7 +375,7 @@ export const carePeriods = sqliteTable(
 );
 
 /**
- * The group's todos (todos PRD). `due_on` is "YYYY-MM-DD" and `due_time`
+ * The group's todos. `due_on` is "YYYY-MM-DD" and `due_time`
  * "HH:MM", wall-clock in the recipient's zone. Done ⇔ `done_at` and
  * `done_by` are set. Deletes are soft.
  */
@@ -391,7 +413,7 @@ export const todos = sqliteTable(
 );
 
 /**
- * The recipient's conditions (conditions PRD). `status` is active or
+ * The recipient's conditions. `status` is active or
  * resolved; `since_year` and `since_month` are integers. Deletes are soft.
  */
 export const recipientConditions = sqliteTable(
@@ -416,7 +438,7 @@ export const recipientConditions = sqliteTable(
 );
 
 /**
- * What a medication is for (conditions slice 4): medication ↔ condition
+ * What a medication is for: medication ↔ condition
  * links. The id comes from the pair (`medicationConditionId`); unlinking
  * deletes the row.
  */
@@ -439,7 +461,7 @@ export const medicationConditions = sqliteTable(
 );
 
 /**
- * Who manages a condition (conditions slice 3): condition ↔ provider links.
+ * Who manages a condition: condition ↔ provider links.
  * The id comes from the pair (`conditionManagerId`); unlinking deletes the
  * row (after a PATCH of its `updated_at`: see `conditions.sync.ts`).
  */
@@ -591,14 +613,14 @@ export const recordTags = sqliteTable(
  * Local only (never synced, never uploaded; cleared with the local copy): one
  * row per change the server didn't save (sync-safety, B-285). `outcome` is
  * `refused` (a 4xx: the server's `code` and `issues`, JSON text) or
- * `set_aside` (tried too often, slice 3). `data` is the op's data (JSON
+ * `set_aside` (tried too often). `data` is the op's data (JSON
  * text), `label` the row's title or name when the device knew it, and
  * `line_key` what the "Changes not saved" page groups by (a note's document
  * and its updates share one; so do a multi-op write's ops, B-294), and
  * `write_id` the write it was sent in (its local transaction id), null when it
  * went without one; `write_seq` its place among the records written with it
  * (one recording shares one `recorded_at`, so this keeps a write's op order
- * for the page's first op and Try again, slice 5). Written by
+ * for the page's first op and Try again). Written by
  * `lib/sync/uploader.ts`.
  */
 export const unsavedChanges = sqliteTable(

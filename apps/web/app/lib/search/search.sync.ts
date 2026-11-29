@@ -768,7 +768,7 @@ export const searchGroup = async (
 };
 
 /** The table of each taggable type, and what its list sorts by (entries newest first, the rest by name). */
-const TAGGED_SOURCES = {
+export const TAGGED_SOURCES = {
   entry: { table: "timeline_entry", name: "NULL", at: "r.occurred_at" },
   provider: { table: "provider", name: "r.name", at: "NULL" },
   medication: { table: "medication", name: "r.name", at: "NULL" },

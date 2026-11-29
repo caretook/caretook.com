@@ -1,3 +1,4 @@
+import type { RescheduledTargetRow } from "~/lib/timeline/entryPage.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
 import { CalendarX2 } from "lucide-react";
@@ -6,13 +7,13 @@ import { Notice, TITLE_SUB } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { cancelledByLine } from "~/lib/appointments/eventCancel";
 import { useLiveQuery } from "~/lib/sync";
+import { rescheduledTargetQuery } from "~/lib/timeline/entryPage.sync";
 import { fromLocalTimestamp, membersQuery } from "~/lib/timeline/timeline.sync";
 import { useNow } from "~/lib/live-notes/editors.sync";
 import { rescheduledLabel } from "~/lib/appointments/upcomingLabels";
 
 const NO_MEMBERS: MemberRow[] = [];
-const NO_TARGET: { id: string; occurred_at: string | null }[] = [];
-const TARGET_SQL = "SELECT id, occurred_at FROM timeline_entry WHERE id = ? AND deleted_at IS NULL";
+const NO_TARGET: RescheduledTargetRow[] = [];
 
 /**
  * A cancelled event's banner on its page, for everyone: "Cancelled", the
@@ -42,11 +43,8 @@ export function EntryCancelledBanner({
   const query = membersQuery(groupId);
   const members = useLiveQuery<MemberRow>(query.sql, query.params, NO_MEMBERS);
   const now = useNow(60_000);
-  const targets = useLiveQuery<{ id: string; occurred_at: string | null }>(
-    TARGET_SQL,
-    [rescheduledTo ?? ""],
-    NO_TARGET,
-  );
+  const targetQuery = rescheduledTargetQuery(rescheduledTo ?? "");
+  const targets = useLiveQuery<RescheduledTargetRow>(targetQuery.sql, targetQuery.params, NO_TARGET);
   const target = rescheduledTo ? targets.find((t) => t.id === rescheduledTo && t.occurred_at) : undefined;
   if (!cancelledAt) return null;
   const byName = members.find((m) => m.user_id === cancelledBy)?.name || null;

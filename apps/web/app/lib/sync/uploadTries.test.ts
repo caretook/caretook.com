@@ -3,7 +3,7 @@ import type { TryStore } from "./uploadTries";
 import { describe, expect, test } from "vitest";
 import { SET_ASIDE_SPAN_MS, tryCounter, tryKey } from "./uploadTries";
 
-// The upload's try counter (sync-safety slice 3, B-286): 5 failed tries of
+// The upload's try counter (B-286): 5 failed tries of
 // one op over at least 2 minutes set it aside; nothing else does.
 
 const memoryStore = (): TryStore & { value: string | null } => {

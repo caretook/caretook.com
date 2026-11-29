@@ -515,6 +515,7 @@ describe("read tools", { timeout: 60_000 }, () => {
       await medicationPassService.list(w.owner.ctx, { groupId: w.group.id, includeDeleted: true }),
     ).data;
     const due = dueDoses({
+      lastAnswers: [],
       medications: meds,
       passes: allPasses,
       doses,

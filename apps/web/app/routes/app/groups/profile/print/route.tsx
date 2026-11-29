@@ -11,8 +11,8 @@ import { EmergencySheet } from "./EmergencySheet";
 import { loadEmergencySheetRows, useEmergencySheet } from "./useEmergencySheet";
 import { canReadRecipient } from "@caretook/data/domain";
 
-// Shared by web + native. `…/profile/print`: the printable emergency sheet
-// (profiles slice 6), for writers (owners, admins, caretakers: the members
+// Shared by web + native. `…/profile/print`: the printable emergency sheet,
+// for writers (owners, admins, caretakers: the members
 // whose devices have the recipient's details). Anyone else lands on the
 // profile. Read from the device's local copy (live), so it opens and prints
 // offline. Like the medication sheet, it sits in the /app frame on screen;

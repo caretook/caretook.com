@@ -2,6 +2,7 @@ import type { ListChip } from "~/components/ui";
 import type { FromGroupOption } from "~/lib/providers/fromGroups";
 import type { ImportSource } from "~/lib/providers/providerImport";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
+import type { PendingProviderRow } from "~/lib/timeline/entryPage.sync";
 
 import { Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -22,17 +23,13 @@ import {
   unlinkProvider,
 } from "~/lib/providers/providers.sync";
 import { useProviderSuggestions } from "~/lib/providers/providerSuggestions.sync";
+import { pendingProvidersQuery } from "~/lib/timeline/entryPage.sync";
 import { canAddNamed, pickerOptions } from "./withProviders";
 
 const NO_ROWS: ProviderRow[] = [];
 const NO_IDS: readonly string[] = [];
+const NO_PENDING: PendingProviderRow[] = [];
 
-/** A draft's providers (live, in the group, not deleted), in the order given. */
-const pendingProvidersQuery = (groupId: string, ids: readonly string[]) => ({
-  sql: `SELECT p.* FROM json_each(?) j JOIN provider p ON p.id = j.value
-        WHERE p.group_id = ? AND p.deleted_at IS NULL ORDER BY j.key`,
-  params: [JSON.stringify(ids), groupId],
-});
 /** The linked providers before the first read: no suggestions until it's known that there are none. */
 const NOT_READ_YET: ProviderRow[] = [];
 
@@ -75,7 +72,7 @@ export function EntryWithRow({
   const query = entryProvidersQuery(entryId);
   const rows = useLiveQuery<ProviderRow>(query.sql, query.params, NOT_READ_YET);
   const pendingQuery = pendingProvidersQuery(groupId, pending);
-  const pendingRows = useLiveQuery<ProviderRow>(pendingQuery.sql, pendingQuery.params, NO_ROWS);
+  const pendingRows = useLiveQuery<PendingProviderRow>(pendingQuery.sql, pendingQuery.params, NO_PENDING);
   const stored = useMemo(() => toProviders(rows), [rows]);
   const waiting = useMemo(() => (pending.length ? toProviders(pendingRows) : []), [pending, pendingRows]);
   const linked = stored.length ? stored : waiting;

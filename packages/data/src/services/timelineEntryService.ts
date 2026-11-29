@@ -1,5 +1,7 @@
 import type { z } from "zod";
 import type {
+  DoseDetails,
+  DueDose,
   TimelineEntry,
   TimelineEntryCreateInput,
   TimelineEntryKind,
@@ -7,6 +9,7 @@ import type {
   TimelineEntryUpsertInput,
   Tx,
 } from "../db";
+import type { AppError } from "../errors";
 import type { Filter } from "../models";
 import type { IncludeDeleted } from "../models/timelineEntry";
 import type { ServiceContext } from "./types";
@@ -48,7 +51,6 @@ import {
   getById as getSymptomType,
   lockCatalog as lockSymptomCatalog,
 } from "./symptomTypeService";
-import { releaseEvent } from "./todoService";
 import { buildNoteDoc, noteText } from "../domain/live-notes/noteYjs";
 import { canLogEntry } from "../domain/timeline/entryRules";
 import { FUTURE_DATE_MESSAGE, isTooFarAhead, SERVER_FUTURE_SKEW_MS } from "../domain/core/entryTiming";
@@ -458,6 +460,35 @@ export const scheduleChanges = async (
     cursor = page.nextCursor;
   } while (cursor);
   return changes;
+};
+
+/**
+ * Each of `medicationIds`' latest live dose (given, skipped or refused) before
+ * `before`, as the due-doses core reads one (`dueDoses`' `lastAnswers`).
+ */
+export const lastAnswers = async (
+  ctx: ServiceContext,
+  { groupId, medicationIds, before }: { groupId: string; medicationIds: readonly string[]; before: string },
+): Promise<(DueDose & { details: DoseDetails })[] | AppError> => {
+  const rows = await timelineEntryModel.latestDoses({
+    ...ctx,
+    filter: { groupId: { type: "eq", value: groupId } },
+    medicationIds,
+    before,
+  });
+  if (isError(rows)) return rows;
+  return rows.flatMap((entry) =>
+    isDoseDetails(entry.details)
+      ? [
+          {
+            id: entry.id,
+            occurredAt: new Date(entry.occurredAt).toISOString(),
+            details: entry.details,
+            createdBy: entry.createdBy,
+          },
+        ]
+      : [],
+  );
 };
 
 /** The newest reading of each vital type in a group, with the entry it came from. */
@@ -1043,9 +1074,55 @@ const recordOwnDoseUpload = async (
 };
 
 /**
+ * Undo of one's own dose delete (a device's PATCH clearing `deleted_at`):
+ * the same row comes back, its id, author, creation time and tags (a
+ * soft-deleted record keeps its links), with `input`'s words, which the
+ * device kept because the delete scrubbed them here. Only the member who
+ * deleted it, while they may still delete it (`restoreOwnDelete`, in SQL);
+ * the merged dose must be valid and its medication in the group. A dose
+ * that's live again, or deleted since by someone else, is left as it is and
+ * returned. Null for an entry that isn't a dose: it has no Undo here. A
+ * PUT's replay never comes here, so `mayRestoreDose`'s rules stand.
+ */
+export const restoreOwnDose = (ctx: ServiceContext, id: string, input: TimelineEntryUpdateInput) =>
+  withTransaction(async (tx) => {
+    const parsed = timelineEntryUpdateZSchema.safeParse(input);
+    if (!parsed.success) return invalid(parsed.error);
+    const locked = await timelineEntryModel.lockId(id, tx);
+    if (isError(locked)) return locked;
+    const visible = await timelineEntryModel.getById(id, { ...ctx, tx, includeDeleted: true });
+    if (isError(visible)) return visible;
+    if (!visible) return notFound();
+    if (visible.kind !== "dose") return null;
+    if (!visible.deletedAt || visible.updatedBy !== ctx.authUser?.id) return visible;
+
+    const merged = timelineEntryContentZSchema.safeParse({
+      kind: visible.kind,
+      title: parsed.data.title ?? visible.title,
+      body: parsed.data.body ?? visible.body,
+      occurredAt: toIso(visible.occurredAt),
+      timeZone: visible.timeZone,
+      details: parsed.data.details ?? visible.details,
+    });
+    if (!merged.success) return invalid(merged.error);
+    const { title, body, details } = merged.data;
+    const medication = await checkDoseMedication(ctx, tx, visible.groupId, details);
+    if (medication) return medication;
+
+    const restored = await timelineEntryModel.restoreOwnDelete(
+      id,
+      { title: title ?? null, body: body ?? null, details: details ?? null },
+      { ...ctx, tx },
+    );
+    if (isError(restored)) return restored;
+    if (!restored) return rejectError(ctx.authUser);
+    const queued = await enqueueCalendarPush(tx, { entryId: id }, "entry");
+    return queued ?? restored;
+  }, ctx);
+
+/**
  * Soft delete. The entry disappears from the timeline but syncs as deleted.
- * Todos linked to a deleted event lose the link in the same transaction
- * (todos PRD), as the todo table's FK does on a hard delete.
+ * Its todo links (`timeline_entry_todo`) stay: readers join live entries only.
  */
 export const remove = (ctx: ServiceContext, id: string) =>
   withTransaction(async (tx) => {
@@ -1059,8 +1136,6 @@ export const remove = (ctx: ServiceContext, id: string) =>
     const res = await timelineEntryModel.remove({ ...ctx, tx, filter: { id: { type: "eq", value: id } } });
     if (isError(res) && res.code === "baseModel:remove:nothingRemoved") return notFound();
     if (isError(res)) return res;
-    const released = await releaseEvent(tx, id);
-    if (isError(released)) return released;
     const queued = await enqueueCalendarPush(tx, { entryId: id }, "entry");
     return queued ?? res;
   }, ctx);

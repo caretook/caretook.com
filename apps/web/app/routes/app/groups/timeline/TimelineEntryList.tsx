@@ -51,6 +51,7 @@ import { SHEET_LINK_STATE } from "./sheet";
 import { dayKeyIn, shortDayLabel, withMarkers } from "~/lib/timeline/timelineDays";
 import { QuickAddPrefetch } from "./QuickAddMenu";
 import { useEntryRemoval } from "./useEntryRemoval";
+import { usePassLogRemoval } from "./usePassLogRemoval";
 import { useJumpLanding } from "./useJumpLanding";
 import { useGroupRecordTags } from "~/components/tags";
 
@@ -95,7 +96,7 @@ export type TimelineEntryListFilters = {
  * off; a day with only a marker gets its own section), each day's summary
  * line in its sticky header while no filter or search is on, then `OlderEntries`,
  * which loads older pages as the end comes near. Writers get each entry's ⋯ menu (an Easy
- * helper, those of the entries they made), with one delete confirm for the whole list, and each day heading's + menu; a writer's list
+ * helper, those of the entries they made), with one delete confirm for the whole list (a round's Delete has none: its toast's Undo), and each day heading's + menu; a writer's list
  * always has a Today heading, so today's + is always there. With no filter or
  * search on and nothing logged today, that heading says so and offers "Add an
  * entry" (`onAddEntry`), in place of the empty timeline's line. An empty
@@ -167,6 +168,7 @@ export function TimelineEntryList({
   const { search } = useLocation();
   const navigate = useNavigate();
   const removal = useEntryRemoval();
+  const roundRemoval = usePassLogRemoval(groupId);
   const cancelling = useEventCancel();
   const rescheduling = useEventReschedule(groupId, canWrite);
   const remind = useRemindMe(groupId);
@@ -363,8 +365,10 @@ export function TimelineEntryList({
         <h2 id="timeline-heading" className="sr-only">
           Timeline
         </h2>
-        {(removal.error || cancelling.error || scope.error) && (
-          <Message tone="error">{removal.error ?? cancelling.error ?? scope.error}</Message>
+        {(removal.error || roundRemoval.error || cancelling.error || scope.error) && (
+          <Message tone="error">
+            {removal.error ?? roundRemoval.error ?? cancelling.error ?? scope.error}
+          </Message>
         )}
         {/* Always there, so a search's first result is announced too. */}
         <p role="status" className="sr-only" data-search-status>
@@ -417,6 +421,11 @@ export function TimelineEntryList({
                       sheetTo={
                         it.entries.every((e) => mayChange(e.createdBy))
                           ? appUrls.passSheet(groupId, it.id, { search })
+                          : undefined
+                      }
+                      onDelete={
+                        it.entries.every((e) => mayChange(e.createdBy))
+                          ? () => void roundRemoval.remove(it.id, data.passNameOf(it.passId))
                           : undefined
                       }
                     />

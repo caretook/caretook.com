@@ -5,7 +5,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { fx } from "../../../../../test/fixtures";
 import { CORNERSTONE, directory, PROVIDER_ROUTES, providerUrl } from "../providers/providerWorld";
 
-// The provider page in bands (ui-kit slice 6): the header band, then each
+// The provider page in bands: the header band, then each
 // part as a named band in today's order; a viewer sees the same parts as
 // before (no visit prep, no Add todo) and no others, and a part with nothing
 // to show (no conditions here) leaves no band.

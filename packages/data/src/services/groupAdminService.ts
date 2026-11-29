@@ -5,7 +5,7 @@ import type { GroupDirectoryFilter } from "../models";
 import type { InviteMailer } from "./careGroupInviteService";
 import type { ServiceContext } from "./types";
 
-import { SYSTEM_USER } from "../constants";
+import { isOwnerRole, SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
 import { auditChanges, inviteEmailZ, staffReasonZSchema } from "../db/schema";
 import { isError, newError } from "../errors";
@@ -102,16 +102,29 @@ export const get = async (ctx: ServiceContext, groupId: string) => {
   return { ...group, members, ...activity };
 };
 
-/** The membership of `userId` in `groupId`, read as the system inside `tx`. */
+/**
+ * The membership of `userId` in `groupId`, read as the system inside `tx`,
+ * locked first (`lockForChange`: the row and the group's owners, in id
+ * order) and read again after the lock, so the role the checks, the audit
+ * entry and the owners' email use is the committed one, not one a change
+ * that held the row meanwhile replaced (B-1019).
+ */
 const membershipOf = async (groupId: string, userId: string, tx: Tx) => {
   const group = await groupDirectoryModel.getGroup(groupId, tx);
   if (isError(group)) return group;
   if (!group) return newError({ code: "groupAdminService:notFound" });
-  const membership = await careGroupMemberModel.get({
-    authUser: SYSTEM_USER,
-    tx,
-    filter: { groupId: { type: "eq", value: groupId }, userId: { type: "eq", value: userId } },
-  });
+  const read = () =>
+    careGroupMemberModel.get({
+      authUser: SYSTEM_USER,
+      tx,
+      filter: { groupId: { type: "eq", value: groupId }, userId: { type: "eq", value: userId } },
+    });
+  const found = await read();
+  if (isError(found)) return found;
+  if (!found) return newError({ code: "groupAdminService:notMember" });
+  const locked = await careGroupMemberModel.lockForChange(found.id, tx);
+  if (locked) return locked;
+  const membership = await read();
   if (isError(membership)) return membership;
   return membership ?? newError({ code: "groupAdminService:notMember" });
 };
@@ -207,7 +220,7 @@ const setRole = (
         groupId: input.groupId,
         auditId: recorded.id,
         change,
-        ...(membership.role === "owner" ? { formerOwnerId: input.userId } : {}),
+        ...(isOwnerRole(membership.role) ? { formerOwnerId: input.userId } : {}),
       },
       tx,
     );
@@ -272,7 +285,7 @@ export const removeMember = (
         groupId: input.groupId,
         auditId: recorded.id,
         change: { kind: "removed", memberName, from: membership.role },
-        ...(membership.role === "owner" ? { formerOwnerId: input.userId } : {}),
+        ...(isOwnerRole(membership.role) ? { formerOwnerId: input.userId } : {}),
       },
       tx,
     );

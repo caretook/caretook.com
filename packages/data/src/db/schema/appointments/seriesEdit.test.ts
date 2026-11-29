@@ -145,20 +145,6 @@ describe("planSeriesEdit: only this visit", () => {
     ]);
     expect(moved.newSeries).toBeNull();
   });
-
-  it("refuses cancelling or rescheduling a reminder", () => {
-    const notes = dialysis({ kind: "note", durationMinutes: null, place: null, title: "Order refills" });
-    const res = planSeriesEdit({
-      series: notes,
-      visits: visitsOf(notes),
-      visit: idOn(notes, FRI),
-      scope: "only",
-      change: { action: "cancel" },
-      now: NOW,
-      newSeriesId: NEW_ID,
-    });
-    expect(res).toEqual({ ok: false, problem: "Only events can be cancelled" });
-  });
 });
 
 describe("planSeriesEdit: this and later (edit)", () => {

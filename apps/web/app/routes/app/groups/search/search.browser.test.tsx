@@ -11,8 +11,8 @@ import { at, fx, hoursAgo, newId, TEST_GROUP, TEST_USER } from "../../../../../t
 import { TIMELINE_ROUTES } from "../timeline/timelineWorld";
 import * as search from "./route";
 
-// The search page on the test device (from search.mjs, slices 3 to 5 and
-// care-periods 6): the header's magnifier on every group screen, the field
+// The search page on the test device: the header's magnifier on every
+// group screen, the field
 // focused, sections in order (providers, medications, entries) with a polite
 // count, each result opening what it is (Back, or closing a sheet, coming
 // back to the same results), "See all N in timeline", "Show all", past

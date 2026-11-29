@@ -1,6 +1,7 @@
 import type { ActionResult } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { DosePatch, MedicationWriteResult } from "./medications.sync";
+import type { DoseDetails } from "@caretook/data/schema";
 import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
 
 import { timelineEntryContentZSchema } from "@caretook/data/schema";
@@ -136,4 +137,39 @@ export const removePassLog = async (db: SyncDb, groupId: string, passLogId: stri
     db,
     rows.map((r) => r.id),
   );
+};
+
+/** A dose of a log as it was, kept before the log is deleted so its Undo can bring it back. */
+export type LoggedDose = { id: string; details: DoseDetails };
+
+/**
+ * Bring a deleted log back (the timeline's Undo): the same doses, in one
+ * transaction, each as it was (its id, author, creation time and tags: a
+ * soft-deleted dose keeps its links). The delete scrubbed their words
+ * (`removeDoses`, as the server does), so the kept details go back with
+ * them, and the upload carries them (`restoreOwnDose` on the server, for the
+ * member who deleted them). Doses live again, or no longer this member's to
+ * change, are left alone.
+ */
+export const restorePassLog = async (db: SyncDb, doses: readonly LoggedDose[]): Promise<ActionResult> => {
+  const back: LoggedDose[] = [];
+  for (const dose of doses) {
+    const [row] = await readRows<EntryRow>(db, {
+      sql: "SELECT * FROM timeline_entry WHERE id = ? AND kind = 'dose' AND deleted_at IS NOT NULL",
+      params: [dose.id],
+    });
+    if (!row?.group_id) continue;
+    if (!(await mayChangeEntry(db, { groupId: row.group_id, createdBy: row.created_by }))) return forbidden;
+    back.push(dose);
+  }
+  if (!back.length) return { ok: true };
+  const now = nowTimestamp();
+  await db.drizzle.transaction(async (tx) => {
+    for (const dose of back)
+      await tx
+        .update(timelineEntries)
+        .set({ details: JSON.stringify(dose.details), deletedAt: null, updatedAt: now, updatedBy: db.userId })
+        .where(eq(timelineEntries.id, dose.id));
+  });
+  return { ok: true };
 };

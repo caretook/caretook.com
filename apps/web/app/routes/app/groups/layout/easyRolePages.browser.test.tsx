@@ -13,7 +13,7 @@ import { found, waitUntil } from "../../../../../test/found";
 import { addDays, localDate } from "@caretook/data/domain";
 
 // The pages the easy roles (Easy helper, Easy viewer) reach beyond the
-// timeline (simple-mode slice 4), in the real /app frame on the test device:
+// timeline, in the real /app frame on the test device:
 // Upcoming's "See all" opens the Planner, read-only; a todo's link opens its
 // page, with the tick only on their own; search is in the header, finds
 // every type, and opens a provider, medication or condition as a read-only
@@ -95,7 +95,9 @@ describe("the easy roles' Planner", () => {
     expect(document.querySelector("nav[data-tab-bar]")).toBeNull();
     // No Add, tabs, filters or row menus, and no filter links on the rows.
     expect(page.getByRole("button", { name: "Add" }).elements()).toHaveLength(0);
-    expect(page.getByRole("navigation", { name: "Upcoming, past or todos" }).elements()).toHaveLength(0);
+    expect(page.getByRole("navigation", { name: "Upcoming, past, todos or tags" }).elements()).toHaveLength(
+      0,
+    );
     expect(page.getByRole("button", { name: /^Filter/ }).elements()).toHaveLength(0);
     expect(document.querySelectorAll('main button[aria-label^="Actions for"]')).toHaveLength(0);
     expect(document.querySelectorAll('main a[aria-label^="Show only"]')).toHaveLength(0);

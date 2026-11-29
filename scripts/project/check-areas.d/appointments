@@ -9,6 +9,9 @@ apps/web/app/lib/appointments/*.sync.ts  roundtrip live-notes
 # Visit prep's reads (live notes' prepared section): component tests
 # (components/visitPrep/visitPrep.browser.test.tsx).
 apps/web/app/lib/appointments/visitPrep.sync.ts -
+# The Planner's and Past tab's reads (pure query builders, unit-tested):
+# component tests (planner/*.browser.test.tsx).
+apps/web/app/lib/appointments/upcomingQueries.sync.ts -
 # The time fields and the reschedule sheet: component tests (upcoming/upcomingEvents and entry/entry).
 apps/web/app/components/schedule/        -
 # Fed to Upcoming (component tests).

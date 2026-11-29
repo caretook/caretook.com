@@ -10,7 +10,7 @@ import { condition, fx, hoursAgo, recordTag, tag, TEST_GROUP, todo } from "../..
 import { found } from "../../../../../test/found";
 import { deleteTag, recolorTag, renameTag, tagRecord } from "~/lib/tags/tags.sync";
 
-// The search page's tag filter (tags slice 6): `?tag=` narrows every
+// The search page's tag filter: `?tag=` narrows every
 // section to the items carrying the tag; with no text it lists each type's
 // tagged live items (entries newest first, the rest A to Z), conditions
 // left out (they can't carry one). Soft-deleted items never show. The
@@ -292,7 +292,7 @@ describe("search: the tag filter", () => {
   });
 });
 
-// Shared displays slice 2: each result's tags are read live (one query per
+// Each result's tags are read live (one query per
 // kind) and shown as the one tag control (`QuickTags`: two chips, then
 // "+N"), the tags the text names first.
 describe("search: tags on a result row", () => {

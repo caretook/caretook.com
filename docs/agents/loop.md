@@ -2,13 +2,14 @@
 
 - Work only inside your worktree. Run `source ~/.nvm/nvm.sh && nvm use` in every shell (Node 24).
 - Your stack is your own: `pnpm datastore:reset`, `pnpm test`, `docker compose …` and `pnpm dev` use your ports. Never touch the main checkout, other worktrees or other Compose projects.
-- Serve with `risa serve` (`WEB_PORT` pins the port; `--restart` after merges). After editing `powersync/sync-config.yaml`: `docker compose restart powersync`.
-- Keep shared-file edits small. Don't edit AGENTS.md or `docs/` (the orchestrator folds at landing), and change the backlog only through `risa backlog note`.
-- **Commit on your branch**, then check (`risa check` refuses a dirty tree; fix in more commits): Conventional Commits scoped to the topic, with the attribution line. Don't merge, rebase or push any other branch (but a fix's merge, above); never set `CARETOOK_ALLOW_PROTECTED`. Delete scratch scripts first.
+- Serve with `risa serve` (`WEB_PORT` pins the port; `--restart` after merges); after a `sync-config.yaml` edit, `docker compose restart powersync`.
+- Keep shared-file edits small. Never edit AGENTS.md or `docs/` (the orchestrator folds them); the backlog only via `risa backlog note`.
+- Comments say what code does, never a slice, PRD or plan (guard: `planRefs.test.mjs`; its `SWEPT` folders fail any, bar `LEFT` files).
+- **Commit on your branch**, then check (`risa check` refuses a dirty tree; fix in more commits): Conventional Commits scoped to the topic, with attribution. Merge, rebase or push no other branch (but a fix's merge, above); never set `CARETOOK_ALLOW_PROTECTED`. Delete scratch scripts first.
 
 ## Your worktree and stack
 
-- A slice gets a stack only for `Stack: yes`. Stackless, a check still runs everything: integration tests use your own database, `caretook_test_<name>`, on the shared test Postgres (:5436, `risa test-db`), created on first use. **Never run `pnpm datastore:*:test` stackless**: with no root `.env` it hits the main checkout's test project. `risa stack up` adds a stack, `stack down` removes it; tell your orchestrator.
+- A slice gets a stack only for `Stack: yes`. Stackless, a check still runs everything: integration tests use your own database, `caretook_test_<name>` on the shared test Postgres (:5436, `risa test-db`). **Never run `pnpm datastore:*:test` stackless**: with no root `.env` it hits the main checkout's test project. `risa stack up` adds one, `stack down` removes it; tell your orchestrator.
 - **Slots and ports.** A stack leases the lowest free slot (1–19): slot N in 1–9 has web 6N73, Postgres 6N34, test Postgres 6N35, PowerSync 6N80 (10–19: 7(N−10) for 6N); Compose projects `caretook-loopN`.
 - **Env files** (gitignored, by `new.sh`): the root `.env`, `packages/data/.env` and `.env.test.local`, `apps/web/.env`, and `.env.loop` (`SLOT`, `BASE_BRANCH`, `BASE`, `CDP_PORT_OFFSET`, `PG_CONTAINER`, `SEED_USER_PASSWORD`).
 - Every port, Compose name and the PowerSync audience come from env; a new service, port or container name is configurable the same way, never fixed.

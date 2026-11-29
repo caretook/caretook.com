@@ -7,7 +7,7 @@ import { getByCss } from "../../../../../test/locators";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
 import { emergencyNames, NORA_ID, openProfile, RITA, rowsFor, SAM, sheetUrl } from "./profileWorld";
 
-// The emergency list (profiles.mjs's slice 5 steps): the card for each role,
+// The emergency list: the card for each role,
 // the owner's sheet (members who share a phone, outside contacts, moves by
 // keyboard, the primary contact, one save of three calls), a member who
 // stopped sharing their phone, and the Members page's badges. The order
@@ -131,7 +131,9 @@ describe("the owner's sheet", () => {
     await userEvent.fill(outside("relationship"), "Across the street");
     await userEvent.click(page.getByRole("button", { name: "Save" }));
     await expect.element(outside("phone")).toHaveAttribute("aria-invalid", "true");
-    expect(focusedName()).toBe("phone");
+    // The refusal arrives as a fetcher result, not an input event: React commits the error
+    // first and runs the effect that focuses it a task later, so wait for the focus.
+    await expect.poll(focusedName).toBe("phone");
     expect(device.calls.calls).toEqual([]);
     await userEvent.fill(outside("phone"), "(555) 010-7099");
 

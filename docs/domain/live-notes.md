@@ -1,14 +1,12 @@
 # Live notes (collaborative documents)
 
-The live notes area's rules and decisions (AGENTS.md's core rules still apply).
-
 PRD: [`plans/live-notes-ux-prd.md`](../../plans/live-notes-ux-prd.md).
 
 - **What they are:** the text of every **note and event** (`NOTE_DOCUMENT_KINDS`), a Yjs document. **Its id is the entry's id**, so two devices adding one offline make the same row and merge.
 - **Tables:**
   - `note_document`: `snapshot` (compacted Yjs, base64), derived `text`, and `editors` jsonb `{ [userId]: lastEditAt }` (default `{}`, system-only writes; a forged one in an upload is ignored).
   - A deleted entry, provider, medication, period or todo has its note emptied ([data-layer](data-layer.md#scrub)).
-  - **Its owner** is `subject` (`entry | provider | medication | carePeriod | todo`, default `entry`) with `entry_id` or `provider_id`: exactly one set, equal to `id`, each a cascading composite FK. A provider's notes are its document. A todo's notes are its document too (`todo_id`, `task_id` until migration `0032_todos`): `createTodoDocument` makes it on the device; `noteDocumentService.liveOwner` looks the todo up (missing or deleted: `todoNotFound`) ([todos](todos.md)). `useLiveDocuments` and the Live now banner join through `timeline_entry`, so provider documents never show there.
+  - **Its owner** is `subject` (`entry | provider | medication | carePeriod | todo`, default `entry`) with `entry_id` or `provider_id`: exactly one set, equal to `id`, each a cascading composite FK. A provider's notes are its document. A todo's notes are its document too (`todo_id`): `createTodoDocument` makes it on the device; `noteDocumentService.liveOwner` looks the todo up (missing or deleted: `todoNotFound`) ([todos](todos.md)). `useLiveDocuments` and the Live now banner join `timeline_entry`, so provider documents never show.
   - `note_update`: append-only, base64 `data`, ≤ 1,000,000 chars.
   - Composite FKs cascade from the entry (`timeline_entry` has a unique `(group_id, id)`).
 - **Helpers** (`db/schema/live-notes/noteYjs.ts`, client-safe): base64, `isYjsUpdate`, `buildNoteDoc`, `encodeNoteDoc`, `noteText` and its inverse `noteDocFromText(text, mentions?)` (one paragraph per line, `• ` lines as a bullet list; each `NoteMention { id, label }` becomes a mention node at `@<label>`, longest first, else at the end; none leaves the output unchanged). The fragment is `NOTE_FRAGMENT = "default"`.
@@ -20,10 +18,10 @@ PRD: [`plans/live-notes-ux-prd.md`](../../plans/live-notes-ux-prd.md).
 - **Recent editors** (`db/schema/live-notes/noteEditors.ts`, client-safe): `recentEditors({ editors, pending, now, excludeUserId })` combines `editors` with pending `note_update` rows. The window is 2 min (`RECENT_EDITORS_WINDOW_MS`, edge inclusive, one window of future skew allowed), re-evaluated every 15 s (`useNow`). On the device, `lib/live-notes/editors.sync.ts` has `documentEditorsQuery`, `groupLiveEditorsQuery` and `useLiveDocuments` (the group's live notes and events, for the live dot and banner), `toRecentEditors` and `useRecentEditors`. `EditorAvatars` shows up to 3 initials then "+N", never the viewer. An update's `created_at` is the server's: offline edits count as "now" after upload.
   - `compactIfDue`: at 20 pending updates, or after 60 s.
 - **Device** (`lib/live-notes/notes.sync.ts`):
-  - `createNoteDoc` and `bindNoteDoc` are split so StrictMode's double effects can't destroy a live doc.
+  - `readNoteStart(db, documentId, groupId)`: every loader's opening reads (`{ hasDocument, initial }`); the /app shell's modules import it from Yjs-free `noteStart.sync.ts` (B-1103). `createNoteDoc`/`bindNoteDoc` are split so StrictMode can't destroy a live doc.
   - Typing bursts flush as one `note_update` 250 ms after the last keystroke, and at least every 1 s.
   - A viewer's changes are never written; an Easy helper writes only the documents of entries they created (`noteDocumentService.mayWriteOwner`, in SQL via `groupOwn`; never a provider's, medication's, care period's or todo's).
-  - Previews rebuild locally (unsynced edits too), reading only the list window's documents (B-313); Full view cards show formatting (`noteRichText`, `entry/NoteRichText`, no Tiptap).
+  - Previews rebuild locally (unsynced edits too) from the list window's documents; Full view cards show formatting (`noteRichText`, `entry/NoteRichText`).
 - **Entry page** (`routes/app/groups/entry/route.tsx`, `/entries/:id`; `/entries/new?kind=note|event` is a draft, the same route so the editor stays mounted):
   - Nothing is written until the first real change (`shouldMaterialize` in `lib/live-notes/liveEntry.ts`: text in the document, or a title). Then `materializeLiveEntry` (`lib/live-notes/liveEntry.sync.ts`) writes the entry and its document in one local transaction (idempotent on the id; for an older event it adds only the document), and the URL is **replaced** with `/entries/:id`.
   - `bindNoteDoc`'s `ensureSaved` holds a draft's Yjs changes in memory until then; leaving drops them.

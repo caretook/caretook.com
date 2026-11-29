@@ -4,15 +4,21 @@
 
 ## Status
 
-| Slice | Wave | State   | Merge into `prd/care-booklet` (slice commits) |
-| ----- | ---- | ------- | --------------------------------------------- |
-| 1     | 1    | planned |                                               |
-| 2     | 2    | planned |                                               |
-| 3     | 3    | planned |                                               |
-| 4     | 3    | planned |                                               |
-| 5     | 3    | planned |                                               |
-| 6     | 3    | planned |                                               |
-| 7     | 3    | planned |                                               |
+**Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
+
+**From the user:** (none yet)
+
+**Now (2026-11-28):** wave 3 (slices 3 to 7, all opus) landed in dev as dd4d3a4e8 through PR #376 (Codex clean on 581f9f8; CI components green, run 46211674296; an unsynced tip, dev's 3 commits shared no file). B-918, B-1031, B-1024 done. Two slice-3 fixes made the booklet tests hold whatever pages exist. Docs folded (`booklet.md` complete; notes in profiles and medications); filed B-1096 (fixes-nit: move the three print sheets into a shared folder after `med-intervals`). The PRD is done: `risa rm care-booklet`.
+
+| Slice | Wave | State                             | Merge into `prd/care-booklet` (slice commits)    |
+| ----- | ---- | --------------------------------- | ------------------------------------------------ |
+| 1     | 1    | landed (merge 3eb062cbc, PR #370) |                                                  |
+| 2     | 2    | landed (merge d0eb2fd6e, PR #373) |                                                  |
+| 3     | 3    | landed (PR #376)                  | fda9c65be (3705ccb46); fix eb1dcc57a (8f150a09c) |
+| 4     | 3    | landed (PR #376)                  | 39ff750c3 (79a065159)                            |
+| 5     | 3    | landed (PR #376)                  | 1ca6a5c75 (1136df120)                            |
+| 6     | 3    | landed (PR #376)                  | 9e3dea107 (f3d9f13c4)                            |
+| 7     | 3    | landed (PR #376)                  | 6dd4c101e (daab724e1)                            |
 
 **Backlog:** claim B-918 when slice 1 starts, B-1031 with slice 6, B-1024 with slice 7. `risa backlog done` B-918 after slices 1 to 5, B-1031 after 6, B-1024 after 7.
 

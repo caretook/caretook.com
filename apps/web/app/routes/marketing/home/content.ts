@@ -21,7 +21,7 @@ export const homeContent = {
   meta: {
     title: `${BRAND.name}: ${BRAND.tagline}`,
     description:
-      "The free care notebook for families: a shared place to keep track of a loved one's care, with daily notes, symptoms and vitals, medications and visits. On any phone, even offline.",
+      "Caretook, the free shared care journal: a place to keep track of a loved one's care, with daily notes, symptoms and vitals, medications and visits. On any phone, even offline.",
   } satisfies PageMeta,
 
   hero: {

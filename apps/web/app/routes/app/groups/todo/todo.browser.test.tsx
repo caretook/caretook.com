@@ -21,10 +21,10 @@ import {
 } from "../../../../../test/fixtures";
 import { addDays, localDate } from "@caretook/data/domain";
 
-// The todo page (todos slice 2): what a writer, an assignee viewer and
+// The todo page: what a writer, an assignee viewer and
 // another viewer see and can press, the complete and reopen paths, the live
 // notes (made on the first real change; read-only for viewers), Delete, and
-// the 404s, and its tags (`QuickTags`, tags-2 slice 4) on the page and the
+// the 404s, and its tags (`QuickTags`) on the page and the
 // edit sheet. The service's document rules are integration tests.
 
 const BASE = "/app/groups/:groupId/todos";

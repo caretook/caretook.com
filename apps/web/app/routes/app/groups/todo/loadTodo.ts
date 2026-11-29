@@ -6,6 +6,7 @@ import type { EntryRow, MemberRow } from "~/lib/timeline/timeline.sync";
 import type { NoteDocRow } from "~/lib/live-notes/notes.sync";
 
 import { data } from "react-router";
+import { readNoteStart } from "~/lib/live-notes/notes.sync";
 import { medicationQuery } from "~/lib/medications/medications.sync";
 import { providerQuery } from "~/lib/providers/providers.sync";
 import { todoDescendantsQuery, todoQuery, toTodo } from "~/lib/todos/todos.sync";
@@ -23,26 +24,25 @@ export async function loadTodo(db: SyncDb, groupId: string, todoId: string) {
   const todo = todoRows[0] ? toTodo(todoRows[0]) : null;
   if (!todo || todo.groupId !== groupId || todo.deletedAt) throw data("Not found", { status: 404 });
   const none = Promise.resolve([]);
-  const [memberRows, [doc], provider, medication, entries, documents, parentRows, descendantRows] =
-    await Promise.all([
-      readRows<MemberRow>(db, membersQuery(groupId)),
-      readRows<{ id: string; snapshot: string | null }>(db, {
-        sql: "SELECT id, snapshot FROM note_document WHERE id = ? AND group_id = ?",
-        params: [todoId, groupId],
-      }),
-      todo.providerId ? readRows<ProviderRow>(db, providerQuery(todo.providerId)) : none,
-      todo.medicationId ? readRows<MedicationRow>(db, medicationQuery(todo.medicationId)) : none,
-      readRows<EntryRow>(db, todoEntriesQuery(todoId)),
-      readRows<NoteDocRow>(db, todoEntryDocumentsQuery(todoId)),
-      todo.parentId ? readRows<TodoRow>(db, todoQuery(todo.parentId)) : Promise.resolve<TodoRow[]>([]),
-      readRows<TodoRow>(db, todoDescendantsQuery(groupId, todoId)),
-    ]);
-  const updates = doc
-    ? await readRows<{ id: string; data: string | null }>(db, {
-        sql: "SELECT id, data FROM note_update WHERE document_id = ?",
-        params: [todoId],
-      })
-    : [];
+  const [
+    memberRows,
+    { hasDocument, initial },
+    provider,
+    medication,
+    entries,
+    documents,
+    parentRows,
+    descendantRows,
+  ] = await Promise.all([
+    readRows<MemberRow>(db, membersQuery(groupId)),
+    readNoteStart(db, todoId, groupId),
+    todo.providerId ? readRows<ProviderRow>(db, providerQuery(todo.providerId)) : none,
+    todo.medicationId ? readRows<MedicationRow>(db, medicationQuery(todo.medicationId)) : none,
+    readRows<EntryRow>(db, todoEntriesQuery(todoId)),
+    readRows<NoteDocRow>(db, todoEntryDocumentsQuery(todoId)),
+    todo.parentId ? readRows<TodoRow>(db, todoQuery(todo.parentId)) : Promise.resolve<TodoRow[]>([]),
+    readRows<TodoRow>(db, todoDescendantsQuery(groupId, todoId)),
+  ]);
   return {
     todo,
     // Starting rows for the live queries (stable, so they don't reset each render).
@@ -53,7 +53,7 @@ export async function loadTodo(db: SyncDb, groupId: string, todoId: string) {
     descendantRows,
     // Its links, and the members for its notes' and events' authors.
     linkRows: { provider, medication, entries, documents, members: memberRows },
-    hasDocument: !!doc,
-    initial: { snapshot: doc?.snapshot ?? null, updates },
+    hasDocument,
+    initial,
   };
 }

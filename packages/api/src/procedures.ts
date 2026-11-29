@@ -1,10 +1,10 @@
 import type { AppError, AuthUser, StaffCapability } from "@caretook/data";
-import type { UserLimitName, UserLimits } from "./rateLimit";
+import type { IpLimitName, IpLimits, UserLimitName, UserLimits } from "./rateLimit";
 
 import { isError, logError, staffCan } from "@caretook/data";
 import { ORPCError, os } from "@orpc/server";
 import { unwrap } from "./errors";
-import { createUserLimits } from "./rateLimit";
+import { createIpLimits, createUserLimits } from "./rateLimit";
 
 /**
  * The mount point's session lookup. `live` reads the session row itself,
@@ -45,9 +45,10 @@ export const lazyAuthUser = (lookup: AuthUserLookup): LazyAuthUser => {
  * `getAuthUser`, which authed and staff procedures resolve in their
  * middleware; public procedures don't look up a session (but `optionalAuthUser`).
  *   - `clientIp`: the caller's address as the mount point trusts it, for
- *     per-IP limits (the public forms, a link's sign-up); never stored.
- *   - `userLimits`: the per-user limits (rateLimit.ts); a test passes its
- *     own, everyone else gets the process's.
+ *     per-IP limits (every `/rpc` call, the public forms, a link's sign-up);
+ *     never stored.
+ *   - `userLimits`, `ipLimits`: the per-user and per-IP limits
+ *     (rateLimit.ts); a test passes its own, everyone else gets the process's.
  *   - `resHeaders`: the response's headers (`/rpc`'s ResponseHeadersPlugin),
  *     where a 429's `retry-after` goes.
  */
@@ -56,6 +57,7 @@ export type ApiContext = {
   getAuthUser?: LazyAuthUser;
   clientIp?: string | null;
   userLimits?: UserLimits;
+  ipLimits?: IpLimits;
   resHeaders?: Headers;
 };
 
@@ -106,9 +108,45 @@ export const logFailures = os.$context<ApiContext>().middleware(async ({ context
   }
 });
 
-export const publicProcedure = os.$context<ApiContext>().use(logFailures);
+/** What every procedure builds on: only `logFailures`, no limit (each kind adds its own `perIp`). */
+const baseProcedure = os.$context<ApiContext>().use(logFailures);
 
 let processLimits: UserLimits | undefined;
+let processIpLimits: IpLimits | undefined;
+
+/** A 429 with `retry-after` (the per-user and per-IP limits). */
+const tooMany = (context: ApiContext, wait: number) => {
+  context.resHeaders?.set("retry-after", String(wait));
+  return new ORPCError("TOO_MANY_REQUESTS", {
+    message: "Too many requests. Wait a little and try again.",
+    data: { code: "rateLimit:tooMany", retryAfter: wait },
+  });
+};
+
+/**
+ * Counts a `/rpc` call against the caller's IP on `name` (rateLimit.ts's
+ * IP_LIMITS, keyed through `clientIpKey`); past it, a 429 with
+ * `retry-after`. In-process callers (`authUser` given) never count. In
+ * production a call with no client IP is a 400 (logged).
+ */
+const perIp = (name: IpLimitName) =>
+  os.$context<ApiContext>().middleware(async ({ context, path, next }) => {
+    if (context.authUser !== undefined) return next();
+    const limits = context.ipLimits ?? (processIpLimits ??= createIpLimits());
+    const wait = await limits.hit(name, context.clientIp, path.join("."));
+    if (wait === "noClientIp") throw new ORPCError("BAD_REQUEST");
+    if (wait !== null) throw tooMany(context, wait);
+    return next();
+  });
+
+/** Open to anyone, within the per-IP public limit. */
+export const publicProcedure = baseProcedure.use(perIp("public"));
+
+/**
+ * The start of every signed-in and staff procedure: within the per-IP
+ * ceiling, never the public limit, so signed-in calls don't use it up.
+ */
+const signedInBase = baseProcedure.use(perIp("signedInCeiling"));
 
 /**
  * Counts the call against the caller's `name` limit (rateLimit.ts's
@@ -120,18 +158,12 @@ const perUser = (name: UserLimitName) =>
   os.$context<ApiContext & { authUser: AuthUser }>().middleware(async ({ context, next }) => {
     const limits = context.userLimits ?? (processLimits ??= createUserLimits());
     const wait = await limits.hit(name, context.authUser.id);
-    if (wait !== null) {
-      context.resHeaders?.set("retry-after", String(wait));
-      throw new ORPCError("TOO_MANY_REQUESTS", {
-        message: "Too many requests. Wait a little and try again.",
-        data: { code: "rateLimit:tooMany", retryAfter: wait },
-      });
-    }
+    if (wait !== null) throw tooMany(context, wait);
     return next();
   });
 
 /** A signed-in user (`context.authUser` is non-null inside), not yet limited. */
-const signedIn = publicProcedure.use(async ({ context, next }) => {
+const signedIn = signedInBase.use(async ({ context, next }) => {
   const authUser = await resolveAuthUser(context, false);
   if (!authUser) throw new ORPCError("UNAUTHORIZED");
   return next({ context: { authUser } });
@@ -152,10 +184,11 @@ export const limitedProcedure = (name: Exclude<UserLimitName, "default">) => sig
  * a group's owner is refused like anyone else (a 403), and so is support on
  * an admin-only capability. The session is read live, never from the
  * cookie cache (B-140), so a revoked staff session is refused at once.
- * Within the per-user default limit, like every signed-in procedure.
+ * Within the per-IP ceiling and the per-user default limit, like every
+ * signed-in procedure.
  */
 export const staffProcedure = (capability: StaffCapability) =>
-  publicProcedure
+  signedInBase
     .use(async ({ context, next }) => {
       const authUser = await resolveAuthUser(context, true);
       if (!authUser) throw new ORPCError("UNAUTHORIZED");

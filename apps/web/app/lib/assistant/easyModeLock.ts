@@ -3,7 +3,7 @@ import { appUrls } from "../app-shell/appUrls";
 // Where a member with an easy role (Easy helper, Easy viewer) may go inside
 // their group: the timeline (easy mode's view, and the sheets over it), their
 // notes' and events' pages (`entries/…`, new ones too), the Planner's list
-// (read-only: not its Past or Todos tabs), a todo's page (not the list or its
+// (read-only: not its Past, Todos or Tags tabs), a todo's page (not the list or its
 // sheets) and search. Every other group route (settings, providers,
 // medications, the profile, care periods) sends them to the timeline.
 // Account settings and `/app`'s list of groups are outside the group, so they
@@ -31,8 +31,10 @@ export const easyRoleAllows = (groupId: string, pathname: string) =>
   isTodoPage(pathname, groupId);
 
 /**
- * Where a member goes instead of `pathname`: the group's timeline when their
- * role is an easy one and the page isn't one they may use; null to stay.
+ * Where a member goes instead of `pathname`: when their role is an easy one
+ * and the page isn't one they may use, the Planner's list from its Tags tab
+ * (the easy roles have no Planner tabs), else the group's timeline; null to
+ * stay.
  */
 export const easyRoleRedirect = ({
   groupId,
@@ -42,4 +44,9 @@ export const easyRoleRedirect = ({
   groupId: string;
   pathname: string;
   easyRole: boolean;
-}): string | null => (easyRole && !easyRoleAllows(groupId, pathname) ? appUrls.timeline(groupId) : null);
+}): string | null => {
+  if (!easyRole || easyRoleAllows(groupId, pathname)) return null;
+  return exactly(pathname, appUrls.plannerTags(groupId))
+    ? appUrls.planner(groupId)
+    : appUrls.timeline(groupId);
+};

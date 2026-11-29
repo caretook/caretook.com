@@ -1,4 +1,4 @@
-// Invites PRD: accounts by invitation and sign-in by email. The account emails
+// Invites: accounts by invitation and sign-in by email. The account emails
 // are read from the dev mailbox (/dev/mail.json: the dev server, or a check
 // build on a localhost APP_URL). Smoke mode runs tests 1, 5 and 10. One test
 // per old step:
@@ -49,7 +49,7 @@
 // (inv<run>-…@example.com, with the seed password) and deletes them, their
 // mail and their outbox rows at the end (their invites, consent rows,
 // memberships, and test 13's group and code too).
-import { BASE, DEV_FAMILY, PASSWORD, expect, psql, signIn, test } from "./fixtures.mjs";
+import { BASE, DEV_FAMILY, PASSWORD, expect, psql, randomIp, signIn, test } from "./fixtures.mjs";
 
 const SYSTEM = "00000000-0000-0000-0000-000000000000";
 const RUN = `inv${Date.now().toString(36)}`;
@@ -223,12 +223,16 @@ const rpcCall = (page, path, json) =>
     { path, json },
   );
 
-/** What the server says an invite link is (public): its state, never the group's name. The page's views are component tests. */
+/**
+ * What the server says an invite link is (public): its state, never the group's name. The page's views are component
+ * tests. A raw Node fetch, so it sends its own client IP the way the devices do: a check build refuses an /rpc call
+ * without one (400), and per-IP limits count it.
+ */
 const previewOf = async (link) => {
   const token = link.split("/").pop();
   const res = await fetch(`${BASE}/rpc/invite/preview`, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-csrf-token": "orpc" },
+    headers: { "content-type": "application/json", "x-csrf-token": "orpc", "x-forwarded-for": randomIp() },
     body: JSON.stringify({ json: { token } }),
   });
   const text = await res.text();

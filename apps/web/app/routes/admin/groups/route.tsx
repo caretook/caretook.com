@@ -15,7 +15,7 @@ import {
   parseGroupSearch,
 } from "./groupFilters";
 
-// /admin/groups (admin slice 4): care groups by group or recipient name,
+// /admin/groups: care groups by group or recipient name,
 // newest first, 50 a page, with members, owners and created date, and a "No
 // owner" filter for groups that need an owner recovered. Every staff member
 // reads it; nothing here is care data.

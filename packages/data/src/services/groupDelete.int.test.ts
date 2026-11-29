@@ -9,6 +9,7 @@ import { getDb } from "../db";
 import {
   adminAuditLogSchema,
   careGroupConsentSchema,
+  careGroupJoinRequestSchema,
   connectorGrantSchema,
   googleCalendarConnectionSchema,
   notificationOutboxSchema,
@@ -290,6 +291,39 @@ describe("deleting a care group", () => {
       expect(await mailState(id)).toEqual({ status: "skipped", lastError: "groupDeleted" });
     expect(await mailState(other)).toEqual({ status: "pending", lastError: null });
     expect(await mailState(sent)).toEqual({ status: "sent", lastError: null });
+  });
+
+  it("skips the group's waiting join mail, a decline included, and leaves another group's alone", async () => {
+    const { u, groupId, name } = await setup();
+    const other = await setup();
+    /** A declined join request by a made-up requester. */
+    const declinedRequest = async (inGroup: string) => {
+      const requester = await createUser("gd-requester");
+      const [row] = await getDb()
+        .insert(careGroupJoinRequestSchema)
+        .values({
+          groupId: inGroup,
+          userId: requester.user.id,
+          role: "viewer",
+          status: "declined",
+          decidedAt: new Date().toISOString(),
+          createdBy: SYSTEM_USER.id,
+          updatedBy: SYSTEM_USER.id,
+        })
+        .returning();
+      return { requestId: row!.id, requesterId: requester.user.id };
+    };
+    const mine = await declinedRequest(groupId);
+    const theirs = await declinedRequest(other.groupId);
+    const declined = await queueMail(`joinDeclined:${mine.requestId}:${mine.requesterId}`, "Open /app");
+    const requested = await queueMail(`joinRequested:${mine.requestId}:${u.owner.user.id}`, "Open /app");
+    const elsewhere = await queueMail(`joinDeclined:${theirs.requestId}:${theirs.requesterId}`, "Open /app");
+
+    ok(await careGroupService.remove(u.owner.ctx, { groupId, confirmName: name }));
+
+    for (const id of [declined, requested])
+      expect(await mailState(id)).toEqual({ status: "skipped", lastError: "groupDeleted" });
+    expect(await mailState(elsewhere)).toEqual({ status: "pending", lastError: null });
   });
 
   it("refuses an admin, a caretaker, an outsider and a wrong name, and changes nothing", async () => {

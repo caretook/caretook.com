@@ -1,5 +1,5 @@
-// What happens to the device's local copy when a session ends (sync-safety
-// slice 4, B-290). Pure; unit-tested. The PRD's decisions a11 and a12:
+// What happens to the device's local copy when a session ends (B-290).
+// Pure; unit-tested. The PRD's decisions a11 and a12:
 //
 // - an explicit Sign out wipes, but asks first when changes are waiting to upload;
 // - a session the server ended keeps the copy for its owner only when it holds

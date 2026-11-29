@@ -141,7 +141,9 @@ describe("Edit from a row", () => {
   test("on the Planner's Todos tab: the sheet opens over the tab, and Cancel comes back to it", async () => {
     const device = await open(PLANNER);
     await userEvent.click(
-      page.getByRole("navigation", { name: "Upcoming, past or todos" }).getByRole("link", { name: "Todos" }),
+      page
+        .getByRole("navigation", { name: "Upcoming, past, todos or tags" })
+        .getByRole("link", { name: "Todos" }),
     );
     await expect.element(menuOf("Sort the batteries")).toBeVisible();
     const tab = device.location();

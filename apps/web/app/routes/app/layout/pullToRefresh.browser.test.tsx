@@ -1,0 +1,196 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { renderWithDevice } from "../../../../test/device";
+import { fx, TEST_GROUP } from "../../../../test/fixtures";
+import { PROBE } from "../../../../test/probe";
+import { pullRefresh, STANDALONE_QUERY } from "./usePullToRefresh";
+
+// B-1047: the installed app (display-mode standalone) has no reload control,
+// so the frame reloads on a pull down from the top of the page. The display
+// mode is stubbed (`matchMedia`), the reload too, and the finger is a
+// synthetic one-touch drag.
+
+const restores: (() => void)[] = [];
+afterEach(() => {
+  while (restores.length) restores.pop()?.();
+});
+
+/** `matchMedia` answering the standalone query with `standalone`. */
+function displayMode(standalone: boolean) {
+  const media = window.matchMedia.bind(window);
+  const spy = vi.spyOn(window, "matchMedia").mockImplementation((q) =>
+    q === STANDALONE_QUERY
+      ? Object.assign(new EventTarget(), {
+          matches: standalone,
+          media: q,
+          onchange: null,
+          addListener: () => {},
+          removeListener: () => {},
+        })
+      : media(q),
+  );
+  restores.push(() => spy.mockRestore());
+}
+
+function stubReload() {
+  const reload = vi.spyOn(pullRefresh, "reload").mockImplementation(() => {});
+  restores.push(() => reload.mockRestore());
+  return reload;
+}
+
+/** The page tall enough to scroll; back to the top afterwards. */
+function tallPage() {
+  document.body.style.minHeight = "3000px";
+  restores.push(() => {
+    window.scrollTo(0, 0);
+    document.body.style.minHeight = "";
+  });
+}
+
+const show = () =>
+  renderWithDevice({
+    route: PROBE,
+    url: `/app/groups/${TEST_GROUP.id}/timeline`,
+    frame: true,
+    fixtures: [fx.note({ text: "Slept well" })],
+  });
+
+const touch = (target: Element, y: number) => new Touch({ identifier: 1, target, clientX: 200, clientY: y });
+
+/** One finger from y=200 down by `by` px, in steps, released at the end unless `release` is false. */
+function drag(target: Element, by: number, { release = true } = {}) {
+  const fire = (type: string, touches: Touch[], changed: Touch) =>
+    target.dispatchEvent(
+      new TouchEvent(type, { touches, changedTouches: [changed], bubbles: true, cancelable: true }),
+    );
+  const first = touch(target, 200);
+  fire("touchstart", [first], first);
+  let last = first;
+  for (let step = 1; step <= 4; step++) {
+    last = touch(target, 200 + (by * step) / 4);
+    fire("touchmove", [last], last);
+  }
+  if (release) fire("touchend", [], last);
+}
+
+const pullTarget = () => page.getByText("Slept well").element();
+const indicator = () => document.querySelector("[data-pull-refresh]");
+
+describe("pull to refresh in the installed app", () => {
+  test("a pull from the top past the threshold shows the indicator and reloads on release", async () => {
+    displayMode(true);
+    const reload = stubReload();
+    await show();
+    await expect.element(page.getByText("Slept well")).toBeVisible();
+    drag(pullTarget(), 300, { release: false });
+    await expect.element(page.getByRole("status", { name: "Release to refresh" })).toBeVisible();
+    expect(reload).not.toHaveBeenCalled();
+    const target = pullTarget();
+    const end = new Touch({ identifier: 1, target, clientX: 200, clientY: 500 });
+    target.dispatchEvent(new TouchEvent("touchend", { touches: [], changedTouches: [end], bubbles: true }));
+    expect(reload).toHaveBeenCalledTimes(1);
+    await expect.element(page.getByRole("status", { name: "Refreshing" })).toBeInTheDocument();
+  });
+
+  test("a short pull shows the indicator but doesn't reload, and the indicator goes", async () => {
+    displayMode(true);
+    const reload = stubReload();
+    await show();
+    await expect.element(page.getByText("Slept well")).toBeVisible();
+    drag(pullTarget(), 60, { release: false });
+    await expect.element(page.getByRole("status", { name: "Pull to refresh" })).toBeVisible();
+    drag(pullTarget(), 60);
+    await expect.poll(indicator).toBeNull();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  test("a second finger drops an armed pull, and a later tap doesn't reload", async () => {
+    displayMode(true);
+    const reload = stubReload();
+    await show();
+    await expect.element(page.getByText("Slept well")).toBeVisible();
+    const target = pullTarget();
+    drag(target, 300, { release: false });
+    await expect.element(page.getByRole("status", { name: "Release to refresh" })).toBeVisible();
+    const fire = (type: string, touches: Touch[], changed: Touch) =>
+      target.dispatchEvent(
+        new TouchEvent(type, { touches, changedTouches: [changed], bubbles: true, cancelable: true }),
+      );
+    const first = touch(target, 500);
+    const second = new Touch({ identifier: 2, target, clientX: 260, clientY: 300 });
+    fire("touchstart", [first, second], second);
+    await expect.poll(indicator).toBeNull();
+    fire("touchend", [first], second);
+    fire("touchend", [], first);
+    const tap = touch(target, 200);
+    fire("touchstart", [tap], tap);
+    fire("touchend", [], tap);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  test("a pull that starts scrolled down doesn't reload", async () => {
+    displayMode(true);
+    const reload = stubReload();
+    tallPage();
+    await show();
+    await expect.element(page.getByText("Slept well")).toBeVisible();
+    window.scrollTo(0, 400);
+    await expect.poll(() => window.scrollY).toBeGreaterThan(0);
+    drag(pullTarget(), 300);
+    expect(reload).not.toHaveBeenCalled();
+    expect(indicator()).toBeNull();
+  });
+
+  test("a pull inside a scrolled inner list doesn't reload", async () => {
+    displayMode(true);
+    const reload = stubReload();
+    await show();
+    await expect.element(page.getByText("Slept well")).toBeVisible();
+    const list = document.createElement("div");
+    list.style.cssText = "height: 100px; overflow-y: auto";
+    const inner = document.createElement("p");
+    inner.style.height = "1000px";
+    inner.textContent = "A long inner list";
+    list.append(inner);
+    document.querySelector("main")?.append(list);
+    restores.push(() => list.remove());
+    list.scrollTop = 200;
+    drag(inner, 300);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  test("with a sheet open a pull doesn't reload", async () => {
+    displayMode(true);
+    const reload = stubReload();
+    await show();
+    await userEvent.click(page.getByRole("button", { name: "Probe actions" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Open the sheet" }));
+    const sheet = page.getByRole("dialog", { name: "Probe sheet" });
+    await expect.element(sheet).toBeVisible();
+    drag(sheet.element(), 300);
+    expect(reload).not.toHaveBeenCalled();
+    expect(indicator()).toBeNull();
+  });
+
+  test("outside the installed app no touch listener is attached and a pull does nothing", async () => {
+    displayMode(false);
+    const reload = stubReload();
+    const added = vi.spyOn(window, "addEventListener");
+    restores.push(() => added.mockRestore());
+    await show();
+    await expect.element(page.getByText("Slept well")).toBeVisible();
+    expect(added.mock.calls.filter(([type]) => type === "touchstart")).toEqual([]);
+    drag(pullTarget(), 300);
+    expect(reload).not.toHaveBeenCalled();
+    expect(indicator()).toBeNull();
+  });
+
+  test("in the installed app the frame attaches its touch listener", async () => {
+    displayMode(true);
+    const added = vi.spyOn(window, "addEventListener");
+    restores.push(() => added.mockRestore());
+    await show();
+    await expect.element(page.getByText("Slept well")).toBeVisible();
+    expect(added.mock.calls.filter(([type]) => type === "touchstart")).toHaveLength(1);
+  });
+});

@@ -5,6 +5,7 @@ import {
   DEFAULT_DAY_SUMMARY_MODE,
   DEFAULT_EASY_MODE_SETTING,
   DEFAULT_PROVIDERS_VIEW,
+  DEFAULT_TAGS_VIEW,
   DEFAULT_TIMELINE_VIEW,
   DEFAULT_UNITS,
   EASY_MODE_SETTINGS,
@@ -17,7 +18,7 @@ import { load } from "../core/api";
 import { rpc } from "../core/rpc";
 import { settingsPlan } from "./settingsPlan";
 
-// The signed-in user's settings (units, timeline and providers layouts, easy mode, day summaries). They live on
+// The signed-in user's settings (units, timeline, providers and tags layouts, easy mode, day summaries). They live on
 // `user.preferences`, which isn't synced, so the last copy is cached on the
 // device: screens still show the right units offline.
 //
@@ -42,7 +43,14 @@ import { settingsPlan } from "./settingsPlan";
 
 export type MySettings = Pick<
   ApiOutputs["me"]["get"],
-  "units" | "timelineView" | "providersView" | "easyMode" | "daySummary" | "setupDismissed" | "groupSetup"
+  | "units"
+  | "timelineView"
+  | "providersView"
+  | "tagsView"
+  | "easyMode"
+  | "daySummary"
+  | "setupDismissed"
+  | "groupSetup"
 >;
 /**
  * A change to some settings. `units` may name only some measures;
@@ -55,6 +63,7 @@ const DEFAULTS: MySettings = {
   units: DEFAULT_UNITS,
   timelineView: DEFAULT_TIMELINE_VIEW,
   providersView: DEFAULT_PROVIDERS_VIEW,
+  tagsView: DEFAULT_TAGS_VIEW,
   easyMode: DEFAULT_EASY_MODE_SETTING,
   daySummary: DEFAULT_DAY_SUMMARY_MODE,
   setupDismissed: [],
@@ -130,6 +139,7 @@ const clearPending = (userId: string, sent: SettingsChange) => {
   const left: SettingsChange = { ...pending };
   if ("timelineView" in sent && same(left.timelineView, sent.timelineView)) delete left.timelineView;
   if ("providersView" in sent && same(left.providersView, sent.providersView)) delete left.providersView;
+  if ("tagsView" in sent && same(left.tagsView, sent.tagsView)) delete left.tagsView;
   if ("easyMode" in sent && same(left.easyMode, sent.easyMode)) delete left.easyMode;
   if ("daySummary" in sent && same(left.daySummary, sent.daySummary)) delete left.daySummary;
   if (left.setupDismissed && sent.setupDismissed) {
@@ -284,6 +294,8 @@ const refresh = async (request: Request, userId: string, send: SettingsChange | 
     cacheSettings(userId, {
       units: me.units,
       timelineView: me.timelineView,
+      providersView: me.providersView,
+      tagsView: me.tagsView,
       easyMode: me.easyMode,
       daySummary: me.daySummary,
       setupDismissed: me.setupDismissed,
