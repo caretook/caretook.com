@@ -18,18 +18,18 @@
 
 **Wave 5:** landed in dev as 7d4266a via PR #422 (2026-11-29), CI full green (run 46269097283, 96da5e3b, after `risa sync --force` for the live B-1103 brake); Codex out of credits, landed --no-review; report filed. Slice 5: 81 comment lines in 52 files; `NAMED` gained `packages/api/`, `packages/auth/`, `packages/notifications/`, `packages/data/src/db/`; `LEFT` unchanged (seven free-limits-2 files, three `lib/medications/`). Worktree removed; hot files back to the guard alone.
 
-**Wave 6 (in flight):** slice 6 started 2026-11-29: worktree code-health-13-6, opus agent spawned (an earlier spawn got a broken prompt and was stopped before it touched anything). Hot set to the guard plus `packages/data/src/{domain,errors,google,permissions,utils,services}/` and `apps/web/app/lib/medications/`. Running at start: fixes-perf (no hot files), free-limits-2 (its seven `LEFT` files stay); med-intervals no longer running, so its three `LEFT` entries are retried. At landing: `risa backlog done B-1117` (or note remaining `LEFT` entries on it and keep it open), docs: `docs/agents/loop.md`'s guard line gains "or a topic's name" if slice 6 merged the lists; then `risa rm code-health-13` last. `land` refuses while the B-1103 brake is live and dev moved: `risa sync --force`, CI again, land. GitHub's GraphQL 504s often on `risa pr`/`land`: retry.
+**Wave 6:** slice 6 merged as 3fbdc703e (3732b5006): 70 comment lines in 47 files; the three `lib/medications/` `LEFT` entries retried; `NAMED` dropped, `SWEPT` = `apps/`, `packages/`, `scripts/` with both matchers (blame too). `LEFT` keeps the seven free-limits-2 files (noted on B-1117). Gate: CI components (risa tier). Next: CI, sync, PR, review (Codex likely out of credits: exit 4, land --no-review), land; docs: `docs/agents/loop.md`'s guard line gains "or a topic's name"; `risa rm code-health-13-6`, then `risa rm code-health-13` last. `land` refuses while the B-1103 brake is live and dev moved: `risa sync --force`, CI again, land. GitHub GraphQL 504s: retry.
 
 **Lesson:** after hand-editing the Status table, run `pnpm exec prettier --write` on the plan before a CI run.
 
-| Slice | Wave | State   | Merge into `prd/code-health-13` (slice commits) |
-| ----- | ---- | ------- | ----------------------------------------------- |
-| 1     | 1    | landed  | 87a6c10a6 (11fae541d, a61fe9576)                |
-| 2     | 2    | landed  | afd3f818c (eae8d86ba)                           |
-| 3     | 3    | landed  | 9c1c56610 (c4c0d4593)                           |
-| 4     | 4    | landed  | 6337d4ea9 (edbc81c46)                           |
-| 5     | 5    | landed  | 6f5d73d2e (54caebe8b)                           |
-| 6     | 6    | started |                                                 |
+| Slice | Wave | State  | Merge into `prd/code-health-13` (slice commits) |
+| ----- | ---- | ------ | ----------------------------------------------- |
+| 1     | 1    | landed | 87a6c10a6 (11fae541d, a61fe9576)                |
+| 2     | 2    | landed | afd3f818c (eae8d86ba)                           |
+| 3     | 3    | landed | 9c1c56610 (c4c0d4593)                           |
+| 4     | 4    | landed | 6337d4ea9 (edbc81c46)                           |
+| 5     | 5    | landed | 6f5d73d2e (54caebe8b)                           |
+| 6     | 6    | merged | 3fbdc703e (3732b5006)                           |
 
 **Backlog:** claim B-1117 when slice 1 starts; `risa backlog done` it when slice 6 merges.
 
