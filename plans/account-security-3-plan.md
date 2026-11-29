@@ -8,7 +8,7 @@ _From the user:_ (none yet in this run)
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-29).
 
-**Where it stands:** wave 1 (slices 1, 2) **landed** in dev 2026-11-29 through PR #431, tier integration (run 46288450298), `--no-review` (Codex out of credits); report a550; worktrees 1 and 2 removed. **Wave 2 merged and green:** slice 3 (948229564), slice 5 (0a18561c6); CI components run 46289486933 green on 4b76080f; worktrees 3 and 5 removed. **Next session:** start wave 3 at once (slices 4 and 6, both ready); meanwhile land wave 2: `risa sync`, `risa serve --restart`, browser checks (the lean `--suite` once, since the account page changed, plus `roundtrip`), recheck if the sync needs it, `risa pr`, `risa review` (Codex was out of credits at wave 1: exit 4 lands `--no-review`), fold docs, land at tier components, report.
+**Where it stands:** wave 1 (slices 1, 2) **landed** in dev 2026-11-29 through PR #431, tier integration (run 46288450298), `--no-review` (Codex out of credits); report a550; worktrees 1 and 2 removed. **Wave 2 merged and green:** slice 3 (948229564), slice 5 (0a18561c6); CI components run 46289486933 green on 4b76080f; worktrees 3 and 5 removed. **Wave 3 started** 2026-11-29: slices 4 and 6, worktrees made, agents spawned on opus. **Now** landing wave 2: `risa sync`, `risa serve --restart`, browser checks (the lean `--suite` once, since the account page changed, plus `roundtrip`), recheck if the sync needs it, `risa pr`, `risa review` (Codex was out of credits at wave 1: exit 4 lands `--no-review`), fold docs, land at tier components, report.
 
 **Open notes:** slice 5 didn't run `callLimits.int.test.ts` (unedited): the wave 2 CI run confirms it. Slice 6 calls `limitSignedInRoute(request, "/connect", …)` before the session read and with `{ authUser }` after; per-user counts share one Postgres scope, so each test case needs its own user. Slice 3 edited `scripts/browser-checks/roundtrip.spec.mjs` (step 6z: the avatar's controls are looked up inside its region) and couldn't run it: run `roundtrip` in wave 2's browser checks. Slice 4's password card adds a third Save button: its tests should look inside their card's region. At wave 2's landing fold `NameCard`, `saveFailure.ts` and `updateSessionUser` into app-shell and auth.
 
@@ -20,8 +20,8 @@ _From the user:_ (none yet in this run)
 | 2     | 1    | merged  | cc7aa1d97 (5bdc73570)                               |
 | 3     | 2    | merged  | 948229564 (350639950)                               |
 | 5     | 2    | merged  | 0a18561c6 (7ffd56e81..899c95269)                    |
-| 4     | 3    | planned |                                                     |
-| 6     | 3    | planned |                                                     |
+| 4     | 3    | started |                                                     |
+| 6     | 3    | started |                                                     |
 
 ## Architectural decisions
 
