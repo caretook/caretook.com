@@ -1,6 +1,7 @@
 import type { Device, DeviceOptions, DeviceRoute } from "../../../../../test/device";
 import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 
+import { isWriterRole } from "@caretook/data/permissions";
 import * as timeline from "~/routes/app/groups/timeline/route";
 import * as allergies from "./allergies/route";
 import * as basics from "./basics/route";
@@ -181,8 +182,6 @@ const startingServer = (role: GroupRole): ProfileServer => ({
   ],
 });
 
-const isWriter = (role: GroupRole) => role !== "viewer";
-
 /** The device's rows for what the server holds (a viewer's device has no details row). */
 export const rowsFor = (server: ProfileServer, role: GroupRole): Fixtures => [
   fx.group(),
@@ -205,7 +204,7 @@ export const rowsFor = (server: ProfileServer, role: GroupRole): Fixtures => [
         phones: [{ label: "Mobile", number: m.phone }],
       }),
   ]),
-  isWriter(role) && recipientDetails(server.details),
+  isWriterRole(role) && recipientDetails(server.details),
 ];
 
 type Input = Record<string, unknown> & { groupId: string };

@@ -6,16 +6,22 @@
 
 **From the user:** none yet.
 
-**Where it stands:** planned 2026-11-28; no slice started.
+**Landing mode:** run everything through (dispatcher start, 2026-11-28): start every ready slice, land each green wave, ask only real questions via `risa ask`.
 
-| Slice | Wave | State   | Merge into `prd/code-health-5` (slice commits) |
-| ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | planned |                                                |
-| 2     | 1    | planned |                                                |
-| 3     | 1    | planned |                                                |
-| 4     | 1    | planned |                                                |
-| 5     | 1    | planned |                                                |
-| 6     | 2    | planned |                                                |
+**Models:** slices 1–6 on sonnet (each edit spelled out line by line in the plan).
+
+**Where it stands:** 2026-11-28 wave 1 (slices 1–5) all merged; slice 6 merged (b95236395), every slice in; B-1060 done; full CI requested on c3c707707 (`risa tier`: scripts/eslint/role-guard.mjs, no rule covers it) as the gate for both waves; it braked on static (Format: this plan's Status table, my edit), fixed; dev synced (e417e82cc); full CI green on it (run 46202894111; quarantined emergency.browser.test.tsx failed, already quarantined, passed on the components run); slice worktrees removed; PR #367 opened; care-groups.md folded; Codex review next; wave 1's CI run requested at components (`risa tier`: profileWorld.tsx) on d99fe26dd; slice 6 then reruns it on the tip; wave 1's worktrees stay until green; backlog ingest found nothing new for this topic.
+
+| Slice | Wave | State  | Merge into `prd/code-health-5` (slice commits) |
+| ----- | ---- | ------ | ---------------------------------------------- |
+| 1     | 1    | merged | 30916aaf3 (367295056)                          |
+| 2     | 1    | merged | 49b4ab11d (12652460e)                          |
+| 3     | 1    | merged | a21425af3 (7fd05d8f1)                          |
+| 4     | 1    | merged | 3abd4f7a8 (5b8e8df3e, 1a91a810c)               |
+| 5     | 1    | merged | a8b68ed17 (d6386f472)                          |
+| 6     | 2    | merged | b95236395 (817393543)                          |
+
+**Open:** at landing, message prd-fixes-bug ("Capt Saru · prd-fixes-bug"): it holds B-1066 (careGroupService skipGroupMail) until code-health-5 lands in dev.
 
 **Backlog:** claim B-1060 when slice 1 starts; run `risa backlog done B-1060` when slice 6 has merged.
 

@@ -338,7 +338,7 @@ describe("the role guard", () => {
     expect(paths.filter((p) => !existsSync(resolve(root, p)))).toEqual([]);
     expect(new Set(paths).size).toBe(paths.length);
     for (const { reason } of ROLE_NAMES_ALLOWED) {
-      expect(["staff roles", "swept by code-health-5"]).toContain(reason);
+      expect(reason).toBe("staff roles");
     }
   });
 });

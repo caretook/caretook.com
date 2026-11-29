@@ -5,7 +5,7 @@ import type { GroupDirectoryFilter } from "../models";
 import type { InviteMailer } from "./careGroupInviteService";
 import type { ServiceContext } from "./types";
 
-import { SYSTEM_USER } from "../constants";
+import { isOwnerRole, SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
 import { auditChanges, inviteEmailZ, staffReasonZSchema } from "../db/schema";
 import { isError, newError } from "../errors";
@@ -220,7 +220,7 @@ const setRole = (
         groupId: input.groupId,
         auditId: recorded.id,
         change,
-        ...(membership.role === "owner" ? { formerOwnerId: input.userId } : {}),
+        ...(isOwnerRole(membership.role) ? { formerOwnerId: input.userId } : {}),
       },
       tx,
     );
@@ -285,7 +285,7 @@ export const removeMember = (
         groupId: input.groupId,
         auditId: recorded.id,
         change: { kind: "removed", memberName, from: membership.role },
-        ...(membership.role === "owner" ? { formerOwnerId: input.userId } : {}),
+        ...(isOwnerRole(membership.role) ? { formerOwnerId: input.userId } : {}),
       },
       tx,
     );
