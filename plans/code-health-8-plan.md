@@ -22,7 +22,7 @@
 
 **Slice 6 handed off** green (60 lines in 44 files; `LEFT` 36 files, all `fixes-ui`, none stale; `apps/web/…` prefixes kept). Merged as 4dff3d4df; B-1080 marked done; the 36 `LEFT` files and unmatched topic names noted on B-1090 (`code-health-12`). Hot set back to the guard alone.
 
-**Risa v0.2.7 pinned on dev (763676fc2); synced as 47e9e7dee; guard green on the synced tip. Full CI run requested.**
+**Risa v0.2.7 pinned on dev (763676fc2); synced as 47e9e7dee; guard green on the synced tip. Full run b7d6236a (run 46223038217): `brake`. Blame: dev's B-1101 (prompt golden line 667) and dev's brake B-1103 (the app bundle has yjs and is over budget); ours was the plan's format, fixed. Dev's own tip fails the same (run 46224088357). Asked the backlog session; wait for both on dev, then sync and rerun `full`.**
 
 **Next (hand-over):** `risa rotate` refused while the slice worktrees exist (they stay until the gate is green), so this session waits on. Every slice is merged; only the landing is left. It waits on Risa's fixes for RISA-1132 and RISA-1133 pinned on dev (the `risa` pin in `package.json`, at 867f25cf now); the backlog session (Adm Ross) will message when they are. Then: `risa sync`, `risa ci run full --wait` on the synced tip (the tier `risa tier` gave: `full`, for `scripts/deploy/env.mjs`), `risa pr code-health-8`, `risa review code-health-8 --wait`, land with `--tier full`. No browser checks (comments only). Docs at landing: `docs/agents/loop.md` gets the guard's swept list. Slice worktrees 1–6 are kept until the gate is green, then `risa rm code-health-8-<n>`. Last step after the landing: `risa rm code-health-8`.
 
