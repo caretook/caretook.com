@@ -196,7 +196,10 @@ describe("the OAuth dance", () => {
     expect(ok(await loadConnectPage(at.authUser, tampered))).toEqual({ state: "invalid" });
     expect(
       errorOf(
-        await consentTo({ ...at, search: tampered }, { groupId: m.group.id, scope: "read", consent: "on" }),
+        await consentTo(
+          { ...at, search: tampered },
+          { ...groupFields([{ groupId: m.group.id, scope: "read" }]), consent: "on" },
+        ),
       ),
     ).toMatch(/expired/);
   });
@@ -204,7 +207,9 @@ describe("the OAuth dance", () => {
   it("needs the consent ticked, and Cancel connects nothing", async () => {
     const m = await member();
     const at = await atConsent(m.email);
-    expect(errorOf(await consentTo(at, { groupId: m.group.id, scope: "read" }))).toMatch(/Tick/);
+    expect(errorOf(await consentTo(at, groupFields([{ groupId: m.group.id, scope: "read" }])))).toMatch(
+      /Tick/,
+    );
     const cancelled = await consentTo(at, { intent: "cancel" });
     expect("redirect" in cancelled && new URL(cancelled.redirect).searchParams.get("error")).toBe(
       "access_denied",
@@ -217,8 +222,7 @@ describe("the OAuth dance", () => {
     const m = await member();
     const at = await atConsent(m.email);
     const outcome = await consentTo(at, {
-      groupId: m.group.id,
-      scope: "read",
+      ...groupFields([{ groupId: m.group.id, scope: "read" }]),
       consent: "on",
       intent: "connect",
     });
@@ -230,7 +234,11 @@ describe("the OAuth dance", () => {
     const m = await member();
     const at = await atConsent(m.email);
     const code = codeFrom(
-      await consentTo(at, { groupId: m.group.id, scope: "readWrite", consent: "on", intent: "connect" }),
+      await consentTo(at, {
+        ...groupFields([{ groupId: m.group.id, scope: "readWrite" }]),
+        consent: "on",
+        intent: "connect",
+      }),
     );
 
     const [grant] = ok(await connectorGrantService.listMine(m.ctx));
@@ -277,7 +285,9 @@ describe("the OAuth dance", () => {
 
     // Revocation (a fresh connection: the replay above ended the last one's family).
     const again = await atConsent(m.email);
-    const code2 = codeFrom(await consentTo(again, { groupId: m.group.id, scope: "read", consent: "on" }));
+    const code2 = codeFrom(
+      await consentTo(again, { ...groupFields([{ groupId: m.group.id, scope: "read" }]), consent: "on" }),
+    );
     const second = (await (await exchangeCode(again.client.client_id, code2, again.verifier)).json()) as {
       refresh_token: string;
       scope: string;
@@ -300,7 +310,9 @@ describe("the OAuth dance", () => {
   it("asks again after a disconnect, instead of reusing the old consent", async () => {
     const m = await member();
     const at = await atConsent(m.email);
-    codeFrom(await consentTo(at, { groupId: m.group.id, scope: "read", consent: "on" }));
+    codeFrom(
+      await consentTo(at, { ...groupFields([{ groupId: m.group.id, scope: "read" }]), consent: "on" }),
+    );
     const [grant] = ok(await connectorGrantService.listMine(m.ctx));
     ok(await connectorGrantService.revoke(m.ctx, grant!.id));
 
@@ -473,6 +485,10 @@ describe("connecting several groups", () => {
         }),
       ),
     ).toBe("Choose what the assistant may do.");
+    // A scope names its group: a plain one is no answer, even for a lone group.
+    expect(errorOf(await consentTo(at, { groupId: m.a, scope: "read", consent: "on" }))).toBe(
+      "Choose what the assistant may do.",
+    );
     expect(ok(await connectorGrantService.listMine(m.ctx))).toEqual([]);
   });
 
