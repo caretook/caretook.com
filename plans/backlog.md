@@ -155,7 +155,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `care-booklet-3` | done | `care-booklet`, `med-intervals` | `apps/web/app/routes/app/groups/booklet/`, `apps/web/app/lib/booklet/` | — |
 | `data-rights-3` | — | `data-rights-2` | — | — |
 | `code-health-9` | done | `code-health-6`, `med-intervals` | `apps/web/app/libLayout.test.ts`, `apps/web/app/lib/care-groups/members.sync.ts`, `apps/web/app/lib/care-groups/useMemberLooks.tsx`, `apps/web/app/lib/care-groups/memberLooks.sync.ts`, `apps/web/app/routes/app/groups/timeline/InviteSomeoneCard.tsx`, `apps/web/app/routes/app/groups/medication/loadMedication.ts`, `apps/web/app/routes/app/groups/timeline/pass/route.tsx`, `apps/web/app/lib/medications/allergies.sync.ts`, `apps/web/app/lib/medications/medicationPasses.sync.ts`, `apps/web/app/lib/medications/medications.sync.ts`, `apps/web/app/lib/medications/medicationFormData.ts`, `apps/web/app/lib/medications/medicationStatusForm.ts`, `apps/web/app/lib/core/refusals.test.ts`, `apps/web/app/lib/core/revalidate`, `packages/data/src/services/medicationService.ts`, `packages/data/src/services/serviceLayout.test.ts`, `apps/web/app/routes/app/groups/medications/new/`, `apps/web/app/routes/app/groups/medications/edit/`, `apps/web/app/routes/app/groups/medications/passes/new/` | — |
-| `code-health-10` | — | `code-health-9` | `apps/web/app/routes/app/groups/profile/allergies/`, `apps/web/app/routes/app/groups/profile/basics/`, `apps/web/app/routes/app/groups/profile/contact/`, `apps/web/app/routes/app/groups/profile/emergency/`, `apps/web/app/routes/app/groups/profile/insurance/`, `apps/web/app/routes/app/groups/profile/conditions/`, `apps/web/app/routes/app/groups/provider/route.tsx`, `apps/web/app/routes/app/groups/providers/new/`, `apps/web/app/routes/app/groups/providers/edit/`, `apps/web/app/routes/app/groups/providers/import/`, `apps/web/app/routes/app/groups/setup/`, `apps/web/app/routes/app/groups/todo/route.tsx`, `apps/web/app/routes/app/groups/todos/new/`, `apps/web/app/routes/app/groups/todos/edit/`, `apps/web/app/routes/app/groups/medication/route.tsx`, `apps/web/app/routes/app/groups/period/route.tsx`, `apps/web/app/routes/app/groups/periods/new/`, `apps/web/app/routes/app/groups/periods/edit/`, `apps/web/app/routes/shouldRevalidate.test.ts` | — |
+| `code-health-10` | done | `code-health-9` | `apps/web/app/routes/app/groups/profile/allergies/`, `apps/web/app/routes/app/groups/profile/basics/`, `apps/web/app/routes/app/groups/profile/contact/`, `apps/web/app/routes/app/groups/profile/emergency/`, `apps/web/app/routes/app/groups/profile/insurance/`, `apps/web/app/routes/app/groups/profile/conditions/`, `apps/web/app/routes/app/groups/provider/route.tsx`, `apps/web/app/routes/app/groups/providers/new/`, `apps/web/app/routes/app/groups/providers/edit/`, `apps/web/app/routes/app/groups/providers/import/`, `apps/web/app/routes/app/groups/setup/`, `apps/web/app/routes/app/groups/todo/route.tsx`, `apps/web/app/routes/app/groups/todos/new/`, `apps/web/app/routes/app/groups/todos/edit/`, `apps/web/app/routes/app/groups/medication/route.tsx`, `apps/web/app/routes/app/groups/period/route.tsx`, `apps/web/app/routes/app/groups/periods/new/`, `apps/web/app/routes/app/groups/periods/edit/`, `apps/web/app/routes/shouldRevalidate.test.ts` | — |
 | `code-health-15` | — | `code-health-6` | — | — |
 | `code-health-11` | — | `code-health-6` | — | — |
 | `risa-pin` | done | — | — | — |
@@ -249,7 +249,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1075 | change | triaged | code-health-14 |  | Derive the remaining hand-typed device row types (about 84) from the device schema with code-health-3's DeviceRow helper |
 | B-1076 | change | triaged | code-health-7 |  | Device writers onto the shared refuse, invalid and canWrite (medications, todos, tags, appointments, assistant, entry todos, conditions, care periods): empties code-health-3's refusals guard |
 | B-1077 | change | triaged | code-health-11 |  | Services onto the one invalid (about 23 left): empties code-health-3's invalid guard in serviceLayout.test.ts |
-| B-1078 | change | ready | code-health-10 | prd/code-health-10 | The identical submit-only shouldRevalidate in the group routes onto the one shared helper |
+| B-1078 | change | landed | code-health-10 | prd/code-health-10 | The identical submit-only shouldRevalidate in the group routes onto the one shared helper |
 | B-1079 | change | triaged | code-health-7 |  | todoService's upsert onto createIfAbsent (empties serviceLayout.test.ts's todoService exception) |
 | B-1086 | change | staging | code-health-9 | prd/code-health-9 | Move the last device SQL into area *.sync.ts files (the member looks hook, the invite card, the medication page loader, the pass route): empties code-health-3's device SQL guard in libLayout.test.ts |
 | B-1088 | change | staging | code-health-9 | prd/code-health-9 | The medications sweeps of code-health-7: the three lib/medications device writers onto the shared refuse, invalid and canWrite, medicationService onto the one invalid, medicationFormData and medicationStatusForm onto formString, and the medications sheet routes' shouldRevalidate onto the shared one |
@@ -301,7 +301,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1165 | bug | in-progress | fixes-bug | prd/fixes-bug | Server search: a quoted phrase with a hyphenated word finds nothing when a word comes before it ("dentist follow-up") |
 | B-1166 | change | triaged | quick-entry-5 |  | Jot decides by the text's length whether words go in the title or the body, the same way for notes and events |
 | B-1167 | bug | triaged | fixes-bug |  | Connector dose and overview read tools (todays_doses, dose_schedule, past_doses, latest_vitals, group_overview) leave record ids out of their text (rest of B-1164) |
-| B-1168 | change | inbox |  |  | Tabs redesigned to match the phone footer nav: a floating rounded bar with the active tab as an inset tinted pill, keeping each section's accent colour for the active highlight |
+| B-1168 | change | triaged | fixes-ui |  | Tabs redesigned to match the phone footer nav: a floating rounded bar with the active tab as an inset tinted pill, keeping each section's accent colour for the active highlight |
 
 ## Items
 
@@ -1070,7 +1070,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1078 · change · The identical submit-only shouldRevalidate in the group routes onto the one shared helper
 
-- status: ready
+- status: landed
 - prd: code-health-10
 - owner: prd/code-health-10
 - commit: 7f63c067b
@@ -1581,8 +1581,8 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1168 · change · Tabs redesigned to match the phone footer nav: a floating rounded bar with the active tab as an inset tinted pill, keeping each section's accent colour for the active highlight
 
-- status: inbox
-- prd:
+- status: triaged
+- prd: fixes-ui
 - owner:
 - commit:
 
@@ -1591,3 +1591,4 @@ What exists: one look for both kinds of tabs, components/ui/tabLook.tsx (TAB_BAR
 Scope: change tabLook.tsx only where possible, so all five places follow. Active pill: inset as in the footer nav, in the accent's soft look (accents.ts) as now; primary where no accent is passed (sign-in, forms). Not changed: labels, icons, counts, markers, behaviour, 44px targets, sideways scroll, contrast (TabNav.browser.test.tsx). Undecided: whether tabs take the glass surface or stay solid. Check the ui-kit doc's TabNav lines ('no padding, gap or per-link rounding; the fill reaches its edges') and tabLook's comments, which this reverses.
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29 (ask tool): 'Mockup first'. The mockup covers light and dark, glass and solid; not triaged until they approve it.
 - 2026-11-29 (Robert Bo Davis): Mockup pass 1 (awaiting the user's approval): .local/tabs-redesign/pass-1.html, https://claude.ai/artifact/NLed5W8b3dkkuDqzSAVYap. Shows today, A solid (proposed) and B glass, light and dark. Easy roles get no section accent, so they fall back to primary.
+- 2026-11-29 (Robert Bo Davis): Approved by the user 2026-11-29: 'A is the way' (pass-1.html, option A). Build: 48px bar, 2px edge, solid --tab-bar-surface (base-100 light, base-300 dark; no glass, no blur), the footer nav's shadow, fully rounded; the active tab a pill inset 4px that slides (--motion; none under reduced motion); accent's soft look where a section passes one, else --nav-current-fill with --nav-current-ink (sign-in, forms, Easy roles). Replaces the 'Undecided' line above. Keep labels, counts, markers, sideways scroll (the pill scrolls with its tab), focus ring, 44px targets, print. Full width with equal tabs on phones, fit to tabs from sm, as today. tabLook.tsx, TabNav, FormTabs; component tests for the pill and contrast in both themes; update docs/domain/ui-kit.md. The mockup is at /Users/bo/git/caretook/caretook.com/.local/tabs-redesign/pass-1.html (gitignored: read it by that absolute path from a worktree).
