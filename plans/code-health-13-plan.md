@@ -8,16 +8,18 @@
 
 **Landing mode:** run everything through (dispatcher start, 2026-11-29). Slices on opus (Opus 5.5).
 
-**Wave 1:** landed in dev as 0946e43ba via PR #415 (2026-11-29), CI full green (run 46262044129); Codex out of credits, landed --no-review; report filed. Slice 1 worktree removed; hot files back to the guard alone. 42 comment lines in 16 files; ~365 topic lines remain. `invites.spec.mjs` (free-limits-2 hot) had no topic lines, so it's not in `LEFT`.
+**Wave 1:** landed in dev as 0946e43ba via PR #415 (CI full green, run 46262044129; Codex out of credits, --no-review).
 
-**Wave 2 (2026-11-29):** slice 2 started on opus (worktree code-health-13-2, agent spawned; a first spawn got an empty prompt and did nothing, respawned); hot set to the guard plus slice 2's prefixes. Running topics at start: free-limits-2 only (none of its hot files in slice 2's folders; `jot` not running). Backlog: nothing new for this topic. Slice 2 handed off (86 comment lines in 70 files, 8 prefixes appended to `NAMED`, `LEFT` unchanged; med-intervals was also running by then, none of its hot files in these folders) and merged; wave 2 CI components green (run 46263425865, on bdb39589); slice 2 worktree removed; dev sync not needed. PR and Codex review next. Docs at landing: none until slice 6 (loop.md guard line).
+**Wave 2:** landed in dev as 6843361 via PR #416 (2026-11-29), CI components green (run 46263425865, bdb39589); Codex out of credits, landed --no-review; report filed. Slice 2: 86 comment lines in 70 files, 8 prefixes appended to `NAMED`, `LEFT` unchanged. Worktree removed; hot files back to the guard alone. GitHub's GraphQL gave two transient 504s on `land`'s PR read; a retry went through.
+
+**Next (fresh session):** wave 3: `risa backlog ingest`/`list`, `risa backlog prd list` for running topics (med-intervals and free-limits-2 ran at wave 2; med-intervals lists `lib/medications/`: skip its hot files if it still runs), set hot to the guard plus `apps/web/app/lib/`, `risa slice code-health-13 3`, opus agent (paste the prompt text itself, not a shell substitution). Docs at landing: none until slice 6 (loop.md guard line).
 
 **Lesson:** after hand-editing the Status table, run `pnpm exec prettier --write` on the plan before a CI run.
 
 | Slice | Wave | State   | Merge into `prd/code-health-13` (slice commits) |
 | ----- | ---- | ------- | ----------------------------------------------- |
 | 1     | 1    | landed  | 87a6c10a6 (11fae541d, a61fe9576)                |
-| 2     | 2    | merged  | afd3f818c (eae8d86ba)                           |
+| 2     | 2    | landed  | afd3f818c (eae8d86ba)                           |
 | 3     | 3    | planned |                                                 |
 | 4     | 4    | planned |                                                 |
 | 5     | 5    | planned |                                                 |
