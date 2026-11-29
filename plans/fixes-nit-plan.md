@@ -12,10 +12,12 @@ Landing mode: **run everything through** (the user, 2026-11-21: "Run everything 
 
 Wave 1 (slices 1–3) landed in dev (72298bc8). Wave 2 (slices 4–7) landed as a1d501f7 (PR #239). Wave 3 (slice 8, B-931) landed 2026-11-26 as 30315b3 through PR #240: CI `components` green on 87f36114 (run 45916082224), browser `--changed` 2/2, Codex out of credits (`--no-review`); report a292 filed; ui-kit _Tokens_ unchanged (the /80 → `text-muted`, /40 → `text-faint` picks live in the code). Slice worktree removed.
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+| Slice | Item   | State           | Merge |
+| ----- | ------ | --------------- | ----- |
+| 16    | B-1155 | starting (opus) |       |
+| 17    | B-1163 | starting (opus) |       |
 
-Idle hand-over, no slice in flight.
+**2026-11-29 (fixes-nit, wave 9, in flight):** run-through start again (landing mode unchanged). Synced dev by force (4f43ca2df). Slices 16 and 17 start side by side. B-1158 (Share useSubmitOnce) waits for account-security-4. Next: merge in plan order, `risa tier`, the CI run, PR, land.
 
 **2026-11-29 (fixes-nit, wave 8):** landed as 952a21b through PR #430 (slice 15, B-1096; merge 8ce49c7f6), after a forced sync (a stale B-1103 brake notice; dev brought only plans). CI `full` green on f2b8bffc (run 46286820348); Codex out of credits (`--no-review`); browser `--changed`: none needed. Docs folded by the slice (booklet.md, components.md `print/`). to-test 2026-11-29-1205-fixes-nit.md; report filed. Slice worktree removed. No triaged fixes-nit item waits. Next: the next session runs a boundary check (ingest, list) and writes wave 9 if anything is triaged. Lesson: a 3-sheet move ran to 33 files (hook warning); fine for renames.
 
@@ -315,5 +317,49 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain
 - [ ] No file under `routes/app/groups/booklet/` imports from `medications/` or `profile/`; `components/print/` imports nothing from `routes/`; the three route `index.ts` files are gone.
 - [ ] The moved unit tests pass at their new place; the existing print, emergency and booklet browser tests pass; `pnpm docs:budget` shows no grown doc over budget.
 - [ ] `risa check --quick "slice hand-off"` passes.
+
+**Blocks:** none. **Blocked by:** none.
+
+## Wave 9 (written 2026-11-29 by the orchestrator, from the triaged fixes-nit items)
+
+B-1158 (share `useSubmitOnce`) waits: `useTwoFactor.ts` isn't in dev yet, and account-security-4 is running with `routes/app/settings/account/` and `routes/sign-in.tsx` hot.
+
+## Slice 16: The consent form names a scope per group only (B-1155)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/connectors.md · Tests: integration · Check: packages/api/src/connectors/oauth.int.test.ts
+
+**Problem.** `tickedGroups` in `packages/api/src/connectors/connect.ts` still takes a plain `scope` field for a lone group. The consent page (`ConnectConsent.tsx`) posts `scope:<groupId>`, so only test code sends the plain field.
+
+**Build.**
+
+- Drop the fallback: a group's scope is its `scope:<groupId>` field only. Update the doc comment.
+- In `oauth.int.test.ts`, every form that sends plain `scope` sends `scope:<groupId>` instead (`groupFields` in `testing.ts` builds it). `connectAssistant`'s `{ groupId, scope }` option already goes through `groupFields` and stays.
+- Search the repo (the Playwright specs too) for anything else posting the plain field to the consent action, and change it. The OAuth `scope` parameter (`group:read …`) is a different thing: leave it.
+
+**Acceptance criteria.**
+
+- [ ] No plain `scope` form field is read or sent on the consent form.
+- [ ] Integration test: a lone ticked group with only a plain `scope` is refused ("Choose what the assistant may do."); a test that covers refusal messages is the place. The other cases keep their assertions.
+- [ ] `risa check --quick "slice hand-off"` passes.
+
+**Blocks:** none. **Blocked by:** none.
+
+## Slice 17: The leftovers of code-health-9 (B-1163)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md · Tests: none (a comment and Markdown)
+
+**Problem.** `apps/web/app/libLayout.test.ts` (about line 87) says "The files below still hold some and are listed with a reason", but `SQL_EXCEPTIONS` is empty. The docs fold 388cf50ff shortened `docs/domain/components.md` and lost meaning in three places.
+
+**Build.** This slice is an exception to "loops never edit `docs/`": the fix is the doc.
+
+- `libLayout.test.ts`: make the comment true for an empty list (an exception would be listed with a reason; the list only shrinks). Change no code.
+- `components.md`: look at `git show 388cf50ff -- docs/domain/components.md` and restore, where the text still stands so: **Size** names regions again ("split out a loader, hook, regions"); the **Lint** gotcha names `*.browser.test.tsx`, `test/` and `*World.tsx`; the wait-on-an-element gotcha says why (settle covers the database only) and "before acting".
+- The doc is at exactly its 10240 B budget: trim at least what you add from wording elsewhere in the same doc. Drop no rule, link or named helper; diff it line by line and list each trim in the hand-off.
+
+**Acceptance criteria.**
+
+- [ ] The comment matches the code; the three wordings carry their old meaning.
+- [ ] `pnpm docs:budget` shows `components.md` at or under 10240 B; no rule or link lost.
+- [ ] `risa check --quick "slice hand-off"` passes (a comment in a test file changed).
 
 **Blocks:** none. **Blocked by:** none.
