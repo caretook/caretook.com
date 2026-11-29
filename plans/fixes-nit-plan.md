@@ -17,6 +17,8 @@ Wave 1 (slices 1–3) landed in dev (72298bc8). Wave 2 (slices 4–7) landed as 
 
 Idle hand-over, no slice in flight.
 
+**2026-11-29 (fixes-nit, boundary check 3):** ingest found nothing new; B-1096 is still the only triaged fixes-nit item and still held (med-intervals `running`, hot `apps/web/app/routes/app/groups/medications/`). This session isn't rotating idle again: it asked med-intervals' orchestrator (Capt Burnham · prd-med-intervals) to message it when its last wave lands, and it waits in the background for med-intervals' registry row to leave `running`. Then: `risa sync`, write wave 8 (slice 15, B-1096), run it.
+
 **2026-11-29 (fixes-nit, boundary check 2):** ingest found nothing new; B-1096 still the only triaged fixes-nit item and still held: med-intervals is now `running` (hot `apps/web/app/routes/app/groups/medications/`). No wave 8 written; rotated idle. Next session: recheck that hold.
 
 **2026-11-29 (fixes-nit, boundary check):** ingest found nothing new; the only triaged fixes-nit item is B-1096 (move the print sheets into a shared print folder), still held: med-intervals is `planned`, not landed, and its hot files cover `apps/web/app/routes/app/groups/medications/`. No wave 8 written; rotated idle. Next session: recheck that hold.
