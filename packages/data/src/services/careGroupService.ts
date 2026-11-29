@@ -6,6 +6,7 @@ import { DEFAULT_PAGE_SIZE, isOwnerRole, SYSTEM_USER } from "../constants";
 import { dbMayFail, txOrDb, withTransaction } from "../db";
 import {
   careGroupInviteSchema,
+  careGroupJoinRequestSchema,
   careGroupSchema,
   confirmsGroupName,
   googleCalendarConnectionSchema,
@@ -132,6 +133,16 @@ const skipGroupMail = (tx: Tx, groupId: string) =>
       like(outbox.idempotencyKey, `groupInvite:${id}:%`),
       like(outbox.idempotencyKey, `ownerInvite:${id}:%`),
     ]);
+    // Join mail is keyed `<kind>:<requestId>:<userId>`; a decline links only to `/app`.
+    const requests = await db
+      .select({ id: careGroupJoinRequestSchema.id })
+      .from(careGroupJoinRequestSchema)
+      .where(eq(careGroupJoinRequestSchema.groupId, groupId));
+    const joinKeys = requests.flatMap(({ id }) =>
+      (["joinRequested", "joinApproved", "joinDeclined"] as const).map((kind) =>
+        like(outbox.idempotencyKey, `${kind}:${id}:%`),
+      ),
+    );
     await db
       .update(outbox)
       .set({ status: "skipped", lastError: "groupDeleted", updatedBy: SYSTEM_USER.id, updatedAt: sql`now()` })
@@ -142,6 +153,7 @@ const skipGroupMail = (tx: Tx, groupId: string) =>
             like(outbox.idempotencyKey, `reminder:%:${groupId}:%`),
             sql`position(${`/app/groups/${groupId}`} in ${outbox.text}) > 0`,
             ...inviteKeys,
+            ...joinKeys,
           ),
         ),
       );
