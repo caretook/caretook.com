@@ -4,21 +4,21 @@
 
 ## Status
 
-| Slice | Wave | State   | Merge into `prd/med-intervals` (slice commits) |
-| ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | landed  | da2ae3b0d (95723c510, cda78f2aa)               |
-| 2     | 2    | planned |                                                |
-| 3     | 3    | planned |                                                |
-| 4     | 4    | planned |                                                |
-| 5     | 4    | planned |                                                |
-| 6     | 5    | planned |                                                |
-| 7     | 6    | planned |                                                |
+| Slice | Wave | State          | Merge into `prd/med-intervals` (slice commits) |
+| ----- | ---- | -------------- | ---------------------------------------------- |
+| 1     | 1    | landed         | da2ae3b0d (95723c510, cda78f2aa)               |
+| 2     | 2    | running (opus) |                                                |
+| 3     | 3    | planned        |                                                |
+| 4     | 4    | planned        |                                                |
+| 5     | 4    | planned        |                                                |
+| 6     | 5    | planned        |                                                |
+| 7     | 6    | planned        |                                                |
 
 **From the user:** (none yet)
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now (2026-11-28):** wave 1 landed in dev through PR #384 (integration; `--no-review`: Codex out of credits; CI `file`, only dev's B-1101 project-data test). Slice 1 worktree removed; medications.md gained an _Intervals_ line. **Next: wave 2, slice 2 (ready; on opus).** B-938 stays in progress (med-intervals-2 finishes it). Slice 1 notes for later slices: `intervalSlots` needs `now` (the weekly sheet, slice 7, needs its own grid walk or an option); a from-given dose answers however late, so ids key by the instance's `at`. `fixes-bug` has `apps/web/app/lib/medications/` hot: sync before slice 3.
+**Now (2026-11-28):** wave 1 landed in dev through PR #384 (integration; `--no-review`: Codex out of credits; CI `file`, only dev's B-1101 project-data test). Slice 1 worktree removed; medications.md gained an _Intervals_ line. **Wave 2 (2026-11-28, fresh session):** synced (dev had only backlog commits); slice 2 started on opus. B-938 stays in progress (med-intervals-2 finishes it). Slice 1 notes for later slices: `intervalSlots` needs `now` (the weekly sheet, slice 7, needs its own grid walk or an option); a from-given dose answers however late, so ids key by the instance's `at`. `fixes-bug` has `apps/web/app/lib/medications/` hot: sync before slice 3.
 
 ## Architectural decisions
 
