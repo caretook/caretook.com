@@ -1,5 +1,4 @@
 import type { Route } from "./+types/route";
-import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 import type { GroupRow } from "~/lib/timeline/timeline.sync";
 
@@ -56,11 +55,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   return importProviders(db, group.id, source, form.getAll("id").map(String));
 }
 
-/** The source lists are live, so an import doesn't rerun the loader. */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (formMethod) return false;
-  return defaultShouldRevalidate;
-}
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function ImportProvidersSheet({ loaderData }: Route.ComponentProps) {
   const { groups } = loaderData;
