@@ -8,16 +8,16 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now:** wave 1 merged (slices 1, 2, 3; opus each); wave CI run at tier `components` requested. Slice worktrees kept until green. Slice 4 started (worktree `.loops/tags-4-4`, opus agent) while the wave 1 run is out. Notes: slice 1 also changed `easyRoleRedirect` (easy roles on `/planner/tags` land on Upcoming; Past still goes to the Timeline) and renamed the Planner `TabNav` label in 9 tests; slice 1 was 18 files (over budget, mostly the label rename). B-1087 filed (fixes-bug) from slice 2.
+**Now (2026-11-28, hand-over):** wave 1 (slices 1–3) **landed** in dev through PR #369 (components verdict run 46204994084 on e1bbffcc, integration recheck run 46205935196 on 65216233 after `risa sync --force` past dev brake B-1071; Codex clean; to-test `to-test/2026-11-28-1925-tags-4.md`). Docs folded (tags, appointments, search; app-shell's `tagsView` waits for slice 6). Slice 4 (opus) handed off on 346d6dd5a and merged after the landing (SHA below); its worktree `.loops/tags-4-4` stays until wave 2 is green. Next session: wave 2's CI run (`risa tier`), land, then slice 5. Browser checks: `--changed` only, never `--suite` unasked (the user's standing rule); layout-offline flaked once under load, passed alone 3x (B-1089, fixes-tooling). Filed: B-1087 (fixes-bug; prd-fixes-bug waited on this landing and was told). Notes: slice 1 changed `easyRoleRedirect` (easy roles on `/planner/tags` land on Upcoming; Past still goes to the Timeline); slice 4's row re-read on a row-only edit has no test of its own.
 
-| Slice | Wave | State   | Merge into `prd/tags-4` (slice commits) |
-| ----- | ---- | ------- | --------------------------------------- |
-| 1     | 1    | merged  | 7e738f7d8 (1363a73c9)                   |
-| 2     | 1    | merged  | ee10842f2 (dd68e8369)                   |
-| 3     | 1    | merged  | 9efb7b67f (12c7f2d9f)                   |
-| 4     | 2    | started |                                         |
-| 5     | 3    | planned |                                         |
-| 6     | 4    | planned |                                         |
+| Slice | Wave | State                  | Merge into `prd/tags-4` (slice commits) |
+| ----- | ---- | ---------------------- | --------------------------------------- |
+| 1     | 1    | merged                 | 7e738f7d8 (1363a73c9)                   |
+| 2     | 1    | merged                 | ee10842f2 (dd68e8369)                   |
+| 3     | 1    | merged                 | 9efb7b67f (12c7f2d9f)                   |
+| 4     | 2    | handed off (346d6dd5a) |                                         |
+| 5     | 3    | planned                |                                         |
+| 6     | 4    | planned                |                                         |
 
 ## Architectural decisions
 
