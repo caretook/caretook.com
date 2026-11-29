@@ -295,10 +295,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1102 | bug | landed | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/layout/groupMenuPeriod.browser.test.tsx: the group menu's care period a group without… |
 | B-1103 | bug | landed | fixes-bug | prd/fixes-bug | CI: the build job fails on dev |
 | B-1104 | bug | landed | fixes-tooling | prd/fixes-tooling | Flaky booklet browser test: unticking the front page empties ?pages= and disables Print |
-| B-1105 | bug | ready | med-intervals | prd/med-intervals | From-given interval chain seeds from the newest dose before yesterday even when it was an extra, so an overdue instance shifts when the query window moves |
-| B-1106 | bug | ready | med-intervals | prd/med-intervals | Switching a medication from a clock schedule to an interval drops yesterday's clock slots, so its given and missed doses vanish from yesterday and missed |
-| B-1107 | bug | ready | med-intervals | prd/med-intervals | Timeline medication strip shows the wrong next interval dose after today's last one: it assumes tomorrow repeats today's first time |
-| B-1108 | bug | ready | med-intervals | prd/med-intervals | A from-given interval dose overdue over a day gets different slot ids depending on when it's logged, so two offline members can write duplicates |
+| B-1105 | bug | landed | med-intervals | prd/med-intervals | From-given interval chain seeds from the newest dose before yesterday even when it was an extra, so an overdue instance shifts when the query window moves |
+| B-1106 | bug | landed | med-intervals | prd/med-intervals | Switching a medication from a clock schedule to an interval drops yesterday's clock slots, so its given and missed doses vanish from yesterday and missed |
+| B-1107 | bug | landed | med-intervals | prd/med-intervals | Timeline medication strip shows the wrong next interval dose after today's last one: it assumes tomorrow repeats today's first time |
+| B-1108 | bug | landed | med-intervals | prd/med-intervals | A from-given interval dose overdue over a day gets different slot ids depending on when it's logged, so two offline members can write duplicates |
 | B-1109 | bug | triaged | fixes-bug |  | CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d… |
 | B-1110 | bug | triaged | med-intervals |  | Saving a medication form drops an interval schedule's own amount (only the connector can set it), so an edit silently clears it |
 | B-1111 | change | ready | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/routes/app/groups/timeline/ (part of B-907) |
@@ -1716,7 +1716,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1105 · bug · From-given interval chain seeds from the newest dose before yesterday even when it was an extra, so an overdue instance shifts when the query window moves
 
-- status: ready
+- status: landed
 - prd: med-intervals
 - owner: prd/med-intervals
 - commit: 65af93c7d
@@ -1725,7 +1725,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1106 · bug · Switching a medication from a clock schedule to an interval drops yesterday's clock slots, so its given and missed doses vanish from yesterday and missed
 
-- status: ready
+- status: landed
 - prd: med-intervals
 - owner: prd/med-intervals
 - commit: 65af93c7d
@@ -1734,7 +1734,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1107 · bug · Timeline medication strip shows the wrong next interval dose after today's last one: it assumes tomorrow repeats today's first time
 
-- status: ready
+- status: landed
 - prd: med-intervals
 - owner: prd/med-intervals
 - commit: 4bbca2df9
@@ -1744,7 +1744,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1108 · bug · A from-given interval dose overdue over a day gets different slot ids depending on when it's logged, so two offline members can write duplicates
 
-- status: ready
+- status: landed
 - prd: med-intervals
 - owner: prd/med-intervals
 - commit: 4bbca2df9
