@@ -15,7 +15,7 @@
 | 1     | 1    | started |                                                |
 | 3     | 1    | started |                                                |
 | 4     | 1    | started |                                                |
-| 5     | 1    | started |                                                |
+| 5     | 1    | handed off (f4dd18d6c, check green) |                                                |
 | 6     | 1    | started |                                                |
 | 2     | 2    | planned |                                                |
 
