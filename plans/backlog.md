@@ -284,7 +284,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1143 | change | ready | fixes-ui | prd/fixes-ui | The /app header's buttons (search, group menu, account menu) are 32px tall, under the 44px tap target |
 | B-1144 | bug | ready | fixes-ui | prd/fixes-ui | Sign-out browser check (session-end) flaked on the staging candidate: tapping a row's kind filter… |
 | B-1145 | change | triaged | fixes-ui |  | Timeline rows: the ⋯ menu sits above the author's avatar in both looks (Condensed puts it to the… |
-| B-1146 | feature | inbox |  |  | As-needed medications: a minimum hours between doses (e.g. at least 4 h), shown on Today and the… |
+| B-1146 | feature | triaged | med-intervals-2 |  | As-needed medications: a minimum hours between doses (e.g. at least 4 h), shown on Today and the… |
 
 ## Items
 
@@ -1461,9 +1461,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1146 · feature · As-needed medications: a minimum hours between doses (e.g. at least 4 h), shown on Today and the…
 
-- status: inbox
-- prd:
+- status: triaged
+- prd: med-intervals-2
 - owner:
 - commit:
 
 - 2026-11-29 (Robert Bo Davis): From the inbox: As-needed medications: a minimum hours between doses (e.g. at least 4 h), shown on Today and the medication as when the next dose is allowed, and in the schedule text; the same stored field the printed as-needed dose log (B-1028) needs (user, 2026-11-29) (inbox key 5acbeb92654e)
+- 2026-11-29 (Robert Bo Davis): Triaged to med-intervals-2: same schedule jsonb and form as interval Med times (B-981); lands before care-booklet-4, whose as-needed dose log (B-1028) prints this gap
