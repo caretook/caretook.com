@@ -5,14 +5,7 @@ import type { ReactNode } from "react";
 import { Link2, UserRound, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import {
-  TodoQuickAdd,
-  TodoRepeatMark,
-  TodoTick,
-  TodoUndoStatus,
-  useQuickAddChains,
-  useTodoTick,
-} from "~/components/todos";
+import { TodoQuickAdd, TodoRepeatMark, TodoTick, useQuickAddChains, useTodoTick } from "~/components/todos";
 import { Badge, Button, ComboBox, IconButton, Message, TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
@@ -176,7 +169,6 @@ export function EntryTodos({ entryId, kind }: { entryId: string; kind: "note" | 
           {done.map(row)}
         </ul>
       )}
-      <TodoUndoStatus groupId={group.id} />
       {(tickError || error) && <Message tone="error">{tickError || error}</Message>}
     </section>
   );

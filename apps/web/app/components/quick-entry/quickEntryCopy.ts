@@ -3,8 +3,11 @@ import type { QuickEntryCommand, QuickEntryPage } from "@caretook/data/domain";
 
 import { jumpDayText } from "../../lib/timeline/timelineJump";
 
+/** The feature name wherever the app says it. */
+export const JOT = "Jot";
+
 /** The still prompt in the empty box. */
-export const QUICK_ENTRY_PLACEHOLDER = "Type what happened…";
+export const QUICK_ENTRY_PLACEHOLDER = "Jot down what happened…";
 
 /** The names the examples use when the group has none of its own (fictional). */
 export const EXAMPLE_PROVIDER = "Dr Lee";

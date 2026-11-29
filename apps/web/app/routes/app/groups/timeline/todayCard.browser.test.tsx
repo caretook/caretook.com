@@ -15,7 +15,7 @@ import * as timeline from "./route";
 import { TIMELINE_URL } from "./timelineWorld";
 import { deviceTime } from "../../../../../test/zone";
 
-// The Today card (timeline-ux slice 5, B-169) on a fixed clock: 10:00 on
+// The Today card (B-169) on a fixed clock: 10:00 on
 // Wed Jun 9 2027 in Los Angeles, the recipient's zone (passes read in hers,
 // events in the viewer's). Its rows (vitals, the next appointment,
 // the medications due and the todos) each show only with something to say,
@@ -355,7 +355,7 @@ describe("the todos row", () => {
   });
 
   test("a step due today is named itself (no tree on one line); its link opens the Todos page", async () => {
-    // todo-subtasks-3 slice 3 (B-941): the parent is due later, its step today.
+    // B-941: the parent is due later, its step today.
     const trip = todo({ title: "Plan the clinic trip", dueOn: "2027-06-12" });
     const step = todo({ title: "Book the ride", dueOn: TODAY, parentId: trip.id });
     const device = await open([DAY_NOTE, trip, step]);

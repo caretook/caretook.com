@@ -60,7 +60,7 @@ const groupLabel = (group: { name: string; recipientName: string | null }) =>
 
 /**
  * None of the member's groups allow assistants: each group with the switch
- * off, where a member who isn't an owner asks its owners (connectors-2) and
+ * off, where a member who isn't an owner asks its owners and
  * an owner gets a link to turn it on.
  */
 export function NoEligibleGroups({ offGroups }: { offGroups: OffGroup[] }) {

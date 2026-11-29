@@ -117,10 +117,10 @@ export const buildCards = (
   });
 
 /**
- * The catalog check on symptom cards (symptom-catalog), on the device's
+ * The catalog check on symptom cards, on the device's
  * catalog: the parser already took an exact match's spelling, so a name
  * with similar ones (`similarSymptoms`) saves as the closest one by
- * default (symptom-catalog-2), its card offering the others and "Add new".
+ * default, its card offering the others and "Add new".
  * An answer to "Use <name>" saves that name; "Add new" saves the name as
  * typed. Unlike the symptom sheet, which asks (`SymptomGate`), quick entry
  * doesn't stop the line. Pure.

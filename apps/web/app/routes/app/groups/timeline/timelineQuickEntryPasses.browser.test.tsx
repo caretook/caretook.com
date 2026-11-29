@@ -10,7 +10,7 @@ import { QuickEntryBox } from "~/components/quick-entry";
 import { clearUndo } from "~/lib/medications/passUndo";
 import { runActions } from "~/lib/assistant/quickEntry.sync";
 import * as newDose from "./new-dose/route";
-import * as timeline from "./route";
+import * as timeline from "./timelineWithBox";
 import { TIMELINE_URL } from "./timelineWorld";
 import { found, waitUntil } from "../../../../../test/found";
 import { dayInZone, timeInZone } from "@caretook/data/domain";

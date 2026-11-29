@@ -10,7 +10,7 @@ import { at, condition, conditionChangeEntry, fx } from "../../../../../test/fix
 import { found } from "../../../../../test/found";
 import { accentClass } from "~/components/ui";
 import { KIND_META, TODO_CHIP } from "~/lib/timeline/entryDisplay";
-import * as timeline from "./route";
+import * as timeline from "./timelineWithBox";
 import { iconOf, openTimeline, rowOf, TIMELINE_URL } from "./timelineWorld";
 
 // The entry-type colours as painted: a timeline day with one entry of every

@@ -57,7 +57,7 @@ const LIST_CLASS = "rounded-box border-base-300 bg-base-100 divide-base-200 divi
  * indented under it; a step due before its top-level todo shows under its
  * dimmed ancestors. With subtasks on their own (`data.parentOf`, todo-links-2)
  * each tree is one todo, a subtask's card with its "Part of" line. Writers get each row's quick add. One tick for the list
- * (Undo in the route's `TodoUndoStatus`).
+ * (Undo in the shared toast).
  * `readOnly` (the easy roles' Planner): no ⋯ menus, no filter links, and tags as chips only.
  */
 export function UpcomingList({

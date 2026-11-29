@@ -10,7 +10,7 @@ import { groupTagUsesQuery, tagsQuery } from "~/lib/tags/tags.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { TagSettingsRow } from "./TagSettingsRow";
 
-// `…/settings/tags` (tags-3 slice 2). Shared by web + native. The group's
+// `…/settings/tags`. Shared by web + native. The group's
 // one tag list, A to Z, from the device's copy (live, so it follows another
 // device's change), each with how many live records carry it (one counts
 // query for the list). Rename, Color, Merge and Delete are local writes like the

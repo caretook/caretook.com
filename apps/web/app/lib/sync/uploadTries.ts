@@ -1,4 +1,4 @@
-// The upload's try counter (sync-safety, B-286): how often the server has
+// The upload's try counter (B-286): how often the server has
 // answered `failed` for the op at the head of the queue, and since when. The
 // uploader sets an op aside after `SET_ASIDE_TRIES` tries spread over at least
 // `SET_ASIDE_SPAN_MS`, so a server fault on one change never holds the rest

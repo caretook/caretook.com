@@ -92,7 +92,7 @@ describe("the todo page", () => {
     await expect.poll(badge).toBe("Done");
     await expect.element(page.getByText(/^Done by you · today at \d\d:\d\d$/)).toBeInTheDocument();
     await expect
-      .element(page.getByRole("status").filter({ hasText: "Done: Call the pharmacy" }))
+      .element(page.getByRole("alertdialog", { name: "Done: Call the pharmacy" }))
       .toBeInTheDocument();
     const patch = (await device.queued()).find((w) => w.op === "PATCH");
     expect(Object.keys(patch?.data ?? {}).sort()).toEqual(["done_at", "done_by"]);

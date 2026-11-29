@@ -16,7 +16,7 @@ import { GoogleCard } from "./GoogleCard";
 import { showsGoogleCard } from "./googleCardView";
 import { RemindersCard } from "./RemindersCard";
 
-// `…/settings/calendar`: Calendar & reminders (calendars, appointments-2).
+// `…/settings/calendar`: Calendar & reminders (calendars).
 // Shared by web + native; every member, viewers included, sees their own.
 // The settings are server-only (`calendars.settings.*`), so the page needs a
 // connection; offline it shows this device's copy, and a change made then

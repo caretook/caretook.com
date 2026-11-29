@@ -34,7 +34,7 @@ import { localTryStore, tryCounter, tryKey } from "./uploadTries";
 // stops there: only the ops already answered are acknowledged, and the
 // upload throws so PowerSync retries the rest.
 //
-// Whole writes (sync-safety-3, B-294): one save is one local transaction, and
+// Whole writes (B-294): one save is one local transaction, and
 // the server applies a write (consecutive ops sharing `write`, the entry's
 // transaction id) in one transaction. So a batch never ends partway through a
 // write: it holds whole writes up to UPLOAD_BATCH ops, or one write alone up

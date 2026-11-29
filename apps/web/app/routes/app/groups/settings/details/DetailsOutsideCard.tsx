@@ -9,7 +9,7 @@ export const DETAILS_OUTSIDE_EXPLAINED =
   "Members can choose to include titles, places and providers in their own reminder emails, calendar feeds and Google Calendar. Turn this off to keep what leaves Caretook generic for everyone.";
 
 /**
- * The owners' "Details outside Caretook" switch (calendars, appointments-2):
+ * The owners' "Details outside Caretook" switch (calendars):
  * online, through `calendars.group.setDetailsAllowed`. `allowed` is the
  * device's copy (live); the choice shows while it saves and until the
  * group's row syncs back, and a refused change shows what's saved with the

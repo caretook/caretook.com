@@ -1,7 +1,7 @@
 import { Repeat } from "lucide-react";
 
 /**
- * The mark on a repeating todo (planner-2), beside its due line in rows and
+ * The mark on a repeating todo, beside its due line in rows and
  * cards: a lucide `Repeat`, named "Repeats" for screen readers, as the
  * appointments' `RepeatMark`. Nothing for a todo that doesn't repeat.
  */

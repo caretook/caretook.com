@@ -251,7 +251,7 @@ describe("group settings → Assistants", () => {
   });
 });
 
-// Read only (assistant-access): the owner's choice while assistants are on,
+// Read only: the owner's choice while assistants are on,
 // everyone else's status from the device's copy.
 const readOnlyToggle = () => page.getByRole("switch", { name: "Read only" });
 const readOnlyStatus = () =>

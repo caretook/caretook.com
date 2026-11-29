@@ -52,7 +52,7 @@ export const FIELD = {
   quantity: "quantity",
   refillsLeft: "refillsLeft",
   rxNumber: "rxNumber",
-  /** A chosen condition the medication is for (one hidden field each; conditions slice 4). */
+  /** A chosen condition the medication is for (one hidden field each). */
   conditionId: "conditionId",
 } as const;
 
