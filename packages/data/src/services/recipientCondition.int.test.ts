@@ -7,7 +7,7 @@ import { careRecipientSchema } from "../db/schema";
 import { isError } from "../errors";
 import { recipientConditionService } from ".";
 
-// The recipient's conditions (conditions slice 1): writers add, edit,
+// The recipient's conditions: writers add, edit,
 // resolve, reactivate and delete; viewers and outsiders can't; another
 // group's recipient is refused; "No known conditions" is cleared by an add
 // and refused while conditions are on file. Every test builds its own group

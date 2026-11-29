@@ -19,7 +19,7 @@ import { isError, newError } from "../errors";
 import { careGroupMemberModel, tagModel } from "../models";
 import { isSystemUser, rejectError } from "../permissions";
 
-// A care group's shared tag list (tags PRD). Write through here: the key is
+// A care group's shared tag list. Write through here: the key is
 // derived from the name (`tagKey`) and the id from the group, the key and a
 // counter (`tagId`), so a device's offline create, its replay and another
 // device's create of the same name land on one tag. A rename keeps the id

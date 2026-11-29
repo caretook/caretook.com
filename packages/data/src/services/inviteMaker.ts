@@ -9,7 +9,7 @@ import { careGroupMemberModel } from "../models";
 // The invite maker's recheck, shared by careGroupInviteService (accepting an
 // invite, asking with a link) and joinRequestService (approving a request
 // that came through a link). Its own module, since careGroupInviteService
-// already imports joinRequestService (account-security-2 slice 3, B-1017).
+// already imports joinRequestService (B-1017).
 
 /**
  * Whether the invite's maker may still make it: a member's invite or link
