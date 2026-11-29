@@ -9,7 +9,7 @@ import { WaitlistFilterForm } from "./WaitlistFilterForm";
 import { WaitlistTable } from "./WaitlistTable";
 import { hasFilters, pageCount, parseWaitlistSearch, waitlistSearch } from "./waitlistFilters";
 
-// /admin/waitlist (marketing slice 5): everyone on the waitlist, newest
+// /admin/waitlist: everyone on the waitlist, newest
 // first, a page at a time, filtered by when they joined, who they care for
 // and where they came from, with the matching count and a CSV export of
 // exactly those rows. Read-only, and only what visitors typed into the form.

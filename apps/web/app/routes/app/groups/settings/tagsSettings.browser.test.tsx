@@ -12,11 +12,11 @@ import { found } from "../../../../../test/found";
 import { QuickTags } from "~/components/tags";
 import { mergeTags } from "~/lib/tags/tags.sync";
 
-// The Tags page in group settings (tags-3 slice 2): the group's tags A to
+// The Tags page in group settings: the group's tags A to
 // Z, each a chip in its color with a live count of the live records carrying
 // it (one counts query); rename and recolor for whoever `canRenameTag`
 // allows, Delete for owners after the count confirm; a viewer sees the list
-// only. Merge (slice 4), owners only: the other tags in a select, a confirm
+// only. Merge, owners only: the other tags in a select, a confirm
 // naming both and the count, then every record carrying it has the other
 // tag once. The rules are tagRules.test.ts's; the picker's own rename and delete
 // are timelineTagEdit.browser.test.tsx's. A tag's count links to search's

@@ -1,10 +1,10 @@
-// A timeline layout change made offline isn't lost (quick-fixes slice 2):
+// A timeline layout change made offline isn't lost:
 // it's kept pending on the device and reaches the server on the next online
 // load. Online it saves at once, and sign-out clears pending changes. The
 // layout also follows the account: a change made in another browser shows on
 // this one's next load, over its own cached copy.
 //
-// Units save the same way (quick-fixes slice 30): °F → °C chosen offline in
+// Units save the same way: °F → °C chosen offline in
 // Settings is pending, and the next online load sends it.
 //
 // What one device decides is settings.browser.test.tsx's: the Settings <->
@@ -90,8 +90,10 @@ test("a layout change made offline reaches the server; units too", { tag: "@smok
     await test.step("online: the server has cards at once", async () => {
       await expect.poll(serverView).toBe("cards");
     });
+    // The server commits before its answer reaches the page, and saveSettings
+    // clears the pending key only on that answer: poll, don't read once.
     await test.step("online: nothing left pending", async () => {
-      expect(await pendingCount(page)).toBe(0);
+      await expect.poll(() => pendingCount(page)).toBe(0);
     });
     await setView(page, "Condensed");
     await test.step("online: switching back saves too", async () => {

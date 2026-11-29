@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 
 import { Layout, links } from "./root";
 
-// The document head's install tags (onboarding slice 2), on every page.
+// The document head's install tags, on every page.
 
 const head = () => {
   // Inside the stub, which gives Layout's <Meta>, <Links> and <Scripts> their router.

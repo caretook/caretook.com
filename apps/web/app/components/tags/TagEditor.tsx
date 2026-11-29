@@ -10,7 +10,7 @@ import { DeleteTagDialog } from "./DeleteTagDialog";
 const NO_USES: { uses: number }[] = [];
 
 /**
- * One tag's rename in the picker (tags PRD): the name in a box, saved as a
+ * One tag's rename in the picker: the name in a box, saved as a
  * local write (every chip follows), with a taken name refused inline. For an
  * owner, Delete too, after a native <dialog> naming how many records carry
  * the tag; the records stay. Who may open it is the picker's
@@ -32,7 +32,9 @@ export function TagEditor({
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), []);
   const q = tagUsesQuery(tag.id);
-  const uses = Number(useLiveQuery<{ uses: number }>(q.sql, q.params, NO_USES)[0]?.uses ?? 0);
+  // The count is a row once the query answers; until then it's unknown, not 0.
+  const usesRow = useLiveQuery<{ uses: number }>(q.sql, q.params, NO_USES)[0];
+  const uses = usesRow ? Number(usesRow.uses) : null;
 
   const save = async () => {
     setError(null);
@@ -83,8 +85,9 @@ export function TagEditor({
       {canDelete && (
         <DeleteTagDialog
           tag={tag}
-          uses={uses}
-          open={confirming}
+          uses={uses ?? 0}
+          // Held shut until the count is known, so it never says "no records" for a tag in use.
+          open={confirming && uses !== null}
           onClose={() => setConfirming(false)}
           onDeleted={onDone}
           onError={setError}

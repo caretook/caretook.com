@@ -11,7 +11,7 @@ import {
   NoEligibleGroups,
 } from "./ConnectConsent";
 
-// /connect (web only, connectors PRD): the consent step of connecting a
+// /connect (web only): the consent step of connecting a
 // member's own AI assistant. Better Auth's OAuth plugin sends the member
 // here with a signed query; signed out, they sign in first and come back.
 // They pick one care group (only groups whose owners turned Assistants on),

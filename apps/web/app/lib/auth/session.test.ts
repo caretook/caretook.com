@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { confirmedSessionId, signOutOnServer } from "./pendingSignOut";
 import { endSession, requireSession, wipeDevice } from "./session";
 
-// The session check's two new duties (sync-safety slice 4, B-290), with the
+// The session check's two new duties (B-290), with the
 // server and the local database faked:
 // - a sign-out left pending offline is finished first, and the answer is
 //   signed out without asking who is signed in; the marker clears only once

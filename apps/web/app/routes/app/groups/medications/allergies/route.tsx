@@ -5,7 +5,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup } from "~/lib/app-shell/group";
 
 // Shared by web + native. `medications/<tab>/allergies`: the old allergies
-// sheet. Allergies are managed on the profile now (fixes-ui slice 34), so a
+// sheet. Allergies are managed on the profile now, so a
 // bookmark or an old link lands there: a writer on the profile's allergies
 // sheet, a viewer on the profile.
 

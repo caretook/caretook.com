@@ -12,10 +12,10 @@ import { found } from "../../../../test/found";
 import { connectReturn, ConnectSuccess } from "./ConnectConsent";
 import * as connect from "./route";
 
-// /connect (connectors PRD), on loader data: the client and where it returns
+// /connect, on loader data: the client and where it returns
 // to, the group picker, the scope by role (a viewer reads only), Connect
 // disabled until the consent is ticked, Cancel, the dead ends, and the
-// success step (connectors-2): the group, three examples, Return and the
+// success step: the group, three examples, Return and the
 // auto-return. Leaving the page is `connectReturn.go`, stood in for here. Which
 // groups are eligible, the signed query, the grant and the code are the
 // server's: packages/api/src/connectors/oauth.int.test.ts and
@@ -231,7 +231,7 @@ describe("/connect", () => {
   });
 });
 
-// The empty state's groups (connectors-2 slice 2): each group with the
+// The empty state's groups: each group with the
 // switch off, where a member who isn't an owner asks its owners.
 const ASKED_AT = new Date(Date.now() - 86_400_000).toISOString();
 const offPage: ConnectPage = {

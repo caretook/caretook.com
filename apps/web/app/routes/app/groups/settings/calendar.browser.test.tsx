@@ -14,7 +14,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { found } from "../../../../../test/found";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 
-// Calendar & reminders (calendars, appointments-2 slice 4): each member's own
+// Calendar & reminders: each member's own
 // page, viewers included, with its four cards in order; the details consent
 // on and off; the owners keeping details private (on the device, live);
 // offline, and a change made then sent once the connection is back. Then

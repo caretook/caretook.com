@@ -9,7 +9,7 @@ import { getByCss } from "../../../../../test/locators";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
 import { JUNE, openProfile, PROFILE_URL, sections } from "./profileWorld";
 
-// The recipient's allergies on the profile (fixes-ui slice 34; they were a
+// The recipient's allergies on the profile (they were a
 // medications sheet): the section for each role and state (on file, most
 // severe first and a severe one marked; No known allergies; not recorded),
 // No known allergies recorded and cleared from the section, the sheet over

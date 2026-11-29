@@ -1,7 +1,7 @@
 import { localCopyFate } from "./localCopyRules";
 
 // A local copy kept for its owner after the server ended their session with
-// changes still waiting to upload (sync-safety slice 4, B-290). The copy
+// changes still waiting to upload (B-290). The copy
 // stays closed behind sign-in: the same person's next sign-in reopens it and
 // uploads (`open` in lib/sync/client.ts clears the mark), anyone else's wipes
 // it first, and past `KEPT_COPY_LIMIT_MS` the next app start wipes it

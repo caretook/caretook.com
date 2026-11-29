@@ -6,8 +6,8 @@ import * as print from "./route";
 import { renderWithDevice } from "../../../../../../test/device";
 import { allergy, condition, fx, TEST_GROUP } from "../../../../../../test/fixtures";
 
-// The emergency sheet's allergies and conditions (quick-fixes slice 41,
-// B-112) from the device's copy, and a change arriving before it's printed.
+// The emergency sheet's allergies and conditions (B-112) from the device's
+// copy, and a change arriving before it's printed.
 // Their order, wording and the none / not recorded lines are unit tested
 // (emergencyPrintSheet.test.ts, allergies.test.ts); the sheet's flow and print
 // media are in emergencySheetPage.browser.test.tsx.

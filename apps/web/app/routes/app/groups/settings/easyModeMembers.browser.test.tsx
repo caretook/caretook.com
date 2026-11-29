@@ -9,8 +9,8 @@ import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP } from "../../../../../test/fixtures";
 
-// The easy roles replaced the managers' Easy mode and Locked switches
-// (simple-mode PRD, slice 3): Members has no switches for anyone, and a
+// The easy roles replaced the managers' Easy mode and Locked switches:
+// Members has no switches for anyone, and a
 // member's easy view is their role, chosen in the same menu as any other
 // (the picker's groups and descriptions are groupSettings.browser.test.tsx's).
 

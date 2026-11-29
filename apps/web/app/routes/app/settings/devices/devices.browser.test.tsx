@@ -16,7 +16,7 @@ import { OFFLINE_DEVICES } from "./devices";
 // Account settings → Devices (devices.mjs's screen steps, B-124): the list,
 // Sign out on one device and everywhere else, and the offline notice, against
 // a stand-in for Better Auth's session calls. Then the connected assistants
-// (connectors slice 5), against a stand-in for `connector.listMine` and
+// against a stand-in for `connector.listMine` and
 // `connector.revoke`. That a signed-out device's next
 // session check goes to sign-in, on a real server, is session-end.mjs's.
 
@@ -350,7 +350,7 @@ describe("the Devices page's connected assistants", () => {
   });
 });
 
-// The connect guide (connectors-2 slice 1), after the connected assistants,
+// The connect guide, after the connected assistants,
 // by the member's groups on the device.
 const MCP_URL = mcpUrl(import.meta.env.VITE_API_ORIGIN, location.origin);
 const guide = () => document.querySelector<HTMLElement>('section[data-section="connect-guide"]');

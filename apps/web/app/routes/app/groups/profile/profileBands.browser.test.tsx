@@ -5,7 +5,7 @@ import { fx, hoursAgo } from "../../../../../test/fixtures";
 import { getByCss } from "../../../../../test/locators";
 import { openProfile } from "./profileWorld";
 
-// The profile in bands (ui-kit slice 7): the header band, then each section
+// The profile in bands: the header band, then each section
 // as a named band in today's order. A viewer sees the sections they saw
 // before and the "more details" line, and the bands still alternate with the
 // writers' sections absent. No card surfaces are left on the page. Each
