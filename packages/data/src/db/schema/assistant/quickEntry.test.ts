@@ -2,7 +2,8 @@ import type { QuickEntryContext, QuickEntryReading } from "./quickEntry";
 
 import { describe, expect, test } from "vitest";
 import { assistantActionZSchema } from "./assistantActions";
-import { QUICK_ENTRY_VITAL_WORDS, editDistance, parseQuickEntry, splitQuickEntry } from "./quickEntry";
+import { editDistance, parseQuickEntry, splitQuickEntry } from "./quickEntry";
+import { IMPLYING_UNITS, UNIT_WORDS, VITAL_WORDS } from "./quickEntryVitalWords";
 import { findTime } from "../../../domain/assistant/quickEntryTime";
 import { QUICK_ENTRY_VOCABULARY } from "../../../domain/assistant/quickEntryVocabulary";
 
@@ -307,7 +308,7 @@ describe("vitals", () => {
 });
 
 describe("a vital's word reads on either side of its number, spaced or not (B-1148)", () => {
-  type VitalType = (typeof QUICK_ENTRY_VITAL_WORDS.keywords)[number][1];
+  type VitalType = (typeof VITAL_WORDS)[number][1];
   /** A keyword and a value each vital reads, in the context's units (°F, lb, mg/dL, mL). */
   const SAMPLE: Record<VitalType, { keyword: string; value: string }> = {
     bloodPressure: { keyword: "bp", value: "120/80" },
@@ -323,7 +324,7 @@ describe("a vital's word reads on either side of its number, spaced or not (B-11
   };
   /** A value for a unit that isn't the context's. */
   const OTHER_UNIT_VALUE: Record<string, string> = { c: "37.2", kg: "70", "mmol/L": "6.1", "fl oz": "10" };
-  const typeOfUnit = (spec: (typeof QUICK_ENTRY_VITAL_WORDS.units)[string]): VitalType =>
+  const typeOfUnit = (spec: (typeof UNIT_WORDS)[string]): VitalType =>
     "fixed" in spec
       ? spec.fixed[0]!
       : (
@@ -334,27 +335,27 @@ describe("a vital's word reads on either side of its number, spaced or not (B-11
             volume: "urineOutput",
           } as const
         )[spec.measure];
-  const valueOfUnit = (spec: (typeof QUICK_ENTRY_VITAL_WORDS.units)[string]) =>
+  const valueOfUnit = (spec: (typeof UNIT_WORDS)[string]) =>
     ("unit" in spec && OTHER_UNIT_VALUE[spec.unit]) || SAMPLE[typeOfUnit(spec)].value;
   /** Number then word, spaced and joined; word then number, spaced and joined. */
   const forms = (word: string, value: string, lead = "") =>
     [`${value} ${word}`, `${value}${word}`, `${word} ${value}`, `${word}${value}`].map((f) => lead + f);
 
   const rows: [string, VitalType, string[]][] = [
-    ...QUICK_ENTRY_VITAL_WORDS.keywords.map(([words, type]): [string, VitalType, string[]] => [
+    ...VITAL_WORDS.map(([words, type]): [string, VitalType, string[]] => [
       `keyword "${words.join(" ")}"`,
       type,
       forms(words.join(" "), SAMPLE[type].value),
     ]),
-    ...Object.entries(QUICK_ENTRY_VITAL_WORDS.units).map(([unit, spec]): [string, VitalType, string[]] => [
+    ...Object.entries(UNIT_WORDS).map(([unit, spec]): [string, VitalType, string[]] => [
       `unit "${unit}" after a keyword`,
       typeOfUnit(spec),
       forms(unit, valueOfUnit(spec), `${SAMPLE[typeOfUnit(spec)].keyword} `),
     ]),
-    ...Object.entries(QUICK_ENTRY_VITAL_WORDS.implying).map(([unit, type]): [string, VitalType, string[]] => [
+    ...Object.entries(IMPLYING_UNITS).map(([unit, type]): [string, VitalType, string[]] => [
       `unit "${unit}" alone`,
       type,
-      forms(unit, valueOfUnit(QUICK_ENTRY_VITAL_WORDS.units[unit]!)),
+      forms(unit, valueOfUnit(UNIT_WORDS[unit]!)),
     ]),
   ];
 
