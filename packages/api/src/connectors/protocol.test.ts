@@ -300,7 +300,8 @@ describe("handleMcp's group argument", () => {
     },
   });
   const write = defineTool({ ...add, name: "write", handler: whoami.handler });
-  const registry = [whoami, write, echo];
+  const everywhere = defineTool({ ...whoami, name: "everywhere", acrossGroups: true });
+  const registry = [whoami, write, echo, everywhere];
 
   const maple = group(1, "Maple House", "readWrite");
   const birch = group(2, "Birch Lane", "read");
@@ -419,6 +420,24 @@ describe("handleMcp's group argument", () => {
     expect(seen).toEqual([]);
   });
 
+  it("a tool across groups: runs with none named, sees every group, stamps no grant, takes no group", async () => {
+    const reply = await call(twoGroups, "everywhere");
+    expect(resultOf(reply).isError).toBeFalsy();
+    expect(reply).not.toHaveProperty("usedGrantId");
+    expect(seen[0]?.connectionGroups).toEqual([maple, birch]);
+    // A group sent anyway is dropped, even one the connection doesn't reach.
+    expect(resultOf(await call(twoGroups, "everywhere", { group: "Nowhere" })).isError).toBeFalsy();
+
+    const listed = await handleMcp(request(2, "tools/list"), twoGroups, registry);
+    if (listed.kind !== "response") throw new Error(`expected a response, got ${listed.kind}`);
+    const tools = (listed.body as { result: { tools: { name: string; inputSchema: unknown }[] } }).result
+      .tools;
+    const schemaOf = (name: string) =>
+      tools.find((t) => t.name === name)?.inputSchema as { properties: Record<string, unknown> };
+    expect(schemaOf("everywhere").properties).not.toHaveProperty("group");
+    expect(schemaOf("whoami").properties).toHaveProperty("group");
+  });
+
   it("lists writes when any group may write, and every tool with an optional group", async () => {
     const namesFor = async (connection: McpConnection) => {
       const reply = await handleMcp(request(2, "tools/list"), connection, CONNECTOR_TOOLS);
@@ -426,6 +445,8 @@ describe("handleMcp's group argument", () => {
       const tools = (reply.body as { result: { tools: { name: string; inputSchema: unknown }[] } }).result
         .tools;
       for (const tool of tools) {
+        // list_groups answers for every group, so it takes none.
+        if (tool.name === "list_groups") continue;
         const schema = tool.inputSchema as { properties: Record<string, unknown>; required?: string[] };
         expect(schema.properties.group, tool.name).toMatchObject({ type: "string" });
         expect(schema.required ?? [], tool.name).not.toContain("group");
