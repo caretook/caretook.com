@@ -52,9 +52,15 @@ export function SearchFilterBar({
   useEffect(() => {
     sync.current = onChange;
   });
+  // Only a change to `?q=` itself goes back in the box: a filter choice keeps the
+  // query it was made with, and can render after the next keystroke, which a
+  // sync on every navigation would undo.
+  const shownQuery = useRef(urlQuery);
   useEffect(() => {
+    if (urlQuery === shownQuery.current) return;
+    shownQuery.current = urlQuery;
     if (!isFromSearchBox(location.state)) sync.current(urlQuery);
-  }, [location.key, location.state, urlQuery]);
+  }, [location.state, urlQuery]);
 
   const menu = filters(withQuery(location.search, value));
   return (
