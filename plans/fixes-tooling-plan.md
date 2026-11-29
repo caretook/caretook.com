@@ -25,7 +25,7 @@ Small tooling fixes: scripts, checks, tests and flakes. There is no PRD: this pl
 | 122   | B-1112 | merged                                                     | 9d6274ea0 |
 | 123   | B-1113 | merged                                                     | cfd5893c6 |
 | 124   | B-1114 | settings done 705f0f02a; continue agent on the rest (opus) | —         |
-| 125   | B-1115 | agent working (opus)                                       | —         |
+| 125   | B-1115 | half done a17f88e89; continue agent on the rest (opus)     | —         |
 
 ## Wave 1
 
