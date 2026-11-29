@@ -14,11 +14,12 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State  | Merge     |
-| ----- | ------ | ------ | --------- |
-| 111   | B-1125 | merged | 4d1904aa4 |
+| Slice | Item | State | Merge |
+| ----- | ---- | ----- | ----- |
 
-**Wave 39** (2026-11-29): synced dev (bca3da5be); slice 111 merged (4d1904aa4); CI components green (run 46264981096); sync skipped (up to date); PR #418, Codex out of credits: landing --no-review. Docs: toast `onClose` (components.md), todo Undo (todos.md).
+Idle hand-over after wave 39: no slice in flight.
+
+**Wave 39 landed** (2026-11-29): PR #418 (dev b74b98f), Codex out of credits (--no-review), CI components green (run 46264981096) + components on the forced-sync tip 13c32341 (run 46265893963; dev-brake notice B-1103 still up); no browser checks needed; to-test `2026-11-29-0814-fixes-bug.md`. B-1125 done (slice 111 merged 4d1904aa4: `toast()` gains `onClose`). Slice worktree removed.
 
 **Wave 37 landed** (2026-11-29): PR #409 (dev 3136071), Codex out of credits (--no-review), CI components green (runs 46251027852, 46251677366) + integration recheck after a forced dev sync (run 46252390637); no browser checks needed; to-test `2026-11-29-0532-fixes-bug.md`. B-1120 done (slice 110 merged e45940031); B-1109 closed as fixed by 50fa546d1 (same ci-key as B-1101). Slice worktree removed. `datastore:reset` was denied by the permission classifier this session (no stack here, so not needed).
 
