@@ -8,16 +8,16 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher). Slice agents on opus.
 
-**Now (2026-11-29):** wave 5 landed in dev through PR #408 (dev f1167d2a9), without Codex review (out of credits). Wave 6 started: slice 6 (the `LEFT` retry and the whole-tree collapse), worktree code-health-12-6 made, agent spawned on opus; watch running. Running topics at its start: fixes-bug (hot `apps/web/app/routes/app/groups/medications/print/week/`) and free-limits-2, so its seven `LEFT` files stay; the 36 `fixes-ui` files (fixes-ui not running) are retried. Hot files set to the guard plus those 36 files. When slice 6 merges, `risa backlog done B-1090`; at that landing note what stays in `LEFT` on B-1117 and fold docs (handbook _Docs at landing_), then `risa rm code-health-12`. Lessons: run Prettier after every _Status_ edit; dev moves fast, so rerun `risa sync` if `risa pr` asks for a merge; land carries a full green over a dev sync with a components recheck.
+**Now (2026-11-29):** wave 6: slice 6 handed off (6a2bd00bc, 49 comment lines in the 36 `fixes-ui` files; `SWEPT`'s `apps/` prefixes collapsed to `apps/`; `packages/` keeps four prefixes) and merged as 56ab0b6fd; B-1090 done; hot files back to the guard. Next: CI components run (`risa tier`), PR, Codex review, land, then note `LEFT` on B-1117, fold docs, `risa rm code-health-12`. `LEFT` still holds seven free-limits-2 files, one line each: `packages/api/src/callLimits.ts:10`, `packages/api/src/care-groups/groups.ts:24`, `packages/auth/src/limits.ts:6`, `packages/auth/src/tickets.ts:27`, `packages/data/src/db/schema/auth/legalAcceptance.ts:15`, `oauth.ts:19`, `user.ts:42`; once swept, `packages/` collapses too. Lessons: run Prettier after every _Status_ edit; dev moves fast, so rerun `risa sync` if `risa pr` asks for a merge.
 
-| Slice | Wave | State   | Merge into `prd/code-health-12` (slice commits) |
-| ----- | ---- | ------- | ----------------------------------------------- |
-| 1     | 1    | landed  | 93c65dff8 (549102efd)                           |
-| 2     | 2    | landed  | 81ec88e1e (518daafea)                           |
-| 3     | 3    | landed  | 62946ec88 (25d887abb)                           |
-| 4     | 4    | landed  | 5c6cf3bbb (2ff1f884b)                           |
-| 5     | 5    | landed  | 4f154fee9 (825f59b63)                           |
-| 6     | 6    | started |                                                 |
+| Slice | Wave | State  | Merge into `prd/code-health-12` (slice commits) |
+| ----- | ---- | ------ | ----------------------------------------------- |
+| 1     | 1    | landed | 93c65dff8 (549102efd)                           |
+| 2     | 2    | landed | 81ec88e1e (518daafea)                           |
+| 3     | 3    | landed | 62946ec88 (25d887abb)                           |
+| 4     | 4    | landed | 5c6cf3bbb (2ff1f884b)                           |
+| 5     | 5    | landed | 4f154fee9 (825f59b63)                           |
+| 6     | 6    | merged | 56ab0b6fd (6a2bd00bc)                           |
 
 **Backlog:** claim B-1090 when slice 1 starts; `risa backlog done` it when slice 6 merges.
 
