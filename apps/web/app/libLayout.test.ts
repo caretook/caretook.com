@@ -92,9 +92,7 @@ const app = new URL("./", import.meta.url);
 
 /** Files under app/ that may hold SQL, with why. */
 const SQL_EXCEPTIONS: Record<string, string> = {
-  "lib/care-groups/useMemberLooks.tsx": "moves in code-health-9",
   "routes/app/groups/medication/loadMedication.ts": "moves in code-health-9",
-  "routes/app/groups/timeline/InviteSomeoneCard.tsx": "moves in code-health-9",
   "routes/app/groups/timeline/pass/route.tsx": "moves in code-health-9",
 };
 
