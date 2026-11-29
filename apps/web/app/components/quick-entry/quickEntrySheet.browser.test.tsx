@@ -62,12 +62,12 @@ afterEach(() => {
 });
 
 describe("the quick entry sheet", () => {
-  expect(QUICK_ENTRY_PLACEHOLDER).toBe("Jot down what happened…");
-  await expect.element(box()).toHaveAttribute("placeholder", QUICK_ENTRY_PLACEHOLDER);
   test('the header button opens it on a group page; "bp 120/80" saves, it stays open, and its Undo removes the entry', async () => {
     const device = await open();
     await expect.element(page.getByText(PROVIDERS_URL)).toBeVisible();
     await openSheet();
+    await expect.element(box()).toHaveAttribute("placeholder", QUICK_ENTRY_PLACEHOLDER);
+    expect(QUICK_ENTRY_PLACEHOLDER).toBe("Jot down what happened…");
 
     await userEvent.fill(box(), "bp 120/80");
     await waitUntil(() => cards()[0]?.dataset.quickCard === "vital", "the vital card");
