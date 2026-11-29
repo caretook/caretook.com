@@ -52,6 +52,8 @@ export function AccountSection({ page, canHelp }: { page: AccountPage; canHelp: 
         <dd>{adminDay(account.createdAt)}</dd>
         <dt className="text-muted">Signs in with</dt>
         <dd>{methods.join(", ")}</dd>
+        <dt className="text-muted">Two-factor</dt>
+        <dd data-two-factor={signIn.twoFactor ? "on" : "off"}>{signIn.twoFactor ? "On" : "Off"}</dd>
         <dt className="text-muted">Last sign-in</dt>
         <dd>{signIn.lastSignInAt ? adminTime(signIn.lastSignInAt) : "No active session"}</dd>
         {account.disabledAt && (

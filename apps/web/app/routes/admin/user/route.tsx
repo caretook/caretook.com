@@ -25,7 +25,8 @@ import { helpDoneMessage, parseHelpForm } from "./helpActions";
 // Opening it records `user.view`. Staff with `users.help` (admin and
 // support) can resend the confirmation email, send a password reset and
 // sign sessions out, each with a reason. Admins can also disable
-// and re-enable it and change its staff role, never their own. The Groups
+// and re-enable it, reset its two-factor and change its staff role, never
+// their own. The Groups
 // section shows how many groups it started against its limit;
 // staff with `users.limits` (admin and support) can change that limit,
 // with a reason. Never a group's care data.
@@ -86,7 +87,7 @@ export async function action({ request, params }: Route.ActionArgs): Promise<Adm
   }
 }
 
-/** Disable, re-enable or a staff role (admins only), or the care group limit (`users.limits`). */
+/** Disable, re-enable, a two-factor reset or a staff role (admins only), or the care group limit (`users.limits`). */
 async function accountAction(
   request: Request,
   userId: string,
@@ -102,6 +103,10 @@ async function accountAction(
     if (req.intent === "enable") {
       await api.admin.users.enable(target);
       return { ok: true, message: accountActionDoneMessage("enable") };
+    }
+    if (req.intent === "resetTwoFactor") {
+      const { revoked } = await api.admin.users.resetTwoFactor(target);
+      return { ok: true, message: accountActionDoneMessage("resetTwoFactor", { revoked }) };
     }
     if (req.intent === "setGroupLimit") {
       const result = await api.admin.users.setGroupLimit({ ...target, limit: req.limit ?? null });
@@ -122,6 +127,7 @@ export default function UserPage({ loaderData }: Route.ComponentProps) {
       <AccountSection page={page} canHelp={canHelp} />
       <AccountAdminActions
         account={page.account}
+        twoFactor={page.signIn.twoFactor}
         canDisable={canDisable}
         canSetRole={canSetRole}
         isSelf={isSelf}
