@@ -6,9 +6,13 @@
 
 **From the user:** none yet.
 
+**Landing mode:** run everything through (started run-through by the dispatcher). Slice models: opus (slice 1: the guard's logic).
+
+**2026-11-28:** resumed after a restart; nothing had started (prd +0 dev, no slice branches). `risa anchors` warns only on names slice 1 creates (`SWEPT`, `sweptFailures`, `LEFT`): not stale. Running topic at wave 1: `fixes-ui`. Wave 1: slice 1 started.
+
 | Slice | Wave | State   | Merge into `prd/code-health-8` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | planned |                                                |
+| 1     | 1    | started |                                                |
 | 2     | 2    | planned |                                                |
 | 3     | 3    | planned |                                                |
 | 4     | 4    | planned |                                                |
