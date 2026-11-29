@@ -2,6 +2,7 @@ import { type RouteConfig, index, layout, prefix, route } from "@react-router/de
 
 import { isNative } from "../build-target";
 import { adminRoutes } from "./routes/admin/routes";
+import { bookletRoutes } from "./routes/app/groups/booklet/routes";
 import { entryRoutes } from "./routes/app/groups/entry/routes";
 import { medicationRoutes } from "./routes/app/groups/medications/routes";
 import { newGroupRoutes } from "./routes/app/groups/new/routes";
@@ -47,6 +48,7 @@ const appRoutes = [
         ...periodRoutes,
         ...todoRoutes,
         ...setupRoutes,
+        ...bookletRoutes,
       ]),
       ...newGroupRoutes,
     ]),
