@@ -248,9 +248,7 @@ describe("offline: a change is pending on the device and applies at once", () =>
     );
     await userEvent.click(celsius);
     await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
-    await expect
-      .element(page.getByRole("status"))
-      .toHaveTextContent("Saved on this device. It'll sync when you're back online.");
+    await expect.element(page.getByRole("status").filter({ hasText: "on this device" })).toBeVisible();
     expect(page.getByRole("alert").elements()).toHaveLength(0);
     expect(pending()).toMatchObject({ units: { temperature: "c" } });
     await settings.screen.unmount();

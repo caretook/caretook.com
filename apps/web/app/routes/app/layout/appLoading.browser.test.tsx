@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { cdp, page } from "vitest/browser";
+import { STARTUP_WORDS } from "~/lib/sync/startup";
 import { HydrateFallback } from "~/root";
 import { renderInRouter, renderWithDevice } from "../../../../test/device";
 import { found } from "../../../../test/found";
@@ -19,7 +20,7 @@ afterEach(async () => {
   await devtools().send("Emulation.setEmulatedMedia", { features: [] });
 });
 
-const status = () => page.getByRole("status", { name: "Opening Caretook…" });
+const status = () => page.getByRole("status", { name: STARTUP_WORDS.app });
 const screen = () => found(() => document.querySelector<HTMLElement>("[data-app-loading]"));
 const opacity = (el: Element) => getComputedStyle(el).opacity;
 
@@ -35,7 +36,7 @@ const pausedAt = (el: HTMLElement, ms: number) => {
 describe("the loading screen", () => {
   test("HydrateFallback renders the mark and its first step as a status, with its bar", async () => {
     await renderInRouter(<HydrateFallback />);
-    await expect.element(status()).toHaveTextContent("Opening Caretook…");
+    await expect.element(status()).toHaveTextContent(STARTUP_WORDS.app);
     const el = await screen();
     await expect.element(page.getByRole("progressbar", { name: "Starting Caretook" })).toBeInTheDocument();
     expect(el.querySelector("svg")).not.toBeNull();

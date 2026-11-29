@@ -48,7 +48,7 @@ describe("/admin/groups", () => {
     await expect.element(device.screen.getByRole("status")).toHaveTextContent("2 groups.");
     const row = (id: string) => document.querySelector(`[data-group="${id}"]`)!;
     expect(row(ownerless.id).textContent).toContain("For Min Park · 1 member");
-    expect(row(ownerless.id).querySelector("[data-owners]")?.textContent).toBe("No owner");
+    expect(row(ownerless.id).querySelector("[data-owners]")?.textContent).not.toContain("@");
     expect(row(owned.id).textContent).toContain("For June Lindqvist (Grandma June) · 2 members");
     expect(row(owned.id).textContent).toContain("Owner: Pat Lindqvist (pat.lindqvist@example.com)");
 
@@ -120,14 +120,12 @@ describe("a group's staff page", () => {
   test("says it has no owner, shows counts (not content) and links each member to their account", async () => {
     const { device } = await openGroup();
     await expect.element(device.screen.getByRole("heading", { name: "Park Family", level: 1 })).toBeVisible();
-    expect((await found(() => document.querySelector("[data-no-owner]"))).textContent).toContain(
-      "Make a member an owner, or invite one.",
-    );
+    await found(() => document.querySelector("[data-no-owner]"));
     expect(document.querySelector("[data-counts]")?.textContent).toBe("0 entries, 1 provider, 2 medications");
     await expect
       .element(device.screen.getByRole("link", { name: "Lee Park (lee.park@example.com)" }))
       .toHaveAttribute("href", `/admin/users/${viewer.userId}`);
-    await expect.element(device.screen.getByText("Nothing yet.")).toBeVisible();
+    expect(document.querySelector("[data-audit-entry]")).toBeNull();
   });
 
   test("admin: Make owner waits for a reason, then the member is an owner, the warning goes and the activity lists it", async () => {

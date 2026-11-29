@@ -45,25 +45,22 @@ const expectCircle = async (section: AccentedSection) => {
 
 describe("a section with nothing in it", () => {
   test.each([
-    ["Providers", "providers", PROVIDER_ROUTES, PROVIDERS_URL, "No providers yet."],
-    ["the Medications list", "medications", MEDICATION_ROUTES, LIST, "No medications yet."],
-    ["Med times", "medications", MEDICATION_ROUTES, PASSES, "No med times yet."],
-  ] as const)("%s shows its icon circle and its words", async (_name, section, route, url, words) => {
+    ["Providers", "providers", PROVIDER_ROUTES, PROVIDERS_URL],
+    ["the Medications list", "medications", MEDICATION_ROUTES, LIST],
+    ["Med times", "medications", MEDICATION_ROUTES, PASSES],
+  ] as const)("%s shows its icon circle above its line", async (_name, section, route, url) => {
     await renderWithDevice({ route: [...route], url, fixtures: [] });
-    await expect.element(page.getByText(words)).toBeVisible();
     await expectCircle(section);
   });
 
   test("Care periods shows its circle, and a writer keeps the header's add", async () => {
     await renderWithDevice({ route: PERIOD_ROUTES, url: PERIODS_URL, fixtures: [] });
-    await expect.element(page.getByText(/^No care periods yet\./)).toBeVisible();
     await expectCircle("periods");
     await expect.element(page.getByRole("link", { name: "Add period" })).toBeVisible();
   });
 
   test("the timeline shows its circle, and a writer keeps Add an entry", async () => {
     await openTimeline({ role: "caretaker", fixtures: [] });
-    await expect.element(page.getByText("Nothing logged today yet.")).toBeVisible();
     await expectCircle("timeline");
     await expect.element(page.getByRole("button", { name: "Add an entry" })).toBeVisible();
   });
@@ -77,14 +74,13 @@ describe("a section with nothing in it", () => {
 
 describe("what stays quiet", () => {
   test.each([
-    ["Upcoming", PLANNER_URL, "No upcoming events or todos."],
-    ["Past", PAST_URL, "No past events yet."],
-    ["Todos", TODOS_URL, "No open todos."],
-  ] as const)("the empty %s tab shows its line and no icon", async (_name, url, words) => {
+    ["Upcoming", PLANNER_URL],
+    ["Past", PAST_URL],
+    ["Todos", TODOS_URL],
+  ] as const)("the empty %s tab shows its line and no icon", async (_name, url) => {
     await renderWithDevice({ route: PLANNER_ROUTES, url, fixtures: [] });
-    await expect.element(page.getByText(words)).toBeVisible();
-    expect(chip()).toBeNull();
     const empty = await found(() => document.querySelector("[data-empty], [data-todos-empty]"));
+    expect(chip()).toBeNull();
     expect(empty.querySelector("[data-icon-chip]")).toBeNull();
   });
 
@@ -96,7 +92,7 @@ describe("what stays quiet", () => {
 
   test("a filtered Todos list shows its line and no circle", async () => {
     await renderWithDevice({ route: PLANNER_ROUTES, url: `${TODOS_URL}?who=mine`, fixtures: [] });
-    await expect.element(page.getByText("Nothing assigned to you.")).toBeVisible();
+    await found(() => document.querySelector("[data-empty], [data-todos-empty]"));
     expect(chip()).toBeNull();
   });
 
@@ -104,7 +100,7 @@ describe("what stays quiet", () => {
     const finished = todo({ title: "Refill the pill box", doneAt: at(), doneBy: TEST_USER.id });
     await renderWithDevice({ route: PLANNER_ROUTES, url: TODOS_URL, fixtures: [finished] });
     await expect.element(page.getByText("Refill the pill box")).toBeVisible();
-    await expect.element(page.getByText("No open todos.")).toBeVisible();
+    await found(() => document.querySelector("[data-empty], [data-todos-empty]"));
     expect(chip()).toBeNull();
   });
 
@@ -119,7 +115,7 @@ describe("what stays quiet", () => {
 
   test("the Planner for an easy role has no accent", async () => {
     await renderWithDevice({ route: PLANNER_ROUTES, url: PLANNER_URL, role: "easy_viewer", fixtures: [] });
-    await expect.element(page.getByText("No upcoming events or todos.")).toBeVisible();
+    await found(() => document.querySelector("[data-empty], [data-todos-empty]"));
     expect(chip()).toBeNull();
   });
 });

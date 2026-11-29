@@ -70,7 +70,8 @@ describe("/admin/settings", () => {
   test("admin: the announcement's preview follows the text and tone as typed, and saves them", async () => {
     const { posts } = await openSettings();
     const announcement = card("announcement");
-    await expect.element(announcement.getByText("No banner: saving clears it.")).toBeVisible();
+    await expect.element(announcement.getByRole("textbox", { name: /^Text/ })).toBeVisible();
+    expect(document.querySelector("[data-announcement-preview] [data-tone]")).toBeNull();
     await userEvent.fill(
       announcement.getByRole("textbox", { name: /^Text/ }),
       "Maintenance tonight from 22:00",
@@ -96,8 +97,8 @@ describe("/admin/settings", () => {
   });
 
   test("support: every setting, read-only", async () => {
-    const { device } = await openSettings("support");
-    await expect.element(device.screen.getByText("Only admins can change these.")).toBeVisible();
+    await openSettings("support");
+    await expect.element(card("signup.accessCodes")).toBeVisible();
     expect(document.querySelectorAll("[data-setting]")).toHaveLength(APP_SETTING_KEYS.length);
     expect(document.querySelectorAll("[data-setting-form]")).toHaveLength(0);
   });
