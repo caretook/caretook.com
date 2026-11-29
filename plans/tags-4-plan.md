@@ -10,14 +10,14 @@
 
 **Now:** wave 1 (slices 1, 2, 3) started 2026-11-28: worktrees `.loops/tags-4-{1,2,3}` made, one opus agent each spawned; B-972 claimed. Watch running.
 
-| Slice | Wave | State   | Merge into `prd/tags-4` (slice commits) |
-| ----- | ---- | ------- | --------------------------------------- |
-| 1     | 1    | started |                                         |
-| 2     | 1    | started |                                         |
-| 3     | 1    | started |                                         |
-| 4     | 2    | planned |                                         |
-| 5     | 3    | planned |                                         |
-| 6     | 4    | planned |                                         |
+| Slice | Wave | State                  | Merge into `prd/tags-4` (slice commits) |
+| ----- | ---- | ---------------------- | --------------------------------------- |
+| 1     | 1    | started                |                                         |
+| 2     | 1    | handed off (dd68e8369) |                                         |
+| 3     | 1    | started                |                                         |
+| 4     | 2    | planned                |                                         |
+| 5     | 3    | planned                |                                         |
+| 6     | 4    | planned                |                                         |
 
 ## Architectural decisions
 
