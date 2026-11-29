@@ -246,8 +246,8 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1077 | change | triaged | code-health-11 |  | Services onto the one invalid (about 23 left): empties code-health-3's invalid guard in serviceLayout.test.ts |
 | B-1078 | change | triaged | code-health-10 |  | FormData reads that skip core/form.ts formString, and the identical shouldRevalidate in the group routes, onto one helper each |
 | B-1079 | change | triaged | code-health-7 |  | todoService's upsert onto createIfAbsent (empties serviceLayout.test.ts's todoService exception) |
-| B-1086 | change | triaged | code-health-9 |  | Move the last device SQL into area *.sync.ts files (the member looks hook, the invite card, the medication page loader, the pass route): empties code-health-3's device SQL guard in libLayout.test.ts |
-| B-1088 | change | triaged | code-health-9 |  | The medications sweeps of code-health-7: the three lib/medications device writers onto the shared refuse, invalid and canWrite, medicationService onto the one invalid, medicationFormData and medicationStatusForm onto formString, and the medications sheet routes' shouldRevalidate onto the shared one |
+| B-1086 | change | in-progress | code-health-9 | prd/code-health-9 | Move the last device SQL into area *.sync.ts files (the member looks hook, the invite card, the medication page loader, the pass route): empties code-health-3's device SQL guard in libLayout.test.ts |
+| B-1088 | change | in-progress | code-health-9 | prd/code-health-9 | The medications sweeps of code-health-7: the three lib/medications device writers onto the shared refuse, invalid and canWrite, medicationService onto the one invalid, medicationFormData and medicationStatusForm onto formString, and the medications sheet routes' shouldRevalidate onto the shared one |
 | B-1092 | feature | triaged | jot-search-filter |  | Jot can search and filter the timeline by symptoms, medication doses, or any other filter we can… |
 | B-1093 | feature | triaged | jot-search-filter |  | Jot can search anything, not just filter; may need a keyword to trigger search |
 | B-1109 | bug | staging | fixes-bug |  | CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d… |
@@ -1066,9 +1066,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1086 · change · Move the last device SQL into area *.sync.ts files (the member looks hook, the invite card, the medication page loader, the pass route): empties code-health-3's device SQL guard in libLayout.test.ts
 
-- status: triaged
+- status: in-progress
 - prd: code-health-9
-- owner:
+- owner: prd/code-health-9
 - commit:
 
 - 2026-11-28 (plan/code-health-6): Cut from B-1074 by the code-health-6 planner, 2026-11-28: the medication files' homes are med-intervals' hot lib/medications/, so this waits for it; the care-groups pair rides along (the PRD's six-slice cap). The care-period module may adopt code-health-6's readNoteStart here.
@@ -1076,9 +1076,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1088 · change · The medications sweeps of code-health-7: the three lib/medications device writers onto the shared refuse, invalid and canWrite, medicationService onto the one invalid, medicationFormData and medicationStatusForm onto formString, and the medications sheet routes' shouldRevalidate onto the shared one
 
-- status: triaged
+- status: in-progress
 - prd: code-health-9
-- owner:
+- owner: prd/code-health-9
 - commit:
 
 - 2026-11-28 (plan/code-health-7): Cut from B-1076, B-1077 and B-1078 by the code-health-7 planner, 2026-11-28: lib/medications/, routes/app/groups/medications/ and medicationService.ts are med-intervals' hot files, so this waits for it with code-health-9 (the guards list these files until then).
