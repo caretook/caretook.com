@@ -12,12 +12,12 @@
 
 **Now:** wave 1 starting 2026-11-29 (slices 1 to 5 on sonnet, 6 on opus after). Base 8385a7aeb, level with dev, has code-health-9's `lib/core/revalidate.ts`. Anchors clean but for slice 6's new test file.
 
-**Open:** the slice checks of 2 and 5 logged no component phase, so their existing browser tests (conditions, todo, medication) count as unrun until the wave's CI run at the components tier.
+**Open:** the slice checks run no component test (no `testFile` in risa.json), so every slice's existing browser test counts as unrun until the wave's CI run at the components tier.
 
 | Slice | Wave | State      | Merge into `prd/code-health-10` (slice commits) |
 | ----- | ---- | ---------- | ----------------------------------------------- |
-| 1     | 1    | started    |                                                 |
-| 2     | 1    | handed off |                                                 |
+| 1     | 1    | merged     | f97666722 (0d1e221c8)                           |
+| 2     | 1    | merged     | 394914f03 (0afc6650e)                           |
 | 3     | 1    | started    |                                                 |
 | 4     | 1    | started    |                                                 |
 | 5     | 1    | handed off |                                                 |
