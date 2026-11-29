@@ -17,7 +17,7 @@ import { iso } from "../dto";
 import { unwrap } from "../errors";
 import { authedProcedure } from "../procedures";
 
-// `joinRequest.*` (invites slice 4): requests to join made through an invite
+// `joinRequest.*`: requests to join made through an invite
 // link. A group's owners and admins list them (with the requester's name and
 // address, so they know who's asking) and approve or decline them; the
 // requester lists their own and may withdraw one. Requests don't sync, so

@@ -19,7 +19,7 @@ import { iso } from "../dto";
 import { unwrap } from "../errors";
 import { authedProcedure } from "../procedures";
 
-// Managing members' connected assistants (connectors slice 5): a member's
+// Managing members' connected assistants: a member's
 // own connections (Settings → Devices), every member's connections to a
 // group for its owners and admins (group settings → Assistants), and
 // disconnecting one. The switch itself is `careGroup.update`'s

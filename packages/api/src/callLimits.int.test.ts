@@ -12,7 +12,7 @@ import { lazyAuthUser, publicProcedure } from "./procedures";
 import { createIpLimits, createUserLimits, IP_LIMITS, USER_LIMITS } from "./rateLimit";
 import { router } from "./router";
 
-// The limits manifest's sweep (account-security-2 slice 6, B-1011): every
+// The limits manifest's sweep (B-1011): every
 // oRPC procedure and every Better Auth endpoint served is in CALL_LIMITS
 // with a limit, nothing there is gone, each procedure counts exactly the
 // per-IP and per-user limits listed, and with every limit at zero each

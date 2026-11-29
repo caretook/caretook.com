@@ -3,7 +3,7 @@ import { z } from "zod";
 import { unwrap } from "../errors";
 import { staffProcedure } from "../procedures";
 
-// `admin.settings.*` (admin PRD): the settings staff change without a
+// `admin.settings.*`: the settings staff change without a
 // deploy. Every staff member reads them (`settings.read`); only admins
 // change them (`settings.write`), with a reason, and each change is in the
 // audit log. Values are checked against the APP_SETTINGS registry: a bad one

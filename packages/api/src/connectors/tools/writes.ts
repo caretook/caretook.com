@@ -58,7 +58,7 @@ import {
   WEEKDAYS,
 } from "@caretook/data/domain";
 
-// The write tools (connectors PRD): one per assistant action, each a batch
+// The write tools: one per assistant action, each a batch
 // of one through the server's runner (`assistantActionService.run`) with
 // `via` set to the connection's client name. Inputs are the actions' own
 // shapes minus `type` (a time defaults to now; an event's zone, and a todo's
