@@ -22,11 +22,11 @@ Notes for every wave:
 
 **Fifth session (2026-11-29), run-through:** landing mode run everything through. Ingest empty; synced dev fc218cbf1 (brought migrations 0056, 0057: `datastore:reset` before browser checks; B-1127 Jot first-tap render is in). Wave 28: slices 124 (B-1126 Jot window clipped by the keyboard, standalone), 125 (B-1128 focus Jot's field in the tap; waits for 124), 126 (B-1136 pull-to-refresh spinner pinned, primary colour). Models: opus for all three. Hot: `components/quick-entry/`, `components/ui/Sheet`, `lib/app-shell/keyboard`, `routes/app/layout/`.
 
-| Slice | Item   | State         | Merge |
-| ----- | ------ | ------------- | ----- |
-| 124   | B-1126 | starting      |       |
-| 125   | B-1128 | waits for 124 |       |
-| 126   | B-1136 | starting      |       |
+| Slice | Item   | State          | Merge |
+| ----- | ------ | -------------- | ----- |
+| 124   | B-1126 | working (opus) |       |
+| 125   | B-1128 | waits for 124  |       |
+| 126   | B-1136 | working (opus) |       |
 
 **Wave 25 landed 2026-11-28** as dev ca413eb91 through PR #381 (Codex clean on 03f5566 after 2 rounds; docs fold after it), CI components green (run 46217822666, 03f5566c); landed on an unsynced tip (dev's 2 commits shared no file). to-test/2026-11-28-2204-fixes-ui.md; report filed. Slices 116 (B-1084 pass log ⋯ via `EntryMenu`, `usePassLogRemoval`, Undo re-logs via `relogPassLog`; opus, c02cc7195), 117 (B-1085 condensed `ASIDE_CLASS[look]` one 24px line, ⋯ and avatar side by side; opus, d25eaac6f), 118 (B-1091 `ListFilter`; sonnet, b2115bcbe), 119 (B-1048 symptom and tag counts link; opus, 4f9dbe973), 120 (B-1047 `usePullToRefresh`, standalone only; opus, c839dee42, Codex fix bd408070c), 121 (B-1070 meta 'the free shared care journal', decided by skeptic s120, ask a474; sonnet, b29c9b39b). Browser `--changed`: 5/5 pass after `datastore:reset` (sync had brought migrations: reset after every sync that brings them). Codex follow-ups: B-1099 (Undo re-logs as new rows, credited to the undoer, drops tags), B-1100 (delete under a filter deletes only the visible doses), both fixes-bug. Docs folded into timeline, app-shell, marketing. Slice worktrees removed. Waiting: B-1052 (todo Undo as the shared toast) until code-health-6 frees `routes/app/groups/planner/` (its hot files): slice table above: none in flight.
 
