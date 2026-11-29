@@ -8,7 +8,13 @@ import { GROUP_ROLE_NAMES } from "../constants";
 import { getDb, withTransaction } from "../db";
 import { isError } from "../errors";
 import { careGroupMemberModel } from "../models";
-import { careGroupMemberService, careGroupService } from ".";
+import {
+  careGroupMemberService,
+  careGroupService,
+  emergencyContactService,
+  memberSharingService,
+  userContactService,
+} from ".";
 
 // The member role matrix (test-health slice 11): every role, and a user
 // outside the group, against every member action, at the service that owns
@@ -293,5 +299,62 @@ describe("careGroupMemberService.updateRole: two changes at once", () => {
     // The second actor is no longer an owner by the time it reads the target.
     expect(codeOf(second)).toBe("careGroupMemberService:ownerOnly");
     expect(await w.roles()).toEqual({ ...w.SEEDED, admin: "viewer" });
+  });
+});
+
+// Every membership lock is taken in id order (account-security-2 slice 1,
+// B-1020): a role change (target and owners) and an emergency-list save
+// (every member) on the same group wait on each other, never deadlock.
+describe("careGroupMemberModel: one lock order", () => {
+  it("orders each lock helper's rows by id", async () => {
+    const id = crypto.randomUUID();
+    const texts = ok(
+      await withTransaction((tx) => {
+        const q = careGroupMemberModel.lockQueries;
+        return Promise.resolve(
+          [q.owners(id, tx), q.forChange(id, tx), q.groupMembers(id, tx)].map((b) => b.toSQL().sql),
+        );
+      }),
+    );
+    expect(texts).toHaveLength(3);
+    for (const text of texts) expect(text).toMatch(/order by "care_group_member"\."id" for update$/);
+  });
+
+  it("finishes a role change and an emergency-list save started at once, every time", async () => {
+    const w = await matrixWorld();
+    for (const who of [w.u.admin, w.u.caretaker, w.u.viewer]) {
+      ok(
+        await userContactService.update(who.ctx, { phones: [{ label: "Mobile", number: "(555) 010-2299" }] }),
+      );
+      ok(await memberSharingService.update(who.ctx, w.groupId, { sharedFields: ["phones"] }));
+    }
+    // Creation order the reverse of id order, so a lock taken by creation
+    // order would cross the role change's id-order lock.
+    await getDb().execute(
+      sql`UPDATE care_group_member m SET created_at = now() - make_interval(secs => r.n)
+          FROM (SELECT id, row_number() OVER (ORDER BY id) AS n FROM care_group_member
+                WHERE group_id = ${w.groupId}) r
+          WHERE m.id = r.id`,
+    );
+    const lists = [
+      [w.u.admin, w.u.caretaker, w.u.viewer],
+      [w.u.viewer, w.u.caretaker, w.u.admin],
+    ].map((l) => l.map((who) => ({ kind: "member" as const, userId: who.user.id })));
+    for (let i = 0; i < 8; i++) {
+      const [role, order, primary] = await Promise.all([
+        careGroupMemberService.updateRole(w.u.owner.ctx, {
+          id: w.ids.caretaker,
+          role: i % 2 ? "caretaker" : "viewer",
+        }),
+        emergencyContactService.setOrder(w.u.owner.ctx, w.groupId, lists[i % 2]!),
+        emergencyContactService.setPrimary(w.u.admin.ctx, w.groupId, w.u.viewer.user.id),
+      ]);
+      expect(codeOf(role), `round ${i}`).toBe("ok");
+      expect(codeOf(order), `round ${i}`).toBe("ok");
+      expect(codeOf(primary), `round ${i}`).toBe("ok");
+    }
+    const after = ok(await emergencyContactService.setPrimary(system, w.groupId, w.u.viewer.user.id));
+    expect(after.contacts).toEqual(lists[1]);
+    expect(after.primaryUserId).toBe(w.u.viewer.user.id);
   });
 });

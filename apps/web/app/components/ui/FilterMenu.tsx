@@ -1,6 +1,6 @@
 import type { FilterExtraChip, FilterSection } from "./filterModel";
 
-import { SlidersHorizontal, X } from "lucide-react";
+import { ListFilter, X } from "lucide-react";
 import { useMemo } from "react";
 import { useNavigate } from "react-router";
 import { ChipGroup } from "./ChipGroup";
@@ -57,7 +57,7 @@ export function FilterMenu({ label, sections, clear, className = "" }: FilterMen
       className={`${CIRCLE} relative ${className}`}
       data-filter-button
     >
-      <SlidersHorizontal className="size-4" aria-hidden="true" />
+      <ListFilter className="size-4" aria-hidden="true" />
       {count > 0 && (
         <span aria-hidden="true" className={COUNT_BADGE} data-filter-count>
           {count}

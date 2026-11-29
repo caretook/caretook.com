@@ -123,7 +123,7 @@ streams:
       # subtask's parent (todo-subtasks).
       - >-
         SELECT id, group_id, recipient_id, title, assignee_id, assignee_name, due_on, due_time,
-        done_at, done_by, provider_id, medication_id, event_id,
+        done_at, done_by, provider_id, medication_id,
         deleted_at, created_at, updated_at, created_by, updated_by, via,
         repeat_rule, repeat_starts_on, repeat_id, parent_id
         FROM todo WHERE group_id IN my_groups

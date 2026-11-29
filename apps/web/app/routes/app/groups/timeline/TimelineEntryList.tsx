@@ -44,13 +44,14 @@ import { NewerEntries } from "./NewerEntries";
 import { PassLogItem } from "./PassLogItem";
 import { PeriodMarkerItem } from "./PeriodMarkerItem";
 import { COLUMN_CAP, ROWS_BOX } from "./layout";
-import { OFFSCREEN_ROWS, ROW_SIZE, settledDays } from "./offscreenRows";
+import { offscreenRowsClass, ROW_SIZE, settledDays } from "./offscreenRows";
 import { summariesByDay } from "./daySummary";
 import { DaySummaryLine } from "./DaySummaryLine";
 import { SHEET_LINK_STATE } from "./sheet";
 import { dayKeyIn, shortDayLabel, withMarkers } from "~/lib/timeline/timelineDays";
 import { QuickAddPrefetch } from "./QuickAddMenu";
 import { useEntryRemoval } from "./useEntryRemoval";
+import { usePassLogRemoval } from "./usePassLogRemoval";
 import { useJumpLanding } from "./useJumpLanding";
 import { useGroupRecordTags } from "~/components/tags";
 
@@ -95,7 +96,7 @@ export type TimelineEntryListFilters = {
  * off; a day with only a marker gets its own section), each day's summary
  * line in its sticky header while no filter or search is on, then `OlderEntries`,
  * which loads older pages as the end comes near. Writers get each entry's ⋯ menu (an Easy
- * helper, those of the entries they made), with one delete confirm for the whole list, and each day heading's + menu; a writer's list
+ * helper, those of the entries they made), with one delete confirm for the whole list (a round's Delete has none: its toast's Undo), and each day heading's + menu; a writer's list
  * always has a Today heading, so today's + is always there. With no filter or
  * search on and nothing logged today, that heading says so and offers "Add an
  * entry" (`onAddEntry`), in place of the empty timeline's line. An empty
@@ -167,6 +168,7 @@ export function TimelineEntryList({
   const { search } = useLocation();
   const navigate = useNavigate();
   const removal = useEntryRemoval();
+  const roundRemoval = usePassLogRemoval(groupId);
   const cancelling = useEventCancel();
   const rescheduling = useEventReschedule(groupId, canWrite);
   const remind = useRemindMe(groupId);
@@ -230,7 +232,8 @@ export function TimelineEntryList({
           ...days,
         ]
       : days;
-  // Days before the newest page skip drawing their rows while off screen (`offscreenRows`).
+  // Days before the newest page (and before Today) skip drawing their rows while off screen
+  // (`offscreenRows`; never on WebKit, B-1046).
   // A restored window's rows (Back to it, `timelinePaging.ts`) are new elements with no
   // remembered size, so its first frames draw them all: the page is as tall as the one left
   // when the scroll position comes back, and each row remembers its size before it skips again.
@@ -249,7 +252,7 @@ export function TimelineEntryList({
     setDrawnBound(windowBound);
     setDrawAll(true);
   }
-  const settled = drawAll ? NO_SETTLED : settledDays(sections);
+  const settled = drawAll ? NO_SETTLED : settledDays(sections, todayKey);
   // Each day's summary line (none while a filter or search is on: `summaryEntries` is null then; none when they're off).
   const summaries =
     summaryMode !== "off" &&
@@ -362,8 +365,10 @@ export function TimelineEntryList({
         <h2 id="timeline-heading" className="sr-only">
           Timeline
         </h2>
-        {(removal.error || cancelling.error || scope.error) && (
-          <Message tone="error">{removal.error ?? cancelling.error ?? scope.error}</Message>
+        {(removal.error || roundRemoval.error || cancelling.error || scope.error) && (
+          <Message tone="error">
+            {removal.error ?? roundRemoval.error ?? cancelling.error ?? scope.error}
+          </Message>
         )}
         {/* Always there, so a search's first result is announced too. */}
         <p role="status" className="sr-only" data-search-status>
@@ -388,7 +393,7 @@ export function TimelineEntryList({
             />
             {day.entries.length > 0 && (
               <ol
-                className={`${LIST_CLASS[view]} ${ROW_SIZE[view]} ${settled.has(day.key) ? OFFSCREEN_ROWS : ""}`}
+                className={`${LIST_CLASS[view]} ${ROW_SIZE[view]} ${settled.has(day.key) ? offscreenRowsClass() : ""}`}
                 data-view={view}
               >
                 {/* Doses logged in one round fold into one pass log; care period markers keep their moments. */}
@@ -416,6 +421,11 @@ export function TimelineEntryList({
                       sheetTo={
                         it.entries.every((e) => mayChange(e.createdBy))
                           ? appUrls.passSheet(groupId, it.id, { search })
+                          : undefined
+                      }
+                      onDelete={
+                        it.entries.every((e) => mayChange(e.createdBy))
+                          ? () => void roundRemoval.remove(it.id, data.passNameOf(it.passId))
                           : undefined
                       }
                     />

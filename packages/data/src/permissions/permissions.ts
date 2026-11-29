@@ -51,12 +51,14 @@ export {
 export {
   GROUP_ROLES,
   GROUP_ROLE_NAMES,
+  groupRoleInProse,
   groupRoleLabel,
   hasGroupRole,
   isEasyRole,
   isGroupRoleName,
   isLoggerRole,
   isManagerRole,
+  isOwnerRole,
   isWriterRole,
 } from "../constants/roles";
 export type { GroupRoleGroup, GroupRoleName } from "../constants/roles";

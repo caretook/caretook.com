@@ -4,18 +4,24 @@
 
 ## Status
 
-**Where it stands:** planned (2026-11-28), not started.
+_From the user:_ (none yet in this run)
+
+**Landing mode:** run everything through (dispatcher run-through start, 2026-11-28).
+
+**Where it stands:** all six slices merged; docs folded (auth, care-groups; api's _Limits_ from slice 6). The invites browser check's `previewOf` sent no client IP, so slice 5's production 400 refused it: fixed in the spec (df549f8f1, `randomIp()` as the other specs do). Browser checks 6/6 on 0b03cbad6 (app-shell flaky, passed on retry). Synced again (2e2e2a3a0, contract-migrations' 0054): components CI green (run 46199086673). PR #363 open; Codex review running. Next: triage Codex, land (the last landing: then `risa rm account-security-2`).
+
+**For landing docs:** slice 3: approve rechecks the link (a null or missing invite refuses as revoked); the cooldown re-ask answers with no request. It also changed one guard line each in `easyRoles.int.test.ts` and `consentEvidence.int.test.ts` (`requestId` is now optional). Slice 4: the session limit counts only outside requests (`ctx.request` set), so /rpc's own `getSession` isn't charged; it runs before `/token`'s early return; `sessionKey` drops the signature so cookie and bearer share one count. Slice 5: scopes `ip.public`, `ip.signedInCeiling` (60 s); a signed-in procedure counts the ceiling before its session check; public procedures count `public` even when signed in. Slice 6: the api doc's _Limits_ is a grouped list, not a table (a table broke api.md's 10 KB budget); `betterAuth.*` numbers are copied by hand from Better Auth 1.7.25; HTTP routes are listed by hand; `/connect` and Google connect/callback have no limit: filed B-1072 (account-security-3) and B-1073 (fixes-tooling: the copied numbers and hand-listed routes go unchecked), triaged, for the user to review.
 
 **Items:** slice 1 B-1020 · slice 2 B-1019 · slice 3 B-1017, B-1018 · slices 4, 5 and 6 B-1011 (run `risa backlog done B-1011` after slice 6).
 
-| Slice | Wave | State       | Merge into `prd/account-security-2` (slice commits) |
-| ----- | ---- | ----------- | --------------------------------------------------- |
-| 1     | 1    | not started |                                                     |
-| 2     | 1    | not started |                                                     |
-| 4     | 1    | not started |                                                     |
-| 5     | 1    | not started |                                                     |
-| 3     | 2    | not started |                                                     |
-| 6     | 2    | not started |                                                     |
+| Slice | Wave | State                                   | Merge into `prd/account-security-2` (slice commits) |
+| ----- | ---- | --------------------------------------- | --------------------------------------------------- |
+| 1     | 1    | merged e2879f131 (4ee21c403, 355c5bb7b) |                                                     |
+| 2     | 1    | merged 7d7459c4a (38d9f618c)            |                                                     |
+| 4     | 1    | merged 201244482 (62ff73e06, 0c5999edd) |                                                     |
+| 5     | 1    | merged 607d8a7b1 (172ff741e)            |                                                     |
+| 3     | 1    | merged d03a274a4 (623316fac)            |                                                     |
+| 6     | 2    | merged c90eace0e (3e1800b02, 0af245584) |                                                     |
 
 ## Architectural decisions
 

@@ -4,19 +4,32 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 ## Status
 
+**From the user:**
+
+- 2026-11-28 (relayed by the backlog session, ask a471, fixes-bug idle): "Close it out"
+
 **Landing mode: run everything through** (started run-through; land each green wave, clean up, ask only real questions via `pnpm prd ask`).
 
 **History:** earlier hand-offs and landed waves' rows are in [`plans/fixes-bug-history.md`](fixes-bug-history.md) (`pnpm prd status-trim`).
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State         | Merge     |
-| ----- | ------ | ------------- | --------- |
-| 93    | B-1008 | merged (opus) | a7ea28d9d |
-| 94    | B-1009 | merged (opus) | 548aa3f37 |
-| 95    | B-1010 | merged (opus) | 14c5dd7ed |
+| Slice | Item   | State                               | Merge     |
+| ----- | ------ | ----------------------------------- | --------- |
+| 106   | B-1101 | done on dev (763676fc2), no commits | —         |
+| 107   | B-1100 | merged                              | 9b312258c |
+| 108   | B-1099 | merged                              | 0a94ebf20 |
+| 109   | B-1103 | merged                              | 669d80c07 |
 
-**Wave 27: merged, CI green, paused for a reboot** (2026-11-28). Slices 93-95 merged (all opus); CI components green, run 46129305490, on dda2392 (per the backlog session; my `--wait` output was lost to a full disk, ENOSPC). Not yet synced: a `risa sync` hung (Docker hung machine-wide) and was stopped with the tree clean, no merge started. **Next, after the reboot:** `risa recover`, `risa sync`, the synced tip's CI recheck if sync merged, `risa serve --restart`, browser checks, `risa pr fixes-bug`, `risa review fixes-bug --wait`, then land (run-through). Then `risa rm fixes-bug-93/94/95`. Landed wave 26: PR #321 (dev 56424f1), report a385. Held: B-750 (only once its notes name files), B-752 (only if B-753's watchdog names a recurrence). Gotcha: run prettier on the plan after editing the Status table.
+**Wave 30 landed** (2026-11-28): PR #357 (dev 25fd267), Codex clean, CI full green (run 46191467761) + components recheck after a forced dev sync (run 46193386601); to-test `2026-11-28-1654-fixes-bug.md`. B-1049 (test only), B-1053, B-1071 done; prd-code-health-4 told B-1071 is in dev. Slice worktrees removed.
+
+**Wave 31 landed** (2026-11-28): PR #368 (dev 7d63d9050), Codex clean, CI integration green (run 46205145978) after a forced dev sync (dev brake n290, B-1071 build job); to-test `2026-11-28-1915-fixes-bug.md`. B-1066 done. Slice worktree removed.
+
+**Wave 32 landed** (2026-11-28): PR #372 (dev 5fa83e1), Codex clean, CI components green (run 46208002065) after two forced dev syncs (dev brake n290, B-1071 build job; tags-4 waves 1-2 landed meanwhile); to-test `2026-11-28-1954-fixes-bug.md`. B-1087 done. Slice worktree removed.
+
+**Wave 33 landed** (2026-11-28): PR #375 (dev e65b9e8), Codex clean on the synced head, CI components green (run 46209216897) + components recheck after a forced dev sync (dev brake B-1071; run 46209946598); to-test `2026-11-28-2019-fixes-bug.md`. B-1094 done. Slice worktree removed.
+
+**Wave 34 (running, 2026-11-28):** slices 106-108 (B-1101, B-1100, B-1099); restarted by the dispatcher with three triaged items after the user's "Close it out" (said while idle). 108 after 107. All three slices handed off; 107 at 9b312258c, 108 at 0a94ebf20; CI components run 46224073782: only B-1101's project-data failure (fails on dev; Risa bug, the backlog session owns it now, agreed to land past it). Backlog asked for B-1103 (build brake) as slice 109, in this wave; message Capt Rios (prd-code-health-8) and the backlog when it's on dev. PR #385 open; Codex out of credits (land --no-review, say so). Tip e25b49a5: components run 46225028246 and integration run 46225486167 green but for B-1101; build job runs only in full, full run 46225833470 green but for B-1101 (build passes: B-1103 holds). Browser roundtrip + live-notes pass. Landing (tier full, --no-review). For landing docs: a dose PATCH setting deleted_at null is now the deleter's own Undo (restoreOwnDose); removeDoses scrubs the device copy like the server. Held: B-750, B-752; B-1046 open for report 2.
 
 ## Wave 1
 
@@ -1015,3 +1028,161 @@ In `apps/web/app/routes/app/groups/layout/setupRedirect.ts` (about line 56), set
 
 - In the known-settings branch, re-read `cachedSettings(userId)` after the await and decide from it.
 - Component test: settings that arrive (setup dismissed) while `readSetupFacts` is pending: no redirect to setup.
+
+## Wave 28
+
+One alpha report (B-1046) and two quick-entry-3 follow-ups (Codex findings on PRs #344 and #345), run in parallel: each touches different files. **First confirm each bug with a failing test**; if it doesn't reproduce, say so in the hand-off with the test that shows it, and change no app code. All test data fictional. No migration.
+
+### Slice 96: the timeline's entries show without a scroll, after a resume and with several filters (B-1046)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/timeline.md, docs/domain/sync.md, docs/domain/components.md · Tests: component · Check: apps/web/app/routes/app/groups/timeline/timelineBlank.browser.test.tsx
+
+An alpha tester (mobile Safari and the installed PWA) sees the timeline paint only the Today header (and sometimes the vitals line) until a scroll; once, after tapping the logo, scrolling didn't help and only reopening the app did; once day headers rendered with every day's entries empty until a refresh, after resuming Safari and with several filter categories combined. The backlog notes (`risa backlog show B-1046`) have the three reports. Suspects, in order: the entries query or its subscription not re-running when the local database becomes ready on resume, or when filters combine (`lib/timeline/timeline.sync.ts`, `timelineFilters.ts`, `routes/app/groups/timeline/TimelineEntryList.tsx`); a client navigation to Today (the logo) that keeps a stale window; the list measuring before rows arrive (`offscreenRows.ts`).
+
+- Find which of these paths leaves the list empty, with a failing component test for each one you can reproduce; fix the cause so entries show as soon as they're in the local database, with no scroll or reload.
+- Component tests: entries arriving after the first empty read show without a scroll; several filter categories at once still list matching entries; navigating to Today from another page of the same group lists its entries. If a path doesn't reproduce, say so in the hand-off with its test.
+
+### Slice 97: a visit line on a provider's page is an event with that provider (B-1056)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/assistant.md, docs/domain/appointments.md · Tests: unit · Check: packages/data/src/db/schema/assistant/quickEntry.test.ts
+
+On a provider's page, "saw her yesterday" reads as a note while "saw Dr. Lee yesterday" gives an event: the event eligibility check (`packages/data/src/db/schema/assistant/quickEntry.ts`, about line 1856) runs before the page provider counts (`aboutProvider`, line 1109), and the fallback event card has no `providerIds`.
+
+- Only for a visit verb ("saw", "visited", "appointment with"…), let the page provider count as named, so the line is an event linked to that provider. Every other line on a provider's page keeps today's reading (quick-entry-3 kept the page provider out of naming on purpose: "refill sent" stays a note).
+- Unit tests: "saw her yesterday" with a page provider gives an event with that provider's id; "refill sent" with a page provider is still not an event; "saw Dr. Lee yesterday" unchanged.
+
+### Slice 98: the quick entry shortcut stays shut while a native dialog is open (B-1058)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/assistant.md, docs/domain/components.md · Tests: component · Check: apps/web/app/components/quick-entry/quickEntryShortcut.browser.test.tsx
+
+`inOtherLayer` in `apps/web/app/components/quick-entry/useQuickEntryShortcut.ts` (line 14) matches only `[role=dialog]` and friends, so `/` and Cmd/Ctrl+K open the quick entry sheet over a native `<dialog>` confirm.
+
+- Add `dialog` elements to the layer guard's selector.
+- Component test: with an open native `<dialog>` holding focus, `/` and Cmd/Ctrl+K don't open the sheet.
+
+## Wave 29
+
+One slice, for the alpha report B-1046 (decided in ask a430, skeptic s105, for the user's veto): slice 96 found no repro in Chromium, so this wave takes away the lead it named. All test data fictional. No migration.
+
+### Slice 99: WebKit and the newest days draw every timeline row (B-1046)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/timeline.md, docs/domain/components.md · Tests: unit, component · Check: apps/web/app/routes/app/groups/timeline/offscreenRows.test.ts apps/web/app/routes/app/groups/timeline/timelineBlank.browser.test.tsx apps/web/app/routes/app/groups/timeline/timelineScroll.browser.test.tsx
+
+An alpha tester on iOS Safari and the installed PWA sees the Today header with no entries below it until a scroll (`risa backlog show B-1046` has the reports and slice 96's findings). Slice 96 (`timelineBlank.browser.test.tsx`) found no data path that leaves the list empty in Chromium; its lead is WebKit not painting rows under `content-visibility: auto` (`apps/web/app/routes/app/groups/timeline/offscreenRows.ts`, from B-139, used in `TimelineEntryList.tsx` about line 233) once Today's day counts as settled (after paging, Back, or the logo on a long window).
+
+- Never contain Today's day or any later day: `settledDays` leaves them drawn whatever the tail count.
+- On WebKit (Safari, iOS browsers and the installed PWA) apply no `OFFSCREEN_ROWS` at all; detect it once, in one small helper beside `offscreenRows.ts`, with a comment saying why (B-1046). Chromium and Firefox keep B-139's behaviour for the older days.
+- Unit tests (`offscreenRows.test.ts`): Today and a later day are never settled, even with many rows after them; the WebKit check turns the offscreen class off. Component tests: keep `timelineBlank.browser.test.tsx` and `timelineScroll.browser.test.tsx` green; add one that Today's rows carry no `content-visibility` after paging an older page in.
+- B-1046 stays open after this slice for report 2 (empty after the logo, reopening fixed it: likely the local database not answering after an iOS resume): say so in the hand-off.
+
+## Wave 30
+
+Two small wrong-data fixes moved here at data-rights' close (its hot files are free now). All test data fictional. No migration.
+
+### Slice 100: an old schedule labels a deleted pass instead of showing a blank name (B-1049)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/medications.md, docs/domain/connectors.md · Tests: integration
+
+The connector's `list_medications` (`packages/api/src/connectors/tools/listMedications.ts`) reads deleted passes on purpose so an old schedule keeps its shape, but the data-rights scrub (`0051_scrub_deleted.sql`) now clears a deleted pass's name, so the schedule reads with a blank slot (`risa backlog show B-1049`).
+
+- Decision (kept small, no change to what the scrub removes): a deleted pass whose name was scrubbed reads as a fixed label (for example "Removed time") in the schedule text, never a blank or a stray separator. A live pass reads as before. The scrub is left as it is.
+- Integration test: a medication with two passes, one then deleted (so scrubbed), lists through `list_medications` with the live pass's name and the label, and no empty name.
+
+### Slice 101: a note upload that overlaps its delete is refused (B-1053)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/live-notes.md, docs/domain/data-layer.md · Tests: integration
+
+`noteDocumentService.appendUpdate` checks the owner is visible and writable without locking it, so an append in flight can land after the scrub trigger cleared the document and deleted its updates; the stream replicates it and compaction can write the content back (`risa backlog show B-1053`, Codex on PR #341).
+
+- Lock the owner row (`FOR SHARE`) inside `appendUpdate`'s transaction and recheck `deleted_at` under the lock; a deleted owner refuses the append with the same returned error a deleted owner gets today.
+- Integration test: an append racing a delete of the owning entry (two connections, the delete committing first under the lock) leaves no `note_update` row and no text on the scrubbed document.
+
+### Slice 102: yjs leaves the app shell's bundle again (B-1071)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/assistant.md, docs/domain/app-shell.md, docs/domain/components.md · Tests: unit, component
+
+Dev's build job fails its budget (`pnpm build && pnpm build:budget`; CI run 46189953770): `assets/noteYjs-*.js contains yjs/dist/yjs.mjs (forbidden: yjs)` in the `app` group, and the app group's gzip is about 488 KB against a 374604 B ceiling (`scripts/build/budget.json`). code-health-4 bisected it (`risa backlog show B-1071`): good at f8b7daa59 (app about 350 KB), first bad 9741f478a (quick-entry-3 wave 1: the quick entry sheet mounted in `routes/app/groups/layout/route.tsx` and `routes/app/layout/route.tsx`). In the built client noteYjs is reached from the entry chunk, `notes.sync`, `mentionProviders.sync`, `dueDoses.sync` and `sync`; the sheet probably reaches `notes.sync` (or the `@caretook/data/domain` barrel, which re-exports live-notes) statically.
+
+- Find the static path from the app shell to yjs (the build's chunk graph or a `vite build` with the module ids), and cut it: load the quick entry sheet's heavy part lazily (`React.lazy` or a dynamic `import()` on open), or import the pure helper from its own module instead of a barrel that drags live-notes in. Keep quick entry working from every group page, opening as fast as it does now on a warm cache.
+- `pnpm build && pnpm build:budget` passes locally: no forbidden module in `entry` or `app`, and the app group back under its ceiling. Don't raise the ceiling or edit the forbidden list.
+- Tests: keep the quick entry component tests green; add a unit test only if you add a helper. Say the app group's gzip before and after in the hand-off.
+
+## Wave 31
+
+One wrong-data fix, held until code-health-5 (whose hot file it is) landed. All test data fictional. No migration.
+
+### Slice 103: deleting a care group skips its pending join-request emails (B-1066)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/care-groups.md, docs/domain/notifications.md · Tests: integration
+
+`careGroupService.skipGroupMail` (`packages/data/src/services/careGroupService.ts`) skips a deleted group's pending outbox rows by reminder key, by a `/app/groups/<id>` link in the text, and by invite keys. Join mail is keyed `<kind>:<requestId>:<userId>` (`packages/api/src/care-groups/joinRequests.ts`, `joinMailer`), and `joinDeclined` links only to `/app`, so a pending decline email still goes out after the group is gone (`risa backlog show B-1066`, Codex on PR #353).
+
+- Before the cascade removes them, collect the group's join-request ids (`careGroupJoinRequest`) and skip pending rows keyed `joinRequested:<id>:%`, `joinApproved:<id>:%` and `joinDeclined:<id>:%`, the same way invite keys are matched. Another group's join mail stays pending.
+- Integration test (`groupDelete.int.test.ts`): a group with a declined join request whose `joinDeclined` email is pending is deleted; that row is `skipped` with `groupDeleted`, and a pending join email for another group is untouched.
+
+## Wave 32
+
+One wrong-data fix, held until tags-4 wave 1 (whose hot file it is) landed in dev. All test data fictional. No migration.
+
+### Slice 104: a settings refresh keeps the server's providers layout (B-1087)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/app-shell.md · Tests: unit
+
+`refresh` in `apps/web/app/lib/app-shell/me.ts` caches the server's settings after `rpc.me.get()`, but its `cacheSettings` call lists every field except `providersView`, so a providers layout changed on another device never reaches this device's cache (`risa backlog show B-1087`, found by tags-4 slice 2).
+
+- Add `providersView: me.providersView` to that `cacheSettings` call, beside `tagsView`. Nothing else in the refresh changes.
+- Unit test (`me.test.ts`): a refresh whose `me.get` answers with a `providersView` other than the cached one leaves the server's `providersView` in the cache (the same shape as the existing refresh tests for the other fields).
+
+## Wave 33
+
+One wrong-markup fix found by care-booklet slice 2. It touches only `components/medications/`, outside every running topic's hot files. All test data fictional. No migration.
+
+### Slice 105: print blocks get unique heading ids (B-1094)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/medications.md · Tests: component · Check: apps/web/app/components/medications/printBlocks.browser.test.tsx
+
+`PrintAllergies` and `PrintConditions` (`apps/web/app/components/medications/`) hard-code `id="print-allergies"` / `id="print-conditions"` on their `<h2>` and point `aria-labelledby` at them, so a page that renders either block twice (the care booklet's front page and its medication list) duplicates the ids and each section can be labelled by the other copy's heading (`risa backlog show B-1094`).
+
+- In each block, take the heading id from React's `useId()` and use it for both the `<h2 id>` and the section's `aria-labelledby`. Keep `data-print-section`, `data-print-allergies` and `data-print-conditions` exactly as they are (print CSS, `MedicationSheet.tsx` and tests select on them). Nothing else changes.
+- Component test (new `printBlocks.browser.test.tsx`): render each block twice on one page (fictional allergies and conditions); every `id` on the page is unique, and each section's accessible name comes from its own heading (`aria-labelledby` resolves to an `<h2>` inside that same section).
+
+## Wave 34
+
+Three items: the project-data check failing on dev (B-1101), and two from a Codex review of fixes-ui slice 116 (B-1084) on the timeline's ⋯ delete of a med round (B-1100, B-1099). Slice 108 runs after 107 merges (same hook, `usePassLogRemoval.ts`).
+
+### Slice 106: the project-data check passes again after the inbox moved to its store (B-1101)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/agents/project-config.md · Tests: unit · Check: scripts/project/project-data.test.mjs
+
+Since b7de742c5 (the inbox moved to its store, `risa.json`'s top-level `inbox.repo`) `plans/inbox.md` is gone, but `risa.json` still names it as `paths.inbox`, and `scripts/project/prompt-golden.txt` no longer matches the rendered prompts. `RISA_CONFIG=$PWD/risa.json risa project-check` prints both problems; CI's `project-data.test.mjs` fails on dev (`risa backlog show B-1101`).
+
+- Drop or correct `paths.inbox` as the tool now expects (read `risa doc project-config` for the inbox store's keys; don't recreate `plans/inbox.md`). Then regenerate the golden (`project-check.mjs --write-golden`, as the check says) and read its diff: it should show only the inbox move's prompt changes; anything else, say so in the hand-off.
+- `RISA_CONFIG=$PWD/risa.json risa project-check` prints `project-check: ok`; `CI=1 pnpm exec vitest run scripts/project/project-data.test.mjs` passes; `pnpm test:tooling` passes. Tooling only: no app code.
+
+### Slice 107: deleting a med round under a filter deletes the whole round (B-1100)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/medications.md, docs/domain/timeline.md · Tests: component
+
+`TimelineEntryList.tsx` hands `usePassLogRemoval` only the doses its tag or search filter shows, so the ⋯ delete removes part of the round while the toast says the log was deleted (`risa backlog show B-1100`; Codex thread on `usePassLogRemoval.ts:33`).
+
+- In `usePassLogRemoval`, resolve all of the round's live doses by group and pass log id from the local database (`passLogDosesQuery` in `lib/medications/passLogs.sync.ts`, as the pass sheet does) before the permission check, the Undo snapshot and `removeDoses`; the caller's filtered list no longer decides which doses go.
+- Component test: a round of fictional doses, the timeline filtered so only some show; the ⋯ delete soft-deletes every dose of the round, and Undo brings them all back.
+
+### Slice 108: Undoing a med round's delete restores the same doses (B-1099)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/medications.md, docs/domain/sync.md, docs/domain/data-layer.md · Tests: integration, component
+
+The toast's Undo (`relogPassLog`) re-logs the doses through `logDoses` with new ids, credited to whoever undid it, and drops their `record_tag` links, because the server's `mayRestoreDose` (`packages/data/src/services/timelineEntryService.ts`) refuses a restore by the one who deleted it (`updatedBy === uploader`) and a deleted dose's words are scrubbed (`risa backlog show B-1099`).
+
+- Undo restores the same rows: same ids, `createdBy`, `created_at`, and their tag links, through the services (write through them; RBAC in SQL). Read how other deletes' Undo restores (`todoService.restoreOccurrence` through `syncRegistry.ts`) and follow that shape rather than inventing one; keep the replay rules `mayRestoreDose` guards (B-627, B-719, B-726) intact for uploads that aren't an Undo. If the scrub on delete means the words can't come back on the server, say how the fix handles it in the hand-off.
+- Integration test: a member deletes their own round and undoes it; the doses come back with the same ids, author and tags, and a plain replayed upload by the deleter still doesn't restore a dose.
+- Component test: the ⋯ delete then Undo calls the restore path, not `logDoses`.
+
+### Slice 109: the build's bundle budget passes again (B-1103)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/live-notes.md, docs/domain/components.md · Tests: unit
+
+CI's build job fails on dev (run 46224088357, dev 763676fc): `pnpm build:budget` says "app: assets/noteYjs-*.js contains yjs (forbidden)" and "app 380897 B gzip over its 374604 B ceiling" (`scripts/build/budget.json`, `budget.mjs`). It blocks every landing (`risa backlog show B-1103`).
+
+- Find what put Yjs in a chunk the `app` group counts (a static import of a live-notes module where a lazy one belongs, or a chunk now named into `app`), and move it back behind the lazy note editor boundary so `yjs`, `y-*`, `@tiptap/` and `prosemirror-` stay out of `entry` and `app`. Fix the cause; don't raise the ceiling or loosen `forbidden` (say in the hand-off what grew if the app group is still over once Yjs is out, and only then propose a ceiling with the numbers).
+- `pnpm build && pnpm build:budget` passes on the slice tip; any unit test `budget.mjs` has stays green. Nothing in how notes load or edit changes.

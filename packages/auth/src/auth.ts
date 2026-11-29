@@ -27,7 +27,7 @@ import {
 import { isDisabledEmail, isDisabledUser, noSession, wrongCode, wrongPassword } from "./disabled";
 import { sendResetPassword, sendSignInEmail, sendVerificationEmail, sendVerificationOTP } from "./emails";
 import { allowedOrigins, clientIpHeader, clientIpKey, clientIpOf } from "./host";
-import { addressKey, CONNECTOR_IP_LIMIT, createAuthLimits } from "./limits";
+import { addressKey, AUTH_LIMITS, CONNECTOR_IP_LIMIT, createAuthLimits, sessionKey } from "./limits";
 import { readsLiveSession } from "./liveSession";
 import { afterHooks, disconnectAssistants } from "./sessionsEnded";
 
@@ -114,8 +114,45 @@ const limitRegistration = async (limits: AuthLimits, path: string, headers: Head
   );
 };
 
+/** The request's session token as sent (signed): the bearer header's, else the session cookie's. */
+const sentSessionToken = (headers: Headers | undefined, cookieName: string) => {
+  const bearer = headers?.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
+  if (bearer) return bearer;
+  for (const part of headers?.get("cookie")?.split(";") ?? []) {
+    const [name, ...value] = part.trim().split("=");
+    if (name === cookieName && value.length) return value.join("=") || null;
+  }
+  return null;
+};
+
 /**
- * Before every endpoint. PowerSync's token (`/token`, the jwt plugin)
+ * Every Better Auth request that carries a session (cookie or bearer; sign-out
+ * included) counts per session (B-1011, limits.ts): past it a 429 with
+ * Retry-After. Only requests from outside: our own server's calls
+ * (`getAuthUser`'s session read for /rpc) count in /rpc's limits instead.
+ * The token isn't checked here, so a forged one counts under its own key
+ * (Better Auth's per-IP limits bound those) and then fails as usual.
+ */
+const limitSession = async (
+  limits: AuthLimits,
+  request: Request | undefined,
+  headers: Headers | undefined,
+  cookieName: string,
+) => {
+  if (!request) return;
+  const token = sentSessionToken(headers, cookieName);
+  if (!token) return;
+  if (await limits.hit("session", sessionKey(token))) return;
+  throw new APIError(
+    "TOO_MANY_REQUESTS",
+    { code: "TOO_MANY_REQUESTS", message: "Too many requests: wait a minute" },
+    { "retry-after": String(AUTH_LIMITS.session.windowMs / 1000) },
+  );
+};
+
+/**
+ * Before every endpoint. Requests carrying a session count toward its limit
+ * first (above). PowerSync's token (`/token`, the jwt plugin)
  * always reads the live session, never the cookie cache, whatever the
  * request's query says (B-140): a revoked session can't open a new sync
  * connection. The path is matched exactly (liveSession.ts). Sign-in counts
@@ -123,6 +160,7 @@ const limitRegistration = async (limits: AuthLimits, path: string, headers: Head
  */
 const beforeHooks = (limits: AuthLimits) =>
   createAuthMiddleware(async (ctx) => {
+    await limitSession(limits, ctx.request, ctx.headers, ctx.context.authCookies.sessionToken.name);
     if (readsLiveSession(ctx.path)) return { context: { query: { ...ctx.query, disableCookieCache: true } } };
     await limitRegistration(limits, ctx.path, ctx.headers);
     const answer = await limitSignIn(limits, ctx.path, ctx.body);
@@ -232,10 +270,10 @@ export const createAuth = ({
       revokeSessionsOnPasswordReset: true,
       // A reset ends every session (above) and every assistant's connection (B-329).
       onPasswordReset: ({ user }) => disconnectAssistants(user.id),
-      sendResetPassword,
+      sendResetPassword: (data) => sendResetPassword(data, limits),
     },
     emailVerification: {
-      sendVerificationEmail,
+      sendVerificationEmail: (data) => sendVerificationEmail(data, limits),
       sendOnSignIn: true,
       autoSignInAfterVerification: true,
       expiresIn: 60 * 60,

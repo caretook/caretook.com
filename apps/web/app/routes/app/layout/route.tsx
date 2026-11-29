@@ -5,7 +5,7 @@ import type { GroupContext } from "~/lib/app-shell/groupContext";
 import { isRouteErrorResponse, Link, Outlet, useLocation, useParams, useRouteLoaderData } from "react-router";
 import { MessageSquarePlus, Search } from "lucide-react";
 import { FullLogo } from "~/components/brand";
-import { openQuickEntry, useOfferQuickEntry } from "~/components/quick-entry";
+import { openQuickEntry, useOfferQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { FirstSyncPending } from "~/components/shell";
 import { Button, IconButton, ToastRegion } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -15,6 +15,7 @@ import { requireSession, sessionContext } from "~/lib/auth/session";
 import { Announcement } from "./Announcement";
 import { GroupMenu } from "./GroupMenu";
 import { OfflineBanner } from "./OfflineBanner";
+import { PullToRefresh } from "./PullToRefresh";
 import { SectionNav, TabBar } from "./SectionNav";
 import { SyncIndicator } from "./SyncIndicator";
 import { UpdateNotice } from "./UpdateNotice";
@@ -58,7 +59,8 @@ export function clientLoader({ context }: Route.ClientLoaderArgs) {
  * - the outlet;
  * - `TabBar` (phones) under the outlet, on group routes;
  * - the toast region (`ToastRegion`, every screen's toasts), and `UpdateNotice`,
- *   which toasts "A new version is ready" when a new service worker waits.
+ *   which toasts "A new version is ready" when a new service worker waits;
+ * - `PullToRefresh`: in the installed app, a pull down from the top reloads.
  *
  * Screens outside a group (`/app`, `/app/settings`) get the header without a
  * group menu, sections or tab bar. So does a timeline in easy mode
@@ -117,6 +119,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
       <Outlet />
       {groupFrame && <TabBar groupId={groupFrame} pathname={pathname} />}
       <UpdateNotice />
+      <PullToRefresh />
       <ToastRegion />
     </>
   );

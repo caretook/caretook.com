@@ -54,7 +54,14 @@ describe("easyRoleRedirect", () => {
     for (const path of REFUSED) expect(go(path), path).toBe(timeline);
   });
 
+  it("sends an easy role from the Planner's Tags tab to the Planner's list", () => {
+    for (const path of [`${base}/planner/tags`, `${base}/planner/tags/`])
+      expect(go(path), path).toBe(`${base}/planner`);
+    expect(go(`${base}/planner/tags/x`)).toBe(timeline);
+  });
+
   it("never moves a member with a regular role", () => {
-    for (const path of [...ALLOWED, ...REFUSED]) expect(go(path, false), path).toBeNull();
+    for (const path of [...ALLOWED, ...REFUSED, `${base}/planner/tags`])
+      expect(go(path, false), path).toBeNull();
   });
 });

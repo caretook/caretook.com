@@ -372,6 +372,20 @@
       "when": 1795892488244,
       "tag": "0052_evidence_survives",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1795904226333,
+      "tag": "0053_no_note_series",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1795905766795,
+      "tag": "0054_simple_mode_off_schema",
+      "breakpoints": true
     }
   ]
 }

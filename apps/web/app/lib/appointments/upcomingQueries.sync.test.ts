@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pastEventsWindow, upcomingWindow } from "../../../../lib/timeline/timeline.sync";
+import { pastEventsWindow, upcomingWindow } from "../timeline/timeline.sync";
 import {
   inUpcomingHorizon,
   pastQueries,
@@ -7,7 +7,7 @@ import {
   pastTextQuery,
   upcomingQueries,
   windowStart,
-} from "./upcomingQueries";
+} from "./upcomingQueries.sync";
 
 const GROUP = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0001";
 const AUTHOR = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c00a1";

@@ -20,6 +20,7 @@ describe("per-IP limiter keys", () => {
       "api/src/connectors/http.ts",
       "api/src/calendars/feed.ts",
       "api/src/marketing/publicForms.ts",
+      "api/src/rateLimit.ts",
       "auth/src/tickets.ts",
       "auth/src/auth.ts",
     ]) {

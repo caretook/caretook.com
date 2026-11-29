@@ -61,9 +61,13 @@ describe("pageTitle", () => {
     expect(pageTitle(contact.meta.title)).toBe("Contact · Caretook");
   });
 
-  it("carries the descriptor in the descriptions of home, features, FAQ and About", () => {
+  it("gives home, features, FAQ and About a description of a sane length that names Caretook", () => {
     for (const page of [homeContent, features, faq, about]) {
-      expect(page.meta.description).toMatch(/care notebook for families/i);
+      const { description } = page.meta;
+      expect(description).toMatch(/caretook/i);
+      expect(description.length).toBeGreaterThan(80);
+      expect(description.length).toBeLessThanOrEqual(200);
+      expect(description).not.toMatch(/care notebook/i);
     }
   });
 });

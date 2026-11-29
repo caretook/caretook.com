@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { MemoryRouter } from "react-router";
+import * as booklet from "../booklet/route";
 import { TimeZoneLine } from "./BasicsForm";
 import { recipientDetails, fx, TEST_GROUP } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
@@ -17,13 +18,15 @@ import {
   openProfile,
   PRINT_URL,
   PROFILE_URL,
+  SAM,
   sections,
   sheetUrl,
   TIMELINE_URL,
 } from "./profileWorld";
 
 // The recipient's profile (profiles.mjs's screen steps): the ways in, the
-// page for each role, offline, and the Basics, Contact and Insurance sheets.
+// page for each role, Print into the care booklet, offline, and the Basics,
+// Contact and Insurance sheets.
 // The server is profileWorld's stand-in (saves sync back); what the server
 // decides is in packages/{data,api}/src/profiles.int.test.ts, the form rules
 // in basicsFormData.test.ts and detailsFormData.test.ts, and a demotion
@@ -31,6 +34,9 @@ import {
 
 const WRITER_SECTIONS = ["basics", "allergies", "conditions", "note", "contact", "insurance", "emergency"];
 const NEEDS_CONNECTION = "Needs a connection to edit.";
+/** Where the profile's Print goes: the care booklet (the emergency sheet's own page is PRINT_URL). */
+const BOOKLET_URL = `/app/groups/${TEST_GROUP.id}/booklet`;
+const BOOKLET_ROUTE = { path: "/app/groups/:groupId/booklet", module: booklet };
 
 const h1 = () => document.querySelector("main [data-profile-header] h1")?.textContent?.trim();
 const editLink = (sel: string) => document.querySelector<HTMLAnchorElement>(`main a${sel}`);
@@ -88,7 +94,8 @@ describe("the page by role", () => {
     await expect.element(getByCss("main [data-note]")).toHaveTextContent(JUNE.notes);
     expect(sections()).toEqual(WRITER_SECTIONS);
     expect(editLink("[data-edit-basics]")?.getAttribute("href")).toBe(sheetUrl("basics"));
-    expect(editLink("[data-print-link]")?.getAttribute("href")).toBe(PRINT_URL);
+    expect(editLink("[data-print-link]")?.getAttribute("href")).toBe(BOOKLET_URL);
+    expect(editLink("[data-print-link]")?.getAttribute("aria-label")).toBe("Print care booklet");
     for (const id of ["contact", "insurance", "emergency"])
       expect(editLink(`[data-edit-sheet="${id}"]`)?.getAttribute("href")).toBe(sheetUrl(id as "contact"));
     await expect.element(getByCss("main [data-viewer-more]")).not.toBeInTheDocument();
@@ -127,18 +134,18 @@ describe("the page by role", () => {
     await expect.poll(h1).toBe("Grandma June");
     expect(sections()).toEqual(WRITER_SECTIONS);
     expect(editLink("[data-edit-basics]")).not.toBeNull();
-    expect(editLink("[data-print-link]")).not.toBeNull();
+    expect(editLink("[data-print-link]")?.getAttribute("href")).toBe(BOOKLET_URL);
     await expect.element(getByCss("main [data-viewer-more]")).not.toBeInTheDocument();
   });
 
-  test("a viewer: the basics and note, no Edit or Print, no writers' cards, the caretakers line, and no details row", async () => {
+  test("a viewer: the basics and note, Print but no Edit, no writers' cards, the caretakers line, and no details row", async () => {
     const device = await openProfile({ role: "viewer" });
     await expect.poll(h1).toBe("Grandma June");
     expect(sections()).toEqual(["basics", "allergies", "conditions", "note"]);
     expect(basicsLines().codeStatus).toBe("DNR");
     await expect.element(getByCss("main [data-note]")).toHaveTextContent(JUNE.notes);
     await expect.element(getByCss("main [data-edit-basics]")).not.toBeInTheDocument();
-    await expect.element(getByCss("main [data-print-link]")).not.toBeInTheDocument();
+    expect(editLink("[data-print-link]")?.getAttribute("href")).toBe(BOOKLET_URL);
     await expect
       .element(getByCss("main [data-viewer-more]"))
       .toHaveTextContent("More details are visible to caretakers.");
@@ -200,6 +207,43 @@ describe("the page by role", () => {
   });
 });
 
+describe("Print opens the care booklet", () => {
+  const picks = () =>
+    [...document.querySelectorAll<HTMLInputElement>("main [data-booklet-pick]")].map(
+      (box) => box.dataset.bookletPick,
+    );
+  const follow = async (role: GroupRole) => {
+    const device = await openProfile({ role, routes: [BOOKLET_ROUTE] });
+    await userEvent.click(page.getByRole("link", { name: "Print care booklet" }));
+    await expect.poll(device.location).toBe(BOOKLET_URL);
+    await expect.poll(picks).toContain("front");
+    return device;
+  };
+
+  test("a caretaker's booklet lists the emergency sheet and shows it, with the emergency contacts", async () => {
+    await follow("caretaker");
+    expect(picks()).toContain("emergency");
+    const contacts = () =>
+      [
+        ...document.querySelectorAll(
+          "main [data-booklet-page=emergency] [data-emergency-sheet] [data-sheet-contact] [data-sheet-name]",
+        ),
+      ].map((el) => el.textContent?.trim());
+    await expect.poll(contacts).toContain(SAM.name);
+  });
+
+  test("a viewer's booklet lists neither the emergency sheet nor its content", async () => {
+    await follow("viewer");
+    expect(picks()).not.toContain("emergency");
+    expect(document.querySelector("main [data-booklet-page=emergency]")).toBeNull();
+    expect(document.querySelector("main [data-emergency-sheet]")).toBeNull();
+    // Its content: the heading and an outside emergency contact (a viewer's device has no details row).
+    const text = document.querySelector("main")?.textContent ?? "";
+    expect(text).not.toContain("Emergency information");
+    expect(text).not.toContain(DETAILS.outsideContacts[0]!.name as string);
+  });
+});
+
 describe("offline", () => {
   test("the page reads from the device; every Edit is disabled and says it needs a connection; Print stays; online again they're links", async () => {
     const device = await openProfile({ connected: false });
@@ -220,7 +264,7 @@ describe("offline", () => {
     await expect
       .element(getByCss("main [data-profile-header] [data-needs-connection]"))
       .toHaveTextContent(NEEDS_CONNECTION);
-    expect(editLink("[data-print-link]")).not.toBeNull();
+    expect(editLink("[data-print-link]")?.getAttribute("href")).toBe(BOOKLET_URL);
 
     device.connect(true);
     await expect.poll(() => !!editLink("[data-edit-basics]")).toBe(true);
@@ -228,6 +272,15 @@ describe("offline", () => {
       expect(editLink(`[data-edit-sheet="${s}"]`), s).not.toBeNull();
     await expect.element(getByCss("main [data-needs-connection]")).not.toBeInTheDocument();
   });
+
+  test.each<GroupRole>(["owner", "caretaker", "viewer"])(
+    "a %s offline still has Print, linking to the care booklet",
+    async (role) => {
+      await openProfile({ role, connected: false });
+      await expect.poll(h1).toBe("Grandma June");
+      expect(editLink("[data-print-link]")?.getAttribute("href")).toBe(BOOKLET_URL);
+    },
+  );
 
   test("a sheet opened offline says it needs a connection, and Save is disabled", async () => {
     await openProfile({ connected: false, url: sheetUrl("basics") });
