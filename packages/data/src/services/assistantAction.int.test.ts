@@ -589,10 +589,16 @@ describe("assistantActionService.run: dose ids", () => {
 
     it("counts a medication stopped in the last two days, not one stopped before, as the device does", async () => {
       const startsAt = minutesAgo(5 * 24 * HOUR);
-      const { u, morphine, lorazepam, log, idAt } = await inInterval(startsAt);
+      const { u, recipient, morphine, lorazepam, log, idAt } = await inInterval(startsAt);
       const earlier = after(startsAt, HOUR);
       await log(morphine.id, earlier);
-      ok(await medicationService.update(u.caretaker.ctx, morphine.id, { status: "discontinued" }));
+      ok(
+        await medicationService.update(u.caretaker.ctx, morphine.id, {
+          status: "discontinued",
+          stoppedOn: dayInZone(new Date(), recipient.timeZone),
+          stopReason: "prescriberStopped",
+        }),
+      );
 
       const round = after(earlier, 4 * HOUR);
       const joined = await log(lorazepam.id, minutesAgo(2));
