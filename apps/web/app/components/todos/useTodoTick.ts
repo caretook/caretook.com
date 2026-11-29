@@ -1,5 +1,7 @@
 import type { TodoTicked } from "~/lib/todos/todoUndo";
+import type { ToastAction } from "~/components/ui/toastQueue";
 import type { UndoOutcome } from "~/lib/app-shell/recentActions";
+import type { ParentReady } from "~/lib/todos/todos.sync";
 
 import { useCallback, useState } from "react";
 import { recordAction } from "~/lib/app-shell/recentActions";
@@ -23,14 +25,22 @@ async function caught<T extends { ok: boolean }>(write: () => Promise<T>) {
 const TICK_JOIN = "todo-tick";
 const TOAST_DATA = { "data-todo-undo-toast": "" } as const;
 
+/** What a tick's toast offers for the parent it left ready: "Mark “Pack the bag” done too?" and Mark done. */
+type ParentOffer = { prompt: string; action: ToastAction };
+
 /**
  * Record a tick in the recent-actions store: its toast "Done: Call the
  * pharmacy · Undo"; a tick while that toast is up joins it ("Done: 3
  * to-dos"), its Undo reopening them all. A toast closed while it's still the
  * entry's own (its x, its time up) ends the joining, so the next tick starts
- * afresh.
+ * afresh. `own`: a tick of its own, joining nothing (a parent's Mark done
+ * from a toast). `offer`: the parent the tick left ready.
  */
-function recordTick(groupId: string, tick: TodoTicked) {
+function recordTick(
+  groupId: string,
+  tick: TodoTicked,
+  { own = false, offer }: { own?: boolean; offer?: ParentOffer },
+) {
   const fields = (ticks: readonly TodoTicked[]) => ({
     label: todoUndoLabel(ticks),
     data: ticks,
@@ -40,10 +50,14 @@ function recordTick(groupId: string, tick: TodoTicked) {
     groupId,
     ...fields([tick]),
     toastData: TOAST_DATA,
-    join: {
-      key: TICK_JOIN,
-      merge: (previous) => fields([...(previous.data ?? []).filter((t) => t.todoId !== tick.todoId), tick]),
-    },
+    ...offer,
+    join: own
+      ? undefined
+      : {
+          key: TICK_JOIN,
+          merge: (previous) =>
+            fields([...(previous.data ?? []).filter((t) => t.todoId !== tick.todoId), tick]),
+        },
   });
 }
 
@@ -52,8 +66,12 @@ function recordTick(groupId: string, tick: TodoTicked) {
  * (the list, the page, Upcoming, the easy card, `LinkedTodos`). Local
  * writes, so they work offline. Each tick offers Undo in the shared toast
  * for about 20 s; ticks close together share one toast whose Undo reopens
- * them all (`lib/app-shell/recentActions.ts`). Each control has its own, so `busy`
- * and `error` are its own.
+ * them all (`lib/app-shell/recentActions.ts`). A subtask's tick that left
+ * its parent ready (`parentReady`: every live subtask done, and this member
+ * may tick it) asks "Mark “…” done too?": its Mark done ticks the parent
+ * through this same complete, as an action of its own, while the toast's
+ * Undo reopens the subtask. Each control has its own, so `busy` and `error`
+ * are its own.
  */
 export function useTodoTick(groupId: string) {
   const [busy, setBusy] = useState(false);
@@ -72,12 +90,22 @@ export function useTodoTick(groupId: string) {
   }, []);
 
   const complete = useCallback(
-    (todo: { id: string; title: string }) =>
-      run(async () => {
-        const result = await completeTodo(getSync(), todo.id);
-        if (result.ok) recordTick(groupId, { todoId: todo.id, title: todo.title });
-        return result;
-      }),
+    (todo: { id: string; title: string }) => {
+      const tick = (target: { id: string; title: string }, own: boolean): Promise<boolean> =>
+        run(async () => {
+          const result = await completeTodo(getSync(), target.id);
+          if (result.ok) {
+            const ready = result.parentReady;
+            recordTick(
+              groupId,
+              { todoId: target.id, title: target.title },
+              { own, offer: ready ? offerFor(ready, () => void tick(ready, true)) : undefined },
+            );
+          }
+          return result;
+        });
+      return tick(todo, false);
+    },
     [groupId, run],
   );
 
@@ -92,6 +120,11 @@ export function useTodoTick(groupId: string) {
 
   return { complete, reopen, busy, error };
 }
+
+const offerFor = (parent: ParentReady, markDone: () => void): ParentOffer => ({
+  prompt: `Mark “${parent.title}” done too?`,
+  action: { label: "Mark done", onAction: markDone },
+});
 
 /**
  * Undo ticks: reopens the todos, newest first. A reopen that fails leaves

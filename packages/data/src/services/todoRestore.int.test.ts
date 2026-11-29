@@ -115,8 +115,10 @@ describe("todoService.restoreOwn", () => {
     const done = await add({ title: "Book the taxi", parentId: top.id });
     const open = await add({ title: "Print the letter", parentId: top.id });
     ok(await todoService.complete(u.caretaker.ctx, done.id));
-    // The last open subtask goes: the parent is done (the rollup).
+    // The last open subtask goes, and the parent is ticked by hand.
     ok(await todoService.remove(u.caretaker.ctx, open.id));
+    expect((await stored(top.id)).doneAt).toBeNull();
+    ok(await todoService.complete(u.caretaker.ctx, top.id));
     expect((await stored(top.id)).doneAt).not.toBeNull();
 
     ok(await todoService.restoreOwn(u.caretaker.ctx, open.id, { title: "Print the letter" }));

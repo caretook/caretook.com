@@ -481,11 +481,12 @@ export const plannedTodo = async (
   };
 };
 
-// The rollup on the device: a child's tick, reopen or
-// delete, or a new subtask, moves its parent chain in the same local
-// transaction, as `todoService.rollUp` does on the server. Each parent's
-// write is flagged (`ROLLUP_METADATA`), so the upload recomputes it from the
-// server's rows rather than replaying it as a complete or reopen.
+// The rollup on the device: a child's reopen, delete or
+// restore, or a new subtask, moves its parent chain in the same local
+// transaction, as `todoService.rollUp` does on the server (it never
+// completes one: `rollupOf`). Each parent's write is flagged
+// (`ROLLUP_METADATA`), so the upload recomputes it from the server's rows
+// rather than replaying it as a reopen.
 
 type Tx = Parameters<Parameters<SyncDb["drizzle"]["transaction"]>[0]>[0];
 
@@ -495,12 +496,12 @@ type TreeChange = { id: string; parentId: string | null; doneAt: string | null; 
 /**
  * The parent writes `change` makes, from its parent up to the top: each is
  * `rollupOf` its live children here, `change` (and the writes below it)
- * counted as written. A completed parent is done at `at` by this user.
- * Returns the writes to run in the caller's transaction (none: a no-op).
+ * counted as written: each a reopen. Returns the writes to run in the
+ * caller's transaction (none: a no-op).
  */
-const planRollup = async (db: SyncDb, change: TreeChange, at: string) => {
+const planRollup = async (db: SyncDb, change: TreeChange) => {
   const changed = new Map([[change.id, change]]);
-  const writes: { id: string; doneAt: string | null }[] = [];
+  const writes: string[] = [];
   let id = change.parentId;
   for (let depth = 0; id && depth < MAX_TODO_DEPTH; depth++) {
     const [parent] = await readRows<{
@@ -520,9 +521,8 @@ const planRollup = async (db: SyncDb, change: TreeChange, at: string) => {
     ];
     const step = rollupOf({ doneAt: parent.done_at }, children);
     if (step) {
-      const doneAt = step === "complete" ? at : null;
-      writes.push({ id, doneAt });
-      changed.set(id, { id, parentId: parent.parent_id ?? null, doneAt, deletedAt: null });
+      writes.push(id);
+      changed.set(id, { id, parentId: parent.parent_id ?? null, doneAt: null, deletedAt: null });
     }
     id = parent.parent_id ?? null;
   }
@@ -530,8 +530,7 @@ const planRollup = async (db: SyncDb, change: TreeChange, at: string) => {
     for (const write of writes) {
       // `_metadata` is PowerSync's, outside the Drizzle table (as an Undo's flag).
       await tx.run(
-        sql`UPDATE todo SET done_at = ${write.doneAt}, done_by = ${write.doneAt ? db.userId : null},
-              _metadata = ${ROLLUP_METADATA} WHERE id = ${write.id}`,
+        sql`UPDATE todo SET done_at = NULL, done_by = NULL, _metadata = ${ROLLUP_METADATA} WHERE id = ${write}`,
       );
     }
   };
@@ -577,11 +576,7 @@ export const createTodo = async (db: SyncDb, groupId: string, input: TodoInput):
   const linked = [...new Set([eventId, ...entries].filter((id): id is string => !!id))];
   // A new open subtask reopens a done parent (and those above it).
   const rollup = row.parentId
-    ? await planRollup(
-        db,
-        { id: row.id, parentId: row.parentId, doneAt: null, deletedAt: null },
-        nowTimestamp(),
-      )
+    ? await planRollup(db, { id: row.id, parentId: row.parentId, doneAt: null, deletedAt: null })
     : null;
   await db.drizzle.transaction(async (tx) => {
     // The todo first, so the upload queue has it before its links.
@@ -905,29 +900,51 @@ const doneRefusal = async (db: SyncDb, existing: LocalTodo) => {
   return isTodoCompleter(group?.role) ? completionOnly : (forbidden as Refusal);
 };
 
+/** A parent a tick left open with every live subtask done, for this member to tick too. */
+export type ParentReady = { id: string; title: string };
+
+/**
+ * The parent `todo`'s tick left ready (`ParentReady`): live and open, every
+ * other live child done, and this member may tick it (`canCompleteTodo`).
+ * A viewer's parent that isn't theirs waits for someone who may. Else null.
+ */
+const readyParent = async (db: SyncDb, todo: LocalTodo): Promise<ParentReady | null> => {
+  if (!todo.parentId) return null;
+  const parent = await liveTodo(db, todo.parentId);
+  if (!parent || parent.doneAt) return null;
+  const [open] = await readRows<{ id: string }>(db, {
+    sql: "SELECT id FROM todo WHERE parent_id = ? AND id != ? AND deleted_at IS NULL AND done_at IS NULL LIMIT 1",
+    params: [parent.id, todo.id],
+  });
+  if (open || (await doneRefusal(db, parent))) return null;
+  return { id: parent.id, title: parent.title };
+};
+
 /**
  * Tick a todo done (writers, or a viewer or an easy role on their own todo). Ticking a done
- * one is fine. A repeating todo's next occurrence, and a subtask's parent
- * chain (the rollup), are written in the same local transaction.
+ * one is fine. A repeating todo's next occurrence is written in the same
+ * local transaction. A subtask's parent stays open (the rollup never
+ * completes one): `parentReady` names it when this tick left it ready.
  */
-export const completeTodo = async (db: SyncDb, id: string): Promise<TodoWriteResult> => {
+export const completeTodo = async (
+  db: SyncDb,
+  id: string,
+): Promise<{ ok: true; id: string; parentReady: ParentReady | null } | Refusal> => {
   const existing = await liveTodo(db, id);
   if (!existing) return todoMissing;
   const refusal = await doneRefusal(db, existing);
   if (refusal) return refusal;
-  if (existing.doneAt) return { ok: true, id };
+  if (existing.doneAt) return { ok: true, id, parentReady: null };
   // The tick's time is the next's `created_at` too: `laterInChain` finds it as
   // made at or after `done_at`. A new next is flagged as the tick's (B-387).
   const now = nowTimestamp();
   const next = await planNext(db, existing, { tickedAt: now, metadata: TICK_NEXT_METADATA });
-  const rollup = await planRollup(db, { id, parentId: existing.parentId, doneAt: now, deletedAt: null }, now);
   await db.drizzle.transaction(async (tx) => {
     // Only the done columns change, so the upload maps it to complete.
     await tx.update(todos).set({ doneAt: now, doneBy: db.userId }).where(eq(todos.id, id));
     await next?.(tx);
-    await rollup(tx);
   });
-  return { ok: true, id };
+  return { ok: true, id, parentReady: await readyParent(db, existing) };
 };
 
 /**
@@ -989,11 +1006,7 @@ export const reopenTodo = async (db: SyncDb, id: string): Promise<TodoWriteResul
     untouched = isUntouchedNext(existing, next) && !touches.length;
   }
   const now = nowTimestamp();
-  const rollup = await planRollup(
-    db,
-    { id, parentId: existing.parentId, doneAt: null, deletedAt: null },
-    now,
-  );
+  const rollup = await planRollup(db, { id, parentId: existing.parentId, doneAt: null, deletedAt: null });
   await db.drizzle.transaction(async (tx) => {
     // The done columns (and a stopped repeat, which the server decides for
     // itself): the upload maps it to reopen.
@@ -1136,11 +1149,12 @@ export const removeTodo = async (db: SyncDb, id: string): Promise<TodoRemoval> =
   const removed = await keptTodos(db, existing.groupId, existing.title, [id, ...below]);
   const now = nowTimestamp();
   const scrubbed = { ...SCRUBBED_TODO, deletedAt: now, updatedAt: now, updatedBy: db.userId };
-  const rollup = await planRollup(
-    db,
-    { id, parentId: existing.parentId, doneAt: existing.doneAt, deletedAt: now },
-    now,
-  );
+  const rollup = await planRollup(db, {
+    id,
+    parentId: existing.parentId,
+    doneAt: existing.doneAt,
+    deletedAt: now,
+  });
   await db.drizzle.transaction(async (tx) => {
     await tx.update(todos).set(scrubbed).where(eq(todos.id, id));
     if (below.length) await tx.update(todos).set(scrubbed).where(inArray(todos.id, below));
@@ -1170,11 +1184,12 @@ export const restoreTodo = async (db: SyncDb, removed: RemovedTodos): Promise<Ac
       if (!parent || parent.deleted_at) continue;
     }
     const now = nowTimestamp();
-    const rollup = await planRollup(
-      db,
-      { id, parentId: row.parent_id ?? null, doneAt: row.done_at ?? null, deletedAt: null },
-      now,
-    );
+    const rollup = await planRollup(db, {
+      id,
+      parentId: row.parent_id ?? null,
+      doneAt: row.done_at ?? null,
+      deletedAt: null,
+    });
     await db.drizzle.transaction(async (tx) => {
       await tx
         .update(todos)
