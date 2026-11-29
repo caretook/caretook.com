@@ -151,7 +151,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `account-security-3` | done | `account-security-2` | `packages/data/src/services/userService.ts`, `packages/api/src/app-shell/me.ts`, `packages/api/src/callLimits.ts`, `packages/api/src/rateLimit.ts`, `packages/api/src/calendars/googleRoutes.ts`, `packages/api/src/connectors/connect.ts`, `packages/auth/src/auth.ts`, `packages/auth/src/sessionsEnded.ts`, `apps/web/app/routes/app/settings/account/`, `apps/web/app/lib/auth/session.ts`, `apps/web/app/.server/connectors.ts` | — |
 | `account-security-4` | — | `account-security-3` | `packages/data/src/db/schema/auth/`, `packages/data/src/permissions/auth.ts`, `packages/data/src/db/roles/personalAccess.ts`, `packages/data/src/db/migrations/`, `packages/auth/src/auth.ts`, `packages/auth/src/twoFactorGate.ts`, `packages/auth/src/client.ts`, `apps/web/app/routes/app/settings/account/`, `apps/web/app/lib/auth/session.ts`, `apps/web/app/routes/sign-in.tsx`, `apps/web/app/lib/auth/authMessages.ts`, `packages/data/src/services/accountAdminService.ts`, `packages/data/src/db/schema/admin/adminAudit.ts`, `packages/api/src/admin/usersAdmin.ts`, `packages/api/src/callLimits.ts`, `apps/web/app/routes/admin/user/` | — |
 | `account-security-5` | — | `account-security-4` | `packages/notifications/src/registry.ts`, `packages/notifications/src/outbox.ts`, `packages/notifications/src/templates/`, `packages/auth/src/auth.ts`, `packages/auth/src/emails.ts`, `packages/auth/src/emailChange.ts`, `packages/auth/src/twoFactorGate.ts`, `packages/api/src/callLimits.ts`, `apps/web/app/routes/app/settings/account/`, `apps/web/app/routes/account/verify-email/`, `apps/web/app/lib/auth/authMessages.ts` | email change, cut from B-338; design in plans/account-security-3-prd.md Notes |
-| `connectors-6` | — | `account-security-2` | `packages/data/src/services/connectorGrantService.ts`, `packages/data/src/models/connectorGrant/`, `packages/data/src/db/schema/connectors/`, `packages/api/src/connectors/protocol.ts`, `packages/api/src/connectors/http.ts`, `packages/api/src/connectors/connect.ts`, `packages/api/src/connectors/testing.ts`, `packages/api/src/connectors/registry.ts`, `packages/api/src/connectors/tools/index.ts`, `apps/web/app/routes/connectors/connect/`, `apps/web/app/routes/marketing/privacy/content.ts`, `apps/web/app/routes/marketing/health-data-privacy/content.ts` | — |
+| `connectors-6` | done | `account-security-2` | `packages/data/src/services/connectorGrantService.ts`, `packages/data/src/models/connectorGrant/`, `packages/data/src/db/schema/connectors/`, `packages/api/src/connectors/protocol.ts`, `packages/api/src/connectors/http.ts`, `packages/api/src/connectors/connect.ts`, `packages/api/src/connectors/testing.ts`, `packages/api/src/connectors/registry.ts`, `packages/api/src/connectors/tools/index.ts`, `apps/web/app/routes/connectors/connect/`, `apps/web/app/routes/marketing/privacy/content.ts`, `apps/web/app/routes/marketing/health-data-privacy/content.ts` | — |
 | `care-booklet-3` | done | `care-booklet`, `med-intervals` | `apps/web/app/routes/app/groups/booklet/`, `apps/web/app/lib/booklet/` | — |
 | `data-rights-3` | — | `data-rights-2` | — | — |
 | `code-health-9` | — | `code-health-6`, `med-intervals` | `apps/web/app/libLayout.test.ts`, `apps/web/app/lib/care-groups/members.sync.ts`, `apps/web/app/lib/care-groups/useMemberLooks.tsx`, `apps/web/app/lib/care-groups/memberLooks.sync.ts`, `apps/web/app/routes/app/groups/timeline/InviteSomeoneCard.tsx`, `apps/web/app/routes/app/groups/medication/loadMedication.ts`, `apps/web/app/routes/app/groups/timeline/pass/route.tsx`, `apps/web/app/lib/medications/allergies.sync.ts`, `apps/web/app/lib/medications/medicationPasses.sync.ts`, `apps/web/app/lib/medications/medications.sync.ts`, `apps/web/app/lib/medications/medicationFormData.ts`, `apps/web/app/lib/medications/medicationStatusForm.ts`, `apps/web/app/lib/core/refusals.test.ts`, `apps/web/app/lib/core/revalidate`, `packages/data/src/services/medicationService.ts`, `packages/data/src/services/serviceLayout.test.ts`, `apps/web/app/routes/app/groups/medications/new/`, `apps/web/app/routes/app/groups/medications/edit/`, `apps/web/app/routes/app/groups/medications/passes/new/` | — |
@@ -186,7 +186,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-196 | feature | triaged | connectors-4 |  | List Caretook in Anthropic's connector directory and ChatGPT's apps directory, for one-click connecting |
 | B-209 | feature | triaged | i18n |  | react-i18next or some other internationalization library to support multiple languages for all text… |
 | B-325 | change | triaged | hosting |  | Native readiness: no top safe-area inset on the header or sticky day headers (viewport-fit=cover), and /app is a blank page on cold start for up to about 4 s (HydrateFallback returns null) |
-| B-340 | change | in-progress | connectors-6 | prd/connectors-6 | A member in two groups can connect a given assistant to only one (one grant per user and client) |
+| B-340 | change | landed | connectors-6 | prd/connectors-6 | A member in two groups can connect a given assistant to only one (one grant per user and client) |
 | B-343 | bug | triaged | hosting |  | The break-glass database grant (pnpm db:access grant) very likely fails on Neon: it sends a SCRAM verifier, which the runbook records Neon rejecting |
 | B-344 | bug | triaged | hosting |  | The migrator can silently skip a migration whose journal timestamp is older than the last applied one; nothing guards it |
 | B-345 | bug | triaged | hosting |  | No lock_timeout, statement_timeout or idle_in_transaction_session_timeout anywhere: a migration queued behind a PowerSync snapshot blocks every query on that table |
@@ -281,10 +281,11 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1150 | change | ready | fixes-ui | prd/fixes-ui | Care booklet contacts page: 'Call first' and 'Care team' side by side, Call first the left column… |
 | B-1151 | feature | triaged | account-security-6 |  | Two-factor required for owners, admins and staff (group creation, promotion, a grace period); breached-password check on sign-up, password change and reset; notice emails for two-factor on, off or reset; cut from B-85 |
 | B-1152 | feature | triaged | account-security-6 |  | QR code on the two-factor setup card (needs a new dependency, the user's approval); cut from B-85 |
-| B-1153 | change | in-progress | fixes-ui | prd/fixes-ui | Hide Jot from Viewers: no Jot tab in the phone footer nav and no fixed Jot button (bottom right) on tablet and desktop, and its / and Cmd/Ctrl+K shortcuts off; today they see it and get the reader refusal |
+| B-1153 | change | ready | fixes-ui | prd/fixes-ui | Hide Jot from Viewers: no Jot tab in the phone footer nav and no fixed Jot button (bottom right) on tablet and desktop, and its / and Cmd/Ctrl+K shortcuts off; today they see it and get the reader refusal |
 | B-1154 | change | in-progress | fixes-ui | prd/fixes-ui | Pull to refresh on phones: the header and footer navs stay fixed while the page pulls down, which… |
 | B-1155 | chore | triaged | fixes-nit |  | Connect: drop submitConnectPage's plain scope fallback now that the consent page posts scope:<groupId> (testing.ts, oauth.int.test.ts may still send it) |
 | B-1156 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/medications/print/print.browser.test.tsx: the weekly chart Next, Previous and … |
+| B-1157 | change | triaged | fixes-ui |  | Hide the empty Timeline's 'Add an entry' button from Viewers: it opens Jot, where they get the reader refusal |
 
 ## Items
 
@@ -436,10 +437,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-340 · change · A member in two groups can connect a given assistant to only one (one grant per user and client)
 
-- status: in-progress
+- status: landed
 - prd: connectors-6
 - owner: prd/connectors-6
-- commit:
+- commit: 2307603ba
 
 - 2026-11-21 (Robert Bo Davis): Code review 2026-11-21, from a reviewer's reading, not re-verified by the backlog session. Design finding from the connector review.
 - 2026-11-25 (plan/account-security): Cut from account-security by its planner (2026-11-25) to keep that PRD at seven slices: two-factor and the breached-password check, editable account settings, one assistant in several groups go to account-security-2 (to write, after account-security). Note for its planner: Better Auth's twoFactor gates only password sign-in, so the email link and code need the second factor too.
@@ -1405,10 +1406,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1153 · change · Hide Jot from Viewers: no Jot tab in the phone footer nav and no fixed Jot button (bottom right) on tablet and desktop, and its / and Cmd/Ctrl+K shortcuts off; today they see it and get the reader refusal
 
-- status: in-progress
+- status: ready
 - prd: fixes-ui
 - owner: prd/fixes-ui
-- commit:
+- commit: e1c59d116
 
 - 2026-11-29 (Robert Bo Davis): From the inbox: Hide Jot from readers: no Jot tab in the phone footer nav and no Jot icon on tablet and desktop for viewers (and Easy viewers), and its / and Cmd/Ctrl+K shortcuts off; today they see it and get the reader refusal / User, 2026-11-29: 'We need to hide Jot from Viewers in the mobile footer nav and the icon on desktop/tablet'. Gate on canLog (useOfferQuickEntry), per 'people who can't act see no controls'. Files: routes/app/layout/JotButton.tsx, SectionNav.tsx, route.tsx; the tab bar must still lay out without the Jot slot. READER_REFUSAL stays for any other way in. (inbox key 59b6fb604a07)
 - 2026-11-29 (Robert Bo Davis): Triaged to fixes-ui: hides a control readers can't use; small, the tab bar and header Jot button only.
@@ -1442,3 +1443,12 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit:
 
 - 2026-11-29 (Robert Bo Davis): [ci-key 68743c62c90f] Flaked (passed on its rerun); found by prd/undo-first. First failure: Error: expected '2027-06-07' to be '2027-05-31' // Object.is equality at Proxy.__VITEST_POLL_CHAIN__ (http://127.0.0.1:42219/node_modules/.vite/vitest/58cf8ec96f1f9266cf3c45bffb8a3488ce3393e3/deps/index.CZzC1gGg-CNxlpHSe.js?v=1f10a6b9:5950:47) at http://127.0.0.1:42219/home/runner/work/caretook.com/caretook.com/apps/web/app/routes/app/groups/medications/print/print.browser.test.tsx?import&browserv=1812567600000:299:31 at async http://127.0.0.1:42219/node_modules/.vite/vitest/58cf8ec…
+
+### B-1157 · change · Hide the empty Timeline's 'Add an entry' button from Viewers: it opens Jot, where they get the reader refusal
+
+- status: triaged
+- prd: fixes-ui
+- owner:
+- commit:
+
+- 2026-11-29 (prd/fixes-ui): Found by slice 135 (B-1153): EmptyToday in routes/app/groups/timeline/route.tsx still calls openQuickEntry for Viewers. People who can't act see no controls; gate on canLog.
