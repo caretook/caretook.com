@@ -169,7 +169,7 @@ export const answerRuns = async (
         ) d
         WHERE d.prev_at IS NULL OR d.prev_at <= d.occurred_at - make_interval(mins => d.gap)
         GROUP BY d.medication_id`),
-    "timelineEntryModel:answerRuns",
+    "timelineEntryModel:list",
   );
   if (isError(starts)) return starts;
   if (!starts.rows.length) return [];
@@ -191,7 +191,7 @@ export const answerRuns = async (
           ),
         )
         .orderBy(t.occurredAt, t.id),
-    "timelineEntryModel:answerRuns",
+    "timelineEntryModel:list",
   );
   if (isError(rows)) return rows;
   return rows.map(dbToModel);
