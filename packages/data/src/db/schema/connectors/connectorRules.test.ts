@@ -86,6 +86,11 @@ describe("connector rules", () => {
     expect(CONNECTOR_CONSENT_TEXT).toMatch(/no one's contact details/);
   });
 
+  it("speak of every care group the member ticks (connectors-6)", () => {
+    expect(CONNECTOR_CONSENT_TEXT).toMatch(/the care groups I tick/);
+    expect(CONNECTOR_CONSENT_TEXT).not.toMatch(/this care group/);
+  });
+
   it("name tags among what is sent (connectors-5)", () => {
     expect(CONNECTOR_CONSENT_TEXT).toMatch(/\btags\b/);
   });
@@ -96,6 +101,7 @@ describe("connector rules", () => {
   it("move the version whenever the text changes", () => {
     const TEXT_BY_VERSION: Record<string, string> = {
       "2026-11-27": "c1296412419c83f7",
+      "2026-11-29": "1454dbd08d2a699d",
     };
     const hash = createHash("sha256").update(CONNECTOR_CONSENT_TEXT).digest("hex").slice(0, 16);
     expect(TEXT_BY_VERSION[CONNECTOR_CONSENT_VERSION]).toBe(hash);
