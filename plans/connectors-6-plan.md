@@ -16,8 +16,8 @@
 
 | Slice | Wave | State   | Merge into `prd/connectors-6` (slice commits) |
 | ----- | ---- | ------- | --------------------------------------------- |
-| 1     | 1    | merged  | b1fcd0458 (cb356688b, 527dda8e0)              |                                               |
-| 2     | 1    | merged  | 111733ea4 (80734287c, da0b1fcbb)              |                                               |
+| 1     | 1    | merged  | b1fcd0458 (cb356688b, 527dda8e0)              |     |
+| 2     | 1    | merged  | 111733ea4 (80734287c, da0b1fcbb)              |     |
 | 3     | 2    | planned |                                               |
 | 4     | 3    | planned |                                               |
 | 5     | 2    | planned |                                               |
