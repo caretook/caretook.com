@@ -4,19 +4,19 @@
 
 ## Status
 
-**Landing mode:** (none yet)
+**Landing mode:** run everything through (started run-through by the dispatcher): start every ready slice, land each green wave, ask only real questions via `risa ask`.
 
 **From the user:** (none yet)
 
-**Now:** planned; no slice started.
+**Now:** waves 1 and 2 green (run 46310997925, a2d903f1); slice worktrees removed; dev synced (3e6d1f88, brought migration 0059); recheck green (run 46311724168, de505c88); PR #446 open; Codex out of credits (review exit 4): landing --no-review per run-through; booklet.md updated; preview at http://localhost:6273. No browser checks map to the changes (wave 1's brake run 46309868518 fixed: plan format, slice 5's test fix 919248784). Slice 4 moved visit prep's `SectionPreview` into a shared `components/visitPrep/VisitPrepLines.tsx` (one display; note in appointments.md at landing). Easy roles get Not found on the whole booklet route (existing). Pages hold no SQL (`libLayout.test.ts`).
 
-| Slice | Wave | State   | Merge into `prd/care-booklet-3` (slice commits) |
-| ----- | ---- | ------- | ----------------------------------------------- |
-| 1     | 1    | planned |                                                 |
-| 2     | 1    | planned |                                                 |
-| 3     | 2    | planned |                                                 |
-| 4     | 2    | planned |                                                 |
-| 5     | 1    | planned |                                                 |
+| Slice | Wave | State  | Merge into `prd/care-booklet-3` (slice commits) |
+| ----- | ---- | ------ | ----------------------------------------------- |
+| 1     | 1    | merged | 5ce460f47 (384535a77, b1684b421, b9e4eadd7)     |
+| 2     | 1    | merged | 0765d2ece (e0ac07a7a, f493c0b28)                |
+| 3     | 2    | merged | 73804098b (40190c1a7)                           |
+| 4     | 2    | merged | 9a4272aa8 (19ace4632, 9667f668e, fdb577fdc)     |
+| 5     | 1    | merged | 31b3947c2 (f3b4d0aa9)                           |
 
 **Backlog:** claim B-1025 with slice 1, B-1030 with slice 2, B-1027 with slice 3, B-1029 with slice 4, B-1033 with slice 5; `risa backlog done` each after its slice merges.
 

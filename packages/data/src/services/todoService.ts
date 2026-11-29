@@ -887,6 +887,88 @@ export const restoreOccurrence = (
   }, ctx);
 
 /**
+ * A repeating todo's later occurrence: its chain is another todo's. Its
+ * restore is `restoreOccurrence`, every other todo's `restoreOwn`.
+ */
+export const isOccurrence = (todo: Pick<Todo, "id" | "repeatId">) =>
+  !!todo.repeatId && todo.repeatId !== todo.id;
+
+/**
+ * A restored todo's links, as the device kept them: each in the group,
+ * deleted or not (a provider deleted since stays linked, greyed).
+ */
+const checkKeptLinks = async (ctx: ServiceContext, tx: Tx, groupId: string, links: Links) => {
+  const seen = { ...ctx, tx, includeDeleted: true };
+  if (links.providerId) {
+    const provider = await providerModel.getById(links.providerId, seen);
+    if (isError(provider)) return provider;
+    if (provider?.groupId !== groupId) return badLink("providerId");
+  }
+  if (links.medicationId) {
+    const medication = await medicationModel.getById(links.medicationId, seen);
+    if (isError(medication)) return medication;
+    if (medication?.groupId !== groupId) return badLink("medicationId");
+  }
+  return null;
+};
+
+/**
+ * Undo of one's own todo delete (a device's PATCH clearing `deleted_at`):
+ * the same row comes back, its id, author, creation time, tags and entry
+ * links (a soft delete keeps them), with `content`, the columns the device
+ * kept because the delete scrubbed them here (title, assignee name, links).
+ * Only the member who deleted it, while they may still delete it
+ * (`restoreOwnDelete`, in SQL), and only under a live parent (a subtask
+ * whose parent stays deleted stays deleted with it). The merged todo must be
+ * valid, the assignee a member and the links in the group. Its parent then
+ * follows the children it has again (the rollup: a done parent reopens for
+ * an open subtask). Null, with nothing written, when it isn't theirs to
+ * bring back. Its notes come back after it, as an ordinary `note_update`.
+ * A repeating todo's later occurrence is `restoreOccurrence`'s.
+ */
+export const restoreOwn = (ctx: ServiceContext, id: string, content: TodoUpdateInput) =>
+  withTransaction(async (tx) => {
+    const parsed = todoUpdateZSchema.safeParse(content);
+    if (!parsed.success) return invalid(parsed.error);
+    const visible = await lockVisible(ctx, tx, id, { includeDeleted: true });
+    if (isError(visible)) return visible;
+    if (!visible) return notFound();
+    if (!visible.deletedAt || visible.updatedBy !== ctx.authUser?.id) return null;
+    if (visible.parentId) {
+      const parent = await liveParentOf(tx, visible.parentId);
+      if (isError(parent)) return parent;
+      if (!parent) return null;
+    }
+
+    // Only the scrubbed columns come back from the device; the rest stay as stored.
+    const { title, assigneeName, providerId, medicationId } = parsed.data;
+    const given = { title, assigneeName, providerId, medicationId };
+    const patch = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
+    const merged = todoContentZSchema.safeParse({ ...todoContentOf(visible), ...patch });
+    if (!merged.success) return invalid(merged.error);
+    const links = await checkKeptLinks(ctx, tx, visible.groupId, {
+      providerId: merged.data.providerId,
+      medicationId: merged.data.medicationId,
+    });
+    if (links) return links;
+
+    const restored = await todoModel.restoreOwnDelete(
+      id,
+      {
+        title: merged.data.title,
+        assigneeName: merged.data.assigneeName ?? null,
+        providerId: merged.data.providerId ?? null,
+        medicationId: merged.data.medicationId ?? null,
+      },
+      { ...ctx, tx },
+    );
+    if (isError(restored) || !restored) return restored;
+    const queued = await enqueueCalendarPush(tx, { todoId: id }, "todo");
+    if (queued) return queued;
+    return (await rollUp(tx, restored.parentId, actorIdOf(ctx))) ?? restored;
+  }, ctx);
+
+/**
  * A device's copy of a later occurrence (PowerSync's upload of the row its
  * tick or skip made, with the id `nextTodoId` gives). When the server has
  * the row (it made it on the tick), the upload is satisfied as it is,

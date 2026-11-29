@@ -4,14 +4,26 @@
 
 ## Status
 
-| Slice | Wave | State   | Merge into `prd/connectors-6` (slice commits) |
-| ----- | ---- | ------- | --------------------------------------------- |
-| 1     | 1    | planned |                                               |
-| 2     | 1    | planned |                                               |
-| 3     | 2    | planned |                                               |
-| 4     | 3    | planned |                                               |
-| 5     | 2    | planned |                                               |
-| 6     | 3    | planned |                                               |
+### From the user
+
+- 2026-11-29 (run-through start): "run everything through" (the dispatcher's run-through start; the whole plan runs without prompting).
+
+**Landing mode:** run everything through. **Models:** every slice on opus (no `Model:` lines). **Item:** B-340.
+
+**Now (2026-11-29):** waves 1-2 (slices 1, 2, 3, 5) **landed** in dev through PR #444 (land commit on dev 1f4dfec; tier full green, run 46309592494; `--no-review`: Codex out of credits; report a569). Their worktrees are removed. **Wave 3 running** (started 2026-11-29 after `risa backlog ingest`/`list`, nothing new for this topic): slices 4 and 6, worktrees `connectors-6-4` and `connectors-6-6` made, one opus agent each spawned. Slice 4 handed off and merged (600f4f4a4). Slice 6 merged (793d5b615); it added `Tool.acrossGroups` (list_groups needs no `group`, stamps no grant): fold into the doc at landing. Wave CI green (full, run 46312318887 on 66a782eb). Slice worktrees removed. `risa pr` wanted a sync: `risa sync --force` merged dev (15adf3c0f). Full CI green on the synced tip (run 46312977573 on 171cc45c). PR #447 open; Codex out of credits (review exit 4): lands `--no-review`. No browser checks needed (`risa browser --changed --list`). Docs folded into connectors.md. Next: `risa land connectors-6 --tier full --no-review`, then B-340 done, `risa rm connectors-6`. Follow-up filed: B-1155 (drop connect's plain `scope` fallback, fixes-nit).
+
+**For wave 3's agents:** slice 3 kept a plain `scope` field for one ticked group until slice 4; slice 4 posts `scope:<id>` per group (it may drop the plain `scope` from `submitConnectPage`). `ToolContext` lacks the connection: slice 6 sets `connectionGroups` in `protocol.ts`'s `contextFor` from `connection.groups` (`VerifiedGroup` has `name`). Only `tools/call` stamps `last_used_at`: slice 6's "stamps only B" test uses a tool call. The migration is `0059_connector_grant_per_group.sql` (renumbered at the sync).
+
+**At the last landing:** fold slice 4 (the consent page ticks) and slice 6 (`list_groups`) into `docs/domain/connectors.md` (at 10,184 B of 10 KB: trim what you add); B-340 done; `risa rm connectors-6`.
+
+| Slice | Wave | State  | Merge into `prd/connectors-6` (slice commits) |
+| ----- | ---- | ------ | --------------------------------------------- |
+| 1     | 1    | merged | b1fcd0458 (cb356688b, 527dda8e0)              |
+| 2     | 1    | merged | 111733ea4 (80734287c, da0b1fcbb)              |
+| 3     | 2    | merged | f089ccbbc (2ce3f35f2)                         |
+| 4     | 3    | merged | 600f4f4a4 (e0b2c7706)                         |
+| 5     | 2    | merged | c1339eda7 (ea33d966a, be11f0e03)              |
+| 6     | 3    | merged | 793d5b615 (60e7c68ee, 66bca98b7, 8511aad53)   |
 
 ## Architectural decisions
 
@@ -132,7 +144,7 @@ What to build (PRD _Implementation decisions_, "`list_groups`"):
 
 - `packages/api/src/connectors/registry.ts` `ToolContext`: `connectionGroups` (new optional field; `callTool` in `protocol.ts` sets it, one line).
 - `packages/api/src/connectors/tools/listGroups.ts` (new): `list_groups` (read; no input of its own): the connection's groups with id, name, the recipient's preferred name, scope and `readOnlyByOwner`.
-- `packages/api/src/connectors/tools/index.ts`: `list_groups` first among the reads.
+- `packages/api/src/connectors/tools/index.ts`: `list_groups` (new) first among the reads.
 
 Acceptance criteria:
 

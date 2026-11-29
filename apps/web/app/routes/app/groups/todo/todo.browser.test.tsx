@@ -188,7 +188,7 @@ describe("the todo page", () => {
 });
 
 describe("Delete and the 404s", () => {
-  test("Delete confirms, soft-deletes and returns to the list with its chip", async () => {
+  test("Delete soft-deletes at once and returns to the list with its chip; its toast offers Undo", async () => {
     const device = await renderWithDevice({ route: ROUTES, url: `${LIST}?who=everyone`, fixtures: world() });
     await userEvent.click(page.getByRole("link", { name: "Fax the form" }));
     await expect.element(heading("Fax the form")).toBeInTheDocument();
@@ -196,8 +196,8 @@ describe("Delete and the 404s", () => {
 
     await userEvent.click(page.getByRole("button", { name: "Actions for Fax the form" }));
     await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
-    await expect.element(page.getByRole("heading", { name: "Delete this todo?" })).toBeInTheDocument();
-    await userEvent.click(page.getByRole("button", { name: "Delete", exact: true }));
+    await expect.element(page.getByRole("alertdialog", { name: "Deleted: Fax the form" })).toBeVisible();
+    expect(document.querySelector("dialog[open]")).toBeNull();
 
     await expect.poll(() => device.location()).toBe(`${LIST}?who=everyone`);
     const [row] = await device.query<{ deleted_at: string | null }>(

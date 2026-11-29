@@ -195,6 +195,25 @@ describe("the list's Tag filter", () => {
     await expect.poll(() => params(device)).toEqual({ q: "lisin" });
   });
 
+  test("a keystroke before a filter choice renders keeps the choice", async () => {
+    const device = await open(`${LIST}?status=completed&tag=${HEART.id}`);
+    const search = await found(SEARCH);
+    await userEvent.click(filterButton());
+    const all = await found(() =>
+      [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
+        (item) => item.textContent?.trim() === "All",
+      ),
+    );
+    // The choice reaches the router at once, but React renders it in a
+    // transition (a later task), so this keystroke lands while the screen
+    // still shows the old search.
+    all.click();
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(search, "l");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    await expect.poll(() => params(device)).toEqual({ q: "l", tag: HEART.id });
+  });
+
   test("an unknown tag reads as no filter", async () => {
     await open(`${LIST}?tag=9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d`);
     await expect.poll(() => listNames(CURRENT).length).toBe(4);

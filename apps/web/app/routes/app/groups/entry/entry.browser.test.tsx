@@ -102,10 +102,6 @@ const button = (text: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === text);
 const menuItem = (text: string) =>
   [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((m) => m.textContent?.trim() === text);
-const dialogButton = (text: string) =>
-  [...document.querySelectorAll<HTMLButtonElement>("dialog[open] button")].find(
-    (b) => b.textContent?.trim() === text,
-  );
 const addButton = () => document.querySelector<HTMLElement>('button[aria-label="Add to Today"]');
 /** Pick `text` from today's + menu. */
 const addFrom = async (text: string) => {
@@ -469,25 +465,15 @@ describe("the header: time and Delete", () => {
     expect(Date.parse((await stored(device, note.id))?.occurred_at ?? "")).toBe(was);
   });
 
-  test("Delete asks first; Cancel keeps it; Delete goes back to the timeline, soft-deleted, without its row", async () => {
+  test("Delete goes back to the timeline at once, soft-deleted, without its row", async () => {
     const note = fx.note({ text: "To delete", occurredAt: hoursAgo(1) });
     const device = await open(entryPath(note.id), { fixtures: [base(), note] });
     await waitUntil(() => !!MENU());
     await userEvent.click(await found(MENU));
     await waitUntil(() => !!menuItem("Delete"));
     await userEvent.click(await found(() => menuItem("Delete")));
-    await waitUntil(() => !!document.querySelector<HTMLElement>("dialog[open]"));
-    await userEvent.click(await found(() => dialogButton("Cancel")));
-    await waitUntil(() => !document.querySelector<HTMLElement>("dialog[open]"));
-    expect(device.location()).toBe(entryPath(note.id));
-    expect(MENU()).toBeTruthy();
-
-    await userEvent.click(await found(MENU));
-    await waitUntil(() => !!menuItem("Delete"));
-    await userEvent.click(await found(() => menuItem("Delete")));
-    await waitUntil(() => !!document.querySelector<HTMLElement>("dialog[open]"));
-    await userEvent.click(await found(() => dialogButton("Delete")));
     await expect.poll(() => device.location()).toBe(TIMELINE);
+    expect(document.querySelector("dialog[open]")).toBeNull();
     expect((await stored(device, note.id))?.deleted_at).not.toBeNull();
     await waitUntil(() => !!document.querySelector("ol > li"));
     expect(document.body.textContent).not.toContain("To delete");

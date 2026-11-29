@@ -146,7 +146,7 @@ describe("the edit sheet", () => {
 });
 
 describe("delete", () => {
-  test("⋯ → Delete asks, then the row goes and the entry is soft-deleted and queued", async () => {
+  test("⋯ → Delete: the row goes at once and the entry is soft-deleted and queued", async () => {
     const knee = fx.symptom({ name: "Delete me", severity: 2 });
     const device = await openTimeline({ role: "caretaker", fixtures: [knee] });
     await expect.poll(() => rowWith("Delete me")).toBeTruthy();
@@ -155,9 +155,8 @@ describe("delete", () => {
     );
     await expect.poll(() => menuItem("Delete")).toBeTruthy();
     await userEvent.click(await found(() => menuItem("Delete")));
-    await expect.poll(() => document.querySelector("dialog[open] .btn-error")).toBeTruthy();
-    await userEvent.click(await found(() => document.querySelector("dialog[open] .btn-error")));
     await expect.poll(() => rowWith("Delete me")).toBeUndefined();
+    expect(document.querySelector("dialog[open]")).toBeNull();
     const [gone] = await entriesNamed(device, "Delete me");
     expect(gone?.deleted_at).not.toBeNull();
     expect((await device.queued()).some((w) => w.id === knee.id)).toBe(true);

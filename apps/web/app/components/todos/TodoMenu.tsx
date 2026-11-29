@@ -1,48 +1,56 @@
 import type { MenuEntry } from "~/components/ui";
-import type { LocalTodo } from "~/lib/todos/todos.sync";
+import type { LocalTodo, RemovedTodos } from "~/lib/todos/todos.sync";
 
 import { Ellipsis, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { ConfirmDialog, Menu, Message } from "~/components/ui";
+import { Menu, Message } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
+import { recordAction } from "~/lib/app-shell/recentActions";
 import { getSync } from "~/lib/sync";
-import { readRows } from "~/lib/timeline/timeline.sync";
-import { removeTodo, skipTodo, todoDescendantsQuery } from "~/lib/todos/todos.sync";
+import { removeTodo, restoreTodo, skipTodo } from "~/lib/todos/todos.sync";
 import { listSearch, TODO_SHEET_STATE } from "~/lib/todos/todoSheets";
 import { RepeatDeleteDialog } from "./RepeatDeleteDialog";
 import { useTodoTick } from "./useTodoTick";
 
 const WRITE_FAILED = "Couldn't save that. Try again.";
 
-/** The delete confirm's words: the todo, its subtasks (when it has any) and its notes. */
-export const deleteMessage = (title: string, subtasks: number) =>
+/** A delete's toast: "Deleted: Hospital stay and 2 subtasks". */
+export const deletedLabel = (title: string, subtasks: number) =>
   subtasks > 0
-    ? `“${title}”, its ${subtasks === 1 ? "subtask" : `${subtasks} subtasks`} and their notes will be removed for everyone in the care group.`
-    : `“${title}” and its notes will be removed for everyone in the care group.`;
+    ? `Deleted: ${title} and ${subtasks === 1 ? "1 subtask" : `${subtasks} subtasks`}`
+    : `Deleted: ${title}`;
+
+const TOAST_DATA = { "data-todo-delete-toast": "" } as const;
+
+/** Record a delete in the recent-actions store: its toast and Undo bring the tree back. */
+const recordDelete = (removed: RemovedTodos) =>
+  recordAction({
+    groupId: removed.groupId,
+    label: deletedLabel(removed.title, removed.rows.length - 1),
+    toastData: TOAST_DATA,
+    undo: () => restoreTodo(getSync(), removed),
+  });
 
 /**
  * A writer's ⋯ on a todo (B-1022): the one menu on its rows (`TodoRow`) and
  * its page's header. Edit opens the edit sheet, which closes back to where
  * it was opened (the list under it keeps its chip and scroll); Reopen, once
- * it's done; Delete, behind a confirm naming how many subtasks go with it
- * (every level: the page passes `subtasks`, a row's are read when asked)
- * or, for an open repeating todo, the choice of skipping this one or
- * stopping the repeat (`RepeatDeleteDialog`). The delete and skip are local
- * writes (`removeTodo`, `skipTodo`): a row leaves its list by its live
- * query; `onDelete` hears one as it's sent (the page then goes back to its
- * list). Readers get nothing.
+ * it's done; Delete, at once, with its subtasks (every level), its toast
+ * offering Undo ("Deleted: … and 2 subtasks"), or, for an open repeating
+ * todo, the choice of skipping this one (no Undo) or stopping the repeat
+ * (with Undo) (`RepeatDeleteDialog`). The delete and skip are local writes
+ * (`removeTodo`, `skipTodo`): a row leaves its list by its live query;
+ * `onDelete` hears one as it's sent (the page then goes back to its list).
+ * Readers get nothing.
  */
 export function TodoMenu({
   todo,
-  subtasks,
   onDelete,
   className = "",
 }: {
   todo: Pick<LocalTodo, "id" | "groupId" | "title" | "doneAt" | "repeatRule">;
-  /** Its live descendants, when the caller has them (the page); otherwise read on Delete. */
-  subtasks?: number;
   onDelete?: () => void;
   /** Outer classes for the trigger (a margin). */
   className?: string;
@@ -51,9 +59,9 @@ export function TodoMenu({
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const tick = useTodoTick(todo.groupId);
-  // The confirm is mounted once Delete is first asked (a list's rows hold none until
-  // then), with the subtask count it waits for; it stays, so closing gives focus back to the ⋯.
-  const [asked, setAsked] = useState<number | null>(null);
+  // The repeat choice is mounted once Delete is first asked (a list's rows hold none
+  // until then); it stays, so closing gives focus back to the ⋯.
+  const [asked, setAsked] = useState(false);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!group.canWrite) return null;
@@ -68,30 +76,32 @@ export function TodoMenu({
       state: TODO_SHEET_STATE,
       preventScrollReset: true,
     });
-  const confirm = (count: number) => {
-    setAsked(count);
-    setOpen(true);
+  const failed = (e: unknown) => {
+    console.error("Couldn't delete the todo", e);
+    setError(WRITE_FAILED);
+  };
+  const remove = () => {
+    setOpen(false);
+    onDelete?.();
+    removeTodo(getSync(), todo.id)
+      .then((result) => {
+        if (!result.ok) return setError(result.error);
+        if (result.removed) recordDelete(result.removed);
+      })
+      .catch(failed);
+  };
+  const skip = () => {
+    setOpen(false);
+    onDelete?.();
+    skipTodo(getSync(), todo.id)
+      .then((result) => !result.ok && setError(result.error))
+      .catch(failed);
   };
   const askDelete = () => {
     setError(null);
-    if (subtasks !== undefined || asksRepeat) return confirm(subtasks ?? 0);
-    readRows(getSync(), todoDescendantsQuery(todo.groupId, todo.id))
-      .then((rows) => confirm(rows.length))
-      .catch((e: unknown) => {
-        console.error("Couldn't count the subtasks", e);
-        confirm(0);
-      });
-  };
-  const send = (skip: boolean) => {
-    setOpen(false);
-    onDelete?.();
-    const db = getSync();
-    (skip ? skipTodo(db, todo.id) : removeTodo(db, todo.id))
-      .then((result) => !result.ok && setError(result.error))
-      .catch((e: unknown) => {
-        console.error("Couldn't delete the todo", e);
-        setError(WRITE_FAILED);
-      });
+    if (!asksRepeat) return remove();
+    setAsked(true);
+    setOpen(true);
   };
   const items: MenuEntry[] = [
     { id: "edit", label: "Edit", icon: Pencil, onAction: edit },
@@ -120,25 +130,15 @@ export function TodoMenu({
         <Ellipsis className="size-4" aria-hidden="true" />
       </Menu>
       {message && <Message tone="error">{message}</Message>}
-      {asked !== null &&
-        (asksRepeat ? (
-          <RepeatDeleteDialog
-            open={open}
-            title={todo.title}
-            onClose={() => setOpen(false)}
-            onSkip={() => send(true)}
-            onStop={() => send(false)}
-          />
-        ) : (
-          <ConfirmDialog
-            open={open}
-            title="Delete this todo?"
-            message={deleteMessage(todo.title, asked)}
-            confirmLabel="Delete"
-            onClose={() => setOpen(false)}
-            onConfirm={() => send(false)}
-          />
-        ))}
+      {asked && (
+        <RepeatDeleteDialog
+          open={open}
+          title={todo.title}
+          onClose={() => setOpen(false)}
+          onSkip={skip}
+          onStop={remove}
+        />
+      )}
     </>
   );
 }

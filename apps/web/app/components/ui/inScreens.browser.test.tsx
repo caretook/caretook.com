@@ -396,38 +396,6 @@ describe.each([
     await expect.poll(active).toBe(addButton());
   });
 
-  test("the timeline's Delete confirm, from a symptom's ⋯ by tap and by keyboard: named, focus inside, themed; Escape returns focus to the ⋯", async () => {
-    await open(TIMELINE, layout);
-    await expect.poll(rows).toBe(4);
-    const trigger = rowActions("symptom");
-    for (const how of ["tap", "keyboard"] as const) {
-      if (how === "tap") {
-        await userEvent.click(trigger());
-        await expect.poll(() => document.querySelector(MENU)).not.toBeNull();
-        await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
-      } else {
-        trigger().focus();
-        await userEvent.keyboard("{Enter}");
-        await expect.poll(() => document.querySelector(MENU)).not.toBeNull();
-        // Edit, Copy link, then Delete (tags are the row's own).
-        await userEvent.keyboard("{ArrowDown}");
-        await userEvent.keyboard("{ArrowDown}");
-        await expect.poll(() => active()?.textContent?.trim()).toBe("Delete");
-        await userEvent.keyboard("{Enter}");
-      }
-      await expect.poll(() => document.querySelector("dialog[open]")).not.toBeNull();
-      const dialog = must("dialog[open]");
-      await expect.poll(() => nameOf(dialog)).toBe("Delete this entry?");
-      await expect.poll(() => dialog.contains(active())).toBe(true);
-      expect(
-        getComputedStyle(await found(() => surface(dialog.querySelector(".modal-box")))).backgroundColor,
-      ).toBe(base100());
-      await userEvent.keyboard("{Escape}");
-      await expect.poll(() => document.querySelector("dialog[open]")).toBeNull();
-      await expect.poll(active).toBe(trigger());
-    }
-  });
-
   test("the entry page: its ⋯ has the row's items; the time chip's popover and its inline calendar (Escape closes only the calendar)", async () => {
     await open(`/app/groups/${TEST_GROUP.id}/entries/${NOTE.id}`, layout);
     const pageActions = () =>

@@ -430,18 +430,4 @@ describe("a refused delete", () => {
     expect(itemEl(CARDIOLOGY.id)).not.toBeNull();
     expect((await stored(device.db, CARDIOLOGY.id)).deleted_at).toBeNull();
   });
-
-  test("from a timeline row's ⋯ (useEntryRemoval): the refusal is shown and the entry stays listed", async () => {
-    const device = await openPlanner({ url: TIMELINE_URL });
-    await expect.poll(() => !!timelineRow(BLOOD_DRAW.id)).toBe(true);
-    await openMenu(timelineActions(BLOOD_DRAW.id));
-    await userEvent.click(menuItem("Delete"));
-    await expect.element(dialogButton("Delete")).toBeInTheDocument();
-    await demote(device.db);
-    await userEvent.click(dialogButton("Delete"));
-    await expect.poll(ALERT).toBe(FORBIDDEN);
-    await device.settle();
-    expect(timelineRow(BLOOD_DRAW.id)).toBeTruthy();
-    expect((await stored(device.db, BLOOD_DRAW.id)).deleted_at).toBeNull();
-  });
 });

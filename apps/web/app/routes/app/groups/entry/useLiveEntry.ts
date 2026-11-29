@@ -30,7 +30,7 @@ import { entryOriginFrom, entryOriginState } from "~/lib/timeline/entryOrigin";
 import { entrySql } from "~/lib/timeline/entryPage.sync";
 import { materializeLiveEntry } from "~/lib/live-notes/liveEntry.sync";
 import { linkProvider } from "~/lib/providers/providers.sync";
-import { removeEntry, toTimelineEntry, updateEntry } from "~/lib/timeline/timeline.sync";
+import { toTimelineEntry, updateEntry } from "~/lib/timeline/timeline.sync";
 import { canChangeEntry, noteText } from "@caretook/data/domain";
 
 export type LiveEntry = {
@@ -87,8 +87,6 @@ export type LiveEntry = {
   cancel: (reason: string) => void;
   /** Undoes a cancel. */
   uncancel: () => void;
-  /** Soft-deletes the entry, then leaves (`leave`). */
-  remove: () => Promise<void>;
   /**
    * Where the back link goes, worked out now: the Planner when it opened the
    * page (B-690; see lib/appointments/plannerReturn.ts), a provider's or a
@@ -409,12 +407,6 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     else void navigate(to);
   };
 
-  const remove = async () => {
-    const res = await removeEntry(getSync(), draft.id);
-    if (!res.ok) return setSaveError(res.error);
-    leave();
-  };
-
   return {
     entry,
     stored: !!live,
@@ -428,7 +420,6 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     commitPlace,
     cancel,
     uncancel,
-    remove,
     back: backTo(!!live || !isNew, new Date()),
     leave,
     ensureStored: save,
