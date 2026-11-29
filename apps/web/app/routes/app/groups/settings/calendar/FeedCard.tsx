@@ -28,7 +28,7 @@ const madeOn = (iso: string) =>
   new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 /**
- * The member's calendar feed (calendars, appointments-2): make it, copy its
+ * The member's calendar feed (calendars): make it, copy its
  * link or add it to Apple, Google or Outlook, regenerate (the old link stops
  * working, after a confirm) or revoke. Every member, viewers included. The
  * server keeps only the link's hash, so the link is shown once, when it's

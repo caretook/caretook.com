@@ -13,7 +13,7 @@ import { TIMELINE_URL } from "./timelineWorld";
 import { found, waitUntil } from "../../../../../test/found";
 import { addDays, localDate } from "@caretook/data/domain";
 
-// Quick entry makes a repeating todo (planner-3, B-254), on the test device
+// Quick entry makes a repeating todo (B-254), on the test device
 // (offline): the item's line "bins out every monday" previews as "Todo · Due
 // Mon · Repeats weekly on Monday", Save writes one repeating todo, Undo takes
 // it back, and Edit opens the add-todo sheet with the repeat filled in,

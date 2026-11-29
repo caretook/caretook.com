@@ -30,7 +30,7 @@ export const mayAddSubtask = (
 ) => isTodoWriter(role) && canHaveSubtask(ancestors, parent);
 
 /**
- * The one way to add a todo inline (todo-subtasks-3, todo-links-6): a title
+ * The one way to add a todo inline: a title
  * field over `createTodo`, under `parent` (a subtask), with `link` (a
  * provider's, medication's, note's or event's page), or both (a linked
  * subtask, so it shows on the page). Enter adds and keeps the field focused

@@ -11,7 +11,7 @@ import { useEasyTodos } from "./useEasyTodos";
 
 /**
  * Easy mode's "My todos" card: my open todos as trees in the
- * shared `TodoTree`'s easy look (todo-subtasks-3), overdue and today first,
+ * shared `TodoTree`'s easy look, overdue and today first,
  * trees until five of mine show (a tree is never cut), each with a big tick
  * (Undo in the toast for about 10 s) and its title opening its page, and "See all" to the
  * Todos list on Mine. A step of mine shows under its ancestors, dimmed

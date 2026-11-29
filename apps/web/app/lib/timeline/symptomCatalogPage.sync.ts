@@ -2,7 +2,7 @@ import type { LocalQuery } from "./timeline.sync";
 
 import { useLiveQuery } from "../sync/index";
 
-// The Symptoms page in group settings (symptom-catalog-2): the group's
+// The Symptoms page in group settings: the group's
 // catalog from the device's copy, active and archived rows A to Z, each with
 // how many live entries use it (one query for the page). A merged row (a
 // tombstone, `replaced_by_id`) is never listed. Archiving is server-set

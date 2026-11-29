@@ -5,7 +5,7 @@ import { LINK } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 
 /**
- * The marks a list row shows for the todo tree (todo-subtasks-2), beside its
+ * The marks a list row shows for the todo tree, beside its
  * due line: a parent's "n of m done" (`subtaskProgress`, from the list's one
  * progress query) and a listed subtask's "Part of <parent>", linking up.
  * Each is nothing when it doesn't apply.

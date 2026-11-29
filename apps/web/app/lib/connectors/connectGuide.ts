@@ -1,4 +1,4 @@
-// The connect guide's wording (connectors-2, B-193): the address a member
+// The connect guide's wording (B-193): the address a member
 // gives their own AI assistant, the short steps for Claude and for ChatGPT,
 // each vendor's help page, and the notes for a switch that's off and for a
 // viewer. Pure and client-safe. All vendor wording lives here, so the
@@ -117,7 +117,7 @@ export const guideView = (place: GuidePlace, groups: readonly GuideGroup[], canT
 export const COPIED = "Copied";
 export const COPY_FAILED = "Couldn't copy. Select the address above and copy it by hand.";
 
-// Asking the owners to turn assistants on (connectors-2, B-194): beside the
+// Asking the owners to turn assistants on (B-194): beside the
 // off note, for members who aren't owners. A member may ask once a week per
 // group (ASSISTANT_REQUEST_WINDOW_DAYS); until then the button reads "Asked on
 // <date>".

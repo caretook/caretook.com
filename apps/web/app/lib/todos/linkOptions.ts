@@ -7,7 +7,7 @@ import { eventWhen } from "../../routes/app/groups/todos/todoLinks";
 import { linkedEntryName } from "./entryTodoDisplay";
 import { dayLabel, foldSearchText } from "@caretook/data/domain";
 
-// The "Link to…" box's options (todo-links), pure so web:unit tests them
+// The "Link to…" box's options, pure so web:unit tests them
 // (relative imports): what each candidate the link search found says, its
 // name and a second line, with what's already linked left out. The search
 // itself is `linkSearch.sync.ts`'s.

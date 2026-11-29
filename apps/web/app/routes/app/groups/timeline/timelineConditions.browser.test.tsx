@@ -129,7 +129,7 @@ describe("condition changes on the timeline", () => {
     await expect.poll(() => rowWith("Resolved Hip fracture")).toBeTruthy();
     const row = () => rowWith("Resolved Hip fracture");
     expect(openOf(await found(row))).toBeNull();
-    // Still taggable, as an entry (tags-2): by the row's own Add tag, not ⋯.
+    // Still taggable, as an entry: by the row's own Add tag, not ⋯.
     expect(row()?.querySelector("[data-quick-tag-add]")).not.toBeNull();
     await userEvent.click(await found(() => row()?.querySelector('button[aria-label^="Actions for"]')));
     await expect.poll(menuItems).toEqual(["Copy link", "Delete"]);

@@ -12,7 +12,7 @@ import {
   weekdayName,
 } from "@caretook/data/domain";
 
-// The repeat field's choices (appointments-2): what the sheet's controls
+// The repeat field's choices: what the sheet's controls
 // hold, the rule they make, and a draft's timing as a series takes it. Pure;
 // web:unit tests it. Expanding a rule (the preview) is rrule's, loaded with
 // the field itself.

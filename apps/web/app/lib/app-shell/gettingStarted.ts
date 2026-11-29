@@ -2,7 +2,7 @@ import type { GROUP_ROLE_NAMES } from "@caretook/data/permissions";
 
 import { isGroupRoleName } from "@caretook/data/permissions";
 
-// The Timeline's welcome (onboarding-2): a few words on what your role can
+// The Timeline's welcome: a few words on what your role can
 // do, for a member who didn't set the group up. The setter gets the setup
 // pages instead (`groupSetup.ts`), so no card on the Timeline. Pure; only
 // the dismissal is stored (`setupDismissed`).

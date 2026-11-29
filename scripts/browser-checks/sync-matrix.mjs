@@ -224,7 +224,7 @@ export const SYNC_MATRIX = [
         schedule: JSON.stringify({ type: "asNeeded" }),
         status: "current",
         deleted_at: null,
-        // The type column (medications-3) uploads and syncs with the rest.
+        // The type column uploads and syncs with the rest.
         type: "supplement",
         ...audit(ctx),
       }),
@@ -340,7 +340,7 @@ export const SYNC_MATRIX = [
         ...audit(ctx),
       }),
   ),
-  // An appointment series long ago (series are events only, planner-2), with
+  // An appointment series long ago (series are events only), with
   // `topped_up_through` set, so the server writes no visits of its own and
   // nothing shows in Upcoming.
   device(
@@ -495,7 +495,7 @@ export const cleanupSql = (ctx, recordedAt) =>
   ].join(";\n");
 
 // ---------------------------------------------------------------------------
-// The column comparison (test-health-2, B-371): a row reaching the other
+// The column comparison (B-371): a row reaching the other
 // device isn't enough; every column its stream sends must arrive as written.
 
 /**

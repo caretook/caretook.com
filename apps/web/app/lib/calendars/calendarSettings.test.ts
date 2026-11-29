@@ -4,7 +4,7 @@ import { DETAILS_CONSENT_VERSION } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// A member's calendar settings on the device (appointments-2): the cache,
+// A member's calendar settings on the device: the cache,
 // what's pending offline, and sending it later. The API is a stand-in.
 
 const api = vi.hoisted(() => ({ get: vi.fn(), update: vi.fn() }));

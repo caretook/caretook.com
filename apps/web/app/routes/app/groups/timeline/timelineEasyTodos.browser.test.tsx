@@ -12,8 +12,8 @@ import { waitUntil } from "../../../../../test/found";
 import { addDays, localDate } from "@caretook/data/domain";
 
 // Easy mode's "My todos" card, on the test device
-// (offline): my open todos as trees in the shared row's easy look
-// (todo-subtasks-3), overdue and today first, at most five with "See all",
+// (offline): my open todos as trees in the shared row's easy look,
+// overdue and today first, at most five with "See all",
 // big ticks with Undo, for writers and viewers; a step of mine under its
 // dimmed parent; nothing when I have none; the easy view's other regions as
 // they were.

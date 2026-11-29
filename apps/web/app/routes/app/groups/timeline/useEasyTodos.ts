@@ -11,7 +11,7 @@ const NO_ROWS: TodoRow[] = [];
 const NO_PROGRESS: SubtaskProgressRow[] = [];
 
 /**
- * Easy mode's "My todos" (todo-subtasks-3): my open todos as trees
+ * Easy mode's "My todos": my open todos as trees
  * (`easyTodoTrees` over the trees' one query, `todoTreesQuery`), in list
  * order, each step of mine under its ancestors as context rows; the first
  * trees holding five of mine (every one for the easy roles, who have no
