@@ -1,6 +1,7 @@
 import type { Route } from "./+types/route";
 import type { ActionResult } from "~/lib/core/api";
 
+import { isOwnerRole } from "@caretook/data/permissions";
 import { EASY_TILE_COUNT } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
 import { UserRound } from "lucide-react";
@@ -164,9 +165,9 @@ export default function GroupDetails({ loaderData }: Route.ComponentProps) {
         editable={online && access.renameGroup}
       />
 
-      {group.role === "owner" && <DetailsOutsideCard allowed={detailsAllowed ?? true} editable={online} />}
+      {isOwnerRole(group.role) && <DetailsOutsideCard allowed={detailsAllowed ?? true} editable={online} />}
 
-      {group.role === "owner" && <DeleteGroupCard name={group.name} editable={online} />}
+      {isOwnerRole(group.role) && <DeleteGroupCard name={group.name} editable={online} />}
     </SettingsPage>
   );
 }

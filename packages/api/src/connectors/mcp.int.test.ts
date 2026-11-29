@@ -296,6 +296,20 @@ describe("/mcp", () => {
     expect(result.content[0]?.text).toMatch(/Time zone: America\/Los_Angeles/);
   });
 
+  it("group_overview: the owner's text reads 'an owner'", async () => {
+    const handler = handlerWith();
+    const w = await world();
+    const { tokens } = await connectAssistant({
+      email: w.owner.user.email,
+      groupId: w.group.id,
+      scope: "read",
+    });
+    const result = await toolResultOf(
+      await mcpPost(handler, tokens.access_token, toolRequest("group_overview")),
+    );
+    expect(result.content[0]?.text).toContain("You are an owner;");
+  });
+
   // Its own timeout (the end of the test): even with its entries made in one
   // insert and one password hash, a sign-in and ten /mcp calls ran past
   // Vitest's 5 s with the machine loaded (B-394; under 1 s otherwise).

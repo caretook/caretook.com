@@ -42,7 +42,7 @@ export const groupOverview = defineTool({
     const who = structured.recipient ? ` for ${structured.recipient.preferredName}` : "";
     const text = [
       `${group.name}${who}. Time zone: ${timeZone}.`,
-      `You are ${ctx.role === "admin" || ctx.role === "owner" ? "an" : "a"} ${ctx.role}; this connection ${
+      `You are ${/^[aeiou]/.test(ctx.role) ? "an" : "a"} ${ctx.role}; this connection ${
         structured.you.canAddEntries
           ? "can read and add entries"
           : structured.you.groupReadOnly
