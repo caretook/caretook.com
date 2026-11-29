@@ -21,7 +21,7 @@
 
 **Plan change:** the `medication_pass` stream column (sync-config.yaml) moved from slice 6 to slice 2 (the roles guard wants column and stream together); slice 6 skips that line. Slice 2 is in a fix (d963dfca0 red on rolesSql.test.ts). Codex out of credits: wave 1 (PR 459) lands --no-review. Docs to fold: data-layer.md's scrub paragraph (function now last defined in 0061).
 
-**Log:** 2026-11-29: wave 1 started; slice agents on opus. Flagged anchors are names the slices add.
+**Log:** 2026-11-29: wave 1 CI green (integration, 48dde511), docs folded, landing --no-review; slice agents on opus. Flagged anchors are names the slices add.
 
 ## Architectural decisions
 
