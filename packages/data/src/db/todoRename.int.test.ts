@@ -3,8 +3,6 @@ import { join } from "node:path";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../test/fixtures";
-import { SYSTEM_USER } from "../constants";
-import { todoModel } from "../models";
 import { timelineEntryService, todoService } from "../services";
 import { MIGRATIONS_FOLDER } from "./migrate";
 
@@ -89,14 +87,8 @@ describe("migration 0032_todos", () => {
       }),
     )!;
     const todo = ok(await todoService.create(owner.ctx, { groupId: group.id, title: "Bring the BP log" }))!;
-    // An old client's link: the column, written as the system.
-    ok(
-      await todoModel.update({
-        authUser: SYSTEM_USER,
-        filter: { id: { type: "eq", value: todo.id } },
-        data: { eventId: event.id },
-      }),
-    );
+    // An old client's link: the column, written through SQL.
+    await client.query("UPDATE todo SET event_id = $1 WHERE id = $2", [event.id, todo.id]);
     const userId = owner.user.id;
     const reminderKey = (uid: string) => `reminder:${userId}:${group.id}:${uid}:60:${AT}`;
     const entryKey = reminderKey(`entry:${event.id}`);

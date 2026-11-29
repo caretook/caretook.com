@@ -851,8 +851,8 @@ const planNext = async (
   }
   if (!next) return null;
   if (row && !row.deleted_at) return null;
-  // The group and recipient never change; `event_id` isn't this device's to write.
-  const { id, groupId, recipientId, eventId: _e, ...content } = next;
+  // The group and recipient never change.
+  const { id, groupId, recipientId, ...content } = next;
   // The ticked todo's tags go on the next, with the link ids the
   // server's copy derives, so a viewer's upload of them is a replay. Not a
   // tagging: whoever may tick carries them (a restored next may have some).

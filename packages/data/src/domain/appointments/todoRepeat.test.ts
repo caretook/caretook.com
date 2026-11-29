@@ -159,7 +159,6 @@ describe("nextOccurrence", () => {
       dueTime: "19:00",
       providerId: ticked.providerId,
       medicationId: ticked.medicationId,
-      eventId: null,
       doneAt: null,
       doneBy: null,
       deletedAt: null,

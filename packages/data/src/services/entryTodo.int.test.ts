@@ -10,7 +10,7 @@ import { getDb } from "../db";
 import { entryTodoId, timelineEntrySchema, timelineEntryTodoSchema, todoSchema } from "../db/schema";
 import { nextTodoId } from "../db/schema/appointments/series";
 import { isError } from "../errors";
-import { timelineEntryTodoModel, todoModel } from "../models";
+import { timelineEntryTodoModel } from "../models";
 import { entryTodoService, timelineEntryService, todoService } from ".";
 
 // Entry ↔ todo links: the migration's backfill from
@@ -55,18 +55,22 @@ const setup = async () => {
       .select({ id: timelineEntryTodoSchema.id, entryId: timelineEntryTodoSchema.entryId })
       .from(timelineEntryTodoSchema)
       .where(eq(timelineEntryTodoSchema.todoId, todoId));
-  const columnOf = async (todoId: string) =>
-    ok(await todoModel.getById(todoId, { authUser: SYSTEM_USER, includeDeleted: true }))?.eventId;
-  /** A todo as an old client left it: `todo.event_id` written as the system, and the event's link row. */
+  /** A todo's `todo.event_id`, as Postgres holds it. */
+  const columnOf = async (todoId: string) => {
+    const { rows } = await getDb().$client.query<{ event_id: string | null }>(
+      "SELECT event_id FROM todo WHERE id = $1",
+      [todoId],
+    );
+    return rows[0]?.event_id;
+  };
+  /** A todo as an old client left it: `todo.event_id` written straight to the column, and the event's link row. */
   const oldClientTodo = async (eventId: string) => {
     const todo = await addTodo();
-    ok(
-      await todoModel.update({
-        authUser: SYSTEM_USER,
-        filter: { id: { type: "eq", value: todo.id } },
-        data: { eventId },
-      }),
-    );
+    const { rowCount } = await getDb().$client.query("UPDATE todo SET event_id = $2 WHERE id = $1", [
+      todo.id,
+      eventId,
+    ]);
+    if (rowCount !== 1) throw new Error("todo not updated");
     ok(
       await entryTodoService.link(u.caretaker.ctx, { groupId: group.id, entryId: eventId, todoId: todo.id }),
     );
@@ -103,15 +107,11 @@ describe("the migration's backfill", () => {
       [linked, event.id],
       [unlinked, null],
     ] as const)
-      await getDb().insert(todoSchema).values({
-        id,
-        groupId: group.id,
-        recipientId: recipient.id,
-        title: "Bring the insurance card",
-        eventId,
-        createdBy: u.caretaker.user.id,
-        updatedBy: u.caretaker.user.id,
-      });
+      await getDb().$client.query(
+        `INSERT INTO todo (id, group_id, recipient_id, title, event_id, created_by, updated_by)
+         VALUES ($1, $2, $3, 'Bring the insurance card', $4, $5, $5)`,
+        [id, group.id, recipient.id, eventId, u.caretaker.user.id],
+      );
 
     const client = await getDb().$client.connect();
     try {
