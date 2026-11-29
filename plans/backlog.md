@@ -200,7 +200,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-750 | bug | triaged | fixes-tooling |  | Second-zone failures past the filing cap: test files that fail in America/New_York beyond the release tier's 10 filings |
 | B-752 | bug | triaged | fixes-tooling | prd/fixes-bug | timelineJump.browser.test.tsx can hang a components shard in CI |
 | B-759 | feature | triaged | onboarding-3 |  | Install-the-app tip on mobile browsers: a step in onboarding, then a dismissable tip at sign-in until installed or 'never show again' |
-| B-791 | bug | ready | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/groups/profile/emergency.browser.test.tsx: the owner's sheet builds the list: a membe… |
+| B-791 | bug | landed | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/groups/profile/emergency.browser.test.tsx: the owner's sheet builds the list: a membe… |
 | B-795 | chore | triaged |  |  | Clean Caretook's history of the orchestration tooling and its bloat |
 | B-831 | feature | triaged | data-rights-3 |  | Inactive group scrub: a care group with no member sign-in for X days gets a cycle of reminder emails, then its data is scrubbed automatically |
 | B-853 | chore | triaged | marketing |  | Connect ChatGPT (Developer mode) and Claude to a care group by hand on staging before the marketing link is shared |
@@ -212,7 +212,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-907 | change | triaged | fixes-tooling |  | Tests: drop assertions that pin fixed UI copy word for word |
 | B-918 | feature | landed | care-booklet | prd/care-booklet | Printed care booklet: the profile (allergies, conditions) as the front page, then the medication list, weekly sheet and other sheets; print all of it or only the pages that changed |
 | B-919 | feature | triaged | care-booklet-2 |  | Printed medication guide page for each medication, as booklet pages |
-| B-921 | bug | ready | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx: tagging an entry a writer applies, rem… |
+| B-921 | bug | landed | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx: tagging an entry a writer applies, rem… |
 | B-938 | feature | in-progress | med-intervals | prd/med-intervals | Interval schedules for medications and Med times: every N hours, changed often (hospice: PRN, then every 6 h, 4 h, 3 h), each next dose due from the last due time or from when it was given |
 | B-954 | bug | triaged | fixes-tooling |  | Browser checks and prd serve run on a stack whose applied migrations are behind the repo's, so a missing column fails a check far from its cause |
 | B-965 | change | in-progress | fixes-perf | prd/fixes-perf | Group the tiny shared app helper chunks on the first /app load |
@@ -255,15 +255,15 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1062 | chore | triaged | contract-migrations-2 |  | Take todo.event_id out of the Drizzle schema, the device schema, todoRules.ts and the test fixtures, after contract-migrations stops every write and sync of it |
 | B-1063 | chore | triaged | contract-migrations-3 |  | Drop the todo.event_id column and take todo off REPLICATION_WHOLE_TABLES |
 | B-1064 | change | landed | fixes-nit | prd/fixes-nit | The group invite, join request and staff group change emails each write out role labels ('an owner', 'a caretaker'…) by hand: one label per role from the role module |
-| B-1065 | bug | ready | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/groups/timeline/todayCard.browser.test.tsx: the Today card's rows every row but vital… |
+| B-1065 | bug | landed | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/groups/timeline/todayCard.browser.test.tsx: the Today card's rows every row but vital… |
 | B-1066 | bug | landed | fixes-bug | prd/fixes-bug | Deleting a care group leaves a pending joinDeclined email unskipped: its key is joinDeclined:<requestId>:<userId> and it links only to /app, so skipGroupMail misses it |
 | B-1067 | chore | landed | fixes-nit |  | careGroupService.remove and the Details route compare group roles as strings ('owner'), against care-groups' rule to use isOwnerRole; also the connectors check at careGroupService.ts:102 |
-| B-1068 | bug | ready | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/groups/timeline/timelineTagEdit.browser.test.tsx: deleting a tag an owner deletes a tag after a dialog naming its records |
+| B-1068 | bug | landed | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/groups/timeline/timelineTagEdit.browser.test.tsx: deleting a tag an owner deletes a tag after a dialog naming its records |
 | B-1069 | chore | triaged | fixes-tooling |  | Recheck the realpath wrapper in pnpm test:tooling once Risa ships RISA-1093 |
 | B-1070 | change | landed | fixes-ui | prd/fixes-ui | Marketing meta descriptions say 'care notebook for families' while the hero now says 'A shared care journal' |
 | B-1071 | bug | staging | fixes-bug | prd/fixes-bug | CI: the build job fails on dev |
 | B-1072 | bug | triaged | account-security-3 |  | The /connect page and Google Calendar connect and callback carry no rate limit: they read the session in process, so neither the per-session limit nor Better Auth's count them (callLimits.ts lists them unlimited) |
-| B-1073 | chore | ready | fixes-tooling | prd/fixes-tooling | The limits manifest's betterAuth.* numbers (copied from Better Auth 1.7.25) and its hand-listed HTTP routes aren't checked against Better Auth or routes.ts, so an upgrade or a new route can drift unnoticed |
+| B-1073 | chore | landed | fixes-tooling | prd/fixes-tooling | The limits manifest's betterAuth.* numbers (copied from Better Auth 1.7.25) and its hand-listed HTTP routes aren't checked against Better Auth or routes.ts, so an upgrade or a new route can drift unnoticed |
 | B-1074 | change | landed | code-health-6 | prd/code-health-6 | Move the remaining device SQL into area *.sync.ts files (search, planner, entry, timeline, todo, provider, medication pages): empties code-health-3's device SQL guard in libLayout.test.ts |
 | B-1075 | change | triaged | code-health-9 |  | Derive the remaining hand-typed device row types (about 84) from the device schema with code-health-3's DeviceRow helper |
 | B-1076 | change | triaged | code-health-7 |  | Device writers onto the shared refuse, invalid and canWrite (medications, todos, tags, appointments, assistant, entry todos, conditions, care periods): empties code-health-3's refusals guard |
@@ -279,7 +279,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1086 | change | triaged | code-health-9 |  | Move the last device SQL into area *.sync.ts files (the member looks hook, the invite card, the medication page loader, the pass route): empties code-health-3's device SQL guard in libLayout.test.ts |
 | B-1087 | bug | landed | fixes-bug | prd/fixes-bug | Settings refresh drops providersView: the background refresh in lib/app-shell/me.ts caches the server's copy without providersView, so a providers layout changed on another device never reaches this device's cache |
 | B-1088 | change | triaged | code-health-9 |  | The medications sweeps of code-health-7: the three lib/medications device writers onto the shared refuse, invalid and canWrite, medicationService onto the one invalid, medicationFormData and medicationStatusForm onto formString, and the medications sheet routes' shouldRevalidate onto the shared one |
-| B-1089 | bug | ready | fixes-tooling | prd/fixes-tooling | Browser check flake: layout-offline.spec.mjs 'online: nothing left pending' reads the pending key right after the server shows cards, before the client's clearPending runs (failed once at load 12, passed alone 3x) |
+| B-1089 | bug | landed | fixes-tooling | prd/fixes-tooling | Browser check flake: layout-offline.spec.mjs 'online: nothing left pending' reads the pending key right after the server shows cards, before the client's clearPending runs (failed once at load 12, passed alone 3x) |
 | B-1090 | chore | triaged | code-health-12 |  | Rewrite the plan-reference comments ('slice N', PRD names) under packages/ (about 331 lines in 268 files) to say what the code does, extending the plan-reference guard's swept list; plus any files code-health-8 left over |
 | B-1091 | bug | landed | fixes-ui | prd/fixes-ui | The filter icon is wrong everywhere: it looks like a settings icon, not a filter icon |
 | B-1092 | feature | triaged | quick-entry-find |  | Jot can search and filter the timeline by symptoms, medication doses, or any other filter we can… |
@@ -287,14 +287,14 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1094 | bug | landed | fixes-bug | prd/fixes-bug | Print blocks PrintAllergies and PrintConditions hard-code their ids (print-allergies, print-conditions): two on one page (the booklet's front page and medication list) duplicate ids and cross their aria-labelledby |
 | B-1095 | bug | landed | tags-4 | prd/tags-4 | Tags tab: typing or clearing the search box resets Show to All (tagsFilterBar's barOf uses the timeline's setQuery, which drops a ?kind= it doesn't know) |
 | B-1096 | chore | triaged | fixes-nit |  | Move the medication list, weekly and emergency print sheets into a shared print feature folder so the booklet stops importing route folders |
-| B-1097 | bug | ready | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx: quick tags on rows on a full card a ca… |
+| B-1097 | bug | landed | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx: quick tags on rows on a full card a ca… |
 | B-1098 | change | landed | fixes-nit | prd/fixes-nit | readCarePeriodPage (lib/care-periods/carePeriods.sync.ts) runs the live-note start's two reads inline: move it onto readNoteStart |
 | B-1099 | bug | landed | fixes-bug | prd/fixes-bug | Undoing a med round's delete from the timeline ⋯ writes the doses again as new rows credited to whoever undid it, not the original logger (no server restore for one's own delete) |
 | B-1100 | bug | landed | fixes-bug | prd/fixes-bug | Deleting a med round from the timeline ⋯ under a tag or search filter deletes only the filtered doses, though the toast says the log was deleted |
 | B-1101 | bug | landed | risa-pin |  | CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d… |
-| B-1102 | bug | ready | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/layout/groupMenuPeriod.browser.test.tsx: the group menu's care period a group without… |
+| B-1102 | bug | landed | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/layout/groupMenuPeriod.browser.test.tsx: the group menu's care period a group without… |
 | B-1103 | bug | landed | fixes-bug | prd/fixes-bug | CI: the build job fails on dev |
-| B-1104 | bug | ready | fixes-tooling | prd/fixes-tooling | Flaky booklet browser test: unticking the front page empties ?pages= and disables Print |
+| B-1104 | bug | landed | fixes-tooling | prd/fixes-tooling | Flaky booklet browser test: unticking the front page empties ?pages= and disables Print |
 | B-1105 | bug | ready | med-intervals | prd/med-intervals | From-given interval chain seeds from the newest dose before yesterday even when it was an extra, so an overdue instance shifts when the query window moves |
 | B-1106 | bug | ready | med-intervals | prd/med-intervals | Switching a medication from a clock schedule to an interval drops yesterday's clock slots, so its given and missed doses vanish from yesterday and missed |
 | B-1107 | bug | in-progress | med-intervals | prd/med-intervals | Timeline medication strip shows the wrong next interval dose after today's last one: it assumes tomorrow repeats today's first time |
@@ -727,7 +727,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-791 · bug · CI flake: apps/web/app/routes/app/groups/profile/emergency.browser.test.tsx: the owner's sheet builds the list: a membe…
 
-- status: ready
+- status: landed
 - prd: fixes-tooling
 - owner: prd/fixes-tooling
 - commit: 16f46082e
@@ -852,7 +852,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-921 · bug · CI flake: apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx: tagging an entry a writer applies, rem…
 
-- status: ready
+- status: landed
 - prd: fixes-tooling
 - owner:
 - commit: 2bb324379
@@ -1295,7 +1295,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1065 · bug · CI flake: apps/web/app/routes/app/groups/timeline/todayCard.browser.test.tsx: the Today card's rows every row but vital…
 
-- status: ready
+- status: landed
 - prd: fixes-tooling
 - owner: prd/fixes-tooling
 - commit: bf7743058
@@ -1325,7 +1325,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1068 · bug · CI flake: apps/web/app/routes/app/groups/timeline/timelineTagEdit.browser.test.tsx: deleting a tag an owner deletes a tag after a dialog naming its records
 
-- status: ready
+- status: landed
 - prd: fixes-tooling
 - owner: prd/fixes-tooling
 - commit: bf7743058
@@ -1375,7 +1375,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1073 · chore · The limits manifest's betterAuth.* numbers (copied from Better Auth 1.7.25) and its hand-listed HTTP routes aren't checked against Better Auth or routes.ts, so an upgrade or a new route can drift unnoticed
 
-- status: ready
+- status: landed
 - prd: fixes-tooling
 - owner: prd/fixes-tooling
 - commit: 16f46082e
@@ -1532,7 +1532,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1089 · bug · Browser check flake: layout-offline.spec.mjs 'online: nothing left pending' reads the pending key right after the server shows cards, before the client's clearPending runs (failed once at load 12, passed alone 3x)
 
-- status: ready
+- status: landed
 - prd: fixes-tooling
 - owner: prd/fixes-tooling
 - commit: 16f46082e
@@ -1605,7 +1605,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1097 · bug · CI flake: apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx: quick tags on rows on a full card a ca…
 
-- status: ready
+- status: landed
 - prd: fixes-tooling
 - owner: prd/fixes-tooling
 - commit: 16f46082e
@@ -1676,7 +1676,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1102 · bug · CI flake: apps/web/app/routes/app/layout/groupMenuPeriod.browser.test.tsx: the group menu's care period a group without…
 
-- status: ready
+- status: landed
 - prd: fixes-tooling
 - owner: prd/fixes-tooling
 - commit: 16f46082e
@@ -1696,7 +1696,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1104 · bug · Flaky booklet browser test: unticking the front page empties ?pages= and disables Print
 
-- status: ready
+- status: landed
 - prd: fixes-tooling
 - owner: prd/fixes-tooling
 - commit: 16f46082e
