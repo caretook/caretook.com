@@ -14,7 +14,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | --- | ----- | ----- | --------- | ------------- |
 | `jot` | done | — | `apps/web/app/components/quick-entry/`, `apps/web/app/routes/app/layout/`, `apps/web/app/components/ui/Sheet.tsx`, `apps/web/app/components/ui/ToastView.tsx`, `apps/web/app/lib/app-shell/keyboard.ts`, `apps/web/app/app.css`, `apps/web/app/routes/app/groups/timeline/route.tsx`, `apps/web/app/routes/app/groups/timeline/timelineWithBox`, `apps/web/app/routes/app/groups/timeline/timelineWorld`, `packages/data/src/db/schema/assistant/quickEntry` | — |
 | `fixes-bug` | standing | — | `packages/data/src/db/resetStaging` | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
-| `fixes-ui` | standing | — | `apps/web/app/components/quick-entry/`, `apps/web/app/components/ui/Sheet`, `apps/web/app/components/ui/Toast`, `apps/web/app/lib/app-shell/keyboard`, `apps/web/app/routes/app/layout/`, `apps/web/app/routes/app/groups/timeline/`, `apps/web/app/app.css` | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
+| `fixes-ui` | standing | — | `apps/web/app/components/quick-entry/`, `apps/web/app/components/ui/Sheet`, `apps/web/app/components/ui/Toast`, `apps/web/app/lib/app-shell/keyboard`, `apps/web/app/lib/assistant/`, `apps/web/app/routes/app/layout/`, `apps/web/app/routes/app/groups/layout/`, `apps/web/app/routes/app/groups/timeline/`, `apps/web/app/app.css` | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
 | `marketing-3` | done | — | `apps/web/app/routes/marketing/sections/`, `apps/web/app/routes/marketing/home/`, `apps/web/app/routes/marketing/features/`, `apps/web/app/routes/marketing/layout/`, `apps/web/app/routes/marketing/accessibility/`, `apps/web/app/routes/marketing/contact/route.tsx`, `apps/web/app/routes/marketing/site/pages.ts`, `apps/web/app/routes/marketing/routes.ts`, `scripts/browser-checks/marketing.spec.mjs`, `docs/research/` | to write: marketing copy and site refresh (B-887, B-888, B-855, B-836, B-563, B-829); split from the held marketing topic 2026-11-28 by the user |
 | `account-security` | done | — | `packages/auth/`, `packages/api/src/rateLimit.ts`, `packages/api/src/procedures.ts`, `packages/api/src/connectors/http.ts`, `packages/api/src/calendars/feed.ts`, `packages/api/src/marketing/publicForms.ts`, `packages/data/src/services/careGroupMemberService.ts`, `packages/data/src/services/careGroupInviteService.ts`, `packages/data/src/services/joinRequestService.ts`, `packages/data/src/services/connectorGrantService.ts`, `packages/data/src/services/groupAdminService.ts`, `packages/data/src/services/accountAdminService.ts`, `packages/data/src/services/adminAuditService.ts`, `packages/data/src/db/roles/`, `packages/notifications/`, `scripts/browser-checks/session-end.spec.mjs`, `scripts/browser-checks/roundtrip.spec.mjs` | to write (B-85: two-factor required for owners, admins and staff; breached-password check) · Depends on: `invites` (done); B-80 (the Devices page) first (soft) · Hot files: `packages/auth`, account settings, group settings Members, `careGroupService` and the access-code and invite flows (owners must enrol) |
 | `free-limits` | done | — | `packages/data/src/services/careGroupService.ts`, `packages/data/src/services/groupLimitService.ts`, `packages/data/src/db/schema/admin/appSettings.ts`, `packages/data/src/db/schema/admin/staffRules.ts`, `packages/data/src/db/schema/admin/adminAudit.ts`, `packages/data/src/db/schema/auth/user.ts`, `packages/data/src/db/migrations/`, `packages/data/src/permissions/auth.ts`, `packages/api/src/admin/usersAdmin.ts`, `apps/web/app/routes/admin/user/` | — |
@@ -261,7 +261,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1123 | chore | triaged | contract-migrations-3 |  | Take todo.event_id out of the device schema (apps/web/app/lib/sync/schema.ts), TodoRow and LocalTodo in todos.sync.ts, the browser-test fixtures and DEVICE_ONLY_COLUMNS in syncRegistry.test.ts |
 | B-1124 | change | dropped | fixes-ui |  | Dark tab bar glass: at the PRD's 40% the Jot tab bar no longer stands apart from a card in dark mode (1.00:1 against base-100); decide whether dark glass goes back up |
 | B-1125 | bug | staging | fixes-bug | prd/fixes-bug | Todo Undo toast closed with its x: a tick within 10 s still joins the old offer and reads 'Done: 2 to-dos' |
-| B-1126 | bug | in-progress | fixes-ui | prd/fixes-ui | Jot window jumps up and cuts off its top when the keyboard opens (installed PWA only) |
+| B-1126 | bug | ready | fixes-ui | prd/fixes-ui | Jot window jumps up and cuts off its top when the keyboard opens (installed PWA only) |
 | B-1127 | bug | staging | fixes-perf | prd/fixes-perf | Jot is too slow to open on the first tap; quick entry has to feel instant |
 | B-1128 | bug | in-progress | fixes-ui | prd/fixes-ui | Jot doesn't focus its input on open; the user should be able to type at once |
 | B-1129 | change | triaged | hotfix-jot-nav |  | Tab bar and Jot, design pass 4: tinted inset active tab, Fable's timeline icon and Jot mark,… |
@@ -270,12 +270,12 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1132 | plan | triaged | shift-scheduling |  | Shift scheduling in the Planner: blocks of time to cover, members signing up for shifts, a week view of the gaps (brainstorm) |
 | B-1133 | plan | triaged | card-avatars |  | Avatars on cards: work out with the user what an avatar on an event card or timeline row means (who added it, who's assigned, who was there) and how to show each, in an interactive session |
 | B-1134 | chore | staging | hosting |  | Before the next staging candidate cut: run free-limits-2's read-only shared-inbox-key count on staging (the query in ask a507); above 0, the user picks which account keeps each inbox before migration 0055's unique index reaches staging |
-| B-1135 | bug | ready | fixes-bug | prd/fixes-bug | Reset staging fails: the wipe deletes from admin_audit_log, which the app role can't DELETE since the audit log went append-only (B-332); keep APP_APPEND_ONLY_TABLES out of the wipe |
-| B-1136 | change | in-progress | fixes-ui | prd/fixes-ui | Pull to refresh: pin the spinner to the body so it shows above the fold; set the body background… |
+| B-1135 | bug | landed | fixes-bug | prd/fixes-bug | Reset staging fails: the wipe deletes from admin_audit_log, which the app role can't DELETE since the audit log went append-only (B-332); keep APP_APPEND_ONLY_TABLES out of the wipe |
+| B-1136 | change | ready | fixes-ui | prd/fixes-ui | Pull to refresh: pin the spinner to the body so it shows above the fold; set the body background… |
 | B-1137 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx: the list's Tag filter ?tag= narro… |
 | B-1138 | change | in-progress | fixes-ui | prd/fixes-ui | Top nav header sticky on scroll, shrinking a bit with smooth motion once the user starts scrolling;… |
 | B-1139 | bug | in-progress | fixes-ui | prd/fixes-ui | New version reload prompt sits too high on every screen size |
-| B-1140 | bug | triaged | fixes-perf |  | Jot first open is still too slow after B-1127's fix |
+| B-1140 | bug | in-progress | fixes-ui | prd/fixes-ui | Jot first open is still too slow after B-1127's fix |
 
 ## Items
 
@@ -1246,10 +1246,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1126 · bug · Jot window jumps up and cuts off its top when the keyboard opens (installed PWA only)
 
-- status: in-progress
+- status: ready
 - prd: fixes-ui
 - owner: prd/fixes-ui
-- commit:
+- commit: 090242e73
 
 - 2026-11-29 (Robert Bo Davis): From the inbox: Focusing the Jot input opens the iOS keyboard, and the whole centred Jot window shifts up the page so its top (the input's top edge) is clipped under the status bar. Seen only in the installed PWA (standalone), not in Safari. Screenshot 2026-11-29 08:43 on iPhone, dark theme, a vital draft 'No 130/78'. Likely the centring vs the visual viewport in standalone mode; see lib/app-shell/keyboard.ts and the Jot window from jot (B-1083). (inbox key 3beceb0a313a)
 - 2026-11-29 (Robert Bo Davis): Proposed fixes-ui: a layout fault in the Jot window (B-1083's, jot is closed), no data at stake; small enough for a wave.
@@ -1333,7 +1333,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1135 · bug · Reset staging fails: the wipe deletes from admin_audit_log, which the app role can't DELETE since the audit log went append-only (B-332); keep APP_APPEND_ONLY_TABLES out of the wipe
 
-- status: ready
+- status: landed
 - prd: fixes-bug
 - owner: prd/fixes-bug
 - commit: 9c0595ea3
@@ -1342,10 +1342,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1136 · change · Pull to refresh: pin the spinner to the body so it shows above the fold; set the body background…
 
-- status: in-progress
+- status: ready
 - prd: fixes-ui
 - owner: prd/fixes-ui
-- commit:
+- commit: 090242e73
 
 - 2026-11-29 (Robert Bo Davis): From the inbox: Pull to refresh: pin the spinner to the body so it shows above the fold; set the body background (and whatever else shows during the pull) to primary so the pull shows color / 2026-11-29, the user: 'the reload spinner on "pull to refresh" should pin to the body so it appears above the fold. Also set body color and whatever else needs to be set to primary so pull shows some more color.' Code: apps/web/app/routes/app/layout/PullToRefresh.tsx, usePullToRefresh.ts. (inbox key 1fd8495b3fd3)
 - 2026-11-29 (Robert Bo Davis): Triaged to fixes-ui: look and layout of the app frame's pull to refresh; small.
@@ -1381,10 +1381,11 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1140 · bug · Jot first open is still too slow after B-1127's fix
 
-- status: triaged
-- prd: fixes-perf
-- owner:
+- status: in-progress
+- prd: fixes-ui
+- owner: prd/fixes-ui
 - commit:
 
 - 2026-11-29 (Robert Bo Davis): From the inbox: 2026-11-29, the user (on staging with 859711b98): 'jot open time on initial click is still way too slow'. B-1127's fix (slice 17) only deferred the suggestions until after the paint; it didn't preload the lazy Jot chunk. Next: measure what the first tap waits on (chunk fetch, parser, local database queries), preload the chunk when the app is idle or on pointerdown, and render the window and input with no waiting. Coordinate with B-1128 (focus on open, fixes-ui, in progress). (inbox key e9a489314fef)
 - 2026-11-29 (Robert Bo Davis): Triaged to fixes-perf: speed, follow-up of B-1127 there.
+- 2026-11-29 (Robert Bo Davis): 2026-11-29: moved to fixes-ui on the user's word ('move it to fixes-ui'), to be picked up in the running wave.
