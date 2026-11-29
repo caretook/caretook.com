@@ -155,7 +155,8 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `care-booklet-3` | done | `care-booklet`, `med-intervals` | `apps/web/app/routes/app/groups/booklet/`, `apps/web/app/lib/booklet/` | — |
 | `data-rights-3` | — | `data-rights-2` | — | — |
 | `code-health-9` | — | `code-health-6`, `med-intervals` | `apps/web/app/libLayout.test.ts`, `apps/web/app/lib/care-groups/members.sync.ts`, `apps/web/app/lib/care-groups/useMemberLooks.tsx`, `apps/web/app/lib/care-groups/memberLooks.sync.ts`, `apps/web/app/routes/app/groups/timeline/InviteSomeoneCard.tsx`, `apps/web/app/routes/app/groups/medication/loadMedication.ts`, `apps/web/app/routes/app/groups/timeline/pass/route.tsx`, `apps/web/app/lib/medications/allergies.sync.ts`, `apps/web/app/lib/medications/medicationPasses.sync.ts`, `apps/web/app/lib/medications/medications.sync.ts`, `apps/web/app/lib/medications/medicationFormData.ts`, `apps/web/app/lib/medications/medicationStatusForm.ts`, `apps/web/app/lib/core/refusals.test.ts`, `apps/web/app/lib/core/revalidate`, `packages/data/src/services/medicationService.ts`, `packages/data/src/services/serviceLayout.test.ts`, `apps/web/app/routes/app/groups/medications/new/`, `apps/web/app/routes/app/groups/medications/edit/`, `apps/web/app/routes/app/groups/medications/passes/new/` | — |
-| `code-health-10` | — | `code-health-6` | — | — |
+| `code-health-10` | — | `code-health-9` | `apps/web/app/routes/app/groups/profile/allergies/`, `apps/web/app/routes/app/groups/profile/basics/`, `apps/web/app/routes/app/groups/profile/contact/`, `apps/web/app/routes/app/groups/profile/emergency/`, `apps/web/app/routes/app/groups/profile/insurance/`, `apps/web/app/routes/app/groups/profile/conditions/`, `apps/web/app/routes/app/groups/provider/route.tsx`, `apps/web/app/routes/app/groups/providers/new/`, `apps/web/app/routes/app/groups/providers/edit/`, `apps/web/app/routes/app/groups/providers/import/`, `apps/web/app/routes/app/groups/setup/`, `apps/web/app/routes/app/groups/todo/route.tsx`, `apps/web/app/routes/app/groups/todos/new/`, `apps/web/app/routes/app/groups/todos/edit/`, `apps/web/app/routes/app/groups/medication/route.tsx`, `apps/web/app/routes/app/groups/period/route.tsx`, `apps/web/app/routes/app/groups/periods/new/`, `apps/web/app/routes/app/groups/periods/edit/`, `apps/web/app/routes/shouldRevalidate.test.ts` | — |
+| `code-health-15` | — | `code-health-6` | — | — |
 | `code-health-11` | — | `code-health-6` | — | — |
 | `risa-pin` | done | — | — | — |
 | `ci-flakes` | hold (2026-11-29: parked flakes out of fixes-tooling so the standing run stops restarting idle; release on the user's word) | — | — | Parked CI flakes and test-gate gaps; release on the user's word |
@@ -246,7 +247,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1075 | change | triaged | code-health-14 |  | Derive the remaining hand-typed device row types (about 84) from the device schema with code-health-3's DeviceRow helper |
 | B-1076 | change | triaged | code-health-7 |  | Device writers onto the shared refuse, invalid and canWrite (medications, todos, tags, appointments, assistant, entry todos, conditions, care periods): empties code-health-3's refusals guard |
 | B-1077 | change | triaged | code-health-11 |  | Services onto the one invalid (about 23 left): empties code-health-3's invalid guard in serviceLayout.test.ts |
-| B-1078 | change | triaged | code-health-10 |  | FormData reads that skip core/form.ts formString, and the identical shouldRevalidate in the group routes, onto one helper each |
+| B-1078 | change | triaged | code-health-10 |  | The identical submit-only shouldRevalidate in the group routes onto the one shared helper |
 | B-1079 | change | triaged | code-health-7 |  | todoService's upsert onto createIfAbsent (empties serviceLayout.test.ts's todoService exception) |
 | B-1086 | change | ready | code-health-9 | prd/code-health-9 | Move the last device SQL into area *.sync.ts files (the member looks hook, the invite card, the medication page loader, the pass route): empties code-health-3's device SQL guard in libLayout.test.ts |
 | B-1088 | change | ready | code-health-9 | prd/code-health-9 | The medications sweeps of code-health-7: the three lib/medications device writers onto the shared refuse, invalid and canWrite, medicationService onto the one invalid, medicationFormData and medicationStatusForm onto formString, and the medications sheet routes' shouldRevalidate onto the shared one |
@@ -1050,7 +1051,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-28 (plan/code-health-3): Cut from B-1055 by the code-health-3 planner, 2026-11-28; contract-migrations' and account-security-2's service files wait for them.
 - 2026-11-28 (plan/code-health-7): Moved by the code-health-7 planner, 2026-11-28: with one shared guard per sweep and about four files a slice, the four items needed about fifteen slices; code-health-7 keeps B-1076 and B-1079. Counts and file lists for the next planner are in plans/code-health-7-prd.md Notes. The medications files are B-1088 (code-health-9).
 
-### B-1078 · change · FormData reads that skip core/form.ts formString, and the identical shouldRevalidate in the group routes, onto one helper each
+### B-1078 · change · The identical submit-only shouldRevalidate in the group routes onto the one shared helper
 
 - status: triaged
 - prd: code-health-10
@@ -1060,6 +1061,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-28 (plan/code-health-3): Cut from B-1055 by the code-health-3 planner, 2026-11-28.
 - 2026-11-28 (plan/code-health-7): Moved by the code-health-7 planner, 2026-11-28: with one shared guard per sweep and about four files a slice, the four items needed about fifteen slices; code-health-7 keeps B-1076 and B-1079. Counts and file lists for the next planner are in plans/code-health-7-prd.md Notes. The medications files are B-1088 (code-health-9).
 - 2026-11-29 (plan/code-health-9): code-health-9 (B-1088) builds the shared submit-only shouldRevalidate in apps/web/app/lib/core/revalidate.ts and moves the three medications sheets onto it; code-health-10 moves the other routes onto that one.
+- 2026-11-29 (plan/code-health-10): Planned in code-health-10 (2026-11-29): 24 routes onto lib/core/revalidate.ts (code-health-9's) and a guard test. The FormData half is B-1162 on code-health-15.
 
 ### B-1079 · change · todoService's upsert onto createIfAbsent (empties serviceLayout.test.ts's todoService exception)
 
