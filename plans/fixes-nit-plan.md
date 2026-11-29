@@ -12,12 +12,12 @@ Landing mode: **run everything through** (the user, 2026-11-21: "Run everything 
 
 Wave 1 (slices 1–3) landed in dev (72298bc8). Wave 2 (slices 4–7) landed as a1d501f7 (PR #239). Wave 3 (slice 8, B-931) landed 2026-11-26 as 30315b3 through PR #240: CI `components` green on 87f36114 (run 45916082224), browser `--changed` 2/2, Codex out of credits (`--no-review`); report a292 filed; ui-kit _Tokens_ unchanged (the /80 → `text-muted`, /40 → `text-faint` picks live in the code). Slice worktree removed.
 
-| Slice | Item   | State                                                                        | Merge     |
-| ----- | ------ | ---------------------------------------------------------------------------- | --------- |
-| 13    | B-995  | merged                                                                       | b8fce03ff |
-| 14    | B-1098 | merged (createCarePeriodDocument existence check left, as every create does) | 208f95311 |
+| Slice | Item | State | Merge |
+| ----- | ---- | ----- | ----- |
 
-**2026-11-28 (wave 7):** slices 13–14 merged; CI `components` `file` on 49086ec4 (run 46221415390), its one failure dev's (project-data.test.mjs, B-1101); PR #383 open, Codex review waiting; then land. Slice 13's tooling check failed only on dev's B-1101 (paths.inbox, prompt golden). B-1096 still waits on med-intervals.
+Idle hand-over, no slice in flight.
+
+**2026-11-28 (fixes-nit, wave 7):** landed as 115a8b8e2 through PR #383 (slices 13–14, B-995, B-1098; merges b8fce03ff, 208f95311). CI `components` `file` on 12c20dd (run 46222009537): every failure dev's (project-data.test.mjs, B-1101) or flaky (groupMenuPeriod, filed B-1102); Codex clean; browser `--changed`: none needed (an import move and a read helper). to-test 2026-11-28-2256-fixes-nit.md; no doc fold (no doc names the moved paths). Slice worktrees removed. Waiting: B-1096 until med-intervals lands. Next: rotate; the next session checks that hold and writes wave 8.
 
 **2026-11-28 (fixes-nit, wave 6):** landed as b97cc35 through PR #382 (slices 11–12, B-1001, B-1064; merges 4a8543d6b, 32a4961c4). CI `components` `file` on 8c04268 (run 46220241167), its one failure dev's (project-data.test.mjs, B-1101); Codex clean; browser `--changed`: none needed. B-1067 closed as already fixed (12652460e, B-1060). to-test 2026-11-28-2232-fixes-nit.md; notifications doc folded (`groupRoleInProse`). Slice worktrees removed. Waiting: B-995 and B-1098 on code-health-8 (hot `apps/web/app/lib/`); B-1096 until med-intervals lands. Next: rotate; the next session checks those holds and writes wave 7. Format the plan with Prettier before each CI run.
 
