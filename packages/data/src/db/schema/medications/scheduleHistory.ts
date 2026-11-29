@@ -3,12 +3,26 @@ import type { PassLike, TimedSlot } from "./medicationPass";
 
 import { addDays } from "../../../domain/core/entryTiming";
 import { dayInZone, zonedInstant } from "../../../domain/core/zonedDay";
+import { intervalWindowMinutes } from "./intervalRule";
 import { normalizeSchedule } from "./medication";
 import { scheduleHasPass, slotTimes } from "./medicationPass";
 
 // What a medication's schedule (and usual dose) was on a past day, read from
 // its change entries: start from the present and undo each later change. Pure; the
 // missed-dose range (`doseSlotsBetween`) reads every day through it.
+
+/** An interval schedule (`MedicationSchedule`'s `interval` kind). */
+export type IntervalSchedule = Extract<MedicationSchedule, { type: "interval" }>;
+
+/**
+ * A stretch of time one interval rule held, `[from, to)` in ms: from the
+ * change that set it (or -Infinity) to the next change of rule, a stop or
+ * Infinity. A dose or pass edit in between doesn't split it. One that doesn't
+ * follow another rule (the medication added, switched to an interval,
+ * resumed) starts a window before its first dose when that is due up to an
+ * interval before the change, so a first dose set in the past is due.
+ */
+export type IntervalSpan = { rule: IntervalSchedule; from: number; to: number };
 
 /** A `medicationChange` entry (deleted ones count: deleting the line doesn't undo the change). */
 export type ScheduleChange = {
@@ -64,6 +78,12 @@ export type ScheduleHistory = {
   doseName: (dose: { occurredAt: string; details: DoseSlotName }, windowMinutes?: number) => DoseSlotName;
   /** The usual dose at a moment (ms): the medication's dose then, as its change entries undo it. */
   doseAt: (ms: number) => string | null;
+  /**
+   * The interval rules it was taken on that overlap `[fromMs, toMs)`, in
+   * time order, each with its whole span (not cut to the range). None while
+   * stopped, on clock slots or as needed.
+   */
+  intervalsBetween: (fromMs: number, toMs: number) => IntervalSpan[];
 };
 
 type State = {
@@ -140,6 +160,10 @@ const timedSlots = ({ schedule, passTimes }: State) =>
     schedule,
     [...passTimes].map(([id, time]) => ({ id, time })),
   );
+
+/** The same rule (amount aside): one span, so its chain and grid run on. */
+const sameRule = (a: IntervalSchedule, b: IntervalSchedule) =>
+  a.everyMinutes === b.everyMinutes && a.from === b.from && Date.parse(a.startsAt) === Date.parse(b.startsAt);
 
 const sameSlot = (a: TimedSlot, b: TimedSlot) => a.time === b.time || (!!a.passId && a.passId === b.passId);
 
@@ -238,5 +262,33 @@ export function scheduleHistory({
 
   const doseAt = (ms: number) => stateAt(ms).dose;
 
-  return { takenOn, slotsOn, doseName, doseAt };
+  // Oldest first, each state from its change to the next; a stop with no entry ends at `stoppedOn`.
+  const stopMs =
+    medication.status !== "current" && medication.stoppedOn
+      ? zonedInstant(medication.stoppedOn, "00:00", timeZone).getTime()
+      : Number.POSITIVE_INFINITY;
+  const intervals: IntervalSpan[] = [];
+  const oldestFirst = [...spans].reverse();
+  for (const [i, { from, state: s }] of oldestFirst.entries()) {
+    if (!s.taking || s.schedule.type !== "interval") continue;
+    const start = Math.max(from, added);
+    const end = Math.min(oldestFirst[i + 1]?.from ?? Number.POSITIVE_INFINITY, stopMs);
+    if (start >= end) continue;
+    const last = intervals.at(-1);
+    if (last && last.to === start && sameRule(last.rule, s.schedule)) {
+      intervals[intervals.length - 1] = { rule: s.schedule, from: last.from, to: end };
+    } else {
+      // Not after another rule (added, switched from clock slots or as needed,
+      // resumed): a first dose set up to an interval before is due from then.
+      const first = Date.parse(s.schedule.startsAt);
+      const earlier =
+        !(last && last.to === start) && first < start && first >= start - s.schedule.everyMinutes * MINUTE;
+      const from = earlier ? first - intervalWindowMinutes(s.schedule.everyMinutes) * MINUTE : start;
+      intervals.push({ rule: s.schedule, from, to: end });
+    }
+  }
+  const intervalsBetween = (fromMs: number, toMs: number) =>
+    intervals.filter((span) => span.to > fromMs && span.from < toMs);
+
+  return { takenOn, slotsOn, doseName, doseAt, intervalsBetween };
 }

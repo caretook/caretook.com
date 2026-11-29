@@ -6,7 +6,7 @@ import { clearUndo, doseUndoLabel, offerUndo, UNDO_MS } from "~/lib/medications/
 import { getSync } from "~/lib/sync";
 import { logDose, logDoses, removeDoses } from "~/lib/medications/medications.sync";
 import { removeEntries } from "~/lib/assistant/quickEntry.sync";
-import { givenAllWrites, passLoggedLabel } from "@caretook/data/schema";
+import { givenAllWrites, passLoggedLabel, slotDose } from "@caretook/data/schema";
 
 // The Schedule tab's Undo (B-697): every dose logged there (one-tap Given,
 // Skipped, Refused, an as-needed Log, Given all) shows a toast, "Tylenol
@@ -48,8 +48,8 @@ export function offerUndoToast(groupId: string, label: string, doseIds: readonly
  *   now (`givenAllWrites`), in one transaction; then Undo is offered for
  *   about 10 s (the `PassUndoStatus` for that `place` shows it).
  * - `logSlot(slot, status, { note, passLogId })`: one medication of a pass
- *   (or a time of its own), now; in a pass it joins the pass's round, so the
- *   round stays one log.
+ *   (or a time of its own), now (`slotDose`); in a pass it joins the pass's
+ *   round, so the round stays one log.
  * Each control has its own, so `busy` and `error` are its own. Under an
  * `UndoToastProvider` (the Schedule tab) both offer Undo as a toast instead,
  * a single dose's too ("Tylenol logged · Undo"); only once the write is
@@ -93,15 +93,7 @@ export function usePassLog(groupId: string) {
       { note, passLogId }: { note?: string; passLogId?: string | null } = {},
     ) =>
       run(async () => {
-        const result = await logDose(getSync(), groupId, {
-          medicationId: slot.medication.id,
-          status,
-          scheduledFor: slot.time,
-          passId: slot.passId,
-          passLogId: passLogId ?? null,
-          amount: status === "given" ? slot.amount : null,
-          note: note?.trim() || null,
-        });
+        const result = await logDose(getSync(), groupId, slotDose(slot, status, { note, passLogId }));
         if (result.ok && asToast)
           offerUndoToast(groupId, doseUndoLabel(slot.medication.name, status), [result.id]);
         return result;

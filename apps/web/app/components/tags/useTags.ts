@@ -6,6 +6,8 @@ import { useLiveQuery } from "~/lib/sync";
 import { groupRecordTagsQuery, groupTagUsesQuery, recordTagsQuery, tagsQuery } from "~/lib/tags/tags.sync";
 
 const NO_TAGS: TagRow[] = [];
+/** `useRecordTagsOnce`'s marker for "not answered yet" (`useLiveQuery` returns `initial` until then). */
+const NOT_YET: TagRow[] = [];
 const NO_LINKS: GroupTagRow[] = [];
 const NO_USES: TagUseRow[] = [];
 
@@ -19,6 +21,18 @@ export function useGroupTags(groupId: string, initial: TagRow[] = NO_TAGS) {
 export function useRecordTags(target: TagTarget, recordId: string) {
   const q = recordTagsQuery(target, recordId);
   return useLiveQuery<TagRow>(q.sql, q.params, NO_TAGS);
+}
+
+/**
+ * `useRecordTags`, but null until its query has first answered, for a screen
+ * that must not show "none" for a record whose tags just haven't loaded yet
+ * (the picker's toggles: an unticked box for a tag that's on would tag it
+ * again on a tap, a no-op, rather than untag it).
+ */
+export function useLoadedRecordTags(target: TagTarget, recordId: string): TagRow[] | null {
+  const q = recordTagsQuery(target, recordId);
+  const rows = useLiveQuery<TagRow>(q.sql, q.params, NOT_YET);
+  return rows === NOT_YET ? null : rows;
 }
 
 /**

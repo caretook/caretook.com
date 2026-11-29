@@ -178,6 +178,98 @@ describe("scheduleHistory", () => {
     expect(h.takenOn("2026-11-18")).toBe(false);
   });
 
+  describe("interval rules", () => {
+    const every = (hours: number, startsAt: string, from: "due" | "given" = "due"): MedicationSchedule => ({
+      type: "interval",
+      everyMinutes: hours * 60,
+      from,
+      startsAt,
+    });
+    const asNeeded: MedicationSchedule = { type: "asNeeded" };
+    const spans = (h: ReturnType<typeof scheduleHistory>, from: string, to: string) =>
+      h.intervalsBetween(Date.parse(from), Date.parse(to)).map((s) => ({
+        every: s.rule.everyMinutes / 60,
+        from: Number.isFinite(s.from) ? new Date(s.from).toISOString() : s.from,
+        to: Number.isFinite(s.to) ? new Date(s.to).toISOString() : s.to,
+      }));
+    // With history, a rule holds from when the medication was added.
+    const ADDED = "2026-01-01T00:00:00.000Z";
+    const SIX = every(6, "2026-11-10T16:00:00.000Z");
+    const FOUR = every(4, "2026-11-18T20:00:00.000Z");
+
+    it("a 6 h to 4 h change on a day reads both rules, split at the change", () => {
+      const change = "2026-11-18T20:00:00.000Z";
+      const h = scheduleHistory({
+        medication: med({ schedule: FOUR }),
+        changes: [edited(change, SIX, FOUR)],
+        timeZone: LA,
+      });
+      // The 18th, midnight to midnight in Los Angeles.
+      expect(spans(h, "2026-11-18T08:00:00.000Z", "2026-11-19T08:00:00.000Z")).toEqual([
+        { every: 6, from: ADDED, to: change },
+        { every: 4, from: change, to: Number.POSITIVE_INFINITY },
+      ]);
+      expect(spans(h, "2026-11-16T08:00:00.000Z", "2026-11-17T08:00:00.000Z")).toEqual([
+        { every: 6, from: ADDED, to: change },
+      ]);
+      // An interval has no clock slots.
+      expect(times(h, "2026-11-18")).toEqual([]);
+    });
+
+    it("a dose edit under one rule doesn't split it", () => {
+      const doseEdit = entry("2026-11-15T18:00:00.000Z", {
+        medicationId: MED,
+        change: "changed",
+        fields: ["dose"],
+        before: { dose: "1 tablet" },
+        after: { dose: "2 tablets" },
+      });
+      const h = scheduleHistory({ medication: med({ schedule: SIX }), changes: [doseEdit], timeZone: LA });
+      expect(spans(h, "2026-11-14T08:00:00.000Z", "2026-11-17T08:00:00.000Z")).toEqual([
+        { every: 6, from: ADDED, to: Number.POSITIVE_INFINITY },
+      ]);
+    });
+
+    it("as needed to an interval and back: the rule only between", () => {
+      const on = "2026-11-15T18:00:00.000Z";
+      const off = "2026-11-17T18:00:00.000Z";
+      const h = scheduleHistory({
+        medication: med({ schedule: asNeeded }),
+        changes: [edited(on, asNeeded, SIX), edited(off, SIX, asNeeded)],
+        timeZone: LA,
+      });
+      expect(spans(h, "2026-11-14T08:00:00.000Z", "2026-11-20T08:00:00.000Z")).toEqual([
+        { every: 6, from: on, to: off },
+      ]);
+      expect(spans(h, "2026-11-18T08:00:00.000Z", "2026-11-20T08:00:00.000Z")).toEqual([]);
+      expect(times(h, "2026-11-16")).toEqual([]);
+    });
+
+    it("clock slots to an interval: the days before keep their slots", () => {
+      const h = scheduleHistory({
+        medication: med({ schedule: SIX }),
+        changes: [edited("2026-11-18T18:00:00.000Z", timed("08:00", "20:00"), SIX)],
+        timeZone: LA,
+      });
+      expect(times(h, "2026-11-17")).toEqual(["08:00", "20:00"]);
+      expect(times(h, "2026-11-18")).toEqual([]);
+      expect(spans(h, "2026-11-17T08:00:00.000Z", "2026-11-19T08:00:00.000Z")).toEqual([
+        { every: 6, from: "2026-11-18T18:00:00.000Z", to: Number.POSITIVE_INFINITY },
+      ]);
+    });
+
+    it("none while stopped", () => {
+      const h = scheduleHistory({
+        medication: med({ schedule: SIX, status: "discontinued", stoppedOn: "2026-11-18" }),
+        changes: [status("2026-11-18T18:00:00.000Z", "stopped")],
+        timeZone: LA,
+      });
+      expect(spans(h, "2026-11-17T08:00:00.000Z", "2026-11-20T08:00:00.000Z")).toEqual([
+        { every: 6, from: ADDED, to: "2026-11-18T08:00:00.000Z" },
+      ]);
+    });
+  });
+
   it("a time that was a pass's when given names that pass; one its day no longer has names nothing", () => {
     const h = scheduleHistory({
       medication: med({ schedule: inPass }),

@@ -10,7 +10,7 @@ import { exactTag, matchingTags, newTagName } from "~/lib/tags/tagPicker";
 import { createTag, tagRecord, untagRecord } from "~/lib/tags/tags.sync";
 import { TagEditor } from "./TagEditor";
 import { TagSwatch } from "./TagSwatch";
-import { useGroupTags, useRecordTags } from "./useTags";
+import { useGroupTags, useLoadedRecordTags } from "./useTags";
 
 /** What the picker tags: a record, and its name for the sheet's title. */
 export type TagPickerTarget = { target: TagTarget; recordId: string; label: string };
@@ -24,7 +24,8 @@ export type TagPickerTarget = { target: TagTarget; recordId: string; label: stri
  * rename (`canRenameTag`) has a Rename button that edits it in place, with
  * Delete for an owner (`TagEditor`). Who may open it is the caller's
  * (`canTagRecord`); the writes check it again. Each toggle shows its tag's
- * color as a dot (`tagColorClass`; an empty ring for none).
+ * color as a dot (`tagColorClass`; an empty ring for none). The toggles show
+ * once the record's tags have loaded, so none shows off while it's on.
  */
 export function TagPickerSheet({
   target,
@@ -34,7 +35,8 @@ export function TagPickerSheet({
 }: TagPickerTarget & { onClose: () => void }) {
   const group = useGroup();
   const tags = useGroupTags(group.id);
-  const on = new Set(useRecordTags(target, recordId).map((t) => t.id));
+  const linked = useLoadedRecordTags(target, recordId);
+  const on = new Set((linked ?? []).map((t) => t.id));
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -63,6 +65,7 @@ export function TagPickerSheet({
   // Enter: add the typed name, or put on the tag it names exactly.
   const submit = () => {
     if (adding) return void add(adding);
+    if (!linked) return;
     const exact = exactTag(tags, typed);
     if (exact && !on.has(exact.id)) toggle(exact.id, true);
   };
@@ -96,7 +99,7 @@ export function TagPickerSheet({
           </Button>
         )}
         {error && <Message tone="error">{error}</Message>}
-        {shown.length > 0 ? (
+        {!linked ? null : shown.length > 0 ? (
           <ul className="space-y-2" aria-label="The group's tags" data-tag-list="">
             {shown.map((t) => (
               <li key={t.id}>
