@@ -8,7 +8,7 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher). Slice agents on opus.
 
-**Now (2026-11-29):** wave 5: slice 5 handed off (825f59b63: 89 comment lines in 65 service files; `SWEPT` collapsed to `packages/data/`) and merged as 4f154fee9; wave run green (integration, run 46251774546, on 75d03c9e); `risa sync` had nothing to merge; PR #408 open; Codex out of credits (review exit 4), so it lands with `--no-review`. Slice 5 keeps its worktree until landing. Hot files: the guard plus `packages/data/src/services/`. Waves 1–4 landed (wave 4 via PR #407, dev 74bd66d, without Codex review: out of credits). `LEFT` so far (all free-limits-2, no longer running: slice 6 retries them): `packages/auth/src/limits.ts`, `tickets.ts`, `packages/data/src/db/schema/auth/legalAcceptance.ts`, `oauth.ts`, `user.ts`. Lessons: run Prettier after every _Status_ edit; dev moves fast, so `risa sync` can say "no merge" and `risa pr` still ask for one moments later: rerun `risa sync`; land carries a full green over a dev sync with a components recheck.
+**Now (2026-11-29):** wave 5 landed in dev through PR #408 (dev f1167d2a9) at tier integration (run 46251774546), without Codex review (out of credits); report filed. Slice 5 worktree removed; hot files back to the guard alone. `SWEPT` now has `packages/data/` as one prefix. Next: wave 6 (slice 6, the `LEFT` retry and the whole-tree collapse). At its start re-check running topics (`risa backlog prd list`): `LEFT` holds only free-limits-2 files (`packages/auth/src/limits.ts`, `tickets.ts`, `packages/data/src/db/schema/auth/legalAcceptance.ts`, `oauth.ts`, `user.ts`) plus code-health-8's 36 `fixes-ui` files under `apps/web/app/`; set hot files to the guard plus the `LEFT` files slice 6 retries. When slice 6 merges, `risa backlog done B-1090`; at that landing note what stays in `LEFT` on B-1117 and fold docs (handbook _Docs at landing_), then `risa rm code-health-12`. Lessons: run Prettier after every _Status_ edit; `risa backlog done` marks an item ready at once, so don't run it before the last slice; dev moves fast, so rerun `risa sync` if `risa pr` asks for a merge; land carries a full green over a dev sync with a components recheck.
 
 | Slice | Wave | State   | Merge into `prd/code-health-12` (slice commits) |
 | ----- | ---- | ------- | ----------------------------------------------- |
@@ -16,7 +16,7 @@
 | 2     | 2    | landed  | 81ec88e1e (518daafea)                           |
 | 3     | 3    | landed  | 62946ec88 (25d887abb)                           |
 | 4     | 4    | landed  | 5c6cf3bbb (2ff1f884b)                           |
-| 5     | 5    | merged  | 4f154fee9 (825f59b63)                           |
+| 5     | 5    | landed  | 4f154fee9 (825f59b63)                           |
 | 6     | 6    | planned |                                                 |
 
 **Backlog:** claim B-1090 when slice 1 starts; `risa backlog done` it when slice 6 merges.
