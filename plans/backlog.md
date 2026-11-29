@@ -272,6 +272,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1134 | chore | staging | hosting |  | Before the next staging candidate cut: run free-limits-2's read-only shared-inbox-key count on staging (the query in ask a507); above 0, the user picks which account keeps each inbox before migration 0055's unique index reaches staging |
 | B-1135 | bug | ready | fixes-bug | prd/fixes-bug | Reset staging fails: the wipe deletes from admin_audit_log, which the app role can't DELETE since the audit log went append-only (B-332); keep APP_APPEND_ONLY_TABLES out of the wipe |
 | B-1136 | change | in-progress | fixes-ui | prd/fixes-ui | Pull to refresh: pin the spinner to the body so it shows above the fold; set the body background… |
+| B-1137 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx: the list's Tag filter ?tag= narro… |
 
 ## Items
 
@@ -1345,3 +1346,12 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 - 2026-11-29 (Robert Bo Davis): From the inbox: Pull to refresh: pin the spinner to the body so it shows above the fold; set the body background (and whatever else shows during the pull) to primary so the pull shows color / 2026-11-29, the user: 'the reload spinner on "pull to refresh" should pin to the body so it appears above the fold. Also set body color and whatever else needs to be set to primary so pull shows some more color.' Code: apps/web/app/routes/app/layout/PullToRefresh.tsx, usePullToRefresh.ts. (inbox key 1fd8495b3fd3)
 - 2026-11-29 (Robert Bo Davis): Triaged to fixes-ui: look and layout of the app frame's pull to refresh; small.
+
+### B-1137 · bug · CI flake: apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx: the list's Tag filter ?tag= narro…
+
+- status: triaged
+- prd: fixes-tooling
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): [ci-key 7b8ee58fad35] Flaked (passed on its rerun); found by rc/20261129-1625 in https://github.com/caretook/caretook.com/actions/runs/46283934692. First failure: Error: expected { q: 'lisin', …(2) } to deeply equal { q: 'lisin', …(1) } at Proxy.__VITEST_POLL_CHAIN__ (http://127.0.0.1:36947/node_modules/.vite/vitest/58cf8ec96f1f9266cf3c45bffb8a3488ce3393e3/deps/index.CZzC1gGg-CNxlpHSe.js?v=de4a95a0:5950:47) at http://127.0.0.1:36947/home/runner/work/caretook.com/caretook.com/apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx?import&browserv=1812567600000:172:43 at async http://127.0.0.1:36947/node_modules/.vite/vitest/…
