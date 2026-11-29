@@ -12,7 +12,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 | PRD | Flags | After | Hot files | Doc and notes |
 | --- | ----- | ----- | --------- | ------------- |
-| `fixes-bug` | standing | — | `risa.json`, `scripts/project/`, `apps/web/app/routes/app/groups/timeline/`, `apps/web/app/lib/medications/`, `packages/data/src/services/timelineEntryService.ts`, `packages/api/src/syncRegistry.ts` | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
+| `fixes-bug` | standing | — | `apps/web/app/routes/app/groups/timeline/`, `apps/web/app/lib/medications/`, `packages/data/src/services/timelineEntryService.ts`, `packages/api/src/syncRegistry.ts`, `apps/web/app/lib/live-notes/`, `apps/web/app/components/notes/`, `scripts/build/` | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
 | `fixes-ui` | standing | — | — | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
 | `marketing-3` | done | — | `apps/web/app/routes/marketing/sections/`, `apps/web/app/routes/marketing/home/`, `apps/web/app/routes/marketing/features/`, `apps/web/app/routes/marketing/layout/`, `apps/web/app/routes/marketing/accessibility/`, `apps/web/app/routes/marketing/contact/route.tsx`, `apps/web/app/routes/marketing/site/pages.ts`, `apps/web/app/routes/marketing/routes.ts`, `scripts/browser-checks/marketing.spec.mjs`, `docs/research/` | to write: marketing copy and site refresh (B-887, B-888, B-855, B-836, B-563, B-829); split from the held marketing topic 2026-11-28 by the user |
 | `account-security` | done | — | `packages/auth/`, `packages/api/src/rateLimit.ts`, `packages/api/src/procedures.ts`, `packages/api/src/connectors/http.ts`, `packages/api/src/calendars/feed.ts`, `packages/api/src/marketing/publicForms.ts`, `packages/data/src/services/careGroupMemberService.ts`, `packages/data/src/services/careGroupInviteService.ts`, `packages/data/src/services/joinRequestService.ts`, `packages/data/src/services/connectorGrantService.ts`, `packages/data/src/services/groupAdminService.ts`, `packages/data/src/services/accountAdminService.ts`, `packages/data/src/services/adminAuditService.ts`, `packages/data/src/db/roles/`, `packages/notifications/`, `scripts/browser-checks/session-end.spec.mjs`, `scripts/browser-checks/roundtrip.spec.mjs` | to write (B-85: two-factor required for owners, admins and staff; breached-password check) · Depends on: `invites` (done); B-80 (the Devices page) first (soft) · Hot files: `packages/auth`, account settings, group settings Members, `careGroupService` and the access-code and invite flows (owners must enrol) |
@@ -292,7 +292,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1100 | bug | ready | fixes-bug | prd/fixes-bug | Deleting a med round from the timeline ⋯ under a tag or search filter deletes only the filtered doses, though the toast says the log was deleted |
 | B-1101 | bug | triaged | fixes-bug | prd/fixes-bug | CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d… |
 | B-1102 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/layout/groupMenuPeriod.browser.test.tsx: the group menu's care period a group without… |
-| B-1103 | bug | triaged | fixes-bug |  | CI: the build job fails on dev |
+| B-1103 | bug | in-progress | fixes-bug | prd/fixes-bug | CI: the build job fails on dev |
 
 ## Items
 
@@ -1641,6 +1641,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-28 (prd/code-health-8): Fails on dev too; found by b7d6236a in https://github.com/caretook/caretook.com/actions/runs/46223038217. First failure: AssertionError: the check's lines: expected 'scripts/project/prompt-golden.txt:667…' to contain 'project-check: ok' at /home/runner/work/caretook.com/caretook.com/scripts/project/project-data.test.mjs:27:59 at file:///home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/vitest@5.1.0_@types+node@24.19.2_@vitest+browser-playwright@5.1.0_@vitest+ui@5.1.0_vite_4ad326831fd8730b7608e0cf2df5ee30/node_modules/vitest/dist/chunks/run.CjdgFZiW.js:1632:35 at file:///home/runner/work/ca…
 - 2026-11-28 (prd/fixes-bug): Not fixed by 763676fc2: CI run 46224073782 (prd/fixes-bug ac752812, Risa v0.2.7) still fails, now at prompt-golden.txt:667. Cause is in Risa: renderPrompts renders the inbox prompt from the live inbox store (inbox.sh runs inbox-store.mjs projects against git@github.com:robert-bo-davis/risa-inbox.git), so the golden written on the user's machine ('`risa`, no checkout on this machine') never matches CI's. Reproduced locally with HOME/XDG pointed at an empty dir. Fix in Risa (stub the store in renderPrompts, as prompt-golden.test.mjs does), then re-pin and --write-golden.
 - 2026-11-28 (Robert Bo Davis): 2026-11-28 (backlog): not fixed by v0.2.7 after all. The golden's inbox case renders from the machine's ~/.risa inbox store, so CI (no store) fails at line 667; reproduce with HOME set to an empty dir. A Risa bug, reported to Risa; the fix is a Risa release, then regenerate the golden.
+- 2026-11-28 (Robert Bo Davis): Fails on dev too; found by prd/med-intervals in https://github.com/caretook/caretook.com/actions/runs/46224565915. First failure: AssertionError: the check's lines: expected 'scripts/project/prompt-golden.txt:667…' to contain 'project-check: ok' at /home/runner/work/caretook.com/caretook.com/scripts/project/project-data.test.mjs:27:59 at file:///home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/vitest@5.1.0_@types+node@24.19.2_@vitest+browser-playwright@5.1.0_@vitest+ui@5.1.0_vite_4ad326831fd8730b7608e0cf2df5ee30/node_modules/vitest/dist/chunks/run.CjdgFZiW.js:1632:35 at file:///home/runner/work/ca…
 
 ### B-1102 · bug · CI flake: apps/web/app/routes/app/layout/groupMenuPeriod.browser.test.tsx: the group menu's care period a group without…
 
@@ -1653,9 +1654,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1103 · bug · CI: the build job fails on dev
 
-- status: triaged
+- status: in-progress
 - prd: fixes-bug
-- owner:
+- owner: prd/fixes-bug
 - commit:
 
 - 2026-11-28 (prd/code-health-8): [ci-key job-build] Fails on dev too (a brake); found by prd/code-health-8 in https://github.com/caretook/caretook.com/actions/runs/46223038217.
