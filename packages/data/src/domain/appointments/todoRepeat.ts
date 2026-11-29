@@ -60,7 +60,6 @@ export type TodoOccurrence = {
   dueTime: string | null;
   providerId: string | null;
   medicationId: string | null;
-  eventId: null;
   doneAt: null;
   doneBy: null;
   deletedAt: null;
@@ -87,7 +86,6 @@ export const occurrenceOn = (todo: RepeatingTodoFields, day: string): TodoOccurr
     dueTime: todo.dueTime,
     providerId: todo.providerId,
     medicationId: todo.medicationId,
-    eventId: null,
     doneAt: null,
     doneBy: null,
     deletedAt: null,
