@@ -12,9 +12,9 @@ export const KIT_CLASSES_ALLOWED = [
   "components/medications/PrintConditions.tsx",
   "routes/admin/access-codes-print/route.tsx",
   "routes/app/groups/entry/EntryPrintView.tsx",
-  "routes/app/groups/medications/print/MedicationSheet.tsx",
-  "routes/app/groups/medications/print/week/WeeklyChart.tsx",
-  "routes/app/groups/profile/print/EmergencySheet.tsx",
+  "components/print/medications/MedicationSheet.tsx",
+  "components/print/weekly/WeeklyChart.tsx",
+  "components/print/emergency/EmergencySheet.tsx",
 ];
 
 /** The path under apps/web/app/, or null for a file outside it. */

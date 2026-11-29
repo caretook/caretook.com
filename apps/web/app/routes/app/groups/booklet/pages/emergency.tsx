@@ -1,7 +1,7 @@
 import type { BookletPage, BookletSheetProps } from "~/lib/booklet/booklet";
-import type { EmergencySheetRows } from "../../profile/print";
+import type { EmergencySheetRows } from "~/components/print/emergency";
 
-import { EmergencySheet, loadEmergencySheetRows, useEmergencySheet } from "../../profile/print";
+import { EmergencySheet, loadEmergencySheetRows, useEmergencySheet } from "~/components/print/emergency";
 import { canReadRecipient } from "@caretook/data/domain";
 
 // The emergency sheet as a booklet page: the profile's printable sheet as it

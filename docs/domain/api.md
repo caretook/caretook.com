@@ -16,8 +16,8 @@ The api area's rules and decisions (AGENTS.md's core rules still apply). An orch
   - `clientIp` is `clientIpOf(headers)` from `host.ts`: the configured `CLIENT_IP_HEADER`'s first entry (`x-vercel-forwarded-for` on Vercel; a spoofed `x-forwarded-for` is ignored), else the first `x-forwarded-for` entry, then `x-real-ip`. Better Auth keys its limits on the same header (`ipAddressHeaders`).
   - GET is refused.
 - **Mounting:** apps/web mounts it at `/rpc/*` through `app/.server/api.ts`. The browser client (`app/lib/core/rpc.ts`) imports the router type only and sends cookies.
-- **Procedures** live in `packages/api/src/<area>/` (with their integration tests); `router.ts` composes the area routers (the typed client catches a removed path):
-  - `me.get` and `me.updatePreferences`;
+- **Procedures** live in `packages/api/src/<area>/` (with their integration tests); `router.ts` composes the area routers (a removed path fails to typecheck):
+  - `me.get`, `me.updatePreferences`, `me.setName`;
   - `careGroup.listMine` and `careGroup.members`;
   - `careGroup.update` (the name; owners and admins), `careGroup.recipient` (the profile with the date of birth, which is also synced; any member) and `careGroup.updateRecipient` (owners, admins and caretakers; fields left out keep their value, and an empty preferred name clears it). A non-member gets a 404, a member without the role a 403 (`updated()` maps `baseModel:update:nothingUpdated`, which has no status code);
   - `invite.listForGroup`, `invite.createEmail`, `invite.resend`, `invite.revoke` (owners and admins), the public `invite.preview`, `invite.signUp` and `invite.decline`, and `invite.accept` (`packages/api/src/care-groups/invites.ts`);
