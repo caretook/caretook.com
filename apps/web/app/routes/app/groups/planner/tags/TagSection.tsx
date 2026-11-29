@@ -1,9 +1,12 @@
 import type { TagRow } from "~/lib/tags/tags.sync";
 
+import type { ReactNode } from "react";
+
 import { useId } from "react";
 import { Link } from "react-router";
 import { Badge, LINK, tagColorClass } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { TAG_TAB_ITEMS } from "~/lib/tags/tagItems.sync";
 
 /** "No items", "1 item", "3 items". */
 export const tagItemCount = (n: number) => (n === 0 ? "No items" : n === 1 ? "1 item" : `${n} items`);
@@ -11,10 +14,21 @@ export const tagItemCount = (n: number) => (n === 0 ? "No items" : n === 1 ? "1 
 /**
  * One tag on the Planner's Tags tab: a section headed by the tag's chip (the
  * shared chip look, in its color, as `TagChips` and the settings Tags page
- * show it), how many live records carry it, and, when any do, "See all" to
- * search's `?tag=`, which lists every one of them.
+ * show it), how many live records carry it, its first few items
+ * (`children`), and, past those, "See all n" to search's `?tag=`, which
+ * lists every one of them.
  */
-export function TagSection({ tag, uses, groupId }: { tag: TagRow; uses: number; groupId: string }) {
+export function TagSection({
+  tag,
+  uses,
+  groupId,
+  children,
+}: {
+  tag: TagRow;
+  uses: number;
+  groupId: string;
+  children?: ReactNode;
+}) {
   const heading = useId();
   const fill = tagColorClass(tag.color);
   return (
@@ -33,16 +47,18 @@ export function TagSection({ tag, uses, groupId }: { tag: TagRow; uses: number; 
         <span className="text-muted text-sm" data-tag-uses="">
           {tagItemCount(uses)}
         </span>
-        {uses > 0 && (
+        {uses > TAG_TAB_ITEMS && (
           <Link
             to={appUrls.search(groupId, null, { tag: tag.id })}
             className={`${LINK} link-hover ms-auto text-sm`}
             data-tag-see-all={tag.id}
           >
-            See all<span className="sr-only"> tagged {tag.name}</span>
+            See all {uses}
+            <span className="sr-only"> tagged {tag.name}</span>
           </Link>
         )}
       </div>
+      {children}
     </section>
   );
 }
