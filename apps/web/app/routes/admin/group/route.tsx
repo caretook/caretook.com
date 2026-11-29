@@ -17,7 +17,7 @@ import { InviteOwnerForm } from "./InviteOwnerForm";
 import { MemberList } from "./MemberList";
 import type { StaffSettableGroupRole } from "@caretook/data/domain";
 
-// /admin/groups/:groupId (admin slice 4): one care group as staff see it:
+// /admin/groups/:groupId: one care group as staff see it:
 // its name and recipient's name, members (role, who invited them, when they
 // joined; each a link to the account's staff page), counts and dates, and
 // its recent audit entries. Never its care data. Admins (`groups.manage`)

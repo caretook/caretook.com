@@ -4,17 +4,27 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 ## Status
 
+**From the user:**
+
+- 2026-11-28 (relayed by the backlog session, ask a471, fixes-bug idle): "Close it out"
+
 **Landing mode: run everything through** (started run-through; land each green wave, clean up, ask only real questions via `pnpm prd ask`).
 
 **History:** earlier hand-offs and landed waves' rows are in [`plans/fixes-bug-history.md`](fixes-bug-history.md) (`pnpm prd status-trim`).
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State         | Merge     |
-| ----- | ------ | ------------- | --------- |
-| 105   | B-1094 | merged (opus) | 48807e7a0 |
+| Slice | Item   | State  | Merge     |
+| ----- | ------ | ------ | --------- |
+| 112   | B-1135 | merged | ff0640f11 |
 
-Wave 33: slice 105 (B-1094) handed off (slice check green) and merged as 48807e7a0; CI components green (run 46209216897); dev sync needed no merge; worktree removed; PR #375 open, Codex review out; agent on opus; hot files set to the two print blocks and their new test.
+**Wave 41** (2026-11-29, after a restart): no journal, no slice worktrees; anchors fixed (slice 106's old inbox path reworded). Slice 112 written for B-1135 (staging reset vs the append-only audit log); hot `packages/data/src/db/resetStaging`. CI integration green on 9c0595ea (run 46284269615); dev synced (056549dab), integration green on the synced tip a32a8498 (run 46284752131); PR #429, Codex out of credits (--no-review); docs folded (data-layer, runbook). Landing.
+
+**Wave 40 check** (2026-11-29): no slice worktrees or unmerged slices; ingest found nothing new; no triaged fixes-bug items (B-752 parked under ci-flakes; B-1046 in-progress, held for report 2). Anchors flag slice 106 (`plans/inbox.md` not on dev): fix before the next slice is written. Nothing runnable: rotated to close.
+
+**Wave 39 landed** (2026-11-29): PR #418 (dev b74b98f), Codex out of credits (--no-review), CI components green (run 46264981096) + components on the forced-sync tip 13c32341 (run 46265893963; dev-brake notice B-1103 still up); no browser checks needed; to-test `2026-11-29-0814-fixes-bug.md`. B-1125 done (slice 111 merged 4d1904aa4: `toast()` gains `onClose`). Slice worktree removed.
+
+**Wave 37 landed** (2026-11-29): PR #409 (dev 3136071), Codex out of credits (--no-review), CI components green (runs 46251027852, 46251677366) + integration recheck after a forced dev sync (run 46252390637); no browser checks needed; to-test `2026-11-29-0532-fixes-bug.md`. B-1120 done (slice 110 merged e45940031); B-1109 closed as fixed by 50fa546d1 (same ci-key as B-1101). Slice worktree removed. `datastore:reset` was denied by the permission classifier this session (no stack here, so not needed).
 
 **Wave 30 landed** (2026-11-28): PR #357 (dev 25fd267), Codex clean, CI full green (run 46191467761) + components recheck after a forced dev sync (run 46193386601); to-test `2026-11-28-1654-fixes-bug.md`. B-1049 (test only), B-1053, B-1071 done; prd-code-health-4 told B-1071 is in dev. Slice worktrees removed.
 
@@ -22,7 +32,17 @@ Wave 33: slice 105 (B-1094) handed off (slice check green) and merged as 48807e7
 
 **Wave 32 landed** (2026-11-28): PR #372 (dev 5fa83e1), Codex clean, CI components green (run 46208002065) after two forced dev syncs (dev brake n290, B-1071 build job; tags-4 waves 1-2 landed meanwhile); to-test `2026-11-28-1954-fixes-bug.md`. B-1087 done. Slice worktree removed.
 
-**Next (wave 34):** nothing else runnable. B-1046 stays open for report 2 (needs a lead). Held: B-750, B-752. Gotcha: prettier pads the Status table, so match rows by number, not text.
+**Wave 33 landed** (2026-11-28): PR #375 (dev e65b9e8), Codex clean on the synced head, CI components green (run 46209216897) + components recheck after a forced dev sync (dev brake B-1071; run 46209946598); to-test `2026-11-28-2019-fixes-bug.md`. B-1094 done. Slice worktree removed.
+
+**Wave 34 landed** (2026-11-29): PR #385 (dev f578a12e4), Codex out of credits (--no-review), CI full green but for B-1101 (run 46229360107; build job passes, B-1103 brake lifted) after three forced dev syncs (med-intervals, Risa 0.2.8); browser roundtrip + live-notes pass; to-test `2026-11-29-0037-fixes-bug.md`. B-1099, B-1100, B-1103 done; B-1101 reopened (Risa renders the inbox prompt from the live store; the backlog session owns it). Backlog and Capt Rios told. Slice worktrees removed.
+
+**Wave 35 check** (2026-11-29, after a restart): no landing journal, no slice worktrees or unmerged slices; ingest found nothing new; the only triaged fixes-bug item is B-1101 (backlog session's). Nothing runnable: rotated to close.
+
+**Wave 36 check** (2026-11-29, after a restart): no journal, no slice worktrees; ingest found nothing; no triaged fixes-bug items (B-1101 has left the topic). Closing (`risa rm fixes-bug`).
+
+**Wave 38 check** (2026-11-29, after a restart): no journal, no slice worktrees or unmerged slices; ingest found nothing new; no triaged fixes-bug items (B-1046 stays in-progress, held for report 2). Closing (`risa rm fixes-bug`).
+
+**Next:** check `risa backlog list` for triaged fixes-bug items; none means rotate (a standing topic with nothing runnable closes). Held: B-750, B-752; B-1046 open for report 2.
 
 ## Wave 1
 
@@ -1138,3 +1158,84 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain
 
 - In each block, take the heading id from React's `useId()` and use it for both the `<h2 id>` and the section's `aria-labelledby`. Keep `data-print-section`, `data-print-allergies` and `data-print-conditions` exactly as they are (print CSS, `MedicationSheet.tsx` and tests select on them). Nothing else changes.
 - Component test (new `printBlocks.browser.test.tsx`): render each block twice on one page (fictional allergies and conditions); every `id` on the page is unique, and each section's accessible name comes from its own heading (`aria-labelledby` resolves to an `<h2>` inside that same section).
+
+## Wave 34
+
+Three items: the project-data check failing on dev (B-1101), and two from a Codex review of fixes-ui slice 116 (B-1084) on the timeline's ⋯ delete of a med round (B-1100, B-1099). Slice 108 runs after 107 merges (same hook, `usePassLogRemoval.ts`).
+
+### Slice 106: the project-data check passes again after the inbox moved to its store (B-1101)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/agents/project-config.md · Tests: unit · Check: scripts/project/project-data.test.mjs
+
+Since b7de742c5 (the inbox moved to its store, `risa.json`'s top-level `inbox.repo`) the old plans inbox file is gone, but `risa.json` still names it as `paths.inbox`, and `scripts/project/prompt-golden.txt` no longer matches the rendered prompts. `RISA_CONFIG=$PWD/risa.json risa project-check` prints both problems; CI's `project-data.test.mjs` fails on dev (`risa backlog show B-1101`).
+
+- Drop or correct `paths.inbox` as the tool now expects (read `risa doc project-config` for the inbox store's keys; don't recreate the old inbox file). Then regenerate the golden (`project-check.mjs --write-golden`, as the check says) and read its diff: it should show only the inbox move's prompt changes; anything else, say so in the hand-off.
+- `RISA_CONFIG=$PWD/risa.json risa project-check` prints `project-check: ok`; `CI=1 pnpm exec vitest run scripts/project/project-data.test.mjs` passes; `pnpm test:tooling` passes. Tooling only: no app code.
+
+### Slice 107: deleting a med round under a filter deletes the whole round (B-1100)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/medications.md, docs/domain/timeline.md · Tests: component
+
+`TimelineEntryList.tsx` hands `usePassLogRemoval` only the doses its tag or search filter shows, so the ⋯ delete removes part of the round while the toast says the log was deleted (`risa backlog show B-1100`; Codex thread on `usePassLogRemoval.ts:33`).
+
+- In `usePassLogRemoval`, resolve all of the round's live doses by group and pass log id from the local database (`passLogDosesQuery` in `lib/medications/passLogs.sync.ts`, as the pass sheet does) before the permission check, the Undo snapshot and `removeDoses`; the caller's filtered list no longer decides which doses go.
+- Component test: a round of fictional doses, the timeline filtered so only some show; the ⋯ delete soft-deletes every dose of the round, and Undo brings them all back.
+
+### Slice 108: Undoing a med round's delete restores the same doses (B-1099)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/medications.md, docs/domain/sync.md, docs/domain/data-layer.md · Tests: integration, component
+
+The toast's Undo (`relogPassLog`) re-logs the doses through `logDoses` with new ids, credited to whoever undid it, and drops their `record_tag` links, because the server's `mayRestoreDose` (`packages/data/src/services/timelineEntryService.ts`) refuses a restore by the one who deleted it (`updatedBy === uploader`) and a deleted dose's words are scrubbed (`risa backlog show B-1099`).
+
+- Undo restores the same rows: same ids, `createdBy`, `created_at`, and their tag links, through the services (write through them; RBAC in SQL). Read how other deletes' Undo restores (`todoService.restoreOccurrence` through `syncRegistry.ts`) and follow that shape rather than inventing one; keep the replay rules `mayRestoreDose` guards (B-627, B-719, B-726) intact for uploads that aren't an Undo. If the scrub on delete means the words can't come back on the server, say how the fix handles it in the hand-off.
+- Integration test: a member deletes their own round and undoes it; the doses come back with the same ids, author and tags, and a plain replayed upload by the deleter still doesn't restore a dose.
+- Component test: the ⋯ delete then Undo calls the restore path, not `logDoses`.
+
+### Slice 109: the build's bundle budget passes again (B-1103)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/live-notes.md, docs/domain/components.md · Tests: unit
+
+CI's build job fails on dev (run 46224088357, dev 763676fc): `pnpm build:budget` says "app: assets/noteYjs-*.js contains yjs (forbidden)" and "app 380897 B gzip over its 374604 B ceiling" (`scripts/build/budget.json`, `budget.mjs`). It blocks every landing (`risa backlog show B-1103`).
+
+- Find what put Yjs in a chunk the `app` group counts (a static import of a live-notes module where a lazy one belongs, or a chunk now named into `app`), and move it back behind the lazy note editor boundary so `yjs`, `y-*`, `@tiptap/` and `prosemirror-` stay out of `entry` and `app`. Fix the cause; don't raise the ceiling or loosen `forbidden` (say in the hand-off what grew if the app group is still over once Yjs is out, and only then propose a ceiling with the numbers).
+- `pnpm build && pnpm build:budget` passes on the slice tip; any unit test `budget.mjs` has stays green. Nothing in how notes load or edit changes.
+
+## Wave 37
+
+One item, from med-intervals slice 7's hand-off: the weekly print sheet ignores mid-week schedule changes (B-1120).
+
+### Slice 110: the weekly sheet lays out each day by the schedule it had (B-1120)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/medications.md · Tests: unit · Check: apps/web/app/routes/app/groups/medications/print/week/weeklySheet.test.ts
+
+`loadWeeklyData` loads no schedule changes and `weeklySheet.ts` lays every day out by each medication's present `schedule` (`slotTimes(m.schedule, passes)`), so a clock or interval change mid-week prints the new lines on the days before it (`risa backlog show B-1120`). The med-intervals PRD says the sheet reads the timing each day had.
+
+- Load the group's `medicationChange` entries from the sheet's first day on (as `lib/medications/dueDoses.sync.ts` does for `scheduleHistory`) in `loadWeeklyData` and `useWeeklySheet`, and build each day's lines from `scheduleHistory(...).slotsOn(day)` (`@caretook/data/schema`'s `scheduleHistory.ts`) rather than the present schedule. A week with no change prints exactly as today. Don't edit `packages/data/src/db/` (code-health-12's hot files): use `scheduleHistory` as it is; if it can't serve the sheet, say so in the hand-off.
+- Unit test (`weeklySheet.test.ts`, fictional medications): a clock change and an interval change mid-week each give the old lines on the days before and the new lines from the change on; a week with no change is unchanged.
+
+## Wave 39
+
+One item, from fixes-ui slice 122's hand-off (B-1052): a todo Undo toast closed with its x keeps its offer alive (B-1125).
+
+### Slice 111: a closed todo Undo toast ends its offer (B-1125)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/todos.md, docs/domain/components.md · Tests: component
+
+`useTodoTick.ts` shows each tick's Undo in the shared toast, but nothing tells it when that toast closes, so after the user closes it with its x, `lib/todos/todoUndo.ts` keeps the offer for the rest of its 10 s and the next tick joins it: the new toast reads "Done: 2 to-dos" and its Undo reopens the earlier todo too (`risa backlog show B-1125`).
+
+- When the Undo toast closes without its Undo (the x, or any dismissal other than a newer tick replacing it), end its offer (`clearTodoUndo(offer.key)`), so the next tick starts a fresh "Done: <title>" offer. A toast replaced by the next tick keeps joining as today; Undo and timeout behave as today.
+- Don't edit `apps/web/app/lib/` (code-health-13's hot files): the fix lives in `components/todos/useTodoTick.ts` and, if the toast needs to say when it closes, a small addition to the shared queue in `components/ui/toastQueue.ts` (an `onClose` on `toast()` or similar, documented there), used through its public API. If it can't be done without touching `lib/`, say so in the hand-off.
+- Component test: tick a fictional todo, close its toast with the x, tick another within 10 s; the toast reads "Done: <second title>" and its Undo reopens only the second. A second tick before closing still reads "Done: 2 to-dos".
+
+## Wave 41
+
+One item, from staging's failed reset run 46283259367: the wipe deletes from the append-only audit log (B-1135).
+
+### Slice 112: staging's reset keeps the append-only audit log out of the wipe (B-1135)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/admin.md, docs/domain/data-layer.md · Tests: unit · Check: packages/data/src/db/resetStaging.test.ts
+
+Since the audit log went append-only (B-332), the app role has no DELETE on `admin_audit_log` (`APP_APPEND_ONLY_TABLES` in `packages/data/src/db/roles/rolesSql.ts`), but `wipeStaging` (`packages/data/src/db/resetStaging.ts`) empties every public table not in `KEPT_TABLES`, so `DELETE FROM admin_audit_log` fails with permission denied (42501) and the whole reset rolls back (`risa backlog show B-1135`).
+
+- `wipeStaging` leaves every table in `APP_APPEND_ONLY_TABLES` alone, as it does `KEPT_TABLES` (import the list; don't copy it), and its doc comment says so. Confirm from the migrations that the audit log's references to users and groups are `ON DELETE SET NULL`, so the wipe and the seeded-user delete still pass; if one isn't, say so in the hand-off and change no schema.
+- Unit test (`resetStaging.test.ts`): the tables the wipe would empty never include an append-only table (pull the filter into a small exported helper if that's what makes it testable). `KEPT_TABLES`' own test stays as it is.

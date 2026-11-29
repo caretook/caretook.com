@@ -1,8 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { found, waitUntil } from "../../../../../test/found";
+import { found } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
 import { recordTag, tag } from "../../../../../test/fixtures";
+import { STATUS_LABELS } from "@caretook/data/schema";
 import {
   AMOXICILLIN,
   LISINOPRIL,
@@ -15,11 +16,11 @@ import {
   world,
 } from "./medicationWorld";
 
-// Tags on medications (tags slice 5): chips on the list's rows and the
+// Tags on medications: chips on the list's rows and the
 // medication's page for every role, `QuickTags` on the page and the edit
-// sheet for writers (tags-2 slice 5; the picker is entry/entryTags'), and the
+// sheet for writers (the picker is entry/entryTags'), and the
 // list's Tag filter (`?tag=`) beside Status, Type and the search. The rows
-// tag too (`QuickTags`, tags-3), without opening the medication. The filter
+// tag too (`QuickTags`), without opening the medication. The filter
 // functions are medicationList.test.ts's.
 
 const HEART = tag("Heart");
@@ -77,8 +78,7 @@ const filterChips = () =>
   [...document.querySelectorAll<HTMLElement>('main nav[aria-label="Filters on"] a')].map((a) =>
     a.textContent?.trim(),
   );
-const menuRadios = () =>
-  [...document.querySelectorAll("[role=menuitemradio]")].map((m) => m.textContent?.trim());
+const menuRadio = (name: string) => page.getByRole("menuitemradio", { name, exact: true });
 
 describe("tags on a medication", () => {
   test("a writer untags with one tap and tags through Add tag on the page", async () => {
@@ -177,12 +177,16 @@ describe("the list's Tag filter", () => {
     expect(listNames(STOPPED)).toEqual(["Amoxicillin 500 mg"]);
     expect(filterChips()).toEqual(["Heart"]);
 
-    await choose("Completed");
+    await choose(STATUS_LABELS.completed);
     await expect.poll(() => params(device)).toEqual({ status: "completed", tag: HEART.id });
     await expect.poll(() => listNames(CURRENT)).toEqual([]);
 
+    // Typing at once: the choice's navigation can render after the first keystroke,
+    // and the box keeps every one.
     await choose("All");
-    await userEvent.type(await found(SEARCH), "lisin");
+    const search = await found(SEARCH);
+    await userEvent.type(search, "lisin");
+    await expect.poll(() => search.value).toBe("lisin");
     await expect.poll(() => params(device)).toEqual({ q: "lisin", tag: HEART.id });
     await expect.poll(() => listNames(CURRENT)).toEqual(["Lisinopril 10 mg"]);
     expect(listNames(STOPPED)).toEqual([]);
@@ -200,7 +204,7 @@ describe("the list's Tag filter", () => {
   test("a group with no tags shows no Tag section", async () => {
     await open(LIST, "owner", world());
     await userEvent.click(filterButton());
-    await waitUntil(() => menuRadios().includes("All types"), "the menu");
-    expect(menuRadios()).not.toContain("All tags");
+    await expect.element(menuRadio("All types")).toBeInTheDocument();
+    await expect.element(menuRadio("All tags")).not.toBeInTheDocument();
   });
 });

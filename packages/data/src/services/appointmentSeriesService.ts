@@ -40,7 +40,7 @@ import { addDays } from "../domain/core/entryTiming";
 import { dayInZone } from "../domain/core/zonedDay";
 import { SERIES_AHEAD_DAYS, seriesVisitFallbackId, seriesVisitId } from "../domain/appointments/repeatRule";
 
-// Repeating appointments and reminders (appointments-2). Write through here,
+// Repeating appointments and reminders. Write through here,
 // not the model: this is where the rule and template are validated, the
 // providers and recipient checked in the group, and the visits written.
 //
@@ -299,7 +299,7 @@ export const create = (
 /**
  * Edit a series' rule or template. The group, recipient and kind are fixed;
  * the merged series must be valid; a changed provider list is checked in the
- * group. Visits aren't touched: an edit's plan writes them (slice 2).
+ * group. Visits aren't touched: an edit's plan writes them.
  */
 export const update = (ctx: ServiceContext, id: string, input: AppointmentSeriesUpdateInput) =>
   withTransaction(async (tx) => {
@@ -370,7 +370,7 @@ export const upsert = (
 
 /**
  * Soft delete. The series stops; its visits are left as they are (deleting
- * "this and later" deletes them through the entry service: slice 2).
+ * "this and later" deletes them through the entry service).
  */
 export const remove = (ctx: ServiceContext, id: string) =>
   withTransaction(async (tx) => {

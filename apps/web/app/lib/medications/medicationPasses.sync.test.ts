@@ -9,7 +9,7 @@ import { visitPrepSection } from "../appointments/visitPrep";
 import { toDueDoses } from "./dueDoses.sync";
 import { toPass, toPasses } from "./medicationPasses.sync";
 
-// A deleted pass's name is scrubbed (data-rights): it stays a pass, so the
+// A deleted pass's name is scrubbed: it stays a pass, so the
 // schedules that named it keep its time, and the missed doses read from them
 // are the same as before the delete.
 
@@ -149,6 +149,7 @@ describe("toDueDoses with a deleted pass", () => {
         medications: [medicationRow],
         passes: [pass],
         doses: [],
+        lastAnswers: [],
         changes: [changeRow],
         recipient: [recipientRow],
       },

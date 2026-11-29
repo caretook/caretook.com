@@ -15,7 +15,7 @@ import { pickTime } from "../../../../../test/timeSelect";
 import { requiredLabels } from "../../../../../test/required";
 import { addDays, localDate } from "@caretook/data/domain";
 
-// The Planner's Todos tab (todos slice 1; tasks-2 put it under the Planner header): the list's Filter menu, sections, ticks with
+// The Planner's Todos tab (under the Planner header): the list's Filter menu, sections, ticks with
 // Undo, Done with Reopen, what viewers see, and the add and edit sheets with
 // their guards. The service's own rules are integration tests.
 
@@ -110,6 +110,11 @@ const openTitles = () =>
     (el) => el.textContent?.trim(),
   );
 
+/** The tick's Undo toast, by its message ("Done: Call the pharmacy"). */
+const undoToast = (message: string) => page.getByRole("alertdialog", { name: message });
+const undoIn = (message: string) => undoToast(message).getByRole("button", { name: "Undo" });
+const TOAST = () => document.querySelector("[data-todo-undo-toast]");
+
 afterEach(() => clearTodoUndo());
 
 describe("the todo list", () => {
@@ -138,7 +143,7 @@ describe("the todo list", () => {
     expect(document.querySelector('main nav[aria-label="Filters on"]')).toBeNull();
     expect(device.location()).toBe(LIST);
 
-    // Assigned to (Everyone first and checked), then Subtasks on its default (todo-links-2).
+    // Assigned to (Everyone first and checked), then Subtasks on its default.
     await openFilters();
     const menu = page.getByRole("menu", { name: "Filter todos" });
     await expect.element(menu).toBeVisible();
@@ -211,27 +216,29 @@ describe("the todo list", () => {
     await expect.poll(() => chips()).toEqual(["Mine"]);
   });
 
-  test("a tick completes the todo, with one Undo in a polite status; the upload is done-only", async () => {
+  test("a tick completes the todo and shows a toast with its name and Undo; the upload is done-only", async () => {
     const device = await open();
     await expect
       .element(page.getByRole("checkbox", { name: "Mark “Pick up the walker” done" }))
       .toBeInTheDocument();
     await userEvent.click(page.getByRole("checkbox", { name: "Mark “Pick up the walker” done" }));
 
-    const status = page.getByRole("status").filter({ hasText: "Done: Pick up the walker" });
-    await expect.element(status).toBeInTheDocument();
+    await expect.element(undoToast("Done: Pick up the walker")).toBeInTheDocument();
+    expect(TOAST()?.closest("main")).toBeNull();
     await expect.poll(() => titles("today")).toEqual([]);
     await expect.poll(() => titles("done")).toContain("Pick up the walker");
     await expect.element(page.getByText("Done by you · today")).toBeInTheDocument();
     const patch = (await device.queued()).find((w) => w.op === "PATCH");
     expect(Object.keys(patch?.data ?? {}).sort()).toEqual(["done_at", "done_by"]);
+    // No Undo line in the page itself.
+    expect(document.querySelector("main")?.textContent).not.toContain("Done: Pick up the walker");
 
-    await userEvent.click(page.getByRole("button", { name: "Undo Pick up the walker" }));
+    await userEvent.click(undoIn("Done: Pick up the walker"));
     await expect.poll(() => titles("today")).toEqual(["Pick up the walker"]);
-    expect(document.querySelector("[data-todo-undo]")).toBeNull();
+    await expect.poll(TOAST).toBeNull();
   });
 
-  test("the tick and its Undo take focus and work from the keyboard, under their names", async () => {
+  test("the tick and its toast's Undo take focus and work from the keyboard", async () => {
     await open();
     const tick = page.getByRole("checkbox", { name: "Mark “Pick up the walker” done" });
     await expect.element(tick).toBeInTheDocument();
@@ -240,46 +247,60 @@ describe("the todo list", () => {
     await userEvent.keyboard(" ");
     await expect.poll(() => titles("today")).toEqual([]);
 
-    const undo = page.getByRole("button", { name: "Undo Pick up the walker" });
+    const undo = undoIn("Done: Pick up the walker");
     await expect.element(undo).toBeVisible();
     (undo.element() as HTMLElement).focus();
     await expect.element(undo).toHaveFocus();
     await userEvent.keyboard("{Enter}");
     await expect.poll(() => titles("today")).toEqual(["Pick up the walker"]);
-    await expect.poll(() => document.querySelector("[data-todo-undo]")).toBeNull();
+    await expect.poll(TOAST).toBeNull();
   });
 
-  test("two ticks each keep their own Undo; undoing the first reopens only it", async () => {
+  test("three quick ticks share one toast, “Done: 3 to-dos”, whose Undo reopens all three", async () => {
     const device = await open();
-    const pharmacy = page.getByRole("checkbox", { name: "Mark “Call the pharmacy” done" });
-    await expect.element(pharmacy).toBeInTheDocument();
-    await userEvent.click(pharmacy);
-    await expect.poll(() => titles("overdue")).toEqual([]);
-    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Pick up the walker” done" }));
-    await expect.poll(() => titles("today")).toEqual([]);
+    const names = ["Call the pharmacy", "Pick up the walker", "Sort the batteries"];
+    await expect.element(page.getByRole("checkbox", { name: `Mark “${names[0]}” done` })).toBeInTheDocument();
+    await userEvent.click(page.getByRole("checkbox", { name: `Mark “${names[0]}” done` }));
+    await expect.element(undoToast(`Done: ${names[0]}`)).toBeInTheDocument();
+    await userEvent.click(page.getByRole("checkbox", { name: `Mark “${names[1]}” done` }));
+    await expect.element(undoToast("Done: 2 to-dos")).toBeInTheDocument();
+    await userEvent.click(page.getByRole("checkbox", { name: `Mark “${names[2]}” done` }));
+    await expect.element(undoToast("Done: 3 to-dos")).toBeInTheDocument();
+    // It replaced the earlier toasts rather than stacking behind them.
+    await expect.poll(() => document.querySelectorAll("[data-todo-undo-toast]").length).toBe(1);
+    await expect.poll(() => titles("done")).toEqual(expect.arrayContaining(names));
 
-    // One status region, newest first, each line with its own Undo.
-    const lines = () =>
-      [...document.querySelectorAll("[data-todo-undo] [data-todo-undo-label]")].map((el) => el.textContent);
-    await expect.poll(lines).toEqual(["Done: Pick up the walker", "Done: Call the pharmacy"]);
-    // Both lines sit in the one status region.
-    expect(document.querySelectorAll('[role="status"] [data-todo-undo-line]')).toHaveLength(2);
-    await expect.element(page.getByRole("button", { name: "Undo Pick up the walker" })).toBeVisible();
+    await userEvent.click(undoIn("Done: 3 to-dos"));
+    await expect.poll(() => openTitles()).toEqual(expect.arrayContaining(names));
+    await expect.poll(TOAST).toBeNull();
+    // The Undo used, the queue holds none of the earlier toasts either.
+    expect(document.querySelector("[data-toast]")).toBeNull();
+    await expect
+      .poll(() =>
+        device.query<{ done: number }>(
+          `SELECT done_at IS NOT NULL AS done FROM todo WHERE title IN (${names.map(() => "?").join(", ")})`,
+          names,
+        ),
+      )
+      .toEqual([{ done: 0 }, { done: 0 }, { done: 0 }]);
+  });
 
-    await userEvent.click(page.getByRole("button", { name: "Undo Call the pharmacy" }));
+  test("a tick after Undo was used starts a fresh toast for just that todo", async () => {
+    await open();
+    await expect
+      .element(page.getByRole("checkbox", { name: "Mark “Call the pharmacy” done" }))
+      .toBeInTheDocument();
+    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Call the pharmacy” done" }));
+    await userEvent.click(undoIn("Done: Call the pharmacy"));
     await expect.poll(() => titles("overdue")).toEqual(["Call the pharmacy"]);
-    await expect.poll(lines).toEqual(["Done: Pick up the walker"]);
-    // Each list is its own query, so the done list can still be catching up.
+    await expect.poll(TOAST).toBeNull();
+
+    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Pick up the walker” done" }));
+    await expect.element(undoToast("Done: Pick up the walker")).toBeInTheDocument();
     await expect.poll(() => titles("today")).toEqual([]);
-    await expect.poll(() => titles("done")).toContain("Pick up the walker");
-    await expect.poll(() => titles("done")).not.toContain("Call the pharmacy");
-    const rows = await device.query<{ title: string; done: number }>(
-      "SELECT title, done_at IS NOT NULL AS done FROM todo WHERE title IN ('Call the pharmacy', 'Pick up the walker') ORDER BY title",
-    );
-    expect(rows).toEqual([
-      { title: "Call the pharmacy", done: 0 },
-      { title: "Pick up the walker", done: 1 },
-    ]);
+    await userEvent.click(undoIn("Done: Pick up the walker"));
+    await expect.poll(() => titles("today")).toEqual(["Pick up the walker"]);
+    expect(titles("overdue")).toEqual(["Call the pharmacy"]);
   });
 
   test("Done lists finished todos newest first; unticking one reopens it", async () => {

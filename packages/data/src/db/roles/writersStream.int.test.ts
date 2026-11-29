@@ -10,7 +10,7 @@ import { parseYaml } from "./syncConfig";
 // PowerSync evaluates it for each member: its `writer_groups` query from
 // the real sync-config.yaml, run on the test database with the member as
 // `auth.user_id()`. Owners, admins and caretakers get the group; viewers and
-// both easy roles never do (easy roles PRD). Fictional data.
+// both easy roles never do. Fictional data.
 
 const writerGroupsQuery = () => {
   const root = parseYaml(readFileSync(SYNC_CONFIG_PATH, "utf8")) as {

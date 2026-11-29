@@ -1,4 +1,4 @@
-// Invites PRD: accounts by invitation and sign-in by email. The account emails
+// Invites: accounts by invitation and sign-in by email. The account emails
 // are read from the dev mailbox (/dev/mail.json: the dev server, or a check
 // build on a localhost APP_URL). Smoke mode runs tests 1, 5 and 10. One test
 // per old step:
@@ -48,7 +48,9 @@
 // Order-independent and self-cleaning: it makes its own fictional accounts
 // (inv<run>-…@example.com, with the seed password) and deletes them, their
 // mail and their outbox rows at the end (their invites, consent rows,
-// memberships, and test 13's group and code too).
+// memberships, and test 13's group and code too), and example.com's
+// per-domain sign-up hits, so a check build's limits don't refuse its
+// sign-ups after a few runs in an hour.
 import { BASE, DEV_FAMILY, PASSWORD, expect, psql, randomIp, signIn, test } from "./fixtures.mjs";
 
 const SYSTEM = "00000000-0000-0000-0000-000000000000";
@@ -102,7 +104,8 @@ const cleanUp = () => {
     DELETE FROM "user" WHERE email LIKE ${like};
     DELETE FROM verification WHERE identifier LIKE '%${RUN}-%' OR value LIKE '%${RUN}-%';
     DELETE FROM dev_mail WHERE recipient LIKE ${like};
-    DELETE FROM notification_outbox WHERE recipient LIKE ${like};`);
+    DELETE FROM notification_outbox WHERE recipient LIKE ${like};
+    DELETE FROM rate_limit_hit WHERE key = 'auth.signUpDomain:example.com';`);
 };
 
 test.afterAll(() => {

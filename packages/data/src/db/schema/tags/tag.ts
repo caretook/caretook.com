@@ -9,7 +9,7 @@ import { careGroupSchema } from "../care-groups/careGroup";
 import { audits, timestamps } from "../core/columns";
 import { TAG_COLORS, isTagIdFor, tagColorZSchema, tagKey, tagNameZSchema } from "./tagRules";
 
-// A care group's shared tag list (tags PRD): one row per tag. `name` is how
+// A care group's shared tag list: one row per tag. `name` is how
 // it's shown; `name_key` folds case and spaces (`tagKey`), one tag per key
 // in a group. `color` is a palette id (`TAG_COLORS`, the avatar colors), null
 // for the neutral chip. The id is derived from the group, the key and a counter
@@ -26,7 +26,7 @@ export const tagSchema = pgTable(
       .references(() => careGroupSchema.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     nameKey: text("name_key").notNull(),
-    // A palette id (tags-2); null renders as the neutral chip.
+    // A palette id; null renders as the neutral chip.
     color: text("color", { enum: TAG_COLORS }),
     ...timestamps,
     ...audits,

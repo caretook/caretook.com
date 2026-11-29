@@ -19,7 +19,7 @@ import { PROFILE_ROUTES } from "../../profile/profileWorld";
 // The recipient's allergies on the Medications side: the read-only summary
 // on the list and on a medication's page in its three states (a severe one
 // prominent, and for writers only a Manage link to the profile, where
-// they're managed since fixes-ui slice 34: profile/allergies.browser.test.tsx),
+// they're managed: profile/allergies.browser.test.tsx),
 // one arriving from another device, the old allergies URL landing on the
 // profile, the print block at the top of the printed list in print media,
 // and the name field's warning on adding and renaming (which still saves).

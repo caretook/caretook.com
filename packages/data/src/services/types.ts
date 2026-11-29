@@ -10,6 +10,8 @@ import type { AuthUser } from "../permissions";
 export type ServiceContext = {
   authUser: AuthUser | null;
   tx?: Tx;
+  /** `tx`, when the caller lets the service's own transaction run in it without a savepoint (`withTransaction`). */
+  inline?: Tx;
 };
 
 export type ServiceSelectArgs<K extends DbSchemaName> = Omit<QuerySelectArgs<K>, keyof QueryCommonArgs>;

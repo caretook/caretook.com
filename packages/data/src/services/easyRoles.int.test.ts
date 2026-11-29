@@ -20,7 +20,7 @@ import {
   todoService,
 } from ".";
 
-// The easy roles (easy roles PRD, slice 2): an Easy helper logs care and
+// The easy roles: an Easy helper logs care and
 // changes only their own entries; an Easy viewer reads and ticks their own
 // todos. Every role against every care table, in SQL through the services.
 // Each test builds its own group and users.

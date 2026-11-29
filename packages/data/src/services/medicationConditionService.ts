@@ -9,7 +9,7 @@ import { isError, newError } from "../errors";
 import { medicationConditionModel, medicationModel, recipientConditionModel } from "../models";
 import { rejectError } from "../permissions";
 
-// What a medication is for (conditions slice 4): links between a medication
+// What a medication is for: links between a medication
 // and the recipient's conditions. Write through here: this is where both
 // ends are checked (a live medication and a live condition, both in the
 // link's group).

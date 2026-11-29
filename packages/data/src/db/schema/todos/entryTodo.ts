@@ -8,7 +8,7 @@ import { timelineEntrySchema } from "../timeline/timelineEntry";
 import { todoSchema } from "./todo";
 import { uuidV5 } from "../../../domain/core/uuidV5";
 
-// Which todos a timeline entry links (planner-3): one row per (entry, todo),
+// Which todos a timeline entry links: one row per (entry, todo),
 // many to many. A todo discussed at two visits shows on both; a note links
 // the todos it asks for. Built as `timeline_entry_provider` is.
 //

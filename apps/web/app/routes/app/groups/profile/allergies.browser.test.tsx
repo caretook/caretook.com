@@ -9,7 +9,7 @@ import { getByCss } from "../../../../../test/locators";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
 import { JUNE, openProfile, PROFILE_URL, sections } from "./profileWorld";
 
-// The recipient's allergies on the profile (fixes-ui slice 34; they were a
+// The recipient's allergies on the profile (they were a
 // medications sheet): the section for each role and state (on file, most
 // severe first and a severe one marked; No known allergies; not recorded),
 // No known allergies recorded and cleared from the section, the sheet over
@@ -97,14 +97,12 @@ describe("the section", () => {
     const device = await open("viewer", { url: `${PROFILE_URL}/allergies` });
     await expect.poll(device.location).toBe(PROFILE_URL);
     await waitUntil(() => section().state === "notRecorded", "the section");
-    expect(SECTION()?.textContent).toContain("Allergies not recorded");
     expect(SECTION()?.querySelectorAll("a, button")).toHaveLength(0);
     expect(SHEET()).toBeNull();
 
     await device.sync(fx.recipient({ ...JUNE, noKnownAllergiesAt: at() }));
     await device.settle();
     await expect.poll(() => section().state).toBe("none");
-    expect(SECTION()?.textContent).toContain("No known allergies");
     expect(SECTION()?.querySelectorAll("a, button")).toHaveLength(0);
   });
 

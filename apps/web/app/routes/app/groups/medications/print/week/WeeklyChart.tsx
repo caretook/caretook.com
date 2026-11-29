@@ -6,8 +6,10 @@ import { DOSE_MARKS } from "./weeklySheet";
 // The weekly sheet itself: a header that says whose chart it is and which
 // week, the legend for the marks, then one table: a row per pass and
 // medication with G, S and R boxes (given, skipped, refused) and room for
-// initials under each day, and blank rows for as-needed medications with
-// room for the time. Fixed column widths, so it fits the page at any width;
+// initials under each day, a line per expected dose for medications every few
+// hours (its time printed, or room to write it), and blank rows for as-needed
+// medications with room for the time. A day a dose wasn't on the schedule
+// (a change mid-week) has an empty cell. Fixed column widths, so it fits the page at any width;
 // rows never split across printed pages (app.css).
 
 const TABLE = "w-full table-fixed border-collapse text-left text-xs";
@@ -24,9 +26,29 @@ const Mark = ({ mark }: { mark: string }) => (
   </span>
 );
 
-/** A box each for given, skipped and refused, then a line for initials: beside them when there's room, so a printed row stays one line high. */
-const DoseCell = () => (
+/** Room to write a time in, after its label. */
+const TimeLine = ({ className = "" }: { className?: string }) => (
+  <span className={`text-base-content/70 flex items-end gap-1 text-[0.65rem] leading-none ${className}`}>
+    <span aria-hidden="true">Time</span>
+    <span className="border-base-content/50 h-4 min-w-0 flex-1 border-b border-dotted" aria-hidden="true" />
+  </span>
+);
+
+/**
+ * A box each for given, skipped and refused, then a line for initials: beside
+ * them when there's room, so a printed row stays one line high. With `time`,
+ * the dose's time above them ("" for a line to write it on).
+ */
+const DoseCell = ({ time }: { time?: string }) => (
   <td className={CELL} data-week-cell>
+    {time !== undefined &&
+      (time ? (
+        <span className="mb-1 block text-[0.65rem] leading-none font-semibold" data-week-time>
+          {time}
+        </span>
+      ) : (
+        <TimeLine className="mb-1.5" />
+      ))}
     <span className="flex flex-wrap items-end gap-0.5 sm:gap-1" aria-hidden="true">
       {DOSE_MARKS.map((m) => (
         <Mark key={m.mark} mark={m.mark} />
@@ -53,10 +75,7 @@ const Legend = () => (
 /** Room to write the time and initials of an as-needed dose. */
 const AsNeededCell = () => (
   <td className={CELL} data-week-cell>
-    <span className="text-base-content/70 flex items-end gap-1 text-[0.65rem] leading-none">
-      <span aria-hidden="true">Time</span>
-      <span className="border-base-content/50 h-4 min-w-0 flex-1 border-b border-dotted" aria-hidden="true" />
-    </span>
+    <TimeLine />
     <span className="mt-1.5 flex items-end gap-1 text-[0.65rem] leading-none">
       <span className="border-base-content/50 h-4 min-w-0 flex-1 border-b border-dotted" aria-hidden="true" />
     </span>
@@ -76,7 +95,7 @@ const DayHeads = ({ days }: { days: WeeklyDay[] }) =>
   ));
 
 export function WeeklyChart({ sheet }: { sheet: WeeklySheet }) {
-  const empty = sheet.groups.length === 0 && sheet.asNeeded.length === 0;
+  const empty = sheet.groups.length === 0 && sheet.intervals.length === 0 && sheet.asNeeded.length === 0;
   return (
     <article
       className="rounded-box border-base-300 bg-base-100 space-y-4 border p-4 sm:p-6 print:space-y-3 print:rounded-none print:border-0 print:p-0"
@@ -134,13 +153,46 @@ export function WeeklyChart({ sheet }: { sheet: WeeklySheet }) {
                       <span data-week-title>{row.title}</span>
                       {row.amount && <Muted>{row.amount}</Muted>}
                     </th>
-                    {sheet.days.map((d) => (
-                      <DoseCell key={d.day} />
-                    ))}
+                    {sheet.days.map((d, i) =>
+                      row.days[i] ? (
+                        <DoseCell key={d.day} />
+                      ) : (
+                        <td key={d.day} className={CELL} data-week-no-dose />
+                      ),
+                    )}
                   </tr>
                 ))}
               </tbody>
             ))}
+            {sheet.intervals.length > 0 && (
+              <tbody data-week-group="interval">
+                <tr>
+                  <th scope="colgroup" colSpan={8} className={GROUP} data-week-group-name>
+                    Every few hours
+                  </th>
+                </tr>
+                {sheet.intervals.flatMap((m) =>
+                  m.lines.map((line, i) => (
+                    <tr key={`${m.key}:${i}`} data-week-interval={m.medicationId}>
+                      {i === 0 && (
+                        <th scope="row" rowSpan={m.lines.length} className={`${CELL} font-semibold`}>
+                          <span data-week-title>{m.title}</span>
+                          {m.amount && <Muted>{m.amount}</Muted>}
+                          <Muted>{m.rule}</Muted>
+                        </th>
+                      )}
+                      {line.map((time, d) =>
+                        time === null ? (
+                          <td key={sheet.days[d]?.day ?? d} className={CELL} data-week-no-dose />
+                        ) : (
+                          <DoseCell key={sheet.days[d]?.day ?? d} time={time} />
+                        ),
+                      )}
+                    </tr>
+                  )),
+                )}
+              </tbody>
+            )}
             {sheet.asNeeded.length > 0 && (
               <tbody data-week-group="asNeeded">
                 <tr>

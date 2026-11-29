@@ -6,7 +6,7 @@ import { SYSTEM_WRITTEN_KINDS } from "@caretook/data/schema";
 import { LEARNED_DAYS } from "~/lib/assistant/easyTiles";
 import { toLocalTimestamp } from "~/lib/timeline/timeline.sync";
 
-// Easy mode's local reads on the timeline (assistant PRD): the last 30
+// Easy mode's local reads on the timeline: the last 30
 // days' entries the learned tiles count, and your latest entry for "Remove
 // my last entry". The group's tile choice is `lib/assistant/easyMode.sync.ts`.
 

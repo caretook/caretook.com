@@ -5,7 +5,7 @@ import { calendarFeedService, isError, logError } from "@caretook/data";
 import { createRateLimiter, defaultStore } from "../rateLimit";
 import { renderIcs } from "./renderIcs";
 
-// `GET /api/calendar/<token>.ics` (appointments-2, slice 5; web only): a
+// `GET /api/calendar/<token>.ics` (web only): a
 // member's calendar feed, subscribed to by Apple, Google or Outlook. The
 // token in the path is the only credential, so:
 //   - an unknown or revoked token, a former member's, or a path that isn't

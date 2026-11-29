@@ -1,4 +1,4 @@
-// The device copy ends with the session (quick-fixes slice 28, S-2):
+// The device copy ends with the session (S-2):
 // - offline, the cached user carries on only within 3 days of the last
 //   confirmed session check; past that, sign-in with a message, and the
 //   local copy stays (unsynced writes still upload after signing back in);
@@ -26,8 +26,8 @@
 // device and goes to sign-in from wherever the navigation had got to (the
 // check holds the server's answer until the new page shows).
 //
-// The session ends here with a change still waiting to upload (sync-safety
-// slice 4, B-290): the cache cookie is dropped so the upload is refused, as
+// The session ends here with a change still waiting to upload (B-290):
+// the cache cookie is dropped so the upload is refused, as
 // it would be once the cookie cache lapses. The device keeps its copy closed
 // for its owner and forgets the rest; signing in again as the same person
 // uploads the change. (With nothing waiting it's wiped: unit and component

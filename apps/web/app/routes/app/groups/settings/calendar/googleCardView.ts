@@ -1,6 +1,6 @@
 import type { GoogleCalendarStatus } from "@caretook/data/schema";
 
-// The Google Calendar card's pure parts (calendars, appointments-2 slice 7):
+// The Google Calendar card's pure parts:
 // whether the card is there, what it shows, and its wording. The server
 // decides; Connect leaves for Google through the web-only
 // `/api/google/connect`, so the native app has no card.

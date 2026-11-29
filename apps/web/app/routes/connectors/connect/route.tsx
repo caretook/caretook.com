@@ -11,7 +11,7 @@ import {
   NoEligibleGroups,
 } from "./ConnectConsent";
 
-// /connect (web only, connectors PRD): the consent step of connecting a
+// /connect (web only): the consent step of connecting a
 // member's own AI assistant. Better Auth's OAuth plugin sends the member
 // here with a signed query; signed out, they sign in first and come back.
 // They pick one care group (only groups whose owners turned Assistants on),
@@ -19,7 +19,7 @@ import {
 // records the grant and shows the success step, which returns them to the
 // assistant with a code; Cancel returns them with nothing connected. With no
 // group allowing assistants, it lists the member's groups with the switch
-// off, each with "Ask owners to turn this on" (connectors-2) for non-owners.
+// off, each with "Ask owners to turn this on" for non-owners.
 
 export const meta = () => [
   { title: "Connect an assistant · Caretook" },

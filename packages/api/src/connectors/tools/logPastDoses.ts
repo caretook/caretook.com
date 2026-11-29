@@ -15,7 +15,7 @@ import { linkTo, timelinePath } from "../links";
 import { defineTool, WRITE_ANNOTATIONS } from "../registry";
 import { asMember, loadMembers } from "./shared";
 
-// log_past_doses (connectors-3): a member's assistant logs a photographed
+// log_past_doses: a member's assistant logs a photographed
 // week of the paper dose sheet in one call, through
 // `assistantActionService.logPastDoses` with `via` the client's name. Open
 // slots are added at their scheduled times in their rounds; every other mark
@@ -30,6 +30,9 @@ const input = z.object({
         medicationId: mark.medicationId.describe("The medication's id, as past_doses lists it."),
         day: mark.day.describe("The care recipient's day, YYYY-MM-DD, as past_doses lists it."),
         time: mark.time.describe('The scheduled time, "HH:MM", as past_doses lists it (such as "08:00").'),
+        at: mark.at.describe(
+          "The dose's at, as past_doses lists it: only when that day lists the medication's time twice (a clock change); without it, the earlier.",
+        ),
         status: mark.status.describe("What the sheet's box says: given, skipped or refused."),
         note: mark.note.describe("A note written beside the box, if any."),
       }),
@@ -61,7 +64,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export const logPastDoses = defineTool({
   name: "log_past_doses",
   title: "Log past doses",
-  description: `Log many past scheduled medication doses at once, such as a paper dose sheet or a past week: each marked box as given, skipped or refused. Read past_doses first and name each dose by its medicationId, day and time as it lists them. Only given, skipped or refused marks (leave blank boxes out); at most ${SHEET_DOSE_MARKS_MAX}, from the last 14 days. As-needed doses aren't on the schedule: use log_dose with their time. Open doses are added at their scheduled times; one already logged the same is left alone, and one the app has with another answer is a conflict that is never changed: ask the member, who fixes it in the app. Ask the member before calling.`,
+  description: `Log many past scheduled medication doses at once, such as a paper dose sheet or a past week: each marked box as given, skipped or refused. Read past_doses first and name each dose by its medicationId, day and time as it lists them; a medication given every few hours is marked like any other, each dose by its own time. Only given, skipped or refused marks (leave blank boxes out); at most ${SHEET_DOSE_MARKS_MAX}, from the last 14 days. As-needed doses aren't on the schedule: use log_dose with their time. Open doses are added at their scheduled times; one already logged the same is left alone, and one the app has with another answer is a conflict that is never changed: ask the member, who fixes it in the app. Ask the member before calling.`,
   scope: "readWrite",
   input,
   annotations: WRITE_ANNOTATIONS,

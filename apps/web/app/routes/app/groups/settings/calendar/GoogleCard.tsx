@@ -18,7 +18,7 @@ import {
 import { useGoogleStatus } from "./useGoogleStatus";
 
 /**
- * Google Calendar (web only; slice 7): Connect, which goes to Google's
+ * Google Calendar (web only): Connect, which goes to Google's
  * consent page and back (`?google=` says how it went), or the calendar's
  * name, when it last synced, any error (Reconnect after a refused token),
  * and Disconnect, after a confirm. Online only: the status comes from

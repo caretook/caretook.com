@@ -25,6 +25,12 @@ export type ToastOptions = {
   timeout?: number | null;
   /** Data hooks on the toast (`data-*`). */
   data?: Record<`data-${string}`, string>;
+  /**
+   * Runs once when the toast goes for good, however it goes: dismissed with
+   * its x, used, timed out or closed by `dismissToast` (a shown one after its
+   * fade). Not on `clearToasts`.
+   */
+  onClose?: () => void;
 };
 
 export type ToastContent = Pick<ToastOptions, "message" | "data"> & { actions: ToastAction[] };
@@ -65,13 +71,14 @@ export function toast({
   undo,
   timeout = TOAST_TIMEOUT,
   data,
+  onClose,
 }: ToastOptions): string {
   const actions = [
     ...(undo ? [{ label: "Undo", onAction: undo }] : []),
     ...(action ? [action] : []),
     ...(secondAction ? [secondAction] : []),
   ];
-  return queue.add({ message, data, actions }, timeout === null ? {} : { timeout });
+  return queue.add({ message, data, actions }, { onClose, ...(timeout === null ? {} : { timeout }) });
 }
 
 /** Close a toast, shown or waiting (its fade plays when shown). Nothing for one already gone. */

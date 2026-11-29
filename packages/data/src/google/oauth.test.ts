@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { hashState, newOauthSecrets, oauthStateUsable } from "./index";
 
-// Connecting Google (appointments-2 slice 7): the state and PKCE a Connect
+// Connecting Google: the state and PKCE a Connect
 // keeps for 10 minutes. Ids are made up.
 
 const ME = "7d1e0c4a-0000-4000-8000-000000000001";

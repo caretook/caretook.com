@@ -10,9 +10,9 @@ import { found, waitUntil } from "../../../test/found";
 import { fx, TEST_GROUP } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
-import { READER_REFUSAL } from "./quickEntryCopy";
+import { QUICK_ENTRY_PLACEHOLDER, READER_REFUSAL } from "./quickEntryCopy";
 
-// Quick entry from any group page (quick-entry-3, slice 1): the frame's
+// Quick entry from any group page: the frame's
 // header button opens the group layout's sheet, which holds the same box as
 // the timeline's. The real frame around the probe (test/probe.tsx) at a
 // group page that isn't the timeline; the settings pages for outside a group.
@@ -38,9 +38,9 @@ const open = (options: Parameters<typeof renderWithDevice>[0] = {}) =>
     ...options,
   });
 
-const quickButton = () => page.getByRole("button", { name: "Quick entry", exact: true });
+const quickButton = () => page.getByRole("button", { name: "Jot", exact: true });
 const searchLink = () => page.getByRole("link", { name: "Search this care group" });
-const sheet = () => page.getByRole("dialog", { name: "Quick entry" });
+const sheet = () => page.getByRole("dialog", { name: "Jot" });
 const sheetOpen = () => !!document.querySelector("[role=dialog]");
 const box = () => sheet().getByRole("textbox", { name: "What happened?" });
 const cards = () => [...document.querySelectorAll<HTMLElement>("[role=dialog] [data-quick-card]")];
@@ -66,6 +66,10 @@ describe("the quick entry sheet", () => {
     const device = await open();
     await expect.element(page.getByText(PROVIDERS_URL)).toBeVisible();
     await openSheet();
+    // Opened by the button, not a key: the box still takes focus.
+    await expect.poll(() => document.activeElement).toBe(box().element());
+    await expect.element(box()).toHaveAttribute("placeholder", QUICK_ENTRY_PLACEHOLDER);
+    expect(QUICK_ENTRY_PLACEHOLDER).toBe("Jot down what happened…");
 
     await userEvent.fill(box(), "bp 120/80");
     await waitUntil(() => cards()[0]?.dataset.quickCard === "vital", "the vital card");

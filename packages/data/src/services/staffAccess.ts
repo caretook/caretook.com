@@ -5,7 +5,7 @@ import { staffCan } from "../db/schema";
 import { newError } from "../errors";
 import { isSystemUser } from "../permissions";
 
-// The capability check every staff service makes first (admin PRD). The
+// The capability check every staff service makes first. The
 // API's staffProcedure checks the same table; services check again so a
 // worker or a script can't skip it. The system passes.
 

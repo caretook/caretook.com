@@ -5,7 +5,7 @@ import { dayLabel } from "@caretook/data/domain";
 
 // The todo sheet's links, their pure parts (web:unit tests it, so imports
 // stay relative): when an event is, and what a chosen link's chip says. The
-// choices come from the shared "Link to" box (`LinkToBox`, todo-links).
+// choices come from the shared "Link to" box (`LinkToBox`).
 
 /** How far back the sheet's loader reads events: the last 30 days'. */
 export const RECENT_EVENT_DAYS = 30;
@@ -31,7 +31,7 @@ export const eventWhen = (event: PickableEvent, now: Date, where: Where = {}) =>
 
 // --- Chips -------------------------------------------------------------------
 
-/** What a link to a deleted provider or medication reads: a delete scrubs its name (data-rights). */
+/** What a link to a deleted provider or medication reads: a delete scrubs its name. */
 export const REMOVED_ITEM = "Removed item";
 
 /** A chosen link's chip: its name, greyed "Removed item" once deleted; "Cancelled" kept on an appointment. */

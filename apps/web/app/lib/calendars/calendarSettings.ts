@@ -9,7 +9,7 @@ import { load } from "../core/api";
 import { signInUrl } from "../core/redirect";
 import { rpc } from "../core/rpc";
 
-// A member's own calendar settings for one group (appointments-2): the
+// A member's own calendar settings for one group: the
 // Calendar & reminders page's reminders and details consent. They live on
 // the server only (`calendars.settings.*`), so the last copy is cached per
 // user and group on the device, and a change made offline is kept as

@@ -11,7 +11,7 @@ import {
   timelineEntryModel,
   timelineEntryService,
 } from "@caretook/data";
-import { passRoundId } from "@caretook/data/schema";
+import { doseSlotIdFor, passRoundId, slotIdReach } from "@caretook/data/schema";
 import { describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
 import {
@@ -136,6 +136,7 @@ const world = async () => {
     metformin,
     lisinopril,
     vitamin,
+    addMedication,
     logged,
     connect,
     doses,
@@ -284,6 +285,60 @@ describe("log_past_doses", { timeout: 60_000 }, () => {
     expect(again.content[0]!.text).toMatch(/^Nothing added, 8 already logged, 1 to check, 3 not logged\./);
     expect(again.content[0]!.text).not.toContain("Shown as");
     expect((await w.doses()).length).toBe(byId.size);
+  });
+
+  it("logs a past interval dose at its instance's moment with its slot id, and past_doses shows it given", async () => {
+    const w = await world();
+    const token = await w.connect(w.caretaker);
+    // Every 6 hours from the due time: 03:00, 09:00, 15:00 and 21:00.
+    const schedule = {
+      type: "interval",
+      everyMinutes: 360,
+      from: "due",
+      startsAt: at(day(-19), "03:00"),
+    } as const;
+    const oxycodone = await w.addMedication({ name: "Oxycodone", dose: "5 mg", schedule });
+    const marks = [
+      { medicationId: oxycodone.id, day: day(-3), time: "09:00", status: "given" },
+      { medicationId: oxycodone.id, day: day(-3), time: "10:00", status: "given" },
+    ];
+    const result = await callTool(handler, token, "log_past_doses", { marks });
+    expect(result.isError).toBeUndefined();
+    const out = result.structuredContent as unknown as Structured;
+    expect(out.results.map((r) => r.outcome)).toEqual(["add", "noSlot"]);
+
+    const [logged] = await w.doses();
+    expect(logged!.id).toBe(out.results[0]!.entryId);
+    expect(new Date(logged!.occurredAt).toISOString()).toBe(at(day(-3), "09:00"));
+    expect(logged!.details).toMatchObject({
+      medicationId: oxycodone.id,
+      status: "given",
+      scheduledFor: "09:00",
+    });
+    // The id log_dose and the device give that dose: keyed by the instance's moment.
+    expect(logged!.id).toBe(
+      doseSlotIdFor(
+        {
+          medicationId: oxycodone.id,
+          status: "given",
+          occurredAt: at(day(-3), "09:05"),
+          scheduledFor: "09:00",
+        },
+        { timeZone: LA, ...slotIdReach(schedule) },
+      ),
+    );
+
+    const record = await callTool(handler, token, "past_doses", { from: day(-3), days: 1 });
+    type Slot = { medicationId: string; time: string; state: string; dose: { entryId: string } | null };
+    const [shown] = (record.structuredContent as { days: { rounds: { slots: Slot[] }[] }[] }).days;
+    const own = shown!.rounds.flatMap((r) => r.slots).filter((s) => s.medicationId === oxycodone.id);
+    expect(own.map((s) => `${s.time} ${s.state}`)).toEqual([
+      "03:00 missed",
+      "09:00 given",
+      "15:00 missed",
+      "21:00 missed",
+    ]);
+    expect(own[1]!.dose!.entryId).toBe(logged!.id);
   });
 
   it("adds each dose once when two identical sheets arrive at once", async () => {

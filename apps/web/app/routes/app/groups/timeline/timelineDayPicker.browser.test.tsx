@@ -78,7 +78,8 @@ describe("the timeline's date picker", () => {
     expect(input.max).toBe(dayKeyIn(new Date().toISOString(), zone));
     await userEvent.fill(input, dayKeyIn(tomorrow.toISOString(), zone));
     await expect.element(goButton()).toBeDisabled();
-    await expect.element(page.getByText("The timeline ends today.")).toBeVisible();
+    await expect.poll(() => input.getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(`${input.id}-error`)).not.toBeNull();
     input.form?.requestSubmit();
     await frames();
     expect(device.location()).toBe(TIMELINE_URL);

@@ -38,7 +38,7 @@ const shared = (db: SyncDb, groupId: string, documents: LocalQuery) =>
 
 /**
  * The group's tags, and `filters` with the tag one only if the group has it
- * (an unknown or deleted tag is no filter; tags PRD). The screens check it
+ * (an unknown or deleted tag is no filter). The screens check it
  * the same way against the live tags.
  */
 const withTag = async (db: SyncDb, groupId: string, filters: EntryFilters) => {
@@ -64,9 +64,9 @@ export const loadUpcoming = async (db: SyncDb, groupId: string, asked: EntryFilt
     shared(db, groupId, queries.documents),
     readRows<RecipientRow>(db, recipientQuery(groupId)),
     readRows<GroupTagRow>(db, groupRecordTagsQuery(groupId, "todo")),
-    // Parents' "n of m done" (todo-subtasks-2): one query for the list.
+    // Parents' "n of m done": one query for the list.
     readRows<SubtaskProgressRow>(db, subtaskProgressQuery(groupId)),
-    // The trees' rows (todo-subtasks-3), cut per day on the device (`plannerDayTrees`).
+    // The trees' rows, cut per day on the device (`plannerDayTrees`).
     readRows<TodoRow>(db, todoTreesQuery(groupId)),
   ]);
   return {

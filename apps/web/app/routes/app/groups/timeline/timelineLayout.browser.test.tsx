@@ -114,7 +114,7 @@ describe("row taps", () => {
     expect(menuItems()).toEqual(["Copy link"]);
     await userEvent.keyboard("{Escape}");
     await waitUntil(() => !document.querySelector("[role=menu]"));
-    // After Go back the quick-entry chips land late and push the rows down: click ⋯ once it stops moving.
+    // After Go back the page may still settle: click ⋯ once it stops moving.
     await stopsMoving(() => actionsOf(rowOf("Note")!));
     await userEvent.click(await found(() => actionsOf(rowOf("Note")!)));
     await waitUntil(() => menuItems().length > 0, "the menu");
@@ -277,7 +277,7 @@ describe("the author tooltip", () => {
     expect(link.getAttribute("aria-describedby")).toBeNull();
     // A pointer press first: after keys (an earlier test's), React Aria shows tooltips on hover only once the pointer is used again.
     await userEvent.click(await found(() => document.querySelector("section h3")));
-    // The quick-entry suggestions (their chips depend on the time of day) land after the rows and push the list down: hover once the link has stopped moving.
+    // What loads after the rows can still push the list down: hover once the link has stopped moving.
     await stopsMoving(() => link);
     // The initials sit beside the ⋯ menu: scroll the day just under its stuck header, so the tooltip opens over it.
     const day = link.closest("section")!;

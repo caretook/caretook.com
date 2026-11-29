@@ -19,13 +19,13 @@ import {
 import { forgetRecentlyViewed, recordView } from "../../lib/core/recentlyViewed";
 import { LinkToBox } from "./LinkToBox";
 
-// The shared "Link to" box (todo-links slice 1) on the real device index:
+// The shared "Link to" box on the real device index:
 // one list of providers, medications, notes and events in site search's
 // order, never a todo, a condition, another entry kind or a cancelled
 // event; each choice with its type's icon and a second line; what's linked
-// left out. The options' words are `linkOptions.test.ts`'s. Slice 3: the
+// left out. The options' words are `linkOptions.test.ts`'s. Then the
 // type chips and typed type words, and what the box finds by (B-946's
-// phones and linked conditions, B-988, B-989). Slice 5: what the empty box
+// phones and linked conditions, B-988, B-989), and what the empty box
 // suggests (B-947); their order is `linkOptions.test.ts`'s.
 
 const HOUR = 3_600_000;

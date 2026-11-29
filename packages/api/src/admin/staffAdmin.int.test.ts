@@ -17,7 +17,7 @@ import { router } from "..";
 import { staffProcedure } from "../procedures";
 import { clientFor, codeOf } from "../testing";
 
-// Staff roles (admin slice 1): staffProcedure and the capability table, the
+// Staff roles: staffProcedure and the capability table, the
 // admin router for admin, support and members, and the audit log written in
 // each staff write's own transaction.
 

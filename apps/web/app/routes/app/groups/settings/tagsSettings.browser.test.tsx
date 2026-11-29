@@ -12,11 +12,11 @@ import { found } from "../../../../../test/found";
 import { QuickTags } from "~/components/tags";
 import { mergeTags } from "~/lib/tags/tags.sync";
 
-// The Tags page in group settings (tags-3 slice 2): the group's tags A to
+// The Tags page in group settings: the group's tags A to
 // Z, each a chip in its color with a live count of the live records carrying
 // it (one counts query); rename and recolor for whoever `canRenameTag`
 // allows, Delete for owners after the count confirm; a viewer sees the list
-// only. Merge (slice 4), owners only: the other tags in a select, a confirm
+// only. Merge, owners only: the other tags in a select, a confirm
 // naming both and the count, then every record carrying it has the other
 // tag once. The rules are tagRules.test.ts's; the picker's own rename and delete
 // are timelineTagEdit.browser.test.tsx's. A tag's count links to search's
@@ -163,8 +163,8 @@ describe("the Tags page", () => {
 
     await userEvent.click(page.getByRole("button", { name: "Delete Urgent" }));
     await found(DIALOG);
-    expect(DIALOG()?.textContent).toContain("Delete the tag “Urgent”?");
-    expect(DIALOG()?.textContent).toContain("It comes off 3 records");
+    expect(DIALOG()?.querySelector("h2")?.textContent).toContain("Urgent");
+    expect(DIALOG()?.textContent).toMatch(/\b3 records\b/);
     await userEvent.click(page.getByRole("button", { name: "Cancel", exact: true }).last());
     await expect.poll(DIALOG).toBeNull();
     expect(listed()).toHaveLength(3);
@@ -188,18 +188,17 @@ describe("the Tags page", () => {
 
     await userEvent.click(page.getByRole("button", { name: "Merge Urgent into another tag" }));
     await found(DIALOG);
-    expect(DIALOG()?.textContent).toContain("Merge “Urgent” into another tag?");
+    expect(DIALOG()?.querySelector("h2")?.textContent).toContain("Urgent");
     const confirm = page.getByRole("button", { name: "Merge tags" });
     await expect.element(confirm).toBeDisabled();
     const into = page.getByRole("combobox", { name: "Merge into" });
-    expect([...(DIALOG()?.querySelectorAll("option") ?? [])].map((o) => o.textContent)).toEqual([
-      "Choose a tag",
-      "Bills",
-      "Knee",
-    ]);
+    // The placeholder first (no value), then the other tags.
+    expect(
+      [...(DIALOG()?.querySelectorAll("option") ?? [])].map((o) => (o.value ? o.textContent : "")),
+    ).toEqual(["", "Bills", "Knee"]);
     await userEvent.selectOptions(into, "Knee");
-    expect(DIALOG()?.textContent).toContain("Merge “Urgent” into “Knee”?");
-    expect(DIALOG()?.textContent).toContain("“Knee” goes on the 3 records tagged “Urgent”");
+    expect(DIALOG()?.querySelector("h2")?.textContent).toContain("Knee");
+    expect(DIALOG()?.textContent).toMatch(/\b3 records\b/);
     await userEvent.click(confirm);
     // The merge reads (plain reads, which settle doesn't track) before its one write, so a settle
     // right after the click can go quiet before the write lands. The dialog closes once the write

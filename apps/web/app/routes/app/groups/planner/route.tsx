@@ -4,7 +4,6 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 
 import { useState } from "react";
 import { useLocation } from "react-router";
-import { TodoUndoStatus } from "~/components/todos";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { loadUpcoming } from "./loadUpcoming";
@@ -20,8 +19,8 @@ import { useUpcomingData } from "./useUpcomingData";
 // copy (live, so it works offline and follows other members' changes). What
 // counts as upcoming is worked out from the clock (`lib/appointments/upcoming`), never
 // stored. `?kind=event` (events only), `?show=todos` (todos only), `?author=`,
-// `?tag=` (events and todos; tags PRD) and the search box's `?q=` filter it;
-// `?subtasks=own` lists each dated todo on its own row (todo-links-2).
+// `?tag=` (events and todos) and the search box's `?q=` filter it;
+// `?subtasks=own` lists each dated todo on its own row.
 // For the easy roles it's the list alone, read-only: no Add, tabs, filters
 // or row menus (they tick only their own todos).
 
@@ -81,8 +80,6 @@ export default function Planner({ loaderData, params }: Route.ComponentProps) {
           )}
         />
       )}
-      {/* Undo after ticking a todo in the list. */}
-      <TodoUndoStatus groupId={groupId} />
       <UpcomingList
         data={data}
         groupId={groupId}

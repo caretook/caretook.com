@@ -5,7 +5,7 @@ import { getTableColumns, getTableName, is } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
 import { drizzleSchema, LOCAL_ONLY_TABLES } from "~/lib/sync/schema";
 
-// Device fixtures against the server's schemas (test-health-2 slice 3): a
+// Device fixtures against the server's schemas: a
 // fixture is a row as PowerSync delivers it (JSON as text, booleans as 1/0,
 // timestamps as PowerSync's text), so `fixtureProblems` first checks that wire
 // shape, then converts the row the way the server reads an upload (a small
@@ -72,6 +72,14 @@ export const NO_FIXTURE_SCHEMA: Readonly<Record<string, string>> = {
   member_contact_share: "written only by the member's own contact form, with no schema for the row",
 };
 
+/**
+ * Device columns with no server column, by table, each with why: skipped. The
+ * device schema still has them for old rows until a later change removes them.
+ */
+export const DEVICE_ONLY_COLUMNS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  todo: { event_id: "the old event link: out of the server schema, still in the device's" },
+};
+
 /** The device tables that sync (local-only ones never come from the server). */
 export const SYNCED_TABLES = [...DEVICE_COLUMNS.keys()].filter((t) => !LOCAL_ONLY_TABLES.includes(t));
 
@@ -129,6 +137,7 @@ export const fixtureProblems = (fixture: Fixture): string[] => {
   const problems: string[] = [];
   const converted: Record<string, unknown> = {};
   for (const name of deviceColumns) {
+    if (DEVICE_ONLY_COLUMNS[fixture.table]?.[name]) continue;
     const server = serverColumns.get(name);
     if (!server) {
       problems.push(`${name}: no such server column`);

@@ -57,8 +57,8 @@ const cameFromOf = (prefill: TodoFormPrefill | undefined): LinkPick | null => {
 /**
  * Add or edit a todo: the title, who does it, an optional due day with an
  * optional time (both in the recipient's zone), how it repeats (once it
- * has a day: planner-2; none for a subtask or a todo with subtasks:
- * todo-subtasks), and optional links (the shared "Link to" box: a
+ * has a day; none for a subtask or a todo with subtasks), and optional
+ * links (the shared "Link to" box: a
  * provider, a medication, any notes and events). Posts to its sheet
  * route's clientAction, which writes on the device; the shared Zod schema's
  * messages show on the fields.
@@ -87,7 +87,7 @@ export function TodoForm({
   links: LinkChoices;
   /** "Times are Los Angeles time", when the device is elsewhere. */
   zoneNote: string | null;
-  /** False for a subtask or a todo with subtasks: no Repeat (todo-subtasks). */
+  /** False for a subtask or a todo with subtasks: no Repeat. */
   repeatable?: boolean;
   onDone: () => void;
   onCancel: () => void;

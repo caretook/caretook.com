@@ -3,7 +3,7 @@ import type { ConnectorScope } from "@caretook/data/schema";
 import { isManagerRole, isOwnerRole } from "@caretook/data/permissions";
 import { CONNECTOR_READ_ONLY_BY_OWNER_LABEL, CONNECTOR_SCOPE_LABELS } from "@caretook/data/schema";
 
-// Group settings → Assistants' pure parts (connectors PRD): who sees what,
+// Group settings → Assistants' pure parts: who sees what,
 // and the page's wording. The server stays the authority.
 
 /** What a member with `role` gets on the page: the switch (owners) and the group's connections (owners and admins). */

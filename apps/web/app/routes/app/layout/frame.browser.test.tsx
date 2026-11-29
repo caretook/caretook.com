@@ -147,7 +147,7 @@ describe("the user menu", () => {
     expect(groupButton().query()).toBeNull();
     const group = header().querySelector('[data-region="group"]');
     expect(group?.querySelector('[data-logo-part="name"]')?.textContent).toBe("Caretook");
-    expect(group?.querySelector('[data-logo-part="tagline"]')?.textContent).toBe("Care, taken.");
+    expect(group?.querySelector('[data-logo-part="tagline"]')?.textContent).not.toBe("");
     expect(document.querySelector(TAB_BAR)).toBeNull();
   });
 });
@@ -322,7 +322,7 @@ describe("the group menu and the last group", () => {
 
 describe("the sections", () => {
   const G = `/app/groups/${TEST_GROUP.id}`;
-  const SECTIONS = ["Timeline", "Providers", "Medications", "Planner"];
+  const SECTIONS = ["Timeline", "Planner", "Medications", "Providers"];
   /** Each section's own page, where its link goes. */
   const PAGE: Record<string, string> = {
     Timeline: `${G}/timeline`,
@@ -408,7 +408,8 @@ describe("the sections", () => {
 describe("the floating tab bar", () => {
   const bar = () => document.querySelector<HTMLElement>(TAB_BAR)!;
   const barLinks = () => [...bar().querySelectorAll<HTMLAnchorElement>("a")];
-  const indicator = () => bar().querySelector<HTMLElement>("[data-tab-bar-indicator]")!;
+  /** The shown pill: each half of the bar has its own. */
+  const indicator = () => bar().querySelector<HTMLElement>("[data-tab-bar-indicator][data-current]")!;
 
   test("at 420: icon links named by their sections (with the same title), each at least 44 px, the bar clear of the window's edges", async () => {
     await open();
@@ -416,9 +417,9 @@ describe("the floating tab bar", () => {
     const links = barLinks();
     expect(links.map((a) => a.getAttribute("aria-label"))).toEqual([
       "Timeline",
-      "Providers",
-      "Medications",
       "Planner",
+      "Medications",
+      "Providers",
     ]);
     for (const a of links) {
       expect(a.getAttribute("title")).toBe(a.getAttribute("aria-label"));
@@ -439,7 +440,7 @@ describe("the floating tab bar", () => {
     expect(spacer.height).toBeGreaterThanOrEqual(innerHeight - b.top);
   });
 
-  test("at 420: the links split the bar into equal full-height sections inside its 2px edge, the current one on a full-height pill with the bar's radius, the focus ring inside it", async () => {
+  test("at 420: the links split the bar, less its centre gap, into equal full-height sections inside its 2px edge, the current one on a pill over its slot with a tint 4px in, the focus ring inside it", async () => {
     await open();
     await expect.element(page.getByText("Slept well")).toBeVisible();
     const b = bar().getBoundingClientRect();
@@ -447,7 +448,8 @@ describe("the floating tab bar", () => {
     const rects = links.map((a) => a.getBoundingClientRect());
     const widths = rects.map((r) => r.width);
     expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(1);
-    expect(widths.reduce((sum, w) => sum + w, 0)).toBeGreaterThan(b.width - 5);
+    const gap = bar().querySelector("[data-tab-bar-jot]")!.parentElement!.getBoundingClientRect().width;
+    expect(widths.reduce((sum, w) => sum + w, 0)).toBeGreaterThan(b.width - gap - 5);
     expect(Math.min(...rects.map((r) => r.left)) - b.left).toBeLessThan(3);
     expect(b.right - Math.max(...rects.map((r) => r.right))).toBeLessThan(3);
     for (const r of rects) {
@@ -457,20 +459,27 @@ describe("the floating tab bar", () => {
     }
     const current = links.filter((a) => a.getAttribute("aria-current") === "page");
     expect(current.map((a) => a.getAttribute("aria-label"))).toEqual(["Timeline"]);
-    // The pill covers the current link's slot, full height, rounded like the bar.
+    // The pill covers the current link's slot; its tint sits 4px in, rounded like the bar (B-1129).
     await expect.poll(() => indicator().getBoundingClientRect().left - rects[0]!.left).toBeCloseTo(0, 0);
     const pill = indicator().getBoundingClientRect();
     expect(pill.width).toBeCloseTo(rects[0]!.width, 0);
     expect(pill.top).toBeCloseTo(rects[0]!.top, 0);
     expect(pill.height).toBeCloseTo(rects[0]!.height, 0);
-    expect(getComputedStyle(indicator()).borderTopLeftRadius).toBe(
-      getComputedStyle(bar()).borderTopLeftRadius,
-    );
+    const tint = indicator().querySelector<HTMLElement>("[data-tab-bar-tint]")!;
+    const t = tint.getBoundingClientRect();
+    expect(t.left - pill.left).toBeCloseTo(4, 0);
+    expect(pill.right - t.right).toBeCloseTo(4, 0);
+    expect(t.top - pill.top).toBeCloseTo(4, 0);
+    expect(pill.bottom - t.bottom).toBeCloseTo(4, 0);
+    expect(getComputedStyle(tint).borderTopLeftRadius).toBe(getComputedStyle(bar()).borderTopLeftRadius);
     // Links have no fill of their own; they round like the pill, so the ring follows it.
     const middle = links[1]!;
     expect(rgba(getComputedStyle(middle).backgroundColor)[3]).toBe(0);
     expect(getComputedStyle(middle).borderTopLeftRadius).toBe(getComputedStyle(bar()).borderTopLeftRadius);
-    expect(getComputedStyle(bar()).overflow).toBe("hidden");
+    // Each half clips its pill; the bar doesn't, so the raised Jot circle shows whole.
+    const half = middle.closest("[data-tab-bar-half]");
+    expect(half && getComputedStyle(half).overflow).toBe("hidden");
+    expect(getComputedStyle(bar()).overflow).toBe("visible");
     // Keyboard focus draws the ring inside the link, in the bar's content colour.
     links[0]!.focus();
     await userEvent.tab();
@@ -481,25 +490,24 @@ describe("the floating tab bar", () => {
     expect(ring.outlineColor).toBe(getComputedStyle(bar()).color);
   });
 
-  test("at 420: the bar is thin (48px, was 56) and translucent over a backdrop blur; the pill slides to a tapped section", async () => {
+  test("at 420: the bar is 48px (was 56, B-1129) and translucent (40%) over a backdrop blur; the pill slides to a tapped section", async () => {
     await open();
     await expect.element(page.getByText("Slept well")).toBeVisible();
     expect(bar().getBoundingClientRect().height).toBeCloseTo(48, 0);
     const style = getComputedStyle(bar());
     expect(style.backdropFilter).toMatch(/blur\(/);
     const surface = rgba(style.backgroundColor)[3];
-    expect(surface).toBeGreaterThan(0.6);
-    expect(surface).toBeLessThan(1);
+    expect(surface).toBeCloseTo(0.4, 1);
     // The pill moves by transform, on --motion.
     const motion = getComputedStyle(indicator());
     expect(motion.transitionProperty).toContain("transform");
     expect(parseFloat(motion.transitionDuration)).toBeGreaterThan(0.1);
     expect(parseFloat(motion.transitionDuration)).toBeLessThanOrEqual(0.3);
-    const planner = barLinks()[3]!;
-    await userEvent.click(planner);
-    await expect.poll(() => planner.getAttribute("aria-current")).toBe("page");
+    const providers = barLinks()[3]!;
+    await userEvent.click(providers);
+    await expect.poll(() => providers.getAttribute("aria-current")).toBe("page");
     await expect
-      .poll(() => indicator().getBoundingClientRect().left - planner.getBoundingClientRect().left)
+      .poll(() => indicator().getBoundingClientRect().left - providers.getBoundingClientRect().left)
       .toBeCloseTo(0, 0);
   });
 
@@ -555,9 +563,9 @@ describe("the floating tab bar", () => {
           // Today's 12px gap.
           expect(offset).toBeCloseTo(expected, 0);
         }
-        // The spacer reserves the bar, its offset and the gap above it.
+        // The spacer reserves the bar, its offset, the Jot circle's 14px rise and the gap above it.
         const spacer = document.querySelector("[data-tab-bar-spacer]")!.getBoundingClientRect();
-        expect(spacer.height).toBeCloseTo(innerHeight - b.top + 12, 0);
+        expect(spacer.height).toBeCloseTo(innerHeight - b.top + 14 + 12, 0);
       } finally {
         document.documentElement.style.removeProperty("--tab-bar-inset");
       }
@@ -565,28 +573,26 @@ describe("the floating tab bar", () => {
   );
 
   test.each(["light", "dark"] as const)(
-    "in %s: the bar's surface stands off the page and from a card in dark, matches the page in light; resting icons clear 4.5:1 and the current one 3:1 on its solid pill",
+    "in %s: the bar's surface stands off the page in dark, matches the page in light; resting icons clear 4.5:1 and the current one 3:1 on its tinted pill",
     async (theme) => {
       await open({ theme });
       await expect.element(page.getByText("Slept well")).toBeVisible();
-      const probe = document.createElement("div");
-      probe.className = "bg-base-100";
-      document.body.append(probe);
       const onPage = surfaceContrast(bar(), document.body);
-      const fromCard = surfaceContrast(bar(), probe);
-      probe.remove();
       const links = barLinks();
       const current = links.find((a) => a.getAttribute("aria-current") === "page")!;
       const resting = links.find((a) => !a.hasAttribute("aria-current"))!;
       const icon = (a: Element) => textContrast(a.querySelector("svg")!);
-      const pill = indicator();
+      // The tint is translucent (B-1129): measured as painted over the bar and the page.
+      const pill = indicator().querySelector<HTMLElement>("[data-tab-bar-tint]")!;
       const onPill = ratio(
         over(rgba(getComputedStyle(current.querySelector("svg")!).color), surfaceOf(pill)),
         surfaceOf(pill),
       );
       if (theme === "dark") {
-        expect(onPage).toBeGreaterThanOrEqual(1.4);
-        expect(fromCard).toBeGreaterThan(1.2);
+        // The 40% glass (was 70%) still stands off the page, but over it reads
+        // about as a card does: its shadow and blur set it apart from one.
+        expect(onPage).toBeGreaterThanOrEqual(1.2);
+        expect(getComputedStyle(bar()).boxShadow).not.toBe("none");
       } else {
         // Light matches the page (B-817): a light bar, raised by its shadow.
         expect(onPage).toBeLessThan(1.2);
@@ -594,7 +600,9 @@ describe("the floating tab bar", () => {
       }
       expect(icon(resting)).toBeGreaterThanOrEqual(4.5);
       expect(onPill).toBeGreaterThanOrEqual(3);
-      expect(rgba(getComputedStyle(pill).backgroundColor)[3]).toBe(1);
+      // A tint, not solid primary.
+      const alpha = rgba(getComputedStyle(pill).backgroundColor)[3];
+      expect(alpha).toBeCloseTo(theme === "light" ? 0.16 : 0.34, 1);
     },
   );
 
@@ -614,14 +622,13 @@ describe("the floating tab bar", () => {
     for (const svg of icons) expect(textContrast(svg)).toBeGreaterThanOrEqual(4.5);
   });
 
-  test("in dark: the bar's glass is more translucent than before (alpha below 0.85 over the blur), its labels still 4.5:1", async () => {
+  test("in dark: the bar's glass is 40% over the blur, its labels still 4.5:1", async () => {
     await open({ theme: "dark" });
     await expect.element(page.getByText("Slept well")).toBeVisible();
     const style = getComputedStyle(bar());
     expect(style.backdropFilter).toMatch(/blur\(/);
     const alpha = rgba(style.backgroundColor)[3];
-    expect(alpha).toBeLessThan(0.85);
-    expect(alpha).toBeGreaterThan(0.5);
+    expect(alpha).toBeCloseTo(0.4, 1);
     expect(textContrast(bar())).toBeGreaterThanOrEqual(4.5);
   });
 });

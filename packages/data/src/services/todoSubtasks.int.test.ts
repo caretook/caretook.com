@@ -9,7 +9,7 @@ import { isError } from "../errors";
 import { todoModel } from "../models";
 import { todoService } from ".";
 
-// Subtasks on the server (todo-subtasks slice 1): the parent on create and
+// Subtasks on the server: the parent on create and
 // upsert, the depth limit, and no repeats in a tree. Every test builds its
 // own world.
 
@@ -165,7 +165,7 @@ describe("todoService: subtasks", () => {
   });
 });
 
-// Slice 2: the rollup (a parent follows its live children, up to the top, as
+// The rollup (a parent follows its live children, up to the top, as
 // the system with the actor as `done_by`), `openSubtasks`, and the cascading
 // delete.
 describe("todoService: the rollup and the cascading delete", () => {
@@ -312,7 +312,7 @@ describe("todoService: the rollup and the cascading delete", () => {
   });
 });
 
-// Slice 9 (todo-subtasks-3): a subtask's due inherits its parent's and is
+// A subtask's due inherits its parent's and is
 // never after the parent's day. The server clamps, never refuses; only a
 // writer's edit is clamped.
 describe("todoService: subtask due dates", () => {

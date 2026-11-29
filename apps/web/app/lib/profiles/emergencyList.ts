@@ -5,7 +5,7 @@ import { emergencyOrder, emergencyRefKey } from "@caretook/data/schema";
 import { callAction, textAction } from "../providers/contactActions";
 import { parsePhones } from "./memberContact";
 
-// The group's emergency list (profiles slice 5), as the profile, its
+// The group's emergency list, as the profile, its
 // `profile/emergency` sheet and the Members page's badges show it: one order
 // across members (their membership's rank) and outside contacts (people
 // without an account), and one member marked as the primary contact. Pure,

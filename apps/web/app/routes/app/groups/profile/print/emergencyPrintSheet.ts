@@ -22,7 +22,7 @@ import { ageText, basicLines, birthdayText } from "../../../../../lib/profiles/r
 import { formatDate, medicationTitle, scheduleText } from "@caretook/data/schema";
 import { dayInZone } from "@caretook/data/domain";
 
-// The printable emergency sheet's view model (profiles slice 6): what
+// The printable emergency sheet's view model: what
 // `profile/print` shows, in the order it shows it. Pure: no React or database
 // here; web:unit tests it, and the page renders it from the device's local
 // copy (so it opens and prints offline). Imports are relative so web:unit can

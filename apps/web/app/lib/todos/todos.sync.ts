@@ -45,7 +45,7 @@ import { entryTodoRow } from "./entryTodos.sync";
 // carePeriods.ts. Writes queue for upload (sync.upload's todoOp), where
 // todoService checks them again. State and order come from todoRules.
 //
-// A todo's events are link rows (`timeline_entry_todo`, planner-3): this
+// A todo's events are link rows (`timeline_entry_todo`): this
 // device never writes `todo.event_id` (only the quick-entry runner's
 // `plannedTodo` row still carries it, until it links too). Creating with an
 // event or an entry writes the todo and its link in one local transaction.
@@ -75,11 +75,11 @@ export type TodoRow = {
   updated_by: string | null;
   // Added through a member's AI assistant (connectors; optional: rows from before it synced).
   via?: string | null;
-  // Repeating (planner-2; optional: rows from before it synced): the rule, anchor and chain.
+  // Repeating (optional: rows from before it synced): the rule, anchor and chain.
   repeat_rule?: string | null;
   repeat_starts_on?: string | null;
   repeat_id?: string | null;
-  // A subtask's parent (todo-subtasks; optional: rows from before it synced).
+  // A subtask's parent (optional: rows from before it synced).
   parent_id?: string | null;
 };
 
@@ -157,10 +157,10 @@ export type TodosFilter = {
   userId?: string;
   /** At most this many (the Done list's pages). */
   limit?: number;
-  /** Only the todos carrying this tag (`?tag=`; tags PRD). */
+  /** Only the todos carrying this tag (`?tag=`). */
   tagId?: string | null;
   /**
-   * The Done list's rule (todo-subtasks-3): top-level todos, and subtasks whose
+   * The Done list's rule: top-level todos, and subtasks whose
    * top-level todo is done too. One whose top-level todo is open shows struck in
    * that tree (`todoTreesQuery`) instead.
    */
@@ -234,7 +234,7 @@ export const todoQuery = (id: string): LocalQuery => ({
 });
 
 /**
- * The trees' rows (todo-subtasks-3): the group's open live todos and its live
+ * The trees' rows: the group's open live todos and its live
  * done subtasks whose top-level todo is open (they show struck in their tree),
  * in `siblingOrder`. One live query for a whole list of trees (`todoTrees`
  * builds them on the device), never one per row.
@@ -336,7 +336,7 @@ const contentColumns = (content: Omit<TodoContent, "doneAt" | "doneBy">) => ({
   repeatRule: content.repeatRule,
 });
 
-// Subtasks (todo-subtasks): the tree rules are todoTree's, checked against
+// Subtasks: the tree rules are todoTree's, checked against
 // the local copy as todoService checks them, so a refused upload is never
 // queued. The device doesn't roll a parent up yet: the server does.
 
@@ -399,8 +399,8 @@ export type TodoInput = {
    */
   entryId?: string | null;
   /**
-   * `createTodo` only: the notes and events the todo links (the add sheet,
-   * todo-links); each live one in the group is linked (others are ignored).
+   * `createTodo` only: the notes and events the todo links (the add sheet);
+   * each live one in the group is linked (others are ignored).
    */
   entryIds?: readonly string[];
   /**
@@ -478,7 +478,7 @@ export const plannedTodo = async (
   };
 };
 
-// The rollup on the device (todo-subtasks): a child's tick, reopen or
+// The rollup on the device: a child's tick, reopen or
 // delete, or a new subtask, moves its parent chain in the same local
 // transaction, as `todoService.rollUp` does on the server. Each parent's
 // write is flagged (`ROLLUP_METADATA`), so the upload recomputes it from the
@@ -708,7 +708,7 @@ const linkChanges = async (
 };
 
 /**
- * The clamps a todo's new due (`due`) makes below it (todo-subtasks-3, as
+ * The clamps a todo's new due (`due`) makes below it (as
  * `todoService`'s): its open live descendants, all levels, each under its
  * own parent's due as clamped here (`clampDue`). Done ones stay as they are.
  */
@@ -745,7 +745,7 @@ const descendantClamps = async (
   return clamps;
 };
 
-// Repeats (planner-2): ticking a repeating todo makes the next occurrence on
+// Repeats: ticking a repeating todo makes the next occurrence on
 // the device at once, an optimistic twin of the one todoService makes (the
 // same id, `nextTodoId`); sync replaces it with the server's. Making it needs
 // rrule, so `@caretook/data/series` loads only for a repeating todo.
@@ -773,7 +773,7 @@ const todoColumns = (row: Partial<typeof todos.$inferInsert>) => {
  * `_metadata` is PowerSync's, outside the Drizzle table, so a flagged insert
  * names the columns itself (a later UPDATE of it alone would upload a second op).
  */
-// A soft delete scrubs (data-rights): this device's copy of a todo it
+// A soft delete scrubs: this device's copy of a todo it
 // deletes is left as the server's trigger leaves it (`SCRUB_SPECS.todo`), so
 // bringing it back (`planNext`) uploads every content column the server cleared.
 import { scrubbedColumns } from "@caretook/data/domain";
@@ -851,9 +851,9 @@ const planNext = async (
   }
   if (!next) return null;
   if (row && !row.deleted_at) return null;
-  // The group and recipient never change; `event_id` isn't this device's to write.
-  const { id, groupId, recipientId, eventId: _e, ...content } = next;
-  // The ticked todo's tags go on the next (tags PRD), with the link ids the
+  // The group and recipient never change.
+  const { id, groupId, recipientId, ...content } = next;
+  // The ticked todo's tags go on the next, with the link ids the
   // server's copy derives, so a viewer's upload of them is a replay. Not a
   // tagging: whoever may tick carries them (a restored next may have some).
   const tagLinks = await readRows<{ tag_id: string }>(db, {
@@ -1079,7 +1079,7 @@ export const removeTodo = async (db: SyncDb, id: string): Promise<ActionResult> 
 };
 
 // ---------------------------------------------------------------------------
-// Notes (todos slice 2)
+// Notes
 // ---------------------------------------------------------------------------
 
 /**
@@ -1118,7 +1118,7 @@ export const createTodoDocument = async (db: SyncDb, todoId: string): Promise<Ac
 };
 
 // ---------------------------------------------------------------------------
-// Due todos (todos slice 4: Upcoming and the timeline's todo strip)
+// Due todos (Upcoming and the timeline's todo strip)
 // ---------------------------------------------------------------------------
 
 // Kept with this block (not at the top) so parallel slices' additions merge
@@ -1173,7 +1173,7 @@ export function useDueTodos(
 }
 
 // ---------------------------------------------------------------------------
-// Links (todos slice 3: the pickers, the todo page's link rows, LinkedTodos)
+// Links (the pickers, the todo page's link rows, LinkedTodos)
 // ---------------------------------------------------------------------------
 
 /** What a todo can link to: one of each. */
@@ -1239,7 +1239,7 @@ export type ChosenEntryRow = EntryRow & {
 };
 
 /**
- * The todo sheet's chosen notes and events (todo-links), for their chips:
+ * The todo sheet's chosen notes and events, for their chips:
  * those of `ids` that are live notes or events in the group, with their
  * documents and pending updates.
  */
@@ -1265,7 +1265,7 @@ export const prefillEntryQuery = (groupId: string, entryId: string): LocalQuery 
 import { toLocalTimestamp } from "../timeline/timeline.sync";
 
 // ---------------------------------------------------------------------------
-// Subtasks (todo-subtasks)
+// Subtasks
 // ---------------------------------------------------------------------------
 
 /** A todo's live subtasks, done ones too, in `siblingOrder` (`SIBLING_ORDER_SQL`). */
@@ -1305,7 +1305,7 @@ export const progressByParent = (rows: readonly SubtaskProgressRow[]) =>
   new Map(rows.map((r) => [r.parent_id, { done: Number(r.done), total: Number(r.total) }]));
 
 // ---------------------------------------------------------------------------
-// One todo's tree (todo-subtasks-3 slice 6)
+// One todo's tree
 // ---------------------------------------------------------------------------
 
 /**

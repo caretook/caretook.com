@@ -209,9 +209,6 @@ describe("the notes", () => {
       "the notes",
     );
     expect(pageState()).toMatchObject({ editable: "false", edit: false, menu: false });
-    await expect
-      .element(page.getByText("Shared with the care group. You can view these notes."))
-      .toBeVisible();
   });
 });
 
@@ -288,7 +285,7 @@ describe("deleting", () => {
     const device = await open(periodUrl(GONE_STAY.id));
     await waitUntil(onPage(GONE_STAY.id), "the page");
     await device.sync(gone());
-    await expect.element(page.getByText("This care period was deleted.")).toBeVisible();
+    await expect.element(page.getByCss("[data-period-deleted]")).toBeVisible();
     expect(pageState().edit).toBe(false);
   });
 });

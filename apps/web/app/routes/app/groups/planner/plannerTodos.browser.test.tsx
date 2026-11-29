@@ -9,14 +9,14 @@ import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../../../test/fixtures";
 import { addDays, localDate } from "@caretook/data/domain";
 
-// Todos on the Planner tab (todos slice 4): open dated todos under their day
+// Todos on the Planner tab: open dated todos under their day
 // (overdue first under Today), a tick for whoever may complete them, a link
 // to the todo, and none under a kind or author filter. Placement and order
 // are lib/todos/plannerTodos.ts's unit tests; this is what's on the screen.
 
 const PLANNER = `/app/groups/${TEST_GROUP.id}/planner`;
 
-/** Stands in for the todo page (slice 2's). */
+/** Stands in for the todo page. */
 function TodoProbe() {
   const { todoId } = useParams();
   return (
@@ -133,9 +133,7 @@ describe("todos on the Planner tab", () => {
 
     // And the checkbox still completes it.
     await userEvent.click(page.getByRole("checkbox", { name: "Mark “Fax the form” done" }));
-    await expect
-      .element(page.getByRole("status").filter({ hasText: "Done: Fax the form" }))
-      .toBeInTheDocument();
+    await expect.element(page.getByRole("alertdialog", { name: "Done: Fax the form" })).toBeInTheDocument();
     await expect.poll(() => rowOf(SAMS)).toBeNull();
   });
 
@@ -146,13 +144,17 @@ describe("todos on the Planner tab", () => {
     await userEvent.click(tick);
 
     await expect
-      .element(page.getByRole("status").filter({ hasText: "Done: Call the pharmacy" }))
+      .element(page.getByRole("alertdialog", { name: "Done: Call the pharmacy" }))
       .toBeInTheDocument();
     await expect.poll(() => todoTitles(today)).toEqual(["Pick up the walker"]);
     const patch = (await device.queued()).find((w) => w.op === "PATCH");
     expect(Object.keys(patch?.data ?? {}).sort()).toEqual(["done_at", "done_by"]);
 
-    await userEvent.click(page.getByRole("button", { name: "Undo Call the pharmacy" }));
+    await userEvent.click(
+      page
+        .getByRole("alertdialog", { name: "Done: Call the pharmacy" })
+        .getByRole("button", { name: "Undo" }),
+    );
     await expect.poll(() => todoTitles(today)).toEqual(["Call the pharmacy", "Pick up the walker"]);
   });
 
@@ -276,7 +278,7 @@ describe("trees by day on the Planner tab (todo-subtasks-3)", () => {
   });
 });
 
-// Subtasks on their own (todo-links-2 slice 2): `?subtasks=own` lists each
+// Subtasks on their own: `?subtasks=own` lists each
 // dated todo as its own card on its own day, a subtask's with "Part of <parent>";
 // the tabs carry the view; a todo at MAX_TODO_DEPTH has no quick add (B-994).
 describe("subtasks on their own on the Planner tab", () => {

@@ -1,19 +1,11 @@
-import {
-  entryTodoId,
-  entryTodoService,
-  getDb,
-  SYSTEM_USER,
-  timelineEntryService,
-  todoModel,
-  todoService,
-} from "@caretook/data";
+import { entryTodoId, entryTodoService, getDb, timelineEntryService, todoService } from "@caretook/data";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createWorld, ok } from "../../data/test/fixtures";
 import { clientFor } from "./testing";
 
-// sync.upload for a reschedule that keeps the old event cancelled (planner-3
-// slice 2): the device moves the old event's todo links to the new event,
+// sync.upload for a reschedule that keeps the old event cancelled:
+// the device moves the old event's todo links to the new event,
 // a DELETE of each old link and a PUT of its `entryTodoId(newId, todoId)`.
 // The server ends with one link per todo, on the new event, and leaves an
 // old client's `todo.event_id` as it was. The device side is
@@ -37,18 +29,15 @@ describe("sync.upload: a reschedule's moved todo links", () => {
     const ctx = u.caretaker.ctx;
     const old = ok(await timelineEntryService.create(ctx, event(group.id, "Cardiology follow-up", 2)))!;
     const moved = ok(await timelineEntryService.create(ctx, event(group.id, "Cardiology follow-up", 5)))!;
-    // An old client's todo (its `event_id`, written as the system, and its link row), and one
+    // An old client's todo (its `event_id`, written through SQL, and its link row), and one
     // linked by a row alone, done.
     const legacy = ok(await todoService.create(ctx, { groupId: group.id, title: "Bring the BP log" }))!;
-    const [stored] =
-      ok(
-        await todoModel.update({
-          authUser: SYSTEM_USER,
-          filter: { id: { type: "eq", value: legacy.id } },
-          data: { eventId: old.id },
-        }),
-      ) ?? [];
-    expect(stored?.eventId).toBe(old.id);
+    await getDb().$client.query("UPDATE todo SET event_id = $1 WHERE id = $2", [old.id, legacy.id]);
+    const stored = await getDb().$client.query<{ event_id: string | null }>(
+      "SELECT event_id FROM todo WHERE id = $1",
+      [legacy.id],
+    );
+    expect(stored.rows[0]?.event_id).toBe(old.id);
     ok(await entryTodoService.link(ctx, { groupId: group.id, entryId: old.id, todoId: legacy.id }));
     const linked = ok(await todoService.create(ctx, { groupId: group.id, title: "Book the ride" }))!;
     ok(await todoService.complete(ctx, linked.id));
@@ -109,13 +98,7 @@ describe("sync.upload: a reschedule's moved todo links", () => {
     const legacy = ok(
       await todoService.create(ctx, { groupId: group.id, title: "Bring the insurance card" }),
     )!;
-    ok(
-      await todoModel.update({
-        authUser: SYSTEM_USER,
-        filter: { id: { type: "eq", value: legacy.id } },
-        data: { eventId: old.id },
-      }),
-    );
+    await getDb().$client.query("UPDATE todo SET event_id = $1 WHERE id = $2", [old.id, legacy.id]);
     const id = randomUUID();
     const caretaker = clientFor(ctx.authUser);
 

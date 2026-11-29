@@ -127,6 +127,62 @@ describe("add_medication", () => {
     });
   });
 
+  it("adds one every 4 hours from the due time, listed with its text and due in todays_doses", async () => {
+    const w = await world();
+    const token = await w.connect();
+    const added = await callTool(handler, token, "add_medication", {
+      name: "Ondansetron",
+      type: "prescription",
+      strength: "4 mg",
+      dose: "1 tablet",
+      schedule: { type: "interval", everyHours: 4, from: "due" },
+    });
+    expect(added.isError).toBeFalsy();
+    const medicationId = added.structuredContent.medicationId as string;
+    expect(added.structuredContent.schedule).toBe("Every 4 hours, from the due time");
+    expect(textOf(added)).toContain("Schedule: Every 4 hours, from the due time");
+    const [stored] = await w.medications();
+    // Its first dose is now, by default.
+    expect(stored?.schedule).toMatchObject({ type: "interval", everyMinutes: 240, from: "due" });
+
+    const listed = await callTool(handler, token, "list_medications");
+    expect(
+      (listed.structuredContent.medications as Listed[]).find((m) => m.id === medicationId),
+    ).toMatchObject({
+      schedule: "Every 4 hours, from the due time",
+      maxPerDay: null,
+    });
+    expect(textOf(listed)).toContain(
+      "Ondansetron 4 mg · Prescription · 1 tablet · Every 4 hours, from the due time",
+    );
+
+    const today = await callTool(handler, token, "todays_doses");
+    const slots = (
+      today.structuredContent.passes as {
+        slots: { medicationId: string; state: string; interval: string | null }[];
+      }[]
+    ).flatMap((p) => p.slots);
+    const mine = slots.filter((s) => s.medicationId === medicationId);
+    expect(mine.length).toBeGreaterThanOrEqual(1);
+    expect(mine[0]).toMatchObject({ state: "due", interval: "every 4 hours, from the due time" });
+    expect(textOf(today)).toContain("Ondansetron 4 mg, 1 tablet (every 4 hours, from the due time)");
+  });
+
+  it.each([0, 25])("refuses an interval of %i hours, writing nothing", async (everyHours) => {
+    const w = await world();
+    const token = await w.connect();
+    const refused = await callTool(handler, token, "add_medication", {
+      name: "Ondansetron",
+      type: "prescription",
+      schedule: { type: "interval", everyHours, from: "given" },
+    });
+    expect(refused.isError).toBe(true);
+    expect(refused.structuredContent).toMatchObject({
+      error: { code: "connectorTool:invalid", issues: [{ path: "schedule.everyHours" }] },
+    });
+    expect(await w.medications()).toHaveLength(0);
+  });
+
   it("refuses no type, an unknown med time, a slot with both, and a clinician as pharmacy, writing nothing", async () => {
     const w = await world();
     const token = await w.connect();

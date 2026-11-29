@@ -3,7 +3,7 @@ import { iso } from "../dto";
 import { unwrap } from "../errors";
 import { staffProcedure } from "../procedures";
 
-// `admin.suppressions.*` (hosting PRD, slice 4): the addresses we no longer
+// `admin.suppressions.*`: the addresses we no longer
 // mail after a hard bounce or a complaint. Every staff member lists them
 // (`users.read`); clearing one so it gets mail again needs `users.help` and
 // a reason, and is in the audit log. Named fields only: the address, why

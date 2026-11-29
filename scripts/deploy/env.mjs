@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// pnpm deploy:env <staging|production>: the deploy's first step (hosting
-// slice 1). Checks this process's environment with checkDeployEnv
+// pnpm deploy:env <staging|production>: the deploy's first step.
+// Checks this process's environment with checkDeployEnv
 // (apps/web/app/.server/deployEnv.ts, run directly through Node's type
 // stripping) and prints each problem by variable name, never a value.
 // Exits 1 on any problem, 2 on a bad target.

@@ -17,7 +17,7 @@ export const FIELD = {
   medicationId: "medicationId",
   repeatRule: "repeatRule",
   /**
-   * The notes and events the todo links (todo-links), repeated hidden
+   * The notes and events the todo links, repeated hidden
    * fields; the form sends one empty one with the list, so the field
    * present means "these and no others".
    */
@@ -62,7 +62,7 @@ export const todoFromForm = (form: FormData): TodoInput => ({
   ...(idsOf(form, FIELD.removeEntryIds).length ? { removeEntryIds: idsOf(form, FIELD.removeEntryIds) } : {}),
 });
 
-// --- The repeat (planner-2) --------------------------------------------------
+// --- The repeat --------------------------------------------------------------
 
 /** The form's repeat: the sheet's choice, the rule it made and the due day it was made for. None: null. */
 export type TodoRepeatDraft = { choice: RepeatChoice; rule: string; day: string } | null;
@@ -76,7 +76,7 @@ export const initialRepeat = (
     : null;
 
 /**
- * A new todo's repeat from a prefill (quick entry's Edit, planner-3): the
+ * A new todo's repeat from a prefill (quick entry's Edit): the
  * rule on its due day, or none without a day or for a rule that doesn't
  * parse (the form then opens with no repeat).
  */

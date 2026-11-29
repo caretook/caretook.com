@@ -515,6 +515,7 @@ describe("read tools", { timeout: 60_000 }, () => {
       await medicationPassService.list(w.owner.ctx, { groupId: w.group.id, includeDeleted: true }),
     ).data;
     const due = dueDoses({
+      lastAnswers: [],
       medications: meds,
       passes: allPasses,
       doses,
@@ -1758,7 +1759,7 @@ describe("read tools: nothing private leaves", { timeout: 60_000 }, () => {
         medicationId: med.id,
       }),
     );
-    // Tags on every kind the list tools read (connectors-5 slice 4).
+    // Tags on every kind the list tools read.
     for (const target of [
       { entryId: sweepEvent.id },
       { todoId: sweepTodo.id },

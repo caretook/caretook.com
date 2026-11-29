@@ -12,7 +12,7 @@ import { todoSchema } from "../todos/todo";
 import { tagSchema } from "./tag";
 import { recordTagId, targetOf } from "./tagRules";
 
-// Which records carry which tags (tags PRD): one row per (tag, record), with
+// Which records carry which tags: one row per (tag, record), with
 // one nullable column per target type (a timeline entry, todo, provider or
 // medication) and a check that exactly one is set. Every key is composite on
 // the group, so a link never crosses groups; a hard delete of the tag or the

@@ -4,7 +4,7 @@ import { conditionChangeId, conditionManagerId } from "../db/schema";
 import { isError } from "../errors";
 import { providerService, recipientConditionService, timelineEntryService } from ".";
 
-// Who diagnosed a condition and who manages it (conditions slice 3): both
+// Who diagnosed a condition and who manages it: both
 // must be live providers in the condition's group (another group's is
 // `unauthorized`, a deleted one refused), manager links replay, viewers are
 // refused, and every save is one change entry with the providers by name,

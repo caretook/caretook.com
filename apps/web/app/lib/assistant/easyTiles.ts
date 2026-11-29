@@ -2,7 +2,7 @@ import type { EasyTile, EasyTiles, VitalType } from "@caretook/data/schema";
 
 import { EASY_TILE_COUNT, easyTilesZSchema, VITAL_TYPES, VITALS } from "@caretook/data/schema";
 
-// Easy mode's four tiles (assistant PRD): which four a group shows, and
+// Easy mode's four tiles: which four a group shows, and
 // what they say. Pure, so web:unit tests it.
 //
 // - A group's choice is `care_group.easy_tiles`: learned from use (null,

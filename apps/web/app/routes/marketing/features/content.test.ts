@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { JOT } from "~/components/quick-entry/quickEntryCopy";
+
 import { MARKETING_ICONS } from "../sections/icons";
 import { MARKETING_LINKS } from "../site/pages";
 import { content as faq } from "../faq/content";
@@ -33,13 +35,26 @@ describe("features content", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  // The quick entry and easy mode blocks lead, right after the timeline (B-887, B-888).
-  it("opens with the timeline, then quick entry, then easy mode", () => {
-    expect(content.showcases.slice(0, 3).map((s) => s.id)).toEqual(["timeline", "quick-entry", "easy-mode"]);
+  // The quick entry, easy mode and care booklet blocks lead, right after the timeline.
+  it("opens with the timeline, then quick entry, easy mode and the care booklet", () => {
+    expect(content.showcases.slice(0, 4).map((s) => s.id)).toEqual([
+      "timeline",
+      "quick-entry",
+      "easy-mode",
+      "booklet",
+    ]);
     const easy = content.showcases.find((s) => s.id === "easy-mode");
     expect(easy?.paragraphs.length).toBeGreaterThan(0);
     expect(easy?.points?.length ?? 0).toBeGreaterThan(0);
     expect(MARKETING_ICONS).toHaveProperty(easy?.icon ?? "");
+  });
+
+  // The app calls quick entry Jot, so the marketing pages do too.
+  it("names Jot in the quick entry block and home's timeline item", () => {
+    const quick = content.showcases.find((s) => s.id === "quick-entry");
+    expect([quick?.heading, ...(quick?.paragraphs ?? [])].join(" ")).toMatch(new RegExp(`\\b${JOT}\\b`));
+    const timeline = homeContent.helps.items.find((i) => i.icon === "timeline");
+    expect(timeline?.body).toMatch(new RegExp(`\\b${JOT}\\b`));
   });
 
   it("gives every section a heading, text and a known icon", () => {
@@ -65,7 +80,7 @@ describe("features content", () => {
       "providers",
       "care-periods",
       "profile",
-      "printouts",
+      "booklet",
       "search",
       "assistants",
     ]) {
@@ -73,10 +88,11 @@ describe("features content", () => {
     }
   });
 
-  it("names only the printouts that exist: the medication list, the weekly bedside sheet and the profile", () => {
-    const printouts = content.showcases.find((s) => s.id === "printouts");
-    expect(printouts?.points).toHaveLength(3);
-    expect(printouts?.points?.join(" ")).toMatch(/medication list.*weekly bedside sheet.*profile sheet/i);
+  it("shows the care booklet with four points, a known icon and no unshipped sheet", () => {
+    const booklet = content.showcases.find((s) => s.id === "booklet");
+    expect(booklet?.points).toHaveLength(4);
+    expect(MARKETING_ICONS).toHaveProperty(booklet?.icon ?? "");
+    expect(strings(booklet).join(" ")).not.toMatch(/as-needed|visit notes|timeline sheet/i);
   });
 
   it("says where your own Claude or ChatGPT is set up", () => {

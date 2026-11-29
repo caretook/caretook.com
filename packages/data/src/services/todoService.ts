@@ -145,13 +145,13 @@ const write = async (ctx: ServiceContext, tx: Tx, id: string, data: Partial<Todo
   if (isError(updated) && updated.code === "baseModel:update:nothingUpdated")
     return rejectError(ctx.authUser);
   if (isError(updated)) return updated;
-  // Todos with a due day reach members' Google calendars (appointments-2).
+  // Todos with a due day reach members' Google calendars.
   const queued = await enqueueCalendarPush(tx, { todoId: id }, "todo");
   return queued ?? updated[0] ?? null;
 };
 
 // ---------------------------------------------------------------------------
-// Repeats (planner-2): a repeating todo is one open row. Ticking or skipping
+// Repeats: a repeating todo is one open row. Ticking or skipping
 // it makes the next occurrence here, as the system (the server is its
 // author; a device's copy is a twin with the same id, see `upsertOccurrence`).
 // ---------------------------------------------------------------------------
@@ -194,7 +194,7 @@ const insertNext = async (tx: Tx, todo: Todo, today: string) => {
   // Made after `todo`, even in the transaction that made `todo` (`laterInChain`).
   const stamped = await todoModel.stampMadeAfter(id, todo.id, tx);
   if (stamped) return stamped;
-  // Its tags come along (tags PRD), with the ids the device's twin writes.
+  // Its tags come along, with the ids the device's twin writes.
   const tagged = await copyLinks(tx, "todo", todo.id, id);
   if (tagged) return tagged;
   return (await enqueueCalendarPush(tx, { todoId: id }, "todo")) ?? next.id;
@@ -289,7 +289,7 @@ const isTouched = async (tx: Tx, todoId: string) => {
 };
 
 // ---------------------------------------------------------------------------
-// Subtasks (todo-subtasks): a subtask is a todo with a parent, set on create
+// Subtasks: a subtask is a todo with a parent, set on create
 // only. The parent must be live, in the group, not repeating, and leave the
 // subtask within `MAX_TODO_DEPTH` (todoTree.ts); a subtask never repeats,
 // nor does a todo with live subtasks.
@@ -352,7 +352,7 @@ const liveParentOf = async (tx: Tx, parentId: string | null) =>
   parentId ? todoModel.getById(parentId, system(tx)) : null;
 
 /**
- * A todo's due day just changed (todo-subtasks-3): its open live
+ * A todo's due day just changed: its open live
  * descendants, all levels, are clamped (`clampDue`), each under its own
  * parent's due as clamped here. Each goes through `write`, so each queues
  * its calendar push. Done ones are left as they are.
@@ -524,7 +524,7 @@ export const list = (ctx: ServiceContext, { groupId, ...opts }: IncludeDeleted &
 
 /**
  * Server-only write options, never from a device: `via` is the assistant a
- * todo was added through ("Claude"; connectors PRD), set only by
+ * todo was added through ("Claude"), set only by
  * `assistantActionService.run`.
  */
 export type TodoWriteOptions = { via?: string | null };
@@ -840,7 +840,7 @@ export const skip = (ctx: ServiceContext, id: string) =>
  * null says nothing was written, for any role (B-1003). Returns the row as
  * it now is, or null.
  *
- * A deleted todo was scrubbed (data-rights), so it comes back with
+ * A deleted todo was scrubbed, so it comes back with
  * `content`, the device's columns from the upload: checked like an edit's
  * (the merged todo valid, the assignee a member). Its links are the
  * chain's, as `insertNext` makes them, and stay in the group by their

@@ -13,8 +13,8 @@ import { userSchema } from "../auth/user";
 export const JOIN_REQUEST_STATUSES = ["pending", "approved", "declined", "withdrawn"] as const;
 export type JoinRequestStatus = (typeof JOIN_REQUEST_STATUSES)[number];
 
-// Someone who used an invite link asking to join a care group (invites
-// slice 4). They see nothing of the group until an owner or admin approves,
+// Someone who used an invite link asking to join a care group.
+// They see nothing of the group until an owner or admin approves,
 // which makes them a member with `role` (a link's role: caretaker or viewer
 // only). Written only by the system, inside joinRequestService and
 // careGroupInviteService.accept. Not synced: owners and admins read the

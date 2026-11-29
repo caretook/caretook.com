@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createUser } from "../../data/test/fixtures";
 import { createMemorySender, settingsAllowlist, withAllowlist } from "./senders";
 
-// The email allowlist (admin slice 5): outside production, real email goes
+// The email allowlist: outside production, real email goes
 // only to the `mail.allowlist` setting's addresses, else MAIL_ALLOWLIST's.
 
 const message = {

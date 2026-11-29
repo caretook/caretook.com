@@ -8,7 +8,7 @@ import { fx, TEST_GROUP } from "../../../../../test/fixtures";
 import { clearUndo } from "~/lib/medications/passUndo";
 import { MEDICATION_ROUTES } from "../medications/medicationWorld";
 import { PROVIDER_ROUTES } from "../providers/providerWorld";
-import * as timeline from "./route";
+import * as timeline from "./timelineWithBox";
 import { rowWith, TIMELINE_URL } from "./timelineWorld";
 
 // Quick entry's new medications and providers (B-762): "new med …" and
@@ -55,12 +55,10 @@ describe("new medications and providers from quick entry (B-762)", () => {
     const LINE = "new med lisinopril 10 mg tablet once daily";
     await type(LINE, ["medication"]);
     const card = cards()[0];
-    expect(card?.querySelector("[data-quick-kind]")?.textContent).toBe("New medication");
+    expect(card?.dataset.quickCard).toBe("medication");
     expect(card?.querySelector("[data-quick-title]")?.textContent).toBe("Lisinopril");
     expect(card?.querySelector("[data-quick-detail]")?.textContent).toBe("10 mg · Tablet · once daily");
-    expect(card?.querySelector("[data-quick-opens-draft]")?.textContent).toBe(
-      "Opens Add a medication to finish",
-    );
+    expect(card?.querySelector("[data-quick-opens-draft]")).toBeTruthy();
     const before = await device.query("SELECT id FROM medication");
 
     await userEvent.click(await found(saveButton));

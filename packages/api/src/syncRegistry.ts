@@ -47,7 +47,7 @@ import { ROLLUP_METADATA, TICK_NEXT_METADATA, UNDO_NEXT_METADATA } from "@careto
 // schema and powersync/sync-config.yaml.
 
 /** The uploader; `tx` while a PUT and its follow-ups run as one transaction. */
-type Ctx = { authUser: AuthUser; tx?: Tx };
+type Ctx = { authUser: AuthUser; tx?: Tx; inline?: Tx };
 export type Outcome = AppError | { ok: true };
 type Handler = (ctx: Ctx, op: CrudOp) => Promise<Outcome>;
 
@@ -185,12 +185,21 @@ type SoftDeleteSpec = {
   afterPut?: (ctx: Ctx, op: CrudOp) => Promise<Outcome>;
   /** A PATCH, after the column checks, in place of the generic one. */
   patch?: (ctx: Ctx, op: CrudOp, writes: Writes) => Promise<Outcome>;
+  /**
+   * The service's `update` and `remove` run in the write's transaction with
+   * no savepoint of their own (`withTransaction`'s `inline`). Only for a
+   * service whose `remove` writes nothing before a `notFound` (the one
+   * failure answered `applied`, a replayed delete); any other failure of
+   * either refuses or fails the whole write, which rolls it all back.
+   */
+  inline?: true;
 };
 
 const softDelete = (spec: SoftDeleteSpec): UploadEntry => {
   const { service } = spec;
   const code = (suffix: "immutable" | "notFound") => `${spec.errors}:${suffix}` as ErrorCode;
   const opts = (op: CrudOp) => (spec.changedAt ? { changedAt: text(op.data?.updated_at) } : undefined);
+  const own = (ctx: Ctx): Ctx => (spec.inline && ctx.tx ? { ...ctx, inline: ctx.tx } : ctx);
   const columns = columnsOf({
     content: Object.keys(spec.content),
     fixed: Object.keys(spec.fixed),
@@ -201,7 +210,7 @@ const softDelete = (spec: SoftDeleteSpec): UploadEntry => {
 
   /** Soft delete. Deleting a deleted row is a replay: fine. One more read tells a reader from no row. */
   const remove = async (ctx: Ctx, id: string): Promise<Outcome> => {
-    const res = await service.remove(ctx, id);
+    const res = await service.remove(own(ctx), id);
     if (!isError(res)) return applied;
     if (res.code !== code("notFound")) return res;
     const row = await service.getById(ctx, id, { includeDeleted: true });
@@ -211,7 +220,7 @@ const softDelete = (spec: SoftDeleteSpec): UploadEntry => {
 
   /** Nothing updated: a member who can read but not write, or no row. */
   const update = async (ctx: Ctx, op: CrudOp, content: Record<string, unknown>): Promise<Outcome> => {
-    const res = await service.update(ctx, op.id, content, opts(op));
+    const res = await service.update(own(ctx), op.id, content, opts(op));
     if (isError(res) && res.code !== "baseModel:update:nothingUpdated") return res;
     if (!isError(res) && res) return applied;
     const row = await service.getById(ctx, op.id);
@@ -271,7 +280,7 @@ const timelineEntry = softDelete({
   fixed: { ...GROUP_RECIPIENT, kind: text },
   content: TIMELINE_CONTENT,
   // The service sets `cancelled_by`, like the audit columns. `via` syncs down only (connectors).
-  // `symptom_type_id`: the service derives it from the name (symptom-catalog); the device's is ignored.
+  // `symptom_type_id`: the service derives it from the name; the device's is ignored.
   serverSet: ["cancelled_by", "via", "symptom_type_id"],
   // A dose logged and undone before it uploaded, onto another member's row:
   // their dose stands, live or deleted (B-614).
@@ -293,6 +302,13 @@ const timelineEntry = softDelete({
     }
     if (data.deleted_at) return remove(ctx, op.id);
     const content = mapped(TIMELINE_CONTENT, data);
+    // An Undo of one's own dose delete: the same row back, with the words the
+    // device kept (the delete scrubbed them here).
+    if ("deleted_at" in data) {
+      const restored = await timelineEntryService.restoreOwnDose(ctx, op.id, content);
+      if (isError(restored)) return restored;
+      if (restored) return applied;
+    }
     return Object.keys(content).length === 0 ? applied : update(ctx, op, content);
   },
 });
@@ -300,6 +316,7 @@ const timelineEntry = softDelete({
 const provider = softDelete({
   service: providerService,
   errors: "providerService",
+  inline: true,
   fixed: { group_id: text },
   content: {
     ...each("type name specialty practice_id email address website status", text),
@@ -349,6 +366,7 @@ const medicationPass = softDelete({
 const recipientAllergy = softDelete({
   service: recipientAllergyService,
   errors: "recipientAllergyService",
+  inline: true,
   fixed: GROUP_RECIPIENT,
   content: each("substance reaction severity", text),
 });
@@ -356,6 +374,7 @@ const recipientAllergy = softDelete({
 const carePeriod = softDelete({
   service: carePeriodService,
   errors: "carePeriodService",
+  inline: true,
   fixed: GROUP_RECIPIENT,
   content: {
     ...each("type label place_provider_id place_detail", text),
@@ -370,6 +389,7 @@ const carePeriod = softDelete({
 const recipientCondition = softDelete({
   service: recipientConditionService,
   errors: "recipientConditionService",
+  inline: true,
   fixed: GROUP_RECIPIENT,
   changedAt: true,
   content: { ...each("name status note diagnosed_by_id", text), ...each("since_year since_month", int) },
@@ -380,6 +400,7 @@ const recipientCondition = softDelete({
 const appointmentSeries = softDelete({
   service: appointmentSeriesService,
   errors: "appointmentSeriesService",
+  inline: true,
   fixed: { ...GROUP_RECIPIENT, kind: text },
   createOnly: { topped_up_through: text },
   content: {
@@ -414,7 +435,7 @@ const todo = softDelete({
   errors: "todoService",
   fixed: GROUP_RECIPIENT,
   content: TODO_CONTENT,
-  // A subtask's parent (todo-subtasks): on create only; the service checks it.
+  // A subtask's parent: on create only; the service checks it.
   createOnly: { parent_id: text },
   handled: ["done_at", "repeat_id", "repeat_starts_on"],
   serverSet: ["done_by", "via", "event_id"],
@@ -432,7 +453,7 @@ const todo = softDelete({
   afterPut: async (ctx, op) => (op.data?.done_at ? setTodoDone(ctx, op.id, op.data.done_at) : applied),
   patch: async (ctx, op, { remove, update }) => {
     const data = op.data ?? {};
-    // A device's rollup of a parent (todo-subtasks): the server recomputes it
+    // A device's rollup of a parent: the server recomputes it
     // from its own rows; an unflagged done PATCH is still a complete or reopen.
     if (op.metadata === ROLLUP_METADATA)
       return outcome(await todoService.rollUpUploaded(ctx, op.id, { doneAt: timestamp(data.done_at) }));
@@ -442,7 +463,7 @@ const todo = softDelete({
     if (data.deleted_at) return remove(ctx, op.id);
     // A repeating todo's later occurrence brought back (a tick or skip remade
     // one an Undo took away), with its content: the delete scrubbed it
-    // (data-rights). A tick's (flagged) never restores a chain stopped
+    // of its content. A tick's (flagged) never restores a chain stopped
     // since: nothing is written, and the op is applied so the queue drains (B-1003).
     const content = mapped(TODO_CONTENT, data);
     if ("deleted_at" in data) {
@@ -494,7 +515,7 @@ const medicationCondition = linkTable(
   "medication_id condition_id",
   medicationConditionService,
 );
-// Which todos a note or event links (planner-3).
+// Which todos a note or event links.
 const entryTodo = linkTable("timeline_entry_todo", "entry_id todo_id", entryTodoService);
 
 // Live documents. Devices create a document (its id is the entry's) and
@@ -527,13 +548,13 @@ const noteUpdate: UploadEntry = {
   },
 };
 
-// symptom_type: a group's symptom catalog (symptom-catalog). A device adds a
+// symptom_type: a group's symptom catalog. A device adds a
 // name (PUT) with the entry that first uses it; the server derives the row's
 // id and key from the group and the name, so a replay, or another device's
 // PUT of the same name in any case or spacing, lands on the one row. Rows are
 // never changed or removed from a device. Loggers only (viewers refused).
 // Archiving (`archived_at`) and a merge's tombstone (`replaced_by_id`) are
-// the server's (oRPC, symptom-catalog-2): a PUT's values are ignored.
+// the server's (oRPC): a PUT's values are ignored.
 const symptomType: UploadEntry = {
   columns: columnsOf({
     fixed: ["group_id", "name"],
@@ -554,7 +575,7 @@ const symptomType: UploadEntry = {
 // tag holds is `tagService:nameTaken`. Loggers only. A PATCH of `name` is a
 // rename (the server derives `name_key`; the device's is ignored): an Easy
 // helper's of a tag someone else created is `permissions:unauthorized`, as
-// `softDelete`'s refused own-row update. `color` (tags-2) is content: a PUT
+// `softDelete`'s refused own-row update. `color` is content: a PUT
 // passes it to `create` (none: the server picks one no group tag has), a
 // PATCH of it is `recolor` under rename's rule, and a PATCH of both runs
 // them in one transaction. A DELETE is an owner's hard delete (links

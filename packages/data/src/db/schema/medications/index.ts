@@ -5,4 +5,6 @@ export * from "./duePasses";
 export * from "./doseSchedule";
 export * from "./doseRecord";
 export * from "./scheduleHistory";
+export * from "./intervalRule";
+export * from "./intervalSlots";
 export * from "./medicationDisplay";

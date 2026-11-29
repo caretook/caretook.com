@@ -1,11 +1,11 @@
-// React Router's default Node entry, plus the security headers (quick-fixes
-// slice 22): every document gets a fresh nonce, used by React Router's and
+// React Router's default Node entry, plus the security headers: every
+// document gets a fresh nonce, used by React Router's and
 // React's inline scripts and named in its Content-Security-Policy. `.data`
 // responses get the same headers here; web-only resource routes get them from
 // the `web` layout route's middleware (routes/web/route.ts). All of it comes
 // from .server/securityHeaders.ts.
 //
-// Hosting slice 1: with APP_ENV set, every request first passes the deploy
+// With APP_ENV set, every request first passes the deploy
 // env check (.server/deployEnv.ts), answering 503 until it's fixed; and on
 // Vercel, background email runs under `waitUntil`.
 import { PassThrough } from "node:stream";
@@ -30,7 +30,7 @@ export const streamTimeout = 5_000;
 // `waitUntil` keeps a background send (sign-in email) alive until it's done.
 // Elsewhere (dev, check builds, Node) the default fire-and-forget runner stays.
 if (process.env.VERCEL) setBackgroundRunner((work) => waitUntil(work));
-// The same for a Google Calendar push right after a save (appointments-2).
+// The same for a Google Calendar push right after a save.
 if (process.env.VERCEL) setCalendarBackgroundRunner((work) => waitUntil(work));
 // And the database pool (B-342): `attachDatabasePool` keeps a suspended
 // function alive long enough to close the pool's idle clients cleanly.

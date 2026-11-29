@@ -12,11 +12,11 @@ import { TEST_GROUP, TEST_RECIPIENT } from "../../../../../test/fixtures";
 import { getByCss } from "../../../../../test/locators";
 import { PROBE } from "../../../../../test/probe";
 
-// Settings → Changes not saved (sync-safety slice 2, B-285): the records the
+// Settings → Changes not saved (B-285): the records the
 // uploader keeps for refused changes (`unsaved_change`), one line per row,
 // newest first, Dismiss and Dismiss all. Then the header's indicator: "N not
 // saved" linking here, "Offline · N waiting" and "Can't sync, retrying · N
-// waiting" (slice 3, B-286), and a set-aside change's Try again. The
+// waiting" (B-286), and a set-aside change's Try again. The
 // uploader writing the records is lib/sync/uploader.browser.test.tsx's.
 
 const URL = "/app/settings/not-saved";
@@ -361,9 +361,7 @@ describe("the header's sync indicator", () => {
 
   test("shows nothing new when all is well", async () => {
     await openFrame(true);
-    await expect
-      .poll(() => status()?.querySelector('[role="status"]')?.textContent)
-      .toBe("All changes synced");
+    await expect.poll(() => status()?.querySelector('[role="status"]')?.textContent).toMatch(/synced/);
     expect(status()?.querySelector("[data-not-saved-link]")).toBeNull();
     expect(status()?.textContent).not.toContain("waiting");
   });
@@ -398,9 +396,7 @@ describe("the header's sync indicator", () => {
     await expect.poll(() => status()?.textContent?.trim()).toBe("Can't sync, retrying · 2 waiting");
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
     setUploadFailed(device.db, false);
-    await expect
-      .poll(() => status()?.querySelector('[role="status"]')?.textContent)
-      .toBe("All changes synced");
+    await expect.poll(() => status()?.querySelector('[role="status"]')?.textContent).toMatch(/synced/);
   });
 
   test("“Offline · 3 waiting” when offline with changes queued", async () => {

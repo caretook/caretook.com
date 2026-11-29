@@ -1,4 +1,4 @@
-// The /app frame end to end (app-shell PRD): only what needs the server, sync
+// The /app frame end to end: only what needs the server, sync
 // or a real page load. The frame's screen behaviour (the header at 420, the
 // user and group menus, the theme choice, the last group, the tab bar and the
 // section links, group settings by role and offline, members' controls and the
@@ -37,7 +37,7 @@
 //    admin.settings.set, a real staff action, which writes one audit row that
 //    the server-loaded /admin/audit lists; and the banner reaches member@'s
 //    /app. Put back through the API.
-// 6. Deleting a group (data-rights): member@ owns a fresh group (made in SQL,
+// 6. Deleting a group: member@ owns a fresh group (made in SQL,
 //    its setup dismissed) with caretaker@ in it; once it reaches caretaker@'s device, member@
 //    deletes it from Details (its confirm and the move to /app are
 //    groupSettings.browser.test.tsx's), and the next sync takes it off
@@ -181,7 +181,7 @@ test("group settings: a rename reaches the server and syncs back", async ({ devi
     await stay(page);
     await bar(page).locator("a").first().click();
     await page.waitForURL((u) => u.pathname === DEV_FAMILY_TIMELINE, { timeout: 20_000 });
-    // The timeline's header names no group (timeline-ux-2): the group menu's current group does.
+    // The timeline's header names no group: the group menu's current group does.
     await page.getByRole("button", { name: /switch care group$/ }).click();
     await expect(page.locator('[role="menu"] [aria-checked="true"]')).toContainText(renamed, {
       timeout: 20_000,

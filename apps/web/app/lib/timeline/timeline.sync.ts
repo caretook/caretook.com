@@ -106,11 +106,11 @@ export type EntryRow = {
   rescheduled_to?: string | null;
   // Written through a member's AI assistant (connectors; optional until the device schema has it).
   via?: string | null;
-  // A repeating series' visit (appointments-2; optional: rows from before they synced).
+  // A repeating series' visit (optional: rows from before they synced).
   series_id?: string | null;
   series_day?: string | null;
   series_detached?: number | null;
-  // A symptom's catalog row (symptom-catalog; optional: rows from before it synced).
+  // A symptom's catalog row (optional: rows from before it synced).
   symptom_type_id?: string | null;
 };
 
@@ -180,7 +180,7 @@ export type EntryFilters = {
    */
   symptoms?: readonly string[] | null;
   /**
-   * Only entries carrying this tag (`?tag=`, tags PRD), by a `record_tag`
+   * Only entries carrying this tag (`?tag=`), by a `record_tag`
    * subquery; ANDed with `match`, never in place of it. None means every entry.
    */
   tag?: string | null;
@@ -584,7 +584,7 @@ export const symptomTypeColumn = (
 
 /**
  * A symptom's content with the name `addSymptomTypeIn` resolved it to (a
- * deleted name's replacement, symptom-catalog-3), as the server stores it;
+ * deleted name's replacement), as the server stores it;
  * any other content, or no `symptom`, as it is.
  */
 export const withSymptomName = <C extends { kind: string; details?: TimelineEntryContent["details"] }>(
@@ -764,7 +764,7 @@ export const removeEntry = async (db: SyncDb, id: string): Promise<ActionResult>
             isNull(timelineEntries.deletedAt),
           ),
         );
-      // Its todos stay, and so do their link rows (planner-3): readers join
+      // Its todos stay, and so do their link rows: readers join
       // live entries, so the link just stops showing. The server clears an
       // old client's `event_id` (`releaseEvent`).
     }

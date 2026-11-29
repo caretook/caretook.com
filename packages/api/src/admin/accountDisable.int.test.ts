@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createUser } from "../../../data/test/fixtures";
 import { clientFor, codeOf } from "../testing";
 
-// admin.users.disable, enable and setRole (admin slice 3): admins only, a
+// admin.users.disable, enable and setRole: admins only, a
 // reason each, and the staff rules' refusals with their messages. What a
 // disabled account can't do is in packages/auth's disabled.int.test.ts,
 // and the guards in packages/data's accountAdmin.int.test.ts.

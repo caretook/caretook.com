@@ -93,7 +93,7 @@ export const PROFILES_PERMISSIONS = {
     delete: groupEntry(WRITERS),
   },
 
-  // What a medication is for (conditions slice 4): links between a
+  // What a medication is for: links between a
   // medication and the recipient's conditions. Writers link and unlink (a
   // hard delete); a link never changes, so update is the system's. Write
   // through medicationConditionService, which checks both ends.
@@ -106,7 +106,7 @@ export const PROFILES_PERMISSIONS = {
     delete: groupEntry(WRITERS),
   },
 
-  // Who manages a condition (conditions slice 3): links between a condition
+  // Who manages a condition: links between a condition
   // and the group's providers. Like medication_condition: writers link and
   // unlink (a hard delete), a link never changes. Write through
   // recipientConditionService, which checks both ends and records the change.

@@ -1,5 +1,5 @@
 // Live notes end to end: what needs real devices, the server and PowerSync.
-// Notes and events are their live document (the live notes UX PRD). member@
+// Notes and events are their live document. member@
 // starts a note and an event in two taps each (the header's +, then the
 // kind), and they upload as the member (a null body, the document, "Event"
 // for an unnamed event); a rename reaches the viewer; Live now from another

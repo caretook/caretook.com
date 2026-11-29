@@ -1,4 +1,4 @@
-// The service worker's rules (app-speed PRD, B-144), pure so they're unit-tested
+// The service worker's rules (B-144), pure so they're unit-tested
 // without a browser. The worker itself (serviceWorker.ts) only wires them to events.
 //
 // Its scope is `/`, but it answers only four kinds of request:

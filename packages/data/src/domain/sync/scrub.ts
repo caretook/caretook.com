@@ -1,4 +1,4 @@
-// What a soft delete clears (data-rights, slice 1): one spec per soft-delete
+// What a soft delete clears: one spec per soft-delete
 // table, the only place that decides what a deleted row keeps. The database
 // applies it: migration 0051's hand-written `BEFORE` triggers clear these
 // columns when `deleted_at` is set, empty the row's live document and strip
@@ -138,7 +138,6 @@ export const SCRUB_SPECS = {
       assignee_name: "null",
       provider_id: "null",
       medication_id: "null",
-      event_id: "null",
       // The chain (`repeat_id`, `repeat_starts_on`) needs its rule, and the rule its day.
       repeat_rule: "keep",
       due_on: "keep",

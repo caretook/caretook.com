@@ -41,4 +41,14 @@ describe("FAQ content", () => {
       acceptedAnswer: { "@type": "Answer", text: first.answer.join("\n\n") },
     });
   });
+
+  it("places the no-apps question right after the audience question in getting-started", () => {
+    const group = content.groups.find((g) => g.id === "getting-started")!;
+    const at = group.items.findIndex((i) => i.question === "Who is Caretook for?");
+    expect(at).toBeGreaterThanOrEqual(0);
+    const next = group.items[at + 1];
+    expect(next).toBeDefined();
+    expect(next!.question).toMatch(/apps\?$/);
+    expect(next!.answer).toHaveLength(2);
+  });
 });

@@ -10,7 +10,7 @@ import { at, entryTodo, fx, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "
 import * as entryRoute from "./route";
 import { addDays, localDate } from "@caretook/data/domain";
 
-// The entry page's Todos (planner-3, slice 3) on a stored note and event:
+// The entry page's Todos on a stored note and event:
 // open todos in list order with ticks and Undo, done ones with who and
 // when; writers' quick add (todo-links-6: a linked todo, and each open
 // row's linked subtask), Link a todo (the picker) and Remove; a viewer ticks only their own and gets no actions;
@@ -112,7 +112,11 @@ describe("an entry's Todos", () => {
     expect(SECTION()?.querySelector(`[data-todo="${LATER.id}"] [data-todo-due]`)?.textContent).toMatch(
       /^Done by you · /,
     );
-    await userEvent.click(page.getByRole("button", { name: "Undo Ask about the stress test" }));
+    await userEvent.click(
+      page
+        .getByRole("alertdialog", { name: "Done: Ask about the stress test" })
+        .getByRole("button", { name: "Undo" }),
+    );
     await expect.poll(openTitles).toEqual(["Call the pharmacy back", "Ask about the stress test"]);
     const [row] = await device.query<{ done_at: string | null }>("SELECT done_at FROM todo WHERE id = ?", [
       LATER.id,
@@ -223,7 +227,8 @@ describe("an entry's Todos", () => {
 
   test("a writer sees the section on a note with none, with its actions", async () => {
     await open(`entries/${EMPTY_NOTE.id}`);
-    await expect.element(region().getByText("No todos linked to this note.")).toBeInTheDocument();
+    await expect.element(region()).toBeInTheDocument();
+    expect(SECTION()?.querySelector("[data-todo]")).toBeNull();
     await expect.element(region().getByRole("button", { name: "Link a todo" })).toBeInTheDocument();
     await expect.element(region().getByRole("textbox", { name: "New todo" })).toBeInTheDocument();
   });

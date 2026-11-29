@@ -19,7 +19,7 @@ import {
 } from "./todos.sync";
 import { addDays, localDate, ROLLUP_METADATA } from "@caretook/data/domain";
 
-// Subtasks on the device (todo-subtasks): `createTodo` checks the tree rules
+// Subtasks on the device: `createTodo` checks the tree rules
 // against the local copy, so an upload the server would refuse is never
 // queued; `removeTodo` takes the descendants in its transaction; one group
 // query counts every parent's progress. What the server makes of the
@@ -251,7 +251,7 @@ describe("the rollup on the device", () => {
   });
 });
 
-// Slice 9 (todo-subtasks-3): a subtask's due inherits its parent's and never
+// A subtask's due inherits its parent's and never
 // passes its parent's day, as todoService clamps it; the device refuses only
 // an edit that moves the day past the parent's.
 describe("subtask due dates on the device", () => {

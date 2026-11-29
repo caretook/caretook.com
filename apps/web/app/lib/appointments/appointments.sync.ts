@@ -64,7 +64,7 @@ const refuse = (error: string): RescheduleResult => ({ ok: false, error, issues:
  * links to providers that aren't deleted (their ids from `entryProviderId`);
  * its live document, plus one note update carrying the old document's whole
  * Yjs state (devices can't write a snapshot), so the notes carry on there;
- * its live todos' links moved over, open and done (planner-3: the old
+ * its live todos' links moved over, open and done (the old
  * event's link rows deleted, `entryTodoId(newId, todoId)` ones made; the
  * server's unlink clears an old client's `event_id` with them);
  * copies of its tags (`recordTagRow`, derived ids; the old event keeps its own);

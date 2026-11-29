@@ -1,6 +1,6 @@
 import type { DeviceRoute } from "../../../../../../test/device";
 
-import { CONNECTOR_READ_ONLY_BY_OWNER_LABEL } from "@caretook/data/schema";
+import { CONNECTOR_READ_ONLY_BY_OWNER_LABEL, CONNECTOR_SCOPE_LABELS } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import * as settingsLayout from "../layout/route";
 import * as assistants from "./route";
@@ -17,8 +17,8 @@ const ROUTES: DeviceRoute[] = [
   { path: BASE, module: settingsLayout, children: [{ path: `${BASE}/assistants`, module: assistants }] },
 ];
 const URL = `/app/groups/${TEST_GROUP.id}/settings/assistants`;
-const WRITE_LABEL = "Read and add entries · Connected";
-const OWNER_LABEL = `${CONNECTOR_READ_ONLY_BY_OWNER_LABEL} · Connected`;
+const WRITE_LABEL = CONNECTOR_SCOPE_LABELS.readWrite;
+const OWNER_LABEL = CONNECTOR_READ_ONLY_BY_OWNER_LABEL;
 
 const row = () => document.querySelector("li[data-connection]")?.textContent.trim() ?? "";
 

@@ -12,7 +12,7 @@ import { toTimelineEntries } from "~/lib/timeline/timeline.sync";
 export type LinkedEntry = ReturnType<typeof toTimelineEntries>[number];
 
 /**
- * A todo's linked notes and events (planner-3), live, newest first: one
+ * A todo's linked notes and events, live, newest first: one
  * query for the entries and one for their documents' text (the notes' first
  * lines), never one per row. A deleted entry drops out; other kinds aren't
  * shown. `text` is an entry's document text ("" without one).

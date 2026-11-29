@@ -4,7 +4,7 @@ import { QuickTags } from "~/components/tags";
 import { medicationTitle } from "@caretook/data/schema";
 
 /**
- * The edit sheet's tags (`QuickTags`, tags-2): the medication's chips, live,
+ * The edit sheet's tags (`QuickTags`): the medication's chips, live,
  * with an × each and Add tag for whoever may tag it (`canTagRecord`). Each
  * tap is its own local write, never part of the form's Save.
  */

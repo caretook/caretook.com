@@ -94,7 +94,7 @@ type TagRows = { tagRows: TagRow[]; entryTagRows: GroupTagRow[]; todoTagRows: Gr
 /**
  * The group's tags and each listed record's, live (one query per type),
  * and the filter's tag (`asked`, from `?tag=`) only while the group has
- * it: a deleted tag stops filtering (tags PRD).
+ * it: a deleted tag stops filtering.
  */
 function useListTags(groupId: string, initial: TagRows, asked: string | null | undefined) {
   const tags = useGroupTags(groupId, initial.tagRows);
@@ -108,7 +108,7 @@ function useListTags(groupId: string, initial: TagRows, asked: string | null | u
   };
 }
 
-/** The group's subtask progress, live, in one query (todo-subtasks-2): a parent's "n of m done". */
+/** The group's subtask progress, live, in one query: a parent's "n of m done". */
 function useSubtaskProgress(groupId: string, initial: SubtaskProgressRow[]) {
   const query = subtaskProgressQuery(groupId);
   const rows = useLiveQuery<SubtaskProgressRow>(query.sql, query.params, initial);
@@ -172,7 +172,7 @@ function useListSupport(
  * whose title, place or text and the todos whose title or assignee has every
  * word typed; Upcoming isn't paged, so it filters what it has. `filters.tag`
  * (`?tag=`) narrows events in their queries and todos here, once the group
- * is known to have it. `view` (the route's, from `?subtasks=`; todo-links-2)
+ * is known to have it. `view` (the route's, from `?subtasks=`)
  * `own` lists each dated todo on its own (`splitTrees`), placed by its own
  * due, with a `parentOf` for its "Part of" from the tree rows.
  */
@@ -218,7 +218,7 @@ export function useUpcomingData({
         .withPreview(toTimelineEntries(entryRows))
         .filter((e) => inUpcomingHorizon(e, at) && matchesText(tokens, e.title, e.place, e.body));
   const sections = upcomingSections(shown, at, zone);
-  // The trees (todo-subtasks-3): the trees' one query, cut per day through
+  // The trees: the trees' one query, cut per day through
   // Upcoming's last day (`plannerDayTrees`), live: completing a todo drops it out.
   const treesSql = todoTreesQuery(groupId);
   const treeRows = useLiveQuery<TodoRow>(treesSql.sql, treesSql.params, initial.todoRows);

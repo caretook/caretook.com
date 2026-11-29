@@ -2,7 +2,7 @@ import type { SchemaTables, TableColumns } from "./syncConfig";
 
 import { syncedColumns } from "./syncConfig";
 
-// The database roles (hosting PRD), as idempotent SQL that `pnpm db:roles`
+// The database roles, as idempotent SQL that `pnpm db:roles`
 // applies with the migrations role after every migration:
 //
 // - migrations: DDL (CREATE on the database and the public schema); it owns
@@ -49,11 +49,6 @@ export const DEFAULT_ROLE_NAMES: RoleNames = {
  * - "note_document" and "timeline_entry": `search_vector` (migration 0016,
  *   hand-written, not in the Drizzle schema) is derived from text these
  *   tables already sync, and devices build their own index.
- * - "care_group": `simple_tiles`, retired by `easy_tiles` (migration 0034) and no
- *   longer synced, stays until a contract migration drops it.
- * - "care_group_member": `simple_mode` and `simple_mode_locked`, retired by the
- *   easy roles (migration 0036) and no longer synced, stay until a contract
- *   migration drops them.
  * - "todo": `event_id`, retired by `timeline_entry_todo` links and no longer
  *   synced, stays until a contract migration drops it.
  *
@@ -64,14 +59,12 @@ export const REPLICATION_WHOLE_TABLES: readonly string[] = [
   "user",
   "note_document",
   "timeline_entry",
-  "care_group",
-  "care_group_member",
   "todo",
 ];
 
 /**
  * Tables the app role may INSERT into and SELECT from but never UPDATE or
- * DELETE (account-security, B-332): the staff audit log. Revoked after the
+ * DELETE (B-332): the staff audit log. Revoked after the
  * grant on every table, so each `pnpm db:roles` run restores it.
  */
 export const APP_APPEND_ONLY_TABLES: readonly string[] = ["admin_audit_log"];

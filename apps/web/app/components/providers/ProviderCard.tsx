@@ -51,7 +51,7 @@ export type ProviderCardProps = {
 
 /**
  * One provider as a row of a list, the same in the directory, search and on
- * a medication's page (shared-displays): the type icon, the name stretched
+ * a medication's page: the type icon, the name stretched
  * over the row so the whole row opens them, the Primary and Past badges, and
  * their tags as `QuickTags` (two chips, then "+N"; × and Add tag for whoever
  * may tag it). Everything that acts (contact, tags, `trailing`) sits above

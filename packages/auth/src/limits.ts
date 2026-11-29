@@ -11,7 +11,10 @@ import { createHash } from "node:crypto";
 //   - code sign-in: 10 tries an hour per address. Every try counts before
 //     the code is checked, so guesses sent at once can't race past it (a
 //     right code is one try);
-//   - link sign-up (B-333): per client IP and per link;
+//   - sign-up with any ticket (an email invite, a link, an access code):
+//     per client IP, and per email domain but the big public providers'
+//     (PUBLIC_MAIL_DOMAINS), so a catch-all domain can't mint accounts;
+//     a link's also per link (B-333);
 //   - connector client registration (`/oauth2/register`, B-337): per client
 //     IP, as /mcp is (`CONNECTOR_IP_LIMIT`);
 //   - password-reset and verification emails (B-1011): 5 an hour per
@@ -19,7 +22,7 @@ import { createHash } from "node:crypto";
 //   - every Better Auth request carrying a session (cookie or bearer):
 //     300 a minute per session (the token, hashed), past it a 429.
 // Past a limit the answer is the one an unknown address, a wrong code or a
-// used-up link gets. On only in production (check builds included) unless a
+// used-up ticket gets. On only in production (check builds included) unless a
 // test turns them on.
 
 const MINUTE = 60_000;
@@ -38,14 +41,37 @@ export const AUTH_LIMITS = {
   signInEmail: { limit: 5, windowMs: HOUR },
   signInCode: { limit: 10, windowMs: HOUR },
   // A household signing up from one network, with room for typos.
-  linkSignUpIp: { limit: 10, windowMs: HOUR },
+  signUpIp: { limit: 10, windowMs: HOUR },
   // A link shared with a family or a care team, at most this many an hour.
   linkSignUpLink: { limit: 30, windowMs: HOUR },
   connectorRegisterIp: CONNECTOR_IP_LIMIT,
   resetEmail: { limit: 5, windowMs: HOUR },
   verificationEmail: { limit: 5, windowMs: HOUR },
   session: { limit: 300, windowMs: MINUTE },
+  // A clinic or a company signing its people up at once (public providers aside).
+  signUpDomain: { limit: 20, windowMs: HOUR },
 } as const;
+
+/**
+ * Big public mail providers: their addresses are many people's, so sign-up
+ * isn't limited per domain for them (per IP still is).
+ */
+export const PUBLIC_MAIL_DOMAINS: ReadonlySet<string> = new Set([
+  "gmail.com",
+  "outlook.com",
+  "hotmail.com",
+  "live.com",
+  "msn.com",
+  "yahoo.com",
+  "icloud.com",
+  "me.com",
+  "mac.com",
+  "aol.com",
+  "proton.me",
+  "protonmail.com",
+  "gmx.com",
+  "fastmail.com",
+]);
 
 export type AuthLimitName = keyof typeof AUTH_LIMITS;
 

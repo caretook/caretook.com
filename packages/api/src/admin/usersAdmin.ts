@@ -14,15 +14,15 @@ import { iso } from "../dto";
 import { unwrap } from "../errors";
 import { staffProcedure } from "../procedures";
 
-// `admin.users.*` (admin PRD, slice 2): accounts for Caretook staff. Reads
+// `admin.users.*`: accounts for Caretook staff. Reads
 // need `users.read`; resending verification, sending a reset and signing
 // sessions out need `users.help` and a reason (admin and support). Results
 // are named fields only: an account, how it signs in, its sessions, its
 // groups by name and role, and the mail sent to it by template and status.
 // Never care data, an email's data or body, or a session's token.
-// Disabling, re-enabling and staff roles (slice 3) need `users.disable` and
-// `users.setRole` (admins only) and a reason. An account's care group limit
-// (free-limits PRD): read with `users.read`, set or reset with `users.limits`
+// Disabling, re-enabling and staff roles need `users.disable` and
+// `users.setRole` (admins only) and a reason. An account's care group limit:
+// read with `users.read`, set or reset with `users.limits`
 // (admin and support) and a reason; both answer `{ started, limit, override }`.
 
 const optionalIso = (value: string | null) => (value ? iso(value) : null);

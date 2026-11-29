@@ -1,6 +1,6 @@
 // The web app's door for connectors (server only; see data.ts for why
 // .server/): /connect's loader and action, /mcp, and the two discovery
-// documents. Members' own AI assistants (connectors PRD); the work is in
+// documents. Members' own AI assistants; the work is in
 // @caretook/api's connectors module.
 import type { ConnectedTo, ConnectPage } from "@caretook/api";
 

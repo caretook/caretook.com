@@ -2,7 +2,7 @@
 
 The api area's rules and decisions (AGENTS.md's core rules still apply). An orchestrator folds a landing's lasting decisions in here.
 
-- Chosen over tRPC for OpenAPI output (AI tools, MCP, integrations), contract-first, files and streaming, and fetch, Node and Lambda adapters. No runtime dependency: it mounts in a resource route, runs from server loaders, or in an AWS worker.
+- Chosen over tRPC for OpenAPI output (AI tools, MCP, integrations), contract-first, files, streaming, and fetch, Node and Lambda adapters. It mounts in a resource route, server loaders or an AWS worker.
 - **Procedures:** `publicProcedure`, `authedProcedure` and `staffProcedure`, with context `{ authUser?, getAuthUser?, clientIp? }`. `/rpc` passes a memoised lookup (`lazyAuthUser`) that only `authedProcedure` and `staffProcedure` resolve, so public procedures never look up a session; a lookup error is a 500. In-process callers pass `authUser`. Procedures never read requests.
 - **Per-user and per-IP limits** (`limitedProcedure`, context `userLimits`, `ipLimits`, `resHeaders`; _Limits_). Past one: 429 `TOO_MANY_REQUESTS` with `retry-after`; the device keeps a 429'd upload queued.
 - **Errors:** handlers call services and `unwrap()`. `toORPCError` maps an AppError's `statusCode` (400/401/403/404/409) to an oRPC code with `data: { code, issues? }`. Anything else is a generic 500, the `AppError` on the `ORPCError`'s `cause` (never sent).
@@ -38,15 +38,15 @@ The api area's rules and decisions (AGENTS.md's core rules still apply). An orch
   - `checkDeployEnv(target, env, { scope })` (`apps/web/app/.server/deployEnv.ts`, pure, no imports) returns `{ variable, problem }[]`: required variables per target, `APP_URL` https on the target's host (`TARGET_HOSTS`), `BETTER_AUTH_URL === APP_URL`, `POWERSYNC_URL === VITE_POWERSYNC_URL`, Resend with a `mail.` sender, secret lengths, a pooled `DATABASE_URL` that isn't the migrations role, `CLIENT_IP_HEADER` (one header name, both targets), `NATIVE_APP_ORIGINS` unset or `1`, the allowlist set on staging and empty in production, and staging's `SEED_USER_PASSWORD` (`scope: "server"` skips it: only the Action holds it). `DEPLOY_ENV_VARIABLES` lists every name; `pnpm deploy:env <target>` prints names only and exits 1.
   - **The server refuses until it's right:** with `APP_ENV` set, `deployEnvRefusal(request)` (entry.server's document and data handlers, and the `web` layout middleware) answers 503 with a generic body and logs the variable names once per process, never values. Prerender requests are exempt (`IS_RR_BUILD_REQUEST` plus the `X-React-Router-Prerender` header); if an upgrade renames that, staging builds fail at prerender.
   - `pnpm deploy:smoke <target>` (`scripts/deploy/smoke-checks.mjs`, a pure `smoke()` over an injected fetch): `home` (200 with HSTS, CSP, X-Frame-Options), `jwks`, `rpc-unauthenticated` (401), `cron-locked` (401, both crons), `powersync` (`/probes/liveness`), `noindex` on staging. The deploy Action is in [`ops/runbook.md`](../../ops/runbook.md).
-- 🟡 **Later, the split:** Vercel for request/response work (CRUD, auth, uploads, calendar cron and webhooks); AWS for long-running work (AI jobs on SQS with Lambda or ECS, and the sync service if self-hosted). Live appointment audio would go from the client straight to the AI provider with a short-lived token. The split costs JWT auth that works everywhere, CORS, Postgres pooling, and functions near the database.
+- 🟡 **Later, the split:** Vercel for request/response work (CRUD, auth, uploads, calendar cron and webhooks); AWS for long-running work (AI jobs on SQS with Lambda or ECS, and the sync service if self-hosted). Live appointment audio would go from the client to the AI provider with a short-lived token. The split costs JWT auth that works everywhere, CORS, Postgres pooling, and functions near the database.
 
 ## Limits
 
-From `CALL_LIMITS` (`src/callLimits.ts`); `callLimits.int.test.ts` fails on a procedure or Better Auth endpoint missing, unlimited or gone. **A new call adds its entry.** A list (a table breaks the doc budget): calls: per user · per IP · other. BA: Better Auth's per-IP rule.
+From `CALL_LIMITS` (`src/callLimits.ts`). Its tests fail on a procedure or Better Auth endpoint missing, unlimited or gone (`.int`), or on `betterAuth.*` or HTTP entries drifting from the auth config, `routes.ts` or the BA pin. **A new call adds its entry.** Calls: per user · per IP · other. BA: Better Auth's per-IP rule.
 
 - `me` `careGroup` `timeline` `joinRequest` `admin` `search` `connector` `calendars`, the rest of `invite`: 300/min · 6,000/min
 - `invite.createEmail` `resend` (shared), `accept`: 30/h · 6,000/min; `sync.upload`: 600/min · 6,000/min
-- `invite.preview` `decline`, `accessCode`, `public.announcement`: · 120/min; `public.waitlist` `contact`: · 120/min, 10/min a form; `invite.signUp`: · 120/min, 10/h · 30/h a link
+- `invite.preview` `decline`, `accessCode`, `public.announcement`: · 120/min; `public.waitlist` `contact`: · 120/min, 10/min a form; `invite.signUp` `accessCode.signUp`: · 120/min, 10/h · 20/h a domain, 30/h a link
 - `/api/auth/sign-in/magic-link`: · BA 5/min · 5/h an address (`magic-link/verify`: BA 5/min); `sign-in/email-otp`: · BA 3/min · 10/h an address
 - `request-password-reset`, `send-verification-email`: · BA 3/min · 5/h an address; `sign-in/email`: · BA 3/10 s · its verification email's 5/h
 - `sign-in/social`, `sign-up/email`, `change-password`, `change-email`: · BA 3/10 s

@@ -6,10 +6,10 @@ import { clientFor, deleteOp, outcomes, patchOp } from "./testing";
 
 // The statements sync.upload sends to Postgres for the commonest writes, each
 // pinned as a ceiling. A failure names every statement it saw by its first
-// word, so a cost that creeps back is visible. Each op runs in its service's
-// own savepoint inside the write's transaction: a replayed DELETE answers
-// `applied` after its service failed with notFound, and only rolling back to
-// that savepoint keeps the replay from changing anything.
+// word, so a cost that creeps back is visible. A provider's service runs in
+// the write's transaction itself, with no savepoint (the registry's
+// `inline`): its remove writes nothing before the notFound a replayed DELETE
+// answers `applied`, and any other failure rolls the whole write back.
 
 const setup = async () => {
   const w = await createWorld();
@@ -40,14 +40,14 @@ describe("sync.upload's statement budget", () => {
   it("one provider PATCH", async () => {
     const { api, provider } = await setup();
     const id = await provider("Dr. Budget");
-    await withinBudget(7, () => outcomes(api, [patchOp("provider", id, { name: "Dr. Budget II" })]));
+    await withinBudget(5, () => outcomes(api, [patchOp("provider", id, { name: "Dr. Budget II" })]));
     expect((await stored(id))?.name).toBe("Dr. Budget II");
   });
 
   it("one provider DELETE", async () => {
     const { api, provider } = await setup();
     const id = await provider("Dr. Budget");
-    await withinBudget(8, () => outcomes(api, [deleteOp("provider", id)]));
+    await withinBudget(5, () => outcomes(api, [deleteOp("provider", id)]));
     expect((await stored(id))?.deletedAt).toBeTruthy();
   });
 
@@ -55,7 +55,7 @@ describe("sync.upload's statement budget", () => {
     const { api, provider } = await setup();
     const id = await provider("Dr. Budget");
     expect(await outcomes(api, [deleteOp("provider", id)])).toEqual(["applied"]);
-    await withinBudget(8, () => outcomes(api, [deleteOp("provider", id)]));
+    await withinBudget(6, () => outcomes(api, [deleteOp("provider", id)]));
     expect((await stored(id))?.deletedAt).toBeTruthy();
   });
 
@@ -64,7 +64,7 @@ describe("sync.upload's statement budget", () => {
     const ids: string[] = [];
     for (let n = 1; n <= 10; n++) ids.push(await provider(`Dr. Budget ${n}`));
     const ops = ids.map((id, n) => patchOp("provider", id, { specialty: `Specialty ${n + 1}` }, 7));
-    await withinBudget(52, () => outcomes(api, ops));
+    await withinBudget(32, () => outcomes(api, ops));
     for (const [n, id] of ids.entries()) expect((await stored(id))?.specialty).toBe(`Specialty ${n + 1}`);
   });
 });

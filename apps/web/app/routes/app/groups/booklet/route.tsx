@@ -2,12 +2,13 @@ import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 
 import { Printer } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { BackLink, Button, CheckField, EmptyState, TITLE_PAGE, TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
-import { BOOKLET_PAGES_PARAM, bookletSelection } from "~/lib/booklet/booklet";
+import { BOOKLET_PAGES_PARAM, bookletSelection, pagesParam } from "~/lib/booklet/booklet";
 import { BOOKLET_PAGES } from "./pages";
 
 // Shared by web + native. `…/booklet`: the group's printable care booklet,
@@ -51,14 +52,20 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
     (s) => s.page.id in initial,
   );
   const ticked = selection.filter((s) => s.selected);
-  const tick = (id: string, on: boolean) =>
-    void navigate(
-      appUrls.booklet(
-        params.groupId,
-        selection.filter((s) => (s.page.id === id ? on : s.selected)).map((s) => s.page.id),
-      ),
-      { replace: true, preventScrollReset: true },
-    );
+  // The ticks last asked for, until `?pages=` shows them: a tick made before
+  // the previous one's navigation commits builds on it, not on this render's
+  // URL, so neither is lost.
+  const asked = useRef<string[] | null>(null);
+  const param = search.get(BOOKLET_PAGES_PARAM);
+  useEffect(() => {
+    if (asked.current && pagesParam(asked.current) === param) asked.current = null;
+  }, [param]);
+  const tick = (id: string, on: boolean) => {
+    const before = asked.current ?? ticked.map((s) => s.page.id);
+    const next = selection.map((s) => s.page.id).filter((pid) => (pid === id ? on : before.includes(pid)));
+    asked.current = next;
+    void navigate(appUrls.booklet(params.groupId, next), { replace: true, preventScrollReset: true });
+  };
 
   return (
     <main

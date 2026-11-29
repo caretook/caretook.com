@@ -24,8 +24,8 @@ import { unwrap } from "../errors";
 import { joinMailer } from "./joinRequests";
 import { authedProcedure, limitedProcedure, optionalAuthUser, publicProcedure } from "../procedures";
 
-// `invite.*`: care group invites by email (invites slice 3) and by link
-// (slice 4). Managers (owners and admins) list, send, resend and revoke
+// `invite.*`: care group invites by email and by link.
+// Managers (owners and admins) list, send, resend and revoke
 // them; the person invited previews, signs up, accepts or declines with the
 // token from their email or link. Every email is queued in the same
 // transaction as its change and delivered after commit. An email invite's
@@ -265,7 +265,7 @@ export const invite = {
             email: input.email,
             password: input.password,
           },
-          // A link's sign-up is limited per client IP (and per link).
+          // Sign-up is limited per client IP and per email domain (a link's also per link).
           { clientIp: context.clientIp },
         ),
       );

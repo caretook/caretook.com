@@ -8,7 +8,7 @@ import { dayStart, localDate } from "../domain/core/entryTiming";
 import { isTodoWriter, localTime } from "../domain/todos/todoRules";
 
 // What a change pulled from a member's Google calendar means for Caretook
-// (appointments-2, slice 9), pure: one action per changed event, which the
+// pure: one action per changed event, which the
 // pull (calendarPullService) applies through the services as that member.
 //
 // - **Our echo** (the etag we stored at the push), or an event whose times

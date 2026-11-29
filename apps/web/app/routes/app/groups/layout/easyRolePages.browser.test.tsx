@@ -11,9 +11,10 @@ import { renderWithDevice } from "../../../../../test/device";
 import { at, condition, fx, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { addDays, localDate } from "@caretook/data/domain";
+import { CONDITION_STATUS_LABELS } from "~/lib/profiles/conditions";
 
 // The pages the easy roles (Easy helper, Easy viewer) reach beyond the
-// timeline (simple-mode slice 4), in the real /app frame on the test device:
+// timeline, in the real /app frame on the test device:
 // Upcoming's "See all" opens the Planner, read-only; a todo's link opens its
 // page, with the tick only on their own; search is in the header, finds
 // every type, and opens a provider, medication or condition as a read-only
@@ -212,7 +213,9 @@ describe("the easy roles' search", () => {
 
     await userEvent.click(await found(() => nameButton("condition")));
     await waitUntil(() => sheet()?.dataset.easySheet === "condition", "the condition's sheet");
-    expect(sheet()?.querySelector('[data-easy-fact="status"]')?.textContent).toContain("Active");
+    expect(sheet()?.querySelector('[data-easy-fact="status"]')?.textContent).toContain(
+      CONDITION_STATUS_LABELS.active,
+    );
     expect(sheet()?.querySelector('[data-easy-fact="note"]')?.textContent).toContain("Worse on stairs");
     expect(sheet()?.querySelector("a")).toBeNull();
     await userEvent.keyboard("{Escape}");

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { page } from "vitest/browser";
 
 import { renderInRouter } from "../../../test/device";
-import { advanceStartup, resetStartup } from "~/lib/sync/startup";
+import { advanceStartup, resetStartup, STARTUP_WORDS } from "~/lib/sync/startup";
 import { AppLoading } from "./AppLoading";
 import { LoadingMark } from "./index";
 
@@ -42,17 +42,17 @@ describe("LoadingMark", () => {
 
   test("the start-up screen follows the startup's steps, its bar only growing", async () => {
     await renderInRouter(<AppLoading />);
-    await expect.element(page.getByRole("status", { name: "Opening Caretook…" })).toBeInTheDocument();
+    await expect.element(page.getByRole("status", { name: STARTUP_WORDS.app })).toBeInTheDocument();
     const value = () => Number(document.querySelector("progress")?.getAttribute("value"));
     const first = value();
     advanceStartup("device");
-    await expect.element(page.getByRole("status", { name: "Getting your notes ready…" })).toBeInTheDocument();
+    await expect.element(page.getByRole("status", { name: STARTUP_WORDS.device })).toBeInTheDocument();
     expect(value()).toBeGreaterThan(first);
     advanceStartup("sync", 0.4);
-    await expect.element(page.getByRole("status", { name: "Syncing your care groups…" })).toBeInTheDocument();
+    await expect.element(page.getByRole("status", { name: STARTUP_WORDS.sync })).toBeInTheDocument();
     await expect.poll(() => document.querySelector("[data-loading-detail]")?.textContent).toBe("40%");
     advanceStartup("screen");
-    await expect.element(page.getByRole("status", { name: "Almost there…" })).toBeInTheDocument();
+    await expect.element(page.getByRole("status", { name: STARTUP_WORDS.screen })).toBeInTheDocument();
     expect(document.querySelector("[data-loading-detail]")).toBeNull();
   });
 });

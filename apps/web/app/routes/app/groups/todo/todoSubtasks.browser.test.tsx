@@ -11,16 +11,15 @@ import * as todoRoute from "./route";
 import * as editSheet from "../todos/edit/route";
 import * as todosRoute from "../todos/route";
 
-// The todo page's Subtasks band (todo-subtasks slice 5; the tree,
-// todo-subtasks-3 slice 6): the live subtasks as the shared tree, children
+// The todo page's Subtasks band: the live subtasks as the shared tree, children
 // and grandchildren nested, with their ticks and progress, writers' adds (a
 // child from the field, a grandchild from a child's row; gone at the depth
 // limit and on a repeating todo), the rollup showing on the parent's page,
 // and a subtask's "Part of" link up; a parent's tick and Mark done waiting
-// on its subtasks, the delete confirm's count and the edit form's Repeat
-// (slice 6). The tree rules themselves are
+// on its subtasks, the delete confirm's count and the edit form's Repeat.
+// The tree rules themselves are
 // todoSubtasks.sync's and todoTree's tests. Each row shows its tags from
-// the tree's one tags query and tags from the row (tags-3).
+// the tree's one tags query and tags from the row.
 
 const BASE = "/app/groups/:groupId/todos";
 const ROUTES: DeviceRoute[] = [
@@ -166,7 +165,13 @@ describe("the Subtasks band", () => {
 
     await userEvent.click(list.getByRole("checkbox", { name: "Mark “Label the boxes” done" }));
     await expect.element(PROGRESS()).toHaveTextContent("1 of 2 done");
-    await expect.element(band().getByRole("button", { name: "Undo Label the boxes" })).toBeInTheDocument();
+    await expect
+      .element(
+        page
+          .getByRole("alertdialog", { name: "Done: Label the boxes" })
+          .getByRole("button", { name: "Undo" }),
+      )
+      .toBeInTheDocument();
   });
 
   test("ticking the last open subtask shows the parent done", async () => {
@@ -199,7 +204,7 @@ describe("a subtask's page", () => {
     await expect.element(heading("Label the boxes")).toBeInTheDocument();
     expect((await removeTodo(device.db, TOP_FIELDS.id)).ok).toBe(true);
     await device.settle();
-    await expect.element(page.getByText("This todo was deleted.")).toBeVisible();
+    await expect.element(getByCss("[data-todo-deleted]")).toBeVisible();
   });
 
   test("a deleted parent's subtask is a 404 like any deleted todo", async () => {

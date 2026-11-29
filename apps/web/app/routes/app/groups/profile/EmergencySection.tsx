@@ -6,7 +6,7 @@ import { Badge, EmptyState, Notice, Section, STATUS_TONE } from "~/components/ui
 import { droppedNotes, emergencyEntries, emergencyPhoneLines } from "~/lib/profiles/emergencyList";
 import { EditSheetLink } from "./DetailsSections";
 
-// The writers' Emergency contacts section (profiles slice 5): the group's one
+// The writers' Emergency contacts section: the group's one
 // ordered list across members (the phones they share) and outside contacts,
 // the primary contact marked. Owners and admins get Edit (the
 // `profile/emergency` sheet) and a note when someone fell off the list by

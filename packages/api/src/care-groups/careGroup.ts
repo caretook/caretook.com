@@ -226,7 +226,7 @@ export const careGroup = {
     }),
 
   /**
-   * Delete the group and everything in it (owners only, data-rights), the
+   * Delete the group and everything in it (owners only), the
    * owner typing its name to confirm. A wrong name is a 400, any other
    * member a 403, a non-member a 404. Devices lose it on their next sync.
    */

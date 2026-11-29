@@ -1,5 +1,5 @@
 /**
- * Where the fictional seed may run (hosting slice 1). Pure, so the rules have
+ * Where the fictional seed may run. Pure, so the rules have
  * unit tests; `seed()` applies them before anything connects.
  *
  * - Never with `APP_ENV=production`: fictional data must never sit beside real data.

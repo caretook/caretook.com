@@ -9,7 +9,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
  * The recipient's allergies, at the top of the medication list and each
  * medication's page, read-only: "Allergies: Penicillin (hives, severe) ·
  * Sulfa", a severe one in bold, "No known allergies", or "Allergies not
- * recorded". They're managed on the profile (fixes-ui slice 34): writers get
+ * recorded". They're managed on the profile: writers get
  * Manage, which opens the profile's allergies sheet (closing it lands on the
  * profile). Viewers get the text only.
  *

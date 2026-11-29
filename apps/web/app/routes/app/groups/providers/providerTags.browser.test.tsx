@@ -19,11 +19,11 @@ import {
   WHITFORD,
 } from "./providerWorld";
 
-// Tags on providers (tags slice 5): chips on the directory's rows and the
+// Tags on providers: chips on the directory's rows and the
 // provider's page for every role, `QuickTags` on the page and the edit sheet
-// for writers (tags-2 slice 5; the picker is entry/entryTags'), and the
+// for writers (the picker is entry/entryTags'), and the
 // directory's Tag filter (`?tag=`) beside Type and the search. The rows tag
-// too (`QuickTags`, tags-3), without opening the provider. The filter
+// too (`QuickTags`), without opening the provider. The filter
 // functions are providerDirectory.test.ts's.
 
 const HEART = tag("Heart");
@@ -61,7 +61,7 @@ const sheetChips = () =>
   [...document.querySelectorAll("[role=dialog] [data-provider-edit-tags] [data-tag-chip]")]
     .map((c) => c.textContent?.trim())
     .join(",");
-/** The header's ⋯ (Copy to another group only, since tags-2). */
+/** The header's ⋯ (Copy to another group only). */
 const ACTIONS = () => document.querySelector<HTMLButtonElement>("main header [data-provider-actions]");
 const params = (device: { location: () => string }) =>
   Object.fromEntries(new URLSearchParams(device.location().split("?")[1] ?? ""));

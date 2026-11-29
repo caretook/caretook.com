@@ -8,7 +8,7 @@ import { timelineEntryTodos } from "../sync/schema";
 import { forbidden, groupFor, nowTimestamp, readRows } from "../timeline/timeline.sync";
 import { isTodoWriter } from "@caretook/data/domain";
 
-// Which todos a timeline entry links, on this device (planner-3): the entry ↔
+// Which todos a timeline entry links, on this device: the entry ↔
 // todo links (`timeline_entry_todo`), many to many. Writes queue for upload,
 // where entryTodoService checks them again (PUT links, DELETE unlinks). A
 // link's id comes from its pair (`entryTodoId`), so two devices linking one
@@ -125,7 +125,7 @@ export const unlinkTodo = async (db: SyncDb, entryId: string, todoId: string): P
 };
 
 // ---------------------------------------------------------------------------
-// The todo page's Linked to (planner-3 slice 4)
+// The todo page's Linked to
 // ---------------------------------------------------------------------------
 
 /** The documents of a todo's live linked entries, as `NoteDocRow`s (their preview text: `previewText`). */

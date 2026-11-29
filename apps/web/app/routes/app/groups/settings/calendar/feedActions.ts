@@ -3,7 +3,7 @@ import type { CardAction } from "./calendarPage";
 
 import { rpc } from "~/lib/core/rpc";
 
-// The Calendar feed card's posts (calendars, appointments-2 slice 5): make,
+// The Calendar feed card's posts: make,
 // replace and stop the member's feed through `calendars.feed.*`. Making or
 // replacing it answers with the new URL, which is shown once: only its hash
 // is kept on the server.

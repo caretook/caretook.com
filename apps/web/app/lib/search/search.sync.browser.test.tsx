@@ -20,7 +20,7 @@ import {
 import { createEntry } from "../timeline/timeline.sync";
 import { parseSearch } from "@caretook/data/domain";
 
-// The search index on the test device (from search.mjs, slice 1): the same
+// The search index on the test device (from search.mjs): the same
 // FTS5 index, triggers and indexer as on a phone, on PowerSync's own
 // wa-sqlite in this tab. Entries found by every field, the matching rules,
 // one group's rows only, a local write, text typed in a note (offline: the
@@ -227,7 +227,7 @@ describe("about 2,000 entries", () => {
         text: `${sentences[i % sentences.length]} ${i}`,
       }),
     );
-    // Tags-3: a search naming a tag adds what carries it; a tenth of the entries carry one.
+    // A search naming a tag adds what carries it; a tenth of the entries carry one.
     const tags = [tag("Knee exercises"), tag("Short visits"), tag("The pharmacy"), tag("Walks")];
     const links = filler.flatMap((entry, i) =>
       i % 10 ? [] : [recordTag(tags[(i / 10) % tags.length]!.id, entry.id)],

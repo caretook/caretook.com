@@ -17,9 +17,9 @@ import {
 import { PLANNER_ROUTES } from "./plannerWorld";
 import { addDays, localDate } from "@caretook/data/domain";
 
-// Tags on todos and the Planner (tags slice 4): a writer tags a todo from
+// Tags on todos and the Planner: a writer tags a todo from
 // its page's Add tag (`QuickTags`), and from the Todos and Planner rows
-// without opening them (tags-3: the Planner's ⋯ has no Tags); a viewer who may tick it sees its chips and no tag control;
+// without opening them (the Planner's ⋯ has no Tags); a viewer who may tick it sees its chips and no tag control;
 // `?tag=` narrows the Todos tab and Upcoming's events and todos (and is
 // carried to Past as a chip), survives a reload, and a deleted tag reads as
 // no filter. The filter options are unit tests (`todoFilters`,

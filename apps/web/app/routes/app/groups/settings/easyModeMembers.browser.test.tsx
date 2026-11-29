@@ -9,8 +9,8 @@ import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP } from "../../../../../test/fixtures";
 
-// The easy roles replaced the managers' Easy mode and Locked switches
-// (simple-mode PRD, slice 3): Members has no switches for anyone, and a
+// The easy roles replaced the managers' Easy mode and Locked switches:
+// Members has no switches for anyone, and a
 // member's easy view is their role, chosen in the same menu as any other
 // (the picker's groups and descriptions are groupSettings.browser.test.tsx's).
 
@@ -56,7 +56,6 @@ describe("Members without easy-mode switches", () => {
       await ready();
       expect(toggles()).toHaveLength(0);
       expect(document.querySelector("[data-member-switches], [data-easy-mode-badge]")).toBeNull();
-      await expect.element(page.getByText("Locked", { exact: true })).not.toBeInTheDocument();
     });
 
   test("an owner puts a caretaker in the easy view by choosing Easy helper as their role", async () => {

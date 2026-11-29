@@ -1,5 +1,5 @@
 // The rules for connecting a member's own AI assistant (Claude, ChatGPT…)
-// to one care group (connectors PRD), shared by the server
+// to one care group, shared by the server
 // (connectorGrantService, /mcp) and the consent page (/connect). Pure and
 // client-safe; the server stays the authority.
 

@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-// The layout guard for app/lib (code-layout PRD): one folder per area, named
+// The layout guard for app/lib: one folder per area, named
 // after its docs/domain/ doc, plus core/ (helpers no one area owns) and sync/
 // (the sync plumbing only). Device queries are <name>.sync.ts in their area's
 // folder. Imports are direct file paths, so there are no index files to keep.
@@ -16,7 +16,7 @@ const TOP_LEVEL: string[] = [];
  * lib/sync/: the client, the device schema, the lazy front door, the page
  * cache, live rows, first sync, the tile cache (remembered live answers), the
  * startup steps the loading screen shows (B-957), and the uploader
- * (sync-safety: the connector's upload, and what didn't save).
+ * (the connector's upload, and what didn't save).
  */
 const SYNC_PLUMBING = [
   "client.test.ts",

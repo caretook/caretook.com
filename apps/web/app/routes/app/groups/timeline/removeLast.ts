@@ -4,7 +4,7 @@ import type { LastEntryRow } from "~/lib/timeline/easyEntries.sync";
 import { isSymptomDetails } from "@caretook/data/schema";
 import { isEntryKind, KIND_META } from "../../../../lib/timeline/entryDisplay";
 
-// Easy mode's "Remove my last entry" (assistant PRD): after Undo has gone,
+// Easy mode's "Remove my last entry": after Undo has gone,
 // you can still take back the latest entry you added in the last 30 minutes,
 // then the one before it. Only your own, and never one written for you (a
 // medication or condition change). Pure, so web:unit tests it.

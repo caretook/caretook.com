@@ -7,7 +7,7 @@ import * as adminAuditService from "./adminAuditService";
 
 export const schemaName = userModel.schemaName;
 
-// `pnpm admin:grant <email> [--role admin|support]` (admin PRD): how a new
+// `pnpm admin:grant <email> [--role admin|support]`: how a new
 // database gets its first staff, without SQL. Runs as the system on the
 // server only (no procedure calls it), and records the change in the audit
 // log with no actor.

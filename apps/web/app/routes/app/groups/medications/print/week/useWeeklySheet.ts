@@ -1,13 +1,16 @@
 import type { PrintRecipient } from "../printSheet";
 import type { loadWeeklyData } from "./loadWeeklyData";
 import type { MedicationRow, RecipientRow } from "~/lib/medications/medications.sync";
+import type { EntryRow } from "~/lib/timeline/timeline.sync";
 
 import { useMemo, useState } from "react";
 import { useGroup } from "~/lib/app-shell/group";
 import { useLiveQuery } from "~/lib/sync";
+import { scheduleChangesQuery } from "~/lib/appointments/visitPrep.sync";
 import { useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import { medicationsQuery, recipientQuery, toMedications } from "~/lib/medications/medications.sync";
-import { weeklySheet } from "./weeklySheet";
+import { toTimelineEntries } from "~/lib/timeline/timeline.sync";
+import { sheetStart, weekChangesFrom, weeklySheet } from "./weeklySheet";
 
 /** The weekly sheet from `start` ("YYYY-MM-DD"; null is this week), live from the device. */
 export function useWeeklySheet(
@@ -24,6 +27,12 @@ export function useWeeklySheet(
   const rec = recipientQuery(groupId);
   const recipientRows = useLiveQuery<RecipientRow>(rec.sql, rec.params, initial.recipientRows);
   const passes = useSchedulePasses(groupId, initial.passRows);
+  // The week's change entries, so each day reads the schedule it had.
+  const zone = recipientRows[0]?.time_zone;
+  const changesFrom = weekChangesFrom(sheetStart(start, now, zone), zone);
+  const changesQ = scheduleChangesQuery(groupId, changesFrom);
+  const changeRows = useLiveQuery<EntryRow>(changesQ.sql, changesQ.params, initial.changeRows);
+  const changes = useMemo(() => toTimelineEntries(changeRows), [changeRows]);
 
   return useMemo(() => {
     const row = recipientRows[0];
@@ -40,8 +49,9 @@ export function useWeeklySheet(
       groupName: group.name,
       medications: toMedications(medicationRows),
       passes,
+      changes,
       weekStart: start,
       now,
     });
-  }, [recipientRows, medicationRows, passes, group.name, start, now]);
+  }, [recipientRows, medicationRows, passes, changes, group.name, start, now]);
 }

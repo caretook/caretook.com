@@ -16,7 +16,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { createGroup, createUser } from "../../../data/test/fixtures";
 import { clientFor, codesOf } from "../testing";
 
-// invite.* (invites slice 3) through the router, with the memory sender.
+// invite.* through the router, with the memory sender.
 
 const PASSWORD = "a long enough passphrase";
 

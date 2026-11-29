@@ -46,7 +46,7 @@ export const KIND_META: Record<
     accent: "teal",
     look: "soft",
   },
-  // A condition added, changed, resolved or reactivated (conditions PRD).
+  // A condition added, changed, resolved or reactivated.
   conditionChange: {
     label: "Condition change",
     plural: "Condition changes",
@@ -77,7 +77,7 @@ export const entrySummary = (entry: TimelineEntry, units: UnitChoices) => {
 };
 
 // ---------------------------------------------------------------------------
-// Removed names (data-rights): a delete scrubs a medication or condition, names
+// Removed names: a delete scrubs a medication or condition, names
 // too, and the summaries in its change entries with it.
 // ---------------------------------------------------------------------------
 

@@ -1,4 +1,4 @@
-// The deploy Actions (hosting slice 5), read as YAML: they parse, the deploy
+// The deploy Actions, read as YAML: they parse, the deploy
 // runs its steps in the agreed order, every secret they name is one the
 // deploy env check knows (or a CI-only one), the CLIs come from the one
 // pinned-versions file, and inputs never reach a shell unquoted. Parsed with
@@ -128,6 +128,7 @@ describe("the deploy workflows", () => {
       "components-2": "components",
       "components-3": "components",
       "components-4": "components",
+      "components-5": "components",
       build: "full",
       browser: "candidate",
       "browser-2": "release",
@@ -145,6 +146,7 @@ describe("the deploy workflows", () => {
       "components-2": "components2",
       "components-3": "components2",
       "components-4": "components2",
+      "components-5": "components2",
     };
     for (const name of tierJobs)
       expect(jobs[name].if).toBe(`\${{ needs.plan.outputs.${switchOf[name]} == 'true' }}`);
@@ -165,12 +167,12 @@ describe("the deploy workflows", () => {
     expect(run("report")).toContain(`ci-results/unit-${n}.json`);
   });
 
-  it.each([1, 2, 3, 4])("runs CI's component shard %i in Chromium and reports it", (n) => {
+  it.each([1, 2, 3, 4, 5])("runs CI's component shard %i in Chromium and reports it", (n) => {
     const job = parseYaml(read(".github/workflows/ci.yml")).jobs[`components-${n}`];
     const run = (id) => job.steps.find((s) => s.id === id).run;
     expect(run("chromium")).toBe("pnpm exec playwright install --with-deps chromium");
     // Both zones' component projects: the second zone every day for its screens (B-372).
-    expect(run("test")).toContain(`--project web:components --project web:components:ny --shard=${n}/4`);
+    expect(run("test")).toContain(`--project web:components --project web:components:ny --shard=${n}/5`);
     expect(run("test")).toContain(`--outputFile.json=ci-results/components-${n}.json`);
     expect(run("report")).toContain(`ci-results/components-${n}.json`);
   });
@@ -185,6 +187,7 @@ describe("the deploy workflows", () => {
       "components-2",
       "components-3",
       "components-4",
+      "components-5",
     ])
       expect(jobs[name].steps.find((s) => s.id === "test").run).toMatch(/^node scripts\/ci\/test-job\.mjs /);
     for (const [name, id] of [
@@ -198,7 +201,7 @@ describe("the deploy workflows", () => {
       expect(step["continue-on-error"]).toBe("true");
     }
     // One shard runs the quarantined tests, not every shard.
-    for (const name of ["unit-2", "components-2", "components-3", "components-4"])
+    for (const name of ["unit-2", "components-2", "components-3", "components-4", "components-5"])
       expect(jobs[name].steps.some((s) => s.id === "quarantine")).toBe(false);
     for (const name of ["static", "build", "browser"])
       expect(jobs[name].outputs.started).toContain("steps.started");
