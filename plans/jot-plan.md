@@ -8,7 +8,7 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-29). Ask only real questions, through `risa ask` and a skeptic.
 
-**Wave 1 CI:** `risa ci run components` requested on the merged tip (wave 1 lands alone; 3 and 4 merge after it lands, then rotate).
+**Wave 1 CI:** green on dcbd05ed (run 46253613395); dev synced as 64b9a900d, components recheck out; PR #411 open, Codex review out. Wave 2 (3, 4) merges after wave 1 lands, then rotate.
 
 **Models:** slices 1 and 2 on sonnet, agents spawned 2026-11-29 in `.loops/jot-1`, `jot-2` (the plan's `Model: sonnet`); 3, 4, 5 on opus.
 
