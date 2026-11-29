@@ -20,13 +20,14 @@
 - **Wave 2 landed** in dev through PR #399 (no Codex review: out of credits), dev at 0bf8fd3; to-test `to-test/2026-11-29-0348-free-limits-2.md`. Slice 2 worktree removed. Inbox lookup folded into docs/domain/auth.md (trimmed).
 - 2026-11-29 (new session, after an interruption): no landing journal; git matches _Status_. Wave boundary backlog check: nothing new. **Wave 3 (slice 3) started:** worktree `.loops/free-limits-2-3`, agent spawned on opus.
 - Staging gate: no staging credentials here (local env read refused); filed as `--waits` question a507 (skeptic s130 ask). Wave 3 lands nothing in dev before the answer.
+- Slice 3 handed off (check green, bd0fdf112); merged 74cb6f83e. `invites` browser check: run 1 passed, run 2 (48 s later) hit `USER_LIMITS.default` 429s (per-user 300/min, from run 1's calls), not this slice's limits: rerun more than a minute apart. Docs at landing: api.md _Limits_ (invite.signUp 10/h IP, 20/h domain, 30/h link; accessCode.signUp 10/h IP, 20/h domain), auth.md link sign-up bullet covers every kind.
 - **Wave 3 (slice 3).** Before it lands in dev: the staging gate (_How to run this plan_). `risa anchors` warns slice 3 names 5 files (budget ~4); plan as is unless the planner splits it. Expect the dev brake B-1103 refusal at land: `risa sync --force`, recheck.
 
-| Slice | Wave | State   | Merge into `prd/free-limits-2` (slice commits) |
-| ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | landed  | f295c07cf (69981c5e4, cac6c1fdc)               |
-| 2     | 2    | landed  | 25a4ad93f (f2814c3f9)                          |
-| 3     | 3    | started |                                                |
+| Slice | Wave | State  | Merge into `prd/free-limits-2` (slice commits) |
+| ----- | ---- | ------ | ---------------------------------------------- |
+| 1     | 1    | landed | f295c07cf (69981c5e4, cac6c1fdc)               |
+| 2     | 2    | landed | 25a4ad93f (f2814c3f9)                          |
+| 3     | 3    | merged | 74cb6f83e (bd0fdf112)                          |
 
 ## Architectural decisions
 
