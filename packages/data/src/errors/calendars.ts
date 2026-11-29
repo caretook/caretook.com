@@ -1,4 +1,4 @@
-// Calendars (appointments-2): a member's calendar settings, the details
+// Calendars: a member's calendar settings, the details
 // consent, and the owners' "Details outside Caretook" switch.
 export const CALENDARS_ERRORS = {
   "calendarSettingService:notMember": {

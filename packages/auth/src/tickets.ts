@@ -5,6 +5,7 @@ import {
   accessCodeService,
   accountSchema,
   careGroupInviteService,
+  emailDomain,
   emailKey,
   emailMatches,
   isError,
@@ -20,7 +21,7 @@ import {
 import { getAuth } from "./auth";
 import { sendAccessCodeExistingAccount } from "./emails";
 import { clientIpKey } from "./host";
-import { createAuthLimits } from "./limits";
+import { createAuthLimits, PUBLIC_MAIL_DOMAINS } from "./limits";
 
 // Caretook is invitation-only: public sign-up stays off (`disableSignUp`),
 // and an account is created only here, with a ticket: an email invite's
@@ -40,7 +41,7 @@ export type SignUpWithTicketInput = {
 };
 
 export type SignUpWithTicketOptions = {
-  /** The caller's address (for the link sign-up limit only; never stored). */
+  /** The caller's address (for the sign-up limits only; never stored). */
   clientIp?: string | null;
   /** The limits to count against; production's by default (tests pass their own, on). */
   limits?: AuthLimits;
@@ -60,16 +61,30 @@ const accountForInbox = (address: string, tx?: Tx) =>
 let defaultLimits: AuthLimits | undefined;
 const limitsOf = (opts: SignUpWithTicketOptions) => opts.limits ?? (defaultLimits ??= createAuthLimits());
 
+/** Which ticket a sign-up uses: a link's limits also count per link. */
+type SignUpKind = { kind: "invite" } | { kind: "link"; inviteId: string } | { kind: "accessCode" };
+
 /**
- * A link's sign-up limits (B-333): per client IP (`clientIpKey`) and per
- * link. Past either, or in production without a client IP (logged), the
- * answer is a used-up link's (`ticket:invalid`).
+ * The sign-up limits, one set for every ticket: per client IP
+ * (`clientIpKey`), then per email domain (`emailDomain`) unless it's a big
+ * public provider's (PUBLIC_MAIL_DOMAINS), then a link's per link (B-333).
+ * Past any, or in production without a client IP (logged), the answer is a
+ * used-up ticket's: `ticket:invalid` for an invite or a link,
+ * `accessCodeService:unusable` (`usedUp`) for a code. Checked before the
+ * password is hashed and the address looked up, so an address with an
+ * account counts as a new one does.
  */
-const linkSignUpRefusal = async (inviteId: string, opts: SignUpWithTicketOptions) => {
+const signUpRefusal = async (ticket: SignUpKind, address: string, opts: SignUpWithTicketOptions) => {
+  const refused = () =>
+    ticket.kind === "accessCode"
+      ? newError({ code: "accessCodeService:unusable", meta: { state: "usedUp" } })
+      : newError({ code: "ticket:invalid" });
   const limits = limitsOf(opts);
-  const ip = clientIpKey(opts.clientIp, "auth.linkSignUp");
-  if (ip === null || !(await limits.hit("linkSignUpIp", ip))) return newError({ code: "ticket:invalid" });
-  if (!(await limits.hit("linkSignUpLink", inviteId))) return newError({ code: "ticket:invalid" });
+  const ip = clientIpKey(opts.clientIp, "auth.signUp");
+  if (ip === null || !(await limits.hit("signUpIp", ip))) return refused();
+  const domain = emailDomain(address);
+  if (!PUBLIC_MAIL_DOMAINS.has(domain) && !(await limits.hit("signUpDomain", domain))) return refused();
+  if (ticket.kind === "link" && !(await limits.hit("linkSignUpLink", ticket.inviteId))) return refused();
   return null;
 };
 
@@ -83,15 +98,15 @@ const linkSignUpRefusal = async (inviteId: string, opts: SignUpWithTicketOptions
  * shares first, then accepts (careGroupInviteService.accept).
  * Returns the new user's id, email and whether it's verified, or an AppError
  * (`ticket:*`). Through a link, an address that already has an account
- * creates nothing and returns `id: null`, looking like a new account; a
- * link's sign-up is limited per client IP and per link (`opts`), and counts
- * a use of the link.
+ * creates nothing and returns `id: null`, looking like a new account; every
+ * sign-up is limited per client IP and per email domain (`opts`), a link's
+ * also per link, and a link's counts a use of the link.
  */
 export const signUpWithTicket = async (
   { ticket, name, email, password }: SignUpWithTicketInput,
   opts: SignUpWithTicketOptions = {},
 ): Promise<{ id: string | null; email: string; emailVerified: boolean; groupId?: string } | AppError> => {
-  if (ticket.kind === "accessCode") return signUpWithAccessCode({ ticket, name, email, password });
+  if (ticket.kind === "accessCode") return signUpWithAccessCode({ ticket, name, email, password }, opts);
   const invite = await careGroupInviteService.ticketFor(ticket.token);
   if (isError(invite)) return invite;
   const byEmail = invite.kind === "email";
@@ -103,15 +118,17 @@ export const signUpWithTicket = async (
     return newError({ code: "ticket:weakPassword" });
   }
 
-  if (!byEmail) {
-    const refused = await linkSignUpRefusal(invite.id, opts);
-    if (refused) return refused;
-  }
+  const address = normalizeInviteEmail(byEmail && invite.email ? invite.email : email);
+  const refused = await signUpRefusal(
+    byEmail ? { kind: "invite" } : { kind: "link", inviteId: invite.id },
+    address,
+    opts,
+  );
+  if (refused) return refused;
 
   // Hashed before the lookup, for an address with an account too, so both
   // answers take as long (B-333).
   const hash = await ctx.password.hash(password);
-  const address = normalizeInviteEmail(byEmail && invite.email ? invite.email : email);
   // A link's sign-up counts a use toward its `max_uses`, for an address with
   // an account as for a new one (the answers stay alike); the person's join
   // request then counts none.
@@ -188,18 +205,24 @@ const recordInviteSignUp = async (userId: string) => {
  * owner gets an email saying to sign in and choose New care group. A refused
  * code or group is refused the same way for both.
  */
-const signUpWithAccessCode = async ({
-  ticket,
-  name,
-  email,
-  password,
-}: SignUpWithTicketInput & { ticket: Extract<Ticket, { kind: "accessCode" }> }) => {
+const signUpWithAccessCode = async (
+  {
+    ticket,
+    name,
+    email,
+    password,
+  }: SignUpWithTicketInput & { ticket: Extract<Ticket, { kind: "accessCode" }> },
+  opts: SignUpWithTicketOptions,
+) => {
   const ctx = await getAuth().$context;
   const { minPasswordLength, maxPasswordLength } = ctx.password.config;
   if (password.length < minPasswordLength || password.length > maxPasswordLength) {
     return newError({ code: "ticket:weakPassword" });
   }
   const address = normalizeInviteEmail(email);
+  // Past a sign-up limit, a used-up code's answer: nothing created or used.
+  const refused = await signUpRefusal({ kind: "accessCode" }, address, opts);
+  if (refused) return refused;
   const hash = await ctx.password.hash(password);
   // The email goes to the account's own address, which may be another
   // alias of the inbox than the one typed; the answer names the typed one.

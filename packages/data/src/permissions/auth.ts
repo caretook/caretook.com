@@ -46,7 +46,7 @@ export const AUTH_PERMISSIONS = {
         disabledAt: SYSTEM_ONLY,
         disabledBy: SYSTEM_ONLY,
         disabledReason: SYSTEM_ONLY,
-        // The account's own group limit (free-limits): staff set it as the system.
+        // The account's own group limit: staff set it as the system.
         groupLimit: SYSTEM_ONLY,
       },
     },

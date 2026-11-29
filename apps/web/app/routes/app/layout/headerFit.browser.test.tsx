@@ -56,9 +56,9 @@ describe("the header at medium widths", () => {
         const links = [...document.querySelectorAll(LINKS)];
         expect(links.map((a) => a.textContent?.trim())).toEqual([
           "Timeline",
-          "Providers",
-          "Medications",
           "Planner",
+          "Medications",
+          "Providers",
         ]);
         const group = groupButton().element().getBoundingClientRect();
         const brand = header().querySelector('[data-region="group"] a')!.getBoundingClientRect();

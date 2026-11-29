@@ -15,7 +15,7 @@ import { linkTo, timelinePath } from "../links";
 import { defineTool, WRITE_ANNOTATIONS } from "../registry";
 import { asMember, loadMembers } from "./shared";
 
-// log_past_doses (connectors-3): a member's assistant logs a photographed
+// log_past_doses: a member's assistant logs a photographed
 // week of the paper dose sheet in one call, through
 // `assistantActionService.logPastDoses` with `via` the client's name. Open
 // slots are added at their scheduled times in their rounds; every other mark

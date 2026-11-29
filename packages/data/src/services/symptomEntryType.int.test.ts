@@ -50,7 +50,7 @@ const typeKeys = async (groupId: string) =>
   ).map((r) => r.key);
 
 /**
- * "Nauseous" deleted into "Nausea" (symptom-catalog-3): its tombstone written
+ * "Nauseous" deleted into "Nausea": its tombstone written
  * straight to the table, as `replace` leaves it.
  */
 const tombstone = async (groupId: string, name = "Nauseous", into = "Nausea") => {

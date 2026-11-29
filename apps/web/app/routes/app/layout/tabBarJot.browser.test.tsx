@@ -1,13 +1,15 @@
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
+import { toast } from "~/components/ui";
 import { renderWithDevice } from "../../../../test/device";
 import { fx, TEST_GROUP } from "../../../../test/fixtures";
 import { PROBE } from "../../../../test/probe";
 
 // The Jot circle in the phone tab bar: between the two halves of the
-// sections, raised above the bar, the phone's way to open the Jot sheet (the
-// header's Jot button shows only from `sm`). Each half has its own pill.
+// sections, raised above the bar, the phone's way to open the Jot sheet.
+// From `sm` the same button is fixed lower right instead (B-1129), and the
+// header has none. Each half has its own pill.
 
 const G = `/app/groups/${TEST_GROUP.id}`;
 
@@ -24,6 +26,7 @@ const open = (options: Parameters<typeof renderWithDevice>[0] = {}) =>
 const bar = () => document.querySelector<HTMLElement>("nav[data-tab-bar]");
 const circle = () => page.getByRole("button", { name: JOT, exact: true });
 const headerJot = () => document.querySelector("body header [data-region='search'] button");
+const cornerJot = () => document.querySelector<HTMLElement>("[data-jot-corner]");
 const shown = (el: Element | null) =>
   !!el && getComputedStyle(el).display !== "none" && el.getBoundingClientRect().height > 0;
 /** The bar's links and its button, in DOM order, by name. */
@@ -31,10 +34,10 @@ const barOrder = () =>
   [...(bar()?.querySelectorAll("a, button") ?? [])].map((el) => el.getAttribute("aria-label"));
 
 describe("the Jot circle", () => {
-  test("at 420: between Timeline and Providers and Medications and Planner, raised and whole, a 68px button named Jot that opens the Jot sheet", async () => {
+  test("at 420: between Timeline and Planner and Medications and Providers, raised 14px and whole, a 68px button named Jot that opens the Jot sheet", async () => {
     await open();
     await expect.element(circle()).toBeVisible();
-    expect(barOrder()).toEqual(["Timeline", "Providers", JOT, "Medications", "Planner"]);
+    expect(barOrder()).toEqual(["Timeline", "Planner", JOT, "Medications", "Providers"]);
     const button = circle().element();
     expect(button.getAttribute("aria-haspopup")).toBe("dialog");
     expect(button.getAttribute("title")).toBe(JOT);
@@ -42,8 +45,10 @@ describe("the Jot circle", () => {
     const b = bar()!.getBoundingClientRect();
     expect(c.width).toBeCloseTo(68, 0);
     expect(c.height).toBeCloseTo(68, 0);
-    // Raised above the bar's top edge, and not clipped there: its top is its own.
-    expect(c.top).toBeLessThan(b.top - 8);
+    // Raised 14px above the bar's top edge, and not clipped there: its top is its own.
+    expect(b.top - c.top).toBeCloseTo(14, 0);
+    // So over the 48px bar it runs about 6px past the bottom edge.
+    expect(c.bottom - b.bottom).toBeCloseTo(6, 0);
     expect(button.contains(document.elementFromPoint(c.left + c.width / 2, c.top + 6))).toBe(true);
     // Centred between the halves.
     expect(Math.abs(c.left + c.width / 2 - (b.left + b.width / 2))).toBeLessThan(2);
@@ -52,24 +57,45 @@ describe("the Jot circle", () => {
     await expect.element(page.getByRole("dialog", { name: JOT })).toBeVisible();
   });
 
-  test("at 420 the header has no Jot button; at 640 it does, and the tab bar is gone", async () => {
+  test("at 420 only the bar's circle; at 640 and 1280 a 56px Jot button fixed 24px from the lower right corner, no header button, no tab bar, and a toast clears it", async () => {
     const device = await open();
     await expect.element(circle()).toBeVisible();
-    expect(shown(headerJot()), "the header's Jot button at 420").toBe(false);
+    expect(shown(cornerJot()), "the corner button at 420").toBe(false);
+    expect(headerJot(), "a header Jot button at 420").toBeNull();
     await device.screen.unmount();
 
-    await open({ width: 640 });
-    await expect.element(circle()).toBeVisible();
-    expect(shown(headerJot()), "the header's Jot button at 640").toBe(true);
-    expect(headerJot()?.getAttribute("aria-label")).toBe(JOT);
-    expect(shown(bar()), "the tab bar at 640").toBe(false);
+    for (const width of [640, 1280]) {
+      const wide = await open({ width });
+      await expect.element(circle()).toBeVisible();
+      const button = circle().element();
+      expect(button).toBe(cornerJot());
+      expect(headerJot(), `a header Jot button at ${width}`).toBeNull();
+      expect(shown(bar()), `the tab bar at ${width}`).toBe(false);
+      expect(getComputedStyle(button).position).toBe("fixed");
+      expect(button.getAttribute("aria-haspopup")).toBe("dialog");
+      expect(button.textContent?.trim(), "no text beside it").toBe("");
+      const r = button.getBoundingClientRect();
+      expect(r.width).toBeCloseTo(56, 0);
+      expect(r.height).toBeCloseTo(56, 0);
+      expect(document.documentElement.clientWidth - r.right).toBeCloseTo(24, 0);
+      expect(innerHeight - r.bottom).toBeCloseTo(24, 0);
+
+      toast({ message: `Saved at ${width}`, timeout: null });
+      const shownToast = page.getByRole("alertdialog", { name: `Saved at ${width}` });
+      await expect.element(shownToast).toBeVisible();
+      expect(shownToast.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(r.top);
+
+      await userEvent.click(circle());
+      await expect.element(page.getByRole("dialog", { name: JOT })).toBeVisible();
+      await wide.screen.unmount();
+    }
   });
 
   test.each([
     ["/timeline", "Timeline"],
-    ["/providers", "Providers"],
-    ["/medications/schedule", "Medications"],
     ["/planner", "Planner"],
+    ["/medications/schedule", "Medications"],
+    ["/providers", "Providers"],
   ])("at %s the shown pill is in %s's half, over it; the other half's is faded", async (path, section) => {
     await open({ url: `${G}${path}` });
     await expect.element(circle()).toBeVisible();

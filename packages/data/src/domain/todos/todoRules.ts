@@ -161,7 +161,6 @@ const NON_DONE_FIELDS = [
   "dueTime",
   "providerId",
   "medicationId",
-  "eventId",
   "deletedAt",
   "repeatRule",
   "repeatStartsOn",
@@ -183,7 +182,7 @@ export const completionOnly = (before: object, after: object) => {
 };
 
 // ---------------------------------------------------------------------------
-// Repeats (planner-2). Making the next occurrence needs rrule, so it lives in
+// Repeats. Making the next occurrence needs rrule, so it lives in
 // `@caretook/data/series` (todoRepeat.ts); these don't.
 // ---------------------------------------------------------------------------
 

@@ -72,6 +72,14 @@ export const NO_FIXTURE_SCHEMA: Readonly<Record<string, string>> = {
   member_contact_share: "written only by the member's own contact form, with no schema for the row",
 };
 
+/**
+ * Device columns with no server column, by table, each with why: skipped. The
+ * device schema still has them for old rows until a later change removes them.
+ */
+export const DEVICE_ONLY_COLUMNS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  todo: { event_id: "the old event link: out of the server schema, still in the device's" },
+};
+
 /** The device tables that sync (local-only ones never come from the server). */
 export const SYNCED_TABLES = [...DEVICE_COLUMNS.keys()].filter((t) => !LOCAL_ONLY_TABLES.includes(t));
 
@@ -129,6 +137,7 @@ export const fixtureProblems = (fixture: Fixture): string[] => {
   const problems: string[] = [];
   const converted: Record<string, unknown> = {};
   for (const name of deviceColumns) {
+    if (DEVICE_ONLY_COLUMNS[fixture.table]?.[name]) continue;
     const server = serverColumns.get(name);
     if (!server) {
       problems.push(`${name}: no such server column`);

@@ -25,7 +25,7 @@ import { authedProcedure } from "../procedures";
 // disconnecting one. The switch itself is `careGroup.update`'s
 // `connectorsEnabled` (owners only). Nothing here returns a token. While the
 // switch is off, a member who isn't an owner asks the owners to turn it on
-// (connectors-2): an email to each, at most once a week.
+// with an email to each, at most once a week.
 
 const id = z.uuid();
 const inArray = (value: string[]) => ({ type: "inArray" as const, value });

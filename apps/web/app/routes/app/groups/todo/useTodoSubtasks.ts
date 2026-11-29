@@ -8,7 +8,7 @@ import { todoDescendantsQuery, todoQuery, toTodo, toTodos } from "~/lib/todos/to
 import { subtaskProgress } from "@caretook/data/domain";
 
 /**
- * The todo's place in its tree, live (todo-subtasks): its parent (for "Part
+ * The todo's place in its tree, live: its parent (for "Part
  * of"), every live todo under it (`descendants`, for the band's tree and the
  * delete's count), its own subtasks with their progress, each one's own
  * progress (`progressOf`, for its row), and its ancestor chain: `ancestors`

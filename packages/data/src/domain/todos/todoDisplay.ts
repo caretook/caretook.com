@@ -118,8 +118,8 @@ export const linkLabel = (name: string, deleted: boolean) => (deleted ? `${name}
 /** The polite status after a tick: "Done: Call the pharmacy". */
 export const completedText = (title: string) => `Done: ${title}`;
 
-// How a repeating todo words its repeat (planner-2), on its page and on
-// quick entry's card (planner-3): "Repeats weekly on Monday". The due day
+// How a repeating todo words its repeat, on its page and on
+// quick entry's card: "Repeats weekly on Monday". The due day
 // and time have their own row, so neither is here. The connector's `repeats` is `todoRepeatText` (the series wording).
 
 const endDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });

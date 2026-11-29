@@ -4,7 +4,7 @@ import type { ShareLevel } from "../../db/schema/calendars/calendarRules";
 import { localDate } from "../core/entryTiming";
 import { localTime } from "../todos/todoRules";
 
-// What a calendar item says outside Caretook (appointments-2): the email's
+// What a calendar item says outside Caretook: the email's
 // subject and body, the feed's and Google's event. Generic by default:
 // "Event for Pat", the time and a link back, and nothing else. With
 // `details` (shareLevel), the title, place and providers' names are added.

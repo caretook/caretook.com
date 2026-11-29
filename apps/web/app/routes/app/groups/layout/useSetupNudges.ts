@@ -15,7 +15,7 @@ import {
   SETUP_NUDGE_TIMEOUT,
 } from "~/lib/app-shell/setupNudges";
 
-// The setup nudges (onboarding-2) for the group on screen: the group layout
+// The setup nudges for the group on screen: the group layout
 // runs this once. It asks the pure scheduler (`lib/app-shell/setupNudges.ts`)
 // on open, when the page becomes visible or focused, when the facts, the
 // settings or the page change, and at the time it names; shows the nudge due

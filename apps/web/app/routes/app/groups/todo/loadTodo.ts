@@ -48,7 +48,7 @@ export async function loadTodo(db: SyncDb, groupId: string, todoId: string) {
     // Starting rows for the live queries (stable, so they don't reset each render).
     todoRows,
     memberRows,
-    // Its tree (todo-subtasks): the parent's row, and every live todo under it.
+    // Its tree: the parent's row, and every live todo under it.
     parentRows,
     descendantRows,
     // Its links, and the members for its notes' and events' authors.

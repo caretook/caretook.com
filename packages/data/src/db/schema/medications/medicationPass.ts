@@ -135,7 +135,7 @@ export type PassLike = {
 
 const isLive = (pass: PassLike) => !pass.deletedAt;
 
-/** What a deleted pass reads as: its delete cleared its name (data-rights). */
+/** What a deleted pass reads as: its delete cleared its name. */
 export const REMOVED_PASS = "Removed med time";
 
 /** A pass's name as screens show it: a deleted one's, cleared, reads `REMOVED_PASS`. */
