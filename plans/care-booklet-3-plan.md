@@ -16,7 +16,7 @@
 | 2     | 1    | working |                                                 |
 | 3     | 2    | planned |                                                 |
 | 4     | 2    | planned |                                                 |
-| 5     | 1    | working |                                                 |
+| 5     | 1    | handed off (f3b4d0aa9), waits for 1 and 2 to merge first |                                                 |
 
 **Backlog:** claim B-1025 with slice 1, B-1030 with slice 2, B-1027 with slice 3, B-1029 with slice 4, B-1033 with slice 5; `risa backlog done` each after its slice merges.
 
