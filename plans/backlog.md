@@ -151,7 +151,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `account-security-3` | done | `account-security-2` | `packages/data/src/services/userService.ts`, `packages/api/src/app-shell/me.ts`, `packages/api/src/callLimits.ts`, `packages/api/src/rateLimit.ts`, `packages/api/src/calendars/googleRoutes.ts`, `packages/api/src/connectors/connect.ts`, `packages/auth/src/auth.ts`, `packages/auth/src/sessionsEnded.ts`, `apps/web/app/routes/app/settings/account/`, `apps/web/app/lib/auth/session.ts`, `apps/web/app/.server/connectors.ts` | — |
 | `account-security-4` | — | `account-security-3` | — | — |
 | `account-security-5` | — | `account-security-3` | — | email change, cut from B-338; design in plans/account-security-3-prd.md Notes |
-| `connectors-6` | — | `account-security-2` | — | — |
+| `connectors-6` | — | `account-security-2` | `packages/data/src/services/connectorGrantService.ts`, `packages/data/src/models/connectorGrant/`, `packages/data/src/db/schema/connectors/`, `packages/api/src/connectors/protocol.ts`, `packages/api/src/connectors/http.ts`, `packages/api/src/connectors/connect.ts`, `packages/api/src/connectors/testing.ts`, `packages/api/src/connectors/registry.ts`, `packages/api/src/connectors/tools/index.ts`, `apps/web/app/routes/connectors/connect/`, `apps/web/app/routes/marketing/privacy/content.ts`, `apps/web/app/routes/marketing/health-data-privacy/content.ts` | — |
 | `care-booklet-3` | — | `care-booklet`, `med-intervals` | `apps/web/app/routes/app/groups/booklet/`, `apps/web/app/lib/booklet/` | — |
 | `data-rights-3` | — | `data-rights-2` | — | — |
 | `code-health-9` | — | `code-health-6`, `med-intervals` | — | — |
@@ -457,6 +457,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-21 (Robert Bo Davis): Code review 2026-11-21, from a reviewer's reading, not re-verified by the backlog session. Design finding from the connector review.
 - 2026-11-25 (plan/account-security): Cut from account-security by its planner (2026-11-25) to keep that PRD at seven slices: two-factor and the breached-password check, editable account settings, one assistant in several groups go to account-security-2 (to write, after account-security). Note for its planner: Better Auth's twoFactor gates only password sign-in, so the email link and code need the second factor too.
 - 2026-11-28 (plan/account-security-2): Cut from account-security-2 by its planner (2026-11-28; the user kept the five follow-ups there, a397): B-338 to account-security-3 (after account-security-2), B-85 to account-security-4 (after account-security-3: enrollment on the settings page, breached check on its password change), B-340 to connectors-6 (after account-security-2; needs a product question: one connection over several groups vs one per group, since verify finds the grant by user and client). Better Auth 1.7.25 notes in plans/account-security-2-prd.md, Notes.
+- 2026-11-29 (plan/connectors-6): Planned in connectors-6 (2026-11-29): one connection reaches several groups (the user, a546); six slices, plans/connectors-6-plan.md
 
 ### B-343 · bug · The break-glass database grant (pnpm db:access grant) very likely fails on Neon: it sends a SCRAM verifier, which the runbook records Neon rejecting
 
