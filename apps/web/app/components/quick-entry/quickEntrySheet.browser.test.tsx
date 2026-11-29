@@ -9,7 +9,7 @@ import { renderWithDevice } from "../../../test/device";
 import { found, waitUntil } from "../../../test/found";
 import { fx, TEST_GROUP } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
-import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
+import { closeQuickEntry, openQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { QUICK_ENTRY_PLACEHOLDER, READER_REFUSAL } from "./quickEntryCopy";
 
 // Quick entry from any group page: the frame's
@@ -95,10 +95,12 @@ describe("the quick entry sheet", () => {
     await expect.element(quickButton()).toBeVisible();
   });
 
-  test('a reader gets the button, and "bp 120/80" shows no Save, only why', async () => {
+  test('a reader gets no button; opened another way, "bp 120/80" shows no Save, only why', async () => {
     const device = await open({ role: "viewer" });
     await expect.element(page.getByText(/· reader/)).toBeVisible();
-    await openSheet();
+    expect(quickButton().query()).toBeNull();
+    openQuickEntry();
+    await expect.element(sheet()).toBeVisible();
     await userEvent.fill(box(), "bp 120/80");
     await expect.element(sheet().getByText(READER_REFUSAL)).toBeVisible();
     expect(cards()).toEqual([]);
