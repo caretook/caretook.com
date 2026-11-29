@@ -29,7 +29,7 @@ Notes for every wave:
 
 **Wave 25 green:** CI components run 46216712626 on e5686921 (green); sync: no merge needed. PR #381; Codex review and browser `--changed --base dev` (roundtrip, sign-in, session-end, ui, marketing; no `--suite` unasked) running. Server :6273.
 
-**Codex on e568692:** 2 findings. Pull-to-refresh second finger leaves `armed` (breaking): back to slice 120's agent to fix, then re-merge. Pass log delete under a filter: B-1100 (fixes-bug), replied and resolved.
+**Codex on e568692:** 2 findings. Pull-to-refresh second finger leaves `armed` (breaking): fixed b440c6e37, re-merged bd408070c, replied and resolved. Pass log delete under a filter: B-1100 (fixes-bug), replied and resolved.
 
 Follow-up from slice 116: B-1099 (fixes-bug): Undo of a deleted round re-logs as new rows credited to whoever undid it.
 
