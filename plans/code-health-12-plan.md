@@ -8,14 +8,14 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher). Slice agents on opus.
 
-**Now (2026-11-29):** wave 3 landed in dev through PR #405 (dev 48ce41f) at tier integration (run 46248587850; its resetStaging.int.test.ts failure was a flake outside this branch, filed B-1122), without Codex review (out of credits). Land refused once on a live dev brake (B-1103): `risa sync --force` (baa1443f8, docs only) and a quick check fixed it. Slice 3 worktree removed; hot files back to the guard alone. Slice 3 touched no top-level `packages/data/src/` file and skipped nothing. Next: wave 4 (slice 4, `packages/data/src/db/`). At its start re-check running topics (`risa backlog prd list`): free-limits-2 holds `schema/auth/`, `schema/care-groups/inviteRules.ts`, `migrations/`; set hot files to the guard plus `packages/data/src/db/`. `LEFT` so far: `packages/auth/src/limits.ts`, `tickets.ts` (free-limits-2). Lessons: run Prettier after every _Status_ edit; integration flakes in touched files need a rerun; dev moves fast, so land right after the gate; a live dev brake makes land ask for `risa sync --force` and a check.
+**Now (2026-11-29):** wave 4 started after a takeover (no cut-off landing; nothing in flight). Wave 3 landed in dev through PR #405 (dev 48ce41f), without Codex review (out of credits). Slice 4: worktree code-health-12-4 made, agent spawned on opus. Running topics at its start: free-limits-2 (hot `schema/auth/`, `schema/care-groups/inviteRules.ts`, `migrations/`), marketing-4 (nothing under `packages/`); med-intervals no longer runs, so `schema/medications/` is swept. Hot files set to the guard plus `packages/data/src/db/`. Backlog ingest at the boundary: nothing new for this topic. `LEFT` so far: `packages/auth/src/limits.ts`, `tickets.ts` (free-limits-2). Lessons: run Prettier after every _Status_ edit; integration flakes in touched files need a rerun; dev moves fast, so land right after the gate; a live dev brake makes land ask for `risa sync --force` and a check.
 
 | Slice | Wave | State   | Merge into `prd/code-health-12` (slice commits) |
 | ----- | ---- | ------- | ----------------------------------------------- |
 | 1     | 1    | landed  | 93c65dff8 (549102efd)                           |
 | 2     | 2    | landed  | 81ec88e1e (518daafea)                           |
 | 3     | 3    | landed  | 62946ec88 (25d887abb)                           |
-| 4     | 4    | planned |                                                 |
+| 4     | 4    | running |                                                 |
 | 5     | 5    | planned |                                                 |
 | 6     | 6    | planned |                                                 |
 
