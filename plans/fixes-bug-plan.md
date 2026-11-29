@@ -10,13 +10,13 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State          | Merge |
-| ----- | ------ | -------------- | ----- |
-| 103   | B-1066 | started (opus) |       |
+| Slice | Item   | State         | Merge     |
+| ----- | ------ | ------------- | --------- |
+| 103   | B-1066 | merged (opus) | 94a0806b9 |
 
 **Wave 30 landed** (2026-11-28): PR #357 (dev 25fd267), Codex clean, CI full green (run 46191467761) + components recheck after a forced dev sync (run 46193386601); to-test `2026-11-28-1654-fixes-bug.md`. B-1049 (test only), B-1053, B-1071 done; prd-code-health-4 told B-1071 is in dev. Slice worktrees removed.
 
-**Wave 31 (running):** code-health-5 landed (PR #367, dev 15c4c1c); dev synced. Slice 103 (B-1066) on opus. Hot files: careGroupService.ts, groupDelete.int.test.ts. B-1046 stays open for report 2 (needs a lead). Held: B-750, B-752. Gotcha: prettier pads the Status table, so match rows by number, not text.
+**Wave 31 (running):** code-health-5 landed (PR #367, dev 15c4c1c); dev synced. Slice 103 (B-1066, opus) handed off (check green on b8b911246) and merged; CI gate next. Hot files: careGroupService.ts, groupDelete.int.test.ts. B-1046 stays open for report 2 (needs a lead). Held: B-750, B-752. Gotcha: prettier pads the Status table, so match rows by number, not text.
 
 ## Wave 1
 
