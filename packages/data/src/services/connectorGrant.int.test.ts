@@ -260,17 +260,18 @@ describe("connectorGrantService.grantGroups", () => {
   it("refuses the whole list when one group fails, and keeps the old set", async () => {
     const w = await world();
     const second = await secondGroup(w);
-    const { group: off } = await createGroup(w.owner, [{ user: w.caretaker.user, role: "caretaker" }]);
-    const { group: notMine } = await createGroup(w.owner);
+    // Other owners start these: each account may start only a few groups.
+    const { group: off } = await createGroup(w.admin, [{ user: w.caretaker.user, role: "caretaker" }]);
+    const { group: notMine } = await createGroup(w.viewer);
     ok(
-      await careGroupService.update(w.owner.ctx, {
+      await careGroupService.update(w.viewer.ctx, {
         filter: byId(notMine.id),
         data: { connectorsEnabled: true },
       }),
     );
-    const viewerIn = await createGroup(w.owner, [{ user: w.caretaker.user, role: "viewer" }]);
+    const viewerIn = await createGroup(w.admin, [{ user: w.caretaker.user, role: "viewer" }]);
     ok(
-      await careGroupService.update(w.owner.ctx, {
+      await careGroupService.update(w.admin.ctx, {
         filter: byId(viewerIn.group.id),
         data: { connectorsEnabled: true },
       }),
@@ -414,8 +415,9 @@ describe("connectorGrantService.verify", () => {
     const verified = ok(
       await connectorGrantService.verify(tokenFor(w.caretaker.user.id, clientId), validate),
     );
-    expect(verified.groups).toEqual(
-      ok(granted).map((g) => ({
+    const byGroup = (a: { groupId: string }, b: { groupId: string }) => a.groupId.localeCompare(b.groupId);
+    expect([...verified.groups].sort(byGroup)).toEqual(
+      [...ok(granted)].sort(byGroup).map((g) => ({
         groupId: g.groupId,
         role: "caretaker",
         scope: g.scope,
@@ -441,15 +443,15 @@ describe("connectorGrantService.verify", () => {
       { groupId: third.id, scope: "read" },
     ]);
     const groupsNow = async () =>
-      ok(await connectorGrantService.verify(tokenFor(w.caretaker.user.id, clientId), validate)).groups.map(
-        (g) => g.groupId,
-      );
+      ok(await connectorGrantService.verify(tokenFor(w.caretaker.user.id, clientId), validate))
+        .groups.map((g) => g.groupId)
+        .sort();
     // Switched off by hand, leaving the grant live: verify alone keeps it out.
     await getDb()
       .update(careGroupSchema)
       .set({ connectorsEnabled: false })
       .where(eq(careGroupSchema.id, second.id));
-    expect(await groupsNow()).toEqual([w.group.id, third.id]);
+    expect(await groupsNow()).toEqual([w.group.id, third.id].sort());
     // Membership removed by hand, leaving the grant live.
     await getDb()
       .delete(careGroupMemberSchema)
