@@ -3,15 +3,13 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 
 import { Printer } from "lucide-react";
 import { PrintAllergies, PrintConditions } from "~/components/medications";
+import { loadPrintData, MedicationSheet, usePrintSheet } from "~/components/print/medications";
 import { BackLink, Button } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { loadAllergies, useAllergies } from "~/lib/medications/allergies.sync";
 import { loadConditions, useConditions } from "~/lib/profiles/conditions.sync";
-import { loadPrintData } from "./loadPrintData";
-import { MedicationSheet } from "./MedicationSheet";
-import { usePrintSheet } from "./usePrintSheet";
 
 // Shared by web + native. The printable medication sheet: the recipient,
 // their current medications, those stopped in the last 90 days, and who to

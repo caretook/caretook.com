@@ -3,9 +3,9 @@ import type { AllergyRows } from "~/lib/medications/allergies.sync";
 import type { ConditionRows } from "~/lib/profiles/conditions.sync";
 
 import { PrintAllergies, PrintConditions } from "~/components/medications";
+import { loadPrintData, MedicationSheet, usePrintSheet } from "~/components/print/medications";
 import { loadAllergies, useAllergies } from "~/lib/medications/allergies.sync";
 import { loadConditions, useConditions } from "~/lib/profiles/conditions.sync";
-import { loadPrintData, MedicationSheet, usePrintSheet } from "../../medications/print";
 
 // The medication list in the booklet: the list's own printed sheet, with the
 // allergies and active conditions at its top as on its own page. It keeps

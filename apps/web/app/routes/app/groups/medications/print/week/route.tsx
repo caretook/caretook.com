@@ -3,15 +3,12 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 
 import { Printer } from "lucide-react";
 import { useSearchParams } from "react-router";
+import { loadWeeklyData, useWeeklySheet, WEEK_START_PARAM, WeeklyChart } from "~/components/print/weekly";
 import { BackLink, Button } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
-import { loadWeeklyData } from "./loadWeeklyData";
-import { useWeeklySheet } from "./useWeeklySheet";
 import { WeekPicker } from "./WeekPicker";
-import { WEEK_START_PARAM } from "./weeklySheet";
-import { WeeklyChart } from "./WeeklyChart";
 
 // Shared by web + native. The weekly bedside sheet: a week's chart with a box
 // per pass, medication and day (G, S or R to mark, and initials), read from the device's local copy (live), so it prints offline. The week
