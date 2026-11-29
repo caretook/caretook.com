@@ -293,6 +293,13 @@ const timelineEntry = softDelete({
     }
     if (data.deleted_at) return remove(ctx, op.id);
     const content = mapped(TIMELINE_CONTENT, data);
+    // An Undo of one's own dose delete: the same row back, with the words the
+    // device kept (the delete scrubbed them here).
+    if ("deleted_at" in data) {
+      const restored = await timelineEntryService.restoreOwnDose(ctx, op.id, content);
+      if (isError(restored)) return restored;
+      if (restored) return applied;
+    }
     return Object.keys(content).length === 0 ? applied : update(ctx, op, content);
   },
 });

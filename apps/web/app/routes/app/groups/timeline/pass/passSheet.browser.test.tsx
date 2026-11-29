@@ -21,7 +21,7 @@ import * as passSheet from "./route";
 // The row's ⋯ menu is the entries' (Edit, Copy link, Delete for writers;
 // Copy link for viewers): Edit opens the sheet, Delete removes the round with
 // no confirm (every dose of the round, even under a filter showing only
-// some), and its toast's Undo logs the doses again.
+// some), and its toast's Undo brings the same doses back.
 
 const ROUTES: DeviceRoute[] = [
   {
@@ -204,6 +204,12 @@ const openMenu = async () => {
   await userEvent.click(await found(actions));
   await waitUntil(() => menuItems().length > 0, "the round's ⋯ menu");
 };
+/** The round's dose rows by id: who logged each, and whether it's live. */
+const authors = (device: { query: <T>(sql: string, p?: unknown[]) => Promise<T[]> }) =>
+  device.query<{ id: string; created_by: string | null; live: number }>(
+    "SELECT id, created_by, deleted_at IS NULL AS live FROM timeline_entry WHERE kind = 'dose' AND json_extract(details, '$.passLogId') = ? ORDER BY id",
+    [LOG],
+  );
 const REMOVED_TOAST = () => document.querySelector<HTMLElement>(`[data-pass-log-removed="${LOG}"]`);
 
 describe("a pass log's ⋯ menu", () => {
@@ -231,6 +237,8 @@ describe("a pass log's ⋯ menu", () => {
 
   test("Delete removes every dose in the round with no confirm; the toast's Undo brings them back", async () => {
     const device = await open();
+    const before = await authors(device);
+    expect(before.map((r) => r.id).sort()).toEqual([DA.id, DB.id, DC.id].sort());
     await openMenu();
     await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
     await expect.poll(row).toBeNull();
@@ -258,6 +266,18 @@ describe("a pass log's ⋯ menu", () => {
       ]),
     );
     expect(back).toHaveLength(3);
+
+    // The same rows came back (no new doses), each its author's, and the
+    // upload is their restore: a PATCH clearing deleted_at with the words the
+    // delete scrubbed, never a new PUT.
+    const ids = [DA.id, DB.id, DC.id];
+    expect(await authors(device)).toEqual(before);
+    const ops = (await device.queued()).filter((op) => ids.includes(op.id));
+    expect(ops.some((op) => op.op === "PUT")).toBe(false);
+    const undone = ops.filter((op) => op.data && "deleted_at" in op.data && op.data.deleted_at === null);
+    expect(undone.map((op) => op.id).sort()).toEqual([...ids].sort());
+    for (const op of undone)
+      expect(JSON.parse(String(op.data?.details))).toMatchObject({ amount: "1 tablet" });
   });
 
   test("under a filter that shows part of the round, Delete still removes every dose in it, and Undo brings them all back", async () => {

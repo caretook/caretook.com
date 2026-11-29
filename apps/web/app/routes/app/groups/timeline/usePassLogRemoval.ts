@@ -4,7 +4,7 @@ import type { LoggedDose } from "~/lib/medications/passLogs.sync";
 import { useCallback, useState } from "react";
 import { toast } from "~/components/ui";
 import { isDoseEntry, removeDoses, toMedicationEntry } from "~/lib/medications/medications.sync";
-import { passLogDosesQuery, relogPassLog } from "~/lib/medications/passLogs.sync";
+import { passLogDosesQuery, restorePassLog } from "~/lib/medications/passLogs.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { getSync } from "~/lib/sync";
 
@@ -13,8 +13,8 @@ import { getSync } from "~/lib/sync";
  * dose of the round read from the local database (`passLogDosesQuery`, as
  * the pass sheet reads them, so a tag or search filter hiding some of them
  * changes nothing) and soft-deleted at once (`removeDoses`, a local write),
- * then a "Morning log deleted" toast whose Undo logs them again as they were
- * (`relogPassLog`). `error` is the last refusal (no permission, a medication
+ * then a "Morning log deleted" toast whose Undo brings the same doses back
+ * as they were (`restorePassLog`). `error` is the last refusal (no permission, a medication
  * gone), shown by the list.
  */
 export function usePassLogRemoval(groupId: string) {
@@ -29,11 +29,7 @@ export function usePassLogRemoval(groupId: string) {
         return entry && isDoseEntry(entry) ? [entry] : [];
       });
       // Kept before the delete: the server scrubs a deleted dose's words.
-      const kept: LoggedDose[] = doses.map((d) => ({
-        occurredAt: d.occurredAt,
-        timeZone: d.timeZone,
-        details: d.details,
-      }));
+      const kept: LoggedDose[] = doses.map((d) => ({ id: d.id, details: d.details }));
       const result = await removeDoses(
         db,
         doses.map((d) => d.id),
@@ -41,8 +37,7 @@ export function usePassLogRemoval(groupId: string) {
       if (!result.ok) return setError(result.error);
       toast({
         message: `${passName?.trim() || "Medication"} log deleted`,
-        undo: () =>
-          void relogPassLog(db, groupId, kept).then((back) => setError(back.ok ? null : back.error)),
+        undo: () => void restorePassLog(db, kept).then((back) => setError(back.ok ? null : back.error)),
         data: { "data-pass-log-removed": passLogId },
       });
     },
