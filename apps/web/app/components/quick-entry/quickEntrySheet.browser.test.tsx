@@ -10,7 +10,7 @@ import { found, waitUntil } from "../../../test/found";
 import { fx, TEST_GROUP } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
-import { READER_REFUSAL } from "./quickEntryCopy";
+import { QUICK_ENTRY_PLACEHOLDER, READER_REFUSAL } from "./quickEntryCopy";
 
 // Quick entry from any group page: the frame's
 // header button opens the group layout's sheet, which holds the same box as
@@ -62,6 +62,8 @@ afterEach(() => {
 });
 
 describe("the quick entry sheet", () => {
+  expect(QUICK_ENTRY_PLACEHOLDER).toBe("Jot down what happened…");
+  await expect.element(box()).toHaveAttribute("placeholder", QUICK_ENTRY_PLACEHOLDER);
   test('the header button opens it on a group page; "bp 120/80" saves, it stays open, and its Undo removes the entry', async () => {
     const device = await open();
     await expect.element(page.getByText(PROVIDERS_URL)).toBeVisible();
