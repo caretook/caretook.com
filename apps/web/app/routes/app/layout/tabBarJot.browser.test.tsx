@@ -125,15 +125,21 @@ describe("the Jot circle", () => {
     await expect.element(page.getByText(/· reader/)).toBeVisible();
     await expect.poll(() => barOrder()).toEqual(["Timeline", "Planner", "Medications", "Providers"]);
     expect(circle().query()).toBeNull();
-    expect(bar()!.querySelector("[data-tab-bar-jot]")).toBeNull();
-    const b = bar()!.getBoundingClientRect();
-    const links = [...bar()!.querySelectorAll<HTMLElement>("a")].map((a) => a.getBoundingClientRect());
-    const width = links[0]!.width;
-    for (const r of links) expect(r.width).toBeCloseTo(width, 0);
+    const nav = bar()!;
+    expect(nav.querySelector("[data-tab-bar-jot]")).toBeNull();
+    const b = nav.getBoundingClientRect();
+    const [first, second, third, fourth] = [...nav.querySelectorAll<HTMLElement>("a")].map((a) =>
+      a.getBoundingClientRect(),
+    );
+    if (!first || !second || !third || !fourth) throw new Error("four tab links");
+    for (const r of [second, third, fourth]) expect(r.width).toBeCloseTo(first.width, 0);
     // Edge to edge inside the bar's 2px padding, with no gap between the halves.
-    expect(links[0]!.left - b.left).toBeCloseTo(2, 0);
-    expect(b.right - links[3]!.right).toBeCloseTo(2, 0);
-    expect(links[2]!.left - links[1]!.right).toBeCloseTo(0, 0);
+    const left = first.left - b.left;
+    const right = b.right - fourth.right;
+    const gap = third.left - second.right;
+    expect(left).toBeCloseTo(2, 0);
+    expect(right).toBeCloseTo(2, 0);
+    expect(gap).toBeCloseTo(0, 0);
   });
 
   test("a Viewer at 640 and 1280: no fixed Jot button", async () => {
