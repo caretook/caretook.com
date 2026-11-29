@@ -14,7 +14,7 @@
 
 | Slice | Wave | State   | Merge into `prd/code-health-13` (slice commits) |
 | ----- | ---- | ------- | ----------------------------------------------- |
-| 1     | 1    | merged  | 87a6c10a6 (11fae541d, a61fe9576)                 |
+| 1     | 1    | merged  | 87a6c10a6 (11fae541d, a61fe9576)                |
 | 2     | 2    | planned |                                                 |
 | 3     | 3    | planned |                                                 |
 | 4     | 4    | planned |                                                 |
