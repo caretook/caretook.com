@@ -36,9 +36,29 @@ const GATED_PATHS: ReadonlySet<string> = new Set([
   "/verify-email",
 ]);
 
-/** Where an email link lands while two-factor waits: sign-in's code step, then the link's own target. */
-export const twoFactorStepUrl = (redirectTo: string) =>
-  `/sign-in?${new URLSearchParams({ step: "two-factor", redirectTo }).toString()}`;
+/** The app's home, where sign-in goes when `redirectTo` is left out. */
+const APP_HOME = "/app";
+
+/** An app path to carry on to: our own origin's, never `//host` or a control character. */
+const appPath = (to: string) => {
+  if (
+    !to.startsWith("/") ||
+    to.startsWith("//") ||
+    [...to].some((c) => c < " " || c === "\x7f" || c === "\\")
+  )
+    return null;
+  return to === APP_HOME ? null : to;
+};
+
+/**
+ * Where an email link lands while two-factor waits: sign-in's code step,
+ * then the link's own target. The same URL as the web app's
+ * `accountUrls.twoFactor` (a home or unsafe target is left out).
+ */
+export const twoFactorStepUrl = (redirectTo: string) => {
+  const to = appPath(redirectTo);
+  return `/sign-in?${new URLSearchParams({ step: "two-factor", ...(to ? { redirectTo: to } : {}) }).toString()}`;
+};
 
 /**
  * Records a sign-in challenge for `userId`, as the plugin does after a

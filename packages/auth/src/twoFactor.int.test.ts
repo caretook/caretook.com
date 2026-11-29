@@ -282,6 +282,9 @@ describe("signing in with two-factor on", () => {
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe(twoFactorStepUrl("/app/groups"));
     expect(res.headers.get("location")).toBe("/sign-in?step=two-factor&redirectTo=%2Fapp%2Fgroups");
+    // Another origin's address is never carried.
+    expect(twoFactorStepUrl("//elsewhere.example.com/app")).toBe("/sign-in?step=two-factor");
+    expect(twoFactorStepUrl("https://elsewhere.example.com/app")).toBe("/sign-in?step=two-factor");
     expect(res.headers.get("set-auth-token")).toBeNull();
     expect(device.cookies.has(SESSION_COOKIE)).toBe(false);
     expect(await sessions(account.id)).toBe(before);
@@ -296,6 +299,8 @@ describe("signing in with two-factor on", () => {
     const res = await device.get("/verify-email", { token, callbackURL: "/app" });
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe(twoFactorStepUrl("/app"));
+    // Home is left out, as the web app's own link to the step does.
+    expect(res.headers.get("location")).toBe("/sign-in?step=two-factor");
     expect(device.cookies.has(SESSION_COOKIE)).toBe(false);
     expect(await sessions(account.id)).toBe(before);
     // The address is verified all the same.
