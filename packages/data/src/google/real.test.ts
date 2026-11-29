@@ -3,7 +3,7 @@ import type { calendar_v3 } from "@googleapis/calendar";
 import { describe, expect, it } from "vitest";
 import { fromGoogle } from "./real";
 
-// The real client's reading of Google's event (calendars-2): a typed fixture
+// The real client's reading of Google's event: a typed fixture
 // of the API's own shape, so a renamed field fails the typecheck. Made up.
 
 const event: calendar_v3.Schema$Event = {

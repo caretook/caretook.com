@@ -254,7 +254,7 @@ export const prependNoteSection = (doc: Y.Doc, lines: readonly NoteSectionLine[]
 
 /**
  * Put `lines` at the very end of the document (after its last block), as
- * one Yjs transaction: a connected assistant adding to a note (connectors-2).
+ * one Yjs transaction: a connected assistant adding to a note.
  * As with `prependNoteSection`, nothing already there changes, and bullets
  * start a list of their own. Returns the update it made, to store as a
  * `note_update`.

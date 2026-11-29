@@ -72,7 +72,7 @@ export type MedicationWriteOptions = { changedAt?: string | null };
 
 /**
  * A create's options: `via` (server only, never from a device) is the
- * assistant a member added it through ("Claude"; connectors-3), put on the
+ * assistant a member added it through ("Claude"), put on the
  * "started" entry as `timelineEntryService.create` puts it on an entry.
  */
 export type MedicationCreateOptions = MedicationWriteOptions & { via?: string | null };
