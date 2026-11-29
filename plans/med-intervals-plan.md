@@ -13,13 +13,13 @@
 | 5     | 4    | landed  | cffb7e819, fix d1616eba7 (0a1dd6ac6, 8cd775052, d5b8e9b73, 3de592475) |
 | 8     | 4    | landed  | 4bbca2df9 (2edc92a0d, 8a9a39ac6)                                      |
 | 6     | 5    | landed  | 55721cdb7 (d785c82b3, 649eb4cf5, 8c7bd2f80)                           |
-| 7     | 6    | planned |                                                                       |
+| 7     | 6    | started |                                                                       |
 
 **From the user:** (none yet)
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now (2026-11-29):** **wave 5 landed** in dev as 3e50ce4 through PR #393 (slice 6 with B-1116 and B-1110; components green on 23ed723, run 46239604608, after two dev-brake syncs; Codex out of credits, so landed `--no-review`). Docs folded (connectors.md sheet `at`); report filed; to-test `to-test/2026-11-29-0254-med-intervals.md`. **Next: wave 6 (slice 7, opus)** in a fresh session after `risa sync`; then the last landing and `risa rm med-intervals`. B-938 stays in progress (med-intervals-2 finishes it). Notes for slice 7: `intervalSlots` needs `now` (the weekly sheet needs its own grid walk or an option); the connector's `dose_schedule` reads no doses, so from given shows no next once given (wording); `logPastDoses`' `slotIdOf` keys by the current schedule, like `log_dose`; `lockDoseSlot` keys by medication, day and time (two fall-back instances share a lock: over-locks only); from due over 4 h, a dose 2–4 h after an overdue instance answers nothing (window rule); `DueDoses.tomorrow` is read only by the strip.
+**Now (2026-11-29):** wave 5 landed in dev as 3e50ce4 (PR #393, `--no-review`: Codex out of credits); to-test `to-test/2026-11-29-0254-med-intervals.md`. **Wave 6 started** in a fresh session: `risa sync` up to date; slice 7 worktree made, agent spawned on opus. Then the last landing and `risa rm med-intervals`. B-938 stays in progress (med-intervals-2 finishes it). Notes for slice 7: `intervalSlots` needs `now` (the weekly sheet needs its own grid walk or an option); the connector's `dose_schedule` reads no doses, so from given shows no next once given (wording); `logPastDoses`' `slotIdOf` keys by the current schedule, like `log_dose`; `lockDoseSlot` keys by medication, day and time (two fall-back instances share a lock: over-locks only); from due over 4 h, a dose 2–4 h after an overdue instance answers nothing (window rule); `DueDoses.tomorrow` is read only by the strip.
 
 ## Architectural decisions
 
