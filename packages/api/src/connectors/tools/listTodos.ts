@@ -5,6 +5,7 @@ import { zonedIso, zonedIsoOrNull } from "../time";
 import { DEFAULT_DAYS_BACK, daysAgo, LIST_PAGE_MAX, pageOf, pagingInput } from "./readSupport";
 import { asMember, loadGroup, loadMembers } from "./shared";
 import { tagsByRecord, tagsOf, tagsSuffix } from "./tagSupport";
+import { idSuffix, moreLines, peopleLines } from "./textIds";
 import { assigneeOf, doneOrder, todoOrder, todoRepeatText, todoState } from "@caretook/data/domain";
 
 const input = z.object({
@@ -86,13 +87,24 @@ export const listTodos = defineTool({
       };
     });
 
+    const relatedIds = (t: (typeof todos)[number]) =>
+      [
+        idSuffix(t.parentId, "step of todo"),
+        idSuffix(t.providerId, "provider"),
+        idSuffix(t.medicationId, "medication"),
+        ...t.linkedEntryIds.map((id) => idSuffix(id, id === t.eventId ? "linked event" : "linked entry")),
+      ].join("");
     const line = (t: (typeof todos)[number]) =>
-      `- ${t.title} [${t.state}]${t.dueOn ? ` due ${t.dueOn}${t.dueTime ? ` ${t.dueTime}` : ""}` : ""}${t.assignee?.name ? ` (${t.assignee.name})` : ""}${tagsSuffix(t.tags)}`;
+      `- ${t.title} [${t.state}]${t.dueOn ? ` due ${t.dueOn}${t.dueTime ? ` ${t.dueTime}` : ""}` : ""}${t.assignee?.name ? ` (${t.assignee.name})` : ""}${idSuffix(t.id)}${relatedIds(t)}${tagsSuffix(t.tags)}`;
     const text = todos.length
       ? [
           `${todos.length} todo${todos.length === 1 ? "" : "s"} (${timeZone}):`,
           ...todos.map(line),
-          ...(page.nextCursor ? ["More: call again with nextCursor."] : []),
+          ...peopleLines(
+            "Assigned to",
+            todos.map((t) => t.assignee),
+          ),
+          ...moreLines(page.nextCursor),
         ].join("\n")
       : status === "open"
         ? "No open todos."
