@@ -170,6 +170,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `code-health-14` | — | `code-health-9` | — | — |
 | `med-intervals-3` | — | `med-intervals-2` | — | — |
 | `med-intervals-4` | — | `med-intervals-3` | — | — |
+| `onboarding-4` | — | `onboarding-3`, `code-health-10` | — | — |
 
 ## Summary
 
@@ -214,7 +215,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-665 | change | triaged | onboarding-3 |  | Remove the standalone Invite someone notice from the Timeline; inviting lives in the onboarding setup steps |
 | B-750 | bug | triaged | ci-flakes |  | Second-zone failures past the filing cap: test files that fail in America/New_York beyond the release tier's 10 filings |
 | B-752 | bug | triaged | ci-flakes | prd/fixes-bug | timelineJump.browser.test.tsx can hang a components shard in CI |
-| B-759 | feature | triaged | onboarding-3 |  | Install-the-app tip on mobile browsers: a step in onboarding, then a dismissable tip at sign-in until installed or 'never show again' |
+| B-759 | feature | triaged | onboarding-4 |  | Install-the-app tip on mobile browsers: a step in onboarding, then a dismissable tip at sign-in until installed or 'never show again' |
 | B-795 | chore | triaged |  |  | Clean Caretook's history of the orchestration tooling and its bloat |
 | B-831 | feature | triaged | data-rights-3 |  | Inactive group scrub: a care group with no member sign-in for X days gets a cycle of reminder emails, then its data is scrubbed automatically |
 | B-853 | chore | triaged | marketing |  | Connect ChatGPT (Developer mode) and Claude to a care group by hand on staging before the marketing link is shared |
@@ -286,7 +287,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1152 | feature | triaged | account-security-6 |  | QR code on the two-factor setup card (needs a new dependency, the user's approval); cut from B-85 |
 | B-1153 | change | landed | fixes-ui | prd/fixes-ui | Hide Jot from Viewers: no Jot tab in the phone footer nav and no fixed Jot button (bottom right) on tablet and desktop, and its / and Cmd/Ctrl+K shortcuts off; today they see it and get the reader refusal |
 | B-1154 | change | landed | fixes-ui | prd/fixes-ui | Pull to refresh on phones: the header and footer navs stay fixed while the page pulls down, which… |
-| B-1155 | chore | in-progress | fixes-nit | prd/fixes-nit | Connect: drop submitConnectPage's plain scope fallback now that the consent page posts scope:<groupId> (testing.ts, oauth.int.test.ts may still send it) |
+| B-1155 | chore | ready | fixes-nit | prd/fixes-nit | Connect: drop submitConnectPage's plain scope fallback now that the consent page posts scope:<groupId> (testing.ts, oauth.int.test.ts may still send it) |
 | B-1156 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/medications/print/print.browser.test.tsx: the weekly chart Next, Previous and … |
 | B-1157 | change | triaged | fixes-ui |  | Hide the empty Timeline's 'Add an entry' button from Viewers: it opens Jot, where they get the reader refusal |
 | B-1158 | chore | triaged | fixes-nit |  | Share useSubmitOnce: lift it out of routes/account/AuthCard.tsx so the two-factor card uses it instead of its own busy guard |
@@ -294,7 +295,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1160 | feature | triaged | med-intervals-4 |  | As-needed Med times: a Med time given as needed, its medications together (B-981's other half, split by the user a561) |
 | B-1161 | bug | triaged | fixes-ui |  | Sign-in two-factor step: a locked account (ACCOUNT_TEMPORARILY_LOCKED, 15 minutes) shows the generic 'wait a minute' message |
 | B-1162 | change | triaged | code-health-15 |  | FormData text reads onto core/form.ts formString: the local text helpers in contactForm, periodFormData, providerFormData, todoFormData, detailsFormData, basicsFormData, helpActions, accountActions, suppressionsData, and the inline typeof reads in devices, assistants, home route, memberContact, PublicForm |
-| B-1163 | chore | in-progress | fixes-nit | prd/fixes-nit | Leftovers of code-health-9: libLayout.test.ts's comment says files still hold SQL, and three trimmed wordings in components.md |
+| B-1163 | chore | ready | fixes-nit | prd/fixes-nit | Leftovers of code-health-9: libLayout.test.ts's comment says files still hold SQL, and three trimmed wordings in components.md |
 
 ## Items
 
@@ -705,12 +706,13 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 ### B-759 · feature · Install-the-app tip on mobile browsers: a step in onboarding, then a dismissable tip at sign-in until installed or 'never show again'
 
 - status: triaged
-- prd: onboarding-3
+- prd: onboarding-4
 - owner:
 - commit:
 
 - 2026-11-24 (Robert Bo Davis): From the user (2026-11-24). Show only in a mobile browser that isn't already running the installed app (display-mode: standalone / navigator.standalone). (1) Onboarding: when the setup flow runs on a mobile device, one step explains installing Caretook to the home screen. (2) Sign-in: each time the user signs in from a mobile browser that isn't the installed app, a dismissable tip. Dismiss means it comes back at the next sign-in; 'Never show me again' stops it for good (store it per user, e.g. in user preferences, so it holds across devices). Android: the button triggers the browser's install prompt (beforeinstallprompt). iOS can't be triggered: show the Share, Add to Home Screen steps. Why: the app is already installable (B-360: site.webmanifest, standalone, service worker) but nothing tells people; installing also protects the offline copy from iOS clearing storage of sites unused for about a week. Toast/tip may use B-669 the shared toast system.
 - 2026-11-25 (plan/onboarding-2): Moved to onboarding-3 by the onboarding-2 planner (2026-11-25): onboarding-2 is at six slices. Its install step joins onboarding-2's setup pages (routes/app/groups/setup/) and the sign-in tip can use the two-action toast slice 4 adds.
+- 2026-11-29 (plan/onboarding-3): Moved to onboarding-4 by the onboarding-3 planner (2026-11-29): onboarding-3 is at six slices and shares no code with it. For its planner: a dismissal 'until the next sign-in' can be a local key under caretook:settings:<user>, which sign-out clears, so no sign-in file changes; the Never choice is a preference. The setup step touches routes/app/groups/setup/ (code-health-10's hot file while it runs) and must not count as an unfinished step.
 
 ### B-795 · chore · Clean Caretook's history of the orchestration tooling and its bloat
 
@@ -1443,10 +1445,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1155 · chore · Connect: drop submitConnectPage's plain scope fallback now that the consent page posts scope:<groupId> (testing.ts, oauth.int.test.ts may still send it)
 
-- status: in-progress
+- status: ready
 - prd: fixes-nit
 - owner: prd/fixes-nit
-- commit:
+- commit: 5a8df5186
 
 - 2026-11-29 (prd/connectors-6): From connectors-6 slice 4's hand-off: the page no longer sends plain scope; the fallback in packages/api/src/connectors/connect.ts only serves test helpers.
 
@@ -1516,9 +1518,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1163 · chore · Leftovers of code-health-9: libLayout.test.ts's comment says files still hold SQL, and three trimmed wordings in components.md
 
-- status: in-progress
+- status: ready
 - prd: fixes-nit
 - owner: prd/fixes-nit
-- commit:
+- commit: a417a7920
 
 - 2026-11-29 (prd/code-health-9): apps/web/app/libLayout.test.ts:87 still says 'The files below still hold some' though SQL_EXCEPTIONS is empty. The code-health-9 docs fold (388cf50ff) shortened docs/domain/components.md to stay in budget and lost meaning: Size dropped 'regions' from 'split out a loader, hook, regions'; the lint gotcha says 'browser tests, test/, worlds' for '*.browser.test.tsx, test/ and *World.tsx'; the wait-on-an-element gotcha dropped 'since settle covers the database only' and says 'first' for 'before acting'. Restore what matters, trimming elsewhere (doc is at exactly 10240 B).
