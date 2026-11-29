@@ -4,7 +4,7 @@ import { addDays } from "../core/entryTiming";
 import { ruleText, SERIES_LIMITS, WEEKDAYS } from "../appointments/repeatRule";
 import { findVocabulary, vocabularyWord } from "./quickEntryVocabulary";
 
-// Quick entry's repeats (planner-3, B-254): "bins out every monday" is a
+// Quick entry's repeats (B-254): "bins out every monday" is a
 // todo that repeats weekly on Monday. A phrase opens with a `repeatWord` row
 // of the vocabulary ("every", "daily", "weekly", "monthly"); this module
 // reads the rest of it. Pure and client-safe, with no rrule: rules are built

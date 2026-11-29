@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { CALENDAR_ITEM_KINDS, calendarItems } from "./calendarItems";
 import { calendarText, calendarWhen } from "./calendarText";
 
-// calendarText (appointments-2): generic by default, details only at the
+// calendarText: generic by default, details only at the
 // `details` level, and never anything a CalendarItem doesn't carry. Times
 // on the appointments area's week (Thu 19 Nov 2026), names made up.
 

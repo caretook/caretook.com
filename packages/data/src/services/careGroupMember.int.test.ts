@@ -260,8 +260,8 @@ const racing = async <A, B>(first: (tx: Tx) => Promise<A>, second: () => Promise
   }
 };
 
-// The target row is locked before its role is read (account-security slice
-// 1, B-336), so a change that waited on another sees the committed role.
+// The target row is locked before its role is read (B-336), so a change
+// that waited on another sees the committed role.
 describe("careGroupMemberService.updateRole: two changes at once", () => {
   it("refuses an admin's demotion of a member an owner is promoting meanwhile", async () => {
     const w = await matrixWorld();

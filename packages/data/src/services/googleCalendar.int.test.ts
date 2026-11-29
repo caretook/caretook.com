@@ -268,7 +268,7 @@ describe("pushing", () => {
 
   it("pushes no subtask, and deletes an event held for one at the next daily push", async () => {
     const { owner, group, appointment, todo } = await setup();
-    // `held` was pushed while it was top-level (as before todo-subtasks-3); `fresh` is made a subtask.
+    // `held` was pushed while it was top-level (as before subtasks were kept off Google); `fresh` is made a subtask.
     const held = ok(
       await todoService.create(owner.ctx, {
         groupId: group.id,

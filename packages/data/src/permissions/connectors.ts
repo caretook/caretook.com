@@ -17,7 +17,7 @@ export const CONNECTORS_PERMISSIONS = {
     delete: { ...groupEntry(MANAGERS), admin: ["owned"], support: ["owned"], member: ["owned"] },
   },
 
-  // A member asking the group's owners to turn assistants on (connectors-2).
+  // A member asking the group's owners to turn assistants on.
   // The member reads their own; the group's owners and admins read every
   // member's. Only assistantRequestService (as the system) writes them.
   assistantRequestSchema: {
