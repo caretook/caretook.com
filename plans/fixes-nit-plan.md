@@ -12,10 +12,12 @@ Landing mode: **run everything through** (the user, 2026-11-21: "Run everything 
 
 Wave 1 (slices 1–3) landed in dev (72298bc8). Wave 2 (slices 4–7) landed as a1d501f7 (PR #239). Wave 3 (slice 8, B-931) landed 2026-11-26 as 30315b3 through PR #240: CI `components` green on 87f36114 (run 45916082224), browser `--changed` 2/2, Codex out of credits (`--no-review`); report a292 filed; ui-kit _Tokens_ unchanged (the /80 → `text-muted`, /40 → `text-faint` picks live in the code). Slice worktree removed.
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+| Slice | Item   | State           | Merge |
+| ----- | ------ | --------------- | ----- |
+| 13    | B-995  | starting (opus) |       |
+| 14    | B-1098 | starting (opus) |       |
 
-Idle hand-over, no slice in flight.
+**2026-11-28 (wave 7):** slices 13–14 written; B-1096 still waits on med-intervals.
 
 **2026-11-28 (fixes-nit, wave 6):** landed as b97cc35 through PR #382 (slices 11–12, B-1001, B-1064; merges 4a8543d6b, 32a4961c4). CI `components` `file` on 8c04268 (run 46220241167), its one failure dev's (project-data.test.mjs, B-1101); Codex clean; browser `--changed`: none needed. B-1067 closed as already fixed (12652460e, B-1060). to-test 2026-11-28-2232-fixes-nit.md; notifications doc folded (`groupRoleInProse`). Slice worktrees removed. Waiting: B-995 and B-1098 on code-health-8 (hot `apps/web/app/lib/`); B-1096 until med-intervals lands. Next: rotate; the next session checks those holds and writes wave 7. Format the plan with Prettier before each CI run.
 
@@ -244,5 +246,42 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/care-groups.md, docs/domai
 - [ ] No `ROLE_LABELS` map left in the three templates; each role's prose form lives once in `roles.ts`.
 - [ ] Unit test in `roles.test.ts`: every role has its prose form, with the exact words above. The notification template tests pass unchanged.
 - [ ] `risa check --quick "slice hand-off"` passes.
+
+**Blocks:** none. **Blocked by:** none.
+
+## Wave 7 (written 2026-11-28 by the orchestrator, from the triaged fixes-nit items)
+
+B-1096 still waits for med-intervals to land (its note; med-intervals is planned, not landed).
+
+## Slice 13: The reminder choices live in lib/calendars (B-995)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/calendars.md · Tests: unit (moved)
+
+**Problem.** `components/entry/RemindMeSheet.tsx` imports `~/routes/app/groups/settings/calendar/reminderChoices`, against components.md's rule that shared components never import `routes/`. `scripts/project/browser-run.test.mjs` also names the old `TimelineEntryRow` path (moved to `components/entry/` by slice 10) as a sample.
+
+**Build.** A move, no behaviour change.
+
+- `git mv` `routes/app/groups/settings/calendar/reminderChoices.ts` and its test into `apps/web/app/lib/calendars/`; point `RemindMeSheet.tsx`, `RemindersCard.tsx` and anything else a repo-wide search finds at `~/lib/calendars/reminderChoices`. No shim at the old path.
+- In `scripts/project/browser-run.test.mjs`, make the sample path name a file that exists (`components/entry/TimelineEntryRow.tsx`) only if the test is about a sample path, not the real file; keep its assertions otherwise the same.
+
+**Acceptance criteria.**
+
+- [ ] No file under `components/` imports from `routes/` for reminder choices; the old file and test are gone, the test passes at its new place.
+- [ ] `pnpm test:tooling` passes; `risa check --quick "slice hand-off"` passes.
+
+**Blocks:** none. **Blocked by:** none.
+
+## Slice 14: The care period page opens its live note through readNoteStart (B-1098)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/live-notes.md, docs/domain/care-periods.md · Tests: component (existing)
+
+**Problem.** `readCarePeriodPage` (`apps/web/app/lib/care-periods/carePeriods.sync.ts`, about line 121) reads `note_document` and `note_update` inline, the same two reads `readNoteStart` (`lib/live-notes/notes.sync.ts`) does for the entry, provider and todo loaders.
+
+**Build.** Have `readCarePeriodPage` call `readNoteStart(db, periodId, groupId)` (still in the `Promise.all` with the track and place reads) and return its `hasDocument` and `initial` unchanged in shape. Drop the inline SQL and any imports it leaves unused. Same rows, no behaviour change.
+
+**Acceptance criteria.**
+
+- [ ] No `note_document` or `note_update` SQL left in `carePeriods.sync.ts`; the return shape is unchanged.
+- [ ] The existing care period tests pass; `risa check --quick "slice hand-off"` passes.
 
 **Blocks:** none. **Blocked by:** none.
