@@ -637,9 +637,9 @@ describe("doseSlotsBetween (a range of days: visit prep's missed doses)", () => 
     ]);
     expect(slots.filter((s) => s.state === "missed").map((s) => label(Date.parse(s.at)))).toEqual(missed);
     // 14 doses under the old rule, 21 under the new; the one due at the range's end doesn't count yet.
-    expect(missedDoseCounts(slots)).toEqual([
-      { medication: expect.objectContaining({ id: "iv" }), missed: 5, skipped: 1, refused: 0, slots: 35 },
-    ]);
+    expect(
+      missedDoseCounts(slots).map(({ medication, ...counts }) => ({ id: medication.id, ...counts })),
+    ).toEqual([{ id: "iv", missed: 5, skipped: 1, refused: 0, slots: 35 }]);
   });
 
   it("is empty for a range that ends before it starts", () => {
