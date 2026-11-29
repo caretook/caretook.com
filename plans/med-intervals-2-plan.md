@@ -6,8 +6,8 @@
 
 | Slice | Wave | State   | Merge into `prd/med-intervals-2` (slice commits) |
 | ----- | ---- | ------- | ------------------------------------------------ |
-| 1     | 1    | merged  | feb9cb202 (adf7955e8)                            |
-| 2     | 2    | started |                                                  |
+| 1     | 1    | landed  | feb9cb202 (adf7955e8)                            |
+| 2     | 2    | merged  | a61a135d5 (544129737)                            |
 | 4     | 2    | started |                                                  |
 | 3     | 3    | planned |                                                  |
 | 5     | 3    | planned |                                                  |
@@ -19,9 +19,9 @@
 
 **For later slices (slice 1's hand-off):** 3: `medicationPassContentZSchema` has no `timing`, so `update` would drop it; `passMoved` reads `timing: undefined` as unchanged, null as clock. 4: `timedSlots` hands `slotTimes` only id and time; a resolved schedule never goes through `normalizeSchedule` (null). 6 / `med-intervals-3`: device `withoutPass` call (`medications.sync.ts:394`), `toPass`, `PassRow`, `updatePass` carry no timing; booklet `schedule.tsx:123` drops interval Med times (B-1159 note).
 
-**Plan change:** the `medication_pass` stream column (sync-config.yaml) moved from slice 6 to slice 2 (the roles guard wants column and stream together); slice 6 skips that line. Slice 2 is in a fix (d963dfca0 red on rolesSql.test.ts). Codex out of credits: wave 1 (PR 459) lands --no-review. Docs to fold: data-layer.md's scrub paragraph (function now last defined in 0061).
+**Plan change:** the `medication_pass` stream column (sync-config.yaml) moved from slice 6 to slice 2 (the roles guard wants column and stream together); slice 6 skips that line. Migration 0061 (slice 2): the local stack needs it and a powersync restart before browser checks. The service still drops `timing` on update (slice 3). Codex out of credits. Docs to fold: data-layer.md's scrub paragraph (function now last defined in 0061).
 
-**Log:** 2026-11-29: wave 1 CI green (integration, 48dde511), docs folded, landing --no-review; slice agents on opus. Flagged anchors are names the slices add.
+**Log:** 2026-11-29: wave 1 landed as 31bbed141 (PR 459, integration green, --no-review: Codex out of credits; roundtrip passed). Wave 2 in flight: slice 4 only; merge it, then rotate. Wave 2 tier is full (migration, sync-config). slice agents on opus. Flagged anchors are names the slices add.
 
 ## Architectural decisions
 
