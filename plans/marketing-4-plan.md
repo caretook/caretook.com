@@ -4,6 +4,12 @@
 
 ## Status
 
+_From the user:_ none yet.
+
+**Landing mode: run everything through** (started run-through by the dispatcher). Codex reviews the PR; land each green wave without asking.
+
+Wave 1 (slices 1 to 3) starting 2026-11-29, agents on sonnet (plan's `Model: sonnet`). Backlog: B-1035 only; nothing new for this topic.
+
 | Slice | Wave | State   | Merge into `prd/marketing-4` (slice commits) |
 | ----- | ---- | ------- | -------------------------------------------- |
 | 1     | 1    | planned |                                              |
