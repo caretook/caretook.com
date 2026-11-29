@@ -16,10 +16,20 @@ import {
   shardKey,
 } from "./shards.mjs";
 
-/** The components tier's shard jobs, as CI plans them. */
-const COMPONENT_JOBS = /** @type {{ jobs: { components: string[] } }} */ (
-  JSON.parse(readFileSync(new URL("./tiers.json", import.meta.url), "utf8"))
-).jobs.components;
+/** The unit and components tiers' shard jobs, as CI plans them. */
+const { unit: UNIT_JOBS, components: COMPONENT_JOBS } =
+  /** @type {{ jobs: { unit: string[], components: string[] } }} */ (
+    JSON.parse(readFileSync(new URL("./tiers.json", import.meta.url), "utf8"))
+  ).jobs;
+
+/** The committed table's items: one per file, keyed by project and file. */
+const tableItems = (/** @type {(project: string) => boolean} */ which) =>
+  Object.entries(readDurations(DURATIONS_FILE))
+    .filter(([project]) => which(project))
+    .flatMap(([project, files]) =>
+      Object.entries(files).map(([file, seconds]) => ({ key: shardKey(project, file), seconds })),
+    );
+const isComponents = (/** @type {string} */ project) => project.startsWith("web:components");
 
 const total = (/** @type {string[]} */ keys, /** @type {Record<string, number>} */ s) =>
   keys.reduce((sum, k) => sum + s[k], 0);
@@ -90,11 +100,31 @@ describe("balanceShards", () => {
     ]);
     expect(() => balanceShards(ITEMS, 0)).toThrow(/at least 1/);
   });
+
+  it("evenCount holds each shard to its share of the files, then balances the seconds", () => {
+    // Two slow files and many near-zero ones, shaped like the unit shards.
+    const items = [
+      { key: "slow1", seconds: 10 },
+      { key: "slow2", seconds: 7 },
+      { key: "slow3", seconds: 6 },
+      ...Array.from({ length: 20 }, (_, i) => ({ key: `z${String(i).padStart(2, "0")}`, seconds: 0 })),
+      { key: "new", seconds: undefined },
+    ];
+    // By seconds alone, the zero-second files pile onto one shard.
+    expect(balanceShards(items, 2).map((s) => s.length)).not.toEqual([12, 12]);
+    const even = balanceShards(items, 2, { evenCount: true });
+    expect(even.map((s) => s.length)).toEqual([12, 12]);
+    expect(even[0]).toContain("slow1");
+    expect(even[1]).toEqual(expect.arrayContaining(["slow2", "slow3"]));
+    expect(even.flat().sort()).toEqual(items.map((i) => i.key).sort());
+    // Uneven slow files and a count that doesn't divide: still at most one apart.
+    expect(balanceShards(items.slice(0, 7), 3, { evenCount: true }).map((s) => s.length)).toEqual([2, 2, 3]);
+  });
 });
 
-const spec = (/** @type {string} */ project, /** @type {string} */ file) => ({
+const spec = (/** @type {string} */ project, /** @type {string} */ file, browser = true) => ({
   moduleId: `/repo/apps/web/${file}`,
-  project: { name: project, config: { root: "/repo/apps/web" } },
+  project: { name: project, config: { root: "/repo/apps/web", browser: { enabled: browser } } },
 });
 
 describe("shardSpecs (the sequencer's shard step)", () => {
@@ -130,9 +160,37 @@ describe("shardSpecs (the sequencer's shard step)", () => {
     }
   });
 
-  it("the committed table covers the component projects", () => {
+  it("a run of Node projects only keeps the shards' file counts even", () => {
+    const node = [
+      spec("web:unit", "app/slow.test.ts", false),
+      spec("web:unit", "app/z1.test.ts", false),
+      spec("web:unit", "app/z2.test.ts", false),
+      spec("web:unit", "app/z3.test.ts", false),
+    ];
+    const unitTable = {
+      "web:unit": { "app/slow.test.ts": 9, "app/z1.test.ts": 0, "app/z2.test.ts": 0, "app/z3.test.ts": 0 },
+    };
+    const shards = [1, 2].map((index) =>
+      shardSpecs(node, { index, count: 2 }, unitTable).map((x) => x.moduleId.slice("/repo/apps/web/".length)),
+    );
+    expect(shards).toEqual([
+      ["app/slow.test.ts", "app/z3.test.ts"],
+      ["app/z1.test.ts", "app/z2.test.ts"],
+    ]);
+  });
+
+  it("the committed table covers the unit and component projects", () => {
     const committed = readDurations(DURATIONS_FILE);
-    expect(Object.keys(committed)).toEqual(expect.arrayContaining(["web:components"]));
+    expect(Object.keys(committed)).toEqual(
+      expect.arrayContaining([
+        "web:components",
+        "data:unit",
+        "web:unit",
+        "server:unit",
+        "project:unit",
+        "project:tooling",
+      ]),
+    );
     for (const files of Object.values(committed))
       for (const [file, s] of Object.entries(files))
         expect([file, Number.isFinite(s) && s >= 0]).toEqual([file, true]);
@@ -147,14 +205,25 @@ describe("shardSpecs (the sequencer's shard step)", () => {
       "components-4",
       "components-5",
     ]);
-    const items = Object.entries(readDurations(DURATIONS_FILE)).flatMap(([project, files]) =>
-      Object.entries(files).map(([file, seconds]) => ({ key: shardKey(project, file), seconds })),
-    );
+    const items = tableItems(isComponents);
     const seconds = Object.fromEntries(items.map((i) => [i.key, i.seconds]));
     const totals = balanceShards(items, COMPONENT_JOBS.length).map((keys) => total(keys, seconds));
     expect(Math.max(...totals) - Math.min(...totals)).toBeLessThanOrEqual(
       Math.max(...Object.values(seconds)),
     );
+  });
+
+  it("CI's two unit shards split the committed table by time, each with half the files", () => {
+    expect(UNIT_JOBS).toEqual(["unit-1", "unit-2"]);
+    const items = tableItems((project) => !isComponents(project));
+    const seconds = Object.fromEntries(items.map((i) => [i.key, i.seconds]));
+    const shards = balanceShards(items, UNIT_JOBS.length, { evenCount: true });
+    const totals = shards.map((keys) => total(keys, seconds));
+    expect(Math.max(...totals) - Math.min(...totals)).toBeLessThanOrEqual(
+      Math.max(...Object.values(seconds)),
+    );
+    const counts = shards.map((keys) => keys.length);
+    expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(1);
   });
 });
 
@@ -189,15 +258,34 @@ describe("refreshing the table", () => {
     );
   });
 
-  it("refreshes from a run's components-N jobs, through gh", () => {
+  it("reads a unit job's file lines, whose projects have no browser instance", () => {
+    const unitLog = [
+      "2027-06-09T12:00:00.0000000Z ##[group]Run node scripts/ci/test-job.mjs --time-gate --project data:unit --project project:tooling --shard=2/2 --reporter=default",
+      "2027-06-09T12:00:01.0000000Z  \x1b[32m✓\x1b[39m \x1b[30m\x1b[42m project:tooling \x1b[49m\x1b[39m project/doc-budget.test.mjs \x1b[2m(\x1b[22m\x1b[2m14 tests\x1b[22m\x1b[2m)\x1b[22m\x1b[33m 322\x1b[2mms\x1b[22m\x1b[39m",
+      "2027-06-09T12:00:02.0000000Z  ✓  data:unit  src/google/pullPlan.test.ts (77 tests) 386ms",
+    ].join("\n");
+    expect(parseShardLog(unitLog)).toEqual([
+      { project: "project:tooling", file: "project/doc-budget.test.mjs", seconds: 0.322 },
+      { project: "data:unit", file: "src/google/pullPlan.test.ts", seconds: 0.386 },
+    ]);
+  });
+
+  it("refreshes from a run's unit-N and components-N jobs, through gh", () => {
     const jobs = JSON.stringify({
       jobs: [
-        { name: "unit", databaseId: 1 },
+        { name: "static", databaseId: 1 },
         { name: "components-1", databaseId: 2 },
         { name: "zone-components-1", databaseId: 3 },
+        { name: "unit-2", databaseId: 4 },
+        { name: "unit2", databaseId: 5 },
       ],
     });
-    expect(shardJobs(jobs)).toEqual([{ name: "components-1", id: "2" }]);
+    expect(shardJobs(jobs)).toEqual([
+      { name: "components-1", id: "2" },
+      { name: "unit-2", id: "4" },
+    ]);
+    const unitJobs = UNIT_JOBS.map((name, i) => ({ name, databaseId: 20 + i }));
+    expect(shardJobs(JSON.stringify({ jobs: unitJobs })).map((j) => j.name)).toEqual(UNIT_JOBS);
     const five = COMPONENT_JOBS.map((name, i) => ({ name, databaseId: 10 + i }));
     expect(shardJobs(JSON.stringify({ jobs: five })).map((j) => j.name)).toEqual(COMPONENT_JOBS);
     /** @type {string[][]} */ const calls = [];
@@ -210,12 +298,13 @@ describe("refreshing the table", () => {
     expect(calls).toEqual([
       ["run", "view", "123", "--json", "jobs"],
       ["api", "--allow-escape-sequences", "repos/{owner}/{repo}/actions/jobs/2/logs"],
+      ["api", "--allow-escape-sequences", "repos/{owner}/{repo}/actions/jobs/4/logs"],
     ]);
     expect(JSON.parse(written[0])["web:components:ny"]).toEqual({ "app/t/x.browser.test.tsx": 31.5 });
     expect(() => refresh("abc", { gh: () => "", write: () => {}, log: () => {} })).toThrow(/a run id/);
     expect(() =>
       refresh("1", { gh: () => JSON.stringify({ jobs: [] }), write: () => {}, log: () => {} }),
-    ).toThrow(/no components-N jobs/);
+    ).toThrow(/no unit-N or components-N jobs/);
   });
 
   it("takes each file's median over several runs, so one runner's pace doesn't set it", () => {

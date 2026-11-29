@@ -3,8 +3,10 @@
 // files and ran minutes longer than the others. The sequencer (shard-sequencer.mjs)
 // hands each shard's files to `balanceShards`, whose seconds come from a committed
 // table, component-durations.json: { "<project>": { "<file, from the project's root>": seconds } }.
-// A file with no entry (a new one) goes by count. The table is refreshed from CI
-// runs' component jobs, `node scripts/ci/shards.mjs refresh <run-id>…`: it reads each
+// A file with no entry (a new one) goes by count. The table holds the unit shards'
+// files too (B-863: with none they went by count, and the shard that drew the slow
+// tooling files ran up to 28 s longer). It is refreshed from CI runs' unit and component
+// jobs, `node scripts/ci/shards.mjs refresh <run-id>…`: it reads each
 // shard's test step from the job log (the default reporter's file lines name the
 // project, which the JSON report doesn't) and writes each file's median over the
 // runs. Give it several (B-1037): a shard's runner sets the pace of every file on
@@ -17,8 +19,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 export const DURATIONS_FILE = new URL("./component-durations.json", import.meta.url);
-/** The jobs whose logs refresh the table: the components tier's shards. */
-export const SHARD_JOB = /^components-\d+$/;
+/** The jobs whose logs refresh the table: the unit and components tiers' shards. */
+export const SHARD_JOB = /^(?:unit|components)-\d+$/;
 
 /** @typedef {Record<string, Record<string, number>>} Durations */
 
@@ -36,11 +38,15 @@ export function readDurations(/** @type {URL | string} */ file = DURATIONS_FILE)
  * to the shard with the least time so far (so the shards end at most the longest
  * item apart); items with none go after, each to the shard with the fewest items.
  * Ties go by key, then by the lower shard, so the same items give the same shards in
- * any order.
+ * any order. `evenCount` holds each shard to its share of the items (the counts
+ * end at most one apart): for files whose logged seconds leave out a cost every file
+ * pays, such as the unit files' imports, which outweigh their tests, so dealing by
+ * seconds alone would pile the near-zero files onto one shard.
  * @param {{ key: string, seconds?: number }[]} items @param {number} count
+ * @param {{ evenCount?: boolean }} [options]
  * @returns {string[][]} each shard's keys
  */
-export function balanceShards(items, count) {
+export function balanceShards(items, count, { evenCount = false } = {}) {
   if (!Number.isInteger(count) || count < 1) throw new Error(`shards: a count of at least 1, not ${count}`);
   const shards = Array.from({ length: count }, () => ({ keys: /** @type {string[]} */ ([]), seconds: 0 }));
   const byKey = (/** @type {{ key: string }} */ a, /** @type {{ key: string }} */ b) =>
@@ -49,8 +55,16 @@ export function balanceShards(items, count) {
     .filter((i) => Number.isFinite(i.seconds) && Number(i.seconds) >= 0)
     .sort((a, b) => Number(b.seconds) - Number(a.seconds) || byKey(a, b));
   const untimed = items.filter((i) => !timed.includes(i)).sort(byKey);
+  // With evenCount, each shard takes floor(items / count) items, and only the
+  // remainder's worth of shards one more, so the counts end at most one apart.
+  const fewest = Math.floor(items.length / count);
+  const extra = items.length % count;
+  const hasRoom = (/** @type {{ keys: string[] }} */ s) =>
+    !evenCount ||
+    s.keys.length < fewest ||
+    (s.keys.length === fewest && shards.filter((x) => x.keys.length > fewest).length < extra);
   const lowest = (/** @type {(s: { keys: string[], seconds: number }) => number[]} */ rank) =>
-    shards.reduce((best, s) => {
+    shards.filter(hasRoom).reduce((best, s) => {
       const [a, b] = [rank(s), rank(best)];
       return a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]) ? s : best;
     });
@@ -81,7 +95,7 @@ const FILE_LINE =
 const STEP_START = /##\[group\]Run /;
 
 /**
- * Each file's seconds in a component job's log: only its sharded test step (not the
+ * Each file's seconds in a shard job's log: only its sharded test step (not the
  * quarantine step, which runs a few tests of other shards' files), and a file's
  * first line only (a rerun prints it again).
  * @param {string} text @returns {{ project: string, file: string, seconds: number }[]}
@@ -161,7 +175,7 @@ export function refresh(runIds, io) {
     if (!/^\d+$/.test(runId)) throw new Error(`shards refresh: a run id, not ${JSON.stringify(runId)}`);
   const runs = ids.map((runId) => {
     const jobs = shardJobs(io.gh(["run", "view", runId, "--json", "jobs"]));
-    if (!jobs.length) throw new Error(`shards refresh: run ${runId} has no components-N jobs`);
+    if (!jobs.length) throw new Error(`shards refresh: run ${runId} has no unit-N or components-N jobs`);
     const rows = jobs.flatMap((j) => {
       const found = parseShardLog(
         io.gh(["api", "--allow-escape-sequences", `repos/{owner}/{repo}/actions/jobs/${j.id}/logs`]),
