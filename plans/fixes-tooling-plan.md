@@ -21,15 +21,15 @@ Small tooling fixes: scripts, checks, tests and flakes. There is no PRD: this pl
 - **Wave 22 landed** (2026-11-29) as f81d230 through PR #404 at tier none (tooling only; `pnpm test:tooling` green, 36 files; **Codex out of credits: not reviewed**, landed `--no-review`); to-test/2026-11-29-0426-fixes-tooling.md. Slice 130 (B-1069, opus): `test:tooling` calls Risa's runner by its plain path now that RISA-1093 is in the pinned v0.3.0; no other realpath wrappers. Folded: project-config.md step 4 (the slice trimmed it).
 - **Idle hand-over:** no slice in flight after wave 22 (2026-11-29): no runnable item (the waiting ones below are all parked or not ours).
 - **New run (2026-11-29, dispatcher):** ingest and list show the same six waiting items, none runnable; B-1117 (inbox) is code-health-12's follow-up, not proposed here. The backlog session agreed (2026-11-29): B-863, B-954 and B-1045 went to Risa's backlog, B-977 to hosting (held), and B-750 and B-752 to a new held topic, ci-flakes; B-1117 went to code-health-13. fixes-tooling has 0 waiting, so the run closed with `risa rm` and no wave 23.
-- **Run of 2026-11-29 (evening, dispatcher):** synced dev; two new waiting flakes, B-1122 (resetStaging int test timed out at 60 s) and B-1137 (medicationTags filter, an extra URL param; a recurrence after slice 129). **Wave 23:** slices 131 (B-1122) and 132 (B-1137), both opus. Neither touches fixes-ui's hot files.
+- **Run of 2026-11-29 (evening, dispatcher):** synced dev; two new waiting flakes, B-1122 (resetStaging int test timed out at 60 s) and B-1137 (medicationTags filter, an extra URL param; a recurrence after slice 129). **Wave 23:** slices 131 (B-1122) and 132 (B-1137), both opus. Neither touches fixes-ui's hot files. Slice 131: the wipe's N² cost came from `timeline_entry_rescheduled_to_fk`'s ON DELETE SET NULL with no index on `(group_id, rescheduled_to)` (10k leftover entries: 5.5 s to 0.6 s); migration 0058 adds a partial index (renumber on a clash at landing); the test stays quarantined (`scripts/ci/quarantine.txt`) until `risa ci` clears it. To fold: data-layer.md (a foreign key's check needs an index on its key columns).
 - **Waiting triaged items:** none beyond wave 23's.
 - **Watch:** wait on a check with `risa wait check`; confirm any failure alone 3x before calling it a flake. Agent shells need Node 24 first on PATH (`$HOME/.nvm/versions/node/v24.*/bin`).
 - Gotchas: this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`).
 
-| Slice | Item   | State                | Merge |
-| ----- | ------ | -------------------- | ----- |
-| 131   | B-1122 | agent working (opus) |       |
-| 132   | B-1137 | agent working (opus) |       |
+| Slice | Item   | State                | Merge     |
+| ----- | ------ | -------------------- | --------- |
+| 131   | B-1122 | merged               | ebcc385d5 |
+| 132   | B-1137 | agent working (opus) |           |
 
 ## Wave 1
 
