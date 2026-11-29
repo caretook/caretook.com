@@ -21,12 +21,15 @@ Small tooling fixes: scripts, checks, tests and flakes. There is no PRD: this pl
 - **Wave 22 landed** (2026-11-29) as f81d230 through PR #404 at tier none (tooling only; `pnpm test:tooling` green, 36 files; **Codex out of credits: not reviewed**, landed `--no-review`); to-test/2026-11-29-0426-fixes-tooling.md. Slice 130 (B-1069, opus): `test:tooling` calls Risa's runner by its plain path now that RISA-1093 is in the pinned v0.3.0; no other realpath wrappers. Folded: project-config.md step 4 (the slice trimmed it).
 - **Idle hand-over:** no slice in flight after wave 22 (2026-11-29): no runnable item (the waiting ones below are all parked or not ours).
 - **New run (2026-11-29, dispatcher):** ingest and list show the same six waiting items, none runnable; B-1117 (inbox) is code-health-12's follow-up, not proposed here. The backlog session agreed (2026-11-29): B-863, B-954 and B-1045 went to Risa's backlog, B-977 to hosting (held), and B-750 and B-752 to a new held topic, ci-flakes; B-1117 went to code-health-13. fixes-tooling has 0 waiting, so the run closed with `risa rm` and no wave 23.
-- **Waiting triaged items:** none (all re-homed 2026-11-29).
+- **Run of 2026-11-29 (evening, dispatcher):** synced dev; two new waiting flakes, B-1122 (resetStaging int test timed out at 60 s) and B-1137 (medicationTags filter, an extra URL param; a recurrence after slice 129). **Wave 23:** slices 131 (B-1122) and 132 (B-1137), both opus. Neither touches fixes-ui's hot files.
+- **Waiting triaged items:** none beyond wave 23's.
 - **Watch:** wait on a check with `risa wait check`; confirm any failure alone 3x before calling it a flake. Agent shells need Node 24 first on PATH (`$HOME/.nvm/versions/node/v24.*/bin`).
 - Gotchas: this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`).
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+| Slice | Item   | State           | Merge |
+| ----- | ------ | --------------- | ----- |
+| 131   | B-1122 | starting (opus) |       |
+| 132   | B-1137 | starting (opus) |       |
 
 ## Wave 1
 
@@ -1326,3 +1329,24 @@ Stack: no · Reads: plans/fixes-rules.md, docs/agents/project-config.md · Tests
 - Show in the hand-off that the plain path runs every tooling test file and passes (the count, about 35), and that a deliberately failing tooling test makes it exit non-zero (then revert that).
 - Trim step 4 of _Updating Risa_ in `docs/agents/project-config.md`: drop the realpath workaround sentences; keep "run `pnpm test:tooling` and see the files run and pass".
 - Grep the repo (outside `node_modules`, `plans/`) for other `realpath node_modules/risa` wrappers; drop each the same way, or list it in the hand-off if it isn't safe to.
+
+## Wave 23
+
+### Slice 131: resetStaging's integration test stays inside its time limit (B-1122)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/data-layer.md, ops/runbook.md · Tests: integration · Blocked by: none · Check: packages/data/src/db/resetStaging.int.test.ts
+
+`packages/data/src/db/resetStaging.int.test.ts` "resetStaging wipes everything but real sign-ins, reseeds, and …" timed out at 60 s in CI (passed on its rerun; ci-key b5b3b5a3d741).
+
+- First show the cause: time the test's steps locally (setup, the wipe, the reseed, the assertions) and say which dominates and why it can pass 60 s under CI load (a lock wait, a per-row reseed, a sequential loop). Fix that cause (a cheaper world, a bulk step, a missing index or lock), not the timeout alone; a longer explicit timeout only if the work is genuinely large, with a comment saying why and the hand-off showing the numbers.
+- Never weaken what the test proves (real sign-ins kept, everything else wiped, the seed back).
+- Integration test: the file passes; before/after timings in the hand-off.
+
+### Slice 132: the medication list's Tag filter test reads the settled URL (B-1137)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/medications.md, docs/domain/tags.md · Tests: component · Blocked by: none · Check: apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx
+
+`medicationTags.browser.test.tsx` "the list's Tag filter ?tag= narrows" flaked again after slice 129 (B-1082): this time the URL's params held an extra key (`{ q: 'lisin', …(2) }` against the expected `{ q: 'lisin', …(1) }`, run 46283934692), so a param the test doesn't expect is present when it reads, or one it expects to be gone isn't yet.
+
+- First show the cause (which key is extra, and the race that leaves it: a filter write landing after the assertion, a stale param kept by `ui/SearchFilterBar`, or the test reading before navigation settles), then fix that cause in the test or, if the screen keeps a param it should drop, in the screen. `ui/SearchFilterBar` is shared: change it only if the screen is wrong, and say so. No longer timeout alone.
+- Component test: the file passes; run it under a temporary `{ repeats: n }` (Vitest 5 has no `--repeat`) and give the count in the hand-off.
