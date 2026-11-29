@@ -24,16 +24,16 @@ Small tooling fixes: scripts, checks, tests and flakes. There is no PRD: this pl
 - **Watch:** wait on a check with `risa wait check`; confirm any failure alone 3x before calling it a flake. Agent shells need Node 24 first on PATH (`$HOME/.nvm/versions/node/v24.*/bin`).
 - Gotchas: this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`).
 
-| Slice | Item   | State                                                                                             | Merge |
-| ----- | ------ | ------------------------------------------------------------------------------------------------- | ----- |
-| 113   | B-1065 | working (opus agent spawned 2026-11-29)                                                           | —     |
-| 114   | B-1068 | handed off (b520169; a real TagEditor bug: count unknown until its query answers; 20/20)          | —     |
-| 115   | B-1097 | working (opus agent spawned 2026-11-29)                                                           | —     |
-| 116   | B-1089 | handed off (de14560; layout-offline 3/3); merges after 113–115                                    | —     |
-| 117   | B-1102 | handed off (9774f6b; reopened during the exit animation, as slice 112; 60/60)                     | —     |
-| 118   | B-1104 | handed off (e09a741; a real lost-tick bug in the booklet route, fixed; 20/20)                     | —     |
-| 119   | B-791  | handed off (35ca848; error focus read one task early, now polled; quarantine line removed; 20/20) | —     |
-| 120   | B-1073 | handed off (5c9d37e; manifest test 8/8); merges after 113–119                                     | —     |
+| Slice | Item   | State                                                                                             | Merge     |
+| ----- | ------ | ------------------------------------------------------------------------------------------------- | --------- |
+| 113   | B-1065 | merged (70585dd; the click missed a link still moving; 20/20)                                     | b94a829c3 |
+| 114   | B-1068 | merged (b520169; a real TagEditor bug: count unknown until its query answers; 20/20)              | bf7743058 |
+| 115   | B-1097 | working (opus agent spawned 2026-11-29)                                                           | —         |
+| 116   | B-1089 | handed off (de14560; layout-offline 3/3); merges after 113–115                                    | —         |
+| 117   | B-1102 | handed off (9774f6b; reopened during the exit animation, as slice 112; 60/60)                     | —         |
+| 118   | B-1104 | handed off (e09a741; a real lost-tick bug in the booklet route, fixed; 20/20)                     | —         |
+| 119   | B-791  | handed off (35ca848; error focus read one task early, now polled; quarantine line removed; 20/20) | —         |
+| 120   | B-1073 | handed off (5c9d37e; manifest test 8/8); merges after 113–119                                     | —         |
 
 ## Wave 1
 
