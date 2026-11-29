@@ -238,7 +238,7 @@ const check = () =>
 const recheck = (userId: string, going: string) => {
   const from = window.location.href;
   const here = () => (window.location.href === from ? going : window.location.href);
-  check().then(
+  return check().then(
     (session) => {
       if (session === "signedOut") window.location.assign(signInUrl(new Request(here())));
       else if (session === "unverified") window.location.assign(accountUrls.verifyEmail());
@@ -254,7 +254,7 @@ const freshSession = (request: Request): Session | null => {
   const confirmed = lastConfirmed(known.user.id);
   const now = Date.now();
   if (sessionFreshness(confirmed, now) !== "fresh") return null;
-  if (shouldRecheck(confirmed, now)) recheck(known.user.id, request.url);
+  if (shouldRecheck(confirmed, now)) void recheck(known.user.id, request.url);
   return { user: known.user, db: known.db };
 };
 
@@ -268,6 +268,19 @@ export const requireSession = async (request: Request): Promise<Session> => {
   if (session === "rateLimited") throw redirect(signInUrl(request, { reason: "rate-limited" }));
   if (session === "signedOut") throw redirect(signInUrl(request));
   return session;
+};
+
+/**
+ * Ask the server about this device's session now, not when a recheck falls
+ * due, and answer as a background recheck does. After a password change,
+ * which replaces this device's session with a new one: the session id
+ * remembered for an offline sign-out becomes the new session's. A check
+ * already under way started before the change, so this one waits it out and
+ * asks again.
+ */
+export const checkSessionNow = async (userId: string) => {
+  await inflight?.catch(() => undefined);
+  await recheck(userId, window.location.href);
 };
 
 /**
