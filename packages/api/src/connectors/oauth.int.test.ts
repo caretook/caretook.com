@@ -1,6 +1,5 @@
 import type { Auth } from "@caretook/auth";
 import type { AuthUser } from "@caretook/data";
-import type { ToolContext } from "./registry";
 
 import {
   CONNECTOR_LINK_INVALID_TEXT,
@@ -410,24 +409,18 @@ describe("connecting several groups", () => {
     expect(byGroup.get(m.a)).toMatchObject({ scope: "read", role: "owner" });
     expect(byGroup.get(m.b)).toMatchObject({ scope: "readWrite", role: "owner" });
 
-    // Each group's tool context, as /mcp builds it for one group.
-    const addNote = async (groupId: string) => {
-      const g = byGroup.get(groupId)!;
-      const ctx: ToolContext = {
-        authUser: { ...verified.authUser, groupRoles: { [groupId]: g.role } },
-        groupId,
-        role: g.role,
-        scope: g.scope,
-        readOnlyByOwner: g.readOnlyByOwner,
-        clientName: verified.clientName,
-        now: new Date(),
-      };
-      return handleMcp(toolRequest("add_note", { text: "Ate most of the soup." }), ctx, CONNECTOR_TOOLS);
-    };
+    // The connection as /mcp hands it to the protocol, each call naming its group.
+    const addNote = (groupId: string) =>
+      handleMcp(
+        toolRequest("add_note", { text: "Ate most of the soup.", group: groupId }),
+        { ...verified, now: new Date() },
+        CONNECTOR_TOOLS,
+      );
     const wrote = await addNote(m.b);
     expect(wrote.kind).toBe("response");
     expect(wrote).not.toHaveProperty("body.error");
     expect(wrote).not.toHaveProperty("body.result.isError");
+    expect(wrote).toMatchObject({ usedGrantId: byGroup.get(m.b)!.grantId });
     expect((await addNote(m.a)).kind).toBe("insufficientScope");
   });
 
