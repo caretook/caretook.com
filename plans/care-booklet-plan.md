@@ -8,7 +8,7 @@
 
 **From the user:** (none yet)
 
-**Now (2026-11-28):** wave 1: slice 1 (opus) merged (3eb062cbc); its fix was the area doc stub `docs/domain/booklet.md` (1227bf5d0), which later slices need too. Wave gate: CI `components` requested. B-918 stays claimed until slice 5.
+**Now (2026-11-28):** wave 1: slice 1 (opus) merged (3eb062cbc); its fix was the area doc stub `docs/domain/booklet.md` (1227bf5d0), which later slices need too. Wave CI `components` green on 25c0737a; synced dev (9c4aa9815), recheck `components` running. Browser: `--changed` needs none. `booklet` added to AGENTS.md's _Area index_. Next: PR, Codex review, land wave 1, rotate. B-918 stays claimed until slice 5.
 
 | Slice | Wave | State            | Merge into `prd/care-booklet` (slice commits) |
 | ----- | ---- | ---------------- | --------------------------------------------- |
