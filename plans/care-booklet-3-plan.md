@@ -8,11 +8,11 @@
 
 **From the user:** (none yet)
 
-**Now:** slices 2 and 5 merged ahead of slice 1 (files disjoint from slice 1's two new files), so slices 3 and 4 start now on slice 2's parts; slice 1 still working. All agents on opus. The easy roles get Not found on the whole booklet route (existing behavior): "every role" tests cover owner, admin, caretaker, viewer. No new backlog items at the wave-1 boundary.
+**Now:** wave 1 merged (slices 2, 5 merged ahead of slice 1: disjoint files, to start wave 2 early). Wave 1 CI run (components) requested on 5ce460f47. Wave 2 (slices 3, 4) working on opus. Easy roles get Not found on the whole booklet route (existing): "every role" tests cover owner, admin, caretaker, viewer. Pages may hold no SQL (`libLayout.test.ts`): use `lib/` query helpers.
 
 | Slice | Wave | State   | Merge into `prd/care-booklet-3` (slice commits) |
 | ----- | ---- | ------- | ----------------------------------------------- |
-| 1     | 1    | working |                                                 |
+| 1     | 1    | merged  | 5ce460f47 (384535a77, b1684b421, b9e4eadd7) |
 | 2     | 1    | merged  | 0765d2ece (e0ac07a7a, f493c0b28) |
 | 3     | 2    | working |                                                 |
 | 4     | 2    | working |                                                 |
