@@ -3,7 +3,7 @@ import { commands, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../../test/found";
 import { getByCss } from "../../../../../../test/locators";
 import { renderWithDevice } from "../../../../../../test/device";
-import { allergy, condition } from "../../../../../../test/fixtures";
+import { allergy, condition, fx } from "../../../../../../test/fixtures";
 import { LIST, MEDICATION_ROUTES, MEDS, SCHEDULE, world } from "../medicationWorld";
 
 // The printable sheets (medications.mjs's print, weekly and their offline
@@ -12,8 +12,9 @@ import { LIST, MEDICATION_ROUTES, MEDS, SCHEDULE, world } from "../medicationWor
 // prescribers, stopped ones with how and why, and the prescriber's and
 // pharmacy's first phones (their order, groups and wording are
 // printSheet.test.ts's); Print calling window.print(); the weekly chart's
-// days in the recipient's zone, its passes with amounts, times of their own
-// and as-needed lines, a G, S and R box in each dose cell with the legend,
+// days in the recipient's zone, its passes with amounts, times of their own,
+// the "Every few hours" group (times from the due time, blank from when
+// given) and as-needed lines, a G, S and R box in each dose cell with the legend,
 // no allergies or conditions (the list's only), and the week picker (across the
 // fall clock change); and in print media at 420 and 1280, no frame or
 // controls, everything within the page, black on white in the dark theme
@@ -293,6 +294,66 @@ describe("the weekly chart", () => {
     // Allergies and conditions are the medication list's alone (its tests above).
     expect(document.querySelector("main [data-print-allergies], main [data-print-conditions]")).toBeNull();
     expect(document.querySelector("main [data-week-sheet]")?.textContent).not.toContain("Penicillin");
+  });
+
+  test("medications every few hours are their own group before the as-needed lines: a line per dose a day with G, S and R, the time printed from the due time, left to write from when given", async () => {
+    const start = monday();
+    // Mondays never change the clock, so Monday's doses read as the rule's hours.
+    const midnight = new Date(`${start}T00:00:00`).toISOString();
+    const ninth = new Date(`${start}T09:00:00`).toISOString();
+    const ONDANSETRON = fx.medication({
+      name: "Ondansetron",
+      strength: "4 mg",
+      dose: "1 tablet",
+      schedule: { type: "interval", everyMinutes: 480, from: "due", startsAt: midnight },
+    });
+    const LORAZEPAM = fx.medication({
+      name: "Lorazepam",
+      strength: "0.5 mg",
+      dose: "1 tablet",
+      schedule: { type: "interval", everyMinutes: 360, from: "given", startsAt: ninth },
+    });
+    await open(`${MEDS}/print/week`, { fixtures: [world(), ONDANSETRON, LORAZEPAM] });
+    await waitUntil(onWeek, "the weekly chart");
+    await waitUntil(
+      () => !!document.querySelector(`main tr[data-week-interval="${LORAZEPAM.id}"]`),
+      "the interval group",
+    );
+    const names = [...document.querySelectorAll<HTMLElement>("main [data-week-group-name]")].map((n) =>
+      n.textContent?.trim(),
+    );
+    expect(names.slice(-2)).toEqual(["Every few hours", "As needed · write the time"]);
+    const group = await found(() =>
+      document.querySelector<HTMLElement>('main tbody[data-week-group="interval"]'),
+    );
+    expect([...group.querySelectorAll("[data-week-title]")].map((t) => t.textContent?.trim())).toEqual([
+      "Lorazepam 0.5 mg",
+      "Ondansetron 4 mg",
+    ]);
+    const lines = (id: string) => [...group.querySelectorAll<HTMLElement>(`tr[data-week-interval="${id}"]`)];
+    /** The column of day `d`'s cells, one per line (the first line's row also has the medication's heading). */
+    const dayCells = (id: string, d: number) =>
+      lines(id).map((row) => row.querySelectorAll<HTMLElement>("td")[d]!);
+
+    // From the due time: three a day, Monday's at 0:00, 8:00 and 16:00, each with its boxes.
+    expect(lines(ONDANSETRON.id)).toHaveLength(3);
+    expect(dayCells(ONDANSETRON.id, 0).map((c) => c.querySelector("[data-week-time]")?.textContent)).toEqual([
+      "0:00",
+      "8:00",
+      "16:00",
+    ]);
+    // From when given: four a day, no time printed.
+    expect(lines(LORAZEPAM.id)).toHaveLength(4);
+    const given = lines(LORAZEPAM.id).flatMap((row) => [
+      ...row.querySelectorAll<HTMLElement>("td[data-week-cell]"),
+    ]);
+    expect(given).toHaveLength(28);
+    expect(given.some((c) => c.querySelector("[data-week-time]"))).toBe(false);
+    const marks = [...group.querySelectorAll<HTMLElement>("td[data-week-cell]")].map((c) =>
+      [...c.querySelectorAll<HTMLElement>("[data-week-mark]")].map((m) => m.textContent?.trim()).join(""),
+    );
+    expect(new Set(marks)).toEqual(new Set(["GSR"]));
+    expect(group.textContent).toContain("Every 6 hours, from when given");
   });
 
   test("Next, Previous and This week move it by a week; a start day of its own shows that week (seven days across a clock change is weeklySheet.test.ts's)", async () => {
