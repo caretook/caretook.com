@@ -6,7 +6,7 @@
 
 | Slice | Wave | State   | Merge into `prd/med-intervals-2` (slice commits) |
 | ----- | ---- | ------- | ------------------------------------------------ |
-| 1     | 1    | planned |                                                  |
+| 1     | 1    | started |                                                  |
 | 2     | 2    | planned |                                                  |
 | 4     | 2    | planned |                                                  |
 | 3     | 3    | planned |                                                  |
@@ -14,6 +14,10 @@
 | 6     | 3    | planned |                                                  |
 
 **From the user:** (none yet)
+
+**Landing mode:** run everything through (started by the dispatcher, 2026-11-29): start every ready slice, land each green wave, ask only real questions.
+
+**Log:** 2026-11-29: wave 1 started; slice agents on opus. Flagged anchors are names the slices add.
 
 ## Architectural decisions
 
