@@ -14,10 +14,11 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+| Slice | Item   | State          | Merge |
+| ----- | ------ | -------------- | ----- |
+| 110   | B-1120 | started (opus) |       |
 
-Idle hand-over: no slice in flight. B-1101 is triaged here but the backlog session owns it (a Risa fix, then a re-pin and golden): don't slice it.
+**Wave 37** (2026-11-29): synced with dev; B-1109 closed (same ci-key as B-1101, its run predates the fix 50fa546d1; project-data test passes with an empty HOME). Slice 110 (B-1120) started on opus; hot files `apps/web/app/routes/app/groups/medications/print/week/`.
 
 **Wave 30 landed** (2026-11-28): PR #357 (dev 25fd267), Codex clean, CI full green (run 46191467761) + components recheck after a forced dev sync (run 46193386601); to-test `2026-11-28-1654-fixes-bug.md`. B-1049 (test only), B-1053, B-1071 done; prd-code-health-4 told B-1071 is in dev. Slice worktrees removed.
 
@@ -1190,3 +1191,16 @@ CI's build job fails on dev (run 46224088357, dev 763676fc): `pnpm build:budget`
 
 - Find what put Yjs in a chunk the `app` group counts (a static import of a live-notes module where a lazy one belongs, or a chunk now named into `app`), and move it back behind the lazy note editor boundary so `yjs`, `y-*`, `@tiptap/` and `prosemirror-` stay out of `entry` and `app`. Fix the cause; don't raise the ceiling or loosen `forbidden` (say in the hand-off what grew if the app group is still over once Yjs is out, and only then propose a ceiling with the numbers).
 - `pnpm build && pnpm build:budget` passes on the slice tip; any unit test `budget.mjs` has stays green. Nothing in how notes load or edit changes.
+
+## Wave 37
+
+One item, from med-intervals slice 7's hand-off: the weekly print sheet ignores mid-week schedule changes (B-1120).
+
+### Slice 110: the weekly sheet lays out each day by the schedule it had (B-1120)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/medications.md · Tests: unit · Check: apps/web/app/routes/app/groups/medications/print/week/weeklySheet.test.ts
+
+`loadWeeklyData` loads no schedule changes and `weeklySheet.ts` lays every day out by each medication's present `schedule` (`slotTimes(m.schedule, passes)`), so a clock or interval change mid-week prints the new lines on the days before it (`risa backlog show B-1120`). The med-intervals PRD says the sheet reads the timing each day had.
+
+- Load the group's `medicationChange` entries from the sheet's first day on (as `lib/medications/dueDoses.sync.ts` does for `scheduleHistory`) in `loadWeeklyData` and `useWeeklySheet`, and build each day's lines from `scheduleHistory(...).slotsOn(day)` (`@caretook/data/schema`'s `scheduleHistory.ts`) rather than the present schedule. A week with no change prints exactly as today. Don't edit `packages/data/src/db/` (code-health-12's hot files): use `scheduleHistory` as it is; if it can't serve the sheet, say so in the hand-off.
+- Unit test (`weeklySheet.test.ts`, fictional medications): a clock change and an interval change mid-week each give the old lines on the days before and the new lines from the change on; a week with no change is unchanged.
