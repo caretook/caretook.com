@@ -13,6 +13,7 @@ import { defineTool, READ_ANNOTATIONS } from "../registry";
 import { LIST_PAGE_MAX, pageOf, pagingInput } from "./readSupport";
 import { asMember, loadGroup } from "./shared";
 import { tagsByRecord, tagsOf, tagsSuffix } from "./tagSupport";
+import { idSuffix, moreLines, namedIdSuffix } from "./textIds";
 import { medicationTypeLabel } from "@caretook/data/domain";
 
 const input = z.object({
@@ -93,12 +94,12 @@ export const listMedications = defineTool({
     });
 
     const line = (m: (typeof medications)[number]) =>
-      `- ${[m.title, m.type ? medicationTypeLabel(m.type) : null, m.dose, m.schedule, m.stopped].filter(Boolean).join(" · ")}${m.reason ? ` (for ${m.reason})` : ""}${tagsSuffix(m.tags)}`;
+      `- ${[m.title, m.type ? medicationTypeLabel(m.type) : null, m.dose, m.schedule, m.stopped].filter(Boolean).join(" · ")}${m.reason ? ` (for ${m.reason})` : ""}${idSuffix(m.id)}${namedIdSuffix(m.prescriber, "prescriber")}${namedIdSuffix(m.pharmacy, "pharmacy")}${tagsSuffix(m.tags)}`;
     const text = medications.length
       ? [
           `${medications.length} medication${medications.length === 1 ? "" : "s"}:`,
           ...medications.map(line),
-          ...(page.nextCursor ? ["More: call again with nextCursor."] : []),
+          ...moreLines(page.nextCursor),
         ].join("\n")
       : "No medications.";
     return { text, structured: { medications, nextCursor: page.nextCursor } };
