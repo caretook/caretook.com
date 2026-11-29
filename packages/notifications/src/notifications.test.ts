@@ -277,7 +277,7 @@ describe("setBackgroundRunner", () => {
     vi.restoreAllMocks();
   });
 
-  // Vercel's waitUntil (hosting slice 1) gets each piece of work, already caught.
+  // Vercel's waitUntil gets each piece of work, already caught.
   it("hands the runner work that never rejects", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const seen: Promise<unknown>[] = [];

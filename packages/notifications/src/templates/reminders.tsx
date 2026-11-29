@@ -9,7 +9,7 @@ import { appPathZ } from "./appPath";
 import { ButtonLink, EmailLayout, Muted, Paragraph } from "./layout";
 import { readReminderKey } from "@caretook/data/domain";
 
-// Reminder emails (appointments-2 slice 6): an appointment or reminder
+// Reminder emails: an appointment or reminder
 // coming up (`appointmentReminder`) and a todo due (`todoDue`), sent by the
 // calendar cron's reminder sweep. The wording comes from `calendarText`:
 // generic by default ("Event for Pat", the time and a link back), with

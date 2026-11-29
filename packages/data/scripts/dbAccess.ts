@@ -10,7 +10,7 @@ import {
 import { loadEnv } from "../src/utils/loadEnv";
 import { run } from "./run";
 
-// pnpm db:access grant <email> --hours N | revoke <email> | list (hosting PRD):
+// pnpm db:access grant <email> --hours N | revoke <email> | list:
 // a staff member's personal, read-only, expiring database role, recorded in
 // the audit log. Runs with MIGRATIONS_DATABASE_URL. The connection string
 // is printed once and never logged anywhere else.

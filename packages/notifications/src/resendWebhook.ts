@@ -12,7 +12,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { verifyWebhook } from "./webhookSignature";
 
-// Resend's bounce and complaint webhook (hosting PRD, slice 4), behind the
+// Resend's bounce and complaint webhook, behind the
 // web-only `/api/webhooks/resend`. A request must carry a valid Svix
 // signature for RESEND_WEBHOOK_SECRET (401 otherwise). A hard bounce
 // (`email.bounced` with a Permanent bounce) and a complaint
