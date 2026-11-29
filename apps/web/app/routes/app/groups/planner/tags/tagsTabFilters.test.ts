@@ -5,6 +5,7 @@ import {
   filterTagRows,
   parseTagsTabFilters,
   setKind,
+  setTagsTabQuery,
   tagsKindSection,
 } from "./tagsTabFilters";
 
@@ -45,6 +46,21 @@ describe("setKind and Clear filters", () => {
   it("removes ?kind= and keeps ?q=", () => {
     expect(clearTagsTabFilters("?kind=provider&q=urg")).toBe("?q=urg");
     expect(clearTagsTabFilters("?kind=provider")).toBe("");
+  });
+});
+
+describe("setTagsTabQuery", () => {
+  it("keeps ?kind= when the box's text changes or is cleared (B-1095)", () => {
+    expect(setTagsTabQuery("?kind=todo", "urg")).toBe("?kind=todo&q=urg");
+    expect(setTagsTabQuery("?kind=todo&q=urg", "  blood   pressure ")).toBe("?kind=todo&q=blood+pressure");
+    expect(setTagsTabQuery("?kind=todo&q=urg", "")).toBe("?kind=todo");
+    expect(setTagsTabQuery("?kind=medication&q=urg", "   ")).toBe("?kind=medication");
+    expect(parseTagsTabFilters(setTagsTabQuery("?kind=provider", "x")).kind).toBe("provider");
+  });
+
+  it("sets and clears the text with no kind", () => {
+    expect(setTagsTabQuery("", "knee")).toBe("?q=knee");
+    expect(setTagsTabQuery("?q=knee", "")).toBe("");
   });
 });
 

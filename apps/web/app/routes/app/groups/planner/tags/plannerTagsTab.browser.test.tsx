@@ -2,8 +2,8 @@ import type { DeviceRoute } from "../../../../../../test/device";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { at, fx, recordTag, tag, todo } from "../../../../../../test/fixtures";
-import { fixClock } from "../../../../../../test/found";
+import { at, fx, recordTag, tag, TEST_USER, todo } from "../../../../../../test/fixtures";
+import { fixClock, found, waitUntil } from "../../../../../../test/found";
 import { getByCss } from "../../../../../../test/locators";
 import {
   AIDE,
@@ -24,8 +24,9 @@ import {
 // records carrying it ("No items" for none), its first five items in
 // search's rows (each opening its record, with the rows' own tag control),
 // and "See all n" to search's `?tag=` past those; anyone may read it and it
-// has no controls of its own; the easy roles, who have no Planner tabs,
-// land on Upcoming.
+// has no controls of its own but View options' Layout (Condensed, the
+// default, or Full for entry and provider rows, saved as `tagsView`); the
+// easy roles, who have no Planner tabs, land on Upcoming.
 
 const TAGS_URL = `${PLANNER_URL}/tags`;
 const SEARCH_PATH = `/app/groups/${GROUP}/search`;
@@ -85,6 +86,30 @@ const listedTags = () =>
     s.querySelector("[data-tag-uses]")?.textContent?.trim(),
     !!s.querySelector("[data-tag-see-all]"),
   ]);
+
+/** Each entry and provider row under "Home care": its id and look. */
+const homeLooks = () =>
+  [
+    ...(homeSection()?.querySelectorAll<HTMLElement>('[data-result="entry"], [data-result="provider"]') ??
+      []),
+  ].map((r) => [
+    r.dataset.resultId,
+    r.dataset.result === "entry" ? r.dataset.look : r.hasAttribute("data-condensed") ? "condensed" : "full",
+  ]);
+const looksOf = (look: string) => [
+  [NURSE.id, look],
+  [WALK.id, look],
+  [AIDE.id, look],
+];
+const layoutChoices = async () => {
+  await userEvent.click(
+    await found(() => document.querySelector<HTMLElement>('main button[aria-label="View options"]')),
+  );
+  return waitUntil(() => {
+    const items = [...document.querySelectorAll<HTMLElement>("[role=menu] [role=menuitemradio]")];
+    return items.length ? items : null;
+  }, "the View options menu");
+};
 
 beforeEach(() => fixClock(NOW));
 afterEach(() => {
@@ -187,6 +212,41 @@ describe("the Planner's Tags tab", () => {
     const tab = document.querySelector("main [data-tags-tab]");
     expect(tab?.querySelectorAll(`[data-tag-chips] [data-tag-chip="${HOME.id}"]`)).toHaveLength(5);
     expect(tab?.querySelectorAll("[data-quick-tag-add], [data-tag-remove]")).toHaveLength(0);
+  });
+
+  test("View options' Layout starts on Condensed; Full gives entry and provider rows their full look, kept on the way back", async () => {
+    const saved: unknown[] = [];
+    const device = await openTags({
+      extra: [...extra, ...homeCare],
+      api: {
+        "me.updatePreferences": (input) => {
+          saved.push(input);
+          return {};
+        },
+      },
+    });
+    await expect.poll(homeLooks).toEqual(looksOf("condensed"));
+    const radios = await layoutChoices();
+    expect(radios.map((r) => r.textContent?.trim())).toEqual(["Condensed", "Full"]);
+    expect(radios.map((r) => r.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+    await userEvent.click(await found(() => radios[1]));
+    await expect.poll(homeLooks).toEqual(looksOf("full"));
+    await expect.poll(() => saved).toEqual([{ tagsView: "cards" }]);
+
+    // Away to Upcoming and back: still Full.
+    await userEvent.click(page.getByRole("link", { name: "Upcoming", exact: true }));
+    await expect.poll(() => device.location()).toBe(PLANNER_URL);
+    await userEvent.click(page.getByRole("link", { name: "Tags", exact: true }));
+    await expect.poll(() => device.location()).toBe(TAGS_URL);
+    await expect.poll(homeLooks).toEqual(looksOf("full"));
+    const again = await layoutChoices();
+    expect(again.map((r) => r.getAttribute("aria-checked"))).toEqual(["false", "true"]);
+  });
+
+  test("a saved Full opens as Full", async () => {
+    localStorage.setItem(`caretook:settings:${TEST_USER.id}`, JSON.stringify({ tagsView: "cards" }));
+    await openTags({ extra: [...extra, ...homeCare] });
+    await expect.poll(homeLooks).toEqual(looksOf("full"));
   });
 
   test("with no tags it says how to add one", async () => {

@@ -1,5 +1,5 @@
 import type { ResultRows } from "../../search/loadSearch";
-import type { SchedulePass, TagTarget, UnitChoices } from "@caretook/data/schema";
+import type { SchedulePass, TagTarget, TagsView, UnitChoices } from "@caretook/data/schema";
 import type { TagItem } from "~/lib/tags/tagItems.sync";
 import type { GroupTagRow } from "~/lib/tags/tags.sync";
 import type { ReactNode } from "react";
@@ -24,6 +24,8 @@ export type TagItemsContext = {
   now: Date;
   /** The recipient's zone: todos' due days are theirs. */
   timeZone: string;
+  /** The tab's layout: Condensed (`rows`) or Full (`cards`) entry and provider rows; todos and medications have one look. */
+  view: TagsView;
 };
 
 /** No search: nothing to mark. */
@@ -61,6 +63,7 @@ export function TagItems({ items, context }: { items: readonly TagItem[]; contex
 }
 
 const itemRow = ({ id, type }: TagItem, c: TagItemsContext): ReactNode => {
+  const look = c.view === "cards" ? "full" : "condensed";
   if (type === "entry") {
     const entry = c.rows.entries[id];
     return (
@@ -76,6 +79,7 @@ const itemRow = ({ id, type }: TagItem, c: TagItemsContext): ReactNode => {
           tagsReadOnly={false}
           nameOf={c.nameOf}
           imageOf={c.imageOf}
+          look={look}
         />
       )
     );
@@ -107,6 +111,7 @@ const itemRow = ({ id, type }: TagItem, c: TagItemsContext): ReactNode => {
           search={NO_SEARCH}
           tags={c.tagsOf(type, id)}
           tagsReadOnly={false}
+          look={look}
         />
       )
     );
