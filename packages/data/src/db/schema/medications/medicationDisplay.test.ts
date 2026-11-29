@@ -92,6 +92,24 @@ describe("schedule wording", () => {
     expect(scheduleText({ type: "asNeeded", maxPerDay: 4 })).toBe("As needed, up to 4 a day");
     expect(scheduleText({ type: "asNeeded" })).toBe("As needed");
   });
+  it("reads an interval with its anchor, and its amount when it differs from the usual dose", () => {
+    const every = (from: "due" | "given", everyMinutes: number, amount?: string) => ({
+      type: "interval" as const,
+      everyMinutes,
+      from,
+      startsAt: "2026-03-02T16:00:00.000Z",
+      ...(amount ? { amount } : {}),
+    });
+    expect(scheduleText(every("due", 240))).toBe("Every 4 hours, from the due time");
+    expect(scheduleText(every("given", 60))).toBe("Every hour, from when given");
+    expect(scheduleText(every("given", 360, "500 mg"))).toBe("Every 6 hours, from when given (500 mg)");
+    expect(scheduleText(every("due", 480, "2 tablets"), PASSES, "1 tablet")).toBe(
+      "Every 8 hours, from the due time (2 tablets)",
+    );
+    expect(scheduleText(every("due", 480, "1 tablet"), PASSES, "1 tablet")).toBe(
+      "Every 8 hours, from the due time",
+    );
+  });
   it("notes the recipient's zone only when the device is elsewhere", () => {
     expect(scheduleZoneNote("America/Los_Angeles", "America/Los_Angeles")).toBeNull();
     expect(scheduleZoneNote(null, "America/Los_Angeles")).toBeNull();
