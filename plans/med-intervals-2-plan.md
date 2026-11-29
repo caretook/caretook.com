@@ -9,9 +9,9 @@
 | 1     | 1    | landed  | feb9cb202 (adf7955e8)                            |
 | 2     | 2    | landed  | a61a135d5 (544129737)                            |
 | 4     | 2    | landed  | 221da3f51 (1b466bf99)                            |
-| 3     | 3    | planned |                                                  |
-| 5     | 3    | planned |                                                  |
-| 6     | 3    | planned |                                                  |
+| 3     | 3    | started |                                                  |
+| 5     | 3    | started |                                                  |
+| 6     | 3    | started |                                                  |
 
 **From the user:** (none yet)
 
@@ -21,7 +21,7 @@
 
 **Plan change:** the `medication_pass` stream column (sync-config.yaml) moved from slice 6 to slice 2 (the roles guard wants column and stream together); slice 6 skips that line. The service still drops `timing` on update (slice 3). Codex out of credits.
 
-**Log:** 2026-11-29: wave 1 landed as 31bbed141 (PR 459); wave 2 as e0870795c (PR 460: full CI green, 11/11 browser checks; both --no-review, Codex out of credits; docs folded). Rotated after wave 2. **Next:** `risa sync`, then wave 3: slices 3, 5 and 6 at once, on opus, disjoint files (give each agent the hand-off notes here). This worktree's stack has 0061 applied by `datastore:migrate`: the permission system denied `datastore:reset` and reading `packages/data/.env` here; don't work around either.
+**Log:** 2026-11-29: wave 1 landed as 31bbed141 (PR 459); wave 2 as e0870795c (PR 460: full CI green, 11/11 browser checks; both --no-review, Codex out of credits; docs folded). Rotated after wave 2. Wave 3: `risa sync` found no merge needed (`code-health-9` and `undo-first` already in the base); slices 3, 5 and 6 started on opus, one background agent each. **Next:** merge them in plan order (3, 5, 6), then `risa ci run` at the proposed tier; land; last wave. This worktree's stack has 0061 applied by `datastore:migrate`: the permission system denied `datastore:reset` and reading `packages/data/.env` here; don't work around either.
 
 **Slice 4's hand-off, for 5 and 6:** slots' `medication.schedule` is resolved per slot (never store it); callers may pass stored or resolved medications, but must pass `timing` on passes, else all reads as clock (`DoseRecordInput`, `DoseScheduleInput` type passes without it). `lastAnswers` use the Med time's gap (`intervalAnswerGapMinutes`) for every medication in it and include recently stopped ones. `schemaExports.test.ts` is edited by each new export. Known limits are on B-1159.
 
