@@ -1,16 +1,6 @@
 # Plan: Interval Med times (med-intervals-2)
 
-> Source PRD: [`plans/med-intervals-2-prd.md`](med-intervals-2-prd.md). User-story numbers (US) refer to it. Backlog item B-981 (part 2 of B-938). As-needed Med times and the as-needed minimum gap (B-1146) follow in `med-intervals-3`.
-
-## Hand-over
-
-From the planner (2026-11-29), handing over at the context watch's soft limit. **Done:** this PRD and plan (7 slices, interval Med times) and two skeptic passes, both send-back (s147: fixed in this draft; s148: not yet fixed). The topic is flagged `hold`. **The user's answer (ask a561): "Rework and split".**
-
-**Left:**
-
-1. Fix s148: five callers pick a round by `passId` alone and would pick the wrong round of an interval Med time: `assistantActionService.ts` `passDoses` (the `give_pass` tool and the assistant's givePass), `apps/web/app/lib/assistant/quickEntry.sync.ts` (device give-pass), `apps/web/app/components/quick-entry/useQuickEntryPasses.ts` (the due flag and open count), `apps/web/app/routes/app/groups/timeline/new-dose/route.tsx` (`asked`), and `assistantActionService.ts` `roundOf` (`log_past_doses`: key by the round's moment through `passLogIdFor`/`DuePass.key`; clock ids byte for byte). Write one pure "current round of a Med time" rule in `duePasses.ts` (due now, else the next) that they all use. Also fix the PRD's resolver row to name these lookups, and say that `todays_doses` prints one `id <passId>` for several rounds and that `give_pass` takes the current round.
-2. Split as the user chose: **med-intervals-2** gets storage, the engine and the server and device reads (slices 1, 2, 4, 5 and 6 here; slice 3, the service, could go either way). **med-intervals-3** gets the current-round rule, the five lookups and the Med time form (slice 7). **med-intervals-4** gets as-needed Med times (file a new item split from B-981) and B-1146. Write a PRD and plan for med-intervals-3 on this branch (or leave it `to-write` with the note), add rows (`risa backlog prd add med-intervals-3`, `med-intervals-4`) and set `care-booklet-4`'s after to `care-booklet-3,med-intervals-4`. Set B-1146 to `prd=med-intervals-4`.
-3. The backlog session released the hold and moved the topic first (the user, 2026-11-29: "make sure it runs whenever it is supposed to"). Land it **unheld**; never set `flags+=hold` again. If a reviewer sends the plan back, file a question instead of holding. Then triage (B-981 note), set the row (`after=med-intervals hot=…`, see _How to run this plan_), land, report, `risa rm`.
+> Source PRD: [`plans/med-intervals-2-prd.md`](med-intervals-2-prd.md). User-story numbers (US) refer to it. Backlog item B-981 (part 2 of B-938). Split by the user (ask a561, "Rework and split"): the current-round rule, the round lookups and the Med time form follow in `med-intervals-3`; as-needed Med times and the as-needed minimum gap (B-1146) in `med-intervals-4`.
 
 ## Status
 
@@ -22,7 +12,6 @@ From the planner (2026-11-29), handing over at the context watch's soft limit. *
 | 3     | 3    | planned |                                                  |
 | 5     | 3    | planned |                                                  |
 | 6     | 3    | planned |                                                  |
-| 7     | 4    | planned |                                                  |
 
 **From the user:** (none yet)
 
@@ -34,20 +23,20 @@ From the planner (2026-11-29), handing over at the context watch's soft limit. *
 - **Rounds chain together:** from given, a Med time's instances are read once over all its medications' doses (the earliest answering dose answers the round); each medication's slots fall at those instances.
 - **Ids by moment:** interval Med time slots key their dose ids and rounds by the instance's moment, `slotIdReach` through the resolved kind, `duePasses`' pass key as `pass:<passId>@<moment>` (slice 4: it checks the pass first today). Clock keys and ids stay byte for byte.
 - **The `time` column stays:** an interval Med time keeps its last clock time there (a new one its first dose's clock time); the service and the device writer save the same.
-- **Until slice 7 nothing can save an interval timing:** slices 1–6 land inert; slice 7 (the form) is blocked by the service, the engine and the callers.
+- **This topic lands inert:** nothing here can save an interval timing from a screen (the form is `med-intervals-3`), so the round lookups that pick a round by `passId` alone (s148) can't yet meet an interval Med time; `med-intervals-3` fixes them before its form.
 - All seed and test data is fictional.
 
 ## How to run this plan
 
-Waves: 1 is slice 1; 2 slices 2 and 4 (disjoint files and checks); 3 slices 3, 5 and 6 (disjoint files and checks); 4 slice 7. **Adds a migration** (slice 2: the column and the scrub function's `passMoved` keys); one pending migration for the topic.
+Waves: 1 is slice 1; 2 slices 2 and 4 (disjoint files and checks); 3 slices 3, 5 and 6 (disjoint files and checks). **Adds a migration** (slice 2: the column and the scrub function's `passMoved` keys); one pending migration for the topic.
 
-**Hot files:** `packages/data/src/db/schema/medications/`, `apps/web/app/lib/medications/`, `apps/web/app/routes/app/groups/medications/passes/`, `packages/data/src/services/medicationPassService.ts`, `packages/data/src/services/assistantActionService.ts`, `packages/api/src/connectors/tools/todaysDoses.ts`, `packages/data/src/domain/sync/scrub.ts`.
+**Hot files:** `packages/data/src/db/schema/medications/`, `apps/web/app/lib/medications/`, `packages/data/src/services/medicationPassService.ts`, `packages/data/src/services/assistantActionService.ts`, `packages/api/src/connectors/tools/todaysDoses.ts`, `packages/data/src/domain/sync/scrub.ts`.
 
 **Another topic's hot file:** `packages/api/src/syncRegistry.ts` (`undo-first`): slice 2 adds `timing` to its `medicationPass` entry only (this area's region; `undo-first` edits other entries). If `undo-first` has landed by then, nothing to mind; else sync first and keep to that entry.
 
 **Docs to fold at landing:** medications.md (Med time timing, the resolver, rounds by chain, the refusal, the delete rule, `passMoved` timing); sync.md (the pass's `timing` column); connectors.md (interval Med times read through the resolver).
 
-**Backlog:** claim B-981 when slice 1 starts; at the end, B-938 and B-981 are done unless `med-intervals-3`'s as-needed Med time item is still open (it carries B-981's other half).
+**Backlog:** claim B-981 when slice 1 starts; leave B-981 and B-938 in progress at the end (`med-intervals-3` and `-4` finish them), with a note of what landed.
 
 ## Slice 1: Med time timing, pure
 
@@ -106,7 +95,7 @@ Stack: no · Reads: docs/domain/medications.md, docs/domain/data-layer.md · Tes
 - A Med time with a medication that has another slot is refused with the medications named; nothing is written.
 - Deleting an interval Med time leaves its medication on an interval schedule with the same rule.
 
-**Blocks:** 7.
+**Blocks:** `med-intervals-3`.
 
 ## Slice 4: History and rounds read a Med time's timing
 
@@ -144,7 +133,7 @@ Stack: no · Reads: docs/domain/medications.md, docs/domain/assistant.md, docs/d
 - Integration (`assistantAction.int.test.ts`): a quick-entry dose of a medication in a from-given interval Med time answers its round with the round's slot id; a second one for the same instance takes a random id; a dose for its other medication after the round's earliest answer joins the same round.
 - `dose_schedule` has no test file of its own: it and `planAhead` read the resolved kind, which the existing `doseSchedule.test.ts` interval cases cover. Existing `todaysDoses` tests unchanged.
 
-**Blocks:** 7.
+**Blocks:** `med-intervals-3`.
 
 ## Slice 6: The device reads through the Med time
 
@@ -163,26 +152,4 @@ Stack: no · Reads: docs/domain/medications.md, docs/domain/sync.md · Tests: un
 - Unit (`medications.sync.test.ts`): the device's dose write for a medication in an interval Med time takes the instance's slot id; one in a clock Med time unchanged.
 - `pnpm typecheck` clean.
 
-**Blocks:** 7.
-
-## Slice 7: The Med time form
-
-Stack: no · Reads: docs/domain/medications.md, docs/domain/components.md · Tests: component · Blocked by: 3, 5, 6 · Check: apps/web/app/routes/app/groups/medications/passes/passes.browser.test.tsx
-
-**User stories:** US 1, 2, 3, 4, 5.
-
-**Build:**
-
-- `apps/web/app/routes/app/groups/medications/passes/PassForm.tsx`: a timing choice, At a time or Every few hours; the latter shows the medication form's `IntervalFields` (unchanged) inline (hours, from due or given, Next dose at with the PRD's default), no overlay.
-- `apps/web/app/routes/app/groups/medications/passes/passActions.ts` (`passActionFromForm`): parses the timing.
-- `apps/web/app/lib/medications/medicationPasses.sync.ts` (`createPass`, `updatePass`, `removePass`, `toPass`): writes and reads `timing`, writes the `passMoved` entry with timings, the same refusal and delete rule as the service.
-- The Med times tab lists an interval Med time with its text (`passTimingText`, through the list's existing label).
-
-**Acceptance criteria** (all in `passes.browser.test.tsx`):
-
-- Adding "Comfort" every 4 hours from given saves the timing and shows its text and its next round.
-- Editing every 6 to every 4 hours saves with the default Next dose at and writes one change entry.
-- A Med time whose medication has another slot shows the refusal on the field.
-- Given all on its due round answers both medications; the next round comes due 4 hours later.
-
-**Blocks:** none.
+**Blocks:** `med-intervals-3`.
