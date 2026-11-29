@@ -10,16 +10,18 @@
 
 **Models:** every slice on opus (each moves queries and derives row types: real logic).
 
-**Wave 1:** slice 1 worktree `.loops/code-health-6-1` made, opus agent spawned 2026-11-28; handed off (slice check green on d7c108373), merged 6b730bdc8. Wave gate: components run 46213805496 on 38635b84: flake (timelineTags, outside the branch's files), lands. `risa sync`: up to date. PR #379 open; Codex review waiting; Codex clean on 38635b8; browser checks roundtrip + live-notes passed (serve :6173). Docs folded (live-notes.md `readNoteStart`, layout.md shared reads), pushed; re-waiting on Codex, then `risa land code-health-6 --tier components`. Slice 1 noted `readCarePeriodPage` (`lib/care-periods/carePeriods.sync.ts`) still runs the two note reads inline: not on the guard list, out of scope; a candidate follow-up.
+**Wave 1: landed** in dev through PR #379 (2026-11-28, tier components, Codex clean; CI run 46213805496 a flake outside the branch, filed B-1097). Slice 1 merged 6b730bdc8; its worktree removed. Docs folded (live-notes.md `readNoteStart`, layout.md shared reads). Report filed (ask a472); to-test file `to-test/2026-11-28-2111-code-health-6.md`.
 
-| Slice | Wave | State   | Merge into `prd/code-health-6` (slice commits) |
-| ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | merged  | 6b730bdc8 (75ce7e84d, d7c108373)               |
-| 2     | 2    | planned |                                                |
-| 3     | 2    | planned |                                                |
-| 4     | 2    | planned |                                                |
-| 5     | 2    | planned |                                                |
-| 6     | 2    | planned |                                                |
+**Wave 2: starting** (2026-11-28, new orchestrator session): backlog ingested (B-1098 filed, fixes-nit: `readCarePeriodPage` onto `readNoteStart`), dev synced (b05a6b30d, CI lists only, no recheck). All five merged in plan order (one `SQL_EXCEPTIONS` conflict at slice 3, resolved keeping every deletion; the list is now exactly the four code-health-9 files). Agents idle, waiting for CI failures. Wave CI green (components, run 46215673051 on dbc3355d). Slice worktrees removed. Dev sync: no merge needed. Browser checks 3/3 pass (phase2, roundtrip, live-notes). PR #380 open; Codex review waiting. Docs: wave 1 already folded what wave 2 needs (layout.md device SQL rule and shared reads, live-notes.md `readNoteStart` for every loader); no stale paths in docs. B-1074 marked done. Slice notes: 5 and 3 added null guards where schema-typed rows are nullable (`toLearnedEntry`, `removableEntry`, `contactsByEntry`; no real-row change); 2 and 3 each added a check-areas `-` rule for their new module. Resolve `libLayout.test.ts` `SQL_EXCEPTIONS` merges by keeping every deletion.
+
+| Slice | Wave | State  | Merge into `prd/code-health-6` (slice commits) |
+| ----- | ---- | ------ | ---------------------------------------------- |
+| 1     | 1    | merged | 6b730bdc8 (75ce7e84d, d7c108373)               |
+| 2     | 2    | merged | ebc2fa9c2 (dce895a58)                          |
+| 3     | 2    | merged | 64621556a (fdf2429d5)                          |
+| 4     | 2    | merged | 421dad75d (f010c3c88)                          |
+| 5     | 2    | merged | cf381781e (215048fe0)                          |
+| 6     | 2    | merged | 4937a855c (7f2d83c12)                          |
 
 **Backlog:** claim B-1074 when slice 1 starts and `risa backlog done` it when the last slice merges. B-1075 has moved to `code-health-9`: this topic derives only the row types of the queries it moves.
 

@@ -1,8 +1,7 @@
 import type { SyncDb } from "~/lib/sync";
 import type { NoteDocRow } from "~/lib/live-notes/notes.sync";
 import type { EntryFilters, EntryRow, LocalQuery, MemberRow } from "~/lib/timeline/timeline.sync";
-import type { ContactRow } from "./upcomingContact";
-import type { PastTextRow, RescheduledTargetRow } from "./upcomingQueries";
+import type { ContactRow, PastTextRow, RescheduledTargetRow } from "~/lib/appointments/upcomingQueries.sync";
 import type { SubtaskProgressRow, TodoRow } from "~/lib/todos/todos.sync";
 import type { GroupTagRow, TagRow } from "~/lib/tags/tags.sync";
 
@@ -22,7 +21,7 @@ import {
   pastTextQuery,
   rescheduledTargetsQuery,
   upcomingQueries,
-} from "./upcomingQueries";
+} from "~/lib/appointments/upcomingQueries.sync";
 
 // The first render's rows for Upcoming and its Past tab, read from the
 // device's local copy by the routes' loaders; the hooks (`useUpcomingData`,

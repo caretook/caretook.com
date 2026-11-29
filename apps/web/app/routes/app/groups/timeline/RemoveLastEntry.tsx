@@ -1,4 +1,4 @@
-import type { LastEntryRow } from "./easyRows";
+import type { LastEntryRow } from "~/lib/timeline/easyEntries.sync";
 
 import { Undo2 } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -6,7 +6,7 @@ import { useFetcher } from "react-router";
 import { Button, ConfirmDialog, ICON_LG } from "~/components/ui";
 import { useLiveQuery } from "~/lib/sync";
 import { lastEntryName, removableEntry } from "./removeLast";
-import { lastOwnEntryQuery } from "./easyRows";
+import { lastOwnEntryQuery } from "~/lib/timeline/easyEntries.sync";
 
 // One array for every render: `useLiveQuery` treats a new `initial` as new loader data.
 const NO_ROWS: LastEntryRow[] = [];

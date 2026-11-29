@@ -45,7 +45,7 @@ import { periodMarkers } from "~/lib/care-periods/periodMarkers";
 import { aheadQueries } from "./aheadQueries";
 import { useTimelinePeriods } from "./timelinePeriods";
 import { useHistoryCutoff } from "./useHistoryCutoff";
-import { daySummaryQuery, summariesOff, summarySince } from "./daySummaryRows";
+import { daySummaryQuery, summariesOff, summarySince } from "~/lib/timeline/daySummary.sync";
 import { keepPaging, startPaging, wasKept } from "./timelinePaging";
 import { isJumpState, jumpNotice } from "~/lib/timeline/timelineJump";
 import { readNewerWindow } from "~/lib/timeline/timelineNewer.sync";

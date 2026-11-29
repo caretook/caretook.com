@@ -27,10 +27,10 @@ import {
   plannerReturnUrl,
 } from "~/lib/appointments/plannerReturn";
 import { entryOriginFrom, entryOriginState } from "~/lib/timeline/entryOrigin";
+import { entrySql } from "~/lib/timeline/entryPage.sync";
 import { materializeLiveEntry } from "~/lib/live-notes/liveEntry.sync";
 import { linkProvider } from "~/lib/providers/providers.sync";
 import { removeEntry, toTimelineEntry, updateEntry } from "~/lib/timeline/timeline.sync";
-import { entrySql } from "./loadEntry";
 import { canChangeEntry, noteText } from "@caretook/data/domain";
 
 export type LiveEntry = {

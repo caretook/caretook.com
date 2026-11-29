@@ -1,7 +1,7 @@
 import type { TimelineEntryKind } from "@caretook/data/schema";
 import type { SyncDb } from "~/lib/sync";
 import type { NoteDocParts } from "~/lib/live-notes/notes.sync";
-import type { EntryRow } from "~/lib/timeline/timeline.sync";
+import type { EntryPageRow } from "~/lib/timeline/entryPage.sync";
 
 import { entryTiming } from "~/lib/appointments/upcoming";
 import { canHaveNoteDocument } from "@caretook/data/schema";
@@ -11,11 +11,10 @@ import { WHEN_PICK } from "~/lib/live-notes/urls";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { localTimeZone } from "~/lib/core/format";
 import { isLiveEntryKind, NEW_ENTRY } from "~/lib/live-notes/liveEntry";
-import { readRows, toTimelineEntry } from "~/lib/timeline/timeline.sync";
+import { readNoteStart } from "~/lib/live-notes/notes.sync";
+import { readEntryRows, readLiveProviderId } from "~/lib/timeline/entryPage.sync";
+import { toTimelineEntry } from "~/lib/timeline/timeline.sync";
 import { entryHeading } from "./entryPage";
-
-/** The stored entry: live, in its group, not deleted. */
-export const entrySql = "SELECT * FROM timeline_entry WHERE id = ? AND group_id = ? AND deleted_at IS NULL";
 
 /** What the page starts from: a stored entry, or a draft with an id made here. */
 export type EntryDraft = {
@@ -43,7 +42,7 @@ export type EntryPageData = {
   hasDocument: boolean;
   initial: NoteDocParts;
   /** Starting rows for the live query (stable, so it doesn't reset each render). */
-  entryRows: EntryRow[];
+  entryRows: EntryPageRow[];
 };
 
 const notFound = () => data("Not found", { status: 404 });
@@ -79,18 +78,13 @@ export async function loadEntry(
   if (entryId === NEW_ENTRY) {
     if (!isLiveEntryKind(kind) || !canLog) throw notFound();
     // Only a live provider in this group; anything else is dropped.
-    const [provider] =
-      kind === "event" && withProvider
-        ? await readRows<{ id: string }>(db, {
-            sql: "SELECT id FROM provider WHERE id = ? AND group_id = ? AND deleted_at IS NULL",
-            params: [withProvider, groupId],
-          })
-        : [];
+    const provider =
+      kind === "event" && withProvider ? await readLiveProviderId(db, withProvider, groupId) : null;
     return {
       isNew: true,
       // Only events are dated ahead, so only they open the picker.
       pickDay: when === WHEN_PICK && kind === "event",
-      withProviders: provider ? [provider.id] : [],
+      withProviders: provider ? [provider] : [],
       entry: {
         id: crypto.randomUUID(),
         kind,
@@ -107,20 +101,11 @@ export async function loadEntry(
     };
   }
 
-  const entryRows = await readRows<EntryRow>(db, { sql: entrySql, params: [entryId, groupId] });
+  const entryRows = await readEntryRows(db, entryId, groupId);
   const entry = entryRows[0] ? toTimelineEntry(entryRows[0]) : null;
   if (!entry || !canHaveNoteDocument(entry.kind)) throw notFound();
 
-  const [doc] = await readRows<{ id: string; snapshot: string | null }>(db, {
-    sql: "SELECT id, snapshot FROM note_document WHERE id = ?",
-    params: [entryId],
-  });
-  const updates = doc
-    ? await readRows<{ id: string; data: string | null }>(db, {
-        sql: "SELECT id, data FROM note_update WHERE document_id = ?",
-        params: [entryId],
-      })
-    : [];
+  const { hasDocument, initial } = await readNoteStart(db, entryId, groupId);
 
   const { id, title, occurredAt, timeZone } = entry;
   return {
@@ -142,8 +127,8 @@ export async function loadEntry(
       false,
       entry.kind === "event" ? entryTiming(entry, new Date()) : undefined,
     ),
-    hasDocument: !!doc,
-    initial: { snapshot: doc?.snapshot ?? null, updates },
+    hasDocument,
+    initial,
     entryRows,
   };
 }
