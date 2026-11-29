@@ -11,6 +11,7 @@ import {
   medicationTitle,
   normalizeSchedule,
   passTitle,
+  scheduleWithPasses,
   slotStateText,
   timelineEntryService,
 } from "@caretook/data";
@@ -87,16 +88,17 @@ export const todaysDoses = defineTool({
     });
     if (isError(changes)) return changes;
 
+    // Read through their med times, stopped ones too: their doses answered the rounds of an interval one.
     const medications = meds.data.flatMap((m): DueMedication[] => {
       const schedule = normalizeSchedule(m.schedule);
-      if (!schedule || m.status !== "current") return [];
+      if (!schedule) return [];
       return [
         {
           id: m.id,
           name: m.name,
           strength: m.strength,
           dose: m.dose,
-          schedule,
+          schedule: scheduleWithPasses(schedule, passes.data),
           status: m.status,
           deletedAt: m.deletedAt,
           createdAt: m.createdAt,
