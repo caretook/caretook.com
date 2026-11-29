@@ -20,11 +20,11 @@ Small performance fixes: speed and load. There is no PRD: this plan is the whole
 
 **Wave 5 (in flight, 2026-11-29):** slices 17 (B-1127, Jot first open), 18 (B-1037, a fifth components shard) and 19 (B-863, unit shards by time; blocked by 18). All Opus. Global `risa` and the repo pin differ: `risa status-trim` may need `pnpm exec risa`.
 
-| Slice | Item   | State                | Merge |
-| ----- | ------ | -------------------- | ----- |
-| 17    | B-1127 | agent working (Opus) |       |
-| 18    | B-1037 | agent working (Opus) |       |
-| 19    | B-863  | waits on 18          |       |
+| Slice | Item   | State                | Merge     |
+| ----- | ------ | -------------------- | --------- |
+| 17    | B-1127 | merged               | 859711b98 |
+| 18    | B-1037 | agent working (Opus) |           |
+| 19    | B-863  | waits on 18          |           |
 
 ## Wave 1
 
