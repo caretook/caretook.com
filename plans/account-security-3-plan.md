@@ -8,20 +8,22 @@ _From the user:_ (none yet in this run)
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-29).
 
-**Where it stands:** wave 1 (slices 1, 2) landed 2026-11-29 (PR #431, `--no-review`). **Wave 2** (slices 3 at 948229564, 5 at 0a18561c6) green: CI components run 46289486933 on 4b76080f; `risa sync` needed no merge; docs folded (337865b2a); browser checks `--changed` 7/7 pass (roundtrip, app-shell, layout-offline, sign-in, first-sync, session-end, marketing; no `--suite`, per the user's standing rule); PR #434; Codex out of credits, so landing `--no-review` at tier components. Land refused the unsynced tip (stale B-1103 brake notice; B-1103 is fixed), so `risa sync --force` merged dev (64fb94b48); a components CI run on it is out. **Wave 3** started 2026-11-29: slices 4 and 6, agents on opus, watch running. After wave 3 merges: its CI run, browser checks, land, `risa backlog done B-338 B-1072`, then `risa rm account-security-3` (last wave).
+**Where it stands:** waves 1 and 2 **landed** in dev 2026-11-29: wave 1 via PR #431, wave 2 via PR #434 (tier components, CI run 46290700769 on 64fb94b4 after `risa sync --force` (64fb94b48); `--no-review`, Codex out of credits; report a553). **Wave 3 merged** (the last wave): slice 4 at ef177e8d8, slice 6 at 327b88f68 (api doc conflict on the _Limits_ "None" line resolved: `/connect` off it). B-338 and B-1072 marked done. Worktrees account-security-3-4 and -6 kept until wave 3 is green. Agents were opus.
 
-**Open notes:** slice 5 didn't run `callLimits.int.test.ts` (unedited): the wave 2 CI run confirms it. Slice 6 calls `limitSignedInRoute(request, "/connect", …)` before the session read and with `{ authUser }` after; per-user counts share one Postgres scope, so each test case needs its own user. Slice 3 edited `scripts/browser-checks/roundtrip.spec.mjs` (step 6z: the avatar's controls are looked up inside its region) and couldn't run it: run `roundtrip` in wave 2's browser checks. Slice 4's password card adds a third Save button: its tests should look inside their card's region.
+**Next session (wave 3 landing, the last):** `risa tier` and `risa ci run <tier> --wait` on the tip; on a failure `risa ci blame` and a `--continue` fix agent in that slice's worktree. Green: `risa rm account-security-3-4` and `-6`, `risa sync`, `risa serve account-security-3 --restart`, `risa browser --changed --base dev` (no `--suite`, the user's standing rule; slice 4 maps to layout-offline, sign-in, first-sync, session-end), `risa pr`, `risa review` (exit 4 out of credits: land `--no-review`), fold docs (auth: `checkSessionNow` in `lib/auth/session.ts`, the password change's session check; app-shell: `PasswordCard` on Account, its reset link; connectors: `connectMember` in `packages/api/src/connectors/connect.ts`, both counts around the live session read; keep each doc within its dev size, budget 10 KB), `risa status-trim`, land at the tier, report with the to-test file, then `risa rm account-security-3` last.
 
-**Items:** slices 1 to 4 B-338 (run `risa backlog done B-338` after slice 4; its email half is B-1142, already filed for `account-security-5`) · slices 5 and 6 B-1072 (done after slice 6).
+**Open notes:** `connect.browser.test.tsx` wasn't run by slice 6 (it only imports types): the wave 3 CI run covers it. B-1103's dev-brake notice is stale (fixed, at staging) but land still refuses an unsynced tip while it shows: `risa sync --force` then a CI run.
 
-| Slice | Wave | State                                                       | Merge into `prd/account-security-3` (slice commits) |
-| ----- | ---- | ----------------------------------------------------------- | --------------------------------------------------- |
-| 1     | 1    | merged                                                      | df4cbbaf5 (0273c155a)                               |
-| 2     | 1    | merged                                                      | cc7aa1d97 (5bdc73570)                               |
-| 3     | 2    | merged                                                      | 948229564 (350639950)                               |
-| 5     | 2    | merged                                                      | 0a18561c6 (7ffd56e81..899c95269)                    |
-| 4     | 3    | handed off (6fcd41fe8; merge after wave 2 lands)            |                                                     |
-| 6     | 3    | handed off (21c8290a5..4950512fd; merge after wave 2 lands) |                                                     |
+**Items:** slices 1 to 4 B-338 (done; its email half is B-1142, filed for `account-security-5`) · slices 5 and 6 B-1072 (done).
+
+| Slice | Wave | State  | Merge into `prd/account-security-3` (slice commits) |
+| ----- | ---- | ------ | --------------------------------------------------- |
+| 1     | 1    | merged | df4cbbaf5 (0273c155a)                               |
+| 2     | 1    | merged | cc7aa1d97 (5bdc73570)                               |
+| 3     | 2    | merged | 948229564 (350639950)                               |
+| 5     | 2    | merged | 0a18561c6 (7ffd56e81..899c95269)                    |
+| 4     | 3    | merged | ef177e8d8 (6fcd41fe8)                               |
+| 6     | 3    | merged | 327b88f68 (21c8290a5..4950512fd)                    |
 
 ## Architectural decisions
 
