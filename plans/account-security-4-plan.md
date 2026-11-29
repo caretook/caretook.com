@@ -10,15 +10,15 @@ _From the user:_ (none yet)
 
 **Models:** every slice on opus (none marked `Model: sonnet`).
 
-**Where it stands:** wave 1 running: slices 1 and 3 started 2026-11-29 (worktrees `.loops/account-security-4-1`, `-3`; agents on opus). B-85 claimed. Anchors: slice 6's `clientAction` fixed to `accountAction`; the other misses are symbols the slices add.
+**Where it stands:** slice 1 merged (624ade2ec; migration 0060, its fresh-database apply left to the CI run). Slice 3 working. Slices 2 and 5 (unblocked by 1) started 2026-11-29 alongside, so the first landing carries 1, 2, 3, 5 (4 waits on 3, 6 on 5). Worktrees `.loops/account-security-4-<n>`, agents on opus. B-85 claimed; done only when the last slice merges. Anchors: slice 6's `clientAction` fixed to `accountAction`; the other misses are symbols the slices add.
 
 | Slice | Wave | State   | Merge into `prd/account-security-4` (slice commits) |
 | ----- | ---- | ------- | --------------------------------------------------- |
-| 1     | 1    | working | —                                                   |
+| 1     | 1    | merged  | 624ade2ec                                                 |
 | 3     | 1    | working | —                                                   |
-| 2     | 2    | planned | —                                                   |
+| 2     | 2    | working | —                                                   |
 | 4     | 2    | planned | —                                                   |
-| 5     | 2    | planned | —                                                   |
+| 5     | 2    | working | —                                                   |
 | 6     | 3    | planned | —                                                   |
 
 ## Architectural decisions
