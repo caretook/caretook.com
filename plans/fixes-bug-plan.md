@@ -29,7 +29,9 @@ Idle hand-over: no slice in flight. B-1101 is triaged here but the backlog sessi
 
 **Wave 34 landed** (2026-11-29): PR #385 (dev f578a12e4), Codex out of credits (--no-review), CI full green but for B-1101 (run 46229360107; build job passes, B-1103 brake lifted) after three forced dev syncs (med-intervals, Risa 0.2.8); browser roundtrip + live-notes pass; to-test `2026-11-29-0037-fixes-bug.md`. B-1099, B-1100, B-1103 done; B-1101 reopened (Risa renders the inbox prompt from the live store; the backlog session owns it). Backlog and Capt Rios told. Slice worktrees removed.
 
-**Next (wave 35):** check `risa backlog list` for triaged fixes-bug items; none means rotate (a standing topic with nothing runnable closes). Held: B-750, B-752; B-1046 open for report 2.
+**Wave 35 check** (2026-11-29, after a restart): no landing journal, no slice worktrees or unmerged slices; ingest found nothing new; the only triaged fixes-bug item is B-1101 (backlog session's). Nothing runnable: rotated to close.
+
+**Next:** check `risa backlog list` for triaged fixes-bug items; none means rotate (a standing topic with nothing runnable closes). Held: B-750, B-752; B-1046 open for report 2.
 
 ## Wave 1
 
