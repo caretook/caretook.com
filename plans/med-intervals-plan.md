@@ -8,7 +8,7 @@
 | ----- | ---- | ------- | ---------------------------------------------- |
 | 1     | 1    | landed  | da2ae3b0d (95723c510, cda78f2aa)               |
 | 2     | 2    | landed  | 5b2e4a21d (b8e17a440)                          |
-| 3     | 3    | merged  | bf3b7b9c1 (5e1e31673, 86dbe1b01)               |
+| 3     | 3    | landing | bf3b7b9c1 (5e1e31673, 86dbe1b01)               |
 | 4     | 4    | planned |                                                |
 | 5     | 4    | planned |                                                |
 | 6     | 5    | planned |                                                |
@@ -18,7 +18,7 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now (2026-11-29):** wave 2 landed in dev (PR #386). New orchestrator took over after an interruption; no cut-off landing, synced (dev had nothing new). **Wave 3: slice 3 merged** (bf3b7b9c1; agent on opus; 20 files, over the hook limit); CI `components` on 6e7bf235: `file`, only dev's B-1101 project-data test (fixes-bug owns it). Synced dev (package.json, lockfile); PR #387 open; CI `components` on the synced tip 11d737e5: `file`, only B-1101 (dev's) and a booklet flake filed as B-1104 (Flaky booklet browser test); Codex review out. Landing hold lifted 05:37Z (fixes-bug wave 34 on dev as 080cc40). B-938 stays in progress. Notes for later slices: `intervalSlots` needs `now` (slice 7's weekly sheet needs its own grid walk or an option); a from-given dose answers however late, so ids key by the instance's `at`; `everyMinutes: 30` gives two issues on one path (slice 4's form shows the first); other `asNeeded`/`scheduled` readers change in their slices.
+**Now (2026-11-29):** wave 3 (slice 3, merge bf3b7b9c1, agent on opus) landing through PR #387. CI `components` `file` only on dev's B-1101 and a booklet flake (B-1104). Codex: 4 P2 findings, all real, none live (nothing can save an interval until slice 4): tracked as B-1105 (from-given chain seeds from an extra dose), B-1106 (clock→interval drops yesterday's clock slots; overlaps slice 5), B-1107 (strip's next interval dose after today's last), B-1108 (overdue >1 day from-given ids vary: sync duplicates); threads answered and resolved; Codex clean on 418970f. **Fix B-1105 and B-1108 (and B-1107) before slice 4 lands** (a fix slice before wave 4, or in slice 4). Synced dev (conflict in timelineEntryModel.ts imports, resolved). B-938 stays in progress. Notes for later slices: `intervalSlots` needs `now` (slice 7's weekly sheet needs its own grid walk or an option); `everyMinutes: 30` gives two issues on one path (slice 4's form shows the first); from-due over 4 h: a dose 2–4 h after an overdue instance answers nothing (window rule); `doseSlotsBetween` gives intervals no slots yet and omits `lastAnswers` (slices 5/6); interval pass keys contain an ISO moment.
 
 ## Architectural decisions
 
