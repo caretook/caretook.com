@@ -34,6 +34,7 @@ const SWEPT = [
   "apps/web/app/.server/",
   "apps/web/app/libLayout.test.ts",
   "apps/web/app/components/",
+  "apps/web/app/lib/",
 ];
 
 /**
@@ -49,6 +50,8 @@ const LEFT = {
   "apps/web/app/components/medications/ConditionsField.tsx": { topic: "fixes-ui" },
   "apps/web/app/components/medications/MedicationForm.tsx": { topic: "fixes-ui" },
   "apps/web/app/components/medications/medicationCard.browser.test.tsx": { topic: "fixes-ui" },
+  "apps/web/app/lib/medications/medicationFormData.ts": { topic: "fixes-ui" },
+  "apps/web/app/lib/medications/medicationList.ts": { topic: "fixes-ui" },
   "apps/web/app/routes/app/groups/settings/symptoms/route.tsx": { topic: "fixes-ui" },
   "apps/web/app/routes/app/groups/settings/tags/route.tsx": { topic: "fixes-ui" },
   "apps/web/app/routes/app/groups/timeline/EasyNow.tsx": { topic: "fixes-ui" },

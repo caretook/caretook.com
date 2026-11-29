@@ -16,7 +16,7 @@ export const CONDITION_FIELD = {
   sinceMonth: "sinceMonth",
   note: "note",
   on: "on",
-  // Who diagnosed it and who manages it (slice 3): ids, or names to add.
+  // Who diagnosed it and who manages it: ids, or names to add.
   diagnosedById: "diagnosedById",
   newDiagnosedBy: "newDiagnosedBy",
   managerId: "managerId",

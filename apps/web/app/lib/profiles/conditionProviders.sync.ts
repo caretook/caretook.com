@@ -10,8 +10,8 @@ import { readRows } from "../timeline/timeline.sync";
 import { sortConditions } from "@caretook/data/domain";
 import { toConditions } from "./conditions.sync";
 
-// Who diagnosed a condition and who manages it, on this device (conditions
-// slice 3): read by a condition's sheets and the provider page. The writes
+// Who diagnosed a condition and who manages it, on this device:
+// read by a condition's sheets and the provider page. The writes
 // are conditions.sync.ts's, with the condition and its change entry.
 // Deleted providers are read too, so a condition shows them greyed
 // "Removed provider"; deleted conditions never show.

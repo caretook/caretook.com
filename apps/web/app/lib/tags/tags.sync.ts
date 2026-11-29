@@ -22,7 +22,7 @@ import { and, eq } from "drizzle-orm";
 import { recordTags, tags } from "../sync/schema";
 import { forbidden, groupFor, nowTimestamp, readRows } from "../timeline/timeline.sync";
 
-// A group's tags on this device (tags PRD): the shared list (`tag`) and which
+// A group's tags on this device: the shared list (`tag`) and which
 // records carry them (`record_tag`). Writes queue for upload, where
 // tagService and recordTagService check them again. Ids are derived
 // (`nextTagId`, `recordTagId`), never random, so two devices adding the same
