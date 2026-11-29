@@ -13,13 +13,19 @@ Small tooling fixes: scripts, checks, tests and flakes. There is no PRD: this pl
 
 **History:** earlier hand-offs and landed waves' rows are in [`plans/fixes-tooling-history.md`](fixes-tooling-history.md) (`risa status-trim`).
 
-- **Wave 17 landed** (2026-11-29) as 2d5130c48 through PR #389 at full (run 46232962622 green on the synced tip b609802; Codex clean on a85b135); to-test/2026-11-29-0129-fixes-tooling.md. Slices 113–120 (all opus). Real screen bugs fixed: TagEditor's delete dialog opened before its count loaded (B-1068); TagPickerSheet drew a tag that's on as off before the record's tags loaded (B-1097); the booklet lost a tick made before the URL caught up (B-1104). Test races: See all clicked while moving (B-1065), group menu reopened mid-exit (B-1102), error focus read early (B-791, out of quarantine), layout-offline pending polled (B-1089); B-1073 adds `callLimits.test.ts`. B-921 closed (fixed earlier). The first full run failed only dev's project-data test (B-1109). Browser check layout-offline 1/1; the lean suite needs the user's word first (denied unasked). Folded: tags.md, booklet.md, api.md. Lesson: Vitest 5 has no `--repeat` (use a temporary `{ repeats: n }`); a click on an element still moving can miss without failing. **Idle hand-over:** no slice in flight. 2026-11-29: nothing runnable for wave 18 (B-1082 waits on med-intervals' hot `apps/web/app/routes/app/groups/medications/`; RISA-1093 isn't in the pinned Risa v0.3.0, so B-1069 waits; the rest are parked, held or Risa's), so this run closes with `risa rm`; the next run starts from the waiting items.
-- **Waiting triaged items for later waves:** B-1082 (after med-intervals), B-1069 (after RISA-1093 ships), B-750 and B-752 (parked, not runnable), B-863 (Risa tooling, held), B-907 (large: ~50 test files), B-954 (Risa's `serve`/`browser`: belongs in Risa), B-977 (a deploy-workflow feature, not a fix), B-1045 (`risa rotate --self`: Risa tooling, likely Risa's).
+- **Wave 17 landed** (2026-11-29) as 2d5130c48 through PR #389 at full (run 46232962622 green on the synced tip b609802; Codex clean on a85b135); to-test/2026-11-29-0129-fixes-tooling.md. Slices 113–120 (all opus). Real screen bugs fixed: TagEditor's delete dialog opened before its count loaded (B-1068); TagPickerSheet drew a tag that's on as off before the record's tags loaded (B-1097); the booklet lost a tick made before the URL caught up (B-1104). Test races: See all clicked while moving (B-1065), group menu reopened mid-exit (B-1102), error focus read early (B-791, out of quarantine), layout-offline pending polled (B-1089); B-1073 adds `callLimits.test.ts`. B-921 closed (fixed earlier). The first full run failed only dev's project-data test (B-1109). Browser check layout-offline 1/1; the lean suite needs the user's word first (denied unasked). Folded: tags.md, booklet.md, api.md. Lesson: Vitest 5 has no `--repeat` (use a temporary `{ repeats: n }`); a click on an element still moving can miss without failing.
+- **Wave 18** (2026-11-29, new session): B-907 split into B-1111..B-1115, slices 121–125 (all opus; tests only); B-907 keeps the medications tests for after med-intervals. Hot: the five test folders.
+- **Waiting triaged items for later waves:** B-1082 (after med-intervals), B-1069 (after RISA-1093 ships), B-750 and B-752 (parked, not runnable), B-863 (Risa tooling, held), B-954 (Risa's `serve`/`browser`: belongs in Risa), B-977 (a deploy-workflow feature, not a fix), B-1045 (`risa rotate --self`: Risa tooling, likely Risa's).
 - **Watch:** wait on a check with `risa wait check`; confirm any failure alone 3x before calling it a flake. Agent shells need Node 24 first on PATH (`$HOME/.nvm/versions/node/v24.*/bin`).
 - Gotchas: this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`).
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+| Slice | Item   | State          | Merge |
+| ----- | ------ | -------------- | ----- |
+| 121   | B-1111 | started (opus) | —     |
+| 122   | B-1112 | started (opus) | —     |
+| 123   | B-1113 | started (opus) | —     |
+| 124   | B-1114 | started (opus) | —     |
+| 125   | B-1115 | started (opus) | —     |
 
 ## Wave 1
 
@@ -1211,3 +1217,52 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/api.md, docs/domain/auth.m
 
 - A test reads the real values where they can be read (the auth config's rate-limit rules as built in `packages/auth/`, not Better Auth's internals) and the real route list (`routes.ts` or the router), and fails naming any manifest entry that disagrees or any route missing from it. Where a number can't be read from code, the test pins the Better Auth version it was copied from (the exact `package.json` pin), so an upgrade fails it with a message saying what to recheck.
 - Unit test: a drifted number, an unlisted route and a version bump each fail with a clear message; today's manifest passes. No new dependency.
+
+## Wave 18
+
+B-907 (the user's word 2026-11-26: copy changes shouldn't mean editing tests) split by folder into B-1111..B-1115. The same rule in each slice:
+
+- **Goes:** an assertion whose point is fixed wording: `toHaveTextContent("<a fixed sentence>")`, `getByText("<help text, a heading, an empty state, a toast>")` used to check that the copy reads so. Replace it with what the test means: the element is there by role and structure (a heading level, a list's items, a `status` or `alert` region, a `data-*` the component already exposes), or the state changed.
+- **Stays:** text the code builds (counts, dose amounts, repeat labels, dates and times, names from fixtures, a search mark), legally versioned text (waitlist and legal consent), and finding a control by role and its accessible name (that checks accessibility; prefer the shortest stable name). An element found only by its prose may stay found by a short regex when nothing else marks it; add no `data-testid` just for this.
+- Tests only: no app code changes beyond exposing nothing new. No changed behaviour, no new dependency. Never touch `apps/web/app/routes/app/groups/medications/` or `medication/` (med-intervals' hot files; B-907 keeps them for later) nor fixes-perf's hot files.
+- Run only the files you change (`pnpm exec vitest run <files>` in the components project), then the slice hand-off check. The hand-off lists each file with a count of assertions dropped, replaced and kept (and why kept, in a word: built, legal, name).
+
+### Slice 121: the timeline tests stop pinning fixed copy (B-1111)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/timeline.md · Tests: component · Blocked by: none · Check: apps/web/app/routes/app/groups/timeline/
+
+The rule above, for `apps/web/app/routes/app/groups/timeline/**/*.test.ts(x)`.
+
+- Component tests: every changed file passes; the hand-off's per-file count.
+
+### Slice 122: the ui primitives' tests stop pinning fixed copy (B-1112)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/ui-kit.md · Tests: component · Blocked by: none · Check: apps/web/app/components/ui/
+
+The rule above, for `apps/web/app/components/ui/**/*.test.ts(x)`. A primitive's own default label (a Close, an Undo) is its API: keep a name query on it.
+
+- Component tests: every changed file passes; the hand-off's per-file count.
+
+### Slice 123: the other components' tests stop pinning fixed copy (B-1113)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md · Tests: component · Blocked by: none · Check: apps/web/app/components/
+
+The rule above, for `apps/web/app/components/**/*.test.ts(x)` outside `ui/` (quick-entry, todos, tags, shell, settings, schedule, brand, …).
+
+- Component tests: every changed file passes; the hand-off's per-file count.
+
+### Slice 124: the settings, planner, profile and todo tests stop pinning fixed copy (B-1114)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/todos.md, docs/domain/profiles.md · Tests: component · Blocked by: none · Check: apps/web/app/routes/app/groups/settings/
+
+The rule above, for the tests under `apps/web/app/routes/app/groups/` `settings/`, `planner/`, `profile/`, `todos/` and `todo/`.
+
+- Component tests: every changed file passes; the hand-off's per-file count.
+
+### Slice 125: the remaining route tests stop pinning fixed copy (B-1115)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/app-shell.md, docs/domain/admin.md · Tests: component · Blocked by: none · Check: apps/web/app/routes/
+
+The rule above, for the tests under `apps/web/app/routes/` that slices 121 and 124 don't cover: `admin/`, `account/`, `app/layout/`, `app/settings/`, `app/home/`, `app/groups/` `layout/`, `entry/`, `search/`, `providers/`, `provider/`, `setup/`, `period/`, `new/` and the group root, `connectors/`, `dev/`, `marketing/` (public copy: never pin it), `sign-in`. Never `medications/` or `medication/`.
+
+- Component tests: every changed file passes; the hand-off's per-file count.
