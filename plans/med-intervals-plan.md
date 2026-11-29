@@ -6,7 +6,7 @@
 
 | Slice | Wave | State   | Merge into `prd/med-intervals` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | planned |                                                |
+| 1     | 1    | merged  | da2ae3b0d (95723c510, cda78f2aa)               |
 | 2     | 2    | planned |                                                |
 | 3     | 3    | planned |                                                |
 | 4     | 4    | planned |                                                |
@@ -14,7 +14,11 @@
 | 6     | 5    | planned |                                                |
 | 7     | 6    | planned |                                                |
 
-**Held** (`hold` flag): two plan skeptics sent it back (s78, s79); reworked as the second asked. The user lifts it: `risa backlog prd set med-intervals flags-=hold`.
+**From the user:** (none yet)
+
+**Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
+
+**Now (2026-11-28):** wave 1: slice 1 merged (da2ae3b0d). CI integration on bcc40ea6: `file`, only dev's failure (project-data test, B-1101). Synced dev (b140d3207; no seeds or migrations); recheck integration run out on the synced tip; no browser checks needed; PR #384 opened; Codex out of credits (review exit 4): land `--no-review`. B-938 stays in progress (med-intervals-2 finishes it). Slice 1 notes for later slices: `intervalSlots` needs `now` (the weekly sheet, slice 7, needs its own grid walk or an option); a from-given dose answers however late, so ids key by the instance's `at`. `fixes-bug` has `apps/web/app/lib/medications/` hot: sync before slice 3.
 
 ## Architectural decisions
 
@@ -109,7 +113,7 @@ Stack: no · Reads: docs/domain/medications.md, docs/domain/components.md · Tes
 
 **Build:**
 
-- `routes/app/groups/medications/ScheduleFields.tsx`: a third choice, Every few hours, with new `IntervalFields.tsx` (hours 1–24, from due or from given, Next dose at with its default from the PRD's _Decisions_), inline, no overlay.
+- `apps/web/app/components/medications/ScheduleFields.tsx`: a third choice, Every few hours, with new `apps/web/app/components/medications/IntervalFields.tsx` (hours 1–24, from due or from given, Next dose at with its default from the PRD's _Decisions_), inline, no overlay.
 - `medicationFormData.ts` parses it into the interval kind; `routes/app/groups/medications/edit/route.tsx`'s loader reads the medication's latest answer and due instance for the Next dose at default.
 - `MedicationListItem.tsx`: an interval medication gets the scheduled log control.
 - `packages/data/src/db/seeds/medications.ts`: append one fictional interval medication.
