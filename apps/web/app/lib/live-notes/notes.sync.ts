@@ -1,10 +1,10 @@
 import type { SyncDb } from "../sync/index";
 import type { LocalQuery } from "../timeline/timeline.sync";
-import type { DeviceRow } from "../sync/schema";
+import type { DeviceRow, noteDocuments } from "../sync/schema";
 import type { NoteBlock } from "./noteRichText";
 
 import * as Y from "yjs";
-import { noteDocuments, noteUpdates } from "../sync/schema";
+import { noteUpdates } from "../sync/schema";
 import { readRows, toLocalTimestamp } from "../timeline/timeline.sync";
 import { noteRichText } from "./noteRichText";
 import { buildNoteDoc, fromBase64, noteText, toBase64 } from "@caretook/data/domain";
