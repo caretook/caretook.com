@@ -8,7 +8,7 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher). Slice agents on opus.
 
-**Now (2026-11-29):** wave 1 (slice 1) starting. Running at its start: `free-limits-2` (skip `packages/api/src/callLimits.ts`, `packages/api/src/care-groups/groups.ts`), `fixes-tooling` (no hot files). `med-intervals` no longer running.
+**Now (2026-11-29):** wave 1: slice 1 worktree `.loops/code-health-12-1` made, agent spawned (opus); hot set to the guard + `packages/api/`. Running at its start: `free-limits-2` (skip `packages/api/src/callLimits.ts`, `packages/api/src/care-groups/groups.ts`), `fixes-tooling` (no hot files). `med-intervals` no longer running.
 
 | Slice | Wave | State   | Merge into `prd/code-health-12` (slice commits) |
 | ----- | ---- | ------- | ----------------------------------------------- |
