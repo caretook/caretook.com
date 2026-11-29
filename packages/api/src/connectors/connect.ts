@@ -16,7 +16,7 @@ import {
   scopesForRole,
 } from "@caretook/data";
 
-// /connect's server side (connectors PRD), framework-free so the OAuth
+// /connect's server side, framework-free so the OAuth
 // integration test drives the same code the page does. Better Auth's OAuth
 // plugin sends the member to /connect with a signed authorize request; the
 // page shows the client, the groups whose owners turned Assistants on and
@@ -60,7 +60,7 @@ export type ConnectPage =
       offGroups: OffGroup[];
     };
 
-/** Who was connected where, for the success step (connectors-2 PRD). */
+/** Who was connected where, for the success step. */
 export type ConnectedTo = { groupName: string; clientName: string };
 
 /**

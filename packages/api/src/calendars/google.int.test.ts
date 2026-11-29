@@ -7,8 +7,8 @@ import { createGroup, createUser } from "../../../data/test/fixtures";
 import { clientFor } from "../testing";
 import { handleGoogleCallback, handleGoogleConnect } from "./googleRoutes";
 
-// Google Calendar over the API and its web-only routes (appointments-2
-// slice 7), against the in-memory fake: Connect's redirect, the callback
+// Google Calendar over the API and its web-only routes,
+// against the in-memory fake: Connect's redirect, the callback
 // (a bad or expired state refused), `calendars.google.status` and
 // `.disconnect`, and no token in anything they return. Made-up people.
 

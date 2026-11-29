@@ -7,7 +7,7 @@ import { schemaTables } from "../../data/src/db/roles/schemaTables";
 import { syncedColumns } from "../../data/src/db/roles/syncConfig";
 import { UPLOAD_REGISTRY } from "./syncRegistry";
 
-// The three column lists agree (sync-safety slice 1, B-292): every column
+// The three column lists agree (B-292): every column
 // of a synced device table is in its stream in powersync/sync-config.yaml,
 // and every column of an uploadable one is in the upload registry's lists.
 // A column in only one place is either dropped on the device, always null

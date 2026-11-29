@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createGroup, createUser } from "../../../data/test/fixtures";
 import { clientFor, codeOf } from "../testing";
 
-// Staff account help (admin slice 2): search, an account's page, and the
+// Staff account help: search, an account's page, and the
 // help actions (resend verification, send a reset, sign sessions out), each
 // with a reason and one audit entry in its own transaction.
 
