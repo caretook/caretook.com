@@ -846,6 +846,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-27 (plan/med-intervals): User (ask a335): keep the plan out until they have read it. Unlanded on branch plan/med-intervals (worktree .loops/plan-med-intervals), topic flagged hold.
 - 2026-11-27 (plan/med-intervals): User read the plan (2026-11-27): intervals 1-24 hours, everything else good. Landed in dev as 5374aef58, topic still flagged hold.
 - 2026-11-27 (Robert Bo Davis): User 2026-11-27: hold released, keeps its place in the order.
+- 2026-11-29 (prd/med-intervals): med-intervals landed the interval kind for medications: engine, Today, history, connector (past doses, add_medication), weekly sheet. med-intervals-2 (B-981) finishes Med times.
 
 ### B-954 · bug · Browser checks and prd serve run on a stack whose applied migrations are behind the repo's, so a missing column fails a check far from its cause
 
