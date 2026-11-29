@@ -5,6 +5,8 @@ import { GROUP_ROLES } from "@caretook/data/permissions";
 import { ATTESTATION_TEXT } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { useNavigate, useRevalidator } from "react-router";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { apiCalls, refusal } from "../../../../../../test/api";
 import { renderWithDevice } from "../../../../../../test/device";
 import { getByCss } from "../../../../../../test/locators";
@@ -56,18 +58,28 @@ const ONLINE: Api = {
   "me.contact": () => null,
 };
 
+const INVITE_OPTIONS = {
+  emailInvites: true,
+  linkInvites: true,
+  link: { defaultDays: 7, maxDays: 30, maxUses: 50 },
+};
+
 const open = ({
   role = "owner",
   online = true,
   api = {},
+  url = MEMBERS,
+  routes = ROUTES,
 }: {
   role?: GroupRole;
   online?: boolean;
   api?: Api;
+  url?: string;
+  routes?: DeviceRoute[];
 } = {}) =>
   renderWithDevice({
-    route: ROUTES,
-    url: MEMBERS,
+    route: routes,
+    url,
     role,
     api: online ? { ...ONLINE, ...api } : undefined,
   });
@@ -167,17 +179,87 @@ describe("the Invite by email sheet", () => {
   });
 
   test("switched off in the admin settings, the button is disabled and says why", async () => {
-    await open({
-      api: {
-        "invite.options": () => ({
-          emailInvites: false,
-          linkInvites: true,
-          link: { defaultDays: 7, maxDays: 30, maxUses: 50 },
-        }),
-      },
-    });
+    await open({ api: { "invite.options": () => ({ ...INVITE_OPTIONS, emailInvites: false }) } });
     await expect.element(inviteButton()).toBeDisabled();
     await expect.element(inviteButton()).toHaveAccessibleDescription(INVITES_UNAVAILABLE.email);
+  });
+});
+
+describe("the sheet asked for in the address (?invite=1)", () => {
+  const ASKED = appUrls.inviteMember(TEST_GROUP.id);
+  const close = () => userEvent.click(page.getByRole("button", { name: "Close" }));
+  const atRest = async (device: Awaited<ReturnType<typeof open>>) => {
+    await device.settle();
+    expect(sheet()).toBeNull();
+  };
+
+  /** The settings layout, handing out its router's navigation and revalidation. */
+  const withRouter = () => {
+    const router: { go?: ReturnType<typeof useNavigate>; reload?: () => Promise<void> } = {};
+    const Layout = settingsLayout.default;
+    const module: DeviceRoute["module"] = {
+      ...settingsLayout,
+      default: function Probed(props: Parameters<typeof Layout>[0]) {
+        router.go = useNavigate();
+        router.reload = useRevalidator().revalidate;
+        return <Layout {...props} />;
+      },
+    };
+    return { router, routes: ROUTES.map((route) => ({ ...route, module })) };
+  };
+
+  test("an owner's opens and the address loses it, keeping the rest; closed, it stays closed", async () => {
+    const device = await open({ url: `${ASKED}&from=test` });
+    await expect.element(page.getByRole("button", { name: "Send invitation" })).toBeVisible();
+    await expect.poll(device.location).toBe(`${MEMBERS}?from=test`);
+    expect(sheet()).not.toBeNull();
+    await close();
+    await expect.poll(sheet).toBeNull();
+    await atRest(device);
+  });
+
+  test("arriving while the page is up opens it, each time; Back doesn't", async () => {
+    const { router, routes } = withRouter();
+    const device = await open({ url: `${MEMBERS}?from=test`, routes });
+    await atRest(device);
+    for (let time = 0; time < 2; time++) {
+      await router.go?.(ASKED);
+      await expect.poll(sheet).not.toBeNull();
+      await expect.poll(device.location).toBe(MEMBERS);
+      await close();
+      await expect.poll(sheet).toBeNull();
+    }
+    await router.go?.(-2);
+    await expect.poll(device.location).toBe(`${MEMBERS}?from=test`);
+    await atRest(device);
+  });
+
+  test("offline, no sheet opens", async () => {
+    const device = await open({ url: ASKED, online: false });
+    await expect.element(inviteButton()).toBeDisabled();
+    await atRest(device);
+  });
+
+  test("with email invites off, no sheet opens, nor once they're back on", async () => {
+    const { router, routes } = withRouter();
+    let off = true;
+    const device = await open({
+      url: ASKED,
+      routes,
+      api: { "invite.options": () => ({ ...INVITE_OPTIONS, emailInvites: !off }) },
+    });
+    await expect.element(inviteButton()).toBeDisabled();
+    await atRest(device);
+    off = false;
+    await router.reload?.();
+    await expect.element(inviteButton()).toBeEnabled();
+    await atRest(device);
+  });
+
+  test("a caretaker's opens no sheet", async () => {
+    const device = await open({ url: ASKED, role: "caretaker" });
+    await expect.element(page.getByRole("heading", { name: "Members", level: 1 })).toBeVisible();
+    await atRest(device);
   });
 });
 
