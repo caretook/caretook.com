@@ -1159,6 +1159,29 @@ describe("dueDoses: interval medications", () => {
     expect(rows(result.slots)).toEqual(["m 2026-11-19 12:00 overdue", "m 2026-11-19 18:00 upcoming"]);
   });
 
+  it("returns the next instance past midnight once today's are done, from due and from given", () => {
+    // Every 6 hours from 04:00 on the 19th: 04:00, 10:00, 16:00 and 22:00 given, now 22:30.
+    const start = plus(AM, -240).toISOString();
+    for (const from of ["due", "given"] as const) {
+      const given = [0, 360, 720, 1080].map((m) => dose("iv", plus(start, m).toISOString()));
+      const result = runWith([interval("iv", every(6, from, start))], given, plus(start, 1110));
+      expect(rows(result.tomorrow)).toEqual(["iv 2026-11-20 04:00 upcoming"]);
+      expect(result.slots.every((s) => s.day === "2026-11-19" && s.state === "given")).toBe(true);
+    }
+  });
+
+  it("returns no next dose ahead while one is still to come today, nor for clock slots", () => {
+    const start = plus(AM, -240).toISOString();
+    const result = runWith(
+      [interval("iv", every(6, "due", start)), med({ id: "clock" })],
+      [dose("iv", start)],
+      plus(AM, 30),
+    );
+    expect(rows(result.slots).filter((r) => r.startsWith("iv"))).toContain("iv 2026-11-19 10:00 upcoming");
+    expect(result.tomorrow).toEqual([]);
+    expect(run([med({ id: "clock" })], [], plus(PM, 120)).tomorrow).toEqual([]);
+  });
+
   it("goes on from the latest answer older than yesterday, from given", () => {
     const rule = every(24, "given", "2026-11-10T16:00:00.000Z");
     const now = plus(AM, 60);
