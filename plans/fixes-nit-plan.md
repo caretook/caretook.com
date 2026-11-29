@@ -17,6 +17,8 @@ Wave 1 (slices 1–3) landed in dev (72298bc8). Wave 2 (slices 4–7) landed as 
 
 Idle hand-over, no slice in flight.
 
+**2026-11-29 (fixes-nit, boundary check 2):** ingest found nothing new; B-1096 still the only triaged fixes-nit item and still held: med-intervals is now `running` (hot `apps/web/app/routes/app/groups/medications/`). No wave 8 written; rotated idle. Next session: recheck that hold.
+
 **2026-11-29 (fixes-nit, boundary check):** ingest found nothing new; the only triaged fixes-nit item is B-1096 (move the print sheets into a shared print folder), still held: med-intervals is `planned`, not landed, and its hot files cover `apps/web/app/routes/app/groups/medications/`. No wave 8 written; rotated idle. Next session: recheck that hold.
 
 **2026-11-28 (fixes-nit, wave 7):** landed as 115a8b8e2 through PR #383 (slices 13–14, B-995, B-1098; merges b8fce03ff, 208f95311). CI `components` `file` on 12c20dd (run 46222009537): every failure dev's (project-data.test.mjs, B-1101) or flaky (groupMenuPeriod, filed B-1102); Codex clean; browser `--changed`: none needed (an import move and a read helper). to-test 2026-11-28-2256-fixes-nit.md; no doc fold (no doc names the moved paths). Slice worktrees removed. Waiting: B-1096 until med-intervals lands. Next: rotate; the next session checks that hold and writes wave 8.
