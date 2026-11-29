@@ -6,7 +6,7 @@
 
 | Slice | Wave | State   | Merge into `prd/med-intervals` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | working |                                                |
+| 1     | 1    | merged  | da2ae3b0d (95723c510, cda78f2aa)               |
 | 2     | 2    | planned |                                                |
 | 3     | 3    | planned |                                                |
 | 4     | 4    | planned |                                                |
@@ -18,7 +18,7 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now (2026-11-28):** hold lifted, connectors-3 done. Plan fix: slice 4's `ScheduleFields.tsx` is `apps/web/app/components/medications/` (anchors ok). Wave 1: slice 1 started (worktree `.loops/med-intervals-1`, agent spawned on opus); B-938 claimed. Note `fixes-bug` is running with `apps/web/app/lib/medications/` hot (overlaps ours; sync before slice 3).
+**Now (2026-11-28):** wave 1: slice 1 merged (da2ae3b0d); CI integration run requested as the wave gate. B-938 stays in progress (med-intervals-2 finishes it). Slice 1 hand-off notes for later slices: `intervalSlots` needs `now` (the weekly sheet, slice 7, needs its own grid walk or an option); a from-given dose answers however late, so ids key by the instance's `at`. `fixes-bug` has `apps/web/app/lib/medications/` hot: sync before slice 3.
 
 ## Architectural decisions
 
