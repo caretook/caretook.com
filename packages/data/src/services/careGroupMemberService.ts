@@ -2,7 +2,14 @@ import type { GroupRoleName } from "../constants";
 import type { CareGroupMemberInsert, Tx } from "../db";
 import type { ServiceContext } from "./types";
 
-import { GROUP_MANAGER_ROLES, hasGroupRole, isManagerRole, OWNER_ROLES, SYSTEM_USER } from "../constants";
+import {
+  GROUP_MANAGER_ROLES,
+  hasGroupRole,
+  isManagerRole,
+  isOwnerRole,
+  OWNER_ROLES,
+  SYSTEM_USER,
+} from "../constants";
 import { withTransaction } from "../db";
 import { isError, newError } from "../errors";
 import { careGroupInviteModel, careGroupMemberModel } from "../models";
@@ -32,7 +39,7 @@ const actorIsOwner = async (ctx: ServiceContext, groupId: string, tx: Tx) => {
   if (!ctx.authUser) return false;
   const role = await careGroupMemberModel.getRole(groupId, ctx.authUser.id, { tx });
   if (isError(role)) return role;
-  return role === "owner";
+  return isOwnerRole(role);
 };
 
 /** Fails when removing one owner from `groupId` would leave it with none. */
@@ -87,7 +94,7 @@ const revokeInvitesOf = async (
  */
 export const create = (ctx: ServiceContext, data: CareGroupMemberInsert) =>
   withTransaction(async (tx) => {
-    if (data.role === "owner") {
+    if (isOwnerRole(data.role)) {
       const isOwner = await actorIsOwner(ctx, data.groupId, tx);
       if (isError(isOwner)) return isOwner;
       if (!isOwner) return newError({ code: "careGroupMemberService:ownerOnly" });
@@ -102,13 +109,13 @@ export const updateRole = (ctx: ServiceContext, { id, role }: { id: string; role
     if (isError(target)) return target;
     if (target.role === role) return target;
 
-    if (target.role === "owner" || role === "owner") {
+    if (isOwnerRole(target.role) || isOwnerRole(role)) {
       const isOwner = await actorIsOwner(ctx, target.groupId, tx);
       if (isError(isOwner)) return isOwner;
       if (!isOwner) return newError({ code: "careGroupMemberService:ownerOnly" });
     }
 
-    if (target.role === "owner") {
+    if (isOwnerRole(target.role)) {
       const lastOwner = await ensureAnotherOwner(target.groupId, tx);
       if (lastOwner) return lastOwner;
     }
@@ -140,7 +147,7 @@ export const remove = (ctx: ServiceContext, id: string) =>
     const target = await getTarget(ctx, id, tx);
     if (isError(target)) return target;
 
-    if (target.role === "owner") {
+    if (isOwnerRole(target.role)) {
       const isSelf = target.userId === ctx.authUser?.id;
       if (!isSelf) {
         const isOwner = await actorIsOwner(ctx, target.groupId, tx);

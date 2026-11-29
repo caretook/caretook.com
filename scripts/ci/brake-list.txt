@@ -35,6 +35,5 @@ packages/data/src/db/schema/connectors/connectorRules.test.ts
 packages/data/src/services/connectorGrant.int.test.ts
 
 # Migrations and seeds
-packages/data/src/db/*Migration.int.test.ts
 packages/data/src/db/seeds/**
 packages/auth/src/seedPasswords.int.test.ts

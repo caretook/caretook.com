@@ -29,14 +29,12 @@ import {
   noteDocumentModel,
   providerModel,
   todoModel,
-  timelineEntryModel,
   timelineEntryTodoModel,
   userModel,
 } from "../models";
 import { isSystemUser, rejectError } from "../permissions";
 import { asCreated, unchanged } from "./upserted";
 import { enqueue as enqueueCalendarPush } from "./calendarSyncService";
-import { linkIn, unlinkIn } from "./entryTodoService";
 import { copyLinks } from "./recordTagService";
 import {
   canCompleteTodo,
@@ -118,12 +116,12 @@ const checkAssignee = async (tx: Tx, groupId: string, assigneeId: string | null)
 const badLink = (field: keyof typeof BAD_TODO_LINK_ISSUES) =>
   newError({ code: "todoService:badLink", meta: { issues: [{ ...BAD_TODO_LINK_ISSUES[field] }] } });
 
-type Links = { providerId?: string | null; medicationId?: string | null; eventId?: string | null };
+type Links = { providerId?: string | null; medicationId?: string | null };
 
 /**
- * Each link given must be live and in the group, and the event an event.
- * Checked only when set or changed: a provider or medication deleted later
- * stays linked, and shows greyed.
+ * Each link given must be live and in the group. Checked only when set or
+ * changed: a provider or medication deleted later stays linked, and shows
+ * greyed. Timeline entries link through `entryTodoService`.
  */
 const checkLinks = async (ctx: ServiceContext, tx: Tx, groupId: string, links: Links) => {
   if (links.providerId) {
@@ -135,11 +133,6 @@ const checkLinks = async (ctx: ServiceContext, tx: Tx, groupId: string, links: L
     const medication = await medicationModel.getById(links.medicationId, { ...ctx, tx });
     if (isError(medication)) return medication;
     if (medication?.groupId !== groupId) return badLink("medicationId");
-  }
-  if (links.eventId) {
-    const event = await timelineEntryModel.getById(links.eventId, { ...ctx, tx });
-    if (isError(event)) return event;
-    if (event?.groupId !== groupId || event.kind !== "event") return badLink("eventId");
   }
   return null;
 };
@@ -514,32 +507,6 @@ export const rollUpUploaded = (
   }, ctx);
 
 // ---------------------------------------------------------------------------
-// The mirror (planner-3): links are rows in `timeline_entry_todo`. New
-// clients never write `todo.event_id`; an old client's `eventId` on create
-// or update becomes the pair's link row here (a change removes the old pair
-// and adds the new), until a contract migration drops the column.
-// ---------------------------------------------------------------------------
-
-const mirrorEvent = async (
-  ctx: ServiceContext,
-  tx: Tx,
-  todo: { id: string; groupId: string },
-  before: string | null,
-  after: string | null,
-) => {
-  if (before === after) return null;
-  if (before) {
-    const removed = await unlinkIn(ctx, tx, before, todo.id);
-    if (isError(removed)) return removed;
-  }
-  if (after) {
-    const linked = await linkIn(ctx, tx, { groupId: todo.groupId, entryId: after, todoId: todo.id });
-    if (isError(linked)) return linked;
-  }
-  return null;
-};
-
-// ---------------------------------------------------------------------------
 // Reads
 // ---------------------------------------------------------------------------
 
@@ -571,7 +538,8 @@ export const create = (ctx: ServiceContext, input: TodoCreateInput, opts: TodoWr
   withTransaction(async (tx) => {
     const parsed = todoCreateZSchema.safeParse(input);
     if (!parsed.success) return invalid(parsed.error);
-    const { recipientId, ...data } = parsed.data;
+    // An old client's `eventId` is ignored: entries link through `entryTodoService`.
+    const { recipientId, eventId: _eventId, ...data } = parsed.data;
 
     if (data.id) {
       const existing = await todoModel.getById(data.id, { authUser: SYSTEM_USER, tx, includeDeleted: true });
@@ -617,8 +585,6 @@ export const create = (ctx: ServiceContext, input: TodoCreateInput, opts: TodoWr
       },
     });
     if (isError(created) || !created) return created;
-    const mirrored = await mirrorEvent(ctx, tx, created, null, created.eventId);
-    if (mirrored) return mirrored;
     const queued = await enqueueCalendarPush(tx, { todoId: created.id }, "todo");
     if (queued) return queued;
     // A new open subtask reopens a done parent (and up the chain).
@@ -638,7 +604,9 @@ export const update = (ctx: ServiceContext, id: string, input: TodoUpdateInput) 
   withTransaction(async (tx) => {
     const parsed = todoUpdateZSchema.safeParse(input);
     if (!parsed.success) return invalid(parsed.error);
-    const patch = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
+    // An old client's `eventId` is ignored, as on create.
+    const { eventId: _eventId, ...given } = parsed.data;
+    const patch = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
 
     const existing = await todoModel.getById(id, { ...ctx, tx });
     if (isError(existing)) return existing;
@@ -663,7 +631,6 @@ export const update = (ctx: ServiceContext, id: string, input: TodoUpdateInput) 
     const links = await checkLinks(ctx, tx, existing.groupId, {
       providerId: changed(merged.data.providerId, existing.providerId),
       medicationId: changed(merged.data.medicationId, existing.medicationId),
-      eventId: changed(merged.data.eventId, existing.eventId),
     });
     if (links) return links;
     if (merged.data.repeatRule && merged.data.repeatRule !== existing.repeatRule) {
@@ -671,16 +638,13 @@ export const update = (ctx: ServiceContext, id: string, input: TodoUpdateInput) 
       if (tree) return tree;
     }
 
-    const { doneAt: _doneAt, doneBy: _doneBy, ...edited } = merged.data;
+    const { doneAt: _doneAt, doneBy: _doneBy, eventId: _event, ...edited } = merged.data;
     // A writer's edit keeps a subtask's due on or before its parent's day (clamped,
     // never refused). Not a completer's: theirs changes no due (`completionOnly`).
     const writer = isTodoWriter(role);
     const parent = writer ? await liveParentOf(tx, existing.parentId) : null;
     if (isError(parent)) return parent;
     const content = parent ? { ...edited, ...clampDue(edited, parent) } : edited;
-    // An old client's changed event moves its link row (the mirror).
-    const mirrored = await mirrorEvent(ctx, tx, existing, existing.eventId, content.eventId);
-    if (mirrored) return mirrored;
     // A new rule or due day moves the anchor; no rule clears all three.
     const written = await write(ctx, tx, id, { ...content, ...repeatColumnsFor(id, existing, content) });
     if (isError(written) || !written) return written;
@@ -875,11 +839,17 @@ export const skip = (ctx: ServiceContext, id: string) =>
  * open row the chain was stopped since that tick, so it stays stopped and
  * null says nothing was written, for any role (B-1003). Returns the row as
  * it now is, or null.
+ *
+ * A deleted todo was scrubbed (data-rights), so it comes back with
+ * `content`, the device's columns from the upload: checked like an edit's
+ * (the merged todo valid, the assignee a member). Its links are the
+ * chain's, as `insertNext` makes them, and stay in the group by their
+ * composite keys. The rule isn't the device's to change here.
  */
 export const restoreOccurrence = (
   ctx: ServiceContext,
   id: string,
-  { fromTick = false }: { fromTick?: boolean } = {},
+  { fromTick = false, content = {} }: { fromTick?: boolean; content?: TodoUpdateInput } = {},
 ) =>
   withTransaction(async (tx) => {
     const visible = await lockVisible(ctx, tx, id, { includeDeleted: true });
@@ -902,7 +872,15 @@ export const restoreOccurrence = (
     const role = await roleIn(ctx, tx, visible.groupId);
     if (isError(role)) return role;
     if (!isTodoWriter(role)) return rejectError(ctx.authUser);
-    const restored = await todoModel.restore(id, {}, tx);
+    const parsed = todoUpdateZSchema.safeParse(content);
+    if (!parsed.success) return invalid(parsed.error);
+    const { repeatRule: _rule, eventId: _eventId, ...given } = parsed.data;
+    const patch = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
+    const merged = todoContentZSchema.safeParse({ ...todoContentOf(visible), ...patch });
+    if (!merged.success) return invalid(merged.error);
+    const assignee = await checkAssignee(tx, visible.groupId, merged.data.assigneeId ?? null);
+    if (assignee) return assignee;
+    const restored = await todoModel.restore(id, patch, tx);
     if (isError(restored)) return restored;
     if (!restored) return visible;
     return (await enqueueCalendarPush(tx, { todoId: id }, "todo")) ?? restored;
@@ -928,7 +906,7 @@ export const upsertOccurrence = (
   withTransaction(async (tx) => {
     const parsed = todoOccurrenceZSchema.safeParse(input);
     if (!parsed.success) return invalid(parsed.error);
-    const { id, groupId, recipientId, repeatStartsOn, repeatId, ...content } = parsed.data;
+    const { id, groupId, recipientId, repeatStartsOn, repeatId, eventId: _eventId, ...content } = parsed.data;
     if (!content.dueOn || id !== nextTodoId(repeatId, content.dueOn))
       return newError({ code: "todoService:notAnOccurrence" });
 
@@ -966,7 +944,7 @@ export const upsertOccurrence = (
     const created = await todoModel.create({
       ...ctx,
       tx,
-      data: { ...content, id, groupId, recipientId: recipient.id, eventId: null, repeatStartsOn, repeatId },
+      data: { ...content, id, groupId, recipientId: recipient.id, repeatStartsOn, repeatId },
     });
     if (isError(created) || !created) return created;
     return (await enqueueCalendarPush(tx, { todoId: id }, "todo")) ?? asCreated(created);
@@ -1043,25 +1021,6 @@ export const releaseAssignee = async (tx: Tx, groupId: string, userId: string) =
       doneAt: { type: "isNull" },
     },
     data: { assigneeId: null, assigneeName: name },
-  });
-  if (isError(updated) && updated.code === "baseModel:update:nothingUpdated") return { count: 0 };
-  if (isError(updated)) return updated;
-  return { count: updated.length };
-};
-
-/**
- * An event was deleted: todos linked to it lose the old column's link
- * (`event_id` null, for old clients), quietly, done ones included (deleted
- * todos stay as they were). The FK does the same on a hard delete; this is
- * the soft one. Link rows (`timeline_entry_todo`) stay: readers join live
- * entries only. Runs as the system, inside the caller's transaction.
- */
-export const releaseEvent = async (tx: Tx, eventId: string) => {
-  const updated = await todoModel.update({
-    authUser: SYSTEM_USER,
-    tx,
-    filter: { eventId: { type: "eq", value: eventId } },
-    data: { eventId: null },
   });
   if (isError(updated) && updated.code === "baseModel:update:nothingUpdated") return { count: 0 };
   if (isError(updated)) return updated;

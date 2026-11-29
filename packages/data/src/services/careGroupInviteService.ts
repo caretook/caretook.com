@@ -7,7 +7,7 @@ import type { JoinMailer } from "./joinRequestService";
 import type { ServiceContext, ServiceSelectArgs } from "./types";
 
 import { randomBytes, randomUUID } from "node:crypto";
-import { DEFAULT_PAGE_SIZE, hasGroupRole, isManagerRole, OWNER_ROLES, SYSTEM_USER } from "../constants";
+import { DEFAULT_PAGE_SIZE, isManagerRole, isOwnerRole, SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
 import { CONSENT_VERSION, emailMatches, INVITE_TTL_DAYS, inviteState, linkRoleAllowed } from "../db/schema";
 import { isError, newError } from "../errors";
@@ -19,6 +19,7 @@ import * as careGroupMemberService from "./careGroupMemberService";
 import { groupDisplayName } from "./groupNames";
 import * as joinRequestService from "./joinRequestService";
 import * as legalAcceptanceService from "./legalAcceptanceService";
+import { makerMayStill } from "./inviteMaker";
 import { hasSignUpUse, markSignUpUse } from "./linkSignUpUses";
 
 export { groupDisplayName };
@@ -111,10 +112,10 @@ const actorRole = async (ctx: ServiceContext, groupId: string, tx: Tx) => {
 
 /** Only an owner may invite (or re-invite) an owner. */
 const ensureMayInviteRole = async (ctx: ServiceContext, groupId: string, role: GroupRoleName, tx: Tx) => {
-  if (role !== "owner") return null;
+  if (!isOwnerRole(role)) return null;
   const mine = await actorRole(ctx, groupId, tx);
   if (isError(mine)) return mine;
-  return mine === "owner" ? null : newError({ code: "careGroupInviteService:ownerOnly" });
+  return isOwnerRole(mine) ? null : newError({ code: "careGroupInviteService:ownerOnly" });
 };
 
 export type InviteCreateData = {
@@ -257,7 +258,7 @@ export const createLink = (ctx: ServiceContext, data: { groupId: string } & Link
     if (!linkRoleAllowed(data.role)) return newError({ code: "careGroupInviteService:linkRole" });
     const mine = await actorRole(ctx, data.groupId, tx);
     if (isError(mine)) return mine;
-    if (mine !== "owner" && mine !== "admin") return newError({ code: "careGroupInviteService:notAllowed" });
+    if (!isManagerRole(mine)) return newError({ code: "careGroupInviteService:notAllowed" });
 
     const id = randomUUID();
     const token = newToken();
@@ -344,7 +345,7 @@ export const revoke = async (ctx: ServiceContext, id: string) => {
  * their own scope, so `createdBy` is the member).
  */
 const isStaffOwnerInvite = (invite: { kind: string; role: string; createdBy: string }) =>
-  invite.kind === "email" && invite.role === "owner" && invite.createdBy === SYSTEM_USER.id;
+  invite.kind === "email" && isOwnerRole(invite.role) && invite.createdBy === SYSTEM_USER.id;
 
 /**
  * `settings:signupClosed` while the invite's kind (email or link) is switched
@@ -353,24 +354,6 @@ const isStaffOwnerInvite = (invite: { kind: string; role: string; createdBy: str
  */
 const kindRefusal = async (invite: { kind: string; role: string; createdBy: string }) =>
   isStaffOwnerInvite(invite) ? null : signupRefusal(invite.kind === "link" ? "linkInvites" : "emailInvites");
-
-/**
- * Whether the invite's maker may still make it: a member's invite or link
- * works only while they're in the group in a role that may make it (an owner
- * for an owner invite, else an owner or admin). Leaving, removal and
- * demotion revoke them (careGroupMemberService); this catches any made
- * before that, or left behind by a change that skipped the service. Invites
- * the system made (staff's owner invites) are exempt.
- */
-const makerMayStill = async (
-  invite: { groupId: string; role: GroupRoleName; createdBy: string },
-  tx?: Tx,
-): Promise<boolean | AppError> => {
-  if (invite.createdBy === SYSTEM_USER.id) return true;
-  const role = await careGroupMemberModel.getRole(invite.groupId, invite.createdBy, { tx });
-  if (isError(role)) return role;
-  return hasGroupRole(OWNER_ROLES, invite.role) ? hasGroupRole(OWNER_ROLES, role) : isManagerRole(role);
-};
 
 /**
  * The invite's state with its maker rechecked: a usable invite whose maker
@@ -426,7 +409,14 @@ export const preview = async (
 /** What accepting an invite did: joined the group, or asked to (a link). */
 export type AcceptResult =
   | { status: "joined"; groupId: string; role: GroupRoleName; queued: string[] }
-  | { status: "requested"; groupId: string; role: GroupRoleName; requestId: string; queued: string[] };
+  | {
+      status: "requested";
+      groupId: string;
+      role: GroupRoleName;
+      /** The waiting request; left out when asking again within the cooldown (no request is waiting). */
+      requestId?: string;
+      queued: string[];
+    };
 
 const joined = (groupId: string, role: GroupRoleName): AcceptResult => ({
   status: "joined",
@@ -470,7 +460,7 @@ const askWithLink = async (
     existingOnly: true,
   });
   if (isError(waiting)) return waiting;
-  if (waiting) return requested(waiting.request);
+  if (waiting) return requested(invite, waiting.request);
   const state = await linkStateFor(invite, userId, tx);
   if (isError(state)) return state;
   const closed = await kindRefusal(invite);
@@ -481,7 +471,8 @@ const askWithLink = async (
   const asked = await joinRequestService.requestWithLink({ invite, userId }, tx, mail);
   if (isError(asked)) return asked;
   if (!asked) return newError({ code: "careGroupInviteService:notFound" });
-  return { ...requested(asked.request), queued: asked.queued };
+  // Within the cooldown no request is waiting: "requested", with no id (B-1018).
+  return { ...requested(invite, asked.request), queued: asked.queued };
 };
 
 /**
@@ -502,11 +493,12 @@ const linkStateFor = async (invite: CareGroupInviteModel, userId: string, tx: Tx
   return currentState(invite, tx);
 };
 
-const requested = (request: { id: string; groupId: string; role: GroupRoleName }): AcceptResult => ({
+/** "requested", with the invite's group and role, and the request's id when one is waiting. */
+const requested = (invite: CareGroupInviteModel, request: { id: string } | null): AcceptResult => ({
   status: "requested",
-  groupId: request.groupId,
-  role: request.role,
-  requestId: request.id,
+  groupId: invite.groupId,
+  role: invite.role,
+  ...(request ? { requestId: request.id } : {}),
   queued: [],
 });
 
@@ -573,6 +565,7 @@ export const accept = (
         kind: "joiner",
         consentVersion: CONSENT_VERSION,
         inviteId: invite.id,
+        ...careGroupConsentModel.attestationOf(invite),
       },
     });
     if (isError(consented)) return consented;

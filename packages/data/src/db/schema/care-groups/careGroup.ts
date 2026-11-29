@@ -17,9 +17,6 @@ export const careGroupSchema = pgTable("care_group", {
   name: text("name").notNull(),
   // How easy mode picks its four tiles (easyMode.ts); null: learned from use.
   easyTiles: jsonb("easy_tiles").$type<EasyTiles>(),
-  // Retired by easy_tiles (simple-mode PRD, slice 1): no longer read or written; a later contract
-  // migration drops it.
-  simpleTiles: jsonb("simple_tiles").$type<EasyTiles>(),
   // Members may connect their own AI assistant (connectors PRD): off until
   // an owner turns it on (careGroupService.update); off revokes every grant.
   connectorsEnabled: boolean("connectors_enabled").notNull().default(false),
@@ -55,3 +52,13 @@ export const careGroupUpdateZSchema = /* @__PURE__ */ createUpdateSchema(careGro
 
 /** A group's name, as the web app parses it (plain zod: see careRecipientProfileZSchema, B-872). */
 export const careGroupNameZSchema = z.object({ name });
+
+/**
+ * Whether `typed` names the group `name`, as deleting it asks (data-rights):
+ * the same words, ignoring case, spaces at either end and doubled spaces.
+ * The Delete button and the server both ask it.
+ */
+export const confirmsGroupName = (typed: string, name: string) => {
+  const plain = (text: string) => text.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+  return plain(name) !== "" && plain(typed) === plain(name);
+};

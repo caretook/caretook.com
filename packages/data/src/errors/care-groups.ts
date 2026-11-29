@@ -3,6 +3,18 @@ export const CARE_GROUPS_ERRORS = {
     message: "Care group not found",
     statusCode: 404,
   },
+  "careGroupService:ownerOnly": {
+    message: "Only an owner can delete a care group",
+    statusCode: 403,
+  },
+  "careGroupService:wrongName": {
+    message: "Type the care group's name to delete it",
+    statusCode: 400,
+  },
+  "careGroupService:db": {
+    message: "The care group couldn't be deleted",
+    statusCode: 500,
+  },
   "careGroupMemberService:notFound": {
     message: "Group member not found",
     statusCode: 404,
@@ -108,5 +120,9 @@ export const CARE_GROUPS_ERRORS = {
   "careGroupInviteService:tooManyUses": {
     message: "That's more uses than invite links may have",
     statusCode: 400,
+  },
+  "groupLimitService:atLimit": {
+    message: "You've started as many care groups as the free plan allows. Contact us if you need more.",
+    statusCode: 409,
   },
 } as const;

@@ -1,5 +1,6 @@
 import type { FilterMenuProps, SearchFilterBarProps } from "~/components/ui";
 import type { UpcomingShow } from "./upcomingFilters";
+import type { TagsTabKind } from "./tags/tagsTabFilters";
 import type { TodoView } from "~/lib/todos/todoView";
 
 import { MemberAvatar } from "~/components/members";
@@ -7,13 +8,14 @@ import { clearAuthor, setAuthor, setQuery } from "~/lib/timeline/timelineFilters
 import { setTagFilter } from "~/lib/tags/tagFilter";
 import { setTodoView } from "~/lib/todos/todoView";
 import { pastTagChip, setShow, upcomingFilterSections } from "./upcomingFilters";
+import { clearTagsTabFilters, setTagsTabQuery, tagsKindSection } from "./tags/tagsTabFilters";
 
 // The Planner tabs' search and filter bars (the header puts each under the
 // tabs; it acts on the open tab only): the search box (`?q=`, which the tab
 // links never carry), and each tab's own Filter menu. Upcoming: Show, Tag
 // (when the group has tags) and Subtasks (`?subtasks=own`; todo-links-2), and the author as an extra chip (set from
 // a card's initials). Past: By (the author), and the tag carried from
-// Upcoming as a chip. Todos: its own (`todos/TodoFilters`).
+// Upcoming as a chip. Tags: Show (the kind of record). Todos: its own (`todos/TodoFilters`).
 
 type Named = { id: string; name: string };
 
@@ -22,10 +24,14 @@ export type PlannerAuthor = { userId: string; name: string; image: string | null
 /** What every Planner tab's bar takes from its route: the box's text and its URL. */
 type BarText = { value: string; urlQuery: string; onChange: (value: string) => void };
 
-const barOf = (text: BarText, filters: (search: string) => FilterMenuProps): SearchFilterBarProps => ({
+const barOf = (
+  text: BarText,
+  filters: (search: string) => FilterMenuProps,
+  withQuery: SearchFilterBarProps["withQuery"] = setQuery,
+): SearchFilterBarProps => ({
   searchLabel: "Search the Planner",
   ...text,
-  withQuery: setQuery,
+  withQuery,
   filters,
 });
 
@@ -97,3 +103,19 @@ export const pastFilterBar = (
       ],
     };
   });
+
+/**
+ * The Tags tab's bar: one section, Show (`?kind=`); Clear filters drops the
+ * kind and keeps the box's text. Its box keeps `?kind=` (the timeline's
+ * setter reads `?kind=` as an entry kind and drops a record kind).
+ */
+export const tagsFilterBar = (text: BarText, kind: TagsTabKind): SearchFilterBarProps =>
+  barOf(
+    text,
+    (search) => ({
+      label: "Filter tags",
+      clear: clearTagsTabFilters(search),
+      sections: [tagsKindSection(search, kind)],
+    }),
+    setTagsTabQuery,
+  );

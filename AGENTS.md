@@ -45,7 +45,6 @@ Caretook: mobile-first tools for caretakers: a timeline (real-time **and** offli
 
 ## Open questions
 
-- ❓ A group's last owner deleting their account leaves it ownerless: block, delete the group, or auto-promote?
 - ❓ Native token storage. Hosting's: [`ops/`](ops/runbook.md).
 
 ## Commands
@@ -58,5 +57,5 @@ A slice's `Reads` names its docs. A new area adds a doc and an entry.
 
 - **Roles** (`risa doc <role>`; a `Reads` naming a role's file means this): loop, orchestrator (and the rules across PRDs), planner, backlog, inbox (the bare inbox session), hotfix, recovery, machinery (worktrees, leases, sessions, asks), project-config (`risa.json`), orchestration (the human guide); [loops](docs/loops.md) (a stub). [layout](docs/layout.md): where code lives.
 - **UI:** [components](docs/domain/components.md) (any UI, component tests), [ui-kit](docs/domain/ui-kit.md) (the `ui/` primitives), [app-shell](docs/domain/app-shell.md) (the `/app` frame, theme, group route, `appUrls`, settings), [marketing](docs/domain/marketing.md) (public pages).
-- **Features:** [timeline](docs/domain/timeline.md), [live-notes](docs/domain/live-notes.md), [care-groups](docs/domain/care-groups.md) (roles, permissions, invites), [calendars](docs/domain/calendars.md) (feed, reminders, Google), [providers](docs/domain/providers.md), [medications](docs/domain/medications.md), [appointments](docs/domain/appointments.md), [care-periods](docs/domain/care-periods.md), [todos](docs/domain/todos.md), [tags](docs/domain/tags.md), [profiles](docs/domain/profiles.md), [search](docs/domain/search.md), [assistant](docs/domain/assistant.md) (quick entry), [connectors](docs/domain/connectors.md) (MCP for a member's own AI).
+- **Features:** [timeline](docs/domain/timeline.md), [live-notes](docs/domain/live-notes.md), [care-groups](docs/domain/care-groups.md) (roles, permissions, invites), [calendars](docs/domain/calendars.md) (feed, reminders, Google), [providers](docs/domain/providers.md), [medications](docs/domain/medications.md), [appointments](docs/domain/appointments.md), [care-periods](docs/domain/care-periods.md), [todos](docs/domain/todos.md), [tags](docs/domain/tags.md), [profiles](docs/domain/profiles.md), [search](docs/domain/search.md), [assistant](docs/domain/assistant.md) (quick entry), [connectors](docs/domain/connectors.md) (MCP for a member's own AI), [booklet](docs/domain/booklet.md) (the printable care booklet).
 - **Platform:** [api](docs/domain/api.md), [data-layer](docs/domain/data-layer.md), [sync](docs/domain/sync.md), [auth](docs/domain/auth.md), [notifications](docs/domain/notifications.md) (email), [admin](docs/domain/admin.md) (staff, `/admin`, audit), [security-headers](docs/domain/security-headers.md) (the CSP), [ops](ops/runbook.md) (deploys, secrets).

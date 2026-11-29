@@ -18,6 +18,7 @@ import {
 import { isSystemUser } from "../permissions";
 import * as careGroupMemberService from "./careGroupMemberService";
 import { groupDisplayName } from "./groupNames";
+import { makerMayStill } from "./inviteMaker";
 import { takeSignUpUse } from "./linkSignUpUses";
 
 // Requests to join a care group from an invite link (invites slice 4).
@@ -129,8 +130,8 @@ const send = async (mail: JoinMailer | undefined, notice: JoinNotice, tx: Tx) =>
  * Ask to join with link `invite` as `userId`, who agreed to CONSENT_TEXT.
  * Returns their pending request: the one already waiting (asking again
  * changes nothing); within REASK_COOLDOWN_DAYS of their last request being
- * declined or withdrawn, that one, as if waiting (no new row, use or
- * email; the caller answers "requested" either way); or a new one, which
+ * declined or withdrawn, no request (`request: null`: no new row, use or
+ * email; the caller answers "requested" either way, B-1018); or a new one, which
  * counts a use of the link (unless
  * their sign-up through it already did: linkSignUpUses.ts), records
  * consent and emails the group's owners and admins. With `existingOnly`, only
@@ -166,7 +167,7 @@ export const requestWithLink = async (
     },
   });
   if (isError(refused)) return refused;
-  if (refused) return { request: refused, created: false, queued: [] as string[] };
+  if (refused) return { request: null, created: false, queued: [] as string[] };
 
   if (!linkRoleAllowed(invite.role)) return newError({ code: "careGroupInviteService:linkRole" });
   const role = invite.role as LinkRole;
@@ -198,6 +199,7 @@ export const requestWithLink = async (
       kind: "joiner",
       consentVersion: CONSENT_VERSION,
       inviteId: invite.id,
+      ...careGroupConsentModel.attestationOf(invite),
     },
   });
   if (isError(consented)) return consented;
@@ -245,6 +247,23 @@ const lockForManager = async (ctx: ServiceContext, id: string, tx: Tx) => {
   return request;
 };
 
+/**
+ * Whether the request's link still lets them in: not revoked, and its maker
+ * still allowed to make it (`makerMayStill`; the system's are exempt). A
+ * request outlives its link's maker losing their role, so approving rechecks
+ * it (B-1017). A failed recheck is the error a revoked link gives.
+ */
+const linkStillLetsIn = async (request: CareGroupJoinRequestModel, tx: Tx) => {
+  const revoked = newError({ code: "careGroupInviteService:unusable", meta: { state: "revoked" } });
+  if (!request.inviteId) return revoked;
+  const invite = await careGroupInviteModel.getById(request.inviteId, system(tx));
+  if (isError(invite)) return invite;
+  if (!invite || invite.status === "revoked") return revoked;
+  const may = await makerMayStill(invite, tx);
+  if (isError(may)) return may;
+  return may ? null : revoked;
+};
+
 const deciderOf = (ctx: ServiceContext) => (isSystemUser(ctx.authUser) ? null : (ctx.authUser?.id ?? null));
 
 /** Who let them in, for the Members page: the link's maker, else whoever approved. */
@@ -286,13 +305,17 @@ const requesterNotice = async (
 /**
  * Approve a waiting request (the group's owners and admins): the requester
  * becomes a member with the request's role (caretaker or viewer), and is
- * emailed. Someone who joined meanwhile keeps their membership.
+ * emailed. Someone who joined meanwhile keeps their membership. A request
+ * whose link was revoked, or whose maker may no longer make it, is refused
+ * as a revoked link is (`linkStillLetsIn`), with nothing written.
  */
 export const approve = (ctx: ServiceContext, id: string, opts: { mail?: JoinMailer } = {}) =>
   withTransaction(async (tx) => {
     const request = await lockForManager(ctx, id, tx);
     if (isError(request)) return request;
     if (!linkRoleAllowed(request.role)) return newError({ code: "careGroupInviteService:linkRole" });
+    const refused = await linkStillLetsIn(request, tx);
+    if (refused) return refused;
 
     const current = await careGroupMemberModel.getRole(request.groupId, request.userId, { tx });
     if (isError(current)) return current;

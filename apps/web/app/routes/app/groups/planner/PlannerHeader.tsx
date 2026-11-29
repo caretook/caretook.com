@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { MenuEntry, SearchFilterBarProps } from "~/components/ui";
 
 import { CalendarPlus, ListTodo } from "lucide-react";
@@ -11,25 +12,36 @@ import { plannerReturnState } from "~/lib/appointments/plannerReturn";
 import { tabSearch } from "./upcomingFilters";
 import { usePlannerOpener } from "./usePlannerOpener";
 
-type PlannerView = "upcoming" | "past";
+type PlannerView = "upcoming" | "past" | "tags";
 
 /**
  * The Planner section's header, the same on its tabs: the "Planner" heading;
  * for writers the header's `+`, a menu named "Add" (Appointment, a draft that
  * picks the time first, `?when=pick`; Todo, the add sheet, which closes back
- * to the tab it was opened from); then the tabs, Upcoming, Past and Todos
- * (`TabNav`), links that carry the filters each reads (Upcoming: what it
+ * to the tab it was opened from); then the tabs, Upcoming, Past, Todos and
+ * Tags (`TabNav`), links that carry the filters each reads (Upcoming: what it
  * shows, the author, the tag and the todo view, `?subtasks=`; Past: the
  * author, the tag and the view, kept for the way back; Todos: its `?who=`
- * chip, the tag and the view).
+ * chip, the tag and the view). Tags carries none of theirs, and from Tags
+ * the others start bare: its own filters mean nothing to them.
  *
  * `view` is the Planner list on screen (none on Todos). `bar` is the open
  * tab's search and filter bar (`plannerFilters`, `todos/TodoFilters`): it
- * sits under the tabs and acts on that tab only.
+ * sits under the tabs and acts on that tab only. `actions` sit in the
+ * header beside the `+` (a tab's own view menu).
  */
-export function PlannerHeader({ view, bar }: { view?: PlannerView; bar?: SearchFilterBarProps }) {
+export function PlannerHeader({
+  view,
+  bar,
+  actions,
+}: {
+  view?: PlannerView;
+  bar?: SearchFilterBarProps;
+  actions?: ReactNode;
+}) {
   const { id: groupId, canWrite, easyRole } = useGroup();
-  const { search } = useLocation();
+  const location = useLocation();
+  const search = view === "tags" ? "" : location.search;
   const section = sectionAccent("planner", { easy: easyRole });
   const eventOpener = usePlannerOpener(true);
   const upcoming = appUrls.planner(groupId);
@@ -42,6 +54,7 @@ export function PlannerHeader({ view, bar }: { view?: PlannerView; bar?: SearchF
     },
     { label: "Past", to: appUrls.plannerPast(groupId, tabSearch(search, "past")) },
     { label: "Todos", to: appUrls.todos(groupId, listSearch(search)) },
+    { label: "Tags", to: appUrls.plannerTags(groupId) },
   ];
   const add: MenuEntry[] = [
     {
@@ -65,8 +78,13 @@ export function PlannerHeader({ view, bar }: { view?: PlannerView; bar?: SearchF
 
   return (
     <div className="space-y-3">
-      <PageHeader title="Planner" add={canWrite && { label: "Add", items: add }} {...section} />
-      <TabNav label="Upcoming, past or todos" tabs={tabs} accent={section?.accent} />
+      <PageHeader
+        title="Planner"
+        actions={actions}
+        add={canWrite && { label: "Add", items: add }}
+        {...section}
+      />
+      <TabNav label="Upcoming, past, todos or tags" tabs={tabs} accent={section?.accent} />
       {bar && <SearchFilterBar {...bar} />}
     </div>
   );

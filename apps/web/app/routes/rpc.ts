@@ -12,7 +12,7 @@ let handle: ReturnType<typeof createRpcHandler> | undefined;
 
 const serve = (request: Request) => {
   handle ??= createRpcHandler({ prefix: "/rpc", allowedOrigins: allowedOrigins() });
-  // The client IP is for the public forms' rate limit only (never stored).
+  // The client IP is for rate limits only (never stored).
   return handle(request, ({ live }) => getAuthUser(request.headers, { live }), {
     clientIp: clientIpOf(request.headers),
   });

@@ -1,5 +1,6 @@
 import type { ConditionLike, ConditionState } from "~/lib/profiles/conditions";
 
+import { useId } from "react";
 import { conditionText, NO_KNOWN_CONDITIONS } from "~/lib/profiles/conditions";
 
 /**
@@ -9,15 +10,17 @@ import { conditionText, NO_KNOWN_CONDITIONS } from "~/lib/profiles/conditions";
  * never read as none.
  */
 export function PrintConditions({ state }: { state: ConditionState<ConditionLike> }) {
+  // A page can print the block more than once, so each copy names its own heading.
+  const headingId = useId();
   if (state.kind === "notRecorded" || (state.kind === "recorded" && !state.active.length)) return null;
   return (
     <section
-      aria-labelledby="print-conditions"
+      aria-labelledby={headingId}
       className="border-base-content/40 space-y-1 border px-3 py-2"
       data-print-section="print-conditions"
       data-print-conditions={state.kind}
     >
-      <h2 id="print-conditions" className="text-base font-semibold">
+      <h2 id={headingId} className="text-base font-semibold">
         Conditions
       </h2>
       {state.kind === "recorded" ? (

@@ -312,6 +312,18 @@ describe("loadSettings, cache first", () => {
     stop();
   });
 
+  it("caches the server's providers layout, changed on another device (B-1087)", async () => {
+    store.set(
+      `caretook:settings:${USER}`,
+      JSON.stringify({ ...serverSettings("rows"), providersView: "rows" }),
+    );
+    api.get.mockResolvedValue({ ...serverSettings("rows"), providersView: "cards" });
+    await loadSettings(request, USER);
+    await vi.waitFor(() =>
+      expect((cached() as { providersView?: string } | null)?.providersView).toBe("cards"),
+    );
+  });
+
   it("doesn't publish when the server's copy is the same", async () => {
     store.set(`caretook:settings:${USER}`, JSON.stringify(serverSettings("rows")));
     api.get.mockResolvedValue(serverSettings("rows"));

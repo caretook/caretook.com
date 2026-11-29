@@ -71,8 +71,8 @@ const inIds = (column: string) => `${column} IN (SELECT value FROM json_each(?))
 
 const byId = <T extends { id: string }>(rows: T[]) => Object.fromEntries(rows.map((r) => [r.id, r]));
 
-const idsOf = (sections: ResultSection[], type: SearchItemType) =>
-  JSON.stringify(sections.find((s) => s.type === type)?.hits.map((h) => h.id) ?? []);
+const idsOf = (sections: ResultSection[]): ResultIds =>
+  Object.fromEntries(sections.map((s) => [s.type, s.hits.map((h) => h.id)]));
 
 /**
  * The text of the documents with these ids (an entry's, provider's or
@@ -177,6 +177,36 @@ const readConditions = async (db: SyncDb, groupId: string, ids: string) => {
   return byId(toConditions(rows));
 };
 
+/** The ids of the rows to read, by type (a type left out reads none). */
+export type ResultIds = Partial<Record<SearchItemType, readonly string[]>>;
+
+/** The rows `readResultRows` read, by type and id: what search's result items show. */
+export type ResultRows = {
+  entries: Record<string, EntryResult>;
+  providers: Record<string, ProviderResult>;
+  medications: Record<string, LocalMedication>;
+  todos: Record<string, LocalTodo>;
+  conditions: Record<string, LocalCondition>;
+};
+
+/**
+ * The live rows with these ids, as search's result items show them (entries
+ * with their medication, linked providers and author; providers with their
+ * practice), one query per type, never one per row. A deleted or missing row
+ * is left out.
+ */
+export const readResultRows = async (db: SyncDb, groupId: string, ids: ResultIds): Promise<ResultRows> => {
+  const of = (type: SearchItemType) => JSON.stringify(ids[type] ?? []);
+  const [entries, providers, medications, todos, conditions] = await Promise.all([
+    readEntries(db, groupId, of("entry")),
+    readProviders(db, groupId, of("provider")),
+    readMedications(db, groupId, of("medication")),
+    readTodos(db, groupId, of("todo")),
+    readConditions(db, groupId, of("condition")),
+  ]);
+  return { entries, providers, medications, todos, conditions };
+};
+
 const LINK_TARGET = `coalesce(${TAG_TARGETS.map((t) => TAG_TARGET_COLUMNS[t]).join(", ")})`;
 
 /** Which of `tags` (named by the text) each of the results (`ids`) carries, in one query. */
@@ -270,12 +300,8 @@ export const loadSearch = async (
     sections.filter((s) => s.type !== "entry").flatMap((s) => s.hits.map((h) => h.id)),
   );
   const hitIds = JSON.stringify(sections.flatMap((s) => s.hits.map((h) => h.id)));
-  const [entries, providers, medications, todos, conditions, notes, carried] = await Promise.all([
-    readEntries(db, groupId, idsOf(sections, "entry")),
-    readProviders(db, groupId, idsOf(sections, "provider")),
-    readMedications(db, groupId, idsOf(sections, "medication")),
-    readTodos(db, groupId, idsOf(sections, "todo")),
-    readConditions(db, groupId, idsOf(sections, "condition")),
+  const [{ entries, providers, medications, todos, conditions }, notes, carried] = await Promise.all([
+    readResultRows(db, groupId, idsOf(sections)),
     readNotes(db, groupId, ownerIds),
     readNamedTags(db, groupId, namedTags, hitIds),
   ]);

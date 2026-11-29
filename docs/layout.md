@@ -61,11 +61,14 @@ apps/web/                 @caretook/web (React Router 8, Vite 8)
                           auth, calendars, care-groups, connectors, care-periods, live-notes, marketing, medications, profiles, providers, search,
                           security-headers, timeline, todos) or core/ (api, rpc, form, contactForm, format, initials, paging,
                           redirect, zonedDay, urls); tests beside their modules; no index files: import the file
-                          <name>.sync.ts: an area's device queries (its tests .sync.test.ts, .sync.browser.test.tsx)
+                          <name>.sync.ts: an area's device queries, a screen's too (its tests .sync.test.ts, .sync.browser.test.tsx);
+                          shared reads: live-notes readNoteStart, tags taggedRecordIdsQuery
                           <area>/urls.ts: that area's URL builders and params; app-shell/appUrls.ts composes appUrls from them
                           (shared helpers in core/urls.ts)
   app/lib/sync/           plumbing only: client (lazy), index, schema, pageCache, useLiveRows, firstSync, uploader
-  app/libLayout.test.ts   the layout guard: nothing directly under lib/, area names, the sync/ allowlist, .sync.ts in areas
+  app/libLayout.test.ts   the layout guard: nothing directly under lib/, area names, the sync/ allowlist, .sync.ts in areas,
+                          device SQL only in *.sync.ts and sync/ (rows typed DeviceRow<table, cols> from sync/schema.ts)
+  app/lib/core/refusals.test.ts  device writers refuse through core/api.ts refuse/invalid and timeline.sync.ts canWrite
 packages/auth/            @caretook/auth (emails.ts: auth emails through notify)
 packages/notifications/   @caretook/notifications: registry, templates (react-email), notify + outbox, senders, cron, dev mail
 packages/api/             @caretook/api: router, procedures, errors, dto, sync upload (sync.ts, its table registry syncRegistry.ts), HTTP handler

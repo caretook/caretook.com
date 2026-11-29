@@ -7,7 +7,8 @@ import { notesSnippet } from "@caretook/data/domain";
 import { Marked, NotesSnippet } from "./resultParts";
 
 /**
- * A provider as a result: the shared `ProviderCard` (full), its name and its
+ * A provider as a result: the shared `ProviderCard` (`look`: Full, search's,
+ * unless a list chooses Condensed), its name and its
  * type · specialty · practice line with the matches marked, and a line from
  * its notes when the match is only there. It opens the provider's page
  * (`onOpen`: its read-only sheet, the easy roles).
@@ -19,6 +20,7 @@ export function ProviderResultItem({
   onOpen,
   tags,
   tagsReadOnly,
+  look = "full",
 }: {
   provider: ProviderResult;
   notes?: string;
@@ -29,6 +31,7 @@ export function ProviderResultItem({
   tagsReadOnly: boolean;
   /** Opens its read-only sheet instead of its page (the easy roles). */
   onOpen?: () => void;
+  look?: "full" | "condensed";
 }) {
   const past = provider.status === "past";
   const line = [PROVIDER_TYPE_META[provider.type].label, provider.specialty, provider.practiceName]
@@ -38,7 +41,7 @@ export function ProviderResultItem({
   return (
     <ProviderCard
       provider={provider}
-      look="full"
+      look={look}
       title={<Marked text={provider.name} search={search} />}
       details={<Marked text={line} search={search} />}
       open={onOpen}

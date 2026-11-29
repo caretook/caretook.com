@@ -15,9 +15,9 @@ import { entryTodoService, timelineEntryService, todoService } from ".";
 
 // Entry ↔ todo links (planner-3 slice 1): the migration's backfill from
 // `todo.event_id`, entryTodoService (roles, refusals, one row per pair, a
-// hard delete cascading), the mirror of an old client's `eventId` in
-// todoService, and reopening a repeating todo whose next has a link. Every
-// test builds its own group and users.
+// hard delete cascading), an old client's `todo.event_id` left as it was,
+// and reopening a repeating todo whose next has a link. Every test builds
+// its own group and users.
 
 const codeOf = (res: unknown) => (isError(res) ? res.code : "ok");
 const LA = "America/Los_Angeles";
@@ -57,7 +57,22 @@ const setup = async () => {
       .where(eq(timelineEntryTodoSchema.todoId, todoId));
   const columnOf = async (todoId: string) =>
     ok(await todoModel.getById(todoId, { authUser: SYSTEM_USER, includeDeleted: true }))?.eventId;
-  return { ...world, entry, addTodo, linksOf, columnOf };
+  /** A todo as an old client left it: `todo.event_id` written as the system, and the event's link row. */
+  const oldClientTodo = async (eventId: string) => {
+    const todo = await addTodo();
+    ok(
+      await todoModel.update({
+        authUser: SYSTEM_USER,
+        filter: { id: { type: "eq", value: todo.id } },
+        data: { eventId },
+      }),
+    );
+    ok(
+      await entryTodoService.link(u.caretaker.ctx, { groupId: group.id, entryId: eventId, todoId: todo.id }),
+    );
+    return todo;
+  };
+  return { ...world, entry, addTodo, linksOf, columnOf, oldClientTodo };
 };
 
 describe("the migration's backfill", () => {
@@ -216,56 +231,20 @@ describe("entryTodoService", () => {
   });
 });
 
-describe("the mirror of an old client's eventId", () => {
-  it("links on create, swaps the pair on a change, removes it when cleared, and relinks nothing when unchanged", async () => {
-    const { u, entry, addTodo, linksOf } = await setup();
-    const [first, second] = [await entry("event"), await entry("event", "Dentist")];
-    const todo = await addTodo({ eventId: first.id });
-    expect(await linksOf(todo.id)).toEqual([{ id: entryTodoId(first.id, todo.id), entryId: first.id }]);
-
-    ok(await todoService.update(u.caretaker.ctx, todo.id, { eventId: second.id }));
-    expect(await linksOf(todo.id)).toEqual([{ id: entryTodoId(second.id, todo.id), entryId: second.id }]);
-
-    // An unchanged eventId (the edit form's save on an old build) leaves the links alone.
-    ok(await entryTodoService.unlinkPair(u.caretaker.ctx, second.id, todo.id));
-    ok(
-      await entryTodoService.link(u.caretaker.ctx, {
-        groupId: todo.groupId,
-        entryId: second.id,
-        todoId: todo.id,
-      }),
-    );
-    const note = await entry("note");
-    ok(
-      await entryTodoService.link(u.caretaker.ctx, {
-        groupId: todo.groupId,
-        entryId: note.id,
-        todoId: todo.id,
-      }),
-    );
-    ok(await todoService.update(u.caretaker.ctx, todo.id, { title: "Book the follow-up", eventId: null }));
-    expect(await linksOf(todo.id)).toHaveLength(2);
-    ok(await todoService.update(u.caretaker.ctx, todo.id, { eventId: second.id }));
-    ok(await todoService.update(u.caretaker.ctx, todo.id, { title: "Book it", eventId: second.id }));
-    expect((await linksOf(todo.id)).map((l) => l.entryId).sort()).toEqual([note.id, second.id].sort());
-
-    ok(await todoService.update(u.caretaker.ctx, todo.id, { eventId: null }));
-    expect((await linksOf(todo.id)).map((l) => l.entryId)).toEqual([note.id]);
-  });
-
-  it("keeps a soft-deleted event's rows (releaseEvent clears only the column)", async () => {
-    const { u, entry, addTodo, linksOf, columnOf } = await setup();
+describe("an old client's todo.event_id", () => {
+  it("keeps a soft-deleted event's rows and the column as it was", async () => {
+    const { u, entry, linksOf, columnOf, oldClientTodo } = await setup();
     const event = await entry("event");
-    const todo = await addTodo({ eventId: event.id });
+    const todo = await oldClientTodo(event.id);
     ok(await timelineEntryService.remove(u.caretaker.ctx, event.id));
-    expect(await columnOf(todo.id)).toBeNull();
+    expect(await columnOf(todo.id)).toBe(event.id);
     expect(await linksOf(todo.id)).toEqual([{ id: entryTodoId(event.id, todo.id), entryId: event.id }]);
   });
 
-  it("unlinking clears the column when it names that entry, and only then", async () => {
-    const { u, entry, addTodo, columnOf } = await setup();
+  it("stays as it was when either of its todo's links is unlinked", async () => {
+    const { u, entry, columnOf, oldClientTodo } = await setup();
     const [event, note] = [await entry("event"), await entry("note")];
-    const todo = await addTodo({ eventId: event.id });
+    const todo = await oldClientTodo(event.id);
     ok(
       await entryTodoService.link(u.caretaker.ctx, {
         groupId: todo.groupId,
@@ -276,7 +255,7 @@ describe("the mirror of an old client's eventId", () => {
     ok(await entryTodoService.unlinkPair(u.caretaker.ctx, note.id, todo.id));
     expect(await columnOf(todo.id)).toBe(event.id);
     ok(await entryTodoService.unlinkPair(u.caretaker.ctx, event.id, todo.id));
-    expect(await columnOf(todo.id)).toBeNull();
+    expect(await columnOf(todo.id)).toBe(event.id);
   });
 });
 
