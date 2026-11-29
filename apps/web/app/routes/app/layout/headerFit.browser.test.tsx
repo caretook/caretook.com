@@ -161,12 +161,11 @@ describe("the header's tap targets", () => {
           expect(area.bottom, `${name} inside the header`).toBeLessThanOrEqual(expected);
           return [name, area] as const;
         });
-        for (let i = 0; i < areas.length; i++)
-          for (let j = i + 1; j < areas.length; j++)
-            expect(
-              intersects(areas[i]![1], areas[j]![1]),
-              `${areas[i]![0]} and ${areas[j]![0]} overlap`,
-            ).toBe(false);
+        areas.forEach(([a, first], i) =>
+          areas
+            .slice(i + 1)
+            .forEach(([b, second]) => expect(intersects(first, second), `${a} and ${b} overlap`).toBe(false)),
+        );
 
         // The header still fits on one line with no horizontal scroll.
         const viewport = document.documentElement.clientWidth;
