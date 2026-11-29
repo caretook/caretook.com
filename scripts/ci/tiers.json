@@ -25,7 +25,7 @@
     "quietLoadPerCore": 1,
     "measures": {
       "unit": { "aim": 300, "cutoff": 360, "armed": true },
-      "components": { "aim": 300, "cutoff": 360, "armed": false },
+      "components": { "aim": 300, "cutoff": 360, "armed": true },
       "quick": { "aim": 300, "cutoff": 360, "armed": true, "modes": ["quick", "slice"] }
     }
   }
