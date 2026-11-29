@@ -6,7 +6,9 @@
 
 **From the user:** a519 (2026-11-29): drop the simple-mode columns and strip the `simpleMode` key now. a538 (2026-11-29): after two skeptic send-backs, rework slice 5 (the `scrub_todo()` trigger) and land the plan unheld.
 
-**Now:** planned, not started. Runs after `free-limits-2` (the migrations folder).
+**Landing mode:** run everything through (dispatcher start, 2026-11-29): start every ready slice, land each green wave, ask only real questions via `risa ask`.
+
+**Now:** wave 1 starting (2026-11-29); `free-limits-2` is in dev. Models: slices 1, 3, 4 opus; slice 2 sonnet (plan's `Model:`).
 
 | Slice | Wave | State   | Merge into `prd/contract-migrations-2` (slice commits) |
 | ----- | ---- | ------- | ------------------------------------------------------ |
