@@ -12,12 +12,14 @@
 
 | Slice | Wave | State   | Merge into `prd/onboarding-3` (slice commits) |
 | ----- | ---- | ------- | --------------------------------------------- |
-| 1     | 1    | working |                                               |
+| 1     | 1    | merged  | 81281ae0f (b010509dc)                         |
 | 2     | 1    | working |                                               |
 | 3     | 2    | —       |                                               |
 | 4     | 3    | —       |                                               |
 | 5     | 3    | —       |                                               |
 | 6     | 4    | —       |                                               |
+
+**Notes for later slices:** `useSetupNudges.ts` picks Open by a ternary (`help`, else a new note), so slices 3, 5 and 6 must each add their id's branch; `SETUP_NUDGE_ORDER`'s comment goes stale with slices 3 and 5; look at the contact message at phone width in slice 6.
 
 ## Decisions every slice follows
 
