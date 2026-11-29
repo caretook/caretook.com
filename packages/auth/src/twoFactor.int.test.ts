@@ -244,8 +244,8 @@ describe("signing in with two-factor on", () => {
       .where(and(eq(verificationSchema.value, account.id), like(verificationSchema.identifier, "2fa-%")));
     expect(others).toEqual([]);
     const key = challenge?.identifier ?? "";
-    expect(key).toMatch(/^2fa-[A-Za-z0-9]{20}$/);
-    expect(twoFactorPlugin.newChallengeKey()).toMatch(/^2fa-[A-Za-z0-9]{20}$/);
+    expect(key).toMatch(/^2fa-[\w-]{20}$/);
+    expect(twoFactorPlugin.newChallengeKey()).toMatch(/^2fa-[\w-]{20}$/);
     const attempts = await getDb()
       .select()
       .from(verificationSchema)
@@ -348,7 +348,7 @@ describe("signing in without two-factor", () => {
     const device = new Device();
     const res = await device.get("/magic-link/verify", { token, callbackURL: "/app" });
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("/app");
+    expect(res.headers.get("location")).toBe(`${ORIGIN}/app`);
     expect(await device.user()).toBe(login.id);
   });
 

@@ -327,6 +327,17 @@ export const createAuth = ({
     // No usage data leaves our servers (see Compliance in AGENTS.md).
     telemetry: { enabled: false },
     plugins: [
+      // Two-factor sign-in with an authenticator app (TOTP) and 10 backup
+      // codes, encrypted (the default). Setup takes effect only once a code
+      // verifies (no `skipVerificationOnEnable`); enabling, new codes and
+      // turning it off need the password (no `allowPasswordless`); no trusted
+      // devices. The plugin gates password sign-in; twoFactorGate.ts the
+      // other ways in. Its own limit on /two-factor/* (3 per 10 s per IP)
+      // and its per-challenge attempt count stay. First: plugins' after hooks
+      // run in this order, and the bearer plugin's must see the password
+      // sign-in's session cookie already gone, or it sends a
+      // `set-auth-token` for the session the challenge replaced.
+      twoFactor({ issuer: "Caretook" }),
       // `Authorization: Bearer <session token>` for Capacitor, where cookies
       // don't work. Only the signed token (the `set-auth-token` header) is
       // accepted, never the raw one stored in the session table (B-330): a
@@ -348,14 +359,6 @@ export const createAuth = ({
         storeOTP: "hashed",
         sendVerificationOTP,
       }),
-      // Two-factor sign-in with an authenticator app (TOTP) and 10 backup
-      // codes, encrypted (the default). Setup takes effect only once a code
-      // verifies (no `skipVerificationOnEnable`); enabling, new codes and
-      // turning it off need the password (no `allowPasswordless`); no trusted
-      // devices. The plugin gates password sign-in; twoFactorGate.ts the
-      // other ways in. Its own limit on /two-factor/* (3 per 10 s per IP)
-      // and its per-challenge attempt count stay.
-      twoFactor({ issuer: "Caretook" }),
       // Short-lived JWTs (and a JWKS endpoint) for PowerSync and workers.
       jwt({
         // No `set-auth-jwt` header on every get-session (nothing reads it):
