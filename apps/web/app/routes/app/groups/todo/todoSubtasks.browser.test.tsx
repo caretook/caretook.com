@@ -19,7 +19,7 @@ import * as todosRoute from "../todos/route";
 // on its subtasks, the delete confirm's count and the edit form's Repeat.
 // The tree rules themselves are
 // todoSubtasks.sync's and todoTree's tests. Each row shows its tags from
-// the tree's one tags query and tags from the row (tags-3).
+// the tree's one tags query and tags from the row.
 
 const BASE = "/app/groups/:groupId/todos";
 const ROUTES: DeviceRoute[] = [

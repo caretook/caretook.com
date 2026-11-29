@@ -14,7 +14,7 @@ import { useGroup } from "~/lib/app-shell/group";
  * - `editors`: who is editing the notes now (avatars).
  * - `actions`: Edit (the edit sheet) and the status actions' ⋯ menu, for
  *   writers.
- * - `showTags`: its tags under the details, live (`QuickTags`, tags-2): chips
+ * - `showTags`: its tags under the details, live (`QuickTags`): chips
  *   for every role, × and Add tag for whoever may tag it.
  */
 export function MedicationHeader({

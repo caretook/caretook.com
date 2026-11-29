@@ -52,7 +52,7 @@ export type LiveEntry = {
     rescheduledTo: string | null;
     /** The member's AI assistant it was added through ("Claude"), or null. */
     via: string | null;
-    /** The repeating series it's a visit of (appointments-2), or null. */
+    /** The repeating series it's a visit of, or null. */
     seriesId: string | null;
     /** The local day the series made it for. */
     seriesDay: string | null;

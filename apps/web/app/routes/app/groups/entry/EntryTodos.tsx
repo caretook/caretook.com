@@ -36,7 +36,7 @@ export const ENTRY_DONE_LIMIT = 20;
 const KIND_WORD = { note: "note", event: "event" } as const;
 
 /**
- * A stored note's or event's Todos (planner-3, replacing `LinkedTodos`
+ * A stored note's or event's Todos (replacing `LinkedTodos`
  * here): its linked open todos in list order, each with its tick (for
  * whoever may complete it; Undo for about 10 s), then the done ones, newest
  * first (at most 20), with who did them and when. Writers get the full

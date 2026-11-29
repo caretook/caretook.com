@@ -83,7 +83,7 @@ function TodoPage({ loaderData, params }: Route.ComponentProps) {
     if (deleted && removedHere.current) void navigate(listUrl, { replace: true });
   }, [deleted, navigate, listUrl]);
 
-  // Tags (tags-2): every chip for every role; × and Add tag for a writer (`QuickTags`).
+  // Tags: every chip for every role; × and Add tag for a writer (`QuickTags`).
   const tags = useRecordTags("todo", todoId);
   const mayTag = canTagRecord(group.role, { target: "todo", createdBy: todo.createdBy }, group.userId);
 

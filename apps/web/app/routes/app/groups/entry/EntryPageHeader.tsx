@@ -157,7 +157,7 @@ export function EntryPageHeader({
         editors={editors}
         via={entry.via && <ViaTag via={entry.via} />}
         repeat={<EntryRepeat live={live} />}
-        // Tags (tags-2): every chip for every role; × and Add tag for whoever may tag it.
+        // Tags: every chip for every role; × and Add tag for whoever may tag it.
         tags={
           !deleted &&
           stored && (
