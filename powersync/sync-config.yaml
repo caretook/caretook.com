@@ -109,7 +109,7 @@ streams:
       # The medication passes (Morning, Evening…), soft-deleted ones included
       # (a medication naming a deleted pass keeps its last time).
       - >-
-        SELECT id, group_id, recipient_id, name, time, sort_order,
+        SELECT id, group_id, recipient_id, name, time, timing, sort_order,
         deleted_at, created_at, updated_at, created_by, updated_by
         FROM medication_pass WHERE group_id IN my_groups
       # The recipient's allergies, soft-deleted ones included.

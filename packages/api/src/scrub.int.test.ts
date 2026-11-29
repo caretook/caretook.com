@@ -50,6 +50,8 @@ const TOMBSTONE = ["deleted_at", "updated_at", "updated_by", "search_vector"];
 
 const TZ = "America/Los_Angeles";
 const DAY_MS = 24 * 60 * 60_000;
+/** Every 4 hours, from when given. */
+const TIMING = { type: "interval", everyMinutes: 240, from: "given", startsAt: "2026-11-20T16:00:00.000Z" };
 const daysAgo = (n: number) => new Date(Date.now() - n * DAY_MS).toISOString();
 
 const world = async () => {
@@ -127,7 +129,14 @@ const world = async () => {
       is_primary: true,
     }),
     medication: medicationContent,
-    medication_pass: (id) => ({ id, ...owned, name: "Bedtime", time: "21:00", sort_order: 5 }),
+    medication_pass: (id) => ({
+      id,
+      ...owned,
+      name: "Bedtime",
+      time: "21:00",
+      timing: TIMING,
+      sort_order: 5,
+    }),
     recipient_allergy: (id) => ({
       id,
       ...owned,
@@ -382,6 +391,29 @@ describe("change entries and the schedule history carve-out", () => {
     expect(await detailsOf(dose)).toEqual(given);
   });
 
+  it("keeps a deleted med time's move with both timings, its name cleared", async () => {
+    const pass = randomUUID();
+    await insert("medication_pass", w.full.medication_pass(pass));
+    const details = {
+      change: "passMoved",
+      passId: pass,
+      passName: "Bedtime",
+      beforeTime: "21:00",
+      afterTime: "21:00",
+      beforeTiming: null,
+      afterTiming: TIMING,
+      medicationIds: [randomUUID()],
+    };
+    const moved = await entry("medicationChange", details);
+    ok(await medicationPassService.remove(w.u.owner.ctx, pass));
+    expect(await upload(w.api, [deleteOp("timeline_entry", moved)])).toEqual([
+      { id: moved, status: "applied" },
+    ]);
+    const scrubbed = await detailsOf(moved);
+    expect(scrubbed).toEqual({ ...details, passName: "" });
+    expect(scrubbed).toEqual(scrubEntryDetails("medicationChange", details, { medicationLive: false }));
+  });
+
   it("strips a deleted condition's change entries", async () => {
     const condition = randomUUID();
     await insert("recipient_condition", w.full.recipient_condition(condition));
@@ -470,6 +502,16 @@ describe("the migration's backfill and the live triggers", () => {
 
   it("scrub entry details as the spec does", async () => {
     const medicationId = randomUUID();
+    const passMoved = (beforeTiming: Row | null, afterTiming: Row | null) => ({
+      change: "passMoved",
+      passId: medicationId,
+      passName: "Comfort",
+      beforeTime: "08:00",
+      afterTime: "08:00",
+      beforeTiming,
+      afterTiming,
+      medicationIds: [medicationId],
+    });
     const samples: [string, Row][] = [
       ["symptom", { name: "Headache", severity: 4 }],
       [
@@ -497,6 +539,9 @@ describe("the migration's backfill and the live triggers", () => {
           medicationIds: [],
         },
       ],
+      ["medicationChange", passMoved(null, TIMING)],
+      ["medicationChange", passMoved(TIMING, { ...TIMING, everyMinutes: 360 })],
+      ["medicationChange", passMoved(TIMING, null)],
       ["conditionChange", { conditionId: medicationId, conditionName: "Asthma", change: "resolved" }],
     ];
     for (const [kind, details] of samples) {

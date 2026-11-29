@@ -6,6 +6,7 @@ import { sql } from "drizzle-orm";
 import {
   foreignKey,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -54,6 +55,8 @@ export const medicationPassSchema = pgTable(
     name: text("name").notNull(),
     // "HH:MM", in the recipient's time zone.
     time: text("time").notNull(),
+    // Null: at its clock `time`. Else every few hours; `time` is its last clock time.
+    timing: jsonb("timing").$type<PassTiming>(),
     // Where it sits in the day's list; ties fall back to the time.
     sortOrder: integer("sort_order").notNull().default(0),
     deletedAt: timestampColumn("deleted_at"),
