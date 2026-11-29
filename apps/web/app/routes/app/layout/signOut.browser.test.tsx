@@ -8,7 +8,7 @@ import { TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../test/fixtures
 import { PROBE } from "../../../../test/probe";
 import { signOutWarning } from "./useSignOut";
 
-// The account menu's Sign out (sync-safety slice 4, B-290): with nothing
+// The account menu's Sign out (B-290): with nothing
 // waiting to upload it posts to /sign-out at once; with changes waiting it
 // asks first in a native dialog with the count. "Stay signed in" does
 // nothing, "Sign out anyway" posts. The wipe and the server's half are the

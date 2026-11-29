@@ -60,12 +60,12 @@ export type EntryViewProps = {
    * the day shows over the time, since the rows aren't grouped by day.
    */
   elsewhere?: boolean;
-  /** How many open todos it links (planner-3): the "1 todo" mark (not in easy mode). */
+  /** How many open todos it links: the "1 todo" mark (not in easy mode). */
   openTodos?: number;
   /**
-   * Its tags, from the list's one query (tags PRD): two chips, then "+N", for
+   * Its tags, from the list's one query: two chips, then "+N", for
    * every role and in the easy view; × and "Add tag" for whoever may tag it
-   * (`RowTags`, tags-2).
+   * (`RowTags`).
    */
   tags?: readonly { id: string; name: string; color?: string | null }[];
 };
@@ -76,7 +76,7 @@ const NO_TAGS: readonly { id: string; name: string }[] = [];
 type DataHooks = { [attr: `data-${string}`]: string | undefined };
 
 /**
- * An entry's tags (tags-2): `QuickTags` with two chips, then "+N",
+ * An entry's tags: `QuickTags` with two chips, then "+N",
  * and "Add tag", from the list's query (never one per row). Its
  * taps sit above the stretched open target, so they never open the entry.
  * `readOnly` (the easy roles' Planner): the chips only.
@@ -115,7 +115,7 @@ const LOOK_CLASS: Record<EntryLook, string> = {
 };
 
 /**
- * One timeline entry, the same display everywhere (shared-displays, B-1015):
+ * One timeline entry, the same display everywhere (B-1015):
  * the kind icon, the entry's body with its first line beside the time (so
  * the text gets the width; the day over it `elsewhere`), then the ⋯ menu
  * (Copy link for every role) and the author's avatar (a filter). `look` is

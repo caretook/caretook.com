@@ -3,7 +3,7 @@ import type { PartialPermissions } from "./types";
 import { NOBODY_ENTRY, STAFF_PERMISSION_ENTRY, SYSTEM_ONLY_ENTRY } from "./blocks";
 
 export const ADMIN_PERMISSIONS = {
-  // The staff audit log (admin PRD): append-only. Only the system writes it
+  // The staff audit log: append-only. Only the system writes it
   // (adminAuditService.record, inside the action's transaction); staff read
   // it; nobody, the system included, updates or deletes a row.
   adminAuditLogSchema: {
@@ -14,7 +14,7 @@ export const ADMIN_PERMISSIONS = {
     delete: NOBODY_ENTRY,
   },
 
-  // Settings changed without a deploy (admin PRD): staff read them; only
+  // Settings changed without a deploy: staff read them; only
   // the system writes them (setSetting, after the capability check).
   appSettingSchema: {
     create: SYSTEM_ONLY_ENTRY,

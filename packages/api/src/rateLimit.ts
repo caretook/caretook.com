@@ -9,7 +9,7 @@ export type { RateLimiter, RateLimitStore } from "@caretook/data";
 export { createRateLimiter, defaultStore, memoryStore, postgresStore } from "@caretook/data";
 
 // ---------------------------------------------------------------------------
-// Per-user limits on signed-in procedures (account-security slice 6, B-334)
+// Per-user limits on signed-in procedures (B-334)
 // ---------------------------------------------------------------------------
 
 const MINUTE_MS = 60_000;
@@ -85,7 +85,7 @@ export const createUserLimits = ({
 };
 
 // ---------------------------------------------------------------------------
-// Per-IP limits on /rpc (account-security-2 slice 5, B-1011)
+// Per-IP limits on /rpc (B-1011)
 // ---------------------------------------------------------------------------
 
 /**

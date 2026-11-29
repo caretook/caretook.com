@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../data/test/fixtures";
 import { clientFor, sqliteTime } from "./testing";
 
-// sync.upload as an Easy helper (easy roles PRD): their own entry's ops
+// sync.upload as an Easy helper: their own entry's ops
 // land, and another member's are refused (acknowledged, never retried),
 // through sync's own PATCH and DELETE paths. The role matrix itself is the
 // data layer's (easyRoles.int.test.ts). Each test makes its own users and

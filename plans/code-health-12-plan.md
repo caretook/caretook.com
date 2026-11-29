@@ -6,14 +6,18 @@
 
 **From the user:** none yet.
 
-| Slice | Wave | State   | Merge into `prd/code-health-12` (slice commits) |
-| ----- | ---- | ------- | ----------------------------------------------- |
-| 1     | 1    | planned |                                                 |
-| 2     | 2    | planned |                                                 |
-| 3     | 3    | planned |                                                 |
-| 4     | 4    | planned |                                                 |
-| 5     | 5    | planned |                                                 |
-| 6     | 6    | planned |                                                 |
+**Landing mode:** run everything through (started run-through by the dispatcher). Slice agents on opus.
+
+**Now (2026-11-29):** wave 6: slice 6 handed off (6a2bd00bc, 49 comment lines in the 36 `fixes-ui` files; `SWEPT`'s `apps/` prefixes collapsed to `apps/`; `packages/` keeps four prefixes) and merged as 56ab0b6fd; B-1090 done; hot files back to the guard. CI components green on 6017f6d3 (run 46252892584); slice worktree removed; `risa sync` needed no merge; PR #410 open, Codex review waiting. `LEFT` noted on B-1117; docs: `docs/agents/loop.md` still accurate, nothing to fold. Next: triage review, land at components, report, `risa status-trim`, `risa rm code-health-12`. `LEFT` still holds seven free-limits-2 files, one line each: `packages/api/src/callLimits.ts:10`, `packages/api/src/care-groups/groups.ts:24`, `packages/auth/src/limits.ts:6`, `packages/auth/src/tickets.ts:27`, `packages/data/src/db/schema/auth/legalAcceptance.ts:15`, `oauth.ts:19`, `user.ts:42`; once swept, `packages/` collapses too. Lessons: run Prettier after every _Status_ edit; dev moves fast, so rerun `risa sync` if `risa pr` asks for a merge.
+
+| Slice | Wave | State  | Merge into `prd/code-health-12` (slice commits) |
+| ----- | ---- | ------ | ----------------------------------------------- |
+| 1     | 1    | landed | 93c65dff8 (549102efd)                           |
+| 2     | 2    | landed | 81ec88e1e (518daafea)                           |
+| 3     | 3    | landed | 62946ec88 (25d887abb)                           |
+| 4     | 4    | landed | 5c6cf3bbb (2ff1f884b)                           |
+| 5     | 5    | landed | 4f154fee9 (825f59b63)                           |
+| 6     | 6    | merged | 56ab0b6fd (6a2bd00bc)                           |
 
 **Backlog:** claim B-1090 when slice 1 starts; `risa backlog done` it when slice 6 merges.
 
@@ -121,7 +125,7 @@ Stack: no · Reads: docs/agents/loop.md, docs/domain/data-layer.md · Tests: uni
 **What to build**
 
 - Sweep `packages/data/src/services/` (about 86 lines in 65 files, the `*.int.test.ts` files included). At planning `med-intervals` held two services (medications, assistant actions), and `code-health-7` and `data-rights-2` (both on hold) list some: skip each running topic's hot files.
-- Append `packages/data/src/services/` to `SWEPT`; skipped files to `LEFT`. If no plan-naming line is left under `packages/data/` outside `LEFT`, replace the `packages/data/…` prefixes with `packages/data/`.
+- Append `packages/data/src/services/` to `SWEPT`; skipped files to `LEFT`. If no plan-naming line is left under `packages/data/` outside `LEFT`, replace the finer prefixes under `packages/data/` with `packages/data/` itself.
 
 **Acceptance criteria**
 

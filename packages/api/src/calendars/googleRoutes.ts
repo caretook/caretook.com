@@ -3,7 +3,7 @@ import type { AppError, AuthUser, GoogleCalendarClient } from "@caretook/data";
 import { googleConnectionService, isError, logError } from "@caretook/data";
 import { z } from "zod";
 
-// Connecting Google Calendar (appointments-2, slice 7): the web-only
+// Connecting Google Calendar: the web-only
 // `/api/google/connect` (a plain link from the Google card: it sends the
 // member on to Google's consent page) and `/api/google/callback` (where
 // Google sends them back). Both end on a redirect: to Google, or back to

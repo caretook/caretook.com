@@ -167,7 +167,7 @@ describe("accounts", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Account emails (invites slice 2)
+// Account emails
 // ---------------------------------------------------------------------------
 
 // Auth emails are queued in the background; collect that work so a test can
@@ -406,7 +406,7 @@ describe("password reset", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Our limits (account-security slice 2)
+// Our limits
 // ---------------------------------------------------------------------------
 
 const randomIp = () => `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 250) + 1).join(".")}`;

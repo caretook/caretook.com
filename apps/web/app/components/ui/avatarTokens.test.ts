@@ -71,7 +71,7 @@ describe.each(AVATAR_COLORS)("the avatar color %s", (color) => {
   });
 });
 
-// Tag chips (tags-2) take the same tokens: one palette, one contrast.
+// Tag chips take the same tokens: one palette, one contrast.
 describe("tagColorClass", () => {
   it.each(TAG_COLORS)("fills %s with its avatar token and the avatar content color", (color) => {
     expect(tagColorClass(color)?.split(" ")).toEqual(

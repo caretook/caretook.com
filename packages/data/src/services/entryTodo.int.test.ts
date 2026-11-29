@@ -13,7 +13,7 @@ import { isError } from "../errors";
 import { timelineEntryTodoModel, todoModel } from "../models";
 import { entryTodoService, timelineEntryService, todoService } from ".";
 
-// Entry ↔ todo links (planner-3 slice 1): the migration's backfill from
+// Entry ↔ todo links: the migration's backfill from
 // `todo.event_id`, entryTodoService (roles, refusals, one row per pair, a
 // hard delete cascading), an old client's `todo.event_id` left as it was,
 // and reopening a repeating todo whose next has a link. Every test builds

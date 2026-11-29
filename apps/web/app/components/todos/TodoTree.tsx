@@ -10,7 +10,7 @@ import { TodoRow } from "./TodoRow";
 type RowProps = Omit<Parameters<typeof TodoRow>[0], "todo" | "look" | "addSubtask" | "children">;
 
 /**
- * The one tree display (todo-subtasks-3): `trees` (`todoTrees`,
+ * The one tree display: `trees` (`todoTrees`,
  * `todoDayTrees`) as nested `TodoRow`s in the row's `look`, a list per level,
  * each level indented to the row's text. A node marked `context` shows in
  * the `context` look. With `adding`, each row that may take a subtask has
@@ -20,7 +20,7 @@ type RowProps = Omit<Parameters<typeof TodoRow>[0], "todo" | "look" | "addSubtas
  * `card` look (the Planner) is the top level's only: the steps under a card
  * are the `list` look, indented to its text. The `easy` look (easy mode)
  * is every level's, but a context row's. A split list (subtasks on their
- * own, todo-links-2) passes `parentOf`: a top row that is a subtask then
+ * own) passes `parentOf`: a top row that is a subtask then
  * takes its quick add's chain from it (`ancestorChain`, B-994), so a todo at
  * `MAX_TODO_DEPTH` offers none there either.
  */

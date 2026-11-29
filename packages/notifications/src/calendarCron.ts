@@ -48,7 +48,7 @@ export const runCronSteps = async (
   return results;
 };
 
-/** The steps, in order: reminders (slice 6), Google push (7) and pull (9), then the top-up. */
+/** The steps, in order: reminders, Google push and pull, then the top-up. */
 export const CALENDAR_STEPS: readonly CronStep[] = [
   { name: "reminders", run: ({ now }) => sweepReminders(now) },
   { name: "googlePush", run: ({ now }) => calendarSyncService.sweep({ now }) },

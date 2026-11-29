@@ -4,7 +4,7 @@ import type { GroupSetup, SetupNudge } from "@caretook/data/schema";
 import { groupHome } from "../core/urls";
 import { groupSetupFinished, setsUpGroup, setupOpened } from "./groupSetup";
 
-// The setup nudges' scheduler (onboarding-2): which toast nudge, if any, is
+// The setup nudges' scheduler: which toast nudge, if any, is
 // due now for the person who sets the group up, or when to look again.
 // Pure: the group layout's `useSetupNudges` feeds it the device's facts, the
 // account's setup record and this device's own timing (the last time it
@@ -23,7 +23,7 @@ export type SetupNudgeFacts = GroupSetupFacts & Readonly<{ hasEntry: boolean }>;
 
 /**
  * The nudges in the order they're offered, each with when its work is done
- * (by anyone). `onboarding-3` appends invite and connect.
+ * (by anyone). Invite and connect are to be appended after these.
  */
 export const SETUP_NUDGE_ORDER: readonly { id: SetupNudge; done: (facts: SetupNudgeFacts) => boolean }[] = [
   { id: "help", done: groupSetupFinished },

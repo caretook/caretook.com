@@ -7,7 +7,7 @@ import {
   schemaTables,
 } from ".";
 
-// Personal access without the secrets (hosting slice 9, B-159): the list
+// Personal access without the secrets (B-159): the list
 // covers every secret-looking table and column in the Drizzle schema, and
 // the grants and revokes it makes.
 

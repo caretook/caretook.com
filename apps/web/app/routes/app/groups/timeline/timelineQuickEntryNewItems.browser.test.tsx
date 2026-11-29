@@ -8,7 +8,7 @@ import { fx, TEST_GROUP } from "../../../../../test/fixtures";
 import { clearUndo } from "~/lib/medications/passUndo";
 import { MEDICATION_ROUTES } from "../medications/medicationWorld";
 import { PROVIDER_ROUTES } from "../providers/providerWorld";
-import * as timeline from "./route";
+import * as timeline from "./timelineWithBox";
 import { rowWith, TIMELINE_URL } from "./timelineWorld";
 
 // Quick entry's new medications and providers (B-762): "new med …" and

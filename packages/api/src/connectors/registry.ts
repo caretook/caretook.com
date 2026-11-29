@@ -2,7 +2,7 @@ import type { AppError, AuthUser, ConnectorScope, GroupRoleName } from "@caretoo
 
 import { z } from "zod";
 
-// The connector tools (connectors PRD): each one a name, a description the
+// The connector tools: each one a name, a description the
 // model reads, the scope it needs, its input as a Zod schema (sent to the
 // client as JSON Schema), MCP's annotations, and a handler over the
 // services. `groupId` always comes from the grant (the context), never from

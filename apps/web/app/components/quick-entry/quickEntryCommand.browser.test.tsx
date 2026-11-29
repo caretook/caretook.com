@@ -18,8 +18,8 @@ const PROVIDERS_URL = `${GROUP}/providers`;
 const open = (options: Parameters<typeof renderWithDevice>[0] = {}) =>
   renderWithDevice({ route: [PROBE], url: PROVIDERS_URL, frame: true, ...options });
 
-const quickButton = () => page.getByRole("button", { name: "Quick entry", exact: true });
-const sheet = () => page.getByRole("dialog", { name: "Quick entry" });
+const quickButton = () => page.getByRole("button", { name: "Jot", exact: true });
+const sheet = () => page.getByRole("dialog", { name: "Jot" });
 const sheetOpen = () => !!document.querySelector("[role=dialog]");
 const box = () => sheet().getByRole("textbox", { name: "What happened?" });
 const commandCard = () => document.querySelector<HTMLElement>("[role=dialog] [data-quick-command]");

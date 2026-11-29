@@ -40,7 +40,7 @@ import * as adminAuditService from "./adminAuditService";
 import { revokeAllForUser } from "./connectorGrantService";
 import { auditActorId, staffRefusal } from "./staffAccess";
 
-// Staff account help (admin PRD, slice 2): find an account, see how it signs
+// Staff account help: find an account, see how it signs
 // in, where it's signed in, its groups and the mail sent to it, and help:
 // resend the verification email, send a password reset, sign sessions out.
 //
@@ -53,7 +53,7 @@ import { auditActorId, staffRefusal } from "./staffAccess";
 // Better Auth's tables are the system's (PERMISSIONS): this service reads
 // and writes them directly, after the capability check.
 //
-// Admins (slice 3) also disable and re-enable accounts and change staff
+// Admins also disable and re-enable accounts and change staff
 // roles, through the staff rules' guards: never yourself, never the last
 // admin. packages/auth refuses a disabled account everywhere it signs in.
 
@@ -381,7 +381,7 @@ export const revokeAllSessions = (ctx: ServiceContext, input: AccountHelpInput) 
   }, ctx);
 
 // ---------------------------------------------------------------------------
-// Disable, re-enable and staff roles (slice 3): admins only.
+// Disable, re-enable and staff roles: admins only.
 // ---------------------------------------------------------------------------
 
 const REFUSAL_CODES = {

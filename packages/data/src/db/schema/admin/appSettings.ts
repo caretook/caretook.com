@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { LINK_MAX_USES_LIMIT, LINK_TTL_DEFAULT_DAYS, LINK_TTL_MAX_DAYS } from "../care-groups/inviteRules";
 
-// The app settings registry (admin PRD): everything staff can change without
+// The app settings registry: everything staff can change without
 // a deploy. Pure and client-safe: the settings service validates with it,
 // the consumers read their key's type from it, and /admin/settings renders a
 // form per key from it. Typed per key (never `Record<string, …>`), so

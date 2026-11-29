@@ -16,7 +16,7 @@ import { createRateLimiter } from "../rateLimit";
 import { clientFor, codeOf } from "../testing";
 import { MIN_FORM_MS } from "@caretook/data/domain";
 
-// The marketing site's public forms (marketing slice 4) through the router,
+// The marketing site's public forms through the router,
 // as an anonymous visitor, with the memory sender.
 
 const visitor = (clientIp = `203.0.113.${Math.floor(Math.random() * 250) + 1}`) => clientFor(null, clientIp);

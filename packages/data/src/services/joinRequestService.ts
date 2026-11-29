@@ -21,7 +21,7 @@ import { groupDisplayName } from "./groupNames";
 import { makerMayStill } from "./inviteMaker";
 import { takeSignUpUse } from "./linkSignUpUses";
 
-// Requests to join a care group from an invite link (invites slice 4).
+// Requests to join a care group from an invite link.
 // Using a link (careGroupInviteService.accept) makes a pending request;
 // an owner or admin approves it (the requester becomes a member with the
 // link's role) or declines it, and the requester may withdraw it. Every

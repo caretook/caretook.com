@@ -18,7 +18,7 @@ import {
 // (read and changed through `lib/timeline/timelineFilters`), for todos
 // only, `?show=todos`, and the tag (`?tag=`, events and todos alike; tags
 // PRD: a section on Upcoming, a chip carried to Past), and the todo view
-// (`?subtasks=own`, todo-links-2: a section on Upcoming, carried to Past and
+// (`?subtasks=own`: a section on Upcoming, carried to Past and
 // back like the tag, though Past shows no todos).
 // Pure, so web:unit tests it.
 
@@ -85,7 +85,7 @@ type Named = { id: string; name: string };
 /**
  * Upcoming's Filter menu sections: Show (All, Events, Todos), then Tag
  * when the group has tags (`tagFilterSection`), then Subtasks (the todo
- * lists' one view section, `todoViewSection`; todo-links-2).
+ * lists' one view section, `todoViewSection`).
  */
 export const upcomingFilterSections = (
   search: string,

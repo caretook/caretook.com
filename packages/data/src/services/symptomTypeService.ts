@@ -22,11 +22,11 @@ import { isError, newError } from "../errors";
 import { careGroupMemberModel, symptomTypeModel } from "../models";
 import { isSystemUser, rejectError } from "../permissions";
 
-// A care group's symptom catalog (symptom-catalog PRD). Write through here:
+// A care group's symptom catalog. Write through here:
 // the id and the key are derived from the group and the name
 // (`symptomTypeRow`), so adding a name the group already has, in any case
 // or spacing, returns that row. Rows are never renamed or removed; a writer
-// archives one and brings it back (`archive`, `unarchive`: symptom-catalog-2).
+// archives one and brings it back (`archive`, `unarchive`).
 //
 // Three ways in: `addDefaults` when a group is made, `ensure` when someone
 // logs a name, and `backfill` (the migrate command and the seed's last step)
@@ -80,7 +80,7 @@ export const getByName = (ctx: ServiceContext, groupId: string, name: string) =>
   });
 
 /**
- * The row `name` logs under (symptom-catalog-3): the group's row for it, or
+ * The row `name` logs under: the group's row for it, or
  * a deleted name's replacement (`resolveSymptom`); null when the group has
  * no row for it. Adds nothing.
  */
@@ -128,7 +128,7 @@ export const ensure = (ctx: ServiceContext, groupId: string, name: string) =>
   }, ctx);
 
 /**
- * A device's new name (its `symptom_type` PUT, symptom-catalog slice 3): the
+ * A device's new name (its `symptom_type` PUT): the
  * group's row for `name`, added when it has none, as `ensure` does. Only
  * someone who may log in the group gets an answer, even for a name the group
  * already has: a viewer's or Easy viewer's upload is refused, never applied.
@@ -191,7 +191,7 @@ export const unarchive = (ctx: ServiceContext, input: { groupId: string; id: str
   setArchived(ctx, input, false);
 
 /**
- * Delete symptom `id` into `replacementId` (symptom-catalog-3), as an owner
+ * Delete symptom `id` into `replacementId`, as an owner
  * (`OWNER_ROLES`): online only (oRPC), one transaction. Every entry pointing
  * at `id`, soft-deleted ones too, moves to the replacement (its pointer and,
  * when live, `details.name`, with `updated_at` now and the actor in `updated_by`);

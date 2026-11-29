@@ -21,7 +21,7 @@ import { auditActorId, staffRefusal } from "./staffAccess";
 
 export const schemaName = appSettingModel.schemaName;
 
-// The app settings (admin PRD): what staff change without a deploy. Every
+// The app settings: what staff change without a deploy. Every
 // read goes through `getSetting`, which caches the whole table per process
 // for 30 s, so a change takes effect everywhere within a minute without a
 // query per request. `setSetting` validates against the registry

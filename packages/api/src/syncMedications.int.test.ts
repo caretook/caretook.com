@@ -396,7 +396,7 @@ describe("sync.upload: medication change entries", () => {
     expect(ok(await medicationService.getById(owner.ctx, id))).toMatchObject({ status: "current" });
   });
 
-  // medications.mjs's offline form steps (check-migration slice 9): what the
+  // medications.mjs's offline form steps: what the
   // add sheet, the edit sheet and Discontinue queue offline, uploaded together.
   it("takes an offline add with a new prescriber, an edit and a discontinue as one batch: the prescriber linked, one entry each", async () => {
     const { owner, group, recipient, changesOf } = await setup();
@@ -955,7 +955,7 @@ describe("sync.upload: two members' doses for one slot", () => {
       expect(await upload(caretaker.api, [first])).toEqual([{ id: first.id, status: "applied" }]);
 
       expect(await doses()).toEqual([]);
-      // Still B's, and scrubbed (data-rights): the slot stays, the note goes.
+      // Still B's, and scrubbed: the slot stays, the note goes.
       const stored = await storedDose(owner.ctx, first.id);
       expect(stored).toMatchObject({ createdBy: owner.user.id, details: { status: "given" } });
       expect(stored.details).not.toHaveProperty("note");

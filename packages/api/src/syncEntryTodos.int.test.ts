@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createWorld, ok } from "../../data/test/fixtures";
 import { clientFor, outcomes } from "./testing";
 
-// sync.upload for entry ↔ todo links (planner-3 slice 1): a device's
+// sync.upload for entry ↔ todo links: a device's
 // timeline_entry_todo PUT links and DELETE unlinks, a repeated PUT is
 // accepted (one row), and a PATCH or a viewer's PUT is refused. Each test
 // makes its own users and group.

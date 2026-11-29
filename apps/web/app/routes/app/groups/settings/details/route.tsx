@@ -37,7 +37,7 @@ import {
 // (`appUrls.profile`), linked from here. Easy mode's tiles card is the
 // group's too (`careGroup.update`'s `easyTiles`). Owners also get the
 // "Details outside Caretook" switch (calendars), read from the device, and
-// the "Delete care group" card (data-rights), last.
+// the "Delete care group" card, last.
 
 export const meta = () => [{ title: "Details · Group settings · Caretook" }];
 

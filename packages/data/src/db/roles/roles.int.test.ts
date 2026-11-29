@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getDb } from "../client";
 import { applyRoles, ident, literal, REPLICATION_WHOLE_TABLES, type RoleNames } from ".";
 
-// The generated roles on the test database (hosting slice 2): applied twice,
+// The generated roles on the test database: applied twice,
 // then used by connecting as each role. Roles are cluster-wide and the shared
 // test Postgres serves every worktree, so the names are unique to this run and
 // dropped afterwards; the publication too, so the migrations' `powersync`
@@ -115,7 +115,7 @@ describe("applyRoles", () => {
     );
 
     // Deleting the audited account still works, and the entry stays with
-    // the bare id (no foreign key: data-rights PRD).
+    // the bare id (no foreign key).
     await app.query(`DELETE FROM "user" WHERE id = $1`, [userId]);
     const kept = await app.query(`SELECT actor_id, target_user_id FROM admin_audit_log WHERE id = $1`, [
       entryId,
@@ -143,7 +143,7 @@ describe("applyRoles", () => {
     const replication = await connectAs(names.replication);
     expect(await failsWith(replication, `SELECT id, name, image FROM "user"`)).toBeNull();
     expect(await failsWith(replication, `SELECT id, group_id, title FROM timeline_entry`)).toBeNull();
-    // Conditions (conditions slice 1): the table and the recipient's flag.
+    // Conditions: the table and the recipient's flag.
     expect(
       await failsWith(
         replication,
@@ -151,25 +151,25 @@ describe("applyRoles", () => {
       ),
     ).toBeNull();
     expect(await failsWith(replication, `SELECT no_known_conditions_at FROM care_recipient`)).toBeNull();
-    // What a medication is for (conditions slice 4).
+    // What a medication is for.
     expect(
       await failsWith(
         replication,
         `SELECT id, group_id, medication_id, condition_id FROM medication_condition`,
       ),
     ).toBeNull();
-    // Who manages a condition (conditions slice 3).
+    // Who manages a condition.
     expect(
       await failsWith(replication, `SELECT id, group_id, condition_id, provider_id FROM condition_manager`),
     ).toBeNull();
-    // Which todos an entry links (planner-3 slice 1).
+    // Which todos an entry links.
     expect(
       await failsWith(
         replication,
         `SELECT id, group_id, entry_id, todo_id, created_by FROM timeline_entry_todo`,
       ),
     ).toBeNull();
-    // Tags and which records carry them (tags slice 1).
+    // Tags and which records carry them.
     expect(
       await failsWith(replication, `SELECT id, group_id, name, name_key, created_by FROM tag`),
     ).toBeNull();
@@ -179,7 +179,7 @@ describe("applyRoles", () => {
         `SELECT id, group_id, tag_id, entry_id, todo_id, provider_id, medication_id, created_by FROM record_tag`,
       ),
     ).toBeNull();
-    // The symptom catalog (symptom-catalog slice 1).
+    // The symptom catalog.
     expect(
       await failsWith(replication, `SELECT id, group_id, name, name_key, created_by FROM symptom_type`),
     ).toBeNull();

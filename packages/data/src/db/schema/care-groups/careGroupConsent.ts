@@ -17,7 +17,7 @@ export type ConsentKind = (typeof CONSENT_KINDS)[number];
 // inviter's attestation, copied from the invite (`consent_attested_by`/`_at`
 // and the version they attested to, `consent_attested_version`): an email
 // invite always carries one, a link may carry none (then they stay null).
-// Evidence outlives what it's about (data-rights PRD): `group_id`, `user_id`
+// Evidence outlives what it's about: `group_id`, `user_id`
 // and `consent_attested_by` are bare ids, with no foreign key, so deleting
 // the group or an account keeps the row. Nothing here syncs to devices: it's
 // read through the API.

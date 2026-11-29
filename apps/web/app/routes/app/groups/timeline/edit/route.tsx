@@ -33,7 +33,7 @@ import { canChangeEntry } from "@caretook/data/domain";
 // Shared by web + native. `timeline/:entryId/edit`: a symptom's, vital's or
 // dose's edit sheet, over the timeline. A note or event goes to its page; a
 // medication change, a missing, deleted or other group's entry, or a viewer,
-// lands on the timeline. Its tags (`QuickTags`, tags-2) sit under the form:
+// lands on the timeline. Its tags (`QuickTags`) sit under the form:
 // each tap is its own local write, never part of Save.
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {

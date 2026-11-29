@@ -133,9 +133,7 @@ describe("todos on the Planner tab", () => {
 
     // And the checkbox still completes it.
     await userEvent.click(page.getByRole("checkbox", { name: "Mark “Fax the form” done" }));
-    await expect
-      .element(page.getByRole("status").filter({ hasText: "Done: Fax the form" }))
-      .toBeInTheDocument();
+    await expect.element(page.getByRole("alertdialog", { name: "Done: Fax the form" })).toBeInTheDocument();
     await expect.poll(() => rowOf(SAMS)).toBeNull();
   });
 
@@ -146,13 +144,17 @@ describe("todos on the Planner tab", () => {
     await userEvent.click(tick);
 
     await expect
-      .element(page.getByRole("status").filter({ hasText: "Done: Call the pharmacy" }))
+      .element(page.getByRole("alertdialog", { name: "Done: Call the pharmacy" }))
       .toBeInTheDocument();
     await expect.poll(() => todoTitles(today)).toEqual(["Pick up the walker"]);
     const patch = (await device.queued()).find((w) => w.op === "PATCH");
     expect(Object.keys(patch?.data ?? {}).sort()).toEqual(["done_at", "done_by"]);
 
-    await userEvent.click(page.getByRole("button", { name: "Undo Call the pharmacy" }));
+    await userEvent.click(
+      page
+        .getByRole("alertdialog", { name: "Done: Call the pharmacy" })
+        .getByRole("button", { name: "Undo" }),
+    );
     await expect.poll(() => todoTitles(today)).toEqual(["Call the pharmacy", "Pick up the walker"]);
   });
 

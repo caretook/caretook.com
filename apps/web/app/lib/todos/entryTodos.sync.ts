@@ -8,7 +8,7 @@ import { timelineEntryTodos } from "../sync/schema";
 import { forbidden, groupFor, nowTimestamp, readRows } from "../timeline/timeline.sync";
 import { isTodoWriter } from "@caretook/data/domain";
 
-// Which todos a timeline entry links, on this device (planner-3): the entry ↔
+// Which todos a timeline entry links, on this device: the entry ↔
 // todo links (`timeline_entry_todo`), many to many. Writes queue for upload,
 // where entryTodoService checks them again (PUT links, DELETE unlinks). A
 // link's id comes from its pair (`entryTodoId`), so two devices linking one

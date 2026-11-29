@@ -1,4 +1,4 @@
-// Connecting a member's own AI assistant to one care group (connectors PRD):
+// Connecting a member's own AI assistant to one care group:
 // connectorGrantService, the group switch and /mcp.
 import { CONNECTOR_READ_ONLY_BY_OWNER_LABEL } from "../db/schema/connectors/connectorRules";
 
@@ -37,7 +37,7 @@ export const CONNECTORS_ERRORS = {
     message: "The access token is invalid, expired or disconnected",
     statusCode: 401,
   },
-  // assistantRequestService (connectors-2): asking the owners to turn assistants on.
+  // assistantRequestService: asking the owners to turn assistants on.
   "assistantRequestService:notMember": {
     message: "Care group not found",
     statusCode: 404,
@@ -89,7 +89,7 @@ export const CONNECTORS_ERRORS = {
     message: "Nothing is left to give in that med time today.",
     statusCode: 409,
   },
-  // Edits (connectors-2): an entry not in the group reads the same as one that doesn't exist.
+  // Edits: an entry not in the group reads the same as one that doesn't exist.
   "assistantActionService:entryNotFound": {
     message: "That entry wasn't found in this care group.",
     statusCode: 404,
@@ -102,7 +102,7 @@ export const CONNECTORS_ERRORS = {
     message: "Only notes and events can be changed this way. Change symptoms, vitals and doses in the app.",
     statusCode: 409,
   },
-  // Conditions (connectors-2): one not in the group reads the same as one that doesn't exist.
+  // Conditions: one not in the group reads the same as one that doesn't exist.
   "assistantActionService:conditionNotFound": {
     message: "That condition wasn't found in this care group.",
     statusCode: 404,

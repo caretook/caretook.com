@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createGroup, createUser } from "../../../data/test/fixtures";
 import { clientFor, rejection } from "../testing";
 
-// Profiles slice 1 through the API: status codes, and what each procedure
+// Profiles through the API: status codes, and what each procedure
 // returns. Each test makes its own users and group.
 
 const setup = async () => {

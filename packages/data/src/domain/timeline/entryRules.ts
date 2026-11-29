@@ -2,7 +2,7 @@ import type { TimelineEntryKind } from "../../db/schema/timeline/timelineEntry";
 
 import { isLoggerRole, isOwnRowLogger, isWriterRole } from "../../constants/roles";
 
-// Who may log and change timeline entries (easy roles PRD). Pure and
+// Who may log and change timeline entries. Pure and
 // client-safe: the device's local writes and the screens ask these, and
 // timelineEntryService applies the same rules (the permission map's
 // `groupOwn` enforces "their own entries" in SQL).

@@ -17,7 +17,7 @@ import { careGroupConsentModel, careGroupMemberModel } from "../models";
 import { careGroupInviteService, joinRequestService, timelineEntryService } from ".";
 import { REASK_COOLDOWN_DAYS } from "./joinRequestService";
 
-// Invite links and join requests (invites slice 4). Each test builds its own group and users.
+// Invite links and join requests. Each test builds its own group and users.
 
 const codeOf = (res: unknown) => (isError(res) ? res.code : "ok");
 

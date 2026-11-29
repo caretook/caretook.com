@@ -4,7 +4,7 @@ import { ASK_OWNERS, ASKED_NOTE, askedOn, ASKING_OWNERS, canAskAgain } from "~/l
 import { useAskOwners } from "./useAskOwners";
 
 /**
- * "Ask owners to turn this on" (connectors-2, B-194), for a member who isn't
+ * "Ask owners to turn this on" (B-194), for a member who isn't
  * an owner while the group's switch is off: emails every owner. After
  * asking, "Asked on <date>" until a week has passed. `askedAt` is the last
  * request when the page already has it (/connect); without it, it loads.

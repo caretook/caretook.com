@@ -12,7 +12,7 @@ import {
 } from "~/components/ui";
 import { Example } from "../Example";
 
-// Motion (ui-kit-2, overlays ui-kit-3, timings B-613): what moves, with the
+// Motion (timings B-613): what moves, with the
 // kit's two durations (feedback 120 ms; opening and closing 240 ms); under
 // "reduce motion" every one of these changes at once.
 export function MotionSection() {

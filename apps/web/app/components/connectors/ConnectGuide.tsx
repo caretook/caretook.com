@@ -17,7 +17,7 @@ import {
 type CopyState = "copied" | "failed" | null;
 
 /**
- * How to connect a member's own Claude or ChatGPT (connectors-2, B-193): the
+ * How to connect a member's own Claude or ChatGPT (B-193): the
  * MCP address with Copy, each client's steps and help page. With no group
  * allowing assistants it says so instead; a viewer is told their assistant
  * only reads. With `askGroupId` (a group's page, for a member who isn't an

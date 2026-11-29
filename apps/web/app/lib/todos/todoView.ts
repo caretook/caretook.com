@@ -1,6 +1,6 @@
 import type { FilterSection } from "../../components/ui/filterModel";
 
-// The todo lists' view option (todo-links-2; pure, web:unit tests it):
+// The todo lists' view option (pure, web:unit tests it):
 // subtasks in their tree (the default, no parameter) or on their own
 // (`?subtasks=own`: each open todo its own row, placed by its own due). The
 // choice rides in the URL like the Filter menu's other sections, so a reload

@@ -3,7 +3,7 @@ import type { PartialPermissions } from "./types";
 import { ANY_GROUP_ROLE, SYSTEM_ONLY, WRITERS, groupEntry } from "./blocks";
 
 export const APPOINTMENTS_PERMISSIONS = {
-  // Repeating appointments and reminders (appointments-2). Any member reads;
+  // Repeating appointments and reminders. Any member reads;
   // writers create, edit and (soft) delete. Write through
   // appointmentSeriesService, which writes the visits with the series.
   appointmentSeriesSchema: {

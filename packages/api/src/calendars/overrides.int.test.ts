@@ -11,7 +11,7 @@ import { createGroup, createUser, ok } from "../../../data/test/fixtures";
 import { clientFor, rejection } from "../testing";
 import { dayInZone, zonedInstant } from "@caretook/data/domain";
 
-// "Remind me" over the API (appointments-2 slice 8): each member's own
+// "Remind me" over the API: each member's own
 // choice for one appointment, whatever their role; an entry in another group
 // is refused; and the reminder sweep honours a mute and an extra. Made-up people.
 

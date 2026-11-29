@@ -16,7 +16,7 @@ import { describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../data/test/fixtures";
 import { clientFor, deleteOp, outcomes, patchOp, putOp, upload } from "./testing";
 
-// The upload registry (sync-safety slice 1): one answer per situation on
+// The upload registry: one answer per situation on
 // every soft-delete table, and lookups by the registry's own keys only.
 // Rows as a device's SQLite holds them. Each test makes its own users and group.
 

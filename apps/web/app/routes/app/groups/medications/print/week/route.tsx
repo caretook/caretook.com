@@ -22,10 +22,10 @@ import { WeeklyChart } from "./WeeklyChart";
 
 export const meta = () => [{ title: "Medication chart · Caretook" }];
 
-export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
+export async function clientLoader({ params, context, request }: Route.ClientLoaderArgs) {
   getGroup(context);
   const { db } = context.get(sessionContext);
-  return loadWeeklyData(db, params.groupId);
+  return loadWeeklyData(db, params.groupId, new URL(request.url).searchParams.get(WEEK_START_PARAM));
 }
 
 /** Live queries keep the sheet current, and the week is read from the URL: nothing reruns the loader but another group. */

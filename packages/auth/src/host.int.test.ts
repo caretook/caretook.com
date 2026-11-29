@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAuth } from ".";
 
-// What Better Auth trusts about a request's source (hosting slice 8): the
+// What Better Auth trusts about a request's source: the
 // native app's Origin only with NATIVE_APP_ORIGINS=1, and its limits keyed on
 // CLIENT_IP_HEADER when set. Env is read when an instance is made.
 

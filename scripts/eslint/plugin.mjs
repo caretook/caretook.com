@@ -1,6 +1,6 @@
 // @ts-check
-// Caretook's local ESLint rules (no dependency): the component-test harness's habits (test-health,
-// B-275, B-276). eslint.config.js turns them on for apps/web's component tests, apps/web/test/ and the
+// Caretook's local ESLint rules (no dependency): the component-test harness's habits (B-275,
+// B-276). eslint.config.js turns them on for apps/web's component tests, apps/web/test/ and the
 // `*World.tsx` files. A real exception carries
 // `// eslint-disable-next-line caretook/<rule> -- <reason>`. Tests: rules.test.mjs.
 // The kit's guard (`no-kit-classes`, `kitGuard`) runs on the web app's source; its lists: kit-guard.mjs.
