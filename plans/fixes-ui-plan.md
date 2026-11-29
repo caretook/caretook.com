@@ -6,6 +6,7 @@ Small UI fixes: look, layout, wording and flow. There is no PRD: this plan is th
 
 **From the user:**
 
+- 2026-11-29 (relayed by the backlog session): "jot open time on initial click is still way too slow"; "move it to fixes-ui" (B-1140).
 - 2026-11-29 (relayed by the backlog session): "add all those ui nits to running fixes-ui or its next wave so they get picked up soon" (B-1138, B-1139).
 
 **History:** earlier hand-offs and landed waves' rows are in [`plans/fixes-ui-history.md`](fixes-ui-history.md) (`pnpm prd status-trim`).
@@ -24,15 +25,16 @@ Notes for every wave:
 
 **Hand-over (2026-11-29, fourth session):** Wave 27 landed as dev 62892fb (PR #421, `--no-review`: Codex out of credits; CI components green, run 46268041753, after `risa sync --force` past dev brake B-1103); to-test/2026-11-29-0840-fixes-ui.md; report filed; details in the history file. B-1124 decided by skeptic s136 (ask a532, user can veto): keep 40% glass in both themes; dropped (reopen if vetoed). Lesson: in a dev sync resolve conflicts by hunk, never `git checkout --ours` a file.
 
-**Fifth session (2026-11-29), run-through:** landing mode run everything through. Ingest empty; synced dev fc218cbf1 (brought migrations 0056, 0057: `datastore:reset` before browser checks; B-1127 Jot first-tap render is in). Wave 28: slices 124 (B-1126 Jot window clipped by the keyboard, standalone), 125 (B-1128 focus Jot's field in the tap; waits for 124), 126 (B-1136 pull-to-refresh spinner pinned, primary colour). Slices 127 (B-1138 sticky shrinking header) and 128 (B-1139 Reload prompt too high; waits for 124) added on the user's word. Models: opus for all. Hot: `components/quick-entry/`, `components/ui/Sheet`, `lib/app-shell/keyboard`, `routes/app/layout/`, `routes/app/groups/timeline/`, `components/ui/Toast`, `app.css`.
+**Fifth session (2026-11-29), run-through:** landing mode run everything through. Ingest empty; synced dev fc218cbf1 (brought migrations 0056, 0057: `datastore:reset` before browser checks; B-1127 Jot first-tap render is in). Wave 28: slices 124 (B-1126 Jot window clipped by the keyboard, standalone), 125 (B-1128 focus Jot's field in the tap; waits for 124), 126 (B-1136 pull-to-refresh spinner pinned, primary colour). Slices 127 (B-1138 sticky shrinking header) and 128 (B-1139 Reload prompt too high; waits for 124) added on the user's word; so is 129 (B-1140 Jot first open still slow; after 124, and 125 now waits for 129). All six merged; wave CI next. **At landing:** message the backlog session (ListAgents `backlog (caretook)`) that wave 28 is in dev with B-1126, B-1128, B-1136, B-1138, B-1139, B-1140 (it cuts the staging candidate then), and name any that slipped to a later wave. Models: opus for all. Hot: `components/quick-entry/`, `components/ui/Sheet`, `lib/app-shell/keyboard`, `routes/app/layout/`, `routes/app/groups/timeline/`, `components/ui/Toast`, `app.css`, `routes/app/groups/layout/`, `lib/assistant/`.
 
-| Slice | Item   | State                                  | Merge |
-| ----- | ------ | -------------------------------------- | ----- |
-| 124   | B-1126 | working (opus)                         |       |
-| 125   | B-1128 | waits for 124                          |       |
-| 126   | B-1136 | handed off 1c768b6c6 (merge after 124) |       |
-| 127   | B-1138 | starting                               |       |
-| 128   | B-1139 | waits for 124                          |       |
+| Slice | Item   | State  | Merge     |
+| ----- | ------ | ------ | --------- |
+| 124   | B-1126 | merged | fcc309488 |
+| 125   | B-1128 | merged | a446723f5 |
+| 126   | B-1136 | merged | 090242e73 |
+| 127   | B-1138 | merged | 35680bf84 |
+| 128   | B-1139 | merged | 6ba81b705 |
+| 129   | B-1140 | merged | 660c44e22 |
 
 **Wave 25 landed 2026-11-28** as dev ca413eb91 through PR #381 (Codex clean on 03f5566 after 2 rounds; docs fold after it), CI components green (run 46217822666, 03f5566c); landed on an unsynced tip (dev's 2 commits shared no file). to-test/2026-11-28-2204-fixes-ui.md; report filed. Slices 116 (B-1084 pass log ⋯ via `EntryMenu`, `usePassLogRemoval`, Undo re-logs via `relogPassLog`; opus, c02cc7195), 117 (B-1085 condensed `ASIDE_CLASS[look]` one 24px line, ⋯ and avatar side by side; opus, d25eaac6f), 118 (B-1091 `ListFilter`; sonnet, b2115bcbe), 119 (B-1048 symptom and tag counts link; opus, 4f9dbe973), 120 (B-1047 `usePullToRefresh`, standalone only; opus, c839dee42, Codex fix bd408070c), 121 (B-1070 meta 'the free shared care journal', decided by skeptic s120, ask a474; sonnet, b29c9b39b). Browser `--changed`: 5/5 pass after `datastore:reset` (sync had brought migrations: reset after every sync that brings them). Codex follow-ups: B-1099 (Undo re-logs as new rows, credited to the undoer, drops tags), B-1100 (delete under a filter deletes only the visible doses), both fixes-bug. Docs folded into timeline, app-shell, marketing. Slice worktrees removed. Waiting: B-1052 (todo Undo as the shared toast) until code-health-6 frees `routes/app/groups/planner/` (its hot files): slice table above: none in flight.
 
@@ -1844,9 +1846,9 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain
 
 ## Slice 125: Jot focuses its field on open so the keyboard comes up at once (B-1128)
 
-Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/assistant.md · Tests: component · Blocked by: 124 · Check: apps/web/app/components/quick-entry/quickEntryTapFocus.browser.test.tsx (new)
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/assistant.md · Tests: component · Blocked by: 129 · Check: apps/web/app/components/quick-entry/quickEntryTapFocus.browser.test.tsx (new)
 
-**Blocked by:** slice 124.
+**Blocked by:** slice 129 (which follows 124).
 
 **Problem.** The user: "need to focus on input box on open so user can immediately start typing." Opening Jot (the tab bar's `JotButton`, the header's, the timeline's) focuses the box through `focusWhenThere` (`useQuickEntryShortcut.ts`), which waits a `requestAnimationFrame`; iOS raises the keyboard only for a `focus()` inside the tap's own handler, so on a phone the field is focused late or without a keyboard.
 
@@ -1902,3 +1904,21 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain
 
 - [ ] Component test: at a phone width with the tab bar, the update toast's bottom is just above the tab bar's top (within a small gap); at a desktop width with no tab bar, near the viewport's bottom.
 - [ ] Existing `updateNotice` and toast tests pass.
+
+Added to wave 28 on the user's word (2026-11-29, relayed by the backlog session): B-1140, slice 129, after 124 and before 125 (125 now waits for 129: focusing in the tap needs the window and field there without waiting).
+
+## Slice 129: Jot opens at once on the first tap (B-1140)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/assistant.md, docs/domain/sync.md · Tests: component · Blocked by: 124 · Check: apps/web/app/components/quick-entry/quickEntryFirstOpen.browser.test.tsx
+
+**Blocked by:** slice 124.
+
+**Problem.** The user: "jot open time on initial click is still way too slow." B-1127 (fixes-perf, 859711b98) deferred the suggestions until after the paint, but the first open is still slow. `QuickEntrySheet` is imported eagerly in `routes/app/groups/layout/route.tsx`, so the wait is likely not a chunk fetch but work on open: the box's data (`useQuickEntryData`, `useQuickEntryPasses`, `useQuickEntrySuggestions`, the local database queries they run), the parser or cards (`quickEntryCards.ts`), the `Sheet` mounting, or a lazy piece inside them.
+
+**Build.** Measure first: in a component test or with `performance.mark`/`measure` around the tap, find what the first open waits on (chunk fetch, parser, which local queries, the sheet's mount) and write what you found in the hand-off. Then make the window and its field paint in the tap's frame with nothing awaited: preload or warm what it needs when the group layout is idle (`requestIdleCallback`, with a timeout fallback) or on the opener's `pointerdown`, keep the sheet's shell mounted or cheap to mount, and let data-backed parts (suggestions, completions, med times) fill in after the paint without moving the field. One shared path for every opener. Don't change how focus is set (slice 125 does that) beyond keeping the field rendered on open.
+
+**Acceptance criteria.**
+
+- [ ] Component test: on the first open the field is in the DOM and visible in the same task as the click (no awaited promise before it renders).
+- [ ] Component test: the work found to block the first open now runs before the tap (on idle or pointerdown) or after the paint; a test pins it (e.g. the warm-up was called before the click, or the slow query resolves after the field shows).
+- [ ] Existing `quickEntrySheet`, `quickEntryFirstOpen` and `tabBarJot` tests pass.
