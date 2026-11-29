@@ -8,7 +8,7 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now:** wave 1 (slices 1, 2, 3) started 2026-11-28; B-972 claimed. Models: all three on opus.
+**Now:** wave 1 (slices 1, 2, 3) started 2026-11-28: worktrees `.loops/tags-4-{1,2,3}` made, one opus agent each spawned; B-972 claimed. Watch running.
 
 | Slice | Wave | State   | Merge into `prd/tags-4` (slice commits) |
 | ----- | ---- | ------- | --------------------------------------- |
