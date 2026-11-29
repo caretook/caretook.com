@@ -54,11 +54,9 @@ describe("pageTitle", () => {
   });
 
   it("gives home the tagline and every other page its own name", () => {
-    expect(pageTitle(homeContent.meta.title)).toBe("Caretook: Care, taken.");
-    expect(pageTitle(features.meta.title)).toBe("Features · Caretook");
-    expect(pageTitle(faq.meta.title)).toBe("FAQ · Caretook");
-    expect(pageTitle(about.meta.title)).toBe("About · Caretook");
-    expect(pageTitle(contact.meta.title)).toBe("Contact · Caretook");
+    expect(pageTitle(homeContent.meta.title)).toBe(`${BRAND.name}: ${BRAND.tagline}`);
+    for (const page of [features, faq, about, contact])
+      expect(pageTitle(page.meta.title)).toBe(`${page.meta.title} · ${BRAND.name}`);
   });
 
   it("gives home, features, FAQ and About a description of a sane length that names Caretook", () => {

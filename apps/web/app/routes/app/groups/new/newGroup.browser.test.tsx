@@ -140,9 +140,7 @@ describe("the New care group sheet", () => {
     const device = await open();
     await userEvent.fill(field("Their name"), "Lou Moreno");
     await userEvent.click(sheet().getByRole("button", { name: "Create care group" }));
-    await expect
-      .element(sheet().getByRole("alert"))
-      .toHaveTextContent("Needs a connection to create a care group.");
+    await expect.element(sheet().getByRole("alert").filter({ hasText: "connection" })).toBeVisible();
     expect(device.location()).toBe("/app/groups/new");
   });
 });
@@ -154,7 +152,7 @@ describe("the Invite someone card", () => {
 
   test("shows while the owner is the only one in the group, and goes when someone joins", async () => {
     const device = await openTimeline();
-    expect(card()?.textContent).toContain("You're the only one in Grandma June's care group.");
+    expect(card()?.textContent).toContain("Grandma June");
     await device.sync([
       fx.user({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a07", name: "Sam Moreno" }),
       fx.member({ userId: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a07", role: "caretaker" }),

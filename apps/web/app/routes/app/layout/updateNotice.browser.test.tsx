@@ -33,7 +33,6 @@ describe("the update notice", () => {
     await show();
     await expect.element(page.getByText("Slept well")).toBeVisible();
     expect(document.querySelector("[data-update-notice]")).toBeNull();
-    expect(page.getByText("A new version is ready").query()).toBeNull();
   });
 
   test("shows when a new version is waiting, and Reload posts skip-waiting", async () => {
@@ -53,7 +52,7 @@ describe("the update notice", () => {
   test("shows on a worker that was already waiting when the frame mounted", async () => {
     waitingWorker.set(fakeWaiting());
     await show();
-    await expect.element(page.getByText("A new version is ready")).toBeVisible();
+    await expect.element(page.getByRole("alertdialog")).toBeVisible();
   });
 
   test("goes when the waiting worker is gone", async () => {

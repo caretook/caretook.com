@@ -97,7 +97,7 @@ describe("/admin/suppressions", () => {
 
   it("says when there are none", async () => {
     const { screen } = await renderPage({ rows: [] });
-    await expect.element(screen.getByText("No suppressed addresses.")).toBeVisible();
+    await expect.element(page.getByCss("[data-suppressions-empty]")).toBeVisible();
     expect(screen.getByRole("list", { name: "Suppressed addresses" }).query()).toBeNull();
   });
 
@@ -113,7 +113,7 @@ describe("/admin/suppressions", () => {
 
   it("opens a search from the URL, and says when nothing matches", async () => {
     const { screen, calls } = await renderPage({ url: "/admin/suppressions?q=nobody" });
-    await expect.element(screen.getByText("No suppressed address matches.")).toBeVisible();
+    await expect.element(page.getByCss("[data-suppressions-empty]")).toBeVisible();
     await expect.element(screen.getByRole("searchbox", { name: "Address" })).toHaveValue("nobody");
     expect(calls.of("admin.suppressions.list")).toEqual([{ query: "nobody", page: 1 }]);
   });

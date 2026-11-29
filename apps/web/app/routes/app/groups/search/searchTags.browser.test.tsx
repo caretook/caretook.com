@@ -8,6 +8,7 @@ import * as searchRoute from "./route";
 import { renderWithDevice } from "../../../../../test/device";
 import { condition, fx, hoursAgo, recordTag, tag, TEST_GROUP, todo } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
+import { resultCountText } from "~/lib/search/searchResults";
 import { deleteTag, recolorTag, renameTag, tagRecord } from "~/lib/tags/tags.sync";
 
 // The search page's tag filter: `?tag=` narrows every
@@ -119,7 +120,7 @@ describe("search: the tag filter", () => {
     expect(statusLine()).toBe("2 providers, 1 medication, 1 todo and 2 entries");
     expect(currentTag()).toBe("Urgent");
     // No recent searches while a tag lists; the timeline link carries the tag.
-    expect(document.body.textContent).not.toContain("Recent searches");
+    expect(document.querySelector("[data-recent-searches]")).toBeNull();
     expect(timelineLink()?.getAttribute("href")).toBe(
       `/app/groups/${TEST_GROUP.id}/timeline?tag=${URGENT.id}`,
     );
@@ -152,7 +153,7 @@ describe("search: the tag filter", () => {
 
   test("a tag nothing matching carries says so, naming it", async () => {
     await open(`?q=walk&tag=${KNEE.id}`);
-    await expect.poll(statusLine).toBe("No matches for “walk” tagged “Knee”");
+    await expect.poll(statusLine).toBe(resultCountText([], "walk", "Knee"));
     expect(results()).toEqual([]);
   });
 
@@ -171,7 +172,7 @@ describe("search: the tag filter", () => {
 
     await userEvent.click(await found(() => tagChip("Urgent")));
     await expect.poll(() => device.location()).toBe(`${BASE}?q=metformin&tag=${URGENT.id}`);
-    await expect.poll(statusLine).toBe("No matches for “metformin” tagged “Urgent”");
+    await expect.poll(statusLine).toBe(resultCountText([], "metformin", "Urgent"));
     expect(currentTag()).toBe("Urgent");
 
     // One on at a time: another tap moves it.
@@ -225,7 +226,7 @@ describe("search: the tag filter", () => {
     await expect.poll(() => results().sort()).toContain(`entry:${GARDEN_NOTE.id}`);
     await userEvent.clear(field);
     await userEvent.type(field, "bloods");
-    await expect.poll(statusLine).toBe("No matches for “bloods”");
+    await expect.poll(statusLine).toBe(resultCountText([], "bloods"));
     expect(results()).toEqual([]);
   });
 

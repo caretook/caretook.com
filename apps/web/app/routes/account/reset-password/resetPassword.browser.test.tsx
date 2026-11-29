@@ -2,13 +2,13 @@ import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { createRoutesStub } from "react-router";
+import { authMessages } from "~/lib/auth/authMessages";
 import * as resetPassword from "./route";
 import { labelled } from "../../../../test/required";
 
 // B-314: offline, Better Auth's fetch rejects with a TypeError. Both requests
 // say they couldn't reach Caretook in place, never the error page.
 
-const OFFLINE = "Couldn't reach Caretook. Check your connection and try again.";
 const realFetch = window.fetch.bind(window);
 
 afterEach(() => {
@@ -36,7 +36,7 @@ const open = (url: string) => {
 };
 
 const saysOffline = async () => {
-  await expect.element(page.getByText(OFFLINE)).toBeVisible();
+  await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.offline);
   expect(document.body.textContent).not.toContain("Unexpected Application Error");
 };
 

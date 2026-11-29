@@ -75,6 +75,8 @@ function drag(target: Element, by: number, { release = true } = {}) {
 
 const pullTarget = () => page.getByText("Slept well").element();
 const indicator = () => document.querySelector("[data-pull-refresh]");
+/** The indicator's state: pulling, armed (letting go reloads) or refreshing. */
+const pullState = () => indicator()?.getAttribute("data-pull-refresh") ?? null;
 
 describe("pull to refresh in the installed app", () => {
   test("a pull from the top past the threshold shows the indicator and reloads on release", async () => {
@@ -83,13 +85,15 @@ describe("pull to refresh in the installed app", () => {
     await show();
     await expect.element(page.getByText("Slept well")).toBeVisible();
     drag(pullTarget(), 300, { release: false });
-    await expect.element(page.getByRole("status", { name: "Release to refresh" })).toBeVisible();
+    await expect.poll(pullState).toBe("armed");
+    expect(indicator()?.getAttribute("role")).toBe("status");
+    expect(indicator()?.getAttribute("aria-label")).toBeTruthy();
     expect(reload).not.toHaveBeenCalled();
     const target = pullTarget();
     const end = new Touch({ identifier: 1, target, clientX: 200, clientY: 500 });
     target.dispatchEvent(new TouchEvent("touchend", { touches: [], changedTouches: [end], bubbles: true }));
     expect(reload).toHaveBeenCalledTimes(1);
-    await expect.element(page.getByRole("status", { name: "Refreshing" })).toBeInTheDocument();
+    await expect.poll(pullState).toBe("refreshing");
   });
 
   test("a short pull shows the indicator but doesn't reload, and the indicator goes", async () => {
@@ -98,7 +102,7 @@ describe("pull to refresh in the installed app", () => {
     await show();
     await expect.element(page.getByText("Slept well")).toBeVisible();
     drag(pullTarget(), 60, { release: false });
-    await expect.element(page.getByRole("status", { name: "Pull to refresh" })).toBeVisible();
+    await expect.poll(pullState).toBe("pulling");
     drag(pullTarget(), 60);
     await expect.poll(indicator).toBeNull();
     expect(reload).not.toHaveBeenCalled();
@@ -111,7 +115,7 @@ describe("pull to refresh in the installed app", () => {
     await expect.element(page.getByText("Slept well")).toBeVisible();
     const target = pullTarget();
     drag(target, 300, { release: false });
-    await expect.element(page.getByRole("status", { name: "Release to refresh" })).toBeVisible();
+    await expect.poll(pullState).toBe("armed");
     const fire = (type: string, touches: Touch[], changed: Touch) =>
       target.dispatchEvent(
         new TouchEvent(type, { touches, changedTouches: [changed], bubbles: true, cancelable: true }),

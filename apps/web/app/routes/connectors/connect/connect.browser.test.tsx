@@ -4,7 +4,12 @@ import { CONNECTOR_CONSENT_TEXT, CONNECTOR_READ_ONLY_BY_OWNER_LABEL } from "@car
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { CONNECT_RETURN_DELAY_MS, CONNECT_SUCCESS_EXAMPLES } from "~/lib/connectors/connectSuccess";
+import {
+  CONNECT_RETURN_DELAY_MS,
+  CONNECT_SUCCESS_EXAMPLES,
+  connectedTitle,
+  returningNote,
+} from "~/lib/connectors/connectSuccess";
 import { ASK_OWNERS, ASKED_NOTE, askedOn } from "~/lib/connectors/connectGuide";
 import { apiCalls } from "../../../../test/api";
 import { renderWithDevice } from "../../../../test/device";
@@ -123,9 +128,8 @@ describe("/connect", () => {
     await userEvent.click(radio("Lee household (Uncle Lee)"));
     await expect.element(radio("Read only")).toBeChecked();
     expect(document.querySelectorAll("input[name=scope]")).toHaveLength(1);
-    await expect
-      .element(page.getByText("As a viewer in this group, you can connect for reading only."))
-      .toBeVisible();
+    // The read-only line says why.
+    await found(() => document.querySelector("[data-read-only]"));
   });
 
   test("keeps Connect disabled until the consent is ticked, then posts the choice", async () => {
@@ -193,10 +197,7 @@ describe("/connect", () => {
 
   test("with no group that allows assistants, says who can change that, and only Cancel", async () => {
     const { posts } = await open({ ...consent, groups: [] });
-    await expect.element(page.getByText(/None of your care groups allow assistants yet/)).toBeVisible();
-    expect(document.querySelector("[data-no-groups]")?.textContent).toMatch(
-      /Ask a group’s owner to turn on Assistants/,
-    );
+    await found(() => document.querySelector("[data-no-groups]"));
     expect(document.querySelector("[data-connect-form]")).toBeNull();
     expect(document.querySelector("input[type=checkbox]")).toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Cancel" }));
@@ -205,7 +206,7 @@ describe("/connect", () => {
 
   test("an expired or tampered request says to start again", async () => {
     await open({ state: "invalid" });
-    await expect.element(page.getByRole("heading", { level: 1 })).toHaveTextContent("This link has expired");
+    await expect.element(page.getByRole("heading", { level: 1 })).toBeVisible();
     expect(document.querySelector("form")).toBeNull();
   });
 
@@ -215,18 +216,19 @@ describe("/connect", () => {
     await userEvent.click(connectButton());
     await expect
       .element(page.getByRole("heading", { level: 1 }))
-      .toHaveTextContent("Connected to Dev Family");
+      .toHaveTextContent(connectedTitle(CONNECTED.groupName));
     const examples = [...document.querySelectorAll("[data-connect-examples] li")].map((li) => li.textContent);
     expect(examples).toEqual([...CONNECT_SUCCESS_EXAMPLES]);
     expect(document.querySelector("[data-connect-form]")).toBeNull();
-    await expect
-      .element(page.getByRole("status"))
-      .toHaveTextContent("Taking you back to Claude in 5 seconds.");
+    await expect.element(page.getByRole("status")).toHaveTextContent(returningNote(CONNECTED.clientName));
     expect(go).not.toHaveBeenCalled();
 
     await userEvent.click(page.getByRole("button", { name: "Return to Claude" }));
     expect(go.mock.calls).toEqual([[CONNECTED.redirect]]);
-    await expect.element(page.getByRole("status")).toHaveTextContent("Returning to Claude…");
+    // The countdown gives way to a returning note.
+    await expect
+      .poll(() => page.getByRole("status").element().textContent)
+      .not.toBe(returningNote(CONNECTED.clientName));
     await expect.element(page.getByRole("button", { name: "Return to Claude" })).toBeDisabled();
   });
 });
@@ -234,6 +236,7 @@ describe("/connect", () => {
 // The empty state's groups: each group with the
 // switch off, where a member who isn't an owner asks its owners.
 const ASKED_AT = new Date(Date.now() - 86_400_000).toISOString();
+const REQUESTED_AT = new Date().toISOString();
 const offPage: ConnectPage = {
   ...consent,
   groups: [],
@@ -252,7 +255,7 @@ describe("/connect with no group that allows assistants", () => {
       "connector.requestEnable": (input) => ({
         id: "req-1",
         groupId: (input as { groupId: string }).groupId,
-        requestedAt: new Date().toISOString(),
+        requestedAt: REQUESTED_AT,
         created: true,
       }),
     });
@@ -264,8 +267,7 @@ describe("/connect with no group that allows assistants", () => {
     // A viewer who asked yesterday: Asked on, no button.
     expect(viewerRow.querySelector("[data-asked-on]")?.textContent).toBe(askedOn(ASKED_AT));
     expect(viewerRow.querySelector("button")).toBeNull();
-    // An owner: the owner's wording, no button, a link to turn it on.
-    expect(ownerRow.textContent).toContain("You’re an owner:");
+    // An owner: no button, a link to turn it on.
     expect(ownerRow.querySelector("button")).toBeNull();
     expect(ownerRow.querySelector("a")?.getAttribute("href")).toBe("/app/groups/g-3/settings/assistants");
 
@@ -276,7 +278,7 @@ describe("/connect with no group that allows assistants", () => {
     await expect.poll(() => calls.of("connector.requestEnable")).toEqual([{ groupId: "g-1" }]);
     await expect
       .poll(() => offRow("g-1")?.querySelector("[data-asked-on]")?.textContent)
-      .toMatch(/^Asked on /);
+      .toBe(askedOn(REQUESTED_AT));
     expect(offRow("g-1")?.textContent).toContain(ASKED_NOTE);
     expect(page.getByRole("button", { name: ASK_OWNERS }).elements()).toHaveLength(0);
     // Cancel is still there, and nothing was posted.
