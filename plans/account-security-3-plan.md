@@ -14,14 +14,14 @@ _From the user:_ (none yet in this run)
 
 **Items:** slices 1 to 4 B-338 (run `risa backlog done B-338` after slice 4; its email half is B-1142, already filed for `account-security-5`) · slices 5 and 6 B-1072 (done after slice 6).
 
-| Slice | Wave | State   | Merge into `prd/account-security-3` (slice commits) |
-| ----- | ---- | ------- | --------------------------------------------------- |
-| 1     | 1    | merged  | df4cbbaf5 (0273c155a)                               |
-| 2     | 1    | merged  | cc7aa1d97 (5bdc73570)                               |
-| 3     | 2    | merged  | 948229564 (350639950)                               |
-| 5     | 2    | merged  | 0a18561c6 (7ffd56e81..899c95269)                    |
-| 4     | 3    | started |                                                     |
-| 6     | 3    | started |                                                     |
+| Slice | Wave | State                                            | Merge into `prd/account-security-3` (slice commits) |
+| ----- | ---- | ------------------------------------------------ | --------------------------------------------------- |
+| 1     | 1    | merged                                           | df4cbbaf5 (0273c155a)                               |
+| 2     | 1    | merged                                           | cc7aa1d97 (5bdc73570)                               |
+| 3     | 2    | merged                                           | 948229564 (350639950)                               |
+| 5     | 2    | merged                                           | 0a18561c6 (7ffd56e81..899c95269)                    |
+| 4     | 3    | handed off (6fcd41fe8; merge after wave 2 lands) |                                                     |
+| 6     | 3    | started                                          |                                                     |
 
 ## Architectural decisions
 
