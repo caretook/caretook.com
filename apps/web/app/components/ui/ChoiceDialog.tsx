@@ -18,7 +18,7 @@ export type DialogChoice<Id extends string = string> = {
 };
 
 /**
- * A question with two or three answers (ui-kit-2): a native modal <dialog>
+ * A question with two or three answers: a native modal <dialog>
  * with a title, a message, the choices stacked full width, then Cancel. It
  * follows `ConfirmDialog`'s rules (`useShowModal`): it opens once an open
  * menu has closed, so focus returns to that menu's button when it closes;

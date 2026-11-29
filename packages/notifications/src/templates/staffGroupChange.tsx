@@ -5,7 +5,7 @@ import { ButtonLink, EmailLayout, Muted, Paragraph } from "./layout";
 
 // Caretook staff changed a care group's members from /admin (invited an
 // owner, made a member an owner, changed a role or removed someone;
-// account-security slice 3, B-331): to every owner of the group, queued in
+// B-331): to every owner of the group, queued in
 // the change's transaction. It names the group (as its members see it), the
 // member and the roles, never the staff member and no health details, and
 // gives the support address to ask about it.

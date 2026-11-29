@@ -1,0 +1,169 @@
+import { useState } from "react";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { cdp, page, userEvent } from "vitest/browser";
+
+import { renderInRouter } from "../../../test/device";
+import { found } from "../../../test/found";
+import { Sheet } from "./index";
+
+// Where a sheet sits: `placement="center"` is a card at every width, as tall
+// as its content up to the space above the on-screen keyboard, its height
+// following the content on `--motion`; the default stays full screen on
+// phones. The keyboard is simulated as in the tab bar's tests: a coarse
+// pointer and a stand-in `visualViewport` whose height the test shrinks.
+
+const WIDTH = 420;
+const FULL = 900;
+
+const devtools = () => cdp() as unknown as { send: (method: string, params: object) => Promise<unknown> };
+const reduceMotion = () =>
+  devtools().send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+  });
+
+class FakeViewport extends EventTarget {
+  height = FULL;
+  offsetTop = 0;
+  scale = 1;
+  resize(height: number) {
+    this.height = height;
+    this.dispatchEvent(new Event("resize"));
+  }
+}
+
+let restore: (() => void) | undefined;
+
+/** A phone: a coarse pointer, and a stand-in for `window.visualViewport` (set before the sheet mounts). */
+function fakePhone() {
+  const media = window.matchMedia.bind(window);
+  const matchSpy = vi
+    .spyOn(window, "matchMedia")
+    .mockImplementation((q) => (q.includes("pointer: coarse") ? { ...media(q), matches: true } : media(q)));
+  const viewport = new FakeViewport();
+  const own = Object.getOwnPropertyDescriptor(window, "visualViewport");
+  Object.defineProperty(window, "visualViewport", { configurable: true, get: () => viewport });
+  restore = () => {
+    matchSpy.mockRestore();
+    if (own) Object.defineProperty(window, "visualViewport", own);
+    else delete (window as { visualViewport?: unknown }).visualViewport;
+  };
+  return viewport;
+}
+
+afterEach(async () => {
+  restore?.();
+  restore = undefined;
+  await devtools().send("Emulation.setEmulatedMedia", { features: [] });
+});
+
+/** A sheet whose content the test lengthens and shortens a line at a time. */
+function Harness({ placement, lines: start = 1 }: { placement?: "full" | "center"; lines?: number }) {
+  const [lines, setLines] = useState(start);
+  return (
+    <Sheet isOpen onOpenChange={() => undefined} title="Jot" placement={placement}>
+      <textarea aria-label="What happened?" rows={1} />
+      {Array.from({ length: lines }, (_, i) => (
+        <p key={i} className="py-2">
+          Line {i + 1}
+        </p>
+      ))}
+      <button type="button" onClick={() => setLines((n) => n + 1)}>
+        More
+      </button>
+      <button type="button" onClick={() => setLines((n) => Math.max(0, n - 1))}>
+        Fewer
+      </button>
+    </Sheet>
+  );
+}
+
+const panel = () => found(() => document.querySelector<HTMLElement>('[data-sheet="panel"]'));
+const box = async () => (await panel()).getBoundingClientRect();
+const seconds = (list: string) => list.split(",").map((s) => parseFloat(s));
+
+const openSheet = async (props: Parameters<typeof Harness>[0] = {}) => {
+  await renderInRouter(<Harness {...props} />, { width: WIDTH, height: FULL });
+  await expect.element(page.getByRole("dialog", { name: "Jot" })).toBeVisible();
+  return panel();
+};
+
+describe('placement="center"', () => {
+  test("at phone width it is a card narrower than the viewport, its height its content's", async () => {
+    const sheet = await openSheet({ placement: "center" });
+    const rect = await box();
+    expect(rect.width).toBeLessThan(WIDTH);
+    expect(rect.left).toBeGreaterThan(0);
+    expect(rect.height).toBeLessThan(FULL / 2);
+    // Centred in the viewport.
+    expect(Math.abs(rect.top + rect.height / 2 - FULL / 2)).toBeLessThanOrEqual(2);
+    expect(sheet.scrollHeight).toBeLessThanOrEqual(sheet.clientHeight + 1);
+  });
+
+  test("adding lines grows it, removing them shrinks it, on --motion", async () => {
+    const sheet = await openSheet({ placement: "center" });
+    expect(getComputedStyle(sheet).transitionProperty).toBe("height");
+    expect(seconds(getComputedStyle(sheet).transitionDuration)).toEqual([0.24]);
+    const start = (await box()).height;
+
+    await userEvent.click(page.getByRole("button", { name: "More" }));
+    await userEvent.click(page.getByRole("button", { name: "More" }));
+    // Each line is 40px: two more grow it by 80, one fewer takes 40 back.
+    await expect.poll(async () => (await box()).height).toBeGreaterThan(start + 75);
+
+    await userEvent.click(page.getByRole("button", { name: "Fewer" }));
+    await expect.poll(async () => (await box()).height).toBeLessThan(start + 45);
+    expect((await box()).height).toBeGreaterThan(start + 35);
+  });
+
+  test("with the keyboard up it sits in the space above it, and a long one scrolls inside it", async () => {
+    const viewport = fakePhone();
+    const sheet = await openSheet({ placement: "center", lines: 30 });
+    // Taller than half the screen with no keyboard.
+    await expect.poll(async () => (await box()).height).toBeGreaterThan(FULL / 2);
+
+    await userEvent.click(page.getByRole("textbox", { name: "What happened?" }));
+    viewport.resize(450);
+    await expect.poll(async () => (await box()).bottom).toBeLessThanOrEqual(450);
+    const rect = await box();
+    expect(rect.top).toBeGreaterThan(0);
+    expect(sheet.scrollHeight).toBeGreaterThan(sheet.clientHeight);
+
+    // A short one is centred in that space.
+    for (let i = 0; i < 29; i++) await userEvent.click(page.getByRole("button", { name: "Fewer" }));
+    await expect.poll(async () => (await box()).height).toBeLessThan(300);
+    await expect
+      .poll(async () => {
+        const r = await box();
+        return Math.abs(r.top + r.height / 2 - 450 / 2);
+      })
+      .toBeLessThanOrEqual(2);
+
+    // The keyboard goes: it is centred in the whole screen again.
+    viewport.resize(FULL);
+    await expect
+      .poll(async () => {
+        const r = await box();
+        return Math.abs(r.top + r.height / 2 - FULL / 2);
+      })
+      .toBeLessThanOrEqual(2);
+  });
+
+  test("under reduced motion its height has no transition", async () => {
+    await reduceMotion();
+    const sheet = await openSheet({ placement: "center" });
+    expect(seconds(getComputedStyle(sheet).transitionDuration)).toEqual([0]);
+    const start = (await box()).height;
+    await userEvent.click(page.getByRole("button", { name: "More" }));
+    // The next frame already has the new height.
+    await expect.poll(async () => (await box()).height).toBeGreaterThan(start);
+    expect(seconds(getComputedStyle(sheet).transitionDuration)).toEqual([0]);
+  });
+});
+
+test("the default placement is still the full screen below sm", async () => {
+  await openSheet();
+  const rect = await box();
+  expect(rect.width).toBe(WIDTH);
+  expect(rect.height).toBe(FULL);
+  expect(rect.top).toBe(0);
+});

@@ -5,14 +5,7 @@ import type { ReactNode } from "react";
 import { Link2, UserRound, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import {
-  TodoQuickAdd,
-  TodoRepeatMark,
-  TodoTick,
-  TodoUndoStatus,
-  useQuickAddChains,
-  useTodoTick,
-} from "~/components/todos";
+import { TodoQuickAdd, TodoRepeatMark, TodoTick, useQuickAddChains, useTodoTick } from "~/components/todos";
 import { Badge, Button, ComboBox, IconButton, Message, TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
@@ -43,7 +36,7 @@ export const ENTRY_DONE_LIMIT = 20;
 const KIND_WORD = { note: "note", event: "event" } as const;
 
 /**
- * A stored note's or event's Todos (planner-3, replacing `LinkedTodos`
+ * A stored note's or event's Todos (replacing `LinkedTodos`
  * here): its linked open todos in list order, each with its tick (for
  * whoever may complete it; Undo for about 10 s), then the done ones, newest
  * first (at most 20), with who did them and when. Writers get the full
@@ -176,7 +169,6 @@ export function EntryTodos({ entryId, kind }: { entryId: string; kind: "note" | 
           {done.map(row)}
         </ul>
       )}
-      <TodoUndoStatus groupId={group.id} />
       {(tickError || error) && <Message tone="error">{tickError || error}</Message>}
     </section>
   );

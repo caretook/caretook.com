@@ -4,8 +4,8 @@ import { useEffect, useId, useRef } from "react";
 import { Button } from "~/components/ui";
 
 /**
- * The inline choice before a new symptom name is added (symptom-catalog
- * slice 3): the group's similar names, each "Use <name>", and "Add new" for
+ * The inline choice before a new symptom name is added:
+ * the group's similar names, each "Use <name>", and "Add new" for
  * the name as typed. Focus moves to the first choice when it opens, unless
  * `takeFocus` is false (quick entry's card, which shows it while typing).
  */

@@ -15,7 +15,7 @@ import { localDate, todoOrder, todoState, dayLabel, startOfDay, zonedInstant } f
 // day (as all-day entries are). Pure; web:unit tests it.
 
 /**
- * One day's tree as a Planner item (todo-subtasks-3; `plannerDayTrees`):
+ * One day's tree as a Planner item (`plannerDayTrees`):
  * `todo`, `state` and `at` are its lead's, the open todo the day is about
  * (the top-level todo on its own day, else the most urgent step due then),
  * so it's placed and ranked as that todo would be.
@@ -41,7 +41,7 @@ export const isPlannerTree = <T extends object, K extends TodoRuleFields>(
 ): item is PlannerTree<K> => "type" in item && item.type === "dueTree";
 
 /**
- * The Planner's todos as trees (todo-subtasks-3): one item per day tree
+ * The Planner's todos as trees: one item per day tree
  * (`todoDayTrees`) instead of one per todo, in `todoOrder` of their leads.
  * `trees` are `todoTrees`' (a match predicate's context rows never place a
  * tree). A tree goes under each day one of its open shown todos is due

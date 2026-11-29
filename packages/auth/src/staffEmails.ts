@@ -6,7 +6,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { getAuth } from "./auth";
 import { keyFor } from "./emails";
 
-// The auth emails staff send from an account's page (admin PRD, slice 2):
+// The auth emails staff send from an account's page:
 // the same verification and reset emails Better Auth sends, with tokens
 // made exactly as it makes them, queued in the staff action's transaction
 // (accountAdminService), so the email and its audit entry commit together.

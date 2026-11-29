@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../data/test/fixtures";
 import { getAuth, getAuthUser, staffAccountMailer } from ".";
 
-// Disabling an account (admin slice 3): once an admin disables it
+// Disabling an account: once an admin disables it
 // (accountAdminService), Better Auth answers every way of signing in, every
 // auth email and every sync token exactly as it answers a wrong password, a
 // wrong code, no session or an unknown address. Re-enabling restores it.

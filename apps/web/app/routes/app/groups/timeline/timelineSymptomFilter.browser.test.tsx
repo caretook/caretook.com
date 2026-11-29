@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 import { at, fx, symptomType } from "../../../../../test/fixtures";
+import { emptyTimelineText } from "~/lib/timeline/entryLabels";
 import {
   activeChips,
   closeFilters,
@@ -14,7 +15,7 @@ import {
   world,
 } from "./timelineWorld";
 
-// The timeline's symptom-type filter (symptom-catalog slice 5): under
+// The timeline's symptom-type filter: under
 // Symptoms, the Filter sheet lists the catalog rows the group has live
 // entries of, as a multi-select (`?symptom=` repeated, any of them); each
 // one on is a removable chip and counts on the Filter button. The device
@@ -151,7 +152,7 @@ describe("the symptom-type filter", () => {
     });
     await expect
       .poll(() => empty()?.querySelector("p")?.textContent)
-      .toBe("No knee pain or cough on the timeline yet.");
+      .toBe(emptyTimelineText("symptom", null, null, null, ["Knee pain", "Cough"]));
     expect(rows()).toEqual([]);
 
     await userEvent.click(device.screen.getByRole("link", { name: "Show all symptoms" }));
@@ -164,7 +165,7 @@ describe("the symptom-type filter", () => {
     const device = await openTimeline({ query: "?kind=symptom", fixtures: [KNEE, COUGH] });
     await expect
       .poll(() => document.querySelector("[data-empty] p")?.textContent)
-      .toBe("No symptoms on the timeline yet.");
+      .toBe(emptyTimelineText("symptom"));
     expect(device.screen.getByRole("link", { name: "Show all symptoms" }).query()).toBeNull();
   });
 });

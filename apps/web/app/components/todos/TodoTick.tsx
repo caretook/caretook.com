@@ -8,8 +8,8 @@ export const waitsOnSubtasks = (done: boolean, progress: TodoTickProgress | unde
 /**
  * A todo's tick box: checked when done. Only rendered for someone who may
  * complete the todo (`canCompleteTodo`), so viewers see it on their own
- * todos only. A big hit area for phones. Given a parent's `progress`
- * (todo-subtasks), an open one with open subtasks is disabled and reads
+ * todos only. A big hit area for phones. Given a parent's `progress`,
+ * an open one with open subtasks is disabled and reads
  * "n of m": its last subtask's tick completes it (the rollup).
  */
 export function TodoTick({

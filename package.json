@@ -17,7 +17,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run --project '!tooling:browser' --project '!project:tooling'",
-    "test:tooling": "node node_modules/risa/loops/tooling-lint.mjs && node \"$(realpath node_modules/risa/loops/tooling-tests.mjs)\"",
+    "test:tooling": "node node_modules/risa/loops/tooling-lint.mjs && node node_modules/risa/loops/tooling-tests.mjs",
     "test:project": "vitest run --project project:unit --project project:tooling",
     "test:browser-harness": "vitest run --project tooling:browser",
     "test:watch": "vitest",

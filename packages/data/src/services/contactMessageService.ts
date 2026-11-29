@@ -16,7 +16,7 @@ export const schemaName = contactMessageModel.schemaName;
 
 type K = typeof schemaName;
 
-// The contact form (marketing slice 4): the message is stored and its email
+// The contact form: the message is stored and its email
 // to the support address queued in one transaction, so neither exists
 // without the other. The mailer is injected (the API passes one that calls
 // notify), as invites do, so this package never depends on notifications.

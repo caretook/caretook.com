@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { lazyAuthUser, publicProcedure } from "./procedures";
 import { router } from "./router";
 
-// Every procedure signed out (test-health-2 slice 2, B-373). The sweep walks
+// Every procedure signed out (B-373). The sweep walks
 // the router tree, so a new procedure is covered with no edit here. Only the
 // procedures below may answer anything but UNAUTHORIZED: adding one to this
 // list is a deliberate, reviewed decision that it's open to anyone.

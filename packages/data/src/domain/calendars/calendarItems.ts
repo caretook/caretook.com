@@ -4,7 +4,7 @@ import type { Todo } from "../../db/schema/todos/todo";
 import { addDays, dayStart, localDate } from "../core/entryTiming";
 import { zonedInstant } from "../core/zonedDay";
 
-// One projection of a care group's calendar (appointments-2), shared by the
+// One projection of a care group's calendar, shared by the
 // iCal feed, reminder emails and Google Calendar: appointments (events) and
 // open todos with a due day, as neutral
 // `CalendarItem`s. Pure and client-safe. Wording is `calendarText`'s, and how
@@ -64,7 +64,7 @@ export type CalendarItem = {
   place: string | null;
   /** Linked providers' names. */
   providers: readonly string[];
-  /** A series visit (appointments-2): its series, the day the rule gave, and whether it was changed alone. */
+  /** A series visit: its series, the day the rule gave, and whether it was changed alone. */
   series: { id: string; day: string; detached: boolean } | null;
   /** The item's page in Caretook. */
   appUrl: string;

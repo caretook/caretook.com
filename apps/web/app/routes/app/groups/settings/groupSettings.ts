@@ -54,7 +54,7 @@ type GroupRoles = NonNullable<AuthUser["groupRoles"]>;
  * What a member with `role` may do on the group's Symptoms page, by the role
  * sets the server checks (`symptomTypeService`; it stays the authority):
  * archive and unarchive for writers, replace (merge one symptom into
- * another, symptom-catalog-3) for owners. Anyone else sees the list only.
+ * another) for owners. Anyone else sees the list only.
  * The role is the member's in `groupId`, the page's group.
  */
 export const symptomCatalogAccess = (groupId: string, role: string | null | undefined) => ({

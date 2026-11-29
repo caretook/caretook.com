@@ -12,8 +12,8 @@ import { describe, expect, it } from "vitest";
 import { createWorld, ok } from "../../data/test/fixtures";
 import { clientFor } from "./testing";
 
-// sync.upload for a reschedule that keeps the old event cancelled (planner-3
-// slice 2): the device moves the old event's todo links to the new event,
+// sync.upload for a reschedule that keeps the old event cancelled:
+// the device moves the old event's todo links to the new event,
 // a DELETE of each old link and a PUT of its `entryTodoId(newId, todoId)`.
 // The server ends with one link per todo, on the new event, and leaves an
 // old client's `todo.event_id` as it was. The device side is

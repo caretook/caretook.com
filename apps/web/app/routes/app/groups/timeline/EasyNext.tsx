@@ -23,7 +23,7 @@ const ITEM_LINK = "hover:bg-base-content/5 rounded-box -mx-2 block px-2 py-2";
  * its page, then "See all" to the Planner; another tap closes it. Closed on
  * every visit. The list mounts on the first open (its query waits until then)
  * and stays mounted, so closing can slide. Nothing when nothing is ahead.
- * A todo is its day's tree (todo-subtasks-3) in the shared `TodoTree`'s easy
+ * A todo is its day's tree in the shared `TodoTree`'s easy
  * look with no ticks: the list only shows what's next.
  */
 export function EasyNext({

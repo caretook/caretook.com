@@ -6,8 +6,8 @@ import { reminderLeadsZSchema } from "../db/schema";
 import { isError, newError } from "../errors";
 import { careGroupMemberModel, reminderOverrideModel, timelineEntryModel } from "../models";
 
-// A member's "Remind me" choice for one appointment or reminder
-// (appointments-2 slice 8): their own only, any role (viewers included). The
+// A member's "Remind me" choice for one appointment or reminder:
+// their own only, any role (viewers included). The
 // choice is `default` (no row: their settings apply), `mute` (no reminders
 // for this one) or `extra` (their leads plus these). `set` checks they're in
 // the group and the entry is a live event or note there; the model's `owned`

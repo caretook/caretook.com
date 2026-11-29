@@ -1,10 +1,11 @@
-import type { AppError, NewCareGroupInput } from "@caretook/data";
+import type { AppError, NewCareGroupInput, Tx } from "@caretook/data";
 import type { AuthLimits } from "./limits";
 
 import {
   accessCodeService,
   accountSchema,
   careGroupInviteService,
+  emailKey,
   emailMatches,
   isError,
   legalAcceptanceService,
@@ -44,6 +45,17 @@ export type SignUpWithTicketOptions = {
   /** The limits to count against; production's by default (tests pass their own, on). */
   limits?: AuthLimits;
 };
+
+/**
+ * The account whose inbox `address` delivers to (`email_key`), whatever
+ * alias of it was typed, or null. Read as the system: no one is signed in.
+ */
+const accountForInbox = (address: string, tx?: Tx) =>
+  userModel.getWhole({
+    authUser: SYSTEM_USER,
+    ...(tx ? { tx } : {}),
+    filter: { emailKey: { type: "eq", value: emailKey(address) } },
+  });
 
 let defaultLimits: AuthLimits | undefined;
 const limitsOf = (opts: SignUpWithTicketOptions) => opts.limits ?? (defaultLimits ??= createAuthLimits());
@@ -107,7 +119,9 @@ export const signUpWithTicket = async (
     const used = await careGroupInviteService.useLinkForSignUp(ticket.token, address);
     if (isError(used)) return used;
   }
-  if (await ctx.internalAdapter.findUserByEmail(address)) {
+  const existing = await accountForInbox(address);
+  if (isError(existing)) return existing;
+  if (existing) {
     // A link says the same for an address with an account as for a new one
     // ("confirm your email"), so it can't be used to find out who has one.
     return byEmail
@@ -135,8 +149,10 @@ export const signUpWithTicket = async (
     });
     created = { id: user.id, email: user.email, emailVerified: byEmail };
   } catch (e) {
-    // Two sign-ups with one address at once: the unique email decides.
-    if (await ctx.internalAdapter.findUserByEmail(address))
+    // Two sign-ups with one inbox at once (one address, or two aliases):
+    // the unique email key decides.
+    const taken = await accountForInbox(address);
+    if (!isError(taken) && taken)
       return byEmail
         ? newError({ code: "ticket:accountExists" })
         : { id: null, email: address, emailVerified: false };
@@ -185,16 +201,18 @@ const signUpWithAccessCode = async ({
   }
   const address = normalizeInviteEmail(email);
   const hash = await ctx.password.hash(password);
-  const existingAccount = () => {
-    sendAccessCodeExistingAccount(address, normalizeAccessCode(ticket.code) ?? ticket.code);
+  // The email goes to the account's own address, which may be another
+  // alias of the inbox than the one typed; the answer names the typed one.
+  const existingAccount = (account: { email: string }) => {
+    sendAccessCodeExistingAccount(account.email, normalizeAccessCode(ticket.code) ?? ticket.code);
     return { id: null, email: address, emailVerified: false };
   };
 
   const result = await withTransaction(async (tx) => {
     const system = { authUser: SYSTEM_USER, tx };
-    const existing = await userModel.get({ ...system, filter: { email: { type: "eq", value: address } } });
+    const existing = await accountForInbox(address, tx);
     if (isError(existing)) return existing;
-    if (existing) return (await accessCodeService.refusal(ticket.code, ticket.group)) ?? EXISTING;
+    if (existing) return (await accessCodeService.refusal(ticket.code, ticket.group)) ?? { existing };
 
     const user = await userModel.create({
       ...system,
@@ -216,16 +234,12 @@ const signUpWithAccessCode = async ({
     if (isError(accepted)) return accepted;
     return { id: user.id, email: user.email, emailVerified: false, groupId: redeemed.groupId };
   });
-  if (result === EXISTING) return existingAccount();
-  // Two sign-ups with one address at once: the unique email decides.
+  if ("existing" in result && result.existing) return existingAccount(result.existing);
+  // Two sign-ups with one inbox at once (one address, or two aliases): the
+  // unique email key decides.
   if (isError(result) && result.code === "db:transaction") {
-    const taken = await userModel.get({
-      authUser: SYSTEM_USER,
-      filter: { email: { type: "eq", value: address } },
-    });
-    if (!isError(taken) && taken) return existingAccount();
+    const taken = await accountForInbox(address);
+    if (!isError(taken) && taken) return existingAccount(taken);
   }
   return result;
 };
-
-const EXISTING = Symbol("existing account");

@@ -5,6 +5,9 @@ import { afterEach, describe, expect, test } from "vitest";
 import { commands, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
+import { SEARCH_PLACEHOLDER } from "~/components/ui/SearchFilterBar";
+import { emptyTimelineText } from "~/lib/timeline/entryLabels";
+import { SEARCH_END_TEXT } from "./timelineSearch";
 import { at, fx, TEST_USER } from "../../../../../test/fixtures";
 import {
   closeFilters,
@@ -17,8 +20,8 @@ import {
   world,
 } from "./timelineWorld";
 
-// The timeline's search on the test device (from search.mjs, slices 2 and 4
-// and care-periods 6): the magnifier's field narrowing the list as you type,
+// The timeline's search on the test device (from search.mjs):
+// the magnifier's field narrowing the list as you type,
 // `?q=` through a reload and Back, with the kind filter, the Matching chip's
 // ✕, the empty state and the announcement, the Today card's appointment
 // showing only a match, paging to the oldest match and a new search
@@ -110,7 +113,7 @@ describe("searching the timeline", () => {
     await openField();
     const box = device.screen.getByRole("searchbox", { name: "Search entries" });
     await expect.element(box).toBeVisible();
-    expect(field()?.placeholder).toBe("Type to search");
+    expect(field()?.placeholder).toBe(SEARCH_PLACEHOLDER);
   });
 
   test("the magnifier is the field's toggle: it opens the field focused; Escape closes it, focus back on the magnifier; the magnifier closes it too", async () => {
@@ -144,7 +147,7 @@ describe("searching the timeline", () => {
     const empty = await open("?kind=vital&q=quince");
     await expect
       .poll(() => document.querySelector("[data-empty]")?.textContent)
-      .toBe("No vitals match “quince”.");
+      .toBe(emptyTimelineText("vital", null, "quince"));
     await userEvent.click(await found(() => chipStarting("Matching")));
     await expect.poll(() => params(empty.location()).has("q")).toBe(false);
     expect(params(empty.location()).get("kind")).toBe("vital");
@@ -179,7 +182,7 @@ describe("searching the timeline", () => {
     expect(texts().length).toBe(35);
     await expect
       .poll(() => document.querySelector("[data-older-entries]")?.textContent)
-      .toContain("every match");
+      .toContain(SEARCH_END_TEXT);
 
     // A changed search (still more than a page of matches) starts from one page.
     await openField();

@@ -7,7 +7,7 @@ import { isError } from "../errors";
 import { createUser, ok } from "../../test/fixtures";
 import * as emailSuppressionService from "./emailSuppressionService";
 
-// Suppressed addresses (hosting slice 4): suppressing is idempotent on the
+// Suppressed addresses: suppressing is idempotent on the
 // webhook event, one active row per address, and staff list and clear them.
 // The webhook and the outbox's skip are tested in @caretook/notifications.
 

@@ -11,9 +11,9 @@ import { chooseEasyMode } from "./timelineWorld";
 import { waitUntil } from "../../../../../test/found";
 import { addDays, localDate } from "@caretook/data/domain";
 
-// Easy mode's "My todos" card (todos slice 6), on the test device
-// (offline): my open todos as trees in the shared row's easy look
-// (todo-subtasks-3), overdue and today first, at most five with "See all",
+// Easy mode's "My todos" card, on the test device
+// (offline): my open todos as trees in the shared row's easy look,
+// overdue and today first, at most five with "See all",
 // big ticks with Undo, for writers and viewers; a step of mine under its
 // dimmed parent; nothing when I have none; the easy view's other regions as
 // they were.
@@ -109,27 +109,26 @@ describe("My todos in easy mode", () => {
     expect(tiles?.contains(card())).toBe(false);
   });
 
-  test("a writer: a tick completes it with Undo, even for the last one; Undo brings it back", async () => {
+  test("a writer: a tick completes it with Undo in the toast, even for the last one; Undo brings it back", async () => {
     const device = await open("owner", [mine("Pick up the walker", { dueOn: today })]);
     const tick = page.getByRole("checkbox", { name: "Mark “Pick up the walker” done" });
     await expect.element(tick).toBeInTheDocument();
     expect(seeAll()?.textContent).toBe("See all");
     await userEvent.click(tick);
 
-    const status = page.getByRole("status").filter({ hasText: "Done: Pick up the walker" });
-    await expect.element(status).toBeInTheDocument();
-    await expect.poll(() => titles()).toEqual([]);
-    // The card stays up while Undo is offered.
-    expect(card()?.contains(document.querySelector("[data-todo-undo]"))).toBe(true);
+    const toast = page.getByRole("alertdialog", { name: "Done: Pick up the walker" });
+    await expect.element(toast).toBeInTheDocument();
+    // The Undo is the shared toast's, so the card goes with its last todo.
+    await expect.poll(() => card()).toBeNull();
     const done = await device.query<{ done_by: string | null }>("SELECT done_by FROM todo");
     expect(done).toEqual([{ done_by: TEST_USER.id }]);
 
-    await userEvent.click(page.getByRole("button", { name: "Undo Pick up the walker" }));
+    await userEvent.click(toast.getByRole("button", { name: "Undo" }));
     await expect.poll(() => titles()).toEqual(["Pick up the walker"]);
-    expect(document.querySelector("[data-todo-undo]")).toBeNull();
+    await expect.element(toast).not.toBeInTheDocument();
   });
 
-  test("two ticks each keep their own Undo; undoing the first reopens only it", async () => {
+  test("two quick ticks share one toast whose Undo reopens both", async () => {
     const device = await open("caretaker", [
       mine("Pick up the walker", { dueOn: today }),
       mine("Water the plants", { dueOn: day(-1) }),
@@ -140,21 +139,15 @@ describe("My todos in easy mode", () => {
     await userEvent.click(page.getByRole("checkbox", { name: "Mark “Pick up the walker” done" }));
     await expect.poll(() => titles()).toEqual([]);
 
-    const lines = () =>
-      [...(card()?.querySelectorAll("[data-todo-undo] [data-todo-undo-label]") ?? [])].map(
-        (el) => el.textContent,
-      );
-    await expect.poll(lines).toEqual(["Done: Pick up the walker", "Done: Water the plants"]);
-    await expect.element(page.getByRole("button", { name: "Undo Pick up the walker" })).toBeVisible();
-
-    await userEvent.click(page.getByRole("button", { name: "Undo Water the plants" }));
-    await expect.poll(() => titles()).toEqual(["Water the plants"]);
-    await expect.poll(lines).toEqual(["Done: Pick up the walker"]);
+    const toast = page.getByRole("alertdialog", { name: "Done: 2 to-dos" });
+    await expect.element(toast).toBeInTheDocument();
+    await userEvent.click(toast.getByRole("button", { name: "Undo" }));
+    await expect.poll(() => titles()).toEqual(["Water the plants", "Pick up the walker"]);
     const rows = await device.query<{ title: string; done: number }>(
       "SELECT title, done_at IS NOT NULL AS done FROM todo ORDER BY title",
     );
     expect(rows).toEqual([
-      { title: "Pick up the walker", done: 1 },
+      { title: "Pick up the walker", done: 0 },
       { title: "Water the plants", done: 0 },
     ]);
   });
@@ -176,7 +169,7 @@ describe("My todos in easy mode", () => {
 
       await userEvent.click(page.getByRole("checkbox", { name: "Mark “Pick up groceries” done" }));
       await expect
-        .element(page.getByRole("status").filter({ hasText: "Done: Pick up groceries" }))
+        .element(page.getByRole("alertdialog", { name: "Done: Pick up groceries" }))
         .toBeInTheDocument();
       const patch = (await device.queued()).find((w) => w.op === "PATCH");
       expect(Object.keys(patch?.data ?? {}).sort()).toEqual(["done_at", "done_by"]);
@@ -184,7 +177,11 @@ describe("My todos in easy mode", () => {
       // it to go, so the title coming back below is the Undo's write landing
       // (and the test doesn't end, closing the database, mid-write: B-475).
       await expect.poll(() => titles()).toEqual([]);
-      await userEvent.click(page.getByRole("button", { name: "Undo Pick up groceries" }));
+      await userEvent.click(
+        page
+          .getByRole("alertdialog", { name: "Done: Pick up groceries" })
+          .getByRole("button", { name: "Undo" }),
+      );
       await expect.poll(() => titles()).toEqual(["Pick up groceries"]);
       // The undo's write lands before the test ends (the title shows before it does).
       await expect
@@ -237,9 +234,7 @@ describe("My todos in easy mode", () => {
       .toBeDisabled();
 
     await userEvent.click(cakeTick);
-    await expect
-      .element(page.getByRole("status").filter({ hasText: "Done: Order the cake" }))
-      .toBeInTheDocument();
+    await expect.element(page.getByRole("alertdialog", { name: "Done: Order the cake" })).toBeInTheDocument();
     await expect.poll(() => titles()).toEqual(["Get ready for the hospital stay", "Pack the bag"]);
     expect(card()?.querySelector(`[data-todo="${BIRTHDAY}"]`)).toBeNull();
     const [cake] = await device.query<{ done_by: string | null }>(
@@ -247,7 +242,9 @@ describe("My todos in easy mode", () => {
     );
     expect(cake?.done_by).toBe(TEST_USER.id);
 
-    await userEvent.click(page.getByRole("button", { name: "Undo Order the cake" }));
+    await userEvent.click(
+      page.getByRole("alertdialog", { name: "Done: Order the cake" }).getByRole("button", { name: "Undo" }),
+    );
     await expect
       .poll(() => titles())
       .toEqual(["Get ready for the hospital stay", "Pack the bag", "Order the cake"]);

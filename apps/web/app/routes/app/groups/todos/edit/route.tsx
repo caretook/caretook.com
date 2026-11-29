@@ -28,7 +28,7 @@ const NO_ROWS: TodoRow[] = [];
 
 // Shared by web + native. `todos/:todoId/edit`: the edit sheet, over the
 // list. A viewer, and a todo that's missing, deleted or in another group,
-// land on the list. Its tags (`QuickTags`, tags-2) sit under the form: each
+// land on the list. Its tags (`QuickTags`) sit under the form: each
 // tap is its own local write, never part of Save.
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
@@ -80,7 +80,7 @@ export default function EditTodoSheet({ loaderData, params }: Route.ComponentPro
   const rows = useLiveQuery<TodoRow>(query.sql, query.params, NO_ROWS);
   const live = rows[0] ? toTodo(rows[0]) : undefined;
   const gone = !!live?.deletedAt;
-  // A subtask, or a todo with subtasks, doesn't repeat (todo-subtasks): no Repeat.
+  // A subtask, or a todo with subtasks, doesn't repeat: no Repeat.
   const subQuery = subtasksQuery(params.todoId);
   const subtaskRows = useLiveQuery<TodoRow>(subQuery.sql, subQuery.params, loaderData.subtaskRows);
   const repeatable = !loaderData.todo.parentId && subtaskRows.length === 0;

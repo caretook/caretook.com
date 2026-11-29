@@ -7,11 +7,11 @@ import { iso } from "../dto";
 import { unwrap } from "../errors";
 import { authedProcedure } from "../procedures";
 
-// A group's symptom catalog, online (symptom-catalog-2). Devices read the
+// A group's symptom catalog, online. Devices read the
 // catalog through sync and add names through it; archiving is server-set,
 // so it's here, never uploaded. Writers only (`WRITERS`): a member of
 // another role gets a 403, a non-member's or another group's row a 404, a
-// merged row (a tombstone) a 409. `replace` (symptom-catalog-3) is the
+// merged row (a tombstone) a 409. `replace` is the
 // owners' delete: it moves a symptom's entries to another and leaves a
 // tombstone, in one transaction.
 

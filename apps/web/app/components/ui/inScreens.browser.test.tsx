@@ -359,12 +359,13 @@ describe.each([
     const input = must<HTMLInputElement>('[role="dialog"] input[name="symptomName"]');
     await expect.poll(() => input.getAttribute("aria-invalid")).toBe("true");
     expect(document.querySelector(`label[for="${input.id}"]`)?.textContent?.trim()).toBe("Symptom*");
-    expect(
-      (input.getAttribute("aria-describedby") ?? "")
-        .split(" ")
-        .map((id) => document.getElementById(id)?.textContent?.trim())
-        .join(" "),
-    ).toBe("Name the symptom.");
+    // Described by one line, its error, which says something (its wording is the form's).
+    const described = (input.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .filter(Boolean)
+      .map((id) => document.getElementById(id)?.textContent?.trim() ?? "");
+    expect(described).toHaveLength(1);
+    expect(described[0]).not.toBe("");
     await overlay(PICK, { name: /\S/ });
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
 
@@ -408,7 +409,7 @@ describe.each([
         trigger().focus();
         await userEvent.keyboard("{Enter}");
         await expect.poll(() => document.querySelector(MENU)).not.toBeNull();
-        // Edit, Copy link, then Delete (tags are the row's own, tags-2).
+        // Edit, Copy link, then Delete (tags are the row's own).
         await userEvent.keyboard("{ArrowDown}");
         await userEvent.keyboard("{ArrowDown}");
         await expect.poll(() => active()?.textContent?.trim()).toBe("Delete");

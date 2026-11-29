@@ -14,8 +14,8 @@ import { describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../data/test/fixtures";
 import { clientFor, outcomes, patchOp, putOp, upload } from "./testing";
 
-// sync.upload for medication passes and the recipient's allergies
-// (medications-2 slice 1): rows as a device's SQLite holds them, a retime's
+// sync.upload for medication passes and the recipient's allergies:
+// rows as a device's SQLite holds them, a retime's
 // entry and a delete's schedule rewrites as the device writes them, and
 // refusals. Each test makes its own users and group.
 

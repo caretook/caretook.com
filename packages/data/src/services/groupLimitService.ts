@@ -17,7 +17,7 @@ import * as adminAuditService from "./adminAuditService";
 import { getSetting } from "./appSettingService";
 import { auditActorId, staffRefusal } from "./staffAccess";
 
-// The free plan's cap on starting care groups (free-limits PRD). One rule,
+// The free plan's cap on starting care groups. One rule,
 // one place: this service owns the count, the limit and the refusal, and
 // `careGroupService.create` only calls `defaultLimit` and `refusal`; staff
 // read and change one account's limit through `forUser` and `setForUser`. What counts is a group the

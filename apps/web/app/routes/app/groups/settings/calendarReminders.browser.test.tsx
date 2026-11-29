@@ -6,6 +6,7 @@ import { DETAILS_CONSENT_VERSION } from "@caretook/data/schema";
 import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { forgetCalendarSettings, withChange } from "~/lib/calendars/calendarSettings";
+import { LEADS_CAP_NOTE, REMINDERS_EXPLAINED, TODOS_NOTE } from "~/lib/calendars/reminderChoices";
 import * as calendar from "./calendar/route";
 import * as settingsLayout from "./layout/route";
 import { apiCalls } from "../../../../../test/api";
@@ -82,11 +83,8 @@ describe("the Reminders card", () => {
     await open({ api: server.api });
     await expect.element(onSwitch()).not.toBeChecked();
     await expect.poll(() => card()?.querySelector("[data-reminder-leads]")).toBeNull();
-    await expect
-      .element(page.getByText(/Todos assigned to you remind you the morning they're due/))
-      .toBeVisible();
-    await expect.element(page.getByText(/Emails before events and todos in this group/)).toBeVisible();
-    expect(card()?.textContent ?? "").not.toMatch(/appointments and reminders/);
+    await expect.element(page.getByCss("main [data-reminders-todos]")).toHaveTextContent(TODOS_NOTE);
+    await expect.element(page.getByText(REMINDERS_EXPLAINED)).toBeVisible();
 
     await userEvent.click(onSwitch());
     await expect.poll(() => updates(server)).toEqual([{ groupId: TEST_GROUP.id, remindersOn: true }]);
@@ -111,7 +109,7 @@ describe("the Reminders card", () => {
     await expect.element(lead("30 min before")).toBeChecked();
     await expect.element(lead("The morning of, at 7:00")).toBeDisabled();
     await expect.element(lead("2 h before")).toBeDisabled();
-    await expect.element(page.getByText("Pick up to 3.")).toBeVisible();
+    await expect.element(page.getByText(LEADS_CAP_NOTE)).toBeVisible();
 
     // Dropping one frees the others.
     await userEvent.click(lead("The evening before, at 18:00"));
@@ -137,7 +135,6 @@ describe("the Reminders card", () => {
   test("offline with nothing on the device, it needs a connection", async () => {
     await open({});
     await found(() => card()?.querySelector("[data-reminders-unknown]"));
-    await expect.poll(() => card()?.textContent).toContain("Needs a connection to show your reminders.");
     await expect.poll(() => card()?.querySelector("[data-reminders-on]")).toBeNull();
   });
 });

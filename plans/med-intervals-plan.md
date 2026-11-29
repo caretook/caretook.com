@@ -4,22 +4,22 @@
 
 ## Status
 
-| Slice | Wave | State   | Merge into `prd/med-intervals` (slice commits) |
-| ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | landed  | da2ae3b0d (95723c510, cda78f2aa)               |
-| 2     | 2    | landed  | 5b2e4a21d (b8e17a440)                          |
-| 3     | 3    | landed  | bf3b7b9c1 (5e1e31673, 86dbe1b01)               |
-| 4     | 4    | merged  | a452f7dd1 (b6bdbc04b, cc81c1833)               |
-| 5     | 4    | merged  | cffb7e819 (0a1dd6ac6, 8cd775052, d5b8e9b73)    |
-| 8     | 4    | merged  | 4bbca2df9 (2edc92a0d, 8a9a39ac6)               |
-| 6     | 5    | planned |                                                |
-| 7     | 6    | planned |                                                |
+| Slice | Wave | State  | Merge into `prd/med-intervals` (slice commits)                        |
+| ----- | ---- | ------ | --------------------------------------------------------------------- |
+| 1     | 1    | landed | da2ae3b0d (95723c510, cda78f2aa)                                      |
+| 2     | 2    | landed | 5b2e4a21d (b8e17a440)                                                 |
+| 3     | 3    | landed | bf3b7b9c1 (5e1e31673, 86dbe1b01)                                      |
+| 4     | 4    | landed | a452f7dd1 (b6bdbc04b, cc81c1833)                                      |
+| 5     | 4    | landed | cffb7e819, fix d1616eba7 (0a1dd6ac6, 8cd775052, d5b8e9b73, 3de592475) |
+| 8     | 4    | landed | 4bbca2df9 (2edc92a0d, 8a9a39ac6)                                      |
+| 6     | 5    | landed | 55721cdb7 (d785c82b3, 649eb4cf5, 8c7bd2f80)                           |
+| 7     | 6    | merged | 58d89bfbf (5d09ca1c3)                                                 |
 
 **From the user:** (none yet)
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now (2026-11-29):** **wave 4 merged** (slices 4, 5, 8; B-1105–B-1108 ready), dev synced (Risa 0.3.0 pin), CI run full on da375f39 (run 46234124288): `file`, one branch failure (blame: slices 4/5): `assistantAction.int.test.ts` interval dose ids (:504). Slice 5's fix (3de592475: a new rule's span starts before its first dose; `slotAt` floored to the minute) merged d1616eba7. **Full rerun green on 13a0a654 (run 46235186926).** Slices 4, 5, 8 worktrees removed. PR #391 open; Codex review waiting; lean browser suite plus phase2 and roundtrip running. Next: on green `risa rm` slices 4, 5, 8, then PR, Codex review, land. wave 3 landed in dev through PR #387 (dev at add9bb2; sync at the wave 4 boundary: up to date). **Wave 4 running:** slice 4 merged a452f7dd1 (worktree kept till green; seeds changed, so the wave tier is likely full; B-1110 filed: the form drops an interval's amount); slice 5 merged cffb7e819 (B-1105, B-1106, B-1108 in part; its Postgres `answerRuns` has run in no integration test yet: the wave's CI run covers `assistantAction.int.test.ts` and `todays_doses`); slice 8 now also carries B-1108's rest (one-tap Given and the Dose sheet post the instance's moment). For slice 7: `dose_schedule` reads no doses, so from given shows no next once given. Known edge: sure answers use the current rule's gap, so on a change day an old from-given span's seed can be slightly off. Backlog session (2026-11-29): fold B-1105, B-1106, B-1108 into slice 5; add B-1107 as slice 8 in wave 4; **wave 4 lands only with all four fixed** (slice 4 is the first that can save an interval; if 5 or 8 slips, slice 4 waits). Slice 8 shares `dueDoses.ts` with slice 5, so it is blocked by 5. Backlog: B-1101 fixed on dev at 50fa546d1 (Risa v0.3.0 pin, breaking; risa.json risaVersion 0.3.0): `risa sync` before wave 4's CI run; no landing past B-1101 anymore. B-938 stays in progress. B-1104 (booklet flake) filed to fixes-tooling. Notes for later slices: `intervalSlots` needs `now` (slice 7's weekly sheet needs its own grid walk or an option); `everyMinutes: 30` gives two issues on one path (slice 4's form shows the first); from due over 4 h, a dose 2–4 h after an overdue instance answers nothing (window rule); `doseSlotsBetween` gives intervals no slots and omits `lastAnswers` (slices 5/6); interval pass keys contain an ISO moment.
+**Now (2026-11-29):** **wave 6 (the last) landing**: slice 7 merged as 58d89bfbf; components green on 52e277d9 (run 46241530834) after a format-only brake on my own Status edit; `risa sync` needed no merge; no browser checks needed (`--changed`); PR #398; Codex out of credits, so landing `--no-review`. Docs folded (medications.md weekly sheet intervals; connectors.md `add_medication` interval, `todays_doses` `interval`, `dose_schedule` `intervals`). Follow-up B-1120 (fixes-bug, triaged): the weekly sheet uses today's rules for every day. B-938 stays in progress (med-intervals-2 finishes it). After landing: report, then `risa rm med-intervals`.
 
 ## Architectural decisions
 
@@ -156,7 +156,7 @@ Stack: no · Reads: docs/domain/medications.md · Tests: unit
 
 ## Slice 6: Past doses through the connector
 
-Stack: no · Reads: docs/domain/medications.md, docs/domain/connectors.md · Tests: unit, integration
+Stack: no · Reads: docs/domain/medications.md, docs/domain/connectors.md · Tests: unit, integration · Model: opus
 
 **User stories:** US 9, 10.
 
@@ -164,11 +164,15 @@ Stack: no · Reads: docs/domain/medications.md, docs/domain/connectors.md · Tes
 
 - connectors-3's `doseRecord.ts` (`doseRecord`, `sheetDoseOutcomes`): interval doses are in the record, and a mark names one by day and clock time; at the fall-back hour a repeated clock time names the earlier, and an optional `at` on the mark names either.
 - `packages/api/src/connectors/tools/pastDoses.ts` and `logPastDoses.ts`: descriptions say interval doses are listed and marked like any other.
+- **B-1116:** `dueDoses.ts` `intervalDoseSlots`: the seed-removal filter drops only instances whose own moment (`at`) is before the range, so an instance due inside the range but answered just before it keeps its slot (`doseSlotsBetween`, visit prep, yesterday).
+- **B-1110:** saving the medication form keeps an interval schedule's stored `amount` (`medicationFormData.ts` `medicationFromForm`, with the edit route passing the current schedule); the form shows no amount field (no new UX).
 
 **Acceptance criteria:**
 
 - Unit (`doseRecord.test.ts`): interval doses in the record for both anchors; a mark on an interval dose is `add`, one at a time it isn't due is `noSlot`; at the fall-back hour a bare 01:30 mark takes the earlier dose and one with `at` the later.
 - Integration (`logPastDoses.int.test.ts`): a mark on a past interval dose logs it at the instance's moment with its slot id; `past_doses` then shows it given.
+- Unit (`dueDoses.test.ts`): an interval instance due inside a `doseSlotsBetween` range and answered just before it is counted (B-1116).
+- Unit (`medicationFormData.test.ts`): editing an interval medication with a stored amount keeps it on save (B-1110).
 
 **Blocked by:** 5. **Blocks:** 7.
 

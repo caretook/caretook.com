@@ -1,5 +1,6 @@
 import type { Schedule } from "~/lib/appointments/entrySchedule";
 
+import { END_BEFORE_START } from "~/lib/appointments/entrySchedule";
 import { useState } from "react";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -44,7 +45,7 @@ describe("ScheduleFields", () => {
     await expect.poll(() => endSegment("hour").textContent).toBe("12");
     expect(endSegment("dayPeriod").textContent).toBe("PM");
     expect(latest?.endsAt).toBe(noon);
-    await expect.element(page.getByText("Must be after the start")).not.toBeInTheDocument();
+    await expect.element(page.getByText(END_BEFORE_START)).not.toBeInTheDocument();
   });
 
   test("the start is marked required; the end is not (B-801)", async () => {

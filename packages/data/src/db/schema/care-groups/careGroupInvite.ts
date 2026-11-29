@@ -20,7 +20,7 @@ export type InviteStatus = (typeof INVITE_STATUSES)[number];
 // can still read as "pending" (`inviteState` in inviteRules.ts says which).
 //
 // `kind` is `email` (sent to one address, which must match the account that
-// accepts it) or `link` (shared by hand; invites slice 4). An email invite
+// accepts it) or `link` (shared by hand). An email invite
 // records who confirmed the care recipient agreed to share with this person
 // (`consent_attested_by`/`_at`, with the consent version they saw).
 export const careGroupInviteSchema = pgTable(

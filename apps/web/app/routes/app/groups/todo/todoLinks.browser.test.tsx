@@ -14,7 +14,7 @@ import { removeEntry } from "~/lib/timeline/timeline.sync";
 // map actions, the event as the timeline's row with its time (struck
 // through when cancelled), the medication's `MedicationCard`, each opening
 // its page; a deleted provider or medication greyed "Removed item"; a deleted
-// event's link gone. Its events are link rows (planner-3): the fixtures are
+// event's link gone. Its events are link rows: the fixtures are
 // a backfilled todo, its `event_id` with the row the migration made for it.
 
 /** Stands in for an entry's page. */

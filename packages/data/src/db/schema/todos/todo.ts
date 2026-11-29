@@ -59,7 +59,7 @@ export const todoSchema = pgTable(
     // Added through a member's AI assistant: the client's name at write time
     // (as timeline_entry.via). Only the server's assistant runner sets it.
     via: text("via"),
-    // Repeating (planner-2): the RRULE text (the grammar `appointment_series.rule`
+    // Repeating: the RRULE text (the grammar `appointment_series.rule`
     // takes), the chain's anchor day (its first due day, reset when the rule or
     // due day changes) and the chain's id (its first todo's), shared by every
     // occurrence. All three or none; a rule needs a due day. A repeating todo
@@ -67,7 +67,7 @@ export const todoSchema = pgTable(
     repeatRule: text("repeat_rule"),
     repeatStartsOn: date("repeat_starts_on", { mode: "string" }),
     repeatId: uuid("repeat_id"),
-    // A subtask's parent (todo-subtasks): a todo in the same group (composite
+    // A subtask's parent: a todo in the same group (composite
     // FK, NO ACTION: todos are only soft-deleted). Null for a top-level todo.
     // Set on create only; the tree's rules are in todoTree.ts.
     parentId: uuid("parent_id"),

@@ -2,7 +2,7 @@ import type { SchemaTables, TableColumns } from "./syncConfig";
 
 import { syncedColumns } from "./syncConfig";
 
-// The database roles (hosting PRD), as idempotent SQL that `pnpm db:roles`
+// The database roles, as idempotent SQL that `pnpm db:roles`
 // applies with the migrations role after every migration:
 //
 // - migrations: DDL (CREATE on the database and the public schema); it owns
@@ -71,7 +71,7 @@ export const REPLICATION_WHOLE_TABLES: readonly string[] = [
 
 /**
  * Tables the app role may INSERT into and SELECT from but never UPDATE or
- * DELETE (account-security, B-332): the staff audit log. Revoked after the
+ * DELETE (B-332): the staff audit log. Revoked after the
  * grant on every table, so each `pnpm db:roles` run restores it.
  */
 export const APP_APPEND_ONLY_TABLES: readonly string[] = ["admin_audit_log"];

@@ -33,11 +33,11 @@ type QuickTagsProps = {
 };
 
 /**
- * The one tag control on rows, pages and edit sheets (tags-2): the record's
+ * The one tag control on rows, pages and edit sheets: the record's
  * chips in color, and, for whoever may tag it (`canTagRecord`), an × on
  * each chip that untags it at once ("Removed <name>" with Undo, which
  * re-tags it with the same derived link id) and an icon-only "Add tag"
- * (lucide `TagPlus`; tags-3), the chips' last item (`TagChips`' `add`),
+ * (lucide `TagPlus`), the chips' last item (`TagChips`' `add`),
  * opening the picker (`useTagPicker`; its
  * Add-new only for `canCreateTag`). Every tap is its own local write, never
  * part of a form's Save. Anyone else sees the chips alone (nothing when

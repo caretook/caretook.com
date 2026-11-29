@@ -49,7 +49,7 @@ export type TodoListRows = {
  * Everyone. `?tag=` keeps the todos with that tag (one the group has; any
  * other reads as no filter). `text` (the search box) keeps
  * the todos whose title or assignee has every word typed.
- * The open list is trees (todo-subtasks-3): one query of the group's open
+ * The open list is trees: one query of the group's open
  * todos and the trees' done subtasks (`todoTreesQuery`), built here with the
  * filters (who, tag, text) as the match, so a match keeps its subtree and
  * its ancestors as context rows. Done is trees too (B-1016): one query of the
@@ -57,7 +57,7 @@ export type TodoListRows = {
  * struck in that tree instead), built with the same match and paged a whole
  * tree at a time (`doneTreePage`, newest completion first), so older matches
  * are found too. The group's one progress query gives parents' "n of m
- * done". With `?subtasks=own` (todo-links-2) each open matching todo is its
+ * done". With `?subtasks=own` each open matching todo is its
  * own row (`splitTrees`, no context rows), Done lists every done todo (no
  * `doneListed`) on its own row, and `parentOf` gives a subtask's "Part of"
  * from the open and done rows read.

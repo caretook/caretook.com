@@ -6,8 +6,8 @@ import { careGroupSchema } from "../care-groups/careGroup";
 import { careGroupMemberSchema } from "../care-groups/careGroupMember";
 import { audits, id, timestamps } from "../core/columns";
 
-// A member asking their group's owners to turn assistants on (connectors-2,
-// B-194): one row per ask, which emailed every owner. A member may ask once
+// A member asking their group's owners to turn assistants on
+// (B-194): one row per ask, which emailed every owner. A member may ask once
 // every ASSISTANT_REQUEST_WINDOW_DAYS per group (assistantRequestService).
 //
 // Written only by the system, inside assistantRequestService. Not synced:

@@ -16,7 +16,7 @@ import {
   userContactService,
 } from ".";
 
-// The member role matrix (test-health slice 11): every role, and a user
+// The member role matrix: every role, and a user
 // outside the group, against every member action, at the service that owns
 // the rules. Owners and admins manage members; only an owner adds, makes,
 // changes or removes an owner; the last owner stays one; anyone may leave.
@@ -260,8 +260,8 @@ const racing = async <A, B>(first: (tx: Tx) => Promise<A>, second: () => Promise
   }
 };
 
-// The target row is locked before its role is read (account-security slice
-// 1, B-336), so a change that waited on another sees the committed role.
+// The target row is locked before its role is read (B-336), so a change
+// that waited on another sees the committed role.
 describe("careGroupMemberService.updateRole: two changes at once", () => {
   it("refuses an admin's demotion of a member an owner is promoting meanwhile", async () => {
     const w = await matrixWorld();
@@ -302,8 +302,8 @@ describe("careGroupMemberService.updateRole: two changes at once", () => {
   });
 });
 
-// Every membership lock is taken in id order (account-security-2 slice 1,
-// B-1020): a role change (target and owners) and an emergency-list save
+// Every membership lock is taken in id order (B-1020): a role change
+// (target and owners) and an emergency-list save
 // (every member) on the same group wait on each other, never deadlock.
 describe("careGroupMemberModel: one lock order", () => {
   it("orders each lock helper's rows by id", async () => {

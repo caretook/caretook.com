@@ -1,4 +1,4 @@
-// The sync matrix's app writers (test-health-2, B-371): each uploadable
+// The sync matrix's app writers (B-371): each uploadable
 // table's matrix row is written by the app's own local writer, the code a
 // user's device runs, not by a hand-written INSERT, so a writer that drops or
 // mangles a column fails roundtrip's column comparison (sync-matrix.mjs).

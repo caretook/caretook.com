@@ -201,7 +201,7 @@ export function TimelineEntryList({
   // Edit and Delete: writers on every row, an Easy helper on the rows they made (`canChangeEntry`).
   const mayChange = (createdBy: string | null) =>
     canWrite || canChangeEntry({ role: group.role, userId: group.userId, entry: { createdBy } });
-  // Tags (tags PRD): one live query for every row's quick tags (`RowTags`; no Tags in ⋯).
+  // Tags: one live query for every row's quick tags (`RowTags`; no Tags in ⋯).
   const entryTags = useGroupRecordTags(groupId, "entry");
   // The markers, placed among the entries by moment in the viewer's days; their times are the recipient's.
   const recipientZone = group.recipient?.timeZone ?? "UTC";

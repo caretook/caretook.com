@@ -5,7 +5,7 @@ import { uuidV5 } from "../../../domain/core/uuidV5";
 import { toChangeTime } from "../medications/medication";
 import { CONDITION_STATUSES } from "./recipientCondition";
 
-// A condition's history on the timeline (conditions PRD): every add, edit,
+// A condition's history on the timeline: every add, edit,
 // resolve and reactivate writes one `conditionChange` entry, in the same
 // transaction as the condition, like a medication's `medicationChange`. One
 // pure builder (`conditionChange`) serves the service and the device, so
@@ -14,7 +14,7 @@ import { CONDITION_STATUSES } from "./recipientCondition";
 
 /**
  * The fields whose edits are recorded. A status change is the change itself
- * (resolved, reactivated). Who diagnosed it and who manages it (slice 3) are
+ * (resolved, reactivated). Who diagnosed it and who manages it are
  * recorded by name.
  */
 export const CONDITION_TRACKED_FIELDS = ["name", "since", "note", "diagnosedBy", "managedBy"] as const;

@@ -25,7 +25,7 @@ const NO_TODOS: TodoRow[] = [];
  * Upcoming's order (its window, sections and todos merged in, unfiltered),
  * without the dose slots, which the block shows above as Given all and
  * which have no page; todos as the Planner's day trees, from the trees'
- * one query (todo-subtasks-3). Mounted only while the list is open; `ready` once
+ * one query. Mounted only while the list is open; `ready` once
  * the device has answered. Local data, so it works offline.
  */
 export function useEasyUpcoming(groupId: string) {

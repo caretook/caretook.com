@@ -6,6 +6,7 @@ import * as booklet from "./route";
 import { renderWithDevice } from "../../../../../test/device";
 import { allergy, TEST_GROUP } from "../../../../../test/fixtures";
 import { LISINOPRIL, METFORMIN, world } from "../medications/medicationWorld";
+import { DOSE_MARKS } from "../medications/print/week/weeklySheet";
 
 // The medication list and the weekly chart as booklet pages: after the front
 // page in the booklet's order, for every role, each the same sheet as on its
@@ -80,7 +81,7 @@ describe("the medication pages in the booklet", () => {
     });
     await expect.poll(weeklyPage).toEqual({
       firstDay: THIS_MONDAY,
-      marks: Array.from({ length: 7 }, () => "GSR"),
+      marks: Array.from({ length: 7 }, () => DOSE_MARKS.map((m) => m.mark).join("")),
     });
     // The chart is printed alone: the week picker stays on its own page.
     expect(pageOf("weekly")?.querySelector("[data-week-next], input[data-week-start]")).toBeNull();

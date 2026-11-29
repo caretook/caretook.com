@@ -6,7 +6,7 @@ import { createGroup, createUser, ok } from "../../../data/test/fixtures";
 import { connectAssistant, enablePasswordSignIn } from "./testing";
 import { clientFor, rejection } from "../testing";
 
-// Managing connections over the API (connectors slice 5): `connector.*` and
+// Managing connections over the API: `connector.*` and
 // the owners' switch on `careGroup.update`. Connections come from the real
 // OAuth dance (testing.ts), so there are real tokens to keep out of every
 // answer. All data is fictional.

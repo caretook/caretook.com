@@ -24,7 +24,7 @@ const NO_TAGS: readonly { id: string; name: string }[] = [];
  * as-needed one logs a dose now (asking first past its maximum, once
  * today's doses are known: `dueReady`). A stopped one has no Log. Its tags
  * show as `QuickTags` (two chips, then "+N"; × and Add tag for whoever may
- * tag it; tags-3), above the card's stretched link.
+ * tag it), above the card's stretched link.
  */
 export function MedicationListItem({
   medication,

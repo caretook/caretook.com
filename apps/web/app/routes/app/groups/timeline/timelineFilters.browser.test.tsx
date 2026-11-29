@@ -21,6 +21,7 @@ import {
   TIMELINE_URL,
 } from "./timelineWorld";
 import { found, waitUntil } from "../../../../../test/found";
+import { emptyTimelineText } from "~/lib/timeline/entryLabels";
 
 // The timeline's filters on the test device (from phase2.mjs: kindIconFilters,
 // authorFilters and vitalTypeFilters): the kind icon and the author control
@@ -207,7 +208,7 @@ describe("the author filter", () => {
   test("a filter with no matches says so, and the chips stay", async () => {
     // The signed-in user wrote no symptoms.
     const device = await openTimeline({ query: `?kind=symptom&author=${TEST_USER.id}` });
-    await expect.element(device.screen.getByText(`No symptoms by ${TEST_USER.name} yet.`)).toBeVisible();
+    await expect.element(device.screen.getByText(emptyTimelineText("symptom", TEST_USER.name))).toBeVisible();
     expect(rows().length).toBe(0);
     expect(currentChips()).toBe(`${SYMPTOMS},By ${TEST_USER.name}: clear this filter`);
   });

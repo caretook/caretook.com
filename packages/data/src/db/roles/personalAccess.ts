@@ -2,7 +2,7 @@ import type { SchemaTables } from "./syncConfig";
 
 import { ident } from "./rolesSql";
 
-// What a personal `staff_` role (`pnpm db:access`, hosting slices 2 and 9)
+// What a personal `staff_` role (`pnpm db:access`)
 // may read: every table in the schema except the secrets. Pure, so the SQL
 // and the list's coverage are unit-tested (personalAccess.test.ts fails on a
 // new table or column that looks secret and isn't listed below).
@@ -37,7 +37,7 @@ export const PERSONAL_ACCESS_EXCLUDED = [
   "oauth_access_token",
   "oauth_refresh_token",
   "oauth_client.client_secret",
-  // A member's calendar feed URL holds its token; only the hash is stored (appointments-2).
+  // A member's calendar feed URL holds its token; only the hash is stored.
   "member_calendar_setting.feed_token_hash",
   // Google Calendar: the sealed refresh token, the sync token, and a Connect's state and PKCE verifier.
   "google_calendar_connection.refresh_token_sealed",

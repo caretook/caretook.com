@@ -33,7 +33,7 @@ export type UpcomingCardExtras = {
 };
 
 /**
- * The entry display's Planner look (shared-displays slice 7, was the
+ * The entry display's Planner look (was the
  * Planner's `UpcomingRow`): one item as a card. The kind icon (a filter) on
  * the left and the ⋯ menu (`EntryMenu`, Copy link for every role) on the
  * right. Between them its time on one line ("10:30 AM–11:15 AM", "All day",

@@ -369,7 +369,7 @@ const medication = ({
     strength: "10 mg",
     form: "tablet",
     dose: "1 tablet",
-    // `type: null` for one added before types (medications-3).
+    // `type: null` for one added before types.
     type: "prescription",
     schedule: pgJson(schedule),
     status: "current",

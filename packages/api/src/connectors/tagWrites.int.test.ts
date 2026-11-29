@@ -23,7 +23,7 @@ import {
   toolRequest,
 } from "./testing";
 
-// tag_record and untag_record (connectors-5 slice 3), through /mcp with real
+// tag_record and untag_record, through /mcp with real
 // tokens: each kind tagged with an existing and a new name, a repeat, untags,
 // names not carried or not in the group, refusals that leave nothing behind
 // (a viewer's read connection, a read-only group, another group's record, a

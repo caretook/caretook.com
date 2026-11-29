@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createGroup, createUser } from "../../../data/test/fixtures";
 import { clientFor, codeOf } from "../testing";
 
-// admin.waitlist.* (marketing slice 5): staff only, filtered, newest first,
+// admin.waitlist.*: staff only, filtered, newest first,
 // and the export holds exactly the filtered rows.
 
 const tag = `wl${randomUUID().slice(0, 8)}`;

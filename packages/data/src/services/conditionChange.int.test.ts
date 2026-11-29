@@ -4,7 +4,7 @@ import { conditionChangeId } from "../db/schema";
 import { isError } from "../errors";
 import { recipientConditionService, timelineEntryService } from ".";
 
-// A condition's history on the timeline (conditions slice 2): each service
+// A condition's history on the timeline: each service
 // write that changes a condition records one `conditionChange` entry with
 // it, under the id derived from the condition and the save's time; an edit
 // that changes nothing and a delete record none; a refused write records

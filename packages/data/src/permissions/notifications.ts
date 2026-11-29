@@ -8,7 +8,7 @@ export const NOTIFICATIONS_PERMISSIONS = {
 
   devMailSchema: SYSTEM_ONLY_SCHEMA,
 
-  // Suppressed email addresses (hosting PRD, slice 4). Written and read
+  // Suppressed email addresses. Written and read
   // directly by emailSuppressionService (after the staff capability check
   // for staff reads and clears), never through a model.
   emailSuppressionSchema: SYSTEM_ONLY_SCHEMA,

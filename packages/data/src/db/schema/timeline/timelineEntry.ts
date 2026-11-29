@@ -129,11 +129,11 @@ export const timelineEntrySchema = pgTable(
     cancelReason: text("cancel_reason"),
     // The event a cancelled one was moved to, in the same group.
     rescheduledTo: uuid("rescheduled_to"),
-    // Written through a member's AI assistant (connectors PRD): the client's
+    // Written through a member's AI assistant: the client's
     // name at write time ("Claude"), kept after a disconnect. Only the
     // server's assistant runner sets it.
     via: text("via"),
-    // A series visit (appointments-2): notes and events only. `series_day` is
+    // A series visit: notes and events only. `series_day` is
     // the local day the rule produced it for; `series_detached` is set when
     // this visit was changed on its own ("Only this visit"), so later series
     // edits leave it as it is. The FK is ON DELETE SET NULL ("series_id") in
@@ -141,7 +141,7 @@ export const timelineEntrySchema = pgTable(
     seriesId: uuid("series_id"),
     seriesDay: date("series_day", { mode: "string" }),
     seriesDetached: boolean("series_detached").notNull().default(false),
-    // A symptom's catalog row (symptom-catalog): symptomTypeId(group, details.name),
+    // A symptom's catalog row: symptomTypeId(group, details.name),
     // derived by the server on every symptom write (a device's value is only its
     // local copy). Null for other kinds, and for an old row until the backfill
     // (`symptomTypeService.backfill`) fills it. `details.name` stays as written.
@@ -253,7 +253,7 @@ const notScheduled = {
   seriesDetached: z.literal(false, { error: "Only notes and events repeat" }).optional(),
 };
 
-/** A visit of a series (appointments-2): notes and events. */
+/** A visit of a series: notes and events. */
 const seriesVisitFields = {
   seriesId: z.uuid().nullish(),
   seriesDay: z.iso.date().nullish(),

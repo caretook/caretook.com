@@ -2,7 +2,7 @@ import { canHaveNoteDocument } from "@caretook/data/schema";
 import { fold, queryTokens } from "../providers/providerDirectory";
 import { dayLabel } from "@caretook/data/domain";
 
-// The words for entry ↔ todo links (planner-3), pure so web:unit tests them
+// The words for entry ↔ todo links, pure so web:unit tests them
 // (relative imports): the timeline's open-todo mark, a linked entry's name
 // on the todo page, and the todo page's "Link an entry" choices.
 
