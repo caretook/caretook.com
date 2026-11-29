@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountUrls, parseSignInMethod } from "./accountUrls";
+import { accountUrls, parseSignInMethod, parseTwoFactorEnd } from "./accountUrls";
 
 describe("parseSignInMethod", () => {
   it("knows the two methods and falls back to the password", () => {
@@ -46,5 +46,26 @@ describe("accountUrls.join", () => {
   it("builds an access code's page", () => {
     expect(accountUrls.join("CARE-DEMO-0001")).toBe("/join/CARE-DEMO-0001");
     expect(accountUrls.join("a b/c")).toBe("/join/a%20b%2Fc");
+  });
+});
+
+describe("the two-factor step", () => {
+  it("builds the step and its way back, keeping a safe return path", () => {
+    expect(accountUrls.twoFactor()).toBe("/sign-in?step=two-factor");
+    expect(accountUrls.twoFactor("/app/settings")).toBe(
+      "/sign-in?step=two-factor&redirectTo=%2Fapp%2Fsettings",
+    );
+    expect(accountUrls.twoFactor("//evil.example")).toBe("/sign-in?step=two-factor");
+    expect(accountUrls.twoFactorEnded("expired", "/app/settings")).toBe(
+      "/sign-in?reason=two-factor-expired&redirectTo=%2Fapp%2Fsettings",
+    );
+    expect(accountUrls.twoFactorEnded("tries")).toBe("/sign-in?reason=two-factor-tries");
+  });
+
+  it("reads why the step ended", () => {
+    expect(parseTwoFactorEnd("two-factor-expired")).toBe("expired");
+    expect(parseTwoFactorEnd("two-factor-tries")).toBe("tries");
+    expect(parseTwoFactorEnd("offline")).toBeNull();
+    expect(parseTwoFactorEnd(null)).toBeNull();
   });
 });

@@ -53,6 +53,9 @@ export const userSchema = pgTable(
     // follows the `limits.groupsStarted` setting. Written only as the system
     // (staff, through groupLimitService). Never synced, never self-writable.
     groupLimit: integer("group_limit"),
+    // Whether sign-in asks for a second factor (Better Auth's two-factor
+    // plugin, which writes it). Never synced, never self-writable.
+    twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
     ...timestamps,
     ...audits,
   },

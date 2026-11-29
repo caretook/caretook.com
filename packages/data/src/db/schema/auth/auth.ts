@@ -1,6 +1,6 @@
 import type { InferSelectModel } from "drizzle-orm";
 
-import { index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { id } from "../core/columns";
 import { userSchema } from "./user";
 
@@ -93,6 +93,27 @@ export const jwksSchema = pgTable("jwks", {
   createdAt: dateColumn("created_at").defaultNow().notNull(),
   expiresAt: dateColumn("expires_at"),
 });
+
+// The two-factor plugin's TOTP enrolment, one row per user who set it up.
+// Better Auth encrypts `secret` and `backup_codes` with the auth secret.
+// `verified` is false while setup waits for its first code; the attempt
+// count and `locked_until` throttle wrong codes. `user.two_factor_enabled`
+// says whether sign-in asks for it.
+export const twoFactorSchema = pgTable(
+  "two_factor",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => userSchema.id, { onDelete: "cascade" }),
+    secret: text("secret").notNull(),
+    backupCodes: text("backup_codes").notNull(),
+    verified: boolean("verified").notNull().default(true),
+    failedVerificationCount: integer("failed_verification_count").notNull().default(0),
+    lockedUntil: dateColumn("locked_until"),
+  },
+  (t) => [index("two_factor_user_id_idx").on(t.userId)],
+);
 
 /**
  * How long a rotated key's public half stays in the JWKS (the jwt plugin's

@@ -20,8 +20,8 @@ import { staffProcedure } from "../procedures";
 // are named fields only: an account, how it signs in, its sessions, its
 // groups by name and role, and the mail sent to it by template and status.
 // Never care data, an email's data or body, or a session's token.
-// Disabling, re-enabling and staff roles need `users.disable` and
-// `users.setRole` (admins only) and a reason. An account's care group limit:
+// Disabling, re-enabling, resetting two-factor and staff roles need
+// `users.disable` and `users.setRole` (admins only) and a reason. An account's care group limit:
 // read with `users.read`, set or reset with `users.limits`
 // (admin and support) and a reason; both answer `{ started, limit, override }`.
 
@@ -71,6 +71,7 @@ export const usersAdmin = {
           password: res.hasPassword,
           /** The emailed link and code work for every account. */
           emailed: true,
+          twoFactor: account.twoFactorEnabled,
           lastSignInAt: res.sessions.reduce<string | null>((latest, s) => {
             const at = s.createdAt.toISOString();
             return !latest || at > latest ? at : latest;
@@ -156,6 +157,11 @@ export const usersAdmin = {
   setRole: staffProcedure("users.setRole")
     .input(setRoleZSchema)
     .handler(async ({ context, input }) => unwrap(await accountAdminService.setRole(context, input))),
+
+  /** Turn off the account's two-factor sign-in (it must be on; never your own): every session signed out. */
+  resetTwoFactor: staffProcedure("users.disable")
+    .input(accountHelpZSchema)
+    .handler(async ({ context, input }) => unwrap(await accountAdminService.resetTwoFactor(context, input))),
 
   /** How many groups the account started and still owns, its limit, and its own override (null: the default). */
   groupLimit: staffProcedure("users.read")

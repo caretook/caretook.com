@@ -2,6 +2,8 @@
 // address is the same whether or not it has an account (so a stranger can't
 // use these pages to find out who uses Caretook). Pure; unit-tested.
 
+import type { TwoFactorEnd } from "./accountUrls";
+
 export type AuthError = { status?: number; code?: string; message?: string } | null | undefined;
 
 export const authMessages = {
@@ -9,6 +11,10 @@ export const authMessages = {
   signInSent: (email: string) =>
     `Check your email. If ${email} has a Caretook account, we've sent it a sign-in link and a 6-digit code. Tap the link, or type the code here. Both work for 5 minutes.`,
   wrongCode: "That code didn't work. Check it, or send a new one.",
+  twoFactorWrongCode: "That code didn't work. Type the code your authenticator app shows now.",
+  backupCodeWrong: "That backup code didn't work. Check it, or use one you haven't used before.",
+  twoFactorExpired: "That sign-in took more than 10 minutes. Sign in again.",
+  twoFactorTooManyTries: "Too many wrong codes. Sign in again to try again.",
   linkExpired: "That sign-in link has expired or was already used. Send yourself a new one.",
   resetSent: (email: string) =>
     `Check your email. If ${email} has a Caretook account, we've sent it a link to choose a new password. It works once, for an hour.`,
@@ -52,6 +58,28 @@ export const unreached = (e: unknown) => {
 
 /** Better Auth's answer to a password sign-in for an unverified account. */
 export const isUnverified = (error: AuthError) => error?.code === "EMAIL_NOT_VERIFIED";
+
+/**
+ * A password or email-code sign-in for an account with two-factor on: no
+ * session yet, the authenticator's code comes next.
+ */
+export const needsSecondFactor = (data: unknown) =>
+  typeof data === "object" &&
+  data !== null &&
+  (data as { twoFactorRedirect?: unknown }).twoFactorRedirect === true;
+
+/** Why the second step can't go on: it timed out, or its tries ran out. Else null. */
+export const twoFactorEnd = (error: AuthError): TwoFactorEnd | null => {
+  if (error?.code === "INVALID_TWO_FACTOR_COOKIE") return "expired";
+  if (error?.code === "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE") return "tries";
+  return null;
+};
+
+/** What sign-in says after the second step ended. */
+export const twoFactorEndMessage: Record<TwoFactorEnd, string> = {
+  expired: authMessages.twoFactorExpired,
+  tries: authMessages.twoFactorTooManyTries,
+};
 
 /** A reset or verification token that's expired, used or made up. */
 export const isBadToken = (error: AuthError) =>
