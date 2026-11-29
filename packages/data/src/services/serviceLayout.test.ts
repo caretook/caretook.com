@@ -71,7 +71,6 @@ const INVALID_EXCEPTIONS: Record<string, string> = {
   "entryTodoService.ts": "swept in code-health-7; another topic (contract-migrations) has this file hot",
   "medicationConditionService.ts": "swept in code-health-7",
   "medicationPassService.ts": "swept in code-health-7",
-  "medicationService.ts": "swept in code-health-7",
   "memberSharingService.ts": "swept in code-health-7",
   "noteDocumentService.ts": "swept in code-health-7",
   "recipientAllergyService.ts": "swept in code-health-7",
