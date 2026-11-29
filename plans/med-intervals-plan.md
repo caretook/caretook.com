@@ -12,14 +12,14 @@
 | 4     | 4    | landed  | a452f7dd1 (b6bdbc04b, cc81c1833)                                      |
 | 5     | 4    | landed  | cffb7e819, fix d1616eba7 (0a1dd6ac6, 8cd775052, d5b8e9b73, 3de592475) |
 | 8     | 4    | landed  | 4bbca2df9 (2edc92a0d, 8a9a39ac6)                                      |
-| 6     | 5    | planned |                                                                       |
+| 6     | 5    | started |                                                                       |
 | 7     | 6    | planned |                                                                       |
 
 **From the user:** (none yet)
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now (2026-11-29):** **wave 4 landed** in dev as 3c81f0cee through PR #391 (slices 4, 5, 8; tier full green, run 46235186926; browser suite 11/11; Codex clean on 13a0a65 with one P2 tracked as B-1116, then out of credits for the docs-only tip, so landed `--no-review`). B-1105–B-1108 fixed. Slice worktrees removed; medications.md folded and trimmed; report filed. **Next: wave 5 (slice 6, opus)**, after `risa sync`. Open for this topic: B-1110 (the form drops an interval's own amount) and B-1116 (an answer just before a range drops its in-range slot): both triaged; fold into slice 6 (it reads `doseSlotsBetween` for `past_doses`, where B-1116 bites) or a fix slice, asking the backlog session first. B-938 stays in progress. Notes for later slices: `intervalSlots` needs `now` (slice 7's weekly sheet needs its own grid walk or an option); from due over 4 h, a dose 2–4 h after an overdue instance answers nothing (window rule); interval pass keys contain an ISO moment; the connector's `dose_schedule` reads no doses, so from given shows no next once given (slice 7's wording); sure answers use the current rule's gap, so on a change day an old from-given span's seed can be slightly off; `DueDoses.tomorrow` is read only by the strip.
+**Now (2026-11-29):** wave 4 landed in dev as 3c81f0cee (PR #391; see history). Synced: up to date. **Wave 5 started: slice 6 (opus)**, with B-1116 and B-1110 folded into it (keep the stored amount on save; no new UX); backlog session asked, reply pending. B-938 stays in progress. Notes for later slices: `intervalSlots` needs `now` (slice 7's weekly sheet needs its own grid walk or an option); from due over 4 h, a dose 2–4 h after an overdue instance answers nothing (window rule); interval pass keys contain an ISO moment; the connector's `dose_schedule` reads no doses, so from given shows no next once given (slice 7's wording); sure answers use the current rule's gap, so on a change day an old from-given span's seed can be slightly off; `DueDoses.tomorrow` is read only by the strip.
 
 ## Architectural decisions
 
@@ -156,7 +156,7 @@ Stack: no · Reads: docs/domain/medications.md · Tests: unit
 
 ## Slice 6: Past doses through the connector
 
-Stack: no · Reads: docs/domain/medications.md, docs/domain/connectors.md · Tests: unit, integration
+Stack: no · Reads: docs/domain/medications.md, docs/domain/connectors.md · Tests: unit, integration · Model: opus
 
 **User stories:** US 9, 10.
 
@@ -164,11 +164,15 @@ Stack: no · Reads: docs/domain/medications.md, docs/domain/connectors.md · Tes
 
 - connectors-3's `doseRecord.ts` (`doseRecord`, `sheetDoseOutcomes`): interval doses are in the record, and a mark names one by day and clock time; at the fall-back hour a repeated clock time names the earlier, and an optional `at` on the mark names either.
 - `packages/api/src/connectors/tools/pastDoses.ts` and `logPastDoses.ts`: descriptions say interval doses are listed and marked like any other.
+- **B-1116:** `dueDoses.ts` `intervalDoseSlots`: the seed-removal filter drops only instances whose own moment (`at`) is before the range, so an instance due inside the range but answered just before it keeps its slot (`doseSlotsBetween`, visit prep, yesterday).
+- **B-1110:** saving the medication form keeps an interval schedule's stored `amount` (`medicationFormData.ts` `medicationFromForm`, with the edit route passing the current schedule); the form shows no amount field (no new UX).
 
 **Acceptance criteria:**
 
 - Unit (`doseRecord.test.ts`): interval doses in the record for both anchors; a mark on an interval dose is `add`, one at a time it isn't due is `noSlot`; at the fall-back hour a bare 01:30 mark takes the earlier dose and one with `at` the later.
 - Integration (`logPastDoses.int.test.ts`): a mark on a past interval dose logs it at the instance's moment with its slot id; `past_doses` then shows it given.
+- Unit (`dueDoses.test.ts`): an interval instance due inside a `doseSlotsBetween` range and answered just before it is counted (B-1116).
+- Unit (`medicationFormData.test.ts`): editing an interval medication with a stored amount keeps it on save (B-1110).
 
 **Blocked by:** 5. **Blocks:** 7.
 
