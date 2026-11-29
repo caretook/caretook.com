@@ -1027,6 +1027,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 - 2026-11-28 (plan/contract-migrations): B-455 step two (contract-migrations plan). Precondition: contract-migrations on origin/staging. Hand-written custom migration; care_group and care_group_member leave REPLICATION_WHOLE_TABLES.
 - 2026-11-29 (plan/contract-migrations-2): Planned in contract-migrations-2 slice 1; the drop waits on a519.
+- 2026-11-29 (plan/contract-migrations-2): Plan landed with contract-migrations-2 (a519: drop now; a538: land unheld).
 
 ### B-1062 · chore · Take todo.event_id out of the Drizzle schema, the repeat occurrence, todoRules.ts, the scrub, the seeds and the server tests (the device half is B-1123)
 
@@ -1039,6 +1040,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-28 (prd/contract-migrations): apps/web/app/lib/todos/todos.sync.ts still checks eventId as a link on the device (found by contract-migrations slice 2); take it out with the device schema's event_id.
 - 2026-11-28 (prd/contract-migrations): apps/web/app/lib/todos/todos.sync.ts still checks eventId as a link on the device (found by contract-migrations slice 2); take it out with the device schema's event_id.
 - 2026-11-29 (plan/contract-migrations-2): Planned in contract-migrations-2 (plans/contract-migrations-2-plan.md) slices 2-5; its device half (device schema, LocalTodo, browser fixtures, timeline.sync.ts comment, todos.sync.ts link check) moved to B-1123 in contract-migrations-3.
+- 2026-11-29 (plan/contract-migrations-2): Plan landed with contract-migrations-2 (a519: drop now; a538: land unheld).
 
 ### B-1063 · chore · Drop the todo.event_id column and take todo off REPLICATION_WHOLE_TABLES
 
