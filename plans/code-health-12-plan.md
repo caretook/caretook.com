@@ -6,9 +6,13 @@
 
 **From the user:** none yet.
 
+**Landing mode:** run everything through (started run-through by the dispatcher). Slice agents on opus.
+
+**Now (2026-11-29):** wave 1 (slice 1) starting. Running at its start: `free-limits-2` (skip `packages/api/src/callLimits.ts`, `packages/api/src/care-groups/groups.ts`), `fixes-tooling` (no hot files). `med-intervals` no longer running.
+
 | Slice | Wave | State   | Merge into `prd/code-health-12` (slice commits) |
 | ----- | ---- | ------- | ----------------------------------------------- |
-| 1     | 1    | planned |                                                 |
+| 1     | 1    | started |                                                 |
 | 2     | 2    | planned |                                                 |
 | 3     | 3    | planned |                                                 |
 | 4     | 4    | planned |                                                 |
@@ -121,7 +125,7 @@ Stack: no · Reads: docs/agents/loop.md, docs/domain/data-layer.md · Tests: uni
 **What to build**
 
 - Sweep `packages/data/src/services/` (about 86 lines in 65 files, the `*.int.test.ts` files included). At planning `med-intervals` held two services (medications, assistant actions), and `code-health-7` and `data-rights-2` (both on hold) list some: skip each running topic's hot files.
-- Append `packages/data/src/services/` to `SWEPT`; skipped files to `LEFT`. If no plan-naming line is left under `packages/data/` outside `LEFT`, replace the `packages/data/…` prefixes with `packages/data/`.
+- Append `packages/data/src/services/` to `SWEPT`; skipped files to `LEFT`. If no plan-naming line is left under `packages/data/` outside `LEFT`, replace the finer prefixes under `packages/data/` with `packages/data/` itself.
 
 **Acceptance criteria**
 
