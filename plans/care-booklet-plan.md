@@ -8,17 +8,17 @@
 
 **From the user:** (none yet)
 
-**Now (2026-11-28):** wave 1: slice 1 (opus) handed off with `libLayout.test.ts` failing for want of an area doc; `docs/domain/booklet.md` started on prd (1227bf5d0), fix request sent (merge and recheck). B-918 claimed. No new backlog items to triage for this topic.
+**Now (2026-11-28):** wave 1: slice 1 (opus) merged (3eb062cbc); its fix was the area doc stub `docs/domain/booklet.md` (1227bf5d0), which later slices need too. Wave gate: CI `components` requested. B-918 stays claimed until slice 5.
 
-| Slice | Wave | State   | Merge into `prd/care-booklet` (slice commits) |
-| ----- | ---- | ------- | --------------------------------------------- |
-| 1     | 1    | working |                                               |
-| 2     | 2    | planned |                                               |
-| 3     | 3    | planned |                                               |
-| 4     | 3    | planned |                                               |
-| 5     | 3    | planned |                                               |
-| 6     | 3    | planned |                                               |
-| 7     | 3    | planned |                                               |
+| Slice | Wave | State            | Merge into `prd/care-booklet` (slice commits) |
+| ----- | ---- | ---------------- | --------------------------------------------- |
+| 1     | 1    | merged 3eb062cbc |                                               |
+| 2     | 2    | planned          |                                               |
+| 3     | 3    | planned          |                                               |
+| 4     | 3    | planned          |                                               |
+| 5     | 3    | planned          |                                               |
+| 6     | 3    | planned          |                                               |
+| 7     | 3    | planned          |                                               |
 
 **Backlog:** claim B-918 when slice 1 starts, B-1031 with slice 6, B-1024 with slice 7. `risa backlog done` B-918 after slices 1 to 5, B-1031 after 6, B-1024 after 7.
 
