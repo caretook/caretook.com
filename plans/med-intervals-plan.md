@@ -4,16 +4,16 @@
 
 ## Status
 
-| Slice | Wave | State   | Merge into `prd/med-intervals` (slice commits)                        |
-| ----- | ---- | ------- | --------------------------------------------------------------------- |
-| 1     | 1    | landed  | da2ae3b0d (95723c510, cda78f2aa)                                      |
-| 2     | 2    | landed  | 5b2e4a21d (b8e17a440)                                                 |
-| 3     | 3    | landed  | bf3b7b9c1 (5e1e31673, 86dbe1b01)                                      |
-| 4     | 4    | landed  | a452f7dd1 (b6bdbc04b, cc81c1833)                                      |
-| 5     | 4    | landed  | cffb7e819, fix d1616eba7 (0a1dd6ac6, 8cd775052, d5b8e9b73, 3de592475) |
-| 8     | 4    | landed  | 4bbca2df9 (2edc92a0d, 8a9a39ac6)                                      |
-| 6     | 5    | landed  | 55721cdb7 (d785c82b3, 649eb4cf5, 8c7bd2f80)                           |
-| 7     | 6    | merged  | 58d89bfbf (5d09ca1c3)                                                  |
+| Slice | Wave | State  | Merge into `prd/med-intervals` (slice commits)                        |
+| ----- | ---- | ------ | --------------------------------------------------------------------- |
+| 1     | 1    | landed | da2ae3b0d (95723c510, cda78f2aa)                                      |
+| 2     | 2    | landed | 5b2e4a21d (b8e17a440)                                                 |
+| 3     | 3    | landed | bf3b7b9c1 (5e1e31673, 86dbe1b01)                                      |
+| 4     | 4    | landed | a452f7dd1 (b6bdbc04b, cc81c1833)                                      |
+| 5     | 4    | landed | cffb7e819, fix d1616eba7 (0a1dd6ac6, 8cd775052, d5b8e9b73, 3de592475) |
+| 8     | 4    | landed | 4bbca2df9 (2edc92a0d, 8a9a39ac6)                                      |
+| 6     | 5    | landed | 55721cdb7 (d785c82b3, 649eb4cf5, 8c7bd2f80)                           |
+| 7     | 6    | merged | 58d89bfbf (5d09ca1c3)                                                 |
 
 **From the user:** (none yet)
 
