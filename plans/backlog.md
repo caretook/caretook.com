@@ -285,6 +285,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1093 | feature | inbox |  |  | Jot can search anything, not just filter; may need a keyword to trigger search |
 | B-1094 | bug | landed | fixes-bug | prd/fixes-bug | Print blocks PrintAllergies and PrintConditions hard-code their ids (print-allergies, print-conditions): two on one page (the booklet's front page and medication list) duplicate ids and cross their aria-labelledby |
 | B-1095 | bug | ready | tags-4 | prd/tags-4 | Tags tab: typing or clearing the search box resets Show to All (tagsFilterBar's barOf uses the timeline's setQuery, which drops a ?kind= it doesn't know) |
+| B-1096 | chore | triaged | fixes-nit |  | Move the medication list, weekly and emergency print sheets into a shared print feature folder so the booklet stops importing route folders |
 
 ## Items
 
@@ -1564,3 +1565,12 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit: af5846588
 
 - 2026-11-28 (prd/tags-4): Codex on PR #374 (plannerFilters.tsx:105, thread PRRT_kwDOVx-WLM69Jut4): give tagsFilterBar a query setter that keeps the Tags ?kind=. Fold into wave 4 (slice 6 touches the same route), with a unit test in tagsTabFilters.test.ts.
+
+### B-1096 · chore · Move the medication list, weekly and emergency print sheets into a shared print feature folder so the booklet stops importing route folders
+
+- status: triaged
+- prd: fixes-nit
+- owner:
+- commit:
+
+- 2026-11-28 (prd/care-booklet): From care-booklet (PRD Notes, the import exception): booklet pages import them through index.ts in medications/print/, medications/print/week/ and profile/print/. Do it after med-intervals lands.
