@@ -16,7 +16,7 @@ import { createRateLimiter, memoryStore } from "../rateLimit";
 import { createFeedHandler, FEED_MAX_AGE } from "./feed";
 import { clientFor, rejection } from "../testing";
 
-// The calendar feed (appointments-2 slice 5): the service's tokens (stored
+// The calendar feed: the service's tokens (stored
 // as a hash, shown once, rotated, revoked, a former member's dead), the
 // procedures, and `GET /api/calendar/<token>.ics` through its handler:
 // headers, the 90-day window, the rate limit, generic versus details. All

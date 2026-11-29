@@ -14,12 +14,12 @@ import { parseYaml } from "../../data/src/db/roles/syncConfig";
 import { createGroup, createUser, createWorld, ok } from "../../data/test/fixtures";
 import { clientFor, codesOf, deleteOp, outcomes, patchOp, putOp, sqliteTime, upload } from "./testing";
 
-// sync.upload and a symptom's type (symptom-catalog slice 2): the server
+// sync.upload and a symptom's type: the server
 // derives `symptom_type_id` from the name on every symptom write, so a
 // device's value (missing on an older device, stale, made up, or another
 // group's) never decides it, and an unknown name joins the catalog. And a
-// device's own catalog row (slice 3): an idempotent PUT, for loggers only.
-// And archiving (symptom-catalog-2 slice 3): online only, its columns
+// device's own catalog row: an idempotent PUT, for loggers only.
+// And archiving: online only, its columns
 // streamed to every role and never taken from an upload.
 // Each test makes its own users and group. All data is fictional.
 

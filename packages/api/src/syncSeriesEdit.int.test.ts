@@ -5,7 +5,7 @@ import { createGroup, createUser, ok } from "../../data/test/fixtures";
 import { clientFor } from "./testing";
 import { seriesVisitId } from "@caretook/data/domain";
 
-// sync.upload for a series edit (appointments-2, slice 2): "This and later"
+// sync.upload for a series edit: "This and later"
 // reaches the server as ordinary ops in one batch (the new series, the old
 // one ended, the visits moved), as the device's applySeriesEdit queues them.
 

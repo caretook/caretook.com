@@ -35,6 +35,7 @@ const SWEPT = [
   "apps/web/app/libLayout.test.ts",
   "apps/web/app/components/",
   "apps/web/app/lib/",
+  "packages/api/",
 ];
 
 /**
@@ -79,6 +80,8 @@ const LEFT = {
   "apps/web/app/routes/app/groups/timeline/todayCard.browser.test.tsx": { topic: "fixes-ui" },
   "apps/web/app/routes/app/layout/signOut.browser.test.tsx": { topic: "fixes-ui" },
   "apps/web/app/routes/marketing/site/seo.test.ts": { topic: "fixes-ui" },
+  "packages/api/src/callLimits.ts": { topic: "free-limits-2" },
+  "packages/api/src/care-groups/groups.ts": { topic: "free-limits-2" },
 };
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
