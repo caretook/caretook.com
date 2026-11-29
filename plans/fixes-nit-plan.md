@@ -12,12 +12,12 @@ Landing mode: **run everything through** (the user, 2026-11-21: "Run everything 
 
 Wave 1 (slices 1–3) landed in dev (72298bc8). Wave 2 (slices 4–7) landed as a1d501f7 (PR #239). Wave 3 (slice 8, B-931) landed 2026-11-26 as 30315b3 through PR #240: CI `components` green on 87f36114 (run 45916082224), browser `--changed` 2/2, Codex out of credits (`--no-review`); report a292 filed; ui-kit _Tokens_ unchanged (the /80 → `text-muted`, /40 → `text-faint` picks live in the code). Slice worktree removed.
 
-| Slice | Item   | State          | Merge     |
-| ----- | ------ | -------------- | --------- |
-| 11    | B-1001 | merged (opus)  | 4a8543d6b |
-| 12    | B-1064 | working (opus) | —         |
+| Slice | Item   | State         | Merge     |
+| ----- | ------ | ------------- | --------- |
+| 11    | B-1001 | merged (opus) | 4a8543d6b |
+| 12    | B-1064 | merged (opus) | 32a4961c4 |
 
-**2026-11-28 (fixes-nit, wave 6):** wave 6 written (slices 11–12). B-1067 closed as already fixed (12652460e, B-1060). B-995 and B-1098 wait on code-health-8 (hot `apps/web/app/lib/`); B-1096 waits for med-intervals to land. Format the plan with Prettier before each CI run.
+**2026-11-28 (fixes-nit, wave 6):** wave 6 written (slices 11–12). B-1067 closed as already fixed (12652460e, B-1060). B-995 and B-1098 wait on code-health-8 (hot `apps/web/app/lib/`); B-1096 waits for med-intervals to land. Both slices merged; wave CI run next. Format the plan with Prettier before each CI run.
 
 Earlier: wave 5 (slice 10, B-950) landed 2026-11-27 as b0025a31f through PR #300 (see history). Lessons: a sonnet docs trim drops rules as "wording"; diff it line by line. A move slice past 12 files trips the hook's warning: fine for import-only churn.
 
