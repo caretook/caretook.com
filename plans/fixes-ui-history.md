@@ -4,6 +4,14 @@ Finished-wave history moved out of [the plan](fixes-ui-plan.md)'s _Status_ by `p
 
 ## Trimmed 2026-11-29
 
+**Wave 27 (2026-11-29, fourth session, run-through):** synced dev (e8b9ba10c). Slice 123: B-1121 Jot in the marketing copy (opus, 565a28131, merge 75106c215). Wave run: CI components green (run 46267206452, aaa9d89d); sync skipped (dev shares no file); browser `--changed` marketing pass; slice worktree removed; PR #421 open; Codex out of credits (review exit 4), landing `--no-review`. Docs folded into marketing (Jot naming). Land refused (dev moved, brake B-1103 live): `risa sync --force` (46624467), recheck CI components running. B-1124 (dark tab bar glass) decided by skeptic s136 (ask a532, user can veto): keep 40% in both themes, as the user chose on B-1083; dropped, no slice. Hot: `routes/marketing/features/`, `routes/marketing/home/`. Wave 26 landed as dev ad45703a5 (PR #413; history file). Lesson: in a dev sync resolve conflicts by hunk, never `git checkout --ours` a file.
+
+| Slice | Item   | State                    | Merge     |
+| ----- | ------ | ------------------------ | --------- |
+| 123   | B-1121 | merged (opus, 565a28131) | 75106c215 |
+
+## Trimmed 2026-11-29
+
 | Slice | Item                                   | State                                  | Merge     |
 | ----- | -------------------------------------- | -------------------------------------- | --------- |
 | 122   | B-1052 todo tick Undo via shared toast | merged (opus, 601d3e2cd); wave CI next | 047a89faa |
