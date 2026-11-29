@@ -27,7 +27,7 @@ import {
 } from "./timelineWorld";
 import { found, waitUntil } from "../../../../../test/found";
 
-// Condition changes on the timeline (conditions slice 2), on the test
+// Condition changes on the timeline, on the test
 // device: rows and cards say what changed ("Added Type 2 diabetes", "Since:
 // 2015 → 2014", "Resolved Hip fracture") behind the Condition change icon;
 // the Filter sheet's kind shows only them; a change opens nothing and its ⋯

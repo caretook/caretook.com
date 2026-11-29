@@ -63,7 +63,7 @@ export type EntryViewProps = {
   /** How many open todos it links (planner-3): the "1 todo" mark (not in easy mode). */
   openTodos?: number;
   /**
-   * Its tags, from the list's one query (tags PRD): two chips, then "+N", for
+   * Its tags, from the list's one query: two chips, then "+N", for
    * every role and in the easy view; × and "Add tag" for whoever may tag it
    * (`RowTags`, tags-2).
    */

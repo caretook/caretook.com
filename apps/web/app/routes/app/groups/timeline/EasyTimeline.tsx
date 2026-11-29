@@ -28,7 +28,7 @@ export const easyTodayText = (now: Date, locale?: string) =>
   now.toLocaleDateString(locale, { weekday: "long", month: "long", day: "numeric" });
 
 /**
- * Easy mode's timeline (assistant PRD): one column at the full timeline's type scale with the
+ * Easy mode's timeline: one column at the full timeline's type scale with the
  * recipient's name and today; the Upcoming block (due passes with Given all,
  * the next appointment, which opens the next five; for viewers as text); "My todos" (mine, with big ticks;
  * viewers too); for loggers (writers and an Easy helper) the four tiles in one row and "Remove my last

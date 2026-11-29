@@ -12,7 +12,7 @@ import * as timeline from "./route";
 import { chooseEasyMode, TIMELINE_URL } from "./timelineWorld";
 import { addDays, localDate } from "@caretook/data/domain";
 
-// The tile cache (timeline-ux slice 2, B-166): the header tiles never pop
+// The tile cache (B-166): the header tiles never pop
 // in. Mounted again in the same session (Back from another page), a Today
 // card row paints what it showed before at once, dimmed with `data-stale`,
 // and the live answer replaces it, whatever it says. A first mount shows a
