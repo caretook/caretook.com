@@ -13,7 +13,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | PRD | Flags | After | Hot files | Doc and notes |
 | --- | ----- | ----- | --------- | ------------- |
 | `jot` | — | — | `apps/web/app/components/quick-entry/`, `apps/web/app/routes/app/layout/`, `apps/web/app/components/ui/Sheet.tsx`, `apps/web/app/components/ui/ToastView.tsx`, `apps/web/app/lib/app-shell/keyboard.ts`, `apps/web/app/app.css`, `apps/web/app/routes/app/groups/timeline/route.tsx`, `apps/web/app/routes/app/groups/timeline/timelineWithBox`, `apps/web/app/routes/app/groups/timeline/timelineWorld`, `packages/data/src/db/schema/assistant/quickEntry` | — |
-| `fixes-bug` | standing | — | `apps/web/app/routes/app/groups/medications/print/week/` | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
+| `fixes-bug` | standing | — | — | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
 | `fixes-ui` | standing | — | — | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
 | `marketing-3` | done | — | `apps/web/app/routes/marketing/sections/`, `apps/web/app/routes/marketing/home/`, `apps/web/app/routes/marketing/features/`, `apps/web/app/routes/marketing/layout/`, `apps/web/app/routes/marketing/accessibility/`, `apps/web/app/routes/marketing/contact/route.tsx`, `apps/web/app/routes/marketing/site/pages.ts`, `apps/web/app/routes/marketing/routes.ts`, `scripts/browser-checks/marketing.spec.mjs`, `docs/research/` | to write: marketing copy and site refresh (B-887, B-888, B-855, B-836, B-563, B-829); split from the held marketing topic 2026-11-28 by the user |
 | `account-security` | done | — | `packages/auth/`, `packages/api/src/rateLimit.ts`, `packages/api/src/procedures.ts`, `packages/api/src/connectors/http.ts`, `packages/api/src/calendars/feed.ts`, `packages/api/src/marketing/publicForms.ts`, `packages/data/src/services/careGroupMemberService.ts`, `packages/data/src/services/careGroupInviteService.ts`, `packages/data/src/services/joinRequestService.ts`, `packages/data/src/services/connectorGrantService.ts`, `packages/data/src/services/groupAdminService.ts`, `packages/data/src/services/accountAdminService.ts`, `packages/data/src/services/adminAuditService.ts`, `packages/data/src/db/roles/`, `packages/notifications/`, `scripts/browser-checks/session-end.spec.mjs`, `scripts/browser-checks/roundtrip.spec.mjs` | to write (B-85: two-factor required for owners, admins and staff; breached-password check) · Depends on: `invites` (done); B-80 (the Devices page) first (soft) · Hot files: `packages/auth`, account settings, group settings Members, `careGroupService` and the access-code and invite flows (owners must enrol) |
@@ -48,7 +48,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `code-health-6` | done | `code-health-3` | `apps/web/app/libLayout.test.ts`, `apps/web/app/lib/live-notes/notes.sync.ts`, `apps/web/app/lib/tags/tags.sync.ts`, `apps/web/app/routes/app/groups/provider/loadProvider.ts`, `apps/web/app/components/todos/useLinkSearch.ts`, `apps/web/app/routes/app/groups/search/loadSearch.ts`, `apps/web/app/routes/app/groups/search/useEasyOpened.ts`, `apps/web/app/routes/app/groups/search/useSearchPage.ts`, `apps/web/app/lib/search/searchPage.sync.ts`, `apps/web/app/routes/app/groups/planner/`, `apps/web/app/lib/appointments/upcomingQueries.sync`, `apps/web/app/routes/app/groups/entry/loadEntry.ts`, `apps/web/app/routes/app/groups/entry/EntryCancelledBanner.tsx`, `apps/web/app/routes/app/groups/entry/EntryWithRow.tsx`, `apps/web/app/routes/app/groups/entry/useLiveEntry.ts`, `apps/web/app/lib/timeline/entryPage.sync.ts`, `apps/web/app/routes/app/groups/timeline/daySummary`, `apps/web/app/routes/app/groups/timeline/easy`, `apps/web/app/routes/app/groups/timeline/useTimelineData.ts`, `apps/web/app/routes/app/groups/timeline/timelineRows.ts`, `apps/web/app/routes/app/groups/timeline/removeLast.ts`, `apps/web/app/routes/app/groups/timeline/useEasyTiles.ts`, `apps/web/app/routes/app/groups/timeline/RemoveLastEntry.tsx`, `apps/web/app/routes/app/groups/timeline/edit/route.tsx`, `apps/web/app/lib/timeline/daySummary.sync.ts`, `apps/web/app/lib/timeline/easyEntries.sync.ts`, `apps/web/app/lib/timeline/timelineDays.ts`, `apps/web/app/lib/timeline/timeline.sync.ts`, `apps/web/app/routes/app/groups/todo/loadTodo.ts`, `apps/web/app/routes/app/groups/todos/new/route.tsx`, `apps/web/app/lib/todos/todos.sync.ts` | — |
 | `code-health-7` | hold | `code-health-3`, `contract-migrations`, `code-health-6` | `apps/web/app/lib/core/refusals.test.ts`, `apps/web/app/lib/appointments/appointments.sync.ts`, `apps/web/app/lib/appointments/series.sync.ts`, `apps/web/app/lib/care-periods/carePeriods.sync.ts`, `apps/web/app/lib/assistant/quickEntry.sync.ts`, `apps/web/app/lib/profiles/conditions.sync.ts`, `apps/web/app/lib/todos/entryTodos.sync.ts`, `apps/web/app/lib/tags/tags.sync.ts`, `apps/web/app/lib/todos/todos.sync.ts`, `packages/data/src/services/upserted.ts`, `packages/data/src/services/upserted.int.test.ts`, `packages/data/src/services/todoService.ts`, `packages/data/src/services/serviceLayout.test.ts` | — |
 | `code-health-8` | done | `code-health-3` | `scripts/build/planRefs.test.mjs` | — |
-| `code-health-12` | — | `code-health-8` | `scripts/build/planRefs.test.mjs`, `packages/data/src/db/` | packages/ half of the plan-reference comment sweep (B-1090) |
+| `code-health-12` | — | `code-health-8` | `scripts/build/planRefs.test.mjs` | packages/ half of the plan-reference comment sweep (B-1090) |
 | `code-health-13` | — | `code-health-12` | — | — |
 | `code-health-4` | done | `simple-mode` | `packages/data/src/constants/roles.ts`, `packages/data/src/constants/roleCopies.test.ts`, `packages/data/src/domain/todos/todoRules.ts`, `packages/data/scripts/googleSmoke.ts`, `packages/notifications/src/templates/groupInvite.tsx`, `packages/notifications/src/templates/joinRequests.tsx`, `packages/notifications/src/templates/staffGroupChange.tsx`, `apps/web/app/lib/app-shell/groupSetup.ts`, `apps/web/app/routes/app/groups/layout/setupRedirect.ts`, `apps/web/app/routes/app/groups/settings/assistants/assistants.ts`, `apps/web/app/routes/app/groups/settings/groupSettings.ts`, `apps/web/app/routes/app/groups/settings/members/invites.ts`, `apps/web/app/routes/app/groups/timeline/InviteSomeoneCard.tsx`, `apps/web/app/routes/admin/group/`, `apps/web/app/routes/connectors/connect/ConnectConsent.tsx`, `scripts/eslint/`, `eslint.config.js` | to write (B-363), cut from code-health-2 by its planner, 2026-11-28; the planner's findings are in plans/code-health-2-prd.md Notes. The call-site sweep touches data-rights' and account-security-2's hot files: that part waits for both. |
 | `code-health-5` | done | `code-health-4`, `data-rights`, `account-security-2` | `packages/data/src/services/careGroupMemberService.ts`, `packages/data/src/services/careGroupInviteService.ts`, `packages/data/src/services/careGroupService.ts`, `packages/data/src/services/groupAdminService.ts`, `packages/data/src/services/assistantRequestService.ts`, `packages/data/src/services/calendarSettingService.ts`, `packages/api/src/connectors/connect.ts`, `packages/api/src/connectors/tools/groupOverview.ts`, `packages/api/src/connectors/mcp.int.test.ts`, `apps/web/app/routes/app/groups/settings/details/route.tsx`, `apps/web/app/routes/app/groups/profile/profileWorld.tsx`, `scripts/eslint/role-guard.mjs`, `scripts/eslint/rules.test.mjs` | The services' and API's role-name sweep (B-1060), cut from code-health-4 |
@@ -257,11 +257,11 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1079 | change | triaged | code-health-7 |  | todoService's upsert onto createIfAbsent (empties serviceLayout.test.ts's todoService exception) |
 | B-1081 | change | landed | fixes-perf | prd/fixes-perf | Drop the savepoint a service's own transaction opens inside a sync write (two of a PATCH's round trips), keeping replayed DELETEs and nothingUpdated updates applied |
 | B-1082 | bug | landed | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx: the list's Tag filter ?tag= narro… |
-| B-1083 | feature | triaged | jot |  | Jot: quick entry renamed Jot, opened from a raised center button in the phone tab bar into a… |
+| B-1083 | feature | in-progress | jot | prd/jot | Jot: quick entry renamed Jot, opened from a raised center button in the phone tab bar into a… |
 | B-1086 | change | triaged | code-health-9 |  | Move the last device SQL into area *.sync.ts files (the member looks hook, the invite card, the medication page loader, the pass route): empties code-health-3's device SQL guard in libLayout.test.ts |
 | B-1088 | change | triaged | code-health-9 |  | The medications sweeps of code-health-7: the three lib/medications device writers onto the shared refuse, invalid and canWrite, medicationService onto the one invalid, medicationFormData and medicationStatusForm onto formString, and the medications sheet routes' shouldRevalidate onto the shared one |
 | B-1089 | bug | staging | fixes-tooling | prd/fixes-tooling | Browser check flake: layout-offline.spec.mjs 'online: nothing left pending' reads the pending key right after the server shows cards, before the client's clearPending runs (failed once at load 12, passed alone 3x) |
-| B-1090 | chore | in-progress | code-health-12 | prd/code-health-12 | Rewrite the plan-reference comments ('slice N', PRD names) under packages/ (about 331 lines in 268 files) to say what the code does, extending the plan-reference guard's swept list; plus any files code-health-8 left over |
+| B-1090 | chore | ready | code-health-12 | prd/code-health-12 | Rewrite the plan-reference comments ('slice N', PRD names) under packages/ (about 331 lines in 268 files) to say what the code does, extending the plan-reference guard's swept list; plus any files code-health-8 left over |
 | B-1092 | feature | triaged | quick-entry-find |  | Jot can search and filter the timeline by symptoms, medication doses, or any other filter we can… |
 | B-1093 | feature | triaged | quick-entry-find |  | Jot can search anything, not just filter; may need a keyword to trigger search |
 | B-1096 | chore | triaged | fixes-nit |  | Move the medication list, weekly and emergency print sheets into a shared print feature folder so the booklet stops importing route folders |
@@ -272,7 +272,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1106 | bug | landed | med-intervals | prd/med-intervals | Switching a medication from a clock schedule to an interval drops yesterday's clock slots, so its given and missed doses vanish from yesterday and missed |
 | B-1107 | bug | landed | med-intervals | prd/med-intervals | Timeline medication strip shows the wrong next interval dose after today's last one: it assumes tomorrow repeats today's first time |
 | B-1108 | bug | landed | med-intervals | prd/med-intervals | A from-given interval dose overdue over a day gets different slot ids depending on when it's logged, so two offline members can write duplicates |
-| B-1109 | bug | ready | fixes-bug |  | CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d… |
+| B-1109 | bug | landed | fixes-bug |  | CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d… |
 | B-1110 | bug | landed | med-intervals | prd/med-intervals | Saving a medication form drops an interval schedule's own amount (only the connector can set it), so an edit silently clears it |
 | B-1111 | change | landed | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/routes/app/groups/timeline/ (part of B-907) |
 | B-1112 | change | landed | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/components/ui/ (part of B-907) |
@@ -283,7 +283,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1117 | chore | triaged | code-health-13 |  | Widen the plan-reference guard to comments naming a topic without the word PRD (hyphenated topic names from the PRD table, like '(appointments-2)', '(tags-2)': about 455 lines in 307 files, most in apps/), and rewrite them to say what the code does |
 | B-1118 | change | landed | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in the app/groups/booklet/ and periods/ tests (part of B-907) |
 | B-1119 | change | landed | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in the app/groups/medication/ tests (part of B-907) |
-| B-1120 | bug | in-progress | fixes-bug | prd/fixes-bug | Weekly sheet lays out each day by the present schedule only, not the timing that day had, so a mid-week schedule change (clock or interval) prints wrong lines for the earlier days |
+| B-1120 | bug | landed | fixes-bug | prd/fixes-bug | Weekly sheet lays out each day by the present schedule only, not the timing that day had, so a mid-week schedule change (clock or interval) prints wrong lines for the earlier days |
 | B-1121 | change | triaged | fixes-ui |  | Name Jot in the marketing copy: the features page's quick-entry section and the home page's one-line logging line say Jot (B-1083's marketing half) |
 | B-1122 | bug | triaged | fixes-tooling |  | CI flake: packages/data/src/db/resetStaging.int.test.ts: resetStaging wipes everything but real sign-ins, reseeds, and … |
 
@@ -1284,9 +1284,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1083 · feature · Jot: quick entry renamed Jot, opened from a raised center button in the phone tab bar into a…
 
-- status: triaged
+- status: in-progress
 - prd: jot
-- owner:
+- owner: prd/jot
 - commit:
 
 - 2026-11-28 (Robert Bo Davis): From the inbox: Jot: quick entry renamed Jot, opened from a raised center button in the phone tab bar into a centered window; the full-app timeline drops its own entry box / Mockup (approved 2026-11-28): https://claude.ai/artifact/J6AuvXYCmSfmxrPBrT5Bno. Name: 'Jot' everywhere users see quick entry (app, marketing copy). Tab bar (phones): one glass pill 56px tall, Timeline and Providers left, Medications and Planner right, a 68px Jot circle centred and raised above the bar's top edge with its own shadow. Circle: solid deep navy in light mode, white in dark mode; a thin inner ring 3px in from the edge, 1.5px, finer than the icon; pen and squiggle icon (a slanted pen above a wavy line, custom SVG, not the edit Pencil) about 40px, the ring and icon both primary (lighter indigo on navy, the app's indigo on white). The current-section pill can't slide across the centre gap: slide within each side or fade across. Tab bar glass more see-through in both themes (about 40% surface, was 85% light, 70% dark), stronger blur. Window: centred (the kit Sheet in a centred placement, not a new overlay), starts one line, grows and shrinks with the box smoothly (--motion, none under reduced motion), moves up above the on-screen keyboard. Hints only as today: examples on focus of the empty box, usual and recent under the sparkles button; nothing else in the window. Placeholder: 'Jot down what happened…'. Header quick entry button goes on phones (wide screens keep it and the / and Cmd/Ctrl+K shortcut). Once this ships, the full-app timeline removes its inline quick entry box; easy mode keeps its box.
@@ -1324,10 +1324,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1090 · chore · Rewrite the plan-reference comments ('slice N', PRD names) under packages/ (about 331 lines in 268 files) to say what the code does, extending the plan-reference guard's swept list; plus any files code-health-8 left over
 
-- status: in-progress
+- status: ready
 - prd: code-health-12
 - owner: prd/code-health-12
-- commit:
+- commit: 56ab0b6fd
 
 - 2026-11-28 (plan/code-health-8): Cut from B-1080 by the code-health-8 planner, 2026-11-28: code-health-8 sweeps apps/ and scripts/ and adds the guard's swept list; this is the packages/ half.
 - 2026-11-28 (plan/code-health-8): Moved to code-health-12 (code-health-10 was already taken by B-1078).
@@ -1431,7 +1431,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1109 · bug · CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d…
 
-- status: ready
+- status: landed
 - prd: fixes-bug
 - owner:
 - commit: 6b5e0d389
@@ -1514,6 +1514,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 - 2026-11-29 (plan/code-health-12): Filed by the code-health-12 planner (2026-11-29, decided by skeptic s128, ask a497): B-1090's note flagged these; code-health-12's six slices are full with the guard's current matches. Area and doc names (app-shell, ui-kit, care-periods) are not plan references; single-word topic names can't be matched safely.
 - 2026-11-29 (Robert Bo Davis): Proposed code-health-13 (after code-health-12): code-health-12's follow-up, about 455 lines in 307 files, far too big for a fix.
+- 2026-11-29 (prd/code-health-12): code-health-12 left 7 free-limits-2 hot files in the guard's LEFT (one plan-naming line each): packages/api/src/callLimits.ts:10, packages/api/src/care-groups/groups.ts:24, packages/auth/src/limits.ts:6, packages/auth/src/tickets.ts:27, packages/data/src/db/schema/auth/legalAcceptance.ts:15, oauth.ts:19, user.ts:42. Sweep them once free-limits-2 lands, then collapse SWEPT's four packages/ prefixes to packages/ (apps/ and scripts/ are already whole).
 
 ### B-1118 · change · Tests: drop word-for-word copy pins in the app/groups/booklet/ and periods/ tests (part of B-907)
 
@@ -1535,10 +1536,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1120 · bug · Weekly sheet lays out each day by the present schedule only, not the timing that day had, so a mid-week schedule change (clock or interval) prints wrong lines for the earlier days
 
-- status: in-progress
+- status: landed
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: e45940031
 
 - 2026-11-29 (prd/med-intervals): From med-intervals slice 7: loadWeeklyData loads no scheduleChanges; the PRD says the sheet reads the timing each day had. Fix: read scheduleHistory per day in weeklySheet.ts.
 

@@ -14,12 +14,11 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State                               | Merge     |
-| ----- | ------ | ----------------------------------- | --------- |
-| 106   | B-1101 | done on dev (763676fc2), no commits | —         |
-| 107   | B-1100 | merged                              | 9b312258c |
-| 108   | B-1099 | merged                              | 0a94ebf20 |
-| 109   | B-1103 | merged                              | 669d80c07 |
+| Slice | Item   | State  | Merge     |
+| ----- | ------ | ------ | --------- |
+| 110   | B-1120 | merged | e45940031 |
+
+**Wave 37** (2026-11-29): synced with dev; B-1109 closed (same ci-key as B-1101, its run predates the fix 50fa546d1; project-data test passes with an empty HOME). Slice 110 (B-1120) started on opus; hot files `apps/web/app/routes/app/groups/medications/print/week/`. Slice 110 merged e45940031; CI components green (run 46251027852); slice worktree removed; dev synced (69a1c4c36, seed refactors from dev); components recheck on the synced tip under way. No browser checks needed (`risa browser --changed`); `datastore:reset` was denied by the permission classifier, no stack in this worktree.
 
 **Wave 30 landed** (2026-11-28): PR #357 (dev 25fd267), Codex clean, CI full green (run 46191467761) + components recheck after a forced dev sync (run 46193386601); to-test `2026-11-28-1654-fixes-bug.md`. B-1049 (test only), B-1053, B-1071 done; prd-code-health-4 told B-1071 is in dev. Slice worktrees removed.
 
@@ -29,7 +28,13 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 33 landed** (2026-11-28): PR #375 (dev e65b9e8), Codex clean on the synced head, CI components green (run 46209216897) + components recheck after a forced dev sync (dev brake B-1071; run 46209946598); to-test `2026-11-28-2019-fixes-bug.md`. B-1094 done. Slice worktree removed.
 
-**Wave 34 (running, 2026-11-28):** slices 106-108 (B-1101, B-1100, B-1099); restarted by the dispatcher with three triaged items after the user's "Close it out" (said while idle). 108 after 107. All three slices handed off; 107 at 9b312258c, 108 at 0a94ebf20; CI components run 46224073782: only B-1101's project-data failure (fails on dev; Risa bug, the backlog session owns it now, agreed to land past it). Backlog asked for B-1103 (build brake) as slice 109, in this wave; message Capt Rios (prd-code-health-8) and the backlog when it's on dev. PR #385 open; Codex out of credits (land --no-review, say so). Tip e25b49a5: components run 46225028246 and integration run 46225486167 green but for B-1101; build job runs only in full, full run 46225833470 green but for B-1101 (build passes: B-1103 holds). Browser roundtrip + live-notes pass. Landing (tier full, --no-review). For landing docs: a dose PATCH setting deleted_at null is now the deleter's own Undo (restoreOwnDose); removeDoses scrubs the device copy like the server. Held: B-750, B-752; B-1046 open for report 2.
+**Wave 34 landed** (2026-11-29): PR #385 (dev f578a12e4), Codex out of credits (--no-review), CI full green but for B-1101 (run 46229360107; build job passes, B-1103 brake lifted) after three forced dev syncs (med-intervals, Risa 0.2.8); browser roundtrip + live-notes pass; to-test `2026-11-29-0037-fixes-bug.md`. B-1099, B-1100, B-1103 done; B-1101 reopened (Risa renders the inbox prompt from the live store; the backlog session owns it). Backlog and Capt Rios told. Slice worktrees removed.
+
+**Wave 35 check** (2026-11-29, after a restart): no landing journal, no slice worktrees or unmerged slices; ingest found nothing new; the only triaged fixes-bug item is B-1101 (backlog session's). Nothing runnable: rotated to close.
+
+**Wave 36 check** (2026-11-29, after a restart): no journal, no slice worktrees; ingest found nothing; no triaged fixes-bug items (B-1101 has left the topic). Closing (`risa rm fixes-bug`).
+
+**Next:** check `risa backlog list` for triaged fixes-bug items; none means rotate (a standing topic with nothing runnable closes). Held: B-750, B-752; B-1046 open for report 2.
 
 ## Wave 1
 
@@ -1186,3 +1191,16 @@ CI's build job fails on dev (run 46224088357, dev 763676fc): `pnpm build:budget`
 
 - Find what put Yjs in a chunk the `app` group counts (a static import of a live-notes module where a lazy one belongs, or a chunk now named into `app`), and move it back behind the lazy note editor boundary so `yjs`, `y-*`, `@tiptap/` and `prosemirror-` stay out of `entry` and `app`. Fix the cause; don't raise the ceiling or loosen `forbidden` (say in the hand-off what grew if the app group is still over once Yjs is out, and only then propose a ceiling with the numbers).
 - `pnpm build && pnpm build:budget` passes on the slice tip; any unit test `budget.mjs` has stays green. Nothing in how notes load or edit changes.
+
+## Wave 37
+
+One item, from med-intervals slice 7's hand-off: the weekly print sheet ignores mid-week schedule changes (B-1120).
+
+### Slice 110: the weekly sheet lays out each day by the schedule it had (B-1120)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/medications.md · Tests: unit · Check: apps/web/app/routes/app/groups/medications/print/week/weeklySheet.test.ts
+
+`loadWeeklyData` loads no schedule changes and `weeklySheet.ts` lays every day out by each medication's present `schedule` (`slotTimes(m.schedule, passes)`), so a clock or interval change mid-week prints the new lines on the days before it (`risa backlog show B-1120`). The med-intervals PRD says the sheet reads the timing each day had.
+
+- Load the group's `medicationChange` entries from the sheet's first day on (as `lib/medications/dueDoses.sync.ts` does for `scheduleHistory`) in `loadWeeklyData` and `useWeeklySheet`, and build each day's lines from `scheduleHistory(...).slotsOn(day)` (`@caretook/data/schema`'s `scheduleHistory.ts`) rather than the present schedule. A week with no change prints exactly as today. Don't edit `packages/data/src/db/` (code-health-12's hot files): use `scheduleHistory` as it is; if it can't serve the sheet, say so in the hand-off.
+- Unit test (`weeklySheet.test.ts`, fictional medications): a clock change and an interval change mid-week each give the old lines on the days before and the new lines from the change on; a week with no change is unchanged.
