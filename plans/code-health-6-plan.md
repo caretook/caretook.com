@@ -19,7 +19,7 @@
 | 1     | 1    | merged                                             | 6b730bdc8 (75ce7e84d, d7c108373)               |
 | 2     | 2    | started                                            |                                                |
 | 3     | 2    | started                                            |                                                |
-| 4     | 2    | started                                            |                                                |
+| 4     | 2    | handed off (f010c3c88, reviewed)                   |                                                |
 | 5     | 2    | started                                            |                                                |
 | 6     | 2    | handed off (7f2d83c12, reviewed; merges after 2–5) |                                                |
 
