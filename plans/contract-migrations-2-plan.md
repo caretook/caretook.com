@@ -8,15 +8,15 @@
 
 **Landing mode:** run everything through (dispatcher start, 2026-11-29): start every ready slice, land each green wave, ask only real questions via `risa ask`.
 
-**Now:** wave 1 landed in dev as def6d047e (PR #426, CI full green run 46279457612, `--no-review`: Codex out of credits); report filed; care-groups.md folded. Next: wave 2 (slice 5, opus), from a fresh session after rotate. Slice 5 adds a migration, so its tier is full. Docs to fold at its landing: todos.md (`todo.event_id` out of Drizzle, still in the database and device schema, dropped in `-3`; FK stays until then); sync.md/data-layer.md had no simple-mode or whole-table lines to change.
+**Now:** wave 1 landed in dev as def6d047e (PR #426, CI full green run 46279457612, `--no-review`: Codex out of credits); report filed; care-groups.md folded. Wave 2 started 2026-11-29: slice 5 worktree `contract-migrations-2-5`, agent on opus handed off 3416712b4, merged; B-1062 done. Wave 2 CI full run 46280876561: brake; branch failures: format of this plan (fixed), fixtureShape.browser.test.tsx (event_id: no such server column) sent to slice 5 agent as a fix. Slice 5 adds a migration, so its tier is full. Docs to fold at its landing: todos.md (`todo.event_id` out of Drizzle, still in the database and device schema, dropped in `-3`; FK stays until then); sync.md/data-layer.md had no simple-mode or whole-table lines to change.
 
-| Slice | Wave | State   | Merge into `prd/contract-migrations-2` (slice commits) |
-| ----- | ---- | ------- | ------------------------------------------------------ |
-| 1     | 1    | merged  | 08275e9cd (cd59a9dee)                                  |
-| 2     | 1    | merged  | 9cd55fa55 (50d1ab80f)                                  |
-| 3     | 1    | merged  | f6385ea2c (6659f9fbb)                                  |
-| 4     | 1    | merged  | ed1101673 (5f2540c19)                                  |
-| 5     | 2    | planned |                                                        |
+| Slice | Wave | State  | Merge into `prd/contract-migrations-2` (slice commits) |
+| ----- | ---- | ------ | ------------------------------------------------------ |
+| 1     | 1    | merged | 08275e9cd (cd59a9dee)                                  |
+| 2     | 1    | merged | 9cd55fa55 (50d1ab80f)                                  |
+| 3     | 1    | merged | f6385ea2c (6659f9fbb)                                  |
+| 4     | 1    | merged | ed1101673 (5f2540c19)                                  |
+| 5     | 2    | merged | 50e7465e5 (3416712b4)                                  |
 
 **Backlog:** claim each item when its first slice starts; `risa backlog done` when its last slice merges.
 
