@@ -17,7 +17,7 @@ export const listGroups = defineTool({
   name: "list_groups",
   title: "Connected care groups",
   description:
-    "The care groups this connection reaches: each one's id and name, the care recipient's preferred name, whether this connection may add entries there, and whether the group's owner made it read only. Pass a group's id or name as the group argument of other tools.",
+    "The care groups this connection reaches: each one's id and name, the care recipient's preferred name, whether this connection may add entries there, and whether the group's owner made it read only. Give other tools a group's id or name as their group argument.",
   scope: "read",
   input: z.object({}),
   annotations: READ_ANNOTATIONS,
