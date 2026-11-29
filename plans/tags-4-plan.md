@@ -4,14 +4,22 @@
 
 ## Status
 
-| Slice | Wave | State   | Merge into `prd/tags-4` (slice commits) |
-| ----- | ---- | ------- | --------------------------------------- |
-| 1     | 1    | planned |                                         |
-| 2     | 1    | planned |                                         |
-| 3     | 1    | planned |                                         |
-| 4     | 2    | planned |                                         |
-| 5     | 3    | planned |                                         |
-| 6     | 4    | planned |                                         |
+**From the user:** none yet.
+
+**Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
+
+**History:** earlier hand-offs and landed waves' rows are in [`plans/tags-4-history.md`](tags-4-history.md) (`risa status-trim`).
+
+**Now (2026-11-28):** wave 4 (slice 6, opus, merged af5846588, with B-1095) is **landing**: components verdict `flake` on 6ae8d5ef (run 46211842205; the flake is `assistantAction.int.test.ts`, outside the branch's files), Codex clean on 6ae8d5e (PR #377), docs folded into `docs/domain/tags.md` (88baf76f5, docs only after the clean verdict). B-972 and B-1095 done. After the landing: report, then `risa rm tags-4` (last wave).
+
+| Slice | Wave | State                    | Merge into `prd/tags-4` (slice commits) |
+| ----- | ---- | ------------------------ | --------------------------------------- |
+| 1     | 1    | merged                   | 7e738f7d8 (1363a73c9)                   |
+| 2     | 1    | merged                   | ee10842f2 (dd68e8369)                   |
+| 3     | 1    | merged                   | 9efb7b67f (12c7f2d9f)                   |
+| 4     | 2    | merged                   | 6d14b245f (346d6dd5a)                   |
+| 5     | 3    | landed                   | 432ea8b5b (ae88d9c6e)                   |
+| 6     | 4    | running (opus, tags-4-6) |                                         |
 
 ## Architectural decisions
 

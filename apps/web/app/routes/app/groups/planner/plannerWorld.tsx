@@ -16,6 +16,7 @@ import * as newTodo from "../todos/new/route";
 import * as todos from "../todos/route";
 import * as past from "./past/route";
 import * as planner from "./route";
+import * as tagsTab from "./tags/route";
 
 // The Planner's component tests share one fictional world, on a fixed clock
 // (`fixClock(NOW)` from test/found.ts, before building it):
@@ -140,13 +141,14 @@ export const TIMELINE_URL = `/app/groups/${GROUP}/timeline`;
 export const entryUrl = (id: string) => `/app/groups/${GROUP}/entries/${id}`;
 
 /**
- * The Planner's three tabs (Planner, Past, and Todos with its sheets), a
+ * The Planner's four tabs (Upcoming, Past, Todos with its sheets, and Tags), a
  * todo's page, the timeline with its sheets (the Dose sheet too), and the
  * entry page.
  */
 export const PLANNER_ROUTES: DeviceRoute[] = [
   { path: "/app/groups/:groupId/planner", module: planner },
   { path: "/app/groups/:groupId/planner/past", module: past },
+  { path: "/app/groups/:groupId/planner/tags", module: tagsTab },
   {
     path: "/app/groups/:groupId/todos",
     module: todos,

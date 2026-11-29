@@ -10,15 +10,19 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State                                            | Merge     |
-| ----- | ------ | ------------------------------------------------ | --------- |
-| 100   | B-1049 | merged (already fixed by data-rights; test only) | 490073328 |
-| 101   | B-1053 | merged                                           | 8d9a348ac |
-| 102   | B-1071 | merged (app gzip 488065 -> 351314 B)             | daed7796b |
+| Slice | Item   | State         | Merge     |
+| ----- | ------ | ------------- | --------- |
+| 105   | B-1094 | merged (opus) | 48807e7a0 |
 
-**Wave 28 landed** (2026-11-28): PR #354 (dev 1c2b872), Codex clean, CI components flake (run 46186862084; todayCard, filed B-1065); to-test `2026-11-28-1540-fixes-bug.md`. B-1056, B-1058 done.
+Wave 33: slice 105 (B-1094) handed off (slice check green) and merged as 48807e7a0; CI components green (run 46209216897); dev sync needed no merge; worktree removed; PR #375 open, Codex review out; agent on opus; hot files set to the two print blocks and their new test.
 
-**Wave 30 running** (sync skipped: dev shared no file): slices 100, 101 merged; CI integration green on 788a5f75 (run 46190748308). B-1071 (dev build over budget, a brake holding code-health-4's landing): code-health-4 bisected it to quick-entry-3's 9741f478a, so slice 102 takes it; message prd-code-health-4 when it lands in dev. Slice 102 merged. Full tier green on 14e3d7d4 (run 46191467761); PR #357 open, Codex review waiting; docs folded (live-notes, assistant). After landing: tell prd-code-health-4 B-1071 is in dev, then rotate (past soft context limit). B-1049 decided as a label ("Removed time"), no scrub change. B-1046 stays open for report 2 (empty after the logo, reopen fixed it: likely the local database not answering after an iOS resume); it needs a lead before a slice. Held: B-750 (only once its notes name files), B-752 (only if B-753's watchdog names a recurrence). Gotcha: prettier pads the Status table, so match rows by number, not text.
+**Wave 30 landed** (2026-11-28): PR #357 (dev 25fd267), Codex clean, CI full green (run 46191467761) + components recheck after a forced dev sync (run 46193386601); to-test `2026-11-28-1654-fixes-bug.md`. B-1049 (test only), B-1053, B-1071 done; prd-code-health-4 told B-1071 is in dev. Slice worktrees removed.
+
+**Wave 31 landed** (2026-11-28): PR #368 (dev 7d63d9050), Codex clean, CI integration green (run 46205145978) after a forced dev sync (dev brake n290, B-1071 build job); to-test `2026-11-28-1915-fixes-bug.md`. B-1066 done. Slice worktree removed.
+
+**Wave 32 landed** (2026-11-28): PR #372 (dev 5fa83e1), Codex clean, CI components green (run 46208002065) after two forced dev syncs (dev brake n290, B-1071 build job; tags-4 waves 1-2 landed meanwhile); to-test `2026-11-28-1954-fixes-bug.md`. B-1087 done. Slice worktree removed.
+
+**Next (wave 34):** nothing else runnable. B-1046 stays open for report 2 (needs a lead). Held: B-750, B-752. Gotcha: prettier pads the Status table, so match rows by number, not text.
 
 ## Wave 1
 
@@ -1095,3 +1099,42 @@ Dev's build job fails its budget (`pnpm build && pnpm build:budget`; CI run 4618
 - Find the static path from the app shell to yjs (the build's chunk graph or a `vite build` with the module ids), and cut it: load the quick entry sheet's heavy part lazily (`React.lazy` or a dynamic `import()` on open), or import the pure helper from its own module instead of a barrel that drags live-notes in. Keep quick entry working from every group page, opening as fast as it does now on a warm cache.
 - `pnpm build && pnpm build:budget` passes locally: no forbidden module in `entry` or `app`, and the app group back under its ceiling. Don't raise the ceiling or edit the forbidden list.
 - Tests: keep the quick entry component tests green; add a unit test only if you add a helper. Say the app group's gzip before and after in the hand-off.
+
+## Wave 31
+
+One wrong-data fix, held until code-health-5 (whose hot file it is) landed. All test data fictional. No migration.
+
+### Slice 103: deleting a care group skips its pending join-request emails (B-1066)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/care-groups.md, docs/domain/notifications.md · Tests: integration
+
+`careGroupService.skipGroupMail` (`packages/data/src/services/careGroupService.ts`) skips a deleted group's pending outbox rows by reminder key, by a `/app/groups/<id>` link in the text, and by invite keys. Join mail is keyed `<kind>:<requestId>:<userId>` (`packages/api/src/care-groups/joinRequests.ts`, `joinMailer`), and `joinDeclined` links only to `/app`, so a pending decline email still goes out after the group is gone (`risa backlog show B-1066`, Codex on PR #353).
+
+- Before the cascade removes them, collect the group's join-request ids (`careGroupJoinRequest`) and skip pending rows keyed `joinRequested:<id>:%`, `joinApproved:<id>:%` and `joinDeclined:<id>:%`, the same way invite keys are matched. Another group's join mail stays pending.
+- Integration test (`groupDelete.int.test.ts`): a group with a declined join request whose `joinDeclined` email is pending is deleted; that row is `skipped` with `groupDeleted`, and a pending join email for another group is untouched.
+
+## Wave 32
+
+One wrong-data fix, held until tags-4 wave 1 (whose hot file it is) landed in dev. All test data fictional. No migration.
+
+### Slice 104: a settings refresh keeps the server's providers layout (B-1087)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/app-shell.md · Tests: unit
+
+`refresh` in `apps/web/app/lib/app-shell/me.ts` caches the server's settings after `rpc.me.get()`, but its `cacheSettings` call lists every field except `providersView`, so a providers layout changed on another device never reaches this device's cache (`risa backlog show B-1087`, found by tags-4 slice 2).
+
+- Add `providersView: me.providersView` to that `cacheSettings` call, beside `tagsView`. Nothing else in the refresh changes.
+- Unit test (`me.test.ts`): a refresh whose `me.get` answers with a `providersView` other than the cached one leaves the server's `providersView` in the cache (the same shape as the existing refresh tests for the other fields).
+
+## Wave 33
+
+One wrong-markup fix found by care-booklet slice 2. It touches only `components/medications/`, outside every running topic's hot files. All test data fictional. No migration.
+
+### Slice 105: print blocks get unique heading ids (B-1094)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/medications.md · Tests: component · Check: apps/web/app/components/medications/printBlocks.browser.test.tsx
+
+`PrintAllergies` and `PrintConditions` (`apps/web/app/components/medications/`) hard-code `id="print-allergies"` / `id="print-conditions"` on their `<h2>` and point `aria-labelledby` at them, so a page that renders either block twice (the care booklet's front page and its medication list) duplicates the ids and each section can be labelled by the other copy's heading (`risa backlog show B-1094`).
+
+- In each block, take the heading id from React's `useId()` and use it for both the `<h2 id>` and the section's `aria-labelledby`. Keep `data-print-section`, `data-print-allergies` and `data-print-conditions` exactly as they are (print CSS, `MedicationSheet.tsx` and tests select on them). Nothing else changes.
+- Component test (new `printBlocks.browser.test.tsx`): render each block twice on one page (fictional allergies and conditions); every `id` on the page is unique, and each section's accessible name comes from its own heading (`aria-labelledby` resolves to an `<h2>` inside that same section).

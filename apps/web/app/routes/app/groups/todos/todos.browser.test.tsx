@@ -120,7 +120,7 @@ describe("the todo list", () => {
     await expect
       .element(
         page
-          .getByRole("navigation", { name: "Upcoming, past or todos" })
+          .getByRole("navigation", { name: "Upcoming, past, todos or tags" })
           .getByRole("link", { name: "Todos" }),
       )
       .toHaveAttribute("aria-current", "page");
