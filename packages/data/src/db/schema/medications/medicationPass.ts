@@ -109,7 +109,11 @@ const passFields = {
 };
 
 /** A pass's content: used on create, and on update against the merged row. */
-export const medicationPassContentZSchema = z.object(passFields);
+export const medicationPassContentZSchema = z.object({
+  ...passFields,
+  // Left out: unchanged on a save.
+  timing: passTimingZSchema.optional(),
+});
 export type MedicationPassContent = z.output<typeof medicationPassContentZSchema>;
 export type MedicationPassContentInput = z.input<typeof medicationPassContentZSchema>;
 

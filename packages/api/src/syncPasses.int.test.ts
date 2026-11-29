@@ -145,6 +145,48 @@ describe("sync.upload: medication_pass", () => {
     expect(page.data.filter((e) => e.id === entryId)).toHaveLength(1);
   });
 
+  it("applies a timing on PUT and PATCH (JSON text, null back to the clock), and replays with one entry", async () => {
+    const { owner, viewer, group, recipient } = await setup();
+    const id = randomUUID();
+    const every = (hours: number) => ({
+      type: "interval",
+      everyMinutes: hours * 60,
+      from: "due",
+      startsAt: "2026-11-18T15:30:00.000Z",
+    });
+    const row = { name: "Comfort", time: "07:30", timing: JSON.stringify(every(6)) };
+    const ops = [
+      putOp("medication_pass", id, passRow(group.id, recipient.id, row)),
+      patchOp("medication_pass", id, { timing: JSON.stringify(every(4)), updated_at: MOVED_AT }),
+    ];
+    const pass = async () => ok(await medicationPassService.getById(viewer.ctx, id));
+    const moves = async () =>
+      ok(
+        await timelineEntryService.list(viewer.ctx, { groupId: group.id, kinds: ["medicationChange"] }),
+      ).data.filter((e) => (e.details as PassMovedDetails).change === "passMoved");
+
+    expect(await outcomes(owner.api, ops.slice(0, 1))).toEqual(["applied"]);
+    expect(await pass()).toMatchObject({ time: "07:30", timing: every(6) });
+    for (let i = 0; i < 2; i++) {
+      expect(await outcomes(owner.api, ops)).toEqual(["applied", "applied"]);
+      expect(await pass()).toMatchObject({ time: "07:30", timing: every(4) });
+      expect(await moves()).toMatchObject([
+        { id: passMovedId(id, MOVED_AT), details: { beforeTiming: every(6), afterTiming: every(4) } },
+      ]);
+    }
+
+    expect(
+      await outcomes(owner.api, [
+        patchOp("medication_pass", id, { timing: null, updated_at: "2026-11-18T10:00:00.000000Z" }),
+      ]),
+    ).toEqual(["applied"]);
+    expect((await pass())?.timing).toBeNull();
+    expect(await moves()).toHaveLength(2);
+    expect(await outcomes(owner.api, [patchOp("medication_pass", id, { timing: "every 4 hours" })])).toEqual([
+      "medicationPassService:invalid",
+    ]);
+  });
+
   it("deletes a pass, rewriting schedules; the device's own rewrite then changes nothing", async () => {
     const { owner, viewer, group, morning, evening } = await setup();
     const medication = ok(
