@@ -1,4 +1,5 @@
 import type { SearchPageData } from "./loadSearch";
+import type { TaggedRecordIdRow } from "~/lib/tags/tags.sync";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useLocation } from "react-router";
@@ -10,11 +11,12 @@ import {
   subscribeSearchIndexChanges,
   subscribeSearchIndexStatus,
 } from "~/lib/search/search.sync";
+import { taggedRecordIdsQuery } from "~/lib/tags/tags.sync";
 import { parseSearch } from "@caretook/data/domain";
 import { loadSearch } from "./loadSearch";
 
 const serverStatus = () => "preparing" as const;
-const NO_LINKS: { id: string }[] = [];
+const NO_LINKS: TaggedRecordIdRow[] = [];
 
 /**
  * The search page's results, live: the loader's first (so Back shows the
@@ -34,11 +36,8 @@ export function useSearchPage(
   const { search } = useLocation();
   const { q, all, period, tag } = parseSearchPage(search);
   const watched = JSON.stringify([...(tag ? [tag] : []), ...matchingTagIds(tags, parseSearch(q))]);
-  const links = useLiveQuery<{ id: string }>(
-    "SELECT id FROM record_tag WHERE group_id = ? AND tag_id IN (SELECT value FROM json_each(?)) ORDER BY id",
-    [groupId, watched],
-    NO_LINKS,
-  );
+  const linksQuery = taggedRecordIdsQuery(groupId, watched);
+  const links = useLiveQuery<TaggedRecordIdRow>(linksQuery.sql, linksQuery.params, NO_LINKS);
   const linkKey = links.map((l) => l.id).join(",");
   // B-979: rerun on the tags' names and colors rather than have the chips read the live tags by id:
   // one key, no change to the results' shape, and a deleted or merged tag drops off (or a rename
