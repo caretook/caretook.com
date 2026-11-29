@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { emptyTodosText } from "~/lib/todos/todoList";
 import { renderWithDevice } from "../../../../../test/device";
 import { todo } from "../../../../../test/fixtures";
 import { fixClock } from "../../../../../test/found";
@@ -16,6 +17,7 @@ import {
   THERAPY,
   TODOS_URL,
 } from "./plannerWorld";
+import { emptyPastText, emptyUpcomingText } from "./upcomingFilters";
 
 // Every list page's search and filter bar (B-680): the same bar on
 // medications, providers, the Planner's tabs and Todos; on the Planner it acts
@@ -100,9 +102,7 @@ describe("the Planner's text", () => {
     await userEvent.click(filterButton());
     await userEvent.click(page.getByRole("menuitemradio", { name: "Sam Okafor", exact: true }));
     await expect.poll(() => device.location()).toContain(`author=${SAM.id}`);
-    await expect
-      .element(page.getByText("No past events by Sam Okafor matching “OLDER VÍSIT 29”."))
-      .toBeVisible();
+    await expect.element(page.getByText(emptyPastText("Sam Okafor", "OLDER VÍSIT 29"))).toBeVisible();
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
 
     await userEvent.clear(page.getByRole("searchbox"));
@@ -121,7 +121,7 @@ describe("the Planner's text", () => {
     await expect.poll(() => document.querySelectorAll("main [data-planner-todo]").length).toBe(1);
 
     await type("zzz");
-    await expect.element(page.getByText("No upcoming events or todos matching “zzz”.")).toBeVisible();
+    await expect.element(page.getByText(emptyUpcomingText("all", null, "zzz"))).toBeVisible();
 
     await userEvent.click(tab("Past"));
     await expect.poll(() => device.location()).toBe(PAST_URL);
@@ -135,7 +135,7 @@ describe("the Planner's text", () => {
     await expect.element(page.getByText("Fax the therapy form")).toBeVisible();
 
     await type("nothing like it");
-    await expect.element(page.getByText("No open todos matching “nothing like it”.")).toBeVisible();
+    await expect.element(page.getByText(emptyTodosText("everyone", "nothing like it"))).toBeVisible();
     await userEvent.click(tab("Upcoming"));
     await expect.poll(() => device.location()).toBe(PLANNER_URL);
     await expect.poll(() => box()?.value).toBe("");
