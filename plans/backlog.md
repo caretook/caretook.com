@@ -270,7 +270,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1132 | plan | triaged | shift-scheduling |  | Shift scheduling in the Planner: blocks of time to cover, members signing up for shifts, a week view of the gaps (brainstorm) |
 | B-1133 | plan | triaged | card-avatars |  | Avatars on cards: work out with the user what an avatar on an event card or timeline row means (who added it, who's assigned, who was there) and how to show each, in an interactive session |
 | B-1134 | chore | staging | hosting |  | Before the next staging candidate cut: run free-limits-2's read-only shared-inbox-key count on staging (the query in ask a507); above 0, the user picks which account keeps each inbox before migration 0055's unique index reaches staging |
-| B-1135 | bug | in-progress | fixes-bug | prd/fixes-bug | Reset staging fails: the wipe deletes from admin_audit_log, which the app role can't DELETE since the audit log went append-only (B-332); keep APP_APPEND_ONLY_TABLES out of the wipe |
+| B-1135 | bug | ready | fixes-bug | prd/fixes-bug | Reset staging fails: the wipe deletes from admin_audit_log, which the app role can't DELETE since the audit log went append-only (B-332); keep APP_APPEND_ONLY_TABLES out of the wipe |
 
 ## Items
 
@@ -1328,9 +1328,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1135 · bug · Reset staging fails: the wipe deletes from admin_audit_log, which the app role can't DELETE since the audit log went append-only (B-332); keep APP_APPEND_ONLY_TABLES out of the wipe
 
-- status: in-progress
+- status: ready
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: 9c0595ea3
 
 - 2026-11-29 (Robert Bo Davis): Run 46283259367 (2026-11-29 16:18Z): DELETE FROM admin_audit_log, permission denied (42501), resetStaging.ts:106. Last success 2026-11-28 13:37Z, before append-only reached staging in rc/20261129-1327. Fix: wipeStaging skips APP_APPEND_ONLY_TABLES (rolesSql.ts) like KEPT_TABLES; the audit FKs already SET NULL on user/group delete. Add a test that the wipe never names an append-only table.
