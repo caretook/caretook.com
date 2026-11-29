@@ -10,8 +10,20 @@ import type { SyncDb } from "../sync";
 /** A page's id: its `?pages=` token (lowercase, no commas). */
 export type BookletPageId = string;
 
-/** What a page's `Sheet` is given: its starting rows and the moment the booklet opened. */
-export type BookletSheetProps<T> = { groupId: string; initial: T; now: Date };
+/** What a page says about itself to other pages: the parts of its descriptor a cover can list. */
+export type BookletPageSummary = { id: BookletPageId; title: string; purpose: string; marks: string | null };
+
+/**
+ * What a page's `Sheet` is given: its starting rows, the moment the booklet
+ * opened and, from the booklet, the pages being printed (ticked), in print
+ * order, itself included.
+ */
+export type BookletSheetProps<T> = {
+  groupId: string;
+  initial: T;
+  now: Date;
+  pages?: readonly BookletPageSummary[];
+};
 
 /** One booklet page: a descriptor exported as `page` from a file in the booklet's `pages/` folder. */
 export type BookletPage<T> = {
