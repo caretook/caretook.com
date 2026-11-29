@@ -21,17 +21,17 @@ import {
   SIGN_OUT_FAILED,
 } from "./devices";
 
-// `/app/settings/devices` (quick-fixes slice 29, security review S-3): every
+// `/app/settings/devices` (security review S-3): every
 // browser signed in to this account, and signing one out, or every other one.
 // Better Auth's own session calls, so online only. A device signed out here
 // can't sign in to PowerSync again once its token (15 minutes) runs out, and
 // goes to sign-in the next time it's online. Session tokens never reach the
 // page: the action looks the token up by the session's id.
 //
-// After the sessions, the member's connected AI assistants (connectors
-// slice 5): `connector.listMine` and `connector.revoke`, online too. Their
-// tokens never reach the page either. Then the connect guide (connectors-2
-// slice 1), by the member's groups on the device: the off note while none
+// After the sessions, the member's connected AI assistants:
+// `connector.listMine` and `connector.revoke`, online too. Their
+// tokens never reach the page either. Then the connect guide,
+// by the member's groups on the device: the off note while none
 // allows assistants.
 
 export const meta = () => [{ title: "Devices · Settings · Caretook" }];

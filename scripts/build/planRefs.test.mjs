@@ -27,7 +27,12 @@ const SWEPT = [
   "scripts/",
   "apps/web/test/",
   "apps/web/react-router.config.ts",
-  "apps/web/app/routes/app/groups/",
+  "apps/web/app/routes/",
+  "apps/web/app/root.tsx",
+  "apps/web/app/root.browser.test.tsx",
+  "apps/web/app/entry.server.tsx",
+  "apps/web/app/.server/",
+  "apps/web/app/libLayout.test.ts",
 ];
 
 /**
@@ -61,6 +66,8 @@ const LEFT = {
   "apps/web/app/routes/app/groups/timeline/timelineTagFilter.browser.test.tsx": { topic: "fixes-ui" },
   "apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx": { topic: "fixes-ui" },
   "apps/web/app/routes/app/groups/timeline/todayCard.browser.test.tsx": { topic: "fixes-ui" },
+  "apps/web/app/routes/app/layout/signOut.browser.test.tsx": { topic: "fixes-ui" },
+  "apps/web/app/routes/marketing/site/seo.test.ts": { topic: "fixes-ui" },
 };
 
 const root = fileURLToPath(new URL("../../", import.meta.url));

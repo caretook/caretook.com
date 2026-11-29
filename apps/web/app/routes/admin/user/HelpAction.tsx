@@ -13,7 +13,7 @@ import { HELP_COPY } from "./helpActions";
 // One action on an account's page: a button that opens a confirm with a
 // required reason, posting to the page's action. The result is announced
 // beside the button; a refusal stays in the dialog. Help actions bring their
-// own words; the admin actions (slice 3) pass theirs, and any extra fields.
+// own words; the admin actions pass theirs, and any extra fields.
 
 type Target = { intent: HelpIntent; copy?: undefined } | { intent: AccountActionIntent; copy: ActionCopy };
 

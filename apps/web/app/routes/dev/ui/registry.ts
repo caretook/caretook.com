@@ -91,16 +91,16 @@ export const GALLERY: readonly GallerySection[] = [
   { id: "section", title: "Section (a banded Page)", Section: SectionBandsSection },
   { id: "type", title: "Type", Section: TypeSection },
   { id: "choice-dialog", title: "ChoiceDialog", Section: ChoiceDialogSection },
-  // ui-kit-2 (slice 5): motion.
+  // Motion.
   { id: "motion", title: "Motion", Section: MotionSection },
-  // ui-kit-3 (slice 2): the accents and the icon chip.
+  // The accents and the icon chip.
   { id: "icon-chip", title: "IconChip and the accents", Section: IconChipSection },
-  // fixes-ui (slice 13): the hour-first time picker.
+  // The hour-first time picker.
   { id: "time-select", title: "TimeSelect", Section: TimeSelectSection },
-  // fixes-ui (slice 92): the full-page loader inside the /app frame.
+  // The full-page loader inside the /app frame.
   { id: "page-loading", title: "PageLoading", Section: PageLoadingSection },
-  // fixes-ui (slice 95): form tabs, in the page tabs' look (B-694).
+  // Form tabs, in the page tabs' look (B-694).
   { id: "form-tabs", title: "FormTabs", Section: FormTabsSection },
-  // tags-3 (slice 2): the round swatch choice, moved out of the avatar card.
+  // The round swatch choice, moved out of the avatar card.
   { id: "swatch", title: "Swatch and SwatchGroup", Section: SwatchSection },
 ];
