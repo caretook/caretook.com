@@ -21,6 +21,7 @@
 - 2026-11-29 (new session, after an interruption): no landing journal; git matches _Status_. Wave boundary backlog check: nothing new. **Wave 3 (slice 3) started:** worktree `.loops/free-limits-2-3`, agent spawned on opus.
 - Staging gate: no staging credentials here (local env read refused); filed as `--waits` question a507 (skeptic s130 ask). Wave 3 lands nothing in dev before the answer.
 - Slice 3 handed off (check green, bd0fdf112); merged 74cb6f83e. `invites` browser check: run 1 passed, run 2 (48 s later) hit `USER_LIMITS.default` 429s (per-user 300/min, from run 1's calls), not this slice's limits: rerun more than a minute apart. Docs at landing: api.md _Limits_ (invite.signUp 10/h IP, 20/h domain, 30/h link; accessCode.signUp 10/h IP, 20/h domain), auth.md link sign-up bullet covers every kind.
+- Wave 3 CI: integration green (run 46245224635, c81e5822). Slice 3 worktree removed. Sync: no merge needed. Docs folded (auth.md, api.md). PR #402 open; Codex review and changed browser checks running. Landing still waits on staging gate a507.
 - **Wave 3 (slice 3).** Before it lands in dev: the staging gate (_How to run this plan_). `risa anchors` warns slice 3 names 5 files (budget ~4); plan as is unless the planner splits it. Expect the dev brake B-1103 refusal at land: `risa sync --force`, recheck.
 
 | Slice | Wave | State  | Merge into `prd/free-limits-2` (slice commits) |
