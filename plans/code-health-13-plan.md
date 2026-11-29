@@ -14,7 +14,7 @@
 
 **Wave 3:** landed in dev as 37eb90bfa via PR #417 (2026-11-29), CI components green (run 46264777813, 89945a85); Codex out of credits, landed --no-review; report filed. Slice 3: 62 comment lines in 39 files, `NAMED` has `apps/web/app/lib/`; `LEFT` gained three `lib/medications/` files (med-intervals; they still name `data-rights`, slice 6 retries). Worktree removed; hot files back to the guard alone.
 
-**Wave 4:** started 2026-11-29 (fresh session after rotation). Running at start: fixes-bug, free-limits-2 (no hot files under `routes/app/groups/`; tags-4 and med-intervals planned, so `planner/` and `medications/` are swept). Hot set to the guard plus `apps/web/app/routes/app/groups/`. Slice 4 handed off (66 comment lines in 49 files; `NAMED`'s 12 `apps/` entries collapsed to `apps/`; nothing skipped, `LEFT` unchanged) and merged as 6337d4ea9; CI components run next. Docs at landing: none until slice 6 (loop.md guard line).
+**Wave 4:** started 2026-11-29 (fresh session after rotation). Running at start: fixes-bug, free-limits-2 (no hot files under `routes/app/groups/`; tags-4 and med-intervals planned, so `planner/` and `medications/` are swept). Hot set to the guard plus `apps/web/app/routes/app/groups/`. Slice 4 handed off (66 comment lines in 49 files; `NAMED`'s 12 `apps/` entries collapsed to `apps/`; nothing skipped, `LEFT` unchanged) and merged as 6337d4ea9. CI components green (run 46266164177, 5518a103); sync skipped (dev shares no file). PR #419 opened (GitHub GraphQL 504s twice, retry went through); Codex review waiting. Docs at landing: none until slice 6 (loop.md guard line).
 
 **Lesson:** after hand-editing the Status table, run `pnpm exec prettier --write` on the plan before a CI run.
 
