@@ -27,14 +27,14 @@ Notes for every wave:
 
 **Fifth session (2026-11-29), run-through:** landing mode run everything through. Ingest empty; synced dev fc218cbf1 (brought migrations 0056, 0057: `datastore:reset` before browser checks; B-1127 Jot first-tap render is in). Wave 28: slices 124 (B-1126 Jot window clipped by the keyboard, standalone), 125 (B-1128 focus Jot's field in the tap; waits for 124), 126 (B-1136 pull-to-refresh spinner pinned, primary colour). Slices 127 (B-1138 sticky shrinking header) and 128 (B-1139 Reload prompt too high; waits for 124) added on the user's word; so is 129 (B-1140 Jot first open still slow; after 124, and 125 now waits for 129). **At landing:** message the backlog session (ListAgents `backlog (caretook)`) that wave 28 is in dev with B-1126, B-1128, B-1136, B-1138, B-1139, B-1140 (it cuts the staging candidate then), and name any that slipped to a later wave. Models: opus for all. Hot: `components/quick-entry/`, `components/ui/Sheet`, `lib/app-shell/keyboard`, `routes/app/layout/`, `routes/app/groups/timeline/`, `components/ui/Toast`, `app.css`, `routes/app/groups/layout/`, `lib/assistant/`.
 
-| Slice | Item   | State                                  | Merge     |
-| ----- | ------ | -------------------------------------- | --------- |
-| 124   | B-1126 | merged                                 | fcc309488 |
-| 125   | B-1128 | waits for 129                          |           |
-| 126   | B-1136 | merged                                 | 090242e73 |
-| 127   | B-1138 | working (opus)                         |           |
-| 128   | B-1139 | handed off 42d5769cc (merge after 127) |           |
-| 129   | B-1140 | working (opus)                         |           |
+| Slice | Item   | State          | Merge     |
+| ----- | ------ | -------------- | --------- |
+| 124   | B-1126 | merged         | fcc309488 |
+| 125   | B-1128 | waits for 129  |           |
+| 126   | B-1136 | merged         | 090242e73 |
+| 127   | B-1138 | merged         | 35680bf84 |
+| 128   | B-1139 | merged         | 6ba81b705 |
+| 129   | B-1140 | working (opus) |           |
 
 **Wave 25 landed 2026-11-28** as dev ca413eb91 through PR #381 (Codex clean on 03f5566 after 2 rounds; docs fold after it), CI components green (run 46217822666, 03f5566c); landed on an unsynced tip (dev's 2 commits shared no file). to-test/2026-11-28-2204-fixes-ui.md; report filed. Slices 116 (B-1084 pass log ⋯ via `EntryMenu`, `usePassLogRemoval`, Undo re-logs via `relogPassLog`; opus, c02cc7195), 117 (B-1085 condensed `ASIDE_CLASS[look]` one 24px line, ⋯ and avatar side by side; opus, d25eaac6f), 118 (B-1091 `ListFilter`; sonnet, b2115bcbe), 119 (B-1048 symptom and tag counts link; opus, 4f9dbe973), 120 (B-1047 `usePullToRefresh`, standalone only; opus, c839dee42, Codex fix bd408070c), 121 (B-1070 meta 'the free shared care journal', decided by skeptic s120, ask a474; sonnet, b29c9b39b). Browser `--changed`: 5/5 pass after `datastore:reset` (sync had brought migrations: reset after every sync that brings them). Codex follow-ups: B-1099 (Undo re-logs as new rows, credited to the undoer, drops tags), B-1100 (delete under a filter deletes only the visible doses), both fixes-bug. Docs folded into timeline, app-shell, marketing. Slice worktrees removed. Waiting: B-1052 (todo Undo as the shared toast) until code-health-6 frees `routes/app/groups/planner/` (its hot files): slice table above: none in flight.
 
