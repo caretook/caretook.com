@@ -8,16 +8,16 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher). Slice agents on opus.
 
-**Now (2026-11-29):** wave 5: slice 5 handed off (825f59b63: 89 comment lines in 65 service files; `SWEPT` collapsed to `packages/data/`) and merged as 4f154fee9; wave run green (integration, run 46251774546, on 75d03c9e); `risa sync` had nothing to merge; PR #408 open; Codex out of credits (review exit 4), so it lands with `--no-review`. Slice 5 keeps its worktree until landing. Hot files: the guard plus `packages/data/src/services/`. Waves 1–4 landed (wave 4 via PR #407, dev 74bd66d, without Codex review: out of credits). `LEFT` so far (all free-limits-2, no longer running: slice 6 retries them): `packages/auth/src/limits.ts`, `tickets.ts`, `packages/data/src/db/schema/auth/legalAcceptance.ts`, `oauth.ts`, `user.ts`. Lessons: run Prettier after every _Status_ edit; dev moves fast, so `risa sync` can say "no merge" and `risa pr` still ask for one moments later: rerun `risa sync`; land carries a full green over a dev sync with a components recheck.
+**Now (2026-11-29):** wave 6: slice 6 handed off (6a2bd00bc, 49 comment lines in the 36 `fixes-ui` files; `SWEPT`'s `apps/` prefixes collapsed to `apps/`; `packages/` keeps four prefixes) and merged as 56ab0b6fd; B-1090 done; hot files back to the guard. CI components green on 6017f6d3 (run 46252892584); slice worktree removed; `risa sync` needed no merge; PR #410 open, Codex review waiting. `LEFT` noted on B-1117; docs: `docs/agents/loop.md` still accurate, nothing to fold. Next: triage review, land at components, report, `risa status-trim`, `risa rm code-health-12`. `LEFT` still holds seven free-limits-2 files, one line each: `packages/api/src/callLimits.ts:10`, `packages/api/src/care-groups/groups.ts:24`, `packages/auth/src/limits.ts:6`, `packages/auth/src/tickets.ts:27`, `packages/data/src/db/schema/auth/legalAcceptance.ts:15`, `oauth.ts:19`, `user.ts:42`; once swept, `packages/` collapses too. Lessons: run Prettier after every _Status_ edit; dev moves fast, so rerun `risa sync` if `risa pr` asks for a merge.
 
-| Slice | Wave | State   | Merge into `prd/code-health-12` (slice commits) |
-| ----- | ---- | ------- | ----------------------------------------------- |
-| 1     | 1    | landed  | 93c65dff8 (549102efd)                           |
-| 2     | 2    | landed  | 81ec88e1e (518daafea)                           |
-| 3     | 3    | landed  | 62946ec88 (25d887abb)                           |
-| 4     | 4    | landed  | 5c6cf3bbb (2ff1f884b)                           |
-| 5     | 5    | merged  | 4f154fee9 (825f59b63)                           |
-| 6     | 6    | planned |                                                 |
+| Slice | Wave | State  | Merge into `prd/code-health-12` (slice commits) |
+| ----- | ---- | ------ | ----------------------------------------------- |
+| 1     | 1    | landed | 93c65dff8 (549102efd)                           |
+| 2     | 2    | landed | 81ec88e1e (518daafea)                           |
+| 3     | 3    | landed | 62946ec88 (25d887abb)                           |
+| 4     | 4    | landed | 5c6cf3bbb (2ff1f884b)                           |
+| 5     | 5    | landed | 4f154fee9 (825f59b63)                           |
+| 6     | 6    | merged | 56ab0b6fd (6a2bd00bc)                           |
 
 **Backlog:** claim B-1090 when slice 1 starts; `risa backlog done` it when slice 6 merges.
 

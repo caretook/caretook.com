@@ -15,10 +15,10 @@ import {
   world,
 } from "./timelineWorld";
 
-// The timeline's header on a phone and a desktop (quick-fixes slice 39): the
+// The timeline's header on a phone and a desktop: the
 // latest vitals only from `sm`, and the care period in each day's sticky
-// header instead of the page's. The + menu is on each day's heading
-// (quick-fixes slice 44): today's adds start at now, another day's at 12:00.
+// header instead of the page's. The + menu is on each day's heading:
+// today's adds start at now, another day's at 12:00.
 
 const ready = () => waitUntil(() => rows().length > 0, "the first rows");
 const addButton = () => page.getByRole("button", { name: "Add to Today" });
