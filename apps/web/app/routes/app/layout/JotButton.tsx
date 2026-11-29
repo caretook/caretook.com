@@ -1,12 +1,13 @@
 import { JotIcon } from "~/components/quick-entry/JotIcon";
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
 import { useKeyboardOpen } from "~/lib/app-shell/keyboard";
-import { openQuickEntry } from "~/lib/assistant/quickEntryOpen";
+import { openQuickEntry, warmQuickEntry } from "~/lib/assistant/quickEntryOpen";
 
 /**
  * The one Jot button (B-1129): Jot's mark (`JotIcon`, a `primary` disc) with
  * a thin white rim and a `primary` glow (`jot-glow`, app.css), named Jot,
- * opening the quick entry sheet (`openQuickEntry`). No text beside it, on the
+ * opening the quick entry sheet (`openQuickEntry`; pressing it readies the
+ * sheet first, `warmQuickEntry`). No text beside it, on the
  * user's word. The kit's `Button` has no raised-circle form, so it's a plain
  * button styled here. Two places:
  *
@@ -24,6 +25,7 @@ export function JotButton({ place, className = "" }: { place: "bar" | "corner"; 
   return (
     <button
       type="button"
+      onPointerDown={warmQuickEntry}
       onClick={openQuickEntry}
       aria-haspopup="dialog"
       aria-label={JOT}

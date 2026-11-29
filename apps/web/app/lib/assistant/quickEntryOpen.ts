@@ -31,6 +31,24 @@ const isOpen = () => open;
 const isOffered = () => offered;
 const no = () => false;
 
+// Asking the sheet to get ready (`warmQuickEntry`): a signal, not a state, so
+// each group layout's sheet hears it while it's mounted.
+const warmers = new Set<() => void>();
+
+/**
+ * Get the quick entry sheet ready to open, as an opener is pressed (its
+ * `pointerdown`, before the click): the group layout's sheet opens the box's
+ * device reads now (`QuickEntrySheet`), if it hasn't on idle already.
+ */
+export const warmQuickEntry = () => {
+  for (const warm of warmers) warm();
+};
+/** Hear `warmQuickEntry` (the sheet); returns the cleanup. */
+export const onWarmQuickEntry = (warm: () => void) => {
+  warmers.add(warm);
+  return () => void warmers.delete(warm);
+};
+
 /** Open the quick entry sheet (on a group page; elsewhere nothing shows it). */
 export const openQuickEntry = () => setOpen(true);
 /** Close the quick entry sheet. */
