@@ -286,7 +286,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1145 | change | triaged | fixes-ui |  | Timeline rows: the ⋯ menu sits above the author's avatar in both looks (Condensed puts it to the… |
 | B-1146 | feature | triaged | med-intervals-2 |  | As-needed medications: a minimum hours between doses (e.g. at least 4 h), shown on Today and the… |
 | B-1147 | bug | triaged | fixes-ui |  | Jot dialog: the label and close X should sit in the modal's top padding, so the 'Jot down what… |
-| B-1148 | bug | inbox |  |  | Jot symptom/vitals parsing misses a unit before the number or with no space: 'bpm 97' and 'bpm97'… |
+| B-1148 | bug | triaged | fixes-bug |  | Jot symptom/vitals parsing misses a unit before the number or with no space: 'bpm 97' and 'bpm97'… |
 
 ## Items
 
@@ -1483,9 +1483,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1148 · bug · Jot symptom/vitals parsing misses a unit before the number or with no space: 'bpm 97' and 'bpm97'…
 
-- status: inbox
-- prd:
+- status: triaged
+- prd: fixes-bug
 - owner:
 - commit:
 
 - 2026-11-29 (Robert Bo Davis): From the inbox: Jot symptom/vitals parsing misses a unit before the number or with no space: 'bpm 97' and 'bpm97' fail while '97bpm' and '97 bpm' work; '97hr' fails while '97 hr' works. Fix every match type (all units and kinds) and add table tests covering each spacing and order: number then unit with and without a space, unit then number with and without a space (user, 2026-11-29) (inbox key 82900d6c8ce2)
+- 2026-11-29 (Robert Bo Davis): Triaged to fixes-bug: wrong parse of what the user typed (wrong behaviour or data); the fix is the matcher plus a table test over every unit and kind for each spacing and order
