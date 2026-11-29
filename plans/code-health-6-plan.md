@@ -17,7 +17,7 @@
 | Slice | Wave | State                                              | Merge into `prd/code-health-6` (slice commits) |
 | ----- | ---- | -------------------------------------------------- | ---------------------------------------------- |
 | 1     | 1    | merged                                             | 6b730bdc8 (75ce7e84d, d7c108373)               |
-| 2     | 2    | started                                            |                                                |
+| 2     | 2    | merged                                             | ebc2fa9c2 (dce895a58)                          |
 | 3     | 2    | started                                            |                                                |
 | 4     | 2    | handed off (f010c3c88, reviewed)                   |                                                |
 | 5     | 2    | started                                            |                                                |
