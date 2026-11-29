@@ -12,11 +12,11 @@ import { cachedSettings } from "~/lib/app-shell/me";
 import { useGroup } from "~/lib/app-shell/group";
 import { shownPlace } from "~/lib/appointments/entryPlace";
 import { isUpcoming, listedDay, upcomingOrderIn } from "~/lib/appointments/upcoming";
-import { contactsQuery } from "~/lib/appointments/upcomingQueries.sync";
+import { upcomingQueries } from "~/lib/appointments/upcomingQueries.sync";
 import { timeRange, upcomingTitle } from "~/lib/appointments/upcomingLabels";
 import { VISIT_PREP_HEADING, visitPrepSection } from "~/lib/appointments/visitPrep";
 import { loadVisitPrepData, loadVisitWindow } from "~/lib/appointments/visitPrep.sync";
-import { readRows, toTimelineEntries, upcomingWindow } from "~/lib/timeline/timeline.sync";
+import { readRows, toTimelineEntries } from "~/lib/timeline/timeline.sync";
 import { entryTodosQuery } from "~/lib/todos/entryTodos.sync";
 import { toTodos } from "~/lib/todos/todos.sync";
 import { BookletPageHeader } from "../BookletPageHeader";
@@ -33,6 +33,7 @@ import { MarksLine, MedicationChangeRows, WriteInLines } from "../WriteIn";
 
 /** How far ahead the sheet looks for Events, in days. */
 export const VISIT_NOTES_DAYS = 14;
+const DAY_MS = 86_400_000;
 /** Answer lines under each question. */
 export const ANSWER_LINES = 2;
 /** Blank question and answer pairs after the Event's todos. */
@@ -219,12 +220,16 @@ export const page: BookletPage<VisitNotesRows> = {
   orientation: "portrait",
   visible: () => true,
   load: async (db, groupId, now) => {
-    const window = upcomingWindow(groupId, { kind: "event", author: null }, now, VISIT_NOTES_DAYS);
+    // The Planner's queries (a wider window), cut to the sheet's days.
+    const queries = upcomingQueries(groupId, { kind: "event", author: null }, now);
     const [entryRows, contactRows] = await Promise.all([
-      readRows<EntryRow>(db, { sql: `SELECT * ${window.sql}`, params: window.params }),
-      readRows<ContactRow>(db, contactsQuery(window)),
+      readRows<EntryRow>(db, queries.entries),
+      readRows<ContactRow>(db, queries.contacts),
     ]);
-    const entries = toTimelineEntries(entryRows).filter((e) => !e.cancelledAt && isUpcoming(e, now));
+    const until = now.getTime() + VISIT_NOTES_DAYS * DAY_MS;
+    const entries = toTimelineEntries(entryRows).filter(
+      (e) => !e.cancelledAt && isUpcoming(e, now) && new Date(e.occurredAt).getTime() < until,
+    );
     const units = cachedSettings(db.userId).units;
     const notes = await Promise.all(
       entries.map(async (entry): Promise<VisitNote> => {
