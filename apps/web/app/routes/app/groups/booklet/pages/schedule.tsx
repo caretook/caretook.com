@@ -4,7 +4,7 @@ import type { LocalMedication, MedicationRow } from "~/lib/medications/medicatio
 import type { LocalPass, PassRow } from "~/lib/medications/medicationPasses.sync";
 import type { ContactRow } from "~/lib/appointments/upcomingQueries.sync";
 import type { TimelineEntry } from "~/lib/core/rpc";
-import type { EntryRow, LocalQuery } from "~/lib/timeline/timeline.sync";
+import type { EntryRow } from "~/lib/timeline/timeline.sync";
 import type { SyncDb } from "~/lib/sync";
 
 import { clockTime, medicationTitle, passLabel, scheduleText, slotTimes } from "@caretook/data/schema";
@@ -12,11 +12,11 @@ import { useId, useMemo } from "react";
 import { useGroup } from "~/lib/app-shell/group";
 import { isUpcoming, listedDay, upcomingOrderIn } from "~/lib/appointments/upcoming";
 import { timeRange, upcomingTitle } from "~/lib/appointments/upcomingLabels";
-import { contactsQuery } from "~/lib/appointments/upcomingQueries.sync";
+import { upcomingQueries } from "~/lib/appointments/upcomingQueries.sync";
 import { loadSchedulePasses, useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import { medicationsQuery, toMedications } from "~/lib/medications/medications.sync";
 import { useLiveQuery } from "~/lib/sync";
-import { readRows, toTimelineEntries, upcomingWindow } from "~/lib/timeline/timeline.sync";
+import { readRows, toTimelineEntries } from "~/lib/timeline/timeline.sync";
 import { BookletPageHeader } from "../BookletPageHeader";
 
 // The booklet's schedule sheet (read only): the day's medications by Med
@@ -172,12 +172,9 @@ export const scheduleSheet = ({
   };
 };
 
-const eventsQuery = (groupId: string, now: Date): LocalQuery => {
-  const window = upcomingWindow(groupId, { kind: "event", author: null }, now, SCHEDULE_DAYS);
-  return { sql: `SELECT * ${window.sql}`, params: window.params };
-};
-const eventContactsQuery = (groupId: string, now: Date) =>
-  contactsQuery(upcomingWindow(groupId, { kind: "event", author: null }, now, SCHEDULE_DAYS));
+/** The Planner's window of Events and their providers; `scheduleSheet` keeps the next 14 days. */
+const eventQueries = (groupId: string, now: Date) =>
+  upcomingQueries(groupId, { kind: "event", author: null }, now);
 
 type ScheduleRows = {
   medicationRows: MedicationRow[];
@@ -187,11 +184,12 @@ type ScheduleRows = {
 };
 
 const loadSchedule = async (db: SyncDb, groupId: string, now: Date): Promise<ScheduleRows> => {
+  const events = eventQueries(groupId, now);
   const [medicationRows, passRows, eventRows, contactRows] = await Promise.all([
     readRows<MedicationRow>(db, medicationsQuery(groupId)),
     loadSchedulePasses(db, groupId),
-    readRows<EntryRow>(db, eventsQuery(groupId, now)),
-    readRows<ContactRow>(db, eventContactsQuery(groupId, now)),
+    readRows<EntryRow>(db, events.entries),
+    readRows<ContactRow>(db, events.contacts),
   ]);
   return { medicationRows, passRows, eventRows, contactRows };
 };
@@ -249,9 +247,8 @@ function ScheduleSheetView({ groupId, initial, now }: BookletSheetProps<Schedule
   const meds = medicationsQuery(groupId);
   const medicationRows = useLiveQuery<MedicationRow>(meds.sql, meds.params, initial.medicationRows);
   const passes = useSchedulePasses(groupId, initial.passRows);
-  const events = eventsQuery(groupId, now);
+  const { entries: events, contacts } = eventQueries(groupId, now);
   const eventRows = useLiveQuery<EntryRow>(events.sql, events.params, initial.eventRows);
-  const contacts = eventContactsQuery(groupId, now);
   const contactRows = useLiveQuery<ContactRow>(contacts.sql, contacts.params, initial.contactRows);
   const timeZone = group.recipient?.timeZone;
   const sheet = useMemo(
