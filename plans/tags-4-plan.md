@@ -8,7 +8,7 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now (2026-11-28, wave 3):** slice 5 (opus) handed off and merged as 432ea8b5b; wave gate: `risa ci run components` requested. Slice 5 notes: `useTagsTab`/`loadTagsTab` take a third `filter` arg (slice 6); the tab's `?kind=` shares its name with Upcoming's (harmless); "See all" adds `?all=<kind>`. Worktree `tags-4-5` kept until green.
+**Now (2026-11-28, wave 3):** slice 5 (opus) merged as 432ea8b5b; components green (run 46208601825, on add8d27f); `risa sync`: no merge needed; worktree `tags-4-5` removed; tags doc folded (filter bar); PR #374 open, `risa review` waiting. Slice 5 notes: `useTagsTab`/`loadTagsTab` take a third `filter` arg (slice 6); the tab's `?kind=` shares its name with Upcoming's (harmless); "See all" adds `?all=<kind>`. Next: land wave 3, then rotate; wave 4 = slice 6 (opus).
 
 **Before (hand-over):** waves 1 (slices 1–3, PR #369) and 2 (slice 4, PR #371) **landed** in dev. Wave 2: merged 6d14b245f, `risa sync --force` past dev brake B-1071 as 7f612bf0d, components green (run 46207361737), Codex clean, tags doc folded; to-test `to-test/2026-11-28-1945-tags-4.md`, report a463. No slice worktrees left. Next session: wave 3 = slice 5 (the bar and its pure filter module; unit tests; model per the handbook's _Models_: opus, it has filter logic). Browser checks: `--changed` only, never `--suite` unasked (the user's standing rule). Filed earlier: B-1087 (fixes-bug), B-1089 (fixes-tooling flake). Notes: slice 1 changed `easyRoleRedirect` (easy roles on `/planner/tags` land on Upcoming; Past still goes to the Timeline); slice 4's row re-read on a row-only edit has no test of its own.
 
