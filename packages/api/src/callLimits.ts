@@ -352,16 +352,8 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
     unlimited: "static metadata, no database work",
   },
   "/api/calendar/:file": { kind: "public", limits: ["feed.ip", "feed.token"] },
-  "/api/google/connect": {
-    kind: "signed-in",
-    limits: [],
-    unlimited: "a redirect to Google for a member; its session read is in process",
-  },
-  "/api/google/callback": {
-    kind: "signed-in",
-    limits: [],
-    unlimited: "Google's redirect back with a one-use state; its session read is in process",
-  },
+  "/api/google/connect": signedIn,
+  "/api/google/callback": signedIn,
   "/api/reminders/unsubscribe/:token": {
     kind: "public",
     limits: [],
