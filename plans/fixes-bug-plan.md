@@ -28,7 +28,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 33 landed** (2026-11-28): PR #375 (dev e65b9e8), Codex clean on the synced head, CI components green (run 46209216897) + components recheck after a forced dev sync (dev brake B-1071; run 46209946598); to-test `2026-11-28-2019-fixes-bug.md`. B-1094 done. Slice worktree removed.
 
-**Wave 34 (running, 2026-11-28):** slices 106-108 (B-1101, B-1100, B-1099); restarted by the dispatcher with three triaged items after the user's "Close it out" (said while idle). 108 after 107. Held: B-750, B-752; B-1046 open for report 2.
+**Wave 34 (running, 2026-11-28):** slices 106-108 (B-1101, B-1100, B-1099); restarted by the dispatcher with three triaged items after the user's "Close it out" (said while idle). 108 after 107. All three slices handed off; 107 at 9b312258c, 108 at 0a94ebf20; CI components run out (the wave gate). For landing docs: a dose PATCH setting deleted_at null is now the deleter's own Undo (restoreOwnDose); removeDoses scrubs the device copy like the server. Held: B-750, B-752; B-1046 open for report 2.
 
 ## Wave 1
 
