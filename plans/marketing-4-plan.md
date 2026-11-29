@@ -10,11 +10,11 @@ _From the user:_ none yet.
 
 Wave 1 (slices 1 to 3) started 2026-11-29: worktrees `.loops/marketing-4-<n>` made, one background agent each; all three merged, wave CI run next, agents on sonnet (plan's `Model: sonnet`). Backlog: B-1035 only; nothing new for this topic.
 
-| Slice | Wave | State   | Merge into `prd/marketing-4` (slice commits) |
-| ----- | ---- | ------- | -------------------------------------------- |
-| 1     | 1    | merged  | b286bb120 (d371853c0) |
-| 2     | 1    | merged  | fad89cc73 (b1673e223) |
-| 3     | 1    | merged  | fea797cbf (b86556ddb) |
+| Slice | Wave | State  | Merge into `prd/marketing-4` (slice commits) |
+| ----- | ---- | ------ | -------------------------------------------- |
+| 1     | 1    | merged | b286bb120 (d371853c0)                        |
+| 2     | 1    | merged | fad89cc73 (b1673e223)                        |
+| 3     | 1    | merged | fea797cbf (b86556ddb)                        |
 
 ## Architectural decisions
 
