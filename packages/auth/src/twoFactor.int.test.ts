@@ -323,6 +323,39 @@ describe("signing in with two-factor on", () => {
     expect((await second.post("/two-factor/verify-backup-code", { code: backup })).status).toBe(401);
     expect(await second.user()).toBeNull();
   });
+
+  it.each(["/two-factor/verify-totp", "/two-factor/verify-backup-code"])(
+    "never trusts the device, even when asked to (%s)",
+    async (path) => {
+      const account = await enrolled();
+      const device = new Device();
+      expect(await (await signIn(device, account.email)).json()).toEqual(TWO_FACTOR_ANSWER);
+      const code = path.endsWith("totp") ? await codeFor(account.secret) : account.backupCodes[0];
+      const res = await device.post(path, { code, trustDevice: true });
+      expect(res.status).toBe(200);
+      expect(await device.user()).toBe(account.id);
+
+      expect.soft([...device.cookies.keys()].filter((name) => name.includes("trust_device"))).toEqual([]);
+      const trusted = await getDb()
+        .select()
+        .from(verificationSchema)
+        .where(
+          and(
+            eq(verificationSchema.value, account.id),
+            like(verificationSchema.identifier, "trust-device-%"),
+          ),
+        );
+      expect.soft(trusted).toEqual([]);
+
+      // The same client's next password sign-in still asks.
+      const before = await sessions(account.id);
+      const again = await signIn(device, account.email);
+      expect(await again.json()).toEqual(TWO_FACTOR_ANSWER);
+      expect(await sessions(account.id)).toBe(before);
+      expect(device.cookies.has(SESSION_COOKIE)).toBe(false);
+      expect(await device.user()).toBeNull();
+    },
+  );
 });
 
 describe("signing in without two-factor", () => {
