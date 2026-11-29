@@ -1,10 +1,11 @@
 import type { SignInMethod } from "~/lib/auth/accountUrls";
+import type { TwoFactorIntent } from "./account/TwoFactorStep";
 import type { Route } from "./+types/sign-in";
 
 import { Form, Link, redirect, useNavigation } from "react-router";
 import { Button, Field, LINK, TabNav } from "~/components/ui/plain";
 import { preloadLanding } from "~/lib/app-shell/preloadRoutes";
-import { accountUrls, parseSignInMethod } from "~/lib/auth/accountUrls";
+import { accountUrls, parseSignInMethod, parseTwoFactorEnd } from "~/lib/auth/accountUrls";
 import { authClient } from "~/lib/auth/auth-client";
 import { expireKeptCopy } from "~/lib/auth/keptCopy";
 import { finishPendingSignOut } from "~/lib/auth/pendingSignOut";
@@ -13,13 +14,17 @@ import {
   authMessages,
   isCodeShaped,
   isUnverified,
+  needsSecondFactor,
   normalizeCode,
   requestFailure,
+  twoFactorEnd,
+  twoFactorEndMessage,
   unreached,
 } from "~/lib/auth/authMessages";
 import { formString } from "~/lib/core/form";
 import { safeRedirect } from "~/lib/core/redirect";
 import { AuthCard, useSubmitOnce, EmailField, ErrorMessage, StatusMessage } from "./account/AuthCard";
+import { TwoFactorStep } from "./account/TwoFactorStep";
 
 // Shared by web + native: client-only, like every /app route.
 //
@@ -29,6 +34,11 @@ import { AuthCard, useSubmitOnce, EmailField, ErrorMessage, StatusMessage } from
 // address is the same whether or not it has an account (lib/auth/authMessages).
 // Each submit button stays disabled while any navigation is busy, so nothing
 // can be sent twice (B-1).
+//
+// With two-factor on, either way answers `twoFactorRedirect` instead of a
+// session, and the page moves to its second step (`?step=two-factor`, where
+// the server also sends an emailed link): the authenticator's code or a backup
+// code. A step that has ended (10 minutes, or its tries) starts over here.
 
 export function meta({}: Route.MetaArgs) {
   return [{ title: "Sign in · Caretook" }];
@@ -57,10 +67,39 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
     offlineTooLong: params.get("reason") === "offline",
     // A session check rate-limited twice, with nobody cached (lib/auth/session, B-130).
     rateLimited: params.get("reason") === "rate-limited",
+    twoFactor: params.get("step") === "two-factor",
+    twoFactorEnded: parseTwoFactorEnd(params.get("reason")),
   };
 }
 
-type ActionData = { intent: SignInMethod; sentTo?: string; error?: string };
+type ActionData = { intent: SignInMethod | TwoFactorIntent; sentTo?: string; error?: string };
+
+const TWO_FACTOR_INTENTS: readonly string[] = [
+  "two-factor-totp",
+  "two-factor-backup",
+] satisfies TwoFactorIntent[];
+const isTwoFactorIntent = (intent: string): intent is TwoFactorIntent => TWO_FACTOR_INTENTS.includes(intent);
+
+/** Finishes the second step with the authenticator's code or a backup code. */
+async function finishTwoFactor(
+  intent: TwoFactorIntent,
+  raw: string,
+  redirectTo: string,
+): Promise<ActionData> {
+  const backup = intent === "two-factor-backup";
+  const wrong = backup ? authMessages.backupCodeWrong : authMessages.twoFactorWrongCode;
+  const code = backup ? raw.trim() : normalizeCode(raw);
+  if (backup ? !code : !isCodeShaped(code)) return { intent, error: wrong };
+  const { error } = await (
+    backup ? authClient.twoFactor.verifyBackupCode({ code }) : authClient.twoFactor.verifyTotp({ code })
+  ).catch(unreached);
+  const ended = twoFactorEnd(error);
+  if (ended) throw redirect(accountUrls.twoFactorEnded(ended, redirectTo));
+  if (error) return { intent, error: requestFailure(error) ?? wrong };
+  sessionChanged();
+  preloadLanding(redirectTo);
+  throw redirect(redirectTo);
+}
 
 export async function clientAction({ request }: Route.ClientActionArgs): Promise<ActionData> {
   const form = await request.formData();
@@ -69,11 +108,15 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
   const redirectTo = safeRedirect(formString(form, "redirectTo"));
   // An offline sign-out's server half goes first: while it's owed, the next
   // session check would end the new session too. It fails only offline.
-  if ((await finishPendingSignOut()) === "pending")
+  if ((await finishPendingSignOut()) === "pending") {
+    if (isTwoFactorIntent(intent)) return { intent, error: authMessages.offline };
     return {
       intent: intent === "send-email" || intent === "code" ? "email" : "password",
       error: authMessages.offline,
     };
+  }
+
+  if (isTwoFactorIntent(intent)) return finishTwoFactor(intent, formString(form, "code"), redirectTo);
 
   if (intent === "send-email") {
     // One request, one email: the server adds the code to the link's email.
@@ -92,14 +135,15 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
     const code = normalizeCode(formString(form, "code"));
     const failed = (error: string) => ({ intent: "email" as const, sentTo: email, error });
     if (!isCodeShaped(code)) return failed(authMessages.wrongCode);
-    const { error } = await authClient.signIn.emailOtp({ email, otp: code }).catch(unreached);
+    const { data, error } = await authClient.signIn.emailOtp({ email, otp: code }).catch(unreached);
     if (error) return failed(requestFailure(error) ?? authMessages.wrongCode);
+    if (needsSecondFactor(data)) throw redirect(accountUrls.twoFactor(redirectTo));
     sessionChanged();
     preloadLanding(redirectTo);
     throw redirect(redirectTo);
   }
 
-  const { error } = await authClient.signIn
+  const { data, error } = await authClient.signIn
     .email({
       email,
       // No callbackURL: with one, Better Auth's client reloads the page itself,
@@ -112,6 +156,7 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
   if (isUnverified(error)) throw redirect(accountUrls.verifyEmail(email, redirectTo));
   // One message for every other failure: don't reveal which emails have accounts.
   if (error) return { intent: "password", error: requestFailure(error) ?? authMessages.wrongPassword };
+  if (needsSecondFactor(data)) throw redirect(accountUrls.twoFactor(redirectTo));
   sessionChanged();
   // The screen it lands on loads its chunks together, not one round at a time (B-764).
   preloadLanding(redirectTo);
@@ -124,7 +169,8 @@ const METHODS: { method: SignInMethod; label: string }[] = [
 ];
 
 export default function SignIn({ loaderData, actionData }: Route.ComponentProps) {
-  const { redirectTo, method, linkExpired, offlineTooLong, rateLimited } = loaderData;
+  const { redirectTo, method, linkExpired, offlineTooLong, rateLimited, twoFactor, twoFactorEnded } =
+    loaderData;
   // Busy from submit until the navigation it starts is idle: a successful sign-in
   // redirects, and the state is "loading" while /app's loaders run (up to the first
   // sync), so checking only "submitting" would re-enable the button for a second
@@ -135,10 +181,27 @@ export default function SignIn({ loaderData, actionData }: Route.ComponentProps)
   const busyIntent = busy ? formString(navigation.formData ?? new FormData(), "intent") : "";
   const result = actionData?.intent === method ? actionData : undefined;
 
+  if (twoFactor)
+    return (
+      <AuthCard title="Sign in to Caretook">
+        <TwoFactorStep
+          redirectTo={redirectTo}
+          error={
+            actionData?.error && isTwoFactorIntent(actionData.intent)
+              ? { intent: actionData.intent, message: actionData.error }
+              : undefined
+          }
+          busy={busy}
+          onSubmit={submitOnce}
+        />
+      </AuthCard>
+    );
+
   return (
     <AuthCard title="Sign in to Caretook">
       {offlineTooLong && <StatusMessage>{authMessages.offlineTooLong}</StatusMessage>}
       {rateLimited && <StatusMessage>{authMessages.sessionRateLimited}</StatusMessage>}
+      {twoFactorEnded && <ErrorMessage>{twoFactorEndMessage[twoFactorEnded]}</ErrorMessage>}
       <TabNav
         label="Ways to sign in"
         className="mx-auto"

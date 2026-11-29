@@ -1,5 +1,4 @@
 import type { Route } from "./+types/route";
-import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 
 import { canTagRecord } from "@caretook/data/schema";
@@ -41,11 +40,7 @@ export async function clientLoader({ params, context }: Route.ClientLoaderArgs) 
   return loadProvider(db, params.groupId, params.providerId);
 }
 
-/** Live queries keep the page current, so submissions need no reload. */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (formMethod) return false;
-  return defaultShouldRevalidate;
-}
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function Provider(props: Route.ComponentProps) {
   // Another provider is another page (and another document): start fresh.

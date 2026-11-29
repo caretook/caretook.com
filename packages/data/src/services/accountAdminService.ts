@@ -32,6 +32,7 @@ import {
   sessionSchema,
   setRoleZSchema,
   STAFF_REFUSAL_MESSAGES,
+  twoFactorSchema,
   userSchema,
   verificationSchema,
 } from "../db/schema";
@@ -56,6 +57,8 @@ import { auditActorId, staffRefusal } from "./staffAccess";
 // Admins also disable and re-enable accounts and change staff
 // roles, through the staff rules' guards: never yourself, never the last
 // admin. packages/auth refuses a disabled account everywhere it signs in.
+// They also reset an account's two-factor sign-in, for someone who lost both
+// the authenticator app and the backup codes.
 
 /** Who an account email goes to, for the injected mailer. */
 export type AccountMailUser = { id: string; email: string; name: string | null };
@@ -87,6 +90,7 @@ const accountColumns = {
   disabledAt: userSchema.disabledAt,
   disabledBy: userSchema.disabledBy,
   disabledReason: userSchema.disabledReason,
+  twoFactorEnabled: userSchema.twoFactorEnabled,
 };
 
 const accountRow = async (userId: string, tx?: Tx) => {
@@ -614,4 +618,59 @@ export const setRole = (ctx: ServiceContext, input: SetRoleInput) =>
     });
     if (isError(recorded)) return recorded;
     return { role };
+  }, ctx);
+
+/**
+ * Admins (`users.disable`): turn off an account's two-factor sign-in, with a
+ * reason, for someone who lost both the app and the backup codes. One
+ * transaction removes the enrolment, clears the flag, signs every session
+ * out, disconnects every assistant and records the audit entry. Never your
+ * own account (`accountAdmin:self`; turn it off in settings), and only when
+ * it's on (`accountAdmin:unchanged`). Returns how many sessions there were.
+ */
+export const resetTwoFactor = (ctx: ServiceContext, input: AccountHelpInput) =>
+  withTransaction(async (tx) => {
+    const target = await adminTarget(ctx, "users.disable", accountHelpZSchema, input, tx);
+    if (isError(target)) return target;
+    const { account } = target;
+    const actorId = auditActorId(ctx);
+    if (actorId === account.id) return refused("self");
+    if (!account.twoFactorEnabled) return refused("unchanged");
+
+    const removedTwoFactor = await dbMayFail(
+      () => tx.delete(twoFactorSchema).where(eq(twoFactorSchema.userId, account.id)),
+      "accountAdmin:query",
+    );
+    if (isError(removedTwoFactor)) return removedTwoFactor;
+    const updated = await dbMayFail(
+      () =>
+        tx
+          .update(userSchema)
+          .set({ twoFactorEnabled: false, updatedBy: ctx.authUser?.id ?? SYSTEM_USER.id })
+          .where(eq(userSchema.id, account.id)),
+      "accountAdmin:query",
+    );
+    if (isError(updated)) return updated;
+    const removed = await dbMayFail(
+      () =>
+        tx
+          .delete(sessionSchema)
+          .where(eq(sessionSchema.userId, account.id))
+          .returning({ id: sessionSchema.id }),
+      "accountAdmin:query",
+    );
+    if (isError(removed)) return removed;
+    // A raw delete skips Better Auth's hooks, so the assistants go here.
+    const disconnected = await revokeAllForUser(account.id, tx);
+    if (isError(disconnected)) return disconnected;
+
+    const recorded = await adminAuditService.record(tx, {
+      actorId,
+      action: "user.twoFactorReset",
+      targetUserId: account.id,
+      reason: target.input.reason,
+      changes: { twoFactor: [true, false], sessions: [removed.length, 0] },
+    });
+    if (isError(recorded)) return recorded;
+    return { revoked: removed.length };
   }, ctx);
