@@ -16,10 +16,10 @@ import { SYMPTOM_NAME_MAX, symptomKey, symptomName, symptomTypeId } from "./symp
 // row. Rows are never renamed or removed, so there's no soft delete;
 // deleting the group removes them.
 //
-// Three states (symptom-catalog-2): active; archived (`archived_at`: hidden
+// Three states: active; archived (`archived_at`: hidden
 // from suggestions and pickers, its entries kept, a writer can bring it
 // back); a tombstone (`replaced_by_id`: merged into another of the group's
-// rows, written only by the merge, symptom-catalog-3). Both are set by the
+// rows, written only by the merge). Both are set by the
 // server (`symptomTypeService.archive`/`unarchive`), never uploaded.
 
 export const symptomTypeSchema = pgTable(

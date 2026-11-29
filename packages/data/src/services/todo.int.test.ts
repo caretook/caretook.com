@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createWorld, ok } from "../../test/fixtures";
 import { SYSTEM_USER } from "../constants";
+import { getDb } from "../db";
 import { isError } from "../errors";
 import { timelineEntryModel, todoModel } from "../models";
 import {
@@ -26,18 +27,26 @@ const issuesOf = (res: unknown) =>
     ? ((res.meta as { issues?: { path: string }[] } | undefined)?.issues ?? []).map((i) => i.path)
     : [];
 
-/** An old client's `todo.event_id`, written to the column as the system. */
+/** An old client's `todo.event_id`, written straight to the column. */
 const setEventColumn = async (todoId: string, eventId: string) => {
-  const [todo] =
-    ok(
-      await todoModel.update({
-        authUser: SYSTEM_USER,
-        filter: { id: { type: "eq", value: todoId } },
-        data: { eventId },
-      }),
-    ) ?? [];
-  if (!todo) throw new Error("todo not updated");
+  const { rowCount } = await getDb().$client.query("UPDATE todo SET event_id = $2 WHERE id = $1", [
+    todoId,
+    eventId,
+  ]);
+  if (rowCount !== 1) throw new Error("todo not updated");
+  const todo = ok(await todoModel.getById(todoId, { authUser: SYSTEM_USER, includeDeleted: true }));
+  if (!todo) throw new Error("todo not found");
   return todo;
+};
+
+/** A todo's `todo.event_id`, as Postgres holds it. */
+const eventColumnOf = async (todoId: string) => {
+  const { rows } = await getDb().$client.query<{ event_id: string | null }>(
+    "SELECT event_id FROM todo WHERE id = $1",
+    [todoId],
+  );
+  if (rows.length !== 1) throw new Error("todo not found");
+  return rows[0]!.event_id;
 };
 
 const setup = async () => {
@@ -239,7 +248,8 @@ describe("todoService: content", () => {
       }),
     )!;
     const linked = await setEventColumn((await addTodo({ providerId: provider.id })).id, event.id);
-    expect(linked).toMatchObject({ providerId: provider.id, eventId: event.id });
+    expect(linked).toMatchObject({ providerId: provider.id });
+    expect(await eventColumnOf(linked.id)).toBe(event.id);
 
     expect(
       issuesOf(await todoService.create(u.caretaker.ctx, input({ medicationId: randomUUID() }))),
@@ -330,17 +340,18 @@ describe("todoService: links over time (todos slice 3)", () => {
 
     // A viewer can't delete the event, so nothing changes.
     expect(codeOf(await timelineEntryService.remove(u.viewer.ctx, event.id))).not.toBe("ok");
-    expect(ok(await todoService.getById(u.owner.ctx, open.id))).toMatchObject({ eventId: event.id });
+    expect(await eventColumnOf(open.id)).toBe(event.id);
 
     ok(await timelineEntryService.remove(u.caretaker.ctx, event.id));
     expect(ok(await todoService.getById(u.owner.ctx, open.id))).toMatchObject({
-      eventId: event.id,
       title: "Bring the insurance card",
       doneAt: null,
     });
+    expect(await eventColumnOf(open.id)).toBe(event.id);
     const after = ok(await todoService.getById(u.owner.ctx, done.id));
-    expect(after).toMatchObject({ eventId: event.id, doneBy: u.caretaker.user.id });
-    expect(ok(await todoService.getById(u.owner.ctx, elsewhere.id))).toMatchObject({ eventId: other.id });
+    expect(after).toMatchObject({ doneBy: u.caretaker.user.id });
+    expect(await eventColumnOf(done.id)).toBe(event.id);
+    expect(await eventColumnOf(elsewhere.id)).toBe(other.id);
   });
 
   it("drops the link when the event row itself goes (the FK's ON DELETE SET NULL)", async () => {
@@ -353,7 +364,7 @@ describe("todoService: links over time (todos slice 3)", () => {
         filter: { id: { type: "eq", value: event.id } },
       }),
     );
-    expect(ok(await todoService.getById(u.owner.ctx, todo.id))).toMatchObject({ eventId: null });
+    expect(await eventColumnOf(todo.id)).toBeNull();
   });
 });
 
@@ -383,7 +394,7 @@ describe("todoService: an old client's eventId", () => {
     // An event, a note and an id that names nothing are all accepted and ignored.
     for (const eventId of [event.id, note.id, randomUUID()]) {
       const todo = await addTodo({ eventId });
-      expect(todo.eventId).toBeNull();
+      expect(await eventColumnOf(todo.id)).toBeNull();
       expect(await linksOf(u.owner.ctx, todo.id)).toEqual([]);
     }
   });
@@ -397,21 +408,21 @@ describe("todoService: an old client's eventId", () => {
     const fresh = await addTodo();
     expect(
       ok(await todoService.update(u.caretaker.ctx, fresh.id, { title: "Book it", eventId: first.id })),
-    ).toMatchObject({ title: "Book it", eventId: null });
+    ).toMatchObject({ title: "Book it" });
+    expect(await eventColumnOf(fresh.id)).toBeNull();
     expect(await linksOf(u.owner.ctx, fresh.id)).toEqual([]);
 
     const legacy = await setEventColumn((await addTodo()).id, first.id);
-    for (const eventId of [second.id, null])
-      expect(ok(await todoService.update(u.caretaker.ctx, legacy.id, { eventId }))).toMatchObject({
-        eventId: first.id,
-      });
+    for (const eventId of [second.id, null]) {
+      ok(await todoService.update(u.caretaker.ctx, legacy.id, { eventId }));
+      expect(await eventColumnOf(legacy.id)).toBe(first.id);
+    }
     expect(await linksOf(u.owner.ctx, legacy.id)).toEqual([]);
 
     // A viewer's tick from an old build carrying an eventId is still only a tick.
     const own = await setEventColumn((await addTodo({ assigneeId: u.viewer.user.id })).id, first.id);
-    expect(ok(await todoService.update(u.viewer.ctx, own.id, { eventId: second.id }))).toMatchObject({
-      eventId: first.id,
-    });
+    ok(await todoService.update(u.viewer.ctx, own.id, { eventId: second.id }));
+    expect(await eventColumnOf(own.id)).toBe(first.id);
   });
 
   it("stays as it was when its link row is unlinked", async () => {
@@ -423,7 +434,7 @@ describe("todoService: an old client's eventId", () => {
     );
     ok(await entryTodoService.unlinkPair(u.caretaker.ctx, event.id, todo.id));
     expect(await linksOf(u.owner.ctx, todo.id)).toEqual([]);
-    expect(ok(await todoService.getById(u.owner.ctx, todo.id))).toMatchObject({ eventId: event.id });
+    expect(await eventColumnOf(todo.id)).toBe(event.id);
   });
 });
 

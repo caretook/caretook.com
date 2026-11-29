@@ -997,7 +997,7 @@ export const logDoseOfNewMedication = async (
   return { ok: true, id: planned.medication.id };
 };
 
-// A soft delete scrubs (data-rights): this device's copy of a dose it
+// A soft delete scrubs: this device's copy of a dose it
 // deletes is left as the server's trigger leaves it (`SCRUB_SPECS`,
 // `scrubEntryDetails`), so an Undo that brings it back (`restorePassLog`)
 // uploads the words the server cleared.

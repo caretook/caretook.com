@@ -1,4 +1,4 @@
-// A series' repeat rule (appointments-2): the RRULE subset Caretook writes,
+// A series' repeat rule: the RRULE subset Caretook writes,
 // as text and as a structured value, its wording ("Every Mon, Wed, Fri at
 // 6:00 · until 31 Jan") and visit ids. Pure and client-safe, with no
 // dependency: expanding a rule into visits needs `rrule`, which lives in

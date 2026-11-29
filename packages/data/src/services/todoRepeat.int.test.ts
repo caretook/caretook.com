@@ -9,7 +9,7 @@ import { todoModel } from "../models";
 import { medicationService, noteDocumentService, providerService, todoService } from ".";
 import { addDays, localDate } from "../domain/core/entryTiming";
 
-// Repeating todos (planner-2) through todoService: the repeat columns on
+// Repeating todos through todoService: the repeat columns on
 // create and update, the next occurrence on a tick (once), reopen and Undo,
 // skip, and an ended rule. Ticks pass the device's tick time (`doneAt`), so
 // the day the next one follows is fixed; the group's recipient is in Los
@@ -169,7 +169,6 @@ describe("todoService: tick", () => {
       dueTime: "19:00",
       providerId: provider.id,
       medicationId: medication.id,
-      eventId: null,
       doneAt: null,
       doneBy: null,
       repeatRule: WEEKLY_MO,

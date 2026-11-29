@@ -192,7 +192,7 @@ export const load = async (token: string, { now, appUrl }: { now: Date; appUrl: 
     cursor = page.nextCursor;
   } while (cursor);
 
-  // Top-level todos only (todo-subtasks-3): a subtask shows in its tree in the app, never on a calendar.
+  // Top-level todos only: a subtask shows in its tree in the app, never on a calendar.
   const todos = await todoModel.list({
     ...ctx,
     filter: { groupId: { type: "eq", value: groupId }, parentId: { type: "isNull" } },

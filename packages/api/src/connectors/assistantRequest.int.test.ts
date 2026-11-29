@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
 import { clientFor, codesOf } from "../testing";
 
-// Asking the owners to turn assistants on (connectors-2, B-194), through the
+// Asking the owners to turn assistants on (B-194), through the
 // router with the memory sender: who may ask, the switch, the 7-day window,
 // one email per owner with no health details, and the outbox key. All data
 // is fictional.

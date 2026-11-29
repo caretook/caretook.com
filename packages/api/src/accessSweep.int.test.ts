@@ -255,7 +255,7 @@ const UPLOAD_CASES: Record<string, (ids: Ids) => CrudOp[]> = {
       updated_at: LATER,
     }),
   ],
-  // Which todos an entry links (planner-3): links are added and removed.
+  // Which todos an entry links: links are added and removed.
   timeline_entry_todo: (ids) => [
     putOp("timeline_entry_todo", entryTodoId(ids.bareEntry, ids.rows.todo!), {
       group_id: ids.groupId,

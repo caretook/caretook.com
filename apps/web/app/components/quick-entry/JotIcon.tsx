@@ -1,38 +1,36 @@
-import type { LucideIcon, LucideProps } from "lucide-react";
-
-import { forwardRef } from "react";
-
 /**
- * Jot's mark: a slanted pen above a wavy line, drawn in `currentColor` on
- * lucide's 24-unit grid with its stroke, so it sits beside lucide icons and
- * goes wherever one does (`IconButton`'s `icon`). Sized by class; decorative
- * (`aria-hidden`): the button it's on names it. Its own module, imported by
- * its path, not the folder's index: the /app shell shows it, and the index
- * brings the box (B-1071).
+ * Jot's mark (B-1129, from the pass-4 design): a white pen writing a pale
+ * squiggle on a solid disc, filling its box. Its colours are theme tokens
+ * from app.css (`--jot-disc`, `--jot-squiggle`, `--jot-pen`: `primary`, a
+ * pale `primary`, `primary-content`), so it holds in light and dark. Sized by
+ * class; decorative (`aria-hidden`): the button it's on names it (`JotButton`).
+ * Its own module, imported by its path, not the folder's index: the /app
+ * shell shows it, and the index brings the box (B-1071).
  */
-export const JotIcon: LucideIcon = forwardRef<SVGSVGElement, LucideProps>(function JotIcon(
-  { className, strokeWidth = 2, ...rest },
-  ref,
-) {
+export function JotIcon({ className }: { className?: string }) {
   return (
     <svg
-      ref={ref}
       xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={strokeWidth}
-      strokeLinecap="round"
-      strokeLinejoin="round"
+      viewBox="0 0 56 56"
       aria-hidden="true"
+      data-jot-icon
       className={className}
-      {...rest}
     >
-      {/* The pen: its barrel, slanted up to the right, a band near the top, and the nib. */}
-      <path d="M17.5 2.5 20.5 5.5 11 15 7 16 8 12Z" />
-      <path d="M15 5 18 8" />
-      {/* The wave it writes. */}
-      <path d="M3 20.5c1.5-1.4 3-1.4 4.5 0s3 1.4 4.5 0 3-1.4 4.5 0 3 1.4 4.5 0" />
+      <circle cx="28" cy="28" r="28" fill="var(--jot-disc)" />
+      {/* The squiggle it writes. */}
+      <path
+        d="M23.2 31.8C19.5 35.5 17 39.3 20 40C23 40.7 24 36.5 27 36.5C30 36.5 30 40.5 33 40.5C36 40.5 36.5 37 40.5 37"
+        fill="none"
+        stroke="var(--jot-squiggle)"
+        strokeWidth="2.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {/* The pen: its barrel and nib, slanted down to the left. */}
+      <g transform="translate(31 24) rotate(45)" fill="var(--jot-pen)" stroke="var(--jot-pen)">
+        <path d="M-3.5 -11a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2V2.5h-7Z" stroke="none" />
+        <path d="M-3.5 4.5h7L0 11.5Z" strokeWidth="1" strokeLinejoin="round" />
+      </g>
     </svg>
   );
-});
+}

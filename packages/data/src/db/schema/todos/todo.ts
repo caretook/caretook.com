@@ -10,7 +10,6 @@ import { audits, id, timestamps } from "../core/columns";
 import { parseRule } from "../../../domain/appointments/repeatRule";
 import { medicationSchema, scheduleTimeZSchema } from "../medications/medication";
 import { providerSchema } from "../providers/provider";
-import { timelineEntrySchema } from "../timeline/timelineEntry";
 import { userSchema } from "../auth/user";
 
 // A care group's todos: a shared todo list ("Call the pharmacy", "Pick up
@@ -48,18 +47,15 @@ export const todoSchema = pgTable(
     // Done ⇔ both set. `done_by` is audit-style (set by the service, not an FK).
     doneAt: timestampColumn("done_at"),
     doneBy: uuid("done_by"),
-    // Links: a provider, a medication, an event. Providers and medications
-    // are only soft-deleted (NO ACTION; the link greys "(removed)"). The
-    // event FK is ON DELETE SET NULL ("event_id") in the migration, edited by
-    // hand (Drizzle 0.45 can't express a column-list SET NULL).
+    // Links: a provider, a medication. Both are only soft-deleted (NO
+    // ACTION; the link greys "(removed)").
     providerId: uuid("provider_id"),
     medicationId: uuid("medication_id"),
-    eventId: uuid("event_id"),
     deletedAt: timestampColumn("deleted_at"),
     // Added through a member's AI assistant: the client's name at write time
     // (as timeline_entry.via). Only the server's assistant runner sets it.
     via: text("via"),
-    // Repeating (planner-2): the RRULE text (the grammar `appointment_series.rule`
+    // Repeating: the RRULE text (the grammar `appointment_series.rule`
     // takes), the chain's anchor day (its first due day, reset when the rule or
     // due day changes) and the chain's id (its first todo's), shared by every
     // occurrence. All three or none; a rule needs a due day. A repeating todo
@@ -67,7 +63,7 @@ export const todoSchema = pgTable(
     repeatRule: text("repeat_rule"),
     repeatStartsOn: date("repeat_starts_on", { mode: "string" }),
     repeatId: uuid("repeat_id"),
-    // A subtask's parent (todo-subtasks): a todo in the same group (composite
+    // A subtask's parent: a todo in the same group (composite
     // FK, NO ACTION: todos are only soft-deleted). Null for a top-level todo.
     // Set on create only; the tree's rules are in todoTree.ts.
     parentId: uuid("parent_id"),
@@ -92,12 +88,6 @@ export const todoSchema = pgTable(
       name: "todo_medication_fk",
       columns: [t.groupId, t.medicationId],
       foreignColumns: [medicationSchema.groupId, medicationSchema.id],
-    }),
-    // Hand-edited to ON DELETE SET NULL ("event_id") in the migration.
-    foreignKey({
-      name: "todo_event_fk",
-      columns: [t.groupId, t.eventId],
-      foreignColumns: [timelineEntrySchema.groupId, timelineEntrySchema.id],
     }),
     index("todo_group_due_idx").on(t.groupId, t.dueOn),
     index("todo_group_assignee_idx").on(t.groupId, t.assigneeId),
@@ -222,7 +212,6 @@ export const TODO_CONTENT_FIELDS = [
   "dueTime",
   "providerId",
   "medicationId",
-  "eventId",
   "repeatRule",
 ] as const;
 export type TodoContentField = (typeof TODO_CONTENT_FIELDS)[number];
@@ -347,7 +336,6 @@ export const todoContentOf = (todo: {
   dueTime: string | null;
   providerId: string | null;
   medicationId: string | null;
-  eventId: string | null;
   doneAt: string | null;
   doneBy: string | null;
   repeatRule?: string | null;
@@ -359,7 +347,6 @@ export const todoContentOf = (todo: {
   dueTime: todo.dueTime,
   providerId: todo.providerId,
   medicationId: todo.medicationId,
-  eventId: todo.eventId,
   doneAt: todo.doneAt,
   doneBy: todo.doneBy,
   repeatRule: todo.repeatRule ?? null,

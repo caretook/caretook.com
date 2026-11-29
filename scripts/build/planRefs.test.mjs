@@ -3,52 +3,38 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-// Comments say what the code does. A comment naming a slice ("slice 3") or a
-// PRD ("the tags PRD") points at a plan instead, and goes stale when the plan
-// does. This guard fails on such a comment line last changed after CUTOFF (or
-// not committed yet), naming the file and line; older ones pass, so a sync of
-// the trunk never brings in a failure. It blames only the files changed against
-// the merge base with `dev` and the uncommitted ones, and prints the total count
-// of such lines across the repository, which the sweep of old ones lowers.
+// Comments say what the code does. A comment naming a slice ("slice 3"), a
+// PRD ("the tags PRD") or a topic ("tags-2") points at a plan instead, and goes
+// stale when the plan does. The topic names are read when the guard runs: the
+// hyphenated first-column names of the PRD table in plans/backlog.md and the
+// topics of plans/<topic>-prd.md, -plan.md and -history.md, leaving out the
+// area docs' names (docs/domain/<area>.md) and "quick-entry", the feature's
+// name. A comment line holds one only as a whole word (not next to a letter,
+// digit, "-", "/" or ".", so a branch or a path passes), and a failure names
+// the row or file the name came from.
 //
-// A swept folder (SWEPT, path prefixes) has had its old lines rewritten, so
-// there any such line fails whatever its date, which keeps it clean when an old
-// comment is copied or moved in. A file on the left-over list (LEFT) is passed:
-// one skipped because another running topic holds it ({ topic }), or one whose
-// line can't change without a code change ({ why: "code" }). A left-over file
-// that names none any more is printed with the count, never failed on, so a
-// topic that rewrites its own file needn't edit this guard.
+// The swept trees (SWEPT, path prefixes) have had their old lines rewritten, so
+// there any such line fails whatever its date, which keeps them clean when an
+// old comment is copied or moved in. A file on the left-over list (LEFT) is
+// passed: one skipped because another running topic holds it ({ topic }), or
+// one whose line can't change without a code change ({ why: "code" }). A
+// left-over file that names none any more is printed with the count, never
+// failed on, so a topic that rewrites its own file needn't edit this guard.
 //
-// A topic's name ("tags-2") points at a plan too. The names are read when the
-// guard runs: the hyphenated first-column names of the PRD table in
-// plans/backlog.md and the topics of plans/<topic>-prd.md, -plan.md and
-// -history.md, leaving out the area docs' names (docs/domain/<area>.md) and
-// "quick-entry", the feature's name. A comment line holding one as a whole word
-// (not next to a letter, digit, "-", "/" or ".", so a branch or a path passes)
-// fails under a NAMED prefix, naming the row or file the name came from. SWEPT
-// keeps the slice-and-PRD rule only, and so does the CUTOFF blame.
+// A changed file, left over or not, still fails on such a line last changed
+// after CUTOFF (or not committed yet), naming the file and line; older ones
+// pass, so a sync of the trunk never brings in a failure. The blame reads only
+// the files changed against the merge base with `dev` and the uncommitted
+// ones. The guard prints the count of such lines across the repository.
 
 /** Lines last changed at or after this instant fail; earlier ones are counted only. */
 const CUTOFF = new Date("2026-11-29T00:00:00-05:00");
 
-/** Path prefixes whose comment lines naming a slice or a PRD fail whatever their date. */
-const SWEPT = [
-  "scripts/",
-  "apps/",
-  "packages/api/",
-  "packages/auth/",
-  "packages/notifications/",
-  "packages/data/",
-];
-
-/** Path prefixes (or files) whose comment lines naming a slice, a PRD or a topic fail. */
-const NAMED = [
-  "scripts/",
-  "apps/",
-];
+/** Path prefixes whose comment lines naming a slice, a PRD or a topic fail whatever their date. */
+const SWEPT = ["apps/", "packages/", "scripts/"];
 
 /**
- * Files under SWEPT or NAMED left as they are: a running topic's hot file (`{ topic }`)
+ * Files under SWEPT left as they are: a running topic's hot file (`{ topic }`)
  * or a line that can't change without a code change (`{ why: "code" }`).
  * @type {Record<string, { topic: string } | { why: "code" }>}
  */
@@ -60,9 +46,6 @@ const LEFT = {
   "packages/data/src/db/schema/auth/legalAcceptance.ts": { topic: "free-limits-2" },
   "packages/data/src/db/schema/auth/oauth.ts": { topic: "free-limits-2" },
   "packages/data/src/db/schema/auth/user.ts": { topic: "free-limits-2" },
-  "apps/web/app/lib/medications/medicationPasses.sync.test.ts": { topic: "med-intervals" },
-  "apps/web/app/lib/medications/medicationPasses.sync.ts": { topic: "med-intervals" },
-  "apps/web/app/lib/medications/medications.sync.ts": { topic: "med-intervals" },
 };
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -146,16 +129,16 @@ const namesTopic = (line, names) => {
 /** A swept list's matcher for namesPlan: the failure's detail, or null for a passing line. */
 const planMatcher = (line) => (namesPlan(line) ? "" : null);
 
-/** A NAMED list's matcher: namesPlan, else namesTopic with the name's origin. */
+/** The swept list's matcher: namesPlan, else namesTopic with the name's origin. */
 const eitherMatcher = (names) => (line) => {
   if (namesPlan(line)) return "";
   const name = namesTopic(line, names);
   return name === null ? null : ` (the topic \`${name}\`, from ${names.get(name)})`;
 };
 
-/** The 1-based numbers of a source's lines that are comments naming a slice or a PRD. */
-const planRefLines = (source) =>
-  source.split("\n").flatMap((line, i) => (namesPlan(line) ? [i + 1] : []));
+/** The 1-based numbers of a source's lines that a matcher fails (by default, comments naming a slice or a PRD). */
+const planRefLines = (source, match = planMatcher) =>
+  source.split("\n").flatMap((line, i) => (match(line) === null ? [] : [i + 1]));
 
 /**
  * `git blame --line-porcelain` read into each final line's commit time (ms), or
@@ -186,7 +169,7 @@ const newPlanRefs = (file, lines, times, cutoff) =>
       const time = times[n - 1];
       return time === null || time === undefined || time >= cutoff.getTime();
     })
-    .map((n) => `${file}:${n} names a slice or a PRD: describe what the code does instead`);
+    .map((n) => `${file}:${n} names a plan (a slice, a PRD or a topic): describe what the code does instead`);
 
 /**
  * The failures for plan-naming lines under a swept list's prefixes, in files not
@@ -320,8 +303,8 @@ describe("comments naming a slice or a PRD", () => {
     const times = blameTimes(porcelain);
     expect(times).toEqual([before * 1000, after * 1000, null]);
     expect(newPlanRefs("f.ts", [1, 2, 3], times, cutoff)).toEqual([
-      "f.ts:2 names a slice or a PRD: describe what the code does instead",
-      "f.ts:3 names a slice or a PRD: describe what the code does instead",
+      "f.ts:2 names a plan (a slice, a PRD or a topic): describe what the code does instead",
+      "f.ts:3 names a plan (a slice, a PRD or a topic): describe what the code does instead",
     ]);
   });
 
@@ -405,7 +388,7 @@ describe("comments naming a slice or a PRD", () => {
       expect(namesTopic(line, names), line).toBeNull();
   });
 
-  it("fails a topic name only under NAMED, naming where the name came from", () => {
+  it("fails a topic name only under a list with the topic matcher, naming where the name came from", () => {
     const sources = new Map([
       ["scripts/a.mjs", "// the tags-2 picker\n// slice 3\n"],
       ["apps/web/app/b.ts", "// the tags-2 picker\n// slice 3\n"],
@@ -424,17 +407,15 @@ describe("comments naming a slice or a PRD", () => {
   });
 
   it("has no comment naming a plan in a swept folder", () => {
-    const lists = [
-      { prefixes: SWEPT, match: planMatcher },
-      { prefixes: NAMED, match: eitherMatcher(repositoryNames()) },
-    ];
+    const lists = [{ prefixes: SWEPT, match: eitherMatcher(repositoryNames()) }];
     expect(sweptFailures(repositorySources(), lists, LEFT)).toEqual([]);
   });
 
   const why = noHistory();
-  it.skipIf(why !== null)("has no new comment naming a slice or a PRD in the changed files", () => {
+  it.skipIf(why !== null)("has no new comment naming a plan in the changed files", () => {
+    const match = eitherMatcher(repositoryNames());
     const failures = changedFiles(mergeBase()).flatMap((file) => {
-      const found = planRefLines(readFileSync(`${root}${file}`, "utf8"));
+      const found = planRefLines(readFileSync(`${root}${file}`, "utf8"), match);
       return found.length === 0 ? [] : newPlanRefs(file, found, blameOf(file), CUTOFF);
     });
     expect(failures).toEqual([]);
@@ -455,7 +436,7 @@ describe("comments naming a slice or a PRD", () => {
     const stale = staleLeft(either, LEFT);
     console.log(
       `planRefs: ${total} comment lines name a slice or a PRD, ${swept} under swept prefixes; ` +
-        `${count(topics)} name a topic (${names.size} names); ${count(either, NAMED)} name either under NAMED; ` +
+        `${count(topics)} name a topic (${names.size} names); ${count(either, SWEPT)} name either under swept prefixes; ` +
         `${Object.keys(LEFT).length} files left over` +
         (stale.length > 0 ? ` (naming none any more: ${stale.join(", ")})` : ""),
     );

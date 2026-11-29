@@ -955,7 +955,7 @@ describe("sync.upload: two members' doses for one slot", () => {
       expect(await upload(caretaker.api, [first])).toEqual([{ id: first.id, status: "applied" }]);
 
       expect(await doses()).toEqual([]);
-      // Still B's, and scrubbed (data-rights): the slot stays, the note goes.
+      // Still B's, and scrubbed: the slot stays, the note goes.
       const stored = await storedDose(owner.ctx, first.id);
       expect(stored).toMatchObject({ createdBy: owner.user.id, details: { status: "given" } });
       expect(stored.details).not.toHaveProperty("note");

@@ -27,8 +27,8 @@ import * as timelineEntryService from "./timelineEntryService";
 import type { CalendarItem } from "../domain/calendars/calendarItems";
 import { googleWindow } from "../domain/calendars/calendarItems";
 
-// Pulling members' changes back from Google Calendar (appointments-2, slice
-// 9). The calendar cron's `googlePull` step (`pullDue`) takes each live
+// Pulling members' changes back from Google Calendar.
+// The calendar cron's `googlePull` step (`pullDue`) takes each live
 // connection at most every 5 minutes, lists what changed in its calendar
 // since the stored sync token (all of it when there is none, or when Google
 // asks for a full sync), and turns each change into one action
@@ -39,7 +39,7 @@ import { googleWindow } from "../domain/calendars/calendarItems";
 // puts Caretook's version back. A passing failure (the database, Google)
 // leaves the sync token as it was, so the next pull sees the same changes.
 //
-// Once a day a pull also catches up (calendars-2): it lists the Google horizon
+// Once a day a pull also catches up: it lists the Google horizon
 // and runs the same planner over events with no link and none of our uid, so
 // one that was too far off when the change list showed it still arrives. The
 // change list owns linked events, and the catch-up never touches the sync token.

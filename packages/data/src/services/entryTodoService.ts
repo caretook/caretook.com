@@ -9,7 +9,7 @@ import { isError, newError } from "../errors";
 import { timelineEntryModel, timelineEntryTodoModel, todoModel } from "../models";
 import { rejectError } from "../permissions";
 
-// Links between a timeline entry and the todos it links (planner-3), many to
+// Links between a timeline entry and the todos it links, many to
 // many. Write through here: this is where both ends are checked (a live
 // entry and a live todo, both in the link's group). No kind check: screens
 // show links only on notes and events (`NOTE_DOCUMENT_KINDS`).

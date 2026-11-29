@@ -16,15 +16,15 @@ Small performance fixes: speed and load. There is no PRD: this plan is the whole
 
 **Wave 2 landed 82a12072** (PR #254, 2026-11-27, `--no-review`: Codex out of credits; full CI green, run 46005700354; changed browser checks 10/11, layout-offline predates the wave: B-967). Slices 8-12 (B-956, B-958, B-959, B-960, B-963), all Opus, merged; worktrees removed.
 
-**Wave 3 landed aaffdfedb** (PR #302, 2026-11-27, Codex clean; full CI green, run 46099746878; changed browser checks 11/11 after `pnpm datastore:reset` for dev's migration 0049). Slice 13 (B-966, Opus) merged 341b757c7; worktree removed. Doc fold: app-shell.md (chunk groups in `scripts/build/chunks.mjs`).
+**Wave 4 landed 8f466f979** (PR #392, 2026-11-29, `--no-review`: Codex out of credits; full CI green run 46236542041; changed browser checks 11/11; report a496). Slices 14-16 (B-965, B-1037, B-1081), all Opus, merged; worktrees removed. Doc fold: sync.md, data-layer.md, components.md.
 
-**Wave 4** (2026-11-29): synced dev (55768d62c, app-shell.md conflict: dev's text plus the chunk-group note, trimmed under budget 31bfcf5a7). Disk now 219 GB free. Slices 14 (B-965), 15 (B-1037), 16 (B-1081), all Opus, run at once. Landing doc fold from slice 16: sync.md _Statement budget_ (PATCH 5, ten ops 32; the five safe softDelete tables run `inline`), data-layer.md's `withTransaction` line (`inline`); from slice 15: components.md `shards.mjs refresh <run>…` (median over runs). Full CI 46235861464 on 4c36b8cf: `file`, unit-1 project-data (the prompt golden; dev pinned Risa v0.3.0 after our sync). Synced dev again 2acf42c74 (seeds changed: `pnpm datastore:reset` before browser checks); full CI rerun on it. Full CI green on 2acf42c74 (run 46236542041); changed browser checks 11/11; PR #392; Codex out of credits (exit 4): landing `--no-review`. Docs folded fe2973ef7. Global `risa` is newer than the repo pin: `risa status-trim` may need `pnpm exec risa`.
+**Wave 5 (2026-11-29): green, landing.** Full CI green on 39a6abe1 (run 46274326965) after the dev sync and slice 17's fix (94c1eeda2; the button was renamed Jot). Changed browser checks: none needed. PR #424 open; Codex review out. Slice worktrees removed.** Slices 17 (B-1127, Jot first open), 18 (B-1037, a fifth components shard) and 19 (B-863, unit shards by time; blocked by 18). All Opus. Global `risa` and the repo pin differ: `risa status-trim` may need `pnpm exec risa`.
 
-| Slice | Item   | State          | Merge     |
-| ----- | ------ | -------------- | --------- |
-| 14    | B-965  | working (Opus) |           |
-| 15    | B-1037 | working (Opus) |           |
-| 16    | B-1081 | merged         | 3ae86f548 |
+| Slice | Item   | State                  | Merge     |
+| ----- | ------ | ---------------------- | --------- |
+| 17    | B-1127 | merged (fix 94c1eeda2) | 859711b98 |
+| 18    | B-1037 | merged                 | 5ad616f98 |
+| 19    | B-863  | merged                 | 08a8b59fc |
 
 ## Wave 1
 
@@ -292,3 +292,56 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/sync.md, docs/domain/data-
 - [ ] `risa check --quick "slice hand-off"` passes.
 
 **Blocks:** none. **Blocked by:** none.
+
+## Wave 5
+
+As before: **first measure or reproduce**; if it doesn't pay, say so with the numbers and change no app code. Behaviour never changes: only the work done to produce it. Slices 17 and 18 touch separate files and run at once; slice 19 shares `scripts/ci/shards.mjs` and the durations table with 18, so it follows it.
+
+### Slice 17: the Jot window opens at once on the first tap (B-1127)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/assistant.md, docs/domain/components.md, docs/domain/app-shell.md · Tests: component
+
+**Problem.** The user (2026-11-29): "Jot modal is too slow to open on first click. If it is supposed to be quick entry it has to feel quick." First open only. The sheet isn't a lazy route chunk (`QuickEntrySheet` is imported by `routes/app/groups/layout/route.tsx` and `lib/assistant/quickEntryOpen.ts`), so the cost is likely first-open work: its data hooks (`useQuickEntryData.ts`, `useQuickEntryPasses.ts`, `useQuickEntrySuggestions.ts`), the parser or card setup in `quickEntryCards.ts`, or a lazily imported module inside them. Related: B-1128 (fixes-ui, focus on open): iOS opens the keyboard only if the input exists and is focused within the tap, so the window and its input must render without waiting on anything that loads.
+
+**Build.** Measure the first open (a component test or a profile: time from the tap to the input being shown, and what runs in between). Then make the window and its input render on the tap, with what they don't need for typing (suggestions, completions, cards, local-database reads) arriving after; preload or warm what the first open pays for when the app is idle, if that is the cost. Don't change what Jot shows or does once loaded, nor its focus handling (B-1128's).
+
+**Acceptance criteria.**
+
+- [ ] The hand-off gives the before and after first-open time and what was paying for it.
+- [ ] Component test: on the first open the input is in the document and the sheet open before the slow part (data, suggestions) resolves.
+- [ ] The existing `quickEntry*.browser.test.tsx` tests pass unchanged.
+- [ ] `risa check --quick "slice hand-off"` passes.
+
+**Blocks:** none. **Blocked by:** none.
+
+### Slice 18: the components tier's slowest shard runs under 275 s (B-1037)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md · Tests: unit · Check: scripts/ci/shards.test.mjs
+
+**Problem.** Slice 15 found the slowest components shard follows runner pace (one shard's files all run 0.75x-1.23x together), not its files; the table is now the median of 15 runs. Under 275 s for every shard needs about 11% less work per shard, so the `components` time gate in `scripts/ci/tiers.json` stays unarmed.
+
+**Build.** Add a fifth components shard: `components-5` in `.github/workflows/ci.yml` (like `components-4`, `--shard=5/5`, every `--shard=n/4` to `/5`, its job in what reads the shard jobs' results and in `scripts/ci/` where the shard count lives: `shards.mjs`, `tiers.json`, `verdict` and the workflow tests). Run a components CI run on the branch; arm `components` in `tiers.json` only if every shard is at most 275 s there, else leave it unarmed and give the numbers. If a fifth shard costs more wall time than it saves (setup per job), say so with the numbers instead.
+
+**Acceptance criteria.**
+
+- [ ] The hand-off has a before and after table of each shard's test-step time, with run links.
+- [ ] Unit tests in `scripts/ci/` (`shards.test.mjs`, `ci.test.mjs` or `scripts/deploy/workflows.test.mjs`) cover five shards.
+- [ ] `risa check --quick "slice hand-off"` passes.
+
+**Blocks:** slice 19. **Blocked by:** none.
+
+### Slice 19: CI's unit shards balance by file time (B-863)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md · Tests: unit · Check: scripts/ci/shards.test.mjs
+
+**Problem.** The two unit shards (`.github/workflows/ci.yml`, `--shard=1/2` and `2/2`) balance by file count: run 45760087788 took 138 s and 123 s; the predicted file time is 344/288 s against 316/316 balanced. `scripts/ci/shards.mjs`'s `SHARD_JOB` matches only `components-N`, and `component-durations.json` holds only component files.
+
+**Build.** Widen `SHARD_JOB` (or add a second pattern) to the `unit-N` jobs, refresh the durations table from unit runs too (median of several, as slice 15 made it), and have the unit shards use the sequencer the components shards use. Component shards' balance stays as it is.
+
+**Acceptance criteria.**
+
+- [ ] Unit test in `scripts/ci/shards.test.mjs`: unit jobs are read for durations and unit files split by time.
+- [ ] The hand-off gives each unit shard's test-step time before and after, with run links.
+- [ ] `risa check --quick "slice hand-off"` passes.
+
+**Blocks:** none. **Blocked by:** slice 18.
