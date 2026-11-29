@@ -40,8 +40,8 @@ test.each([420, 1280])(
     expect(document.querySelectorAll("h1")).toHaveLength(1);
     const hero = h1.element();
     const part = (name: string) => hero.querySelector(`[data-logo-part="${name}"]`);
-    expect(part("name")?.textContent).toBe("Caretook");
-    expect(part("tagline")?.textContent).toBe("Care, taken.");
+    expect(part("name")?.textContent).toBe(BRAND.name);
+    expect(part("tagline")?.textContent).toBe(BRAND.tagline);
     const descriptor = document.querySelector('[data-lockup-part="descriptor"]');
     expect(descriptor?.textContent).toBe(lockup.descriptor);
     await expect.element(screen.getByText(lockup.descriptor, { exact: true })).toBeVisible();

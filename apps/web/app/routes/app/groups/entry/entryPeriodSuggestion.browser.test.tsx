@@ -18,6 +18,7 @@ import {
   track,
   typeRadio,
 } from "../periods/periodWorld";
+import { suggestionText } from "../../../../lib/care-periods/periodDisplay";
 import * as entryRoute from "./route";
 
 // The care period suggestion on the entry page (care-periods.mjs's
@@ -69,7 +70,7 @@ describe("the period suggestion", () => {
     await waitUntil(() => !!chip(), "the chip");
     expect(chips()).toHaveLength(1);
     await expect.poll(() => chip()?.dataset.periodSuggestion).toBe("hospital");
-    await expect.poll(() => chip()?.textContent?.trim()).toBe("Start a hospital period?");
+    await expect.poll(() => chip()?.textContent?.trim()).toBe(suggestionText("hospital"));
 
     await userEvent.click(await found(chip));
     await waitUntil(() => !!FORM(), "the prefilled sheet");
@@ -105,7 +106,7 @@ describe("the period suggestion", () => {
   test('"Moved to rehab" offers Rehab', async () => {
     await open(REHAB.id);
     await waitUntil(() => chip()?.dataset.periodSuggestion === "rehab", "the rehab chip");
-    await expect.poll(() => chip()?.textContent?.trim()).toBe("Start a rehab period?");
+    await expect.poll(() => chip()?.textContent?.trim()).toBe(suggestionText("rehab"));
   });
 
   test("a viewer gets no chip", async () => {
@@ -121,7 +122,7 @@ describe("the period suggestion", () => {
     await userEvent.fill(await found(TITLE), "Hospice intake");
     await userEvent.tab();
     await waitUntil(() => chip()?.dataset.periodSuggestion === "hospiceHome", "the hospice chip");
-    await expect.poll(() => chip()?.textContent?.trim()).toBe("Start a hospice at home period?");
+    await expect.poll(() => chip()?.textContent?.trim()).toBe(suggestionText("hospiceHome"));
 
     await userEvent.click(await found(chip));
     await waitUntil(() => !!FORM(), "the sheet");

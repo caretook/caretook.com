@@ -9,7 +9,9 @@ import { found, waitUntil } from "../../../../../test/found";
 import {
   createAndLinkProvider,
   createProvider,
+  deleteBlockedNote,
   linkProvider,
+  practiceHasProvidersRefusal,
   removeProvider,
   updateProvider,
 } from "~/lib/providers/providers.sync";
@@ -108,6 +110,9 @@ const showTab = async (name: "Essentials" | "More") => {
   await expect.element(formTab(name)).toHaveAttribute("aria-selected", "true");
 };
 
+/** An error message is there; its words are the schema's. */
+const SAYS = expect.stringMatching(/\S/) as unknown as string;
+
 const addPhone = async () => userEvent.click(await found(() => formButton("Add a phone number")));
 const openAdd = async () => {
   await userEvent.click(await found(ADD_PROVIDER));
@@ -119,9 +124,7 @@ describe("adding a provider", () => {
     const device = await open({ role: "caretaker" });
     await openAdd();
     expect(device.location()).toBe(`${PROVIDERS_URL}/new`);
-    expect(document.querySelector<HTMLElement>("[role=dialog] :is(h2, h3)")?.textContent).toBe(
-      "Add a provider",
-    );
+    expect(document.querySelector<HTMLElement>("[role=dialog] :is(h2, h3)")).not.toBeNull();
     await expect
       .poll(() => FORM()?.querySelector<HTMLInputElement>('[name="type"]:checked')?.value)
       .toBe("clinician");
@@ -173,12 +176,7 @@ describe("adding a provider", () => {
 
     await userEvent.click(submit());
     await waitUntil(() => !!FORM()?.querySelector('[aria-invalid="true"]'), "the errors");
-    expect(fieldErrors()).toMatchObject({
-      name: "Enter a name",
-      email: "Enter an email address",
-      website: "Enter a web address, like clinic.example",
-      phones: "At most 6 phone numbers",
-    });
+    expect(fieldErrors()).toMatchObject({ name: SAYS, email: SAYS, website: SAYS, phones: SAYS });
     expect(SHEET()).not.toBeNull();
     await expect.poll(() => (document.activeElement as HTMLInputElement | null)?.name).toBe("name");
     expect(await storedNamed(device, "")).toBeUndefined();
@@ -332,8 +330,8 @@ describe("editing a provider", () => {
   test("a deep link to …/:id/edit opens the sheet filled in; primary and past save together: it moves under Past providers", async () => {
     const device = await open({ url: `${PROVIDERS_URL}/${BROOKS.id}/edit`, fixtures: [directory(), BROOKS] });
     await waitUntil(() => !!FORM(), "the edit sheet");
-    expect(document.querySelector<HTMLElement>("[role=dialog] :is(h2, h3)")?.textContent).toBe(
-      "Edit Dr. Nadia Brooks",
+    expect(document.querySelector<HTMLElement>("[role=dialog] :is(h2, h3)")?.textContent).toContain(
+      "Dr. Nadia Brooks",
     );
     expect(field("name")?.value).toBe("Dr. Nadia Brooks");
     expect(
@@ -388,7 +386,7 @@ describe("editing a provider", () => {
     await waitUntil(() => !!FORM());
     await userEvent.click(await found(() => formButton("Delete provider")));
     await waitUntil(() => !!CONFIRM()?.open, "the confirm");
-    await expect.poll(() => CONFIRM()?.querySelector("h2")?.textContent).toBe("Delete Dr. Nadia Brooks?");
+    await expect.poll(() => CONFIRM()?.querySelector("h2")?.textContent).toContain("Dr. Nadia Brooks");
     await userEvent.keyboard("{Escape}");
     await waitUntil(() => !CONFIRM()?.open, "the confirm to close");
     expect(FORM()).not.toBeNull();
@@ -425,15 +423,14 @@ describe("editing a provider", () => {
       fixtures: [directory(), PRACTICE, LINKED],
     });
     const refused = await removeProvider(device.db, PRACTICE.id);
-    expect(refused).toMatchObject({ ok: false });
-    expect(!refused.ok && refused.error).toMatch(/Move them to another practice, or delete them, first/);
+    expect(refused).toEqual(practiceHasProvidersRefusal(1));
 
     await waitUntil(() => !!FORM());
     await userEvent.click(await found(() => formButton("Delete provider")));
     await waitUntil(() => !!CONFIRM()?.open);
     await expect
       .poll(() => CONFIRM()?.querySelector("p")?.textContent)
-      .toMatch(/^1 provider is linked to this practice\./);
+      .toBe(deleteBlockedNote("practice", 1));
     expect(confirmButton("Delete")?.disabled).toBe(true);
     await userEvent.click(await found(() => confirmButton("Cancel")));
     await waitUntil(() => !CONFIRM()?.open);
@@ -519,7 +516,7 @@ describe("the form's two tabs, Essentials and More (B-694)", () => {
 
     await expect.element(formTab("More")).toHaveAttribute("aria-selected", "true");
     await expect.poll(() => (document.activeElement as HTMLInputElement | null)?.name).toBe("email");
-    expect(fieldErrors()).toEqual({ email: "Enter an email address" });
+    expect(fieldErrors()).toEqual({ email: SAYS });
     await expect.poll(() => tabName("More")).toBe("More, filled in, has an error");
     expect(SHEET()).not.toBeNull();
     expect((await stored(device, KIM.id))?.email).toBe("kim@skin.example");

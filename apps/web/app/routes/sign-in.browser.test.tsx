@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { createRoutesStub } from "react-router";
+import { authMessages } from "~/lib/auth/authMessages";
 import * as appLayout from "./app/layout/route";
 import * as signIn from "./sign-in";
 import { labelled } from "../../test/required";
@@ -57,9 +58,7 @@ describe("a rate-limited session check", () => {
     localStorage.clear();
     const asked = sessionAnswers(tooMany);
     await open("/app");
-    await expect
-      .element(page.getByRole("status"))
-      .toHaveTextContent("Too many attempts. Try again in a moment.");
+    await expect.element(page.getByRole("status")).toHaveTextContent(authMessages.sessionRateLimited);
     await expect.element(page.getByRole("button", { name: "Sign in" })).toBeVisible();
     // /app asked twice (a retry after the first 429), then sign-in once.
     expect(asked).toHaveLength(3);
@@ -134,9 +133,7 @@ describe("the ways to sign in", () => {
     await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "pat@example.test");
     await userEvent.fill(page.getByLabelText(labelled("Password")), "not-the-password-1234");
     await userEvent.click(page.getByRole("button", { name: "Sign in" }));
-    await expect
-      .element(page.getByRole("alert"))
-      .toHaveTextContent("That email and password don't match an account.");
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.wrongPassword);
     await expect.element(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
     expect(container.textContent).not.toContain("The app");
   });
@@ -153,8 +150,6 @@ describe("the ways to sign in", () => {
 // B-314: offline, Better Auth's fetch rejects with a TypeError. Each request
 // says it couldn't reach Caretook in place, never the error page.
 describe("offline", () => {
-  const OFFLINE = "Couldn't reach Caretook. Check your connection and try again.";
-
   /** Rejects every auth request but those `answers` names. */
   const offline = (answers: Record<string, () => Response> = {}) => {
     window.fetch = (input, init) => {
@@ -166,7 +161,7 @@ describe("offline", () => {
   };
 
   const saysOffline = async () => {
-    await expect.element(page.getByText(OFFLINE)).toBeVisible();
+    await expect.element(page.getByText(authMessages.offline)).toBeVisible();
     expect(document.body.textContent).not.toContain("Unexpected Application Error");
   };
 

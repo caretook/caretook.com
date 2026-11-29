@@ -7,6 +7,7 @@ import { SETUP_NUDGE_FOLLOW_UP_MS } from "~/lib/app-shell/setupNudges";
 import { renderWithDevice } from "../../../../../test/device";
 import { forgetShownNudges } from "./useSetupNudges";
 import { fixClock } from "../../../../../test/found";
+import { getByCss } from "../../../../../test/locators";
 import { Link } from "react-router";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 
@@ -64,7 +65,8 @@ const pendingRetired = () =>
       groupSetup?: Record<string, { retired?: string[] }>;
     } | null
   )?.groupSetup?.[TEST_GROUP.id]?.retired ?? [];
-const nudge = (name: string) => page.getByRole("alertdialog", { name });
+/** A setup nudge (a toast), by which one it is. */
+const nudge = (which: "help" | "entry") => getByCss(`[role=alertdialog][data-setup-nudge="${which}"]`);
 const anyNudge = () => document.querySelector("[data-setup-nudge]");
 
 beforeEach(() => {
@@ -79,7 +81,7 @@ describe("the setup nudges", () => {
     fixClock();
     knownSettings();
     const device = await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
-    const help = nudge("Want help onboarding?");
+    const help = nudge("help");
     await expect.element(help).toBeVisible();
     expect(
       help
@@ -94,7 +96,7 @@ describe("the setup nudges", () => {
     expect(anyNudge()).toBeNull();
 
     vi.advanceTimersByTime(SETUP_NUDGE_FOLLOW_UP_MS);
-    const entry = nudge("Log a first entry on the timeline?");
+    const entry = nudge("entry");
     await expect.element(entry).toBeVisible();
     await userEvent.click(entry.getByRole("button", { name: "Open" }));
     await expect.poll(device.location).toBe(appUrls.newEntry(TEST_GROUP.id, "note"));
@@ -111,7 +113,7 @@ describe("the setup nudges", () => {
       url: TIMELINE,
       noSetupRecord: true,
     });
-    const help = nudge("Want help onboarding?");
+    const help = nudge("help");
     await userEvent.click(help.getByRole("button", { name: "Open" }));
     await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, "providers"));
     await expect.element(help).not.toBeInTheDocument();
@@ -123,7 +125,7 @@ describe("the setup nudges", () => {
       throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
     });
     const device = await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
-    const help = nudge("Want help onboarding?");
+    const help = nudge("help");
     await expect.element(help).toBeVisible();
     // A repeat would wait behind it in the queue and show as soon as it goes.
     await userEvent.click(help.getByRole("button", { name: "Dismiss" }));
@@ -140,7 +142,7 @@ describe("the setup nudges", () => {
       noSetupRecord: true,
       fixtures: louGroup,
     });
-    const help = nudge("Want help onboarding?");
+    const help = nudge("help");
     await expect.element(help).toBeVisible();
     await userEvent.click(page.getByRole("link", { name: "Grandpa Lou" }));
     await expect.poll(device.location).toBe(appUrls.timeline(LOU.id));
@@ -152,7 +154,7 @@ describe("the setup nudges", () => {
   test("a shown nudge goes when a setup page opens", async () => {
     knownSettings();
     const device = await renderWithDevice({ route: LINKED_ROUTES, url: TIMELINE, noSetupRecord: true });
-    const help = nudge("Want help onboarding?");
+    const help = nudge("help");
     await expect.element(help).toBeVisible();
     await userEvent.click(page.getByRole("link", { name: "Set up providers" }));
     await expect.element(page.getByText("Setup page")).toBeVisible();

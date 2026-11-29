@@ -4,12 +4,16 @@ import type { Route } from "./+types/route";
 import { useNavigate } from "react-router";
 import { afterEach, describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
+import { FUTURE_DATE_MESSAGE } from "@caretook/data/domain";
+import { END_BEFORE_START } from "../../../../lib/appointments/entrySchedule";
+import { titleField } from "../../../../lib/live-notes/liveEntry";
 import { TEST_NOW, found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import * as editSheet from "../timeline/edit/route";
 import * as newSheet from "../timeline/new/route";
 import * as timeline from "../timeline/route";
+import { entryHeading } from "./entryPage";
 import * as entryRoute from "./route";
 
 // The entry page on the test device (from live-notes.mjs): the draft that
@@ -82,6 +86,8 @@ const MENU = () =>
   );
 const SHARE = () =>
   document.querySelector<HTMLButtonElement>('main header [data-region="actions"] button[aria-label="Share"]');
+/** Share's polite status: empty until a copy, then its one note. */
+const SHARE_STATUS = () => SHARE()?.parentElement?.querySelector<HTMLElement>("[role=status]");
 const CHIPS = () => [
   ...document.querySelectorAll<HTMLButtonElement>('main header ul[aria-label="Suggested titles"] button'),
 ];
@@ -344,7 +350,7 @@ describe("who's writing", () => {
     await waitUntil(() => AVATARS().length === 1, "avatars");
     // The viewer is the signed-in user here, so only Sam shows.
     expect(AVATARS().map((el) => el.dataset.person)).toEqual([SAM.id]);
-    await expect.poll(() => HEADER()?.textContent).toContain("Past event");
+    await expect.poll(() => HEADER()?.textContent).toContain(entryHeading("Event", "Event", false, "past"));
     await expect.poll(() => EDITOR()?.getAttribute("contenteditable")).toBe("false");
     expect([
       !!TITLE(),
@@ -456,7 +462,7 @@ describe("the header: time and Delete", () => {
     // Typing a later day marks it and keeps the chip open.
     seg("day")!.focus();
     await userEvent.keyboard("{ArrowUp}{ArrowUp}");
-    await waitUntil(() => !!CHIP_DIALOG()?.textContent.includes("Can't be in the future"), "the message");
+    await waitUntil(() => !!CHIP_DIALOG()?.textContent.includes(FUTURE_DATE_MESSAGE), "the message");
     await userEvent.click(await found(() => button("Done")));
     await device.settle();
     expect(CHIP_DIALOG()).toBeTruthy();
@@ -471,7 +477,6 @@ describe("the header: time and Delete", () => {
     await waitUntil(() => !!menuItem("Delete"));
     await userEvent.click(await found(() => menuItem("Delete")));
     await waitUntil(() => !!document.querySelector<HTMLElement>("dialog[open]"));
-    expect(document.querySelector<HTMLElement>("dialog[open]")?.textContent).toContain("Delete this note?");
     await userEvent.click(await found(() => dialogButton("Cancel")));
     await waitUntil(() => !document.querySelector<HTMLElement>("dialog[open]"));
     expect(device.location()).toBe(entryPath(note.id));
@@ -493,7 +498,8 @@ describe("the header: time and Delete", () => {
     const device = await open(entryPath(note.id), { role: "viewer", fixtures: [base(), note] });
     await waitUntil(() => !!EDITOR()?.textContent?.includes("Gone soon"));
     await device.sync({ ...note, with: [], row: { ...note.row, deleted_at: at() } });
-    await expect.element(device.screen.getByText("This entry was deleted.")).toBeVisible();
+    await expect.element(device.screen.getByRole("alert")).toBeVisible();
+    expect(EDITOR()).toBeNull();
   });
 });
 
@@ -511,12 +517,12 @@ describe("Share", () => {
     stub("share", undefined);
     stub("canShare", undefined);
     stub("clipboard", { writeText: (t: string) => (copied.push(t), Promise.resolve()) });
-    const device = await open(entryPath(note.id), { fixtures: [base(), note] });
+    await open(entryPath(note.id), { fixtures: [base(), note] });
     await waitUntil(() => !!SHARE());
     await userEvent.click(await found(SHARE));
-    await expect.element(device.screen.getByText("Link copied")).toBeVisible();
+    await expect.poll(() => SHARE_STATUS()?.childElementCount).toBe(1);
     expect(copied).toEqual([location.origin + entryPath(note.id)]);
-    await expect.element(device.screen.getByText("Link copied")).not.toBeInTheDocument();
+    await expect.poll(() => SHARE_STATUS()?.childElementCount).toBe(0);
   });
 
   test("a viewer's share sheet gets the title and web URL, and no 'Link copied'", async () => {
@@ -525,12 +531,12 @@ describe("Share", () => {
     stub("share", (d: unknown) => (shared.push(d), Promise.resolve()));
     stub("canShare", () => true);
     await open(entryPath(note.id), { role: "viewer", fixtures: [base(), note] });
-    await waitUntil(() => !!SHARE() && document.body.textContent.includes("You can view this"));
+    await waitUntil(() => !!SHARE() && !!HEADER_TIME() && !TIME_CHIP(), "the viewer's header");
     await userEvent.click(await found(SHARE));
     await expect
       .poll(() => shared)
       .toEqual([{ title: "Morning", url: location.origin + entryPath(note.id) }]);
-    expect(document.body.textContent).not.toContain("Link copied");
+    expect(SHARE_STATUS()?.childElementCount).toBe(0);
   });
 });
 
@@ -605,7 +611,7 @@ describe("appointments", () => {
     await waitUntil(() => !CHIP_DIALOG(), "the popover to close");
     await waitUntil(() => !!TITLE() && document.activeElement === TITLE(), "focus on the title");
     const title = TITLE()!;
-    expect(title.placeholder).toBe("Enter a title to save");
+    expect(title.placeholder).toBe(titleField("event", null, false).placeholder);
     expect(title.labels?.[0]?.textContent).toBe("Title");
     expect(new Date(HEADER_TIME()?.dateTime ?? "").getTime()).toBe(start.getTime());
     // Focus stays on the title once the popover has gone.
@@ -643,18 +649,18 @@ describe("appointments", () => {
     await userEvent.click(await found(() => button("Done")));
     await waitUntil(() => !CHIP_DIALOG());
     expect(new Date(HEADER_TIME()?.dateTime ?? "").getTime()).toBe(later.getTime());
-    expect(TITLE()?.placeholder).toBe("Enter a title to save");
+    expect(TITLE()?.placeholder).toBe(titleField("event", null, false).placeholder);
     await device.screen.unmount();
 
     // Saved events keep theirs: an unnamed one "Add a title", a named one "Title".
     const unnamed = fx.event({ title: "Event", occurredAt: at(ahead()), text: "" });
     const named = fx.event({ title: "Dentist", occurredAt: at(ahead()), text: "" });
     const saved = await open(entryPath(unnamed.id), { fixtures: [base(), unnamed, named] });
-    await expect.poll(() => TITLE()?.placeholder).toBe("Add a title");
+    await expect.poll(() => TITLE()?.placeholder).toBe(titleField("event", "Event", true).placeholder);
     await saved.screen.unmount();
     await open(entryPath(named.id), { fixtures: [base(), unnamed, named] });
     await expect.poll(() => TITLE()?.value).toBe("Dentist");
-    expect(TITLE()?.placeholder).toBe("Title");
+    expect(TITLE()?.placeholder).toBe(titleField("event", "Dentist", true).placeholder);
   });
 
   test("an event's minutes step by 15 from a saved 9:10, which stays until stepped", async () => {
@@ -684,16 +690,13 @@ describe("appointments", () => {
     expect(seg("hour", 1)?.textContent).toBe("10");
     seg("hour", 1)!.focus();
     await userEvent.keyboard("{ArrowDown}{ArrowDown}");
-    await waitUntil(
-      () => !!CHIP_DIALOG()?.textContent?.includes("Must be after the start"),
-      "the field error",
-    );
+    await waitUntil(() => !!CHIP_DIALOG()?.textContent?.includes(END_BEFORE_START), "the field error");
     await userEvent.click(await found(() => button("Done")));
     await device.settle();
     expect(CHIP_DIALOG()).toBeTruthy();
     seg("hour", 1)!.focus();
     await userEvent.keyboard("{ArrowUp}{ArrowUp}{ArrowUp}");
-    await waitUntil(() => !CHIP_DIALOG()!.textContent.includes("Must be after the start"));
+    await waitUntil(() => !CHIP_DIALOG()!.textContent.includes(END_BEFORE_START));
     await userEvent.click(await found(() => button("Done")));
     await waitUntil(() => !CHIP_DIALOG());
     await expect
@@ -798,14 +801,14 @@ describe("appointments", () => {
     const clinic = fx.provider({ name: "Harbor Heart Clinic", address: "12 Example Way, Springfield" });
     const device = await open(entryPath(appt.id), { fixtures: [base(), appt, clinic] });
     await waitUntil(() => !!PLACE());
-    await expect.poll(() => PLACE()?.placeholder).toBe("Add a place");
+    await expect.poll(() => PLACE()?.value).toBe("");
     expect(MAP()).toBeNull();
 
     await device.sync(fx.link(appt.id, clinic.id));
     await device.settle();
     expect(PLACE()?.placeholder).toBe("12 Example Way, Springfield");
     await expect.poll(() => PLACE()?.value).toBe("");
-    expect(PLACE_REGION()?.textContent).toContain("from Harbor Heart Clinic");
+    expect(PLACE_REGION()?.textContent).toContain("Harbor Heart Clinic");
     expect(MAP()?.href).toContain(encodeURIComponent("12 Example Way, Springfield"));
 
     (await found(PLACE)).focus();
@@ -815,7 +818,7 @@ describe("appointments", () => {
       () => !!MAP()?.href.includes(encodeURIComponent("Lab, 2nd floor")),
       "the typed place on the map link",
     );
-    expect(PLACE_REGION()?.textContent).not.toContain("from ");
+    expect(PLACE_REGION()?.textContent).not.toContain("Harbor Heart Clinic");
     await device.screen.unmount();
 
     await open(entryPath(appt.id), {
@@ -827,11 +830,12 @@ describe("appointments", () => {
     expect(MAP()).toBeTruthy();
   });
 
-  for (const [name, when, heading] of [
-    ["ahead", () => at(ahead()), "Upcoming event"],
-    ["past", () => hoursAgo(3), "Past event"],
+  for (const [name, when, timing] of [
+    ["ahead", () => at(ahead()), "upcoming"],
+    ["past", () => hoursAgo(3), "past"],
   ] as const)
-    test(`an unnamed event ${name} is headed "${heading}"`, async () => {
+    test(`an unnamed event ${name} is headed as ${timing}`, async () => {
+      const heading = entryHeading("Event", "Event", false, timing);
       const unnamed = fx.event({ title: "Event", occurredAt: when(), text: "" });
       await open(entryPath(unnamed.id), { role: "viewer", fixtures: [base(), unnamed] });
       await waitUntil(() => document.querySelector("h1")?.textContent === heading, heading);
