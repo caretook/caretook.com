@@ -35,7 +35,7 @@ import {
   timelineEntryContentZSchema,
   withoutPass,
 } from "@caretook/data/schema";
-import { MEDICATION_TYPES, dayInZone } from "@caretook/data/domain";
+import { MEDICATION_TYPES, dayInZone, scrubEntryDetails, scrubbedColumns } from "@caretook/data/domain";
 import { eq } from "drizzle-orm";
 import { changedColumns } from "../core/changedColumns";
 import { newProviderRow } from "../providers/providers.sync";
@@ -981,9 +981,21 @@ export const logDoseOfNewMedication = async (
   return { ok: true, id: planned.medication.id };
 };
 
+// A soft delete scrubs (data-rights): this device's copy of a dose it
+// deletes is left as the server's trigger leaves it (`SCRUB_SPECS`,
+// `scrubEntryDetails`), so an Undo that brings it back (`restorePassLog`)
+// uploads the words the server cleared.
+const SCRUBBED_ENTRY = Object.fromEntries(
+  Object.entries(scrubbedColumns("timeline_entry")).map(([column, value]) => [
+    column.replace(/_(\w)/g, (_, c: string) => c.toUpperCase()),
+    value,
+  ]),
+) as Partial<typeof timelineEntries.$inferInsert>;
+
 /**
- * Soft delete exactly these doses (Given all's Undo), in one local
- * transaction. Ones already gone, or not doses, are left alone.
+ * Soft delete exactly these doses (Given all's Undo, a round's delete), in
+ * one local transaction, scrubbed as the server scrubs them. Ones already
+ * gone, or not doses, are left alone.
  */
 export const removeDoses = async (db: SyncDb, ids: readonly string[]): Promise<ActionResult> => {
   const live: DoseEntry[] = [];
@@ -994,12 +1006,30 @@ export const removeDoses = async (db: SyncDb, ids: readonly string[]): Promise<A
   for (const entry of live) if (!(await mayChangeEntry(db, entry))) return forbidden;
   if (!live.length) return { ok: true };
   const now = nowTimestamp();
+  const liveMeds = new Set(
+    (
+      await readRows<{ id: string }>(db, {
+        sql: `SELECT id FROM medication WHERE deleted_at IS NULL AND id IN (${live.map(() => "?").join(", ")})`,
+        params: live.map((e) => e.details.medicationId),
+      })
+    ).map((r) => r.id),
+  );
   await db.drizzle.transaction(async (tx) => {
-    for (const entry of live)
+    for (const entry of live) {
+      const details = scrubEntryDetails("dose", entry.details, {
+        medicationLive: liveMeds.has(entry.details.medicationId),
+      });
       await tx
         .update(timelineEntries)
-        .set({ deletedAt: now, updatedAt: now, updatedBy: db.userId })
+        .set({
+          ...SCRUBBED_ENTRY,
+          details: JSON.stringify(details),
+          deletedAt: now,
+          updatedAt: now,
+          updatedBy: db.userId,
+        })
         .where(eq(timelineEntries.id, entry.id));
+    }
   });
   return { ok: true };
 };

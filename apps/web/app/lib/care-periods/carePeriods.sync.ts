@@ -14,7 +14,7 @@ import {
   isCarePeriodType,
 } from "@caretook/data/schema";
 import { eq } from "drizzle-orm";
-import { readNoteStart } from "../live-notes/notes.sync";
+import { readNoteStart } from "../live-notes/noteStart.sync";
 import { newProviderRow, providerQuery, providersQuery } from "../providers/providers.sync";
 import { carePeriods, noteDocuments, providers } from "../sync/schema";
 import {
