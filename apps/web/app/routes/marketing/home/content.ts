@@ -62,6 +62,11 @@ export const homeContent = {
         title: "What's coming up",
         body: "Events and todos in one planner, with who's doing what. See them in your own calendar, with a reminder email if you want one.",
       },
+      {
+        icon: "print",
+        title: "On paper, too",
+        body: "Print a care booklet for anyone who'd rather use a pen: medications, a weekly dose chart, contacts and todos. Connect your own AI assistant, and a photo of the marked chart logs those doses for you.",
+      },
     ],
   } satisfies FeatureGridContent,
 
@@ -100,8 +105,8 @@ export const homeContent = {
         body: "Add only the people your loved one agrees to share with, as caretakers or viewers.",
       },
       {
-        title: "Log from any phone",
-        body: "Add a note, a reading or a dose in seconds, even with no signal. It syncs when you're back online.",
+        title: "Log from a phone, or on paper",
+        body: "Add a note, a reading or a dose in seconds, even with no signal: it syncs when you're back online. Or print the care booklet and mark doses by hand.",
       },
     ],
   } satisfies StepsContent,
