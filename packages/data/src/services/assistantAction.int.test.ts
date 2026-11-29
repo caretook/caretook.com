@@ -587,6 +587,26 @@ describe("assistantActionService.run: dose ids", () => {
       expect(await log(lorazepam.id, minutesAgo(1))).toBe(idAt(lorazepam.id, after(earlier, 4 * HOUR)));
     });
 
+    it("counts a medication stopped in the last two days, not one stopped before, as the device does", async () => {
+      const startsAt = minutesAgo(5 * 24 * HOUR);
+      const { u, morphine, lorazepam, log, idAt } = await inInterval(startsAt);
+      const earlier = after(startsAt, HOUR);
+      await log(morphine.id, earlier);
+      ok(await medicationService.update(u.caretaker.ctx, morphine.id, { status: "discontinued" }));
+
+      const round = after(earlier, 4 * HOUR);
+      const joined = await log(lorazepam.id, minutesAgo(2));
+      expect(joined).toBe(idAt(lorazepam.id, round));
+
+      // Stopped a week ago, its doses answer nothing.
+      ok(await timelineEntryService.remove(u.caretaker.ctx, joined));
+      await getDb()
+        .update(medicationSchema)
+        .set({ updatedAt: minutesAgo(7 * 24 * HOUR) })
+        .where(eq(medicationSchema.id, morphine.id));
+      expect(await log(lorazepam.id, minutesAgo(1))).toBe(idAt(lorazepam.id, startsAt));
+    });
+
     it("gives the round's doses the same ids with Given all", async () => {
       const startsAt = minutesAgo(30);
       const { evening, morphine, lorazepam, run, idAt } = await inInterval(startsAt);

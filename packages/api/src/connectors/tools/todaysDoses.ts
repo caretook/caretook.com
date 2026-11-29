@@ -82,16 +82,18 @@ export const todaysDoses = defineTool({
     const entries = await entriesBetween(ctx, { kinds: ["dose"], from });
     if (isError(entries)) return entries;
     // The schedule each day had, from the first day the matching reaches.
+    const changesFrom = startOfDay(addDays(dayInZone(ctx.now, timeZone), -2), timeZone);
     const changes = await timelineEntryService.scheduleChanges(asMember(ctx), {
       groupId: ctx.groupId,
-      from: startOfDay(addDays(dayInZone(ctx.now, timeZone), -2), timeZone).toISOString(),
+      from: changesFrom.toISOString(),
     });
     if (isError(changes)) return changes;
 
-    // Read through their med times, stopped ones too: their doses answered the rounds of an interval one.
+    // Read through their med times. Ones stopped since then too, as the device takes them
+    // (`dueMedicationsQuery`): their doses answered an interval med time's rounds.
     const medications = meds.data.flatMap((m): DueMedication[] => {
       const schedule = normalizeSchedule(m.schedule);
-      if (!schedule) return [];
+      if (!schedule || (m.status !== "current" && new Date(m.updatedAt) < changesFrom)) return [];
       return [
         {
           id: m.id,

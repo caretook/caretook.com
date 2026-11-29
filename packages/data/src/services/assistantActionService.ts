@@ -234,6 +234,20 @@ const future = (kind: string, occurredAt: string, now: Date) =>
 /** Postgres timestamptz text → ISO 8601, so the due-doses core compares like with like. */
 const toIso = (value: string) => new Date(value).toISOString();
 
+/**
+ * The medications `dueDoses` and `lastAnswers` read: the current ones, and any
+ * changed since `changesFrom` (one stopped since then has doses that answered
+ * the rounds of an interval med time). The device's `dueMedicationsQuery`
+ * takes the same ones, so both find the same rounds and slot ids.
+ */
+const dueMedicationsOf = (
+  medications: readonly (DueMedication & { updatedAt: string })[],
+  changesFrom: Date,
+): DueMedication[] =>
+  medications
+    .filter((m) => m.status === "current" || new Date(m.updatedAt) >= changesFrom)
+    .map((m) => ({ ...m, createdAt: m.createdAt ? toIso(m.createdAt) : null }));
+
 /** A medication the member can see in the group, live and current, or why not. */
 const currentMedication = async (ctx: ServiceContext, tx: Tx, groupId: string, id: string) => {
   const medication = await medicationModel.getById(id, { ...ctx, tx });
@@ -280,10 +294,10 @@ const passDoses = async (
   const from = startOfDay(addDays(dayInZone(when, timeZone), -1), timeZone).toISOString();
   const doses = await dosesSince(ctx, tx, groupId, from);
   if (isError(doses)) return doses;
-  const dueMedications = medications.data.map((m): DueMedication => ({
-    ...m,
-    createdAt: m.createdAt ? toIso(m.createdAt) : null,
-  }));
+  const dueMedications = dueMedicationsOf(
+    medications.data,
+    startOfDay(addDays(dayInZone(when, timeZone), -2), timeZone),
+  );
   const lastAnswers = await lastAnswersOf(ctx, tx, groupId, dueMedications, passes.data, from);
   if (isError(lastAnswers)) return lastAnswers;
   // From two days back, the first day the matching reaches.
@@ -430,16 +444,14 @@ const scheduledDose = async (
   });
   if (isError(passes)) return passes;
   const schedule = scheduleWithPasses(medication.schedule, passes.data);
-  // A round is read over every medication in its med time, stopped ones too.
-  const medications = passes.data.some((p) => p.timing)
-    ? await medicationModel.list({ ...ctx, tx, filter })
-    : { data: [medication] };
-  if (isError(medications)) return medications;
-  const dueMedications = medications.data.map((m): DueMedication => ({
-    ...m,
-    createdAt: m.createdAt ? toIso(m.createdAt) : null,
-  }));
   const today = dayInZone(when, timeZone);
+  let dueMedications: DueMedication[] = [medication];
+  // A round is read over every medication in its med time.
+  if (passes.data.some((p) => p.timing)) {
+    const medications = await medicationModel.list({ ...ctx, tx, filter });
+    if (isError(medications)) return medications;
+    dueMedications = dueMedicationsOf(medications.data, startOfDay(addDays(today, -2), timeZone));
+  }
   const changes = await timelineEntryService.scheduleChanges(
     { ...ctx, tx },
     { groupId, from: startOfDay(addDays(today, -2), timeZone).toISOString() },
