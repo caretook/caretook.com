@@ -4,6 +4,14 @@
 
 ## Status
 
+### From the user
+
+- 2026-11-29 (run-through start): "run everything through" (the dispatcher's run-through start; the whole plan runs without prompting).
+
+**Landing mode:** run everything through. **Models:** every slice on opus (no `Model:` lines). **Item:** B-340.
+
+**Now (2026-11-29):** wave 1 starting: slices 1 and 2.
+
 | Slice | Wave | State   | Merge into `prd/connectors-6` (slice commits) |
 | ----- | ---- | ------- | --------------------------------------------- |
 | 1     | 1    | planned |                                               |
@@ -132,7 +140,7 @@ What to build (PRD _Implementation decisions_, "`list_groups`"):
 
 - `packages/api/src/connectors/registry.ts` `ToolContext`: `connectionGroups` (new optional field; `callTool` in `protocol.ts` sets it, one line).
 - `packages/api/src/connectors/tools/listGroups.ts` (new): `list_groups` (read; no input of its own): the connection's groups with id, name, the recipient's preferred name, scope and `readOnlyByOwner`.
-- `packages/api/src/connectors/tools/index.ts`: `list_groups` first among the reads.
+- `packages/api/src/connectors/tools/index.ts`: `list_groups` (new) first among the reads.
 
 Acceptance criteria:
 
