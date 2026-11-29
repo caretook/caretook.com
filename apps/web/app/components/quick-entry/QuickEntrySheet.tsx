@@ -7,6 +7,7 @@ import { useGroup } from "~/lib/app-shell/group";
 import { useCachedSettings } from "~/lib/app-shell/me";
 import {
   closeQuickEntry,
+  holdQuickEntryField,
   openQuickEntry,
   useQuickEntryOffered,
   useQuickEntryOpen,
@@ -30,7 +31,8 @@ import { useQuickEntryWarm } from "./useQuickEntryWarm";
  * close it, and so does going to another page (the box's Edit, a draft).
  * Readers get it too: their lines show no Save (the box's role rule).
  * `/` and Cmd/Ctrl+K open it (`useQuickEntryShortcut`); from any opener it
- * opens with the box focused. A centred card sized to the box
+ * opens with the box focused, in the opener's own handler (`openQuickEntry`),
+ * so a phone's keyboard comes up with it. A centred card sized to the box
  * (`placement="center"`), above the on-screen keyboard.
  *
  * It opens on the tap: the window and its field are in the tap's own render,
@@ -52,7 +54,10 @@ export function QuickEntrySheet() {
     if (pathname !== opened.current) closeQuickEntry();
     opened.current = pathname;
   }, [pathname]);
-  // Whichever opener opened it, the box takes focus.
+  // Every opener focuses the box in its own handler (`openQuickEntry`); this
+  // catches focus a layer moved after it (React Aria's dialog, on a
+  // screen reader's press).
+  useEffect(() => holdQuickEntryField(() => field.current), []);
   useEffect(() => {
     if (shown) focusWhenThere(field);
   }, [shown]);
