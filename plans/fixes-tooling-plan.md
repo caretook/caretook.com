@@ -30,7 +30,7 @@ Small tooling fixes: scripts, checks, tests and flakes. There is no PRD: this pl
 | 114   | B-1068 | handed off (b520169; a real TagEditor bug: count unknown until its query answers; 20/20) | —     |
 | 115   | B-1097 | working (opus agent spawned 2026-11-29)                                                  | —     |
 | 116   | B-1089 | handed off (de14560; layout-offline 3/3); merges after 113–115                           | —     |
-| 117   | B-1102 | working (opus agent spawned 2026-11-29)                                                  | —     |
+| 117   | B-1102 | handed off (9774f6b; reopened during the exit animation, as slice 112; 60/60)            | —     |
 | 118   | B-1104 | working (opus agent spawned 2026-11-29)                                                  | —     |
 | 119   | B-791  | working (opus agent spawned 2026-11-29)                                                  | —     |
 | 120   | B-1073 | handed off (5c9d37e; manifest test 8/8); merges after 113–119                            | —     |
