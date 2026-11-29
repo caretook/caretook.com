@@ -16,11 +16,12 @@
 - Slice 1 handed off (check green); merged f295c07cf. Migration 0055 (dev has 0054). Notes: unique index fails if staging holds two accounts per inbox (the plan's staging gate before wave 3 lands; consider for wave 1 too); non-ASCII lower() may differ JS vs SQL. B-1013 stays open until slice 3. Wave 1 CI: full tier green (run 46238473911, c6ad56b2). Sync: no merge needed. PR #395 open; Codex review and lean browser suite running (`caffeinate -i` was refused by the permission classifier; ran plain `risa browser --suite`). First suite run failed everywhere: serve DB lacked 0055 (needs `pnpm datastore:reset` after a migration merge); after reset 11/11 pass. Codex out of credits on PR #395: landing `--no-review`. First land refused (dev brake B-1103 live, unsynced): `risa sync --force` merged dev as 6b7f5e23a; components recheck green (run 46242002027).
 - **Wave 1 landed** in dev through PR #395 (no Codex review: out of credits), dev at 7c86c6e; to-test `to-test/2026-11-29-0326-free-limits-2.md`. Slice 1 worktree removed. Inbox key folded into docs/domain/auth.md (trimmed to stay under budget).
 - 2026-11-29 (new session): wave boundary backlog check: nothing new for free-limits-2. **Wave 2 (slice 2) started:** worktree `.loops/free-limits-2-2`, agent spawned on opus. After a merge with a migration, run `pnpm datastore:reset` before the browser suite. Staging gate still due before wave 3 lands.
+- Slice 2 handed off (check green, f2814c3f9); merged 25a4ad93f. Note: an access-code sign-up by alias emails the account's stored address (answer names the typed alias). B-1013 stays open until slice 3. Wave 2 CI: integration tier running.
 
 | Slice | Wave | State   | Merge into `prd/free-limits-2` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
 | 1     | 1    | landed  | f295c07cf (69981c5e4, cac6c1fdc)               |
-| 2     | 2    | started |                                                |
+| 2     | 2    | merged  | 25a4ad93f (f2814c3f9)                          |
 | 3     | 3    | planned |                                                |
 
 ## Architectural decisions
