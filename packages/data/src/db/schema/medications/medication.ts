@@ -20,6 +20,8 @@ import { audits, enumCheck, id, timestamps } from "../core/columns";
 import { providerSchema } from "../providers/provider";
 import { uuidV5 } from "../../../domain/core/uuidV5";
 import { MEDICATION_TYPES } from "../../../domain/medications/medicationTypeDisplay";
+import type { IntervalRule, IntervalRuleInput } from "./intervalRule";
+import { intervalRuleZSchema } from "./intervalRule";
 
 // A care group's medication list: what the recipient takes, how and when,
 // who prescribed it and which pharmacy fills it. Each belongs to one group.
@@ -63,14 +65,17 @@ export type ScheduleSlot = { passId: string; amount?: string } | { time: string;
 
 /**
  * Every day in the slots' passes and at their own times (in the recipient's
- * time zone), or as needed with an optional maximum per day.
+ * time zone), every few hours (an `IntervalRule`, with an optional amount
+ * for each dose), or as needed with an optional maximum per day.
  *
  * Older builds wrote `{ type: "scheduled", times }`: every read goes through
  * `normalizeSchedule` (and the Zod schema, which uses it), so those read as
  * time slots. Writes always use `slots`.
  */
 export type MedicationSchedule =
-  { type: "scheduled"; slots: ScheduleSlot[] } | { type: "asNeeded"; maxPerDay?: number };
+  | { type: "scheduled"; slots: ScheduleSlot[] }
+  | ({ type: "interval"; amount?: string } & IntervalRule)
+  | { type: "asNeeded"; maxPerDay?: number };
 
 const timestampColumn = (name: string) =>
   timestamp(name, { precision: 3, mode: "string", withTimezone: true });
@@ -256,35 +261,46 @@ const scheduleSlotZSchema = z
     return amount ? { ...at, amount } : at;
   });
 
+/** An interval schedule with no amount of its own stores none (not an empty key). */
+const dropEmptyAmount = (schedule: MedicationSchedule): MedicationSchedule => {
+  if (schedule.type !== "interval" || schedule.amount !== undefined) return schedule;
+  const { amount: _amount, ...rest } = schedule;
+  return rest;
+};
+
 /**
  * A medication's schedule: 1–8 slots, no pass or time twice, stored in
- * `slotOrder`; or as needed. Accepts the old `times` shape too (as time slots).
+ * `slotOrder`; every few hours (`intervalRuleZSchema`); or as needed. Accepts
+ * the old `times` shape too (as time slots).
  */
 export const medicationScheduleZSchema = z.preprocess(
   upgradeScheduleShape,
-  z.discriminatedUnion("type", [
-    z.strictObject({
-      type: z.literal("scheduled"),
-      slots: z
-        .array(scheduleSlotZSchema)
-        .min(1, { error: "Add at least one time" })
-        .max(MEDICATION_LIMITS.scheduleTimes, {
-          error: `At most ${MEDICATION_LIMITS.scheduleTimes} times a day`,
-        })
-        .refine((slots) => new Set(slots.map(slotKey)).size === slots.length, {
-          error: "List each time once",
-        })
-        .transform((slots) => [...slots].sort(slotOrder)),
-    }),
-    z.strictObject({
-      type: z.literal("asNeeded"),
-      maxPerDay: z
-        .int({ error: "Enter a whole number" })
-        .min(1, { error: "At least 1 a day" })
-        .max(MEDICATION_LIMITS.maxPerDay, { error: `At most ${MEDICATION_LIMITS.maxPerDay} a day` })
-        .optional(),
-    }),
-  ]),
+  z
+    .discriminatedUnion("type", [
+      z.strictObject({
+        type: z.literal("scheduled"),
+        slots: z
+          .array(scheduleSlotZSchema)
+          .min(1, { error: "Add at least one time" })
+          .max(MEDICATION_LIMITS.scheduleTimes, {
+            error: `At most ${MEDICATION_LIMITS.scheduleTimes} times a day`,
+          })
+          .refine((slots) => new Set(slots.map(slotKey)).size === slots.length, {
+            error: "List each time once",
+          })
+          .transform((slots) => [...slots].sort(slotOrder)),
+      }),
+      intervalRuleZSchema.extend({ type: z.literal("interval"), amount: slotAmountZSchema }),
+      z.strictObject({
+        type: z.literal("asNeeded"),
+        maxPerDay: z
+          .int({ error: "Enter a whole number" })
+          .min(1, { error: "At least 1 a day" })
+          .max(MEDICATION_LIMITS.maxPerDay, { error: `At most ${MEDICATION_LIMITS.maxPerDay} a day` })
+          .optional(),
+      }),
+    ])
+    .transform(dropEmptyAmount),
 ) as z.ZodType<MedicationSchedule, MedicationScheduleInput>;
 
 /** A schedule as callers may write it: the slots shape, or (from older builds) `times`. */
@@ -294,6 +310,7 @@ export type MedicationScheduleInput =
       slots: ({ passId: string; amount?: string | null } | { time: string; amount?: string | null })[];
     }
   | { type: "scheduled"; times: string[] }
+  | ({ type: "interval"; amount?: string | null } & IntervalRuleInput)
   | { type: "asNeeded"; maxPerDay?: number };
 
 /**
@@ -608,8 +625,20 @@ export type MedicationChangeEntryDetails = z.infer<typeof medicationChangeEntryD
 
 type ChangeSource = Pick<MedicationContent, MedicationTrackedField | "status" | "stopReason" | "stopNote">;
 
-/** Whether two schedules are the same: the same slots (in any order), with the same amounts. */
+/**
+ * Whether two schedules are the same: the same slots (in any order), with the
+ * same amounts; or the same interval, anchor, first dose and amount.
+ */
 export const sameSchedule = (a: MedicationSchedule, b: MedicationSchedule) => {
+  if (a.type === "interval") {
+    return (
+      b.type === "interval" &&
+      a.everyMinutes === b.everyMinutes &&
+      a.from === b.from &&
+      Date.parse(a.startsAt) === Date.parse(b.startsAt) &&
+      (a.amount ?? null) === (b.amount ?? null)
+    );
+  }
   if (a.type === "scheduled") {
     if (b.type !== "scheduled" || a.slots.length !== b.slots.length) return false;
     const amounts = new Map(b.slots.map((slot) => [slotKey(slot), slot.amount ?? null]));

@@ -10,7 +10,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { clearTodoUndo } from "~/lib/todos/todoUndo";
 import { addDays, localDate } from "@caretook/data/domain";
 
-// The Todos tab shows trees (todo-subtasks-3 slice 5): a subtask only inside
+// The Todos tab shows trees: a subtask only inside
 // its tree, indented, a done one struck in place (and not in Done); a parent
 // with "n of m done" and a tick that waits on its subtasks; a filter's match
 // under its parent as a context row; a writer's quick add on every row, a
@@ -198,7 +198,7 @@ describe("the Todos tab's Done trees", () => {
   });
 });
 
-// Subtasks on their own (todo-links-2 slice 1): `?subtasks=own` lists each
+// Subtasks on their own: `?subtasks=own` lists each
 // open todo as its own row under its own due, with "Part of" linking up, and
 // a done step of an open tree in Done.
 describe("the Todos tab with subtasks on their own", () => {

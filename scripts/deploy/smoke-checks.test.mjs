@@ -1,4 +1,4 @@
-// The smoke check (hosting slice 5) against a stub fetch: a healthy deploy
+// The smoke check against a stub fetch: a healthy deploy
 // passes, each check fails by name, a timeout is a failure, and noindex is
 // staging's only.
 import { describe, expect, it } from "vitest";

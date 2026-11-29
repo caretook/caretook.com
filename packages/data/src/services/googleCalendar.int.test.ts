@@ -32,7 +32,7 @@ import * as providerService from "./providerService";
 import * as todoService from "./todoService";
 import * as timelineEntryService from "./timelineEntryService";
 
-// Google Calendar, connect and push (appointments-2 slice 7), against the
+// Google Calendar, connect and push, against the
 // in-memory fake. Pushes run as they do in production: queued in the
 // writing service's transaction and started once it commits (the
 // background runner is captured here and awaited), with the cron's sweep

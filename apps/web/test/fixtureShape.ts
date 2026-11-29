@@ -5,7 +5,7 @@ import { getTableColumns, getTableName, is } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
 import { drizzleSchema, LOCAL_ONLY_TABLES } from "~/lib/sync/schema";
 
-// Device fixtures against the server's schemas (test-health-2 slice 3): a
+// Device fixtures against the server's schemas: a
 // fixture is a row as PowerSync delivers it (JSON as text, booleans as 1/0,
 // timestamps as PowerSync's text), so `fixtureProblems` first checks that wire
 // shape, then converts the row the way the server reads an upload (a small

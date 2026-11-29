@@ -78,7 +78,7 @@ export const planPush = ({
   for (const item of items) {
     current.add(item.uid);
     const link = pushed.get(item.uid);
-    // An event made in Google and taken in (slice 9) keeps Google's id.
+    // An event made in Google and taken in by the pull keeps Google's id.
     const event = { ...toGoogleEvent(item, level), ...(link && { id: link.googleEventId }) };
     const hash = eventHash(event);
     if (link?.pushedHash === hash) plan.unchanged++;

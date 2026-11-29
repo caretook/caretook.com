@@ -1,4 +1,4 @@
-// The post-deploy smoke check (hosting slice 5): is the deploy at `appUrl`,
+// The post-deploy smoke check: is the deploy at `appUrl`,
 // with its PowerSync instance at `powersyncUrl`, actually serving? Pure apart
 // from the injected `fetch`, so it's unit-tested against a stub;
 // `pnpm deploy:smoke <target>` (smoke.mjs) runs it as the deploy Action's
@@ -17,7 +17,7 @@ export const UNAUTHENTICATED_PROCEDURE = "/rpc/me/get";
 /**
  * PowerSync's health endpoint: the service's liveness probe. Confirmed on
  * the self-hosted service; PowerSync Cloud serves the same routes (checked
- * at slice 7 against the real instance).
+ * against the real instance).
  */
 export const POWERSYNC_HEALTH_PATH = "/probes/liveness";
 

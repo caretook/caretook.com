@@ -16,6 +16,7 @@ import type { DoseSlot, DoseWarning } from "./dueDoses";
 import { timeInZone } from "../../../domain/core/zonedDay";
 import { isPassSlot, slotKey } from "./medication";
 import { passLabel, sortPasses } from "./medicationPass";
+import { intervalText } from "./intervalRule";
 
 // How medications, their schedules, doses and changes read on screen: the
 // list, the medication page and its history (and later the timeline's rows,
@@ -66,7 +67,7 @@ export const listText = (items: readonly string[]) =>
 export type SchedulePass = Pick<PassLike, "id" | "name" | "time" | "sortOrder">;
 
 /** A slot's amount as the schedule shows it: only when it's set and differs from the usual dose. */
-const shownAmount = (slot: ScheduleSlot, dose: string | null | undefined) => {
+const shownAmount = (slot: { amount?: string }, dose: string | null | undefined) => {
   const amount = slot.amount?.trim();
   return amount && amount !== dose?.trim() ? amount : null;
 };
@@ -103,9 +104,10 @@ const slotLabels = (
 
 /**
  * "Morning and Evening", "Morning (1000 mg), Evening (500 mg) and 14:00",
- * "8:00 and 20:00", "As needed, up to 4 a day", "As needed". Passes read by
- * name, in their order, then times of their own; a slot's amount shows when
- * it differs from `dose` (the medication's usual dose).
+ * "8:00 and 20:00", "Every 4 hours, from when given (500 mg)", "As needed,
+ * up to 4 a day", "As needed". Passes read by name, in their order, then
+ * times of their own; a slot's (or an interval's) amount shows when it
+ * differs from `dose` (the medication's usual dose).
  */
 export const scheduleText = (
   schedule: MedicationSchedule,
@@ -113,6 +115,12 @@ export const scheduleText = (
   dose?: string | null,
 ) => {
   if (schedule.type === "scheduled") return listText(slotLabels(schedule.slots, passes, dose)) || "Every day";
+  if (schedule.type === "interval") {
+    const text = intervalText(schedule);
+    const amount = shownAmount(schedule, dose);
+    const capitalized = text.charAt(0).toUpperCase() + text.slice(1);
+    return amount ? `${capitalized} (${amount})` : capitalized;
+  }
   return schedule.maxPerDay ? `As needed, up to ${schedule.maxPerDay} a day` : "As needed";
 };
 

@@ -4,6 +4,7 @@ import type { GroupRole } from "../../../../../test/fixtures";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import * as booklet from "./route";
+import { page as frontPage } from "./pages/front";
 import { renderWithDevice } from "../../../../../test/device";
 import { allergy, condition, fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { getByCss } from "../../../../../test/locators";
@@ -115,10 +116,10 @@ describe("the care booklet", () => {
       "Type 2 diabetes (since 2015)",
     ]);
     expect(front()?.querySelector("[data-front-note] p")?.textContent).toBe(RECIPIENT.notes);
-    expect(field("title")).toBe("Profile");
+    expect(field("title")).toBe(frontPage.title);
     expect(field("recipient")).toBe("Grandma June");
     expect(field("group")).toBe(TEST_GROUP.name);
-    expect(field("printed")).toBe("Printed Jun 10, 2027");
+    expect(field("printed")).toMatch(/\bJun 10, 2027$/);
   });
 
   test("unticking the front page empties ?pages= and disables Print; Print prints the ticked pages", async () => {
@@ -137,6 +138,18 @@ describe("the care booklet", () => {
     await expect.poll(device.location).toBe(`${URL}?pages=`);
     await expect.poll(() => picks().every((p) => p.endsWith("-"))).toBe(true);
     await expect.element(printButton()).toBeDisabled();
+  });
+
+  test("two unticks before the URL catches up both count", async () => {
+    const device = await open();
+    await expect.poll(() => ticked().front).toBe(true);
+    const others = tickedOthers();
+    // Both clicks land in one task, before the first untick's navigation commits.
+    document.querySelector<HTMLInputElement>('main [data-booklet-pick="front"]')?.click();
+    document.querySelector<HTMLInputElement>(`main [data-booklet-pick="${others[0]}"]`)?.click();
+    await expect.poll(device.location).toBe(`${URL}?pages=${others.slice(1).join(",")}`);
+    await expect.poll(() => ticked().front).toBe(false);
+    expect(tickedOthers()).toEqual(others.slice(1));
   });
 
   test("?pages=front opened directly ticks only it", async () => {

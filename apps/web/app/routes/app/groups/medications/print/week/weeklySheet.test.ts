@@ -1,5 +1,7 @@
 import type { PrintMedicationInput, PrintRecipient } from "../printSheet";
 
+import type { MedicationSchedule, ScheduleChange } from "@caretook/data/schema";
+
 import { DOSE_STATUSES } from "@caretook/data/schema";
 import { describe, expect, it } from "vitest";
 import {
@@ -50,8 +52,22 @@ const med = (patch: Partial<PrintMedicationInput> & { name: string }): PrintMedi
   ...patch,
 });
 
-const sheet = (medications: PrintMedicationInput[], weekStart?: string | null, now = NOW) =>
-  weeklySheet({ recipient, groupName: "Dev Family", medications, passes, weekStart, now, locale: "en-US" });
+const sheet = (
+  medications: PrintMedicationInput[],
+  weekStart?: string | null,
+  now = NOW,
+  changes: ScheduleChange[] = [],
+) =>
+  weeklySheet({
+    recipient,
+    groupName: "Dev Family",
+    medications,
+    passes,
+    changes,
+    weekStart,
+    now,
+    locale: "en-US",
+  });
 
 describe("the week", () => {
   it("starts on this week's Monday in the recipient's zone by default", () => {
@@ -215,6 +231,164 @@ describe("the rows", () => {
   it("are empty with no medications", () => {
     const s = sheet([]);
     expect([s.groups, s.asNeeded]).toEqual([[], []]);
+  });
+});
+
+describe("medications every few hours", () => {
+  const interval = (everyHours: number, from: "due" | "given", startsAt: string) => ({
+    type: "interval" as const,
+    everyMinutes: everyHours * 60,
+    from,
+    startsAt,
+  });
+  const byDay = (lines: (string | null)[][]) => lines[0]!.map((_, d) => lines.map((line) => line[d]));
+
+  it("from the due time, print each day's doses with their times, from the first dose on", () => {
+    const s = sheet([
+      // From 6:00 on Tuesday, Nov 17 (14:00 UTC): three a day, none on Monday.
+      med({
+        name: "Ondansetron",
+        strength: "4 mg",
+        dose: "1 tablet",
+        schedule: interval(8, "due", "2026-11-17T14:00:00Z"),
+      }),
+    ]);
+    expect(s.groups).toEqual([]);
+    expect(s.asNeeded).toEqual([]);
+    expect(s.intervals).toHaveLength(1);
+    const row = s.intervals[0]!;
+    expect(row).toMatchObject({
+      title: "Ondansetron 4 mg",
+      amount: "1 tablet",
+      rule: "Every 8 hours, from the due time",
+    });
+    expect(byDay(row.lines)).toEqual([
+      [null, null, null],
+      ...Array.from({ length: 6 }, () => ["6:00", "14:00", "22:00"]),
+    ]);
+  });
+
+  it("from the due time, give a day that fits fewer doses an empty line", () => {
+    // Every 5 hours from midnight Monday: five on Monday to Thursday, four on Friday.
+    const s = sheet([med({ name: "Five", schedule: interval(5, "due", "2026-11-16T08:00:00Z") })]);
+    const days = byDay(s.intervals[0]!.lines);
+    expect(days[0]).toEqual(["0:00", "5:00", "10:00", "15:00", "20:00"]);
+    expect(days[3]).toEqual(["3:00", "8:00", "13:00", "18:00", "23:00"]);
+    expect(days[4]).toEqual(["4:00", "9:00", "14:00", "19:00", null]);
+  });
+
+  it("from the due time, count elapsed hours across a clock change: seven on the fall-back Sunday", () => {
+    // Every 4 hours from 0:00 PDT on Monday, Oct 26; clocks go back at 2:00 on Sunday, Nov 1.
+    const s = sheet(
+      [med({ name: "Four", schedule: interval(4, "due", "2026-10-26T07:00:00Z") })],
+      "2026-10-26",
+    );
+    const days = byDay(s.intervals[0]!.lines);
+    expect(days[0]).toEqual(["0:00", "4:00", "8:00", "12:00", "16:00", "20:00", null]);
+    expect(days[6]).toEqual(["0:00", "3:00", "7:00", "11:00", "15:00", "19:00", "23:00"]);
+  });
+
+  it("from when given, leave each line's time blank, as many a day as the interval fits, from the first dose's day", () => {
+    const s = sheet([
+      // First due at 9:00 on Wednesday, Nov 18.
+      med({
+        name: "Lorazepam",
+        dose: "1 tablet",
+        schedule: { ...interval(4, "given", "2026-11-18T17:00:00Z"), amount: "half a tablet" },
+      }),
+      med({ name: "Daily", schedule: interval(24, "given", "2026-11-01T17:00:00Z") }),
+    ]);
+    expect(s.intervals.map((r) => [r.title, r.amount, r.rule])).toEqual([
+      ["Daily", null, "Every 24 hours, from when given"],
+      ["Lorazepam", "half a tablet", "Every 4 hours, from when given"],
+    ]);
+    expect(byDay(s.intervals[0]!.lines)).toEqual(Array.from({ length: 7 }, () => [""]));
+    const lorazepam = byDay(s.intervals[1]!.lines);
+    expect(lorazepam.slice(0, 2)).toEqual([Array<null>(6).fill(null), Array<null>(6).fill(null)]);
+    expect(lorazepam.slice(2)).toEqual(Array.from({ length: 5 }, () => Array<string>(6).fill("")));
+  });
+
+  it("leave out stopped ones and one whose first dose is after the week", () => {
+    const s = sheet([
+      med({
+        name: "Stopped",
+        status: "completed",
+        stoppedOn: "2026-11-10",
+        schedule: interval(6, "due", "2026-11-01T17:00:00Z"),
+      }),
+      med({ name: "Later", schedule: interval(6, "due", "2026-12-01T17:00:00Z") }),
+    ]);
+    expect(s.intervals).toEqual([]);
+  });
+});
+
+describe("a schedule change mid-week", () => {
+  let c = 0;
+  const changed = (medicationId: string, occurredAt: string, before: MedicationSchedule) => ({
+    id: `c${++c}`,
+    occurredAt,
+    details: { medicationId, change: "changed", fields: ["schedule"], before: { schedule: before } },
+  });
+  const byDay = (lines: (string | null)[][]) => lines[0]!.map((_, d) => lines.map((line) => line[d]));
+  const ALL = Array<boolean>(7).fill(true);
+
+  it("from a new clock time on, boxes the new time; before it, the old one", () => {
+    const amlodipine = med({
+      name: "Amlodipine",
+      dose: "1 tablet",
+      schedule: { type: "scheduled", slots: [{ time: "09:00" }, { passId: EVENING }] },
+    });
+    // 6:00 on Thursday, Nov 19 in Los Angeles: from 8:00 to 9:00.
+    const change = changed(amlodipine.id, "2026-11-19T14:00:00Z", {
+      type: "scheduled",
+      slots: [{ time: "08:00" }, { passId: EVENING }],
+    });
+    const s = sheet([amlodipine], null, NOW, [change]);
+    const before = [true, true, true, false, false, false, false];
+    expect(s.groups.map((g) => [g.name, g.time, g.rows.map((r) => r.days)])).toEqual([
+      ["Evening", "20:00", [ALL]],
+      [null, "8:00", [before]],
+      [null, "9:00", [before.map((on) => !on)]],
+    ]);
+  });
+
+  it("from a new interval on, prints the new rule's lines; before it, the old rule's", () => {
+    const every = (hours: number, startsAt: string): MedicationSchedule => ({
+      type: "interval",
+      everyMinutes: hours * 60,
+      from: "due",
+      startsAt,
+    });
+    // Every 8 hours from 6:00 on Monday; from midnight Thursday (Los Angeles), every 6 hours.
+    const ondansetron = med({ name: "Ondansetron", schedule: every(6, "2026-11-19T08:00:00Z") });
+    const change = changed(ondansetron.id, "2026-11-19T08:00:00Z", every(8, "2026-11-16T14:00:00Z"));
+    const s = sheet([ondansetron], null, NOW, [change]);
+    expect(s.intervals.map((r) => [r.key, r.rule])).toEqual([
+      [ondansetron.id, "Every 8 hours, from the due time"],
+      [`${ondansetron.id}:1`, "Every 6 hours, from the due time"],
+    ]);
+    const old = byDay(s.intervals[0]!.lines);
+    expect(old.slice(0, 3)).toEqual(Array.from({ length: 3 }, () => ["6:00", "14:00", "22:00"]));
+    expect(old.slice(3)).toEqual(Array.from({ length: 4 }, () => [null, null, null]));
+    const next = byDay(s.intervals[1]!.lines);
+    expect(next.slice(0, 3)).toEqual(Array.from({ length: 3 }, () => [null, null, null, null]));
+    expect(next.slice(3)).toEqual(Array.from({ length: 4 }, () => ["0:00", "6:00", "12:00", "18:00"]));
+  });
+
+  it("leaves a week with no change of its own as the present schedule lays it out", () => {
+    const medications = [
+      med({ name: "Lisinopril", schedule: { type: "scheduled", slots: [{ passId: MORNING }] } }),
+      med({
+        name: "Ondansetron",
+        schedule: { type: "interval", everyMinutes: 480, from: "due", startsAt: "2026-11-16T14:00:00Z" },
+      }),
+    ];
+    // Another medication's change says nothing about these.
+    const other = changed("m-other", "2026-11-18T14:00:00Z", { type: "asNeeded" });
+    const s = sheet(medications, null, NOW, [other]);
+    expect(s).toEqual(sheet(medications));
+    expect(s.groups.flatMap((g) => g.rows.map((r) => r.days))).toEqual([ALL]);
+    expect(byDay(s.intervals[0]!.lines)).toEqual(Array.from({ length: 7 }, () => ["6:00", "14:00", "22:00"]));
   });
 });
 

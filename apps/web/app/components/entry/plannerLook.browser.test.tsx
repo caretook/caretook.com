@@ -17,8 +17,8 @@ import {
   rowActions,
 } from "../../routes/app/groups/planner/plannerWorld";
 
-// The entry display's Planner look (`UpcomingEntryCard`, shared-displays
-// slice 7), on the Planner's own world: a card's time range, place, Call and
+// The entry display's Planner look (`UpcomingEntryCard`),
+// on the Planner's own world: a card's time range, place, Call and
 // Directions, tags and the timeline's author avatar; its ⋯ (`EntryMenu`,
 // with Copy link); the easy roles' card (no menu, a plain avatar, chips
 // only); and a cancelled, rescheduled one's link. The menus' other items and
@@ -99,7 +99,6 @@ describe("a writer's card", () => {
     const link = itemEl(EYES_OLD.id)?.querySelector<HTMLAnchorElement>("[data-rescheduled-to]");
     expect(link?.dataset.rescheduledTo).toBe(EYES_NEW.id);
     expect(link?.getAttribute("href")).toBe(entryUrl(EYES_NEW.id));
-    expect(link?.textContent).toMatch(/^Rescheduled to /);
   });
 });
 

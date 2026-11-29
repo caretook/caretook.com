@@ -81,7 +81,7 @@ describe("PRERENDER_PATHS", () => {
   });
 });
 
-// Staging is public but never indexed (hosting slice 1): APP_ENV=staging,
+// Staging is public but never indexed: APP_ENV=staging,
 // baked in at build. Production and unset (dev, tests, check builds) are unchanged.
 describe("noindex on staging", () => {
   it("disallows everything in robots.txt, with no sitemap", () => {

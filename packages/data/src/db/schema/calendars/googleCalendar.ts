@@ -6,7 +6,7 @@ import { userSchema } from "../auth/user";
 import { careGroupSchema } from "../care-groups/careGroup";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
 
-// Google Calendar (appointments-2, slice 7): a member's connection for one
+// Google Calendar: a member's connection for one
 // care group, the events Caretook keeps in its own "Caretook: <recipient>"
 // calendar there, the push jobs, and the short-lived OAuth state. Server
 // only and system only (see PERMISSIONS): written by googleConnectionService
@@ -41,7 +41,7 @@ export const googleCalendarConnectionSchema = pgTable(
     calendarName: text("calendar_name").notNull(),
     // base64url(iv | tag | ciphertext); null once disconnected.
     refreshTokenSealed: text("refresh_token_sealed"),
-    // Google's sync token for pulling changes (slice 9).
+    // Google's sync token for pulling changes.
     syncToken: text("sync_token"),
     lastPushedAt: timestampColumn("last_pushed_at"),
     lastPulledAt: timestampColumn("last_pulled_at"),

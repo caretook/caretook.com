@@ -19,15 +19,15 @@ import {
 } from "./accountActions";
 import { helpDoneMessage, parseHelpForm } from "./helpActions";
 
-// /admin/users/:userId (admin PRD, slice 2): one account for staff: how it
+// /admin/users/:userId: one account for staff: how it
 // signs in, its sessions, its groups (each linking to the staff group
 // page), recent mail by template and status, and its recent audit entries.
 // Opening it records `user.view`. Staff with `users.help` (admin and
 // support) can resend the confirmation email, send a password reset and
-// sign sessions out, each with a reason. Admins (slice 3) can also disable
+// sign sessions out, each with a reason. Admins can also disable
 // and re-enable it and change its staff role, never their own. The Groups
-// section shows how many groups it started against its limit (free-limits
-// PRD); staff with `users.limits` (admin and support) can change that limit,
+// section shows how many groups it started against its limit;
+// staff with `users.limits` (admin and support) can change that limit,
 // with a reason. Never a group's care data.
 
 export const meta = ({ loaderData }: Route.MetaArgs) => [

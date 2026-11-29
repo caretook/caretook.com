@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { parseEasyTiles } from "./easyTiles";
 import { useRememberedQuery } from "../sync/useRememberedQuery";
 
-// Easy mode's group-wide setup on the device (assistant PRD): how the
+// Easy mode's group-wide setup on the device: how the
 // group's tiles are chosen (`care_group.easy_tiles`, synced) and the
 // recipient's pronouns, which the tiles' labels use. Read by the easy
 // timeline and its sheets, and by group settings Details' tiles card.

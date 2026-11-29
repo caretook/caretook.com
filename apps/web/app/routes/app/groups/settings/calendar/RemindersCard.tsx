@@ -4,7 +4,13 @@ import { useId } from "react";
 import { SettingsCard } from "~/components/settings";
 import { CheckField, ToggleField } from "~/components/ui";
 import { CalendarSaveLine } from "./CalendarSaveLine";
-import { LEADS_CAP_NOTE, leadChoices, REMINDERS_EXPLAINED, TODOS_NOTE, withLead } from "./reminderChoices";
+import {
+  LEADS_CAP_NOTE,
+  leadChoices,
+  REMINDERS_EXPLAINED,
+  TODOS_NOTE,
+  withLead,
+} from "~/lib/calendars/reminderChoices";
 import { useCalendarSave } from "./useCalendarSave";
 
 /**

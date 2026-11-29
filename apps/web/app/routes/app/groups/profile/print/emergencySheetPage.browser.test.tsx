@@ -4,7 +4,7 @@ import { condition, fx, medicationPass } from "../../../../../../test/fixtures";
 import { getByCss } from "../../../../../../test/locators";
 import { juneAge, openProfile, PRINT_URL, SAM } from "../profileWorld";
 
-// The emergency sheet as a page (profiles.mjs's slice 6 steps): its own
+// The emergency sheet as a page: its own
 // URL (the profile's Print opens the care booklet, which holds it as a page:
 // ../profile.browser.test.tsx), what the sheet shows from the device, the Print
 // button, offline, and how it prints (print media at 420 and 1280, light and

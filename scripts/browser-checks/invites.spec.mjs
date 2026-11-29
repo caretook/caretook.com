@@ -1,4 +1,4 @@
-// Invites PRD: accounts by invitation and sign-in by email. The account emails
+// Invites: accounts by invitation and sign-in by email. The account emails
 // are read from the dev mailbox (/dev/mail.json: the dev server, or a check
 // build on a localhost APP_URL). Smoke mode runs tests 1, 5 and 10. One test
 // per old step:

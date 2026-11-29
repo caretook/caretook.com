@@ -1,4 +1,4 @@
-// Tags (tags PRD): the shared tag list and the links that put tags on records.
+// Tags: the shared tag list and the links that put tags on records.
 export const TAGS_ERRORS = {
   "tagService:invalid": {
     message: "The tag is invalid",

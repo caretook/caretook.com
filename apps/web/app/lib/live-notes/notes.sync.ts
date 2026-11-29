@@ -1,13 +1,15 @@
 import type { SyncDb } from "../sync/index";
 import type { LocalQuery } from "../timeline/timeline.sync";
-import type { DeviceRow, noteDocuments } from "../sync/schema";
 import type { NoteBlock } from "./noteRichText";
+import type { NoteDocParts } from "./noteStart.sync";
 
 import * as Y from "yjs";
 import { noteUpdates } from "../sync/schema";
-import { readRows, toLocalTimestamp } from "../timeline/timeline.sync";
+import { toLocalTimestamp } from "../timeline/timeline.sync";
 import { noteRichText } from "./noteRichText";
 import { buildNoteDoc, fromBase64, noteText, toBase64 } from "@caretook/data/domain";
+
+export { readNoteStart, type NoteDocParts } from "./noteStart.sync";
 
 // Live documents on this device. A document's state is its snapshot plus
 // every pending update row; both arrive through sync, so the editor works
@@ -136,31 +138,6 @@ const FROM_DB = Symbol("caretook:fromDb");
 const FLUSH_IDLE_MS = 250;
 /** …and at least this often while typing continues. */
 const FLUSH_MAX_MS = 1000;
-
-export type NoteDocParts = { snapshot: string | null; updates: { id: string; data: string | null }[] };
-
-/**
- * What a page's loader reads to open a document's editor: whether the
- * document is on the device (in this group), and its snapshot and pending
- * updates for `createNoteDoc`. Updates are read only when the document is.
- */
-export const readNoteStart = async (
-  db: SyncDb,
-  documentId: string,
-  groupId: string,
-): Promise<{ hasDocument: boolean; initial: NoteDocParts }> => {
-  const [doc] = await readRows<DeviceRow<typeof noteDocuments, "id" | "snapshot">>(db, {
-    sql: "SELECT id, snapshot FROM note_document WHERE id = ? AND group_id = ?",
-    params: [documentId, groupId],
-  });
-  const updates = doc
-    ? await readRows<DeviceRow<typeof noteUpdates, "id" | "data">>(db, {
-        sql: "SELECT id, data FROM note_update WHERE document_id = ?",
-        params: [documentId],
-      })
-    : [];
-  return { hasDocument: !!doc, initial: { snapshot: doc?.snapshot ?? null, updates } };
-};
 
 const applyPart = (doc: Y.Doc, data: string | null) => {
   if (!data) return;

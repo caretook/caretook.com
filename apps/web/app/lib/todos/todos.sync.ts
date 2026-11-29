@@ -1,6 +1,7 @@
 import type { TodoContent, TodoUpdateInput } from "@caretook/data/schema";
 import type { ActionResult } from "../core/api";
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow, timelineEntries } from "../sync/schema";
 import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
 
 import {
@@ -156,7 +157,7 @@ export type TodosFilter = {
   userId?: string;
   /** At most this many (the Done list's pages). */
   limit?: number;
-  /** Only the todos carrying this tag (`?tag=`; tags PRD). */
+  /** Only the todos carrying this tag (`?tag=`). */
   tagId?: string | null;
   /**
    * The Done list's rule (todo-subtasks-3): top-level todos, and subtasks whose
@@ -852,7 +853,7 @@ const planNext = async (
   if (row && !row.deleted_at) return null;
   // The group and recipient never change; `event_id` isn't this device's to write.
   const { id, groupId, recipientId, eventId: _e, ...content } = next;
-  // The ticked todo's tags go on the next (tags PRD), with the link ids the
+  // The ticked todo's tags go on the next, with the link ids the
   // server's copy derives, so a viewer's upload of them is a replay. Not a
   // tagging: whoever may tick carries them (a restored next may have some).
   const tagLinks = await readRows<{ tag_id: string }>(db, {
@@ -1078,7 +1079,7 @@ export const removeTodo = async (db: SyncDb, id: string): Promise<ActionResult> 
 };
 
 // ---------------------------------------------------------------------------
-// Notes (todos slice 2)
+// Notes
 // ---------------------------------------------------------------------------
 
 /**
@@ -1117,7 +1118,7 @@ export const createTodoDocument = async (db: SyncDb, todoId: string): Promise<Ac
 };
 
 // ---------------------------------------------------------------------------
-// Due todos (todos slice 4: Upcoming and the timeline's todo strip)
+// Due todos (Upcoming and the timeline's todo strip)
 // ---------------------------------------------------------------------------
 
 // Kept with this block (not at the top) so parallel slices' additions merge
@@ -1172,7 +1173,7 @@ export function useDueTodos(
 }
 
 // ---------------------------------------------------------------------------
-// Links (todos slice 3: the pickers, the todo page's link rows, LinkedTodos)
+// Links (the pickers, the todo page's link rows, LinkedTodos)
 // ---------------------------------------------------------------------------
 
 /** What a todo can link to: one of each. */
@@ -1252,6 +1253,15 @@ export const chosenEntriesQuery = (groupId: string, ids: readonly string[]): Loc
   params: [JSON.stringify(ids), groupId, ...NOTE_DOCUMENT_KINDS],
 });
 
+/** A prefilled entry's id and kind, for the add sheet's link. */
+export type PrefillEntryRow = DeviceRow<typeof timelineEntries, "id" | "kind">;
+
+/** The add sheet's `?entryId=`: the entry, when it's live and in the group. */
+export const prefillEntryQuery = (groupId: string, entryId: string): LocalQuery => ({
+  sql: "SELECT id, kind FROM timeline_entry WHERE id = ? AND group_id = ? AND deleted_at IS NULL",
+  params: [entryId, groupId],
+});
+
 import { toLocalTimestamp } from "../timeline/timeline.sync";
 
 // ---------------------------------------------------------------------------
@@ -1295,7 +1305,7 @@ export const progressByParent = (rows: readonly SubtaskProgressRow[]) =>
   new Map(rows.map((r) => [r.parent_id, { done: Number(r.done), total: Number(r.total) }]));
 
 // ---------------------------------------------------------------------------
-// One todo's tree (todo-subtasks-3 slice 6)
+// One todo's tree
 // ---------------------------------------------------------------------------
 
 /**

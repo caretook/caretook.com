@@ -16,7 +16,7 @@ import {
 import { PROFILE_NEEDS_CONNECTION } from "~/lib/profiles/recipientDisplay";
 import { PROFILE_SHEET_STATE, useOnline } from "./profileSheet";
 
-// The writers' sections (profiles slice 3): the recipient's Contact (phones with
+// The writers' sections: the recipient's Contact (phones with
 // call and text, email, address with maps) and Insurance (each plan by rank,
 // with a call action), from the synced details row. The page shows them only
 // to owners, admins and caretakers; a viewer's device never has the data.

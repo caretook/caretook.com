@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GOOGLE_ERROR_TEXT, googleCardView, googleConnectHref, showsGoogleCard } from "./googleCardView";
 
-// The Google Calendar card's pure parts (appointments-2 slice 7).
+// The Google Calendar card's pure parts.
 
 const connected = {
   connected: true as const,

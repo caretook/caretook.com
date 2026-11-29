@@ -1,16 +1,17 @@
 import type { LearnedEntry } from "~/lib/assistant/easyTiles";
+import type { DeviceRow, timelineEntries } from "~/lib/sync/schema";
 import type { LocalQuery } from "~/lib/timeline/timeline.sync";
 
 import { SYSTEM_WRITTEN_KINDS } from "@caretook/data/schema";
 import { LEARNED_DAYS } from "~/lib/assistant/easyTiles";
 import { toLocalTimestamp } from "~/lib/timeline/timeline.sync";
 
-// Easy mode's local reads on the timeline (assistant PRD): the last 30
+// Easy mode's local reads on the timeline: the last 30
 // days' entries the learned tiles count, and your latest entry for "Remove
 // my last entry". The group's tile choice is `lib/assistant/easyMode.sync.ts`.
 
 /** One entry the learned tiles count: its kind, when, and a vital's reading types (JSON text). */
-export type LearnedRow = { kind: string; occurred_at: string; types: string | null };
+export type LearnedRow = DeviceRow<typeof timelineEntries, "kind" | "occurred_at"> & { types: string | null };
 
 /** The kinds a tile can be, and so the only ones learning counts. */
 const TILE_KINDS_SQL = "kind IN ('note', 'symptom', 'dose', 'vital')";
@@ -38,19 +39,16 @@ const parseTypes = (json: string | null): string[] => {
 };
 
 export const toLearnedEntry = (row: LearnedRow): LearnedEntry => ({
-  kind: row.kind,
-  occurredAt: row.occurred_at,
+  kind: row.kind ?? "",
+  occurredAt: row.occurred_at ?? "",
   vitalTypes: parseTypes(row.types),
 });
 
 /** Your latest entry you made yourself (not one written for you, such as a medication or condition change). */
-export type LastEntryRow = {
-  id: string;
-  kind: string;
-  title: string | null;
-  details: string | null;
-  created_at: string;
-};
+export type LastEntryRow = DeviceRow<
+  typeof timelineEntries,
+  "id" | "kind" | "title" | "details" | "created_at"
+>;
 
 export const lastOwnEntryQuery = (groupId: string, userId: string): LocalQuery => ({
   sql: `SELECT id, kind, title, details, created_at FROM timeline_entry

@@ -1,20 +1,15 @@
-import { LINK_ROLES, type LinkRole } from "@caretook/data/schema";
+import { groupRoleInProse } from "@caretook/data/permissions";
+import { LINK_ROLES } from "@caretook/data/schema";
 import { z } from "zod";
 import { defineNotification } from "../define";
 import { greeting } from "./appPath";
 import { ButtonLink, EmailLayout, Muted, Paragraph } from "./layout";
 
-// The emails around a request to join from an invite link (invites slice 4):
+// The emails around a request to join from an invite link:
 // to the group's owners and admins when someone asks, and to the requester
 // when it's approved or declined. They name the group (as its members see
 // it), the requester and the role, and nothing else: no health details.
 
-const ROLE_LABELS: Record<LinkRole, string> = {
-  caretaker: "a caretaker",
-  viewer: "a viewer",
-  easy_helper: "an Easy helper",
-  easy_viewer: "an Easy viewer",
-};
 const groupNameZ = z.string().trim().min(1).max(200);
 const groupIdZ = z.uuid();
 
@@ -36,7 +31,8 @@ export const joinRequested = defineNotification({
           <Paragraph>Hi,</Paragraph>
           <Paragraph>
             {who} ({data.requesterEmail}) used an invite link to ask to join {data.groupName}'s care group as{" "}
-            {ROLE_LABELS[data.role]}. They can't see anything in the group until an owner or admin approves.
+            {groupRoleInProse(data.role)}. They can't see anything in the group until an owner or admin
+            approves.
           </Paragraph>
           <ButtonLink href={link(`/app/groups/${data.groupId}/settings/members`)}>
             Answer the request
@@ -66,7 +62,7 @@ export const joinApproved = defineNotification({
         <Paragraph>{greeting(data.name)}</Paragraph>
         <Paragraph>
           Your request to join {data.groupName}'s care group on Caretook was approved. You're in as{" "}
-          {ROLE_LABELS[data.role]}.
+          {groupRoleInProse(data.role)}.
         </Paragraph>
         <ButtonLink href={link(`/app/groups/${data.groupId}`)}>Open the care group</ButtonLink>
       </EmailLayout>

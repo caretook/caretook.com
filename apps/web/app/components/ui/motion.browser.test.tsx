@@ -4,7 +4,7 @@ import { cdp } from "vitest/browser";
 import { renderInRouter } from "../../../test/device";
 import { Button, Chevron, Collapse, List, ListRow } from "./index";
 
-// The kit's motion on what moves (ui-kit-2 slice 5): buttons and link rows
+// The kit's motion on what moves: buttons and link rows
 // take the fast duration; under "reduce motion" nothing has a transition or
 // an animation. Reduced motion is emulated from this file (Chrome DevTools),
 // reset after each test.

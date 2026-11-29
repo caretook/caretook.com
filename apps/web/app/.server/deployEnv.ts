@@ -1,4 +1,4 @@
-// The deploy environment check (hosting slice 1): is this environment
+// The deploy environment check: is this environment
 // complete and consistent enough to serve `target`? Pure, and server only
 // (it reads secrets). Two callers:
 //
@@ -33,7 +33,7 @@ export const DEV_SEED_PASSWORD = "caretook-dev-password";
 /** The dev support address's domain: a deploy mails a real inbox. */
 const DEV_SUPPORT_DOMAIN = "example.com";
 
-/** The migrations role (hosting slice 2): DDL rights, held only by the deploy Action. */
+/** The migrations role: DDL rights, held only by the deploy Action. */
 export const MIGRATIONS_ROLE = "caretook_migrations";
 
 /** Secrets shorter than this are refused (`openssl rand -base64 32` gives 44). */
@@ -218,7 +218,7 @@ export function checkDeployEnv(
     }
   }
 
-  // The client IP (hosting slice 8): the host's own header, which a client
+  // The client IP: the host's own header, which a client
   // can't set (x-vercel-forwarded-for on Vercel). One header name.
   if (has("CLIENT_IP_HEADER") && !/^[a-z0-9-]+$/i.test(value(env, "CLIENT_IP_HEADER")))
     problem("CLIENT_IP_HEADER", "must be one header name");

@@ -1,4 +1,4 @@
-// Connecting a member's own AI assistant to one care group (connectors PRD):
+// Connecting a member's own AI assistant to one care group:
 // connectorGrantService, the group switch and /mcp.
 import { CONNECTOR_READ_ONLY_BY_OWNER_LABEL } from "../db/schema/connectors/connectorRules";
 

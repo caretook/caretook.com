@@ -31,7 +31,7 @@ import {
 } from "../sync/schema";
 import { forbidden, groupFor, nowTimestamp, readRows, WRITER_ROLES } from "../timeline/timeline.sync";
 
-// The recipient's conditions on this device (conditions PRD): local queries
+// The recipient's conditions on this device: local queries
 // for `useLiveQuery` and loaders, and local writes that validate with the
 // shared Zod schemas and check the role, like allergies.sync.ts. Writes queue
 // for upload (sync.upload), where recipientConditionService checks them
@@ -48,7 +48,7 @@ import { forbidden, groupFor, nowTimestamp, readRows, WRITER_ROLES } from "../ti
 // are one row. Deleting writes none.
 //
 // Who diagnosed it (`diagnosed_by_id`) and who manages it (`condition_manager`
-// links, slice 3) are written in the same transaction, after any provider
+// links) are written in the same transaction, after any provider
 // added from the pickers (so they upload first). Unlinking a manager first
 // stamps the link's `updated_at` with the save's time, then deletes it: the
 // server reads that stamp (a DELETE carries no data), so every link of one

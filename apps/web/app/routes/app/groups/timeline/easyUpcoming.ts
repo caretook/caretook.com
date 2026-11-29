@@ -6,7 +6,7 @@ import type { EntryFilters, LocalQuery } from "../../../../lib/timeline/timeline
 import { upcomingSections } from "../../../../lib/appointments/upcomingDays";
 import { plannerDayTrees, withDueTodos } from "../../../../lib/todos/plannerTodos";
 import { todoTrees } from "../../../../lib/todos/todoTreeView";
-import { inUpcomingHorizon, upcomingQueries } from "../planner/upcomingQueries";
+import { inUpcomingHorizon, upcomingQueries } from "../../../../lib/appointments/upcomingQueries.sync";
 
 // Easy mode's opened Upcoming list (`useEasyUpcoming`), pure so web:unit tests it.
 

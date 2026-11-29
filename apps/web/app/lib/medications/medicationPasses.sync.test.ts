@@ -149,6 +149,7 @@ describe("toDueDoses with a deleted pass", () => {
         medications: [medicationRow],
         passes: [pass],
         doses: [],
+        lastAnswers: [],
         changes: [changeRow],
         recipient: [recipientRow],
       },

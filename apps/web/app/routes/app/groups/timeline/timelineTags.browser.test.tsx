@@ -8,8 +8,8 @@ import { rescheduleEvent } from "~/lib/appointments/appointments.sync";
 import { historyWindow } from "~/lib/timeline/timeline.sync";
 import { openTimeline, rows, rowWith, SAM, setView } from "./timelineWorld";
 
-// Tags on timeline entries (tags slice 2; quick tags on rows in tags-2 slice
-// 6): every row and card shows its chips (two, then "+N") for every role and
+// Tags on timeline entries, with quick tags on rows:
+// every row and card shows its chips (two, then "+N") for every role and
 // in the easy view; for whoever may tag the entry (writers any kind, an Easy
 // helper their own) each chip has an × that untags it and "Add tag" opens the
 // picker (`QuickTags`), all without opening the entry; rows' ⋯ has no Tags.
@@ -177,6 +177,34 @@ describe("quick tags on rows", () => {
     stayed();
     await openMenu("Sore knee");
     expect(menuItems()).not.toContain("Tags");
+  });
+
+  test("the picker never shows a tag that's on as off, even before the record's tags load", async () => {
+    await openTimeline({
+      role: "caretaker",
+      fixtures: [
+        ...base,
+        recordTag(URGENT.id, NOTE.id),
+        recordTag(KNEE.id, NOTE.id),
+        recordTag(MOVE.id, NOTE.id),
+      ],
+    });
+    await ready();
+    await setView("Full");
+    // Every paint of Urgent's toggle from the tap on: an unticked first one would make a tap re-tag it.
+    const painted: boolean[] = [];
+    const watch = new MutationObserver(() => {
+      const box = PICKER()?.querySelector<HTMLInputElement>(`[data-tag-toggle="${URGENT.id}"]`);
+      if (box) painted.push(box.checked);
+    });
+    watch.observe(document.body, { subtree: true, childList: true, attributes: true });
+    await userEvent.click(
+      await found(() => rowWith("Walked to the mailbox")?.querySelector<HTMLElement>("[data-tag-more-open]")),
+    );
+    await waitUntil(() => painted.length > 0, "the picker's toggles");
+    watch.disconnect();
+    expect(painted.every(Boolean)).toBe(true);
+    await closePicker();
   });
 
   test("an Easy helper gets the buttons on their own entries only, in the easy view", async () => {

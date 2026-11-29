@@ -21,7 +21,7 @@ import { appSettingModel } from "../models";
 import type { CalendarEntryInput, CalendarTodoInput } from "../domain/calendars/calendarItems";
 import type { ReminderOverrideRule } from "../domain/calendars/reminderPlan";
 
-// What the reminder sweep reads (appointments-2 slice 6), as the system: for
+// What the reminder sweep reads, as the system: for
 // every group where a current member has reminders on, its recipient, those
 // members (address, leads, consent), the appointments and their
 // assignees' open todos starting in a window, and those members' overrides.

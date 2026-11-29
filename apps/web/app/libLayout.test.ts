@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-// The layout guard for app/lib (code-layout PRD): one folder per area, named
+// The layout guard for app/lib: one folder per area, named
 // after its docs/domain/ doc, plus core/ (helpers no one area owns) and sync/
 // (the sync plumbing only). Device queries are <name>.sync.ts in their area's
 // folder. Imports are direct file paths, so there are no index files to keep.
@@ -93,22 +93,9 @@ const app = new URL("./", import.meta.url);
 /** Files under app/ that may hold SQL, with why. */
 const SQL_EXCEPTIONS: Record<string, string> = {
   "lib/care-groups/useMemberLooks.tsx": "moves in code-health-9",
-  "routes/app/groups/entry/EntryCancelledBanner.tsx": "moves in code-health-6",
-  "routes/app/groups/entry/EntryWithRow.tsx": "moves in code-health-6",
-  "routes/app/groups/entry/loadEntry.ts": "moves in code-health-6",
   "routes/app/groups/medication/loadMedication.ts": "moves in code-health-9",
-  "routes/app/groups/planner/upcomingContact.ts": "moves in code-health-6",
-  "routes/app/groups/planner/upcomingQueries.ts": "moves in code-health-6",
-  "routes/app/groups/search/loadSearch.ts": "moves in code-health-6",
-  "routes/app/groups/search/useEasyOpened.ts": "moves in code-health-6",
-  "routes/app/groups/search/useSearchPage.ts": "moves in code-health-6",
   "routes/app/groups/timeline/InviteSomeoneCard.tsx": "moves in code-health-9",
-  "routes/app/groups/timeline/daySummaryRows.ts": "moves in code-health-6",
-  "routes/app/groups/timeline/easyRows.ts": "moves in code-health-6",
-  "routes/app/groups/timeline/edit/route.tsx": "moves in code-health-6",
   "routes/app/groups/timeline/pass/route.tsx": "moves in code-health-9",
-  "routes/app/groups/todo/loadTodo.ts": "moves in code-health-6",
-  "routes/app/groups/todos/new/route.tsx": "moves in code-health-6",
 };
 
 /**

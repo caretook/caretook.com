@@ -14,7 +14,7 @@ export const { create, get, getById, list } = base;
 
 /**
  * The inviter's attestation, copied from the invite onto the consent row so
- * it outlives the invite (data-rights PRD). A link may carry none: all null.
+ * it outlives the invite. A link may carry none: all null.
  */
 export const attestationOf = (
   invite: Pick<CareGroupInvite, "consentAttestedBy" | "consentAttestedAt" | "consentVersion">,

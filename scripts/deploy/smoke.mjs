@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// pnpm deploy:smoke <staging|production>: the deploy's last step (hosting
-// slice 5). Runs the smoke checks (smoke-checks.mjs) against the target's
+// pnpm deploy:smoke <staging|production>: the deploy's last step.
+// Runs the smoke checks (smoke-checks.mjs) against the target's
 // APP_URL (default: its canonical host) and POWERSYNC_URL, prints a table,
 // and exits 1 on any failure, 2 on a bad target or a missing POWERSYNC_URL.
 import { isDeployTarget, TARGET_HOSTS } from "../../apps/web/app/.server/deployEnv.ts";

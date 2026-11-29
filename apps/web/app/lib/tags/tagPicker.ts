@@ -1,6 +1,6 @@
 import { TAG_NAME_MAX, tagKey, tagName } from "@caretook/data/schema";
 
-// The picker sheet's matching and the chips' split (tags PRD), pure. Names
+// The picker sheet's matching and the chips' split, pure. Names
 // fold through the rules module's `tagKey` only: nothing here folds a name
 // another way.
 

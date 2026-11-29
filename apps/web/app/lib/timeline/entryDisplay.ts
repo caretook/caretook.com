@@ -46,7 +46,7 @@ export const KIND_META: Record<
     accent: "teal",
     look: "soft",
   },
-  // A condition added, changed, resolved or reactivated (conditions PRD).
+  // A condition added, changed, resolved or reactivated.
   conditionChange: {
     label: "Condition change",
     plural: "Condition changes",

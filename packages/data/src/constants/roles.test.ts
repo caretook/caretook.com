@@ -16,6 +16,7 @@ import {
   TODO_COMPLETER_ROLES,
   WRITER_ROLES,
   completesOnlyAssigned,
+  groupRoleInProse,
   groupRoleLabel,
   hasGroupRole,
   isEasyRole,
@@ -55,6 +56,18 @@ describe("the group roles", () => {
   it("label a role, and an unknown one as it is", () => {
     expect(groupRoleLabel("easy_helper")).toBe("Easy helper");
     expect(groupRoleLabel("guest")).toBe("guest");
+  });
+
+  it("say each role in a sentence, with its article, and an unknown one as it is", () => {
+    expect(GROUP_ROLE_NAMES.map(groupRoleInProse)).toEqual([
+      "an owner",
+      "an admin",
+      "a caretaker",
+      "a viewer",
+      "an Easy helper",
+      "an Easy viewer",
+    ]);
+    expect(groupRoleInProse("guest")).toBe("guest");
   });
 });
 

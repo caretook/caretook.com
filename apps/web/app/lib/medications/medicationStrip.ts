@@ -11,20 +11,30 @@ export type StripState = "next" | "due" | "overdue";
 export type MedicationStrip = {
   state: StripState;
   pass: DuePass;
-  /** The next pass is tomorrow's (today's are all done): the day's first, by today's schedule. */
+  /**
+   * The next pass is tomorrow's (today's are all done): the earliest of the
+   * day's first clock pass, by today's schedule, and each interval
+   * medication's next dose (its own next instance, never a repeat of today's).
+   */
   tomorrow: boolean;
   /** Other passes also due or overdue now. */
   more: number;
 };
 
+const isInterval = (pass: DuePass) => pass.slots.some((s) => s.medication.schedule.type === "interval");
+
 /**
  * The pass the strip shows, from today's passes in time order (`duePasses`):
  * the earliest overdue one (it takes the line's place), else the earliest due
- * one, else the next upcoming one, else tomorrow's first. Null with no passes
- * today (no scheduled medications).
+ * one, else the next upcoming one, else tomorrow's first: a clock pass as
+ * today's repeats, or an interval dose of `tomorrow` (`duePasses` over
+ * `DueDoses.tomorrow`), whichever is earlier. Null with neither (no scheduled
+ * medications).
  */
-export function medicationStrip(passes: readonly DuePass[]): MedicationStrip | null {
-  if (!passes.length) return null;
+export function medicationStrip(
+  passes: readonly DuePass[],
+  tomorrow: readonly DuePass[] = [],
+): MedicationStrip | null {
   const dueNow = passes.filter(isPassDueNow);
   const pick = dueNow.find((p) => p.state === "overdue") ?? dueNow[0];
   if (pick)
@@ -35,7 +45,13 @@ export function medicationStrip(passes: readonly DuePass[]): MedicationStrip | n
       more: dueNow.length - 1,
     };
   const upcoming = passes.find((p) => p.state === "upcoming");
-  return { state: "next", pass: upcoming ?? passes[0]!, tomorrow: !upcoming, more: 0 };
+  if (upcoming) return { state: "next", pass: upcoming, tomorrow: false, more: 0 };
+  // Tomorrow's: an interval dose falls at its own next time, so only clock passes repeat.
+  const first = [...passes.filter((p) => !isInterval(p)), ...tomorrow].reduce<DuePass | null>(
+    (best, p) => (!best || p.time < best.time ? p : best),
+    null,
+  );
+  return first && { state: "next", pass: first, tomorrow: true, more: 0 };
 }
 
 /** "1 med", "4 meds". */

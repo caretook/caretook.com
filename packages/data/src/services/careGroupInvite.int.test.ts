@@ -27,7 +27,7 @@ import {
   userService,
 } from ".";
 
-// Email invites (invites slice 3). Each test builds its own group and users.
+// Email invites. Each test builds its own group and users.
 
 const codeOf = (res: unknown) => (isError(res) ? res.code : "ok");
 
@@ -569,7 +569,7 @@ describe("while signup.emailInvites is off (B-106)", () => {
   });
 });
 
-// A manager's power ends with their role (account-security slice 1, B-327):
+// A manager's power ends with their role (B-327):
 // leaving, removal and demotion revoke the invites and links they made, and
 // accepting rechecks the maker's current role (staff's owner invites exempt).
 describe("when the inviter's role ends", () => {

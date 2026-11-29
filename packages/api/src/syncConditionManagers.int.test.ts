@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../data/test/fixtures";
 import { clientFor, outcomes, patchOp } from "./testing";
 
-// sync.upload for who diagnosed a condition and who manages it (conditions
-// slice 3), as a device queues one save: a provider added from the picker,
+// sync.upload for who diagnosed a condition and who manages it,
+// as a device queues one save: a provider added from the picker,
 // the condition's diagnosed_by_id, each removed manager as a PATCH of the
 // link's updated_at then its DELETE, each new one as a PUT, then the
 // device's own change entry. The server records the save as one entry;

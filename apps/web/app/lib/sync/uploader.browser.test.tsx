@@ -12,11 +12,11 @@ import { SYNC_WRITE_LIMIT } from "@caretook/data/domain";
 import { openTestDatabase, queuedWrites, syncDown } from "../../../test/database";
 import { flattenFixtures, fx, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../test/fixtures";
 
-// The uploader (sync-safety slice 2, B-285) on the test device's local
+// The uploader (B-285) on the test device's local
 // database, with the server stubbed: a refused op is recorded in the
 // local-only `unsaved_change` table (data, code, issues, label) before the
 // whole batch is acknowledged; the wipe at sign-out clears the records.
-// Then a `failed` op (slice 3, B-286): only the ops before it are
+// Then a `failed` op (B-286): only the ops before it are
 // acknowledged until it has failed often enough, then it is set aside.
 // Then a 400 for the whole request (test-health-2, B-374): the batch is sent
 // again one op per request, so one malformed op can't hold the queue.

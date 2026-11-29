@@ -375,7 +375,7 @@ export const carePeriods = sqliteTable(
 );
 
 /**
- * The group's todos (todos PRD). `due_on` is "YYYY-MM-DD" and `due_time`
+ * The group's todos. `due_on` is "YYYY-MM-DD" and `due_time`
  * "HH:MM", wall-clock in the recipient's zone. Done ⇔ `done_at` and
  * `done_by` are set. Deletes are soft.
  */
@@ -413,7 +413,7 @@ export const todos = sqliteTable(
 );
 
 /**
- * The recipient's conditions (conditions PRD). `status` is active or
+ * The recipient's conditions. `status` is active or
  * resolved; `since_year` and `since_month` are integers. Deletes are soft.
  */
 export const recipientConditions = sqliteTable(
@@ -438,7 +438,7 @@ export const recipientConditions = sqliteTable(
 );
 
 /**
- * What a medication is for (conditions slice 4): medication ↔ condition
+ * What a medication is for: medication ↔ condition
  * links. The id comes from the pair (`medicationConditionId`); unlinking
  * deletes the row.
  */
@@ -461,7 +461,7 @@ export const medicationConditions = sqliteTable(
 );
 
 /**
- * Who manages a condition (conditions slice 3): condition ↔ provider links.
+ * Who manages a condition: condition ↔ provider links.
  * The id comes from the pair (`conditionManagerId`); unlinking deletes the
  * row (after a PATCH of its `updated_at`: see `conditions.sync.ts`).
  */
@@ -613,14 +613,14 @@ export const recordTags = sqliteTable(
  * Local only (never synced, never uploaded; cleared with the local copy): one
  * row per change the server didn't save (sync-safety, B-285). `outcome` is
  * `refused` (a 4xx: the server's `code` and `issues`, JSON text) or
- * `set_aside` (tried too often, slice 3). `data` is the op's data (JSON
+ * `set_aside` (tried too often). `data` is the op's data (JSON
  * text), `label` the row's title or name when the device knew it, and
  * `line_key` what the "Changes not saved" page groups by (a note's document
  * and its updates share one; so do a multi-op write's ops, B-294), and
  * `write_id` the write it was sent in (its local transaction id), null when it
  * went without one; `write_seq` its place among the records written with it
  * (one recording shares one `recorded_at`, so this keeps a write's op order
- * for the page's first op and Try again, slice 5). Written by
+ * for the page's first op and Try again). Written by
  * `lib/sync/uploader.ts`.
  */
 export const unsavedChanges = sqliteTable(

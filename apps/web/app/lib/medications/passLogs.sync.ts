@@ -6,7 +6,7 @@ import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
 
 import { timelineEntryContentZSchema } from "@caretook/data/schema";
 import { eq } from "drizzle-orm";
-import { isDoseEntry, logDose, logDoses, removeDoses, toMedicationEntry } from "./medications.sync";
+import { isDoseEntry, logDose, removeDoses, toMedicationEntry } from "./medications.sync";
 import { timelineEntries } from "../sync/schema";
 import {
   forbidden,
@@ -139,19 +139,37 @@ export const removePassLog = async (db: SyncDb, groupId: string, passLogId: stri
   );
 };
 
-/** A dose of a log as it was, kept before the log is deleted so its Undo can write it again. */
-export type LoggedDose = { occurredAt: string; timeZone: string; details: DoseDetails };
+/** A dose of a log as it was, kept before the log is deleted so its Undo can bring it back. */
+export type LoggedDose = { id: string; details: DoseDetails };
 
 /**
- * Bring a deleted log back (the timeline's Undo): its doses logged again in
- * the same round, with the same status, amount, slot, note and time, as new
- * rows in one transaction. A deleted dose's words are scrubbed on the server,
- * so whatever brings it back supplies its content; the new rows are the
- * undoer's.
+ * Bring a deleted log back (the timeline's Undo): the same doses, in one
+ * transaction, each as it was (its id, author, creation time and tags: a
+ * soft-deleted dose keeps its links). The delete scrubbed their words
+ * (`removeDoses`, as the server does), so the kept details go back with
+ * them, and the upload carries them (`restoreOwnDose` on the server, for the
+ * member who deleted them). Doses live again, or no longer this member's to
+ * change, are left alone.
  */
-export const relogPassLog = (db: SyncDb, groupId: string, doses: readonly LoggedDose[]) =>
-  logDoses(
-    db,
-    groupId,
-    doses.map(({ occurredAt, timeZone, details }) => ({ ...details, occurredAt, timeZone })),
-  );
+export const restorePassLog = async (db: SyncDb, doses: readonly LoggedDose[]): Promise<ActionResult> => {
+  const back: LoggedDose[] = [];
+  for (const dose of doses) {
+    const [row] = await readRows<EntryRow>(db, {
+      sql: "SELECT * FROM timeline_entry WHERE id = ? AND kind = 'dose' AND deleted_at IS NOT NULL",
+      params: [dose.id],
+    });
+    if (!row?.group_id) continue;
+    if (!(await mayChangeEntry(db, { groupId: row.group_id, createdBy: row.created_by }))) return forbidden;
+    back.push(dose);
+  }
+  if (!back.length) return { ok: true };
+  const now = nowTimestamp();
+  await db.drizzle.transaction(async (tx) => {
+    for (const dose of back)
+      await tx
+        .update(timelineEntries)
+        .set({ details: JSON.stringify(dose.details), deletedAt: null, updatedAt: now, updatedBy: db.userId })
+        .where(eq(timelineEntries.id, dose.id));
+  });
+  return { ok: true };
+};

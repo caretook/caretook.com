@@ -16,7 +16,7 @@ import {
   userContactService,
 } from ".";
 
-// Profiles slice 1: the recipient's basics and details, the emergency list,
+// Profiles: the recipient's basics and details, the emergency list,
 // and members' contact details with the per-group share projection. Each
 // test builds its own users and group.
 

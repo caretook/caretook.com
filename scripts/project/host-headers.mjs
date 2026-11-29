@@ -1,8 +1,8 @@
 // Preloaded by serve.sh --built (node --import): the check build's server adds
 // the host's headers (apps/web/vercel.json) to every response that lacks them,
 // as the host does for files it serves itself: prerendered marketing pages,
-// assets and public/. The app's own responses already carry the full set
-// (quick-fixes slice 22), so a header already set is kept.
+// assets and public/. The app's own responses already carry the full set,
+// so a header already set is kept.
 import { readFileSync } from "node:fs";
 import { ServerResponse } from "node:http";
 

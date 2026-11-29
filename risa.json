@@ -1,12 +1,12 @@
 {
   "name": "caretook",
+  "risaVersion": "0.3.0",
   "tool": {
     "prd": "risa",
     "backlog": "risa backlog"
   },
   "paths": {
     "backlog": "plans/backlog.md",
-    "inbox": "plans/inbox.md",
     "archive": "plans/backlog-archive.md",
     "plans": "plans",
     "docs": "docs",
@@ -92,5 +92,6 @@
   },
   "boundary": {
     "appPaths": ["apps", "packages", "powersync", "docs/domain", "ops"]
-  }
+  },
+  "inbox": { "repo": "git@github.com:robert-bo-davis/risa-inbox.git" }
 }

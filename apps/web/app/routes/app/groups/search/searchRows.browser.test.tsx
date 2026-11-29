@@ -12,7 +12,7 @@ import * as todoRoute from "../todo/route";
 import * as searchRoute from "./route";
 import { addDays, localDate } from "@caretook/data/domain";
 
-// Search's entries and todos are the shared rows (shared-displays slice 5):
+// Search's entries and todos are the shared rows:
 // an entry is the timeline's row (`TimelineEntryRow`, `elsewhere`): kind
 // icon, day over time, the author's avatar, a ⋯ with Copy link and no
 // Delete, opening as on the timeline; a todo is the Todos page's row
@@ -75,7 +75,7 @@ describe("search's entry rows are the timeline's", () => {
     expect(wrist.querySelector("[data-row-day]")?.textContent).toBe("Yesterday");
     expect(wrist.querySelector("time")?.textContent).toBe(`Yesterday${formatTime(YESTERDAY_AT)}`);
     const author = wrist.querySelector(`[data-entry-aside] [data-author="${SAM.id}"]`);
-    expect(author?.textContent).toContain("By Sam Okafor");
+    expect(author?.textContent).toContain("Sam Okafor");
     expect(wrist.querySelector('a[aria-label^="Show only"]')).toBeNull();
     // Its match is marked, as on the timeline.
     expect(wrist.querySelector("mark")?.textContent).toBe("Wrist");

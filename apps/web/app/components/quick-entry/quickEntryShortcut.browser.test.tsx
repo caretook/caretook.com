@@ -6,7 +6,7 @@ import { TEST_GROUP } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 
-// The quick entry keys (quick-entry-3, slice 2): `/` outside a text field and
+// The quick entry keys: `/` outside a text field and
 // Cmd/Ctrl+K from anywhere open the group layout's sheet with the box
 // focused; nothing in the easy frame. The real frame around the probe
 // (test/probe.tsx), with a plain input of the test's own for "in a field".
@@ -17,7 +17,7 @@ const TIMELINE_URL = `/app/groups/${TEST_GROUP.id}/timeline`;
 const open = (options: Parameters<typeof renderWithDevice>[0] = {}) =>
   renderWithDevice({ route: PROBE, url: PROVIDERS_URL, frame: true, ...options });
 
-const sheet = () => page.getByRole("dialog", { name: "Quick entry" });
+const sheet = () => page.getByRole("dialog", { name: "Jot" });
 const sheetOpen = () => !!document.querySelector("[role=dialog] [data-quick-entry]");
 const boxEl = () => document.querySelector<HTMLTextAreaElement>("[role=dialog] [data-quick-entry] textarea");
 const boxFocused = () => !!boxEl() && document.activeElement === boxEl();

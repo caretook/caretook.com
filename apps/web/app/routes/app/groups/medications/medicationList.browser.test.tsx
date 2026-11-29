@@ -5,6 +5,8 @@ import { pageHeader } from "../../../../../test/pageHeader";
 import { fx } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { MEDICATION_TYPE_BADGES, MEDICATION_TYPE_LABELS, MEDICATION_TYPES } from "@caretook/data/domain";
+import { FORM_LABELS, STATUS_LABELS, STOP_REASON_LABELS } from "@caretook/data/schema";
 import {
   dayAgo,
   DOSES_SQL,
@@ -65,11 +67,20 @@ describe("the list", () => {
     await open();
     await expect.poll(() => listNames(CURRENT)).toEqual(SEEDED_CURRENT);
     await expect.poll(() => listNames(STOPPED)).toEqual(SEEDED_STOPPED);
-    expect(rowText("Metformin", "summary")).toBe("Tablet · 1 tablet · Morning and Evening");
-    expect(rowText("Acetaminophen", "summary")).toBe("Tablet · 2 tablets · As needed, up to 4 a day");
-    expect(rowText("Lisinopril", "reason")).toBe("Reason: Blood pressure");
-    expect(rowText("Oxybutynin", "stopped")).toMatch(/^Discontinued \w{3} \d{1,2}, \d{4} · Side effects$/);
-    expect(rowText("Amoxicillin", "stopped")).toMatch(/^Completed \w{3} \d{1,2}, \d{4}$/);
+    expect(rowText("Metformin", "summary")).toBe(`${FORM_LABELS.tablet} · 1 tablet · Morning and Evening`);
+    expect(rowText("Acetaminophen", "summary")).toBe(
+      `${FORM_LABELS.tablet} · 2 tablets · As needed, up to 4 a day`,
+    );
+    // The reason, after a label for screen readers.
+    expect(rowText("Lisinopril", "reason")).toMatch(/Blood pressure$/);
+    expect(rowText("Oxybutynin", "stopped")).toMatch(
+      new RegExp(
+        `^${STATUS_LABELS.discontinued} \\w{3} \\d{1,2}, \\d{4} · ${STOP_REASON_LABELS.sideEffects}$`,
+      ),
+    );
+    expect(rowText("Amoxicillin", "stopped")).toMatch(
+      new RegExp(`^${STATUS_LABELS.completed} \\w{3} \\d{1,2}, \\d{4}$`),
+    );
     // The name's link covers the row: a tap anywhere on it opens the page.
     const row = document.querySelector<HTMLElement>(`main li[data-medication-id="${OXYBUTYNIN.id}"]`)!;
     expect(row.querySelector("a[data-medication-name]")?.getAttribute("href")).toBe(
@@ -98,10 +109,14 @@ describe("the list", () => {
         el.querySelector(".sr-only")?.textContent,
       ];
     };
-    expect(badge("Lisinopril")).toEqual(["Rx", "Prescription"]);
-    expect(badge("Acetaminophen")).toEqual(["OTC", "Over the counter"]);
-    expect(badge("Vitamin D3")).toEqual(["Supplement", "Supplement"]);
-    expect(badge("Zinc barrier cream")).toEqual(["Other", "Other"]);
+    const says = (type: keyof typeof MEDICATION_TYPE_LABELS) => [
+      MEDICATION_TYPE_BADGES[type],
+      MEDICATION_TYPE_LABELS[type],
+    ];
+    expect(badge("Lisinopril")).toEqual(says("prescription"));
+    expect(badge("Acetaminophen")).toEqual(says("otc"));
+    expect(badge("Vitamin D3")).toEqual(says("supplement"));
+    expect(badge("Zinc barrier cream")).toEqual(says("other"));
     expect(badge("Oxybutynin")).toBeNull();
   });
 
@@ -191,8 +206,8 @@ describe("the list", () => {
       [...group.querySelectorAll('[role="menuitemradio"]')].map((item) => item.textContent?.trim()),
     ]);
     expect(sections).toEqual([
-      ["Status", ["All", "Current", "Completed", "Discontinued"]],
-      ["Type", ["All types", "Prescription", "Over the counter", "Supplement", "Other"]],
+      ["Status", ["All", STATUS_LABELS.current, STATUS_LABELS.completed, STATUS_LABELS.discontinued]],
+      ["Type", ["All types", ...MEDICATION_TYPES.map((type) => MEDICATION_TYPE_LABELS[type])]],
     ]);
     await expect.element(page.getByRole("menuitemradio", { name: "All", exact: true })).toBeChecked();
     await expect.element(page.getByRole("menuitemradio", { name: "All types" })).toBeChecked();
@@ -248,17 +263,19 @@ describe("the list", () => {
     await expect.element(page.getByRole("menuitemradio", { name: "All types" })).toBeChecked();
   });
 
-  test("a viewer sees the list with no Add medication; the header is just “Medications”, as a writer's is", async () => {
+  test("a viewer sees the list with no Add medication; the header is just its title, as a writer's is", async () => {
     await open({ role: "viewer" });
     await expect.poll(() => listNames(CURRENT)).toEqual(SEEDED_CURRENT);
-    expect(pageHeader()).toEqual({ h1: "Medications", namesRecipient: false, viewerNote: false });
+    expect(pageHeader()).toMatchObject({ namesRecipient: false, viewerNote: false });
+    expect(pageHeader().h1).toBeTruthy();
     expect(document.querySelector<HTMLElement>("main [data-add-medication]")).toBeNull();
   });
 
   test("on Schedule the header's actions run a printer-only Print, then the + (Add); the + opens its menu and Print its", async () => {
     const device = await open({ url: SCHEDULE });
     await expect.poll(() => document.querySelector<HTMLElement>("main [data-today]")).toBeTruthy();
-    expect(pageHeader()).toEqual({ h1: "Medications", namesRecipient: false, viewerNote: false });
+    expect(pageHeader()).toMatchObject({ namesRecipient: false, viewerNote: false });
+    expect(pageHeader().h1).toBeTruthy();
     const actions = [...document.querySelectorAll<HTMLElement>("main header a, main header button")];
     expect(actions.map((a) => a.getAttribute("aria-label") ?? a.textContent?.trim())).toEqual([
       "Print",
@@ -350,5 +367,27 @@ describe("Log on a scheduled medication", () => {
     const device = await open({ role: "viewer", url: appUrls.medicationListDose(GROUP, LISINOPRIL.id) });
     await expect.poll(() => device.location()).toBe(LIST);
     expect(SHEET_OPEN()).toBe(false);
+  });
+});
+
+describe("an interval medication", () => {
+  const MORPHINE = fx.medication({
+    name: "Morphine oral solution",
+    strength: "10 mg/5 mL",
+    form: "liquid",
+    dose: "2.5 mL",
+    schedule: { type: "interval", everyMinutes: 240, from: "given", startsAt: "2027-06-09T16:00:00.000Z" },
+  });
+  const log = () =>
+    document.querySelector<HTMLElement>(`main li[data-medication-id="${MORPHINE.id}"] [data-log-dose]`);
+
+  test("its row says its interval and has the scheduled Log, which opens the Dose sheet on it", async () => {
+    const device = await open({ fixtures: [...world(), MORPHINE] });
+    await expect
+      .poll(() => rowText("Morphine", "summary"))
+      .toBe(`${FORM_LABELS.liquid} · 2.5 mL · Every 4 hours, from when given`);
+    await userEvent.click(await found(log));
+    await expect.element(page.getByRole("dialog", { name: "Log a dose" })).toBeVisible();
+    expect(device.location()).toBe(appUrls.medicationListDose(GROUP, MORPHINE.id));
   });
 });

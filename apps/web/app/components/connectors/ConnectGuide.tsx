@@ -22,7 +22,7 @@ type CopyState = "copied" | "failed" | null;
  * allowing assistants it says so instead; a viewer is told their assistant
  * only reads. With `askGroupId` (a group's page, for a member who isn't an
  * owner), the off note comes with the button that asks the owners to turn
- * it on (slice 2). The wording is `lib/connectors/connectGuide`.
+ * it on. The wording is `lib/connectors/connectGuide`.
  */
 export function ConnectGuide({
   place,

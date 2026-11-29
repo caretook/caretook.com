@@ -3,7 +3,7 @@ import { getDb } from "../client";
 import { accountSchema, userSchema } from "../schema";
 import { seedPasswordHash } from "./accounts";
 
-// Caretook support staff for /admin (admin PRD): support@example.com, with
+// Caretook support staff for /admin: support@example.com, with
 // the `support` role and in no care group, beside admin@example.com. Own id
 // (…3f1d2b8a…). Fictional, like every seed.
 

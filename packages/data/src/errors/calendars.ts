@@ -50,7 +50,7 @@ export const CALENDARS_ERRORS = {
   "memberCalendarSettingModel:removeForMember": {
     message: "Failed to delete the member's calendar settings",
   },
-  // Google Calendar (slice 7): connecting, the push, and the Google client's
+  // Google Calendar: connecting, the push, and the Google client's
   // own failures (returned, never thrown; never carrying a token).
   "googleConnectionService:notMember": {
     message: "Care group not found",

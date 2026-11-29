@@ -1,0 +1,150 @@
+import type { SyncDb } from "../sync/index";
+import type {
+  DeviceRow,
+  medications,
+  noteDocuments,
+  providers,
+  recipientConditions,
+  recordTags,
+  timelineEntries,
+  todos,
+  users,
+} from "../sync/schema";
+import type { EntryProviderLinkRow } from "../providers/entryProviders";
+import type { LocalQuery } from "../timeline/timeline.sync";
+
+import { TAG_TARGET_COLUMNS, TAG_TARGETS } from "@caretook/data/schema";
+import { windowLinksQuery } from "../providers/providers.sync";
+import { readRows } from "../timeline/timeline.sync";
+
+// The search page's local reads (and the planner's Tags tab's, which shows the
+// same result items): the rows behind the index's matches, one query per type
+// (never one per result), each by a JSON array of ids (`ids`). An easy role's
+// opened result reads its one row live (`openedProviderQuery` and the rest).
+
+const inIds = (column: string) => `${column} IN (SELECT value FROM json_each(?))`;
+
+/** A provider row with its practice's name, as `providerResultsSql` reads it. */
+export type ProviderResultRow = DeviceRow<typeof providers> & { practice_name: string | null };
+
+/** Providers in a group (`p`, the first parameter) with their practice's name, by `where` on `p`. */
+const providerResultsSql = (where: string) =>
+  `SELECT p.*, pr.name AS practice_name FROM provider p
+   LEFT JOIN provider pr ON pr.id = p.practice_id AND pr.group_id = p.group_id AND pr.deleted_at IS NULL
+   WHERE p.group_id = ? AND ${where}`;
+
+/** A document's text as a result's snippet reads it: its snapshot, text and pending updates (`previewText`). */
+export type SearchNoteRow = DeviceRow<typeof noteDocuments, "id" | "snapshot" | "text"> & { updates: string };
+
+/**
+ * The documents with these ids (an entry's, provider's or medication's
+ * document has its owner's id), with their pending updates.
+ */
+export const readSearchNotes = (db: SyncDb, groupId: string, ids: string) =>
+  db.powersync.getAll<SearchNoteRow>(
+    `SELECT d.id, d.snapshot, d.text,
+            (SELECT json_group_array(u.data) FROM note_update u WHERE u.document_id = d.id) AS updates
+     FROM note_document d WHERE d.group_id = ? AND ${inIds("d.id")}`,
+    [groupId, ids],
+  );
+
+export type SearchEntryRow = DeviceRow<typeof timelineEntries>;
+
+/** The live entries with these ids. */
+export const readSearchEntries = (db: SyncDb, groupId: string, ids: string) =>
+  db.powersync.getAll<SearchEntryRow>(
+    `SELECT * FROM timeline_entry WHERE group_id = ? AND deleted_at IS NULL AND ${inIds("id")}`,
+    [groupId, ids],
+  );
+
+export type SearchEntryMedicationRow = DeviceRow<
+  typeof medications,
+  "id" | "name" | "strength" | "deleted_at"
+>;
+
+/** The medications with these ids that entries name, deleted ones too (a dose keeps its medication's name). */
+export const readSearchEntryMedications = (db: SyncDb, groupId: string, ids: string) =>
+  db.powersync.getAll<SearchEntryMedicationRow>(
+    `SELECT id, name, strength, deleted_at FROM medication WHERE group_id = ? AND ${inIds("id")}`,
+    [groupId, ids],
+  );
+
+/** The providers linked to the entries with these ids, in link order (`windowLinksQuery`). */
+export const readSearchEntryLinks = (db: SyncDb, entryIds: string) =>
+  readRows<EntryProviderLinkRow>(
+    db,
+    windowLinksQuery({ sql: `FROM timeline_entry WHERE ${inIds("id")}`, params: [entryIds] }),
+  );
+
+export type SearchAuthorRow = DeviceRow<typeof users, "id" | "name">;
+
+/** The users with these ids (entries' authors), by name. */
+export const readSearchAuthors = (db: SyncDb, ids: string) =>
+  db.powersync.getAll<SearchAuthorRow>(`SELECT id, name FROM "user" WHERE ${inIds("id")}`, [ids]);
+
+/** The live providers with these ids, with their practice's name. */
+export const readSearchProviders = (db: SyncDb, groupId: string, ids: string) =>
+  db.powersync.getAll<ProviderResultRow>(providerResultsSql(`p.deleted_at IS NULL AND ${inIds("p.id")}`), [
+    groupId,
+    ids,
+  ]);
+
+export type SearchMedicationRow = DeviceRow<typeof medications>;
+
+/** The live medications with these ids. */
+export const readSearchMedications = (db: SyncDb, groupId: string, ids: string) =>
+  db.powersync.getAll<SearchMedicationRow>(
+    `SELECT * FROM medication WHERE group_id = ? AND deleted_at IS NULL AND ${inIds("id")}`,
+    [groupId, ids],
+  );
+
+export type SearchTodoRow = DeviceRow<typeof todos>;
+
+/** The live todos with these ids. */
+export const readSearchTodos = (db: SyncDb, groupId: string, ids: string) =>
+  db.powersync.getAll<SearchTodoRow>(
+    `SELECT * FROM todo WHERE group_id = ? AND deleted_at IS NULL AND ${inIds("id")}`,
+    [groupId, ids],
+  );
+
+export type SearchConditionRow = DeviceRow<typeof recipientConditions>;
+
+/** The live conditions with these ids. */
+export const readSearchConditions = (db: SyncDb, groupId: string, ids: string) =>
+  db.powersync.getAll<SearchConditionRow>(
+    `SELECT * FROM recipient_condition WHERE group_id = ? AND deleted_at IS NULL AND ${inIds("id")}`,
+    [groupId, ids],
+  );
+
+const LINK_TARGET = `coalesce(${TAG_TARGETS.map((t) => TAG_TARGET_COLUMNS[t]).join(", ")})`;
+
+/** A link of a named tag to a result: the tag's id and the record it's on. */
+export type SearchTagLinkRow = DeviceRow<typeof recordTags, "tag_id"> & { record_id: string };
+
+/** The links of these tags (`tagIds`) to the records with these ids (`ids`), in one query. */
+export const readSearchTagLinks = (db: SyncDb, groupId: string, tagIds: string, ids: string) =>
+  db.powersync.getAll<SearchTagLinkRow>(
+    `SELECT tag_id, ${LINK_TARGET} AS record_id FROM record_tag
+     WHERE group_id = ? AND tag_id IN (SELECT value FROM json_each(?)) AND ${inIds(LINK_TARGET)}`,
+    [groupId, tagIds, ids],
+  );
+
+// One row by id, deleted or not (a deleted row reads as gone).
+
+/** The provider with this id, with its practice's name. */
+export const openedProviderQuery = (groupId: string, id: string): LocalQuery => ({
+  sql: providerResultsSql("p.id = ?"),
+  params: [groupId, id],
+});
+
+/** The medication with this id. */
+export const openedMedicationQuery = (groupId: string, id: string): LocalQuery => ({
+  sql: "SELECT * FROM medication WHERE group_id = ? AND id = ?",
+  params: [groupId, id],
+});
+
+/** The condition with this id. */
+export const openedConditionQuery = (groupId: string, id: string): LocalQuery => ({
+  sql: "SELECT * FROM recipient_condition WHERE group_id = ? AND id = ?",
+  params: [groupId, id],
+});

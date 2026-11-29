@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { CheckField, FormFooter, Loading, Message, Sheet } from "~/components/ui";
 import { REMIND_OFFLINE, remindSummary } from "~/lib/calendars/remindMe";
 import { rpc } from "~/lib/core/rpc";
-import { LEADS_CAP_NOTE, leadChoices, withLead } from "~/routes/app/groups/settings/calendar/reminderChoices";
+import { LEADS_CAP_NOTE, leadChoices, withLead } from "~/lib/calendars/reminderChoices";
 
 type Mode = RemindChoice["mode"];
 

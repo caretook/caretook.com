@@ -3,7 +3,7 @@ import { localDate, assigneeLabel, dueText, shortDay } from "@caretook/data/doma
 
 // How the todo page words a todo (pure; web:unit tests it): the header's
 // badge, the assignee, the due day and the done-by line. Days and times are
-// wall-clock in the recipient's zone, like the list's (`lib/todos/todoDisplay.ts`).
+// wall-clock in the recipient's zone, like the list's (`domain/todos/todoDisplay.ts` in `@caretook/data`).
 
 /** The header's badge: "Done" or "Overdue", else none. */
 export const todoBadge = (state: TodoState): { label: string; tone: "done" | "overdue" } | null => {

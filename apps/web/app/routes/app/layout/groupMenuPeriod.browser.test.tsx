@@ -54,9 +54,21 @@ const HOME_STATE = {
   hint: "Home",
   visible: true,
 };
+/**
+ * Open the group menu once the last one is gone: reopened while it still plays its exit, the menu
+ * never takes focus, so a later Escape is lost and the page behind it stays inert. Resolves with
+ * focus in the open menu.
+ */
 const openMenu = async () => {
+  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
   await userEvent.click(await found(groupButton));
   await expect.element(page.getByRole("menu")).toBeVisible();
+  await expect.poll(() => !!document.activeElement?.closest('[role="menu"]')).toBe(true);
+};
+/** Close the open menu with Escape and wait until it's gone. */
+const closeMenu = async () => {
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
 };
 const items = () =>
   [...document.querySelectorAll('[role="menu"] [role="menuitem"], [role="menu"] [role="menuitemradio"]')].map(
@@ -110,7 +122,7 @@ describe("the group menu's care period", () => {
     expect(menuState()).toMatchObject({ label: "Grandpa Lou: switch care group", type: null });
     await openMenu();
     expect(items()).toContain("Care periods");
-    await userEvent.keyboard("{Escape}");
+    await closeMenu();
 
     // Another device adds one there.
     await device.sync(

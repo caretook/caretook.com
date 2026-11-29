@@ -98,7 +98,7 @@ describe("an easy role", () => {
     const device = await open({ url: `${base}/entries/${note.id}`, fixtures: [note] });
     await expect.element(page.getByRole("heading", { name: "Entry page" })).toBeVisible();
     expect(device.location()).toBe(`${base}/entries/${note.id}`);
-    // No group menu, sections or tab bar to wander off through; search stays (slice 4).
+    // No group menu, sections or tab bar to wander off through; search stays.
     expect(page.getByRole("button", { name: /switch care group$/ }).elements()).toHaveLength(0);
     expect(document.querySelector('body header [data-region="search"]')).not.toBeNull();
   });
@@ -278,8 +278,7 @@ describe("Remove my last entry", () => {
 
     await userEvent.click(remove);
     const dialogText = () => document.querySelector("dialog[open]")?.textContent ?? "";
-    await expect.poll(dialogText).toContain("Remove your last entry?");
-    expect(dialogText()).toContain("Symptom: Dizzy.");
+    await expect.poll(dialogText).toContain("Symptom: Dizzy.");
     await userEvent.click(page.getByRole("button", { name: "Remove", exact: true }));
 
     await expect

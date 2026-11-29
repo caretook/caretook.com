@@ -21,7 +21,7 @@ describe("the via tag on the entry page", () => {
   test("shows after the time for an entry added through an assistant", async () => {
     await open(VIA.id);
     await expect.element(page.getByRole("heading", { name: /Cardiology follow-up/ })).toBeInTheDocument();
-    await expect.poll(() => tag()?.textContent).toBe("via Claude");
+    await expect.poll(() => tag()?.dataset.via).toBe("Claude");
     expect(tag()?.closest('[data-region="time"]')).not.toBeNull();
   });
 

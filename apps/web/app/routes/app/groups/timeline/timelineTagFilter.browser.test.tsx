@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { at, fx, recordTag, tag } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
+import { emptyTimelineText } from "~/lib/timeline/entryLabels";
 import { tagRecord, untagRecord } from "~/lib/tags/tags.sync";
 import {
   activeChips,
@@ -15,7 +16,7 @@ import {
   TIMELINE_URL,
 } from "./timelineWorld";
 
-// The timeline's tag filter (tags slice 6): `?tag=` narrows the history to
+// The timeline's tag filter: `?tag=` narrows the history to
 // the entries carrying one of the group's tags, alone or with a kind, an
 // author and a search; the Filter sheet's Tag section sets it and its chip
 // clears it. Latest vitals and the Next strip ignore it. The device is
@@ -144,7 +145,7 @@ describe("the tag filter", () => {
 
     await open(`?q=walked&tag=${KNEE.id}`, { search: true });
     await expect.poll(shown).toBe("");
-    await expect.poll(emptyLine).toBe("No entries tagged “Knee” match “walked”.");
+    await expect.poll(emptyLine).toBe(emptyTimelineText(null, null, "walked", null, null, "Knee"));
   });
 
   test("live: an entry tagged here or on another device comes in, untagged goes out", async () => {
@@ -170,6 +171,6 @@ describe("the tag filter", () => {
     await device.screen.unmount();
 
     await open(`?kind=vital&tag=${KNEE.id}`);
-    await expect.poll(emptyLine).toBe("No vitals tagged “Knee” on the timeline yet.");
+    await expect.poll(emptyLine).toBe(emptyTimelineText("vital", null, null, null, null, "Knee"));
   });
 });

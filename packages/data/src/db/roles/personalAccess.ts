@@ -2,7 +2,7 @@ import type { SchemaTables } from "./syncConfig";
 
 import { ident } from "./rolesSql";
 
-// What a personal `staff_` role (`pnpm db:access`, hosting slices 2 and 9)
+// What a personal `staff_` role (`pnpm db:access`)
 // may read: every table in the schema except the secrets. Pure, so the SQL
 // and the list's coverage are unit-tested (personalAccess.test.ts fails on a
 // new table or column that looks secret and isn't listed below).

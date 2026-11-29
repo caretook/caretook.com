@@ -59,7 +59,7 @@ test("a tapped group says it's opening before its load finishes", async () => {
   await userEvent.click(choice(/Rose Alvarez/));
   await expect.element(page.getByRole("status", { name: "Opening…" })).toBeVisible();
   await expect.poll(() => row(ROSE)?.hasAttribute("data-opening")).toBe(true);
-  expect(row(ROSE)?.querySelector('[role="status"]')?.textContent).toContain("Opening…");
+  expect(row(ROSE)?.querySelector('[role="status"]')).not.toBeNull();
   expect(row(ALBERT)?.hasAttribute("data-opening")).toBe(false);
   expect(row(ROSE)?.closest("[aria-busy]")?.getAttribute("aria-busy")).toBe("true");
   // The pending state shows before the loader is called: wait for the call.

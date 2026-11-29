@@ -8,7 +8,7 @@ import { Button, Card, ConfirmDialog, ICON_LG, Message } from "~/components/ui";
 import { toActionResult } from "~/lib/core/api";
 import { rpc } from "~/lib/core/rpc";
 
-// `/app` home's "Waiting for approval: <group>" (invites slice 4): the
+// `/app` home's "Waiting for approval: <group>": the
 // requests to join this person made through invite links, from the API
 // (requests don't sync, and nothing of the group is on the device until
 // they're approved). Once approved, the membership syncs and the group

@@ -6,7 +6,7 @@ import { dbMayFail, getDb } from "../client";
 import { DEFAULT_ROLE_NAMES, rolesSql } from "./rolesSql";
 import { schemaTables } from "./schemaTables";
 
-// `pnpm db:roles` (hosting PRD): apply `rolesSql` in one transaction, with
+// `pnpm db:roles`: apply `rolesSql` in one transaction, with
 // whatever connection the pool has (the script points it at
 // MIGRATIONS_DATABASE_URL), then read back what each role ended up with.
 

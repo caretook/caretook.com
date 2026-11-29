@@ -164,7 +164,7 @@ export const closeHandle = async (db: SyncDb | null) => {
  * (IndexedDB's blocks past the new end are deleted). The file itself stays:
  * deleting the IndexedDB database is blocked while PowerSync's shared worker
  * still holds it, and a blocked delete stays queued, so the next sign-in's
- * open waited behind it for good (app-shell 6g, quick-fixes slice 38).
+ * open waited behind it for good.
  */
 const purgeFreedPages = (powersync: AbstractPowerSyncDatabase) =>
   powersync.execute("VACUUM").catch((e: unknown) => console.warn("Couldn't vacuum the local database", e));

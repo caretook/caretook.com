@@ -28,7 +28,7 @@ const isSlash = (e: KeyboardEvent) =>
   e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && !typingIn(e.target);
 
 /** Focus the box once it has mounted (the sheet opens on the next render) and React Aria has moved focus in. */
-function focusWhenThere(field: RefObject<HTMLTextAreaElement | null>, frames = 10) {
+export function focusWhenThere(field: RefObject<HTMLTextAreaElement | null>, frames = 10) {
   requestAnimationFrame(() => {
     const el = field.current;
     if (el?.isConnected) {

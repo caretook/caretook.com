@@ -6,7 +6,7 @@ import { z } from "zod";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
 import { staffReasonZSchema } from "../admin/staffRules";
 
-// Addresses we no longer mail (hosting PRD, slice 4): a hard bounce or a
+// Addresses we no longer mail: a hard bounce or a
 // spam complaint reported by Resend's webhook suppresses the address, and
 // `notify`'s delivery skips it (sign-in mail excepted). Staff can clear one
 // (`users.help`, with a reason, audited), which keeps the row as history.

@@ -9,7 +9,7 @@ import {
   storedOrDefault,
 } from "./appSettings";
 
-// The settings registry (admin slice 5): each key's schema (valid, invalid,
+// The settings registry: each key's schema (valid, invalid,
 // default).
 
 const valid = (key: Parameters<typeof parseAppSetting>[0], value: unknown) => parseAppSetting(key, value).ok;

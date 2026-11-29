@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { contactsByEntry, contactsQuery, placeLine, placeOf, upcomingActions } from "./upcomingContact";
+import { contactsQuery } from "../../../../lib/appointments/upcomingQueries.sync";
+import { contactsByEntry, placeLine, placeOf, upcomingActions } from "./upcomingContact";
 
 const one = (sql: string) => sql.replace(/\s+/g, " ").trim();
 

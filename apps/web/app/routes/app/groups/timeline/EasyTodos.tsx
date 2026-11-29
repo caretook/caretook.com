@@ -10,7 +10,7 @@ import { EASY_BLOCK, EASY_HEADING, STALE } from "./layout";
 import { useEasyTodos } from "./useEasyTodos";
 
 /**
- * Easy mode's "My todos" card (todos PRD): my open todos as trees in the
+ * Easy mode's "My todos" card: my open todos as trees in the
  * shared `TodoTree`'s easy look (todo-subtasks-3), overdue and today first,
  * trees until five of mine show (a tree is never cut), each with a big tick
  * (Undo in the toast for about 10 s) and its title opening its page, and "See all" to the

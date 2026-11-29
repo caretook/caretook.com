@@ -5,7 +5,7 @@ import { DEV_GROUP_ID } from "./careGroups";
 import { seedRows as conditionRows } from "./conditions";
 import { DEV_FAMILY_MEDICATIONS, SEED_GROUPS } from "./medications";
 
-// What Grandma Pat's seeded medications are for (conditions slice 4), all
+// What Grandma Pat's seeded medications are for, all
 // fictional: each pair names a seeded medication (by key) and a seeded
 // condition (by name). Ids come from the pair (`medicationConditionId`).
 

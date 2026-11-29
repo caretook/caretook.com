@@ -2,14 +2,8 @@ import type { UnitChoices } from "@caretook/data/schema";
 import type { SummaryEntry } from "./daySummary";
 
 import { describe, expect, it } from "vitest";
-import {
-  baselineStart,
-  daySummary,
-  shiftDayKey,
-  summariesByDay,
-  summaryLabel,
-  summaryText,
-} from "./daySummary";
+import { daySummary, summariesByDay, summaryLabel, summaryText } from "./daySummary";
+import { baselineStart, shiftDayKey } from "../../../../lib/timeline/timelineDays";
 
 const LA = "America/Los_Angeles";
 const UNITS: UnitChoices = { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" };

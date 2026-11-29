@@ -2,7 +2,7 @@ import type { TimelineEntry, Tx } from "../../db";
 import type { QuerySelectArgs } from "../base/queryHelpers";
 import type { IncludeDeleted } from "../base/softDeleteModel";
 
-import { and, desc, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, SYSTEM_USER } from "../../constants";
 import { dbMayFail, txOrDb } from "../../db";
@@ -132,6 +132,72 @@ export const latestReadings = async (args: Omit<QuerySelectArgs<K>, "orderBy" | 
 };
 
 /**
+ * Each medication's live doses before `before`, from the latest one with no
+ * other dose of it less than `gapMinutes` before (a sure answer of its
+ * from-given chain, `intervalAnswerGapMinutes`) on, oldest first, scoped like
+ * `listPage`: what a from-given interval goes on from.
+ */
+export const answerRuns = async (
+  args: Omit<QuerySelectArgs<K>, "orderBy" | "paginate" | "with"> & {
+    medications: readonly { medicationId: string; gapMinutes: number }[];
+    /** ISO 8601, exclusive. */
+    before: string;
+  },
+) => {
+  if (!args.medications.length) return [];
+  const where = generateQueryWhere(schemaName, "list", {
+    ...args,
+    filter: live({ ...args.filter, kind: { type: "eq", value: "dose" } }),
+  });
+  if (isError(where)) return where;
+
+  const t = timelineEntrySchema;
+  const medicationId = sql<string>`${t.details}->>'medicationId'`;
+  const gaps = sql.join(
+    args.medications.map((m) => sql`(${m.medicationId}::text, ${m.gapMinutes}::int)`),
+    sql`, `,
+  );
+  const starts = await dbMayFail(
+    () =>
+      txOrDb(args.tx).execute<{ medicationId: string; runFrom: string }>(sql`
+        SELECT d.medication_id AS "medicationId", max(d.occurred_at)::text AS "runFrom"
+        FROM (
+          SELECT ${medicationId} AS medication_id, ${t.occurredAt} AS occurred_at, g.gap,
+            lag(${t.occurredAt}) OVER (PARTITION BY ${medicationId} ORDER BY ${t.occurredAt}, ${t.id}) AS prev_at
+          FROM ${t} JOIN (VALUES ${gaps}) AS g(medication_id, gap) ON g.medication_id = ${medicationId}
+          WHERE ${where ?? sql`true`} AND ${t.occurredAt} < ${args.before}::timestamptz
+        ) d
+        WHERE d.prev_at IS NULL OR d.prev_at <= d.occurred_at - make_interval(mins => d.gap)
+        GROUP BY d.medication_id`),
+    "timelineEntryModel:list",
+  );
+  if (isError(starts)) return starts;
+  if (!starts.rows.length) return [];
+  const rows = await dbMayFail(
+    () =>
+      txOrDb(args.tx)
+        .select()
+        .from(t)
+        .where(
+          and(
+            where,
+            sql`${t.occurredAt} < ${args.before}::timestamptz`,
+            or(
+              ...starts.rows.map(
+                (s) =>
+                  sql`(${medicationId} = ${s.medicationId} AND ${t.occurredAt} >= ${s.runFrom}::timestamptz)`,
+              ),
+            ),
+          ),
+        )
+        .orderBy(t.occurredAt, t.id),
+    "timelineEntryModel:list",
+  );
+  if (isError(rows)) return rows;
+  return rows.map(dbToModel);
+};
+
+/**
  * Whether the actor may `permission` (update or delete) the live entry
  * `id`: the permission's scope, in SQL (an Easy helper only on the entries
  * they created: `groupOwn`). False for a missing or deleted entry.
@@ -209,6 +275,39 @@ export const restore = async (
         .update(t)
         .set({ ...content, deletedAt: null, via: null, createdBy: actor, updatedBy: actor })
         .where(and(where, isNotNull(t.deletedAt)))
+        .returning({ id: t.id }),
+    "timelineEntryModel:restore",
+  );
+  if (isError(res)) return res;
+  return res.length ? getById(id, args) : null;
+};
+
+/**
+ * Bring back an entry the actor deleted, as it was (an Undo): same id,
+ * author and creation time, with `content` (a delete scrubbed the words).
+ * Only while it is still deleted, the actor's own delete (`updatedBy`), and
+ * within the table's **delete** permission (an Easy helper's own entries),
+ * in SQL. Null when nothing came back.
+ */
+export const restoreOwnDelete = async (
+  id: string,
+  content: Partial<Pick<TimelineEntry, "title" | "body" | "details">>,
+  args: Pick<QuerySelectArgs<K>, "authUser" | "tx">,
+) => {
+  const where = generateQueryWhere(schemaName, "delete", {
+    ...args,
+    filter: { id: { type: "eq", value: id } },
+  });
+  if (isError(where)) return where;
+
+  const t = timelineEntrySchema;
+  const actor = args.authUser?.id ?? SYSTEM_USER.id;
+  const res = await dbMayFail(
+    () =>
+      txOrDb(args.tx)
+        .update(t)
+        .set({ ...content, deletedAt: null, updatedBy: actor })
+        .where(and(where, isNotNull(t.deletedAt), eq(t.updatedBy, actor)))
         .returning({ id: t.id }),
     "timelineEntryModel:restore",
   );

@@ -6,7 +6,7 @@ import { UID_PROPERTY } from "./client";
 import { interpretGoogleChange, UNTITLED_APPOINTMENT } from "./pullPlan";
 import type { CalendarItem } from "../domain/calendars/calendarItems";
 
-// interpretGoogleChange (appointments-2, slice 9): one action per change
+// interpretGoogleChange: one action per change
 // pulled from a member's Google calendar, for each role. The appointments
 // clock: Wed 2026-11-18 10:00 in Los Angeles (18:00 UTC). Names are made up.
 

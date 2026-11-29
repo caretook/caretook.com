@@ -139,7 +139,7 @@ describe("resetStaging", () => {
     expect(isError(again) ? again : null).toBeNull();
     expect(openLinkToken(await sealedLink(), LINK_INVITE_ID)).toBe(LINK_TOKEN);
 
-    // The seed's last step fills the symptom catalog (symptom-catalog slice 1):
+    // The seed's last step fills the symptom catalog:
     // Dev Family has every default and the names its entries use.
     const catalog = await db
       .select({ key: symptomTypeSchema.nameKey })
@@ -150,7 +150,7 @@ describe("resetStaging", () => {
       expect.arrayContaining([...DEFAULT_SYMPTOMS.map(symptomKey), "knee pain", "sudden confusion"]),
     );
     expect(new Set(keys).size).toBe(keys.length);
-    // And every live seeded symptom points at its name's type (slice 2).
+    // And every live seeded symptom points at its name's type.
     const symptoms = await db
       .select({
         groupId: timelineEntrySchema.groupId,

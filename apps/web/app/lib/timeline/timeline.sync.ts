@@ -180,7 +180,7 @@ export type EntryFilters = {
    */
   symptoms?: readonly string[] | null;
   /**
-   * Only entries carrying this tag (`?tag=`, tags PRD), by a `record_tag`
+   * Only entries carrying this tag (`?tag=`), by a `record_tag`
    * subquery; ANDed with `match`, never in place of it. None means every entry.
    */
   tag?: string | null;
@@ -395,6 +395,18 @@ export const upcomingQuery = (groupId: string, filters: EntryFilters, now: Date)
   const window = upcomingWindow(groupId, filters, now);
   return { sql: `SELECT * ${window.sql}`, params: window.params };
 };
+
+/** One entry as the device has it, in any group and deleted or not (an edit sheet's guard decides). */
+export const entryByIdQuery = (id: string): LocalQuery => ({
+  sql: "SELECT * FROM timeline_entry WHERE id = ?",
+  params: [id],
+});
+
+/** One of a group's live entries: no row means deleted (or moved out of reach). */
+export const liveEntryQuery = (id: string, groupId: string): LocalQuery => ({
+  sql: "SELECT * FROM timeline_entry WHERE id = ? AND group_id = ? AND deleted_at IS NULL",
+  params: [id, groupId],
+});
 
 export type GroupRow = {
   id: string;

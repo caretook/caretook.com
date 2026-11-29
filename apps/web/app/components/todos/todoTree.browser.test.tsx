@@ -8,7 +8,7 @@ import { getByCss } from "../../../test/locators";
 import { TodoTree } from "./TodoTree";
 import { todoTrees } from "~/lib/todos/todoTreeView";
 
-// The shared tree (todo-subtasks-3 slice 4): nested rows, a level per list
+// The shared tree: nested rows, a level per list
 // indented to the row's text, done children struck in place, context
 // ancestors dimmed, and with `adding` a quick add on each row that may take
 // a subtask. Fictional todos.

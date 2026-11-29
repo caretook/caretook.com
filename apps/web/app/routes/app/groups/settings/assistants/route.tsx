@@ -26,7 +26,7 @@ import { GroupConnections } from "./GroupConnections";
 import { ReadOnlySwitch } from "./ReadOnlySwitch";
 import { useConnectionsFollowReadOnly } from "./useConnectionsFollowReadOnly";
 
-// `…/settings/assistants` (connectors slice 5). Shared by web + native.
+// `…/settings/assistants`. Shared by web + native.
 // Whether members may connect their own AI assistant comes from the
 // device's copy (`care_group.connectors_enabled`, live, so it shows offline
 // and follows another owner's change). Owners turn it on or off, online,
@@ -35,9 +35,9 @@ import { useConnectionsFollowReadOnly } from "./useConnectionsFollowReadOnly";
 // disconnect any of them (`connector.listForGroup`, `connector.revoke`),
 // online only. Everyone else sees the status and a link to their own
 // connections on Settings → Devices. After the switch, for everyone, the
-// connect guide (connectors-2 slice 1): the address and each client's steps,
+// connect guide: the address and each client's steps,
 // or the off note while the switch is off, with "Ask owners to turn this on"
-// for everyone but owners (slice 2, `connector.requestEnable`). While
+// for everyone but owners (`connector.requestEnable`). While
 // assistants are on, owners choose read only (assistant-access) and everyone
 // else sees it, from the same local row.
 

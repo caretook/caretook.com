@@ -3,12 +3,13 @@ import type { DeviceRoute } from "../../../../../test/device";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as searchRoute from "./route";
+import { CONDITION_STATUS_LABELS } from "~/lib/profiles/conditions";
 import * as profile from "../profile/route";
 import * as viewCondition from "../profile/conditions/view/route";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, condition, conditionChangeEntry, fx, TEST_GROUP } from "../../../../../test/fixtures";
 
-// The recipient's conditions on the search page (conditions slice 2): a
+// The recipient's conditions on the search page: a
 // condition is found by its name and its note, sits after medications and
 // before todos and entries, is marked when resolved, opens its sheet over
 // the profile (closing it comes back here), and drops out once deleted; its
@@ -81,7 +82,9 @@ describe("search: conditions", () => {
     await open(searchUrl("prediabetes"));
     await expect.poll(() => results("condition")).toEqual([PREDIABETES.id]);
     expect(result(PREDIABETES.id)?.hasAttribute("data-resolved")).toBe(true);
-    expect(result(PREDIABETES.id)?.querySelector("[data-marker]")?.textContent).toBe("Resolved");
+    expect(result(PREDIABETES.id)?.querySelector("[data-marker]")?.textContent).toBe(
+      CONDITION_STATUS_LABELS.resolved,
+    );
   });
 
   test("a condition opens its sheet over the profile, and closing it comes back to the search", async () => {

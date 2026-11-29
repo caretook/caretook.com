@@ -1,25 +1,34 @@
-import type { SearchPageData, ProviderResultRow } from "./loadSearch";
+import type { SearchPageData } from "./loadSearch";
 import type { EasyOpened } from "./EasyResultSheet";
-import type { MedicationRow } from "~/lib/medications/medications.sync";
-import type { ConditionRow } from "~/lib/profiles/conditions.sync";
+import type {
+  ProviderResultRow,
+  SearchConditionRow,
+  SearchMedicationRow,
+} from "~/lib/search/searchPage.sync";
+import type { LocalQuery } from "~/lib/timeline/timeline.sync";
 
 import { useMemo } from "react";
 import { toMedication } from "~/lib/medications/medications.sync";
 import { toCondition } from "~/lib/profiles/conditions.sync";
 import { useLiveQuery } from "~/lib/sync";
-import { providerResultsSql, toProviderResult } from "./loadSearch";
+import {
+  openedConditionQuery,
+  openedMedicationQuery,
+  openedProviderQuery,
+} from "~/lib/search/searchPage.sync";
+import { toProviderResult } from "./loadSearch";
 
 /** Which result an easy role opened: only its type and id, so the sheet reads the row as it is now. */
 export type EasyOpenedRef = { type: EasyOpened["type"]; id: string };
 
 // One row by id, deleted or not (a deleted row reads as gone).
-const QUERIES: Record<EasyOpenedRef["type"], string> = {
-  provider: providerResultsSql("p.id = ?"),
-  medication: "SELECT * FROM medication WHERE group_id = ? AND id = ?",
-  condition: "SELECT * FROM recipient_condition WHERE group_id = ? AND id = ?",
+const QUERIES: Record<EasyOpenedRef["type"], (groupId: string, id: string) => LocalQuery> = {
+  provider: openedProviderQuery,
+  medication: openedMedicationQuery,
+  condition: openedConditionQuery,
 };
 
-type Row = ProviderResultRow | MedicationRow | ConditionRow;
+type Row = ProviderResultRow | SearchMedicationRow | SearchConditionRow;
 
 const NONE: Row[] = [];
 
@@ -29,10 +38,10 @@ const toOpened = (type: EasyOpenedRef["type"], row: Row): EasyOpened | null => {
     return provider && { type, provider };
   }
   if (type === "medication") {
-    const medication = row.deleted_at ? null : toMedication(row as MedicationRow);
+    const medication = row.deleted_at ? null : toMedication(row as SearchMedicationRow);
     return medication && { type, medication };
   }
-  const condition = toCondition(row as ConditionRow);
+  const condition = toCondition(row as SearchConditionRow);
   return condition && { type, condition };
 };
 
@@ -50,7 +59,8 @@ const fromResults = ({ type, id }: EasyOpenedRef, data: SearchPageData): EasyOpe
  * an edit that stops it matching the search keeps it here all the same.
  */
 export function useEasyOpened(groupId: string, ref: EasyOpenedRef, data: SearchPageData): EasyOpened | null {
-  const rows = useLiveQuery<Row>(QUERIES[ref.type], [groupId, ref.id], NONE);
+  const query = QUERIES[ref.type](groupId, ref.id);
+  const rows = useLiveQuery<Row>(query.sql, query.params, NONE);
   const row = rows[0];
   const live = useMemo(() => (row ? toOpened(ref.type, row) : undefined), [ref.type, row]);
   // No row yet: the watch hasn't answered, or the row left the device (and so the results too).

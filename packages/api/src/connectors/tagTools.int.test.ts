@@ -13,7 +13,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
 import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler, textOf } from "./testing";
 
-// The tag reads (connectors-5 slice 1), through /mcp with real tokens:
+// The tag reads, through /mcp with real tokens:
 // list_tags with live counts, tagged_items by name or id, by kind and paged,
 // soft-deleted records left out, another group's tags never seen, and a
 // viewer's read connection. One world for the file. All data is fictional.

@@ -6,7 +6,7 @@ import { fixClock } from "../../../test/found";
 import { laTime, NOW } from "../../routes/app/groups/planner/plannerWorld";
 import { applySeriesEdit } from "../appointments/series.sync";
 
-// One save, one local transaction (sync-safety-3 slice 4, B-294): a save
+// One save, one local transaction (B-294): a save
 // that writes several rows queues them in one PowerSync transaction, so the
 // uploader can send it whole. The largest device write is a series split
 // ("This and later") that turns a monthly series daily over the full window:

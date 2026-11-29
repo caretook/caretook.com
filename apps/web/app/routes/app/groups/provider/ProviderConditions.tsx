@@ -7,7 +7,7 @@ import { sinceText } from "~/lib/profiles/conditions";
 import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
 
 /**
- * The conditions this provider diagnosed or manages (conditions slice 3),
+ * The conditions this provider diagnosed or manages,
  * active first, live (a condition added, resolved or deleted on another
  * device shows without a reload). Each opens its sheet over the profile;
  * closing it comes back here. Nothing shows for a provider with none.

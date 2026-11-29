@@ -7,10 +7,10 @@ import { found, waitUntil } from "../../../../../test/found";
 import { fx, hoursAgo, newId, symptomType, TEST_GROUP } from "../../../../../test/fixtures";
 import { chooseEasyMode, rowWith, TIMELINE_URL as T, openTimeline } from "./timelineWorld";
 
-// The symptom sheet's name field suggests the group's catalog (symptom-catalog
-// slice 1): a native `datalist` read from the local copy, so it works
+// The symptom sheet's name field suggests the group's catalog:
+// a native `datalist` read from the local copy, so it works
 // offline and follows what sync brings. Any other name can still be typed.
-// An archived name (symptom-catalog-2 slice 4) leaves the suggestions and the
+// An archived name leaves the suggestions and the
 // similar-name check, but its exact name still saves to its row; a tombstone
 // (merged away) is gone from both. A deleted name (a tombstone) typed in the
 // sheet or quick entry saves as its replacement (symptom-catalog-3), and the
@@ -27,7 +27,7 @@ const suggestions = () => {
 const OTHER_GROUP = newId();
 
 const openAdd = (fixtures: Fixtures) =>
-  openTimeline({ url: `${T}/new/symptom?kind=symptom`, role: "caretaker", fixtures });
+  openTimeline({ box: true, url: `${T}/new/symptom?kind=symptom`, role: "caretaker", fixtures });
 
 describe("the symptom sheet's suggestions", () => {
   test("lists the group's catalog A to Z, and no other group's", async () => {
@@ -89,7 +89,7 @@ describe("archived symptoms", () => {
 
   test("the Easy form leaves them out too", async () => {
     chooseEasyMode();
-    await openTimeline({ url: `${T}/new/symptom`, role: "caretaker", fixtures: CATALOG() });
+    await openTimeline({ box: true, url: `${T}/new/symptom`, role: "caretaker", fixtures: CATALOG() });
     await found(NAME);
     await expect.poll(suggestions).toEqual(["Fever", "Nausea"]);
   });
@@ -130,7 +130,7 @@ describe("a deleted symptom (symptom-catalog-3)", () => {
     (await device.queued()).filter((w) => w.type === "symptom_type").map((w) => [w.op, w.id]);
   /** The device has "Nausea", then the tombstone "Upset tummy" arrives by sync. */
   const openSynced = async (options: Parameters<typeof openTimeline>[0]) => {
-    const device = await openTimeline({ role: "caretaker", ...options });
+    const device = await openTimeline({ box: true, role: "caretaker", ...options });
     await device.sync(TOMBSTONE());
     return device;
   };

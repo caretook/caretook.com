@@ -27,9 +27,9 @@ export function ConditionDetails({
 }: {
   groupId: string;
   condition: LocalCondition;
-  /** Its current medications, under the details (conditions slice 4). */
+  /** Its current medications, under the details. */
   medications?: ReactNode;
-  /** Who diagnosed it and who manages it, under the details (conditions slice 3). */
+  /** Who diagnosed it and who manages it, under the details. */
   providers?: ReactNode;
   canWrite: boolean;
   busy: boolean;

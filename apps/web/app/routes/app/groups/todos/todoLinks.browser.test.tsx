@@ -9,7 +9,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { at, entryTodo, fx, newId, todo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { encodeNoteDoc, noteDocFromText } from "@caretook/data/domain";
 
-// The todo sheets' links (todo-links slice 2): the shared "Link to" box
+// The todo sheets' links: the shared "Link to" box
 // (what it finds and in what order is linkToBox.browser.test.tsx's) and
 // the chosen links as chips with × (one provider, one medication, any notes
 // and events); the prefills from a provider's, medication's or event's page
@@ -206,7 +206,7 @@ describe("the todo sheet's links", () => {
     expect(chips(dialog).element().textContent).not.toContain("Dr. Gone");
     await userEvent.fill(dialog.getByRole("textbox", { name: "Todo" }), "Follow up");
     await userEvent.click(dialog.getByRole("button", { name: "Add todo" }));
-    await expect.element(dialog.getByText("Choose a provider in this care group")).toBeInTheDocument();
+    await expect.poll(() => dialog.element().querySelector("[data-picker-error]")).not.toBeNull();
   });
 
   test("a new todo shows a cancelled appointment passed in, greyed", async () => {

@@ -18,7 +18,7 @@ import { PAGE_SIZE } from "~/lib/core/paging";
 import { historyCutoff } from "~/lib/appointments/upcoming";
 import { carePeriodsQuery } from "~/lib/care-periods/carePeriods.sync";
 import { aheadQueries } from "./aheadQueries";
-import { daySummaryQuery, summariesOff, summarySince } from "./daySummaryRows";
+import { daySummaryQuery, summariesOff, summarySince } from "~/lib/timeline/daySummary.sync";
 import { localTimeZone } from "~/lib/core/format";
 
 // The timeline's first screenful, read from the device's local copy

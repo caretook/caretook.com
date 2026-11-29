@@ -13,7 +13,7 @@ export const schemaName = waitlistEntryModel.schemaName;
 
 type K = typeof schemaName;
 
-// The waitlist (marketing slice 4). Anyone may join from the public form;
+// The waitlist. Anyone may join from the public form;
 // staff (global admin) read the list. Joining again with the same address
 // (any case) updates the entry, and the answer is the same either way, so the
 // form never says who's already on the list.

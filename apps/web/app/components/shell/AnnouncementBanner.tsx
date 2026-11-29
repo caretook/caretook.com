@@ -13,7 +13,7 @@ const TONES: Record<AnnouncementTone, { className: string; icon: typeof Info; la
 };
 
 /**
- * The `/app` announcement (admin slice 6): staff's text in the info or
+ * The `/app` announcement: staff's text in the info or
  * warning tone, full width under the header, with a dismiss button when
  * `onDismiss` is given. /admin/settings renders it as the preview.
  */

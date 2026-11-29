@@ -1,14 +1,14 @@
-import type { EntryCondition, EntryFilters, LocalQuery } from "../../../../lib/timeline/timeline.sync";
+import type { EntryCondition, EntryFilters, LocalQuery } from "../timeline/timeline.sync";
+import type { DeviceRow, providers, timelineEntries, timelineEntryProviders } from "../sync/schema";
 
-import { matchesText, textTokens } from "../../../../lib/core/textFilter";
-import { windowDocumentsQuery } from "../../../../lib/live-notes/notes.sync";
+import { matchesText, textTokens } from "../core/textFilter";
+import { windowDocumentsQuery } from "../live-notes/notes.sync";
 import {
   pastEventsFrom,
   pastEventsWindow,
   UPCOMING_HORIZON_DAYS,
   upcomingWindow,
-} from "../../../../lib/timeline/timeline.sync";
-import { contactsQuery } from "./upcomingContact";
+} from "../timeline/timeline.sync";
 
 // The Planner and Past tabs' local queries, built on `lib/timeline/timeline.sync`'s
 // windows (which share the timeline's filter conditions). Pure, so web:unit
@@ -26,6 +26,24 @@ const DAY_MS = 86_400_000;
  */
 export const windowStart = (now: Date | number) =>
   new Date(Math.floor(new Date(now).getTime() / DAY_MS) * DAY_MS);
+
+/** A provider linked to a listed entry: the link's ends, then the provider's name and how to reach them. */
+export type ContactRow = DeviceRow<typeof timelineEntryProviders, "entry_id" | "provider_id"> &
+  DeviceRow<typeof providers, "name" | "deleted_at" | "phones" | "address">;
+
+/**
+ * The providers linked to the entries in `window` (a `… FROM timeline_entry
+ * WHERE …` tail, such as `upcomingWindow`), in link order: one live query
+ * for the whole list, never one per row. Deleted providers are included
+ * (greyed in the "with …" line, never called).
+ */
+export const contactsQuery = (window: LocalQuery): LocalQuery => ({
+  sql: `SELECT l.entry_id, l.provider_id, p.name, p.deleted_at, p.phones, p.address
+        FROM timeline_entry_provider l JOIN provider p ON p.id = l.provider_id
+        WHERE l.entry_id IN (SELECT id ${window.sql})
+        ORDER BY l.entry_id, l.created_at, l.id`,
+  params: window.params,
+});
 
 /** The Planner tab's entries, their linked providers and their documents (the previews), for one window. */
 export const upcomingQueries = (
@@ -60,7 +78,7 @@ export const pastQueries = (
 };
 
 /** A past event's own text for the search box: its title and place (its document's text is the preview). */
-export type PastTextRow = { id: string; title: string | null; place: string | null };
+export type PastTextRow = DeviceRow<typeof timelineEntries, "id" | "title" | "place">;
 
 /**
  * Every past event under the other filters (uncapped: the text filter
@@ -97,7 +115,7 @@ export const pastTextCondition = (
 };
 
 /** A rescheduled event's new one: its id and start (local text). */
-export type RescheduledTargetRow = { id: string; occurred_at: string | null };
+export type RescheduledTargetRow = DeviceRow<typeof timelineEntries, "id" | "occurred_at">;
 
 /**
  * The group's events that others were rescheduled to (not deleted), for
