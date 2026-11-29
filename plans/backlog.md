@@ -288,10 +288,11 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1096 | chore | triaged | fixes-nit |  | Move the medication list, weekly and emergency print sheets into a shared print feature folder so the booklet stops importing route folders |
 | B-1097 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx: quick tags on rows on a full card a ca… |
 | B-1098 | change | landed | fixes-nit | prd/fixes-nit | readCarePeriodPage (lib/care-periods/carePeriods.sync.ts) runs the live-note start's two reads inline: move it onto readNoteStart |
-| B-1099 | bug | in-progress | fixes-bug | prd/fixes-bug | Undoing a med round's delete from the timeline ⋯ writes the doses again as new rows credited to whoever undid it, not the original logger (no server restore for one's own delete) |
-| B-1100 | bug | in-progress | fixes-bug | prd/fixes-bug | Deleting a med round from the timeline ⋯ under a tag or search filter deletes only the filtered doses, though the toast says the log was deleted |
+| B-1099 | bug | ready | fixes-bug | prd/fixes-bug | Undoing a med round's delete from the timeline ⋯ writes the doses again as new rows credited to whoever undid it, not the original logger (no server restore for one's own delete) |
+| B-1100 | bug | ready | fixes-bug | prd/fixes-bug | Deleting a med round from the timeline ⋯ under a tag or search filter deletes only the filtered doses, though the toast says the log was deleted |
 | B-1101 | bug | ready | fixes-bug | prd/fixes-bug | CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d… |
 | B-1102 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/layout/groupMenuPeriod.browser.test.tsx: the group menu's care period a group without… |
+| B-1103 | bug | triaged | fixes-bug |  | CI: the build job fails on dev |
 
 ## Items
 
@@ -1605,20 +1606,20 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1099 · bug · Undoing a med round's delete from the timeline ⋯ writes the doses again as new rows credited to whoever undid it, not the original logger (no server restore for one's own delete)
 
-- status: in-progress
+- status: ready
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: 0a94ebf20
 
 - 2026-11-28 (prd/fixes-ui): From fixes-ui slice 116 (B-1084): relogPassLog re-logs through logDoses with new ids because mayRestoreDose refuses a restore by the deleter (updatedBy === uploader). Needs a server restore path for the deleter's own Undo (keep ids, createdBy, created_at).
 - 2026-11-28 (prd/fixes-ui): Codex on PR #381 (thread PRRT_kwDOVx-WLM69KWub): Undo also drops the doses' record_tag links (new ids); the fix must keep or restore tags too.
 
 ### B-1100 · bug · Deleting a med round from the timeline ⋯ under a tag or search filter deletes only the filtered doses, though the toast says the log was deleted
 
-- status: in-progress
+- status: ready
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: 9b312258c
 
 - 2026-11-28 (prd/fixes-ui): Codex on PR #381 (thread PRRT_kwDOVx-WLM69KUTD, usePassLogRemoval.ts:33, slice 116 B-1084): TimelineEntryList passes only the filtered subset; resolve all live doses by groupId and passLogId (passLogDosesQuery, as the pass sheet does) before the permission check, the Undo snapshot and removeDoses.
 
@@ -1635,6 +1636,8 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-28 (Robert Bo Davis): Fails on dev too; found by prd/fixes-nit in https://github.com/caretook/caretook.com/actions/runs/46222009537. First failure: AssertionError: the check's lines: expected 'plans/inbox.md: missing (paths.inbox)…' to contain 'project-check: ok' at /home/runner/work/caretook.com/caretook.com/scripts/project/project-data.test.mjs:27:59 at file:///home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/vitest@5.1.0_@types+node@24.19.2_@vitest+browser-playwright@5.1.0_@vitest+ui@5.1.0_vite_4ad326831fd8730b7608e0cf2df5ee30/node_modules/vitest/dist/chunks/run.CjdgFZiW.js:1632:35 at file:///home/runner/work/ca…
 - 2026-11-28 (slice/fixes-bug/106): Already fixed on dev by 763676fc2 (build(tooling): pin Risa v0.2.7): drops paths.inbox and regenerates the prompt golden; identical to what slice 106 would commit. The fix needs the v0.2.7 pin (the pinned v0.2.5 requires paths.inbox and renders a different golden), so prd/fixes-bug gets it by merging dev; slice 106 committed nothing.
 - 2026-11-28 (prd/fixes-bug): Fixed on dev by 763676fc2 (pin Risa v0.2.7, drop paths.inbox, golden); slice 106 made no commits; project-check ok on prd/fixes-bug after the dev sync 1108fd92d.
+- 2026-11-28 (prd/code-health-8): Fails on dev too; found by prd/code-health-8 in https://github.com/caretook/caretook.com/actions/runs/46223038217. First failure: AssertionError: the check's lines: expected 'scripts/project/prompt-golden.txt:667…' to contain 'project-check: ok' at /home/runner/work/caretook.com/caretook.com/scripts/project/project-data.test.mjs:27:59 at file:///home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/vitest@5.1.0_@types+node@24.19.2_@vitest+browser-playwright@5.1.0_@vitest+ui@5.1.0_vite_4ad326831fd8730b7608e0cf2df5ee30/node_modules/vitest/dist/chunks/run.CjdgFZiW.js:1632:35 at file:///home/runner/work/ca…
+- 2026-11-28 (prd/med-intervals): Fails on dev too; found by prd/med-intervals in https://github.com/caretook/caretook.com/actions/runs/46223643318. First failure: AssertionError: the check's lines: expected 'plans/inbox.md: missing (paths.inbox)…' to contain 'project-check: ok' at /home/runner/work/caretook.com/caretook.com/scripts/project/project-data.test.mjs:27:59 at file:///home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/vitest@5.1.0_@types+node@24.19.2_@vitest+browser-playwright@5.1.0_@vitest+ui@5.1.0_vite_4ad326831fd8730b7608e0cf2df5ee30/node_modules/vitest/dist/chunks/run.CjdgFZiW.js:1632:35 at file:///home/runner/work/ca…
 
 ### B-1102 · bug · CI flake: apps/web/app/routes/app/layout/groupMenuPeriod.browser.test.tsx: the group menu's care period a group without…
 
@@ -1644,3 +1647,12 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit:
 
 - 2026-11-28 (Robert Bo Davis): [ci-key 08ed3247a545] Flaked (passed on its rerun); found by prd/fixes-nit. First failure: Error: STACK_TRACE_ERROR at new m (http://127.0.0.1:43793/@fs/home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/@vitest+browser@5.1.0_vite@8.3.8_@types+node@24.19.2_esbuild@0.28.2_jiti@2.7.0_tsx@4.23.15__vitest@5.1.0/node_modules/@vitest/browser/dist/locators-GsmO59Q9.js?v=7b9b6600:1:1748) at new h (http://127.0.0.1:43793/@fs/home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/@vitest+browser@5.1.0_vite@8.3.8_@types+node@24.19.2_esbuild@0.28.2_jiti@2.7.0_tsx@4.23.1…
+
+### B-1103 · bug · CI: the build job fails on dev
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-28 (prd/code-health-8): [ci-key job-build] Fails on dev too (a brake); found by prd/code-health-8 in https://github.com/caretook/caretook.com/actions/runs/46223038217.
