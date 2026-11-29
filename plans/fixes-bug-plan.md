@@ -19,7 +19,7 @@ Idle hand-over: no slice in flight.
 
 **Wave 31 landed** (2026-11-28): PR #368 (dev 7d63d9050), Codex clean, CI integration green (run 46205145978) after a forced dev sync (dev brake n290, B-1071 build job); to-test `2026-11-28-1915-fixes-bug.md`. B-1066 done. Slice worktree removed.
 
-**Next (wave 32):** nothing runnable on 2026-11-28 (dev synced, up to date). B-1087 (settings refresh in `lib/app-shell/me.ts` drops providersView) is held: `apps/web/app/lib/app-shell/me.ts` is a hot file of the running tags-4, which edits the same `cacheSettings` call; write it as slice 104 once tags-4 lands (`risa sync` first). B-1046 stays open for report 2 (needs a lead). Held: B-750, B-752. Gotcha: prettier pads the Status table, so match rows by number, not text.
+**Next (wave 32):** nothing runnable on 2026-11-28 (dev synced, up to date). B-1087 (settings refresh in `lib/app-shell/me.ts` drops providersView) is held: `apps/web/app/lib/app-shell/me.ts` is a hot file of the running tags-4, which edits the same `cacheSettings` call; write it as slice 104 once tags-4 lands (`risa sync` first). Resumed 2026-11-28 after an interruption: prd-tags-4 asked to message on landing; a background loop watches `risa backlog prd list` for tags-4 leaving `running`. B-1046 stays open for report 2 (needs a lead). Held: B-750, B-752. Gotcha: prettier pads the Status table, so match rows by number, not text.
 
 ## Wave 1
 
