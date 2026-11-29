@@ -18,7 +18,7 @@ Small performance fixes: speed and load. There is no PRD: this plan is the whole
 
 **Wave 4 landed 8f466f979** (PR #392, 2026-11-29, `--no-review`: Codex out of credits; full CI green run 46236542041; changed browser checks 11/11; report a496). Slices 14-16 (B-965, B-1037, B-1081), all Opus, merged; worktrees removed. Doc fold: sync.md, data-layer.md, components.md.
 
-**Wave 5 (2026-11-29): all three merged; full CI on 08a8b59fc: flake (resetStaging.int, outside the wave, run 46272932630); synced dev (78990abdc), full recheck 46273477261 on 78990abdc: file (slice 17's quickEntryFirstOpen test fails after the sync), slice 17's fix (button renamed Jot) merged as 94c1eeda2, full recheck out; changed browser checks: none needed.** Slices 17 (B-1127, Jot first open), 18 (B-1037, a fifth components shard) and 19 (B-863, unit shards by time; blocked by 18). All Opus. Global `risa` and the repo pin differ: `risa status-trim` may need `pnpm exec risa`.
+**Wave 5 (2026-11-29): green, landing.** Full CI green on 39a6abe1 (run 46274326965) after the dev sync and slice 17's fix (94c1eeda2; the button was renamed Jot). Changed browser checks: none needed. PR #424 open; Codex review out. Slice worktrees removed.** Slices 17 (B-1127, Jot first open), 18 (B-1037, a fifth components shard) and 19 (B-863, unit shards by time; blocked by 18). All Opus. Global `risa` and the repo pin differ: `risa status-trim` may need `pnpm exec risa`.
 
 | Slice | Item   | State                  | Merge     |
 | ----- | ------ | ---------------------- | --------- |
