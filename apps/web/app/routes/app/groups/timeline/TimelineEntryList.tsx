@@ -425,7 +425,7 @@ export function TimelineEntryList({
                       }
                       onDelete={
                         it.entries.every((e) => mayChange(e.createdBy))
-                          ? () => void roundRemoval.remove(it.id, data.passNameOf(it.passId), it.entries)
+                          ? () => void roundRemoval.remove(it.id, data.passNameOf(it.passId))
                           : undefined
                       }
                     />
