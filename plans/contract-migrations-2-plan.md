@@ -8,14 +8,14 @@
 
 **Landing mode:** run everything through (dispatcher start, 2026-11-29): start every ready slice, land each green wave, ask only real questions via `risa ask`.
 
-**Now:** wave 1 starting (2026-11-29); `free-limits-2` is in dev. Models: slices 1, 3, 4 opus; slice 2 sonnet (plan's `Model:`).
+**Now:** wave 1 running (2026-11-29): slices 1–4 worktrees made, agents spawned; `free-limits-2` is in dev. Models: slices 1, 3, 4 opus; slice 2 sonnet (plan's `Model:`).
 
 | Slice | Wave | State   | Merge into `prd/contract-migrations-2` (slice commits) |
 | ----- | ---- | ------- | ------------------------------------------------------ |
-| 1     | 1    | planned |                                                        |
-| 2     | 1    | planned |                                                        |
-| 3     | 1    | planned |                                                        |
-| 4     | 1    | planned |                                                        |
+| 1     | 1    | started |                                                        |
+| 2     | 1    | started |                                                        |
+| 3     | 1    | started |                                                        |
+| 4     | 1    | started |                                                        |
 | 5     | 2    | planned |                                                        |
 
 **Backlog:** claim each item when its first slice starts; `risa backlog done` when its last slice merges.
