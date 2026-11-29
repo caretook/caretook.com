@@ -2,19 +2,16 @@ import type { TodoTickProgress } from "~/components/todos";
 
 import { Check, RotateCcw } from "lucide-react";
 import { useId } from "react";
-import { TodoUndoStatus, waitsOnSubtasks } from "~/components/todos";
+import { waitsOnSubtasks } from "~/components/todos";
 import { Button, Message, Section } from "~/components/ui";
 
 /**
  * The complete or reopen button, for whoever may complete the todo
  * (`canCompleteTodo`: writers, or a viewer it's assigned to), with the
- * shared Undo status after its own tick (a subtask's shows in Subtasks)
- * and the write's error. With open subtasks (todo-subtasks), Mark done is
+ * write's error (its Undo is the shared toast's). With open subtasks (todo-subtasks), Mark done is
  * disabled and reads "n of m": the last subtask's tick completes it.
  */
 export function TodoCompletion({
-  groupId,
-  todoId,
   title,
   done,
   busy,
@@ -23,8 +20,6 @@ export function TodoCompletion({
   onComplete,
   onReopen,
 }: {
-  groupId: string;
-  todoId: string;
   title: string;
   done: boolean;
   busy: boolean;
@@ -68,7 +63,6 @@ export function TodoCompletion({
           {progress?.done} of {progress?.total} subtasks done. It's done when they are.
         </p>
       )}
-      <TodoUndoStatus groupId={groupId} todoIds={[todoId]} />
       {error && <Message tone="error">{error}</Message>}
     </Section>
   );

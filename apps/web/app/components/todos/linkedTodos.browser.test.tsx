@@ -84,9 +84,13 @@ describe("LinkedTodos", () => {
     await userEvent.click(page.getByRole("checkbox", { name: "Mark “Ask about the stress test” done" }));
     await expect.poll(titles).toEqual(["Call Dr. Lark's office"]);
     await expect
-      .element(page.getByRole("status").filter({ hasText: "Done: Ask about the stress test" }))
+      .element(page.getByRole("alertdialog", { name: "Done: Ask about the stress test" }))
       .toBeInTheDocument();
-    await userEvent.click(page.getByRole("button", { name: "Undo Ask about the stress test" }));
+    await userEvent.click(
+      page
+        .getByRole("alertdialog", { name: "Done: Ask about the stress test" })
+        .getByRole("button", { name: "Undo" }),
+    );
     await expect.poll(titles).toEqual(["Call Dr. Lark's office", "Ask about the stress test"]);
     const [row] = await device.query<{ done_at: string | null }>("SELECT done_at FROM todo WHERE id = ?", [
       linked(1, {}).id,
@@ -132,9 +136,9 @@ describe("LinkedTodos", () => {
     await expect.element(region()).toBeInTheDocument();
     expect(titles()).toEqual(["Refill Metformin"]);
     await userEvent.click(page.getByRole("checkbox", { name: "Mark “Refill Metformin” done" }));
-    // Ticking the last one keeps the region up while Undo is offered.
+    // Ticking the last one still offers Undo, in the toast.
     await expect
-      .element(page.getByRole("status").filter({ hasText: "Done: Refill Metformin" }))
+      .element(page.getByRole("alertdialog", { name: "Done: Refill Metformin" }))
       .toBeInTheDocument();
     await expect.poll(titles).toEqual([]);
     const patch = (await device.queued()).find((w) => w.op === "PATCH");

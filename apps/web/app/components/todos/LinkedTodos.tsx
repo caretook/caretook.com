@@ -8,7 +8,6 @@ import { useGroup } from "~/lib/app-shell/group";
 import { linkOf } from "~/lib/todos/todos.sync";
 import { mayAddTodo, TodoQuickAdd } from "./TodoQuickAdd";
 import { TodoTick } from "./TodoTick";
-import { TodoUndoStatus } from "./TodoUndoStatus";
 import { useLinkedTodos } from "./useLinkedTodos";
 import { useQuickAddChains } from "./useQuickAddChains";
 import { useTodoTick } from "./useTodoTick";
@@ -16,8 +15,8 @@ import { canCompleteTodo, todoState, assigneeLabel, dueText } from "@caretook/da
 
 /**
  * The open todos linked to this provider, medication or appointment (todos
- * PRD): each with its tick (for whoever may complete it; Undo for about
- * 10 s), its title opening the todo, its due line and assignee. Writers
+ * PRD): each with its tick (for whoever may complete it; Undo in the
+ * toast for about 10 s), its title opening the todo, its due line and assignee. Writers
  * get the full quick add (a todo linked here) under the list, even while
  * it's empty (one steady section, so the field keeps focus as the first
  * one lists), and each open row's compact one (a subtask, linked here too,
@@ -37,17 +36,14 @@ export function LinkedTodos({
   className?: string;
 }) {
   const group = useGroup();
-  const { todos, nameOf, now, timeZone, ticked, shown } = useLinkedTodos(link);
+  const { todos, nameOf, now, timeZone, shown } = useLinkedTodos(link);
   const { complete, reopen, busy, error } = useTodoTick(group.id);
   const chainOf = useQuickAddChains(todos);
   const { id } = linkOf(link);
   const writer = mayAddTodo(group.role);
   if (!shown && !writer) return null;
 
-  const tick = (todo: LocalTodo, done: boolean) => {
-    if (done) ticked(todo.id);
-    void (done ? complete(todo) : reopen(todo));
-  };
+  const tick = (todo: LocalTodo, done: boolean) => void (done ? complete(todo) : reopen(todo));
   const list = (
     <>
       {todos.length > 0 && (
@@ -109,7 +105,6 @@ export function LinkedTodos({
         </ul>
       )}
       <TodoQuickAdd link={link} form="full" />
-      <TodoUndoStatus groupId={group.id} />
       {error && <Message tone="error">{error}</Message>}
     </>
   );
