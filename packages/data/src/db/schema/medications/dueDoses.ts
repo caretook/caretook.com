@@ -97,6 +97,13 @@ export type DueDoses = {
    * too, not in `yesterday`; one missed today isn't (it's in `matched`).
    */
   slots: DoseSlot[];
+  /**
+   * Each interval medication's next dose when it falls tomorrow (nothing of
+   * its own is still to come today), by time: the real next dose, never a
+   * repeat of today's first time. An interval is at most a day, so the next
+   * one is never later.
+   */
+  tomorrow: DoseSlot[];
   /** Yesterday's slots (answered or missed), by time. */
   yesterday: DoseSlot[];
   /** Yesterday's slots nothing answered. */
@@ -569,6 +576,7 @@ export function dueDoses({
   return {
     day,
     slots: slots.filter(isToday),
+    tomorrow: interval.filter((s) => s.day > day && s.state === "upcoming").sort(bySlotTime),
     yesterday,
     missed: yesterday.filter((s) => s.state === "missed"),
     matched: slots,

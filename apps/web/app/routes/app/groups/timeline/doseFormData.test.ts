@@ -91,7 +91,7 @@ describe("doseSheetOptions", () => {
     { id: A, name: "Metformin", strength: "500 mg", dose: "2 tablets" },
   ];
   const slot = (id: string, time: string, state: "due" | "overdue" | "upcoming" | "given") =>
-    ({ medication: { id }, time, state }) as unknown as DoseSlot;
+    ({ medication: { id, schedule: { type: "scheduled", slots: [] } }, time, state }) as unknown as DoseSlot;
 
   it("lists due slots first, then every medication, then + New medication", () => {
     const { options, initial } = doseSheetOptions(
@@ -183,6 +183,43 @@ describe("quickAddFromForm", () => {
 
   it("is null for a medication on the list", () => {
     expect(quickAddFromForm(form({ medicationId: M, status: "given", name: "Stray" }))).toBeNull();
+  });
+});
+
+describe("an interval slot's moment", () => {
+  const A = "aaaaaaaa-2222-4333-8444-555555555555";
+  const AT = "2026-11-18T16:00:00.000Z";
+  const interval = { type: "interval", everyMinutes: 360, from: "given", startsAt: AT };
+  const choices = [{ id: A, name: "Fictional A", strength: null, dose: "1 tablet" }];
+  const overdue = { medication: { id: A, schedule: interval }, time: "08:00", state: "overdue", at: AT };
+
+  it("goes with its choice, and back from the form, so the dose keys by it", () => {
+    const { options } = doseSheetOptions(
+      choices,
+      { slots: [overdue as unknown as DoseSlot] },
+      {
+        medicationId: A,
+        slot: "08:00",
+      },
+    );
+    expect(options[0]).toMatchObject({ value: `${A}@08:00`, slotAt: AT });
+    expect(options[1]).toMatchObject({ value: A, slotAt: null });
+    expect(doseFromForm(form({ medicationId: `${A}@08:00`, status: "given", slotAt: AT })).slotAt).toBe(AT);
+    // Without a slot, no moment.
+    expect(doseFromForm(form({ medicationId: A, status: "given", slotAt: AT }))).not.toHaveProperty("slotAt");
+  });
+
+  it("is left out for a clock slot", () => {
+    const clock = { ...overdue, medication: { id: A, schedule: { type: "scheduled", slots: [] } } };
+    const { options } = doseSheetOptions(
+      choices,
+      { slots: [clock as unknown as DoseSlot] },
+      {
+        medicationId: null,
+        slot: null,
+      },
+    );
+    expect(options[0]).toMatchObject({ value: `${A}@08:00`, slotAt: null });
   });
 });
 

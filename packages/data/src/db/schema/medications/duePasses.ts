@@ -303,6 +303,35 @@ export type DoseInput = Omit<DoseDetails, "medicationId"> & {
   slotAt?: string;
 };
 
+/**
+ * What a dose for `slot` carries so its id is its slot's (`doseSlotIdFor`):
+ * an interval slot's moment (`slotAt`), however late it's logged; nothing for
+ * a clock slot, whose id keys by its day and time. Every control that logs a
+ * slot's dose spreads it in.
+ */
+export const slotMomentOf = (slot: Pick<DoseSlot, "medication" | "at">): { slotAt?: string } =>
+  slot.medication.schedule.type === "interval" ? { slotAt: slot.at } : {};
+
+/**
+ * The dose one tap on a slot logs (Given, Skipped or Refused, with a note):
+ * its time, pass and round, the slot's amount when given, and its moment
+ * (`slotMomentOf`), so its id is the one Given all gives it. Logged now.
+ */
+export const slotDose = (
+  slot: Pick<DoseSlot, "medication" | "at" | "time" | "passId" | "amount">,
+  status: DoseDetails["status"],
+  { note, passLogId }: { note?: string | null; passLogId?: string | null } = {},
+): DoseInput => ({
+  medicationId: slot.medication.id,
+  status,
+  scheduledFor: slot.time,
+  passId: slot.passId,
+  passLogId: passLogId ?? null,
+  amount: status === "given" ? slot.amount : null,
+  note: note?.trim() || null,
+  ...slotMomentOf(slot),
+});
+
 /** One dose Given all writes, as `logDoses` takes it. */
 export type GivenAllWrite = DoseInput & { occurredAt: string; passLogId: string };
 
@@ -329,6 +358,6 @@ export function givenAllWrites(
     passId: slot.passId,
     passLogId,
     occurredAt,
-    ...(slot.medication.schedule.type === "interval" ? { slotAt: slot.at } : {}),
+    ...slotMomentOf(slot),
   }));
 }
