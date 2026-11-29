@@ -11,7 +11,7 @@ import { QuickEntrySuggestButton, SUGGEST_ROOM } from "./QuickEntrySuggestButton
 import { QuickEntryTips, useQuickEntryTips } from "./QuickEntryTips";
 import { QUICK_ENTRY_UNDO, useQuickEntry } from "./useQuickEntry";
 import { useQuickEntrySuggestions } from "./useQuickEntrySuggestions";
-import { QUICK_ENTRY_PLACEHOLDER, quickEntryExamples, quickEntryRules } from "./quickEntryCopy";
+import { JOT, QUICK_ENTRY_PLACEHOLDER, quickEntryExamples, quickEntryRules } from "./quickEntryCopy";
 
 /** Easy mode's hint under its large box: talking is the easy way in. */
 export const DICTATION_HINT = "Tap the microphone on your keyboard to say it instead of typing.";
@@ -84,7 +84,7 @@ export function QuickEntryBox({
   return (
     <section aria-labelledby="quick-entry-heading" className="space-y-2" data-quick-entry>
       <h2 id="quick-entry-heading" className="sr-only">
-        Quick entry
+        {JOT}
       </h2>
       <form
         className="space-y-2"

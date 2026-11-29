@@ -6,6 +6,7 @@ import { isRouteErrorResponse, Link, Outlet, useLocation, useParams, useRouteLoa
 import { MessageSquarePlus, Search } from "lucide-react";
 import { FullLogo } from "~/components/brand";
 import { openQuickEntry, useOfferQuickEntry } from "~/lib/assistant/quickEntryOpen";
+import { JOT } from "~/components/quick-entry/quickEntryCopy";
 import { FirstSyncPending } from "~/components/shell";
 import { Button, IconButton, ToastRegion } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -95,12 +96,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
         {groupId && (
           <div data-region="search" className="flex items-center gap-1">
             {quickEntry && (
-              <IconButton
-                onPress={openQuickEntry}
-                icon={MessageSquarePlus}
-                label="Quick entry"
-                haspopup="dialog"
-              />
+              <IconButton onPress={openQuickEntry} icon={MessageSquarePlus} label={JOT} haspopup="dialog" />
             )}
             <IconButton to={appUrls.search(groupId)} icon={Search} label="Search this care group" />
           </div>
