@@ -168,12 +168,25 @@ const forceRevokeOtherSessions = (path: string, body: unknown) =>
     : null;
 
 /**
+ * No trusted devices: whatever the request sent, `trustDevice` is false for
+ * the two-factor verify endpoints, which would otherwise let that client's
+ * later password sign-ins skip the second factor for 30 days (no plugin
+ * option turns it off). Set, not removed: Better Auth merges a hook's body
+ * over the sent one, so a removed field would come back.
+ */
+const refuseTrustedDevice = (path: string, body: unknown) =>
+  path.startsWith("/two-factor/verify-") && body && typeof body === "object"
+    ? { ...body, trustDevice: false }
+    : null;
+
+/**
  * Before every endpoint. Requests carrying a session count toward its limit
  * first (above). PowerSync's token (`/token`, the jwt plugin)
  * always reads the live session, never the cookie cache, whatever the
  * request's query says (B-140): a revoked session can't open a new sync
  * connection. The path is matched exactly (liveSession.ts). A password
- * change ends the other sessions (above). Sign-in counts toward our limits
+ * change ends the other sessions, and a second factor never trusts the device
+ * (above). Sign-in counts toward our limits
  * and refuses a disabled account (above).
  */
 const beforeHooks = (limits: AuthLimits) =>
@@ -182,6 +195,8 @@ const beforeHooks = (limits: AuthLimits) =>
     if (readsLiveSession(ctx.path)) return { context: { query: { ...ctx.query, disableCookieCache: true } } };
     const changePassword = forceRevokeOtherSessions(ctx.path, ctx.body);
     if (changePassword) return { context: { body: changePassword } };
+    const verify = refuseTrustedDevice(ctx.path, ctx.body);
+    if (verify) return { context: { body: verify } };
     await limitRegistration(limits, ctx.path, ctx.headers);
     const answer = await limitSignIn(limits, ctx.path, ctx.body);
     if (answer) return ctx.json(answer);
@@ -331,7 +346,7 @@ export const createAuth = ({
       // codes, encrypted (the default). Setup takes effect only once a code
       // verifies (no `skipVerificationOnEnable`); enabling, new codes and
       // turning it off need the password (no `allowPasswordless`); no trusted
-      // devices. The plugin gates password sign-in; twoFactorGate.ts the
+      // devices (the before hook forces `trustDevice` off). The plugin gates password sign-in; twoFactorGate.ts the
       // other ways in. Its own limit on /two-factor/* (3 per 10 s per IP)
       // and its per-challenge attempt count stay. First: plugins' after hooks
       // run in this order, and the bearer plugin's must see the password
