@@ -18,7 +18,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 | ----- | ------ | ------ | --------- |
 | 112   | B-1135 | merged | ff0640f11 |
 
-**Wave 41** (2026-11-29, after a restart): no journal, no slice worktrees; anchors fixed (slice 106's old inbox path reworded). Slice 112 written for B-1135 (staging reset vs the append-only audit log); hot `packages/data/src/db/resetStaging`.
+**Wave 41** (2026-11-29, after a restart): no journal, no slice worktrees; anchors fixed (slice 106's old inbox path reworded). Slice 112 written for B-1135 (staging reset vs the append-only audit log); hot `packages/data/src/db/resetStaging`. CI integration green on 9c0595ea (run 46284269615); dev synced (056549dab), rerunning integration on the synced tip.
 
 **Wave 40 check** (2026-11-29): no slice worktrees or unmerged slices; ingest found nothing new; no triaged fixes-bug items (B-752 parked under ci-flakes; B-1046 in-progress, held for report 2). Anchors flag slice 106 (`plans/inbox.md` not on dev): fix before the next slice is written. Nothing runnable: rotated to close.
 
