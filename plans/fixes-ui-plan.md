@@ -4,6 +4,10 @@ Small UI fixes: look, layout, wording and flow. There is no PRD: this plan is th
 
 ## Status
 
+**From the user:**
+
+- 2026-11-29 (relayed by the backlog session): "add all those ui nits to running fixes-ui or its next wave so they get picked up soon" (B-1138, B-1139).
+
 **History:** earlier hand-offs and landed waves' rows are in [`plans/fixes-ui-history.md`](fixes-ui-history.md) (`pnpm prd status-trim`).
 
 Landing mode: **run everything through** (started run-through, 2026-11-22; resumed run-through 2026-11-24). Start every ready slice, land each green wave, clean up; questions and reports only through `pnpm prd ask`.
@@ -20,13 +24,15 @@ Notes for every wave:
 
 **Hand-over (2026-11-29, fourth session):** Wave 27 landed as dev 62892fb (PR #421, `--no-review`: Codex out of credits; CI components green, run 46268041753, after `risa sync --force` past dev brake B-1103); to-test/2026-11-29-0840-fixes-ui.md; report filed; details in the history file. B-1124 decided by skeptic s136 (ask a532, user can veto): keep 40% glass in both themes; dropped (reopen if vetoed). Lesson: in a dev sync resolve conflicts by hunk, never `git checkout --ours` a file.
 
-**Fifth session (2026-11-29), run-through:** landing mode run everything through. Ingest empty; synced dev fc218cbf1 (brought migrations 0056, 0057: `datastore:reset` before browser checks; B-1127 Jot first-tap render is in). Wave 28: slices 124 (B-1126 Jot window clipped by the keyboard, standalone), 125 (B-1128 focus Jot's field in the tap; waits for 124), 126 (B-1136 pull-to-refresh spinner pinned, primary colour). Models: opus for all three. Hot: `components/quick-entry/`, `components/ui/Sheet`, `lib/app-shell/keyboard`, `routes/app/layout/`.
+**Fifth session (2026-11-29), run-through:** landing mode run everything through. Ingest empty; synced dev fc218cbf1 (brought migrations 0056, 0057: `datastore:reset` before browser checks; B-1127 Jot first-tap render is in). Wave 28: slices 124 (B-1126 Jot window clipped by the keyboard, standalone), 125 (B-1128 focus Jot's field in the tap; waits for 124), 126 (B-1136 pull-to-refresh spinner pinned, primary colour). Slices 127 (B-1138 sticky shrinking header) and 128 (B-1139 Reload prompt too high; waits for 124) added on the user's word. Models: opus for all. Hot: `components/quick-entry/`, `components/ui/Sheet`, `lib/app-shell/keyboard`, `routes/app/layout/`, `routes/app/groups/timeline/`, `components/ui/Toast`, `app.css`.
 
 | Slice | Item   | State                                  | Merge |
 | ----- | ------ | -------------------------------------- | ----- |
 | 124   | B-1126 | working (opus)                         |       |
 | 125   | B-1128 | waits for 124                          |       |
 | 126   | B-1136 | handed off 1c768b6c6 (merge after 124) |       |
+| 127   | B-1138 | starting                               |       |
+| 128   | B-1139 | waits for 124                          |       |
 
 **Wave 25 landed 2026-11-28** as dev ca413eb91 through PR #381 (Codex clean on 03f5566 after 2 rounds; docs fold after it), CI components green (run 46217822666, 03f5566c); landed on an unsynced tip (dev's 2 commits shared no file). to-test/2026-11-28-2204-fixes-ui.md; report filed. Slices 116 (B-1084 pass log ⋯ via `EntryMenu`, `usePassLogRemoval`, Undo re-logs via `relogPassLog`; opus, c02cc7195), 117 (B-1085 condensed `ASIDE_CLASS[look]` one 24px line, ⋯ and avatar side by side; opus, d25eaac6f), 118 (B-1091 `ListFilter`; sonnet, b2115bcbe), 119 (B-1048 symptom and tag counts link; opus, 4f9dbe973), 120 (B-1047 `usePullToRefresh`, standalone only; opus, c839dee42, Codex fix bd408070c), 121 (B-1070 meta 'the free shared care journal', decided by skeptic s120, ask a474; sonnet, b29c9b39b). Browser `--changed`: 5/5 pass after `datastore:reset` (sync had brought migrations: reset after every sync that brings them). Codex follow-ups: B-1099 (Undo re-logs as new rows, credited to the undoer, drops tags), B-1100 (delete under a filter deletes only the visible doses), both fixes-bug. Docs folded into timeline, app-shell, marketing. Slice worktrees removed. Waiting: B-1052 (todo Undo as the shared toast) until code-health-6 frees `routes/app/groups/planner/` (its hot files): slice table above: none in flight.
 
@@ -1864,3 +1870,35 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain
 
 - [ ] Component test: during a pull the indicator is in view at the top (its position doesn't depend on scroll) and the pull surface uses the primary colour; after release or cancel the background is back to normal.
 - [ ] Existing `pullToRefresh` tests pass.
+
+Added to wave 28 on the user's word (2026-11-29, relayed by the backlog session): B-1138 and B-1139, slices 127 and 128. 128 waits for 124: the toast region's lift reads `useKeyboardInset`, which 124 may change.
+
+## Slice 127: The top header stays on screen while scrolling and shrinks a little (B-1138)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/app-shell.md, docs/domain/timeline.md · Tests: component · Check: apps/web/app/routes/app/layout/headerSticky.browser.test.tsx (new)
+
+**Problem.** The user: "I'd like the top nav header to be sticky on scroll, but to shrink down a bit with pretty motion when the user starts scrolling. Obviously timeline headers will need to adjust. I don't want users to lose access to search and their menus while scrolling." Today the `/app` frame's header (`routes/app/layout/route.tsx`, the `navbar h-16` `<header>`) scrolls away with the page, and the Timeline's day headers (`routes/app/groups/timeline/DayHeader.tsx`) stick at `top-0`.
+
+**Build.** Make the frame's header sticky at the top. Once the page has scrolled past a few pixels it shrinks (e.g. `h-16` to about `h-12`, with smaller padding and logo; search, the group menu and the account menu stay visible and tappable at 44px targets) with a short transition, and grows back at the top; no transition under `prefers-reduced-motion`. Read the scroll with a small hook beside the layout (passive listener or an `IntersectionObserver` sentinel, no layout thrash) and expose the header's current height as a CSS variable on the frame (e.g. `--app-header-h`) so the Timeline's sticky day headers sit under it (`top: var(--app-header-h)`) and anything else sticking at `top-0` inside `/app` can follow. Leave the top safe-area inset (B-325, held with Capacitor) alone. Don't change `PullToRefresh.tsx` (slice 126) or the easy frame's own header beyond what sticking needs.
+
+**Acceptance criteria.**
+
+- [ ] Component test: scrolled down, the header is still in view at the top and has its compact height; scrolled back to the top, it has its full height.
+- [ ] Component test: search and the menus can be opened while scrolled down.
+- [ ] Component test: a Timeline day header sticks just under the header (its top equals the header's bottom), not under it.
+- [ ] Existing `headerFit`, `frame` and `timelineHeader` tests pass.
+
+## Slice 128: The new-version Reload prompt sits at the bottom, where toasts belong (B-1139)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/ui-kit.md, docs/domain/app-shell.md · Tests: component · Blocked by: 124 · Check: apps/web/app/routes/app/layout/updateNotice.browser.test.tsx
+
+**Blocked by:** slice 124.
+
+**Problem.** The user: "the new version reload prompt is way too high up on all screen sizes." It is a toast with no time limit (`routes/app/layout/useUpdateNotice.ts`, from `lib/app-shell/serviceWorkerRegister.ts`), placed by the shared toast region (`components/ui/ToastView.tsx`, `[data-toast-region]` in `app.css`: bottom, centred, above the tab bar and the keyboard).
+
+**Build.** Find why it sits high (the region's bottom offset counting the tab bar or keyboard when there is none, a stale `--toast-keyboard`, or the update toast placed apart from the others) and fix it where the cause is, so every toast sits just above the tab bar on phones and near the bottom edge on wider screens (a small gap, plus the bottom safe-area inset). If the cause is in the shared region, every toast benefits; keep the lift above the keyboard and the tab bar as it is when they show. Write the cause in a comment where the fix is.
+
+**Acceptance criteria.**
+
+- [ ] Component test: at a phone width with the tab bar, the update toast's bottom is just above the tab bar's top (within a small gap); at a desktop width with no tab bar, near the viewport's bottom.
+- [ ] Existing `updateNotice` and toast tests pass.
