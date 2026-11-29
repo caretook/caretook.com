@@ -13,10 +13,11 @@
 - Landing mode: **run everything through** (run-through start by the dispatcher, 2026-11-29): start every ready slice, land each green wave, ask only real questions via `risa ask`.
 - Models: slices 1–3 on **opus** (migration, auth logic, limits).
 - 2026-11-29: wave boundary backlog check: nothing new for free-limits-2 (only B-1013). Wave 1 (slice 1) started: worktree `.loops/free-limits-2-1`, agent spawned on opus (first spawn had an empty prompt; stopped and respawned, worktree untouched).
+- Slice 1 handed off (check green); merged f295c07cf. Migration 0055 (dev has 0054). Notes: unique index fails if staging holds two accounts per inbox (the plan's staging gate before wave 3 lands; consider for wave 1 too); non-ASCII lower() may differ JS vs SQL. B-1013 stays open until slice 3. Wave 1 CI: full tier.
 
 | Slice | Wave | State   | Merge into `prd/free-limits-2` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | started |                                                |
+| 1     | 1    | merged  | f295c07cf (69981c5e4, cac6c1fdc)               |
 | 2     | 2    | planned |                                                |
 | 3     | 3    | planned |                                                |
 
