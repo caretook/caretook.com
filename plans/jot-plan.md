@@ -10,7 +10,7 @@
 
 **Wave 1 landed** 2026-11-29 as `b13571134` (PR #411); **wave 2 landed** 2026-11-29 as `79a702ce5` (PR #412, CI components green run 46254944990, browser sign-in, session-end, ui passed). Both `--no-review`: Codex out of credits. Reports filed (a521, and wave 2's). Worktrees jot-1..4 removed. Docs folded: assistant (the name Jot), app-shell (tab bar halves and circle), ui-kit (`Sheet` `placement="center"`).
 
-**Wave 3 (session 3, 2026-11-29):** slice 5 handed off (check passed) and merged as `dc7c78dd3`; B-1083 marked done. CI components run 46256713784 `file`: blame puts 3 failures on slice 5 (timelineQuickEntrySuggestions x2, timelineQuickEntryNewItems x1); fixed by slice 5 (seam keeps room above the box, `9d7b4b942`) and merged again. Next: the rerun of the wave's its CI tier, `caffeinate -i risa browser --suite` once (screens changed), PR, review, land, mark B-1083 done, then `risa rm jot` as the last step.
+**Wave 3 (session 3, 2026-11-29):** slice 5 handed off (check passed) and merged as `dc7c78dd3`; B-1083 marked done. CI components run 46256713784 `file`: blame puts 3 failures on slice 5 (timelineQuickEntrySuggestions x2, timelineQuickEntryNewItems x1); fixed by slice 5 (seam keeps room above the box, `9d7b4b942`) and merged again. Rerun green (components run 46257828679 on 7bb87b0a); `risa sync` up to date; jot-5 removed. Next: the its CI tier, `caffeinate -i risa browser --suite` once (screens changed), PR, review, land, mark B-1083 done, then `risa rm jot` as the last step.
 
 **Models:** 1 and 2 ran on sonnet (the plan's `Model: sonnet`); 3, 4 on opus; 5 on opus.
 
