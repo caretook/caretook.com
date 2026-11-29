@@ -25,7 +25,7 @@ import {
   submit,
 } from "./medicationWorld";
 
-// What a medication is for (conditions slice 4): the medication form's For
+// What a medication is for: the medication form's For
 // field picks several of the recipient's conditions and keeps the free-text
 // reason; the medication page says "For: …", each linking the condition's
 // sheet; a condition's sheet lists its current medications; and a deleted

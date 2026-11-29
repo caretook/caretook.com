@@ -11,14 +11,13 @@ import * as todoRoute from "./route";
 import * as editSheet from "../todos/edit/route";
 import * as todosRoute from "../todos/route";
 
-// The todo page's Subtasks band (todo-subtasks slice 5; the tree,
-// todo-subtasks-3 slice 6): the live subtasks as the shared tree, children
+// The todo page's Subtasks band: the live subtasks as the shared tree, children
 // and grandchildren nested, with their ticks and progress, writers' adds (a
 // child from the field, a grandchild from a child's row; gone at the depth
 // limit and on a repeating todo), the rollup showing on the parent's page,
 // and a subtask's "Part of" link up; a parent's tick and Mark done waiting
-// on its subtasks, the delete confirm's count and the edit form's Repeat
-// (slice 6). The tree rules themselves are
+// on its subtasks, the delete confirm's count and the edit form's Repeat.
+// The tree rules themselves are
 // todoSubtasks.sync's and todoTree's tests. Each row shows its tags from
 // the tree's one tags query and tags from the row (tags-3).
 

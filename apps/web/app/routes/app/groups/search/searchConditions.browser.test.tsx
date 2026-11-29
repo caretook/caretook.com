@@ -8,7 +8,7 @@ import * as viewCondition from "../profile/conditions/view/route";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, condition, conditionChangeEntry, fx, TEST_GROUP } from "../../../../../test/fixtures";
 
-// The recipient's conditions on the search page (conditions slice 2): a
+// The recipient's conditions on the search page: a
 // condition is found by its name and its note, sits after medications and
 // before todos and entries, is marked when resolved, opens its sheet over
 // the profile (closing it comes back here), and drops out once deleted; its

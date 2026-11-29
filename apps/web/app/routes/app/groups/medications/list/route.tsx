@@ -71,7 +71,7 @@ export default function MedicationListTab({ loaderData, params }: Route.Componen
   const { state: allergies } = useAllergies(params.groupId, loaderData.allergies);
   // Today's doses, for an as-needed Log's "Log anyway?" (read as Schedule does).
   const { due, ready: dueReady } = useDueDoses(params.groupId);
-  // Tags (tags PRD): the rows' chips, and the filter (an unknown or deleted tag is none).
+  // Tags: the rows' chips, and the filter (an unknown or deleted tag is none).
   const tags = useGroupTags(params.groupId);
   const recordTags = useGroupRecordTags(params.groupId, "medication");
   const tag = activeTag(filters.tag ?? null, tags)?.id ?? null;

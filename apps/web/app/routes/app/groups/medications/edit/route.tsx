@@ -36,8 +36,8 @@ import { medicationTitle, scheduleZoneNote } from "@caretook/data/schema";
 
 // Shared by web + native. `medications/<tab>/:medicationId/edit`: the edit
 // sheet, over Schedule or the list (opened from a tab or from the
-// medication's page, over the list, which it goes back to), with its Tags
-// (tags PRD), the status actions (Mark completed, Discontinue, Restart) and Delete. A viewer, and a
+// medication's page, over the list, which it goes back to), with its Tags,
+// the status actions (Mark completed, Discontinue, Restart) and Delete. A viewer, and a
 // medication that's missing, deleted or in another group, land on the tab.
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
