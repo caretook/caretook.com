@@ -11,6 +11,7 @@ Agents file each new line into the tracker ([backlog.md](backlog.md)) and add it
 - Timeline sometimes renders blank: only the Today header and vitals summary show, the rest of the screen is empty until the user scrolls, then everything appears (alpha tester, mobile) (B-1046)
 - Med time rows on the timeline (a round's folded doses, PassLogItem) have no ⋯ menu like every other entry: give them the shared EntryMenu with Edit (the round's pass sheet), Copy link (its day) and Delete (the whole round, writers with delete permission, undone with Undo, no confirm); viewers get Copy link only (B-1084)
 - Condensed timeline rows: the kind icon on the left and the ⋯ menu and author avatar on the right aren't vertically aligned with the row's centre text (B-1085)
+- The filter icon is wrong everywhere: it looks like a settings icon, not a filter icon
 
 ## Change requests
 
