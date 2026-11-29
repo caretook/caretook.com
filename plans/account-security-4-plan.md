@@ -10,12 +10,12 @@ _From the user:_ (none yet)
 
 **Models:** every slice on opus (none marked `Model: sonnet`).
 
-**Where it stands:** wave 1 starting (slices 1 and 3). Anchors: slice 6's `clientAction` fixed to `accountAction`; the other misses are symbols the slices add.
+**Where it stands:** wave 1 running: slices 1 and 3 started 2026-11-29 (worktrees `.loops/account-security-4-1`, `-3`; agents on opus). B-85 claimed. Anchors: slice 6's `clientAction` fixed to `accountAction`; the other misses are symbols the slices add.
 
 | Slice | Wave | State   | Merge into `prd/account-security-4` (slice commits) |
 | ----- | ---- | ------- | --------------------------------------------------- |
-| 1     | 1    | planned | —                                                   |
-| 3     | 1    | planned | —                                                   |
+| 1     | 1    | working | —                                                   |
+| 3     | 1    | working | —                                                   |
 | 2     | 2    | planned | —                                                   |
 | 4     | 2    | planned | —                                                   |
 | 5     | 2    | planned | —                                                   |
