@@ -278,7 +278,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1147 | bug | landed | fixes-ui | prd/fixes-ui | Jot dialog: the label and close X should sit in the modal's top padding, so the 'Jot down what… |
 | B-1148 | bug | landed | fixes-bug | prd/fixes-bug | Jot symptom/vitals parsing misses a unit before the number or with no space: 'bpm 97' and 'bpm97'… |
 | B-1149 | bug | triaged | fixes-bug |  | Printed to-do list (care booklet): nested to-dos' indents look wrong; every depth should print a… |
-| B-1150 | change | in-progress | fixes-ui | prd/fixes-ui | Care booklet contacts page: 'Call first' and 'Care team' side by side, Call first the left column… |
+| B-1150 | change | ready | fixes-ui | prd/fixes-ui | Care booklet contacts page: 'Call first' and 'Care team' side by side, Call first the left column… |
 | B-1151 | feature | triaged | account-security-6 |  | Two-factor required for owners, admins and staff (group creation, promotion, a grace period); breached-password check on sign-up, password change and reset; notice emails for two-factor on, off or reset; cut from B-85 |
 | B-1152 | feature | triaged | account-security-6 |  | QR code on the two-factor setup card (needs a new dependency, the user's approval); cut from B-85 |
 | B-1153 | change | in-progress | fixes-ui | prd/fixes-ui | Hide Jot from Viewers: no Jot tab in the phone footer nav and no fixed Jot button (bottom right) on tablet and desktop, and its / and Cmd/Ctrl+K shortcuts off; today they see it and get the reader refusal |
@@ -1377,10 +1377,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1150 · change · Care booklet contacts page: 'Call first' and 'Care team' side by side, Call first the left column…
 
-- status: in-progress
+- status: ready
 - prd: fixes-ui
 - owner: prd/fixes-ui
-- commit:
+- commit: 029263a00
 
 - 2026-11-29 (Robert Bo Davis): From the inbox: Care booklet contacts page: 'Call first' and 'Care team' side by side, Call first the left column and Care team the right, each list one column reading down (now each list splits into two columns, hard to read) (inbox key 793d87eb8bcb)
 - 2026-11-29 (Robert Bo Davis): Booklet contacts.tsx: LIST grid is sm/print:grid-cols-2 per list; make the two lists the columns instead. B-1149 Booklet todos.tsx: INDENT stops at pl-14 (depth 2); user says indents look wrong.
