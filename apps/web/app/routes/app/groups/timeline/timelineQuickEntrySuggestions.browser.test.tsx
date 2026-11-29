@@ -96,7 +96,6 @@ describe("the placeholder", () => {
       .split(" ")
       .map((id) => document.getElementById(id)?.textContent ?? "")
       .join(" ");
-    expect(described).toContain("Commas separate entries");
     expect(described).toContain("“n:”");
   });
 

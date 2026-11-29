@@ -13,6 +13,7 @@ import {
   world,
 } from "./timelineWorld";
 import { stopsMoving, waitUntil } from "../../../../../test/found";
+import { endOfListText, TIMELINE_END_TEXT } from "~/lib/core/paging";
 
 // Infinite scroll on the test device (from phase2.mjs: infiniteScroll and the
 // first screen's "scrolling adds a page"): older pages load with no button,
@@ -22,8 +23,8 @@ import { stopsMoving, waitUntil } from "../../../../../test/found";
 // this is also phase2's "offline: every page loads from the device". The
 // paging rules themselves are paging.test.ts's.
 
-const END = "That's the beginning of the timeline";
-const LOADING = "Loading older…";
+const END = TIMELINE_END_TEXT;
+const LOADING = endOfListText({ empty: false, loading: true, hasOlder: true });
 const status = () => document.querySelector("[data-older-entries] [role=status]");
 const sentinel = () => !!document.querySelector("[data-older-sentinel]");
 /** Scroll to the end, a page at a time, until at least `count` rows are loaded. */
