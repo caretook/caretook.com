@@ -20,11 +20,11 @@ Small performance fixes: speed and load. There is no PRD: this plan is the whole
 
 **Wave 4** (2026-11-29): synced dev (55768d62c, app-shell.md conflict: dev's text plus the chunk-group note, trimmed under budget 31bfcf5a7). Disk now 219 GB free. Slices 14 (B-965), 15 (B-1037), 16 (B-1081), all Opus, run at once. Global `risa` is newer than the repo pin: `risa status-trim` may need `pnpm exec risa`.
 
-| Slice | Item   | State    | Merge |
-| ----- | ------ | -------- | ----- |
-| 14    | B-965  | starting |       |
-| 15    | B-1037 | starting |       |
-| 16    | B-1081 | starting |       |
+| Slice | Item   | State          | Merge |
+| ----- | ------ | -------------- | ----- |
+| 14    | B-965  | working (Opus) |       |
+| 15    | B-1037 | working (Opus) |       |
+| 16    | B-1081 | working (Opus) |       |
 
 ## Wave 1
 
