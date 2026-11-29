@@ -117,7 +117,6 @@ export const CONNECTORS_ERRORS = {
   "connectorGrantModel:revokeTokens": { message: "Failed to revoke a connection's tokens" },
   "connectorGrantModel:endConsent": { message: "Failed to end a connection's consent" },
   "connectorGrantModel:listLive": { message: "Failed to load the connection" },
-  "connectorGrantModel:getLive": { message: "Failed to load the connection" },
   "connectorGrantModel:touch": { message: "Failed to record the connection's use" },
   "connectorGrantModel:getClient": { message: "Failed to load the assistant's registration" },
 } as const;
