@@ -1,5 +1,4 @@
 import type { Route } from "./+types/route";
-import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
 
 import { redirect } from "react-router";
@@ -52,11 +51,7 @@ export async function clientAction({
   return { ok: true };
 }
 
-/** The sheet closes on a save; nothing to load again. */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (formMethod) return false;
-  return defaultShouldRevalidate;
-}
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function BasicsSheet({ loaderData, params }: Route.ComponentProps) {
   const close = useCloseProfileSheet(params.groupId);

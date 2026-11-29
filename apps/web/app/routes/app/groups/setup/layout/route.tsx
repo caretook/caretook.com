@@ -1,5 +1,4 @@
 import type { Route } from "./+types/route";
-import type { ShouldRevalidateFunctionArgs } from "react-router";
 
 import { Outlet, redirect, useLocation } from "react-router";
 import { Button, Page, PageHeader } from "~/components/ui";
@@ -35,11 +34,7 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
   return { facts: setup };
 }
 
-/** A step's save writes on the device and the progress follows it live: no reload. */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (formMethod) return false;
-  return defaultShouldRevalidate;
-}
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function SetupLayout({ loaderData }: Route.ComponentProps) {
   const { id: groupId, userId } = useGroup();

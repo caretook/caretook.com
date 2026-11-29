@@ -1,5 +1,4 @@
 import type { Route } from "./+types/route";
-import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { CreateResult } from "~/lib/core/api";
 
 import { useCallback, useMemo, useState } from "react";
@@ -43,11 +42,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   return { ok: true, id: result.id };
 }
 
-/** The sheet leaves on a save, so its own loader needn't run again. */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (formMethod) return false;
-  return defaultShouldRevalidate;
-}
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function NewProviderSheet({ loaderData }: Route.ComponentProps) {
   const { providers } = useProvidersOutlet();
