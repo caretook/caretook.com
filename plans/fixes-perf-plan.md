@@ -16,15 +16,12 @@ Small performance fixes: speed and load. There is no PRD: this plan is the whole
 
 **Wave 2 landed 82a12072** (PR #254, 2026-11-27, `--no-review`: Codex out of credits; full CI green, run 46005700354; changed browser checks 10/11, layout-offline predates the wave: B-967). Slices 8-12 (B-956, B-958, B-959, B-960, B-963), all Opus, merged; worktrees removed.
 
-**Wave 3 landed aaffdfedb** (PR #302, 2026-11-27, Codex clean; full CI green, run 46099746878; changed browser checks 11/11 after `pnpm datastore:reset` for dev's migration 0049). Slice 13 (B-966, Opus) merged 341b757c7; worktree removed. Doc fold: app-shell.md (chunk groups in `scripts/build/chunks.mjs`).
+**Wave 4 landed 8f466f979** (PR #392, 2026-11-29, `--no-review`: Codex out of credits; full CI green run 46236542041; changed browser checks 11/11; report a496). Slices 14-16 (B-965, B-1037, B-1081), all Opus, merged; worktrees removed. Doc fold: sync.md, data-layer.md, components.md.
 
-**Wave 4** (2026-11-29): synced dev (55768d62c, app-shell.md conflict: dev's text plus the chunk-group note, trimmed under budget 31bfcf5a7). Disk now 219 GB free. Slices 14 (B-965), 15 (B-1037), 16 (B-1081), all Opus, run at once. Landing doc fold from slice 16: sync.md _Statement budget_ (PATCH 5, ten ops 32; the five safe softDelete tables run `inline`), data-layer.md's `withTransaction` line (`inline`); from slice 15: components.md `shards.mjs refresh <run>…` (median over runs). Full CI 46235861464 on 4c36b8cf: `file`, unit-1 project-data (the prompt golden; dev pinned Risa v0.3.0 after our sync). Synced dev again 2acf42c74 (seeds changed: `pnpm datastore:reset` before browser checks); full CI rerun on it. Full CI green on 2acf42c74 (run 46236542041); changed browser checks 11/11; PR #392; Codex out of credits (exit 4): landing `--no-review`. Docs folded fe2973ef7. Global `risa` is newer than the repo pin: `risa status-trim` may need `pnpm exec risa`.
+**Next (hand-over, idle: no slice in flight):** B-1037 is back at triaged: slice 15 landed the median shard table, but the components gate stays unarmed (runner pace 0.75x-1.23x; under 275 s needs a 5th shard in `ci.yml` and `tiers.json`, or ~11% less work per shard). A next wave would write it as a new slice (number from `pnpm exec risa status-trim fixes-perf --next`); check first that no running topic holds `.github/workflows/ci.yml` or `scripts/ci/tiers.json`. Run `risa backlog ingest` and `list` for new items. Global `risa` and the repo pin differ: `risa status-trim` may need `pnpm exec risa`.
 
-| Slice | Item   | State          | Merge     |
-| ----- | ------ | -------------- | --------- |
-| 14    | B-965  | working (Opus) |           |
-| 15    | B-1037 | working (Opus) |           |
-| 16    | B-1081 | merged         | 3ae86f548 |
+| Slice | Item | State | Merge |
+| ----- | ---- | ----- | ----- |
 
 ## Wave 1
 
