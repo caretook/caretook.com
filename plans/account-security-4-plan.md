@@ -10,14 +10,14 @@ _From the user:_ (none yet)
 
 **Models:** every slice on opus (none marked `Model: sonnet`).
 
-**Where it stands:** slice 1 merged (624ade2ec; migration 0060, its fresh-database apply left to the CI run). Slice 3 merged (04a2bfb4d; its own `useTwoFactor` busy guard stands in for `useSubmitOnce`, which is route-local to `routes/account/`). Slice 4 started after it. Slices 2 and 5 (unblocked by 1) started 2026-11-29 alongside, so the first landing carries all six: slice 5 merged (64f19d748; `admin.users.get` gives `signIn.twoFactor`), slice 6 started after it. Worktrees `.loops/account-security-4-<n>`, agents on opus. B-85 claimed; done only when the last slice merges. Anchors: slice 6's `clientAction` fixed to `accountAction`; the other misses are symbols the slices add.
+**Where it stands:** slice 1 merged (624ade2ec; migration 0060, its fresh-database apply left to the CI run). Slice 3 merged (04a2bfb4d; its own `useTwoFactor` busy guard stands in for `useSubmitOnce`, which is route-local to `routes/account/`). Slice 4 merged (5a39c8982; the step's URL is `accountUrls.twoFactor`, `/sign-in?step=two-factor&redirectTo=…`; ended steps `?reason=two-factor-expired|tries`). Slices 2 and 5 (unblocked by 1) started 2026-11-29 alongside, so the first landing carries all six: slice 5 merged (64f19d748; `admin.users.get` gives `signIn.twoFactor`), slice 6 started after it. Worktrees `.loops/account-security-4-<n>`, agents on opus. B-85 claimed; done only when the last slice merges. Anchors: slice 6's `clientAction` fixed to `accountAction`; the other misses are symbols the slices add.
 
 | Slice | Wave | State   | Merge into `prd/account-security-4` (slice commits) |
 | ----- | ---- | ------- | --------------------------------------------------- |
 | 1     | 1    | merged  | 624ade2ec                                           |
 | 3     | 1    | merged  | 04a2bfb4d                                           |
 | 2     | 2    | working | —                                                   |
-| 4     | 2    | working | —                                                   |
+| 4     | 2    | merged  | 5a39c8982                                           |
 | 5     | 2    | merged  | 64f19d748                                           |
 | 6     | 3    | working | —                                                   |
 
