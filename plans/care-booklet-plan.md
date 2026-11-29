@@ -8,11 +8,11 @@
 
 **From the user:** (none yet)
 
-**Now (2026-11-28):** wave 1 starting: slice 1 on opus. No new backlog items to triage for this topic.
+**Now (2026-11-28):** wave 1: slice 1 started (worktree `.loops/care-booklet-1`, agent on opus); B-918 claimed. No new backlog items to triage for this topic.
 
 | Slice | Wave | State   | Merge into `prd/care-booklet` (slice commits) |
 | ----- | ---- | ------- | --------------------------------------------- |
-| 1     | 1    | planned |                                               |
+| 1     | 1    | working |                                               |
 | 2     | 2    | planned |                                               |
 | 3     | 3    | planned |                                               |
 | 4     | 3    | planned |                                               |
