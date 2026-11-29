@@ -265,7 +265,7 @@ export const invite = {
             email: input.email,
             password: input.password,
           },
-          // A link's sign-up is limited per client IP (and per link).
+          // Sign-up is limited per client IP and per email domain (a link's also per link).
           { clientIp: context.clientIp },
         ),
       );
