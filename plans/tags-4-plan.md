@@ -8,14 +8,14 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now:** wave 1 merged (slices 1, 2, 3; opus each); wave CI run at tier `components` requested. Slice worktrees kept until green. Slice 4 started (worktree `.loops/tags-4-4`, opus agent) while the wave 1 run is out. Notes: slice 1 also changed `easyRoleRedirect` (easy roles on `/planner/tags` land on Upcoming; Past still goes to the Timeline) and renamed the Planner `TabNav` label in 9 tests; slice 1 was 18 files (over budget, mostly the label rename). B-1087 filed (fixes-bug) from slice 2.
+**Now (2026-11-28, wave 2 landing):** wave 1 (slices 1–3) landed in dev through PR #369 (to-test `to-test/2026-11-28-1925-tags-4.md`). Wave 2 (slice 4, opus) merged as 6d14b245f, green at components on b1240890 (run 46206454290); `tags-4-4` removed. Resumed after an interruption: `risa sync` skipped (no shared file), server restarted, `risa browser --changed --base dev` names no checks, PR #371 open, Codex clean on 53dff39; tags doc folded (33f5de8). Land refused on dev brake B-1071: `risa sync --force` merged dev as 7f612bf0d; components recheck green (run 46207361737); landing. Next: land wave 2, fold docs, `risa status-trim`, rotate; slice 5 starts in the next session. Browser checks: `--changed` only, never `--suite` unasked (the user's standing rule). Filed earlier: B-1087 (fixes-bug), B-1089 (fixes-tooling flake). Notes: slice 1 changed `easyRoleRedirect` (easy roles on `/planner/tags` land on Upcoming; Past still goes to the Timeline); slice 4's row re-read on a row-only edit has no test of its own.
 
 | Slice | Wave | State   | Merge into `prd/tags-4` (slice commits) |
 | ----- | ---- | ------- | --------------------------------------- |
 | 1     | 1    | merged  | 7e738f7d8 (1363a73c9)                   |
 | 2     | 1    | merged  | ee10842f2 (dd68e8369)                   |
 | 3     | 1    | merged  | 9efb7b67f (12c7f2d9f)                   |
-| 4     | 2    | started |                                         |
+| 4     | 2    | merged  | 6d14b245f (346d6dd5a)                   |
 | 5     | 3    | planned |                                         |
 | 6     | 4    | planned |                                         |
 
