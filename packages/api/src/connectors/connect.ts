@@ -236,7 +236,7 @@ export const joinedNames = (names: readonly string[]) =>
 
 /**
  * The ticked groups (each a repeated `groupId`) and the scope picked for
- * each (`scope:<groupId>`). A lone group may name its scope as plain `scope`.
+ * each (`scope:<groupId>`).
  */
 const tickedGroups = (form: FormData) => {
   const ids = [
@@ -244,7 +244,7 @@ const tickedGroups = (form: FormData) => {
   ];
   return ids.map((groupId) => ({
     groupId,
-    scope: field(form, `scope:${groupId}`) || (ids.length === 1 ? field(form, "scope") : ""),
+    scope: field(form, `scope:${groupId}`),
   }));
 };
 
