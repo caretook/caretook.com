@@ -161,7 +161,6 @@ const NON_DONE_FIELDS = [
   "dueTime",
   "providerId",
   "medicationId",
-  "eventId",
   "deletedAt",
   "repeatRule",
   "repeatStartsOn",
