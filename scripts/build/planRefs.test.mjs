@@ -47,7 +47,7 @@ const NAMED = [
   "apps/web/test/",
   "apps/web/app/entry.server.tsx",
   "apps/web/app/libLayout.test.ts",
-  "apps/web/app/lib/sync/",
+  "apps/web/app/lib/",
   "apps/web/app/components/",
   "apps/web/app/routes/api/",
   "apps/web/app/routes/app/settings/",
@@ -71,6 +71,9 @@ const LEFT = {
   "packages/data/src/db/schema/auth/legalAcceptance.ts": { topic: "free-limits-2" },
   "packages/data/src/db/schema/auth/oauth.ts": { topic: "free-limits-2" },
   "packages/data/src/db/schema/auth/user.ts": { topic: "free-limits-2" },
+  "apps/web/app/lib/medications/medicationPasses.sync.test.ts": { topic: "med-intervals" },
+  "apps/web/app/lib/medications/medicationPasses.sync.ts": { topic: "med-intervals" },
+  "apps/web/app/lib/medications/medications.sync.ts": { topic: "med-intervals" },
 };
 
 const root = fileURLToPath(new URL("../../", import.meta.url));

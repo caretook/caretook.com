@@ -12,7 +12,7 @@ import { appUrls } from "./appUrls";
  * ordered list: the order is the order on screen, and later PRDs append
  * (additive registry rule; never reorder).
  *
- * One deliberate exception (tasks-2): Upcoming and Tasks were merged into
+ * One deliberate exception: Upcoming and Tasks were merged into
  * Planner, which took Upcoming's place, and Tasks' entry was removed. Planner
  * also claims `/todos…` (its Todos tab and a todo's page and sheets).
  */

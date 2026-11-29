@@ -9,7 +9,7 @@ import { readRows } from "../timeline/timeline.sync";
 // `care_group.connectors_enabled`, synced, so group settings → Assistants
 // shows it offline and follows another owner's change. Only owners change
 // it, online, through `careGroup.update`. `connectors_read_only` is their
-// read-only choice (assistant-access), read and changed the same way.
+// read-only choice, read and changed the same way.
 
 export type AssistantsSwitchRow = {
   connectors_enabled: number | null;

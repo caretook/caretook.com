@@ -1,7 +1,7 @@
 import type { ParsedSearch, SearchTerm } from "@caretook/data/domain";
 import { foldSearchText, isEmptySearch } from "@caretook/data/domain";
 
-// Search by tag name (tags-3), pure: which of the group's tags a search
+// Search by tag name, pure: which of the group's tags a search
 // names. The tags stay out of the index (`search.sync.ts` joins the links
 // at query time), so their names are matched here, by the parser's folding
 // (case and accents) and the same word rules as the index's prefixes.
