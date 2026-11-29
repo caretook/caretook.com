@@ -14,7 +14,11 @@
 | 6     | 5    | planned |                                                |
 | 7     | 6    | planned |                                                |
 
-**Held** (`hold` flag): two plan skeptics sent it back (s78, s79); reworked as the second asked. The user lifts it: `risa backlog prd set med-intervals flags-=hold`.
+**From the user:** (none yet)
+
+**Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
+
+**Now (2026-11-28):** hold lifted, connectors-3 done. Plan fix: slice 4's `ScheduleFields.tsx` is `apps/web/app/components/medications/` (anchors ok). Wave 1: slice 1 starting, on opus. Note `fixes-bug` is running with `apps/web/app/lib/medications/` hot (overlaps ours; sync before slice 3).
 
 ## Architectural decisions
 
@@ -109,7 +113,7 @@ Stack: no · Reads: docs/domain/medications.md, docs/domain/components.md · Tes
 
 **Build:**
 
-- `routes/app/groups/medications/ScheduleFields.tsx`: a third choice, Every few hours, with new `IntervalFields.tsx` (hours 1–24, from due or from given, Next dose at with its default from the PRD's _Decisions_), inline, no overlay.
+- `apps/web/app/components/medications/ScheduleFields.tsx`: a third choice, Every few hours, with new `apps/web/app/components/medications/IntervalFields.tsx` (hours 1–24, from due or from given, Next dose at with its default from the PRD's _Decisions_), inline, no overlay.
 - `medicationFormData.ts` parses it into the interval kind; `routes/app/groups/medications/edit/route.tsx`'s loader reads the medication's latest answer and due instance for the Next dose at default.
 - `MedicationListItem.tsx`: an interval medication gets the scheduled log control.
 - `packages/data/src/db/seeds/medications.ts`: append one fictional interval medication.
