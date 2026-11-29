@@ -16,7 +16,7 @@
 
 **Wave 4:** landed in dev as 15bb3d6 via PR #419 (2026-11-29), CI components green (run 46267087996, dac235e9, after `risa sync --force` for the live B-1103 brake); Codex out of credits, landed --no-review; report filed. Slice 4: 66 comment lines in 49 files; `NAMED`'s 12 `apps/` entries collapsed to `apps/`; `LEFT` unchanged (the three `lib/medications/` files). Worktree removed; hot files back to the guard alone.
 
-**Next (fresh session):** wave 5: `risa backlog ingest`/`list`, `risa backlog prd list` for running topics (at wave 4: fixes-bug, free-limits-2; free-limits-2 holds `packages/auth/src/tickets.ts`, `limits.ts`, `packages/data/src/db/schema/auth/`, `schema/care-groups/inviteRules.ts`, `db/migrations/`, `packages/api/src/callLimits.ts`, `care-groups/groups.ts`: skip if still running), set hot to the guard plus slice 5's four prefixes, `risa slice code-health-13 5`, opus agent (paste the prompt text itself, plus a note naming the running topics' hot files). Docs at landing: none until slice 6 (loop.md guard line). GitHub's GraphQL 504s often on `risa pr`/`land`: retry.
+**Wave 5:** started 2026-11-29: worktree code-health-13-5, agent on opus. Hot set to the guard plus `packages/api/`, `packages/auth/`, `packages/notifications/`, `packages/data/src/db/`. Running at start: fixes-ui (marketing only), free-limits-2 (its seven files skipped into `LEFT`). Docs at landing: none until slice 6 (loop.md guard line). GitHub's GraphQL 504s often on `risa pr`/`land`: retry.
 
 **Lesson:** after hand-editing the Status table, run `pnpm exec prettier --write` on the plan before a CI run.
 
@@ -26,7 +26,7 @@
 | 2     | 2    | landed  | afd3f818c (eae8d86ba)                           |
 | 3     | 3    | landed  | 9c1c56610 (c4c0d4593)                           |
 | 4     | 4    | landed  | 6337d4ea9 (edbc81c46)                           |
-| 5     | 5    | planned |                                                 |
+| 5     | 5    | running |                                                 |
 | 6     | 6    | planned |                                                 |
 
 **Backlog:** claim B-1117 when slice 1 starts; `risa backlog done` it when slice 6 merges.
