@@ -84,7 +84,7 @@ Stack: no · Reads: docs/domain/timeline.md, docs/domain/app-shell.md, docs/doma
 **Build:**
 
 - Delete `apps/web/app/routes/app/groups/timeline/InviteSomeoneCard.tsx`. `TimelineWelcome.tsx` `TimelineWelcome` renders nothing where it rendered the card; `easy` stays for the welcome's type size.
-- `scripts/project/check-areas.d/timeline`: its line goes.
+- `scripts/project/check-areas.d/timeline`: its line goes. `apps/web/app/lib/care-groups/members.sync.ts` `otherMembersQuery` goes (only the card used it).
 - `newGroup.browser.test.tsx`: the card's `describe` block and the stand-in go. `timelineJump.browser.test.tsx` and `timelineJumpPaging.browser.test.tsx`: the card above the landing becomes the welcome (an invited member's, with an earlier owner in the fixtures), which goes when dismissed in settings instead of when someone joins.
 
 **Acceptance criteria:**
