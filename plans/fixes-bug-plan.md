@@ -14,7 +14,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 | ----- | ------ | ------------- | --------- |
 | 105   | B-1094 | merged (opus) | 48807e7a0 |
 
-Wave 33: slice 105 (B-1094) handed off (slice check green) and merged as 48807e7a0; worktree kept until the CI verdict; agent on opus; hot files set to the two print blocks and their new test.
+Wave 33: slice 105 (B-1094) handed off (slice check green) and merged as 48807e7a0; CI components green (run 46209216897); dev sync needed no merge; worktree removed; PR #375 open, Codex review out; agent on opus; hot files set to the two print blocks and their new test.
 
 **Wave 30 landed** (2026-11-28): PR #357 (dev 25fd267), Codex clean, CI full green (run 46191467761) + components recheck after a forced dev sync (run 46193386601); to-test `2026-11-28-1654-fixes-bug.md`. B-1049 (test only), B-1053, B-1071 done; prd-code-health-4 told B-1071 is in dev. Slice worktrees removed.
 
