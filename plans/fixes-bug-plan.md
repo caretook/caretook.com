@@ -10,16 +10,15 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
-
-Idle hand-over: no slice in flight.
+| Slice | Item   | State          | Merge |
+| ----- | ------ | -------------- | ----- |
+| 104   | B-1087 | started (opus) |       |
 
 **Wave 30 landed** (2026-11-28): PR #357 (dev 25fd267), Codex clean, CI full green (run 46191467761) + components recheck after a forced dev sync (run 46193386601); to-test `2026-11-28-1654-fixes-bug.md`. B-1049 (test only), B-1053, B-1071 done; prd-code-health-4 told B-1071 is in dev. Slice worktrees removed.
 
 **Wave 31 landed** (2026-11-28): PR #368 (dev 7d63d9050), Codex clean, CI integration green (run 46205145978) after a forced dev sync (dev brake n290, B-1071 build job); to-test `2026-11-28-1915-fixes-bug.md`. B-1066 done. Slice worktree removed.
 
-**Next (wave 32):** nothing runnable on 2026-11-28 (dev synced, up to date). B-1087 (settings refresh in `lib/app-shell/me.ts` drops providersView) is held: `apps/web/app/lib/app-shell/me.ts` is a hot file of the running tags-4, which edits the same `cacheSettings` call; write it as slice 104 once tags-4 lands (`risa sync` first). Resumed 2026-11-28 after an interruption: prd-tags-4 asked to message on landing; a background loop watches `risa backlog prd list` for tags-4 leaving `running`. B-1046 stays open for report 2 (needs a lead). Held: B-750, B-752. Gotcha: prettier pads the Status table, so match rows by number, not text.
+**Wave 32** (2026-11-28): tags-4 wave 1 landed in dev (PR #369; its later slices won't touch me.ts's refresh); dev force-synced; slice 104 (B-1087) written and started on opus. B-1046 stays open for report 2 (needs a lead). Held: B-750, B-752. Gotcha: prettier pads the Status table, so match rows by number, not text.
 
 ## Wave 1
 
@@ -1109,3 +1108,16 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/care-groups.md, docs/domai
 
 - Before the cascade removes them, collect the group's join-request ids (`careGroupJoinRequest`) and skip pending rows keyed `joinRequested:<id>:%`, `joinApproved:<id>:%` and `joinDeclined:<id>:%`, the same way invite keys are matched. Another group's join mail stays pending.
 - Integration test (`groupDelete.int.test.ts`): a group with a declined join request whose `joinDeclined` email is pending is deleted; that row is `skipped` with `groupDeleted`, and a pending join email for another group is untouched.
+
+## Wave 32
+
+One wrong-data fix, held until tags-4 wave 1 (whose hot file it is) landed in dev. All test data fictional. No migration.
+
+### Slice 104: a settings refresh keeps the server's providers layout (B-1087)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/app-shell.md · Tests: unit
+
+`refresh` in `apps/web/app/lib/app-shell/me.ts` caches the server's settings after `rpc.me.get()`, but its `cacheSettings` call lists every field except `providersView`, so a providers layout changed on another device never reaches this device's cache (`risa backlog show B-1087`, found by tags-4 slice 2).
+
+- Add `providersView: me.providersView` to that `cacheSettings` call, beside `tagsView`. Nothing else in the refresh changes.
+- Unit test (`me.test.ts`): a refresh whose `me.get` answers with a `providersView` other than the cached one leaves the server's `providersView` in the cache (the same shape as the existing refresh tests for the other fields).
