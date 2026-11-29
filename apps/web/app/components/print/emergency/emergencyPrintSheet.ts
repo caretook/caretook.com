@@ -8,17 +8,17 @@ import type {
   ProviderType,
   SchedulePass,
 } from "@caretook/data/schema";
-import type { AllergyLike, AllergyState } from "../../../../../lib/medications/allergies";
-import type { ConditionLike, ConditionState } from "../../../../../lib/profiles/conditions";
-import type { EmergencyMemberRow } from "../../../../../lib/profiles/emergencyList";
-import type { BasicLine } from "../../../../../lib/profiles/recipientDisplay";
+import type { AllergyLike, AllergyState } from "~/lib/medications/allergies";
+import type { ConditionLike, ConditionState } from "~/lib/profiles/conditions";
+import type { EmergencyMemberRow } from "~/lib/profiles/emergencyList";
+import type { BasicLine } from "~/lib/profiles/recipientDisplay";
 
-import { allergySummary, allergyText } from "../../../../../lib/medications/allergies";
-import { conditionText, NO_KNOWN_CONDITIONS } from "../../../../../lib/profiles/conditions";
-import { emergencyEntries } from "../../../../../lib/profiles/emergencyList";
-import { PROVIDER_TYPE_META } from "../../../../../lib/providers/providerDirectory";
-import { INSURANCE_RANK_LABELS, plansByRank, planTitle } from "../../../../../lib/profiles/recipientDetails";
-import { ageText, basicLines, birthdayText } from "../../../../../lib/profiles/recipientDisplay";
+import { allergySummary, allergyText } from "~/lib/medications/allergies";
+import { conditionText, NO_KNOWN_CONDITIONS } from "~/lib/profiles/conditions";
+import { emergencyEntries } from "~/lib/profiles/emergencyList";
+import { PROVIDER_TYPE_META } from "~/lib/providers/providerDirectory";
+import { INSURANCE_RANK_LABELS, plansByRank, planTitle } from "~/lib/profiles/recipientDetails";
+import { ageText, basicLines, birthdayText } from "~/lib/profiles/recipientDisplay";
 import { formatDate, medicationTitle, scheduleText } from "@caretook/data/schema";
 import { dayInZone } from "@caretook/data/domain";
 
