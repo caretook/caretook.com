@@ -44,7 +44,10 @@ const MEDS = [
 
 const stripAt = (now: string, doses: DueDose[] = [], medications = MEDS) =>
   medicationStrip(
-    duePasses(dueDoses({ medications, passes: PASSES, doses, now: at(now), timeZone: LA }), PASSES),
+    duePasses(
+      dueDoses({ lastAnswers: [], medications, passes: PASSES, doses, now: at(now), timeZone: LA }),
+      PASSES,
+    ),
   );
 const textAt = (now: string, doses: DueDose[] = [], medications = MEDS) => {
   const strip = stripAt(now, doses, medications);

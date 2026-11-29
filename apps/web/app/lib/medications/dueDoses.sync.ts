@@ -39,6 +39,28 @@ export const dosesSinceQuery = (groupId: string, from: Date): LocalQuery => ({
   params: [groupId, toLocalTimestamp(from)],
 });
 
+/**
+ * Each current interval medication's latest dose (given, skipped or refused;
+ * not deleted) before `before`: what a from-given chain goes on from when
+ * nothing since yesterday answered it (`dueDoses`' `lastAnswers`). One row per
+ * medication, never every dose.
+ */
+export const lastAnswersQuery = (groupId: string, before: Date): LocalQuery => ({
+  sql: `SELECT * FROM (
+          SELECT e.*, ROW_NUMBER() OVER (
+                   PARTITION BY json_extract(e.details, '$.medicationId') ORDER BY e.occurred_at DESC, e.id DESC
+                 ) AS latest
+          FROM timeline_entry e
+          JOIN medication m ON m.id = json_extract(e.details, '$.medicationId')
+          WHERE e.group_id = ? AND e.kind = 'dose' AND e.deleted_at IS NULL AND e.occurred_at < ?
+            AND m.group_id = e.group_id AND m.deleted_at IS NULL AND m.status = 'current'
+            AND json_extract(m.schedule, '$.type') = 'interval'
+        )
+        WHERE latest = 1
+        ORDER BY occurred_at, id`,
+  params: [groupId, toLocalTimestamp(before)],
+});
+
 /** The moment yesterday began in the recipient's zone: the doses `dueDoses` needs start there. */
 export const yesterdayStart = (now: Date, timeZone: string) =>
   startOfDay(addDays(dayInZone(now, timeZone), -1), timeZone);
@@ -57,6 +79,8 @@ export type DueDosesRows = {
   /** The group's passes, deleted ones too (a schedule naming one keeps its time). */
   passes: PassRow[];
   doses: EntryRow[];
+  /** Interval medications' latest doses before yesterday began (`lastAnswersQuery`). */
+  lastAnswers: EntryRow[];
   /** The group's medication change entries since `dueChangesFrom`, deleted ones too. */
   changes: EntryRow[];
   recipient: RecipientRow[];
@@ -67,20 +91,25 @@ export const duePassesQuery = (groupId: string) => passesQuery(groupId, { includ
 
 const NO_ROWS: never[] = [];
 
-/** A loader's first read, so a screen renders complete before the live queries take over. */
-export async function loadDueDoses(db: SyncDb, groupId: string): Promise<DueDosesRows> {
+/**
+ * A loader's first read, so a screen renders complete before the live
+ * queries take over; with `now`, what was due then (quick entry's pass at a
+ * time of its own).
+ */
+export async function loadDueDoses(db: SyncDb, groupId: string, now = new Date()): Promise<DueDosesRows> {
   const [recipient, medications, passes] = await Promise.all([
     readRows<RecipientRow>(db, recipientQuery(groupId)),
     readRows<MedicationRow>(db, dueMedicationsQuery(groupId)),
     readRows<PassRow>(db, duePassesQuery(groupId)),
   ]);
   const zone = recipient[0]?.time_zone || FALLBACK_ZONE;
-  const now = new Date();
-  const [doses, changes] = await Promise.all([
-    readRows<EntryRow>(db, dosesSinceQuery(groupId, yesterdayStart(now, zone))),
+  const from = yesterdayStart(now, zone);
+  const [doses, lastAnswers, changes] = await Promise.all([
+    readRows<EntryRow>(db, dosesSinceQuery(groupId, from)),
+    readRows<EntryRow>(db, lastAnswersQuery(groupId, from)),
     readRows<EntryRow>(db, scheduleChangesQuery(groupId, dueChangesFrom(now, zone))),
   ]);
-  return { medications, passes, doses, changes, recipient };
+  return { medications, passes, doses, lastAnswers, changes, recipient };
 }
 
 /** The pure part: rows in, `dueDoses` out. */
@@ -89,6 +118,7 @@ export const toDueDoses = (rows: DueDosesRows, now: Date): DueDoses =>
     medications: toMedications(rows.medications),
     passes: toPasses(rows.passes),
     doses: toMedicationEntries(rows.doses).filter(isDoseEntry),
+    lastAnswers: toMedicationEntries(rows.lastAnswers).filter(isDoseEntry),
     changes: toTimelineEntries(rows.changes),
     now,
     timeZone: rows.recipient[0]?.time_zone || FALLBACK_ZONE,
@@ -133,6 +163,11 @@ export function useDueDoses(groupId: string, initial?: DueDosesRows) {
     dosesSinceQuery(groupId, from),
     initial?.doses,
   );
+  const lastAnswers = useRememberedQuery<EntryRow>(
+    { groupId, name: "dueDoses:lastAnswers" },
+    lastAnswersQuery(groupId, from),
+    initial?.lastAnswers,
+  );
   const changesFrom = useMemo(() => startOfDay(addDays(day, -2), zone), [day, zone]);
   const changes = useRememberedQuery<EntryRow>(
     { groupId, name: "dueDoses:changes" },
@@ -140,9 +175,10 @@ export function useDueDoses(groupId: string, initial?: DueDosesRows) {
     initial?.changes,
   );
 
-  const rows = [recipient, medications, passRows, doses, changes];
+  const rows = [recipient, medications, passRows, doses, lastAnswers, changes];
   const medicationValue = medications.value ?? NO_ROWS;
   const doseValue = doses.value ?? NO_ROWS;
+  const lastAnswerValue = lastAnswers.value ?? NO_ROWS;
   const changeValue = changes.value ?? NO_ROWS;
   const recipientValue = recipient.value ?? NO_ROWS;
   const due = useMemo(
@@ -152,12 +188,13 @@ export function useDueDoses(groupId: string, initial?: DueDosesRows) {
           medications: medicationValue,
           passes: passValue,
           doses: doseValue,
+          lastAnswers: lastAnswerValue,
           changes: changeValue,
           recipient: recipientValue,
         },
         new Date(now),
       ),
-    [medicationValue, passValue, doseValue, changeValue, recipientValue, now],
+    [medicationValue, passValue, doseValue, lastAnswerValue, changeValue, recipientValue, now],
   );
   // Nothing is known until every query has an answer: before then, every
   // slot would read as unanswered.

@@ -843,6 +843,7 @@ describe("sync.upload: two members' doses for one slot", () => {
     const rows = await doses();
     expect(rows).toHaveLength(2);
     const due = dueDoses({
+      lastAnswers: [],
       medications: [{ ...medication, createdAt: "2020-01-01T00:00:00.000Z", startedOn: null }],
       doses: rows.map((row) => ({
         id: row.id,
