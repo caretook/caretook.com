@@ -10,7 +10,9 @@
 
 **Wave 1 landed** 2026-11-29 in dev as `b13571134` through PR #411 (CI components green, run 46254241910; Codex out of credits, so `--no-review`). Report filed as ask a521. Worktrees jot-1, jot-2 removed. Assistant doc names Jot.
 
-**Next (fresh session), wave 2:** slices 3 and 4 are merged into prd/jot (below); worktrees jot-3 and jot-4 stay until wave 2 is green. Run `risa ci run <risa tier>` on the tip; send failures back to the slice (the agents are gone after rotation: a fresh fix agent in that slice's worktree, `risa prompt slice jot <n> --continue`). Likely failure: `quickEntrySheet`, `quickEntryCommand`, `quickEntryShortcut` find `button "Jot"`, which at the default 420px is now the tab bar circle (the header button is `max-sm:hidden`). Then sync, PR, review, land, then `risa rm jot-3`, `jot-4`; then wave 3 (slice 5, ready once 2, 3, 4 are merged: they are).
+**Wave 2 (this session; rotate refused while jot-3, jot-4 exist):** `risa ci run components` requested on fc24545d8.
+
+**Next, wave 2:** slices 3 and 4 are merged into prd/jot (below); worktrees jot-3 and jot-4 stay until wave 2 is green. Run `risa ci run <risa tier>` on the tip; send failures back to the slice (the agents are gone after rotation: a fresh fix agent in that slice's worktree, `risa prompt slice jot <n> --continue`). Likely failure: `quickEntrySheet`, `quickEntryCommand`, `quickEntryShortcut` find `button "Jot"`, which at the default 420px is now the tab bar circle (the header button is `max-sm:hidden`). Then sync, PR, review, land, then `risa rm jot-3`, `jot-4`; then wave 3 (slice 5, ready once 2, 3, 4 are merged: they are).
 
 **Models:** 1 and 2 ran on sonnet (the plan's `Model: sonnet`); 3, 4, 5 on opus.
 
