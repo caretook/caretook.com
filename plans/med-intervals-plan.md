@@ -11,7 +11,7 @@
 | 3     | 3    | landed  | bf3b7b9c1 (5e1e31673, 86dbe1b01)               |
 | 4     | 4    | merged  | a452f7dd1 (b6bdbc04b, cc81c1833)               |
 | 5     | 4    | merged  | cffb7e819 (0a1dd6ac6, 8cd775052, d5b8e9b73)    |
-| 8     | 4    | planned |                                                |
+| 8     | 4    | started |                                                |
 | 6     | 5    | planned |                                                |
 | 7     | 6    | planned |                                                |
 
