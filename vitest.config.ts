@@ -213,7 +213,7 @@ export default defineConfig({
           name: "data:unit",
           ...unit,
           root: "./packages/data",
-          include: ["src/**/*.test.ts"],
+          include: ["{src,scripts}/**/*.test.ts"],
           exclude: ["src/**/*.int.test.ts"],
         },
       },

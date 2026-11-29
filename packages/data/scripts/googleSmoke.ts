@@ -31,6 +31,7 @@ import {
 } from "../src/services";
 import { loadEnv } from "../src/utils/loadEnv";
 import { openGoogleToken } from "../src/utils/googleToken";
+import { guardUncaught } from "./run";
 
 // pnpm calendar:google-smoke: a manual check of
 // Google Calendar against a real Google account, never part of `pnpm check`.
@@ -83,6 +84,7 @@ if ("error" in parsed) {
   process.exit(1);
 }
 
+guardUncaught("Google smoke");
 loadEnv();
 const missing = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "DATABASE_URL"].filter(
   (name) => !process.env[name]?.trim(),
