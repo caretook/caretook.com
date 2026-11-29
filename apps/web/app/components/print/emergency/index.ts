@@ -1,5 +1,5 @@
-// The emergency sheet for the care booklet's page file: its sheet, its rows'
-// loader and its live hook, the standalone route's own parts.
+// The emergency sheet, for its own print route and the care booklet: the
+// sheet, its rows' loader and its live hook.
 export { EmergencySheet } from "./EmergencySheet";
 export { loadEmergencySheetRows, useEmergencySheet } from "./useEmergencySheet";
 export type { EmergencySheetRows } from "./useEmergencySheet";
