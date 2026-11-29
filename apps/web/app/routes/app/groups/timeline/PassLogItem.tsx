@@ -23,8 +23,8 @@ import { passLogText } from "@caretook/data/schema";
  * the text, the author's avatar at the end, as on the entries), with a
  * toggle that lists each medication and what happened. Writers' taps open
  * the pass sheet (`sheetTo`); viewers get the toggle only. The right column
- * is the entries' (`TimelineEntryRow`): the shared ⋯ menu over the author,
- * with Edit (the pass sheet, writers), Copy link (its day, every role) and
+ * is the entries' (`TimelineEntryRow`): the shared ⋯ menu and the author
+ * (beside it on the first line in a row, under it on a card), with Edit (the pass sheet, writers), Copy link (its day, every role) and
  * Delete (the whole round, `onDelete`, for whoever may change every dose).
  */
 export function PassLogItem({
@@ -109,7 +109,7 @@ export function PassLogItem({
         />
       )}
       <KindFilterLink kind="dose" size={cards ? "md" : "sm"} />
-      <div className={`min-w-0 flex-1 ${cards ? "space-y-0.5" : "pt-0.5"}`}>
+      <div className={`min-w-0 flex-1 ${cards ? "space-y-0.5" : ""}`}>
         {/* The time beside the first line, as on the entries (`TimelineEntryRow`). */}
         <div className="flex items-baseline justify-between gap-2">
           <p className="font-semibold break-words" data-pass-log-text>
@@ -122,7 +122,7 @@ export function PassLogItem({
         {toggle}
         {list}
       </div>
-      <div className={`${ASIDE_CLASS} w-8`} data-entry-aside>
+      <div className={ASIDE_CLASS[cards ? "full" : "condensed"]} data-entry-aside>
         {/* Its day's link: the earliest dose's, the round's time. */}
         <EntryMenu
           entry={doses[0]!}
