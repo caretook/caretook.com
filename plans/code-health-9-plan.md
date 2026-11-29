@@ -8,16 +8,16 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-29). Slice agents on opus (no slice marked `Model: sonnet`).
 
-**Wave 1:** slices 1, 3, 4, 5, 6 worktrees made and agents spawned (opus, 2026-11-29); B-1086, B-1088 claimed. Slice 2 waits on slice 1.
+**Wave 1:** slices 1, 3, 4, 5, 6 worktrees made and agents spawned (opus, 2026-11-29); B-1086, B-1088 claimed. Slice 2 started once slice 1 merged, so it lands with wave 1 (run-through: every ready slice).
 
-| Slice | Wave | State   | Merge into `prd/code-health-9` (slice commits) |
-| ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | started |                                                |
-| 3     | 1    | handed off (35730374e, check green) |                                                |
-| 4     | 1    | handed off (5a6c8c78d, check green) |                                                |
-| 5     | 1    | handed off (f4dd18d6c, check green) |                                                |
-| 6     | 1    | started |                                                |
-| 2     | 2    | planned |                                                |
+| Slice | Wave | State                                            | Merge into `prd/code-health-9` (slice commits) |
+| ----- | ---- | ------------------------------------------------ | ---------------------------------------------- |
+| 1     | 1    | merged                                           | bded9b488 (0e78b6861)                          |
+| 3     | 1    | merged                                           | 7fd270778 (35730374e)                          |
+| 4     | 1    | merged                                           | b834f0414 (5a6c8c78d)                          |
+| 5     | 1    | merged                                           | c46e2f1c9 (f4dd18d6c)                          |
+| 6     | 1    | started                                          |                                                |
+| 2     | 2    | started (ready once 1 merged; lands with wave 1) |                                                |
 
 **Backlog:** claim B-1086 when slice 1 starts and `risa backlog done` it after slice 2; claim B-1088 when slice 3 starts and done it after the last of slices 3 to 6.
 
