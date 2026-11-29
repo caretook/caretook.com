@@ -12,16 +12,16 @@
 
 **Wave 1: landed** in dev through PR #379 (2026-11-28, tier components, Codex clean; CI run 46213805496 a flake outside the branch, filed B-1097). Slice 1 merged 6b730bdc8; its worktree removed. Docs folded (live-notes.md `readNoteStart`, layout.md shared reads). Report filed (ask a472); to-test file `to-test/2026-11-28-2111-code-health-6.md`.
 
-**Next (wave 2):** slices 2–6 are all ready (blocked only by 1, merged). At the boundary: `risa backlog ingest`/`list`, `risa sync`, then `risa slice code-health-6 <n>` for 2–6, each on opus. Resolve `libLayout.test.ts` `SQL_EXCEPTIONS` merges by keeping every deletion. Follow-up candidate from slice 1: `readCarePeriodPage` (`lib/care-periods/carePeriods.sync.ts`) still runs the two note reads inline (not on the guard list; propose as a backlog item, not in a running slice).
+**Wave 2: starting** (2026-11-28, new orchestrator session): backlog ingested (B-1098 filed, fixes-nit: `readCarePeriodPage` onto `readNoteStart`), dev synced (b05a6b30d, CI lists only, no recheck). Slices 2–6 start now, each on opus. Resolve `libLayout.test.ts` `SQL_EXCEPTIONS` merges by keeping every deletion.
 
 | Slice | Wave | State   | Merge into `prd/code-health-6` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
 | 1     | 1    | merged  | 6b730bdc8 (75ce7e84d, d7c108373)               |
-| 2     | 2    | planned |                                                |
-| 3     | 2    | planned |                                                |
-| 4     | 2    | planned |                                                |
-| 5     | 2    | planned |                                                |
-| 6     | 2    | planned |                                                |
+| 2     | 2    | started |                                                |
+| 3     | 2    | started |                                                |
+| 4     | 2    | started |                                                |
+| 5     | 2    | started |                                                |
+| 6     | 2    | started |                                                |
 
 **Backlog:** claim B-1074 when slice 1 starts and `risa backlog done` it when the last slice merges. B-1075 has moved to `code-health-9`: this topic derives only the row types of the queries it moves.
 
