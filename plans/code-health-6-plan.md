@@ -14,14 +14,14 @@
 
 **Wave 2: starting** (2026-11-28, new orchestrator session): backlog ingested (B-1098 filed, fixes-nit: `readCarePeriodPage` onto `readNoteStart`), dev synced (b05a6b30d, CI lists only, no recheck). Slices 2–6 started, worktrees `code-health-6-<n>`, agents spawned on opus; watch running. Resolve `libLayout.test.ts` `SQL_EXCEPTIONS` merges by keeping every deletion.
 
-| Slice | Wave | State                                              | Merge into `prd/code-health-6` (slice commits) |
-| ----- | ---- | -------------------------------------------------- | ---------------------------------------------- |
-| 1     | 1    | merged                                             | 6b730bdc8 (75ce7e84d, d7c108373)               |
-| 2     | 2    | merged                                             | ebc2fa9c2 (dce895a58)                          |
-| 3     | 2    | started                                            |                                                |
-| 4     | 2    | handed off (f010c3c88, reviewed)                   |                                                |
-| 5     | 2    | started                                            |                                                |
-| 6     | 2    | handed off (7f2d83c12, reviewed; merges after 2–5) |                                                |
+| Slice | Wave | State                                                                                        | Merge into `prd/code-health-6` (slice commits) |
+| ----- | ---- | -------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| 1     | 1    | merged                                                                                       | 6b730bdc8 (75ce7e84d, d7c108373)               |
+| 2     | 2    | merged                                                                                       | ebc2fa9c2 (dce895a58)                          |
+| 3     | 2    | started                                                                                      |                                                |
+| 4     | 2    | handed off (f010c3c88, reviewed)                                                             |                                                |
+| 5     | 2    | handed off (215048fe0, reviewed; two null guards from schema-typed rows, no real-row change) |                                                |
+| 6     | 2    | handed off (7f2d83c12, reviewed; merges after 2–5)                                           |                                                |
 
 **Backlog:** claim B-1074 when slice 1 starts and `risa backlog done` it when the last slice merges. B-1075 has moved to `code-health-9`: this topic derives only the row types of the queries it moves.
 
