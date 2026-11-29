@@ -14,14 +14,15 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+| Slice | Item   | State   | Merge |
+| ----- | ------ | ------- | ----- |
+| 114   | B-1149 | started |       |
 
 **Wave 41 landed** (2026-11-29): PR #429 (dev 4eb8397), Codex out of credits (--no-review), CI integration green (run 46284269615) + on the synced tip a32a8498 (run 46284752131); no browser checks needed; to-test `2026-11-29-1140-fixes-bug.md`. B-1135 done (slice 112 merged ff0640f11: the wipe skips `APP_APPEND_ONLY_TABLES`; the audit log has no FKs since 0052). Anchors fixed (slice 106's old inbox path reworded). Slice worktree removed.
 
 **Wave 43 landed** (2026-11-29): PR #438 (dev fdc7e5f82), Codex out of credits (--no-review), CI integration green (run 46303007418) + on the synced tip 1ffe3d94 (run 46303448698); no browser checks needed; to-test `2026-11-29-1501-fixes-bug.md`. B-1148 done (slice 113 merged 3cd3382b1, fix 3fc44707f: the vital word lists moved to `domain/assistant/quickEntryVitalWords.ts`, off both entry points, since `schemaExports.test.ts` freezes the schema list). Assistant doc folded. Slice worktree removed.
 
-Idle hand-over after wave 43: no slice in flight.
+**Wave 45** (2026-11-29, after a restart): slice 114 (opus), dev synced first (ca8afc5d1), so land rechecks only if dev moves again.
 
 **Wave 44 check** (2026-11-29, after a restart): no journal, no slice worktrees or unmerged slices; ingest found nothing new; no triaged fixes-bug items (B-752 under ci-flakes; B-1046 held for report 2). Closing (`risa rm fixes-bug`).
 
@@ -1257,3 +1258,16 @@ Jot's vitals parsing (`tokenize` and `readVitalValue` in `packages/data/src/db/s
 
 - Every unit and keyword that names or implies a vital reads the same in all four forms: number then word with and without a space, word then number with and without a space. Where a word means two things ("hr": heart rate as a keyword, sleep hours as a unit), the joined form reads exactly as the spaced form does today; say in the hand-off which reading each ambiguous word gets. Readings that pass today keep passing (the existing tests stay as they are).
 - Table test (`quickEntry.test.ts`): for every entry in `UNIT_WORDS` and `IMPLYING_UNITS` and every vital keyword, each of the four forms gives the same vital, value and unit; generate the rows from the lists so a new unit is covered without a new test.
+
+## Wave 45
+
+### Slice 114: The care booklet's todo sheet prints a clear, even step at every depth (B-1149)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/booklet.md, docs/domain/todos.md, docs/domain/components.md · Tests: component · Check: apps/web/app/routes/app/groups/booklet/todosPage.browser.test.tsx
+
+The user says the printed todo list's nested indents look wrong (`risa backlog show B-1149`). In `apps/web/app/routes/app/groups/booklet/pages/todos.tsx`, `INDENT` is a fixed three-entry list (a row past depth 2 prints at depth 2's indent), and it pads only the title: the tick box stays in its own left column at every depth. `MAX_TODO_DEPTH` is 3 (depths 0 to 2), so the cap alone can't explain the report; look at the sheet at depths 0, 1 and 2 first (on screen and in print media) and say in the hand-off what was wrong.
+
+- Every depth is indented one equal step further than its parent, computed from the row's depth (no fixed list, no cap), with the same step on screen and in print.
+- A row's tick box is indented with its title, so a subtask's box sits under its parent's text as in the app's own trees (`components/todos/TodoTree.tsx`: "each level indented to the row's text"); a wrapped title stays in line with its first line, right of the box. Reuse `TickBox` (`WriteIn.tsx`); the due, who and initials columns and the write-in rows' boxes don't move.
+- `todoSheet`'s rows, order and depths, and the `data-*` hooks, stay as they are.
+- Component test (`todosPage.browser.test.tsx`): a tree four rows deep (a depth past the cap, as a row can arrive) has equal steps between consecutive depths for both box and title, top-level boxes line up with the write-in rows' boxes, and the same holds with print media emulated if the harness can (say so if not). Existing tests keep passing.
