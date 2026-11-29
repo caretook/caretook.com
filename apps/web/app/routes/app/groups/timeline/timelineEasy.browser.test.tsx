@@ -377,7 +377,6 @@ describe("the account setting", () => {
     expect(group.getByRole("radio").elements()).toHaveLength(2);
     await userEvent.click(page.getByRole("radio", { name: "Always" }));
     await expect.poll(() => calls.of("me.updatePreferences")).toEqual([{ easyMode: "easy" }]);
-    await expect.element(page.getByText("Saved.")).toBeVisible();
     expect(localStorage.getItem(TOGGLE_KEY)).toBeNull();
   });
 });

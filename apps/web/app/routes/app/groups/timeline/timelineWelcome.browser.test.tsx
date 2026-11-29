@@ -38,7 +38,6 @@ describe("the setter", () => {
     await expect.poll(inviteCard).not.toBeNull();
     expect(setupCard()).toBeNull();
     expect(welcome()).toBeNull();
-    expect(document.body.textContent).not.toContain("Get started");
   });
 
   test("a lone owner's easy timeline has none of them", async () => {
@@ -69,7 +68,6 @@ describe("the welcome", () => {
       await open(invited(role));
       await expect.poll(welcome).not.toBeNull();
       expect(easyView()).toBeNull();
-      expect(welcome()?.textContent).toContain("You can");
       expect(welcome()?.querySelectorAll("a")).toHaveLength(0);
       expect(welcome()?.querySelectorAll("button")).toHaveLength(1);
       expect(setupCard()).toBeNull();

@@ -6,6 +6,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { DICTATION_HINT } from "~/components/quick-entry/QuickEntryBox";
+import { EXAMPLE_PROVIDER, quickEntryExamples } from "~/components/quick-entry/quickEntryCopy";
 import { clearUndo } from "~/lib/medications/passUndo";
 import * as timeline from "./route";
 import { TIMELINE_URL } from "./timelineWorld";
@@ -23,19 +24,12 @@ const METFORMIN = fx.medication({ name: "Metformin", strength: "500 mg", dose: "
 const OKAFOR = fx.provider({ name: "Dr. Ada Okafor" });
 const KEY = `caretook:quickEntryTips:${TEST_USER.id}`;
 /** The examples with the group's Metformin and Dr. Okafor. */
-const EXAMPLES = [
-  "bp 130/85 hr 72",
-  "gave Metformin",
-  "pain 4 left knee",
-  "event Dr. Ada Okafor Friday 2pm",
-] as const;
+const EXAMPLES = quickEntryExamples({
+  providers: [{ name: "Dr. Ada Okafor", type: "clinician" }],
+  medications: [{ name: "Metformin" }],
+});
 /** The fictional defaults, for a group with neither. */
-const DEFAULTS = [
-  "bp 130/85 hr 72",
-  "gave metformin",
-  "pain 4 left knee",
-  "event Dr Lee Friday 2pm",
-] as const;
+const DEFAULTS = quickEntryExamples();
 
 const open = (fixtures = [METFORMIN, OKAFOR]) =>
   renderWithDevice({ route: ROUTES, url: TIMELINE_URL, fixtures });
@@ -73,11 +67,9 @@ describe("the tips panel", () => {
     for (let i = 1; i <= 3; i++) {
       await press();
       await expect.poll(panel).not.toBeNull();
-      expect(panel()?.textContent).toContain("Why don’t you try");
-      for (const line of EXAMPLES) await expect.poll(() => panel()?.textContent).toContain(line);
-      expect(panel()?.textContent).toContain("for a note");
-      expect(panel()?.textContent).toContain("for an event");
-      expect(panel()?.textContent).toContain("Commas log several at once");
+      await expect
+        .poll(() => [...(panel()?.querySelectorAll("li") ?? [])].map((li) => li.textContent))
+        .toEqual([...EXAMPLES]);
       await leave();
     }
     await press();
@@ -92,12 +84,12 @@ describe("the tips panel", () => {
     await press();
     const el = await found(panel);
     // The names arrive from the local database after mount.
-    await expect.poll(() => el.textContent).toContain("event Dr. Ada Okafor Friday 2pm");
+    await expect.poll(() => el.textContent).toContain(EXAMPLES[3]);
     for (const line of EXAMPLES) {
       expect(el.textContent).toContain(line);
       expect(description()).toContain(line);
     }
-    expect(el.textContent).not.toContain("Dr Lee");
+    expect(el.textContent).not.toContain(EXAMPLE_PROVIDER);
     expect(el.textContent).not.toMatch(/\bappt\b/);
     expect(description()).not.toMatch(/\bappt\b/);
   });

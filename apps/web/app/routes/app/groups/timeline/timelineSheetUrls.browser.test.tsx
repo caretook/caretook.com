@@ -7,6 +7,7 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
+import { endOfListText } from "~/lib/core/paging";
 import { at, fx, hoursAgo, TEST_GROUP } from "../../../../../test/fixtures";
 import * as editSheet from "./edit/route";
 import * as newSheet from "./new/route";
@@ -85,7 +86,8 @@ const VITAL_TYPE = () =>
 const sheetButton = (text: string) =>
   [...(dialog()?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.trim() === text)!;
 const loading = () =>
-  document.querySelector("[data-older-entries] [role=status]")?.textContent === "Loading older…";
+  document.querySelector("[data-older-entries] [role=status]")?.textContent ===
+  endOfListText({ empty: false, loading: true, hasOlder: true });
 
 /** A synthetic press (pointer down and up, then click) that doesn't scroll the page, as a tap in place does. */
 const press = (el: Element) => {

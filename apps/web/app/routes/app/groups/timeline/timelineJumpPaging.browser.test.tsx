@@ -3,7 +3,7 @@ import { userEvent } from "vitest/browser";
 import { at, fx, TEST_GROUP } from "../../../../../test/fixtures";
 import { found, stopsMoving, waitUntil } from "../../../../../test/found";
 import { historyQuery, newerEdgeQuery } from "~/lib/timeline/timeline.sync";
-import { jumpBound } from "~/lib/timeline/timelineJump";
+import { jumpBound, jumpNotice } from "~/lib/timeline/timelineJump";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
 import { button, frames, openTimeline, rows, rowWith, tapAt, TIMELINE_URL, world } from "./timelineWorld";
 
@@ -211,7 +211,7 @@ describe("scrolling newer from a day", () => {
     await openTimeline({ fixtures: history(40), query: `?day=${key(400)}` });
     const oldest = await found(() => document.getElementById(`day-${key(40)}`));
     const shown = await found(notice);
-    expect(shown.textContent).toMatch(/^No entries on or before /);
+    expect(shown.textContent).toContain(jumpNotice({ day: key(400), shownDay: null, filtered: false }));
     expect(shown.compareDocumentPosition(oldest) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // On screen, at the notice (the page's end may stop it short of the top), not left at the page's top.
     await expect.poll(() => scrollY).toBeGreaterThan(0);

@@ -4,7 +4,7 @@ import { at, fx, TEST_GROUP } from "../../../../../test/fixtures";
 import { timelineMedicationsQuery } from "~/lib/medications/medicationTimeline.sync";
 import { timelineLinksQuery } from "~/lib/providers/providers.sync";
 import { historyQuery } from "~/lib/timeline/timeline.sync";
-import { jumpBound } from "~/lib/timeline/timelineJump";
+import { jumpBound, jumpNotice } from "~/lib/timeline/timelineJump";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
 import { button, frames, openTimeline, rows, rowWith, tapAt, TIMELINE_URL, world } from "./timelineWorld";
 import { found, stopsMoving, waitUntil } from "../../../../../test/found";
@@ -131,21 +131,21 @@ describe("opening the timeline on a day", () => {
   test("an empty day says which day is shown", async () => {
     await openTimeline({ fixtures: farWorld(), query: `?day=${key(42)}` });
     await waitUntil(() => !!notice());
-    expect(notice()).toMatch(/^No entries on .*Showing .*the nearest earlier day\.$/);
+    expect(notice()).toContain(jumpNotice({ day: key(42), shownDay: key(45), filtered: false }));
     expect(headingIds()[0]).toBe(`day-${key(45)}`);
   });
 
   test("a kind filter changes which day is nearest", async () => {
     await openTimeline({ fixtures: farWorld(), query: `?kind=note&day=${key(42)}` });
     await waitUntil(() => !!notice());
-    expect(notice()).toMatch(/^No matching entries on /);
+    expect(notice()).toContain(jumpNotice({ day: key(42), shownDay: key(50), filtered: true }));
     expect(headingIds()[0]).toBe(`day-${key(50)}`);
   });
 
   test("nothing on or before the day says so, with Back to today", async () => {
     await openTimeline({ fixtures: farWorld(), query: `?day=${key(400)}` });
     await waitUntil(() => !!notice());
-    expect(notice()).toMatch(/^No entries on or before /);
+    expect(notice()).toContain(jumpNotice({ day: key(400), shownDay: null, filtered: false }));
     // The oldest day loads on its own, under the notice (timelineJumpPaging has the rest).
     const oldest = await found(() => document.getElementById(`day-${key(50)}`));
     const shown = document.querySelector("[data-jump-notice]")!;
