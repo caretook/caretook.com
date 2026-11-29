@@ -301,9 +301,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1108 | bug | ready | med-intervals | prd/med-intervals | A from-given interval dose overdue over a day gets different slot ids depending on when it's logged, so two offline members can write duplicates |
 | B-1109 | bug | triaged | fixes-bug |  | CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d… |
 | B-1110 | bug | triaged | med-intervals |  | Saving a medication form drops an interval schedule's own amount (only the connector can set it), so an edit silently clears it |
-| B-1111 | change | in-progress | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/routes/app/groups/timeline/ (part of B-907) |
-| B-1112 | change | in-progress | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/components/ui/ (part of B-907) |
-| B-1113 | change | in-progress | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/components/ outside ui/ (part of B-907) |
+| B-1111 | change | ready | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/routes/app/groups/timeline/ (part of B-907) |
+| B-1112 | change | ready | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/components/ui/ (part of B-907) |
+| B-1113 | change | ready | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/components/ outside ui/ (part of B-907) |
 | B-1114 | change | in-progress | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/routes/app/groups/ settings, planner, profile, todos, todo (part of B-907) |
 | B-1115 | change | in-progress | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in the other apps/web/app/routes/ tests, medications excepted (part of B-907) |
 
@@ -832,6 +832,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-26 (Robert Bo Davis): About 50 app test files assert exact wording. Keep the ones testing text the code builds (dose counts, repeat labels, dates) and legally versioned text (waitlist consent). Replace plain fixed-label pins with role/structure checks. User's word 2026-11-26: copy changes shouldn't mean editing tests.
 - 2026-11-27 (Robert Bo Davis): Triaged 2026-11-27: test-only change, fixes-tooling (the no-word-for-word-copy rule; legal consent text excepted)
 - 2026-11-29 (prd/fixes-tooling): 2026-11-29: split into B-1111..B-1115 (wave 18, slices 121-125); B-907 stays for the medications/medication tests, after med-intervals.
+- 2026-11-29 (prd/fixes-tooling): 2026-11-29: also left for later: app/groups/booklet/ and app/groups/periods/ tests (named by no wave-18 slice).
 
 ### B-918 · feature · Printed care booklet: the profile (allergies, conditions) as the front page, then the medication list, weekly sheet and other sheets; print all of it or only the pages that changed
 
@@ -1770,28 +1771,28 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1111 · change · Tests: drop word-for-word copy pins in apps/web/app/routes/app/groups/timeline/ (part of B-907)
 
-- status: in-progress
+- status: ready
 - prd: fixes-tooling
 - owner: prd/fixes-tooling
-- commit:
+- commit: 7082d864d
 
 - 2026-11-29 (prd/fixes-tooling): Split from B-907 (no word-for-word UI copy pins; keep built text and legally versioned text).
 
 ### B-1112 · change · Tests: drop word-for-word copy pins in apps/web/app/components/ui/ (part of B-907)
 
-- status: in-progress
+- status: ready
 - prd: fixes-tooling
 - owner: prd/fixes-tooling
-- commit:
+- commit: 7082d864d
 
 - 2026-11-29 (prd/fixes-tooling): Split from B-907 (no word-for-word UI copy pins; keep built text and legally versioned text).
 
 ### B-1113 · change · Tests: drop word-for-word copy pins in apps/web/app/components/ outside ui/ (part of B-907)
 
-- status: in-progress
+- status: ready
 - prd: fixes-tooling
 - owner: prd/fixes-tooling
-- commit:
+- commit: 7082d864d
 
 - 2026-11-29 (prd/fixes-tooling): Split from B-907 (no word-for-word UI copy pins; keep built text and legally versioned text).
 
@@ -1803,6 +1804,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit:
 
 - 2026-11-29 (prd/fixes-tooling): Split from B-907 (no word-for-word UI copy pins; keep built text and legally versioned text).
+- 2026-11-29 (slice/fixes-tooling/124): Slice 124 part 1 (705f0f02a): settings/ done, 15 files, 172 tests green. planner/, profile/, todos/, todo/ still to do (context hand-off).
 
 ### B-1115 · change · Tests: drop word-for-word copy pins in the other apps/web/app/routes/ tests, medications excepted (part of B-907)
 
