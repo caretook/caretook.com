@@ -6,9 +6,13 @@
 
 **From the user:** none yet.
 
+**Landing mode:** run everything through (dispatcher start, 2026-11-29). Slices on opus (Opus 5.5).
+
+**Running topics at wave 1 start:** free-limits-2 (hot: `scripts/browser-checks/invites.spec.mjs`).
+
 | Slice | Wave | State   | Merge into `prd/code-health-13` (slice commits) |
 | ----- | ---- | ------- | ----------------------------------------------- |
-| 1     | 1    | planned |                                                 |
+| 1     | 1    | started |                                                 |
 | 2     | 2    | planned |                                                 |
 | 3     | 3    | planned |                                                 |
 | 4     | 4    | planned |                                                 |
@@ -66,7 +70,7 @@ Stack: no · Reads: docs/agents/loop.md, docs/domain/components.md · Tests: uni
 
 **What to build**
 
-- Sweep `apps/web/app/components/` (about 38 lines in 30 files) and `apps/web/app/routes/` outside `app/groups/` (`api/`, `app/settings/`, `connectors/`, `dev/`, `marketing/`: about 8 in 8), plus `apps/web/app/routes/app/groups/timeline/` and `settings/` (about 32 in 30). At planning `jot` held `components/quick-entry/`, `components/ui/Sheet.tsx`, `ToastView.tsx`, `routes/app/layout/`, the timeline `route.tsx` and its `timelineWithBox`/`timelineWorld` files: skip those whose topic still runs.
+- Sweep `apps/web/app/components/` (about 38 lines in 30 files) and `apps/web/app/routes/` outside `app/groups/` (`api/`, `app/settings/`, `connectors/`, `dev/`, `marketing/`: about 8 in 8), plus `apps/web/app/routes/app/groups/timeline/` and `settings/` (about 32 in 30). At planning `jot` held `components/quick-entry/`, `components/ui/Sheet.tsx`, `ToastView.tsx`, `routes/app/layout/`, the timeline `route.tsx` and the `timeline/timelineWith*` and `timeline/timelineWorld*` prefixes: skip those whose topic still runs.
 - Append the prefixes to `NAMED`; skipped files to `LEFT`.
 
 **Acceptance criteria**
