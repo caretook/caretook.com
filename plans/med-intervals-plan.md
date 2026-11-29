@@ -8,7 +8,7 @@
 | ----- | ---- | ------- | ---------------------------------------------- |
 | 1     | 1    | landed  | da2ae3b0d (95723c510, cda78f2aa)               |
 | 2     | 2    | landed  | 5b2e4a21d (b8e17a440)                          |
-| 3     | 3    | landing | bf3b7b9c1 (5e1e31673, 86dbe1b01)               |
+| 3     | 3    | landed  | bf3b7b9c1 (5e1e31673, 86dbe1b01)               |
 | 4     | 4    | planned |                                                |
 | 5     | 4    | planned |                                                |
 | 6     | 5    | planned |                                                |
@@ -18,7 +18,7 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now (2026-11-29):** wave 3 (slice 3, merge bf3b7b9c1, agent on opus) landing through PR #387. CI `components` `file` only on dev's B-1101 and a booklet flake (B-1104). Codex: 4 P2 findings, all real, none live (nothing can save an interval until slice 4): tracked as B-1105 (from-given chain seeds from an extra dose), B-1106 (clock→interval drops yesterday's clock slots; overlaps slice 5), B-1107 (strip's next interval dose after today's last), B-1108 (overdue >1 day from-given ids vary: sync duplicates); threads answered and resolved; Codex clean on 418970f. **Fix B-1105 and B-1108 (and B-1107) before slice 4 lands** (a fix slice before wave 4, or in slice 4). Synced dev (conflict in timelineEntryModel.ts imports, resolved). B-938 stays in progress. Notes for later slices: `intervalSlots` needs `now` (slice 7's weekly sheet needs its own grid walk or an option); `everyMinutes: 30` gives two issues on one path (slice 4's form shows the first); from-due over 4 h: a dose 2–4 h after an overdue instance answers nothing (window rule); `doseSlotsBetween` gives intervals no slots yet and omits `lastAnswers` (slices 5/6); interval pass keys contain an ISO moment.
+**Now (2026-11-29):** wave 3 landed in dev through PR #387 (components; only dev's B-1101 failed; Codex clean on 9f46e7a after 4 P2s tracked; dev at add9bb2). Slice 3 worktree removed; medications.md notes due interval doses; report filed. **Next: wave 4 (slices 4 and 5, both on opus).** Before slice 4 lands, fix B-1105 (from-given chain seeds from an extra dose) and B-1108 (overdue >1 day from-given ids vary: offline duplicates), and B-1107 (strip's next interval dose) if it fits: they're `prd=med-intervals` triaged, not yet in the plan; ask the backlog session whether they go into slice 4/5 or a fix slice first. B-1106 (clock→interval drops yesterday's clock slots) fits slice 5 (`scheduleHistory`). B-938 stays in progress. B-1104 (booklet flake) filed to fixes-tooling. Notes for later slices: `intervalSlots` needs `now` (slice 7's weekly sheet needs its own grid walk or an option); `everyMinutes: 30` gives two issues on one path (slice 4's form shows the first); from due over 4 h, a dose 2–4 h after an overdue instance answers nothing (window rule); `doseSlotsBetween` gives intervals no slots and omits `lastAnswers` (slices 5/6); interval pass keys contain an ISO moment.
 
 ## Architectural decisions
 
