@@ -8,17 +8,17 @@
 
 **From the user:** (none yet)
 
-**Now (2026-11-28):** wave 1 landed in dev through PR #370 (merge 3eb062cbc). Wave 2: slice 2 (opus) handed off (1fc283dff, check green) and merged (d0eb2fd6e); wave gate green (components, run 46207297389 on d0eb2fd6); `care-booklet-2` removed; sync skipped (no shared files). PR #373 open; Codex clean on 9d4740c. Docs folded into `docs/domain/booklet.md` (_The route_). Land refused on a live dev brake (B-1071): `risa sync --force` merged dev (9cb473e10); components CI out on the synced tip, then land again. Filed B-1094 (fixes-bug): the print blocks' hard-coded ids clash once slice 3 puts the medication list beside the front page. Backlog ingest at the boundary: nothing new for care-booklet. B-918 stays claimed until slice 5. Docs so far: `docs/domain/booklet.md` (started; complete it at the last landing) and AGENTS.md's _Area index_.
+**Now (2026-11-28):** wave 3: every slice merged (3 to 7) and B-918, B-1031, B-1024 done; the wave's CI run (components, run 46210851858) gave `file`: two `medicationPages.browser.test.tsx` tests assert the exact picks list (blamed on the branch). Slice 3's second fix merged (aab35271c, 5175862a7); components rerun out. Slice 4 also edited `profile/print/emergencySheetPage.browser.test.tsx` (its first test followed the old Print link). Slices 3 to 7 were started at once (worktrees `care-booklet-3`..`7`, one background agent each, all on opus; briefs in `.loops/.briefs/care-booklet-slice-<n>.md`). B-1031 (slice 6) and B-1024 (slice 7) claimed. B-1094 (fixes-bug, `PrintAllergies`/`PrintConditions` hard-coded ids) stays with fixes-bug; slices told not to fix it. Wave 2 landed through PR #373. Slice 2's notes for pages: a page's `Sheet` brings its own `<article>` and passes a `useId` heading id to `BookletPageHeader({ title, headingId, now })`; page headers are h2. Slices 3 and 5 report that slice 2's `booklet.browser.test.tsx` asserts only the front page (picks `["front+"]`, one print page); slice 3's fix (merged) makes it hold for any set of pages. Slice 5 keeps past providers, marked " · Past"; slice 6 leaves past providers off its call lists (both assumed). Slice 6 copies the emergency sheet's phone markup (a shared print phone block could follow later). Slice 7 (assumed): todos follow the Todos tab's order (`todoTrees`, `todoOrder`) rather than the PRD's "then title"; due dates print absolute; the marks line is a paragraph under the header (`BookletPageHeader` has no marks prop). Lesson: after a forced sync commit nothing before landing, so Codex's clean verdict carries over the plain dev merge.
 
-| Slice | Wave | State                             | Merge into `prd/care-booklet` (slice commits) |
-| ----- | ---- | --------------------------------- | --------------------------------------------- |
-| 1     | 1    | landed (merge 3eb062cbc, PR #370) |                                               |
-| 2     | 2    | merged d0eb2fd6e (1fc283dff)      |                                               |
-| 3     | 3    | planned                           |                                               |
-| 4     | 3    | planned                           |                                               |
-| 5     | 3    | planned                           |                                               |
-| 6     | 3    | planned                           |                                               |
-| 7     | 3    | planned                           |                                               |
+| Slice | Wave | State                             | Merge into `prd/care-booklet` (slice commits)    |
+| ----- | ---- | --------------------------------- | ------------------------------------------------ |
+| 1     | 1    | landed (merge 3eb062cbc, PR #370) |                                                  |
+| 2     | 2    | landed (merge d0eb2fd6e, PR #373) |                                                  |
+| 3     | 3    | merged, fix merged                | fda9c65be (3705ccb46); fix eb1dcc57a (8f150a09c) |
+| 4     | 3    | merged                            | 39ff750c3 (79a065159)                            |
+| 5     | 3    | merged                            | 1ca6a5c75 (1136df120)                            |
+| 6     | 3    | merged                            | 9e3dea107 (f3d9f13c4)                            |
+| 7     | 3    | merged                            | 6dd4c101e (daab724e1)                            |
 
 **Backlog:** claim B-918 when slice 1 starts, B-1031 with slice 6, B-1024 with slice 7. `risa backlog done` B-918 after slices 1 to 5, B-1031 after 6, B-1024 after 7.
 
