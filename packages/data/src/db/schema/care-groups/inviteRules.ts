@@ -5,6 +5,7 @@
 import type { GroupRoleName } from "../../../constants/roles";
 
 import { z } from "zod";
+import { emailKey } from "../auth/emailKey";
 import {
   GROUP_ROLE_NAMES,
   OWNER_ROLES,
@@ -107,9 +108,9 @@ export const inviteEmailZ = z.email().max(254);
 /** An address as stored and compared: trimmed and lowercased. */
 export const normalizeInviteEmail = (email: string) => email.trim().toLowerCase();
 
-/** Whether `user` is the person an email invite was sent to (case and spaces ignored). */
+/** Whether `user` is the person an email invite was sent to: the same inbox key (aliases match). */
 export const emailMatches = (invite: { email: string | null }, user: { email: string }): boolean =>
-  invite.email != null && normalizeInviteEmail(invite.email) === normalizeInviteEmail(user.email);
+  invite.email != null && emailKey(invite.email) === emailKey(user.email);
 
 /** How long a new invite link works unless the inviter picks otherwise, and the range they may pick. */
 export const LINK_TTL_DEFAULT_DAYS = 7;

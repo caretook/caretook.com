@@ -315,6 +315,8 @@ const SCHEMA_EXPORTS = [
   "easyTilesZSchema",
   "editDistance",
   "effectiveScope",
+  "emailDomain",
+  "emailKey",
   "emailMatches",
   "emailSuppressionSchema",
   "emergencyOrder",
