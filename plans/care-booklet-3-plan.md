@@ -8,7 +8,7 @@
 
 **From the user:** (none yet)
 
-**Now:** wave 1 CI (run 46309868518, 3ef40e46) brake: static = plan format (fixed), medicationPages.browser.test.tsx print-order test sent to slice 5 agent as a fix. Wave 1 merged (slices 2, 5 merged ahead of slice 1: disjoint files, to start wave 2 early). Wave 1 CI run (components) requested on 5ce460f47. Wave 2: slice 3 merged; slice 4 working on opus. Easy roles get Not found on the whole booklet route (existing): "every role" tests cover owner, admin, caretaker, viewer. Pages may hold no SQL (`libLayout.test.ts`): use `lib/` query helpers.
+**Now:** wave 1 CI (run 46309868518) brake fixed: plan format, and slice 5's test fix (919248784) merged at e873dff23; CI rerun requested. Wave 1 merged (slices 2, 5 merged ahead of slice 1: disjoint files, to start wave 2 early). Wave 1 CI run (components) requested on 5ce460f47. Wave 2: slice 3 merged; slice 4 working on opus. Easy roles get Not found on the whole booklet route (existing): "every role" tests cover owner, admin, caretaker, viewer. Pages may hold no SQL (`libLayout.test.ts`): use `lib/` query helpers.
 
 | Slice | Wave | State   | Merge into `prd/care-booklet-3` (slice commits) |
 | ----- | ---- | ------- | ----------------------------------------------- |
