@@ -5,7 +5,7 @@
 - header `group` (left): the Caretook link, then `GroupMenu` on group routes; fixed, shrinks on scroll;
 - header `search`: search;
 - header `sections` (`sm`+): `SectionNav`; `status`: `SyncIndicator` ("Offline · N waiting"; "N not saved" links to that page); `user`: `UserMenu`;
-- **Undo:** one store, `lib/app-shell/recentActions.ts` (`recordAction`, `undoAction`, `dropAction`; `quiet`: no toast; toast 20 s, kept 30 min, 20 per group; `forgetUserData` clears it). Deletes act at once; only your own comes back (`restoreOwnDelete`).
+- **Undo:** one store, `lib/app-shell/recentActions.ts` (`recordAction`, `undoAction`, `dropAction`; `quiet`: no toast; `prompt`: toast text after the label; toast 20 s, kept 30 min, 20 per group; `forgetUserData` clears it). Deletes act at once; only your own comes back (`restoreOwnDelete`).
 - under the header: `Announcement` (right after `header`), then `OfflineBanner` (`useSyncState`): a kit `Notice` (warning) in a zero-height anchor under the header (no shift); grace 10 s offline, 30 s online but unsynced, 90 s on dev;
 - the outlet, then `TabBar` (phones, group routes), corner Jot (from `sm`), then `ToastRegion`; `UpdateNotice` toasts a new version · Reload. Toasts clear Jot.
 - **Starting up:** `root.tsx`'s `HydrateFallback` is `brand/AppLoading`, hidden 300 ms by CSS (`[data-app-loading]`, script-free); `brand/LoadingMark` is shared with `ui/PageLoading` (Go back, a 10 s slow prompt). First load shows its step and a `<progress>` bar from `lib/sync/startup.ts` (forward only; skipped once synced).
