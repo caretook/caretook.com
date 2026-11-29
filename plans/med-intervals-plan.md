@@ -12,14 +12,14 @@
 | 4     | 4    | landed  | a452f7dd1 (b6bdbc04b, cc81c1833)                                      |
 | 5     | 4    | landed  | cffb7e819, fix d1616eba7 (0a1dd6ac6, 8cd775052, d5b8e9b73, 3de592475) |
 | 8     | 4    | landed  | 4bbca2df9 (2edc92a0d, 8a9a39ac6)                                      |
-| 6     | 5    | started |                                                                       |
+| 6     | 5    | merged  | 55721cdb7 (d785c82b3, 649eb4cf5, 8c7bd2f80)                           |
 | 7     | 6    | planned |                                                                       |
 
 **From the user:** (none yet)
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now (2026-11-29):** wave 4 landed in dev as 3c81f0cee (PR #391; see history). Synced: up to date. **Wave 5 started: slice 6 (opus): worktree med-intervals-6 made, agent spawned**, with B-1116 and B-1110 folded into it (keep the stored amount on save; no new UX); the backlog session agreed. B-938 stays in progress. Notes for later slices: `intervalSlots` needs `now` (slice 7's weekly sheet needs its own grid walk or an option); from due over 4 h, a dose 2–4 h after an overdue instance answers nothing (window rule); interval pass keys contain an ISO moment; the connector's `dose_schedule` reads no doses, so from given shows no next once given (slice 7's wording); sure answers use the current rule's gap, so on a change day an old from-given span's seed can be slightly off; `DueDoses.tomorrow` is read only by the strip.
+**Now (2026-11-29):** wave 4 landed in dev as 3c81f0cee (PR #391; see history). Synced: up to date. **Wave 5: slice 6 (opus) handed off (check green on 8c7bd2f80) and merged as 55721cdb7; CI tier components running**, with B-1116 and B-1110 folded into it (keep the stored amount on save; no new UX); the backlog session agreed. B-938 stays in progress. Notes for later slices: `intervalSlots` needs `now` (slice 7's weekly sheet needs its own grid walk or an option); from due over 4 h, a dose 2–4 h after an overdue instance answers nothing (window rule); interval pass keys contain an ISO moment; the connector's `dose_schedule` reads no doses, so from given shows no next once given (slice 7's wording); sure answers use the current rule's gap, so on a change day an old from-given span's seed can be slightly off; `DueDoses.tomorrow` is read only by the strip. From slice 6: `lockDoseSlot` keys by medication, day and time (two fall-back instances share a lock: over-locks only); `logPastDoses`' `slotIdOf` keys by the current schedule, like `log_dose`; fold into connectors.md at landing: a sheet mark's optional `at`, the earlier dose at the fall-back hour, interval sheet ids via `slotIdReach`.
 
 ## Architectural decisions
 
