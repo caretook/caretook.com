@@ -213,7 +213,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-562 | change | triaged | data-rights-3 |  | Notice before a material change to the legal pages: the privacy policy promises notice and consent where required, and nothing does this yet |
 | B-564 | change | triaged | hosting |  | App-store prerequisites for the Capacitor apps |
 | B-565 | feature | triaged | data-rights-2 |  | Ownership transfer: a last owner can hand a care group to another member |
-| B-665 | change | triaged | onboarding-3 |  | Remove the standalone Invite someone notice from the Timeline; inviting lives in the onboarding setup steps |
+| B-665 | change | in-progress | onboarding-3 | prd/onboarding-3 | Remove the standalone Invite someone notice from the Timeline; inviting lives in the onboarding setup steps |
 | B-750 | bug | triaged | ci-flakes |  | Second-zone failures past the filing cap: test files that fail in America/New_York beyond the release tier's 10 filings |
 | B-752 | bug | triaged | ci-flakes | prd/fixes-bug | timelineJump.browser.test.tsx can hang a components shard in CI |
 | B-759 | feature | triaged | onboarding-4 |  | Install-the-app tip on mobile browsers: a step in onboarding, then a dismissable tip at sign-in until installed or 'never show again' |
@@ -221,9 +221,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-831 | feature | triaged | data-rights-3 |  | Inactive group scrub: a care group with no member sign-in for X days gets a cycle of reminder emails, then its data is scrubbed automatically |
 | B-853 | chore | triaged | marketing |  | Connect ChatGPT (Developer mode) and Claude to a care group by hand on staging before the marketing link is shared |
 | B-854 | chore | triaged | marketing |  | Confirm Google OAuth verification before the marketing link is shared (Google Calendar connect works only for test users until then) |
-| B-858 | feature | triaged | onboarding-3 |  | Connect your AI assistant setup nudge: the last onboarding toast, opening group settings Assistants |
+| B-858 | feature | in-progress | onboarding-3 | prd/onboarding-3 | Connect your AI assistant setup nudge: the last onboarding toast, opening group settings Assistants |
 | B-896 | feature | triaged | quick-entry-4 |  | Quick entry cheat sheet and vocabulary pages, linked from quick entry (and onboarding), so people learn everything it understands without guessing; just before launch |
-| B-901 | plan | triaged | onboarding-3 |  | Onboarding plan for invited users, based on their user type (we already have one for care group… |
+| B-901 | plan | in-progress | onboarding-3 | prd/onboarding-3 | Onboarding plan for invited users, based on their user type (we already have one for care group… |
 | B-919 | feature | triaged | care-booklet-2 |  | Printed medication guide page for each medication, as booklet pages |
 | B-938 | feature | in-progress | med-intervals | prd/med-intervals | Interval schedules for medications and Med times: every N hours, changed often (hospice: PRN, then every 6 h, 4 h, 3 h), each next dose due from the last due time or from when it was given |
 | B-977 | feature | triaged | hosting |  | Human deploy path run from GitHub: a workflow_dispatch 'Deploy to staging' (cut a release candidate from dev, run the candidate tier, promote on green) and 'Deploy to production' (staging to main PR, release gate, merge), today only the local risa ci candidate cut / promote and pnpm prd ci release |
@@ -671,9 +671,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-665 · change · Remove the standalone Invite someone notice from the Timeline; inviting lives in the onboarding setup steps
 
-- status: triaged
+- status: in-progress
 - prd: onboarding-3
-- owner:
+- owner: prd/onboarding-3
 - commit:
 
 - 2026-11-23 (Robert Bo Davis): From the user, 2026-11-23: the 'invite someone' notice at the top of the Timeline should move out of the page and into the onboarding flow. Today the setup card (GettingStartedCard.tsx) already has an 'Invite someone to help' step for owners and admins, but line 137-138 falls back to InviteSomeoneCard after setup is dismissed or its 14 days end, so the notice comes back. Fix: drop the fallback and delete InviteSomeoneCard. Update what relies on data-invite-card: newGroup.browser.test.tsx, gettingStarted.browser.test.tsx, scripts/browser-checks/first-sync.spec.mjs, invites.spec.mjs. Note: the setup card itself still shows on the Timeline; moving it elsewhere would be a separate decision.
@@ -762,9 +762,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-858 · feature · Connect your AI assistant setup nudge: the last onboarding toast, opening group settings Assistants
 
-- status: triaged
+- status: in-progress
 - prd: onboarding-3
-- owner:
+- owner: prd/onboarding-3
 - commit:
 
 - 2026-11-25 (plan/onboarding-2): Split from B-670 by the onboarding-2 planner (2026-11-25) to keep onboarding-2 at six slices. From B-670: the last nudge after help, first entry and invite; same rules (one at a time, login plus hourly, Don't ask again moves on after the small wait); action opens appUrls.groupSettings(id, 'assistants'); only points there (switch off by default, /connect consent unchanged). Done = this member has a live grant for the group; connector_grant isn't synced, so read it online (connector.listMine exists) and skip the nudge when unknown (offline). Show only while the creator is still owner. Builds on onboarding-2's nudge scheduler (append to its list) and two-action toast.
@@ -786,9 +786,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-901 · plan · Onboarding plan for invited users, based on their user type (we already have one for care group…
 
-- status: triaged
+- status: in-progress
 - prd: onboarding-3
-- owner:
+- owner: prd/onboarding-3
 - commit:
 
 - 2026-11-26 (Robert Bo Davis): From the inbox: Onboarding plan for invited users, based on their user type (we already have one for care group creators)
@@ -1592,3 +1592,5 @@ Scope: change tabLook.tsx only where possible, so all five places follow. Active
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29 (ask tool): 'Mockup first'. The mockup covers light and dark, glass and solid; not triaged until they approve it.
 - 2026-11-29 (Robert Bo Davis): Mockup pass 1 (awaiting the user's approval): .local/tabs-redesign/pass-1.html, https://claude.ai/artifact/NLed5W8b3dkkuDqzSAVYap. Shows today, A solid (proposed) and B glass, light and dark. Easy roles get no section accent, so they fall back to primary.
 - 2026-11-29 (Robert Bo Davis): Approved by the user 2026-11-29: 'A is the way' (pass-1.html, option A). Build: 48px bar, 2px edge, solid --tab-bar-surface (base-100 light, base-300 dark; no glass, no blur), the footer nav's shadow, fully rounded; the active tab a pill inset 4px that slides (--motion; none under reduced motion); accent's soft look where a section passes one, else --nav-current-fill with --nav-current-ink (sign-in, forms, Easy roles). Replaces the 'Undecided' line above. Keep labels, counts, markers, sideways scroll (the pill scrolls with its tab), focus ring, 44px targets, print. Full width with equal tabs on phones, fit to tabs from sm, as today. tabLook.tsx, TabNav, FormTabs; component tests for the pill and contrast in both themes; update docs/domain/ui-kit.md. The mockup is at /Users/bo/git/caretook/caretook.com/.local/tabs-redesign/pass-1.html (gitignored: read it by that absolute path from a worktree).
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'I don't love the text color change on selected. Can we stick to white on dark and primary on light? how does that look'. Shown as pass 2 (same file and link, first new section); back to inbox until they approve it. Selected text: primary in light, white in dark, everywhere; the pill keeps the accent tint. Bar and pill stay as approved (option A).
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29, on pass 2: 'nope black on light mode as ell'. Final text rule, replacing every ink line above: selected tab text and icon are black in light (base-content) and white in dark, on every tab bar, accented or not; only the pill carries color (accent soft fill, else --nav-current-fill). The rest of option A stands. Mockup pass 3, same file and link, first new section.
