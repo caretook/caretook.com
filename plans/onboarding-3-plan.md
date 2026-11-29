@@ -4,6 +4,12 @@
 
 ## Status
 
+**From the user:** nothing yet beyond the PRD.
+
+**Landing mode:** run everything through (2026-11-29, the run-through start): start every ready slice, land each green wave, ask only real questions.
+
+**Now:** wave 1 (slices 1 and 2) starting, both on opus.
+
 | Slice | Wave | State | Merge into `prd/onboarding-3` (slice commits) |
 | ----- | ---- | ----- | --------------------------------------------- |
 | 1     | 1    | —     |                                               |
