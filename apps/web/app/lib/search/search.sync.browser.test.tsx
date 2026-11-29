@@ -20,7 +20,7 @@ import {
 import { createEntry } from "../timeline/timeline.sync";
 import { parseSearch } from "@caretook/data/domain";
 
-// The search index on the test device (from search.mjs, slice 1): the same
+// The search index on the test device (from search.mjs): the same
 // FTS5 index, triggers and indexer as on a phone, on PowerSync's own
 // wa-sqlite in this tab. Entries found by every field, the matching rules,
 // one group's rows only, a local write, text typed in a note (offline: the

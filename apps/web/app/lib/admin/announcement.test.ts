@@ -7,7 +7,7 @@ import {
   withDismissed,
 } from "./announcement";
 
-// The banner's rule (admin slice 6): fetched over cached, nothing once ended
+// The banner's rule: fetched over cached, nothing once ended
 // or dismissed.
 
 const now = Date.parse("2026-11-19T12:00:00Z");

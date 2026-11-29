@@ -5,7 +5,7 @@ import type { TimedEntry } from "../appointments/upcoming";
 import { isUpcoming } from "../appointments/upcoming";
 import { REMINDER_LEADS, reminderLeadLabel } from "@caretook/data/domain";
 
-// The "Remind me" sheet's pure parts (appointments-2 slice 8): when an entry
+// The "Remind me" sheet's pure parts: when an entry
 // offers it, and the line that says what will be sent. The server stays the
 // authority (`reminderOverrideService`, `planReminders`).
 
