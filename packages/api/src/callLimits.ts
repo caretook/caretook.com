@@ -13,6 +13,10 @@ import { IP_LIMITS, USER_LIMITS } from "./rateLimit";
 // HTTP routes outside both (by hand). callLimits.int.test.ts walks the
 // router and Better Auth: a call missing here, one here that's gone, or a
 // procedure whose per-IP and per-user limits aren't the ones listed fails it.
+// callLimits.test.ts checks the betterAuth.* numbers against the plugins'
+// rules as packages/auth builds them (the core rules, which no config
+// exposes, against BETTER_AUTH_COPIED_FROM) and the HTTP routes against
+// apps/web's routes.ts.
 // docs/domain/api.md's _Limits_ table is written from this. Every limit is
 // on only in production (check builds included) unless a test turns it on.
 
@@ -57,7 +61,14 @@ const authLimits = Object.fromEntries(
   ]),
 ) as Record<`auth.${AuthLimitName}`, LimitDef>;
 
-/** Better Auth 1.7.25's own per-IP rules (its rate limiter and plugins' defaults; we set none of our own). */
+/**
+ * The Better Auth version the core rules (`betterAuth.default`, `.signIn`,
+ * `.email`: its default and its special rules) were copied from by hand;
+ * callLimits.test.ts fails when packages/auth's pin moves off it.
+ */
+export const BETTER_AUTH_COPIED_FROM = "1.7.25";
+
+/** Better Auth's own per-IP rules (its rate limiter and plugins' defaults; we set none of our own). */
 const betterAuth = (limit: number, seconds: number, source: string): LimitDef => ({
   per: "ip",
   limit,

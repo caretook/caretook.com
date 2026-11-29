@@ -26,7 +26,7 @@ import * as todosRoute from "../../routes/app/groups/todos/route";
 import { Sheet } from "./index";
 import { pickTime } from "../../../test/timeSelect";
 
-// A sheet closes the way it opened (ui-kit-3 slice 6): a dismissal plays the
+// A sheet closes the way it opened: a dismissal plays the
 // exit and then tells the caller; a navigation that changes the path is held
 // for the exit; a search-only change and reduced motion hold nothing. It only
 // fades, on the kit's 240 ms; the panel doesn't move (B-613).

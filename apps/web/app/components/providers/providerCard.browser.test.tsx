@@ -14,7 +14,7 @@ import {
 import { PROVIDER_ROUTES, PROVIDERS_URL } from "../../routes/app/groups/providers/providerWorld";
 import * as search from "../../routes/app/groups/search/route";
 
-// One provider display (shared-displays slice 4): the same provider in the
+// One provider display: the same provider in the
 // directory, in search and on a medication's page is one `ProviderCard`,
 // with its name linking to its page, its type icon, the Primary and Past
 // badges, its tag chips and a Call link; a deleted prescriber reads

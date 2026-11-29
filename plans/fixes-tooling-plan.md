@@ -7,7 +7,7 @@ Small tooling fixes: scripts, checks, tests and flakes. There is no PRD: this pl
 **From the user:**
 
 - 2026-11-28 (relayed by the backlog session, when asked to switch sessions to the personal account): "Yes, switch now"
-- 2026-11-28 (relayed by the backlog session): "Wrap up fixes-tooling" (land the slices in flight, start no new ones, then close out the run with `risa rm` so fixes-bug and then fixes-ui can start; waiting items stay in the backlog for the next run)
+- 2026-11-28 (relayed by the backlog session): "Wrap up fixes-tooling" (land the slices in flight, start no new ones, then close out the run with `risa rm` so fixes-bug and then fixes-ui can start; waiting items stay in the backlog for the next run) — carried out for that run (wave 16); fixes-bug has since run and gone idle, and the dispatcher started this new run 2026-11-29
 
 **Landing mode: run everything through** (started run-through by the dispatcher 2026-11-28; land each green wave, clean up, ask only real questions via `risa ask`).
 
@@ -18,14 +18,23 @@ Small tooling fixes: scripts, checks, tests and flakes. There is no PRD: this pl
 - **Wave 13 landed** (2026-11-28) through PR #342 at full (run 46174655374, Codex clean on 517e978); dev ce5dc44..eb2a078, notice 2063b8213; to-test/2026-11-28-1323-fixes-tooling.md. Slices 102, 104–108 merged; 103 (B-782) needed no code (fixed by 273ba77a0). Browser checks app-shell, invites, marketing 3/3. Folded: the onboarding test account (app-shell.md, seed-accounts.md), web:unit's `~/` (loop.md). Lesson: request a CI run once and commit nothing until its verdict (a second push cancels the first run). Seeds changed: the main checkout needs `pnpm datastore:reset` (the user's). **Idle hand-over:** no slice in flight; the next session starts wave 14 from the waiting items.
 - **Wave 14 landed** (2026-11-28) through PR #343 at integration (run 46178745404, Codex clean on da2c125); dev 5868035..f7147d5; to-test/2026-11-28-1408-fixes-tooling.md. Slice 109 (B-1051): Given all is set-based (one lock statement, one read, one INSERT; ~1 s to ~0.1 s per run). Browser check roundtrip failed until this stack's PowerSync was restarted (it served sync rules from before a dev merge that added tag.color); noted on B-954. Folded: app-shell.md's onboarding account trimmed to a pointer (doc budget). Lesson: after a dev merge that changes `powersync/`, restart the stack's PowerSync container before browser checks. **Idle hand-over:** no slice in flight; the next session starts wave 15 from the waiting items (new: B-1054, session-end browser check assumes a symptom row in view).
 - **Wave 15 landed** (2026-11-28) through PR #346 at components (run 46181031223, Codex clean on cf7691e); dev fast-forwarded to 7eaa9e6; to-test/2026-11-28-1433-fixes-tooling.md. Slice 110 (B-1054): session-end clicks the first row's kind filter link (every caretaker timeline row has one), not a symptom row. Slice 111 (B-1057): the tags merge test waits for the dialog to close, then polls the note's chips (a one-shot read raced their live query). Browser check session-end 1/1. Nothing to fold. Lesson: `risa sync` said no merge was needed but `risa pr` refused (dev moved); `risa sync --force` then a CI rerun on the synced tip cleared it. **Idle hand-over:** no slice in flight; the next session starts wave 16 from the waiting items (new: B-1059, frame.browser.test.tsx group-menu flake).
-- **Wave 16 started** (2026-11-28, takeover after the account switch): slice 112 (B-1059), on opus. Handed off (4498c7346: the switch test waited neither for the first menu to leave before reopening, nor for focus before Escape; 30/30 twice under load; test still quarantined until `risa ci` clears it); merged a4cdaad54; CI components green (run 46183700988 on b9beb47a); synced with dev (06e548f1, code-health-2 and data-rights work), components green again (run 46184320661). Nothing to fold (test-only). Last wave before the wrap-up: land, then `risa rm fixes-tooling`.
-- **Waiting triaged items for later waves:** B-791 (waits on data-rights' profile routes; failed in quarantine again), B-750 and B-752 (parked, not runnable), B-863 (Risa tooling, held), B-907 (large: ~50 test files), B-921 (candidate to close once quarantine shows it steady), B-954 (Risa's `serve`/`browser`: belongs in Risa), B-977 (a deploy-workflow feature, not a fix).
+- **Wave 16 landed** (2026-11-28) through PR #351 at components (run 46184320661, Codex clean on 4aab470); dev 112506e..ab88886 (an unsynced tip sharing no file with dev's one new commit); to-test/2026-11-28-1513-fixes-tooling.md. Slice 112 (B-1059, opus): the frame switch test reopened the group menu during its exit animation (focus never arrived, Escape did nothing); it now waits for the menu to close and for focus before Escape. Nothing to fold. **Wrapped up** on the user's word: no slice in flight; `risa rm fixes-tooling` closes the run so fixes-bug can start. The next fixes-tooling run starts from the waiting items below.
+- **Wave 17 started** (2026-11-29, a new run; dev synced first): slices 113–120 (B-1065, B-1068, B-1097, B-1089, B-1102, B-1104, B-791, B-1073), all on opus (flakes are unexplained bugs; B-1073 is new logic). Left out: B-1082 (medicationTags: med-intervals' hot files), B-1069 (waits on RISA-1093).
+- **Wave 17 merged** (2026-11-29): all eight slices; first full run 46232324238 failed only dev's project-data test (B-1109, blamed dev's); synced (b609802, no migrations or seeds); full run 46232962622 green on b609802; browser check layout-offline 1/1 (the suite not run: ask first). Next: PR, Codex, land. Soft context limit passed: rotate after this landing.
+- **Waiting triaged items for later waves:** B-1082 (after med-intervals), B-1069 (after RISA-1093 ships), B-791 (waits on data-rights' profile routes; failed in quarantine again), B-750 and B-752 (parked, not runnable), B-863 (Risa tooling, held), B-907 (large: ~50 test files), B-921 (candidate to close once quarantine shows it steady), B-954 (Risa's `serve`/`browser`: belongs in Risa), B-977 (a deploy-workflow feature, not a fix), B-1045 (`risa rotate --self`: Risa tooling, likely Risa's).
 - **Watch:** wait on a check with `risa wait check`; confirm any failure alone 3x before calling it a flake. Agent shells need Node 24 first on PATH (`$HOME/.nvm/versions/node/v24.*/bin`).
 - Gotchas: this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`).
 
-| Slice | Item   | State  | Merge     |
-| ----- | ------ | ------ | --------- |
-| 112   | B-1059 | merged | a4cdaad54 |
+| Slice | Item   | State                                                                                                                       | Merge     |
+| ----- | ------ | --------------------------------------------------------------------------------------------------------------------------- | --------- |
+| 113   | B-1065 | merged (70585dd; the click missed a link still moving; 20/20)                                                               | b94a829c3 |
+| 114   | B-1068 | merged (b520169; a real TagEditor bug: count unknown until its query answers; 20/20)                                        | bf7743058 |
+| 115   | B-1097 | merged (d4ae809; a real TagPickerSheet bug: toggles drew before the record's tags loaded; 20/20; B-921 closed, other cause) | be7fcd5dd |
+| 116   | B-1089 | merged (de14560; layout-offline 3/3)                                                                                        | 66da602b8 |
+| 117   | B-1102 | merged (9774f6b; reopened during the exit animation, as slice 112; 60/60)                                                   | 2ab4025ec |
+| 118   | B-1104 | merged (e09a741; a real lost-tick bug in the booklet route, fixed; 20/20)                                                   | 1ee555b25 |
+| 119   | B-791  | merged (35ca848; error focus read one task early, now polled; quarantine line removed; 20/20)                               | 835e51279 |
+| 120   | B-1073 | merged (5c9d37e; manifest test 8/8)                                                                                         | 16f46082e |
 
 ## Wave 1
 
@@ -1141,3 +1150,79 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/app-shell.md, docs/domain/
 
 - Show the race: which step failed and what it read or clicked before the screen settled (reproduce it under load, e.g. `--repeat` with CPU contention, or reason it from the test and the frame's render order), then make the test wait for the state a user would see before each step that depends on it (an `expect.element`/`expect.poll` on the menu open or closed, the header naming the new group), never a fixed sleep. If the frame itself shows a wrong or stale state after the switch, that is a real bug: fix it in the frame and say so.
 - Component test: the same assertions as today, passing 20/20 with `--repeat` (or a loop) locally; the hand-off says what raced.
+
+## Wave 17
+
+Started 2026-11-29 by the run-through orchestrator (a fresh run from the waiting items). Six component-test flakes, one browser-check flake and one drift check. Each item's backlog notes (`risa backlog show B-<n>`) carry what CI recorded. For a flake, **first show the cause** (a deterministic failure, or a reasoned reading of the race) and fix that cause; a longer timeout alone is not a fix. If the screen itself shows a wrong or stale state, that is a real bug: fix it in the screen and say so. Never touch a running topic's hot files (`risa backlog prd list`: med-intervals holds `apps/web/app/routes/app/groups/medications/`, `apps/web/app/lib/medications/` and the medication services; code-health-8 holds `scripts/build/planRefs.test.mjs`). None touch `vitest.config.ts`, `eslint.config.js` or `scripts/eslint/`. Each flake's acceptance: the same assertions as today, passing 20/20 with `--repeat` (or a loop) locally, and the hand-off says what raced.
+
+### Slice 113: the Today card test waits for the rows it reads (B-1065)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/timeline.md, docs/domain/components.md · Tests: component · Blocked by: none · Check: apps/web/app/routes/app/groups/timeline/todayCard.browser.test.tsx
+
+`todayCard.browser.test.tsx` 'the Today card's rows every row but vitals…' flaked in CI: it looked for the probe heading of a `/todos?who=everyone` navigation that hadn't happened yet (the Today card was rendered, its rows still settling).
+
+- Show the race, then make each step wait for the state a user would see before it (the row's link present and stable, the navigation's heading), never a fixed sleep.
+- Component test: as the wave says.
+
+### Slice 114: the tag delete test waits for the dialog and the records it names (B-1068)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/tags.md, docs/domain/components.md · Tests: component · Blocked by: none · Check: apps/web/app/routes/app/groups/timeline/timelineTagEdit.browser.test.tsx
+
+`timelineTagEdit.browser.test.tsx` 'deleting a tag › an owner deletes a tag after a dialog naming its records' flaked in components-4 (code-health-4 run 46187226019; passed on recheck).
+
+- Find the failing step (rerun under load) and show the race, then wait on the state the user sees (the dialog open with its record count, the tag gone after the delete), never a fixed sleep.
+- Component test: as the wave says.
+
+### Slice 115: the quick-tags row test polls the full card's chips (B-1097)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/tags.md, docs/domain/components.md · Tests: component · Blocked by: none · Check: apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx
+
+`timelineTags.browser.test.tsx` 'quick tags on rows › on a full card a ca…' flaked: `expected '+1' to be null` at ~187, read by a poll that still timed out, so the overflow count may be stale rather than slow (the row's live query, or the chips' measured overflow not recomputing).
+
+- Show the cause: a test race, or the row keeping a stale `+N` after its tags change (then fix the row). B-921 (the same file, 'tagging an entry a writer applies, rem…', same message) is likely the same cause: say in the hand-off whether this fix covers it.
+- Component test: as the wave says, for the whole file.
+
+### Slice 116: layout-offline polls the pending count to zero (B-1089)
+
+Stack: yes · Reads: plans/fixes-rules.md, docs/domain/sync.md · Tests: browser check · Blocked by: none · Check: scripts/browser-checks/layout-offline.spec.mjs
+
+`layout-offline.spec.mjs` 'online: nothing left pending' reads the pending key once (~line 94) right after the server shows the cards, before the client's `clearPending` runs (failed once at load 12, passed alone 3x).
+
+- Poll the pending count until it reaches 0 (`expect.poll` with the check's usual timeout), keeping what the step proves: once online, nothing stays pending.
+- Browser check: `layout-offline.spec.mjs` passes 3/3 on this stack.
+
+### Slice 117: the group menu's care period test waits for the menu (B-1102)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/app-shell.md, docs/domain/care-periods.md, docs/domain/components.md · Tests: component · Blocked by: none · Check: apps/web/app/routes/app/layout/groupMenuPeriod.browser.test.tsx
+
+`groupMenuPeriod.browser.test.tsx` 'the group menu's care period › a group without…' flaked with a locator error (found by prd/fixes-nit). Slice 112 (B-1059) fixed the same kind of race in `frame.browser.test.tsx` (reopening the group menu during its exit animation): check for that pattern first.
+
+- Show the race, then wait on the menu's open or closed state (and focus) before each step that depends on it, never a fixed sleep.
+- Component test: as the wave says.
+
+### Slice 118: the booklet test waits for ?pages= and Print after unticking (B-1104)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/booklet.md, docs/domain/components.md · Tests: component · Blocked by: none · Check: apps/web/app/routes/app/groups/booklet/booklet.browser.test.tsx
+
+`booklet.browser.test.tsx` 'unticking the front page empties ?pages= and disables Print' flaked in med-intervals' components run 46229209256 (a branch that touched no booklet file).
+
+- Show the race (the URL update and the button's disabled state after the untick), then poll for both, never a fixed sleep. If the screen can briefly show Print enabled with no page chosen, fix the screen.
+- Component test: as the wave says.
+
+### Slice 119: the emergency sheet test is fixed or shown steady (B-791)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/profiles.md, docs/domain/components.md · Tests: component · Blocked by: none · Check: apps/web/app/routes/app/groups/profile/emergency.browser.test.tsx
+
+`emergency.browser.test.tsx` 'the owner's sheet builds the list: a membe…' is quarantined and failed again on full run 46174655374. fixes-ui slice 71 (B-801) renamed EmergencyForm's labels (an outside contact's Name and Phone required, label text 'Name*'): first check the failure isn't that rename (a locator that no longer matches) before treating it as a race.
+
+- Show the cause and fix it; lift the test's quarantine once it passes steadily (say where the quarantine list lives and what changed).
+- Component test: as the wave says, with quarantine off for it.
+
+### Slice 120: the limits manifest is checked against Better Auth and the routes (B-1073)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/api.md, docs/domain/auth.md · Tests: unit · Blocked by: none · Check: packages/api/src/callLimits.test.ts
+
+`packages/api/src/callLimits.ts`'s `betterAuth.*` numbers are copied by hand from Better Auth 1.7.25, and its HTTP routes are listed by hand, so a Better Auth upgrade or a new route drifts unnoticed.
+
+- A test reads the real values where they can be read (the auth config's rate-limit rules as built in `packages/auth/`, not Better Auth's internals) and the real route list (`routes.ts` or the router), and fails naming any manifest entry that disagrees or any route missing from it. Where a number can't be read from code, the test pins the Better Auth version it was copied from (the exact `package.json` pin), so an upgrade fails it with a message saying what to recheck.
+- Unit test: a drifted number, an unlisted route and a version bump each fail with a clear message; today's manifest passes. No new dependency.

@@ -19,9 +19,9 @@ import {
   WHITFORD,
 } from "./providerWorld";
 
-// Tags on providers (tags slice 5): chips on the directory's rows and the
+// Tags on providers: chips on the directory's rows and the
 // provider's page for every role, `QuickTags` on the page and the edit sheet
-// for writers (tags-2 slice 5; the picker is entry/entryTags'), and the
+// for writers (the picker is entry/entryTags'), and the
 // directory's Tag filter (`?tag=`) beside Type and the search. The rows tag
 // too (`QuickTags`, tags-3), without opening the provider. The filter
 // functions are providerDirectory.test.ts's.

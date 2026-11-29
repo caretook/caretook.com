@@ -22,7 +22,7 @@ import {
 import { pickTime } from "../../../../../test/timeSelect";
 import { deviceTime } from "../../../../../test/zone";
 
-// Editing a series on the test device (appointments-2, slice 2): the
+// Editing a series on the test device: the
 // SeriesScopeDialog before Edit, Cancel, Reschedule and Delete on a series
 // visit's ⋯ (Upcoming, the timeline and the entry page), and before an edit
 // typed on a visit's page; both choices of each; the series sheet for "This

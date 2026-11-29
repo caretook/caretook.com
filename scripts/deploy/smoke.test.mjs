@@ -1,4 +1,4 @@
-// pnpm deploy:smoke (hosting slice 5): the CLI around smoke(), run as the
+// pnpm deploy:smoke: the CLI around smoke(), run as the
 // deploy Action runs it, against a local server standing in for a deploy.
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";

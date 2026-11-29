@@ -11,7 +11,7 @@ import {
   world,
 } from "../medications/medicationWorld";
 
-// The medication page in bands (ui-kit slice 6): the header band, then each
+// The medication page in bands: the header band, then each
 // part as a named band in today's order; a viewer sees the same parts as
 // before and no others, and a part with nothing to show leaves no band.
 

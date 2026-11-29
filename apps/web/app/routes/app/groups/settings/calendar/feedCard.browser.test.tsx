@@ -12,7 +12,7 @@ import { renderWithDevice } from "../../../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
 
-// The Calendar feed card (calendars, appointments-2 slice 5): create, the
+// The Calendar feed card: create, the
 // link shown once with Copy and the Add to… links, regenerate behind a
 // confirm, revoke; for a writer and a viewer; what it says at each share
 // level; offline; a refused post. The server is the test's stand-in for

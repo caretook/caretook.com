@@ -1,6 +1,7 @@
 import type { MedicationType, NewMedicationDraft } from "@caretook/data/schema";
 import type { ActionResult, CreateResult, FieldIssue } from "~/lib/core/api";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
+import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 import type { LocalMedication, MedicationNameRow } from "~/lib/medications/medications.sync";
 import type { LocalCondition } from "~/lib/profiles/conditions.sync";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
@@ -108,6 +109,7 @@ export function MedicationForm({
   conditions = [],
   conditionIds = [],
   zoneNote,
+  intervalAnchors = null,
   draft,
   onDone,
   onCancel,
@@ -125,6 +127,8 @@ export function MedicationForm({
   /** What the medication is for as the form opens. */
   conditionIds?: readonly string[];
   zoneNote: string | null;
+  /** Editing: what Every few hours' Next dose at starts from (its loader's `loadIntervalAnchors`). */
+  intervalAnchors?: IntervalAnchors | null;
   /** After a save; adding one passes the new medication's id. The form itself never navigates. */
   onDone: (id?: string) => void;
   /** Without it there's no Cancel (the setup pages' form stays on its page). */
@@ -237,6 +241,7 @@ export function MedicationForm({
         passesHref={appUrls.medicationPasses(groupId)}
         issues={issues}
         zoneNote={zoneNote}
+        intervalAnchors={intervalAnchors}
       />
 
       <ProviderPickerField

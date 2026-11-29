@@ -2,11 +2,13 @@ import type { SyncDb } from "../sync/index";
 import type { PassRow } from "./medicationPasses.sync";
 import type { MedicationRow, RecipientRow } from "./medications.sync";
 import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
+import type { IntervalAnchors } from "./medicationFormData";
 
 import { useMemo } from "react";
 import { scheduleChangesQuery } from "../appointments/visitPrep.sync";
 import { useNow } from "../live-notes/editors.sync";
 import { useRememberedQuery } from "../sync/useRememberedQuery";
+import { intervalAnchors } from "./medicationFormData";
 import { passesQuery, toPasses } from "./medicationPasses.sync";
 import { isDoseEntry, recipientQuery, toMedicationEntries, toMedications } from "./medications.sync";
 import { readRows, toLocalTimestamp, toTimelineEntries } from "../timeline/timeline.sync";
@@ -135,6 +137,25 @@ export const toDueDoses = (rows: DueDosesRows, now: Date): DueDoses =>
     now,
     timeZone: rows.recipient[0]?.time_zone || FALLBACK_ZONE,
   });
+
+/**
+ * A medication's last due time, last answer and next interval dose, as
+ * `dueDoses` reads them now: what the edit sheet's Next dose at starts from.
+ */
+export async function loadIntervalAnchors(
+  db: SyncDb,
+  groupId: string,
+  medicationId: string,
+  now = new Date(),
+): Promise<IntervalAnchors> {
+  const rows = await loadDueDoses(db, groupId, now);
+  return intervalAnchors({
+    due: toDueDoses(rows, now),
+    lastAnswers: toMedicationEntries(rows.lastAnswers).filter(isDoseEntry),
+    medicationId,
+    now,
+  });
+}
 
 /**
  * Today's slots, yesterday's missed ones and the as-needed counts, live and

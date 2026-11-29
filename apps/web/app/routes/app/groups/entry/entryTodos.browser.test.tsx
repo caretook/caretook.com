@@ -10,7 +10,7 @@ import { at, entryTodo, fx, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "
 import * as entryRoute from "./route";
 import { addDays, localDate } from "@caretook/data/domain";
 
-// The entry page's Todos (planner-3, slice 3) on a stored note and event:
+// The entry page's Todos on a stored note and event:
 // open todos in list order with ticks and Undo, done ones with who and
 // when; writers' quick add (todo-links-6: a linked todo, and each open
 // row's linked subtask), Link a todo (the picker) and Remove; a viewer ticks only their own and gets no actions;

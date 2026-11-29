@@ -35,8 +35,8 @@ import { canEditRecipient, canManageEmergencyContacts, canReadRecipient } from "
 // `Section`). Read from the device's copy (live, so it works offline and
 // follows other members' edits). Writers edit it in sheets over the page
 // (`profile/basics`, `profile/contact`, `profile/insurance`), online only.
-// Writers also see the recipient's Contact and Insurance (slice 3) and the
-// emergency list (slice 5; owners and admins edit it in `profile/emergency`).
+// Writers also see the recipient's Contact and Insurance and the
+// emergency list (owners and admins edit it in `profile/emergency`).
 // Allergies and conditions are written on the device, so they work offline.
 
 export function meta({ loaderData }: Route.MetaArgs) {

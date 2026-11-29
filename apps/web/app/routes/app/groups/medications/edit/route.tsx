@@ -27,6 +27,7 @@ import {
   setMedicationConditions,
 } from "~/lib/profiles/medicationConditions.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
+import { loadIntervalAnchors } from "~/lib/medications/dueDoses.sync";
 import { MedicationForm } from "~/components/medications";
 import { MedicationTags } from "../MedicationTags";
 import { issuesForSlotRows, medicationFromForm } from "~/lib/medications/medicationFormData";
@@ -36,8 +37,8 @@ import { medicationTitle, scheduleZoneNote } from "@caretook/data/schema";
 
 // Shared by web + native. `medications/<tab>/:medicationId/edit`: the edit
 // sheet, over Schedule or the list (opened from a tab or from the
-// medication's page, over the list, which it goes back to), with its Tags
-// (tags PRD), the status actions (Mark completed, Discontinue, Restart) and Delete. A viewer, and a
+// medication's page, over the list, which it goes back to), with its Tags,
+// the status actions (Mark completed, Discontinue, Restart) and Delete. A viewer, and a
 // medication that's missing, deleted or in another group, land on the tab.
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
@@ -53,10 +54,12 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
     medication: medicationRows[0] ? toMedication(medicationRows[0]) : null,
   });
   if ("redirect" in decision) throw redirect(decision.redirect);
-  const [sources, [recipient], linked] = await Promise.all([
+  const [sources, [recipient], linked, intervalAnchors] = await Promise.all([
     loadFormSources(db, group.id),
     readRows<RecipientRow>(db, recipientQuery(group.id)),
     loadMedicationConditions(db, params.medicationId),
+    // Every few hours' Next dose at starts from its last due time or answer.
+    loadIntervalAnchors(db, group.id, params.medicationId),
   ]);
   return {
     medication: decision.sheet,
@@ -65,6 +68,7 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
     // What it's for as the sheet opens (the For field's chips).
     conditionIds: linked.map((c) => c.id),
     recipientTimeZone: recipient?.time_zone ?? null,
+    intervalAnchors,
   };
 }
 
@@ -144,6 +148,7 @@ export default function EditMedicationSheet({ loaderData, params }: Route.Compon
         conditions={conditions}
         conditionIds={loaderData.conditionIds}
         zoneNote={zoneNote}
+        intervalAnchors={loaderData.intervalAnchors}
         onDone={() => close()}
         onCancel={() => close()}
       />

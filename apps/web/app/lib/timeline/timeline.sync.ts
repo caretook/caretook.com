@@ -180,7 +180,7 @@ export type EntryFilters = {
    */
   symptoms?: readonly string[] | null;
   /**
-   * Only entries carrying this tag (`?tag=`, tags PRD), by a `record_tag`
+   * Only entries carrying this tag (`?tag=`), by a `record_tag`
    * subquery; ANDed with `match`, never in place of it. None means every entry.
    */
   tag?: string | null;

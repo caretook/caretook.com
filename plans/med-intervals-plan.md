@@ -9,9 +9,9 @@
 | 1     | 1    | landed  | da2ae3b0d (95723c510, cda78f2aa)               |
 | 2     | 2    | landed  | 5b2e4a21d (b8e17a440)                          |
 | 3     | 3    | landed  | bf3b7b9c1 (5e1e31673, 86dbe1b01)               |
-| 4     | 4    | started |                                                |
-| 5     | 4    | planned |                                                |
-| 8     | 4    | planned |                                                |
+| 4     | 4    | merged  | a452f7dd1 (b6bdbc04b, cc81c1833)               |
+| 5     | 4    | merged  | cffb7e819 (0a1dd6ac6, 8cd775052, d5b8e9b73)    |
+| 8     | 4    | merged  | 4bbca2df9 (2edc92a0d, 8a9a39ac6)               |
 | 6     | 5    | planned |                                                |
 | 7     | 6    | planned |                                                |
 
@@ -19,7 +19,7 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now (2026-11-29):** wave 3 landed in dev through PR #387 (dev at add9bb2; sync at the wave 4 boundary: up to date). **Wave 4 running:** slice 4 started (worktree med-intervals-4, agent on opus). Backlog session (2026-11-29): fold B-1105, B-1106, B-1108 into slice 5; add B-1107 as slice 8 in wave 4; **wave 4 lands only with all four fixed** (slice 4 is the first that can save an interval; if 5 or 8 slips, slice 4 waits). Slice 8 shares `dueDoses.ts` with slice 5, so it is blocked by 5. B-938 stays in progress. B-1104 (booklet flake) filed to fixes-tooling. Notes for later slices: `intervalSlots` needs `now` (slice 7's weekly sheet needs its own grid walk or an option); `everyMinutes: 30` gives two issues on one path (slice 4's form shows the first); from due over 4 h, a dose 2–4 h after an overdue instance answers nothing (window rule); `doseSlotsBetween` gives intervals no slots and omits `lastAnswers` (slices 5/6); interval pass keys contain an ISO moment.
+**Now (2026-11-29):** **wave 4 merged** (slices 4, 5, 8; B-1105–B-1108 ready), dev synced (Risa 0.3.0 pin), CI run full on da375f39 (run 46234124288): `file`, one branch failure (blame: slices 4/5): `assistantAction.int.test.ts` interval dose ids (:504). Sent to slice 5's agent as a fix request; merge its fix, rerun full. Next: on green `risa rm` slices 4, 5, 8, then PR, Codex review, land. wave 3 landed in dev through PR #387 (dev at add9bb2; sync at the wave 4 boundary: up to date). **Wave 4 running:** slice 4 merged a452f7dd1 (worktree kept till green; seeds changed, so the wave tier is likely full; B-1110 filed: the form drops an interval's amount); slice 5 merged cffb7e819 (B-1105, B-1106, B-1108 in part; its Postgres `answerRuns` has run in no integration test yet: the wave's CI run covers `assistantAction.int.test.ts` and `todays_doses`); slice 8 now also carries B-1108's rest (one-tap Given and the Dose sheet post the instance's moment). For slice 7: `dose_schedule` reads no doses, so from given shows no next once given. Known edge: sure answers use the current rule's gap, so on a change day an old from-given span's seed can be slightly off. Backlog session (2026-11-29): fold B-1105, B-1106, B-1108 into slice 5; add B-1107 as slice 8 in wave 4; **wave 4 lands only with all four fixed** (slice 4 is the first that can save an interval; if 5 or 8 slips, slice 4 waits). Slice 8 shares `dueDoses.ts` with slice 5, so it is blocked by 5. Backlog: B-1101 fixed on dev at 50fa546d1 (Risa v0.3.0 pin, breaking; risa.json risaVersion 0.3.0): `risa sync` before wave 4's CI run; no landing past B-1101 anymore. B-938 stays in progress. B-1104 (booklet flake) filed to fixes-tooling. Notes for later slices: `intervalSlots` needs `now` (slice 7's weekly sheet needs its own grid walk or an option); `everyMinutes: 30` gives two issues on one path (slice 4's form shows the first); from due over 4 h, a dose 2–4 h after an overdue instance answers nothing (window rule); `doseSlotsBetween` gives intervals no slots and omits `lastAnswers` (slices 5/6); interval pass keys contain an ISO moment.
 
 ## Architectural decisions
 
@@ -192,20 +192,22 @@ Stack: no · Reads: docs/domain/medications.md, docs/domain/connectors.md, docs/
 
 **Blocked by:** 5, 6. **Blocks:** none.
 
-## Slice 8: The strip's next interval dose
+## Slice 8: The strip's next interval dose, and one-tap Given's moment
 
-Stack: no · Reads: docs/domain/medications.md, docs/domain/timeline.md · Tests: unit · Model: opus
+Stack: no · Reads: docs/domain/medications.md, docs/domain/timeline.md · Tests: unit, component · Model: opus
 
 **User stories:** US 4.
 
-**Build (B-1107):**
+**Build (B-1107, B-1108's rest):**
 
 - `dueDoses.ts`: the upcoming interval instance is kept when it falls tomorrow (today's `isToday` filter drops it), so callers get the real next dose.
 - `apps/web/app/lib/medications/medicationStrip.ts` and `apps/web/app/routes/app/groups/timeline/useMedicationStrip.ts`: an interval medication's next dose is that instance, never a daily repeat of today's first time.
+- **B-1108's rest:** Today's one-tap Given (`apps/web/app/routes/app/groups/medications/todayDose.ts`) and the Dose sheet (`apps/web/app/routes/app/groups/timeline/DoseForm.tsx`) post the interval slot's moment (`slot.at`), and the device writer passes it as `slotAt` (slice 5 added it to `doseSlotIdFor` and `DoseInput`), so a from-given dose overdue over a day gets one slot id from every control.
 
 **Acceptance criteria:**
 
 - Unit (`medicationStrip.test.ts`): after today's last interval dose, the strip's next is the engine's next instance (every 6 h from 22:00 gives 04:00), for both anchors; a clock medication's next is unchanged.
 - Unit (`dueDoses.test.ts`): the next interval instance past midnight is returned.
+- Unit (`todayDose.test.ts`): a from-given dose overdue over a day, given by one tap, gets the same slot id as Given all for it.
 
 **Blocked by:** 5. **Blocks:** none.
