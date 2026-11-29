@@ -2,9 +2,9 @@
 
 ## Layout
 
-- **`ui/`** holds the primitives, the only importers of `react-aria-components`; contracts and uses: [ui-kit](ui-kit.md). **The guard** (`caretook/no-kit-classes` and a restricted import) fails lint on React Aria or a raw `btn`, `card`, `badge` or `alert` class outside `ui/`, marketing, printed sheets, `/dev/ui`.
+- **`ui/`** holds the primitives, sole importers of `react-aria-components`; contracts: [ui-kit](ui-kit.md). **The guard** (`caretook/no-kit-classes` and a restricted import) fails lint on React Aria or a raw `btn`, `card`, `badge` or `alert` class outside `ui/`, marketing, printed sheets, `/dev/ui`.
 - **Feature folders:** `brand/`, `contact/`, `entry/` (`RepeatMark`, `SeriesScopeDialog`, `RemindMeSheet`), `groups/`, `medications/`, `notes/`, `print/`, `providers/` ([providers](providers.md)), `quick-entry/`, `repeat/` (`RepeatField`, `RepeatSheet`, `SeriesEditSheet`), `schedule/`, `settings/`, `shell/`, `todos/`, `visitPrep/`.
-- **Import through a folder's `index.ts`**, never a file in it; a route never imports another's folder. An index brings its whole chunk: keep heavy pieces out of light routes' indexes.
+- **Import through a folder's `index.ts`**, never a file in it; a route never imports another's folder. An index brings its whole chunk: no heavy pieces in light routes' indexes.
 - **A component lives beside its route** until a second needs it (then a feature folder or `ui/`). A sheet that writes locally re-exports `lib/core/revalidate`'s `shouldRevalidate`; `routes/shouldRevalidate.test.ts` refuses a copy.
 - `components/todos/` (`TodoTick`, `useTodoTick` (toast Undo), `LinkedTodos`, `useLinkedTodos`, `TodoTreeMarks`; `TodoRow` (looks `list`, `card`, `easy`, `context`), `TodoTree` (`adding`: quick add per row), `TodoQuickAdd` (a parent, a `link`, or both), `LinkToBox`).
 
