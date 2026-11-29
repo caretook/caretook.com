@@ -1775,3 +1775,21 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/marketing.md · Tests: uni
 
 - [ ] No marketing page's meta description says "care notebook".
 - [ ] Unit test: `site/meta.test.ts` passes, checking structure rather than the old phrase.
+
+## Wave 26 (written 2026-11-29 by the orchestrator, from the triaged fixes-ui items)
+
+No migration, no dependency. One slice. B-1121 (Jot in the marketing copy) and B-1124 (dark tab bar glass) wait for jot to land in dev.
+
+## Slice 122: Todo tick Undo uses the shared toast (B-1052)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/ui-kit.md, docs/domain/todos.md · Tests: component
+
+**Problem.** Ticking a todo done shows its Undo inline in the page (a "Done: … Undo" line under the list, `components/todos/TodoUndoStatus.tsx`), not in the shared toast overlay other done actions use (B-669, `toast({ message, … })` in `components/ui/toastQueue.ts`). The user: "they sould appear in a small overlay".
+
+**Build.** Make `useTodoTick` / `lib/todos/todoUndo.ts` show the tick's Undo through the shared `toast()`, then remove `TodoUndoStatus` and its uses (todos, planner route and `UpcomingList`, timeline `EasyTodos`, entry `EntryTodos`, todo page `TodoCompletion` and `TodoSubtasks`, `LinkedTodos`). Keep B-192: several quick ticks share one toast whose Undo covers all of them ("Done: 3 to-dos · Undo"), replacing the earlier toast rather than stacking. Keep the screen-reader announcement (the toast region's own, if it announces). Don't edit `components/ui/ToastView.tsx` or `Toast.tsx` (jot's hot files); use the queue's public API. B-1050 (ask before marking the parent done) builds on this later: don't do it here.
+
+**Acceptance criteria.**
+
+- [ ] Component test: ticking a todo shows a toast with the todo's name and an Undo action; Undo un-ticks it.
+- [ ] Component test: three quick ticks show one toast ("Done: 3 to-dos") whose Undo restores all three.
+- [ ] No inline "Done: … Undo" line remains in the page; `TodoUndoStatus` is gone.
