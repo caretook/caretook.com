@@ -9,7 +9,7 @@ import { closeQuickEntry, quickEntryIsOpen } from "~/lib/assistant/quickEntryOpe
 import * as timeline from "./route";
 import { chooseEasyMode } from "./timelineWorld";
 
-// The card under the Timeline's header (onboarding-2): no setup steps for
+// The card under the Timeline's header: no setup steps for
 // anyone; the welcome for every member who didn't set the group up, by role,
 // dismissed for good; and the invite card for a lone setter in the full view.
 

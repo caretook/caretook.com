@@ -32,7 +32,7 @@ export type ScopeAsk = {
 
 /**
  * "Only this visit" or "This and later visits" before a change to a series
- * visit (appointments-2), on any screen with entries' ⋯ menus. `ask` runs
+ * visit, on any screen with entries' ⋯ menus. `ask` runs
  * `only` at once for a one-off or a visit that has started, and otherwise
  * opens `SeriesScopeDialog`. This and later: Delete ends the series here,
  * Cancel asks a reason and ends it, and Edit and Reschedule open the series

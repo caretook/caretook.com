@@ -1,7 +1,7 @@
 import { Repeat } from "lucide-react";
 
 /**
- * The mark on a repeating series' visit (appointments-2), beside its time
+ * The mark on a repeating series' visit, beside its time
  * in rows, cards and the Today card: a lucide `Repeat`, named "Repeats" for
  * screen readers. Nothing for a one-off.
  */

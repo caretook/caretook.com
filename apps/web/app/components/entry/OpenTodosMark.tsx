@@ -2,7 +2,7 @@ import { ListTodo } from "lucide-react";
 import { openTodosMark } from "~/lib/todos/entryTodoDisplay";
 
 /**
- * A note's or event's open todos on the timeline (planner-3): "1 todo",
+ * A note's or event's open todos on the timeline: "1 todo",
  * "2 todos", as text a screen reader reads, with a quiet icon. Nothing at 0.
  */
 export function OpenTodosMark({ count }: { count: number | undefined }) {

@@ -409,7 +409,7 @@ describe.each([
         trigger().focus();
         await userEvent.keyboard("{Enter}");
         await expect.poll(() => document.querySelector(MENU)).not.toBeNull();
-        // Edit, Copy link, then Delete (tags are the row's own, tags-2).
+        // Edit, Copy link, then Delete (tags are the row's own).
         await userEvent.keyboard("{ArrowDown}");
         await userEvent.keyboard("{ArrowDown}");
         await expect.poll(() => active()?.textContent?.trim()).toBe("Delete");

@@ -28,7 +28,7 @@ export const easyUpcomingQuery = (groupId: string, now: Date | number): LocalQue
  * The first `EASY_UPCOMING_CAP` items in Upcoming's order at `now`: the
  * query's rows split by the live clock (what has passed leaves, what is past
  * the horizon waits), its sections with the todos merged in as the
- * Planner's day trees (`plannerDayTrees`; todo-subtasks-3): `todos` are the
+ * Planner's day trees (`plannerDayTrees`): `todos` are the
  * trees' rows (`todoTreesQuery`), cut per day through `through` (the
  * horizon's last day, "YYYY-MM-DD"); a parent's tree on its day, a step's
  * branch under its ancestors on the step's.

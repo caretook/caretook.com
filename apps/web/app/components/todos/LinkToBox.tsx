@@ -20,7 +20,7 @@ const iconOf = (option: LinkOption) =>
   option.type === "provider" ? PROVIDER_TYPE_ICONS[option.providerType ?? "other"] : ICONS[option.type];
 
 /**
- * The one "Link to…" box (todo-links): a search over what a todo can link
+ * The one "Link to…" box: a search over what a todo can link
  * to (providers, medications, notes and events, through site search's
  * index, in its order), each choice with its type's icon and a second line.
  * What's `linked` already isn't offered. Type chips above it (All,

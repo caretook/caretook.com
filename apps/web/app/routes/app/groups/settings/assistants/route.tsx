@@ -38,7 +38,7 @@ import { useConnectionsFollowReadOnly } from "./useConnectionsFollowReadOnly";
 // connect guide: the address and each client's steps,
 // or the off note while the switch is off, with "Ask owners to turn this on"
 // for everyone but owners (`connector.requestEnable`). While
-// assistants are on, owners choose read only (assistant-access) and everyone
+// assistants are on, owners choose read only and everyone
 // else sees it, from the same local row.
 
 export const meta = () => [{ title: "Assistants · Group settings · Caretook" }];

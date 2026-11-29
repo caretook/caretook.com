@@ -13,7 +13,7 @@ import { chooseEasyMode, rowWith, TIMELINE_URL as T, openTimeline } from "./time
 // An archived name leaves the suggestions and the
 // similar-name check, but its exact name still saves to its row; a tombstone
 // (merged away) is gone from both. A deleted name (a tombstone) typed in the
-// sheet or quick entry saves as its replacement (symptom-catalog-3), and the
+// sheet or quick entry saves as its replacement, and the
 // timeline shows that name at once.
 
 const NAME = () => document.querySelector<HTMLInputElement>('[role=dialog] input[name="symptomName"]');

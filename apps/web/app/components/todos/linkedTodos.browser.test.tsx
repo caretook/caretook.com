@@ -10,10 +10,10 @@ import * as providerRoute from "../../routes/app/groups/provider/route";
 import { addDays, localDate } from "@caretook/data/domain";
 
 // `LinkedTodos` on the pages that have it: a provider's page
-// and a medication's page (an entry's page has its own Todos since
-// planner-3: entry/entryTodos.browser.test.tsx). Open linked todos
+// and a medication's page (an entry's page has its own Todos:
+// entry/entryTodos.browser.test.tsx). Open linked todos
 // in list order with ticks (for whoever may complete them) and Undo; writers'
-// quick add (todo-links-6: a linked todo, and each row's linked subtask);
+// quick add (a linked todo, and each row's linked subtask);
 // hidden from readers when there are none.
 
 const G = "/app/groups/:groupId";

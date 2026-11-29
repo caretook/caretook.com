@@ -24,7 +24,7 @@ import { canCompleteTodo, todoState, assigneeLabel, dueText } from "@caretook/da
  *
  * `band`: on a banded page (a provider's, a medication's) it is a `Section`
  * of its own; without it, a plain section. An entry's page has its own
- * Todos (`EntryTodos`, planner-3).
+ * Todos (`EntryTodos`).
  */
 export function LinkedTodos({
   link,

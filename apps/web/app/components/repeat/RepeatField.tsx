@@ -30,7 +30,7 @@ const visitLabel = (visit: { day: string; start: string }, allDay: boolean) =>
     ? seriesDay.format(new Date(`${visit.day}T12:00:00Z`))
     : `${viewerDay.format(new Date(visit.start))}, ${formatTime(visit.start)}`;
 
-/** What repeats: an appointment's visits, or a repeating todo (planner-2), counted in times. */
+/** What repeats: an appointment's visits, or a repeating todo, counted in times. */
 export type RepeatKind = "event" | "note" | "todo";
 
 /** The series wording's kind: visits for an appointment, times otherwise. */
@@ -57,7 +57,7 @@ export const repeatOutcome = (choice: RepeatChoice, timing: Omit<SeriesTiming, "
 };
 
 /**
- * How an appointment or reminder repeats (appointments-2): Doesn't repeat,
+ * How an appointment or reminder repeats: Doesn't repeat,
  * Daily, Weekly (on chosen days), Monthly (on the date, the nth weekday or the last day),
  * or Custom (every N days, weeks or months), and how it ends (never, on a
  * date, after N). A live preview says the rule in words and lists the next
