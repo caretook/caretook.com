@@ -279,7 +279,7 @@ describe("the author tooltip", () => {
     await userEvent.click(await found(() => document.querySelector("section h3")));
     // The quick-entry suggestions (their chips depend on the time of day) land after the rows and push the list down: hover once the link has stopped moving.
     await stopsMoving(() => link);
-    // The initials sit under the ⋯ menu: scroll the day just under its stuck header, so the tooltip opens over it.
+    // The initials sit beside the ⋯ menu: scroll the day just under its stuck header, so the tooltip opens over it.
     const day = link.closest("section")!;
     window.scrollTo(0, day.getBoundingClientRect().top + scrollY + 25);
     await frames();
