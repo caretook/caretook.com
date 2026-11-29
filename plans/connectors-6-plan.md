@@ -10,7 +10,7 @@
 
 **Landing mode:** run everything through. **Models:** every slice on opus (no `Model:` lines). **Item:** B-340.
 
-**Now (2026-11-29):** waves 1 and 2 (slices 1, 2, 3, 5) merged; they land together on one full CI run on this tip (wave 1's own run was superseded). Then wave 3 (slices 4, 6) in a fresh session.
+**Now (2026-11-29):** waves 1 and 2 (slices 1, 2, 3, 5) merged; they land together. Full CI run 46307625387 on 43e63a14: brake, the branch's own (slices 3+5 and 1+5 meet: oauth.int.test.ts typecheck and read-in-A-write-in-B, two connectorGrant verify cases); fix sent to slice 5's agent (worktree `-5`); merge its fix, rerun full. Then wave 3 (slices 4, 6) in a fresh session.
 
 **Open notes:** slice 1 kept the `connectorGrantModel:getLive` error code (slice 5's `protocol.test.ts` uses it): slice 5 switches the test to `listLive` and drops it. `listLive` orders same-`consentedAt` grants by id: resolve groups by id or name, never position. `docs/domain/connectors.md` still says one grant per user and client and that verify stamps: fold at landing. Slice 5: only `tools/call` stamps `last_used_at` now (fold into docs); `ToolContext` lacks the connection, slice 6 threads `connection.groups` through `contextFor`. Slice 2 also moved `LEGAL_VERSIONS` privacy dates (legalVersions test).
 
