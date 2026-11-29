@@ -215,7 +215,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-921 | bug | landed | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx: tagging an entry a writer applies, rem… |
 | B-938 | feature | in-progress | med-intervals | prd/med-intervals | Interval schedules for medications and Med times: every N hours, changed often (hospice: PRN, then every 6 h, 4 h, 3 h), each next dose due from the last due time or from when it was given |
 | B-954 | bug | triaged | fixes-tooling |  | Browser checks and prd serve run on a stack whose applied migrations are behind the repo's, so a missing column fails a check far from its cause |
-| B-965 | change | in-progress | fixes-perf | prd/fixes-perf | Group the tiny shared app helper chunks on the first /app load |
+| B-965 | change | ready | fixes-perf | prd/fixes-perf | Group the tiny shared app helper chunks on the first /app load |
 | B-972 | feature | landed | tags-4 | prd/tags-4 | Tags tab on the planner: a unified view listing all tags and the items tagged with each |
 | B-977 | feature | triaged | fixes-tooling |  | Human deploy path run from GitHub: a workflow_dispatch 'Deploy to staging' (cut a release candidate from dev, run the candidate tier, promote on green) and 'Deploy to production' (staging to main PR, release gate, merge), today only the local risa ci candidate cut / promote and pnpm prd ci release |
 | B-981 | feature | triaged | med-intervals-2 |  | Interval Med times: a Med time every N hours (from due or given) so a group's frequency changes in one edit, and as-needed Med times (B-938 part 2) |
@@ -271,7 +271,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1078 | change | triaged | code-health-10 |  | FormData reads that skip core/form.ts formString, and the identical shouldRevalidate in the group routes, onto one helper each |
 | B-1079 | change | triaged | code-health-7 |  | todoService's upsert onto createIfAbsent (empties serviceLayout.test.ts's todoService exception) |
 | B-1080 | chore | landed | code-health-8 | prd/code-health-8 | Rewrite the existing plan-reference comments ('slice N', PRD names; about 500 lines in 381 files) to say what the code does |
-| B-1081 | change | in-progress | fixes-perf | prd/fixes-perf | Drop the savepoint a service's own transaction opens inside a sync write (two of a PATCH's round trips), keeping replayed DELETEs and nothingUpdated updates applied |
+| B-1081 | change | ready | fixes-perf | prd/fixes-perf | Drop the savepoint a service's own transaction opens inside a sync write (two of a PATCH's round trips), keeping replayed DELETEs and nothingUpdated updates applied |
 | B-1082 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/medications/medicationTags.browser.test.tsx: the list's Tag filter ?tag= narro… |
 | B-1083 | feature | triaged | quick-entry-4 |  | Jot: quick entry renamed Jot, opened from a raised center button in the phone tab bar into a… |
 | B-1084 | bug | landed | fixes-ui | prd/fixes-ui | Med time rows on the timeline (a round's folded doses, PassLogItem) have no ⋯ menu like every other… |
@@ -306,6 +306,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1113 | change | ready | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/components/ outside ui/ (part of B-907) |
 | B-1114 | change | in-progress | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in apps/web/app/routes/app/groups/ settings, planner, profile, todos, todo (part of B-907) |
 | B-1115 | change | in-progress | fixes-tooling | prd/fixes-tooling | Tests: drop word-for-word copy pins in the other apps/web/app/routes/ tests, medications excepted (part of B-907) |
+| B-1116 | bug | triaged | med-intervals |  | An interval dose answered just before a range starts drops its in-range slot, so visit prep undercounts and yesterday loses an early-answered midnight dose |
 
 ## Items
 
@@ -896,13 +897,14 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-965 · change · Group the tiny shared app helper chunks on the first /app load
 
-- status: in-progress
+- status: ready
 - prd: fixes-perf
 - owner: prd/fixes-perf
-- commit:
+- commit: 3ae86f548
 
 - 2026-11-27 (slice/fixes-perf/11): From fixes-perf slice 11 (B-960): after the icons group, the first /app load still fetches ~74 shared app chunks under 2 KB (lib/, components/, packages/data schema helpers) plus ~22 tiny React Router route-chunk stubs. A plain codeSplitting group over app code doesn't work: a group takes its modules' dependencies (includeDependenciesRecursively), so an entriesAware group with a merge threshold dragged rrule and yjs into the /app shell and blew the entry to 209 KB gz. includeDependenciesRecursively: false needs preserveEntrySignatures 'allow-extension' or false, which React Router's client build overrides to 'exports-only' (INVALID_OPTION). Options: a Vite plugin hook setting preserveEntrySignatures for the client build (check React Router's route exports still hold) with strictExecutionOrder, or Rolldown's experimentalInlineCommonChunks (experimental). Measure with the slice-11 bench (HTTP/1.1 is where it pays).
 - 2026-11-27 (prd/fixes-perf): Wave 3 (2026-11-27): written as fixes-perf slice 14 but not started: disk 5 GB free, under Risa's 10 GB stack line. Runs next wave as slice 14 (already in the plan) once there is space.
+- 2026-11-29 (slice/fixes-perf/14): Slice 14 (c23c8d15): app-helpers + landing-helpers groups (includeDependenciesRecursively false; a plugin sets preserveEntrySignatures allow-extension for the client build; no strictExecutionOrder). First /app timeline load 142 -> 133 JS files (static), 121 -> 112 requests; shaped HTTP/1.1 (1.6 Mbps/750 kbps/150 ms, web origin only) first row median 10.54 -> 10.05 s interleaved. Tried and dropped: strictExecutionOrder (+~45 KB gz on that load), experimentalInlineCommonChunks (needs preserveEntrySignatures false, which strips route modules' exports), helpers whose imports only the shell loads (85 files, but the app breaks after sign-in without strict order, and yjs reaches the shell with it). The rest of the small chunks import code outside startup (lib/sync, schema, ...) or are shared with public pages.
 
 ### B-972 · feature · Tags tab on the planner: a unified view listing all tags and the items tagged with each
 
@@ -1102,6 +1104,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 - 2026-11-28 (slice/test-time-gates-2/3): From test-time-gates-2 slice 3. After refreshing component-durations.json from run 46164085462, components run 46165126670 (48ac9bc6, green) took 303 s for shard 1's test step (gate: warn, not armed) against 216, 204 and 199 s for shards 2-4. By the table the four shards are even (432 s of files each), but shard 1's files ran 518 s against 344-374 s for the others: its files ran about 20% over the table while the rest ran 13-20% under, the same lean as run 46164085462 (shard 1 302 s). Slowest files in shard 1 (actual s, table s): ui/inScreens 49.7 (50.5), timeline/timelineHeader 37.0 (24), ui/primitives 24.0 (20.5), planner/plannerEvents 21.9 (15.3), timeline/timelineCarePeriods 21.3 (21.8), timeline/timelineJumpPaging 20.3 (14.3), ui/sheetGuard 18.7 (18), timeline/timelineQuickEntrySuggestions 17.9 (12.1). Find why shard 1 runs slower (which files share it, contention among the heavy timeline files), split or speed its slowest files, then arm components in scripts/ci/tiers.json on a run at most 275 s.
 - 2026-11-29 (slice/fixes-perf/15): fixes-perf 15: the slow shard rotates by runner pace (each shard slowest in 7-15 of 49 runs; one shard's files all run 0.75-1.23x together), not shard 1 or contention. Table now the median of 15 runs (refresh takes several ids). Reaching 275 s needs ~11% less work per shard (a 5th shard, or trims); gate left unarmed.
+- 2026-11-29 (prd/fixes-perf): fixes-perf slice 15 (merged 42395cdc7): shards.mjs refresh takes several runs and writes each file's median; table refreshed from 15 runs. The gate stays unarmed: the slowest shard follows runner pace (0.75x-1.23x), not files; under 275 s needs a 5th shard (ci.yml, tiers.json) or ~11% less work per shard. Left open for that.
 
 ### B-1040 · change · Act first, Undo after, app-wide: reversible actions run without a confirm, a longer Undo and a recent actions list to roll back; only irreversible or high-stakes actions still ask
 
@@ -1462,10 +1465,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1081 · change · Drop the savepoint a service's own transaction opens inside a sync write (two of a PATCH's round trips), keeping replayed DELETEs and nothingUpdated updates applied
 
-- status: in-progress
+- status: ready
 - prd: fixes-perf
 - owner: prd/fixes-perf
-- commit:
+- commit: 3ae86f548
 
 - 2026-11-28 (plan/code-health-3): Cut from B-369 by the code-health-3 planner, 2026-11-28: syncRegistry answers applied after a service's notFound, which only the savepoint keeps safe (skeptic s111); needs a design. code-health-3's statement budget test measures it.
 - 2026-11-28 (prd/code-health-3): Measured in code-health-3 slice 2 (packages/api/src/syncStatements.int.test.ts pins the ceilings): PATCH 7 (begin, savepoint, select, update, select re-read, release, commit), DELETE 8, replayed DELETE 8, ten-op write 52. The savepoint costs 2 per op (20 of 52). Also seen: a provider DELETE reads the row twice before updating, and a PATCH's re-read after the update could fold into it (update … returning).
@@ -1814,3 +1817,12 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit:
 
 - 2026-11-29 (prd/fixes-tooling): Split from B-907 (no word-for-word UI copy pins; keep built text and legally versioned text).
+
+### B-1116 · bug · An interval dose answered just before a range starts drops its in-range slot, so visit prep undercounts and yesterday loses an early-answered midnight dose
+
+- status: triaged
+- prd: med-intervals
+- owner:
+- commit:
+
+- 2026-11-29 (prd/med-intervals): Codex P2 on PR #391 (13a0a65), dueDoses.ts:461 intervalDoseSlots: the seed-removal filter drops an instance whose answer is before the range even when its due time (instance.at) is inside it. Filter only instances whose at is also before the range. Not live until wave 4 lands; small.
