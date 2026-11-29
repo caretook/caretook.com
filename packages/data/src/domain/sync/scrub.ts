@@ -95,10 +95,10 @@ export const SCRUB_SPECS = {
     document: true,
     summaries: { kind: "medicationChange", idKey: "medicationId" },
   },
-  // The schedule history carve-out: a pass keeps its time (schedules and
-  // missed doses read deleted passes at their times).
+  // The schedule history carve-out: a pass keeps its time and timing
+  // (schedules and missed doses read deleted passes at theirs).
   medication_pass: {
-    columns: { name: "empty", time: "keep", sort_order: "keep" },
+    columns: { name: "empty", time: "keep", timing: "keep", sort_order: "keep" },
     document: false,
   },
   recipient_allergy: {
@@ -197,8 +197,16 @@ const DOSE_KEPT = ["medicationId", "status", "scheduledFor", "passId", "passLogI
 /** What a medication change keeps while its medication is live: its schedule, in `before` and `after`. */
 const CHANGE_KEPT = ["medicationId", "change"] as const;
 const SUMMARY_KEPT = ["schedule", "dose"] as const;
-/** A pass's move keeps its pass and times; its name goes (`passName`, required, becomes ""). */
-const PASS_MOVE_KEPT = ["change", "passId", "beforeTime", "afterTime", "medicationIds"] as const;
+/** A pass's move keeps its pass, times and timings; its name goes (`passName`, required, becomes ""). */
+const PASS_MOVE_KEPT = [
+  "change",
+  "passId",
+  "beforeTime",
+  "afterTime",
+  "beforeTiming",
+  "afterTiming",
+  "medicationIds",
+] as const;
 /** A condition change keeps the condition and the change; its name goes (`conditionName` becomes ""). */
 const CONDITION_CHANGE_KEPT = ["conditionId", "change"] as const;
 
@@ -209,7 +217,7 @@ const CONDITION_CHANGE_KEPT = ["conditionId", "change"] as const;
  * - a dose: its slot and outcome while `medicationLive`, else only the medication and status;
  * - a medication change: its schedule and usual dose (`before`, `after`) while
  *   `medicationLive`, else only the medication and the change; a pass's move
- *   keeps its times and loses its name;
+ *   keeps its times and timings and loses its name;
  * - a condition change: the condition and the change.
  *
  * `medicationLive` says whether the medication the details name is live (the
