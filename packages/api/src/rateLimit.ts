@@ -1,6 +1,6 @@
-import type { RateLimiter } from "@caretook/data";
+import type { AuthUser, RateLimiter } from "@caretook/data";
 
-import { clientIpKey } from "@caretook/auth";
+import { clientIpKey, clientIpOf } from "@caretook/auth";
 import { createRateLimiter, postgresStore } from "@caretook/data";
 
 // Our limiter (`createRateLimiter` and its stores) lives in @caretook/data,
@@ -111,14 +111,15 @@ export type IpLimitName = keyof typeof IP_LIMITS;
 
 export type IpLimits = {
   /**
-   * Count a call to `procedure` on `name` from `clientIp` (keyed through
+   * Count a call to `caller` (an /rpc procedure as `rpc.<path>`, or a web
+   * route's path; named in the log) on `name` from `clientIp` (keyed through
    * `clientIpKey`): null when allowed (always when off), else the seconds to
    * wait, or `"noClientIp"` when production has no address to key on (a 400).
    */
   hit: (
     name: IpLimitName,
     clientIp: string | null | undefined,
-    procedure: string,
+    caller: string,
   ) => Promise<number | "noClientIp" | null>;
 };
 
@@ -154,11 +155,62 @@ export const createIpLimits = ({
     { limiter: RateLimiter; retryAfter: number }
   >;
   return {
-    hit: async (name, clientIp, procedure) => {
-      const key = clientIpKey(clientIp, `rpc.${procedure}`, env);
+    hit: async (name, clientIp, caller) => {
+      const key = clientIpKey(clientIp, caller, env);
       if (key === null) return "noClientIp";
       const { limiter, retryAfter } = byName[name];
       return (await limiter.hit(key, now())) ? null : retryAfter;
     },
   };
+};
+
+// ---------------------------------------------------------------------------
+// Signed-in web routes
+// ---------------------------------------------------------------------------
+
+let processUserLimits: UserLimits | undefined;
+let processIpLimits: IpLimits | undefined;
+
+/** The process's per-user limits, made on first use. */
+export const processUserLimitsOf = () => (processUserLimits ??= createUserLimits());
+/** The process's per-IP limits, made on first use. */
+export const processIpLimitsOf = () => (processIpLimits ??= createIpLimits());
+
+const tooManyResponse = (wait: number) =>
+  new Response("Too many requests. Wait a little and try again.", {
+    status: 429,
+    headers: { "retry-after": String(wait), "cache-control": "no-store", "content-type": "text/plain" },
+  });
+
+/**
+ * Counts a request to a signed-in web route (one outside /rpc, such as
+ * `/api/google/connect`) as a signed-in call: with no `authUser`, on
+ * `ip.signedInCeiling` for the request's client IP (`clientIpOf`); given
+ * one, on `user.default`. A route calls it first without the user (before
+ * any state or session read) and again once the session is read. Null when
+ * allowed; else the Response to answer with: a 429 with `retry-after`, or in
+ * production a 400 when the request has no client IP. Uses the process's
+ * limits unless given.
+ */
+export const limitSignedInRoute = async (
+  request: Request,
+  route: string,
+  {
+    authUser,
+    ipLimits,
+    userLimits,
+  }: { authUser?: Pick<AuthUser, "id"> | null; ipLimits?: IpLimits; userLimits?: UserLimits } = {},
+): Promise<Response | null> => {
+  if (authUser) {
+    const wait = await (userLimits ?? processUserLimitsOf()).hit("default", authUser.id);
+    return wait === null ? null : tooManyResponse(wait);
+  }
+  const wait = await (ipLimits ?? processIpLimitsOf()).hit(
+    "signedInCeiling",
+    clientIpOf(request.headers),
+    route,
+  );
+  if (wait === "noClientIp")
+    return new Response(null, { status: 400, headers: { "cache-control": "no-store" } });
+  return wait === null ? null : tooManyResponse(wait);
 };
