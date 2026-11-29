@@ -2,6 +2,7 @@ import type { DueMedication } from "@caretook/data";
 
 import {
   doseSchedule as planAhead,
+  intervalText,
   isError,
   medicationPassService,
   medicationService,
@@ -51,7 +52,7 @@ const weekdayOf = (day: string) =>
 export const doseSchedule = defineTool({
   name: "dose_schedule",
   title: "Dose schedule",
-  description: `The medication plan from today on, in the care recipient's day: for each day, each med time (such as Morning) or medication's own time, with its time and the medications and amounts given then, and the as-needed medications with their daily maximum. It is the plan, not what was given: for today's given, due and missed doses use todays_doses. From today by default, ${DOSE_SCHEDULE_DEFAULT_DAYS} days, at most ${DOSE_SCHEDULE_MAX_DAYS}.`,
+  description: `The medication plan from today on, in the care recipient's day: for each day, each med time (such as Morning) or medication's own time, with its time and the medications and amounts given then, and the as-needed medications with their daily maximum. A medication every few hours (interval) is at its own times: counted from the due time, each of its doses; counted from when given, only a next dose already set, since each one after is due an interval after the last is given (todays_doses has the next once one is given). It is the plan, not what was given: for today's given, due and missed doses use todays_doses. From today by default, ${DOSE_SCHEDULE_DEFAULT_DAYS} days, at most ${DOSE_SCHEDULE_MAX_DAYS}.`,
   scope: "read",
   input,
   annotations: READ_ANNOTATIONS,
@@ -110,6 +111,21 @@ export const doseSchedule = defineTool({
         })),
       })),
     }));
+    // Every few hours, by name: how each counts its doses.
+    const intervals = medications
+      .flatMap((m) =>
+        m.schedule.type === "interval"
+          ? [
+              {
+                medicationId: m.id,
+                medication: medicationTitle(m),
+                every: intervalText(m.schedule),
+                from: m.schedule.from,
+              },
+            ]
+          : [],
+      )
+      .sort((a, b) => a.medication.localeCompare(b.medication, undefined, { sensitivity: "base" }));
     const asNeeded = plan.asNeeded.map((a) => ({
       medicationId: a.medication.id,
       medication: medicationTitle(a.medication),
@@ -138,6 +154,16 @@ export const doseSchedule = defineTool({
         `${dayName(run.first)}${run.last === run.first ? "" : ` to ${dayName(run.last)}`}:`,
         ...run.lines,
       ]),
+      ...(intervals.length
+        ? [
+            `Every few hours: ${intervals.map((i) => `${i.medication}, ${i.every}`).join("; ")}.`,
+            ...(intervals.some((i) => i.from === "given")
+              ? [
+                  "From when given, each next dose is due an interval after the last one given, so only one already set is listed; todays_doses has the next.",
+                ]
+              : []),
+          ]
+        : []),
       ...(asNeeded.length
         ? [
             `As needed: ${asNeeded
@@ -146,6 +172,6 @@ export const doseSchedule = defineTool({
           ]
         : []),
     ].join("\n");
-    return { text, structured: { timeZone, from, days, asNeeded } };
+    return { text, structured: { timeZone, from, days, intervals, asNeeded } };
   },
 });

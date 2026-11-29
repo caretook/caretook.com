@@ -2,6 +2,7 @@ import type { DueDose, DueMedication } from "@caretook/data";
 
 import {
   doseText,
+  intervalText,
   dueDoses,
   duePasses,
   isError,
@@ -28,6 +29,8 @@ const toSlot = (
 ) => ({
   medicationId: slot.medication.id,
   medication: medicationTitle(slot.medication),
+  // "every 4 hours, from when given" for a medication every few hours, else null.
+  interval: slot.medication.schedule.type === "interval" ? intervalText(slot.medication.schedule) : null,
   amount: slot.amount,
   time: slot.time,
   at: zonedIso(slot.at, timeZone),
@@ -53,7 +56,7 @@ export const todaysDoses = defineTool({
   name: "todays_doses",
   title: "Today's doses",
   description:
-    "Today's medication doses in the care recipient's day, as the app's Today shows them: each med time (such as Morning, with its id for give_pass) or medication's own time with its medications and their state (upcoming, due, overdue, given, skipped, refused), who logged the answered ones, yesterday's missed doses, and as-needed medications with today's count against their maximum. For the days ahead, use dose_schedule.",
+    "Today's medication doses in the care recipient's day, as the app's Today shows them: each med time (such as Morning, with its id for give_pass) or medication's own time with its medications and their state (upcoming, due, overdue, given, skipped, refused), who logged the answered ones, yesterday's missed doses, and as-needed medications with today's count against their maximum. A medication every few hours (interval) is at its own times: today's doses so far and its next one, never the rest of the day laid out; counted from when given, the next is due an interval after the last answer, and an unanswered one stays overdue. For the days ahead, use dose_schedule.",
   scope: "read",
   input: z.object({}),
   annotations: READ_ANNOTATIONS,
@@ -148,7 +151,7 @@ export const todaysDoses = defineTool({
         `${r.name ?? r.time} (${r.time}, ${r.state}${r.passId ? `, id ${r.passId}` : ""}):`,
         ...r.slots.map(
           (s) =>
-            `  - ${s.medication}${s.amount ? `, ${s.amount}` : ""}: ${s.dose ? `${doseText({ status: s.dose.status, amount: s.amount })} at ${s.dose.loggedAt}` : s.status}`,
+            `  - ${s.medication}${s.amount ? `, ${s.amount}` : ""}${s.interval ? ` (${s.interval})` : ""}: ${s.dose ? `${doseText({ status: s.dose.status, amount: s.amount })} at ${s.dose.loggedAt}` : s.status}`,
         ),
       ].join("\n");
     const text = [
