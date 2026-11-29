@@ -3,6 +3,8 @@ import type { MedicationStatusChange } from "./medications.sync";
 
 import { MEDICATION_STOP_REASONS } from "@caretook/data/schema";
 
+import { formString } from "../core/form";
+
 // The status actions' form (Mark completed, Discontinue, Restart, Delete),
 // as the medication page and the edit sheet post it: which write it asks
 // for. Pure, so web:unit tests it; the routes' actions make the write
@@ -22,11 +24,6 @@ export const STATUS_FIELD = {
 
 export type StatusRequest = { intent: "remove" } | { intent: "status"; change: MedicationStatusChange };
 
-const text = (form: FormData, name: string) => {
-  const value = form.get(name);
-  return typeof value === "string" ? value.trim() : "";
-};
-
 const isStopReason = (value: string): value is MedicationStopReason =>
   (MEDICATION_STOP_REASONS as readonly string[]).includes(value);
 
@@ -40,15 +37,15 @@ export const isStatusIntent = (value: unknown): value is StatusIntent =>
  * reason, which the write refuses with its message.
  */
 export const statusRequestFromForm = (form: FormData): StatusRequest | null => {
-  const intent = text(form, STATUS_FIELD.intent);
+  const intent = formString(form, STATUS_FIELD.intent).trim();
   if (!isStatusIntent(intent)) return null;
   if (intent === "remove") return { intent: "remove" };
   if (intent === "restart") return { intent: "status", change: { status: "current" } };
-  const stoppedOn = text(form, STATUS_FIELD.stoppedOn) || undefined;
-  const stopNote = text(form, STATUS_FIELD.stopNote) || null;
+  const stoppedOn = formString(form, STATUS_FIELD.stoppedOn).trim() || undefined;
+  const stopNote = formString(form, STATUS_FIELD.stopNote).trim() || null;
   if (intent === "complete")
     return { intent: "status", change: { status: "completed", stoppedOn, stopNote } };
-  const reason = text(form, STATUS_FIELD.stopReason);
+  const reason = formString(form, STATUS_FIELD.stopReason).trim();
   return {
     intent: "status",
     change: { status: "discontinued", stopReason: isStopReason(reason) ? reason : null, stoppedOn, stopNote },
