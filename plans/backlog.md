@@ -14,7 +14,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | --- | ----- | ----- | --------- | ------------- |
 | `med-intervals-2` | — | `med-intervals` | `packages/data/src/db/schema/medications/`, `packages/data/src/db/migrations/`, `packages/data/src/domain/sync/scrub.ts`, `packages/api/src/syncRegistry.ts`, `packages/data/src/services/medicationPassService.ts`, `packages/data/src/services/assistantActionService.ts`, `packages/api/src/connectors/tools/todaysDoses.ts`, `packages/api/src/connectors/tools/doseSchedule.ts`, `powersync/sync-config.yaml`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/medications/` | Interval Med times and as-needed Med times; part 2 of B-938 (B-981) |
 | `onboarding-3` | — | `onboarding-2` | `apps/web/app/lib/app-shell/setupNudges`, `apps/web/app/lib/app-shell/gettingStarted`, `apps/web/app/routes/app/groups/layout/`, `apps/web/app/routes/app/groups/settings/members/InviteSheet.tsx`, `apps/web/app/lib/care-groups/urls.ts`, `apps/web/app/lib/care-groups/members.sync.ts`, `packages/data/src/db/schema/app-shell/userPreferences.ts`, `packages/data/src/db/seeds/setupDismissed`, `apps/web/app/routes/app/groups/timeline/` | — |
-| `fixes-bug` | standing | — | `packages/api/src/connectors/tools/readSupport.ts`, `packages/api/src/connectors/tools/listTimeline.ts`, `packages/api/src/connectors/tools/search.ts`, `packages/api/src/connectors/tools/upcoming.ts`, `packages/api/src/connectors/tools/listTodos.ts`, `packages/api/src/connectors/tools/listMedications.ts`, `packages/api/src/connectors/tools/listProviders.ts`, `packages/api/src/connectors/tools/listTags.ts`, `packages/api/src/connectors/tools/taggedItems.ts`, `packages/api/src/connectors/tools/recipientProfile.ts`, `packages/data/src/domain/search/`, `packages/data/src/services/search.int.test.ts` | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
+| `fixes-bug` | standing | — | `packages/data/src/db/migrate`, `packages/data/src/db/roles/`, `packages/data/scripts/`, `apps/web/app/.server/deployEnv`, `packages/notifications/src/config` | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
 | `jot` | done | — | `apps/web/app/components/quick-entry/`, `apps/web/app/routes/app/layout/`, `apps/web/app/components/ui/Sheet.tsx`, `apps/web/app/components/ui/ToastView.tsx`, `apps/web/app/lib/app-shell/keyboard.ts`, `apps/web/app/app.css`, `apps/web/app/routes/app/groups/timeline/route.tsx`, `apps/web/app/routes/app/groups/timeline/timelineWithBox`, `apps/web/app/routes/app/groups/timeline/timelineWorld`, `packages/data/src/db/schema/assistant/quickEntry` | — |
 | `fixes-ui` | standing | — | — | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
 | `marketing-3` | done | — | `apps/web/app/routes/marketing/sections/`, `apps/web/app/routes/marketing/home/`, `apps/web/app/routes/marketing/features/`, `apps/web/app/routes/marketing/layout/`, `apps/web/app/routes/marketing/accessibility/`, `apps/web/app/routes/marketing/contact/route.tsx`, `apps/web/app/routes/marketing/site/pages.ts`, `apps/web/app/routes/marketing/routes.ts`, `scripts/browser-checks/marketing.spec.mjs`, `docs/research/` | to write: marketing copy and site refresh (B-887, B-888, B-855, B-836, B-563, B-829); split from the held marketing topic 2026-11-28 by the user |
@@ -137,7 +137,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `sync-safety-3` | done | `sync-safety-2` | `packages/data/src/db/client.ts`, `packages/data/src/domain/sync/`, `packages/data/src/errors/sync.ts`, `packages/api/src/sync.ts`, `packages/api/src/syncRegistry.ts`, `packages/api/src/testing.ts`, `apps/web/app/lib/sync/uploader.ts`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/app-shell/unsavedChanges`, `apps/web/app/routes/app/settings/not-saved/` | A device write lands whole (B-294): savepoints, the server applies a write in one transaction, the uploader sends whole writes, one line per write on Changes not saved. Plan: plans/sync-safety-3-plan.md |
 | `care-booklet` | done | `data-rights` | `apps/web/app/routes/app/groups/booklet/`, `apps/web/app/lib/booklet/`, `apps/web/app/lib/app-shell/appUrls.ts`, `apps/web/app/routes.ts`, `scripts/project/check-areas.d/booklet`, `apps/web/app/routes/app/groups/profile/ProfileHeader.tsx`, `apps/web/app/routes/app/groups/profile/profile.browser.test.tsx`, `apps/web/app/routes/app/groups/profile/print/index.ts`, `apps/web/app/routes/app/groups/medications/print/index.ts`, `apps/web/app/routes/app/groups/medications/print/week/index.ts` | Printed care booklet (B-918): profile front page, medication list, weekly sheet, emergency sheet, providers list; pick pages by hand. Released 2026-11-28 after inline triage; guide pages (B-919) in care-booklet-2. |
 | `marketing-4` | done | `care-booklet` | `apps/web/app/routes/marketing/features/content`, `apps/web/app/routes/marketing/home/content`, `apps/web/app/routes/marketing/faq/content` | Marketing for the printed care booklet (B-1035), once care-booklet lands. Describe two-way (written notes coming back through a connected AI) only for sheets whose read-back has shipped: the weekly medication sheet (B-917) now, the rest with care-booklet-2. **The user reviews and approves the copy during planning:** the planner files an ask (--waits) with each proposed page change and its draft text, and lands the plan only after the user approves. |
-| `care-booklet-2` | — | `care-booklet`, `care-booklet-3` | — | Connector read-back: a member's AI reads photos of the hand-filled todo sheet (B-1026) and the booklet's write-in sheets (B-1034). Guide pages (B-919) moved to care-booklet-guides 2026-11-29. |
+| `care-booklet-2` | — | `care-booklet`, `care-booklet-3` | — | Connector read-back: a member's AI reads photos of the hand-filled todo sheet (B-1026) and the booklet's write-in sheets (B-1034). Also the medication chart's time given and whole Med time marks (B-1169) with their read-back (B-1170). Guide pages (B-919) moved to care-booklet-guides 2026-11-29. |
 | `med-intervals` | done | `connectors-3` | `packages/data/src/db/schema/medications/`, `apps/web/app/lib/medications/`, `apps/web/app/routes/app/groups/medications/`, `packages/data/src/services/assistantActionService.ts`, `packages/data/src/services/medicationService.ts`, `packages/api/src/connectors/tools/` | Every-N-hours schedules for medications and Med times (B-938). |
 | `i18n` | alone | `simple-mode` | `apps/web/app/components/`, `apps/web/app/lib/core/format.ts`, `packages/data/`, `apps/web/app/root.tsx`, `packages/notifications/`, `pnpm-workspace.yaml`, `scripts/build/budget.json` | [PRD](i18n-prd.md), [plan](i18n-plan.md): 11 slices, waves 1 → 2 → (3, 4, 5, 6) → (7, 8, 9, 10) → 11: a per-user language (English and Spanish, AI-drafted, review before launch) in `user.preferences` with a cookie for server rendering; typed catalogs on `i18next` and `react-i18next`; format helpers, error codes and label maps take the language; the app swept area by area; emails, the invite's language, calendar text and the public site at `/es/`; a lint rule against literal text (`eslint-plugin-i18next`, dev). Quick entry is a plain box for non-English users; search matching, the connector and `/admin` stay English (B-209). Slice 8 adds a migration (one nullable invite column); three dependencies approved 2026-11-21; slice 1 needs a stack. **Ready to start** once its start condition holds · Depends on: `list-filters` (last item B-249), `planner-2` (last item B-248), the current `quick-fixes` wave and `simple-mode` (last items B-221, B-400) in `dev`; **runs alone** (tooling-only work beside it) · Hot files: every user-facing string: all `/app`, sign-in and marketing routes, `components/`, `lib/core/format.ts` and the other format helpers, the label maps in `packages/data` schema, `userPreferences.ts`, `root.tsx`, the service worker, `packages/notifications` templates and registry, the invite schema and service, `calendarText.ts`, ESLint config, `pnpm-workspace.yaml`, `scripts/build/budget.json` |
 | `tags-4` | done | `tags-3` | `apps/web/app/routes/app/groups/planner/`, `apps/web/app/lib/appointments/urls.ts`, `apps/web/app/lib/tags/tagItems`, `apps/web/app/lib/search/search.sync.ts`, `apps/web/app/routes/app/groups/search/loadSearch.ts`, `apps/web/app/routes/app/groups/search/EntryResultItem.tsx`, `apps/web/app/routes/app/groups/search/ProviderResultItem.tsx`, `packages/data/src/db/schema/app-shell/userPreferences.ts`, `packages/data/src/db/schema/schemaExports.test.ts`, `packages/api/src/app-shell/me.ts`, `packages/api/src/router.int.test.ts`, `apps/web/app/lib/app-shell/me.ts` | — |
@@ -194,12 +194,12 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-325 | change | triaged | hosting |  | Native readiness: no top safe-area inset on the header or sticky day headers (viewport-fit=cover), and /app is a blank page on cold start for up to about 4 s (HydrateFallback returns null) |
 | B-340 | change | staging | connectors-6 | prd/connectors-6 | A member in two groups can connect a given assistant to only one (one grant per user and client) |
 | B-343 | bug | triaged | hosting |  | The break-glass database grant (pnpm db:access grant) very likely fails on Neon: it sends a SCRAM verifier, which the runbook records Neon rejecting |
-| B-344 | bug | triaged | fixes-bug |  | The migrator can silently skip a migration whose journal timestamp is older than the last applied one; nothing guards it |
-| B-345 | bug | triaged | fixes-bug |  | No lock_timeout, statement_timeout or idle_in_transaction_session_timeout anywhere: a migration queued behind a PowerSync snapshot blocks every query on that table |
-| B-346 | bug | triaged | fixes-bug |  | Staging's self-check and mail allowlist fail open when APP_ENV is missing or mistyped in Vercel |
+| B-344 | bug | in-progress | fixes-bug | prd/fixes-bug | The migrator can silently skip a migration whose journal timestamp is older than the last applied one; nothing guards it |
+| B-345 | bug | in-progress | fixes-bug | prd/fixes-bug | No lock_timeout, statement_timeout or idle_in_transaction_session_timeout anywhere: a migration queued behind a PowerSync snapshot blocks every query on that table |
+| B-346 | bug | in-progress | fixes-bug | prd/fixes-bug | Staging's self-check and mail allowlist fail open when APP_ENV is missing or mistyped in Vercel |
 | B-347 | change | triaged | hosting |  | Deploy order: migrate, roles and sync config run before vercel build, so a build failure leaves the database ahead of the code; a smoke failure has no rollback |
 | B-348 | chore | triaged | hosting |  | Purge what is never purged: expired session rows (IP, user agent), expired OAuth access and refresh tokens, failed outbox rows, unused oauth_client rows |
-| B-349 | bug | triaged | fixes-bug |  | packages/data/scripts/run.ts prints the raw failure cause to public Action logs (query params: staff emails, reasons, seed password hashes) |
+| B-349 | bug | in-progress | fixes-bug | prd/fixes-bug | packages/data/scripts/run.ts prints the raw failure cause to public Action logs (query params: staff emails, reasons, seed password hashes) |
 | B-350 | chore | triaged | hosting |  | Bind local Postgres and PowerSync to 127.0.0.1 (they listen on all interfaces with repo-known credentials) |
 | B-351 | feature | triaged | hosting |  | Monitoring and alerting with no health data: cron failures (the calendar cron returns 200 when a step fails), replication-slot lag, 5xx rate, failed mail, uptime |
 | B-352 | chore | triaged | hosting |  | Write and run a restore drill before production (Neon point-in-time restore, then the PowerSync slot and re-snapshot, then devices holding newer rows), and confirm the vendor 'to confirm' cells in ops/data-copies.md |
@@ -298,11 +298,15 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1161 | bug | triaged | fixes-ui |  | Sign-in two-factor step: a locked account (ACCOUNT_TEMPORARILY_LOCKED, 15 minutes) shows the generic 'wait a minute' message |
 | B-1162 | change | triaged | code-health-15 |  | FormData text reads onto core/form.ts formString: the local text helpers in contactForm, periodFormData, providerFormData, todoFormData, detailsFormData, basicsFormData, helpActions, accountActions, suppressionsData, and the inline typeof reads in devices, assistants, home route, memberContact, PublicForm |
 | B-1163 | chore | landed | fixes-nit | prd/fixes-nit | Leftovers of code-health-9: libLayout.test.ts's comment says files still hold SQL, and three trimmed wordings in components.md |
-| B-1164 | bug | ready | fixes-bug | prd/fixes-bug | Connector read tools leave record ids (and nextCursor) out of their text, so an assistant that reads only text can't append, update, tag or page |
-| B-1165 | bug | ready | fixes-bug | prd/fixes-bug | Server search: a quoted phrase with a hyphenated word finds nothing when a word comes before it ("dentist follow-up") |
+| B-1164 | bug | landed | fixes-bug | prd/fixes-bug | Connector read tools leave record ids (and nextCursor) out of their text, so an assistant that reads only text can't append, update, tag or page |
+| B-1165 | bug | landed | fixes-bug | prd/fixes-bug | Server search: a quoted phrase with a hyphenated word finds nothing when a word comes before it ("dentist follow-up") |
 | B-1166 | change | triaged | quick-entry-5 |  | Jot decides by the text's length whether words go in the title or the body, the same way for notes and events |
 | B-1167 | bug | triaged | fixes-bug |  | Connector dose and overview read tools (todays_doses, dose_schedule, past_doses, latest_vitals, group_overview) leave record ids out of their text (rest of B-1164) |
 | B-1168 | change | triaged | fixes-ui |  | Tabs redesigned to match the phone footer nav: a floating rounded bar with the active tab as an inset tinted pill, keeping each section's accent colour for the active highlight |
+| B-1169 | change | triaged | care-booklet-2 |  | Medication chart (weekly sheet): room to write the time given on each dose, and each Med time's header row markable once per day (G, S or R, time, initials) when every med in it got the same answer |
+| B-1170 | feature | triaged | care-booklet-2 |  | Connector: log_past_doses takes the time given written on the medication chart, and one Med time mark answers all its doses, instead of logging each at its scheduled time |
+| B-1171 | change | triaged | fixes-ui |  | Care booklet page picker: one 'Unselect all' button that turns into 'Select all' |
+| B-1172 | change | triaged | fixes-ui |  | Every individual print page links to the Print care booklet screen |
 
 ## Items
 
@@ -475,9 +479,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-344 · bug · The migrator can silently skip a migration whose journal timestamp is older than the last applied one; nothing guards it
 
-- status: triaged
+- status: in-progress
 - prd: fixes-bug
-- owner:
+- owner: prd/fixes-bug
 - commit:
 
 - 2026-11-21 (Robert Bo Davis): Code review 2026-11-21, from a reviewer's reading, not re-verified by the backlog session. drizzle-orm 0.45 applies by 'when', with no per-file check; parallel PRDs renumber migrations. Fix idea: a unit test that 'when' strictly increases in file order, and a deploy step comparing the journal count with drizzle.__drizzle_migrations. The reviewer could not read the journal, so today's state is unverified. Also: all pending migrations run in one transaction (the runbook says one each).
@@ -485,9 +489,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-345 · bug · No lock_timeout, statement_timeout or idle_in_transaction_session_timeout anywhere: a migration queued behind a PowerSync snapshot blocks every query on that table
 
-- status: triaged
+- status: in-progress
 - prd: fixes-bug
-- owner:
+- owner: prd/fixes-bug
 - commit:
 
 - 2026-11-21 (Robert Bo Davis): Code review 2026-11-21, from a reviewer's reading, not re-verified by the backlog session. db/client.ts, migrate.ts, roles/rolesSql.ts. ALTER ROLE caretook_app SET … in rolesSql, and SET lock_timeout in the migrate script. Related: enum CHECKs are dropped and re-added validated under ACCESS EXCLUSIVE (use NOT VALID then VALIDATE).
@@ -495,9 +499,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-346 · bug · Staging's self-check and mail allowlist fail open when APP_ENV is missing or mistyped in Vercel
 
-- status: triaged
+- status: in-progress
 - prd: fixes-bug
-- owner:
+- owner: prd/fixes-bug
 - commit:
 
 - 2026-11-21 (Robert Bo Davis): Code review 2026-11-21, from a reviewer's reading, not re-verified by the backlog session. apps/web/app/.server/deployEnv.ts:251, packages/notifications/src/config.ts:88. Require APP_ENV whenever VERCEL is set. The seed guard also trusts the APP_ENV label, not the database's identity.
@@ -523,9 +527,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-349 · bug · packages/data/scripts/run.ts prints the raw failure cause to public Action logs (query params: staff emails, reasons, seed password hashes)
 
-- status: triaged
+- status: in-progress
 - prd: fixes-bug
-- owner:
+- owner: prd/fixes-bug
 - commit:
 
 - 2026-11-21 (Robert Bo Davis): Code review 2026-11-21, from a reviewer's reading, not re-verified by the backlog session. run.ts:18. Extends B-183.
@@ -1510,6 +1514,8 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-29 (plan/med-intervals-2): Planned (plan/med-intervals-2, 2026-11-29): the user split interval Med times (a561 'Rework and split', after skeptic send-backs s147, s148): med-intervals-2 = storage, engine, server and device reads (B-981, 6 slices); med-intervals-3 = current-round rule, round lookups, Med time form (B-1159); med-intervals-4 = as-needed Med times (B-1160) and the as-needed minimum gap (B-1146); care-booklet-4 now after med-intervals-4.
 - 2026-11-29 (prd/med-intervals-2): From med-intervals-2 slice 1: before the form can save a timing, the device must carry it: medications.sync.ts (withoutPass call), medicationPasses.sync.ts (toPass, PassRow, updatePass); and booklet/pages/schedule.tsx calls slotTimes directly, so an interval Med time would drop off that page.
 - 2026-11-29 (prd/med-intervals-2): From med-intervals-2 slice 4, known limits: (a) a dose logged late to the old round just before the next is due leaves the next round on time with no doseWarnings warning (given 13:50, round 14:05); (b) in the repeated fall-back hour a second medication's dose within the window of the repeated time reads as the later round; (c) an offline device logging an interval round after the Med time went back to a clock time can still answer that day's clock slot; (d) DoseRecordInput and DoseScheduleInput type passes without timing.
+- 2026-11-29 (prd/med-intervals-2): From med-intervals-2 slice 6: (a) medications.sync.ts checkPasses calls withoutPass with only id and time, so a save naming an interval Med time deleted meanwhile turns its slot into a clock time; (b) removePass already reads timing through toPass and rewrites to the interval rule, updatePass still can't write a timing; (c) by reasoning, not reproduced: last answers are taken per medication, not per shared chain, on the device and the server's answerRuns alike, so overlapping extra doses across two medications of one Med time could seed a different chain than the full history (every 4 h: B 19:00, A 20:00 and 21:30, B 23:00); fix both sides together or slot ids differ.
+- 2026-11-29 (prd/med-intervals-2): From med-intervals-2 slice 3: the device's updatePass must write timing, use passOtherSlotsIssue over the same set as the service (not deleted, any status: a stopped medication with another slot blocks too and is named) and set a new interval Med time's time from its first dose, or device and server disagree. Decide there whether only current medications should block (the Med times tab lists only current ones). A stale replay of an older interval PATCH after a newer timing and a mixed schedule is refused, not applied.
 
 ### B-1160 · feature · As-needed Med times: a Med time given as needed, its medications together (B-981's other half, split by the user a561)
 
@@ -1550,7 +1556,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1164 · bug · Connector read tools leave record ids (and nextCursor) out of their text, so an assistant that reads only text can't append, update, tag or page
 
-- status: ready
+- status: landed
 - prd: fixes-bug
 - owner: prd/fixes-bug
 - commit: 4aaa5d8da
@@ -1559,7 +1565,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1165 · bug · Server search: a quoted phrase with a hyphenated word finds nothing when a word comes before it ("dentist follow-up")
 
-- status: ready
+- status: landed
 - prd: fixes-bug
 - owner: prd/fixes-bug
 - commit: 484feb403
@@ -1604,3 +1610,39 @@ Scope: change tabLook.tsx only where possible, so all five places follow. Active
 - 2026-11-29 (Robert Bo Davis): Approved by the user 2026-11-29: 'A is the way' (pass-1.html, option A). Build: 48px bar, 2px edge, solid --tab-bar-surface (base-100 light, base-300 dark; no glass, no blur), the footer nav's shadow, fully rounded; the active tab a pill inset 4px that slides (--motion; none under reduced motion); accent's soft look where a section passes one, else --nav-current-fill with --nav-current-ink (sign-in, forms, Easy roles). Replaces the 'Undecided' line above. Keep labels, counts, markers, sideways scroll (the pill scrolls with its tab), focus ring, 44px targets, print. Full width with equal tabs on phones, fit to tabs from sm, as today. tabLook.tsx, TabNav, FormTabs; component tests for the pill and contrast in both themes; update docs/domain/ui-kit.md. The mockup is at /Users/bo/git/caretook/caretook.com/.local/tabs-redesign/pass-1.html (gitignored: read it by that absolute path from a worktree).
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'I don't love the text color change on selected. Can we stick to white on dark and primary on light? how does that look'. Shown as pass 2 (same file and link, first new section); back to inbox until they approve it. Selected text: primary in light, white in dark, everywhere; the pill keeps the accent tint. Bar and pill stay as approved (option A).
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29, on pass 2: 'nope black on light mode as ell'. Final text rule, replacing every ink line above: selected tab text and icon are black in light (base-content) and white in dark, on every tab bar, accented or not; only the pill carries color (accent soft fill, else --nav-current-fill). The rest of option A stands. Mockup pass 3, same file and link, first new section.
+
+### B-1169 · change · Medication chart (weekly sheet): room to write the time given on each dose, and each Med time's header row markable once per day (G, S or R, time, initials) when every med in it got the same answer
+
+- status: triaged
+- prd: care-booklet-2
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'The medication chart needs a bit more work. It needs a time given. And the "med time" header should be able to be marked as one set with the same data when all individual meds were G,S, or R. Though it is giong to get messy. See what the system comes up with.' The planner designs it; no mockup was asked for. Today (components/print/weekly/WeeklyChart.tsx, shared by the booklet and print/week): DoseCell has G/S/R boxes and an initials line, a time only for interval doses; the as-needed rows already have a Time line; a Med time's header is one cell across all eight columns (colSpan 8) with no marks. Mess to avoid: day columns are 11% wide, so a Time line in every cell adds height; a header mark and single marks that disagree need a printed rule; a Med time with no dose on a day needs an empty header cell; keep boxes separate and square so a photo reads them; landscape fit; MarksLine/WriteIn conventions (docs/domain/booklet.md).
+
+### B-1170 · feature · Connector: log_past_doses takes the time given written on the medication chart, and one Med time mark answers all its doses, instead of logging each at its scheduled time
+
+- status: triaged
+- prd: care-booklet-2
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): Pairs with B-1169 (same user request, 2026-11-29); land them together. Today sheetDoseMarkZSchema (schema/medications/doseRecord.ts) has medicationId, day, scheduled time, at (a fall-back disambiguator, not a given time), status and note; logPastDoses logs at the scheduled time, so a written time would be lost. Decide how a Med time mark expands to its doses and what a disagreeing single mark does. Never changes a dose already logged.
+
+### B-1171 · change · Care booklet page picker: one 'Unselect all' button that turns into 'Select all'
+
+- status: triaged
+- prd: fixes-ui
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'also need an "unselect all" that tuns into "select all" option on the pages to print selector'. Where: routes/app/groups/booklet/route.tsx, the checklist driven by ?pages= (all ticked when absent). One button that changes label. Not specified: the label when only some are ticked (proposed: Unselect all while any is ticked, Select all when none is). Go through the same asked ref and replace navigation as tick, so quick ticks still count. Reuse a shared select all control if there is one. Component test in booklet.browser.test.tsx.
+
+### B-1172 · change · Every individual print page links to the Print care booklet screen
+
+- status: triaged
+- prd: fixes-ui
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'all individual print pages should have a link to the "print care booklet" screen.' Three print routes today, each with its own on-screen controls: medications/print/route.tsx (list), medications/print/week/route.tsx (chart), profile/print/route.tsx (emergency sheet). The link goes to appUrls.booklet(groupId), named 'Print care booklet' as in ProfileHeader.tsx; one shared control on all three, never printed (print:hidden). Printing from an entry's own page (entry/EntryPageHeader.tsx) is not a print page and is out of scope unless the user says so; staff access codes (admin) are unrelated. Component test: each route shows the link.
