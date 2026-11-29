@@ -1,0 +1,195 @@
+import type { DeviceRoute } from "../../../../../test/device";
+
+import { describe, expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { authMessages } from "~/lib/auth/authMessages";
+import { cachedSessionUser } from "~/lib/auth/session";
+import * as settingsLayout from "../layout/route";
+import * as account from "./route";
+import { BACKUP_CODES_HELP } from "./TwoFactorCard";
+import { CODE_REQUIRED, TURNED_OFF, WRONG_CODE, WRONG_PASSWORD } from "./useTwoFactor";
+import { renderWithDevice } from "../../../../../test/device";
+import { TEST_USER } from "../../../../../test/fixtures";
+
+// The two-factor card: turning it on behind the password, setup's key, link
+// and code, the backup codes from the enable answer shown once, and new codes
+// and turning it off behind the password. That the server keeps setup pending
+// until a code verifies, and replaces the session, is Better Auth's.
+
+const URL = "/app/settings/account";
+const ROUTES: DeviceRoute[] = [
+  {
+    path: "/app/settings",
+    module: settingsLayout,
+    children: [{ path: URL, module: account }],
+  },
+];
+
+const PASSWORD = "lantern orchard ribbon";
+const SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+const TOTP_URI = `otpauth://totp/Caretook:alex.moreno%40example.com?secret=${SECRET}&issuer=Caretook&digits=6&period=30`;
+const RIGHT_CODE = "246810";
+const SETUP_CODES = Array.from({ length: 10 }, (_, i) => `setup-${String(i).padStart(4, "0")}`);
+const NEW_CODES = Array.from({ length: 10 }, (_, i) => `fresh-${String(i).padStart(4, "0")}`);
+
+/** Better Auth's error answer. */
+const refused = (code: string, status = 400) => Response.json({ code, message: code }, { status });
+
+/** Better Auth's two-factor endpoints and `/get-session`, recording what's sent. */
+const authServer = (on = false) => {
+  const server = {
+    on,
+    sent: [] as { path: string; body: unknown }[],
+    log: [] as string[],
+    api: {} as Record<string, (input: unknown) => unknown>,
+  };
+  const passwordOk = (body: unknown) => (body as { password?: string }).password === PASSWORD;
+  const endpoint = (path: string, answer: (body: unknown) => unknown) => {
+    server.api[`/api/auth/two-factor/${path}`] = (body) => {
+      server.sent.push({ path, body });
+      server.log.push(path);
+      return answer(body);
+    };
+  };
+  server.api["me.get"] = () => ({ id: TEST_USER.id, avatar: { color: null, icon: null } });
+  server.api["/api/auth/get-session"] = () => {
+    server.log.push("session");
+    return {
+      session: { id: "session-fictional", userId: TEST_USER.id },
+      user: { ...TEST_USER, emailVerified: true, twoFactorEnabled: server.on },
+    };
+  };
+  endpoint("enable", (body) =>
+    passwordOk(body)
+      ? { method: "totp", totpURI: TOTP_URI, backupCodes: SETUP_CODES }
+      : refused("INVALID_PASSWORD"),
+  );
+  endpoint("verify-totp", (body) => {
+    if ((body as { code?: string }).code !== RIGHT_CODE) return refused("INVALID_CODE", 401);
+    server.on = true;
+    return { token: "token-fictional", user: { ...TEST_USER } };
+  });
+  endpoint("generate-backup-codes", (body) =>
+    passwordOk(body) ? { status: true, backupCodes: NEW_CODES } : refused("INVALID_PASSWORD"),
+  );
+  endpoint("disable", (body) => {
+    if (!passwordOk(body)) return refused("INVALID_PASSWORD");
+    server.on = false;
+    return { status: true };
+  });
+  return server;
+};
+
+const open = (server: ReturnType<typeof authServer> | null, on = false) =>
+  renderWithDevice({
+    route: ROUTES,
+    url: URL,
+    user: { ...TEST_USER, twoFactorEnabled: on },
+    ...(server ? { api: server.api, connected: true } : {}),
+  });
+
+const card = () => page.getByRole("region", { name: "Two-factor sign-in" });
+const state = () => card().getByCss("[data-two-factor]");
+const press = (name: string) => userEvent.click(card().getByRole("button", { name, exact: true }));
+const typePassword = (password: string) => userEvent.fill(card().getByLabelText(/Your password/), password);
+const typeCode = (code: string) => userEvent.fill(card().getByLabelText(/6-digit code/), code);
+const shownCodes = () =>
+  Array.from(document.querySelectorAll("[data-backup-codes] li"), (li) => li.textContent);
+
+describe("the two-factor card", () => {
+  test("turning on asks for the password; a wrong one says so and shows no key", async () => {
+    const server = authServer();
+    await open(server);
+    await expect.element(state()).toHaveAttribute("data-two-factor", "off");
+    await press("Turn on");
+    await typePassword("not my password");
+    await press("Continue");
+    await expect.element(card().getByRole("alert")).toHaveTextContent(WRONG_PASSWORD);
+    expect(server.sent).toEqual([{ path: "enable", body: { password: "not my password" } }]);
+    expect(document.querySelector("[data-setup-key]")).toBeNull();
+    await expect.element(state()).toHaveAttribute("data-two-factor", "password");
+  });
+
+  test("setup shows the key and link; a wrong code stays off; the right one shows the enable answer's codes", async () => {
+    const server = authServer();
+    await open(server);
+    await press("Turn on");
+    await typePassword(PASSWORD);
+    await press("Continue");
+    await expect.element(card().getByCss("[data-setup-key]")).toHaveTextContent(SECRET);
+    const link = card().getByCss("[data-otpauth]");
+    await expect.element(link).toHaveAttribute("href", TOTP_URI);
+    expect(link.element().getAttribute("href")).toMatch(/^otpauth:\/\//);
+
+    await typeCode("12345");
+    await press("Turn on");
+    await expect.element(card().getByRole("alert")).toHaveTextContent(CODE_REQUIRED);
+    expect(server.log).toEqual(["enable"]);
+
+    await typeCode("135791");
+    await press("Turn on");
+    await expect.element(card().getByRole("alert")).toHaveTextContent(WRONG_CODE);
+    await expect.element(state()).toHaveAttribute("data-two-factor", "setup");
+    expect(server.on).toBe(false);
+
+    await typeCode("246 810");
+    await press("Turn on");
+    await expect.element(card().getByText(BACKUP_CODES_HELP)).toBeVisible();
+    expect(shownCodes()).toEqual(SETUP_CODES);
+    expect(server.sent.at(-1)).toEqual({ path: "verify-totp", body: { code: RIGHT_CODE } });
+    // The session is checked at once, and the known user says it's on.
+    await expect.poll(() => cachedSessionUser()?.twoFactorEnabled).toBe(true);
+    expect(server.log).not.toContain("generate-backup-codes");
+    expect(server.log.slice(server.log.lastIndexOf("verify-totp"))).toEqual(["verify-totp", "session"]);
+
+    await press("Done");
+    await expect.element(state()).toHaveAttribute("data-two-factor", "on");
+    expect(document.querySelector("[data-backup-codes]")).toBeNull();
+  });
+
+  test("on: new backup codes and turning off each need the password; off returns to off", async () => {
+    const server = authServer(true);
+    await open(server, true);
+    await expect.element(state()).toHaveAttribute("data-two-factor", "on");
+
+    await press("New backup codes");
+    await typePassword("not my password");
+    await press("Make new codes");
+    await expect.element(card().getByRole("alert")).toHaveTextContent(WRONG_PASSWORD);
+    await typePassword(PASSWORD);
+    await press("Make new codes");
+    await expect.element(card().getByText(BACKUP_CODES_HELP)).toBeVisible();
+    expect(shownCodes()).toEqual(NEW_CODES);
+    expect(server.sent.at(-1)).toEqual({ path: "generate-backup-codes", body: { password: PASSWORD } });
+    await press("Done");
+
+    await press("Turn off");
+    await typePassword("not my password");
+    await press("Turn off");
+    await expect.element(card().getByRole("alert")).toHaveTextContent(WRONG_PASSWORD);
+    expect(server.on).toBe(true);
+    await typePassword(PASSWORD);
+    await press("Turn off");
+    await expect.element(state()).toHaveAttribute("data-two-factor", "off");
+    await expect.element(card().getByRole("status")).toHaveTextContent(TURNED_OFF);
+    expect(server.sent.at(-1)).toEqual({ path: "disable", body: { password: PASSWORD } });
+    await expect.poll(() => cachedSessionUser()?.twoFactorEnabled).toBe(false);
+  });
+
+  test("offline says so, and a double tap sends one request", async () => {
+    const offline = await open(null);
+    await press("Turn on");
+    await typePassword(PASSWORD);
+    await press("Continue");
+    await expect.element(card().getByRole("alert")).toHaveTextContent(authMessages.offline);
+    await offline.screen.unmount();
+
+    const server = authServer();
+    await open(server);
+    await press("Turn on");
+    await typePassword(PASSWORD);
+    await userEvent.dblClick(card().getByRole("button", { name: "Continue" }));
+    await expect.element(card().getByCss("[data-setup-key]")).toBeVisible();
+    expect(server.log.filter((path) => path === "enable")).toHaveLength(1);
+  });
+});
