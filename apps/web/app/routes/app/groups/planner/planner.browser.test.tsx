@@ -36,8 +36,8 @@ import { UPCOMING_TICK_MS } from "./useUpcomingData";
 import { localDate } from "@caretook/data/domain";
 
 // The Planner on the test device (from upcoming.mjs; the section current in
-// the tab bar and the header is frame.browser.test.tsx's): the shared header on its three tabs (the heading,
-// Upcoming, Past and Todos, the Add menu), the Filter menu, the Upcoming tab's list (order, days, Now, all
+// the tab bar and the header is frame.browser.test.tsx's): the shared header on its four tabs (the heading,
+// Upcoming, Past, Todos and Tags, the Add menu), the Filter menu, the Upcoming tab's list (order, days, Now, all
 // day, ranges, cancelled and rescheduled, call and map),
 // the kind and author filters in the URL, the Past tab (newest first,
 // cancelled ones, paging), items leaving as their time passes, no due doses
@@ -70,7 +70,7 @@ const choose = async (option: string) => {
   await userEvent.click(page.getByRole("menuitemradio", { name: option, exact: true }));
   await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
 };
-const TABS = 'main nav[aria-label="Upcoming, past or todos"]';
+const TABS = 'main nav[aria-label="Upcoming, past, todos or tags"]';
 const tab = (label: string) =>
   [...document.querySelectorAll<HTMLAnchorElement>(`${TABS} a`)].find(
     (a) => a.textContent?.trim() === label,
@@ -91,13 +91,14 @@ afterEach(() => {
 
 describe("the header", () => {
   const G = `/app/groups/${TEST_GROUP.id}`;
-  test("three tabs, Upcoming, Past and Todos: each current on its own page, and the old chips are gone", async () => {
+  test("four tabs, Upcoming, Past, Todos and Tags: each current on its own page, and the old chips are gone", async () => {
     const device = await openPlanner();
     const expected = (current: string) =>
       [
         ["Upcoming", `${G}/planner`],
         ["Past", `${G}/planner/past`],
         ["Todos", `${G}/todos`],
+        ["Tags", `${G}/planner/tags`],
       ].map(([name, href]) => [name, href, name === current ? "page" : null]);
     expect(pageHeader()).toEqual({ h1: "Planner", namesRecipient: false, viewerNote: false });
     expect(tabs()).toEqual(expected("Upcoming"));

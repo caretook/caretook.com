@@ -300,7 +300,11 @@ describe("subtasks on their own on the Planner tab", () => {
   const partOf = (todoId: string) => rowOf({ id: todoId })?.querySelector("[data-todo-part-of]");
   const filterButton = () => page.getByRole("button", { name: /^Filter(, \d+ on)?$/ });
   const tabHref = (label: string) =>
-    [...document.querySelectorAll<HTMLAnchorElement>('main nav[aria-label="Upcoming, past or todos"] a')]
+    [
+      ...document.querySelectorAll<HTMLAnchorElement>(
+        'main nav[aria-label="Upcoming, past, todos or tags"] a',
+      ),
+    ]
       .find((a) => a.textContent?.trim() === label)
       ?.getAttribute("href");
 
