@@ -21,11 +21,11 @@ Small tooling fixes: scripts, checks, tests and flakes. There is no PRD: this pl
 
 | Slice | Item   | State          | Merge |
 | ----- | ------ | -------------- | ----- |
-| 121   | B-1111 | started (opus) | —     |
-| 122   | B-1112 | started (opus) | —     |
-| 123   | B-1113 | started (opus) | —     |
-| 124   | B-1114 | started (opus) | —     |
-| 125   | B-1115 | started (opus) | —     |
+| 121   | B-1111 | agent working (opus) | —     |
+| 122   | B-1112 | agent working (opus) | —     |
+| 123   | B-1113 | agent working (opus) | —     |
+| 124   | B-1114 | agent working (opus) | —     |
+| 125   | B-1115 | agent working (opus) | —     |
 
 ## Wave 1
 
