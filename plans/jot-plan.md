@@ -10,19 +10,19 @@
 
 **Wave 1 landed** 2026-11-29 as `b13571134` (PR #411); **wave 2 landed** 2026-11-29 as `79a702ce5` (PR #412, CI components green run 46254944990, browser sign-in, session-end, ui passed). Both `--no-review`: Codex out of credits. Reports filed (a521, and wave 2's). Worktrees jot-1..4 removed. Docs folded: assistant (the name Jot), app-shell (tab bar halves and circle), ui-kit (`Sheet` `placement="center"`).
 
-**Next (fresh session), wave 3:** slice 5 is ready (2, 3, 4 merged and landed). `risa slice jot 5`, spawn on opus, then the wave: its CI tier, `caffeinate -i risa browser --suite` once (screens changed), PR, review, land, mark B-1083 done, then `risa rm jot` as the last step.
+**Wave 3 (session 3, 2026-11-29):** slice 5 started: worktree jot-5 made, agent spawned on opus. Next, after its hand-off: merge, then the wave: its CI tier, `caffeinate -i risa browser --suite` once (screens changed), PR, review, land, mark B-1083 done, then `risa rm jot` as the last step.
 
 **Models:** 1 and 2 ran on sonnet (the plan's `Model: sonnet`); 3, 4 on opus; 5 on opus.
 
 **Open:** B-1124 (dark tab bar glass at 40% no longer stands apart from cards; slice 3 dropped `frame`'s dark card-contrast assertion) is filed under `fixes-ui` for the user's review.
 
-| Slice | Wave | State           | Merge into `prd/jot` (slice commits) |
-| ----- | ---- | --------------- | ------------------------------------ |
-| 1     | 1    | landed          | 6ec02e1b8 (26f4a5e14..e1723f63d)     |
-| 2     | 1    | landed          | baa66a97d (b12874aaf)                |
-| 3     | 2    | landed          | deb957012 (0d0d15fa3)                |
-| 4     | 2    | landed          | 399bb7466 (e9d71c21a)                |
-| 5     | 3    | planned (ready) |                                      |
+| Slice | Wave | State       | Merge into `prd/jot` (slice commits) |
+| ----- | ---- | ----------- | ------------------------------------ |
+| 1     | 1    | landed      | 6ec02e1b8 (26f4a5e14..e1723f63d)     |
+| 2     | 1    | landed      | baa66a97d (b12874aaf)                |
+| 3     | 2    | landed      | deb957012 (0d0d15fa3)                |
+| 4     | 2    | landed      | 399bb7466 (e9d71c21a)                |
+| 5     | 3    | in progress |                                      |
 
 **Backlog:** B-1083 claimed by prd/jot; done after slice 5 merges. Its marketing half is B-1121 (Name Jot in the marketing copy, `fixes-ui`), which runs after this topic lands.
 
