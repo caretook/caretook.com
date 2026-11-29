@@ -8,7 +8,7 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher). Slice agents on opus.
 
-**Now (2026-11-29):** wave 1: slice 1 merged (93c65dff8); LEFT gained callLimits.ts, care-groups/groups.ts (free-limits-2). Wave CI run requested. B-1090 stays claimed until slice 6.
+**Now (2026-11-29):** wave 1: slice 1 merged (93c65dff8); LEFT gained callLimits.ts, care-groups/groups.ts (free-limits-2). Wave CI green (run 3; run 2 flaked in touched files feed.int, connector.int). PR + Codex review next. B-1090 stays claimed until slice 6.
 
 | Slice | Wave | State   | Merge into `prd/code-health-12` (slice commits) |
 | ----- | ---- | ------- | ----------------------------------------------- |
