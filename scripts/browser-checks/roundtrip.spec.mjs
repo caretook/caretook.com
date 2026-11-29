@@ -14,7 +14,7 @@
 // Changes not saved, a viewer's todo ticked
 // offline and their refused title change, a repeating todo ticked offline
 // bringing one next todo everywhere, a viewer's last subtask ticked offline
-// finishing its parent (the rollup), and sign-out wiping the
+// leaving its parent open (the rollup never completes), and sign-out wiping the
 // device. Every row it writes has this run's tag, so it passes run after run
 // without a reset.
 //
@@ -224,7 +224,8 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
   const reopenViewerTodoSql = `UPDATE todo SET done_at = NULL, done_by = NULL, title = '${VIEWER_TODO_TITLE}' WHERE id = '${viewerTodo}' AND (done_at IS NOT NULL OR title <> '${VIEWER_TODO_TITLE}')`;
   // A run that died mid-step left it done: open again before anyone loads.
   if (viewerTodo) psql(reopenViewerTodoSql);
-  // The viewer's seeded last open subtask and its parent: ticked offline in 6f.
+  // The viewer's seeded last open subtask and its parent: the step ticked offline in 6f
+  // (the parent too, by an older run).
   const viewerStep = psql(
     `SELECT id FROM todo WHERE group_id = '${DEV_FAMILY}' AND title = 'Charge the phone and tablet' AND assignee_id = '${viewerId}' AND deleted_at IS NULL`,
   );
@@ -1172,9 +1173,9 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     );
 
     // 6f. The rollup offline: viewer@ ticks their seeded
-    // last open subtask; the device shows its parent done at once (the
-    // rollup's flagged write, two uploads). On reconnect the server has the
-    // parent done by the viewer, though it isn't theirs.
+    // last open subtask; the device shows it done and its parent still open
+    // (the rollup never completes one: one upload). On reconnect the server
+    // has the step done by the viewer and the parent still open.
     const stepRow = `document.querySelector('main [data-todo="${viewerStep}"]')`;
     const doneOn = async (page, id) =>
       (await localRows(page, "SELECT done_at, done_by FROM todo WHERE id = ?", [id]))[0];
@@ -1183,26 +1184,27 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     await wf(C, `!window.caretookSync.powersync.currentStatus.connected`, 20_000);
     await press(C, `${stepRow}.querySelector("[data-todo-tick]")`);
     await wf(C, `${stepRow}?.querySelector("[data-todo-tick]")?.checked`);
+    const offStep = await doneOn(C, viewerStep);
     const offParent = await doneOn(C, stepParent);
     const stepQueued = await queued(C);
-    const parentServer = psql(`SELECT count(*) FROM todo WHERE id = '${stepParent}' AND done_at IS NOT NULL`);
     await check(
-      "subtasks: offline, the viewer ticks their last open subtask and the parent is done on the device at once",
-      !!offParent?.done_at && offParent.done_by === viewerId && stepQueued === 2 && parentServer === "0",
-      `${JSON.stringify(offParent)}, ${stepQueued} queued, done on the server: ${parentServer}`,
+      "subtasks: offline, the viewer ticks their last open subtask; it's done on the device, the parent stays open",
+      !!offStep?.done_at && offStep.done_by === viewerId && !offParent?.done_at && stepQueued === 1,
+      `step ${JSON.stringify(offStep)}, parent ${JSON.stringify(offParent)}, ${stepQueued} queued`,
     );
     dC.offline(false);
     const t4 = Date.now();
-    const parentDoneBy = await waitForSql(
-      `SELECT coalesce(done_by::text, '') FROM todo WHERE id = '${stepParent}'`,
+    const stepDoneBy = await waitForSql(
+      `SELECT coalesce(done_by::text, '') FROM todo WHERE id = '${viewerStep}'`,
       (r) => r !== "",
       60_000,
     );
     const stepSettled = await until(async () => (await queued(C)) === 0);
+    const parentServer = psql(`SELECT count(*) FROM todo WHERE id = '${stepParent}' AND done_at IS NOT NULL`);
     await check(
-      "subtasks: on reconnect the server has the parent done, by the viewer; the queue empties",
-      parentDoneBy === viewerId && !!stepSettled,
-      `${parentDoneBy}, ${Date.now() - t4} ms after reconnecting`,
+      "subtasks: on reconnect the server has the step done by the viewer and the parent still open; the queue empties",
+      stepDoneBy === viewerId && parentServer === "0" && !!stepSettled,
+      `${stepDoneBy}, parent done on the server: ${parentServer}, ${Date.now() - t4} ms after reconnecting`,
     );
 
     // 7. Tidy up, then sign-out wipes the device.

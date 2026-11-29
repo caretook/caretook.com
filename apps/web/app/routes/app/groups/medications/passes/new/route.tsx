@@ -1,5 +1,4 @@
 import type { Route } from "./+types/route";
-import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
 import type { PassRow } from "~/lib/medications/medicationPasses.sync";
 
@@ -40,10 +39,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
 }
 
 /** The sheet closes on a save, so its own loader needn't run again. */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (formMethod) return false;
-  return defaultShouldRevalidate;
-}
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 /**
  * Close by leaving the route: back, when the Passes tab opened it;

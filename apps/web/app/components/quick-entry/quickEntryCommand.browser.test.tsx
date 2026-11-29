@@ -5,7 +5,7 @@ import { renderWithDevice } from "../../../test/device";
 import { waitUntil } from "../../../test/found";
 import { TEST_GROUP } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
-import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
+import { closeQuickEntry, openQuickEntry } from "~/lib/assistant/quickEntryOpen";
 
 // Commands from the quick entry sheet: a whole line
 // that opens a page or the timeline on a day shows one command card, and Go
@@ -77,10 +77,14 @@ describe("a command from the quick entry sheet", () => {
     await waitUntil(() => !sheetOpen(), "the sheet to close");
   });
 
-  test("a reader can go to a page", async () => {
+  test("a reader, with the sheet opened another way (no Jot button), can go to a page", async () => {
     const device = await open({ role: "viewer" });
     await expect.element(page.getByText(/· reader/)).toBeVisible();
-    await typeCommand("go to the timeline", "timeline");
+    expect(quickButton().query()).toBeNull();
+    openQuickEntry();
+    await expect.element(sheet()).toBeVisible();
+    await userEvent.fill(box(), "go to the timeline");
+    await expect.poll(() => commandCard()?.dataset.quickCommand).toBe("timeline");
     expect(document.querySelector("[role=dialog] [data-quick-status]")?.textContent ?? "").toBe("");
 
     await userEvent.click(goButton());
