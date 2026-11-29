@@ -1902,7 +1902,7 @@ describe("read tools: ids and cursors in the text", { timeout: 60_000 }, () => {
       },
     });
     const todo = async (fields: Record<string, unknown> & { title: string }) =>
-      ok(await todoService.create(ctx, { groupId, ...fields } as never))!;
+      ok(await todoService.create(ctx, { groupId, ...fields }))!;
     const day = (hours: number) => hoursAhead(hours).slice(0, 10);
     const parent = await todo({
       title: "Zorb packing",
