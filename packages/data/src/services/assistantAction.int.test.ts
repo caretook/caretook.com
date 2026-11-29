@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { doseSlotIdFor, entryTodoId, passRoundId, REPEAT_NEEDS_DAY_ISSUE } from "../db/schema";
+import { doseSlotIdFor, entryTodoId, passRoundId, REPEAT_NEEDS_DAY_ISSUE, slotIdReach } from "../db/schema";
 import { createGroup, createUser, createWorld, ok, typeParagraph } from "../../test/fixtures";
 import { getDb } from "../db";
 import {
@@ -26,7 +26,7 @@ import {
 } from ".";
 import { addDays, FUTURE_DATE_MESSAGE } from "../domain/core/entryTiming";
 import { buildNoteDoc } from "../domain/live-notes/noteYjs";
-import { dayInZone, zonedInstant } from "../domain/core/zonedDay";
+import { dayInZone, timeInZone, zonedInstant } from "../domain/core/zonedDay";
 
 // The server's assistant runner (connectors PRD): each action writes what
 // quick entry's device runner writes, a refused action writes nothing and
@@ -480,6 +480,38 @@ describe("assistantActionService.run: dose ids", () => {
 
     expect(new Set(res.ids).size).toBe(2);
     expect(await doseRows(entriesOf)).toHaveLength(2);
+  });
+
+  it("answers an interval medication's due instance with its slot id, a second dose on a random one", async () => {
+    const { u, group, run, entriesOf, recipient } = await setup();
+    // Every 4 hours from due, the first due 30 minutes ago.
+    const startsAt = minutesAgo(30);
+    const schedule = { type: "interval" as const, everyMinutes: 240, from: "due" as const, startsAt };
+    const medication = ok(
+      await medicationService.create(u.caretaker.ctx, { groupId: group.id, name: "Acetaminophen", schedule }),
+    )!;
+    const time = timeInZone(new Date(startsAt), recipient.timeZone);
+    const log = (occurredAt: string, note?: string) =>
+      run("caretaker", [{ type: "logDose", medicationId: medication.id, status: "given", occurredAt, note }]);
+    const occurredAt = minutesAgo(1);
+
+    const first = ok(await log(occurredAt));
+
+    const slotId = doseSlotIdFor(
+      { medicationId: medication.id, status: "given", scheduledFor: time, occurredAt },
+      { timeZone: recipient.timeZone, ...slotIdReach(schedule) },
+    );
+    expect(first.ids).toEqual([slotId]);
+    const [row] = await doseRows(entriesOf);
+    expect(row!.details).toMatchObject({ scheduledFor: time, passId: null });
+
+    // The same call again is the dose already there; a second dose for the instance is its own row.
+    expect(ok(await log(occurredAt)).ids).toEqual([slotId]);
+    const second = ok(await log(minutesAgo(0), "Second dose"));
+    expect(second.ids[0]).not.toBe(slotId);
+    const rows = await doseRows(entriesOf);
+    expect(rows).toHaveLength(2);
+    expect(rows.find((r) => r.id === second.ids[0])!.details).toMatchObject({ scheduledFor: time });
   });
 
   it("leaves a dose naming no slot on a random id", async () => {
