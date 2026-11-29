@@ -293,6 +293,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1101 | bug | triaged | fixes-bug | prd/fixes-bug | CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d… |
 | B-1102 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/layout/groupMenuPeriod.browser.test.tsx: the group menu's care period a group without… |
 | B-1103 | bug | ready | fixes-bug | prd/fixes-bug | CI: the build job fails on dev |
+| B-1104 | bug | triaged | fixes-tooling |  | Flaky booklet browser test: unticking the front page empties ?pages= and disables Print |
 
 ## Items
 
@@ -1650,6 +1651,8 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-29 (Robert Bo Davis): Fails on dev too; found by prd/med-intervals in https://github.com/caretook/caretook.com/actions/runs/46226702189. First failure: AssertionError: the check's lines: expected 'scripts/project/prompt-golden.txt:667…' to contain 'project-check: ok' at /home/runner/work/caretook.com/caretook.com/scripts/project/project-data.test.mjs:27:59 at file:///home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/vitest@5.1.0_@types+node@24.19.2_@vitest+browser-playwright@5.1.0_@vitest+ui@5.1.0_vite_4ad326831fd8730b7608e0cf2df5ee30/node_modules/vitest/dist/chunks/run.CjdgFZiW.js:1632:35 at file:///home/runner/work/ca…
 - 2026-11-29 (Robert Bo Davis): Fails on dev too; found by prd/fixes-bug in https://github.com/caretook/caretook.com/actions/runs/46227473706. First failure: AssertionError: the check's lines: expected 'scripts/project/prompt-golden.txt:667…' to contain 'project-check: ok' at /home/runner/work/caretook.com/caretook.com/scripts/project/project-data.test.mjs:27:59 at file:///home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/vitest@5.1.0_@types+node@24.19.2_@vitest+browser-playwright@5.1.0_@vitest+ui@5.1.0_vite_4ad326831fd8730b7608e0cf2df5ee30/node_modules/vitest/dist/chunks/run.CjdgFZiW.js:1632:35 at file:///home/runner/work/ca…
 - 2026-11-29 (Robert Bo Davis): Fails on dev too; found by prd/fixes-bug in https://github.com/caretook/caretook.com/actions/runs/46228456435. First failure: AssertionError: the check's lines: expected 'scripts/project/prompt-golden.txt:667…' to contain 'project-check: ok' at /home/runner/work/caretook.com/caretook.com/scripts/project/project-data.test.mjs:27:59 at file:///home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/vitest@5.1.0_@types+node@24.19.2_@vitest+browser-playwright@5.1.0_@vitest+ui@5.1.0_vite_4ad326831fd8730b7608e0cf2df5ee30/node_modules/vitest/dist/chunks/run.CjdgFZiW.js:1632:35 at file:///home/runner/work/ca…
+- 2026-11-29 (prd/med-intervals): Fails on dev too; found by 11d737e5 in https://github.com/caretook/caretook.com/actions/runs/46229209256. First failure: AssertionError: the check's lines: expected 'scripts/project/prompt-golden.txt:667…' to contain 'project-check: ok' at /home/runner/work/caretook.com/caretook.com/scripts/project/project-data.test.mjs:27:59 at file:///home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/vitest@5.1.0_@types+node@24.19.2_@vitest+browser-playwright@5.1.0_@vitest+ui@5.1.0_vite_4ad326831fd8730b7608e0cf2df5ee30/node_modules/vitest/dist/chunks/run.CjdgFZiW.js:1632:35 at file:///home/runner/work/ca…
+- 2026-11-29 (Robert Bo Davis): Fails on dev too; found by prd/fixes-bug in https://github.com/caretook/caretook.com/actions/runs/46229360107. First failure: AssertionError: the check's lines: expected 'scripts/project/prompt-golden.txt:667…' to contain 'project-check: ok' at /home/runner/work/caretook.com/caretook.com/scripts/project/project-data.test.mjs:27:59 at file:///home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/vitest@5.1.0_@types+node@24.19.2_@vitest+browser-playwright@5.1.0_@vitest+ui@5.1.0_vite_4ad326831fd8730b7608e0cf2df5ee30/node_modules/vitest/dist/chunks/run.CjdgFZiW.js:1632:35 at file:///home/runner/work/ca…
 
 ### B-1102 · bug · CI flake: apps/web/app/routes/app/layout/groupMenuPeriod.browser.test.tsx: the group menu's care period a group without…
 
@@ -1669,3 +1672,12 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 - 2026-11-28 (prd/code-health-8): [ci-key job-build] Fails on dev too (a brake); found by prd/code-health-8 in https://github.com/caretook/caretook.com/actions/runs/46223038217.
 - 2026-11-28 (prd/code-health-8): Fails on dev too (a brake); found by b7d6236a in https://github.com/caretook/caretook.com/actions/runs/46223038217.
+
+### B-1104 · bug · Flaky booklet browser test: unticking the front page empties ?pages= and disables Print
+
+- status: triaged
+- prd: fixes-tooling
+- owner:
+- commit:
+
+- 2026-11-29 (prd/med-intervals): Flaked (failed, then flaky) in prd/med-intervals CI components run https://github.com/caretook/caretook.com/actions/runs/46229209256 at 11d737e5; med-intervals touches no booklet or print file. apps/web/app/routes/app/groups/booklet/booklet.browser.test.tsx
