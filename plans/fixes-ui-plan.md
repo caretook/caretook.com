@@ -19,7 +19,7 @@ Notes for every wave:
 
 - Run checks with `NODE_OPTIONS=--max-old-space-size=6144` until B-576 is confirmed fixed.
 
-**Wave 30 (seventh session, 2026-11-29):** slices 132 (B-1145 shared ⋯-above-avatar aside) and 133 (B-1147 Sheet header in the top padding), both on opus, merged; CI components run 46302138257 (edc9cb30) failed timelineScroll "off-screen rows three pages down", blamed on slice 132; sent back to its agent. Staging stays held until both are in dev (the user's word above); message the backlog session when each lands. Wave 29 landed as dev 29445d4 (PR #437; see history). Browser checks: one check per `risa browser` call. Landing mode: run everything through.
+**Wave 30 (seventh session, 2026-11-29):** slices 132 (B-1145 shared ⋯-above-avatar aside) and 133 (B-1147 Sheet header in the top padding), both on opus, merged; CI components run 46302138257 (edc9cb30) failed timelineScroll "off-screen rows three pages down", blamed on slice 132; fixed in the test (a vitals row has no `<p>`; e5c57b124, merge 3cd4e1303); CI rerun. Staging stays held until both are in dev (the user's word above); message the backlog session when each lands. Wave 29 landed as dev 29445d4 (PR #437; see history). Browser checks: one check per `risa browser` call. Landing mode: run everything through.
 
 | Slice | Item   | State                                                          | Merge     |
 | ----- | ------ | -------------------------------------------------------------- | --------- |
