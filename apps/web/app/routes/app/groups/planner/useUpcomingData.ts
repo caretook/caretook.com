@@ -1,14 +1,14 @@
 import type { TimelineEntry } from "~/lib/core/rpc";
 import type { NoteDocRow } from "~/lib/live-notes/notes.sync";
 import type { EntryFilters, EntryRow, LocalQuery, MemberRow } from "~/lib/timeline/timeline.sync";
-import type { ContactRow, LinkedContact } from "./upcomingContact";
+import type { LinkedContact } from "./upcomingContact";
 import type { UpcomingSection } from "~/lib/appointments/upcomingDays";
 import type { RecipientRow } from "~/lib/medications/medications.sync";
 import type { WithTrees } from "~/lib/todos/plannerTodos";
 import type { LocalTodo, SubtaskProgressRow, TodoRow } from "~/lib/todos/todos.sync";
 import type { TodoTickProgress } from "~/components/todos";
 import type { PastRows, UpcomingRows } from "./loadUpcoming";
-import type { PastTextRow, RescheduledTargetRow } from "./upcomingQueries";
+import type { ContactRow, PastTextRow, RescheduledTargetRow } from "~/lib/appointments/upcomingQueries.sync";
 import type { GroupTagRow, TagRow } from "~/lib/tags/tags.sync";
 import type { TodoView } from "~/lib/todos/todoView";
 
@@ -50,7 +50,7 @@ import {
   pastTextQuery,
   rescheduledTargetsQuery,
   upcomingQueries,
-} from "./upcomingQueries";
+} from "~/lib/appointments/upcomingQueries.sync";
 
 // Upcoming's and the Past tab's data, live: the loaders read the first
 // render's rows (`loadUpcoming`, `loadPast`), and live queries here take
