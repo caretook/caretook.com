@@ -8,13 +8,13 @@
 
 **Landing mode:** run everything through (dispatcher start, 2026-11-29). Slices on opus (Opus 5.5).
 
-**Wave 1:** slice 1 worktree made, opus agent spawned 2026-11-29.
+**Wave 1:** slice 1 merged (87a6c10a6); 42 comment lines in 16 files; ~365 topic lines remain for slices 2-6. invites.spec.mjs (free-limits-2 hot) had no topic lines, so not in LEFT. Next: wave CI run, sync, PR, land.
 
 **Running topics at wave 1 start:** free-limits-2 (hot: `scripts/browser-checks/invites.spec.mjs`).
 
 | Slice | Wave | State   | Merge into `prd/code-health-13` (slice commits) |
 | ----- | ---- | ------- | ----------------------------------------------- |
-| 1     | 1    | started |                                                 |
+| 1     | 1    | merged  | 87a6c10a6 (11fae541d, a61fe9576)                 |
 | 2     | 2    | planned |                                                 |
 | 3     | 3    | planned |                                                 |
 | 4     | 4    | planned |                                                 |
