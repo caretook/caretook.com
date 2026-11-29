@@ -290,7 +290,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1098 | change | landed | fixes-nit | prd/fixes-nit | readCarePeriodPage (lib/care-periods/carePeriods.sync.ts) runs the live-note start's two reads inline: move it onto readNoteStart |
 | B-1099 | bug | in-progress | fixes-bug | prd/fixes-bug | Undoing a med round's delete from the timeline ⋯ writes the doses again as new rows credited to whoever undid it, not the original logger (no server restore for one's own delete) |
 | B-1100 | bug | in-progress | fixes-bug | prd/fixes-bug | Deleting a med round from the timeline ⋯ under a tag or search filter deletes only the filtered doses, though the toast says the log was deleted |
-| B-1101 | bug | in-progress | fixes-bug | prd/fixes-bug | CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d… |
+| B-1101 | bug | ready | fixes-bug | prd/fixes-bug | CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d… |
 | B-1102 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/layout/groupMenuPeriod.browser.test.tsx: the group menu's care period a group without… |
 
 ## Items
@@ -1624,16 +1624,17 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1101 · bug · CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d…
 
-- status: in-progress
+- status: ready
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: 1108fd92d
 
 - 2026-11-28 (prd/fixes-nit): [ci-key 943795992e9d] Fails on dev too; found by prd/fixes-nit in https://github.com/caretook/caretook.com/actions/runs/46219519093. First failure: AssertionError: the check's lines: expected 'plans/inbox.md: missing (paths.inbox)…' to contain 'project-check: ok' at /home/runner/work/caretook.com/caretook.com/scripts/project/project-data.test.mjs:27:59 at file:///home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/vitest@5.1.0_@types+node@24.19.2_@vitest+browser-playwright@5.1.0_@vitest+ui@5.1.0_vite_4ad326831fd8730b7608e0cf2df5ee30/node_modules/vitest/dist/chunks/run.CjdgFZiW.js:1632:35 at file:///home/runner/work/ca…
 - 2026-11-28 (Robert Bo Davis): Fails on dev too; found by prd/fixes-nit in https://github.com/caretook/caretook.com/actions/runs/46220241167. First failure: AssertionError: the check's lines: expected 'plans/inbox.md: missing (paths.inbox)…' to contain 'project-check: ok' at /home/runner/work/caretook.com/caretook.com/scripts/project/project-data.test.mjs:27:59 at file:///home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/vitest@5.1.0_@types+node@24.19.2_@vitest+browser-playwright@5.1.0_@vitest+ui@5.1.0_vite_4ad326831fd8730b7608e0cf2df5ee30/node_modules/vitest/dist/chunks/run.CjdgFZiW.js:1632:35 at file:///home/runner/work/ca…
 - 2026-11-28 (prd/fixes-nit): Also hit by fixes-nit slice 13's check 2026-11-28: plans/inbox.md missing (risa.json paths.inbox) and prompt-golden.txt:651 out of date, both since b7de742c5 (inbox moved to its store).
 - 2026-11-28 (Robert Bo Davis): Fails on dev too; found by prd/fixes-nit in https://github.com/caretook/caretook.com/actions/runs/46222009537. First failure: AssertionError: the check's lines: expected 'plans/inbox.md: missing (paths.inbox)…' to contain 'project-check: ok' at /home/runner/work/caretook.com/caretook.com/scripts/project/project-data.test.mjs:27:59 at file:///home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/vitest@5.1.0_@types+node@24.19.2_@vitest+browser-playwright@5.1.0_@vitest+ui@5.1.0_vite_4ad326831fd8730b7608e0cf2df5ee30/node_modules/vitest/dist/chunks/run.CjdgFZiW.js:1632:35 at file:///home/runner/work/ca…
 - 2026-11-28 (slice/fixes-bug/106): Already fixed on dev by 763676fc2 (build(tooling): pin Risa v0.2.7): drops paths.inbox and regenerates the prompt golden; identical to what slice 106 would commit. The fix needs the v0.2.7 pin (the pinned v0.2.5 requires paths.inbox and renders a different golden), so prd/fixes-bug gets it by merging dev; slice 106 committed nothing.
+- 2026-11-28 (prd/fixes-bug): Fixed on dev by 763676fc2 (pin Risa v0.2.7, drop paths.inbox, golden); slice 106 made no commits; project-check ok on prd/fixes-bug after the dev sync 1108fd92d.
 
 ### B-1102 · bug · CI flake: apps/web/app/routes/app/layout/groupMenuPeriod.browser.test.tsx: the group menu's care period a group without…
 
