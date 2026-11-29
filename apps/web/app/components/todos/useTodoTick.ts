@@ -21,15 +21,28 @@ async function caught<T extends { ok: boolean }>(write: () => Promise<T>) {
 /** The toast showing the live Undo; the next tick replaces it. */
 let undoToastId: string | null = null;
 
-/** Show (or replace) the Undo toast for an offer: "Done: Call the pharmacy · Undo", "Done: 3 to-dos · Undo". */
+/**
+ * Show (or replace) the Undo toast for an offer: "Done: Call the pharmacy ·
+ * Undo", "Done: 3 to-dos · Undo". A toast that goes while it's still the live
+ * one (its x, its time up) ends the offer, so the next tick starts afresh; one
+ * replaced by the next tick, or whose Undo was used, leaves the offer alone.
+ */
 function showUndoToast(offer: TodoUndo, message = todoUndoLabel(offer.ticks)) {
-  if (undoToastId) dismissToast(undoToastId);
-  undoToastId = toast({
+  const replaced = undoToastId;
+  undoToastId = null;
+  if (replaced) dismissToast(replaced);
+  const id = toast({
     message,
     timeout: TODO_UNDO_MS,
     data: { "data-todo-undo-toast": "" },
     undo: () => void undoTodoTicks(offer),
+    onClose: () => {
+      if (undoToastId !== id) return;
+      undoToastId = null;
+      clearTodoUndo(offer.key);
+    },
   });
+  undoToastId = id;
 }
 
 /**
