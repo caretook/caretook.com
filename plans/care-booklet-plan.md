@@ -8,7 +8,7 @@
 
 **From the user:** (none yet)
 
-**Now (2026-11-28):** wave 1: slice 1 started (worktree `.loops/care-booklet-1`, agent on opus); B-918 claimed. No new backlog items to triage for this topic.
+**Now (2026-11-28):** wave 1: slice 1 (opus) handed off with `libLayout.test.ts` failing for want of an area doc; `docs/domain/booklet.md` started on prd (1227bf5d0), fix request sent (merge and recheck). B-918 claimed. No new backlog items to triage for this topic.
 
 | Slice | Wave | State   | Merge into `prd/care-booklet` (slice commits) |
 | ----- | ---- | ------- | --------------------------------------------- |
