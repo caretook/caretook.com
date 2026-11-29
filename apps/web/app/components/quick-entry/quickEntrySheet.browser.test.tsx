@@ -66,6 +66,8 @@ describe("the quick entry sheet", () => {
     const device = await open();
     await expect.element(page.getByText(PROVIDERS_URL)).toBeVisible();
     await openSheet();
+    // Opened by the button, not a key: the box still takes focus.
+    await expect.poll(() => document.activeElement).toBe(box().element());
     await expect.element(box()).toHaveAttribute("placeholder", QUICK_ENTRY_PLACEHOLDER);
     expect(QUICK_ENTRY_PLACEHOLDER).toBe("Jot down what happened…");
 
