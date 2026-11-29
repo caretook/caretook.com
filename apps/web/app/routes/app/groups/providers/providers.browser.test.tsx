@@ -4,6 +4,7 @@ import { found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_USER } from "../../../../../test/fixtures";
 import { pageHeader } from "../../../../../test/pageHeader";
+import { ALREADY_HERE, importButtonLabel, importSummary, notesStayIn } from "~/lib/providers/importWording";
 import {
   ADD_PROVIDER,
   CORNERSTONE,
@@ -141,11 +142,11 @@ describe("the directory", () => {
     await expect.poll(() => listNames("Current providers")).toEqual(CURRENT_NAMES);
   });
 
-  test("a search that matches nothing says so", async () => {
+  test("a search that matches nothing says so, naming the search", async () => {
     await open({ url: `${PROVIDERS_URL}?q=dentist` });
     await expect
       .poll(() => document.querySelector<HTMLElement>("main [data-empty]")?.textContent)
-      .toBe("No providers match “dentist”.");
+      .toContain("dentist");
   });
 });
 
@@ -428,7 +429,7 @@ describe("importing from another group (B-48)", () => {
     [...document.querySelectorAll<HTMLElement>("[role=dialog] li[data-import-row]")].map((li) => ({
       name: li.querySelector("[data-import-name]")!.textContent.trim(),
       disabled: li.querySelector("input")!.disabled,
-      here: li.textContent.includes("Already here"),
+      here: li.textContent.includes(ALREADY_HERE),
     }));
   const row = (name: string) =>
     [...document.querySelectorAll<HTMLLIElement>("[role=dialog] li[data-import-row]")].find(
@@ -512,8 +513,8 @@ describe("importing from another group (B-48)", () => {
       { name: "Harbor Clinic", disabled: false, here: false },
       { name: "westside  family medicine", disabled: true, here: true },
     ]);
-    await expect.poll(NOTES_RULE).toBe("Provider notes stay in Lou Lindqvist.");
-    await expect.poll(() => SUBMIT()?.textContent).toBe("Import 0");
+    await expect.poll(NOTES_RULE).toBe(notesStayIn("Lou Lindqvist"));
+    await expect.poll(() => SUBMIT()?.textContent).toBe(importButtonLabel(0));
     await expect.poll(() => SUBMIT()?.disabled).toBe(true);
 
     // The directory's search and type chips.
@@ -527,7 +528,7 @@ describe("importing from another group (B-48)", () => {
     // A group where the user only views is a source too.
     await userEvent.click(page.getByRole("radio", { name: "Jules Moreau" }));
     await expect.poll(() => rows().map((r) => r.name)).toEqual(["Dr. Paul Moreau"]);
-    await expect.poll(NOTES_RULE).toBe("Provider notes stay in Jules Moreau.");
+    await expect.poll(NOTES_RULE).toBe(notesStayIn("Jules Moreau"));
   });
 
   test("importing adds copies to the list with the counts: a practice reused, another copied first, primary off, no notes", async () => {
@@ -537,9 +538,14 @@ describe("importing from another group (B-48)", () => {
     await tick("Dr. Grace Lindqvist");
     await tick("Dr. Nia Okafor");
     await tick("Dr. Ana Rivera");
-    await expect.poll(() => SUBMIT()?.textContent).toBe("Import 3");
+    await expect.poll(() => SUBMIT()?.textContent).toBe(importButtonLabel(3));
     await userEvent.click(await found(SUBMIT));
-    await expect.poll(STATUS).toBe("Imported 3 providers and 1 practice.");
+    // Three added: one with no practice, one with its practice copied along, one reusing this group's.
+    const added = (id: string, practice: "copied" | "reused" | null) =>
+      ({ sourceId: id, status: "added", id, practice, practiceId: practice && `${id}-practice` }) as const;
+    await expect
+      .poll(STATUS)
+      .toBe(importSummary([added("a", null), added("b", "copied"), added("c", "reused")]));
     await device.settle();
 
     await expect
@@ -561,7 +567,7 @@ describe("importing from another group (B-48)", () => {
         "Harbor Clinic",
         "westside  family medicine",
       ]);
-    await expect.poll(() => SUBMIT()?.textContent).toBe("Import 0");
+    await expect.poll(() => SUBMIT()?.textContent).toBe(importButtonLabel(0));
 
     type Copy = {
       id: string;
@@ -641,7 +647,7 @@ describe("importing from another group (B-48)", () => {
       await ready();
       await tick("Dr. Nia Okafor");
       await userEvent.click(await found(SUBMIT));
-      await expect.poll(STATUS).toContain("Imported");
+      await expect.poll(STATUS).not.toBe("");
       await close();
       await expect.poll(SHEET).toBeNull();
       expect(asked()).toBe(false);

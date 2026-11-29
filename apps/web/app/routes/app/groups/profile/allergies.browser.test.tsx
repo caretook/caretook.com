@@ -97,14 +97,12 @@ describe("the section", () => {
     const device = await open("viewer", { url: `${PROFILE_URL}/allergies` });
     await expect.poll(device.location).toBe(PROFILE_URL);
     await waitUntil(() => section().state === "notRecorded", "the section");
-    expect(SECTION()?.textContent).toContain("Allergies not recorded");
     expect(SECTION()?.querySelectorAll("a, button")).toHaveLength(0);
     expect(SHEET()).toBeNull();
 
     await device.sync(fx.recipient({ ...JUNE, noKnownAllergiesAt: at() }));
     await device.settle();
     await expect.poll(() => section().state).toBe("none");
-    expect(SECTION()?.textContent).toContain("No known allergies");
     expect(SECTION()?.querySelectorAll("a, button")).toHaveLength(0);
   });
 

@@ -7,6 +7,7 @@ import * as todoRoute from "../todo/route";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, hoursAgo, todo, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { addDays, localDate } from "@caretook/data/domain";
+import { resultCountText } from "~/lib/search/searchResults";
 
 // Todos on the search page: a todo is found by its title
 // and by its notes, sits after medications and before entries, is marked
@@ -105,7 +106,7 @@ describe("search: todos", () => {
     const device = await open(searchUrl("pharmacy"));
     await expect
       .poll(() => document.querySelector("[data-search-status]")?.textContent)
-      .toMatch(/No matches/);
+      .toBe(resultCountText([], "pharmacy"));
     const id = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7d04";
     await device.sync(todo({ id, title: "Call the pharmacy" }));
     await expect.poll(todoResults).toEqual([id]);

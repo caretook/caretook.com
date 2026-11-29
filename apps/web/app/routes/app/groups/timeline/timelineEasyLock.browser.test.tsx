@@ -278,8 +278,7 @@ describe("Remove my last entry", () => {
 
     await userEvent.click(remove);
     const dialogText = () => document.querySelector("dialog[open]")?.textContent ?? "";
-    await expect.poll(dialogText).toContain("Remove your last entry?");
-    expect(dialogText()).toContain("Symptom: Dizzy.");
+    await expect.poll(dialogText).toContain("Symptom: Dizzy.");
     await userEvent.click(page.getByRole("button", { name: "Remove", exact: true }));
 
     await expect

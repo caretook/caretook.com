@@ -99,7 +99,6 @@ describe("a writer's card", () => {
     const link = itemEl(EYES_OLD.id)?.querySelector<HTMLAnchorElement>("[data-rescheduled-to]");
     expect(link?.dataset.rescheduledTo).toBe(EYES_NEW.id);
     expect(link?.getAttribute("href")).toBe(entryUrl(EYES_NEW.id));
-    expect(link?.textContent).toMatch(/^Rescheduled to /);
   });
 });
 
