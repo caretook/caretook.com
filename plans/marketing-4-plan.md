@@ -13,7 +13,7 @@ Wave 1 (slices 1 to 3) started 2026-11-29: worktrees `.loops/marketing-4-<n>` ma
 | Slice | Wave | State   | Merge into `prd/marketing-4` (slice commits) |
 | ----- | ---- | ------- | -------------------------------------------- |
 | 1     | 1    | started |                                              |
-| 2     | 1    | committed b1673e223; hand-off asked again (first came back empty) |                                              |
+| 2     | 1    | handed off (b1673e223, check passed) |                                              |
 | 3     | 1    | handed off (b86556ddb, check passed) |                                              |
 
 ## Architectural decisions
