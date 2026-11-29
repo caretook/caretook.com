@@ -18,7 +18,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 | ----- | ------ | ------ | --------- |
 | 110   | B-1120 | merged | e45940031 |
 
-**Wave 37** (2026-11-29): synced with dev; B-1109 closed (same ci-key as B-1101, its run predates the fix 50fa546d1; project-data test passes with an empty HOME). Slice 110 (B-1120) started on opus; hot files `apps/web/app/routes/app/groups/medications/print/week/`.
+**Wave 37** (2026-11-29): synced with dev; B-1109 closed (same ci-key as B-1101, its run predates the fix 50fa546d1; project-data test passes with an empty HOME). Slice 110 (B-1120) started on opus; hot files `apps/web/app/routes/app/groups/medications/print/week/`. Slice 110 merged e45940031; CI components green (run 46251027852); slice worktree removed; dev synced (69a1c4c36, seed refactors from dev); components recheck on the synced tip under way. No browser checks needed (`risa browser --changed`); `datastore:reset` was denied by the permission classifier, no stack in this worktree.
 
 **Wave 30 landed** (2026-11-28): PR #357 (dev 25fd267), Codex clean, CI full green (run 46191467761) + components recheck after a forced dev sync (run 46193386601); to-test `2026-11-28-1654-fixes-bug.md`. B-1049 (test only), B-1053, B-1071 done; prd-code-health-4 told B-1071 is in dev. Slice worktrees removed.
 
