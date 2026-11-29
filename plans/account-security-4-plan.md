@@ -6,7 +6,11 @@
 
 _From the user:_ (none yet)
 
-**Where it stands:** planned, not started.
+**Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-29).
+
+**Models:** every slice on opus (none marked `Model: sonnet`).
+
+**Where it stands:** wave 1 starting (slices 1 and 3). Anchors: slice 6's `clientAction` fixed to `accountAction`; the other misses are symbols the slices add.
 
 | Slice | Wave | State   | Merge into `prd/account-security-4` (slice commits) |
 | ----- | ---- | ------- | --------------------------------------------------- |
@@ -156,7 +160,7 @@ Stack: no · Reads: docs/domain/admin.md, docs/domain/components.md · Tests: co
 - `apps/web/app/routes/admin/user/accountActions.ts` `ACCOUNT_ACTION_CAPABILITY`: `resetTwoFactor: "users.disable"`, its form parsing and done message.
 - `apps/web/app/routes/admin/user/AccountAdminActions.tsx`: "Reset two-factor", only when it's on.
 - `apps/web/app/routes/admin/user/AccountSections.tsx`: "Two-factor: on/off" in the sign-in methods.
-- `apps/web/app/routes/admin/user/route.tsx` `clientAction`: the `resetTwoFactor` intent through `api.admin.users.resetTwoFactor`.
+- `apps/web/app/routes/admin/user/route.tsx` `accountAction` (the server `action`'s account half): the `resetTwoFactor` intent through `api.admin.users.resetTwoFactor`.
 
 **Acceptance criteria:**
 
