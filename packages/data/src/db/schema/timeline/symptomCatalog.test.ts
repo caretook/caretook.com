@@ -12,7 +12,7 @@ import {
 import { TIMELINE_LIMITS } from "./timelineEntry";
 import { symptomTypeNameZSchema, symptomTypeRow } from "./symptomType";
 
-// The catalog's pure rules (symptom-catalog slice 1). Prior art: repeatRule.test.ts.
+// The catalog's pure rules. Prior art: repeatRule.test.ts.
 
 const GROUP = "0b6f3f1c-4c2e-4d7a-9a51-6e2d8c1f7a10";
 const OTHER = "0b6f3f1c-4c2e-4d7a-9a51-6e2d8c1f7a11";

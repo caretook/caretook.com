@@ -10,7 +10,7 @@ import {
   SOURCE_FIELD_MAX,
 } from "../../../domain/marketing/publicFormRules";
 
-// The marketing site's public forms' Zod schemas (marketing slice 4): the
+// The marketing site's public forms' Zod schemas: the
 // waitlist and contact. Client-safe, but the site's form components import
 // only publicFormRules.ts (so Zod stays off the page); the API validates with
 // these, and the services again.
@@ -89,7 +89,7 @@ export type ContactSendInput = z.input<typeof contactSendZSchema>;
 export type ContactSend = z.output<typeof contactSendZSchema>;
 
 // ---------------------------------------------------------------------------
-// Staff: the waitlist's filters (marketing slice 5, /admin/waitlist)
+// Staff: the waitlist's filters (/admin/waitlist)
 // ---------------------------------------------------------------------------
 
 /** "Not given": entries whose visitor didn't say who they care for. */

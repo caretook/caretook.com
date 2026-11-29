@@ -8,7 +8,7 @@ import { uuidV5 } from "../../../domain/core/uuidV5";
 import { medicationSchema } from "../medications/medication";
 import { recipientConditionSchema } from "./recipientCondition";
 
-// What a medication is for (conditions PRD): one row per (medication,
+// What a medication is for: one row per (medication,
 // condition). Metformin for Type 2 diabetes; a blood thinner for atrial
 // fibrillation. The medication's free-text `reason` stays beside it.
 //

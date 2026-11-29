@@ -1,4 +1,4 @@
-// Which columns `powersync/sync-config.yaml` reads, per table (hosting PRD):
+// Which columns `powersync/sync-config.yaml` reads, per table:
 // the replication role's column grants and the `powersync` publication's
 // column lists are generated from this, never written by hand. Pure, so it's
 // unit-tested; `rolesSql` uses it.

@@ -1,6 +1,6 @@
 import { uuidV5 } from "../../../domain/core/uuidV5";
 
-// The symptom catalog's rules (symptom-catalog PRD), pure and client-safe:
+// The symptom catalog's rules, pure and client-safe:
 // the one place a symptom name is folded. The device, the server and the
 // backfill all call these, so a name typed offline on two devices, or found
 // in an old entry, lands on the same catalog row (`symptom_type`).
@@ -62,7 +62,7 @@ export const DEFAULT_SYMPTOMS = [
 ] as const;
 
 // ---------------------------------------------------------------------------
-// Similar names: the check before a new name joins the catalog (slice 3).
+// Similar names: the check before a new name joins the catalog.
 // ---------------------------------------------------------------------------
 
 /** At most this many similar names are offered. */

@@ -3,10 +3,10 @@ import { getDb } from "../client";
 import { recipientConditionSchema, userSchema } from "../schema";
 import { DEV_GROUP_ID, DEV_RECIPIENT_ID } from "./careGroups";
 
-// Grandma Pat's conditions (conditions PRD), all fictional: three active
+// Grandma Pat's conditions, all fictional: three active
 // ones behind her seeded medications (Lisinopril, Metformin, Latanoprost)
-// and one resolved. Links to providers and medications come later
-// (conditions slices 3 and 4).
+// and one resolved. Links to providers and medications are seeded in
+// conditionManagers.ts and medicationConditions.ts.
 //
 // Their own ids (…3f1d2bf0…), following list order: append only.
 

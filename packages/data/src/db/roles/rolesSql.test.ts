@@ -9,7 +9,7 @@ import {
   syncedColumns,
 } from ".";
 
-// The replication grants come from the sync config (hosting slice 2): the
+// The replication grants come from the sync config: the
 // columns each stream reads, per table, the union across streams, nothing
 // for unsynced tables, and a loud failure on `*` or an unknown column.
 
