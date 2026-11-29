@@ -9,7 +9,8 @@ import { loadGroup } from "./shared";
 /**
  * The care groups this connection reaches, as verified for this call: each
  * group's id and name, its care recipient's preferred name, this
- * connection's scope there and whether its owner made it read only. Each
+ * connection's scope there and whether its owner made it read only, by
+ * name. Each
  * group is read through the services as the member in that group alone.
  * Never a member's or the recipient's contact details.
  */
@@ -53,6 +54,8 @@ export const listGroups = defineTool({
       });
     }
 
+    // By name (then id), so the answer reads the same on every call.
+    groups.sort((x, y) => x.name.localeCompare(y.name) || x.id.localeCompare(y.id));
     const lines = groups.map((g) => {
       const who = g.recipient ? ` for ${g.recipient.preferredName}` : "";
       const can =

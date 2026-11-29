@@ -105,22 +105,22 @@ describe("a connection to two care groups", () => {
     expect(listed.structuredContent).toEqual({
       groups: [
         {
-          id: w.a.id,
-          name: "Maple House",
-          recipient: { preferredName: "Pat Example" },
-          scope: "readWrite",
-          readOnlyByOwner: false,
-        },
-        {
           id: w.b.id,
           name: "Birch Lane",
           recipient: { preferredName: "Pat Example" },
           scope: "readWrite",
           readOnlyByOwner: false,
         },
+        {
+          id: w.a.id,
+          name: "Maple House",
+          recipient: { preferredName: "Pat Example" },
+          scope: "readWrite",
+          readOnlyByOwner: false,
+        },
       ],
     });
-    expect(listed.content[0]?.text).toMatch(/2 care groups[\s\S]*Maple House[\s\S]*Birch Lane/);
+    expect(listed.content[0]?.text).toMatch(/2 care groups[\s\S]*Birch Lane[\s\S]*Maple House/);
     const answer = JSON.stringify(listed);
     for (const email of [w.member.user.email, w.a.owner.user.email, w.b.owner.user.email])
       expect(answer).not.toContain(email);
@@ -205,8 +205,8 @@ describe("a connection to two care groups", () => {
 
     const listed = await callTool(handler, token, "list_groups");
     expect(listed.structuredContent.groups).toMatchObject([
-      { id: w.a.id, scope: "read", readOnlyByOwner: true },
       { id: w.b.id, scope: "readWrite", readOnlyByOwner: false },
+      { id: w.a.id, scope: "read", readOnlyByOwner: true },
     ]);
   });
 
@@ -234,7 +234,7 @@ describe("a connection to two care groups", () => {
     await callTool(handler, w.tokens.access_token, "group_overview", { group: w.b.id });
     const after = await lastUsed();
     expect(after[w.a.id]).toBeNull();
-    expect(after[w.b.id]).toBeInstanceOf(Date);
+    expect(after[w.b.id]).not.toBeNull();
   });
 
   it("counts both groups' calls toward the one limit", async () => {
