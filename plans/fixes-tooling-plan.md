@@ -17,15 +17,15 @@ Small tooling fixes: scripts, checks, tests and flakes. There is no PRD: this pl
 - **Wave 18 landed** (2026-11-29) as 6a8e76a through PR #394 at components (run 46237943329 green on the synced tip 9fee83a; **Codex out of credits: not reviewed**, landed `--no-review`); to-test/2026-11-29-0233-fixes-tooling.md. B-907 split into B-1111..B-1115, slices 121–125 (all opus; tests only, ~107 test files): tests stop pinning fixed UI copy, checking the code's exported constants and builders, `data-*` hooks, roles or state instead; built, legal and role-and-name checks stay. 124 and 125 each needed a `--continue` agent after a context hand-off (slices of 25+ files are too big: split to ~12). Browser checks: none mapped. Folded: components.md (_No fixed copy_). Inline copy with no export ("Delete this note?", "Event saved", "No providers match", …) lost its check or became structural.
 - **Wave 19 landed** (2026-11-29) as a8d1857 through PR #396 at components (run 46240140157 green on the synced tip e90be58; **Codex out of credits: not reviewed**, landed `--no-review`); to-test/2026-11-29-0300-fixes-tooling.md. Slice 126 (B-1118, opus): the booklet/ and periods/ tests read copy from exported titles, marks and messages, or check structure. Land first refused on a dev-brake notice (B-1103, already fixed): `risa sync --force`, rerun, land. Browser checks: none mapped. Nothing new to fold (components.md's _No fixed copy_ covers it).
 - **Wave 20 landed** (2026-11-29) as 88e5dc3 through PR #397 at components (run 46241149960 green on the synced tip dc70260; **Codex out of credits: not reviewed**, landed `--no-review`); to-test/2026-11-29-0315-fixes-tooling.md. Slice 127 (B-1119, split from B-907, opus): medication.browser.test.tsx reads copy from exported labels and builders; medicationBack and medicationBands check role-and-name, left. Browser checks: none mapped. Nothing new to fold.
-- **Wave 21** (2026-11-29): med-intervals went from running to planned, freeing medications/; synced dev. Slices 128 (B-907's medications/ tests) and 129 (B-1082) ran side by side, both opus; merged. Components run 46244870015 green on 3627a339 (the B-1082 test, still quarantined, passed); `risa sync` needed no merge; slice worktrees removed; PR #400 open, Codex review awaited. Later: 129 noted a keystroke typed before a filter choice renders could in principle undo it (never seen in 70 repeats); 128 noted the schema errors, "Double dose", "No times chosen yet." and "Current: taken now" have no exported constants.
-- **Waiting triaged items for later waves:** B-1069 (after RISA-1093 ships), B-750 and B-752 (parked, not runnable), B-863 (Risa tooling, held), B-954 (Risa's `serve`/`browser`: belongs in Risa), B-977 (a deploy-workflow feature, not a fix), B-1045 (`risa rotate --self`: Risa tooling, likely Risa's).
+- **Wave 21 landed** (2026-11-29) as 98a13e7 through PR #400 at components (run 46246202631 green on the synced tip ab9b66f; **Codex out of credits: not reviewed**, landed `--no-review`); to-test/2026-11-29-0418-fixes-tooling.md. Slices 128 (B-907's last part: the medications/ tests read copy from exported constants, `data-*` hooks or state) and 129 (B-1082: `ui/SearchFilterBar` refilled the box on every navigation, so a filter choice rendering after a keystroke wiped it; now only when `?q=` changes), both opus. Land refused twice on the live B-1103 dev-brake notice (B-1103 is fixed; the notice expires about 2026-11-30): `risa sync --force` and a rerun each time. Folded: ui-kit.md (trimmed to its budget). Left: a key typed before a filter choice renders could in principle undo it (never seen in 70 repeats); a few medications strings (schema errors, "Double dose", "No times chosen yet.") have no exported constant, so their tests check presence only.
+- **Wave 22 in flight** (2026-11-29): slice 130 (B-1069, opus) merged as 60413e5c8: `test:tooling` calls Risa's runner by its plain path (RISA-1093 is in the pinned v0.3.0); project-config.md step 4 trimmed. No tier (tooling only): `pnpm test:tooling` green on the synced tip (36 files). PR #404 open, Codex review pending.
+- **Waiting triaged items for later waves:** B-750 and B-752 (parked, not runnable), B-863 (Risa tooling, held), B-954 (Risa's `serve`/`browser`: belongs in Risa), B-977 (a deploy-workflow feature, not a fix), B-1045 (`risa rotate --self`: Risa tooling, likely Risa's).
 - **Watch:** wait on a check with `risa wait check`; confirm any failure alone 3x before calling it a flake. Agent shells need Node 24 first on PATH (`$HOME/.nvm/versions/node/v24.*/bin`).
 - Gotchas: this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`).
 
-| Slice | Item   | State                                                 | Merge     |
-| ----- | ------ | ----------------------------------------------------- | --------- |
-| 128   | B-907  | merged; 6 test files, copy from exported constants    | f45fd4b15 |
-| 129   | B-1082 | merged; SearchFilterBar resyncs only when ?q= changes | 566a5894d |
+| Slice | Item   | State  | Merge     |
+| ----- | ------ | ------ | --------- |
+| 130   | B-1069 | merged | 60413e5c8 |
 
 ## Wave 1
 
@@ -1312,3 +1312,16 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain
 - First show the cause (a reasoned reading of the race, or a deterministic failure), then fix that cause: in the test (wait for the field's final value and the settled URL before asserting) or, if the screen drops keystrokes, in the screen. No longer timeout alone.
 - Also apply wave 18's copy rule to this file.
 - Component test: the file passes; run it under a temporary `{ repeats: n }` (Vitest 5 has no `--repeat`) and give the count in the hand-off.
+
+## Wave 22
+
+### Slice 130: test:tooling calls Risa's runner by its plain path (B-1069)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/agents/project-config.md · Tests: unit · Blocked by: none · Check: pnpm test:tooling
+
+`package.json`'s `test:tooling` runs `node "$(realpath node_modules/risa/loops/tooling-tests.mjs)"`, a workaround for RISA-1048/RISA-1093 (entry points guarded with `pathToFileURL(process.argv[1])` did nothing through the `node_modules` symlink). The pinned Risa (v0.3.0) ships RISA-1093 (status live in its archive), so the wrapper can go.
+
+- `test:tooling` calls the runner by its plain path (`node node_modules/risa/loops/tooling-tests.mjs`), like the lint step before it.
+- Show in the hand-off that the plain path runs every tooling test file and passes (the count, about 35), and that a deliberately failing tooling test makes it exit non-zero (then revert that).
+- Trim step 4 of _Updating Risa_ in `docs/agents/project-config.md`: drop the realpath workaround sentences; keep "run `pnpm test:tooling` and see the files run and pass".
+- Grep the repo (outside `node_modules`, `plans/`) for other `realpath node_modules/risa` wrappers; drop each the same way, or list it in the hand-off if it isn't safe to.
