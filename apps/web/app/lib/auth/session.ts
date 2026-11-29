@@ -28,9 +28,11 @@ import { closeSync, countWaiting, openSync } from "../sync";
 // `NETWORK_ANSWER_MS`, through `askSession`).
 
 /**
- * `image` and `role` are optional: users cached before they were added have
- * none. `role` is the global role (admin, support, member), for the account
- * menu's Admin item only; the server checks it again on every staff request.
+ * `image`, `role` and `twoFactorEnabled` are optional: users cached before
+ * they were added have none. `role` is the global role (admin, support,
+ * member), for the account menu's Admin item only; the server checks it again
+ * on every staff request. `twoFactorEnabled` says whether sign-in asks for an
+ * authenticator code, for the account page's two-factor card.
  */
 export type SessionUser = {
   id: string;
@@ -38,6 +40,7 @@ export type SessionUser = {
   email: string;
   image?: string | null;
   role?: string | null;
+  twoFactorEnabled?: boolean;
 };
 
 const SESSION_KEY = "caretook:session-user";
@@ -102,6 +105,9 @@ const roleOf = (user: object) => {
   const role = (user as { role?: unknown }).role;
   return typeof role === "string" ? role : null;
 };
+
+/** Whether sign-in asks for a second factor: the two-factor plugin's field. */
+const twoFactorOf = (user: object) => (user as { twoFactorEnabled?: unknown }).twoFactorEnabled === true;
 
 /**
  * Wipe this device's copy: stop syncing, empty the local database (vacuumed,
@@ -193,7 +199,14 @@ const resolveUser = async (): Promise<Resolved> => {
     confirmNow(user.id);
     // Beside the confirmation: an offline sign-out names this session (B-730).
     rememberSessionId(session.id);
-    return { id: user.id, name: user.name, email: user.email, image: user.image ?? null, role: roleOf(user) };
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      image: user.image ?? null,
+      role: roleOf(user),
+      twoFactorEnabled: twoFactorOf(user),
+    };
   }
   if (answer.kind === "signedOut") {
     if (cachedUser()) await endSession();
@@ -284,12 +297,15 @@ export const checkSessionNow = async (userId: string) => {
 };
 
 /**
- * A change the server has taken to the signed-in user's own name or email:
+ * A change the server has taken to the signed-in user's own name, email or
+ * two-factor setting:
  * merged into the session this page knows and the cached user, so the next
  * navigation (or a revalidation) shows it without a fresh session check, and
  * an offline start shows it too. Nothing changes for nobody signed in.
  */
-export const updateSessionUser = (changes: Partial<Pick<SessionUser, "name" | "email">>) => {
+export const updateSessionUser = (
+  changes: Partial<Pick<SessionUser, "name" | "email" | "twoFactorEnabled">>,
+) => {
   if (known) known = { ...known, user: { ...known.user, ...changes } };
   const cached = cachedUser();
   if (cached && (!known || cached.id === known.user.id)) cacheUser({ ...cached, ...changes });
