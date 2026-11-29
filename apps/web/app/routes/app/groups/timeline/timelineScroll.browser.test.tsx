@@ -279,12 +279,17 @@ describe("off-screen rows", () => {
 
   test("three pages down, a row's sheet and back: the same scroll position and pages, then the next page still loads", async () => {
     const device = await threePages();
-    // A row of the third page, on screen.
+    // A row of the third page, on screen, with a text line to tap (a vitals row has none).
     window.scrollTo(0, rows()[75]!.getBoundingClientRect().top + scrollY - 300);
     await frames();
     const row = rows().find((li) => {
       const r = li.getBoundingClientRect();
-      return r.top > 80 && r.bottom < innerHeight - 80 && !!li.querySelector('a[aria-label^="Edit "]');
+      return (
+        r.top > 80 &&
+        r.bottom < innerHeight - 80 &&
+        !!li.querySelector('a[aria-label^="Edit "]') &&
+        !!li.querySelector("p")
+      );
     })!;
     expect(row).toBeTruthy();
     const where = () => ({
