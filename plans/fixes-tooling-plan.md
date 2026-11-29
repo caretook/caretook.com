@@ -33,7 +33,7 @@ Small tooling fixes: scripts, checks, tests and flakes. There is no PRD: this pl
 | 117   | B-1102 | working (opus agent spawned 2026-11-29)                        | —     |
 | 118   | B-1104 | working (opus agent spawned 2026-11-29)                        | —     |
 | 119   | B-791  | working (opus agent spawned 2026-11-29)                        | —     |
-| 120   | B-1073 | working (opus agent spawned 2026-11-29)                        | —     |
+| 120   | B-1073 | handed off (5c9d37e; manifest test 8/8); merges after 113–119  | —     |
 
 ## Wave 1
 
