@@ -13,9 +13,9 @@ import { describeTool, toolAllowed } from "./registry";
 // capabilities), `notifications/initialized`, `ping`, `tools/list` and
 // `prompts/list` (filtered by the union of the connection's groups' scopes),
 // `tools/call` and `prompts/get`. A connection reaches one care group or
-// several: every tool takes an optional `group` argument (a group's id or
-// name), resolved against the connection's verified groups, never trusted
-// as is. A tool's own failure (a refusal, a not-found, an unknown group) is
+// several: every tool but those across groups (`list_groups`) takes an
+// optional `group` argument (a group's id or name), resolved against the
+// connection's verified groups, never trusted as is. A tool's own failure (a refusal, a not-found, an unknown group) is
 // a result with `isError: true`, so the model can correct itself; only
 // protocol faults are JSON-RPC errors. Pure apart from the tools' handlers.
 
@@ -25,7 +25,7 @@ export const MCP_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", 
 export const MCP_SERVER_INFO = { name: "caretook", title: "Caretook", version: "1.0.0" } as const;
 
 const INSTRUCTIONS =
-  "Caretook is a shared care log for care groups. This connection reaches one care group or several, each with its own scope. Every tool takes an optional group argument, the care group's id or name: leave it out when the connection reaches one group; with several, name the group each call is for. Start with group_overview for a group's time zone and your scope there. Times are ISO 8601 in the care recipient's time zone. Notes are for what has happened; for something to do later, add a todo with a due day, and an appointment or anything else ahead is an event. Its prompts are ready-made starting points: catch me up, prepare for an event, a weekly summary and, when you may write, log what happened.";
+  "Caretook is a shared care log for care groups. This connection reaches one care group or several, each with its own scope. Every tool takes an optional group argument, the care group's id or name: leave it out when the connection reaches one group; with several, name the group each call is for. list_groups lists the groups it reaches. Start with group_overview for a group's time zone and your scope there. Times are ISO 8601 in the care recipient's time zone. Notes are for what has happened; for something to do later, add a todo with a due day, and an appointment or anything else ahead is an event. Its prompts are ready-made starting points: catch me up, prepare for an event, a weekly summary and, when you may write, log what happened.";
 
 /** JSON-RPC 2.0's error codes. */
 export const JSON_RPC = {
@@ -170,6 +170,7 @@ const contextFor = (connection: McpConnection, group: VerifiedGroup): ToolContex
   clientName: connection.clientName,
   now: connection.now,
   ...(connection.origin === undefined ? {} : { origin: connection.origin }),
+  connectionGroups: connection.groups,
 });
 
 const GROUP_ARGUMENT = {
@@ -225,11 +226,15 @@ const callTool = async (
   if (!tool) return failure(id, JSON_RPC.invalidParams, `Unknown tool: ${name}`);
 
   const { group: named, ...args } = rawArgs;
-  const resolved = resolveGroup(connection, named);
+  // A tool across the connection's groups runs in the first one's context and stamps no grant.
+  const first = connection.groups[0];
+  const resolved = tool.acrossGroups && first ? { group: first } : resolveGroup(connection, named);
   if ("refusal" in resolved) return result(id, resolved.refusal);
   const ctx = contextFor(connection, resolved.group);
   const used = (reply: McpReply): McpReply =>
-    reply.kind === "response" ? { ...reply, usedGrantId: resolved.group.grantId } : reply;
+    reply.kind === "response" && !tool.acrossGroups
+      ? { ...reply, usedGrantId: resolved.group.grantId }
+      : reply;
 
   if (!toolAllowed(tool, ctx.scope)) {
     // Re-authorizing can't help when the owner chose this, so it's a plain refusal, not the 403 challenge.
@@ -354,7 +359,7 @@ export const handleMcp = async (
       return result(id, {
         tools: registry
           .filter((tool) => toolAllowed(tool, scope))
-          .map((tool) => withGroupArgument(describeTool(tool))),
+          .map((tool) => (tool.acrossGroups ? describeTool(tool) : withGroupArgument(describeTool(tool)))),
       });
     }
     case "tools/call":

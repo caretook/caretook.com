@@ -14,14 +14,15 @@ import { ASK_OWNERS, ASKED_NOTE, askedOn } from "~/lib/connectors/connectGuide";
 import { apiCalls } from "../../../../test/api";
 import { renderWithDevice } from "../../../../test/device";
 import { found } from "../../../../test/found";
+import { getByCss } from "../../../../test/locators";
 import { connectReturn, ConnectSuccess } from "./ConnectConsent";
 import * as connect from "./route";
 
 // /connect, on loader data: the client and where it returns
-// to, the group picker, the scope by role (a viewer reads only), Connect
-// disabled until the consent is ticked, Cancel, the dead ends, and the
-// success step: the group, three examples, Return and the
-// auto-return. Leaving the page is `connectReturn.go`, stood in for here. Which
+// to, a tick per group (a lone group comes ticked), each ticked group's scope
+// by role (a viewer reads only), Connect disabled until a group and the
+// consent are ticked, Cancel, the dead ends, and the success step: the
+// groups, three examples, Return and the auto-return. Leaving the page is `connectReturn.go`, stood in for here. Which
 // groups are eligible, the signed query, the grant and the code are the
 // server's: packages/api/src/connectors/oauth.int.test.ts and
 // packages/data/src/services/connectorGrant.int.test.ts.
@@ -60,16 +61,18 @@ const open = async (
   answer: (form: FormData) => unknown = () => ({ error: "" }),
   api?: Record<string, (input: unknown) => unknown>,
 ) => {
-  const posts: Record<string, string>[] = [];
+  // Each post's fields; `groupId` repeats, so it is the list of ticked groups.
+  const posts: Record<string, string | string[]>[] = [];
   const device = await renderWithDevice({
     route: {
       path: "/connect",
       module: connect,
       loaderData,
       actionResult: (form: FormData) => {
-        posts.push(
-          Object.fromEntries([...form.entries()].map(([k, v]) => [k, typeof v === "string" ? v : v.name])),
+        const fields = Object.fromEntries(
+          [...form.entries()].map(([k, v]) => [k, typeof v === "string" ? v : v.name]),
         );
+        posts.push(form.has("groupId") ? { ...fields, groupId: form.getAll("groupId").map(String) } : fields);
         return answer(form);
       },
     },
@@ -86,8 +89,17 @@ const CONNECTED = {
   redirect: "https://claude.ai/cb?code=fictional-code&state=s",
 };
 
+const LEE_HOUSEHOLD = consent.groups[1]!;
+const oneGroup: ConnectPage = { ...consent, groups: [DEV_FAMILY] };
+
 const connectButton = () => page.getByRole("button", { name: "Connect", exact: true });
-const radio = (name: string) => page.getByRole("radio", { name, exact: true });
+const consentBox = () => page.getByRole("checkbox", { name: CONNECTOR_CONSENT_TEXT, exact: true });
+const groupTick = (name: string) => page.getByRole("checkbox", { name, exact: true });
+/** A group's row: its tick and, once ticked, its scope choice. */
+const groupRow = (id: string) => getByCss(`[data-connect-group="${id}"]`);
+const radio = (name: string, within = groupRow(DEV_FAMILY.id)) =>
+  within.getByRole("radio", { name, exact: true });
+const scopeRadios = (id: string) => document.querySelectorAll(`input[name="scope:${id}"]`);
 
 // Never leave the test page, even when a success step's timer outlives its test.
 const go = vi.fn<(url: string) => void>();
@@ -97,63 +109,111 @@ beforeAll(() => {
 beforeEach(() => go.mockClear());
 
 describe("/connect", () => {
-  test("names the assistant and where it returns, and lists the groups given", async () => {
+  test("names the assistant and where it returns, and lists each group given with a tick, none ticked", async () => {
     await open(consent);
     await expect.element(page.getByRole("heading", { level: 1 })).toHaveTextContent("Connect Claude");
     expect(document.querySelector("[data-redirect-host]")?.textContent).toBe("claude.ai");
-    const picker = page.getByRole("radiogroup", { name: "Care group" });
-    await expect.element(picker.getByRole("radio", { name: "Dev Family (Grandma Pat)" })).toBeChecked();
-    await expect.element(picker.getByRole("radio", { name: "Lee household (Uncle Lee)" })).toBeVisible();
-    expect(picker.element().querySelectorAll("input[type=radio]")).toHaveLength(2);
+    const picker = page.getByRole("group", { name: "Care groups" });
+    await expect
+      .element(picker.getByRole("checkbox", { name: "Dev Family (Grandma Pat)" }))
+      .not.toBeChecked();
+    await expect
+      .element(picker.getByRole("checkbox", { name: "Lee household (Uncle Lee)" }))
+      .not.toBeChecked();
+    expect(picker.element().querySelectorAll("input[type=checkbox][name=groupId]")).toHaveLength(2);
+    // No scope choice until a group is ticked.
+    expect(document.querySelectorAll("input[type=radio]")).toHaveLength(0);
     await expect.element(page.getByText(CONNECTOR_CONSENT_TEXT)).toBeVisible();
   });
 
   // The server records CONNECTOR_CONSENT_VERSION on the grant
   // (connectorGrant.int.test.ts); the page shows the words that version means.
-  test("shows the consent that names tags (connectors-5), on the tickbox", async () => {
+  test("shows the consent that names tags and the ticked groups, on the tickbox", async () => {
     await open(consent);
-    const checkbox = page.getByRole("checkbox");
-    await expect.element(checkbox).toHaveAccessibleName(/\btags\b/);
-    await expect.element(checkbox).not.toBeChecked();
+    await expect.element(consentBox()).toHaveAccessibleName(/\btags\b/);
+    await expect.element(consentBox()).toHaveAccessibleName(/the care groups I tick/);
+    await expect.element(consentBox()).not.toBeChecked();
   });
 
-  test("offers read and write to a caretaker, and read only to a viewer", async () => {
+  test("ticking a group shows its scope choice: read and write for a caretaker, read only for a viewer", async () => {
     await open(consent);
+    await userEvent.click(groupTick("Dev Family (Grandma Pat)"));
     await expect.element(radio("Read only")).toBeChecked();
     await expect.element(radio("Read and add entries")).toBeVisible();
     // A caretaker may write, so no read-only line.
     expect(document.querySelector("[data-read-only]")).toBeNull();
+    expect(scopeRadios(LEE_HOUSEHOLD.id)).toHaveLength(0);
 
-    await userEvent.click(radio("Read and add entries"));
-    await userEvent.click(radio("Lee household (Uncle Lee)"));
-    await expect.element(radio("Read only")).toBeChecked();
-    expect(document.querySelectorAll("input[name=scope]")).toHaveLength(1);
-    // The read-only line says why.
-    await found(() => document.querySelector("[data-read-only]"));
+    await userEvent.click(groupTick("Lee household (Uncle Lee)"));
+    await expect.element(radio("Read only", groupRow(LEE_HOUSEHOLD.id))).toBeChecked();
+    expect(scopeRadios(LEE_HOUSEHOLD.id)).toHaveLength(1);
+    // The read-only line says why, in the viewer's group.
+    await expect.element(getByCss("[data-read-only]", { within: groupRow(LEE_HOUSEHOLD.id) })).toBeVisible();
+    expect(scopeRadios(DEV_FAMILY.id)).toHaveLength(2);
+
+    // Unticking takes the choice away.
+    await userEvent.click(groupTick("Dev Family (Grandma Pat)"));
+    await expect.poll(() => scopeRadios(DEV_FAMILY.id)).toHaveLength(0);
   });
 
-  test("keeps Connect disabled until the consent is ticked, then posts the choice", async () => {
+  test("keeps Connect disabled with no group or no consent ticked, then posts both groups and their scopes", async () => {
     const { posts } = await open(consent);
     await expect.element(connectButton()).toBeDisabled();
+    await userEvent.click(consentBox());
+    // Consent alone isn't enough: no group is ticked.
+    await expect.element(connectButton()).toBeDisabled();
+    await userEvent.click(groupTick("Dev Family (Grandma Pat)"));
+    await expect.element(connectButton()).toBeEnabled();
+    await userEvent.click(consentBox());
+    await expect.element(connectButton()).toBeDisabled();
+    await userEvent.click(consentBox());
+
     await userEvent.click(radio("Read and add entries"));
-    await userEvent.click(page.getByRole("checkbox"));
+    await userEvent.click(groupTick("Lee household (Uncle Lee)"));
+    await userEvent.click(connectButton());
+    await expect
+      .poll(() => posts)
+      .toEqual([
+        {
+          groupId: [DEV_FAMILY.id, LEE_HOUSEHOLD.id],
+          [`scope:${DEV_FAMILY.id}`]: "readWrite",
+          [`scope:${LEE_HOUSEHOLD.id}`]: "read",
+          consent: "on",
+          intent: "connect",
+        },
+      ]);
+  });
+
+  test("a lone group comes ticked: Connect needs only the consent, and posts its scope", async () => {
+    const { posts } = await open(oneGroup);
+    await expect.element(groupTick("Dev Family (Grandma Pat)")).toBeChecked();
+    await expect.element(connectButton()).toBeDisabled();
+    await userEvent.click(radio("Read and add entries"));
+    await userEvent.click(consentBox());
     await expect.element(connectButton()).toBeEnabled();
     await userEvent.click(connectButton());
     await expect
       .poll(() => posts)
-      .toEqual([{ groupId: "g-1", scope: "readWrite", consent: "on", intent: "connect" }]);
+      .toEqual([
+        {
+          groupId: [DEV_FAMILY.id],
+          [`scope:${DEV_FAMILY.id}`]: "readWrite",
+          consent: "on",
+          intent: "connect",
+        },
+      ]);
   });
 
   test("shows the server's refusal", async () => {
-    await open(consent, () => ({ error: "This care group doesn't allow assistants." }));
-    await userEvent.click(page.getByRole("checkbox"));
+    await open(oneGroup, () => ({ error: "This care group doesn't allow assistants." }));
+    await userEvent.click(consentBox());
     await userEvent.click(connectButton());
     await expect
       .element(page.getByRole("alert"))
       .toHaveTextContent("This care group doesn't allow assistants.");
   });
 
-  test("a read-only group says the owner set it; picking another group brings its choices back", async () => {
+  test("a read-only group says the owner set it; another ticked group keeps its choices", async () => {
     await open({
       ...consent,
       groups: [
@@ -168,19 +228,20 @@ describe("/connect", () => {
         DEV_FAMILY,
       ],
     });
+    await userEvent.click(groupTick("Kim family"));
     await expect.element(page.getByText(CONNECTOR_READ_ONLY_BY_OWNER_LABEL)).toBeVisible();
-    expect(document.querySelectorAll("input[name=scope]")).toHaveLength(1);
+    expect(scopeRadios("g-3")).toHaveLength(1);
 
-    await userEvent.click(radio("Dev Family (Grandma Pat)"));
+    await userEvent.click(groupTick("Dev Family (Grandma Pat)"));
     await expect.element(radio("Read and add entries")).toBeVisible();
-    expect(document.querySelector("[data-read-only]")).toBeNull();
+    expect(groupRow(DEV_FAMILY.id).element().querySelector("[data-read-only]")).toBeNull();
   });
 
   test("a Connect refused because the group went read only shows why and connects nothing", async () => {
     const refused = `${CONNECTOR_READ_ONLY_BY_OWNER_LABEL}. An assistant can connect to this care group to read only.`;
-    const { posts } = await open(consent, () => ({ error: refused }));
+    const { posts } = await open(oneGroup, () => ({ error: refused }));
     await userEvent.click(radio("Read and add entries"));
-    await userEvent.click(page.getByRole("checkbox"));
+    await userEvent.click(consentBox());
     await userEvent.click(connectButton());
     await expect.element(page.getByRole("alert")).toHaveTextContent(refused);
     expect(posts).toHaveLength(1);
@@ -210,9 +271,22 @@ describe("/connect", () => {
     expect(document.querySelector("form")).toBeNull();
   });
 
+  test("after Connect, names every group connected", async () => {
+    // The server joins the names (connect.ts's joinedNames); the page shows what it gets.
+    const both = { ...CONNECTED, groupName: "Dev Family and Lee household" };
+    await open(consent, () => ({ connected: both }));
+    await userEvent.click(groupTick("Dev Family (Grandma Pat)"));
+    await userEvent.click(groupTick("Lee household (Uncle Lee)"));
+    await userEvent.click(consentBox());
+    await userEvent.click(connectButton());
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toHaveTextContent(connectedTitle(both.groupName));
+  });
+
   test("after Connect, shows what was connected and three examples; Return goes back at once", async () => {
-    await open(consent, () => ({ connected: CONNECTED }));
-    await userEvent.click(page.getByRole("checkbox"));
+    await open(oneGroup, () => ({ connected: CONNECTED }));
+    await userEvent.click(consentBox());
     await userEvent.click(connectButton());
     await expect
       .element(page.getByRole("heading", { level: 1 }))

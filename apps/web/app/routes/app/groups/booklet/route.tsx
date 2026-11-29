@@ -52,6 +52,8 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
     (s) => s.page.id in initial,
   );
   const ticked = selection.filter((s) => s.selected);
+  // What every page is told is printing (the cover lists them).
+  const printed = ticked.map(({ page: { id, title, purpose, marks } }) => ({ id, title, purpose, marks }));
   // The ticks last asked for, until `?pages=` shows them: a tick made before
   // the previous one's navigation commits builds on it, not on this render's
   // URL, so neither is lost.
@@ -105,7 +107,7 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
           className={`${i > 0 ? "print:break-before-page" : ""} ${page.orientation === "landscape" ? "[page:weekly]" : ""}`.trim()}
           data-booklet-page={page.id}
         >
-          <page.Sheet groupId={params.groupId} initial={initial[page.id]} now={now} />
+          <page.Sheet groupId={params.groupId} initial={initial[page.id]} now={now} pages={printed} />
         </div>
       ))}
     </main>
