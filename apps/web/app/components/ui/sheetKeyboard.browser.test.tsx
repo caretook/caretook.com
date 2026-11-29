@@ -85,17 +85,24 @@ async function withKeyboard(lines: number, height: number, offsetTop: number) {
 }
 
 test("with the keyboard up and the viewport scrolled, it sits below the top inset and above the keyboard", async () => {
-  // Visible: layout 150 to 600; the keyboard covers 600 to 900.
+  // Visible: layout 150 to 600; the keyboard covers 600 to 900. What's left
+  // runs from the top inset to the 1rem gap above the keyboard.
   await withKeyboard(3, 450, 150);
-  await expect.poll(async () => (await box()).top).toBeGreaterThanOrEqual(150 + STATUS_BAR);
+  const middle = (150 + STATUS_BAR + 600 - 16) / 2;
+  await expect
+    .poll(async () => {
+      const r = await box();
+      return Math.abs(r.top + r.height / 2 - middle);
+    })
+    .toBeLessThanOrEqual(2);
   const rect = await box();
+  expect(rect.top).toBeGreaterThanOrEqual(150 + STATUS_BAR);
   expect(rect.bottom).toBeLessThanOrEqual(600);
-  // Centred in what's left between the inset and the keyboard.
-  expect(Math.abs(rect.top + rect.height / 2 - (150 + STATUS_BAR + 600 - 16) / 2)).toBeLessThanOrEqual(2);
 });
 
 test("a card taller than the space left scrolls inside instead of rising above the top", async () => {
   const sheet = await withKeyboard(30, 450, 150);
+  // Taller than the whole visible area, so it fills it and no more.
   await expect.poll(async () => (await box()).bottom).toBeLessThanOrEqual(600);
   const rect = await box();
   expect(rect.top).toBeGreaterThanOrEqual(150 + STATUS_BAR);
