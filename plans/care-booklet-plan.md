@@ -8,12 +8,12 @@
 
 **From the user:** (none yet)
 
-**Now (2026-11-28):** wave 1 landed in dev through PR #370 (merge 3eb062cbc). Wave 2: slice 2 (opus) handed off (1fc283dff, check green) and merged (d0eb2fd6e); wave gate green (components, run 46207297389 on d0eb2fd6); `care-booklet-2` removed; sync skipped (no shared files). PR #373 open; Codex clean on 9d4740c. Docs folded into `docs/domain/booklet.md` (_The route_). Land refused on a live dev brake (B-1071): `risa sync --force` merged dev (9cb473e10); components CI out on the synced tip, then land again. Filed B-1094 (fixes-bug): the print blocks' hard-coded ids clash once slice 3 puts the medication list beside the front page. Backlog ingest at the boundary: nothing new for care-booklet. B-918 stays claimed until slice 5. Docs so far: `docs/domain/booklet.md` (started; complete it at the last landing) and AGENTS.md's _Area index_.
+**Now (2026-11-28):** wave 2 landed in dev through PR #373 (Codex clean, carried to 4ff5037; CI components green, run 46208923132), after two `risa sync --force` past dev brake B-1071; report filed; `care-booklet-2` removed. Docs folded: `docs/domain/booklet.md` _The route_ (complete it at the last landing). Filed B-1094 (fixes-bug): `PrintAllergies`/`PrintConditions` hard-code their ids, which clash once slice 3 puts the medication list beside the front page. **Next session: wave 3, slices 3 to 7 at once, each on opus** (all have logic); claim B-1031 with slice 6 and B-1024 with slice 7. Slice 2's notes for them: a page's `Sheet` brings its own `<article>` and passes a `useId` heading id to `BookletPageHeader({ title, headingId, now })`; the booklet's h1 is print-hidden, page headers are h2. Lesson: after a forced sync commit nothing before landing, so Codex's clean verdict carries over the plain dev merge.
 
 | Slice | Wave | State                             | Merge into `prd/care-booklet` (slice commits) |
 | ----- | ---- | --------------------------------- | --------------------------------------------- |
 | 1     | 1    | landed (merge 3eb062cbc, PR #370) |                                               |
-| 2     | 2    | merged d0eb2fd6e (1fc283dff)      |                                               |
+| 2     | 2    | landed (merge d0eb2fd6e, PR #373) |                                               |
 | 3     | 3    | planned                           |                                               |
 | 4     | 3    | planned                           |                                               |
 | 5     | 3    | planned                           |                                               |
