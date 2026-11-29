@@ -8,11 +8,11 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher). Slice agents on opus.
 
-**Now (2026-11-29):** wave 1: slice 1 merged (93c65dff8); LEFT gained callLimits.ts, care-groups/groups.ts (free-limits-2). Wave CI green (run 3; run 2 flaked in touched files feed.int, connector.int). PR + Codex review next. B-1090 stays claimed until slice 6.
+**Now (2026-11-29):** wave 1 landed in dev through PR #401 (58075c2) at tier integration, without Codex review (out of credits). Next: wave 2 (slice 2). At its start re-check running topics: `free-limits-2` held `packages/auth/src/tickets.ts`, `limits.ts`. Hot files between waves: the guard alone. Lessons: run Prettier after every _Status_ edit (a hand edit braked CI once); integration flakes in touched files need a rerun.
 
 | Slice | Wave | State   | Merge into `prd/code-health-12` (slice commits) |
 | ----- | ---- | ------- | ----------------------------------------------- |
-| 1     | 1    | merged  | 93c65dff8 (549102efd)                           |
+| 1     | 1    | landed  | 93c65dff8 (549102efd)                           |
 | 2     | 2    | planned |                                                 |
 | 3     | 3    | planned |                                                 |
 | 4     | 4    | planned |                                                 |
