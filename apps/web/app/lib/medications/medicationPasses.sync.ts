@@ -1,5 +1,5 @@
 import type { MedicationPassContentInput, PassLike } from "@caretook/data/schema";
-import type { ActionResult } from "../core/api";
+import type { ActionResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { LocalMedication, MedicationRow, RecipientRow } from "./medications.sync";
 import type { LocalQuery } from "../timeline/timeline.sync";
@@ -25,14 +25,8 @@ import { useMemo } from "react";
 import { useLiveQuery } from "../sync/index";
 import { recipientQuery, toMedications } from "./medications.sync";
 import { medicationPasses, medications, timelineEntries } from "../sync/schema";
-import {
-  forbidden,
-  fromLocalTimestamp,
-  groupFor,
-  nowTimestamp,
-  readRows,
-  WRITER_ROLES,
-} from "../timeline/timeline.sync";
+import { refuse, invalid } from "../core/api";
+import { canWrite, forbidden, fromLocalTimestamp, nowTimestamp, readRows } from "../timeline/timeline.sync";
 
 // The group's medication passes (Morning, Evening…) on this device: local
 // queries for `useLiveQuery` and loaders, and local writes that check the
@@ -136,22 +130,10 @@ export function useSchedulePasses(groupId: string, initial: PassRow[] = NO_PASS_
 // Writes
 // ---------------------------------------------------------------------------
 
-type Refusal = Extract<ActionResult, { ok: false }>;
 export type PassWriteResult = { ok: true; id: string } | Refusal;
 
-const refuse = (error: string, issues: Refusal["issues"] = []): Refusal => ({ ok: false, error, issues });
-const invalid = (error: { issues: { path: PropertyKey[]; message: string }[] }): Refusal =>
-  refuse(
-    "The med time is invalid",
-    error.issues.map(({ path, message }) => ({ path: path.map(String).join("."), message })),
-  );
 const nameTaken = refuse(PASS_NAME_TAKEN_ISSUE.message, [{ ...PASS_NAME_TAKEN_ISSUE }]);
 const passMissing = refuse("That med time is gone. It may have been deleted.");
-
-const canWrite = async (db: SyncDb, groupId: string) => {
-  const group = await groupFor(db, groupId);
-  return !!group?.role && WRITER_ROLES.includes(group.role);
-};
 
 const groupPasses = async (db: SyncDb, groupId: string) =>
   toPasses(await readRows<PassRow>(db, passesQuery(groupId)));
@@ -173,7 +155,7 @@ export const createPass = async (
   if (!recipient) return refuse("This care group has no care recipient yet");
   const passes = await groupPasses(db, groupId);
   const parsed = medicationPassContentZSchema.safeParse({ ...input, sortOrder: nextSortOrder(passes) });
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) return invalid("The med time is invalid", parsed.error);
   if (passNameTaken(passes, parsed.data.name)) return nameTaken;
   if (!canAddPass(passes)) return refuse(TOO_MANY_PASSES_MESSAGE);
 
@@ -208,7 +190,7 @@ export const updatePass = async (
   if (!(await canWrite(db, existing.groupId))) return forbidden as Refusal;
   const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
   const merged = medicationPassContentZSchema.safeParse({ ...existing, ...defined });
-  if (!merged.success) return invalid(merged.error);
+  if (!merged.success) return invalid("The med time is invalid", merged.error);
   const passes = await groupPasses(db, existing.groupId);
   if (passNameTaken(passes, merged.data.name, id)) return nameTaken;
 
