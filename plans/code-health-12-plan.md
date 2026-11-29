@@ -8,13 +8,13 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher). Slice agents on opus.
 
-**Now (2026-11-29):** wave 3: slice 3 handed off (25d887abb, 43 lines in 37 files, `LEFT` unchanged) and merged as 62946ec88; wave gate `risa ci run integration` out. Sync before it: up to date. Running topics at its start: marketing-4, free-limits-2 (no hot prefix in slice 3's folders); data-rights-2 on hold, so `errors/care-groups.ts` is swept. Hot files set to the guard plus slice 3's seven prefixes. Wave 2 landed through PR #403 (dev 6ad781f), tier integration, no Codex review (out of credits). `LEFT` so far: `packages/auth/src/limits.ts`, `tickets.ts` (free-limits-2). Lessons: run Prettier after every _Status_ edit; integration flakes in touched files need a rerun; dev moves fast, so land right after the gate.
+**Now (2026-11-29):** wave 3 landed in dev through PR #405 (dev 48ce41f) at tier integration (run 46248587850; its resetStaging.int.test.ts failure was a flake outside this branch, filed B-1122), without Codex review (out of credits). Land refused once on a live dev brake (B-1103): `risa sync --force` (baa1443f8, docs only) and a quick check fixed it. Slice 3 worktree removed; hot files back to the guard alone. Slice 3 touched no top-level `packages/data/src/` file and skipped nothing. Next: wave 4 (slice 4, `packages/data/src/db/`). At its start re-check running topics (`risa backlog prd list`): free-limits-2 holds `schema/auth/`, `schema/care-groups/inviteRules.ts`, `migrations/`; set hot files to the guard plus `packages/data/src/db/`. `LEFT` so far: `packages/auth/src/limits.ts`, `tickets.ts` (free-limits-2). Lessons: run Prettier after every _Status_ edit; integration flakes in touched files need a rerun; dev moves fast, so land right after the gate; a live dev brake makes land ask for `risa sync --force` and a check.
 
 | Slice | Wave | State   | Merge into `prd/code-health-12` (slice commits) |
 | ----- | ---- | ------- | ----------------------------------------------- |
 | 1     | 1    | landed  | 93c65dff8 (549102efd)                           |
 | 2     | 2    | landed  | 81ec88e1e (518daafea)                           |
-| 3     | 3    | merged  | 62946ec88 (25d887abb)                           |
+| 3     | 3    | landed  | 62946ec88 (25d887abb)                           |
 | 4     | 4    | planned |                                                 |
 | 5     | 5    | planned |                                                 |
 | 6     | 6    | planned |                                                 |
