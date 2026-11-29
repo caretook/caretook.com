@@ -229,6 +229,12 @@ export const doseSlotIdFor = (
     passId?: string | null;
     scheduledFor?: string | null;
     occurredAt: string | Date;
+    /**
+     * An interval dose's instance moment, when the writer knows it (`DoseSlot.at`):
+     * its id keys by it, however late it's logged. Left out, it's found from the
+     * time and `occurredAt` (`doseSlotMoment`).
+     */
+    slotAt?: string | Date | null;
   },
   {
     timeZone,
@@ -245,6 +251,9 @@ export const doseSlotIdFor = (
     byMoment?: boolean;
   },
 ) => {
+  const known = dose.slotAt ? new Date(dose.slotAt) : null;
+  if (byMoment && known && !Number.isNaN(known.getTime()))
+    return doseSlotId(dose.medicationId, dayInZone(known, timeZone), `@${known.toISOString()}`, dose.status);
   if (byMoment && dose.scheduledFor) {
     const at = doseSlotMoment({
       occurredAt: dose.occurredAt,
@@ -290,6 +299,8 @@ export type DoseInput = Omit<DoseDetails, "medicationId"> & {
   occurredAt?: string;
   /** The device's IANA zone, when left out. */
   timeZone?: string;
+  /** An interval dose's instance moment (ISO 8601), so its slot id keys by it (`doseSlotIdFor`); never stored. */
+  slotAt?: string;
 };
 
 /** One dose Given all writes, as `logDoses` takes it. */
@@ -298,8 +309,10 @@ export type GivenAllWrite = DoseInput & { occurredAt: string; passLogId: string 
 /**
  * The doses Given all writes for a pass: one per open slot, given now, with
  * the slot's amount, its time (`scheduledFor`), its pass and one round
- * (`passLogId`: the round already started in the pass, else `passRoundId`).
- * Answered slots are left alone, so a dose someone else logged isn't doubled.
+ * (`passLogId`: the round already started in the pass, else `passRoundId`);
+ * an interval dose also its instance's moment (`slotAt`), so its id is the
+ * instance's however late. Answered slots are left alone, so a dose someone
+ * else logged isn't doubled.
  */
 export function givenAllWrites(
   pass: Pick<DuePass, "open" | "passLogId" | "key" | "slots">,
@@ -316,5 +329,6 @@ export function givenAllWrites(
     passId: slot.passId,
     passLogId,
     occurredAt,
+    ...(slot.medication.schedule.type === "interval" ? { slotAt: slot.at } : {}),
   }));
 }

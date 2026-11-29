@@ -2,7 +2,7 @@ import type { TimelineEntry, Tx } from "../../db";
 import type { QuerySelectArgs } from "../base/queryHelpers";
 import type { IncludeDeleted } from "../base/softDeleteModel";
 
-import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, SYSTEM_USER } from "../../constants";
 import { dbMayFail, txOrDb } from "../../db";
@@ -132,18 +132,19 @@ export const latestReadings = async (args: Omit<QuerySelectArgs<K>, "orderBy" | 
 };
 
 /**
- * The newest live dose of each of `medicationIds` before `before` (one row
- * per medication, newest entry wins), scoped like `listPage`: what a
- * from-given interval goes on from.
+ * Each medication's live doses before `before`, from the latest one with no
+ * other dose of it less than `gapMinutes` before (a sure answer of its
+ * from-given chain, `intervalAnswerGapMinutes`) on, oldest first, scoped like
+ * `listPage`: what a from-given interval goes on from.
  */
-export const latestDoses = async (
+export const answerRuns = async (
   args: Omit<QuerySelectArgs<K>, "orderBy" | "paginate" | "with"> & {
-    medicationIds: readonly string[];
+    medications: readonly { medicationId: string; gapMinutes: number }[];
     /** ISO 8601, exclusive. */
     before: string;
   },
 ) => {
-  if (!args.medicationIds.length) return [];
+  if (!args.medications.length) return [];
   const where = generateQueryWhere(schemaName, "list", {
     ...args,
     filter: live({ ...args.filter, kind: { type: "eq", value: "dose" } }),
@@ -152,20 +153,45 @@ export const latestDoses = async (
 
   const t = timelineEntrySchema;
   const medicationId = sql<string>`${t.details}->>'medicationId'`;
+  const gaps = sql.join(
+    args.medications.map((m) => sql`(${m.medicationId}::text, ${m.gapMinutes}::int)`),
+    sql`, `,
+  );
+  const starts = await dbMayFail(
+    () =>
+      txOrDb(args.tx).execute<{ medicationId: string; runFrom: string }>(sql`
+        SELECT d.medication_id AS "medicationId", max(d.occurred_at)::text AS "runFrom"
+        FROM (
+          SELECT ${medicationId} AS medication_id, ${t.occurredAt} AS occurred_at, g.gap,
+            lag(${t.occurredAt}) OVER (PARTITION BY ${medicationId} ORDER BY ${t.occurredAt}, ${t.id}) AS prev_at
+          FROM ${t} JOIN (VALUES ${gaps}) AS g(medication_id, gap) ON g.medication_id = ${medicationId}
+          WHERE ${where ?? sql`true`} AND ${t.occurredAt} < ${args.before}::timestamptz
+        ) d
+        WHERE d.prev_at IS NULL OR d.prev_at <= d.occurred_at - make_interval(mins => d.gap)
+        GROUP BY d.medication_id`),
+    "timelineEntryModel:answerRuns",
+  );
+  if (isError(starts)) return starts;
+  if (!starts.rows.length) return [];
   const rows = await dbMayFail(
     () =>
       txOrDb(args.tx)
-        .selectDistinctOn([medicationId])
+        .select()
         .from(t)
         .where(
           and(
             where,
-            inArray(medicationId, [...args.medicationIds]),
             sql`${t.occurredAt} < ${args.before}::timestamptz`,
+            or(
+              ...starts.rows.map(
+                (s) =>
+                  sql`(${medicationId} = ${s.medicationId} AND ${t.occurredAt} >= ${s.runFrom}::timestamptz)`,
+              ),
+            ),
           ),
         )
-        .orderBy(medicationId, desc(t.occurredAt), desc(t.id)),
-    "timelineEntryModel:list",
+        .orderBy(t.occurredAt, t.id),
+    "timelineEntryModel:answerRuns",
   );
   if (isError(rows)) return rows;
   return rows.map(dbToModel);

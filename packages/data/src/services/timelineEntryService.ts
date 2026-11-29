@@ -2,6 +2,7 @@ import type { z } from "zod";
 import type {
   DoseDetails,
   DueDose,
+  DueMedication,
   TimelineEntry,
   TimelineEntryCreateInput,
   TimelineEntryKind,
@@ -21,6 +22,7 @@ import {
   canHaveNoteDocument,
   changeTimes,
   doseDuplicateUploadSchema,
+  intervalAnswerGapMinutes,
   isDoseDetails,
   isSymptomDetails,
   isSystemWrittenKind,
@@ -463,17 +465,28 @@ export const scheduleChanges = async (
 };
 
 /**
- * Each of `medicationIds`' latest live dose (given, skipped or refused) before
- * `before`, as the due-doses core reads one (`dueDoses`' `lastAnswers`).
+ * The interval ones of `medications`' live doses (given, skipped or refused)
+ * before `before`, from each one's latest sure answer on, as the due-doses
+ * core reads them (`dueDoses`' `lastAnswers`). No read when none is an interval.
  */
 export const lastAnswers = async (
   ctx: ServiceContext,
-  { groupId, medicationIds, before }: { groupId: string; medicationIds: readonly string[]; before: string },
+  {
+    groupId,
+    medications,
+    before,
+  }: { groupId: string; medications: readonly Pick<DueMedication, "id" | "schedule">[]; before: string },
 ): Promise<(DueDose & { details: DoseDetails })[] | AppError> => {
-  const rows = await timelineEntryModel.latestDoses({
+  const intervals = medications.flatMap((m) =>
+    m.schedule.type === "interval"
+      ? [{ medicationId: m.id, gapMinutes: intervalAnswerGapMinutes(m.schedule.everyMinutes) }]
+      : [],
+  );
+  if (!intervals.length) return [];
+  const rows = await timelineEntryModel.answerRuns({
     ...ctx,
     filter: { groupId: { type: "eq", value: groupId } },
-    medicationIds,
+    medications: intervals,
     before,
   });
   if (isError(rows)) return rows;
