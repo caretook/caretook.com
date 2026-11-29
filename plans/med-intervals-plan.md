@@ -7,8 +7,8 @@
 | Slice | Wave | State   | Merge into `prd/med-intervals` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
 | 1     | 1    | landed  | da2ae3b0d (95723c510, cda78f2aa)               |
-| 2     | 2    | landed  | 5b2e4a21d (b8e17a440)                          |     |
-| 3     | 3    | planned |                                                |
+| 2     | 2    | landed  | 5b2e4a21d (b8e17a440)                          |
+| 3     | 3    | started |                                                |
 | 4     | 4    | planned |                                                |
 | 5     | 4    | planned |                                                |
 | 6     | 5    | planned |                                                |
@@ -18,7 +18,7 @@
 
 **Landing mode:** run everything through (started run-through by the dispatcher, 2026-11-28).
 
-**Now (2026-11-29):** wave 2 landed in dev through PR #386 (integration; Codex clean; CI `file`, only dev's B-1101 project-data test; synced with `--force` for dev brake B-1103 first). Slice 2 worktree removed; medications.md notes the `interval` kind. **Next: wave 3, slice 3 (ready; on opus).** B-938 stays in progress. Notes for later slices: `intervalSlots` needs `now` (slice 7's weekly sheet needs its own grid walk or an option); a from-given dose answers however late, so ids key by the instance's `at`; `everyMinutes: 30` gives two issues on one path (slice 4's form shows the first); other `asNeeded`/`scheduled` readers change in their slices. `fixes-bug` has `apps/web/app/lib/medications/` hot: sync before slice 3.
+**Now (2026-11-29):** wave 2 landed in dev (PR #386). New orchestrator took over after an interruption; no cut-off landing, synced (dev had nothing new). **Wave 3: slice 3 started** (worktree med-intervals-3, agent spawned on opus). B-938 stays in progress. Notes for later slices: `intervalSlots` needs `now` (slice 7's weekly sheet needs its own grid walk or an option); a from-given dose answers however late, so ids key by the instance's `at`; `everyMinutes: 30` gives two issues on one path (slice 4's form shows the first); other `asNeeded`/`scheduled` readers change in their slices.
 
 ## Architectural decisions
 
