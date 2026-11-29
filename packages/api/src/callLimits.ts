@@ -166,6 +166,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "me.get": signedIn,
   "me.updatePreferences": signedIn,
   "me.setAvatar": signedIn,
+  "me.setName": signedIn,
   "me.contact": signedIn,
   "me.updateContact": signedIn,
   "careGroup.listMine": signedIn,
@@ -325,11 +326,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
 
   // ---- Other HTTP routes (web only; by hand: the sweep can't see them) ----
   "/mcp": { kind: "connector", limits: ["connector.ip", "connector.grant"] },
-  "/connect": {
-    kind: "connector",
-    limits: [],
-    unlimited: "a signed-in page reached from /oauth2/authorize; its session read is in process",
-  },
+  "/connect": { kind: "connector", limits: ["ip.signedInCeiling", "user.default"] },
   "/.well-known/oauth-protected-resource/mcp": {
     kind: "connector",
     limits: [],
@@ -351,16 +348,8 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
     unlimited: "static metadata, no database work",
   },
   "/api/calendar/:file": { kind: "public", limits: ["feed.ip", "feed.token"] },
-  "/api/google/connect": {
-    kind: "signed-in",
-    limits: [],
-    unlimited: "a redirect to Google for a member; its session read is in process",
-  },
-  "/api/google/callback": {
-    kind: "signed-in",
-    limits: [],
-    unlimited: "Google's redirect back with a one-use state; its session read is in process",
-  },
+  "/api/google/connect": signedIn,
+  "/api/google/callback": signedIn,
   "/api/reminders/unsubscribe/:token": {
     kind: "public",
     limits: [],

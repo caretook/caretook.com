@@ -10,7 +10,7 @@ import { createRoutesStub, Outlet, RouterContextProvider, useLocation } from "re
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { ToastRegion } from "~/components/ui";
-import { sessionContext } from "~/lib/auth/session";
+import { cacheSessionUser, cachedSessionUser, sessionContext } from "~/lib/auth/session";
 import { installTestDatabase } from "~/lib/sync";
 import { searchIndexSettled } from "~/lib/search/search.sync";
 import * as appLayout from "~/routes/app/layout/route";
@@ -392,6 +392,13 @@ const withSetupRecord = (userId: string, api: DeviceOptions["api"] = {}): Device
 /** Open a test device on a screen. See the top of this file. */
 export const renderWithDevice = async (options: DeviceOptions): Promise<Device> => {
   const user: SessionUser = options.user ?? { ...TEST_USER };
+  // The cached user, as a confirmed session check leaves it: a change saved to it
+  // (`updateSessionUser`) shows on the next load and in the next render this test makes.
+  if (cachedSessionUser()?.id !== user.id) cacheSessionUser(user);
+  const sessionUser = (): SessionUser => {
+    const cached = cachedSessionUser();
+    return cached?.id === user.id ? { ...user, ...cached } : user;
+  };
   const role = options.role === undefined ? "owner" : options.role;
   const url = options.url ?? `/app/groups/${TEST_GROUP.id}`;
 
@@ -437,12 +444,12 @@ export const renderWithDevice = async (options: DeviceOptions): Promise<Device> 
           options.starting
             ? async ({ context: ctx }, next) => {
                 await options.starting?.until;
-                ctx.set(sessionContext, { user, db });
+                ctx.set(sessionContext, { user: sessionUser(), db });
                 return next();
               }
-            : ({ context: ctx }, next) => (ctx.set(sessionContext, { user, db }), next()),
+            : ({ context: ctx }, next) => (ctx.set(sessionContext, { user: sessionUser(), db }), next()),
         ],
-        loader: () => ({ user }),
+        loader: ({ context: ctx }) => ({ user: ctx.get(sessionContext).user }),
         Component: withProbe(options.frame ? (appLayout.default as RouteModule["default"]) : null),
         HydrateFallback: options.starting ? startingFallback(options.starting.fallback) : FirstLoad,
         ErrorBoundary: appLayout.ErrorBoundary,

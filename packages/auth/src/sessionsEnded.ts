@@ -4,12 +4,20 @@ import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
 // Ending other or all sessions ends every assistant's connection too
 // (B-329): an attacker who took the account over may have connected their
 // own assistant, whose 30-day tokens no session revocation reaches.
-// Better Auth's own paths end them here; staff's sign-out-all and disable
-// (raw deletes in accountAdminService) call revokeAllForUser themselves.
-// Signing one device out (`/revoke-session`) and signing out leave them.
+// Better Auth's own three paths end them here: signing out everywhere
+// (`/revoke-sessions`), signing the other devices out
+// (`/revoke-other-sessions`) and a password change (`/change-password`,
+// which always ends the other sessions: auth.ts's before hook). Staff's
+// sign-out-all and disable (raw deletes in accountAdminService) call
+// revokeAllForUser themselves. Signing one device out (`/revoke-session`)
+// and signing out leave them.
 
 /** Better Auth's paths that end every other session, or all of them, for the signed-in account. */
-const ENDS_SESSIONS_PATHS: ReadonlySet<string> = new Set(["/revoke-sessions", "/revoke-other-sessions"]);
+const ENDS_SESSIONS_PATHS: ReadonlySet<string> = new Set([
+  "/revoke-sessions",
+  "/revoke-other-sessions",
+  "/change-password",
+]);
 
 export const endsSessions = (path: string) => ENDS_SESSIONS_PATHS.has(path);
 

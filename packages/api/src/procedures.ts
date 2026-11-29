@@ -4,7 +4,7 @@ import type { IpLimitName, IpLimits, UserLimitName, UserLimits } from "./rateLim
 import { isError, logError, staffCan } from "@caretook/data";
 import { ORPCError, os } from "@orpc/server";
 import { unwrap } from "./errors";
-import { createIpLimits, createUserLimits } from "./rateLimit";
+import { processIpLimitsOf, processUserLimitsOf } from "./rateLimit";
 
 /**
  * The mount point's session lookup. `live` reads the session row itself,
@@ -111,9 +111,6 @@ export const logFailures = os.$context<ApiContext>().middleware(async ({ context
 /** What every procedure builds on: only `logFailures`, no limit (each kind adds its own `perIp`). */
 const baseProcedure = os.$context<ApiContext>().use(logFailures);
 
-let processLimits: UserLimits | undefined;
-let processIpLimits: IpLimits | undefined;
-
 /** A 429 with `retry-after` (the per-user and per-IP limits). */
 const tooMany = (context: ApiContext, wait: number) => {
   context.resHeaders?.set("retry-after", String(wait));
@@ -132,8 +129,8 @@ const tooMany = (context: ApiContext, wait: number) => {
 const perIp = (name: IpLimitName) =>
   os.$context<ApiContext>().middleware(async ({ context, path, next }) => {
     if (context.authUser !== undefined) return next();
-    const limits = context.ipLimits ?? (processIpLimits ??= createIpLimits());
-    const wait = await limits.hit(name, context.clientIp, path.join("."));
+    const limits = context.ipLimits ?? processIpLimitsOf();
+    const wait = await limits.hit(name, context.clientIp, `rpc.${path.join(".")}`);
     if (wait === "noClientIp") throw new ORPCError("BAD_REQUEST");
     if (wait !== null) throw tooMany(context, wait);
     return next();
@@ -156,7 +153,7 @@ const signedInBase = baseProcedure.use(perIp("signedInCeiling"));
  */
 const perUser = (name: UserLimitName) =>
   os.$context<ApiContext & { authUser: AuthUser }>().middleware(async ({ context, next }) => {
-    const limits = context.userLimits ?? (processLimits ??= createUserLimits());
+    const limits = context.userLimits ?? processUserLimitsOf();
     const wait = await limits.hit(name, context.authUser.id);
     if (wait !== null) throw tooMany(context, wait);
     return next();

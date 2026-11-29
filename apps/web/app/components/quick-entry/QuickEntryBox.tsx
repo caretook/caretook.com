@@ -1,5 +1,6 @@
 import type { UnitChoices } from "@caretook/data/schema";
 import type { RefObject } from "react";
+import type { QuickEntryReads } from "./useQuickEntryReads";
 
 import { useId, useMemo, useRef } from "react";
 import { PassUndoStatus } from "~/components/medications";
@@ -10,6 +11,7 @@ import { QuickEntryCompletions, useCompletionsOverlay } from "./QuickEntryComple
 import { QuickEntrySuggestButton, SUGGEST_ROOM } from "./QuickEntrySuggestButton";
 import { QuickEntryTips, useQuickEntryTips } from "./QuickEntryTips";
 import { QUICK_ENTRY_UNDO, useQuickEntry } from "./useQuickEntry";
+import { useQuickEntryReads } from "./useQuickEntryReads";
 import { useQuickEntrySuggestions } from "./useQuickEntrySuggestions";
 import { JOT, QUICK_ENTRY_PLACEHOLDER, quickEntryExamples, quickEntryRules } from "./quickEntryCopy";
 
@@ -35,14 +37,19 @@ const TEXTAREA_CLASS: Record<QuickEntrySize, string> = {
  * focuses a tips panel floats under the empty box (`QuickEntryTips`).
  * The timeline leaves it out for viewers; in the quick entry sheet a
  * reader's line shows no cards and no Save, only why (`refusal`).
+ * It reads the device itself (`useQuickEntryReads`) unless it's handed
+ * `reads`: the quick entry sheet holds them while it's closed, so its box
+ * opens with them.
  */
-export function QuickEntryBox({
-  groupId,
-  units,
-  size = "md",
-  passChips = size === "md",
-  fieldRef,
-}: {
+export function QuickEntryBox(props: QuickEntryBoxProps & { reads?: QuickEntryReads }) {
+  return props.reads ? (
+    <QuickEntryForm {...props} reads={props.reads} />
+  ) : (
+    <QuickEntryBoxReading {...props} />
+  );
+}
+
+type QuickEntryBoxProps = {
   groupId: string;
   units: UnitChoices;
   size?: QuickEntrySize;
@@ -50,17 +57,28 @@ export function QuickEntryBox({
   passChips?: boolean;
   /** The field itself, for a caller that brings it into view and focuses it (the empty Today's "Add an entry"). */
   fieldRef?: RefObject<HTMLTextAreaElement | null>;
-}) {
-  const q = useQuickEntry({ groupId, units });
+};
+
+/** The box reading the device itself (the timeline's, easy mode's). */
+function QuickEntryBoxReading(props: QuickEntryBoxProps) {
+  const reads = useQuickEntryReads(props.groupId);
+  return <QuickEntryForm {...props} reads={reads} />;
+}
+
+function QuickEntryForm({
+  groupId,
+  units,
+  size = "md",
+  passChips = size === "md",
+  fieldRef,
+  reads,
+}: QuickEntryBoxProps & { reads: QuickEntryReads }) {
+  const q = useQuickEntry({ groupId, units, reads });
   const count = q.cards.length;
   const ownField = useRef<HTMLTextAreaElement>(null);
   const field = fieldRef ?? ownField;
   const rulesId = useId();
-  const { usual, recent, completions } = useQuickEntrySuggestions({
-    groupId,
-    text: q.text,
-    passes: q.passes,
-  });
+  const { usual, recent, completions } = useQuickEntrySuggestions({ groupId, text: q.text, reads });
   const names = useCompletionsOverlay(q.text, field);
   const empty = !q.text.trim();
   const due = passChips ? q.dueNow : [];
