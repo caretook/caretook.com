@@ -4,7 +4,7 @@ import type { ServiceContext } from "./types";
 import { randomUUID } from "node:crypto";
 import { SYSTEM_USER, isWriterRole } from "../constants";
 import { withTransaction } from "../db";
-import { entryMemberId, entryMemberLinkZSchema } from "../db/schema";
+import { ENTRY_MEMBER_LIMITS, entryMemberId, entryMemberLinkZSchema } from "../db/schema";
 import { rolesForEntry } from "../domain";
 import { isError, newError } from "../errors";
 import { careGroupMemberModel, timelineEntryMemberModel, timelineEntryModel } from "../models";
@@ -131,4 +131,32 @@ export const unlink = (ctx: ServiceContext, id: string) =>
     const any = await timelineEntryMemberModel.getById(id, system(tx));
     if (isError(any)) return any;
     return any ? rejectError(ctx.authUser) : { ids: [] as string[] };
+  }, ctx);
+
+/**
+ * Put a typed name back on an entry (an Undo's, after the entry's restore).
+ * Only when the entry is live, its last change was the actor's (restoring it)
+ * and they may change it (an Easy helper their own), and the name is blank,
+ * as only a delete leaves one. Otherwise null, with nothing written: a
+ * delete's own blanking, a replay, another member's, a row since removed. It
+ * never refuses, so an Undo isn't refused whole.
+ */
+export const restoreName = (ctx: ServiceContext, id: string, input: string | null) =>
+  withTransaction(async (tx) => {
+    const name = input?.trim();
+    if (!name || name.length > ENTRY_MEMBER_LIMITS.name) return null;
+    const row = await timelineEntryMemberModel.getById(id, system(tx));
+    if (isError(row)) return row;
+    if (!row || row.name !== "") return null;
+    const live = await timelineEntryMemberModel.lockEntry(row.entryId, tx);
+    if (isError(live)) return live;
+    if (!live) return null;
+    const entry = await timelineEntryModel.getById(row.entryId, { ...ctx, tx });
+    if (isError(entry)) return entry;
+    const actor = ctx.authUser?.id;
+    if (!entry || !actor || entry.updatedBy !== actor) return null;
+    // The delete permission, as the entry's own restore asks (`restoreOwn`).
+    const mayChange = await timelineEntryModel.mayChange(row.entryId, "delete", { ...ctx, tx });
+    if (isError(mayChange)) return mayChange;
+    return mayChange ? timelineEntryMemberModel.restoreName(id, name, actor, tx) : null;
   }, ctx);

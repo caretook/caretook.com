@@ -7,7 +7,8 @@ import { clientFor, deleteOp, outcomes, patchOp, putOp, sqliteTime } from "./tes
 
 // sync.upload for the people on an entry: a device's timeline_entry_member
 // PUT links a member or a typed name and DELETE unlinks; a replay is one row,
-// even once its member left; a PATCH, none or two people, and a reader's
+// even once its member left; a PATCH (but of `name`, which an Undo's rules
+// decide: syncEntryMembersUndo.int.test.ts), none or two people, and a reader's
 // writes are refused. Each test makes its own users and group.
 
 const TABLE = "timeline_entry_member";
@@ -72,12 +73,24 @@ describe("sync.upload: timeline_entry_member", () => {
     expect(await rows()).toEqual([]);
   });
 
-  it("refuses a PATCH", async () => {
+  it("refuses a PATCH of any column but the name", async () => {
     const { put, rows, caretaker } = await setup();
     const driver = put("driver", { name: "Judy Lark" });
-    const patch = patchOp(TABLE, driver.id, { name: "Mark Lark", updated_at: sqliteTime() });
-    expect(await outcomes(caretaker, [driver, patch])).toEqual(["applied", "sync:readOnlyTable"]);
-    expect(await rows()).toMatchObject([{ name: "Judy Lark" }]);
+    expect(await outcomes(caretaker, [driver])).toEqual(["applied"]);
+    for (const data of [
+      {},
+      { updated_at: sqliteTime() },
+      { role: "with" },
+      { name: "Mark Lark", role: "with" },
+      { name: "Mark Lark", user_id: randomUUID() },
+      { name: "Mark Lark", entry_id: randomUUID() },
+      { name: "Mark Lark", group_id: randomUUID() },
+      { name: "Mark Lark", created_by: randomUUID() },
+    ])
+      expect(await outcomes(caretaker, [patchOp(TABLE, driver.id, data)]), JSON.stringify(data)).toEqual([
+        "sync:readOnlyTable",
+      ]);
+    expect(await rows()).toMatchObject([{ role: "driver", name: "Judy Lark" }]);
   });
 
   it("refuses a new PUT, and a DELETE, from a viewer, an easy helper and an outsider", async () => {
