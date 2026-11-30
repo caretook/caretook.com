@@ -339,7 +339,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1219 | bug | landed | fixes-bug | prd/fixes-bug | CI's hang watchdog keeps a stray timer for a file run in two zone projects, failing the shard once it passes 300 s |
 | B-1220 | bug | landed | fixes-bug | prd/fixes-bug | Deleted medication's page still shows Edit and the actions menu, Delete included |
 | B-1221 | bug | landed | fixes-ui | prd/fixes-ui | Marketing jump links' hover text (text-primary) is under 4.5:1 in dark |
-| B-1222 | bug | ready | fixes-bug | prd/fixes-bug | With two-factor on, opening a verification link says you're signed in, but Continue leads to sign-in without the code step |
+| B-1222 | bug | landed | fixes-bug | prd/fixes-bug | With two-factor on, opening a verification link says you're signed in, but Continue leads to sign-in without the code step |
 | B-1223 | bug | landed | fixes-bug | prd/fixes-bug | Keyboard focus is lost when a medication's dialog or menu closes because someone else deleted it |
 | B-1224 | bug | ready | fixes-nit | prd/fixes-nit | Changing your email: an account that isn't verified would skip the old inbox's approval (no known way to be signed in unverified) |
 | B-1225 | bug | in-progress | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/test/device.browser.test.tsx: settle a screen that never stops changing: settle times out, saying why |
@@ -2000,7 +2000,7 @@ The legal pages (privacy, terms, health-data-privacy) are NOT part of this: B-35
 
 ### B-1222 · bug · With two-factor on, opening a verification link says you're signed in, but Continue leads to sign-in without the code step
 
-- status: ready
+- status: landed
 - prd: fixes-bug
 - owner: prd/fixes-bug
 - commit: 87d572d13
