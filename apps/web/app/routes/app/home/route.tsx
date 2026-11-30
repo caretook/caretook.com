@@ -10,6 +10,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { cameFromLostGroup } from "~/lib/app-shell/group";
 import { GROUP_LIST_PARAM } from "~/lib/app-shell/urls";
 import { rememberedGroup, resolveHomeGroup } from "~/lib/app-shell/lastGroup";
+import { formString } from "~/lib/core/form";
 import { sessionContext } from "~/lib/auth/session";
 import { useLiveQuery, waitForFirstSync } from "~/lib/sync";
 import { myGroupsQuery, readRows, toMyGroup } from "~/lib/timeline/timeline.sync";
@@ -41,8 +42,8 @@ export async function clientLoader({ request, context }: Route.ClientLoaderArgs)
 // API). The loader then runs again, so the row goes.
 export async function clientAction({ request }: Route.ClientActionArgs) {
   const form = await request.formData();
-  const requestId = form.get("requestId");
-  if (form.get("intent") !== WITHDRAW_INTENT || typeof requestId !== "string")
+  const requestId = formString(form, "requestId");
+  if (form.get("intent") !== WITHDRAW_INTENT || !requestId)
     return { ok: false as const, error: "Something went wrong.", issues: [] };
   return withdrawRequest(requestId);
 }
