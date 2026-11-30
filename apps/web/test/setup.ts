@@ -3,7 +3,7 @@ import "~/app.css";
 import { afterEach, beforeEach, vi } from "vitest";
 import { cleanup } from "vitest-browser-react";
 import { clearToasts } from "~/components/ui/toastQueue";
-import { LANGUAGE_KEY } from "~/lib/i18n/language";
+import { applyLanguage, LANGUAGE_KEY } from "~/lib/i18n/language";
 import { deviceText } from "~/lib/i18n/text";
 import { clearTodoUndo } from "~/lib/todos/todoUndo";
 import { closeDevices } from "./device";
@@ -27,6 +27,8 @@ afterEach(async () => {
   clearTodoUndo();
   await closeDevices();
   // English (and en-US, in the project's browser) for every test: one that chose another language leaves it behind.
+  // Asked for, not only shown, so text still arriving and a later entry into the app stay out of it too.
+  await applyLanguage("en");
   if (deviceText.language !== "en") await deviceText.changeLanguage("en");
   localStorage.removeItem(LANGUAGE_KEY);
   document.cookie = `${LANGUAGE_KEY}=; Path=/; Max-Age=0`;

@@ -1,17 +1,8 @@
-// The Spanish every app screen needs: one lazy chunk, named after this file.
-import { errors as english } from "../en/errors";
-import errors from "./errors";
+// The Spanish the app's screens need besides: one lazy chunk, named after this file.
 import { labels as labelsEnglish } from "../en/labels";
 import labels from "./labels";
-import { translatedMessage } from "../messageText";
 import planText from "./planText";
 import passText from "./passText";
 import medicationText from "./medicationText";
 
-export default [
-  { ...errors, english, translate: translatedMessage },
-  { ...labels, english: labelsEnglish },
-  planText,
-  passText,
-  medicationText,
-];
+export default [{ ...labels, english: labelsEnglish }, planText, passText, medicationText];

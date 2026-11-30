@@ -1,16 +1,20 @@
 import { Component, type ReactNode } from "react";
+import { timeZoneZSchema } from "@caretook/data/schema";
 import { auth, defineNamespace } from "@caretook/data/i18n";
 import { createRoutesStub } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { Field } from "~/components/ui/plain";
 import { cacheSettings, forgetSettings } from "~/lib/app-shell/me";
+import { AuthCard } from "~/routes/account/AuthCard";
 import * as signIn from "~/routes/sign-in";
 import { renderWithDevice } from "../../../test/device";
 import { TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
 import { labelled } from "../../../test/required";
 import { RichText } from "./RichText";
+import { chooseLanguage } from "./chooseLanguage";
 import { applyLanguage, LANGUAGE_KEY, readDevice, startLanguage } from "./language";
 import { useSavedLanguage } from "./savedLanguage";
 import { deviceText } from "./text";
@@ -74,6 +78,26 @@ describe("sign-in in Spanish", () => {
       .toHaveValue("someone@example.com");
     expect(document.cookie).toContain(`${LANGUAGE_KEY}=es`);
     expect(readDevice()).toMatchObject({ saved: "es" });
+  });
+
+  test("an error from a schema is Spanish with only the public text loaded", async () => {
+    // Before any test here that loads the app's text: what's loaded stays.
+    await chooseLanguage("es");
+    expect(deviceText.hasResourceBundle("es", "errors")).toBe(true);
+    expect(deviceText.hasResourceBundle("es", "labels")).toBe(false);
+    const error = timeZoneZSchema.safeParse("Nowhere").error?.issues[0]?.message;
+    const Form = () => (
+      <AuthCard title="Account">
+        <Field label="Zone" kind="input" error={error}>
+          {(control) => <input {...control} />}
+        </Field>
+      </AuthCard>
+    );
+    const Stub = createRoutesStub([{ path: "/sign-in", Component: Form }]);
+    await render(<Stub initialEntries={["/sign-in"]} />);
+    await expect
+      .element(page.getByRole("textbox", { name: "Zone" }))
+      .toHaveAccessibleDescription("Zona horaria desconocida");
   });
 
   test("its second step is Spanish too", async () => {
