@@ -27,7 +27,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `orchestration-split-4` | done | `orchestration-split-3` | `scripts/loops/`, `scripts/ci/`, `scripts/project/project-data.test.mjs`, `vitest.config.ts`, `docs/agents/project-config.md` | Stage 1d of B-543, before the Risa move: the core's tests stand alone in a copy holding only the core files |
 | `orchestration-split-3` | done | `orchestration-split-2` | `scripts/loops/`, `scripts/backlog/`, `scripts/ci/`, `scripts/project/`, `scripts/deploy/workflows`, `.githooks/`, `package.json`, `vitest.config.ts`, `.github/workflows/`, `docs/`, `apps/web/test/`, `risa.json` | — |
 | `todo-subtasks-2` | done | `todo-subtasks` | `apps/web/app/lib/todos/todoList.ts`, `apps/web/app/lib/todos/plannerTodos.ts`, `apps/web/app/lib/todos/todoStrip.ts`, `apps/web/app/components/todos/`, `apps/web/app/routes/app/groups/todos/`, `apps/web/app/routes/app/groups/planner/`, `apps/web/app/routes/app/groups/timeline/` | — |
-| `fixes-nit` | standing | — | — | plan: plans/fixes-nit-plan.md, rules: plans/fixes-rules.md |
+| `fixes-nit` | standing | — | `packages/auth/src/emails.ts`, `packages/auth/src/changeEmail.int.test.ts`, `apps/web/app/routes/app/groups/entry/`, `apps/web/app/components/entry/` | plan: plans/fixes-nit-plan.md, rules: plans/fixes-rules.md |
 | `test-time-gates` | done | `orchestration-split-2` | `scripts/loops/check-`, `scripts/loops/metrics`, `scripts/loops/land.test.mjs`, `scripts/loops/recover.test.mjs`, `scripts/loops/rotate.test.mjs`, `scripts/loops/dispatch.test.mjs`, `scripts/project/check-body`, `scripts/ci/`, `.github/workflows/ci.yml`, `vitest.config.ts`, `risa.json` | to write (B-837): time limit gates for component tests, unit tests and the local quick check (aim 5 min, warn past 5, fail past 6, slowest files on a breach), with B-772 (trim slow component tests), B-781 (check time apart from waits) and B-370 (guards the quick check always runs). Cut from fixes-tooling by the user 2026-11-26 to run first |
 | `test-time-gates-2` | done | `test-time-gates` | `.github/workflows/ci.yml`, `scripts/ci/tiers`, `scripts/ci/component-durations.json`, `scripts/ci/ci.test.mjs`, `scripts/ci/shards.test.mjs`, `scripts/ci/verdict.test.mjs`, `scripts/ci/browser-job.test.mjs`, `scripts/deploy/workflows.test.mjs`, `scripts/loops/time-gate`, `scripts/loops/recover.test`, `scripts/loops/recover-`, `scripts/loops/rotate.test`, `scripts/loops/rotate-` | — |
 | `tags` | done | `symptom-catalog` | `packages/data/src/db/schema/tags/`, `packages/data/src/services/todoService.ts`, `packages/api/src/syncRegistry.ts`, `powersync/sync-config.yaml`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/tags/`, `apps/web/app/lib/timeline/timelineFilters.ts`, `apps/web/app/lib/timeline/timeline.sync.ts`, `apps/web/app/routes/app/groups/timeline/FilterSheet.tsx`, `apps/web/app/routes/app/groups/timeline/TimelineFilters.tsx`, `apps/web/app/routes/app/groups/timeline/TimelineEntryRow.tsx`, `apps/web/app/routes/app/groups/entry/`, `apps/web/app/routes/app/groups/todo/`, `apps/web/app/routes/app/groups/todos/`, `apps/web/app/components/todos/`, `apps/web/app/routes/app/groups/planner/`, `apps/web/app/routes/app/groups/providers/`, `apps/web/app/routes/app/groups/medications/`, `apps/web/app/routes/app/groups/search/`, `scripts/browser-checks/sync-matrix.mjs` | to write (B-548): group-wide tags on every record, filterable on each list and in search; adds a migration |
@@ -339,11 +339,12 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1219 | bug | landed | fixes-bug | prd/fixes-bug | CI's hang watchdog keeps a stray timer for a file run in two zone projects, failing the shard once it passes 300 s |
 | B-1220 | bug | landed | fixes-bug | prd/fixes-bug | Deleted medication's page still shows Edit and the actions menu, Delete included |
 | B-1221 | bug | landed | fixes-ui | prd/fixes-ui | Marketing jump links' hover text (text-primary) is under 4.5:1 in dark |
-| B-1222 | bug | in-progress | fixes-bug | prd/fixes-bug | With two-factor on, opening a verification link says you're signed in, but Continue leads to sign-in without the code step |
+| B-1222 | bug | ready | fixes-bug | prd/fixes-bug | With two-factor on, opening a verification link says you're signed in, but Continue leads to sign-in without the code step |
 | B-1223 | bug | landed | fixes-bug | prd/fixes-bug | Keyboard focus is lost when a medication's dialog or menu closes because someone else deleted it |
-| B-1224 | bug | triaged | fixes-nit |  | Changing your email: an account that isn't verified would skip the old inbox's approval (no known way to be signed in unverified) |
+| B-1224 | bug | ready | fixes-nit | prd/fixes-nit | Changing your email: an account that isn't verified would skip the old inbox's approval (no known way to be signed in unverified) |
 | B-1225 | bug | triaged | fixes-tooling |  | CI flake: apps/web/test/device.browser.test.tsx: settle a screen that never stops changing: settle times out, saying why |
-| B-1226 | bug | triaged | fixes-nit |  | Entry page: deleting it yourself can briefly focus the deleted notice before the page leaves |
+| B-1226 | bug | ready | fixes-nit | prd/fixes-nit | Entry page: deleting it yourself can briefly focus the deleted notice before the page leaves |
+| B-1227 | bug | triaged | fixes-bug |  | Reopening a used verification link while signed out says you're signed in, but Continue leads to sign-in |
 
 ## Items
 
@@ -1369,6 +1370,7 @@ Asked, unanswered: write to-do rather than todo in the examples; the group's own
 
 - 2026-11-29 (prd/account-security-4): From account-security-4 slice 3: useTwoFactor.ts keeps its own one-request-at-a-time ref because useSubmitOnce is route-local and submits to a route action. One shared double-tap guard per the one-control rule.
 - 2026-11-29 (prd/fixes-nit): fixes-nit orchestrator: held for a later wave; useTwoFactor.ts isn't in dev yet and account-security-4 is running with settings/account/ and sign-in.tsx hot.
+- 2026-11-30 (prd/fixes-nit): fixes-nit orchestrator: account-security-4 landed, but the move touches routes/account/verify-email/, hot for the running fixes-bug (B-1222). Held for a later wave.
 
 ### B-1159 · feature · Interval Med times, part 3: one current-round rule (due now, else the next) for the lookups that pick a round by passId alone (give_pass passDoses, the device's quick-entry give-pass, useQuickEntryPasses, the Dose sheet's asked, log_past_doses roundOf), and the Med time form's Every few hours (B-981, split by the user a561)
 
@@ -1996,10 +1998,10 @@ The legal pages (privacy, terms, health-data-privacy) are NOT part of this: B-35
 
 ### B-1222 · bug · With two-factor on, opening a verification link says you're signed in, but Continue leads to sign-in without the code step
 
-- status: in-progress
+- status: ready
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: 87d572d13
 
 - 2026-11-30 (prd/account-security-5): apps/web/app/routes/account/verify-email/route.tsx: the plain verification's clientLoader checks only the error, never the twoFactorRedirect answer twoFactorGate gives. Fix as sign-in does: go to accountUrls.twoFactor(next). account-security-5's verifyEmail.browser.test.tsx pins today's Continue link; the fix changes that. Found by reading the code, not tried in a browser.
 - 2026-11-30 (prd/fixes-bug): Waits for account-security-5 to land: its branch changes routes/account/verify-email/ and its tests. Wave 58.
@@ -2015,10 +2017,10 @@ The legal pages (privacy, terms, health-data-privacy) are NOT part of this: B-35
 
 ### B-1224 · bug · Changing your email: an account that isn't verified would skip the old inbox's approval (no known way to be signed in unverified)
 
-- status: triaged
+- status: ready
 - prd: fixes-nit
-- owner:
-- commit:
+- owner: prd/fixes-nit
+- commit: e2a07cba0
 
 - 2026-11-30 (prd/account-security-5): Better Auth's changeEmail skips the approval for emailVerified=false. No ordinary unverified session exists; the theoretical one is two simultaneous link/code sign-ins racing past the cleanup lock. A cheap guard: sendVerificationEmail (packages/auth/src/emails.ts) sends nothing for a change-email-verification token when user.emailVerified is false.
 
@@ -2034,9 +2036,18 @@ The legal pages (privacy, terms, health-data-privacy) are NOT part of this: B-35
 
 ### B-1226 · bug · Entry page: deleting it yourself can briefly focus the deleted notice before the page leaves
 
-- status: triaged
+- status: ready
 - prd: fixes-nit
+- owner: prd/fixes-nit
+- commit: 2b898a529
+
+- 2026-11-30 (prd/fixes-bug): Found in fixes-bug slice 145 (B-1223), by reading, not tested: useLostFocus waits 3 quiet frames and only a started navigation or fetcher holds it. If the entry's live row drops about 3 frames before removeEntry answers, focus touches the notice. The fix is in EntryPageHeader.
+
+### B-1227 · bug · Reopening a used verification link while signed out says you're signed in, but Continue leads to sign-in
+
+- status: triaged
+- prd: fixes-bug
 - owner:
 - commit:
 
-- 2026-11-30 (prd/fixes-bug): Found in fixes-bug slice 145 (B-1223), by reading, not tested: useLostFocus waits 3 quiet frames and only a started navigation or fetcher holds it. If the entry's live row drops about 3 frames before removeEntry answers, focus touches the notice. The fix is in EntryPageHeader.
+- 2026-11-30 (prd/fixes-bug): Found in slice 146 (B-1222) by reading, not tried: Better Auth answers an already-confirmed address with { status: true, user: null } and makes no session, so verify-email/route.tsx says 'You're signed in' for a link reopened signed out (or Back from the code step, or opened first by a mail scanner). The answer alone can't tell it from a fresh confirm: the page could ask getSession before saying signed in, offering Sign in otherwise.
