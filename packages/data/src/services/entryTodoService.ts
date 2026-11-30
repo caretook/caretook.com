@@ -17,8 +17,8 @@ import { rejectError } from "../permissions";
 // A link's id is derived from its pair (`entryTodoId`), so linking is
 // idempotent everywhere: a replay, or two devices linking the same todo.
 //
-// `todo.event_id` is legacy: no service writes it, and an old client's
-// `eventId` is ignored (`todoService`). Links are these rows only.
+// Links are these rows only: an old client's `eventId` is ignored
+// (`todoService`).
 
 export const schemaName = timelineEntryTodoModel.schemaName;
 
