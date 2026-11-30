@@ -4,7 +4,7 @@ import type { ActionResult } from "~/lib/core/api";
 import { useState } from "react";
 import { Link } from "react-router";
 import { SaveRow, SettingsCard } from "~/components/settings";
-import { Field } from "~/components/ui";
+import { Field, LINK } from "~/components/ui";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { authClient } from "~/lib/auth/auth-client";
 import { authMessages, MIN_PASSWORD_LENGTH, requestFailure, unreached } from "~/lib/auth/authMessages";
@@ -118,7 +118,7 @@ export function PasswordCard({ userId }: { userId: string }) {
         <SaveRow busy={busy} result={result} savedText={PASSWORD_CHANGED} />
         <p className="text-sm">
           Don&apos;t know your password?{" "}
-          <Link to={accountUrls.resetPassword()} className="link link-primary">
+          <Link to={accountUrls.resetPassword()} className={LINK}>
             Reset it by email
           </Link>
         </p>

@@ -7,6 +7,7 @@ import type {
   MedicationSchedule,
   MedicationStatus,
   MedicationUpdateInput,
+  PassLike,
 } from "@caretook/data/schema";
 import type { ActionResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
@@ -32,6 +33,7 @@ import {
   medicationUpdateZSchema,
   parseMedicationSchedule,
   schedulePassIds,
+  scheduleWithPasses,
   slotIdReach,
   timelineEntryContentZSchema,
   withoutPass,
@@ -42,6 +44,7 @@ import { changedColumns } from "../core/changedColumns";
 import { newProviderRow } from "../providers/providers.sync";
 import { medications, noteDocuments, providers, timelineEntries } from "../sync/schema";
 import { refuse, invalid } from "../core/api";
+import { toPassTiming } from "./passTiming";
 import {
   canWrite,
   forbidden,
@@ -759,19 +762,48 @@ const doseRow = (
   updatedBy: ctx.userId,
 });
 
+/** A pass as a dose's slot id reads it: a deleted one gives a schedule its interval, never its time. */
+type SlotPass = Pick<PassLike, "id" | "time" | "timing" | "deletedAt">;
+
+/** The group's passes, deleted ones too, for `plannedSlotId`. */
+const slotPasses = async (db: SyncDb, groupId: string): Promise<SlotPass[]> =>
+  (
+    await readRows<{ id: string; time: string | null; timing: string | null; deleted_at: string | null }>(
+      db,
+      {
+        sql: "SELECT id, time, timing, deleted_at FROM medication_pass WHERE group_id = ?",
+        params: [groupId],
+      },
+    )
+  ).map((p) => ({
+    id: p.id,
+    time: p.time ?? "",
+    timing: toPassTiming(p.timing),
+    deletedAt: p.deleted_at,
+  }));
+
 /**
  * The slot id a planned dose of `medication` asks for (`doseSlotIdFor`), with
- * its schedule's reach (`slotIdReach`): an interval dose's is its instance's,
- * keyed by that moment. Null for a dose naming no slot. Pure.
+ * the reach of its schedule as its passes make it read (`slotIdReach`,
+ * `scheduleWithPasses`): an interval dose's, an interval pass's too, is its
+ * instance's, keyed by that moment. Null for a dose naming no slot. Pure.
  */
 export const plannedSlotId = (
   { occurredAt, details, slotAt }: { occurredAt: string; details: DoseDetails; slotAt?: string },
   {
     timeZone,
-    passTime,
+    passes,
     schedule,
-  }: { timeZone: string; passTime?: string | null; schedule: MedicationSchedule },
-) => doseSlotIdFor({ ...details, occurredAt, slotAt }, { timeZone, passTime, ...slotIdReach(schedule) });
+  }: { timeZone: string; passes: readonly SlotPass[]; schedule: MedicationSchedule },
+) =>
+  doseSlotIdFor(
+    { ...details, occurredAt, slotAt },
+    {
+      timeZone,
+      passTime: passes.find((p) => p.id === details.passId && !p.deletedAt)?.time,
+      ...slotIdReach(scheduleWithPasses(schedule, passes)),
+    },
+  );
 
 /**
  * The id a planned dose takes on this device: its slot's (`plannedSlotId`),
@@ -782,17 +814,10 @@ export const plannedSlotId = (
 const plannedDoseId = async (
   db: SyncDb,
   dose: { occurredAt: string; details: DoseDetails; slotAt?: string },
-  { timeZone, schedule }: { timeZone: string; schedule: MedicationSchedule },
+  medication: Parameters<typeof plannedSlotId>[1],
   used: ReadonlySet<string>,
 ) => {
-  const { passId } = dose.details;
-  const [pass] = passId
-    ? await readRows<{ time: string | null }>(db, {
-        sql: "SELECT time FROM medication_pass WHERE id = ? AND deleted_at IS NULL",
-        params: [passId],
-      })
-    : [];
-  const slotId = plannedSlotId(dose, { timeZone, passTime: pass?.time, schedule });
+  const slotId = plannedSlotId(dose, medication);
   if (!slotId || used.has(slotId)) return crypto.randomUUID();
   const [taken] = await readRows<{ id: string }>(db, {
     sql: "SELECT id FROM timeline_entry WHERE id = ?",
@@ -855,6 +880,7 @@ export const doseRows = async (
 ): Promise<{ ok: true; rows: (typeof timelineEntries.$inferInsert)[] } | Refusal> => {
   const now = nowTimestamp();
   const recipientZone = (await recipientOf(db, groupId))?.time_zone || "UTC";
+  const passes = await slotPasses(db, groupId);
   const used = new Set<string>();
   const rows: (typeof timelineEntries.$inferInsert)[] = [];
   for (const { medicationId, occurredAt, timeZone, slotAt, ...rest } of doses) {
@@ -868,7 +894,7 @@ export const doseRows = async (
     const id = await plannedDoseId(
       db,
       { occurredAt: parsed.data.occurredAt, details: parsed.data.details as DoseDetails, slotAt },
-      { timeZone: recipientZone, schedule: medication.schedule },
+      { timeZone: recipientZone, passes, schedule: medication.schedule },
       used,
     );
     used.add(id);

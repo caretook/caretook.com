@@ -12,6 +12,7 @@ import * as profile from "../profile/route";
 import * as timeline from "../timeline/route";
 import { GROUP_SETUP_STEPS, groupSetupFinished } from "~/lib/app-shell/groupSetup";
 import { readSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import * as layout from "./layout/route";
 import { SETUP_STEP_META } from "./layout/setupPages";
 import * as medications from "./medications/route";
@@ -233,6 +234,18 @@ describe("the whole flow", () => {
     await expect.poll(device.location).toBe(TIMELINE);
     const { setup } = await readSetupFacts(device.db, TEST_GROUP.id, TEST_USER.id);
     expect(groupSetupFinished(setup)).toBe(true);
+  });
+});
+
+describe("the Jot link", () => {
+  test("only the last page links to what you can tell Jot", async () => {
+    await open(SETUP, "owner");
+    await expect.poll(setupPage).not.toBeNull();
+    expect(document.querySelector("[data-setup-jot]")).toBeNull();
+    await open(`${BASE}/setup/period`, "owner");
+    const link = await found(() => document.querySelector("a[data-setup-jot]"));
+    expect(link.textContent).toBe("See what you can tell Jot");
+    expect(link.getAttribute("href")).toBe(appUrls.jotHelp(TEST_GROUP.id));
   });
 });
 

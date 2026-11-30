@@ -5,13 +5,14 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { closeQuickEntry, quickEntryIsOpen } from "~/lib/assistant/quickEntryOpen";
 import * as timeline from "./route";
 import { chooseEasyMode } from "./timelineWorld";
 
 // The card under the Timeline's header: no setup steps for
 // anyone; the welcome for every member who didn't set the group up, by role,
-// dismissed for good; and the invite card for a lone setter in the full view.
+// dismissed for good; and nothing else there.
 
 const ROUTE = { path: "/app/groups/:groupId/timeline", module: timeline };
 const URL = `/app/groups/${TEST_GROUP.id}/timeline`;
@@ -24,7 +25,10 @@ const invited = (role: GroupRole, createdAt = hoursAgo(1)) => [SETTER, joined(ro
 const open = (fixtures: Fixtures, options: Partial<DeviceOptions> = {}) =>
   renderWithDevice({ route: ROUTE, url: URL, role: null, fixtures, ...options });
 const setupCard = () => document.querySelector("[data-setup-card], [data-setup-step]");
-const inviteCard = () => document.querySelector("[data-invite-card]");
+/** A card inviting others would link here; nothing else on the page does. */
+const membersLink = () =>
+  document.querySelector(`a[href="${appUrls.groupSettings(TEST_GROUP.id, "members")}"]`);
+const emptyToday = () => document.querySelector("[data-empty-today]");
 const welcome = () => document.querySelector("[data-welcome-card]");
 const heading = () => page.getByRole("heading", { name: "Timeline", level: 1 });
 const easyView = () => document.querySelector("[data-easy-timeline]");
@@ -35,12 +39,13 @@ beforeEach(() => localStorage.clear());
 afterEach(() => closeQuickEntry());
 
 describe("the setter", () => {
-  test("a lone owner's full timeline has no setup card, and the invite card", async () => {
+  test("a lone owner's full timeline has none of the cards", async () => {
     await open([joined()]);
     await expect.element(heading()).toBeVisible();
-    await expect.poll(inviteCard).not.toBeNull();
+    await expect.poll(emptyToday).not.toBeNull();
     expect(setupCard()).toBeNull();
     expect(welcome()).toBeNull();
+    expect(membersLink()).toBeNull();
   });
 
   test("a lone owner's easy timeline has none of them", async () => {
@@ -50,16 +55,15 @@ describe("the setter", () => {
     await expect.poll(() => document.querySelector("[data-quick-entry] textarea")).not.toBeNull();
     expect(setupCard()).toBeNull();
     expect(welcome()).toBeNull();
-    expect(inviteCard()).toBeNull();
+    expect(membersLink()).toBeNull();
   });
 
-  test("once someone else joins, the invite card goes and no welcome comes", async () => {
+  test("once someone else joins, no welcome comes", async () => {
     const device = await open([joined()]);
-    await expect.poll(inviteCard).not.toBeNull();
+    await expect.poll(emptyToday).not.toBeNull();
     const helper = fx.user({ name: "Jo Marsh" });
     await device.sync([helper, fx.member({ userId: helper.id, createdAt: hoursAgo(0.5) })]);
     await device.settle();
-    await expect.poll(inviteCard).toBeNull();
     expect(welcome()).toBeNull();
   });
 });
@@ -74,7 +78,7 @@ describe("the welcome", () => {
       expect(welcome()?.querySelectorAll("a")).toHaveLength(0);
       expect(welcome()?.querySelectorAll("button")).toHaveLength(1);
       expect(setupCard()).toBeNull();
-      expect(inviteCard()).toBeNull();
+      expect(membersLink()).toBeNull();
     },
   );
 
@@ -104,7 +108,7 @@ describe("the welcome", () => {
 
     await open(fixtures);
     await expect.element(heading()).toBeVisible();
-    await expect.poll(() => document.querySelector("[data-empty-today]")).not.toBeNull();
+    await expect.poll(emptyToday).not.toBeNull();
     expect(welcome()).toBeNull();
   });
 
@@ -129,13 +133,14 @@ describe("the welcome", () => {
     expect(welcome()).toBeNull();
   });
 
-  test("an earliest member who's no longer an owner gets it, then the invite card once it's dismissed", async () => {
-    await open([joined("admin")]);
+  test("an earliest member who's no longer an owner gets it, and nothing in its place once it's dismissed", async () => {
+    const device = await open([joined("admin")]);
     await expect.poll(welcome).not.toBeNull();
-    expect(inviteCard()).toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Dismiss welcome" }));
-    await expect.poll(inviteCard).not.toBeNull();
-    expect(welcome()).toBeNull();
+    await expect.poll(welcome).toBeNull();
+    await device.settle();
+    expect(setupCard()).toBeNull();
+    expect(membersLink()).toBeNull();
   });
 });
 

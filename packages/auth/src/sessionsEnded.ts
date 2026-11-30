@@ -1,5 +1,7 @@
 import { connectorGrantService, isError } from "@caretook/data";
-import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
+import type { HookContext } from "./twoFactorGate";
+
+import { APIError, isAPIError } from "better-auth/api";
 
 // Ending other or all sessions ends every assistant's connection too
 // (B-329): an attacker who took the account over may have connected their
@@ -31,14 +33,14 @@ export const disconnectAssistants = async (userId: string) => {
 };
 
 /**
- * After every endpoint: once a path that ends sessions has succeeded, the
+ * After every endpoint (auth.ts's after hook): once a path that ends sessions has succeeded, the
  * account's assistants go too. The session middleware those paths use left
  * the account on the context. A password reset has no session; it goes
  * through `emailAndPassword.onPasswordReset` (auth.ts), the one place that
  * knows whose password changed once the reset token is consumed.
  */
-export const afterHooks = createAuthMiddleware(async (ctx) => {
+export const endAssistantsAfter = async (ctx: HookContext) => {
   if (!endsSessions(ctx.path) || isAPIError(ctx.context.returned)) return;
   const userId = ctx.context.session?.user.id;
   if (userId) await disconnectAssistants(userId);
-});
+};

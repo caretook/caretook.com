@@ -4,6 +4,8 @@ import { resolveSiteUrl } from "../site/meta";
 import { MarketingAnalytics } from "./MarketingAnalytics";
 import { MarketingFooter } from "./MarketingFooter";
 import { MarketingHeader } from "./MarketingHeader";
+import { SkipLink } from "./SkipLink";
+import { useHashMotion } from "./useHashMotion";
 
 /**
  * The marketing frame (web build only): skip link, header, the page, footer.
@@ -18,14 +20,10 @@ export function loader() {
 }
 
 export default function MarketingLayout() {
+  useHashMotion();
   return (
     <div className="flex min-h-dvh flex-col bg-base-100 text-lg">
-      <a
-        href="#main"
-        className="sr-only z-50 rounded-field bg-base-100 px-4 py-2 font-medium focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
-      >
-        Skip to content
-      </a>
+      <SkipLink />
       <MarketingHeader />
       <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
         <Outlet />

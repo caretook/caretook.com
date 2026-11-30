@@ -2,6 +2,7 @@ import type { RepeatChoice } from "~/lib/appointments/repeatChoice";
 import type { TodoInput } from "~/lib/todos/todos.sync";
 
 import { choiceOfRule, choiceRule } from "../../../../lib/appointments/repeatChoice";
+import { formString } from "../../../../lib/core/form";
 import { parseRule, ruleText } from "@caretook/data/domain";
 
 // The todo sheet's form (pure; web:unit tests it): its field names, and the
@@ -31,10 +32,7 @@ export const FIELD = {
 /** The fields the form shows issues on; anything else is the form's general message. */
 export const isFieldIssue = (path: string) => (Object.values(FIELD) as string[]).includes(path);
 
-const value = (form: FormData, name: string) => {
-  const v = form.get(name);
-  return typeof v === "string" && v.trim() ? v.trim() : null;
-};
+const value = (form: FormData, name: string) => formString(form, name).trim() || null;
 
 /** The posted ids in the repeated field `name`, once each, empty ones left out. */
 const idsOf = (form: FormData, name: string) => [
@@ -48,7 +46,7 @@ const idsOf = (form: FormData, name: string) => [
  * when there are some.
  */
 export const todoFromForm = (form: FormData): TodoInput => ({
-  title: typeof form.get(FIELD.title) === "string" ? (form.get(FIELD.title) as string) : "",
+  title: formString(form, FIELD.title),
   assigneeId: value(form, FIELD.assigneeId),
   assigneeName: value(form, FIELD.assigneeName),
   dueOn: value(form, FIELD.dueOn),

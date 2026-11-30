@@ -11,6 +11,7 @@ import {
   timelineEntryContentZSchema,
 } from "@caretook/data/schema";
 import { and, eq, isNull } from "drizzle-orm";
+import { refuse } from "../core/api";
 import { rescheduleEvent } from "./appointments.sync";
 import { appointmentSeries, noteDocuments, timelineEntries, timelineEntryProviders } from "../sync/schema";
 import {
@@ -55,12 +56,6 @@ export type NewSeries = {
 
 export type CreateSeriesResult =
   { ok: true; seriesId: string; firstVisitId: string; visits: number } | Extract<ActionResult, { ok: false }>;
-
-const refuse = (error: string, issues: { path: string; message: string }[] = []): CreateSeriesResult => ({
-  ok: false,
-  error,
-  issues,
-});
 
 /**
  * Write a series and every visit through today + 90 days (or its first

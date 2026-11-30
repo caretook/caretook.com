@@ -23,6 +23,7 @@ import {
   PASSES,
 } from "../medicationWorld";
 import { clockTime } from "@caretook/data/schema";
+import { textContrast } from "../../../../../../test/contrast";
 
 // The Passes tab (B-424; medications.mjs's passes steps): the group's passes
 // in order with the medications in each, under the Medications header; a
@@ -57,11 +58,14 @@ const METFORMIN = fx.medication({
   schedule: { type: "scheduled", slots: [{ passId: MORNING.id }, { passId: EVENING.id }] },
 });
 
-const open = (options: { role?: "caretaker" | "viewer"; url?: string; extra?: unknown[] } = {}) =>
+const open = (
+  options: { role?: "caretaker" | "viewer"; url?: string; extra?: unknown[]; theme?: "light" | "dark" } = {},
+) =>
   renderWithDevice({
     route: MEDICATION_ROUTES,
     url: options.url ?? PASSES,
     role: options.role ?? "caretaker",
+    theme: options.theme,
     fixtures: [MORNING, EVENING, LISINOPRIL, METFORMIN, ...((options.extra ?? []) as [])],
   });
 
@@ -424,3 +428,13 @@ describe("today on the tab, on a fixed clock", () => {
     expect(document.querySelector("main [data-extra-dose]")).toBeNull();
   });
 });
+
+test.each(["light", "dark"] as const)(
+  "a pass's clock reads at 3:1 on what it sits on (%s)",
+  async (theme) => {
+    await open({ theme });
+    const icon = await found(() => row("Morning")?.querySelector("span[aria-hidden] > svg"));
+    const contrast = textContrast(icon);
+    expect(contrast).toBeGreaterThanOrEqual(3);
+  },
+);

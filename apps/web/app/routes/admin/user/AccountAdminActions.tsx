@@ -3,11 +3,17 @@ import type { ApiOutputs } from "~/lib/core/rpc";
 import { useState } from "react";
 import { Field } from "~/components/ui";
 import { AdminCard } from "../AdminCard";
-import { DISABLE_COPY, ENABLE_COPY, ROLE_OPTIONS, setRoleCopy } from "./accountActions";
+import {
+  DISABLE_COPY,
+  ENABLE_COPY,
+  RESET_TWO_FACTOR_COPY,
+  ROLE_OPTIONS,
+  setRoleCopy,
+} from "./accountActions";
 import { HelpAction } from "./HelpAction";
 
 // An account's admin-only controls: disable or
-// re-enable it, and its staff role, each behind a confirm with a reason.
+// re-enable it, reset its two-factor (only while it's on), and its staff role, each behind a confirm with a reason.
 // Only for staff with `users.disable` or `users.setRole` (admins); never on
 // your own account, which the API refuses too.
 
@@ -15,11 +21,14 @@ type Account = ApiOutputs["admin"]["users"]["get"]["account"];
 
 export function AccountAdminActions({
   account,
+  twoFactor,
   canDisable,
   canSetRole,
   isSelf,
 }: {
   account: Account;
+  /** Whether the account has two-factor on. */
+  twoFactor: boolean;
   canDisable: boolean;
   canSetRole: boolean;
   isSelf: boolean;
@@ -41,6 +50,11 @@ export function AccountAdminActions({
                 copy={account.disabledAt ? ENABLE_COPY : DISABLE_COPY}
                 variant={account.disabledAt ? "secondary" : "dangerQuiet"}
               />
+            </div>
+          )}
+          {canDisable && twoFactor && (
+            <div data-two-factor-controls="">
+              <HelpAction intent="resetTwoFactor" copy={RESET_TWO_FACTOR_COPY} variant="dangerQuiet" />
             </div>
           )}
           {canSetRole && <RoleControl current={account.role} />}

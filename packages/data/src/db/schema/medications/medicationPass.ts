@@ -1,11 +1,12 @@
 import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
 import type { ProtectedField } from "../core/columns";
-import type { MedicationSchedule, PassMovedDetails, ScheduleSlot } from "./medication";
+import type { MedicationSchedule, PassMovedDetails, PassTiming, ScheduleSlot } from "./medication";
 
 import { sql } from "drizzle-orm";
 import {
   foreignKey,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -17,8 +18,19 @@ import { z } from "zod";
 import { careGroupSchema } from "../care-groups/careGroup";
 import { careRecipientSchema } from "../profiles/careRecipient";
 import { audits, id, timestamps } from "../core/columns";
-import { isPassSlot, medicationScheduleZSchema, scheduleTimeZSchema, toChangeTime } from "./medication";
+import { intervalText } from "./intervalRule";
+import {
+  isPassSlot,
+  medicationScheduleZSchema,
+  passTimingZSchema,
+  sameSchedule,
+  scheduleTimeZSchema,
+  toChangeTime,
+} from "./medication";
 import { uuidV5 } from "../../../domain/core/uuidV5";
+
+// Defined with the change entry that records a timing (medication.ts).
+export { passTimingZSchema, type PassTiming } from "./medication";
 
 // A care group's medication passes: the rounds medications are given in
 // ("Morning · 08:00", "Evening · 20:00"). A medication's schedule names the
@@ -43,6 +55,8 @@ export const medicationPassSchema = pgTable(
     name: text("name").notNull(),
     // "HH:MM", in the recipient's time zone.
     time: text("time").notNull(),
+    // Null: at its clock `time`. Else every few hours; `time` is its last clock time.
+    timing: jsonb("timing").$type<PassTiming>(),
     // Where it sits in the day's list; ties fall back to the time.
     sortOrder: integer("sort_order").notNull().default(0),
     deletedAt: timestampColumn("deleted_at"),
@@ -95,7 +109,11 @@ const passFields = {
 };
 
 /** A pass's content: used on create, and on update against the merged row. */
-export const medicationPassContentZSchema = z.object(passFields);
+export const medicationPassContentZSchema = z.object({
+  ...passFields,
+  // Left out: unchanged on a save.
+  timing: passTimingZSchema.optional(),
+});
 export type MedicationPassContent = z.output<typeof medicationPassContentZSchema>;
 export type MedicationPassContentInput = z.input<typeof medicationPassContentZSchema>;
 
@@ -105,6 +123,7 @@ export const medicationPassCreateZSchema = z.object({
   groupId: z.uuid(),
   recipientId: z.uuid().optional(),
   ...passFields,
+  timing: passTimingZSchema.optional(),
 });
 export type MedicationPassCreateInput = z.input<typeof medicationPassCreateZSchema>;
 
@@ -112,10 +131,11 @@ export type MedicationPassCreateInput = z.input<typeof medicationPassCreateZSche
 export const medicationPassUpsertZSchema = medicationPassCreateZSchema.extend({ id: z.uuid() });
 export type MedicationPassUpsertInput = z.input<typeof medicationPassUpsertZSchema>;
 
-/** Update input: rename, retime or reorder. The group and recipient never change. */
+/** Update input: rename, retime (its time or timing) or reorder. The group and recipient never change. */
 export const medicationPassUpdateZSchema = z.strictObject({
   name: passFields.name.optional(),
   time: scheduleTimeZSchema.optional(),
+  timing: passTimingZSchema.optional(),
   sortOrder: z.int().min(0).max(MEDICATION_PASS_LIMITS.sortOrder).optional(),
 });
 export type MedicationPassUpdateInput = z.input<typeof medicationPassUpdateZSchema>;
@@ -128,7 +148,10 @@ export type MedicationPassUpdateInput = z.input<typeof medicationPassUpdateZSche
 export type PassLike = {
   id: string;
   name: string;
+  /** Its clock time; with an interval `timing`, its last one. */
   time: string;
+  /** Null or left out: at its clock `time`. */
+  timing?: PassTiming;
   sortOrder: number;
   deletedAt?: string | null;
 };
@@ -179,21 +202,60 @@ export const nextSortOrder = (passes: readonly PassLike[]) =>
     passes.filter(isLive).reduce((max, p) => Math.max(max, p.sortOrder + 1), 0),
   );
 
+/** A timing as it reads ("every 4 hours, from when given"), or null at a clock time. */
+export const passTimingText = (timing: PassTiming) => (timing ? intervalText(timing) : null);
+
 /** Whether a schedule has a slot in this pass. */
 export const scheduleHasPass = (schedule: MedicationSchedule, passId: string) =>
   schedule.type === "scheduled" && schedule.slots.some((slot) => isPassSlot(slot) && slot.passId === passId);
+
+type ScheduledSchedule = Extract<MedicationSchedule, { type: "scheduled" }>;
+
+/** A scheduled medication's slot in an interval pass, as the interval it reads as. */
+const asInterval = (schedule: ScheduledSchedule, passId: string, timing: NonNullable<PassTiming>) => {
+  const slot = schedule.slots.find((s) => isPassSlot(s) && s.passId === passId);
+  const { everyMinutes, from, startsAt } = timing;
+  const rule = { type: "interval" as const, everyMinutes, from, startsAt };
+  return slot?.amount ? { ...rule, amount: slot.amount, passId } : { ...rule, passId };
+};
+
+/**
+ * A schedule as its passes make it read: one with a slot in an interval pass
+ * is that pass's interval (`passId` set, the slot's amount), whatever its
+ * other slots; with several, the first in stored order. Anything else is
+ * unchanged (the same object). A deleted pass keeps its last timing. Every
+ * reader that branches on the schedule's kind reads through this.
+ */
+export const scheduleWithPasses = (
+  schedule: MedicationSchedule,
+  passes: readonly Pick<PassLike, "id" | "timing">[],
+): MedicationSchedule => {
+  if (schedule.type !== "scheduled") return schedule;
+  const timings = new Map(passes.map((p) => [p.id, p.timing]));
+  for (const slot of schedule.slots) {
+    const timing = isPassSlot(slot) ? timings.get(slot.passId) : null;
+    if (isPassSlot(slot) && timing) return asInterval(schedule, slot.passId, timing);
+  }
+  return schedule;
+};
 
 /**
  * A schedule with one pass taken out: its slot becomes a time of its own at
  * the pass's time, the amount kept. When the schedule already has a slot at
  * that time, that one stays (keeping its amount, else taking the pass's).
- * Unchanged (the same object) when the schedule isn't in the pass.
+ * An interval pass's slot becomes the medication's own interval schedule
+ * instead, with the pass's rule (it's what the schedule read as, whatever its
+ * other slots). Unchanged (the same object) when the schedule isn't in the pass.
  */
 export const withoutPass = (
   schedule: MedicationSchedule,
-  pass: Pick<PassLike, "id" | "time">,
+  pass: Pick<PassLike, "id" | "time" | "timing">,
 ): MedicationSchedule => {
   if (!scheduleHasPass(schedule, pass.id) || schedule.type !== "scheduled") return schedule;
+  if (pass.timing) {
+    const { passId: _passId, ...own } = asInterval(schedule, pass.id, pass.timing);
+    return medicationScheduleZSchema.parse(own);
+  }
   const own = schedule.slots.find((slot) => !isPassSlot(slot) && slot.time === pass.time);
   const passSlot = schedule.slots.find((slot) => isPassSlot(slot) && slot.passId === pass.id);
   const amount = own?.amount ?? passSlot?.amount;
@@ -225,14 +287,15 @@ export type TimedSlot = {
 /**
  * When a schedule's slots fall: each slot with its time (a pass slot at its
  * pass's time; a deleted pass keeps its last time), sorted by time. A slot
- * whose pass isn't known is left out. Empty for as needed.
+ * whose pass isn't known, or is an interval (it has no clock time), is left
+ * out. Empty for as needed.
  */
 export const slotTimes = (
   schedule: MedicationSchedule,
-  passes: readonly Pick<PassLike, "id" | "time">[],
+  passes: readonly Pick<PassLike, "id" | "time" | "timing">[],
 ): TimedSlot[] => {
   if (schedule.type !== "scheduled") return [];
-  const timeOf = new Map(passes.map((p) => [p.id, p.time]));
+  const timeOf = new Map(passes.flatMap((p) => (p.timing ? [] : [[p.id, p.time] as const])));
   return schedule.slots
     .flatMap((slot): TimedSlot[] => {
       const amount = slot.amount ?? null;
@@ -265,23 +328,32 @@ export const passMovedId = (passId: string, changedAt: string | Date) => {
   return uuidV5(`${passId.toLowerCase()}:${time}`, PASS_MOVED_NAMESPACE);
 };
 
+/** Whether two timings are the same: both a clock time, or the same interval rule. */
+const sameTiming = (a: PassTiming, b: PassTiming) => (a && b ? sameSchedule(a, b) : !a && !b);
+
 /**
  * What a save did to a pass, as a `medicationChange` entry's details, or null
- * when its time didn't change (a rename or reorder records nothing).
- * `medicationIds` are the live medications in the pass.
+ * when neither its time nor its timing changed (a rename or reorder records
+ * nothing). A timing change carries both timings (null for a clock time); an
+ * `after` with no `timing` keeps the one before. `medicationIds` are the live
+ * medications in the pass.
  */
 export const passMoved = (
-  before: Pick<PassLike, "time">,
-  after: Pick<PassLike, "id" | "name" | "time">,
+  before: Pick<PassLike, "time" | "timing">,
+  after: Pick<PassLike, "id" | "name" | "time" | "timing">,
   medicationIds: readonly string[],
-): PassMovedDetails | null =>
-  before.time === after.time
-    ? null
-    : {
-        change: "passMoved",
-        passId: after.id,
-        passName: after.name,
-        beforeTime: before.time,
-        afterTime: after.time,
-        medicationIds: [...medicationIds].sort(),
-      };
+): PassMovedDetails | null => {
+  const beforeTiming = before.timing ?? null;
+  const afterTiming = after.timing === undefined ? beforeTiming : after.timing;
+  const retimed = !sameTiming(beforeTiming, afterTiming);
+  if (before.time === after.time && !retimed) return null;
+  return {
+    change: "passMoved",
+    passId: after.id,
+    passName: after.name,
+    beforeTime: before.time,
+    afterTime: after.time,
+    ...(retimed ? { beforeTiming, afterTiming } : {}),
+    medicationIds: [...medicationIds].sort(),
+  };
+};

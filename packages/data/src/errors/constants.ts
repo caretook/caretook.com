@@ -31,6 +31,9 @@ export const DB_ERRORS = {
   "db:migrate": {
     message: "Failed to migrate the database",
   },
+  "db:migrate:skipped": {
+    message: "Migrations older than the last applied one were skipped",
+  },
   "db:seed": {
     message: "Failed to seed the database",
   },
@@ -131,6 +134,9 @@ export const MODEL_ERRORS = {
   },
   "careGroupMemberModel:lockForChange": {
     message: "Failed to lock the membership",
+  },
+  "careGroupMemberModel:lockForAccount": {
+    message: "Failed to lock the account's group members",
   },
   "careGroupMemberModel:lockGroupMembers": {
     message: "Failed to lock group members",

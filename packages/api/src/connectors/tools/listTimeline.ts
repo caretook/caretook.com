@@ -24,6 +24,7 @@ import { defineTool, READ_ANNOTATIONS } from "../registry";
 import { zonedIso, zonedIsoOrNull } from "../time";
 import { asMember, loadGroup, loadMembers } from "./shared";
 import { tagsByRecord, tagsOf, tagsSuffix } from "./tagSupport";
+import { idSuffix, moreLines, namedIdSuffix, peopleLines } from "./textIds";
 
 /** At most this many entries a page. */
 export const TIMELINE_PAGE_MAX = 50;
@@ -123,6 +124,34 @@ const doseLine = (details: DoseDetails, medications: Map<string, string>) => {
   return `${name ? `${name}: ` : ""}${doseText(details)}${note}`;
 };
 
+/**
+ * The ids of what an entry's line is about: a dose's or change's medication,
+ * a changed condition, a moved med time, and each med time a schedule change
+ * names (`change`, its words).
+ */
+const relatedIds = (entry: ReturnType<typeof toEntry>, change: string | null, passes: Passes) => {
+  if (!entry.details) return "";
+  if (entry.kind === "dose") return idSuffix((entry.details as DoseDetails).medicationId, "medication");
+  if (entry.kind === "conditionChange")
+    return idSuffix((entry.details as ConditionChangeDetails).conditionId, "condition");
+  if (entry.kind !== "medicationChange") return "";
+  const details = entry.details as MedicationChangeEntryDetails;
+  if (details.change === "passMoved") return idSuffix(details.passId, "med time");
+  const slots = [details.before?.schedule, details.after?.schedule].flatMap((s) =>
+    s?.type === "scheduled" ? s.slots : [],
+  );
+  const named = passes.filter(
+    (p) =>
+      p.name.trim() &&
+      change?.includes(p.name.trim()) &&
+      slots.some((slot) => "passId" in slot && slot.passId === p.id),
+  );
+  return [
+    idSuffix(details.medicationId, "medication"),
+    ...named.map((p) => namedIdSuffix(p, "med time")),
+  ].join("");
+};
+
 const line = (entry: ReturnType<typeof toEntry>, medications: Map<string, string>, passes: Passes) => {
   const change =
     entry.kind === "medicationChange" && entry.details
@@ -136,7 +165,7 @@ const line = (entry: ReturnType<typeof toEntry>, medications: Map<string, string
     entry.kind === "dose" && entry.details ? doseLine(entry.details as DoseDetails, medications) : null;
   const what = [entry.title, change ?? dose ?? condition, entry.text].filter(Boolean).join(": ");
   const by = entry.author.name ? ` (${entry.author.name})` : "";
-  return `- ${entry.occurredAt} ${entry.kind}${what ? ` ${what}` : ""}${by}${tagsSuffix(entry.tags)}`;
+  return `- ${entry.occurredAt} ${entry.kind}${what ? ` ${what}` : ""}${by}${idSuffix(entry.id)}${relatedIds(entry, change, passes)}${tagsSuffix(entry.tags)}`;
 };
 
 const authorsOf = async (ctx: ToolContext) => {
@@ -202,7 +231,11 @@ export const listTimeline = defineTool({
       ? [
           `${entries.length} entr${entries.length === 1 ? "y" : "ies"}, newest first (${loaded.timeZone}):`,
           ...entries.map((e) => line(e, medications, passes)),
-          ...(page.nextCursor ? ["More: call again with nextCursor."] : []),
+          ...peopleLines(
+            "Written by (authorId)",
+            entries.map((e) => e.author),
+          ),
+          ...moreLines(page.nextCursor),
         ].join("\n")
       : "No entries in that range.";
     return { text, structured: { timeZone: loaded.timeZone, entries, nextCursor: page.nextCursor } };

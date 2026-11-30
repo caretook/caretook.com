@@ -10,16 +10,21 @@
 // Vercel, background email runs under `waitUntil`.
 import { PassThrough } from "node:stream";
 
-import type { EntryContext, HandleDataRequestFunction, RouterContextProvider } from "react-router";
+import type {
+  EntryContext,
+  HandleDataRequestFunction,
+  HandleErrorFunction,
+  RouterContextProvider,
+} from "react-router";
 import { createReadableStreamFromReadable } from "@react-router/node";
 import { ServerRouter } from "react-router";
 import { isbot } from "isbot";
-import type { RenderToPipeableStreamOptions } from "react-dom/server";
 import { renderToPipeableStream } from "react-dom/server";
 import { attachDatabasePool, waitUntil } from "@vercel/functions";
 
 import { setCalendarBackgroundRunner, setPoolHook } from "./.server/data";
 import { deployEnvRefusal } from "./.server/deployEnv";
+import { logRenderError, logRequestError } from "./.server/errorLog";
 import { setBackgroundRunner } from "./.server/notifications";
 import { applySecurityHeaders, contentSecurityPolicy, envOptions, newNonce } from "./.server/securityHeaders";
 import { CspContext } from "./lib/security-headers/csp";
@@ -65,11 +70,13 @@ export default function handleRequest(
 
   return new Promise((resolve, reject) => {
     let shellRendered = false;
+    // What React has reported for this document, each error once however many boundaries throw it.
+    // Until the shell is ready they're held: a boundary's is then logged, a shell's goes to handleError.
+    const renderErrors = new Set<unknown>();
     const userAgent = request.headers.get("user-agent");
 
     // Bots and SPA Mode renders wait for all content to load before responding.
-    const readyOption: keyof RenderToPipeableStreamOptions =
-      (userAgent && isbot(userAgent)) || routerContext.isSpaMode ? "onAllReady" : "onShellReady";
+    const waitForAll = (userAgent && isbot(userAgent)) || routerContext.isSpaMode;
 
     // Abort the rendering stream after `streamTimeout`, leaving time to flush rejected boundaries.
     let timeoutId: ReturnType<typeof setTimeout> | undefined = setTimeout(
@@ -77,36 +84,49 @@ export default function handleRequest(
       streamTimeout + 1000,
     );
 
+    const respond = () => {
+      const body = new PassThrough({
+        final(callback) {
+          clearTimeout(timeoutId);
+          timeoutId = undefined;
+          callback();
+        },
+      });
+      const stream = createReadableStreamFromReadable(body);
+
+      responseHeaders.set("Content-Type", "text/html");
+
+      pipe(body);
+
+      resolve(new Response(stream, { headers: responseHeaders, status: responseStatusCode }));
+    };
+
     const { pipe, abort } = renderToPipeableStream(
       <CspContext value={csp}>
         <ServerRouter context={routerContext} url={request.url} nonce={nonce} />
       </CspContext>,
       {
         nonce,
-        [readyOption]() {
+        onShellReady() {
+          // In every mode, so an error in later content is logged even when the response waits.
           shellRendered = true;
-          const body = new PassThrough({
-            final(callback) {
-              clearTimeout(timeoutId);
-              timeoutId = undefined;
-              callback();
-            },
-          });
-          const stream = createReadableStreamFromReadable(body);
-
-          responseHeaders.set("Content-Type", "text/html");
-
-          pipe(body);
-
-          resolve(new Response(stream, { headers: responseHeaders, status: responseStatusCode }));
+          for (const error of renderErrors) logRenderError(error, request);
+          if (!waitForAll) respond();
+        },
+        onAllReady() {
+          if (waitForAll) respond();
         },
         onShellError(error: unknown) {
+          // React Router hands the rejection to handleError, then renders the document again
+          // with its error boundary. The held errors were in the document that's thrown away.
+          renderErrors.clear();
           reject(error instanceof Error ? error : new Error(String(error)));
         },
         onError(error: unknown) {
           responseStatusCode = 500;
-          // Errors in the shell reject and are logged by handleDocumentRequest.
-          if (shellRendered) console.error(error);
+          if (renderErrors.has(error)) return;
+          renderErrors.add(error);
+          if (shellRendered) logRenderError(error, request);
         },
       },
     );
@@ -122,3 +142,6 @@ export const handleDataRequest: HandleDataRequestFunction = (response, { request
   applySecurityHeaders(response.headers);
   return response;
 };
+
+// React Router's default prints every error raw (docs/domain/api.md, Logging).
+export const handleError: HandleErrorFunction = (error, { request }) => logRequestError(error, request);

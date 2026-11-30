@@ -12,6 +12,7 @@ const CARING_FOR_OPTIONS = CARING_FOR.map((value) => ({ value, label: CARING_FOR
 
 /**
  * Home's waitlist band (`/#waitlist`): the form, and "Have an access code?".
+ * A link to it moves focus here (`useHashMotion`), so Tab goes on to the form.
  * The page and any UTM parameters go with the entry as its source.
  */
 export function WaitlistBand({ content }: { content: WaitlistBandContent }) {
@@ -31,7 +32,8 @@ export function WaitlistBand({ content }: { content: WaitlistBandContent }) {
     <section
       id={content.id}
       aria-labelledby={`${content.id}-heading`}
-      className={`scroll-mt-20 ${BAND_ACCENT}`}
+      tabIndex={-1}
+      className={`scroll-mt-20 focus:outline-none ${BAND_ACCENT}`}
     >
       <div className={`${CONTAINER} ${SECTION} grid gap-10 md:grid-cols-[2fr_3fr] md:gap-14`}>
         <div>

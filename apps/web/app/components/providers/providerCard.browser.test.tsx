@@ -1,9 +1,9 @@
 import type { DeviceRoute } from "../../../test/device";
 
 import { describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../test/device";
-import { at, fx, recordTag, tag, TEST_GROUP } from "../../../test/fixtures";
+import { at, fx, recordTag, tag, TEST_GROUP, todo } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
 import { getByCss } from "../../../test/locators";
 import {
@@ -11,6 +11,7 @@ import {
   medicationUrl,
   RECIPIENT,
 } from "../../routes/app/groups/medications/medicationWorld";
+import * as todoRoute from "../../routes/app/groups/todo/route";
 import { PROVIDER_ROUTES, PROVIDERS_URL } from "../../routes/app/groups/providers/providerWorld";
 import * as search from "../../routes/app/groups/search/route";
 
@@ -19,7 +20,7 @@ import * as search from "../../routes/app/groups/search/route";
 // with its name linking to its page, its type icon, the Primary and Past
 // badges, its tag chips and a Call link; a deleted prescriber reads
 // "Removed provider", greyed, with no link or actions (scrubbed or not); an easy role's search result opens
-// its read-only sheet. The device is offline throughout. Each screen's own
+// its read-only sheet. Condensed rows give the name its own line. The device is offline throughout. Each screen's own
 // rules stay in its own tests (providers, search, medication).
 
 const G = TEST_GROUP.id;
@@ -169,4 +170,165 @@ describe("one provider display", () => {
       "the provider's sheet",
     );
   });
+});
+
+describe("a condensed row's two lines (B-1179)", () => {
+  const LONG = fx.provider({
+    name: "Dr. Persephone Vandermeer-Castellanos of Westside Family Practice",
+    specialty: "Geriatric medicine",
+    isPrimary: 1,
+    phones: [{ label: "Office", number: "(555) 010-7900" }],
+    email: "castellanos@westside.example",
+    address: "12 Juniper Way, Springfield, CA 90000",
+  });
+  const BARE = fx.provider({ name: "Sam Ruiz", specialty: "Driver", phones: [], email: null, address: null });
+  const TODO = todo({ title: "Call about the referral", providerId: LONG.id });
+  const MOVE = tag("Care home move planning");
+  const fixtures = () => [
+    ...world(),
+    LONG,
+    BARE,
+    MOVE,
+    TODO,
+    recordTag(HEART.id, LONG.id, "providerId"),
+    recordTag(MOVE.id, LONG.id, "providerId"),
+  ];
+  const TODO_ROUTES = [
+    { path: "/app/groups/:groupId/todos/:todoId", module: todoRoute },
+    ...PROVIDER_ROUTES,
+  ] as DeviceRoute[];
+  const box = (el: Element | null) => {
+    if (!el) throw new Error("no such element");
+    return el.getBoundingClientRect();
+  };
+  const extras = (row: HTMLElement) => row.querySelector<HTMLElement>("[data-provider-extras]");
+  const OWN_TARGETS = "[data-quick-tag-add], [data-contact-actions] a, [data-todo-link-remove]";
+
+  const expectTwoLines = (row: HTMLElement) => {
+    const line = row.querySelector("[data-provider-name]")?.closest("p") ?? null;
+    const second = box(extras(row));
+    expect(second.left).toBe(box(line).left);
+    for (const part of row.querySelectorAll("[data-marker], [data-quick-tags], [data-contact-actions]"))
+      expect(box(part).top).toBeGreaterThanOrEqual(box(line).bottom);
+    expect(box(row.querySelector("[data-marker]")).left).toBe(second.left);
+  };
+  /** Each own target takes every tap within 22px of its centre (so no other target, nor the row's open target, reaches in). */
+  const expectFullTargets = (row: HTMLElement) => {
+    const targets = [...row.querySelectorAll<HTMLElement>(OWN_TARGETS)];
+    expect(targets.length).toBeGreaterThan(0);
+    for (const target of targets) {
+      target.scrollIntoView({ block: "center" });
+      const t = box(target);
+      const [x, y] = [t.left + t.width / 2, t.top + t.height / 2];
+      for (const [dx, dy] of [
+        [-21, 0],
+        [21, 0],
+        [0, -21],
+        [0, 21],
+      ] as const) {
+        const hit = document.elementFromPoint(x + dx, y + dy);
+        expect(target.contains(hit), `${target.getAttribute("aria-label")} at ${dx},${dy}`).toBe(true);
+      }
+    }
+    return targets.length;
+  };
+
+  test.each([320, 420, 900])(
+    "at %ipx a long name has its line; the badge, tags and actions are under it",
+    async (width) => {
+      await renderWithDevice({ route: PROVIDER_ROUTES, url: PROVIDERS_URL, fixtures: fixtures(), width });
+      const row = await rowIn(`[data-provider-id="${LONG.id}"][data-condensed]`);
+      expectTwoLines(row);
+      const line = box(row.querySelector("[data-provider-name]")?.closest("p") ?? null);
+      // Only the type icon and the row's padding beside it.
+      expect(box(row).width - line.width).toBeLessThanOrEqual(68);
+      expect(expectFullTargets(row)).toBe(2);
+      for (const el of [row, document.documentElement])
+        expect(el.scrollWidth).toBeLessThanOrEqual(el.clientWidth);
+    },
+  );
+
+  test("Add tag and the contact action act without opening the provider; a tap between them opens it", async () => {
+    const device = await renderWithDevice({
+      route: PROVIDER_ROUTES,
+      url: PROVIDERS_URL,
+      fixtures: fixtures(),
+    });
+    const row = await rowIn(`[data-provider-id="${LONG.id}"]`);
+    let called = "";
+    const onClick = (e: MouseEvent) => {
+      called = (e.target as Element).closest("a")?.getAttribute("href") ?? "";
+      e.preventDefault();
+    };
+    row.addEventListener("click", onClick);
+    await userEvent.click(page.getByCss(`li[data-provider-id="${LONG.id}"] a[data-action="call"]`));
+    row.removeEventListener("click", onClick);
+    expect(called).toBe("tel:5550107900");
+    expect(device.location()).toBe(PROVIDERS_URL);
+    await userEvent.click(page.getByCss(`li[data-provider-id="${LONG.id}"] [data-quick-tag-add]`));
+    await found(() => document.querySelector("[data-tag-picker]"));
+    expect(device.location()).toBe(PROVIDERS_URL);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => document.querySelector("[data-tag-picker]")).toBeNull();
+    const name = row.querySelector("[data-provider-name]");
+    const second = box(extras(row));
+    expect(document.elementFromPoint(second.left - 4, second.top + 1)).toBe(name);
+  });
+
+  test("with nothing for the second line, a viewer's row is one line with no gap; a tag or a badge brings it back", async () => {
+    await renderWithDevice({
+      route: PROVIDER_ROUTES,
+      url: PROVIDERS_URL,
+      fixtures: fixtures(),
+      role: "viewer",
+    });
+    const row = await rowIn(`[data-provider-id="${BARE.id}"]`);
+    expect(box(extras(row)).height).toBe(0);
+    // The icon's height and the row's padding, nothing else.
+    expect(box(row).height).toBeLessThanOrEqual(box(row.querySelector("[data-provider-type]")).height + 25);
+    const tagged = await rowIn(`[data-provider-id="${LONG.id}"]`);
+    expect(box(extras(tagged)).height).toBeGreaterThan(0);
+    expect(tagged.querySelector("[data-quick-tag-add], [data-tag-remove]")).toBeNull();
+  });
+
+  test("a removed prescriber keeps its label and one line", async () => {
+    const gone = fx.provider({ ...HALVORSEN_VALUES, deletedAt: at() });
+    const med = fx.medication({ name: "Latanoprost drops", prescriberId: gone.id });
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: medicationUrl(med.id),
+      fixtures: [RECIPIENT, gone, med],
+    });
+    const row = await rowIn('[data-medication-provider="prescriber"]');
+    expect(extras(row)).toBeNull();
+    const line = row.querySelector("[data-provider-name]")?.closest("p") ?? null;
+    expect(box(line?.previousElementSibling ?? null).bottom).toBeLessThanOrEqual(box(line).top);
+    expect(box(row).bottom - box(line).bottom).toBeLessThanOrEqual(14);
+  });
+
+  test.each([320, 420])(
+    "at %ipx a todo's link keeps its label above the name and Remove at the end, every target 44px",
+    async (width) => {
+      const device = await renderWithDevice({
+        route: TODO_ROUTES,
+        url: `/app/groups/${G}/todos/${TODO.id}`,
+        fixtures: fixtures(),
+        width,
+      });
+      const row = await rowIn('[data-todo-link="provider"]');
+      expectTwoLines(row);
+      const line = row.querySelector("[data-provider-name]")?.closest("p") ?? null;
+      expect(line?.previousElementSibling?.textContent).toBe("Provider");
+      expect(box(row.querySelector("[data-todo-link-remove]")).left).toBeGreaterThanOrEqual(
+        box(extras(row)).right,
+      );
+      expect(expectFullTargets(row)).toBe(row.querySelectorAll("[data-contact-actions] a").length + 2);
+      for (const el of [row, document.documentElement])
+        expect(el.scrollWidth).toBeLessThanOrEqual(el.clientWidth);
+      const here = device.location();
+      await userEvent.click(page.getByCss("[data-todo-link-remove]"));
+      await expect.poll(() => document.querySelector('[data-todo-link="provider"]')).toBeNull();
+      expect(device.location()).toBe(here);
+    },
+  );
 });

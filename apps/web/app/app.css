@@ -11,7 +11,7 @@
    bases within 4% lightness, borders darker than the cards they edge).
    The app's convention: base-200 is the page (`body`), base-100 a card on
    it, base-300 a card's border and divider and a quiet fill. Only the bases
-   change; every other token stays daisyUI's. */
+   change, and dark's `primary-content`; every other token stays daisyUI's. */
 @plugin "daisyui/theme" {
   name: "light";
   default: true;
@@ -21,13 +21,17 @@
 }
 /* Dark (ui-kit-3): lifted to a soft indigo-grey (hue 270, toward the brand
    indigo) with clear steps: page 23%, card 30% (1.23:1 on the page), border
-   and quiet fill 40% (1.48:1 on a card). */
+   and quiet fill 40% (1.48:1 on a card). Text on solid `primary` is white:
+   daisyUI's tinted `primary-content` (96%) is 4.13:1 there, and white is the
+   only step that keeps 4.5:1 with room to spare without moving `primary`
+   (a component test). */
 @plugin "daisyui/theme" {
   name: "dark";
   prefersdark: true;
   --color-base-100: oklch(30% 0.022 270);
   --color-base-200: oklch(23% 0.02 270);
   --color-base-300: oklch(40% 0.025 270);
+  --color-primary-content: oklch(100% 0 0);
 }
 
 /* The field fill (ui-kit-3): every text box (daisyUI's `input`, `select`,
@@ -198,8 +202,8 @@ fieldset:disabled :is(.input, .select, .textarea) {
    (--tab-bar-inset, the safe area plus 0.25rem; the safe area already clears
    the indicator, so the full gap on top of it floated the bar too high in the
    installed iOS app), else --tab-bar-gap. In its centre gap (--tab-bar-jot-gap)
-   the Jot circle (--tab-bar-jot, 68px) rises --tab-bar-jot-rise (14px) above
-   its top edge and runs about 6px past its bottom. Its height is the bar plus
+   the Jot circle (--tab-bar-jot, 68px) rises --tab-bar-jot-rise (15.2px) above
+   its top edge and runs about 5px past its bottom. Its height is the bar plus
    that rise, that offset below and --tab-bar-gap above: its spacer reserves
    this much at the end of the page, and anything else fixed to the bottom of
    a group screen (the toast region, below) offsets itself by it. Tests
@@ -228,7 +232,7 @@ fieldset:disabled :is(.input, .select, .textarea) {
   --tab-bar-bottom: max(var(--tab-bar-gap), calc(var(--tab-bar-inset) + 0.25rem));
   --tab-bar-bar: 3rem;
   --tab-bar-jot: 4.25rem;
-  --tab-bar-jot-rise: 0.875rem;
+  --tab-bar-jot-rise: 0.95rem;
   --tab-bar-jot-gap: 4.75rem;
   --tab-bar-height: calc(
     var(--tab-bar-bar) + var(--tab-bar-jot-rise) + var(--tab-bar-gap) + var(--tab-bar-bottom)
@@ -515,6 +519,22 @@ fieldset:disabled :is(.input, .select, .textarea) {
   }
   [data-collapse][data-open] > * {
     overflow: visible;
+  }
+}
+
+/* The current tab's pill (`ui/tabLook.tsx`) slides from the tab that was
+   current: its edges start at that tab's (`useTabBar` sets how far off they
+   are) and end 4px inside its own. A negative delay carries on a slide begun
+   on another page's bar. */
+@keyframes tab-pill {
+  from {
+    left: calc(0.25rem + var(--tab-pill-start));
+    right: calc(0.25rem + var(--tab-pill-end));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-tab-pill][data-slide] {
+    animation: tab-pill var(--motion) var(--motion-ease) var(--tab-pill-delay) backwards;
   }
 }
 

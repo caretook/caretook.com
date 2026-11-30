@@ -4,5 +4,5 @@
 export type { WeeklySheet } from "./weeklySheet";
 export { loadWeeklyData } from "./loadWeeklyData";
 export { useWeeklySheet } from "./useWeeklySheet";
-export { DOSE_MARKS, parseWeekStart, thisWeekStart, WEEK_START_PARAM } from "./weeklySheet";
+export { DOSE_MARKS, moveWeek, parseWeekStart, thisWeekStart, WEEK_START_PARAM } from "./weeklySheet";
 export { WeeklyChart } from "./WeeklyChart";

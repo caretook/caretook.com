@@ -6,8 +6,10 @@ import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { createGroup, createWorld, newYDoc, ok, typeParagraph } from "../../test/fixtures";
+import { PHRASE_CASES, PHRASE_TITLES } from "../../test/searchPhrases";
 import { getDb } from "../db";
 import { noteDocumentSchema, timelineEntrySchema } from "../db/schema";
+import { TS_STOP_WORDS } from "../domain/search/searchStopWords";
 import { isError } from "../errors";
 import {
   entryProviderService,
@@ -341,6 +343,29 @@ describe("searchService: the query language", () => {
     expect(await s.entryIds("river -long")).toEqual([]);
     expect(await s.entryIds("river -swim")).toEqual([a.id, b.id].sort());
     expect(await s.entryIds('river -"long walk"')).toEqual([b.id]);
+  });
+
+  it("matches phrases with hyphenated words, spaced or hyphenated in either (B-1165)", async () => {
+    const s = await setup();
+    const titleOf = new Map<string, string>();
+    for (const title of PHRASE_TITLES) titleOf.set((await s.addEntry({ kind: "event", title })).id, title);
+    const found: typeof PHRASE_CASES = [];
+    for (const { q } of PHRASE_CASES) {
+      const ids = await s.entryIds(q, { limit: 50 });
+      found.push({ q, finds: ids.map((id) => titleOf.get(id)!).sort() });
+    }
+    expect(found).toEqual(
+      PHRASE_CASES.map(({ q, finds, serverFinds = finds }) => ({ q, finds: [...serverFinds].sort() })),
+    );
+  });
+
+  it("knows the stop words Postgres drops", async () => {
+    const words = [...TS_STOP_WORDS];
+    const res = await getDb().execute(
+      sql`SELECT w FROM unnest(string_to_array(${words.join(" ")}, ' ')) w WHERE ts_lexize('english_stem', w) = '{}'`,
+    );
+    expect(res.rows.map((r) => r.w)).toEqual(words);
+    expect(words).toHaveLength(127);
   });
 
   it("matches nothing for an empty or exclusion-only search, and never fails on junk", async () => {

@@ -206,3 +206,49 @@ Wave 18 landed through PR #258 (2026-11-27).
 **Next session:** no fixes-bug item waits. `pnpm prd sync`, ingest, `pnpm backlog list` for new triaged `fixes-bug` items, then write wave 15 from them.
 
 **Wave 20** (landed PR #273, 2026-11-27): | 81 | B-978 | merged (opus) | e524785a8 |, an installed app checks for a new version on resume and hourly (5-min throttle).
+
+**Wave 44 check** (2026-11-29, after a restart): no journal, no slice worktrees or unmerged slices; ingest found nothing new; no triaged fixes-bug items (B-752 under ci-flakes; B-1046 held for report 2). Closing (`risa rm fixes-bug`).
+
+**Wave 42 check** (2026-11-29, after a restart): no journal, no slice worktrees or unmerged slices; ingest found nothing new; no triaged fixes-bug items (B-752 under ci-flakes; B-1046 held for report 2). Closing (`risa rm fixes-bug`).
+
+**Wave 40 check** (2026-11-29): no slice worktrees or unmerged slices; ingest found nothing new; no triaged fixes-bug items (B-752 parked under ci-flakes; B-1046 in-progress, held for report 2). Anchors flag slice 106 (`plans/inbox.md` not on dev): fix before the next slice is written. Nothing runnable: rotated to close.
+
+**Wave 39 landed** (2026-11-29): PR #418 (dev b74b98f), Codex out of credits (--no-review), CI components green (run 46264981096) + components on the forced-sync tip 13c32341 (run 46265893963; dev-brake notice B-1103 still up); no browser checks needed; to-test `2026-11-29-0814-fixes-bug.md`. B-1125 done (slice 111 merged 4d1904aa4: `toast()` gains `onClose`). Slice worktree removed.
+
+**Wave 37 landed** (2026-11-29): PR #409 (dev 3136071), Codex out of credits (--no-review), CI components green (runs 46251027852, 46251677366) + integration recheck after a forced dev sync (run 46252390637); no browser checks needed; to-test `2026-11-29-0532-fixes-bug.md`. B-1120 done (slice 110 merged e45940031); B-1109 closed as fixed by 50fa546d1 (same ci-key as B-1101). Slice worktree removed. `datastore:reset` was denied by the permission classifier this session (no stack here, so not needed).
+
+**Wave 30 landed** (2026-11-28): PR #357 (dev 25fd267), Codex clean, CI full green (run 46191467761) + components recheck after a forced dev sync (run 46193386601); to-test `2026-11-28-1654-fixes-bug.md`. B-1049 (test only), B-1053, B-1071 done; prd-code-health-4 told B-1071 is in dev. Slice worktrees removed.
+
+**Wave 31 landed** (2026-11-28): PR #368 (dev 7d63d9050), Codex clean, CI integration green (run 46205145978) after a forced dev sync (dev brake n290, B-1071 build job); to-test `2026-11-28-1915-fixes-bug.md`. B-1066 done. Slice worktree removed.
+
+**Wave 32 landed** (2026-11-28): PR #372 (dev 5fa83e1), Codex clean, CI components green (run 46208002065) after two forced dev syncs (dev brake n290, B-1071 build job; tags-4 waves 1-2 landed meanwhile); to-test `2026-11-28-1954-fixes-bug.md`. B-1087 done. Slice worktree removed.
+
+**Wave 33 landed** (2026-11-28): PR #375 (dev e65b9e8), Codex clean on the synced head, CI components green (run 46209216897) + components recheck after a forced dev sync (dev brake B-1071; run 46209946598); to-test `2026-11-28-2019-fixes-bug.md`. B-1094 done. Slice worktree removed.
+
+**Wave 34 landed** (2026-11-29): PR #385 (dev f578a12e4), Codex out of credits (--no-review), CI full green but for B-1101 (run 46229360107; build job passes, B-1103 brake lifted) after three forced dev syncs (med-intervals, Risa 0.2.8); browser roundtrip + live-notes pass; to-test `2026-11-29-0037-fixes-bug.md`. B-1099, B-1100, B-1103 done; B-1101 reopened (Risa renders the inbox prompt from the live store; the backlog session owns it). Backlog and Capt Rios told. Slice worktrees removed.
+
+**Wave 35 check** (2026-11-29, after a restart): no landing journal, no slice worktrees or unmerged slices; ingest found nothing new; the only triaged fixes-bug item is B-1101 (backlog session's). Nothing runnable: rotated to close.
+
+**Wave 36 check** (2026-11-29, after a restart): no journal, no slice worktrees; ingest found nothing; no triaged fixes-bug items (B-1101 has left the topic). Closing (`risa rm fixes-bug`).
+
+**Wave 38 check** (2026-11-29, after a restart): no journal, no slice worktrees or unmerged slices; ingest found nothing new; no triaged fixes-bug items (B-1046 stays in-progress, held for report 2). Closing (`risa rm fixes-bug`).
+
+**Wave 41 landed** (2026-11-29): PR #429 (dev 4eb8397), Codex out of credits (--no-review), CI integration green (run 46284269615) + on the synced tip a32a8498 (run 46284752131); no browser checks needed; to-test `2026-11-29-1140-fixes-bug.md`. B-1135 done (slice 112 merged ff0640f11: the wipe skips `APP_APPEND_ONLY_TABLES`; the audit log has no FKs since 0052). Anchors fixed (slice 106's old inbox path reworded). Slice worktree removed.
+
+**Wave 43 landed** (2026-11-29): PR #438 (dev fdc7e5f82), Codex out of credits (--no-review), CI integration green (run 46303007418) + on the synced tip 1ffe3d94 (run 46303448698); no browser checks needed; to-test `2026-11-29-1501-fixes-bug.md`. B-1148 done (slice 113 merged 3cd3382b1, fix 3fc44707f: the vital word lists moved to `domain/assistant/quickEntryVitalWords.ts`, off both entry points, since `schemaExports.test.ts` freezes the schema list). Assistant doc folded. Slice worktree removed.
+
+**Wave 45 landed** (2026-11-29): PR #456 (dev a0da38d22), Codex out of credits (--no-review), CI components green (run 46321586538) + on the synced tip 1b05f499 (run 46322272031); no browser checks needed; to-test `2026-11-29-1821-fixes-bug.md`. B-1149 done (slice 114 merged c63b2ddd4: box and title share one cell, 2.5rem a level, the table scrolls in its card on a phone). Booklet doc folded. Slice worktree removed. Known limit: print media at a 420 px viewport is 3 px wider than the page with a four-deep tree (fits at Letter).
+
+**Wave 46 landed** (2026-11-29): PR #461 (dev 5e42cb9bc), Codex out of credits (--no-review), CI integration green (run 46324546446) + on the synced tip 00ec9259 (run 46325077968); no browser checks needed; to-test `2026-11-29-1851-fixes-bug.md`. B-1164 done (slice 115 merged 9e77e1670: `tools/textIds.ts`, nine tools), B-1165 done (slice 116 merged 045a64778: alternatives in `tsTerm`, stop-word guard after a send-back). Search and connectors docs folded. Slice worktrees removed. Slice 116's agent disclosed a stray `tail` of other tasks' output, saved by the harness as a 64 MB file in the old session's `tool-results` (path in the report); left for the user.
+
+**Wave 47 landed** (2026-11-29): PR #463 (dev 696ed40e0), Codex out of credits (--no-review), CI full green (run 46327014296); landed on an unsynced tip (one unrelated dev commit; merge typechecked). Browser checks by name on the rebuilt server: sign-in, first-sync, invites pass; the rest of the lean set not run (`--changed` expands to all of it; the user doesn't want that unasked). To-test `2026-11-29-1919-fixes-bug.md`. Merged: 117 B-344 (5b783c764), 118 B-346 (3b68af4b3, edited by the orchestrator on the user's word, a591), 119 B-349 (22748397b), 120 B-345 (ba0413a0a). Docs folded. Slice worktrees removed. Permission denials ("Undermining Oversight"): told in the report.
+
+**Wave 48 landed** (2026-11-29): PR #467 (dev ebee3ee88), Codex out of credits (--no-review), CI full green (run 46329940430); landed on an unsynced tip (4 unrelated dev commits; merge typechecked). Browser checks by name: sign-in, first-sync, session-end, invites, marketing pass. To-test `2026-11-29-1949-fixes-bug.md`. Merged: 121 B-1174 (9b801c0a0), 122 B-1175 (c8511d2f8), 123 B-1176 (d70d085d2), 124 B-1177 (145443a56). Docs folded (api, auth, notifications, admin). Slice worktrees removed. Slice 123's one denial (a bundled script, parse uncertainty; nothing ran) is in the report.
+
+**Wave 49 landed** (2026-11-29): PR #469 (dev 7c68b9622), Codex out of credits (--no-review), CI full green (run 46332926205); landed on an unsynced tip (2 unrelated dev commits; merge typechecked). Browser checks by name: sign-in, marketing pass. To-test `2026-11-29-2015-fixes-bug.md`. Merged: 125 B-1180 (668779139), 126 B-1181 (e37b5c7fb, no code needed, pinned by a test), 127 B-1167 (e9b8bc094; `group_overview` has no ids to say). Docs folded (api, connectors). Slice worktrees removed.
+
+**Wave 50 landed** (2026-11-29): PR #473 (dev 240c6a4), Codex out of credits (--no-review), CI components green (run 46336283951); landed on an unsynced tip (7 unrelated dev commits; merge typechecked). Browser checks by name: sign-in, first-sync, session-end, invites, marketing pass; phase2, roundtrip, live-notes not run. To-test `2026-11-29-2049-fixes-bug.md`. Merged: 128 B-1186 (a72292cc1), 129 B-1187 (419eaaa85). Docs folded (auth, api). Slice worktrees removed. Report filed.
+
+**Wave 51 landed** (2026-11-29): PR #477 (dev a2fb88093), Codex out of credits (--no-review), CI components green (run 46339831504, and 46341335788 on the synced tip). Browser checks by name (before the sync): sign-in, first-sync, session-end, invites, marketing, app-shell pass; phase2, roundtrip, live-notes not run. To-test `2026-11-29-2137-fixes-bug.md`. Merged: 130 B-1194 (36876cfc1), 132 B-1198 (ac10a980f), 133 B-1191 (8c79139d2). 131 (B-1195) withdrawn. Docs folded (auth, api, notifications). Slice worktrees removed. Report filed, with the two denials.
+
+**Wave 52 landed** (2026-11-29): PR #481 (dev 28f48889f), Codex out of credits (--no-review), CI integration green (run 46344166040); landed on an unsynced tip (3 unrelated dev commits; merge typechecked). Browser checks by name: sign-in, first-sync, session-end, invites, app-shell pass; the rest of the lean set not run. To-test `2026-11-29-2206-fixes-bug.md`. Merged: 134 B-1202 (4f9ab0483), 135 B-1201 (df1957997, edited by the orchestrator on the user's word, a610: the agent's call was denied). B-1201's leftovers are B-1207. Docs folded (auth, notifications, care groups). Slice worktrees removed. Report filed.

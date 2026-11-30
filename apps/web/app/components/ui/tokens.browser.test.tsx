@@ -3,11 +3,11 @@ import type { BadgeTone } from "./badgeClass";
 import type { MessageTone } from "./Message";
 
 import { afterEach, describe, expect, test } from "vitest";
-import { commands } from "vitest/browser";
+import { commands, page, userEvent } from "vitest/browser";
 
 import { over, ratio, rgba, surfaceOf, textContrast, textOf } from "../../../test/contrast";
 import { renderInRouter } from "../../../test/device";
-import { Badge, Field, LINK, Message } from "./index";
+import { Badge, ComboBox, Field, LINK, Message } from "./index";
 
 // The secondary-text tokens (app.css) keep WCAG AA (4.5:1) on both surfaces in
 // both themes, measured from the computed colours, the translucent text
@@ -260,4 +260,30 @@ describe("the kit's coloured text (ui-kit-3)", () => {
       console.info(theme, JSON.stringify(measured));
     },
   );
+
+  test.each(THEMES)("in %s a ComboBox's Create row clears 4.5:1, plain and highlighted", async (theme) => {
+    await renderInRouter(
+      <ComboBox
+        label="Provider"
+        options={[{ id: "p1", label: "Dr. Lena Okafor" }]}
+        inputValue="Dr"
+        onInputChange={() => {}}
+        onSelect={() => {}}
+        createLabel={(text) => `Add ${text}`}
+        onCreate={() => {}}
+      />,
+      { theme },
+    );
+    await userEvent.click(page.getByRole("combobox", { name: "Provider" }));
+    const row = page.getByRole("option", { name: "Add Dr" });
+    await expect.element(row).toBeVisible();
+    expect(row.element().hasAttribute("data-focused")).toBe(false);
+    const plain = textContrast(row.element());
+    await userEvent.keyboard("{ArrowUp}");
+    await expect.element(row).toHaveAttribute("data-focused");
+    const highlighted = textContrast(row.element());
+    console.info(theme, JSON.stringify({ plain: round(plain), highlighted: round(highlighted) }));
+    expect.soft(plain, `plain, ${theme}`).toBeGreaterThanOrEqual(4.5);
+    expect.soft(highlighted, `highlighted, ${theme}`).toBeGreaterThanOrEqual(4.5);
+  });
 });

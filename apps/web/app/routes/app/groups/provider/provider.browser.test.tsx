@@ -502,3 +502,70 @@ describe("Not found", () => {
     expect(/Moreno|Westside|level 2/.test(mainText())).toBe(false);
   });
 });
+
+/** The deleted notice's way out, where focus goes once what had it is gone. */
+const NOTICE_LINK = () => document.querySelector<HTMLElement>('main [role="alert"] a');
+const focusIsOnNotice = () =>
+  expect.poll(() => !!NOTICE_LINK() && document.activeElement === NOTICE_LINK()).toBe(true);
+/** Once the page is still and a restore of focus has had its frames (React Aria's one, the sheet's two). */
+const focusSettles = async (device: { settle: () => Promise<unknown> }) => {
+  await device.settle();
+  for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame);
+};
+
+describe("focus, when someone else deletes it", () => {
+  const openIt = async () => {
+    const device = await open(providerUrl(ALVAREZ.id), { role: "caretaker" });
+    await found(ACTIONS);
+    await found(() => document.querySelector<HTMLElement>("main .ProseMirror"));
+    return device;
+  };
+  const deleteIt = (device: Awaited<ReturnType<typeof open>>) =>
+    device.sync({ ...ALVAREZ, row: { ...ALVAREZ.row, deleted_at: at() } });
+
+  const TAKEN: [string, () => Promise<unknown>][] = [
+    [
+      "its ⋯ menu open",
+      async () => {
+        await openActions();
+        await waitUntil(() => document.activeElement?.closest('[role="menu"]'), "focus in the menu");
+      },
+    ],
+    [
+      "its Copy dialog open",
+      async () => {
+        await openActions();
+        await userEvent.click(page.getByRole("menuitem", { name: "Copy to another group" }));
+        await waitUntil(() => document.activeElement?.closest("dialog[open]"), "focus in the dialog");
+      },
+    ],
+    [
+      "its Edit focused",
+      async () =>
+        (await found(() => document.querySelector<HTMLElement>("main a[data-edit-provider]"))).focus(),
+    ],
+    [
+      "its notes focused",
+      async () => (await found(() => document.querySelector<HTMLElement>("main .ProseMirror"))).focus(),
+    ],
+  ];
+  test.each(TAKEN)("%s: focus goes to the notice's link", async (_, take) => {
+    const device = await openIt();
+    await take();
+    expect(document.activeElement).not.toBe(document.body);
+    await deleteIt(device);
+    await focusIsOnNotice();
+    await focusSettles(device);
+    await focusIsOnNotice();
+  });
+
+  test("a control that stays keeps focus", async () => {
+    const device = await openIt();
+    const stays = await found(() => document.querySelector<HTMLElement>("main a"));
+    stays.focus();
+    await deleteIt(device);
+    await expect.poll(NOTICE_LINK).not.toBeNull();
+    await focusSettles(device);
+    expect(document.activeElement).toBe(stays);
+  });
+});

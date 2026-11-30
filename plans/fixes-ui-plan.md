@@ -19,21 +19,16 @@ Notes for every wave:
 
 - Run checks with `NODE_OPTIONS=--max-old-space-size=6144` until B-576 is confirmed fixed.
 
-**Eighth session (2026-11-29):** wave 30 landed (dev 3e45073, PR #439; details in the history). **Wave 31 running:** slices 134 (B-1150 booklet contacts two columns), 135 (B-1153 Viewers see no Jot), 136 (B-1154 pull moves the whole frame), all opus, all merged. CI components green on 3ae991a6 (run 46314561121); `risa sync` merged dev (brought migrations 0058, 0059; `datastore:reset` was refused by the permission classifier, not run); browser sign-in, session-end, ui pass on the synced tip; components recheck green (run 46315183818, 67ccdece). PR #449; Codex out of credits: landing `--no-review`. Docs folded into booklet, app-shell. Follow-up filed: B-1157 (empty Timeline "Add an entry" for Viewers). Browser checks: one check per `risa browser` call. Landing mode: run everything through.
+**Idle close (2026-11-30, thirteenth session, run-through):** no wave. B-1221 (marketing jump links' hover text in dark) was already fixed by wave 34's b5c810380 (B-1210), so it's closed against that commit with no slice; ingest found nothing new and no fixes-ui item waits. Landing the wave 35 hand-over and this note (docs only), then `risa rm fixes-ui`; a new item restarts the topic with `risa start fixes-ui`. Still open to the user's veto: a623 (the checked feeling tile's solid fill).
 
-| Slice | Item   | State  | Merge     |
-| ----- | ------ | ------ | --------- |
-| 134   | B-1150 | merged | 8ad4bd111 |
-| 135   | B-1153 | merged | c4c7a9687 |
-| 136   | B-1154 | merged | ec9074818 |
+**Hand-over (2026-11-29, twelfth session):** none in flight (slice table below). **Wave 35 landed 2026-11-29** as dev e4fb312b8 through PR #489 (`--no-review`: Codex out of credits), CI components green on the synced tip (runs 46352981338, then 46353624468 on b356e183), on an unsynced tip. Slices 147 (B-1213: `useHashMotion` in the marketing layout route; 46a3dd348), 148 (B-1216: primary icons take `text-primary-ink`; 55eab7e81), 149 (B-1217: the checked feeling tile is a solid primary fill, decided by skeptic s164, a623 for the user's veto; 3eeecb8a0), all opus. Browser: marketing, ui pass (no `--suite`: the user wants it asked first). Docs folded into marketing, ui-kit (ui-kit is at its 10 KB budget: trim before adding). Slice worktrees removed. to-test/2026-11-29-2339-fixes-ui.md; report filed. Browser checks: one check per `risa browser` call. Landing mode: run everything through.
 
-**Wave 28 landed 2026-11-29** as dev adfa136 through PR #432. Slices 124 (B-1126 centred `Sheet` inside `useViewportInsets`; opus, fcc309488), 125 (B-1128 `openQuickEntry` `flushSync` + focus in the tap; opus, a446723f5), 126 (B-1136 pull spinner at the top, `html` primary while pulled; opus, 090242e73), 127 (B-1138 fixed header shrinking on scroll, `--app-header-h`; opus, 35680bf84, CI fix 2a6d4f999 for `staff` and `timelineBlank`), 128 (B-1139 toast region placement; opus, 6ba81b705), 129 (B-1140 `useQuickEntryWarm`/`useQuickEntryReads`, ~11 live reads held per group page after idle; opus, 660c44e22). Browser `--changed`: 4/4 pass after `datastore:reset` (no `--suite`). Slice worktrees removed.
+| Slice | Item | State | Merge |
+| ----- | ---- | ----- | ----- |
 
-**Wave 25 landed 2026-11-28** as dev ca413eb91 through PR #381 (Codex clean on 03f5566 after 2 rounds; docs fold after it), CI components green (run 46217822666, 03f5566c); landed on an unsynced tip (dev's 2 commits shared no file). to-test/2026-11-28-2204-fixes-ui.md; report filed. Slices 116 (B-1084 pass log ⋯ via `EntryMenu`, `usePassLogRemoval`, Undo re-logs via `relogPassLog`; opus, c02cc7195), 117 (B-1085 condensed `ASIDE_CLASS[look]` one 24px line, ⋯ and avatar side by side; opus, d25eaac6f), 118 (B-1091 `ListFilter`; sonnet, b2115bcbe), 119 (B-1048 symptom and tag counts link; opus, 4f9dbe973), 120 (B-1047 `usePullToRefresh`, standalone only; opus, c839dee42, Codex fix bd408070c), 121 (B-1070 meta 'the free shared care journal', decided by skeptic s120, ask a474; sonnet, b29c9b39b). Browser `--changed`: 5/5 pass after `datastore:reset` (sync had brought migrations: reset after every sync that brings them). Codex follow-ups: B-1099 (Undo re-logs as new rows, credited to the undoer, drops tags), B-1100 (delete under a filter deletes only the visible doses), both fixes-bug. Docs folded into timeline, app-shell, marketing. Slice worktrees removed. Waiting: B-1052 (todo Undo as the shared toast) until code-health-6 frees `routes/app/groups/planner/` (its hot files): slice table above: none in flight.
+**Wave 34 landed 2026-11-29** as dev f825fa485 through PR #487 (`--no-review`: Codex out of credits), CI components green (run 46350523619, 39124833; docs only after), on an unsynced tip. Slices 144 (B-1210: `text-primary-ink` for primary text; `CHOICE_TILE` sets daisyUI's `--btn-rest-fg`; de31175ef), 145 (B-1211; f31daf44b), 146 (B-1212; 653c7d96b), all opus. Browser: ui, marketing, app-shell, layout-offline pass (no `--suite`: the user wants it asked first). `datastore:reset` was refused by the permission classifier, so the stack was only migrated and seeded. Docs folded into marketing, ui-kit. Slice worktrees removed. to-test/2026-11-29-2310-fixes-ui.md; report filed.
 
-**Wave 24 landed 2026-11-28** as dev 76ff2f2 through PR #333 (Codex clean on 4b6e82f; docs fold after it), CI components green (run 46160421549, 4b6e82fb) after one fix (slice 114 broke plannerAddTodo's page Edit test; fix 126253a21, merge 3f1db7e6e); landed on an unsynced tip (dev's 3 commits shared no file). to-test/2026-11-28-1046-fixes-ui.md; report filed. Slices 114 (B-1022 shared `TodoMenu` on `list`-look rows and the todo page header, delete on the device, todo route's clientAction gone, not on Upcoming cards; opus, 99c5a2939) and 115 (B-1023 Add tag's gap is padding on the item before it; opus, fb20719d5). Browser `--changed`: none mapped. Docs folded into todos (trimmed to budget) and tags. Slice worktrees removed. No fixes-ui item waits: topic idle (slice table above: none in flight).
-
-**Wave 23 landed 2026-11-28** as dev cbed7d899 through PR #330 (Codex clean on 2838d42), CI components green (run 46156373520, 89bd9f2c); sync skipped (dev shared no file), landed on an unsynced tip. to-test/2026-11-28-0957-fixes-ui.md. Slices 111 (B-1015 one `TimelineEntryRow` with `look`, `TimelineEntryCard` gone, `PassLogItem` follows; opus, 1bca848ec), 112 (B-1016 Done as trees via `doneTreePage`; opus, e8c1c0298), 113 (B-1021 add-tag button is the chips list's last item; opus, 299ddb718). Browser `--changed`: roundtrip pass (no `--suite`: the user wants it asked first). Docs folded into components, timeline, todos, layout (trimmed to stay at or under dev). Slice worktrees removed. Waiting for the next wave: B-1022 (todo rows get a ⋯ menu), B-1023 (add-tag wraps 6px in on narrow rows).
+**Wave 32 landed 2026-11-29** as dev b7a921acd through PR #470 (`--no-review`: Codex out of credits), CI components green on the synced tip (run 46333074368, 6e47ec744; first run 46331140321 failed sectionAccents, fixed in c76c09cd1). Slices 137 (B-1168 footer-nav tabs with the sliding `[data-tab-pill]`; opus, 5727b11a5), 138 (B-1161 locked two-factor sign-in message; opus, b95f9fae0), 139 (B-1171 Unselect all / Select all in the booklet picker; opus, e6cdf7047), 140 (B-1172 `PrintControls`/`BookletLink` on the three print pages; opus, 9d3bf181f). Browser `--changed`: ui pass (no `--suite`: the user wants it asked first); stack migrated, not reset. Docs folded into ui-kit, booklet. Slice worktrees removed. to-test/2026-11-29-2015-fixes-ui.md; report a600 filed. Wave 31's hand-over is in the history.
 
 ## Wave 1 (written 2026-11-22 by the orchestrator, from the triaged fixes-ui items)
 
@@ -2032,3 +2027,218 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain
 - [ ] The spinner sits above the header in the revealed space, not under it.
 - [ ] Off standalone or with no pull, nothing moves; reduced motion behaves as before.
 - [ ] Existing `pullToRefresh`, `headerSticky`, `frame` and `tabBarKeyboard` tests pass.
+
+## Wave 32 (written 2026-11-29 by the orchestrator, from the triaged fixes-ui items)
+
+Slices 137, 138, 139, 140. All four run at once; no migration, no new dependency. B-1157 waits (onboarding-3's hot files). Each slice keeps out of `routes/app/groups/timeline/` and `routes/app/groups/layout/`.
+
+## Slice 137: Tabs match the phone footer nav (B-1168)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/ui-kit.md · Tests: component · Check: apps/web/app/components/ui/TabNav.browser.test.tsx
+
+**Problem.** The user (2026-11-29) asked for the tabs to match the phone footer nav, and approved option A of a mockup ("A is the way"; "Build it as is" on pass 3). Mockup: `/Users/bo/git/caretook/caretook.com/.local/tabs-redesign/pass-1.html` (gitignored; read it by that path, and go by its first section, pass 3). The full approval trail is in `risa backlog show B-1168`.
+
+**Build.** In `components/ui/tabLook.tsx` where possible, with `TabNav` and `FormTabs`, so all the places follow: a 48px, fully rounded bar with a 2px edge, the solid `--tab-bar-surface` (no glass, no blur) and the footer nav's shadow. The current tab is a pill inset 4px that slides (`--motion`; no slide under reduced motion): the accent's soft fill where a section passes one, else `--nav-current-fill` (sign-in, forms, Easy roles). **Selected text and icon are black in light (base-content) and white in dark on every tab bar, accented or not; only the pill carries colour.** This replaces every earlier ink line in the item (no accent ink, no primary, no `--nav-current-ink`). Reuse the footer nav's variables and, where it fits, its pill mechanism (`TabBar` in `routes/app/layout/SectionNav.tsx`). Keep labels, counts, markers, sideways scroll (the pill scrolls with its tab, and `keepTabInView` still finds the tab), the focus ring, 44px targets and print. Full width with equal tabs on phones, fit to its tabs from `sm`. Update the comments this reverses. Docs are folded in by the orchestrator.
+
+**Acceptance criteria.**
+
+- [ ] Component tests: the current tab's pill is inset 4px in the bar, moves to another tab when it becomes current, scrolls with its tab, and has no transition under reduced motion, for `TabNav` and `FormTabs`.
+- [ ] Contrast test in both themes: selected text is base-content in light and white in dark, with and without an accent, and reads on the pill at 4.5:1 or more.
+- [ ] Tabs stay 44px or taller; existing TabNav, FormTabs, gallery, sign-in and section tests pass (update only those that assert the old look).
+- [ ] The mockup was never checked rendered: check the built tabs on `/dev/ui` (the gallery browser test, or a rendered capture) in both themes, and say in the hand-off what you saw.
+
+## Slice 138: The locked sign-in says it's locked (B-1161)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/auth.md · Tests: unit | component · Check: apps/web/app/routes/sign-in.browser.test.tsx
+
+**Problem.** Better Auth's two-factor lock answers 429 with code `ACCOUNT_TEMPORARILY_LOCKED` and lasts 15 minutes, but the sign-in's two-factor step shows `requestFailure`'s generic rate-limit text ("Wait a minute, then try again").
+
+**Build.** A message of its own in `apps/web/app/lib/auth/authMessages.ts` for that code, told before the generic 429, in plain words: too many wrong codes, wait 15 minutes and try again. Confirm the code and the duration in the installed Better Auth and `packages/auth` (read only: don't edit `packages/auth`, fixes-bug's hot area). Don't name the account or say whether it exists. The other callers of `requestFailure` follow if they can meet the code; a plain 429 keeps today's text.
+
+**Acceptance criteria.**
+
+- [ ] Unit test (`authMessages.test.ts`): the code gives the new message, another 429 the old one.
+- [ ] Component test: the sign-in's two-factor step shows the new message when the server answers with the lock.
+
+## Slice 139: One 'Unselect all' / 'Select all' on the booklet's page picker (B-1171)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/booklet.md · Tests: component · Check: apps/web/app/routes/app/groups/booklet/booklet.browser.test.tsx
+
+**Problem.** The user (2026-11-29): 'also need an "unselect all" that tuns into "select all" option on the pages to print selector'.
+
+**Build.** In `routes/app/groups/booklet/route.tsx`, one button in the 'Pages to print' checklist: it reads 'Unselect all' while any page is ticked and 'Select all' only when none is (the user, 2026-11-29). It goes through the same `asked` ref and replace navigation as `tick`, so a quick tick before or after it still counts. Reuse a shared select-all control if there is one, else the shared `Button`.
+
+**Acceptance criteria.**
+
+- [ ] Component test: with all or some ticked it reads 'Unselect all' and a press unticks every page (and `?pages=` says so); with none it reads 'Select all' and a press ticks every page; ticking one page by hand turns it back to 'Unselect all'.
+- [ ] Component test: a tick made right after the button, before its navigation commits, isn't lost.
+- [ ] The button doesn't print.
+
+## Slice 140: Print pages link to the care booklet (B-1172)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/booklet.md, docs/domain/medications.md, docs/domain/profiles.md · Tests: component · Check: apps/web/app/routes/app/groups/medications/print/print.browser.test.tsx
+
+**Problem.** The user (2026-11-29): 'all individual print pages should have a link to the "print care booklet" screen.' Scope (the user): 'Only the three pages'.
+
+**Build.** One shared control, on `medications/print/route.tsx` (list), `medications/print/week/route.tsx` (chart) and `profile/print/route.tsx` (emergency sheet): a link to `appUrls.booklet(groupId)` named 'Print care booklet', beside the page's Print, never printed. Share it with `ProfileHeader`'s `PrintLink` if that fits (that one shows 'Print'; its look doesn't change). It must fit at phone width beside Back and Print without sideways scroll. Entries' own Print, and staff access codes, stay as they are.
+
+**Acceptance criteria.**
+
+- [ ] Component test per route: the link shows with that name and the booklet's URL, and is in a `print:hidden` part.
+- [ ] Component test: no sideways overflow at phone width on the three pages.
+
+## Wave 33 (written 2026-11-29 by the orchestrator, from the triaged fixes-ui items)
+
+Slices 141, 142, 143. All three run at once; no migration, no new dependency, and none shares a file with another.
+
+## Slice 141: Viewers see no 'Add an entry' on the empty Today (B-1157)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/timeline.md · Tests: component · Check: apps/web/app/routes/app/groups/timeline/timelineHeader.browser.test.tsx
+
+**Problem.** The empty Today's 'Add an entry' opens Jot, which refuses a reader. People who can't act see no controls.
+
+**Build.** In `routes/app/groups/timeline/route.tsx` (and whichever component passes `onAddEntry` down), pass `onAddEntry` only when the group's `canLog` holds, the rule B-1153 used to hide Jot. The empty line and its mark stay for everyone. Check the list's other empty states for the same button. Don't edit `components/quick-entry/`.
+
+**Acceptance criteria.**
+
+- [ ] Component test: a Viewer with nothing today sees the line and no 'Add an entry'; a Caretaker sees it and it opens Jot.
+- [ ] Existing `timelineHeader`, `timelineWelcome`, `sectionEmptyStates` and `quickEntryTapFocus` tests pass.
+
+## Slice 142: Condensed provider rows get a second row (B-1179)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/providers.md, docs/domain/tags.md · Tests: component · Check: apps/web/app/components/providers/providerCard.browser.test.tsx
+
+**Problem.** The user (2026-11-29, with a phone screenshot of the Condensed Providers list): 'The provider entries need a second row for all of the tags and icons'. The names were cut to 'Dr. ...' and 'Westside Famil...'.
+
+**Build.** In the condensed branch of `components/providers/ProviderCard.tsx` only, so every caller follows (check each: `ProviderListItem`, `MedicationProviders`, `TodoLinks`, `TagItems`, `ProviderResultItem`). Row 1: the type icon, the name and the specialty, full width. Row 2, aligned under the name: the Primary or Past badge, the tags (`QuickTags`), and at its end Add tag and the contact action(s). Two rows at every width, so there is one layout; a row with nothing for row 2 (a viewer, no tags, badge or contact) stays one line, with no empty gap. Keep 44px targets, the stretched name link with everything that acts above it, the label line, `trailing` (a link's Remove), removed rows and `ROW_CHIPS`. The full look doesn't change, and medication rows aren't asked for. `QuickTags` can render nothing for a viewer: find out from its own rule, don't copy it. Update the comments that say 'one dense line' here and in `ProviderListItem`; docs are folded in by the orchestrator.
+
+**Acceptance criteria.**
+
+- [ ] Component test at phone width: a long name has the room row 2 took from it (badge, tags and actions sit below it, aligned under the name).
+- [ ] Component test: a row with nothing for row 2 is one line; a removed row and a row with `label` and `trailing` keep theirs.
+- [ ] Component test: the row's own targets are 44px and act without opening the provider; no sideways overflow at phone width.
+- [ ] Existing provider, tag, todo link, search and medication page tests pass (update only those that assert the one line).
+
+## Slice 143: The tabs' plain count badge reads at 4.5:1 (B-1182)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/ui-kit.md · Tests: component · Check: apps/web/app/components/ui/TabNav.browser.test.tsx
+
+**Problem.** With no accent passed, `TabContent`'s count badge (`badge-primary` in `components/ui/tabLook.tsx`) is 4.13:1 in dark; it wants 4.5:1. The contrast test asserts only accented bars.
+
+**Build.** Give the badge readable text in both themes from what the kit already has: `badgeClass.ts` pairs `badge-primary` with `text-primary-ink`. Use that shared tone if it measures 4.5:1 or more in both themes, rather than a new colour. Accented badges and the tabs' look (wave 32, approved by the user) stay as they are.
+
+**Acceptance criteria.**
+
+- [ ] Contrast test: the plain count badge's text on its own background is 4.5:1 or more in light and dark, for `TabNav` and `FormTabs` where it takes a count.
+- [ ] Existing TabNav, FormTabs and gallery tests pass.
+
+## Wave 34 (written 2026-11-29 by the orchestrator, from the triaged fixes-ui items)
+
+Every slice: no migration, no dependency, and no edits under `apps/web/app/routes/marketing/layout/`, `apps/web/app/routes/account/` or `apps/web/app/routes/app/groups/medications/edit/` (fixes-bug is running). B-1213 (the waitlist scroll) waits for fixes-bug's header to land.
+
+## Slice 144: Primary used as text reads at 4.5:1 (B-1210)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/ui-kit.md · Tests: component
+
+**Problem.** In dark, the feeling tiles' checked text (`CHOICE_TILE`, `FeelingFields.tsx`) measures 2.95:1: `btn-outline` leaves the fill transparent, so the text is primary on a card. Other `link-primary` and `text-primary` text was never measured.
+
+**Build.** Measure first (both themes, on the surface each sits on), then fix only what is under 4.5:1 and is text, with the kit's existing `text-primary-ink` (the shared `LINK` for an inline link), no new colour and no theme change. Known uses: `CHOICE_TILE`, ComboBox's Create row, the links in `routes/app/settings/account/` (`TwoFactorCard`, `PasswordCard`, `route.tsx`), `routes/app/groups/settings/details/` and `settings/assistants/`, and marketing's `sections/`. Icons need 3:1 and stay as they are. A checked tile must still look chosen without relying on the text's colour alone; if 4.5:1 can't be had there without changing the tile's look, stop and say so in the hand-off. Leave `MarketingHeader`'s active link, and say what it measures. Look at `CHOICE_BUTTON` too.
+
+**Acceptance criteria.**
+
+- [ ] Contrast test: a checked feeling tile's text is 4.5:1 or more in light and dark, in the state the radio is really checked.
+- [ ] Contrast test: `LINK` and ComboBox's Create row are 4.5:1 or more in both themes.
+- [ ] The hand-off lists each use with its measured ratio before and after.
+
+## Slice 145: A Jot card on the home page (B-1211)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/marketing.md · Tests: component
+
+**Problem.** The home page's _What Caretook helps with_ grid has five cards, an odd number in two columns, and Jot is only a clause in the timeline card. The user, 2026-11-29: "Odd numbers irritate me on desktop"; on the copy, "A sounds good"; on the planner title, 'your pick works'.
+
+**Build.** In `routes/marketing/home/content.ts` (`helps.items`), the copy word for word as approved:
+
+- A sixth card, second, right after the timeline, icon `quickEntry`. Title: `Just jot it down`. Body: `Log entries in a few words, typed or spoken with the dictation already built into your phone. Jot "bp 130/85, gave metformin, pain 4 left knee" and Caretook sorts it into a reading, a dose and a symptom for you to check and save.`
+- The timeline card's body: `Log what happened today: a symptom, a reading or a visit, in a few taps. Everyone in the family sees the same timeline, in order.`
+- The planner card's title: `A planner you share` (body unchanged), and the features page's heading `A planner for what's coming up` becomes the same (`features/content.ts`; keep its `id`).
+
+Check in the parser's own code and tests that Jot really reads that example into a reading, a dose and a symptom (metformin being in the group's list). If it doesn't, change nothing in the parser or the copy; stop and say so.
+
+**Acceptance criteria.**
+
+- [ ] Structure test: the grid has six items, an even count, with the `quickEntry` card second. No word-for-word copy assertions.
+- [ ] Existing marketing, claims and SEO tests pass.
+
+## Slice 146: Marketing says you delete your account yourself (B-1212)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/marketing.md · Tests: unit
+
+**Problem.** Home, FAQ and About say to write to us to delete your account; self-service deletion (B-53) and download (B-52) are on dev.
+
+**Build.** Read `DeleteAccountCard.tsx`, `useDeleteAccount.ts` and `accountDeletionService.ts` first: the copy says the same as the app does, and no more.
+
+- Home (`home/content.ts`, promise 'Yours to delete'), word for word as shown to the user: `Delete your account and what's tied to it yourself, any time, in Settings. Records you added to a shared care group stay with the group.`
+- FAQ (`faq/content.ts`, 'How do I delete my data?') and About (`about/content.ts`): the same, plainly. FAQ: Settings, Account; a care group only you are in goes too; records in shared groups stay, shown as added by "Former member"; the only owner of a shared group first makes someone else an owner or deletes the group. About stays one short clause.
+- Don't promise that every trace is gone (B-1192, B-1203 are open).
+
+The legal pages (privacy, terms, health-data-privacy) are not part of this (B-358): don't edit them. Slice 145 edits the same `home/content.ts`: touch only the promise item.
+
+**Acceptance criteria.**
+
+- [ ] Unit test (content): no home, FAQ or About string sends people to the contact page to delete an account; the FAQ answer names Settings. No word-for-word copy assertions.
+- [ ] Existing marketing and claims tests pass.
+
+## Wave 35 (written 2026-11-29 by the orchestrator, from the triaged fixes-ui items)
+
+Every slice: no migration, no dependency, and no edits under fixes-bug's or code-health-7's hot files (`risa backlog prd list`). B-1217 (the checked feeling tile's look) is slice 149 when its skeptic decides it; slice 148 leaves `components/ui/styles.ts` to it.
+
+## Slice 147: Join the waitlist scrolls to the form (B-1213)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/marketing.md · Tests: component
+
+**Problem.** The user, 2026-11-29: "We need motion for page scroll on Join the waitlist click in header and hero. It is confusing when the jump is instant and you don't know it was actually a scroll." `MARKETING_LINKS.waitlist` is `/#waitlist`; `WaitlistBand` has `scroll-mt-20`; the header is sticky; React Router's `ScrollRestoration` does the hash scroll.
+
+**Build.**
+
+- On home, choosing Join the waitlist in the header or the hero scrolls smoothly to the form, clear of the sticky header. Instant under `prefers-reduced-motion`.
+- From another page, the load of home isn't animated: it arrives at the form as today.
+- Back and forward, a reload and `ScrollRestoration`'s saved positions behave as today; the jump links (`JumpLinks`, `LegalPage`) share the behaviour only if it comes free and their tests pass. Read the comments on hash `Link`s in `PageSections.tsx` and `LegalPage.tsx` first: no native `<a href="#…">`. No `scroll-behavior: smooth` that would reach `/app`.
+- Keyboard focus is unchanged or better (the next Tab lands in the form's band). Choosing it twice in a row scrolls again.
+- The header menu still closes at once when a link is chosen (`chosen` in `MarketingHeader`).
+- One shared way for every waitlist link, not a copy per place.
+- `MarketingHeader`'s active page link is 2.95:1 in dark (B-1210's slice): use `text-primary-ink`, in the bar and the menu panel.
+
+**Acceptance criteria.**
+
+- [ ] Component test: on home, the header's and the hero's link scroll smoothly to the form (an intermediate position is seen, or the smooth option is asserted where the scroll is called), and the form's top ends up below the header.
+- [ ] Component test: under reduced motion the scroll is instant; from another page nothing animates.
+- [ ] Contrast test: the active header link is 4.5:1 or more in both themes, in the bar and the panel.
+- [ ] Existing marketing tests pass.
+
+## Slice 148: Primary icons that carry meaning read at 3:1 in dark (B-1216)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/ui-kit.md · Tests: component
+
+**Problem.** In dark, `text-primary` icons are 2.56:1 on `bg-primary/15` (`MedicationIcon`, `DetailHeader`'s primary tone, `PassList`), 2.69 on `bg-primary/10` (marketing `ICON_TILE`) and 2.95 bare on base-100 (`EasyNow`, `EasyTodos`, `PeriodList`, the marketing aside in `PageSections.tsx`).
+
+**Build.** Measure each in both themes on the surface it sits on, and note which carry meaning (no words beside them say the same). Then move every primary icon in this list to `text-primary-ink`, the decorative ones too, so one kind of icon keeps one look everywhere; no new colour, no theme change, and the tints stay. Where an icon's tone is shared, change the shared place. If a use already reaches 3:1 in both themes and stands alone, leave it and say so. Not in this slice: `MarketingHeader.tsx` (slice 147) and `components/ui/styles.ts` (slice 149).
+
+**Acceptance criteria.**
+
+- [ ] Contrast test: the `MedicationIcon`, `DetailHeader` primary, `PassList` and `ICON_TILE` icons are 3:1 or more on their own background in light and dark, and so is a bare one on base-100.
+- [ ] The hand-off lists each use with its measured ratio before and after, in both themes, and whether it carries meaning.
+- [ ] Existing tests and the gallery pass.
+
+## Slice 149: The checked feeling tile is filled (B-1217)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/ui-kit.md · Tests: component
+
+**Problem.** In dark, easy mode's checked feeling tile (`CHOICE_TILE`, `FeelingFields.tsx`) is quieter than its unchecked neighbours: at rest its only cue besides the text is a primary edge at 2.95:1, against white edges.
+
+**Build.** `assumed` (skeptic s164, ask a623; the user may veto): the checked tile is a solid primary fill in both themes, as the same job already looks elsewhere (`ChoiceGroup`'s `GRID_OPTION`, `Button`'s `pressed`). Its text and face take `primary-content`, so `has-checked:[--btn-rest-fg:var(--color-primary-ink)]` goes. `btn-outline` keeps a checked tile transparent: find how the fill wins at rest, hover, focus and active, with no new colour and no theme change. Unchecked tiles look as today.
+
+**Acceptance criteria.**
+
+- [ ] Contrast test: with the radio really checked, the tile's background is the primary fill (not transparent) and its text is 4.5:1 or more on it, in light and dark.
+- [ ] Test: an unchecked tile's background and edge are unchanged.
+- [ ] Existing FeelingFields, contrast and gallery tests pass (slice 144's contrast test on the checked tile now measures against the fill).

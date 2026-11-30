@@ -1,6 +1,7 @@
 import type { ProviderContentInput, ProviderType } from "@caretook/data/schema";
 import { isPracticeType, PROVIDER_TYPES } from "@caretook/data/schema";
 import { PHONE_FIELD, phonesFromForm } from "../core/contactForm";
+import { formString } from "../core/form";
 
 export { issuesForRows } from "../core/contactForm";
 
@@ -23,11 +24,6 @@ export const FIELD = {
   past: "past",
 } as const;
 
-const text = (form: FormData, name: string) => {
-  const value = form.get(name);
-  return typeof value === "string" ? value : "";
-};
-
 const isProviderType = (value: string): value is ProviderType =>
   (PROVIDER_TYPES as readonly string[]).includes(value);
 
@@ -46,20 +42,20 @@ export type ProviderFormData = {
  * is the write's (the shared Zod schema), so this never refuses anything.
  */
 export const providerFromForm = (form: FormData): ProviderFormData => {
-  const rawType = text(form, FIELD.type);
+  const rawType = formString(form, FIELD.type);
   const type: ProviderType = isProviderType(rawType) ? rawType : "clinician";
   const { phones, phoneRows } = phonesFromForm(form);
-  const practiceId = hasPractice(type) ? text(form, FIELD.practiceId) : "";
+  const practiceId = hasPractice(type) ? formString(form, FIELD.practiceId) : "";
   return {
     input: {
       type,
-      name: text(form, FIELD.name),
-      specialty: text(form, FIELD.specialty),
+      name: formString(form, FIELD.name),
+      specialty: formString(form, FIELD.specialty),
       practiceId: practiceId || null,
       phones,
-      email: text(form, FIELD.email),
-      address: text(form, FIELD.address),
-      website: text(form, FIELD.website),
+      email: formString(form, FIELD.email),
+      address: formString(form, FIELD.address),
+      website: formString(form, FIELD.website),
       status: form.get(FIELD.past) ? "past" : "current",
       isPrimary: !!form.get(FIELD.isPrimary),
     },

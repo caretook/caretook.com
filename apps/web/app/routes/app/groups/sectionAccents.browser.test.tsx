@@ -12,7 +12,7 @@ import { directory, PROVIDER_ROUTES, PROVIDERS_URL } from "./providers/providerW
 import { chooseEasyMode, openTimeline } from "./timeline/timelineWorld";
 
 // Each section's colour as its page paints it: the chip before the title and,
-// on Medications and the Planner, the current tab. Compared with the accent's
+// on Medications and the Planner, the current tab's pill. Compared with the accent's
 // own fill as the browser computes it, never a class name.
 
 const chip = () => document.querySelector<HTMLElement>("main header [data-icon-chip]");
@@ -33,10 +33,10 @@ const expectChip = async (accent: Accent) => {
 };
 
 const expectCurrentTab = async (nav: string, accent: Accent) => {
-  const current = await found(() =>
-    document.querySelector<HTMLElement>(`nav[aria-label="${nav}"] a[aria-current="page"]`),
+  const pill = await found(() =>
+    document.querySelector<HTMLElement>(`nav[aria-label="${nav}"] a[aria-current="page"] > [data-tab-pill]`),
   );
-  expect(getComputedStyle(current).backgroundColor).toBe(softFill(accent));
+  expect(getComputedStyle(pill).backgroundColor).toBe(softFill(accent));
 };
 
 describe("each section's chip", () => {

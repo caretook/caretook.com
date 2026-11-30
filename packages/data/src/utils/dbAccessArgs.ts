@@ -18,7 +18,7 @@ export const parseDbAccessArgs = (argv: readonly string[]): DbAccessArgs => {
   const args = argv.filter((a) => a !== "--");
   const [command, ...rest] = args;
   if (command !== "grant" && command !== "revoke" && command !== "list")
-    return { error: command ? `Unknown command ${command}` : "Give a command" };
+    return { error: command ? "Unknown command" : "Give a command" };
 
   let email: string | undefined;
   let hours: string | undefined;
@@ -32,11 +32,11 @@ export const parseDbAccessArgs = (argv: readonly string[]): DbAccessArgs => {
       if (flag === "--hours") hours = value;
       else reason = value.trim();
     } else if (arg.startsWith("-")) {
-      return { error: `Unknown option ${arg}` };
+      return { error: "Unknown option" };
     } else if (email === undefined && command !== "list") {
       email = arg.trim();
     } else {
-      return { error: `Unexpected argument ${arg}` };
+      return { error: "Unexpected argument" };
     }
   }
 

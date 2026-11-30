@@ -9,11 +9,13 @@ import {
   medicationTitle,
   newError,
   normalizeSchedule,
+  scheduleWithPasses,
 } from "@caretook/data";
 import { z } from "zod";
 import { defineTool, READ_ANNOTATIONS } from "../registry";
 import { zonedIso } from "../time";
 import { asMember, loadGroup } from "./shared";
+import { doseIds } from "./textIds";
 import { dayInZone } from "@caretook/data/domain";
 
 /** `dose_schedule` reads this many days by default, and at most MAX. */
@@ -86,7 +88,8 @@ export const doseSchedule = defineTool({
           name: m.name,
           strength: m.strength,
           dose: m.dose,
-          schedule,
+          // Read through its med time: one every few hours makes it an interval.
+          schedule: scheduleWithPasses(schedule, passes.data),
           status: m.status,
           deletedAt: m.deletedAt,
           createdAt: m.createdAt,
@@ -132,12 +135,14 @@ export const doseSchedule = defineTool({
       maxPerDay: a.max,
     }));
 
+    const medicationIds = (items: readonly { medicationId: string; medication: string }[]) =>
+      doseIds(items.map((m) => ({ ...m, label: m.medication })));
     // Consecutive days with the same rounds are written once, as a range.
     const roundLines = (d: (typeof days)[number]) =>
       d.rounds.length
         ? d.rounds.map(
             (r) =>
-              `  ${r.name} (${r.time}): ${r.medications.map((m) => `${m.medication}${m.amount ? `, ${m.amount}` : ""}`).join("; ")}`,
+              `  ${r.name} (${r.time}): ${r.medications.map((m) => `${m.medication}${m.amount ? `, ${m.amount}` : ""}`).join("; ")}${medicationIds(r.medications)}`,
           )
         : ["  No scheduled doses"];
     const runs: { first: (typeof days)[number]; last: (typeof days)[number]; lines: string[] }[] = [];
@@ -156,7 +161,7 @@ export const doseSchedule = defineTool({
       ]),
       ...(intervals.length
         ? [
-            `Every few hours: ${intervals.map((i) => `${i.medication}, ${i.every}`).join("; ")}.`,
+            `Every few hours: ${intervals.map((i) => `${i.medication}, ${i.every}`).join("; ")}.${medicationIds(intervals)}`,
             ...(intervals.some((i) => i.from === "given")
               ? [
                   "From when given, each next dose is due an interval after the last one given, so only one already set is listed; todays_doses has the next.",
@@ -168,7 +173,7 @@ export const doseSchedule = defineTool({
         ? [
             `As needed: ${asNeeded
               .map((a) => `${a.medication}${a.maxPerDay ? ` (at most ${a.maxPerDay} a day)` : ""}`)
-              .join("; ")}.`,
+              .join("; ")}.${medicationIds(asNeeded)}`,
           ]
         : []),
     ].join("\n");
