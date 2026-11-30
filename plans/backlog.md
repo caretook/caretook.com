@@ -262,6 +262,8 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1231 | bug | triaged | fixes-bug |  | Settings saves aren't queued: two quick changes can reach the server out of order and keep the older, and a save refused for a lost session says it couldn't be saved yet is sent after the next sign-in |
 | B-1232 | bug | triaged | fixes-tooling |  | A fresh slice stack's first browser check fails: PowerSync answers 500 PSYNC_S2302 'No sync config available' |
 | B-1233 | chore | triaged | fixes-nit |  | ops/data-copies.md is stale: it says soft deletes keep content and that the AI vendors aren't built |
+| B-1234 | change | triaged | fixes-ui |  | Toasts and onboarding nudges need a different background color, so they stand out more (maybe the active footer nav item's highlight color) |
+| B-1235 | change | triaged | fixes-ui |  | Onboarding nudges stay up to 120 seconds unless dismissed |
 
 ## Items
 
@@ -1114,3 +1116,21 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 
 - 2026-11-30 (Robert Bo Davis): From the inbox: From the 2026-11-30 check of plans/security-review.md against the code: the AI vendors row and the S-1 lines (Postgres, devices, 'Deleted when you ask') no longer match what data-rights and the assistant built; the 'to confirm' cells (Neon, PowerSync, Resend, Vercel consoles) are still blank. Reread the code before rewriting a promise. (inbox key 0b0deb2705e7)
 - 2026-11-30 (Robert Bo Davis): The user chose to keep plans/security-review.md public and fix these lines as a small task (2026-11-30, picked in a poll).
+
+### B-1234 · change · Toasts and onboarding nudges need a different background color, so they stand out more (maybe the active footer nav item's highlight color)
+
+- status: triaged
+- prd: fixes-ui
+- owner:
+- commit:
+
+- 2026-11-30 (plan/care-booklet-2): From the user, 2026-11-30: "Toasts and onboarding nudges need a different background color (maybe the default highlight color we use for active footer nav items) so it stands out more." Pointers: both are the one shared toast (components/ui/ToastView.tsx, bg-base-100 now). The active nav color is --nav-current-fill with --nav-current-ink (app.css), a translucent tint of primary (16% light, 34% dark) meant to lie over the bar: a toast floats over content, so it likely needs an opaque equivalent. Check contrast of the text and buttons in both themes.
+
+### B-1235 · change · Onboarding nudges stay up to 120 seconds unless dismissed
+
+- status: triaged
+- prd: fixes-ui
+- owner:
+- commit:
+
+- 2026-11-30 (plan/care-booklet-2): From the user, 2026-11-30: "Onboarding nudges need to last up to 120 seconds unless the user dismisses them." Pointers: SETUP_NUDGE_TIMEOUT in lib/app-shell/setupNudges.ts is 15 s now; only the nudges, other toasts keep TOAST_TIMEOUT (6 s). Touches the same files as onboarding-4 (B-1183, the first-entry nudge opens Jot).
