@@ -98,6 +98,10 @@ export const wipeStaging = async () => {
   return dbMayFail(
     () =>
       getDb().transaction(async (tx) => {
+        // A whole table's delete may outlast the app role's own timeouts.
+        await tx.execute(
+          sql`SELECT set_config('statement_timeout', '10min', true), set_config('lock_timeout', '1min', true)`,
+        );
         const { rows: tableRows } = await tx.execute<{ name: string }>(
           sql`SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public'`,
         );
