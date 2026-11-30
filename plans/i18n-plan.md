@@ -12,9 +12,11 @@
 
 **Now (2026-11-30): waves 1 (751fd1eb4), 2 (421dfffbe) and 3 (137c58b3d, PR #508, tier components, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded.** No slice in flight; the watch is off. B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
 
-**Plan skeptic (2026-11-30): send-back** (one retry left; a second is the user's, `--waits`, with the row on `hold` first). A rework agent (opus) edits this plan uncommitted in this worktree, from the 14 findings. Then a fresh plan skeptic, recorded; then as below.
+**Plan skeptic (2026-11-30):** send-back (s166), reworked, then **go** (s167); its six minor findings are applied, and the three `assumed` choices need no question. The re-split is final; its draft is deleted.
 
-**Next:** the re-split is applied here (2026-11-30): the plan skeptic (`risa prompt skeptic plan`, recorded `--kind plan`), then delete `plans/i18n-resplit-draft.md`, then slice 32 alone. Agents: opus. Recheck the sizes after slice 32, after wave 9 (the first builders) and after wave 12 (the first sweeps): the estimates aren't calibrated on a finished sweep.
+**Next:** (1) start slice 32 alone (`risa slice i18n 32`, one background agent, opus, with `risa prompt slice i18n 32`; B-209 is already claimed), then 61, 33 and 34, each alone in its wave. A wave that only moves text needs its CI tier as usual. (2) Recheck the sizes after slice 32, after wave 9 (the first builders) and after wave 12 (the first sweeps): the estimates aren't calibrated on a finished sweep. (3) Docs of slices 32 to 34 as _Fold_ says.
+
+**Issues:** `check-plan.mjs` takes minutes on this plan (`sliceWaves` in Risa walks every path with no memo); the backlog session was asked to file it for Risa. Give it a long timeout; `risa anchors` may be slow too once this plan is in `dev`. Not a blocker. 33's margin under 388,500 is 200 to 1,100 B, estimated.
 
 **Sizes:** `app` 392,000 of a 392,954 ceiling; entry 132,881; root 143,463 (rebuilt 2026-11-30). Slice 12 took 259k tokens for five builders and a test, so each builder slice here is a few short ones.
 
@@ -361,16 +363,16 @@ Stack: no · Model: opus · Reads: docs/domain/data-layer.md, docs/domain/i18n.m
 Runs alone. Three causes, and a check that keeps them fixed. Estimate (minified and gzipped piece by piece, 2026-11-30; a real build decides): `app` is about 390,300 after slices 32 and 61, and this slice takes off 2,000 to 2,900 B, so it ends between 387,400 and 388,300; the margin under 388,500 is 200 to 1,100 B.
 
 1. **Sentences apart from rules.** The local tables and `timeline.sync` need rules and schemas, and their files also hold the sentence builders, so startup loads `words`, `passText`, `planText` and the wording. Move the text functions, unchanged, to their own modules, exported from the same indexes: `intervalText` out of `intervalRule.ts` (`intervalText.ts`, new); `ordinal` to `repeatEnd` out of `repeatRule.ts` (`repeatText.ts`, new; what is left imports no text); the wording half of `conditionChange.ts` (`conditionChangeText.ts`, new, still with today's English; slice 35 converts it). **The importer too:** `apps/web/app/lib/timeline/timeline.sync.ts` imports `isEntryKind` from `entryDisplay.ts`, the app group's only way to that file and so to `conditionChangeText` and `formatReading`: moving the wording alone saves nothing. It imports `isTimelineKind` from `timelineFilters.ts` instead (already in the group; `isEntryKind` only calls it, over the same seven kinds). The group layout also reaches `entryDisplay.ts` (through `QuickEntrySheet`): if that puts it in `app-helpers`, part 3 keeps it out.
-2. **English loads with its route; keep it so.** An English namespace is one module: screens import it, so it sits in the chunks of the routes that use it and costs the app group nothing, unless one file the app group loads imports it, which brings the whole namespace. So: `scripts/build/budget.json` gains `textIn`, the namespaces each of entry, root and app may hold (`common`; for app also `frame`, `shellText`, `entryShell`, `periodShell`, `providerShell`), and `checkBudget` reports any other module under `packages/data/src/i18n/en/` in those groups, but the label maps (`en/labels/`). No module in `app-helpers` may import one outside `textIn` either (the chunk is in the app group, so its imports load with it). The violation names the namespace and the modules that import it: `chunk-modules.json` lists only names, so `chunkModules` in `apps/web/vite.config.ts` also writes those importers. `lib/i18n/RichText.tsx` joins the `forbidden` list. Module ids in the listing are absolute, so today's prefix match never matches a file of ours, whatever `budget.mjs`'s comment says: match it by its path in the repo. Namespace names that don't exist yet are fine.
-3. **Chunks:** `scripts/build/chunks.mjs` `helperGroups` never puts a module of `packages/data/src/i18n/`, or `apps/web/app/lib/i18n/RichText.tsx`, in `app-helpers` or `landing-helpers`: `app-helpers` is in the app group and would take any namespace the group layout reaches. The fixed rule, not the accident that the index makes them look public today.
+2. **English loads with its route; keep it so.** An English namespace is one module: screens import it, so it sits in the chunks of the routes that use it and costs the app group nothing, unless one file the app group loads imports it, which brings the whole namespace. So: `scripts/build/budget.json` gains `textIn`, the namespaces each of entry, root and app may hold (`common`; for app also `frame`, `shellText`, `entryShell`, `periodShell`, `providerShell`), and `checkBudget` reports any other module under `packages/data/src/i18n/en/` in those groups, but the label maps (`en/labels/`). No module in `app-helpers` may import one outside `textIn` either (the chunk is in the app group, so its imports load with it). The violation names the namespace and the modules that import it: `chunk-modules.json` lists only names, so `chunkModules` in `apps/web/vite.config.ts` also writes those importers, in a separate key or file: the listing's shape (`{chunk: [id]}`) and its tests stay (`manifest.mjs`, which reads it, is in scope). `lib/i18n/RichText.tsx` joins the `forbidden` list. Module ids in the listing are absolute, so today's prefix match never matches a file of ours, whatever `budget.mjs`'s comment says: match it by its path in the repo. Namespace names that don't exist yet are fine.
+3. **Chunks:** `scripts/build/chunks.mjs` `helperGroups` never puts a module of `packages/data/src/i18n/`, `apps/web/app/lib/i18n/RichText.tsx` or `apps/web/app/lib/timeline/entryDisplay.ts`, in `app-helpers` or `landing-helpers`: `app-helpers` is in the app group and would take any namespace the group layout reaches. The fixed rule, not the accident that the index makes them look public today.
 
 No existing ceiling changes.
 
 ### Acceptance criteria
 
-- [ ] Unit tests in `budget.test.mjs`: a namespace outside `textIn` in the app group is a violation, an allowed one and one only a route chunk holds are not; in `chunks.test.mjs`: an English namespace, or `RichText.tsx`, reached by the group layout joins no helper group; `RichText.tsx` in the app group, with an absolute id, is a `forbidden` violation; a violation of `textIn` names the importer.
+- [ ] Unit tests in `budget.test.mjs`: a namespace outside `textIn` in the app group is a violation, an allowed one and one only a route chunk holds are not; in `chunks.test.mjs`: an English namespace, `RichText.tsx` or `entryDisplay.ts`, reached by the group layout joins no helper group; `RichText.tsx` in the app group, with an absolute id, is a `forbidden` violation; a violation of `textIn` names the importer.
 - [ ] `entryDisplay.ts` is in no chunk of the app group (the listing, in the hand-off).
-- [ ] `app` is under 388,500 after `pnpm build:budget`, entry at most 132,881, root at most 143,463, with the figures in the hand-off. If it is over, say what is left and which module holds it; never raise a ceiling.
+- [ ] `app` is under 388,500 after `pnpm build:budget`, entry at most 132,881, root at most 143,463, with the figures in the hand-off. If it is over, say what is left and which module holds it; never raise a ceiling. A miss doesn't block landing if `app` is under its ceiling and smaller than after slice 61: the hand-off's figure then replaces 388,500 in slice 34, and the orchestrator decides at the boundary.
 - [ ] A throwaway proof in the hand-off (reverted): a 200-string namespace used by a route leaves `app` within 100 B; imported by `lib/live-notes/liveNow.ts`, the budget fails naming it.
 - [ ] Every existing test passes with its expected text unchanged. `pnpm check` passes.
 
@@ -394,7 +396,7 @@ Runs alone (it edits the loaders slice 13 registers into). A signed-out Spanish 
 
 - [ ] Unit tests: a signed-out start or switch asks for `public` only; an app start asks for both; a failing `app` chunk leaves a signed-out switch done; entering the app then loads it; a load that never settles lets the app open in English after `START_WAIT_MS`.
 - [ ] Component test (`language.browser.test.tsx`): a validation error on a signed-out page is Spanish with only `public` loaded.
-- [ ] `tellWorkerLanguage` still lists both groups. `pnpm build:budget` passes, with the figures in the hand-off; `app` stays under 388,500.
+- [ ] `tellWorkerLanguage` still lists both groups. `pnpm build:budget` passes, with the figures in the hand-off; `app` stays under 388,500 (or slice 33's figure, if it missed).
 - [ ] Every existing test passes with its expected text unchanged. `pnpm check` passes.
 
 **Blocked by:** slice 33. **Blocks:** slices 11, 13, 43.
@@ -1344,7 +1346,7 @@ Stack: no · Model: opus · Reads: docs/domain/notifications.md, docs/domain/aut
 
 **User stories:** 30, 31. **Size:** about 85k.
 
-**Owns:** `packages/notifications/`, the auth mail in `packages/auth/src/` (`emails.ts`, `staffEmails.ts`, `emailChange.ts`, and the mail callbacks in `auth.ts`), the recipient's language in the `notify` calls that need it; namespaces `emails`. The invite's own language is slice 63's: here an invite email to someone with no account is English.
+**Owns:** `packages/notifications/`, the auth mail in `packages/auth/src/` (`emails.ts`, `staffEmails.ts`, `emailChange.ts`, and the mail callbacks in `auth.ts`), the recipient's language in the `notify` calls that need it (`packages/api/src/care-groups/groups.ts`, `joinRequests.ts` and `invites.ts`, `packages/api/src/marketing/publicForms.ts`; check `connectors/connector.ts` and `admin/groupsAdmin.ts`); namespaces `emails`. The invite's own language is slice 63's: here an invite email to someone with no account is English.
 
 ### What to build
 
@@ -1426,6 +1428,7 @@ The way every page gets Spanish, proven on one: About, at `/es/about`, with the 
 - **Addresses and content:** each page has an English content module and, once translated, a Spanish one of the same typed shape (a missing section fails `typecheck`). English addresses don't change. The `/es/` route reuses the page's own module under its own route id, and `documentLanguage` gives `es` for it (`lang` was `en` on every marketing route; `/admin` stays).
 - **A page is listed once translated:** `site/pages.ts` says which pages have Spanish. Only those have an `/es/` route and prerender path, appear in the sitemap in both languages, carry `hreflang` alternates (`en`, `es`, `x-default`) and are linked from a Spanish frame at their `/es/` address. A page without Spanish has no `/es/` address (it 404s), no alternate and no switcher, and the Spanish frame links its English one. So each wave lands whole, with no dead link, whatever is still missing.
 - **Meta:** a per-language canonical and `og:locale`.
+- **Words follow the address,** not the device's language (`deviceText`, `activeText()`): the frame's and the pages' words come from the content modules or `marketing`, by the route's language.
 - **Switcher:** in the public frame, linking to the same page in the other language and setting the cookie; no redirect by browser language. The header, footer and menu words are in both languages.
 
 ### Acceptance criteria
@@ -1449,12 +1452,12 @@ Stack: no · Model: opus · Reads: docs/domain/marketing.md, docs/domain/compone
 
 ### What to build
 
-Spanish content for home, features, FAQ, contact and accessibility, each listed as having Spanish when its content is in. The contact form's and the waitlist's labels, validation and confirmation in both languages.
+Spanish content for home, features, FAQ, contact and accessibility, each listed as having Spanish when its content is in. The contact form's and the waitlist's labels, validation and confirmation in both languages, by the page's language: the kit's `useMessageText` reads the device's, so the forms translate their errors before handing them to a field (or this slice edits `lib/i18n/errorText.ts` for it, and its test).
 
 ### Acceptance criteria
 
 - [ ] Unit test: the five pages are listed with Spanish and pass slice 10's list tests.
-- [ ] Component tests: `/es/` renders Spanish with `lang="es"`; the Spanish contact form shows a Spanish validation error and confirmation.
+- [ ] Component tests: `/es/` renders Spanish with `lang="es"`; the Spanish contact form shows a Spanish validation error and confirmation; `/es/contact` with the device in English shows the Spanish error, and `/contact` with it in Spanish the English one.
 - [ ] The English pages and forms are unchanged.
 - [ ] Every existing test passes with its expected text unchanged. `pnpm check` passes.
 
