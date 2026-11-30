@@ -246,7 +246,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1109 | bug | staging | fixes-bug |  | CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d… |
 | B-1120 | bug | staging | fixes-bug | prd/fixes-bug | Weekly sheet lays out each day by the present schedule only, not the timing that day had, so a mid-week schedule change (clock or interval) prints wrong lines for the earlier days |
 | B-1121 | change | staging | fixes-ui | prd/fixes-ui | Name Jot in the marketing copy: the features page's quick-entry section and the home page's one-line logging line say Jot (B-1083's marketing half) |
-| B-1123 | chore | in-progress | contract-migrations-3 | prd/contract-migrations-3 | Take todo.event_id out of the device schema (apps/web/app/lib/sync/schema.ts), TodoRow and LocalTodo in todos.sync.ts, the browser-test fixtures and DEVICE_ONLY_COLUMNS in syncRegistry.test.ts |
+| B-1123 | chore | landed | contract-migrations-3 | prd/contract-migrations-3 | Take todo.event_id out of the device schema (apps/web/app/lib/sync/schema.ts), TodoRow and LocalTodo in todos.sync.ts, the browser-test fixtures and DEVICE_ONLY_COLUMNS in syncRegistry.test.ts |
 | B-1125 | bug | staging | fixes-bug | prd/fixes-bug | Todo Undo toast closed with its x: a tick within 10 s still joins the old offer and reads 'Done: 2 to-dos' |
 | B-1126 | bug | staging | fixes-ui | prd/fixes-ui | Jot window jumps up and cuts off its top when the keyboard opens (installed PWA only) |
 | B-1128 | bug | staging | fixes-ui | prd/fixes-ui | Jot doesn't focus its input on open; the user should be able to type at once |
@@ -1067,10 +1067,10 @@ Asked, unanswered: write to-do rather than todo in the examples; the group's own
 
 ### B-1123 · chore · Take todo.event_id out of the device schema (apps/web/app/lib/sync/schema.ts), TodoRow and LocalTodo in todos.sync.ts, the browser-test fixtures and DEVICE_ONLY_COLUMNS in syncRegistry.test.ts
 
-- status: in-progress
+- status: landed
 - prd: contract-migrations-3
 - owner: prd/contract-migrations-3
-- commit:
+- commit: f6f36fe84
 
 - 2026-11-29 (plan/contract-migrations-2): Device half of B-1062, cut at planning (plans/contract-migrations-2-plan.md): about four slices. Also the releaseEvent comment in apps/web/app/lib/timeline/timeline.sync.ts, the eventId link check in apps/web/app/lib/todos/todos.sync.ts, and quickEntry.sync.ts's eventId: null on the todo row. The todo inputs' eventId (a link) stays unless this topic decides otherwise. No precondition: no stream carries the column.
 - 2026-11-29 (plan/contract-migrations-3): Planned in plans/contract-migrations-3-plan.md: B-1063 is slices 1 to 3 (a612, 2026-11-29: the user chose to drop the column), B-1123 slices 4 to 7.
@@ -2061,3 +2061,4 @@ The legal pages (privacy, terms, health-data-privacy) are NOT part of this: B-35
 - commit:
 
 - 2026-11-30 (Robert Bo Davis): [ci-key cf358946750e] Flaked (passed on its rerun); found by prd/contract-migrations-3. First failure: AssertionError: expected [ { …(26) }, { …(26) } ] to deeply equal [ { …(26) }, { …(26) } ] at /home/runner/work/caretook.com/caretook.com/packages/data/src/services/assistantAction.int.test.ts:365:31 at process.processTicksAndRejections (node:internal/process/task_queues:104:5) at async file:///home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/vitest@5.1.0_@types+node@24.19.2_@vitest+browser-playwright@5.1.0_@vitest+ui@5.1.0_vite_4ad326831fd8730b7608e0cf2df5ee30/node_mod…
+- 2026-11-30 (prd/contract-migrations-3): Cause, from run 46360247385's log: the same two entries came back in the other order. entriesOf (assistantAction.int.test.ts:68) selects with no ORDER BY and the test compares with toEqual. todosOf has the same shape. Order by id.
