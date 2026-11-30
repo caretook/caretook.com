@@ -26,20 +26,22 @@ const URL_PATH = "/app/settings/account";
 /** The page, and a /sign-out that records its posts. */
 const routes = () => {
   const posts: string[] = [];
+  const named: unknown[] = [];
   const list: DeviceRoute[] = [
     { path: "/app/settings", module: settingsLayout, children: [{ path: URL_PATH, module: account }] },
     {
       path: "/sign-out",
       module: {
-        clientAction: ({ request }: { request: Request }) => {
+        clientAction: async ({ request }: { request: Request }) => {
           posts.push(request.method);
+          named.push((await request.formData()).get("userId"));
           return null;
         },
         default: () => <p>Signed out</p>,
       },
     },
   ];
-  return { list, posts };
+  return { list, posts, named };
 };
 
 const LOST = () => {
@@ -75,7 +77,7 @@ const open = async ({
   session?: () => unknown;
 } = {}) => {
   const calls = apiCalls();
-  const { list, posts } = routes();
+  const { list, posts, named } = routes();
   const api = calls.record({
     "me.get": () => ({ id: TEST_USER.id, avatar: { color: null, icon: null } }),
     "account.deleteBlockers": blockers,
@@ -91,7 +93,7 @@ const open = async ({
       [crypto.randomUUID(), TEST_GROUP.id, TEST_RECIPIENT.id, `Fictional note ${i}`],
     );
   await device.settle();
-  return { device, calls, posts };
+  return { device, calls, posts, named };
 };
 
 const card = () => page.getByRole("region", { name: "Delete my account" });
@@ -151,13 +153,14 @@ describe("the Delete my account card", () => {
   });
 
   test("the right email, whatever its capitals, deletes the account once and then signs out", async () => {
-    const { calls, posts, device } = await open();
+    const { calls, posts, named, device } = await open();
     await ask();
     const typed = ` ${TEST_USER.email.toUpperCase()} `;
     await typeEmail(typed);
     await userEvent.click(confirmButton());
     await expect.poll(() => posts).toEqual(["POST"]);
     expect(calls.of("account.delete")).toEqual([{ confirmEmail: typed }]);
+    await expect.poll(() => named).toEqual([TEST_USER.id]);
     await expect.poll(() => device.location()).toBe("/sign-out");
   });
 
@@ -168,6 +171,13 @@ describe("the Delete my account card", () => {
     await typeEmail(TEST_USER.email);
     await userEvent.click(confirmButton());
     await expect.poll(() => posts).toEqual(["POST"]);
+  });
+
+  test("the page's Sign out names the user it was loaded for", async () => {
+    const { posts, named } = await open();
+    await userEvent.click(page.getByRole("button", { name: "Sign out" }));
+    await expect.poll(() => named).toEqual([TEST_USER.id]);
+    expect(posts).toEqual(["POST"]);
   });
 
   test("a staff account's refusal shows its message and signs nobody out", async () => {

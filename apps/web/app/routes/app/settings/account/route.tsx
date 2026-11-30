@@ -40,9 +40,10 @@ export default function AccountSettings({ loaderData }: Route.ComponentProps) {
       <ExportCard userId={userId} />
       <PasswordCard userId={userId} />
       <TwoFactorCard userId={userId} enabled={twoFactorEnabled} />
-      <EmailCard email={email} />
+      <EmailCard userId={userId} email={email} />
       <SettingsCard id="sign-out">
         <Form method="post" action="/sign-out">
+          <input type="hidden" name="userId" value={userId} />
           <Button type="submit" icon={LogOut}>
             Sign out
           </Button>

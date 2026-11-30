@@ -40,7 +40,7 @@ const refusalMessage = (e: unknown) => {
  * (`blockers`: null until known). `remove` deletes the account, then signs out as Sign
  * out does: a POST to `/sign-out`, which wipes the device before telling the
  * server (no session is left there, and that's fine) and opens `/sign-in`.
- * Both calls name the user, so they're refused once the session is someone
+ * All three name the user, so they're refused once the session is someone
  * else's, whose account, session and device copy are then left alone.
  */
 export function useDeleteAccount(userId: string, online: boolean) {
@@ -71,7 +71,7 @@ export function useDeleteAccount(userId: string, online: boolean) {
     };
   }, [userId, online, turn]);
 
-  const signOut = () => submit(null, { method: "post", action: "/sign-out" });
+  const signOut = () => submit({ userId }, { method: "post", action: "/sign-out" });
 
   const remove = async (confirmEmail: string) => {
     setError(null);

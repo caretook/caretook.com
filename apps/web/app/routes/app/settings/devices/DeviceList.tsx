@@ -15,7 +15,7 @@ const MOBILE = /\b(iPhone|iPad|Android)\b/;
 type Pending = { kind: "one"; device: DeviceRow } | { kind: "others" } | null;
 
 /** The account's sessions, this device first; Sign out on each other one, then Sign out everywhere else. */
-export function DeviceList({ devices }: { devices: DeviceRow[] }) {
+export function DeviceList({ userId, devices }: { userId: string; devices: DeviceRow[] }) {
   const t = useText(settings);
   const format = useFormat();
   const fetcher = useFetcher<DevicesActionResult>();
@@ -29,10 +29,10 @@ export function DeviceList({ devices }: { devices: DeviceRow[] }) {
     if (!pending) return;
     if (pending.kind === "one") {
       setAsked(t("devices.signedOut", { device: pending.device.label }));
-      void fetcher.submit({ intent: "signOut", id: pending.device.id }, { method: "post" });
+      void fetcher.submit({ intent: "signOut", userId, id: pending.device.id }, { method: "post" });
     } else {
       setAsked(t("devices.signedOutOthers"));
-      void fetcher.submit({ intent: "signOutOthers" }, { method: "post" });
+      void fetcher.submit({ intent: "signOutOthers", userId }, { method: "post" });
     }
     setPending(null);
   };

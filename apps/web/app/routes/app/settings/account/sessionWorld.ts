@@ -23,7 +23,7 @@ export const sessionOf = ({ id, name, email }: SessionUser) => ({
  * the test user is refused as the API does, and one that names nobody reaches
  * the test's `api` handlers, as the other person's. Only the first `answered`
  * questions about the session get an answer: the app's own check, answered,
- * reloads the page. Returns the procedures refused, and how often it was asked.
+ * reloads the page. Returns the procedures (and Better Auth paths) refused, and how often it was asked.
  */
 export const switchSession = ({ answered = Infinity } = {}) => {
   const refused: string[] = [];
@@ -39,6 +39,11 @@ export const switchSession = ({ answered = Infinity } = {}) => {
         : Promise.reject(new TypeError("Failed to fetch"));
     const named = request.headers.get("x-caretook-user");
     if (named === null || named === OTHER_USER.id) return answer(input, init);
+    if (pathname.startsWith("/api/auth/")) {
+      refused.push(pathname);
+      const unauthorized = { code: "UNAUTHORIZED", message: "Unauthorized" };
+      return Promise.resolve(Response.json(unauthorized, { status: 401 }));
+    }
     refused.push(pathname.slice("/rpc/".length).replaceAll("/", "."));
     return Promise.resolve(refusal("permissions:unauthenticated"));
   };

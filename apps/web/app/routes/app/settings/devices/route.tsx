@@ -48,7 +48,7 @@ const listConnections = (request: Request): Promise<MyConnection[] | typeof OFFL
 export async function clientLoader({ request, context }: Route.ClientLoaderArgs) {
   const { user, db } = context.get(sessionContext);
   const [sessions, current, connections, groupRows] = await Promise.all([
-    listSessions(request),
+    listSessions(request, user.id),
     currentSession(request),
     listConnections(request),
     loadMyAssistantsGroups(db, user.id),
@@ -77,10 +77,13 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
   const intent = devicesIntent(form);
   if (!intent) return { ok: false, error: textOf(settings)("devices.signOutFailed") };
   if (intent.intent === "signOutOthers") {
-    const done = await revokeOtherSessions(request);
+    const done = await revokeOtherSessions(request, intent.userId);
     return done === OFFLINE ? { ok: false, error: textOf(settings)("devices.offline") } : { ok: true };
   }
-  const [sessions, current] = await Promise.all([listSessions(request), currentSession(request)]);
+  const [sessions, current] = await Promise.all([
+    listSessions(request, intent.userId),
+    currentSession(request),
+  ]);
   if (sessions === OFFLINE || current === OFFLINE)
     return { ok: false, error: textOf(settings)("devices.offline") };
   // This device signs out through Sign out, never here; a session already gone is done.
@@ -88,7 +91,7 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
     return { ok: false, error: textOf(settings)("devices.signOutFailed") };
   const target = sessions?.find((s) => s.id === intent.id);
   if (!target) return { ok: true };
-  const done = await revokeSession(request, target.token);
+  const done = await revokeSession(request, intent.userId, target.token);
   return done === OFFLINE ? { ok: false, error: textOf(settings)("devices.offline") } : { ok: true };
 }
 
@@ -117,7 +120,7 @@ export default function DevicesSettings({ loaderData }: Route.ComponentProps) {
       {online && (
         <SettingsCard>
           <p className="text-muted text-sm">{t("devices.help")}</p>
-          <DeviceList devices={devices} />
+          <DeviceList key={userId} userId={userId} devices={devices} />
         </SettingsCard>
       )}
       {online && <ConnectedAssistants connections={connections} />}
