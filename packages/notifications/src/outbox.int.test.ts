@@ -1,4 +1,5 @@
 import {
+  careGroupService,
   getDb,
   isError,
   newError,
@@ -8,6 +9,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { eq, inArray, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
+import { createGroup, createUser, ok } from "../../data/test/fixtures";
 import { handleOutboxCron } from "./cron";
 import { MAX_ATTEMPTS, REDACTED_BODY, deliverDue, notify, purgeSent } from "./outbox";
 import { createMemorySender } from "./senders";
@@ -296,6 +298,90 @@ describe("a message's expiry", () => {
     await purgeSent();
     expect(await rowOf(old)).toBeUndefined();
     expect(await rowOf(recent)).toMatchObject({ status: "skipped", lastError: "expired" });
+  });
+});
+
+describe("mail of a deleted group", () => {
+  /** A group, a way to delete it, and one of its reminders waiting to go. */
+  const setup = async () => {
+    const owner = await createUser("ob-owner");
+    const { group } = await createGroup(owner);
+    const id = await queue();
+    const reminderKey = `reminder:${owner.user.id}:${group.id}:entry:${randomUUID()}:60:x`;
+    await getDb().update(outbox).set({ idempotencyKey: reminderKey }).where(eq(outbox.id, id));
+    const remove = async () => {
+      ok(await careGroupService.remove(owner.ctx, { groupId: group.id, confirmName: group.name }));
+    };
+    return { id, remove };
+  };
+
+  /** Deletes the group while the message is being sent, then sends or fails it. */
+  const deletingSender = (remove: () => Promise<void>, fail: boolean) => {
+    const inner = createMemorySender({ fail: () => fail });
+    const sender: typeof inner = {
+      ...inner,
+      send: async (message) => {
+        await remove();
+        return inner.send(message);
+      },
+    };
+    return { sender, inner };
+  };
+
+  const stall = (id: string) =>
+    getDb()
+      .update(outbox)
+      .set({ status: "sending", attempts: 1, claimedAt: sql`now() - interval '11 minutes'` })
+      .where(eq(outbox.id, id));
+
+  it("never sends again what a crashed sweep left sending", async () => {
+    const { id, remove } = await setup();
+    await stall(id);
+    await remove();
+    expect((await rowOf(id))?.status).toBe("sending");
+
+    const sender = createMemorySender();
+    expect(await deliverDue({ ids: [id], sender })).toMatchObject({ claimed: 1, sent: 0, expired: 1 });
+    expect(sender.sent).toHaveLength(0);
+    expect(await rowOf(id)).toMatchObject({ status: "skipped", lastError: "expired" });
+  });
+
+  it("never sends again a send that fails after the deletion", async () => {
+    const { id, remove } = await setup();
+    const { sender } = deletingSender(remove, true);
+    // The claim read the row before the deletion, so it goes back to pending…
+    expect(await deliverDue({ ids: [id], sender })).toMatchObject({ claimed: 1, retried: 1 });
+    expect(await rowOf(id)).toMatchObject({ status: "pending" });
+
+    // …and the next claim reads the expiry the deletion set.
+    await makeDue([id]);
+    const next = createMemorySender();
+    expect(await deliverDue({ ids: [id], sender: next })).toMatchObject({ claimed: 1, sent: 0, expired: 1 });
+    expect(next.sent).toHaveLength(0);
+    expect(await rowOf(id)).toMatchObject({ status: "skipped", lastError: "expired" });
+  });
+
+  it("records a send that succeeds after the deletion, whole, with the provider's id", async () => {
+    const { id, remove } = await setup();
+    const { sender, inner } = deletingSender(remove, false);
+    expect(await deliverDue({ ids: [id], sender })).toMatchObject({ claimed: 1, sent: 1 });
+    expect(inner.sent[0]?.text).toContain("Hello");
+    const row = await rowOf(id);
+    expect(row).toMatchObject({ status: "sent", lastError: null });
+    expect(row?.providerMessageId).not.toBeNull();
+    expect(row?.sentAt).not.toBeNull();
+  });
+
+  it("still sends another group's, and takes back its stale claim", async () => {
+    const { remove } = await setup();
+    const other = await setup();
+    await stall(other.id);
+    const before = await rowOf(other.id);
+    await remove();
+    expect(await rowOf(other.id)).toEqual(before);
+    const sender = createMemorySender();
+    expect(await deliverDue({ ids: [other.id], sender })).toMatchObject({ claimed: 1, sent: 1 });
+    expect(sender.sent[0]?.text).toContain("Hello");
   });
 });
 
