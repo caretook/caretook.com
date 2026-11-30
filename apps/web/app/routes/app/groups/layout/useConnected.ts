@@ -28,7 +28,9 @@ export function useConnected(groupId: string, enabled: boolean): boolean | null 
       );
       if (mine === latest) setAnswer(connected === null ? null : { groupId, connected });
     };
-    const onFocus = () => {
+    const onFocus = (e: Event) => {
+      // Capturing hears every field's and link's focus too: only the window's own counts.
+      if (e.target !== window) return;
       forget();
       void read();
     };

@@ -135,6 +135,16 @@ describe("the connect nudge", () => {
     expect(reads()).toBe(2);
   });
 
+  test("a link or field taking focus doesn't read again", async () => {
+    const { device, reads } = await open(() => [grant(TEST_GROUP.id)]);
+    await expect.poll(reads).toBe(1);
+    const link = page.getByRole("link", { name: "Grandpa Lou" });
+    (link.element() as HTMLElement).focus();
+    await expect.element(link).toHaveFocus();
+    await device.settle();
+    expect(reads()).toBe(1);
+  });
+
   test("back from connecting in another tab, an hour on, the old answer doesn't show it", async () => {
     fixClock();
     let grants: unknown[] = [];
