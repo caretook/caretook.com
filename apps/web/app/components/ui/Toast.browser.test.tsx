@@ -33,6 +33,12 @@ const longest = (el: Element) => {
   return Math.max(...seconds(style.transitionDuration), ...seconds(style.animationDuration));
 };
 
+/** The ring drawn round a toast's action. */
+const ringOf = (button: Element) => {
+  const wrap = button.closest("[data-toast-action]");
+  return wrap ? getComputedStyle(wrap).boxShadow : "";
+};
+
 /** A screen with a text field (the pointer rests on it, off the toasts), and the region. */
 async function open() {
   const result = await renderInRouter(
@@ -147,6 +153,28 @@ describe("the toast queue", () => {
     await press("Open");
     expect(openIt).toHaveBeenCalledOnce();
     expect(retire).toHaveBeenCalledOnce();
+  });
+
+  test("Undo and the first action are primary and ringed; the second is neither", async () => {
+    await open();
+    const noop = () => {};
+    toast({
+      message: "Want help onboarding?",
+      timeout: null,
+      undo: noop,
+      action: { label: "Open", onAction: noop },
+      secondAction: { label: "Don't ask again", onAction: noop },
+    });
+    const it = shown("Want help onboarding?");
+    for (const name of ["Undo", "Open"]) {
+      const button = it.getByRole("button", { name });
+      await expect.element(button).toHaveClass("btn-primary");
+      expect(ringOf(button.element()), name).toContain("0px 0px 0px 1px");
+    }
+    const second = it.getByRole("button", { name: "Don't ask again" });
+    await expect.element(second).toHaveClass("btn-ghost");
+    await expect.element(second).not.toHaveClass("btn-primary");
+    expect(ringOf(second.element())).toBe("none");
   });
 
   test("a timeout closes it; a toast without one stays", async () => {
@@ -303,16 +331,23 @@ describe.each(["light", "dark"] as const)("the toast's look in %s", (theme) => {
     ];
     for (const name of ["Open", "Don't ask again"]) {
       const button = shownToast.getByRole("button", { name }).element();
+      const second = name === "Don't ask again";
       const edge = over(paint(box, "var(--toast-ring)"), fill);
-      // The ring is what the token says, and goes all the way round the button.
+      // The first's ring is what the token says, and goes all the way round the button.
       const wrap = button.closest("[data-toast-action]");
-      expect(wrap && getComputedStyle(wrap).boxShadow, name).toContain(`0px 0px 0px 1px`);
+      if (second) expect(ringOf(button), name).toBe("none");
+      else expect(ringOf(button), name).toContain("0px 0px 0px 1px");
       expect(wrap?.getBoundingClientRect()).toEqual(button.getBoundingClientRect());
-      const read = (state: string) =>
-        measured.push(
-          [`${name}, label, ${state}`, textContrast(button), 4.5],
-          [`${name}, edge or fill, ${state}`, Math.max(surfaceContrast(button, box), ratio(edge, fill)), 3],
-        );
+      const read = (state: string) => {
+        measured.push([`${name}, label, ${state}`, textContrast(button), 4.5]);
+        // A ghost button needs no edge or fill of its own.
+        if (second) return;
+        measured.push([
+          `${name}, edge or fill, ${state}`,
+          Math.max(surfaceContrast(button, box), ratio(edge, fill)),
+          3,
+        ]);
+      };
       console.info(theme, name, "fill alone", surfaceContrast(button, box).toFixed(2));
       read("rest");
       await userEvent.hover(button);
@@ -320,6 +355,17 @@ describe.each(["light", "dark"] as const)("the toast's look in %s", (theme) => {
       (button as HTMLElement).focus({ focusVisible: true } as FocusOptions);
       const outline = rgba(getComputedStyle(button).outlineColor);
       measured.push([`${name}, focus ring`, ratio(outline, fill), 3]);
+      if (!second) continue;
+      // Pressed, read while it is down.
+      let pressed = false;
+      button.addEventListener("mousedown", () => {
+        pressed = button.matches(":active");
+        if (pressed) read("pressed");
+      });
+      // Not through to the app: the toast stays to be measured.
+      button.addEventListener("click", (e) => e.stopPropagation(), { capture: true });
+      await userEvent.click(button);
+      expect(pressed, "pressed while measured").toBe(true);
     }
     const x = shownToast.getByRole("button", { name: "Dismiss" }).element();
     measured.push(["x", ratio(textOf(x), fill), 3]);
