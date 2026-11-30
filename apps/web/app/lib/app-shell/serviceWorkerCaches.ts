@@ -127,10 +127,14 @@ export async function deleteStaleCaches(caches: Caches, version: string) {
   return stale;
 }
 
-/** A cached answer from this version's cache, or `undefined`. */
+/**
+ * A cached answer from this version's cache, or `undefined`. Whatever the
+ * answer varies by: the shell does for any reader (the page corrects its
+ * language), and a miss here would be a blank offline start.
+ */
 export async function fromCache(caches: Caches, version: string, key: string) {
   const cache = await caches.open(cacheName(version));
-  return cache.match(key);
+  return cache.match(key, { ignoreVary: true });
 }
 
 /**

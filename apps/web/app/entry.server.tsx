@@ -61,6 +61,8 @@ export default function handleRequest(
   const nonce = newNonce();
   responseHeaders.delete("Content-Security-Policy");
   applySecurityHeaders(responseHeaders, { ...options, nonce });
+  // The document is in the language these ask for: no cache may hand one reader's to another.
+  responseHeaders.append("Vary", "Accept-Language, Cookie");
   // The same policy as a <meta>, first in <head>: a prerendered page or the
   // native SPA is served as a file, without this response's headers.
   const csp = { nonce, policy: contentSecurityPolicy({ ...options, nonce, meta: true }) };
