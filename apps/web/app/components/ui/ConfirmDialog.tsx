@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { useId, useRef } from "react";
 import { Button } from "./Button";
 import { useShowModal } from "./useShowModal";
+import { common } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
 
 /**
  * A native modal <dialog>: the browser handles Escape, the inert background
@@ -24,7 +26,7 @@ export function ConfirmDialog({
   confirmLabel,
   message,
   confirmDisabled = false,
-  cancelLabel = "Cancel",
+  cancelLabel,
   confirmVariant = "danger",
   children,
   onConfirm,
@@ -42,6 +44,7 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onClose: () => void;
 }) {
+  const t = useText(common);
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const messageId = useId();
@@ -68,7 +71,7 @@ export function ConfirmDialog({
         )}
         {children && <div className="mt-3">{children}</div>}
         <div className="modal-action">
-          <Button onClick={onClose}>{cancelLabel}</Button>
+          <Button onClick={onClose}>{cancelLabel ?? t("kit.cancel")}</Button>
           <Button variant={confirmVariant} disabled={confirmDisabled} onClick={onConfirm} data-form-cancel="">
             {confirmLabel}
           </Button>

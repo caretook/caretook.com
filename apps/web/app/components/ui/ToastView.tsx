@@ -23,6 +23,8 @@ import {
   runToastAction,
   subscribeExit,
 } from "./toastQueue";
+import { common } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
 
 /**
  * The toast region itself, loaded on demand by `ToastRegion` (Toast.tsx) so
@@ -51,6 +53,7 @@ export const ToastRegionView = memo(function ToastRegionView() {
 });
 
 function ToastItem({ toast }: { toast: QueuedToast<ToastContent> }) {
+  const t = useText(common);
   const ref = useRef<HTMLDivElement>(null);
   const exiting = useSyncExternalStore(subscribeExit, exitingKey, () => null) === toast.key;
   const { message, actions, data } = toast.content;
@@ -99,7 +102,7 @@ function ToastItem({ toast }: { toast: QueuedToast<ToastContent> }) {
           {action.label}
         </Button>
       ))}
-      <IconButton icon={X} label="Dismiss" onPress={() => dismissToast(toast.key)} />
+      <IconButton icon={X} label={t("kit.dismiss")} onPress={() => dismissToast(toast.key)} />
     </AriaToast>
   );
 }

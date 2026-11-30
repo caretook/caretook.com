@@ -30,7 +30,13 @@ export type Translated<T extends Text> = {
 export type Review = false | { readonly by: string; readonly on: string };
 
 /** Any namespace's translation, where which one it is doesn't matter. */
-export type AnyTranslation = { readonly ns: string; readonly reviewed: Review; readonly text: Text };
+export type AnyTranslation = {
+  readonly ns: string;
+  readonly reviewed: Review;
+  readonly text: Text;
+  /** The English it's looked up by, when no screen brings that (errors): it loads with the translation. */
+  readonly english?: Namespace;
+};
 
 /** The translation of one namespace: `satisfies` it, so a missing or extra key fails the type check. */
 export type Translation<N extends Namespace> = {

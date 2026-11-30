@@ -9,6 +9,9 @@ import { useLanguage, useText } from "~/lib/i18n/useText";
 // page list, words and look they read; the layout route (which holds the analytics hook) is never imported.
 import { MarketingHeader } from "../marketing/layout/MarketingHeader";
 import { SkipLink } from "../marketing/layout/SkipLink";
+import { useState } from "react";
+import type { Language } from "@caretook/data/language";
+import { common } from "@caretook/data/i18n";
 
 // The card every signed-out account page sits in (sign-in, reset password,
 // verify email). Shared by those routes only, so it lives beside them.
@@ -31,6 +34,12 @@ function SiteHeader() {
 
 export function AuthCard({ title, children }: { title: string; children: ReactNode }) {
   const language = useLanguage();
+  const t = useText(common);
+  const [failed, setFailed] = useState(false);
+  const choose = async (next: Language) => {
+    setFailed(false);
+    if ((await chooseLanguage(next)) === "failed") setFailed(true);
+  };
   return (
     <div className="flex min-h-dvh flex-col">
       <SiteHeader />
@@ -42,7 +51,8 @@ export function AuthCard({ title, children }: { title: string; children: ReactNo
         <Card className="w-full max-w-sm">
           <h1 className="text-2xl font-semibold">{title}</h1>
           {children}
-          <LanguagePicker className="mt-2" value={language} onChange={(next) => void chooseLanguage(next)} />
+          <LanguagePicker className="mt-2" value={language} onChange={(next) => void choose(next)} />
+          {failed && <ErrorMessage>{t("language.failed")}</ErrorMessage>}
         </Card>
       </main>
     </div>

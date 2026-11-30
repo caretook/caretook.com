@@ -4,6 +4,7 @@ import { useSubmit } from "react-router";
 import { checkSessionNow } from "~/lib/auth/session";
 import { toActionResult } from "~/lib/core/api";
 import { rpc } from "~/lib/core/rpc";
+import { errorText } from "~/lib/i18n/errorText";
 
 /** The check for groups in the way failed. */
 export const BLOCKERS_FAILED = "Couldn't check your care groups. Check your connection and try again.";
@@ -28,7 +29,7 @@ const unanswered = (e: unknown) => !(e instanceof ORPCError) || e.status >= 500;
 /** What a refused deletion shows: the service's own words (a 403's too, unlike `toActionResult`). */
 const refusalMessage = (e: unknown) => {
   if (unanswered(e)) return DELETE_UNANSWERED;
-  if (refusalCode(e)?.startsWith("accountDeletionService:")) return (e as Error).message;
+  if (refusalCode(e)?.startsWith("accountDeletionService:")) return errorText(e);
   const result = toActionResult(e);
   return result.ok ? null : result.error;
 };

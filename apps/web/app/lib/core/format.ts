@@ -1,53 +1,118 @@
-import { getLocalTimeZone } from "@internationalized/date";
+import type { Language } from "@caretook/data/language";
 
-// Times show in the viewer's time zone, with the entry's own zone noted when
-// it differs ("8:00 AM, 11:00 AM in New York").
+import { getLocalTimeZone } from "@internationalized/date";
+import { common } from "@caretook/data/i18n";
+import { localeFor } from "../i18n/locale";
+import { activeLanguage, textOf } from "../i18n/text";
+
+// Dates, times, numbers and lists as people read them, in the language in use
+// (a component gets them bound to the live one: `useFormat`). Times show in the
+// viewer's time zone, with the entry's own zone noted when it differs ("8:00
+// AM, 11:00 AM in New York").
 
 export const localTimeZone = () => getLocalTimeZone();
 
-const dayFormat = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" });
-// One formatter per zone, made once: building one is far slower than using it,
-// and the timeline formats every row's time on each render (B-793).
-const timeFormats = new Map<string, Intl.DateTimeFormat>();
-const timeFormat = (timeZone?: string) => {
-  const key = timeZone ?? "";
-  let format = timeFormats.get(key);
+// One formatter per locale and options, made once: building one is far slower
+// than using it, and the timeline formats every row's time on each render (B-793).
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+const dateFormat = (language: Language, name: string, options: Intl.DateTimeFormatOptions) => {
+  const key = `${language}|${name}|${options.timeZone ?? ""}`;
+  let format = dateFormats.get(key);
   if (!format) {
-    format = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", timeZone });
-    timeFormats.set(key, format);
+    format = new Intl.DateTimeFormat(localeFor(language), options);
+    dateFormats.set(key, format);
   }
   return format;
 };
+const dayFormat = (language: Language) =>
+  dateFormat(language, "day", { weekday: "long", month: "long", day: "numeric" });
+const shortDayFormat = (language: Language) =>
+  dateFormat(language, "short", { month: "short", day: "numeric" });
+const timeFormat = (language: Language, timeZone?: string) =>
+  dateFormat(language, "time", { hour: "numeric", minute: "2-digit", timeZone });
 
-export const formatDay = (iso: string) => {
+/** The shared words, in a given language: whichever is on screen, they go with the formats around them. */
+const words = (language: Language) => {
+  const t = textOf(common);
+  return (key: "today" | "yesterday" | "justNow") => t(`time.${key}`, { lng: language });
+};
+
+export const formatDay = (iso: string, language = activeLanguage()) => {
   const date = new Date(iso);
   const today = new Date();
   const yesterday = new Date(today);
   yesterday.setDate(today.getDate() - 1);
-  if (date.toDateString() === today.toDateString()) return "Today";
-  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
-  return dayFormat.format(date);
+  if (date.toDateString() === today.toDateString()) return words(language)("today");
+  if (date.toDateString() === yesterday.toDateString()) return words(language)("yesterday");
+  return dayFormat(language).format(date);
 };
 
-export const formatTime = (iso: string) => timeFormat().format(new Date(iso));
+export const formatTime = (iso: string, language = activeLanguage()) =>
+  timeFormat(language).format(new Date(iso));
+
+/** An hour of the day alone, for a picker: "8 AM". */
+export const formatHour = (hour: number, language = activeLanguage()) =>
+  dateFormat(language, "hour", { hour: "numeric", timeZone: "UTC" }).format(Date.UTC(2000, 0, 1, hour));
 
 /** The time where the entry was written, when that's a different zone; else null. */
-export const formatTimeInZone = (iso: string, timeZone: string) => {
+export const formatTimeInZone = (iso: string, timeZone: string, language = activeLanguage()) => {
   if (timeZone === localTimeZone()) return null;
   const place = timeZone.split("/").at(-1)?.replaceAll("_", " ") ?? timeZone;
-  return `${timeFormat(timeZone).format(new Date(iso))} in ${place}`;
+  const time = timeFormat(language, timeZone).format(new Date(iso));
+  return textOf(common)("time.inPlace", { time, place, lng: language });
 };
 
-const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto", style: "narrow" });
+const relatives = new Map<Language, Intl.RelativeTimeFormat>();
+const relative = (language: Language) => {
+  let format = relatives.get(language);
+  if (!format) {
+    format = new Intl.RelativeTimeFormat(localeFor(language), { numeric: "auto", style: "narrow" });
+    relatives.set(language, format);
+  }
+  return format;
+};
 
 /** "just now", "25m ago", "3h ago", "yesterday", "4d ago", then a date. */
-export const formatAgo = (iso: string, now = Date.now()) => {
+export const formatAgo = (iso: string, now = Date.now(), language = activeLanguage()) => {
   const minutes = Math.round((now - new Date(iso).getTime()) / 60_000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return relative.format(-minutes, "minute");
+  if (minutes < 1) return words(language)("justNow");
+  if (minutes < 60) return relative(language).format(-minutes, "minute");
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return relative.format(-hours, "hour");
+  if (hours < 24) return relative(language).format(-hours, "hour");
   const days = Math.round(hours / 24);
-  if (days < 7) return relative.format(-days, "day");
-  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  if (days < 7) return relative(language).format(-days, "day");
+  return shortDayFormat(language).format(new Date(iso));
+};
+
+const DAY_MS = 86_400_000;
+
+/** How far off a time is, either side of now: "in 25m", "in 3h", "tomorrow"; a past one as `formatAgo`. */
+export const formatRelative = (iso: string, now = Date.now(), language = activeLanguage()) => {
+  const ahead = new Date(iso).getTime() - now;
+  const minutes = Math.round(ahead / 60_000);
+  if (minutes < 1) return formatAgo(iso, now, language);
+  if (minutes < 60) return relative(language).format(minutes, "minute");
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return relative(language).format(hours, "hour");
+  const days = Math.round(ahead / DAY_MS);
+  return days < 7 ? relative(language).format(days, "day") : shortDayFormat(language).format(new Date(iso));
+};
+
+/** "a", "a and b", "a, b and c" (no comma before the last, which `Intl` would add in American English). */
+export const formatList = (items: readonly string[], language = activeLanguage()) => {
+  if (items.length <= 1) return items[0] ?? "";
+  if (language === "es") return new Intl.ListFormat(localeFor(language)).format(items);
+  const first = items.slice(0, -1).join(", ");
+  return textOf(common)("time.and", { first, last: items.at(-1) ?? "", lng: language });
+};
+
+/** A number, to `digits` decimals at most. */
+export const formatNumber = (value: number, digits = 1, language = activeLanguage()) =>
+  value.toLocaleString(localeFor(language), { maximumFractionDigits: digits });
+
+/** The words a day heading takes from the catalog (`dayLabel`). */
+export const dayWords = (language = activeLanguage()) => {
+  const t = textOf(common);
+  const word = (key: "today" | "yesterday" | "tomorrow") => t(`time.${key}`, { lng: language });
+  return { today: word("today"), yesterday: word("yesterday"), tomorrow: word("tomorrow") };
 };

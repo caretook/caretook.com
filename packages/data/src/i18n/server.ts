@@ -6,12 +6,17 @@ import type {} from "./types";
 import { createText } from "./create";
 import { auth } from "./en/auth";
 import { common } from "./en/common";
+import { errors } from "./en/errors";
+import { labels } from "./en/labels";
+import esApp from "./es/text-es-app";
 import esPublic from "./es/text-es-public";
 
 // Every language, in memory: for servers and tests, never the client bundle.
 
-export const ENGLISH: readonly Namespace[] = [common, auth];
-export const TRANSLATIONS: Record<Exclude<Language, "en">, readonly AnyTranslation[]> = { es: esPublic };
+export const ENGLISH: readonly Namespace[] = [common, auth, errors, labels];
+export const TRANSLATIONS: Record<Exclude<Language, "en">, readonly AnyTranslation[]> = {
+  es: [...esPublic, ...esApp],
+};
 
 /** A new instance in `language`, one per request or message: never share one that changes language. */
 export const serverText = (language: Language, options: { throwOnMissing?: boolean } = {}): i18n => {

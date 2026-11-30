@@ -1,0 +1,6 @@
+// The Spanish every app screen needs: one lazy chunk, named after this file.
+import { errors as english } from "../en/errors";
+import errors from "./errors";
+import labels from "./labels";
+
+export default [{ ...errors, english }, labels];

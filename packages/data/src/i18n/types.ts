@@ -1,10 +1,14 @@
 import type { auth } from "./en/auth";
 import type { common } from "./en/common";
+import type { errors } from "./en/errors";
+import type { labels } from "./en/labels";
 
 /** Every English namespace's text, by name. A new namespace adds its line. */
 export type Catalogs = {
   common: (typeof common)["text"];
   auth: (typeof auth)["text"];
+  errors: (typeof errors)["text"];
+  labels: (typeof labels)["text"];
 };
 
 /** A namespace's name. */

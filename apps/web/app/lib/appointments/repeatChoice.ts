@@ -11,6 +11,7 @@ import {
   WEEKDAYS,
   weekdayName,
 } from "@caretook/data/domain";
+import { labels } from "@caretook/data/i18n";
 
 // The repeat field's choices: what the sheet's controls
 // hold, the rule they make, and a draft's timing as a series takes it. Pure;
@@ -21,13 +22,7 @@ import {
 export const REPEAT_PRESETS = ["none", "daily", "weekly", "monthly", "custom"] as const;
 export type RepeatPreset = (typeof REPEAT_PRESETS)[number];
 
-export const PRESET_LABELS: Record<RepeatPreset, string> = {
-  none: "Doesn't repeat",
-  daily: "Daily",
-  weekly: "Weekly",
-  monthly: "Monthly",
-  custom: "Custom",
-};
+export const PRESET_LABELS: Record<RepeatPreset, string> = labels.text.repeatPreset;
 
 export const UNIT_LABELS: Record<RepeatFreq, { one: string; many: string }> = {
   daily: { one: "day", many: "days" },

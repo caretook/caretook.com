@@ -7,6 +7,8 @@
 import type { QueuedToast } from "react-aria-components";
 
 import { UNSTABLE_ToastQueue as ToastQueue } from "react-aria-components";
+import { common } from "@caretook/data/i18n";
+import { textOf } from "~/lib/i18n/text";
 
 /** How long a toast stays, by default (React Aria asks for 5 s or more). */
 export const TOAST_TIMEOUT = 6_000;
@@ -74,7 +76,7 @@ export function toast({
   onClose,
 }: ToastOptions): string {
   const actions = [
-    ...(undo ? [{ label: "Undo", onAction: undo }] : []),
+    ...(undo ? [{ label: textOf(common)("kit.undo"), onAction: undo }] : []),
     ...(action ? [action] : []),
     ...(secondAction ? [secondAction] : []),
   ];

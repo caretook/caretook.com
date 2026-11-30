@@ -2,11 +2,11 @@ import { useState } from "react";
 import { localTimeZone } from "~/lib/core/format";
 import { currentHourTime, minuteOptions } from "~/lib/core/timeOfDay";
 import { Field } from "./Field";
+import { common } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
+import { useFormat } from "~/lib/i18n/useFormat";
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
-
-const hourLabel = (hour: number) =>
-  new Intl.DateTimeFormat(undefined, { hour: "numeric", timeZone: "UTC" }).format(Date.UTC(2000, 0, 1, hour));
 
 /**
  * A time of day as an hour select and a minute select (00, 15, 30, 45), native
@@ -50,6 +50,8 @@ export function TimeSelect({
   /** Classes for the field's wrapper. */
   className?: string;
 }) {
+  const t = useText(common);
+  const format = useFormat();
   const [own, setOwn] = useState(
     () => defaultValue || (optional ? "" : currentHourTime(timeZone ?? localTimeZone())),
   );
@@ -77,7 +79,7 @@ export function TimeSelect({
           {name && <input type="hidden" name={name} value={time} disabled={disabled} />}
           <select
             {...control}
-            aria-label={`${label} hour`}
+            aria-label={t("kit.hourOf", { label })}
             className={`${control.className} min-w-0 flex-[3]`}
             value={hour}
             disabled={disabled}
@@ -86,18 +88,18 @@ export function TimeSelect({
               change(picked ? `${picked}:${minute || "00"}` : "");
             }}
           >
-            {(optional || !hour) && <option value="">No time</option>}
+            {(optional || !hour) && <option value="">{t("kit.noTime")}</option>}
             {HOURS.map((h) => {
               const id = String(h).padStart(2, "0");
               return (
                 <option key={id} value={id}>
-                  {hourLabel(h)}
+                  {format.hour(h)}
                 </option>
               );
             })}
           </select>
           <select
-            aria-label={`${label} minute`}
+            aria-label={t("kit.minuteOf", { label })}
             className={`${control.className} min-w-0 flex-[2]`}
             value={minute || "00"}
             disabled={disabled || !hour}

@@ -3,6 +3,7 @@
 
 import { addDays } from "./entryTiming";
 
+// A machine format: en-US only to read its parts, whatever the language.
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 const formatterFor = (timeZone: string) => {

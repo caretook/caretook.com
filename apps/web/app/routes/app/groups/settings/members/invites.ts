@@ -2,6 +2,7 @@ import type { ActionResult } from "~/lib/core/api";
 
 import { isManagerRole } from "@caretook/data/permissions";
 import { invitableRoles, inviteEmailZ } from "@caretook/data/schema";
+import { errorText } from "~/lib/i18n/errorText";
 
 // The pure parts of inviting from the Members page: who may invite, what an
 // invite's line says, a member's history line, and checking the invite form.
@@ -87,11 +88,11 @@ export const parseInviteForm = (
 export const inviteRefusal = (e: unknown): string | null => {
   const code = (e as { data?: { code?: unknown } } | null)?.data?.code;
   // Switched off in the admin settings: a plain "not available right now".
-  if (code === "settings:signupClosed") return (e as { message?: string }).message || null;
+  if (code === "settings:signupClosed") return (e as { message?: string }).message ? errorText(e) : null;
   if (typeof code !== "string" || !code.startsWith("careGroupInviteService:")) return null;
   if (code === "careGroupInviteService:notFound") return "That invitation is no longer waiting.";
   // Over the settings' link limits: the issue goes on its field.
   if (code === "careGroupInviteService:linkTooLong" || code === "careGroupInviteService:tooManyUses")
     return null;
-  return (e as { message?: string }).message || null;
+  return (e as { message?: string }).message ? errorText(e) : null;
 };

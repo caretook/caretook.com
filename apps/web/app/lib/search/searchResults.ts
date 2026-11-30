@@ -4,6 +4,7 @@ import { tagFromParams } from "@caretook/data/schema";
 import { isSearchItemType, SEARCH_ALL_PARAM, SEARCH_PERIOD_PARAM, SEARCH_QUERY_PARAM } from "./urls";
 import { isRowId } from "../timeline/timelineFilters";
 import { SEARCH_MAX_LENGTH } from "@caretook/data/domain";
+import { labels } from "@caretook/data/i18n";
 
 // The search page's results: what its URL asks for, which sections it shows
 // in what order, the order of results inside each, how many each shows, and
@@ -50,13 +51,7 @@ export const SECTION_SIZE = 5;
 /** How many a section shows in full (`?all=`); the timeline has the rest of the entries. */
 export const FULL_SECTION_SIZE = 100;
 
-export const SECTION_LABELS: Record<SearchItemType, string> = {
-  provider: "Providers",
-  medication: "Medications",
-  todo: "Todos",
-  entry: "Timeline entries",
-  condition: "Conditions",
-};
+export const SECTION_LABELS: Record<SearchItemType, string> = labels.text.searchKind;
 
 const NOUNS: Record<SearchItemType, [one: string, many: string]> = {
   provider: ["provider", "providers"],

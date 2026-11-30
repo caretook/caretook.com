@@ -29,6 +29,7 @@ import {
   tileFieldName,
   timeZoneLabel,
 } from "../groupSettings";
+import { errorText } from "~/lib/i18n/errorText";
 
 // `…/settings/details`. Shared by web + native. The group's name and the
 // recipient's time zone come from the device's local copy (live, so they work
@@ -105,7 +106,7 @@ export async function clientAction({
 const groupRefusal = (e: unknown): string | null => {
   if (!(e instanceof ORPCError)) return null;
   const code = (e.data as { code?: unknown } | undefined)?.code;
-  return typeof code === "string" && code.startsWith("careGroupService:") ? e.message : null;
+  return typeof code === "string" && code.startsWith("careGroupService:") ? errorText(e) : null;
 };
 
 export default function GroupDetails({ loaderData }: Route.ComponentProps) {
