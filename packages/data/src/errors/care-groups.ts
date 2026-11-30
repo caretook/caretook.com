@@ -121,6 +121,26 @@ export const CARE_GROUPS_ERRORS = {
     message: "That's more uses than invite links may have",
     statusCode: 400,
   },
+  "accountDeletionService:notFound": {
+    message: "Account not found",
+    statusCode: 404,
+  },
+  "accountDeletionService:wrongEmail": {
+    message: "Type your account's email to delete it",
+    statusCode: 400,
+  },
+  "accountDeletionService:staffAccount": {
+    message: "A Caretook staff account can't be deleted here",
+    statusCode: 403,
+  },
+  "accountDeletionService:lastOwner": {
+    message: "Make someone else an owner of each care group you share, or delete the group, first",
+    statusCode: 409,
+  },
+  "accountDeletionService:db": {
+    message: "The account couldn't be deleted",
+    statusCode: 500,
+  },
   "groupLimitService:atLimit": {
     message: "You've started as many care groups as the free plan allows. Contact us if you need more.",
     statusCode: 409,

@@ -45,14 +45,15 @@ const FULL_PANEL =
 // A card's title and Close sit in its top padding: the padding is 44px on
 // every side (`p-11`), the title row fills the top band, and Close (32px, its
 // hit area 44px) is centred in the top-right corner's 44px square, so the
-// content is as far from the top edge as from the sides and bottom. A title
+// content is as far from the top edge as from the sides and bottom. The title
+// starts as far from the left edge as Close's X ends from the right. A title
 // that wraps pushes the content down rather than overlapping it. The full
 // placement does the same from `sm`, where it is a card too; below `sm` it is
 // the whole screen, with no card edge to even out and every pixel of width
 // needed for its forms, so it keeps its narrow insets and the row above the
 // content.
-const CENTER_HEADER = "-mr-11 flex min-h-11 items-center justify-between gap-2";
-const FULL_HEADER = "mb-1.5 flex items-center justify-between gap-2 sm:-mr-11 sm:mb-0 sm:min-h-11";
+const CENTER_HEADER = "-mx-11 flex min-h-11 items-center justify-between gap-2 pl-3.5";
+const FULL_HEADER = "mb-1.5 flex items-center justify-between gap-2 sm:-mx-11 sm:mb-0 sm:min-h-11 sm:pl-3.5";
 const CENTER_PANEL =
   "bg-base-100 rounded-box max-h-full w-full max-w-lg overflow-y-auto overscroll-contain shadow-xl motion-safe:transition-[height] motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease)";
 

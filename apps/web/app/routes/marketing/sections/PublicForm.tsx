@@ -4,6 +4,7 @@ import type { FieldCopy, FormThanksContent } from "./types";
 import type { FormFailure } from "./forms";
 
 import { useEffect, useRef, useState } from "react";
+import { formString } from "~/lib/core/form";
 import { Button, Field, Notice } from "~/components/ui/plain";
 import { formFailure } from "./forms";
 import { FORM_SURFACE } from "./look";
@@ -44,9 +45,8 @@ export function usePublicForm(send: (form: FormData, guard: SubmitGuard) => Prom
     if (state.status === "sending") return;
     submitted.current = event.currentTarget;
     const form = new FormData(event.currentTarget);
-    const website = form.get(HONEYPOT_FIELD);
     const guard = {
-      website: typeof website === "string" ? website : "",
+      website: formString(form, HONEYPOT_FIELD),
       elapsedMs: shownAt.current === null ? 0 : Math.max(0, Date.now() - shownAt.current),
     };
     setState({ status: "sending", failure: null });

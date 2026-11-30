@@ -89,11 +89,7 @@ export function TabContent({
   accent,
   current,
 }: TabParts & { accent?: Accent; current: boolean }) {
-  // `primary-content` is under 4.5:1 on solid `primary` in dark (and
-  // `primary-ink` is for tints), so there the count is white, like the selected tab.
-  const countBadge = accent
-    ? `border-transparent ${accentClass(accent, "solid")}`
-    : "badge-primary text-[light-dark(var(--color-primary-content),white)]";
+  const countBadge = accent ? `border-transparent ${accentClass(accent, "solid")}` : "badge-primary";
   return (
     <>
       {current && <TabPill accent={accent} />}

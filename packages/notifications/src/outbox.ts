@@ -1,4 +1,4 @@
-import type { AppError, PurgeLimits, Tx } from "@caretook/data";
+import type { AppError, OutboxStatus, PurgeLimits, Tx } from "@caretook/data";
 import type { NotificationDefinition } from "./define";
 import type { NotificationName } from "./registry";
 import type { NotificationData } from "./render";
@@ -6,6 +6,8 @@ import type { Sender } from "./senders";
 
 import {
   EXPIRED_ERROR,
+  PURGE_BATCH_SIZE,
+  PURGE_MAX_BATCHES,
   SUPPRESSED_ERROR,
   SYSTEM_USER,
   dbMayFail,
@@ -19,7 +21,7 @@ import {
   rateLimitService,
   txOrDb,
 } from "@caretook/data";
-import { and, eq, inArray, lt, lte, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getMailConfig } from "./config";
 import { linkBuilder } from "./links";
@@ -396,30 +398,43 @@ export const deliverDue = async ({
   return summary;
 };
 
+/** The statuses the purge takes: never a row that is waiting, being sent or failed. */
+const PURGEABLE: OutboxStatus[] = ["sent", "skipped", "bounced", "complained"];
+
 /**
  * Delete sent, skipped, bounced and complained rows older than
  * `olderThanDays`, in batches: what's over a run's cap waits for the next
- * one. Returns how many.
+ * one. A row's age is its `sent_at`, or its last change when it has none.
+ * Each kind goes oldest first, the ones with no `sent_at` before the others,
+ * within one cap: two statements, so each can use the `sent_at` index.
+ * Returns how many.
  */
 export const purgeSent = async ({
   olderThanDays = PURGE_AFTER_DAYS,
-  ...limits
+  batchSize = PURGE_BATCH_SIZE,
+  maxBatches = PURGE_MAX_BATCHES,
 }: { olderThanDays?: number } & PurgeLimits = {}) =>
-  dbMayFail(
-    () =>
-      deleteInBatches(
-        {
-          table: outbox,
-          where: sql`${inArray(outbox.status, ["sent", "skipped", "bounced", "complained"])} AND ${lt(
-            outbox.sentAt,
-            sql`now() - make_interval(days => ${olderThanDays})`,
-          )}`,
-          oldest: outbox.sentAt,
-        },
-        limits,
-      ),
-    "notify:deliver",
-  );
+  dbMayFail(async () => {
+    const purgeable = inArray(outbox.status, PURGEABLE);
+    const cutoff = sql`now() - make_interval(days => ${olderThanDays})`;
+    const undated = await deleteInBatches(
+      {
+        table: outbox,
+        where: sql`${purgeable} AND ${isNull(outbox.sentAt)} AND ${lt(outbox.updatedAt, cutoff)}`,
+        oldest: outbox.updatedAt,
+      },
+      { batchSize, maxBatches },
+    );
+    const dated = await deleteInBatches(
+      {
+        table: outbox,
+        where: sql`${purgeable} AND ${lt(outbox.sentAt, cutoff)}`,
+        oldest: outbox.sentAt,
+      },
+      { batchSize, maxBatches: maxBatches - Math.ceil(undated / batchSize) },
+    );
+    return undated + dated;
+  }, "notify:deliver");
 
 /**
  * One cron run: deliver what's due, then purge old sent rows and old

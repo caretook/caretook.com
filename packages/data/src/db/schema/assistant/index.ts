@@ -1,4 +1,26 @@
 export * from "./assistantActions";
-export * from "./quickEntry";
+// By name: the parser also exports its word tables, for the guide alone.
+export {
+  editDistance,
+  HONORIFICS,
+  KIND_LABELS,
+  parseQuickEntry,
+  REPEATING_EVENT_MESSAGE,
+  splitQuickEntry,
+} from "./quickEntry";
+export type {
+  QuickEntryContext,
+  QuickEntryKind,
+  QuickEntryMedication,
+  QuickEntryMember,
+  QuickEntryPart,
+  QuickEntryPass,
+  QuickEntryProvider,
+  QuickEntryReading,
+  QuickEntryResult,
+  QuickEntryWarning,
+} from "./quickEntry";
+export { QUICK_ENTRY_CHEAT_SHEET, QUICK_ENTRY_WORDS } from "./quickEntryGuide";
+export type { GuideExample, GuideSection, GuideWordGroup } from "./quickEntryGuide";
 export * from "./quickEntryPreview";
 export * from "./quickEntryNewItem";

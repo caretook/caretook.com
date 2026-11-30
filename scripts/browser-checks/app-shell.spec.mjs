@@ -321,12 +321,15 @@ test("members: changes reach another device", async ({ device }) => {
 test("easy role: the owner's choice reaches the member's device", async ({ device }) => {
   test.setTimeout(210_000);
   const TAG = `ESY${Date.now().toString(36)}`;
-  const started = psql("SELECT now() - interval '1 minute'");
-  /** caretaker@'s live entries since the test started, as the server holds them. */
-  const mine = () =>
-    psql(
-      `SELECT count(*) FROM timeline_entry WHERE created_by = (SELECT id FROM "user" WHERE email = 'caretaker@example.com') AND created_at >= '${started}' AND deleted_at IS NULL`,
-    );
+  /**
+   * The entries this test wrote: caretaker@'s live ones whose note holds TAG. A
+   * note's words are in its pending Yjs update until the server compacts it into
+   * the document's text, so both are searched.
+   */
+  const OWN = `created_by = (SELECT id FROM "user" WHERE email = 'caretaker@example.com') AND deleted_at IS NULL AND id IN (
+    SELECT d.entry_id FROM note_document d LEFT JOIN note_update u ON u.document_id = d.id
+    WHERE d.text LIKE '%${TAG}%' OR position(convert_to('${TAG}', 'UTF8') IN decode(u.data, 'base64')) > 0)`;
+  const mine = () => psql(`SELECT count(*) FROM timeline_entry WHERE ${OWN}`);
   const dM = await device("settings-owner");
   const dS = await device("easy-member");
   const M = dM.page;
@@ -367,9 +370,7 @@ test("easy role: the owner's choice reaches the member's device", async ({ devic
     });
     await noErrors(dM, dS);
   } finally {
-    psql(
-      `UPDATE timeline_entry SET deleted_at = now() WHERE created_by = (SELECT id FROM "user" WHERE email = 'caretaker@example.com') AND created_at >= '${started}' AND deleted_at IS NULL`,
-    );
+    psql(`UPDATE timeline_entry SET deleted_at = now() WHERE ${OWN}`);
     restoreSeeds();
   }
 });

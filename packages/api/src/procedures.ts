@@ -171,7 +171,8 @@ export const authedProcedure = signedIn.use(perUser("default"));
 
 /**
  * A signed-in procedure under its own per-user limit instead of the
- * default: `sync.upload` and the ones that email other people.
+ * default: `sync.upload`, the ones that email other people, `account.export`
+ * and `account.delete`.
  */
 export const limitedProcedure = (name: Exclude<UserLimitName, "default">) => signedIn.use(perUser(name));
 

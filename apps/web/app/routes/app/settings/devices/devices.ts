@@ -1,4 +1,5 @@
 import { deviceLabel } from "../../../../lib/auth/deviceLabel";
+import { formString } from "../../../../lib/core/form";
 
 // The Devices page's pure parts: Better Auth's sessions as the rows it shows
 // (never their tokens), and its wording.
@@ -43,15 +44,15 @@ export type DevicesIntent = { intent: "signOut"; id: string } | { intent: "signO
 
 export const devicesIntent = (form: FormData): DevicesIntent => {
   const intent = form.get("intent");
-  const id = form.get("id");
+  const id = formString(form, "id");
   if (intent === "signOutOthers") return { intent };
-  if (intent === "signOut" && typeof id === "string" && id) return { intent, id };
+  if (intent === "signOut" && id) return { intent, id };
   return null;
 };
 
 /** Disconnecting one of the member's connected assistants (by its grant's id). */
 export const connectionIntent = (form: FormData): { intent: "disconnect"; id: string } | null => {
   const intent = form.get("intent");
-  const id = form.get("id");
-  return intent === "disconnect" && typeof id === "string" && id ? { intent, id } : null;
+  const id = formString(form, "id");
+  return intent === "disconnect" && id ? { intent, id } : null;
 };

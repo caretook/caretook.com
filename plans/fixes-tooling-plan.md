@@ -15,8 +15,9 @@ Small tooling fixes: scripts, checks, tests and flakes. There is no PRD: this pl
 
 - **Run of 2026-11-29 (evening, dispatcher):** synced dev; two new waiting flakes, B-1122 (resetStaging int test timed out at 60 s) and B-1137 (medicationTags filter, an extra URL param; a recurrence after slice 129). **Wave 23:** slices 131 (B-1122) and 132 (B-1137), both opus. Neither touches fixes-ui's hot files. Slice 131: the wipe's N² cost came from `timeline_entry_rescheduled_to_fk`'s ON DELETE SET NULL with no index on `(group_id, rescheduled_to)` (10k leftover entries: 5.5 s to 0.6 s); migration 0058 adds a partial index (renumber on a clash at landing); the test stays quarantined (`scripts/ci/quarantine.txt`) until `risa ci` clears it. To fold: data-layer.md (a foreign key's check needs an index on its key columns). Slice 132: a real bug in `ui/SearchFilterBar` (slice 129's open case): a keystroke during a filter choice's transition built its search from the stale rendered location and wrote the old `status` back; it now reads the router's pending or current location (via `UNSAFE_DataRouterContext`, as `useSheetExit` does); a new test reproduces it; B-1137's quarantine entry stays for `risa ci`. To fold: ui-kit.md.
 - **Wave 23 landed** (2026-11-29) as 5632b9a through PR #441 at full (run 46305932023 green on c627b6a3; after `risa sync --force` for the live B-1103 brake notice, a components recheck 46306724966 on the synced tip 20d9d43; **Codex out of credits: not reviewed**, landed `--no-review`); to-test/2026-11-29-1537-fixes-tooling.md. Folded data-layer.md and ui-kit.md (trimmed to budget). Land refuses a PR head behind the local tip: run `risa pr` after a sync.
-- **Idle hand-over:** no slice in flight after wave 23; nothing waiting, so the run closed with `risa rm`.
-- **Waiting triaged items:** none beyond wave 23's.
+- **Wave 24** (new run, dispatcher, 2026-11-29 late evening; landing mode unchanged): slices 133 (B-1156), 134 (B-1178), 135 (B-1205), all opus, side by side. No overlap with quick-entry-4's or fixes-bug's hot files. Slice 133: a tap before the last move's week rendered asked for that same week again (a real bug for a quick tapper; deterministic with the loader held, CI's own timing inferred); `WeekPicker` now counts from the week last asked for. Its three controls became buttons, not links (say so in the landing report). It also touches `components/print/weekly/`, so `medicationPages.browser.test.tsx` (booklet) first runs in the wave's CI. Slice 134: count and cleanup scoped by TAG, read from `note_document.text` and the pending Yjs update. Slice 135: a real screen bug (the delete's fetcher lived in `PeriodActions`, which unmounts when the live track drops the period first, leaving the user on the deleted notice); `useDeletePeriod` now owns it in the page (user-visible: say so in the report). All three merged; components run 46347741821 green on eb90a4445 (the quarantined test passed too); no dev sync needed; care-periods.md folded (medications.md is at budget and gains nothing). Follow-up filed: B-1214 (fixes-bug). Browser suite not run (the user: ask first); app-shell passed on slice 134's tip. **Landed** (2026-11-29) as 4e2473b76 through PR #484 at components (after `risa sync --force` for dev's Vite config, run 46348687661 green on e765d6d6; **Codex out of credits: not reviewed**, landed `--no-review`); to-test/2026-11-29-2248-fixes-tooling.md.
+- **Idle hand-over:** no slice in flight after wave 24; nothing waiting, so the run closed with `risa rm`.
+- **Waiting triaged items:** none (B-459 and B-780 are parked, not for this topic by the user's word of 2026-11-27).
 - **Watch:** wait on a check with `risa wait check`; confirm any failure alone 3x before calling it a flake. Agent shells need Node 24 first on PATH (`$HOME/.nvm/versions/node/v24.*/bin`).
 - Gotchas: this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`).
 
@@ -1341,4 +1342,36 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain
 `medicationTags.browser.test.tsx` "the list's Tag filter ?tag= narrows" flaked again after slice 129 (B-1082): this time the URL's params held an extra key (`{ q: 'lisin', …(2) }` against the expected `{ q: 'lisin', …(1) }`, run 46283934692), so a param the test doesn't expect is present when it reads, or one it expects to be gone isn't yet.
 
 - First show the cause (which key is extra, and the race that leaves it: a filter write landing after the assertion, a stale param kept by `ui/SearchFilterBar`, or the test reading before navigation settles), then fix that cause in the test or, if the screen keeps a param it should drop, in the screen. `ui/SearchFilterBar` is shared: change it only if the screen is wrong, and say so. No longer timeout alone.
+- Component test: the file passes; run it under a temporary `{ repeats: n }` (Vitest 5 has no `--repeat`) and give the count in the hand-off.
+
+## Wave 24
+
+Two CI flakes and one end-to-end step's scope. Tests only, unless a flake's cause is in the screen. Quarantine entries stay for `risa ci` to clear.
+
+### Slice 133: the weekly medication chart's navigation test reads the settled week (B-1156)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/medications.md · Tests: component · Blocked by: none · Check: apps/web/app/routes/app/groups/medications/print/print.browser.test.tsx
+
+`print.browser.test.tsx` "the weekly chart Next, Previous and This week move it by a week; a start day of its own shows that week" flaked in CI (passed on its rerun; ci-key 68743c62c90f): `expected '2027-06-07' to be '2027-05-31'` at line 299, a poll that never saw the earlier week. The test is quarantined.
+
+- First show the cause (a reasoned reading of the race, or a deterministic failure): a click computed from a stale rendered week, a click swallowed or doubled during a pending navigation, or the test clicking before the previous move settled. Fix that cause, in the screen if a person tapping quickly would hit it, else in the test. No longer timeout alone.
+- Component test: the file passes, the quarantined test included (`CARETOOK_QUARANTINE=run`); run it under a temporary `{ repeats: n }` (Vitest 5 has no `--repeat`) and give the count in the hand-off.
+
+### Slice 134: app-shell.spec's Easy helper step touches only its own entries (B-1178)
+
+Stack: yes · Reads: plans/fixes-rules.md, docs/domain/app-shell.md · Tests: e2e:app-shell · Blocked by: none · Check: scripts/browser-checks/app-shell.spec.mjs
+
+`scripts/browser-checks/app-shell.spec.mjs`, "easy role: the owner's choice reaches the member's device": `mine()` counts caretaker@'s entries with `created_at >= now() - 1 minute`, and the `finally` soft-deletes them all. Run within a minute of `datastore:reset`, the seed rows fall in that window: 158 counted for 1 expected, and 157 seed rows were soft-deleted.
+
+- Scope both the count and the cleanup by the entry's `TAG` text, not by time, so neither can read or change a row the step didn't write.
+- The step still proves what it did (the entry is saved exactly once, on the server). Look for the same time-window cleanup elsewhere in `scripts/browser-checks/`; fix one of the same shape only if it's a line or two, else list it in the hand-off.
+- Show in the hand-off that the step passes right after `pnpm datastore:reset` (within the minute) and that no seed row is soft-deleted afterwards (the count before and after), in the slice's own database only.
+
+### Slice 135: the care period delete test waits for the queued delete (B-1205)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/care-periods.md · Tests: component · Blocked by: none · Check: apps/web/app/routes/app/groups/period/period.browser.test.tsx
+
+`period.browser.test.tsx` "deleting Delete asks first, saying the period before runs on; then the list, without it, and the delete is queued" failed once in CI (components, run 46341332374) and passed on the rerun (46342256667); the branch didn't touch the file.
+
+- Read the failing run's log first (`gh run view 46341332374 --log-failed`; if it has gone, say so) and quote its assertion. Then show the cause (a read before the render or the queued write, or a live query that hadn't emitted) and fix it in the test, or in the screen if the screen is wrong. No longer timeout alone. If no cause can be shown, say so rather than guess at a fix.
 - Component test: the file passes; run it under a temporary `{ repeats: n }` (Vitest 5 has no `--repeat`) and give the count in the hand-off.

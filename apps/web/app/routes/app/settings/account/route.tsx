@@ -7,12 +7,15 @@ import { Button } from "~/components/ui";
 import { legalLinks } from "~/lib/auth/legalLinks";
 import { sessionContext } from "~/lib/auth/session";
 import { AvatarCard } from "./AvatarCard";
+import { DeleteAccountCard } from "./DeleteAccountCard";
+import { ExportCard } from "./ExportCard";
 import { NameCard } from "./NameCard";
 import { PasswordCard } from "./PasswordCard";
 import { TwoFactorCard } from "./TwoFactorCard";
 
-// `/app/settings/account`: your avatar and name, your password, two-factor sign-in, your email
-// (read-only), and Sign out (POST to /sign-out, as the account menu does). Shared by web + native.
+// `/app/settings/account`: your avatar and name, the download of your data, your password, two-factor sign-in, your email
+// (read-only), Sign out (POST to /sign-out, as the account menu does), the legal pages, and deleting the account.
+// Shared by web + native.
 
 export const meta = () => [{ title: "Account · Settings · Caretook" }];
 
@@ -32,6 +35,7 @@ export default function AccountSettings({ loaderData }: Route.ComponentProps) {
     <SettingsPage title="Account">
       <AvatarCard userId={userId} name={name} email={email} />
       <NameCard name={name} />
+      <ExportCard />
       <PasswordCard userId={userId} />
       <TwoFactorCard userId={userId} enabled={twoFactorEnabled} />
       <SettingsCard>
@@ -64,6 +68,7 @@ export default function AccountSettings({ loaderData }: Route.ComponentProps) {
           ))}
         </ul>
       </SettingsCard>
+      <DeleteAccountCard userId={userId} email={email} />
     </SettingsPage>
   );
 }

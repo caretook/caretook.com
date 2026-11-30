@@ -146,7 +146,7 @@ export const KIND_LABELS: Record<QuickEntryKind, string> = {
 };
 
 /** Kind prefixes: `v: …` is always a vital, `t: …` a todo. */
-const PREFIXES: Record<string, ActionKind> = {
+export const PREFIXES: Record<string, ActionKind> = {
   n: "note",
   e: "event",
   s: "symptom",
@@ -252,7 +252,7 @@ const VITAL_KEYWORD_WORDS = [...new Set(VITAL_WORDS.flatMap(([words]) => words))
   (a, b) => b.length - a.length,
 );
 
-const DOSE_VERBS: Record<string, DoseStatus> = {
+export const DOSE_VERBS: Record<string, DoseStatus> = {
   give: "given",
   gave: "given",
   given: "given",
@@ -401,7 +401,7 @@ const DOSE_FILLER = new Set([
 ]);
 
 /** The start of words for things felt or reported (symptoms). */
-const SYMPTOM_STEMS = [
+export const SYMPTOM_STEMS = [
   "pain",
   "ache",
   "achy",
@@ -464,7 +464,7 @@ const SYMPTOM_STEMS = [
   "burning",
   "bleed",
   "bruis",
-];
+] as const;
 
 const LEADING_SYMPTOM_FILLER = new Set([
   ...FILLER,

@@ -4,16 +4,27 @@
 
 ## Status
 
-**From the user:** none yet.
+**From the user:**
 
-| Slice | Wave | State   | Merge into `prd/quick-entry-4` (slice commits) |
-| ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | planned |                                                |
-| 2     | 2    | planned |                                                |
-| 3     | 3    | planned |                                                |
-| 4     | 3    | planned |                                                |
-| 5     | 3    | planned |                                                |
-| 6     | 3    | planned |                                                |
+- 2026-11-29: "I want the what can I say, but we'll need to refine the examples a bit"
+- 2026-11-29 (of the examples in B-896's notes): "those suggestions work for now. we'll revise them once we don the final testing of jot an it is feature complete. We can go ahead and build the cheat sheet and all fucntionality now and revise content later"
+- 2026-11-29 (B-1184): "We'll also want the cheat sheet to be linked to from the new jot modal. Maybe in the "quick tips" section and add a ? icon button to that modal that pulls up the quick tips even after the "auto show" is done."
+
+**Landing mode:** run everything through (started run-through; land each green wave, ask only real questions by `risa ask`). Models: slice 6 sonnet, the rest opus.
+
+**Now:** waves 1 (7a57d0111, PR #475), 2 (067aa83, PR #476) and 3 (a6d7566b9, PR #478) are landed. Wave 4 (slice 7, the last; B-1184) is merged and green at components (run 46344722229, be34d61f; docs-only commits since), docs folded (assistant.md is full: trim before adding), no browser checks needed. **Next:** PR, Codex review (out of credits so far: land `--no-review` on exit 4), `risa land --tier components`, the report, `risa rm quick-entry-4`. `risa browser --changed` only; the lean suite needs the user's word. If land refuses on a doc conflict, `risa sync --force`, keep dev's wording and add ours.
+
+**Open:** wording the user hasn't seen: two example lines (`new med lisinopril 10 mg tablet`, `add provider Dr Kim cardiology 555-0100`), all titles and `says` texts, the help example and the words page's six card headings (`wordClusters.ts`); named in the reports. Slice 7 corrected one tips line: with no provider in the group, `Dr Lee Friday 2pm` reads as a note, so that default is `event Dr Lee Friday 2pm`.
+
+| Slice | Wave | State  | Merge into `prd/quick-entry-4` (slice commits) |
+| ----- | ---- | ------ | ---------------------------------------------- |
+| 1     | 1    | landed | 065c9e004 (2c89f02b8, febc1bbed)               |
+| 2     | 2    | landed | f81124603 (849585d26)                          |
+| 3     | 3    | landed | 087530a0b (0757ffd7c)                          |
+| 4     | 3    | landed | 25471f04e (8cf310206)                          |
+| 5     | 3    | landed | e0ed2cf46 (16582750e)                          |
+| 6     | 3    | landed | 5ec3ec22a (31b19f7ce)                          |
+| 7     | 4    | merged | 0c1aae6c2 (9abd987ec, fc1f6a13a, fb53bf581)    |
 
 ## Decisions every slice follows
 
@@ -25,7 +36,7 @@
 
 ## How to run this plan
 
-- Wave 1: slice 1. Wave 2: slice 2. Wave 3: slices 3, 4, 5, 6 together, each owning its files.
+- Wave 1: slice 1. Wave 2: slice 2. Wave 3: slices 3, 4, 5, 6 together, each owning its files. Wave 4: slice 7 (B-1184).
 - The row waits for `code-health-10`, whose hot files include the setup pages slice 6 edits.
 - At landing: `assistant.md` gets the guide, the pages, the link and the help phrases (trim to its budget); `app-shell.md` the allow-list paths and setup's link.
 
@@ -42,6 +53,10 @@ Stack: no · Reads: docs/domain/assistant.md · Tests: unit · Blocked by: none 
 - `packages/data/src/db/schema/assistant/quickEntryGuide.ts` (new): `QUICK_ENTRY_CHEAT_SHEET` and `QUICK_ENTRY_WORDS` as the PRD's _Implementation decisions_ describe (the first two bullets and the symptom one). Records over `QuickEntryKind`, `VocabularyRole` and the symptom stems make a missing one a type error. Its `QUICK_ENTRY_GUIDE_CONTEXT` (the fictional medication, provider, med time and member the examples name) is exported for the test and nothing else.
 - `packages/data/src/db/schema/assistant/quickEntry.ts`: export `DOSE_VERBS`, `PREFIXES` and `SYMPTOM_STEMS` (the last `as const`). The index must not widen: the guide imports them by path, and `packages/data/src/db/schema/assistant/index.ts` re-exports only the guide's names (if `export *` would leak the three, name the parser's public exports instead).
 - `packages/data/src/db/schema/schemaExports.test.ts`: the guide's names added to the frozen list, nothing else.
+
+**The examples** (the user, 2026-11-29: they work for now and are revised later, so keep them all in this one module; "to-do", never "todo", in the lines; fixed fictional names). Correct a line only if it doesn't read as meant, and say so in the hand-off:
+
+- Vitals: `bp 130/85 hr 72`, `temp 37.4 C`, `sugar 142 before breakfast`, `o2 96%`, `weight 154 lb`. Symptoms: `pain 4 left knee`, `headache yesterday 8pm`. Medications: `gave metformin`, `gave tylenol at 2pm`, `skipped metformin`, `refused metformin`, `gave evening meds`. Notes: `slept well`, `n: slept well, ate half of breakfast`. Events: `Dr Lee Friday 2pm`, `e: PT Tuesday 10am`. To-dos: `to-do call pharmacy tomorrow`, `to-do water plants every Monday`, `to-do pick up meds for Sam tomorrow`. Times: `bp 130/85 this morning`. Several at once: `gave metformin at 8am, bp 130/85, slept well`. Commands: `go to meds`, `go to last tuesday`, `planner in a new tab`.
 
 ### Acceptance criteria
 
@@ -153,5 +168,27 @@ Stack: no · Reads: docs/domain/app-shell.md, docs/domain/components.md · Tests
 
 - [ ] In `setup.browser.test.tsx`: the last page has the link to `appUrls.jotHelp`; the pages before it don't.
 - [ ] `risa check --quick "slice hand-off"` passes.
+
+**Blocks:** none.
+
+---
+
+## Slice 7: A ? button that opens the quick tips
+
+Stack: no · Reads: docs/domain/assistant.md, docs/domain/components.md, docs/domain/ui-kit.md · Tests: component · Blocked by: 4 · Check: apps/web/app/components/quick-entry/quickEntryTipsButton.browser.test.tsx
+
+**Item:** B-1184 (its notes are the spec).
+
+### What to build
+
+- An `IconButton` (a question mark from lucide, label "Quick tips", `aria-expanded`, 44px) in the Jot sheet, toggling the tips panel on request, however many focuses were used and after "Hide these tips for good". The "What can I say?" line from slice 4 stays.
+- `useQuickEntryTips` and `QuickEntryTips.tsx`: a panel asked for also shows with a line typed, without hiding the cards. Asking never counts as one of `TIPS_FOCUSES`; closing it (by ? or its X) neither dismisses nor un-dismisses the automatic showing, and its X then reads "Close". Asked for, the panel's words are readable by screen readers. Focus stays in the field.
+- Who sees no Jot (Viewers, B-1153) sees no button.
+- `quickEntryExamples` (`quickEntryCopy.ts`) becomes the tips panel's six lines from B-896's notes (approved 2026-11-29, to-do spelled so): `bp 130/85 hr 72`, `gave metformin at 8am`, `pain 4 left knee`, `Dr Lee Friday 2pm`, `to-do call pharmacy tomorrow`, `gave metformin, bp 130/85, slept well`, still naming the group's own provider and medication; `quickEntryCopy.test.ts` follows. Each must read as the kind it shows; correct one only if it doesn't, and say so.
+
+### Acceptance criteria
+
+- [ ] Component test `quickEntryTipsButton.browser.test.tsx` (new): ? opens the panel after a dismissal and after the focuses are spent, and with a line typed the cards still show; closing it leaves the stored dismissal and count as they were; `aria-expanded` follows; the panel isn't hidden from screen readers when asked for; the field keeps focus; the automatic X still hides for good.
+- [ ] `timelineQuickEntryTips.browser.test.tsx`, `quickEntrySheet.browser.test.tsx` and `quickEntryHelpLink.browser.test.tsx` pass unchanged; `risa check --quick "slice hand-off"` passes.
 
 **Blocks:** none.

@@ -189,6 +189,7 @@ describe("a sheet holding just one box", () => {
     const heading = page.getByRole("heading", { name: "Jot" }).element().getBoundingClientRect();
     const close = page.getByRole("button", { name: "Close" }).element();
     const button = close.getBoundingClientRect();
+    const icon = (await found(() => close.querySelector("svg"))).getBoundingClientRect();
     const hit = getComputedStyle(close, "::before");
     const hitW = parseFloat(hit.width);
     const hitH = parseFloat(hit.height);
@@ -200,6 +201,7 @@ describe("a sheet holding just one box", () => {
       right: edge.right - inner.right,
       bottom: edge.bottom - inner.bottom,
       heading,
+      icon,
       hit: {
         width: hitW,
         height: hitH,
@@ -221,6 +223,9 @@ describe("a sheet holding just one box", () => {
     expect(g.heading.height).toBeGreaterThan(0);
     expect(g.heading.top).toBeGreaterThanOrEqual(g.edge.top);
     expect(g.heading.bottom).toBeLessThanOrEqual(g.inner.top);
+    // The title mirrors Close: outside the box, as far from its edge as the X.
+    expect(Math.abs(g.heading.left - g.edge.left - (g.edge.right - g.icon.right))).toBeLessThanOrEqual(1);
+    expect(g.heading.left).toBeLessThan(g.inner.left);
     // Close's tap area is 44px, inside the card and clear of the box.
     expect(g.hit.width).toBeGreaterThanOrEqual(44);
     expect(g.hit.height).toBeGreaterThanOrEqual(44);

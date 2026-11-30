@@ -8,6 +8,13 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - 2026-11-28 (relayed by the backlog session, ask a471, fixes-bug idle): "Close it out"
 - 2026-11-29 (in this session): "I approve slice 118 (B-346), ask a591: edit apps/web/app/.server/deployEnv.ts, packages/notifications/src/config.ts, their two test files and the comment in routes/web/route.ts, then run prettier and those two test files. Answer a591 with option 1. Make the edits in this session, not in an agent. If one is denied again, stop and show me what was denied."
+- 2026-11-29 (ask a610, slice 135, B-1201): "Yes, the orchestrator edits in its own session: that file and the two test files (groupDelete.int.test.ts, outbox.int.test.ts), then prettier, those tests and the slice check; stop and show any further denial" (that file: `packages/data/src/services/careGroupService.ts`)
+- 2026-11-29 (relayed by the backlog session): "just move them to fixes-bug" and "and tell it to pick them up" (them: B-1206, B-1197)
+- 2026-11-29 (relayed, B-1206): "In a browser (not installed PWA), the sign in page needs the marketing header." Which pages: "All signed-out account pages (Recommended)" (sign-in, reset password, verify email, invite and join links)
+- 2026-11-29 (relayed, cancelling B-1208): "cancel that. it is fine. The menu is fast and the Join the waitlist is really the CTA on marketing"
+- 2026-11-29 (relayed, B-1209; putting it in fixes-bug is the backlog session's reading): "The hamburger menu DOES need some motion, though"
+- 2026-11-29 (relayed, about B-1209): "that is not a blocker to staging deploy"
+- 2026-11-29 (relayed, about a hotfix for these two, since withdrawn): "in runthrough mode so it doesn't wait on me with questions"
 
 **Landing mode: run everything through** (started run-through; land each green wave, clean up, ask only real questions via `pnpm prd ask`).
 
@@ -17,25 +24,16 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 | Slice | Item   | State  | Merge     |
 | ----- | ------ | ------ | --------- |
-| 125   | B-1180 | merged | 668779139 |
-| 126   | B-1181 | merged | e37b5c7fb |
-| 127   | B-1167 | merged | e9b8bc094 |
+| 136   | B-1206 | merged | 5baa255ac |
+| 137   | B-1197 | merged | 26b94d709 |
 
-**Wave 41 landed** (2026-11-29): PR #429 (dev 4eb8397), Codex out of credits (--no-review), CI integration green (run 46284269615) + on the synced tip a32a8498 (run 46284752131); no browser checks needed; to-test `2026-11-29-1140-fixes-bug.md`. B-1135 done (slice 112 merged ff0640f11: the wipe skips `APP_APPEND_ONLY_TABLES`; the audit log has no FKs since 0052). Anchors fixed (slice 106's old inbox path reworded). Slice worktree removed.
+**Wave 51 landed** (2026-11-29): PR #477 (dev a2fb88093), Codex out of credits (--no-review), CI components green (run 46339831504, and 46341335788 on the synced tip). Browser checks by name (before the sync): sign-in, first-sync, session-end, invites, marketing, app-shell pass; phase2, roundtrip, live-notes not run. To-test `2026-11-29-2137-fixes-bug.md`. Merged: 130 B-1194 (36876cfc1), 132 B-1198 (ac10a980f), 133 B-1191 (8c79139d2). 131 (B-1195) withdrawn. Docs folded (auth, api, notifications). Slice worktrees removed. Report filed, with the two denials.
 
-**Wave 43 landed** (2026-11-29): PR #438 (dev fdc7e5f82), Codex out of credits (--no-review), CI integration green (run 46303007418) + on the synced tip 1ffe3d94 (run 46303448698); no browser checks needed; to-test `2026-11-29-1501-fixes-bug.md`. B-1148 done (slice 113 merged 3cd3382b1, fix 3fc44707f: the vital word lists moved to `domain/assistant/quickEntryVitalWords.ts`, off both entry points, since `schemaExports.test.ts` freezes the schema list). Assistant doc folded. Slice worktree removed.
+**Wave 52 landed** (2026-11-29): PR #481 (dev 28f48889f), Codex out of credits (--no-review), CI integration green (run 46344166040); landed on an unsynced tip (3 unrelated dev commits; merge typechecked). Browser checks by name: sign-in, first-sync, session-end, invites, app-shell pass; the rest of the lean set not run. To-test `2026-11-29-2206-fixes-bug.md`. Merged: 134 B-1202 (4f9ab0483), 135 B-1201 (df1957997, edited by the orchestrator on the user's word, a610: the agent's call was denied). B-1201's leftovers are B-1207. Docs folded (auth, notifications, care groups). Slice worktrees removed. Report filed.
 
-**Wave 45 landed** (2026-11-29): PR #456 (dev a0da38d22), Codex out of credits (--no-review), CI components green (run 46321586538) + on the synced tip 1b05f499 (run 46322272031); no browser checks needed; to-test `2026-11-29-1821-fixes-bug.md`. B-1149 done (slice 114 merged c63b2ddd4: box and title share one cell, 2.5rem a level, the table scrolls in its card on a phone). Booklet doc folded. Slice worktree removed. Known limit: print media at a 420 px viewport is 3 px wider than the page with a four-deep tree (fits at Letter).
+**Wave 53, landing:** CI components on c7822703 was `file` (run 46346568248): timelineHeader.browser.test.tsx passed all 33 tests in both zones, then the watchdog stopped shard 5 as hung; blame exit 2 says the branch's (dev's narrowed run was green, 46347424414); the file passed alone three times in each zone, and the tier repeated on the same tip is green (46347712384); the hang is noted on B-752. Browser checks on the built server: sign-in, invites, marketing, session-end, first-sync, app-shell, ui pass (phase2, roundtrip, live-notes, layout-offline not run). PR #483 open; Codex out of credits (review exit 4): land --no-review. Slices 136 (B-1206) and 137 (B-1197), on the user's word though their look is fixes-ui's. Put B-1197's old and new values and measured contrast in the landing report (backlog session's suggestion: land it, the user sees them there). B-1197 for the report: dark `--color-primary-content` oklch(96% 0.018 272.314) → oklch(100% 0 0) (white), light and `primary` unchanged; dark text on solid primary (button rest and focus, chosen options, avatar initials, `bg-primary` span) 4.13 → 4.66, button hover 4.85 → 5.47, held 4.66 → 5.26, checkbox tick, logo strokes and Jot pen 4.13 → 4.66 (icons need 3), pull indicator 3.22 → 3.57; visible: these go from faintly lilac to pure white in dark; marketing bands, numbered steps and the pull indicator were measured on stand-ins. B-1195: ask a616 (close it or build it; defaults to close at 22:40), skeptic s163; on close, `risa backlog` it as dropped with the answer, on build it becomes a later wave's slice. B-1207 went to data-rights-3 and B-1173 to hosting (the backlog session's call; moving grants no approval). Slice 139 (B-1209) is wave 54: it starts after this wave lands and doesn't hold the staging deploy, which waits on B-1206 and B-1197 landing; the backlog session runs it. `slice/fixes-bug/131` holds only reverted commits: deleting it is the user's word.
 
-**Wave 46 landed** (2026-11-29): PR #461 (dev 5e42cb9bc), Codex out of credits (--no-review), CI integration green (run 46324546446) + on the synced tip 00ec9259 (run 46325077968); no browser checks needed; to-test `2026-11-29-1851-fixes-bug.md`. B-1164 done (slice 115 merged 9e77e1670: `tools/textIds.ts`, nine tools), B-1165 done (slice 116 merged 045a64778: alternatives in `tsTerm`, stop-word guard after a send-back). Search and connectors docs folded. Slice worktrees removed. Slice 116's agent disclosed a stray `tail` of other tasks' output, saved by the harness as a 64 MB file in the old session's `tool-results` (path in the report); left for the user.
-
-**Wave 47 landed** (2026-11-29): PR #463 (dev 696ed40e0), Codex out of credits (--no-review), CI full green (run 46327014296); landed on an unsynced tip (one unrelated dev commit; merge typechecked). Browser checks by name on the rebuilt server: sign-in, first-sync, invites pass; the rest of the lean set not run (`--changed` expands to all of it; the user doesn't want that unasked). To-test `2026-11-29-1919-fixes-bug.md`. Merged: 117 B-344 (5b783c764), 118 B-346 (3b68af4b3, edited by the orchestrator on the user's word, a591), 119 B-349 (22748397b), 120 B-345 (ba0413a0a). Docs folded. Slice worktrees removed. Permission denials ("Undermining Oversight"): told in the report.
-
-**Wave 48 landed** (2026-11-29): PR #467 (dev ebee3ee88), Codex out of credits (--no-review), CI full green (run 46329940430); landed on an unsynced tip (4 unrelated dev commits; merge typechecked). Browser checks by name: sign-in, first-sync, session-end, invites, marketing pass. To-test `2026-11-29-1949-fixes-bug.md`. Merged: 121 B-1174 (9b801c0a0), 122 B-1175 (c8511d2f8), 123 B-1176 (d70d085d2), 124 B-1177 (145443a56). Docs folded (api, auth, notifications, admin). Slice worktrees removed. Slice 123's one denial (a bundled script, parse uncertainty; nothing ran) is in the report.
-
-Wave 49 in flight (2026-11-29, after a restart; no landing journal; synced to dev 81576a4e3 first): slices 125-127 on opus.
-
-**Next:** B-1173 waits: a marker row needs a migration and a live step of the user's (med-intervals-2 has landed, so its hot files no longer block it). Held: B-750, B-752 (ci-flakes); B-1046 open for report 2. A denied agent edit goes to the user, never to another agent or route. `risa browser` takes one check per call.
+**Held:** B-750, B-752 (ci-flakes); B-1046 open for report 2. A denied agent edit goes to the user, never to another agent or route. `risa browser` takes one check per call; `risa serve fixes-bug --restart` needs the name.
 
 ## Wave 1
 
@@ -1408,3 +1406,150 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/connectors.md, docs/domain
 - **Dose text stays unambiguous:** an id goes at the end of its line, after the dose, unit and time, never between them; a line's wording is otherwise as it is. Where one medication repeats on many dose lines, say its id once on its heading line if there is one.
 - `IDS_PENDING_B1167` is removed with its uses, so the shared test covers all read tools; add a `said(...)` line for each of the five. An id left out needs its reason in `LEFT_OUT`.
 - Update only test expectations in this file that the new text changes; another test file that breaks is named in the hand-off.
+
+## Wave 50
+
+The last leftovers of waves 48 and 49. A tool call that's denied is not retried or reached another way: stop and say in the hand-off what was denied. Anything set or run on a live service is the user's step.
+
+### Slice 128: an invite sign-up writes the account and its password together (B-1186)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/auth.md · Tests: integration · Model: opus · Check: packages/auth/src/auth.int.test.ts
+
+`signUpWithTicket` (`packages/auth/src/tickets.ts`) calls `createUser` then `linkAccount` outside a transaction: when the second fails, the new row stays without a password and the catch takes it for a concurrent sign-up (`risa backlog show B-1186`; by reading: confirm with a failing test first).
+
+- The user row and its credential account are written in one transaction, the way `signUpWithAccessCode` does it: a failure leaves neither, and is thrown or returned as an error (never `accountExists` or the link's "new account" answer). What `createUser` and `linkAccount` set or run today (read Better Auth 1.7.25's source: hooks, defaults, normalized email, `emailVerified`, `createdBy`/`updatedBy`) is kept; say in the hand-off what each did and how it's kept.
+- A true concurrent sign-up with one inbox (one address, or two aliases) still answers as now, for an email invite and for a link. The legal acceptance stays after the commit, as `recordInviteSignUp` says. The limits, the hashing before the lookup and the link's use count don't move. A failure that isn't the unique email key is never looked up as "taken".
+- Keep the error's logging as it is: no value of it printed (docs/domain/api.md, _Logging_; `authLogger.int.test.ts` pins the failing path and may need the new one; name it in the hand-off if so).
+- Integration tests: the credential write fails (email invite, and link) and no user row is left, the answer isn't "exists" or "created", and a second try with the same invite then succeeds and can sign in; two concurrent sign-ups with one inbox leave one account with a password.
+
+### Slice 129: a render error inside a Suspense boundary is logged for bots and the SPA shell (B-1187)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/api.md · Tests: unit · Model: opus · Check: apps/web/app/entryServer.test.ts
+
+In `apps/web/app/entry.server.tsx`, `shellRendered` is set only in the ready callback, which is `onAllReady` for bots and the SPA shell, so an error after the shell is neither rejected nor logged there (`risa backlog show B-1187`; by reading: confirm with a failing test first).
+
+- The shell counts as rendered at `onShellReady` in every mode; the response is still sent at the same point as today (`onAllReady` for bots and SPA mode). An error in the shell still rejects and is logged once, by `handleError`, never twice. The answer's status stays 500 for a bot whose content failed.
+- A failed prerender of the native SPA shell must still fail the build and say why in the build's output (as slice 125 checked it); say in the hand-off how you checked it, and what an error inside a boundary does to the prerender before and after.
+- Unit tests: a bot's document and SPA mode, each with an error inside a boundary, log it once with no marker; a shell error in each logs nothing from `onError`; a normal document is as it was.
+
+## Wave 51
+
+Leftovers of wave 50, and one from data-rights-2's review. A tool call that's denied is not retried or reached another way: stop and say in the hand-off what was denied. Anything set or run on a live service is the user's step.
+
+### Slice 130: an access code's concurrent sign-up answers as an existing account (B-1194)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/auth.md · Tests: integration · Model: opus · Check: packages/auth/src/auth.int.test.ts
+
+`signUpWithAccessCode` (`packages/auth/src/tickets.ts`) looks the inbox up only on `db:transaction`, but the unique email key's failure comes back as `baseModel:create`, so a concurrent sign-up is a 500 (`risa backlog show B-1194`; confirm with a failing test first).
+
+- The lookup runs on `isInboxTaken(result)`, as `signUpWithTicket` does, and on nothing else: any other failure is returned as it is.
+- The losing sign-up answers exactly as an address with an account does, in every state: a code the winner's redemption used up or made unusable, or a refused group, must be refused as `accessCodeService.refusal` says for that path, or the hand-off says why the two can't differ. The owner's email is sent once per losing sign-up, as now; nothing is left behind and the code's use count moves once.
+- Integration tests: two concurrent sign-ups with one inbox (one address, and two aliases) leave one account, one group and one use, and the loser gets the existing-account answer; an unrelated failed write is returned as its own error with no lookup and no email.
+
+### Slice 131: a one-use invite link can be retried after its account write fails (B-1195)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/auth.md, docs/domain/care-groups.md · Tests: integration · Model: opus · Check: packages/auth/src/auth.int.test.ts, packages/data/src/services/careGroupInvite.int.test.ts
+
+Blocked by slice 130 (same file). A link's use is counted before the account is written, and `careGroupInviteService.ticketFor` refuses a used-up link before `useLinkForSignUp` can recognize the address's earlier use, so the person's retry is `ticket:invalid` (`risa backlog show B-1195`; confirm with a failing test first).
+
+- (Changed at the send-back: letting a counted address retry a used-up link told a holder who had tried.) When this call counted a use and the account write then fails, other than on the taken inbox, the use is given back in one transaction under the link's row lock (marker taken, count less one), and the write's own error is returned. A used-up link answers as before, to every address.
+- The use stays counted before the lookup and for an address with an account too; those and a lost race never get it back, and the answers and limits stay alike (B-333).
+- Every other caller of `ticketFor` behaves as before. Leave `packages/data/src/services/linkSignUpUses.ts` alone (data-rights-2 changes it); if the fix needs it, stop and say so.
+- Integration tests: a failed write gives the use back and the retry counts one; an address with an account and a lost race keep theirs; a release that fails still returns the write's error.
+
+### Slice 132: a first-pass render error inside a Suspense boundary is logged (B-1198)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/api.md · Tests: unit · Model: opus · Check: apps/web/app/entryServer.test.ts
+
+In `apps/web/app/entry.server.tsx`, React calls `onError` before `onShellReady` for an error thrown in a boundary on the first pass; the shell then succeeds, so neither `onError` nor `handleError` logs it (`risa backlog show B-1198`; confirm with a failing test first).
+
+- Errors before the shell are held, logged through `logRenderError` at `onShellReady`, and dropped at `onShellError`, where the rejection reaches `handleError`. Each error is logged once, never twice, in every mode (normal, bot, SPA shell). If a boundary error is held and a different error then fails the shell, the shell's error is logged by `handleError`; say in the hand-off what happens to the held one and why.
+- The answer's status and the point it is sent don't change; an aborted request prints nothing.
+- The native SPA prerender still fails the build as today on a failing render, and now says why for a first-pass boundary error too; say in the hand-off how you checked it.
+- Unit tests: a first-pass boundary error in each mode is logged once with no marker; a shell error logs nothing from `onError`; a boundary error followed by a shell error; the later-content cases of slice 129 stay green.
+
+### Slice 133: mail skipped at a group's deletion is purged (B-1191)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/notifications.md, docs/domain/care-groups.md · Tests: integration · Model: opus · Check: packages/notifications/src/outbox.int.test.ts, packages/data/src/services/groupDelete.int.test.ts
+
+`careGroupService.skipGroupMail` sets no `sent_at`, and `purgeSent` (`packages/notifications/src/outbox.ts`) filters on it, so those rows keep their recipient and bodies for good (`risa backlog show B-1191`; by reading: confirm with a failing test first).
+
+- A row skipped as `groupDeleted` gets `sentAt` now, so it's purged on the usual schedule. Look for every other place that sets a terminal status without `sentAt` and list each in the hand-off.
+- Rows already skipped with no `sent_at` are purged too, in the existing sweep and without a migration or a hand-run step: `purgeSent` falls back to the row's `updated_at` for a purgeable status with no `sent_at`. It stays batched and oldest first; say in the hand-off what index the delete uses. `pending`, `sending` and `failed` rows are never purged by this.
+- Check what becomes of a row that is `sending` when its group is deleted (`skipGroupMail` touches only `pending`): it must not be sent again after the deletion if its claim goes stale. If that needs more than a small change here, change nothing for it and describe it in the hand-off for its own item.
+- Don't edit `accountDeletionService.ts` (data-rights-2's).
+- Integration tests: a skipped row gets `sentAt`; an old one with none is purged and a recent one isn't; `pending`, `sending` and `failed` rows of the same age stay.
+
+## Wave 52
+
+Leftovers of wave 51. A tool call that's denied is not retried or reached another way: stop and say in the hand-off what was denied. Anything set or run on a live service is the user's step. The repo is public: keep commit subjects, comments and docs about slice 134 general.
+
+### Slice 134: a sign-up refuses input it can't store before it looks the address up (B-1202)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/auth.md · Tests: integration · Model: opus · Check: packages/auth/src/auth.int.test.ts
+
+Input the sign-up accepts but the database refuses fails only where a row is written (`risa backlog show B-1202`; the confirming test is `git show 3a3e91aa1`, on `slice/fixes-bug/131`: bring the test over, never merge or push that branch).
+
+- Every value a sign-up writes or looks up by is checked before anything is counted, hashed or looked up, so a refusal is the same for every address and spends nothing. Go through each value of each ticket kind (the group's fields too) and say in the hand-off what can still make its write fail.
+- The check sits in one place every sign-up passes, not only in a form or an API schema. Reuse an existing error where one fits; `packages/data/src/errors/care-groups.ts` is data-rights-2's, so leave it alone.
+- Valid input, non-Latin names and emoji included, signs up as before. An access code's refusals stay alike for both kinds of address.
+- Integration tests, for a link and for an access code: the answer, the use count, the accounts and the mail are the same for an address with an account and for a new one.
+
+### Slice 135: mail being sent when its group is deleted isn't sent again (B-1201)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/notifications.md, docs/domain/care-groups.md · Tests: integration · Model: opus · Check: packages/data/src/services/groupDelete.int.test.ts, packages/notifications/src/outbox.int.test.ts
+
+`careGroupService.skipGroupMail` takes only `pending` rows, so a `sending` one with a stale claim, or whose send fails, can go out after the deletion; and the rows it skips keep their body until the purge (`risa backlog show B-1201`; by reading: confirm with failing tests first).
+
+- A `sending` row stays `sending`, so a send that succeeds is still recorded (provider id, later bounces, the redaction), but it gets `expires_at` now: a stale claim or a retry is then skipped as `expired` by the code already there. If that doesn't hold in some order of events (the claim read before the deletion commits, a lock wait), say which and fix only what is small.
+- A row skipped at the deletion loses its HTML and text whatever its kind, as redacted mail does. Nothing else about it changes.
+- Don't edit `accountDeletionService.ts` (data-rights-2's), add no migration. Note in the hand-off how the purge's undated statement plans (EXPLAIN on the test database); change nothing for it.
+- Integration tests: a stale `sending` row and a failed send of a deleted group are never sent again and end blanked; a send that succeeds is recorded as sent; another group's mail is untouched; a skipped row has no body.
+
+## Wave 53
+
+The user asked for both (Status, _From the user_). A tool call that's denied is not retried or reached another way: stop and say in the hand-off what was denied.
+
+### Slice 136: signed-out account pages show the marketing header in a browser (B-1206)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/auth.md, docs/domain/marketing.md, docs/domain/components.md · Tests: component · Model: opus
+
+Sign-in, reset password, verify email, invite and join all sit in `AuthCard` (`apps/web/app/routes/account/AuthCard.tsx`), which has no header. Show the marketing one (`routes/marketing/layout/MarketingHeader.tsx`) above the card, in one place, so all five get it.
+
+- Reuse `MarketingHeader` itself (moved to a shared place only if an import rule needs it); no second header, no copied links.
+- Shown in a browser; not in the installed PWA (`display-mode: standalone`, decided in CSS so the server-rendered page never flashes it; the existing `STANDALONE_QUERY` uses the same query), and not in the native build (marketing routes are web only). Native must not bundle links that don't exist there.
+- The card stays centered in what's left of the screen, and the page doesn't scroll just because of the header at a phone height where it fits. Hidden, the layout is as today.
+- One `main` per page, a skip link if the header puts links before it (reuse marketing's), and the mobile menu works. The header's own Sign in link staying on `/sign-in` is fine.
+- `MarketingHeader`'s look on marketing pages is unchanged. Marketing analytics must not load on these pages (Compliance); say in the hand-off how you checked. No new app chunk loads on marketing pages.
+- Don't change what any form does, and leave `packages/auth` alone.
+- Component tests: each of the five pages shows the header; it's hidden in standalone; absent in the native build.
+
+### Slice 137: text on solid primary in dark reaches 4.5:1 (B-1197)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/ui-kit.md, docs/domain/components.md · Tests: unit, component · Model: opus
+
+`primary-content` on solid `primary` in dark measures about 4.13:1 (slice fixes-ui/143, on the tabs' count badge).
+
+- Measure first, in both themes, with the real computed colors: `btn-primary` (rest, hover, focus, active), `bg-primary` surfaces, the count badge, the Jot pen on its disc. Say which are under 4.5:1 for text (3:1 for icons).
+- Fix the token in one place (`apps/web/app/app.css`, the dark theme), by the smallest change that brings every text pair to 4.5:1. Prefer changing `primary-content`; change `primary` itself only if that can't reach it, and then check everything derived from `primary` (`primary-ink`, nav fills, Jot, focus outline). Light is unchanged unless it fails too.
+- Put a table in the hand-off: token, old value, new value, and the measured contrast before and after per surface. The orchestrator copies it into the report.
+- Test: the contrast of each pair in both themes, computed from the real CSS (look for an existing contrast test to extend).
+- Stay out of `components/quick-entry/` and the other hot files of quick-entry-4.
+
+### Slice 138: cancelled by the user before it started (B-1208)
+
+## Wave 54
+
+A tool call that's denied is not retried or reached another way: stop and say in the hand-off what was denied.
+
+### Slice 139: the marketing header's phone menu opens and closes with motion (B-1209)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/marketing.md, docs/domain/components.md · Tests: component · Model: opus
+
+Edits the header slice 136 reuses. `MarketingHeader`'s menu below `md` appears and disappears at once (`hidden={!open}`). The user wants motion, and likes that the menu is fast.
+
+- The panel opens and closes with a short slide or height change plus fade, using `docs/domain/components.md`'s _Motion_ rules and tokens (`--motion` for what opens and closes, unless `--motion-fast` fits "quick" better: say which and why; the existing shared way if there is one, before a new one). Reduced motion: none.
+- Closed, the panel is out of the tab order and hidden from assistive technology as today (during the closing motion too), and it adds no height. A tap during the motion works: it reverses, never blocks.
+- The menu's content, links, Escape, focus return and close-on-choose don't change, and neither does `md` and up. It works the same on the account pages (slice 136). No script-driven animation, no dependency; a prerendered page shows no flash or motion on load.
+- The header doesn't shift the page's content differently from today.
+- Component tests: opening and closing end in the right state; a closed menu's links are unreachable by Tab, also mid-close; a quick double tap; reduced motion has no transition.
