@@ -20,7 +20,7 @@ import { ENGLISH, type Words } from "../../../i18n/words";
 import { careGroupSchema } from "../care-groups/careGroup";
 import { careRecipientSchema } from "../profiles/careRecipient";
 import { audits, id, timestamps } from "../core/columns";
-import { intervalText } from "./intervalRule";
+import { intervalText } from "./intervalText";
 import {
   isPassSlot,
   medicationScheduleZSchema,

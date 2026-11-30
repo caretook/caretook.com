@@ -1,5 +1,5 @@
 import { WRITER_ROLES, completesOnlyAssigned, hasGroupRole } from "../../constants/roles";
-import { repeatText } from "../appointments/repeatRule";
+import { repeatText } from "../appointments/repeatText";
 import { localDate } from "../core/entryTiming";
 
 // The todos' pure rules (client-safe): the one place that says what state a

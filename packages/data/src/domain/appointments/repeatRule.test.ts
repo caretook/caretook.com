@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { timelineEntryContentZSchema } from "../../db/schema/timeline/timelineEntry";
 import { appointmentSeriesCreateZSchema } from "../../db/schema/appointments/appointmentSeries";
-import { parseRule, repeatText, ruleText, seriesVisitId } from "./repeatRule";
+import { parseRule, ruleText, seriesVisitId } from "./repeatRule";
+import { repeatText } from "./repeatText";
 
 const GROUP = "00000000-0000-4000-8000-000000000001";
 const SERIES = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0001";
