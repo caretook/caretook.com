@@ -18,7 +18,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 | Slice | Item   | State                    | Merge |
 | ----- | ------ | ------------------------ | ----- |
 | 134   | B-1202 | in flight, agent on opus |       |
-| 135   | B-1201 | in flight, agent on opus |       |
+| 135   | B-1201 | blocked: denied, asking  |       |
 
 **Wave 46 landed** (2026-11-29): PR #461 (dev 5e42cb9bc), Codex out of credits (--no-review), CI integration green (run 46324546446) + on the synced tip 00ec9259 (run 46325077968); no browser checks needed; to-test `2026-11-29-1851-fixes-bug.md`. B-1164 done (slice 115 merged 9e77e1670: `tools/textIds.ts`, nine tools), B-1165 done (slice 116 merged 045a64778: alternatives in `tsTerm`, stop-word guard after a send-back). Search and connectors docs folded. Slice worktrees removed. Slice 116's agent disclosed a stray `tail` of other tasks' output, saved by the harness as a 64 MB file in the old session's `tool-results` (path in the report); left for the user.
 
