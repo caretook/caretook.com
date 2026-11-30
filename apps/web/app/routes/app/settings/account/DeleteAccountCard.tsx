@@ -41,6 +41,7 @@ export function DeleteAccountCard({ userId, email }: { userId: string; email: st
   const { blockers, loadFailed, retry, busy, error, remove } = useDeleteAccount(userId, online);
   const [open, setOpen] = useState(false);
   const blocked = online && !!blockers?.length;
+  const ready = online && blockers?.length === 0;
 
   return (
     <SettingsCard id="delete-account" title="Delete my account">
@@ -48,7 +49,7 @@ export function DeleteAccountCard({ userId, email }: { userId: string; email: st
         <p>{DELETE_GOES}</p>
         <p>{DELETE_STAYS}</p>
         {blocked && <BlockerList groups={blockers} />}
-        {(busy || (online && blockers?.length === 0)) && (
+        {(busy || ready) && (
           <Button
             variant="dangerQuiet"
             icon={Trash2}
@@ -72,14 +73,17 @@ export function DeleteAccountCard({ userId, email }: { userId: string; email: st
         )}
         <Message tone="error">{!blocked && error}</Message>
       </div>
-      <ConfirmDelete
-        open={open}
-        email={email}
-        online={online}
-        waiting={sync?.waiting ?? 0}
-        onConfirm={(typed) => void remove(typed)}
-        onClose={() => setOpen(false)}
-      />
+      {/* Only with its button; one already open stays when the connection drops. */}
+      {(ready || open) && (
+        <ConfirmDelete
+          open={open}
+          email={email}
+          online={online}
+          waiting={sync?.waiting ?? 0}
+          onConfirm={(typed) => void remove(typed)}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </SettingsCard>
   );
 }

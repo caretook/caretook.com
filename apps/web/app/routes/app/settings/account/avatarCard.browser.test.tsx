@@ -27,6 +27,7 @@ const server = (start: { color: string | null; icon: string | null }) => {
   const calls = apiCalls();
   const api = calls.record({
     "me.get": () => ({ id: TEST_USER.id, avatar }),
+    "account.deleteBlockers": () => [],
     "me.setAvatar": (input) => {
       avatar = input as typeof avatar;
       return { avatar };
@@ -40,8 +41,8 @@ const radio = (group: string, name: string) =>
   page.getByRole("radiogroup", { name: group }).getByRole("radio", { name, exact: true });
 // The radio is visually hidden and its swatch sits over it: a tap lands on the swatch.
 const choose = (group: string, name: string) => userEvent.click(radio(group, name), { force: true });
-const save = () =>
-  userEvent.click(page.getByRole("region", { name: "Avatar" }).getByRole("button", { name: "Save" }));
+const card = () => page.getByRole("region", { name: "Avatar" });
+const save = () => userEvent.click(card().getByRole("button", { name: "Save" }));
 
 beforeEach(() => forgetMyAvatar());
 
@@ -56,7 +57,7 @@ describe("the Avatar card", () => {
     expect(calls.of("me.setAvatar")).toEqual([]);
 
     await save();
-    await expect.element(page.getByRole("status")).toBeVisible();
+    await expect.element(card().getByRole("status")).toBeVisible();
     expect(calls.of("me.setAvatar")).toEqual([{ color: "jade", icon: "bird" }]);
     expect(stored()).toEqual({ color: "jade", icon: "bird" });
   });
@@ -80,7 +81,7 @@ describe("the Avatar card", () => {
     await choose("Color", "Default");
     await choose("Icon", "Default");
     await save();
-    await expect.element(page.getByRole("status")).toBeVisible();
+    await expect.element(card().getByRole("status")).toBeVisible();
     expect(calls.of("me.setAvatar")).toEqual([{ color: null, icon: null }]);
     expect(preview().element().hasAttribute("data-avatar-color")).toBe(false);
   });
@@ -91,7 +92,7 @@ describe("the Avatar card", () => {
     await renderWithDevice({ route: ROUTES, url: "/app/settings/account", api, connected: true });
     await choose("Color", "Rose");
     await save();
-    await expect.element(page.getByRole("alert")).toBeVisible();
+    await expect.element(card().getByRole("alert")).toBeVisible();
     await expect.element(preview()).toHaveAttribute("data-avatar-color", "rose");
   });
 
@@ -119,7 +120,13 @@ describe("choosing offline", () => {
     await choose("Color", "Jade");
     await choose("Icon", "Bird");
     await save();
-    await expect.element(page.getByRole("status").filter({ hasText: /on this device/ })).toBeVisible();
+    await expect
+      .element(
+        card()
+          .getByRole("status")
+          .filter({ hasText: /on this device/ }),
+      )
+      .toBeVisible();
     await expect.element(preview()).toHaveAttribute("data-avatar-color", "jade");
     await expect.element(header()).toHaveAttribute("data-avatar-icon", "bird");
 
@@ -141,7 +148,13 @@ describe("back online", () => {
     await renderWithDevice({ route: ROUTES, url: "/app/settings/account", api, frame: true });
     await choose("Color", "Rose");
     await save();
-    await expect.element(page.getByRole("status").filter({ hasText: /on this device/ })).toBeVisible();
+    await expect
+      .element(
+        card()
+          .getByRole("status")
+          .filter({ hasText: /on this device/ }),
+      )
+      .toBeVisible();
 
     if (setAvatar) api["me.setAvatar"] = setAvatar;
     window.dispatchEvent(new Event("online"));
