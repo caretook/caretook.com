@@ -1,4 +1,5 @@
 import type { Language } from "../db/schema/app-shell/language";
+import type { TranslateMessage } from "./messageText";
 
 import { DEFAULT_LANGUAGE } from "../db/schema/app-shell/language";
 
@@ -38,6 +39,8 @@ export type AnyTranslation = {
   readonly text: Text;
   /** The English it's looked up by, when no screen brings that (errors): it loads with the translation. */
   readonly english?: Namespace;
+  /** Finds a message in it by that English (errors). It comes with the translation, so English loads none of it. */
+  readonly translate?: TranslateMessage;
 };
 
 /** The translation of one namespace: `satisfies` it, so a missing or extra key fails the type check. */

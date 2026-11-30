@@ -10,8 +10,6 @@ import type { AnyTranslation } from "./namespace";
 export { createText } from "./create";
 export { auth } from "./en/auth";
 export { common } from "./en/common";
-export { messageKey } from "./messageKey";
-export { translatedMessage } from "./messageText";
 export { planText } from "./en/planText";
 export { passText } from "./en/passText";
 export { medicationText } from "./en/medicationText";
@@ -20,6 +18,7 @@ export type { LabelMap } from "./labelWords";
 export { ENGLISH, listWords, wordsOf } from "./words";
 export type { Words } from "./words";
 export { defineNamespace, localeOf, SOURCE_LANGUAGE } from "./namespace";
+export type { TranslateMessage } from "./messageText";
 export type { CatalogName, Catalogs } from "./types";
 export type { AnyTranslation, Namespace, Review, Text, Translated, Translation } from "./namespace";
 

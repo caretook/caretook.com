@@ -6,12 +6,11 @@ import {
   LANGUAGE_COOKIE,
   LANGUAGE_COOKIE_MAX_AGE_SECONDS,
   languageFromCookies,
-  parseLanguage,
   resolveLanguage,
   type Language,
 } from "@caretook/data/language";
 import { loadTranslations } from "@caretook/data/i18n";
-import { deviceText, register } from "./text";
+import { addTranslation, deviceText } from "./text";
 import { loadingText } from "./textLoading";
 
 /** The device's own copy of the choice, in localStorage: what an offline or native start reads. */
@@ -77,16 +76,13 @@ export const applyLanguage = async (language: Language): Promise<boolean> => {
     const groups = await loadingText(() =>
       Promise.all([loadTranslations(language, "public"), loadTranslations(language, "app")]),
     );
-    for (const { ns, text, english } of groups.flat()) {
-      if (!deviceText.hasResourceBundle(language, ns)) deviceText.addResourceBundle(language, ns, text);
-      if (english) register(deviceText, english);
-    }
+    for (const translation of groups.flat()) addTranslation(language, translation);
   } catch (e) {
     console.warn("Couldn't load the language's text", e);
     return false;
   }
   if (wanted !== language) return false;
-  if (parseLanguage(deviceText.language) !== language) await deviceText.changeLanguage(language);
+  if (deviceText.language !== language) await deviceText.changeLanguage(language);
   return true;
 };
 

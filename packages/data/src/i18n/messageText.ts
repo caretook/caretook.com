@@ -5,6 +5,9 @@ import type { Text } from "./namespace";
 import { messageKey } from "./messageKey";
 import { localeOf, SOURCE_LANGUAGE } from "./namespace";
 
+/** How a message finds its words; null when they aren't known. */
+export type TranslateMessage = (text: i18n, message: string, language: Language) => string | null;
+
 /** A key looked up by value, which `t`'s own types can't check. */
 type Say = (key: string, values?: Record<string, string>) => string;
 
@@ -50,7 +53,7 @@ const held = (text: i18n, language: Language, name: string, value: string) => {
  * catalog doesn't know it. `text` holds `errors` and `labels` in English and
  * in `language`.
  */
-export const translatedMessage = (text: i18n, message: string, language: Language): string | null => {
+export const translatedMessage: TranslateMessage = (text, message, language) => {
   const source = language === SOURCE_LANGUAGE ? undefined : english(text, "errors");
   const match = source && messageKey(source, message);
   if (!match) return null;

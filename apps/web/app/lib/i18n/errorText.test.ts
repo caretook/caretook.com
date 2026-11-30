@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/client";
 import { timeZoneZSchema } from "@caretook/data/schema";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { errorText, messageText } from "./errorText";
 import { applyLanguage } from "./language";
 
@@ -56,5 +56,17 @@ describe("messageText", () => {
 
   it("leaves a message it doesn't know", () => {
     expect(messageText("Something new", "es")).toBe("Something new");
+  });
+
+  it("stays English until the language's text is here", async () => {
+    vi.resetModules();
+    const fresh = await import("./errorText");
+    const { applyLanguage: apply } = await import("./language");
+    expect(fresh.messageText("Unknown time zone", "es")).toBe("Unknown time zone");
+    await apply("es");
+    expect(fresh.messageText("Unknown time zone", "es")).toBe("Zona horaria desconocida");
+    expect(fresh.messageText("Unknown time zone")).toBe("Zona horaria desconocida");
+    await apply("en");
+    expect(fresh.messageText("Unknown time zone")).toBe("Unknown time zone");
   });
 });

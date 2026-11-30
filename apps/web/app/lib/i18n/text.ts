@@ -1,7 +1,7 @@
 // The text in use: on the device one i18next instance, which changes language
 // in place; on the server one per request (.server/text.ts).
 import type { i18n, TFunction } from "i18next";
-import type { CatalogName, Namespace } from "@caretook/data/i18n";
+import type { AnyTranslation, CatalogName, Namespace, TranslateMessage } from "@caretook/data/i18n";
 
 import { DEFAULT_LANGUAGE, parseLanguage, type Language } from "@caretook/data/language";
 import { common, createText, SOURCE_LANGUAGE } from "@caretook/data/i18n";
@@ -32,9 +32,31 @@ export const activeText = (): i18n => requestText() ?? deviceText;
 /** The language this code's words are in (for a component, `useLanguage`). */
 export const activeLanguage = (): Language => parseLanguage(activeText().language) ?? DEFAULT_LANGUAGE;
 
-/** Adds a namespace's English, once, so it ships with the screen that imports it. */
-export const register = (text: i18n, { ns, text: entries }: Namespace) => {
-  if (!text.hasResourceBundle(SOURCE_LANGUAGE, ns)) text.addResourceBundle(SOURCE_LANGUAGE, ns, entries);
+/**
+ * Finds a schema's or a service's message in another language's words, for
+ * `errorText.ts`. It comes with that language's chunk (`addTranslation`), or on
+ * the server from .server/text.ts; until then messages stay English. Here
+ * because the entry sets it and shouldn't load `errorText.ts`.
+ */
+export let translateMessage: TranslateMessage | undefined;
+export const setTranslateMessage = (translate: TranslateMessage) => {
+  translateMessage = translate;
+};
+
+/** Adds a namespace's text, once. English unless told: it ships with the screen that imports it. */
+export const register = (
+  text: i18n,
+  { ns, text: entries }: Pick<Namespace, "ns" | "text">,
+  language: Language = SOURCE_LANGUAGE,
+) => {
+  if (!text.hasResourceBundle(language, ns)) text.addResourceBundle(language, ns, entries);
+};
+
+/** Adds a namespace's translation to the device's text, once, with what it brings of its own. */
+export const addTranslation = (language: Language, translation: AnyTranslation) => {
+  register(deviceText, translation, language);
+  if (translation.english) register(deviceText, translation.english);
+  translateMessage ??= translation.translate;
 };
 
 /**

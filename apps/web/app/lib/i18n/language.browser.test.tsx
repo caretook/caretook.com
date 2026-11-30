@@ -10,10 +10,11 @@ import { renderWithDevice } from "../../../test/device";
 import { TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
 import { labelled } from "../../../test/required";
+import { RichText } from "./RichText";
 import { applyLanguage, LANGUAGE_KEY, readDevice, startLanguage } from "./language";
 import { useSavedLanguage } from "./savedLanguage";
 import { deviceText } from "./text";
-import { RichText, useText } from "./useText";
+import { useText } from "./useText";
 
 // Nobody is signed in, and the password is always wrong.
 const realFetch = window.fetch.bind(window);

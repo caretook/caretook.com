@@ -10,25 +10,27 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 (751fd1eb4), 2 (421dfffbe) and 3 (137c58b3d, PR #508, tier components, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded.** Wave 4: slice 32 handed off and merged (a27e55530) 2026-11-30; CI full green on c6535652 (run 46391051579), PR #509 open, browser checks sign-in, phase2, roundtrip and layout-offline pass; review and landing are next. Its worktree stays until green. B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 (751fd1eb4), 2 (421dfffbe), 3 (137c58b3d) and 4 (91e9621bb, PR #509, tier full green, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded.** No slice in flight; wave 5 (slice 61) is merged and not landed. CI: components green on d792c2f5 (run 46395198017) after a first run (46393929014) with verdict `time` (every test passed, shard 5 took 362 s against 360 s); B-1230 (CI component shards run close to their 360 s cutoff) filed. Browser check sign-in passed on the rebuilt server. B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
 
 **Plan skeptic (2026-11-30):** send-back (s166), reworked, then **go** (s167); its six minor findings are applied, and the three `assumed` choices need no question. The re-split is final; its draft is deleted.
 
-**Next:** (1) the wave's CI, land wave 4, then 61, 33 and 34, each alone in its wave (B-209 is already claimed). A wave that only moves text needs its CI tier as usual. (2) Recheck the sizes after slice 32, after wave 9 (the first builders) and after wave 12 (the first sweeps): the estimates aren't calibrated on a finished sweep. (3) Docs of slices 32 to 34 as _Fold_ says.
+**Next:** slice 61 is merged (70c2824d3); its wave's CI run, then land (PR, Codex), `risa rm i18n-61` once green, rotate. Then 33 and 34, each alone. 61 took 122k tokens against 55k planned (2.2 times; 32 was 2.4), so expect about 180k for 33 and 155k for 34: no split, but each is told to commit whole parts and hand back the rest past 150k. Recheck sizes after wave 9 (the first builders) and wave 12 (the first sweeps). `risa browser` takes one check name; run several one by one.
+
+**From slice 61:** later slices that add text chunks add translations through `addTranslation` and keep `errors` with its `translate` in a chunk every switch loads (slice 34 moves it to `public`). The lookup slot is in `lib/i18n/text.ts` (the entry sets it); `.server/text.ts` sets the server's, with no test of its own. RichText's move saves nothing yet (no reader).
 
 **From slice 32:** `searchCount` and `repeatUnit` have no reader through `labelWords`; the first to read them needs a counted way. Docs folded (i18n.md, data-layer.md).
 
 **Issues:** `check-plan.mjs` takes minutes on this plan (`sliceWaves` in Risa walks every path with no memo); the backlog session was asked to file it for Risa. Give it a long timeout; `risa anchors` may be slow too once this plan is in `dev`. Not a blocker. 33's margin under 388,500 is 200 to 1,100 B, estimated.
 
-**Sizes:** after slice 32 `app` 391,052 of a 392,954 ceiling (2,552 over 388,500); entry 132,807; root 143,373. Slice 32 took 156k tokens against 65k planned. Slice 12 took 259k tokens for five builders and a test, so each builder slice here is a few short ones.
+**Sizes:** after slice 61 `app` 390,299 of a 392,954 ceiling (1,799 over 388,500, so slice 33's estimated 2,000 to 2,900 B covers it); entry 132,797; root 143,359. Slice 12 took 259k tokens for five builders and a test, so each builder slice here is a few short ones.
 
 | Slice | Wave | State        | Merge     |
 | ----- | ---- | ------------ | --------- |
 | 1     | 1    | landed       | 2011a9c90 |
 | 2     | 2    | landed, part | 0896cbaf1 |
 | 12    | 3    | landed, part | f7ff6ee79 |
-| 32    | 4    | merged       | a27e55530 |
-| 61    | 5    | not started  |           |
+| 32    | 4    | landed       | a27e55530 |
+| 61    | 5    | merged       | 70c2824d3 |
 | 33    | 6    | not started  |           |
 | 34    | 7    | not started  |           |
 | 13    | 8    | not started  |           |
