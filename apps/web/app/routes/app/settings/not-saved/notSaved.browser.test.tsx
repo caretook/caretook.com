@@ -241,7 +241,7 @@ describe("a set-aside change (B-286)", () => {
     const openAs = async (cookie: string) => {
       const opened = await openPage(() => ({ results: [{ id: MEDICATION, status: "applied" }] }));
       const session = { cookie };
-      const answered = window.fetch;
+      const answered = window.fetch.bind(window);
       window.fetch = (input, init) => {
         const request = new Request(input, init);
         const named = request.headers.get("x-caretook-user");
