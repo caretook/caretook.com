@@ -35,7 +35,7 @@ const setup = async () => {
       kind === "symptom"
         ? { name: "Headache" }
         : kind === "vital"
-          ? { readings: [{ type: "heartRate", value: 72, unit: "bpm" }] }
+          ? { readings: [{ type: "heartRate", value: 72 }] }
           : undefined;
     const input = { groupId, kind, ...at, ...(details ? { details } : { title: "Clinic visit" }) };
     return ok(await timelineEntryService.create(by.ctx, input as TimelineEntryCreateInput))!;
