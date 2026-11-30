@@ -15,7 +15,7 @@
 | 1     | 1    | landed  | 81281ae0f (b010509dc)                         |
 | 2     | 1    | landed  | 62ff9d7cb (5018c8a15)                         |
 | 3     | 2    | landed  | f786fe234 (d4b9ad08b)                         |
-| 4     | 3    | started |                                               |
+| 4     | 3    | merged  | c34a9efad (f230472bc)                         |
 | 5     | 3    | started |                                               |
 | 6     | 4    | —       |                                               |
 
