@@ -30,6 +30,9 @@ import {
 const MESSAGES: Record<SetupNudge, string> = {
   help: "Want help onboarding?",
   entry: "Log a first entry on the timeline?",
+  invite: "Invite someone to help?",
+  connect: "Connect your AI assistant?",
+  contact: "Add your contact details so others in this group can reach you?",
 };
 
 /** Under the settings cache's prefix, so signing out (`forgetSettings`) clears it. */
