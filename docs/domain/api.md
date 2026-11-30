@@ -2,7 +2,7 @@
 
 The api area's rules and decisions (AGENTS.md's core rules still apply). An orchestrator folds a landing's lasting decisions in here.
 
-- Chosen over tRPC for OpenAPI output, contract-first, files, streaming and adapters. It mounts in a resource route or server loaders.
+- It mounts in a resource route or server loaders.
 - **Procedures:** `publicProcedure`, `authedProcedure` and `staffProcedure`, with context `{ authUser?, getAuthUser?, clientIp? }`. `/rpc` passes a memoised lookup (`lazyAuthUser`) that only `authedProcedure` and `staffProcedure` resolve, so public procedures never look up a session; a lookup error is a 500. In-process callers pass `authUser`. Procedures never read requests.
 - **Per-user and per-IP limits** (`limitedProcedure`, context `userLimits`, `ipLimits`, `resHeaders`; _Limits_). Past one: 429 `TOO_MANY_REQUESTS` with `retry-after`; the device keeps a 429'd upload queued.
 - **Errors:** handlers call services and `unwrap()`. `toORPCError` maps an AppError's `statusCode` (400/401/403/404/409) to an oRPC code with `data: { code, issues? }`. Anything else is a generic 500, the `AppError` on the `ORPCError`'s `cause` (never sent).
@@ -16,8 +16,8 @@ The api area's rules and decisions (AGENTS.md's core rules still apply). An orch
   - `clientIp` is `host.ts` `clientIpOf(headers)`: the configured `CLIENT_IP_HEADER`'s first entry (`x-vercel-forwarded-for` on Vercel; a spoofed `x-forwarded-for` is ignored), else the first `x-forwarded-for` entry, then `x-real-ip`. Better Auth keys on the same header (`ipAddressHeaders`).
   - GET is refused.
 - **Mounting:** apps/web mounts it at `/rpc/*` through `app/.server/api.ts`. The browser client (`app/lib/core/rpc.ts`) imports the router type only and sends cookies.
-- **Procedures** live in `packages/api/src/<area>/` (with their integration tests); `router.ts` composes the area routers (a removed path fails to typecheck):
-  - `me.get`, `me.updatePreferences`, `me.setName`;
+- **Procedures** live in `packages/api/src/<area>/` (with their integration tests); `router.ts` composes the area routers:
+  - `me.get`, `me.updatePreferences`, `me.setName`; `account.export` (`exportService`, the caller's own data);
   - `careGroup.listMine` and `careGroup.members`;
   - `careGroup.update` (the name; owners and admins), `careGroup.recipient` (the profile with the date of birth, which is also synced; any member) and `careGroup.updateRecipient` (owners, admins and caretakers; fields left out keep their value, and an empty preferred name clears it). A non-member gets a 404, a member without the role a 403 (`updated()` maps `baseModel:update:nothingUpdated`, which has no status code);
   - `invite.listForGroup`, `invite.createEmail`, `invite.resend`, `invite.revoke` (owners and admins), the public `invite.preview`, `invite.signUp` and `invite.decline`, and `invite.accept` (`packages/api/src/care-groups/invites.ts`);
@@ -45,6 +45,7 @@ The api area's rules and decisions (AGENTS.md's core rules still apply). An orch
 From `CALL_LIMITS` (`src/callLimits.ts`). Its tests fail on a procedure or Better Auth endpoint missing, unlimited or gone (`.int`), or on `betterAuth.*` or HTTP entries drifting from the auth config, `routes.ts` or the BA pin. **A new call adds its entry.** Calls: per user · per IP · other. BA: Better Auth's per-IP rule.
 
 - `me` `careGroup` `timeline` `joinRequest` `admin` `search` `connector` `calendars`, the rest of `invite`: 300/min · 6,000/min
+- `account.export`: 10/h · 6,000/min
 - `invite.createEmail` `resend` (shared), `accept`: 30/h · 6,000/min; `sync.upload`: 600/min · 6,000/min
 - `invite.preview` `decline`, `accessCode`, `public.announcement`: · 120/min; `public.waitlist` `contact`: · 120/min, 10/min a form; `invite.signUp` `accessCode.signUp`: · 120/min, 10/h · 20/h a domain, 30/h a link
 - `/api/auth/sign-in/magic-link`: · BA 5/min · 5/h an address (`magic-link/verify`: BA 5/min); `sign-in/email-otp`: · BA 3/min · 10/h an address
