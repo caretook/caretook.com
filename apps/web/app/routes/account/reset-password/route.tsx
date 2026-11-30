@@ -12,8 +12,9 @@ import {
   requestFailure,
   unreached,
 } from "~/lib/auth/authMessages";
+import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { formString } from "~/lib/core/form";
-import { AuthCard, useSubmitOnce, EmailField, ErrorMessage, StatusMessage } from "../AuthCard";
+import { AuthCard, EmailField, ErrorMessage, StatusMessage } from "../AuthCard";
 
 // Shared by web + native: client-only. "Forgot password?" on sign-in opens it
 // without a token: it asks for the email and sends a link (the message is
