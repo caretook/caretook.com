@@ -175,10 +175,10 @@ describe("an invited member's nudges", () => {
   });
 
   it("none before the welcome is dismissed, for this group, even with setup pages opened", () => {
-    const settings = [
+    const settings: SetupNudgeInput["settings"][] = [
       { groupSetup: {}, setupDismissed: [] },
       { groupSetup: {}, setupDismissed: [OTHER] },
-      { groupSetup: { [GROUP]: { opened: true as const } }, setupDismissed: [] },
+      { groupSetup: { [GROUP]: { opened: true } }, setupDismissed: [] },
     ];
     for (const s of settings) expect(nextSetupNudge(member({ settings: s }))).toEqual(NONE);
   });
