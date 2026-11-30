@@ -7,7 +7,7 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
-import { placeChipLabel, REMOVED_PLACE } from "~/lib/care-periods/periodPlaces";
+import { placeChipLabel } from "~/lib/care-periods/periodPlaces";
 import { createCarePeriod, removeCarePeriod, updateCarePeriod } from "~/lib/care-periods/carePeriods.sync";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, TEST_TIME_ZONE } from "../../../../../test/fixtures";
@@ -119,7 +119,7 @@ describe("the periods page", () => {
       startedAt: at(daysAgo(4)),
     });
     await open({ fixtures: [place, stay] });
-    await expect.poll(() => listRows().find((r) => r.id === stay.id)?.place).toBe(`${REMOVED_PLACE}, Room 3`);
+    await expect.poll(() => listRows().find((r) => r.id === stay.id)?.place).toBe("Removed place, Room 3");
     const shown = document.querySelector(`[data-period="${stay.id}"] [data-period-place] > span`);
     expect(shown?.classList.contains("text-faint")).toBe(true);
   });

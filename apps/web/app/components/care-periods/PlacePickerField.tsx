@@ -3,6 +3,8 @@ import type { LocalProvider } from "~/lib/providers/providers.sync";
 import { useId, useMemo, useState } from "react";
 import { ChipList, ComboBox, Message } from "~/components/ui";
 import { FIELD } from "~/lib/care-periods/periodFormData";
+import { useLanguage, useText } from "~/lib/i18n/useText";
+import { carePeriods } from "@caretook/data/i18n";
 import { canAddPlace, placeChipLabel, placeOptions } from "~/lib/care-periods/periodPlaces";
 
 type Choice = { kind: "none" } | { kind: "existing"; id: string } | { kind: "new"; name: string };
@@ -24,31 +26,36 @@ export function PlacePickerField({
   initialId: string | null;
   error?: string;
 }) {
+  const t = useText(carePeriods);
+  const language = useLanguage();
   const labelId = useId();
   const [choice, setChoice] = useState<Choice>(
     initialId ? { kind: "existing", id: initialId } : { kind: "none" },
   );
   const [text, setText] = useState("");
-  const options = useMemo(() => placeOptions(providers, text), [providers, text]);
+  const options = useMemo(
+    () => placeOptions(providers, text, undefined, language),
+    [providers, text, language],
+  );
 
   const chosen = choice.kind === "existing" ? providers.find((p) => p.id === choice.id) : null;
   const chipText =
     choice.kind === "new"
-      ? placeChipLabel(choice.name, { isNew: true })
+      ? placeChipLabel(choice.name, { isNew: true }, language)
       : chosen
-        ? placeChipLabel(chosen.name, { deleted: !!chosen.deletedAt })
-        : "Chosen place";
+        ? placeChipLabel(chosen.name, { deleted: !!chosen.deletedAt }, language)
+        : t("place.chosen");
 
   return (
     <div className="fieldset" data-place-picker>
       <span id={labelId} className="fieldset-legend">
-        Place
+        {t("place.title")}
       </span>
       {choice.kind === "none" ? (
         <div role="group" aria-labelledby={labelId}>
           <ComboBox
-            label="Find a place"
-            placeholder="Search hospitals, facilities and providers"
+            label={t("place.find")}
+            placeholder={t("place.search")}
             options={options}
             inputValue={text}
             onInputChange={setText}
@@ -56,19 +63,19 @@ export function PlacePickerField({
               setChoice({ kind: "existing", id });
               setText("");
             }}
-            emptyText="No providers match"
+            emptyText={t("place.noMatch")}
             {...(canAddPlace(providers, text) && {
               onCreate: (name: string) => {
                 setChoice({ kind: "new", name });
                 setText("");
               },
-              createLabel: (typed: string) => `Add "${typed}" as a new place`,
+              createLabel: (typed: string) => t("place.add", { name: typed }),
             })}
           />
         </div>
       ) : (
         <ChipList
-          label="Place"
+          label={t("place.title")}
           chips={[
             {
               id: choice.kind === "existing" ? choice.id : "new",
@@ -76,7 +83,7 @@ export function PlacePickerField({
               // Plain text: a link would leave the form unsaved.
               to: null,
               muted: !!chosen?.deletedAt,
-              removeLabel: "Clear the place",
+              removeLabel: t("place.clear"),
               onRemove: () => setChoice({ kind: "none" }),
             },
           ]}
