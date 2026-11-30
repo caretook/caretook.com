@@ -22,8 +22,10 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+| Slice | Item   | State   | Merge |
+| ----- | ------ | ------- | ----- |
+| 141   | B-1215 | started |       |
+| 142   | B-1218 | started |       |
 
 **Wave 51 landed** (2026-11-29): PR #477 (dev a2fb88093), Codex out of credits (--no-review), CI components green (run 46339831504, and 46341335788 on the synced tip). Browser checks by name (before the sync): sign-in, first-sync, session-end, invites, marketing, app-shell pass; phase2, roundtrip, live-notes not run. To-test `2026-11-29-2137-fixes-bug.md`. Merged: 130 B-1194 (36876cfc1), 132 B-1198 (ac10a980f), 133 B-1191 (8c79139d2). 131 (B-1195) withdrawn. Docs folded (auth, api, notifications). Slice worktrees removed. Report filed, with the two denials.
 
@@ -33,9 +35,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 54 landed** (2026-11-29): PR #486 (dev 8d0390f19), Codex out of credits (--no-review), CI components green on a9d0acbb (run 46349670495); unsynced tip (9 unrelated dev commits; merge typechecked). Browser checks by name: marketing, sign-in, invites pass; the rest of the lean set not run. Not seen by eye or in Safari. To-test `2026-11-29-2300-fixes-bug.md`. Merged: 139 B-1209 (8d9818984), 140 B-1214 (d10182c1b: not a bug, tests only). Docs folded (marketing). Report filed. Slice worktrees removed.
 
-Idle hand-over after wave 54: no slice in flight.
-
-**Next, wave 55:** B-1215 (medication page: `removedHere` set on Delete's submit is never cleared after a refusal, so another member's later delete goes to the list silently; found by reading, untested). Needs its slice (next number from `risa status-trim fixes-bug --next`); slice 140's `describe("deleting, whichever comes first")` in `medicationForm.browser.test.tsx` has the refused-delete harness. `slice/fixes-bug/131` holds only reverted commits: deleting it is the user's word.
+**Wave 55 started** (2026-11-29): slices 141 (B-1215) and 142 (B-1218, the same fault on the todo page, found by reading), one background agent each on opus. `slice/fixes-bug/131` holds only reverted commits: deleting it is the user's word.
 
 **Held:** B-750, B-752 (ci-flakes); B-1046 open for report 2. A denied agent edit goes to the user, never to another agent or route. `risa browser` takes one check per call; `risa serve fixes-bug --restart` needs the name.
 
@@ -1567,3 +1567,25 @@ Prove it first. The orchestrator's reading says both callers of `MedicationStatu
 - Component tests in `medicationForm.browser.test.tsx` (the page and the sheet): the live query shows the delete before the action answers, and the action answers before the live query; each ends on the list, once, with the medication gone, and the sheet asks no "Discard changes?". Make the order certain (hold the write's answer, or the query), never by timing; check an existing test doesn't already cover a case.
 - If all pass, change no app code: hand off with the tests only. If one fails, the smallest fix in that route or the component (the pattern: the caller that stays mounted owns the outcome, as `medication/route.tsx` does), never in `routes/app/groups/period/` (fixes-tooling's).
 - A refused delete changes nothing and keeps its message.
+
+## Wave 55
+
+### Slice 141: a refused Delete on the medication page doesn't hide a later delete by someone else (B-1215)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/medications.md · Tests: component · Model: opus
+
+By reading, not tested: `medication/route.tsx` sets `removedHere` when Delete is sent and a refusal never clears it, so another member's later delete goes to the list silently instead of showing the deleted page.
+
+- Prove it first: a component test in `medicationForm.browser.test.tsx` (its `describe("deleting, whichever comes first")` has the harness): a refused delete on the page, the dialog closed, then the row deleted by someone else; the page stays and says it was deleted. If it passes, change no app code and hand off the test.
+- The fix: the flag is cleared when the write is refused, and only then: a delete in flight still leaves for the list whichever of the row and the answer is first (the existing tests pass unchanged). A retry after a refusal that succeeds leaves for the list (test). A delete and a refusal that arrive in either order: never two navigations.
+- Keep to `routes/app/groups/medication/`, `components/medications/MedicationStatusActions.tsx` and the test. The edit sheet's behaviour doesn't change.
+
+### Slice 142: a refused Delete or skip on the todo page doesn't hide a later delete by someone else (B-1218)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/todos.md · Tests: component · Model: opus
+
+By reading, not tested: `todo/route.tsx` sets `removedHere` from `TodoMenu`'s `onDelete`, called before `removeTodo` or `skipTodo`, and a refused or thrown write never clears it.
+
+- Prove it first: a component test in `todo.browser.test.tsx` (or a file beside it): a refused delete, then the todo deleted by someone else; the page stays and says "This todo was deleted." The same for a refused skip, and for a write that throws. If they pass, change no app code and hand off the tests.
+- The fix: the flag is cleared when the write is refused or throws, and only then; a delete in flight still leaves for the list whichever of the row and the answer is first. A retry that succeeds leaves for the list (test). The error message stays as it is.
+- Keep to `routes/app/groups/todo/`, `components/todos/TodoMenu.tsx` and the tests, never `lib/todos/` (code-health-7's). Callers of `TodoMenu` without `onDelete` don't change.
