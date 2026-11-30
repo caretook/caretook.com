@@ -136,7 +136,7 @@ export const homeContent = {
       {
         icon: "delete",
         title: "Yours to delete",
-        body: "Write to us from the contact page and we'll delete your account and what's tied to it.",
+        body: "Delete your account and what's tied to it yourself, any time, in Settings. Records you added to a shared care group stay with the group.",
       },
     ],
   } satisfies PromiseContent,
