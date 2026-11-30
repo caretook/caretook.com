@@ -1,9 +1,17 @@
+import type { Words } from "@caretook/data/i18n";
+
+import { ENGLISH, tallyText } from "@caretook/data/i18n";
 import { ConfirmDialog } from "~/components/ui";
 import { getSync } from "~/lib/sync";
 import { deleteTag } from "~/lib/tags/tags.sync";
 
-/** "3 records", "1 record", "no records" (the delete and merge confirms). */
-export const recordCount = (n: number) => (n === 0 ? "no records" : n === 1 ? "1 record" : `${n} records`);
+/** "3 records", "1 record", "no records" (the merge confirm). */
+export const recordCount = (n: number, words: Words = ENGLISH) =>
+  n === 0 ? words.of(tallyText)("tag.noRecords") : words.of(tallyText)("tag.records", { count: n });
+
+/** What deleting a tag does: "It comes off 3 records, for everyone in the group. The records stay." */
+export const deleteTagMessage = (uses: number, words: Words = ENGLISH) =>
+  uses === 0 ? words.of(tallyText)("tag.deleteUnused") : words.of(tallyText)("tag.delete", { count: uses });
 
 /**
  * Deleting a tag (owners, `canDeleteTag`; the write checks it again): a
@@ -36,7 +44,7 @@ export function DeleteTagDialog({
     <ConfirmDialog
       open={open}
       title={`Delete the tag “${tag.name}”?`}
-      message={`It comes off ${recordCount(uses)}, for everyone in the group. The records stay.`}
+      message={deleteTagMessage(uses)}
       confirmLabel="Delete tag"
       onConfirm={() => void remove()}
       onClose={onClose}

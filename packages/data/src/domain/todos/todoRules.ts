@@ -1,4 +1,5 @@
 import { WRITER_ROLES, completesOnlyAssigned, hasGroupRole } from "../../constants/roles";
+import { ENGLISH, type Words } from "../../i18n/words";
 import { repeatText } from "../appointments/repeatText";
 import { localDate } from "../core/entryTiming";
 
@@ -216,13 +217,17 @@ export const repeatColumnsFor = (
 /** A repeating todo's rule in words ("Every Mon at 9:00"), or null when it doesn't repeat. */
 export const todoRepeatText = (
   todo: Pick<TodoRuleFields, "dueTime"> & Partial<Pick<TodoRepeatColumns, "repeatRule" | "repeatStartsOn">>,
+  words: Words = ENGLISH,
 ) =>
   todo.repeatRule
-    ? repeatText({
-        rule: todo.repeatRule,
-        startTime: todo.dueTime,
-        startsOn: todo.repeatStartsOn ?? undefined,
-      })
+    ? repeatText(
+        {
+          rule: todo.repeatRule,
+          startTime: todo.dueTime,
+          startsOn: todo.repeatStartsOn ?? undefined,
+        },
+        words,
+      )
     : null;
 
 /**

@@ -1,8 +1,14 @@
+import type { Words } from "@caretook/data/i18n";
 import type { ReactNode } from "react";
 
+import { ENGLISH, tallyText } from "@caretook/data/i18n";
 import { X } from "lucide-react";
 import { Badge, tagColorClass } from "~/components/ui";
 import { chipSplit } from "~/lib/tags/tagPicker";
+
+/** What "+N" says: "1 more tag", "3 more tags". */
+export const moreTagsText = (more: number, words: Words = ENGLISH) =>
+  words.of(tallyText)("tag.more", { count: more });
 
 type ChipTag = { id: string; name: string; color?: string | null };
 
@@ -41,7 +47,7 @@ export function TagChips({
 }) {
   if (!tags?.length) return add ? <div className="flex">{add}</div> : null;
   const { shown, more } = max === null ? { shown: tags, more: 0 } : chipSplit(tags, max);
-  const moreLabel = more === 1 ? "1 more tag" : `${more} more tags`;
+  const moreLabel = moreTagsText(more);
   // Add tag's wider gap (10px, not the chips' 4px, so a tap meant for one doesn't hit the other) is
   // the last item's own right padding, not Add tag's left margin: a margin went with it when it
   // wrapped, so it started 6px in from the chips' left edge (B-1023); the padding stays behind at

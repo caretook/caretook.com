@@ -1,7 +1,9 @@
+import type { Words } from "@caretook/data/i18n";
 import type { MenuEntry } from "~/components/ui";
 import type { LocalTodo, RemovedTodos } from "~/lib/todos/todos.sync";
 
 import { Ellipsis, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { ENGLISH, tallyText } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { Menu, Message } from "~/components/ui";
@@ -17,10 +19,10 @@ import { useTodoTick } from "./useTodoTick";
 const WRITE_FAILED = "Couldn't save that. Try again.";
 
 /** A delete's toast: "Deleted: Hospital stay and 2 subtasks". */
-export const deletedLabel = (title: string, subtasks: number) =>
+export const deletedLabel = (title: string, subtasks: number, words: Words = ENGLISH) =>
   subtasks > 0
-    ? `Deleted: ${title} and ${subtasks === 1 ? "1 subtask" : `${subtasks} subtasks`}`
-    : `Deleted: ${title}`;
+    ? words.of(tallyText)("todo.deletedWith", { title, count: subtasks })
+    : words.of(tallyText)("todo.deleted", { title });
 
 const TOAST_DATA = { "data-todo-delete-toast": "" } as const;
 
