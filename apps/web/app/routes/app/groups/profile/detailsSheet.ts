@@ -1,6 +1,7 @@
 import type { RouterContextProvider } from "react-router";
-import type { ActionResult, FieldIssue } from "~/lib/core/api";
+import type { FieldIssue } from "~/lib/core/api";
 import type { SavedDetails } from "~/lib/profiles/recipientDetails";
+import type { ProfileSaved } from "./profileSheet";
 
 import { redirect } from "react-router";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -21,29 +22,29 @@ import { canEditRecipient } from "@caretook/data/domain";
 export async function loadDetailsSheet(context: Readonly<RouterContextProvider>, groupId: string) {
   const group = getGroup(context);
   if (!canEditRecipient(group.role, "details")) throw redirect(appUrls.profile(group.id));
-  const { db } = context.get(sessionContext);
+  const { user, db } = context.get(sessionContext);
   const [row] = await loadRecipientDetailsRows(db, groupId);
-  return { details: toRecipientDetails(row) };
+  return { userId: user.id, details: toRecipientDetails(row) };
 }
 
 /**
- * Save part of the details online, then wait for it to sync back, so the
- * page shows it when the sheet closes. `mapIssues` moves the server's field
- * issues onto the form's rows.
+ * Save part of the details online, as the user the sheet was shown to, then
+ * wait for it to sync back, so the page shows it when the sheet closes.
+ * `mapIssues` moves the server's field issues onto the form's rows.
  */
 export async function saveDetails(
   context: Readonly<RouterContextProvider>,
   groupId: string,
+  forUser: string,
   change: SavedDetails,
-  mapIssues: (issues: FieldIssue[]) => FieldIssue[] = (issues) => issues,
-): Promise<ActionResult> {
+  mapIssues?: (issues: FieldIssue[]) => FieldIssue[],
+): Promise<ProfileSaved> {
   getGroup(context);
   const { db } = context.get(sessionContext);
   try {
-    await rpc.careGroup.updateRecipientDetails({ groupId, ...change });
+    await rpc.careGroup.updateRecipientDetails({ groupId, ...change }, { context: { forUser } });
   } catch (e) {
-    const failed = failedProfileSave(e);
-    return failed.ok ? failed : { ...failed, issues: mapIssues(failed.issues) };
+    return failedProfileSave(e, forUser, mapIssues);
   }
   await waitForRecipientDetails(db, groupId, change);
   return { ok: true };

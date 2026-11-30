@@ -31,7 +31,7 @@ import { entrySql } from "~/lib/timeline/entryPage.sync";
 import { materializeLiveEntry } from "~/lib/live-notes/liveEntry.sync";
 import { linkProvider } from "~/lib/providers/providers.sync";
 import { toTimelineEntry, updateEntry } from "~/lib/timeline/timeline.sync";
-import { canChangeEntry, noteText } from "@caretook/data/domain";
+import { canChangeEntry, canLogEntry, noteText } from "@caretook/data/domain";
 
 export type LiveEntry = {
   /** The entry as it is now: the stored row (live), else the draft. */
@@ -71,6 +71,15 @@ export type LiveEntry = {
    * another device shows without a reload.
    */
   canWrite: boolean;
+  /**
+   * Whether you may change its title, time and place: `canWrite`, but not an Easy helper on a
+   * series visit, whose change would take it off its series (a detached visit's fields are its own).
+   */
+  canEditFields: boolean;
+  /** You could change them when the page opened, or since, and can't now: the fields turned to text. */
+  fieldsLost: boolean;
+  /** Puts that notice away. */
+  dismissFieldsLost: () => void;
   /** Whether you may set up around it (cancel, reschedule, a series, a repeat, providers, visit prep): writers only. */
   canSetUp: boolean;
   /** It was stored and is gone (deleted here or elsewhere). */
@@ -121,7 +130,7 @@ export type LiveEntry = {
   scopeAsked: boolean;
   /** Answers it; null (Cancel) drops the change and puts the fields back. */
   chooseScope: (scope: SeriesScope | null) => void;
-  /** Bumped when a change is dropped: the fields remount with the stored values. */
+  /** Bumped when a change is dropped, or the fields turn to text or back: the fields remount with the stored values. */
   editRevision: number;
   /** "Only this visit" chosen from the ⋯ menu: this page's edits stop asking. */
   onlyThisVisit: () => void;
@@ -162,6 +171,9 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     ? canChangeEntry({ role: group.role, userId: group.userId, entry: live })
     : group.canLog;
   const canSetUp = group.canWrite;
+  // Every change here to a series visit detaches it, which the server takes only from writers.
+  const canEditFields =
+    canWrite && (!live?.seriesId || canLogEntry(group.role, live.kind, { seriesDetached: true }, live));
 
   // Saving: once, on the first real change (text or a title).
   const saved = useRef(!isNew && data.hasDocument);
@@ -294,6 +306,17 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     only: () => Promise<ActionResult>;
   } | null>(null);
   const [editRevision, setEditRevision] = useState(0);
+  // The fields follow a role changed, or a series started, elsewhere: what was being typed
+  // goes with them, and so does a question whose every answer would be refused.
+  const [couldEditFields, setCouldEditFields] = useState(canEditFields);
+  const [fieldsLost, setFieldsLost] = useState(false);
+  if (!deleted && couldEditFields !== canEditFields) {
+    setCouldEditFields(canEditFields);
+    setFieldsLost(!canEditFields);
+    setScopeAsk(null);
+    // The place's row stays mounted: without this it would keep the text that wasn't saved.
+    setEditRevision((r) => r + 1);
+  }
   /** Write a stored entry's change: at once (detaching a series visit), or after the scope is chosen. */
   const scoped = (change: SeriesEditChange, patch: Parameters<typeof updateEntry>[2]) => {
     const only = () => updateEntry(getSync(), draft.id, patch, { detach: true });
@@ -428,6 +451,9 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     stored: !!live,
     isNew,
     canWrite,
+    canEditFields,
+    fieldsLost: fieldsLost && !deleted,
+    dismissFieldsLost: () => setFieldsLost(false),
     canSetUp,
     deleted,
     ensureSaved,

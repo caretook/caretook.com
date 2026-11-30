@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { SaveRow, SettingsCard } from "~/components/settings";
 import { Field } from "~/components/ui";
 import { authClient } from "~/lib/auth/auth-client";
+import { forUser } from "~/lib/auth/forUser";
 import { saveFailure } from "./saveFailure";
 
 /** What a save says: nothing changes until the links in both inboxes are opened. */
@@ -21,8 +22,9 @@ export const EMAIL_REQUIRED = "Enter your new email address.";
  * Your email, and asking to change it. Saving only asks: the address changes
  * once the current inbox approves and the new one confirms. The answer is the
  * same for an address another account has, so it says nothing about who's here.
+ * The call names the user, so it's refused once the session is someone else's.
  */
-export function EmailCard({ email }: { email: string }) {
+export function EmailCard({ userId, email }: { userId: string; email: string }) {
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ActionResult>();
@@ -43,7 +45,7 @@ export function EmailCard({ email }: { email: string }) {
     if (found) return;
     setBusy(true);
     try {
-      const { error } = await authClient.changeEmail({ newEmail });
+      const { error } = await authClient.changeEmail({ newEmail, fetchOptions: forUser(userId) });
       if (error?.code === "VALIDATION_ERROR") setProblem(EMAIL_REQUIRED);
       else if (error) setResult(saveFailure(error));
       else {

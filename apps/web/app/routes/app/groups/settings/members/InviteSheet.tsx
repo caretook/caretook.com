@@ -7,6 +7,7 @@ import { useFetcher, useLocation, useSearchParams } from "react-router";
 import { Button, CheckField, Field, Message, Notice, Sheet } from "~/components/ui";
 import { INVITE_PARAM } from "~/lib/care-groups/urls";
 import { roleDescription } from "../groupSettings";
+import { FOR_USER_FIELD } from "./forUser";
 import { emailInviteRoles } from "./invites";
 import { INVITES_UNAVAILABLE } from "./linkRules";
 import { RoleHelp } from "./RoleHelp";
@@ -49,10 +50,13 @@ function useInviteParam(allowed: boolean, openSheet: () => void) {
 }
 
 export function InviteButton({
+  userId,
   myRole,
   online,
   enabled = true,
 }: {
+  /** Whom the page was loaded for: each call names them. */
+  userId: string;
   myRole: string | null;
   online: boolean;
   /** False while email invites are switched off (admin settings). */
@@ -110,6 +114,7 @@ export function InviteButton({
         >
           <fetcher.Form method="post" className="space-y-2" data-invite-sheet="">
             <input type="hidden" name="intent" value="invite" />
+            <input type="hidden" name={FOR_USER_FIELD} value={userId} />
             <p className="text-muted text-sm">
               We'll email them a link that works for 7 days, with that address only.
             </p>

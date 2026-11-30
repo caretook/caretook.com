@@ -6,6 +6,7 @@ import { authMessages } from "~/lib/auth/authMessages";
 import { cachedSessionUser } from "~/lib/auth/session";
 import * as settingsLayout from "../layout/route";
 import * as account from "./route";
+import { switchSession } from "./sessionWorld";
 import { BACKUP_CODES_HELP } from "./TwoFactorCard";
 import { CODE_REQUIRED, TURNED_OFF, WRONG_CODE, WRONG_PASSWORD } from "./useTwoFactor";
 import { renderWithDevice } from "../../../../../test/device";
@@ -108,6 +109,22 @@ describe("the two-factor card", () => {
     expect(server.sent).toEqual([{ path: "enable", body: { password: "not my password" } }]);
     expect(document.querySelector("[data-setup-key]")).toBeNull();
     await expect.element(state()).toHaveAttribute("data-two-factor", "password");
+  });
+
+  test("the cookie someone else's now, a setup code is refused and never tried on their account", async () => {
+    const server = authServer();
+    await open(server);
+    await press("Turn on");
+    await typePassword(PASSWORD);
+    await press("Continue");
+    await expect.element(card().getByCss("[data-setup-key]")).toBeVisible();
+    const { refused: named } = switchSession();
+    await typeCode(RIGHT_CODE);
+    await press("Turn on");
+    await expect.element(card().getByRole("alert")).toHaveTextContent(authMessages.failed);
+    expect(named).toEqual(["/api/auth/two-factor/verify-totp"]);
+    expect(server.log).toEqual(["enable"]);
+    expect(shownCodes()).toEqual([]);
   });
 
   test("setup shows the key and link; a wrong code stays off; the right one shows the enable answer's codes", async () => {
