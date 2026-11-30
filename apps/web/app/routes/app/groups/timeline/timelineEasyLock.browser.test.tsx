@@ -1,7 +1,7 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as home from "~/routes/app/home/route";
 import * as settingsLayout from "~/routes/app/settings/layout/route";
@@ -10,6 +10,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { entryDeletedLabel } from "~/components/entry";
 import { clearRecentActions } from "~/lib/app-shell/recentActions";
+import { myGroupsQuery } from "~/lib/timeline/timeline.sync";
 import * as editSheet from "./edit/route";
 import * as newSheet from "./new/route";
 import * as timeline from "./route";
@@ -322,6 +323,7 @@ describe("Remove my last entry", () => {
     await userEvent.click(button());
     await found(() => toast(last.id));
     await device.settle();
+    await expect.element(button()).not.toHaveAttribute("aria-disabled");
     await userEvent.click(button());
     await expect.poll(() => liveNames(device)).toEqual(["Cough"]);
     await expect.element(button()).not.toBeInTheDocument();
@@ -343,5 +345,160 @@ describe("Remove my last entry", () => {
     await waitUntil(isEasy, "the easy view");
     await waitUntil(() => !!document.querySelector("[data-easy-tiles]"), "the tiles");
     expect(page.getByRole("button", { name: "Remove my last entry" }).elements()).toHaveLength(0);
+  });
+
+  describe("a second tap", () => {
+    const REMOVE_PAUSE_MS = 1000;
+    const last = () => mine("Dizzy", 5);
+    const before = () => mine("Tired", 20);
+    afterEach(() => vi.restoreAllMocks());
+
+    /** Keeps the pause's timer from firing until called, so a slow machine can't outlast the pause. */
+    const holdPause = () => {
+      const held: (() => void)[] = [];
+      const setTimer = window.setTimeout.bind(window);
+      vi.spyOn(window, "setTimeout").mockImplementation(((
+        run: () => void,
+        ms?: number,
+        ...args: unknown[]
+      ) => (ms === REMOVE_PAUSE_MS ? held.push(run) : setTimer(run, ms, ...args))) as typeof setTimeout);
+      return () => {
+        expect(held).not.toHaveLength(0);
+        held.splice(0).forEach((run) => run());
+      };
+    };
+    const el = () => button().element() as HTMLButtonElement;
+    /** A tap at once: unlike `userEvent.click`, it doesn't wait for an `aria-disabled` button. */
+    const tap = () => el().click();
+    const isPaused = () => expect.element(button()).toHaveAttribute("aria-disabled", "true");
+    const isReady = () => expect.element(button()).not.toHaveAttribute("aria-disabled");
+    const openTwo = async () => {
+      const entries = [last(), before()] as const;
+      const device = await open({ role: "caretaker", easyMode: true, fixtures: [...entries] });
+      await waitUntil(() => isEasy() && rows().length === 2, "the rows");
+      await expect.element(button()).toBeVisible();
+      return { device, entries };
+    };
+    /** The latest is gone and every live query has reported it, so the button now names the one before. */
+    const movedOn = async (device: Device, id: string) => {
+      await found(() => toast(id));
+      await device.settle();
+      expect(rows().map((li) => li.textContent)).toEqual([expect.stringContaining("Tired")]);
+      await expect.element(button()).toBeVisible();
+    };
+    /** Anything a tap started has had the time to reach the database. */
+    const removedIds = async (device: Device) => {
+      await device.settle();
+      return (await device.queued()).map((w) => w.id);
+    };
+
+    test("before the screen redraws removes one entry, once", async () => {
+      holdPause();
+      const { device, entries } = await openTwo();
+      const size = () => [el().offsetWidth, el().offsetHeight, el().offsetTop];
+      const atRest = size();
+      tap();
+      tap();
+      await movedOn(device, entries[0].id);
+      expect(await removedIds(device)).toEqual([entries[0].id]);
+      expect(size()).toEqual(atRest);
+    });
+
+    test("after the live query has moved on removes nothing, and Undo works meanwhile", async () => {
+      holdPause();
+      const { device, entries } = await openTwo();
+      tap();
+      await movedOn(device, entries[0].id);
+      tap();
+      expect(await removedIds(device)).toEqual([entries[0].id]);
+      await isPaused();
+      await undo(entries[0].id);
+      await expect.poll(() => liveNames(device)).toEqual(["Dizzy", "Tired"]);
+      tap();
+      await device.settle();
+      expect(await liveNames(device)).toEqual(["Dizzy", "Tired"]);
+    });
+
+    test("by keyboard or pointer does nothing and keeps the focus", async () => {
+      const endPause = holdPause();
+      const { device, entries } = await openTwo();
+      el().focus();
+      await userEvent.keyboard("{Enter}{Enter}");
+      await movedOn(device, entries[0].id);
+      await userEvent.keyboard("{Enter}");
+      expect(await removedIds(device)).toEqual([entries[0].id]);
+      await isPaused();
+      expect(document.activeElement).toBe(el());
+      // A real press, not waiting for the button: it lands on it, so the focus stays, and it looks disabled.
+      const color = getComputedStyle(el()).color;
+      await userEvent.click(button(), { force: true });
+      expect(document.activeElement).toBe(el());
+      expect(await removedIds(device)).toEqual([entries[0].id]);
+      await expect.poll(() => getComputedStyle(el()).backgroundColor).toMatch(/, 0\)$|\/ 0\)$/);
+      endPause();
+      await isReady();
+      expect(document.activeElement).toBe(el());
+      await expect.poll(() => getComputedStyle(el()).color).not.toBe(color);
+    });
+
+    test("after the pause removes the one before it", async () => {
+      const endPause = holdPause();
+      const { device, entries } = await openTwo();
+      tap();
+      await movedOn(device, entries[0].id);
+      await isPaused();
+      endPause();
+      await isReady();
+      tap();
+      await expect.poll(() => liveNames(device)).toEqual([]);
+      expect(await removedIds(device)).toEqual(entries.map((e) => e.id));
+    });
+
+    test("waits for a write slower than the pause", async () => {
+      const endPause = holdPause();
+      const { device, entries } = await openTwo();
+      const { drizzle } = device.db;
+      const transaction = drizzle.transaction.bind(drizzle);
+      let write = () => {};
+      const gate = new Promise<void>((resolve) => (write = resolve));
+      const writes = vi.spyOn(drizzle, "transaction").mockImplementationOnce(async (run, config) => {
+        await gate;
+        return transaction(run, config);
+      });
+      tap();
+      await waitUntil(() => writes.mock.calls.length === 1, "the write");
+      endPause();
+      await device.settle();
+      await isPaused();
+      tap();
+      write();
+      await movedOn(device, entries[0].id);
+      await isReady();
+      expect(await removedIds(device)).toEqual([entries[0].id]);
+    });
+
+    test("after a refused removal works at once", async () => {
+      holdPause();
+      const { device, entries } = await openTwo();
+      const { powersync } = device.db;
+      const getAll = powersync.getAll.bind(powersync);
+      const groups = myGroupsQuery(device.user.id).sql;
+      const refusing = vi
+        .spyOn(powersync, "getAll")
+        .mockImplementation((sql, params) => (sql === groups ? Promise.resolve([]) : getAll(sql, params)));
+      el().focus();
+      tap();
+      await waitUntil(
+        () => document.querySelector("[data-remove-last] [role=alert]")?.textContent,
+        "the refusal",
+      );
+      refusing.mockRestore();
+      expect(await removedIds(device)).toEqual([]);
+      await isReady();
+      expect(document.activeElement).toBe(el());
+      tap();
+      await movedOn(device, entries[0].id);
+      expect(await removedIds(device)).toEqual([entries[0].id]);
+    });
   });
 });
