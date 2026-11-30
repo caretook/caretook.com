@@ -21,7 +21,7 @@
 | 1     | 1    | landed                 | 065c9e004 (2c89f02b8, febc1bbed)               |
 | 2     | 2    | landed                 | f81124603 (849585d26)                          |
 | 3     | 3    | started                |                                                |
-| 4     | 3    | started                |                                                |
+| 4     | 3    | handed off (8cf310206) |                                                |
 | 5     | 3    | started                |                                                |
 | 6     | 3    | handed off (31b19f7ce) |                                                |
 | 7     | 4    | planned                |                                                |
