@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { precacheList, SQLITE_WASM } from "./manifest.mjs";
+import { precacheList, SQLITE_WASM, textList } from "./manifest.mjs";
 import { serviceWorkerVersion } from "./service-worker.mjs";
 
 // A trimmed assets/ directory: the entry, its CSS and fonts, a shared and a
@@ -58,6 +58,14 @@ describe("precacheList", () => {
     expect(list).not.toContain("/assets/logo-m3.png");
     for (const wasm of ["wa-sqlite-g7.wasm", "mc-wa-sqlite-async-p2.wasm", "mc-wa-sqlite-s6.wasm"])
       expect(list).not.toContain(`/assets/${wasm}`);
+  });
+
+  it("leaves the translations out, and lists them apart", () => {
+    const withText = [...files, "text-es-public-a1.js", "text-es-app-b2.js", "text-utils.js", "textarea-c3.js"];
+    expect(precacheList({ files: withText })).toEqual(
+      precacheList({ files: [...files, "text-utils.js", "textarea-c3.js"] }),
+    );
+    expect(textList({ files: withText })).toEqual(["/assets/text-es-app-b2.js", "/assets/text-es-public-a1.js"]);
   });
 
   it("matches only the unencrypted async build's WASM", () => {
