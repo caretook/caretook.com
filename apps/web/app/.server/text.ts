@@ -5,11 +5,13 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { i18n } from "i18next";
 import { languageFromCookies, parseAcceptLanguage, resolveLanguage } from "@caretook/data/language";
-import { serverText } from "@caretook/data/i18n/server";
-import { readRequestText } from "../lib/i18n/text";
+import { serverText, translatedMessage } from "@caretook/data/i18n/server";
+import { readRequestText, setTranslateMessage } from "../lib/i18n/text";
 
 const storage = new AsyncLocalStorage<i18n>();
 readRequestText(() => storage.getStore());
+// A server holds every language, so messages it renders are translated from the start.
+setTranslateMessage(translatedMessage);
 
 export const textForRequest = (request: Request): i18n =>
   serverText(
