@@ -6,6 +6,7 @@ import { Button, LINK } from "~/components/ui/plain";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { authClient } from "~/lib/auth/auth-client";
 import { authMessages, needsSecondFactor, requestFailure, unreached } from "~/lib/auth/authMessages";
+import { NETWORK_ANSWER_MS, withTimeout } from "~/lib/auth/sessionRules";
 import { formString } from "~/lib/core/form";
 import { safeRedirect } from "~/lib/core/redirect";
 import { AuthCard, useSubmitOnce, EmailField, ErrorMessage, StatusMessage } from "../AuthCard";
@@ -15,7 +16,10 @@ import { checkChange, parseChange } from "./emailChangeLink";
 // Shared by web + native: client-only. Three ways in:
 // - from the emailed link (`?token=`): the token is checked at once, which
 //   confirms the address and signs the user in. With two-factor on it makes
-//   no session: the page goes on to sign-in's code step;
+//   no session: the page goes on to sign-in's code step. A link whose address
+//   was confirmed already (opened twice, or by a mail scanner first) gets the
+//   same answer and makes no session, so the page asks the server whether
+//   there is one, and without one offers sign-in;
 // - from sign-in, when the password was right but the address isn't
 //   confirmed yet (`?email=`): Better Auth has just sent a link, and the
 //   page offers to send another;
@@ -30,6 +34,20 @@ export function meta({}: Route.MetaArgs) {
   return [{ title: "Confirm your email · Caretook" }];
 }
 
+/**
+ * Whether the server says this browser has a session: the live one, never the
+ * cached user or Better Auth's cookie cache. No answer (offline, rate-limited,
+ * an error, or none in time) counts as none.
+ */
+const hasSession = async () => {
+  const answer = await withTimeout(
+    authClient.getSession({ query: { disableCookieCache: true } }).catch(() => null),
+    NETWORK_ANSWER_MS,
+    () => null,
+  );
+  return Boolean(answer?.data);
+};
+
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const params = new URL(request.url).searchParams;
   const next = safeRedirect(params.get("next"));
@@ -43,7 +61,8 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
     if (failure) return { state: "unchecked" as const, next, email: "", failure };
     if (error) return { state: "expired" as const, next, email: "", failure: null };
     if (needsSecondFactor(data)) throw redirect(accountUrls.twoFactor(next));
-    return { state: "verified" as const, next, email: "", failure: null };
+    const state = (await hasSession()) ? ("verified" as const) : ("verifiedSignedOut" as const);
+    return { state, next, email: "", failure: null };
   }
   return { state: "pending" as const, next, email: params.get("email")?.trim() ?? "", failure: null };
 }
@@ -88,9 +107,22 @@ function Verification({ loaderData, actionData }: VerificationProps) {
   if (state === "verified") {
     return (
       <AuthCard title="Email confirmed">
-        <StatusMessage>Your email address is confirmed. You're signed in.</StatusMessage>
+        <StatusMessage>
+          Your email address is confirmed. <span data-signed-in="">You're signed in.</span>
+        </StatusMessage>
         <Button to={next} variant="primary" block>
           Continue to Caretook
+        </Button>
+      </AuthCard>
+    );
+  }
+
+  if (state === "verifiedSignedOut") {
+    return (
+      <AuthCard title="Email confirmed">
+        <StatusMessage>Your email address is confirmed. Sign in to continue.</StatusMessage>
+        <Button to={accountUrls.signIn("password", next)} variant="primary" block>
+          Sign in
         </Button>
       </AuthCard>
     );
