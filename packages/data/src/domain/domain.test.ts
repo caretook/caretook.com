@@ -162,6 +162,8 @@ const DOMAIN_EXPORTS = [
   "reminderLeadLabel",
   "reminderSendAt",
   "repeatColumnsFor",
+  "repeatEnd",
+  "repeatPart",
   "repeatPattern",
   "repeatText",
   "resolveTime",
