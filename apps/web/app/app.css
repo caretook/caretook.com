@@ -227,8 +227,9 @@ fieldset:disabled :is(.input, .select, .textarea) {
    floats over content (in dark that surface, `base-300`, stands out more than
    `base-100`). Its text is `base-content`, stronger on it than the nav's ink.
    In dark a solid `primary` button is under 3:1 on it, so the toast rings
-   each action (--toast-ring, the nav's ink; none in light, where the fills
-   keep 3:1), and focus inside it takes the same ink in dark.
+   each primary action (--toast-ring, the nav's ink; none in light, where the
+   fills keep 3:1, and never on a second action, a ghost button), and focus
+   inside it takes the same ink in dark.
 
    Jot's mark (`JotIcon`, on `JotButton` in the bar and in the corner from
    `sm`): a `primary` disc (--jot-disc), a pale `primary` squiggle
