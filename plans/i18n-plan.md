@@ -10,7 +10,7 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 (751fd1eb4), 2 (421dfffbe), 3 (137c58b3d), 4 (91e9621bb), 5 (96d8ef07c) and 6 (4387b1fa8, PR #511, CI full green, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded.** Wave 7: slice 34 in flight (worktree `i18n-34`, one opus agent), no CI run or review out. B-1230 (CI component shards run close to their 360 s cutoff) is filed; shards 3 and 5 warned again in wave 6 (318 s, 332 s). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 (751fd1eb4), 2 (421dfffbe), 3 (137c58b3d), 4 (91e9621bb), 5 (96d8ef07c) and 6 (4387b1fa8, PR #511, CI full green, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded.** Wave 7: slice 34 merged (0ee62a45e), its worktree kept until the verdict; the wave's CI run is next (`risa tier`). B-1230 (CI component shards run close to their 360 s cutoff) is filed; shards 3 and 5 warned again in wave 6 (318 s, 332 s). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
 
 **Plan skeptic (2026-11-30):** send-back (s166), reworked, then **go** (s167); its six minor findings are applied, and the three `assumed` choices need no question. The re-split is final; its draft is deleted.
 
@@ -26,7 +26,7 @@
 
 **Issues:** `check-plan.mjs` takes minutes on this plan (`sliceWaves` in Risa walks every path with no memo); the backlog session was asked to file it for Risa. Give it a long timeout; `risa anchors` may be slow too once this plan is in `dev`. Not a blocker. `risa anchors` takes over 2 minutes and lists 39 anchors of slices not built yet; those checked (33, 13, 43) name things the plan creates or describes: no bad `Model:`.
 
-**Sizes:** after slice 33 `app` 387,739 (761 under 388,500; ceiling 392,954); entry 132,797 (at most 132,881); root 143,359 (at most 143,463). Slice 12 took 259k tokens for five builders and a test, so each builder slice here is a few short ones.
+**Sizes:** after slice 34 `app` 388,154 (346 under 388,500; ceiling 392,954); entry 132,880 (slice 33's figure 132,881; ceiling 139,984); root 143,442 (143,463; ceiling 148,730). Slice 13 edits these loaders next. Slice 12 took 259k tokens for five builders and a test, so each builder slice here is a few short ones.
 
 | Slice | Wave | State        | Merge     |
 | ----- | ---- | ------------ | --------- |
@@ -36,7 +36,7 @@
 | 32    | 4    | landed       | a27e55530 |
 | 61    | 5    | landed       | 70c2824d3 |
 | 33    | 6    | landed       | 8c3ce6fe7 |
-| 34    | 7    | running      |           |
+| 34    | 7    | merged       | 0ee62a45e |
 | 13    | 8    | not started  |           |
 | 43    | 8    | not started  |           |
 | 35    | 9    | not started  |           |
