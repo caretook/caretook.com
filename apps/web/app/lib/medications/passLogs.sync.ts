@@ -2,11 +2,13 @@ import type { ActionResult } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { DosePatch, MedicationWriteResult } from "./medications.sync";
 import type { DoseDetails } from "@caretook/data/schema";
+import type { KeptName } from "../timeline/entryMemberNames.sync";
 import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
 
 import { timelineEntryContentZSchema } from "@caretook/data/schema";
 import { eq } from "drizzle-orm";
 import { isDoseEntry, logDose, removeDoses, toMedicationEntry } from "./medications.sync";
+import { restoreNames } from "../timeline/entryMemberNames.sync";
 import { timelineEntries } from "../sync/schema";
 import {
   forbidden,
@@ -140,7 +142,7 @@ export const removePassLog = async (db: SyncDb, groupId: string, passLogId: stri
 };
 
 /** A dose of a log as it was, kept before the log is deleted so its Undo can bring it back. */
-export type LoggedDose = { id: string; details: DoseDetails };
+export type LoggedDose = { id: string; details: DoseDetails; names: KeptName[] };
 
 /**
  * Bring a deleted log back (the timeline's Undo): the same doses, in one
@@ -148,7 +150,7 @@ export type LoggedDose = { id: string; details: DoseDetails };
  * soft-deleted dose keeps its links). The delete scrubbed their words
  * (`removeDoses`, as the server does), so the kept details go back with
  * them, and the upload carries them (`timelineEntryService.restoreOwn` on the
- * server, for the member who deleted them). Doses live again, or no longer this member's to
+ * server, for the member who deleted them), and the typed names of the people on them. Doses live again, or no longer this member's to
  * change, are left alone.
  */
 export const restorePassLog = async (db: SyncDb, doses: readonly LoggedDose[]): Promise<ActionResult> => {
@@ -165,11 +167,13 @@ export const restorePassLog = async (db: SyncDb, doses: readonly LoggedDose[]): 
   if (!back.length) return { ok: true };
   const now = nowTimestamp();
   await db.drizzle.transaction(async (tx) => {
-    for (const dose of back)
+    for (const dose of back) {
       await tx
         .update(timelineEntries)
         .set({ details: JSON.stringify(dose.details), deletedAt: null, updatedAt: now, updatedBy: db.userId })
         .where(eq(timelineEntries.id, dose.id));
+      await restoreNames(tx, dose.names);
+    }
   });
   return { ok: true };
 };

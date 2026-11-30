@@ -1,8 +1,13 @@
-import type { AssigneeMember } from "./assigneeOptions";
+import type { AssigneeMember } from "~/lib/care-groups/memberOptions";
 
 import { useId, useMemo, useState } from "react";
 import { ChipList, ComboBox, Message } from "~/components/ui";
-import { assigneeOptions, canAssignName, memberName, UNASSIGNED_OPTION } from "./assigneeOptions";
+import {
+  assigneeOptions,
+  canAssignName,
+  memberName,
+  UNASSIGNED_OPTION,
+} from "~/lib/care-groups/memberOptions";
 import { FIELD } from "./todoFormData";
 
 export type AssigneeChoice =

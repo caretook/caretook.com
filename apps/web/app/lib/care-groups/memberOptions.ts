@@ -1,6 +1,7 @@
 import type { ComboBoxOption } from "~/components/ui";
 
-// The assignee picker's choices (pure; web:unit tests it): "Unassigned",
+// The member pickers' choices (a todo's assignee, the people on an entry;
+// pure, web:unit tests it): "Unassigned" (left out by `EntryPeople`),
 // then the group's members whose name matches what's typed (every word, at
 // the start of a word, case and accents ignored), me first, then by name.
 // A typed name that isn't a member's can be assigned as someone outside the

@@ -27,6 +27,7 @@ import type { medicationPages } from "./en/medicationPages";
 import type { jot } from "./en/jot";
 import type { timeline } from "./en/timeline";
 import type { entryPage } from "./en/entryPage";
+import type { entryMembers } from "./en/entryMembers";
 import type { timelineForms } from "./en/timelineForms";
 import type { planner } from "./en/planner";
 import type { members } from "./en/members";
@@ -84,6 +85,7 @@ export type Catalogs = {
   jot: (typeof jot)["text"];
   timeline: (typeof timeline)["text"];
   entryPage: (typeof entryPage)["text"];
+  entryMembers: (typeof entryMembers)["text"];
   timelineForms: (typeof timelineForms)["text"];
   planner: (typeof planner)["text"];
   members: (typeof members)["text"];

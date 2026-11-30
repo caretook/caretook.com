@@ -8,6 +8,7 @@ import type {
 import type { ActionResult, Refusal, SchemaFailure } from "../core/api";
 import type { GroupMember, LatestVital, MyGroup, TimelineEntry } from "../core/rpc";
 import type { SyncDb } from "../sync/index";
+import type { KeptName } from "./entryMemberNames.sync";
 
 import { WRITERS, isLoggerRole } from "@caretook/data/permissions";
 import {
@@ -19,6 +20,7 @@ import {
 import { and, eq, isNull } from "drizzle-orm";
 import { invalid as invalidAs } from "../core/api";
 import { changedColumns } from "../core/changedColumns";
+import { blankNames, restoreNames, typedNames } from "./entryMemberNames.sync";
 import { addSymptomTypeIn } from "./symptomTypes.sync";
 import { isTimelineKind, TIMELINE_KINDS } from "./timelineFilters";
 import { noteUpdates, timelineEntries } from "../sync/schema";
@@ -753,6 +755,8 @@ export type KeptEntry = {
   rescheduled: string[];
   /** The document's whole state (base64), or null. */
   document: string | null;
+  /** The typed names of the people on it. */
+  names: KeptName[];
 };
 
 export type RemoveEntryResult = { ok: true; kept: KeptEntry | null } | Refusal;
@@ -816,6 +820,7 @@ export const removeEntry = async (db: SyncDb, id: string): Promise<RemoveEntryRe
     rescheduled: rescheduled.map((r) => r.id),
     // Loaded here, not with this module: yjs stays out of the /app shell.
     document: await (await import("../live-notes/notes.sync")).documentState(db, id),
+    names: await typedNames(db, [id]),
   };
   const details = scrubEntryDetails(entry.kind, entry.details, {
     medicationLive: await medicationLive(db, entry.details),
@@ -833,6 +838,7 @@ export const removeEntry = async (db: SyncDb, id: string): Promise<RemoveEntryRe
         updatedBy: db.userId,
       })
       .where(eq(timelineEntries.id, id));
+    await blankNames(tx, [id]);
     if (entry.kind === "event") {
       await tx
         .update(timelineEntries)
@@ -855,8 +861,8 @@ export const removeEntry = async (db: SyncDb, id: string): Promise<RemoveEntryRe
  * Undo a delete on this device (`removeEntry`'s `kept`), in one local
  * transaction: the same row live again with the words it had (they upload
  * with it: the server's `restoreOwn` takes them back, for the member who
- * deleted it), the "rescheduled to" links on visits still live and unlinked,
- * then the document as an ordinary `note_update` (after the row, so the
+ * deleted it), the typed names of the people on it, the "rescheduled to"
+ * links on visits still live and unlinked, then the document as an ordinary `note_update` (after the row, so the
  * server has a live owner for it). Refused as `removeEntry` refuses; an entry
  * live again, or deleted since by someone else, is left alone.
  */
@@ -886,6 +892,7 @@ export const restoreEntry = async (db: SyncDb, kept: KeptEntry): Promise<ActionR
         updatedBy: db.userId,
       })
       .where(eq(timelineEntries.id, kept.id));
+    await restoreNames(tx, kept.names);
     for (const visit of kept.rescheduled)
       await tx
         .update(timelineEntries)

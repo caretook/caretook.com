@@ -44,6 +44,7 @@ import { changedColumns } from "../core/changedColumns";
 import { newProviderRow } from "../providers/providers.sync";
 import { medications, noteDocuments, providers, timelineEntries } from "../sync/schema";
 import { refuse, invalid } from "../core/api";
+import { blankNames } from "../timeline/entryMemberNames.sync";
 import { toPassTiming } from "./passTiming";
 import {
   canWrite,
@@ -1018,7 +1019,8 @@ const SCRUBBED_ENTRY = Object.fromEntries(
 
 /**
  * Soft delete exactly these doses (Given all's Undo, a round's delete), in
- * one local transaction, scrubbed as the server scrubs them. Ones already
+ * one local transaction, scrubbed as the server scrubs them, with the typed
+ * names of the people on them blanked. Ones already
  * gone, or not doses, are left alone.
  */
 export const removeDoses = async (db: SyncDb, ids: readonly string[]): Promise<ActionResult> => {
@@ -1054,6 +1056,10 @@ export const removeDoses = async (db: SyncDb, ids: readonly string[]): Promise<A
         })
         .where(eq(timelineEntries.id, entry.id));
     }
+    await blankNames(
+      tx,
+      live.map((e) => e.id),
+    );
   });
   return { ok: true };
 };

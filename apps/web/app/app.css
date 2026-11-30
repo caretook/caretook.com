@@ -349,6 +349,28 @@ fieldset:disabled :is(.input, .select, .textarea) {
   }
 }
 
+/* The room a toast takes at a page's end (B-1266): on phones, while one
+   shows, the body gets enough padding for the page's last control to scroll
+   0.5rem above it, and the same is kept clear when focus or a script scrolls
+   something into view. --toast-height is the region's (ToastView measures
+   it); the rest is its offset from the bottom, above, without the keyboard
+   (the visual viewport pans past that), less what the tab bar's spacer
+   already reserves (--tab-bar-height: the same but for its --tab-bar-gap).
+   At the end of the page, so nothing on screen moves as it comes. */
+@media screen and (width < 40rem) {
+  :root:has([data-toast-region]) {
+    --toast-room: calc(var(--toast-height, 0px) + 1.5rem + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: var(--toast-room);
+  }
+  :root:has([data-toast-region]):has([data-tab-bar]) {
+    --toast-room: calc(var(--toast-height, 0px) + 1rem - var(--tab-bar-gap));
+    scroll-padding-bottom: calc(var(--toast-room) + var(--tab-bar-height));
+  }
+  body:has([data-toast-region]) {
+    padding-bottom: var(--toast-room);
+  }
+}
+
 /* Keyboard focus in a toast: solid `primary` is too close to its dark fill. */
 [data-toast] :focus-visible {
   outline-color: light-dark(var(--color-primary), var(--nav-current-ink));

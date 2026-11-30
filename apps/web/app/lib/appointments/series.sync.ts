@@ -264,12 +264,14 @@ export const toPlanSeries = (row: FullSeriesRow): PlanSeries | null => {
 
 type VisitRow = EntryRow & { touched: number };
 
-/** A series' visits (deleted ones too), each with whether it has notes or linked todos. */
+/** A series' visits (deleted ones too), each with whether it has notes, linked todos or people. */
 const visitsSql = `SELECT e.*,
     (EXISTS (SELECT 1 FROM note_document d WHERE d.id = e.id AND d.text IS NOT NULL AND d.text != '')
       OR EXISTS (SELECT 1 FROM note_update u WHERE u.document_id = e.id)
       OR EXISTS (SELECT 1 FROM timeline_entry_todo l JOIN todo t ON t.id = l.todo_id
-        WHERE l.entry_id = e.id AND t.deleted_at IS NULL)) AS touched
+        WHERE l.entry_id = e.id AND t.deleted_at IS NULL)
+      OR EXISTS (SELECT 1 FROM timeline_entry_member m WHERE m.entry_id = e.id
+        AND (m.user_id IS NOT NULL OR trim(COALESCE(m.name, '')) != ''))) AS touched
   FROM timeline_entry e WHERE e.series_id = ? ORDER BY e.series_day`;
 
 const toPlanVisit = (row: VisitRow): PlanVisit | null => {

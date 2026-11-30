@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../../test/found";
 import { renderWithDevice } from "../../../../../../test/device";
-import { at, fx, medicationPass, newId, recordTag, tag } from "../../../../../../test/fixtures";
+import { at, entryMember, fx, medicationPass, newId, recordTag, tag } from "../../../../../../test/fixtures";
 import * as timeline from "../route";
 import { TIMELINE_URL } from "../timelineWorld";
 import * as passSheet from "./route";
@@ -278,6 +278,37 @@ describe("a pass log's ⋯ menu", () => {
     expect(undone.map((op) => op.id).sort()).toEqual([...ids].sort());
     for (const op of undone)
       expect(JSON.parse(String(op.data?.details))).toMatchObject({ amount: "1 tablet" });
+  });
+
+  test("Undo puts the typed names on its doses back", async () => {
+    const judy = entryMember(DA.id, "gave", { name: "Judy Lark" });
+    const mark = entryMember(DB.id, "with", { name: "Mark Lark" });
+    const device = await renderWithDevice({ route: ROUTES, url: DOSE_URL, fixtures: [...ROUND, judy, mark] });
+    await expect.poll(rowText).toBe("Log: 2 given, 1 refused");
+    const nameOps = async () =>
+      (await device.queued())
+        .filter((op) => op.id === judy.id || op.id === mark.id)
+        .map((op) => ({ op: op.op, id: op.id, data: op.data }));
+    const patch = (id: string, name: string) => ({ op: "PATCH", id, data: { name } });
+    await openMenu();
+    await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
+    await expect.poll(row).toBeNull();
+    const blanked = [patch(judy.id, ""), patch(mark.id, "")];
+    expect(await nameOps()).toHaveLength(2);
+    expect(await nameOps()).toEqual(expect.arrayContaining(blanked));
+
+    await userEvent.click(
+      await found(() =>
+        [...(REMOVED_TOAST()?.querySelectorAll("button") ?? [])].find(
+          (b) => b.textContent?.trim() === "Undo",
+        ),
+      ),
+    );
+    await expect.poll(rowText).toBe("Log: 2 given, 1 refused");
+    expect(await nameOps()).toHaveLength(4);
+    expect(await nameOps()).toEqual(
+      expect.arrayContaining([...blanked, patch(judy.id, "Judy Lark"), patch(mark.id, "Mark Lark")]),
+    );
   });
 
   test("under a filter that shows part of the round, Delete still removes every dose in it, and Undo brings them all back", async () => {

@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { cdp, page, userEvent } from "vitest/browser";
+import { cdp, commands, page, userEvent } from "vitest/browser";
 import { Link, Route, Routes } from "react-router";
 
 import { over, ratio, rgba, surfaceContrast, surfaceOf, textContrast, textOf } from "../../../test/contrast";
-import { renderInRouter } from "../../../test/device";
+import { renderInRouter, renderWithDevice } from "../../../test/device";
+import { TEST_GROUP } from "../../../test/fixtures";
 import { fixClock } from "../../../test/found";
 import { getByCss } from "../../../test/locators";
-import { dismissToast, toast, TOAST_TIMEOUT, ToastRegion } from "./index";
+import { dismissToast, Sheet, toast, TOAST_TIMEOUT, ToastRegion } from "./index";
 
 // The shared toasts (B-669): one queue, one region, one toast at a time (the
 // newest; older ones wait behind it). Reduced motion is emulated from this
@@ -510,5 +511,249 @@ describe("the toast's layout", () => {
     }
     for (const r of actions) expect(r.height).toBe(32);
     expect([x.width, x.height]).toEqual([32, 32]);
+  });
+});
+
+describe("the room a toast takes at the page's end", () => {
+  const SHORT = "Want help onboarding?";
+  const LONG = "Want help setting up the care group, so that everyone knows where things are? ".repeat(2);
+  const two = {
+    action: { label: "Open", onAction: () => {} },
+    secondAction: { label: "Don't ask again", onAction: () => {} },
+  };
+
+  /** A screen whose last control comes after `tall` pixels of other things. */
+  const Screen = ({ tall }: { tall: number }) => (
+    <main>
+      <div data-filler="" style={{ height: tall }} />
+      <button type="button" className="block h-12">
+        Before it
+      </button>
+      <button type="button" className="block h-12">
+        Delete care group
+      </button>
+    </main>
+  );
+
+  /** The screen, in the /app frame with its tab bar or alone, on a still device. */
+  async function mount({ width = 420, bar = false, tall = 1500 } = {}) {
+    await reduceMotion();
+    const element = <Screen tall={tall} />;
+    if (bar) {
+      await renderWithDevice({
+        route: { path: "/app/groups/:groupId/*", id: "screen", module: { default: () => element } },
+        url: `/app/groups/${TEST_GROUP.id}/timeline`,
+        frame: true,
+        width,
+      });
+      await expect.element(getByCss("nav[data-tab-bar]")).toBeInTheDocument();
+    } else {
+      await renderInRouter(
+        <>
+          {element}
+          <ToastRegion />
+        </>,
+        { width },
+      );
+    }
+    await expect.element(last()).toBeInTheDocument();
+    window.scrollTo(0, 0);
+  }
+  const last = () => page.getByRole("button", { name: "Delete care group" });
+  const show = async (message = SHORT) => {
+    const id = toast({ message, timeout: null, ...two });
+    await expect.element(shown(message)).toBeVisible();
+    return id;
+  };
+  const root = document.documentElement;
+  const height = () => root.scrollHeight;
+  const scrollToEnd = () => window.scrollTo(0, height());
+  const rect = (el: Element) => el.getBoundingClientRect();
+  const toastBox = () => rect(getByCss("[data-toast]").element());
+  /** How far the last control's bottom is above the toast's top. */
+  const clearance = () => toastBox().top - rect(last().element()).bottom;
+  /** Scrolled to the end, the last control is above the toast (once its new size is followed, in the next frame). */
+  const expectClear = () =>
+    expect
+      .poll(() => {
+        scrollToEnd();
+        return clearance();
+      })
+      .toBeGreaterThanOrEqual(0);
+  const gone = () => expect.poll(toasts).toBe(0);
+
+  const places = [420, 320].flatMap((width) => [true, false].map((bar) => ({ width, bar })));
+
+  test.each(places)(
+    "at $width px, tab bar $bar: scrolled to its end, the last control is wholly above the toast",
+    async ({ width, bar }) => {
+      await mount({ width, bar });
+      const before = height();
+      const id = await show();
+      scrollToEnd();
+      expect(clearance()).toBeGreaterThanOrEqual(0);
+      // Only what the toast needs: no wide empty strip under the last control.
+      expect(clearance()).toBeLessThanOrEqual(24);
+      dismissToast(id);
+      await gone();
+      expect(height()).toBe(before);
+    },
+  );
+
+  test.each(places)(
+    "at $width px, tab bar $bar: it clears a toast that grows, and the page gets its height back",
+    async ({ width, bar }) => {
+      await mount({ width, bar });
+      const before = height();
+      const first = await show();
+      const small = toastBox().height;
+      const second = await show(LONG);
+      expect(toastBox().height).toBeGreaterThan(small);
+      await expectClear();
+
+      const one = toastBox().height;
+      root.style.fontSize = "200%";
+      expect(toastBox().height).toBeGreaterThan(one);
+      await expectClear();
+
+      // The same toast, small again, takes less.
+      const large = height();
+      root.style.fontSize = "";
+      await expect.poll(height).toBeLessThan(large);
+      await expectClear();
+
+      dismissToast(second);
+      await expect.element(shown(SHORT)).toBeVisible();
+      dismissToast(first);
+      await gone();
+      expect(height()).toBe(before);
+    },
+  );
+
+  test.each([700, 800, 860])("a page about as tall as the screen (%ipx) clears it too", async (tall) => {
+    await mount({ tall });
+    const before = height();
+    const id = await show();
+    scrollToEnd();
+    expect(clearance()).toBeGreaterThanOrEqual(0);
+    dismissToast(id);
+    await gone();
+    expect(height()).toBe(before);
+  });
+
+  test.each(
+    places.flatMap((place) =>
+      [0, 500, 100_000].flatMap((y) => [false, true].map((long) => ({ ...place, y, long }))),
+    ),
+  )(
+    "at $width px, tab bar $bar, scrolled to $y: showing a toast moves nothing (long first: $long)",
+    async ({ width, bar, y, long }) => {
+      await mount({ width, bar });
+      if (long) {
+        // A shorter toast over a longer one: the room the first took stays.
+        await show(LONG);
+      }
+      window.scrollTo(0, y);
+      await nextFrame();
+      await nextFrame();
+      const read = () => [window.scrollY, rect(last().element()).top, rect(getByCss("main").element()).top];
+      const before = read();
+      await show();
+      expect(read()).toEqual(before);
+      await nextFrame();
+      await nextFrame();
+      expect(read()).toEqual(before);
+    },
+  );
+
+  test("closing one at the very end only gives its room back", async () => {
+    await mount();
+    const id = await show();
+    const max = height();
+    scrollToEnd();
+    const from = window.scrollY;
+    dismissToast(id);
+    await gone();
+    expect(from - window.scrollY).toBe(max - height());
+  });
+
+  test.each([640, 1280].flatMap((width) => [true, false].map((bar) => ({ width, bar }))))(
+    "at $width px, tab bar route $bar: the page's height never changes",
+    async ({ width, bar }) => {
+      await mount({ width, bar });
+      const before = height();
+      const id = await show(LONG);
+      await nextFrame();
+      expect(height()).toBe(before);
+      expect(getComputedStyle(root).scrollPaddingBottom).toBe("auto");
+      dismissToast(id);
+      await gone();
+      expect(height()).toBe(before);
+    },
+  );
+
+  test.each(
+    places.flatMap((place) =>
+      (["out of view", "under the toast", "above the toast"] as const).map((from) => ({ ...place, from })),
+    ),
+  )(
+    "at $width px, tab bar $bar: tabbing to the last control, $from, leaves it above the toast",
+    async ({ width, bar, from }) => {
+      await mount({ width, bar });
+      await show(LONG);
+      const before = page.getByRole("button", { name: "Before it" }).element();
+      const at = () => rect(last().element());
+      if (from === "out of view") window.scrollTo(0, 0);
+      else window.scrollBy(0, at().bottom - toastBox().top - (from === "under the toast" ? 40 : -20));
+      if (from === "under the toast") {
+        expect(at().bottom).toBeGreaterThan(toastBox().top);
+        expect(at().bottom).toBeLessThanOrEqual(window.innerHeight);
+      }
+      before.focus({ preventScroll: true });
+      await userEvent.keyboard("{Tab}");
+      await expect.element(last()).toHaveFocus();
+      await expect.poll(clearance).toBeGreaterThanOrEqual(0);
+      expect(at().top).toBeGreaterThanOrEqual(0);
+    },
+  );
+
+  test("print has no room for it", async () => {
+    await mount();
+    try {
+      await commands.media("print");
+      const before = height();
+      await commands.media(null);
+      await show();
+      await commands.media("print");
+      expect(height()).toBe(before);
+    } finally {
+      await commands.media(null);
+    }
+  });
+
+  test("an open sheet keeps its size and scroll", async () => {
+    await reduceMotion();
+    await renderInRouter(
+      <>
+        <Sheet isOpen onOpenChange={() => {}} title="A sheet">
+          <div style={{ height: 1500 }}>Its content</div>
+        </Sheet>
+        <ToastRegion />
+      </>,
+    );
+    const sheet = getByCss('[role="dialog"]');
+    await expect.element(sheet).toBeVisible();
+    const read = () =>
+      [sheet.element(), ...sheet.element().querySelectorAll("*")].map((el) => [
+        JSON.stringify(rect(el)),
+        el.scrollHeight,
+        el.scrollTop,
+      ]);
+    await nextFrame();
+    const before = read();
+    toast({ message: SHORT, timeout: null, ...two });
+    await expect.poll(toasts).toBe(1);
+    await nextFrame();
+    expect(read()).toEqual(before);
   });
 });

@@ -2,9 +2,9 @@ import type { EntryMemberLinkInput, Tx } from "../db";
 import type { ServiceContext } from "./types";
 
 import { randomUUID } from "node:crypto";
-import { SYSTEM_USER } from "../constants";
+import { SYSTEM_USER, isWriterRole } from "../constants";
 import { withTransaction } from "../db";
-import { entryMemberId, entryMemberLinkZSchema } from "../db/schema";
+import { ENTRY_MEMBER_LIMITS, entryMemberId, entryMemberLinkZSchema } from "../db/schema";
 import { rolesForEntry } from "../domain";
 import { isError, newError } from "../errors";
 import { careGroupMemberModel, timelineEntryMemberModel, timelineEntryModel } from "../models";
@@ -53,8 +53,16 @@ export const listForEntry = (ctx: ServiceContext, entryId: string) =>
  * `groupId`, the role one that fits it, and a member currently in the group.
  * A row already there (a replay) is returned as it is, before the role and
  * the membership are checked: either may have changed since it was written.
+ *
+ * `copied` (the upload's `ENTRY_MEMBER_COPY_METADATA`) is a reschedule's copy:
+ * one naming a member who left since passes every other check, then writes
+ * nothing (null).
  */
-export const link = (ctx: ServiceContext, input: EntryMemberLinkInput) =>
+export const link = (
+  ctx: ServiceContext,
+  input: EntryMemberLinkInput,
+  { copied = false }: { copied?: boolean } = {},
+) =>
   withTransaction(async (tx) => {
     const parsed = entryMemberLinkZSchema.safeParse(input);
     if (!parsed.success) return invalid("entryMemberService:invalid", parsed.error);
@@ -89,7 +97,15 @@ export const link = (ctx: ServiceContext, input: EntryMemberLinkInput) =>
     if (userId) {
       const membership = await careGroupMemberModel.getRole(groupId, userId, { tx });
       if (isError(membership)) return membership;
-      if (!membership) return newError({ code: "entryMemberService:notMember" });
+      if (!membership) {
+        if (!copied) return newError({ code: "entryMemberService:notMember" });
+        // Nothing is created below to check the actor's role, so it's checked here.
+        const actor = ctx.authUser
+          ? await careGroupMemberModel.getRole(groupId, ctx.authUser.id, { tx })
+          : null;
+        if (isError(actor)) return actor;
+        return isWriterRole(actor) ? null : rejectError(ctx.authUser);
+      }
     }
     return timelineEntryMemberModel.create({
       ...ctx,
@@ -115,4 +131,32 @@ export const unlink = (ctx: ServiceContext, id: string) =>
     const any = await timelineEntryMemberModel.getById(id, system(tx));
     if (isError(any)) return any;
     return any ? rejectError(ctx.authUser) : { ids: [] as string[] };
+  }, ctx);
+
+/**
+ * Put a typed name back on an entry (an Undo's, after the entry's restore).
+ * Only when the entry is live, its last change was the actor's (restoring it)
+ * and they may change it (an Easy helper their own), and the name is blank,
+ * as only a delete leaves one. Otherwise null, with nothing written: a
+ * delete's own blanking, a replay, another member's, a row since removed. It
+ * never refuses, so an Undo isn't refused whole.
+ */
+export const restoreName = (ctx: ServiceContext, id: string, input: string | null) =>
+  withTransaction(async (tx) => {
+    const name = input?.trim();
+    if (!name || name.length > ENTRY_MEMBER_LIMITS.name) return null;
+    const row = await timelineEntryMemberModel.getById(id, system(tx));
+    if (isError(row)) return row;
+    if (!row || row.name !== "") return null;
+    const live = await timelineEntryMemberModel.lockEntry(row.entryId, tx);
+    if (isError(live)) return live;
+    if (!live) return null;
+    const entry = await timelineEntryModel.getById(row.entryId, { ...ctx, tx });
+    if (isError(entry)) return entry;
+    const actor = ctx.authUser?.id;
+    if (!entry || !actor || entry.updatedBy !== actor) return null;
+    // The delete permission, as the entry's own restore asks (`restoreOwn`).
+    const mayChange = await timelineEntryModel.mayChange(row.entryId, "delete", { ...ctx, tx });
+    if (isError(mayChange)) return mayChange;
+    return mayChange ? timelineEntryMemberModel.restoreName(id, name, actor, tx) : null;
   }, ctx);

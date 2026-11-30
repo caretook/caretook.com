@@ -26,7 +26,12 @@ import {
   todoService,
   withTransaction,
 } from "@caretook/data";
-import { ROLLUP_METADATA, TICK_NEXT_METADATA, UNDO_NEXT_METADATA } from "@caretook/data/domain";
+import {
+  ENTRY_MEMBER_COPY_METADATA,
+  ROLLUP_METADATA,
+  TICK_NEXT_METADATA,
+  UNDO_NEXT_METADATA,
+} from "@caretook/data/domain";
 
 // The upload registry: which device tables `sync.upload` writes, and how each
 // op maps onto the services (never the models, so RBAC and validation apply
@@ -665,23 +670,37 @@ const recordTag: UploadEntry = {
 
 // timeline_entry_member: who an entry was with, and as what. Like `linkTable`,
 // but a person is a member or a typed name: a null or missing one passes as
-// null, so the service refuses none or both.
+// null, so the service refuses none or both. A PATCH of `name` is a delete's
+// blanking or its Undo (`restoreName`), always applied, so neither is refused
+// whole; a PATCH of anything else is.
+const NAME_PATCH_COLUMNS = new Set(["name", "updated_at", "updated_by"]);
+
 const entryMember: UploadEntry = {
-  columns: columnsOf({ fixed: words("group_id entry_id role user_id name") }),
+  columns: columnsOf({ fixed: words("group_id entry_id role user_id"), content: ["name"] }),
   handle: async (ctx, op) => {
-    if (op.op === "PATCH") return readOnly("timeline_entry_member", op.op);
+    if (op.op === "PATCH") {
+      const columns = Object.keys(op.data ?? {});
+      if (!columns.includes("name") || !columns.every((c) => NAME_PATCH_COLUMNS.has(c)))
+        return readOnly("timeline_entry_member", op.op);
+      return outcome(await entryMemberService.restoreName(ctx, op.id, text(op.data?.name)));
+    }
     if (op.op === "DELETE") return outcome(await entryMemberService.unlink(ctx, op.id));
     const of = (column: string) => text(op.data?.[column]);
+    const copied = op.metadata === ENTRY_MEMBER_COPY_METADATA;
     return outcome(
-      await entryMemberService.link(ctx, {
-        id: op.id,
-        groupId: of("group_id") ?? "",
-        entryId: of("entry_id") ?? "",
-        // Any text: `link` refuses one that isn't a role (`entryMemberService:invalid`).
-        role: of("role") as EntryMemberRole,
-        userId: of("user_id"),
-        name: of("name"),
-      }),
+      await entryMemberService.link(
+        ctx,
+        {
+          id: op.id,
+          groupId: of("group_id") ?? "",
+          entryId: of("entry_id") ?? "",
+          // Any text: `link` refuses one that isn't a role (`entryMemberService:invalid`).
+          role: of("role") as EntryMemberRole,
+          userId: of("user_id"),
+          name: of("name"),
+        },
+        { copied },
+      ),
     );
   },
 };
