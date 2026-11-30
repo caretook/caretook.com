@@ -10,11 +10,13 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 (751fd1eb4), 2 (421dfffbe), 3 (137c58b3d) and 4 (91e9621bb, PR #509, tier full green, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded.** No slice in flight; wave 5 (slice 61) is merged and not landed. CI: components green on d792c2f5 (run 46395198017) after a first run (46393929014) with verdict `time` (every test passed, shard 5 took 362 s against 360 s); B-1230 (CI component shards run close to their 360 s cutoff) filed. Browser check sign-in passed on the rebuilt server. B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 (751fd1eb4), 2 (421dfffbe), 3 (137c58b3d), 4 (91e9621bb) and 5 (96d8ef07c, PR #510, components green on the second run, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded.** No slice in flight, no CI run or review out. CI's first run for wave 5 (46393929014) was verdict `time` (every test passed, shard 5 took 362 s against 360 s); the rerun of the same code (46395198017) was green, and B-1230 (CI component shards run close to their 360 s cutoff) is filed. B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
 
 **Plan skeptic (2026-11-30):** send-back (s166), reworked, then **go** (s167); its six minor findings are applied, and the three `assumed` choices need no question. The re-split is final; its draft is deleted.
 
-**Next:** slice 61 is merged (70c2824d3); its wave's CI run, then land (PR, Codex), `risa rm i18n-61` once green, rotate. Then 33 and 34, each alone. 61 took 122k tokens against 55k planned (2.2 times; 32 was 2.4), so expect about 180k for 33 and 155k for 34: no split, but each is told to commit whole parts and hand back the rest past 150k. Recheck sizes after wave 9 (the first builders) and wave 12 (the first sweeps). `risa browser` takes one check name; run several one by one.
+**Wave 6 (2026-11-30):** boundary done (nothing to ingest, `dev` already in); slice 33 (169k tokens) merged (8c3ce6fe7): `app` 387,739 (761 under 388,500), entry 132,797, root 143,359. Its schema allow-list entry (`intervalText.ts`, `conditionChangeText.ts`) is accepted. CI full green (46398863901; its browser jobs were skipped, so 4 checks run here by name: `app-shell`, `layout-offline`, `sign-in`, `roundtrip`; `--changed` named the whole lean set, not run). PR #511 open, Codex review asked. Docs to fold (i18n.md): `textIn`, `.vite/text-importers.json` (a namespace's file is named after its export; `import * as` isn't seen), text never in helper chunks, rule and text files apart.
+
+**Next:** slice 33 alone (opus), then 34 alone. 61 took 122k tokens against 55k planned (2.2 times; 32 was 2.4), so expect about 180k for 33 and 155k for 34: no split, but tell each to commit whole parts and hand back the rest past 150k. 33 needs `app` under 388,500 (1,799 B). Wave by wave the orchestrator runs `risa serve i18n --restart` (it needs the name) before browser checks. Recheck sizes after wave 9 (the first builders) and wave 12 (the first sweeps). `risa browser` takes one check name; run several one by one.
 
 **From slice 61:** later slices that add text chunks add translations through `addTranslation` and keep `errors` with its `translate` in a chunk every switch loads (slice 34 moves it to `public`). The lookup slot is in `lib/i18n/text.ts` (the entry sets it); `.server/text.ts` sets the server's, with no test of its own. RichText's move saves nothing yet (no reader).
 
@@ -30,8 +32,8 @@
 | 2     | 2    | landed, part | 0896cbaf1 |
 | 12    | 3    | landed, part | f7ff6ee79 |
 | 32    | 4    | landed       | a27e55530 |
-| 61    | 5    | merged       | 70c2824d3 |
-| 33    | 6    | not started  |           |
+| 61    | 5    | landed       | 70c2824d3 |
+| 33    | 6    | green        | 8c3ce6fe7 |
 | 34    | 7    | not started  |           |
 | 13    | 8    | not started  |           |
 | 43    | 8    | not started  |           |

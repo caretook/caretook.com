@@ -3,6 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, type Plugin, type Rolldown } from "vite";
 
 import { clientChunks as lucideChunks } from "../../scripts/build/chunks.mjs";
+import { textImportersOf } from "../../scripts/build/manifest.mjs";
 
 // Server-side env for dev and builds: apps/web/.env (auth), then
 // packages/data/.env (DATABASE_URL), so there's one copy of each value. Real
@@ -21,7 +22,8 @@ if (!process.env.VITEST) {
 }
 
 // The bundle budget (scripts/build/) needs to know which source modules each
-// client chunk holds, which Vite's manifest doesn't list: write them beside it.
+// client chunk holds, which Vite's manifest doesn't list: write them beside it,
+// and who imports each English namespace, so a violation can say.
 const chunkModules = (): Plugin => ({
   name: "caretook:chunk-modules",
   apply: "build",
@@ -32,6 +34,12 @@ const chunkModules = (): Plugin => ({
       if (item.type === "chunk") chunks[file] = Object.keys(item.modules);
     }
     this.emitFile({ type: "asset", fileName: ".vite/chunk-modules.json", source: JSON.stringify(chunks) });
+    const importers = textImportersOf(Object.values(chunks).flat(), (id) => this.getModuleInfo(id));
+    this.emitFile({
+      type: "asset",
+      fileName: ".vite/text-importers.json",
+      source: JSON.stringify(importers),
+    });
   },
 });
 

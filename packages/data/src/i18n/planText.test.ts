@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  repeatPattern,
-  repeatText,
-  weekdayName,
-  WEEKDAYS,
-  parseRule,
-} from "../domain/appointments/repeatRule";
+import { parseRule, WEEKDAYS } from "../domain/appointments/repeatRule";
+import { repeatPattern, repeatText, weekdayName } from "../domain/appointments/repeatText";
 import * as todos from "../domain/todos/todoDisplay";
 import { serverText } from "./server";
 import { ENGLISH, wordsOf } from "./words";

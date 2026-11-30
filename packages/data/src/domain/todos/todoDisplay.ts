@@ -2,7 +2,8 @@ import type { TodoRuleFields } from "./todoRules";
 
 import { planText } from "../../i18n/en/planText";
 import { ENGLISH, listWords, type Words } from "../../i18n/words";
-import { parseRule, repeatEnd, repeatPart } from "../appointments/repeatRule";
+import { parseRule } from "../appointments/repeatRule";
+import { repeatEnd, repeatPart } from "../appointments/repeatText";
 import { localDate } from "../core/entryTiming";
 import { assigneeOf, todoState } from "./todoRules";
 

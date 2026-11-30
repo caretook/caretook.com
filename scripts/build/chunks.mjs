@@ -36,6 +36,12 @@
 // the /app layout reads) and `labels-pages` (the rest). Having no imports,
 // one can't be in a chunk cycle, so a helper may import it.
 //
+// Two kinds never join a helper group, whatever the graph says: the English
+// text (packages/data/src/i18n/) and `RichText.tsx` and `entryDisplay.ts`, which
+// bring text with them. `app-helpers` is in the app group, so a namespace there
+// would load on every /app page rather than with the routes that use it.
+// `pnpm build:budget` checks what they hold (budget.json's `textIn`).
+//
 // Which icons a module uses: `import { Pill } from "lucide-react"` resolves to
 // lucide's barrel, which imports every icon, so the module graph alone can't
 // tell. The plugin reads each module's named imports and the barrel's exports
@@ -56,6 +62,9 @@ export function routeKind(path) {
 const OURS = /[\\/](apps[\\/]web[\\/]app|packages[\\/][\w-]+[\\/]src)[\\/]/;
 /** A route's own module (`route.tsx`) or a build id with a query (React Router's route chunks, virtual modules). */
 const ROUTE_OR_QUERY = /[\\/]routes[\\/](.*[\\/])?route\.tsx|\?/;
+/** Text, and what brings it along: never in a helper group (the labels have their own, below). */
+const TEXT =
+  /[\\/](packages[\\/]data[\\/]src[\\/]i18n[\\/]|apps[\\/]web[\\/]app[\\/]lib[\\/](i18n[\\/]RichText\.tsx|timeline[\\/]entryDisplay\.ts)(\?|$))/;
 /** What the entry and the root route load, before any route. */
 const STARTUP = /[\\/]apps[\\/]web[\\/]app[\\/](root|entry\.client)\.tsx(\?|$)/;
 /** The /app and group layouts: every /app page loads them. */
@@ -87,7 +96,7 @@ export function reaches(target, id, getModuleInfo) {
 
 /**
  * The helper group a module joins ("app-helpers", "landing-helpers"), else null:
- * our own non-route code that only the app reaches, that the first /app load
+ * our own non-route code (not text) that only the app reaches, that the first /app load
  * reaches, and whose imports are each loaded at startup or a helper too.
  */
 export function helperGroups() {
@@ -103,7 +112,7 @@ export function helperGroups() {
     deciding.add(id);
     const outer = assumed;
     assumed = false;
-    const kinds = OURS.test(id) && !ROUTE_OR_QUERY.test(id) ? pageKinds(id, get) : new Set();
+    const kinds = OURS.test(id) && !ROUTE_OR_QUERY.test(id) && !TEXT.test(id) ? pageKinds(id, get) : new Set();
     const yes =
       kinds.size === 1 &&
       kinds.has("app") &&
