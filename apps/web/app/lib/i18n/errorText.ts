@@ -33,10 +33,12 @@ type ApiError = { status?: number; message?: string; data?: unknown };
  * message as it is.
  */
 export const errorText = (e: unknown, language: Language = activeLanguage()): string => {
-  const { status = 500, message, data } = (e ?? {}) as ApiError;
-  if (status >= 500 || !message) return textOf(common)("errors.generic", { lng: language });
-  if (language === SOURCE_LANGUAGE) return message;
+  const { status, message, data } = (e ?? {}) as ApiError;
   const code = (data as { code?: unknown } | undefined)?.code;
+  // No status and no code: not an answer of ours.
+  const failed = status === undefined ? typeof code !== "string" : status >= 500;
+  if (failed || !message) return textOf(common)("errors.generic", { lng: language });
+  if (language === SOURCE_LANGUAGE) return message;
   if (typeof code === "string") {
     const key = `codes.${code.replaceAll(":", ".")}`;
     if (activeText().exists(key, { ns: "errors", lng: language })) return words(language)(key);

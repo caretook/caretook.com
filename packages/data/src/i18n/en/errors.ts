@@ -241,6 +241,7 @@ export const errors = defineNamespace("errors", {
     },
   },
   validation: {
+    bloodPressureOrder: "The bottom number must be lower than the top one.",
     atMostCharacters: "At most {{max}} characters",
     atMostPhones: "At most {{max}} phone numbers",
     atMostTimes: "At most {{max}} times a day",

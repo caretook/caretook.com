@@ -261,6 +261,7 @@ export default {
       },
     },
     validation: {
+      bloodPressureOrder: "El número de abajo debe ser menor que el de arriba.",
       atMostCharacters: "{{max}} caracteres como máximo",
       atMostPhones: "{{max}} números de teléfono como máximo",
       atMostTimes: "{{max}} veces al día como máximo",

@@ -56,7 +56,7 @@ describe("in Spanish", () => {
   });
   it("writes a relative time on both sides of now", () => {
     expect(plain(f.formatAgo(at(-25), undefined, "es"))).toBe("hace 25 min");
-    expect(plain(f.formatRelative(at(25), undefined, "es"))).toBe("en 25 min");
+    expect(plain(f.formatRelative(at(25), undefined, "es"))).toBe("dentro de 25 min");
     expect(f.formatAgo(at(0), undefined, "es")).toBe("hace un momento");
     expect(f.formatRelative(at(24 * 60), undefined, "es")).toBe("mañana");
   });
