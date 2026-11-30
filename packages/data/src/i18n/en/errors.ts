@@ -2,7 +2,9 @@ import { defineNamespace } from "../namespace";
 
 // What can go wrong, as people read it. In English the client shows the message it was sent; this is what a
 // translation is checked against and looked up by, so it loads with one, never with the English screens
-// (errorLookup.ts). `codes`: the services' 4xx codes, word for word. `validation`: the schemas' messages.
+// (errorLookup.ts). `codes`: the services' 4xx codes, word for word. `validation`: the schemas' messages. `device`:
+// the local writes' refusals (`*.sync.ts`). `zod`: what Zod says where a schema has no message, without its technical
+// part (messageKey.ts).
 export const errors = defineNamespace("errors", {
   codes: {
     settings: { signupClosed: "This isn't available right now. Try again later." },
@@ -375,5 +377,69 @@ export const errors = defineNamespace("errors", {
     jotNoRepeat:
       "Jot can't make a repeating event, so this is only the first one. Make it a todo to repeat it.",
     readAsNote: "Couldn't read a {{kind}} in this, so it's a note.",
+  },
+  device: {
+    permission: "You don't have permission to do that.",
+    passGone: "That med time is gone. It may have been deleted.",
+    allergyGone: "That allergy is gone. It may have been deleted.",
+    doseInvalid: "The dose is invalid",
+    aDoseInvalid: "A dose is invalid",
+    repeatInvalid: "The repeat is invalid",
+    conditionInvalid: "Check the condition and try again",
+    newPrescriber: "The new prescriber is invalid",
+    newPharmacy: "The new pharmacy is invalid",
+    newPlace: "The new place is invalid",
+    prescriberName: "Check the prescriber's name",
+    pharmacyName: "Check the pharmacy's name",
+    placeName: "Check the place's name",
+    providerName: "Check the provider's name",
+    cardInvalid: "This card can't be saved as it is.",
+    alreadyRescheduled: "This event was already rescheduled",
+    entryRepeat: "This entry can't repeat",
+    noVisits: "This repeat has no visits",
+    notRepeating: "This isn't a repeating visit",
+    seriesNotSynced: "This visit's series hasn't synced yet",
+    oneVisit: "This change can't be made to one visit",
+    liveDocuments: "Only notes and events have live documents",
+    linkedItem: "A linked item must be in this care group",
+    conditions: "Choose conditions on this care recipient's profile",
+    hasAllergies: "Remove the allergies on file before recording No known allergies.",
+    hasConditions: "Remove the conditions on file before recording No known conditions.",
+    tagColor: "Choose one of the tag colors.",
+    tagTaken: "The group already has a tag with that name.",
+    tagMany: "This group has too many tags with that name.",
+    tagMerge: "Choose another tag to merge into.",
+    unnamedEmpty: "This med time has no medications.",
+    unnamedDone: "Nothing is left to give in This med time.",
+    practiceLinkedOne:
+      "{{total}} provider is linked to this practice. Move them to another practice, or delete them, first.",
+    practiceLinkedMany:
+      "{{total}} providers are linked to this practice. Move them to another practice, or delete them, first.",
+    pharmacyLinkedOne:
+      "{{total}} provider is linked to this pharmacy. Move them to another practice, or delete them, first.",
+    pharmacyLinkedMany:
+      "{{total}} providers are linked to this pharmacy. Move them to another practice, or delete them, first.",
+  },
+  zod: {
+    input: "Invalid input",
+    option: "Invalid option",
+    variant: "Invalid discriminator value",
+    string: "Invalid string",
+    unknownKey: "Unrecognized key",
+    unknownKeys: "Unrecognized keys",
+    recordKey: "Invalid key in record",
+    uuid: "Invalid UUID",
+    email: "Invalid email address",
+    isoDate: "Invalid ISO date",
+    isoDatetime: "Invalid ISO datetime",
+    isoTime: "Invalid ISO time",
+    url: "Invalid URL",
+    exactStringLong: "Too big: expected string to have exactly {{max}} characters",
+    exactStringShort: "Too small: expected string to have exactly {{min}} characters",
+    exactItemsLong: "Too big: expected array to have exactly {{max}} items",
+    exactItemsShort: "Too small: expected array to have exactly {{min}} items",
+    fewItems: "Too small: expected array to have >={{min}} items",
+    intBig: "Too big: expected int to be <={{max}}",
+    intSmall: "Too small: expected int to be >={{min}}",
   },
 });
