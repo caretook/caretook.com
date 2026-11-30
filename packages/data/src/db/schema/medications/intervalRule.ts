@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { medicationText } from "../../../i18n/en/medicationText";
+import { passText } from "../../../i18n/en/passText";
 import { ENGLISH, type Words } from "../../../i18n/words";
 
 // A dose every few hours: every `everyMinutes` of elapsed time, counted from
@@ -59,4 +59,4 @@ export const intervalAnswerGapMinutes = (everyMinutes: number) =>
 export const intervalText = (
   { everyMinutes, from }: Pick<IntervalRule, "everyMinutes" | "from">,
   words: Words = ENGLISH,
-): string => words.of(medicationText)(`every.${from}`, { count: everyMinutes / 60 });
+): string => words.of(passText)(from, { count: everyMinutes / 60 });

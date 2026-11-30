@@ -2,13 +2,6 @@ import { defineNamespace } from "../namespace";
 
 // How medications, doses and med times read, in lists and sentences (medicationDisplay, medicationPass, intervalRule).
 export const medicationText = defineNamespace("medicationText", {
-  every: {
-    due_one: "every hour, from the due time",
-    due_other: "every {{count}} hours, from the due time",
-    given_one: "every hour, from when given",
-    given_other: "every {{count}} hours, from when given",
-  },
-  removedPass: "Removed med time",
   schedule: {
     everyDay: "Every day",
     asNeeded: "As needed",

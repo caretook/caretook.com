@@ -15,7 +15,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { z } from "zod";
-import { medicationText } from "../../../i18n/en/medicationText";
+import { passText } from "../../../i18n/en/passText";
 import { ENGLISH, type Words } from "../../../i18n/words";
 import { careGroupSchema } from "../care-groups/careGroup";
 import { careRecipientSchema } from "../profiles/careRecipient";
@@ -161,11 +161,11 @@ export type PassLike = {
 const isLive = (pass: PassLike) => !pass.deletedAt;
 
 /** What a deleted pass reads as: its delete cleared its name. */
-export const REMOVED_PASS = medicationText.text.removedPass;
+export const REMOVED_PASS = passText.text.removed;
 
 /** A pass's name as screens show it: a deleted one's, cleared, reads `REMOVED_PASS`. */
 export const passLabel = (pass: Pick<PassLike, "name">, words: Words = ENGLISH) =>
-  pass.name.trim() || words.of(medicationText)("removedPass");
+  pass.name.trim() || words.of(passText)("removed");
 
 /**
  * Passes in the day's order: by time, then name. The `sort_order` column is

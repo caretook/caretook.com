@@ -8,13 +8,23 @@ import { auth } from "./en/auth";
 import { common } from "./en/common";
 import { errors } from "./en/errors";
 import { labels } from "./en/labels";
+import { planText } from "./en/planText";
+import { passText } from "./en/passText";
 import { medicationText } from "./en/medicationText";
 import esApp from "./es/text-es-app";
 import esPublic from "./es/text-es-public";
 
 // Every language, in memory: for servers and tests, never the client bundle.
 
-export const ENGLISH: readonly Namespace[] = [common, auth, errors, labels, medicationText];
+export const ENGLISH: readonly Namespace[] = [
+  common,
+  auth,
+  errors,
+  labels,
+  planText,
+  passText,
+  medicationText,
+];
 export const TRANSLATIONS: Record<Exclude<Language, "en">, readonly AnyTranslation[]> = {
   es: [...esPublic, ...esApp],
 };

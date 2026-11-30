@@ -13,6 +13,8 @@ export { common } from "./en/common";
 export { labels } from "./en/labels";
 export { messageKey } from "./messageKey";
 export { translatedMessage } from "./messageText";
+export { planText } from "./en/planText";
+export { passText } from "./en/passText";
 export { medicationText } from "./en/medicationText";
 export { ENGLISH, labelWords, listWords, wordsOf } from "./words";
 export type { LabelMap, Words } from "./words";

@@ -5,15 +5,6 @@ export default {
   ns: "medicationText",
   reviewed: false,
   text: {
-    every: {
-      due_one: "cada hora, desde la hora prevista",
-      due_many: "cada {{count}} de horas, desde la hora prevista",
-      due_other: "cada {{count}} horas, desde la hora prevista",
-      given_one: "cada hora, desde que se dio",
-      given_many: "cada {{count}} de horas, desde que se dio",
-      given_other: "cada {{count}} horas, desde que se dio",
-    },
-    removedPass: "Ronda eliminada",
     schedule: {
       everyDay: "Todos los días",
       asNeeded: "Según se necesite",

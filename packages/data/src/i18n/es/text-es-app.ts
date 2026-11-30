@@ -3,6 +3,14 @@ import { errors as english } from "../en/errors";
 import errors from "./errors";
 import { labels as labelsEnglish } from "../en/labels";
 import labels from "./labels";
+import planText from "./planText";
+import passText from "./passText";
 import medicationText from "./medicationText";
 
-export default [{ ...errors, english }, { ...labels, english: labelsEnglish }, medicationText];
+export default [
+  { ...errors, english },
+  { ...labels, english: labelsEnglish },
+  planText,
+  passText,
+  medicationText,
+];
