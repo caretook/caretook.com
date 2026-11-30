@@ -44,8 +44,12 @@ export const DEFAULT_DAY_SUMMARY_MODE: DaySummaryMode = "highlights";
 /** The most care groups whose setup card one account remembers dismissing. */
 export const MAX_SETUP_DISMISSED = 500;
 
-/** The setup nudges a group's creator can retire (Don't ask again); later topics add to the end. */
-export const SETUP_NUDGES = ["help", "entry"] as const;
+/**
+ * The setup nudges someone can retire (Don't ask again); new ones go at the
+ * end. `contact` is an invited member's, `entry` anyone's, the rest the
+ * group's creator's.
+ */
+export const SETUP_NUDGES = ["help", "entry", "invite", "connect", "contact"] as const;
 export type SetupNudge = (typeof SETUP_NUDGES)[number];
 
 /** The most care groups whose setup one account remembers. */
