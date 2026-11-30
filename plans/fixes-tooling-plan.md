@@ -15,12 +15,14 @@ Small tooling fixes: scripts, checks, tests and flakes. There is no PRD: this pl
 
 - **Wave 25** (new run, dispatcher, 2026-11-30; landing mode unchanged: run everything through): slices 136 (B-1225, opus) and 137 (B-1228, opus), side by side. No overlap with fixes-bug's (`routes/account/verify-email/`) or fixes-nit's hot files. Both agents spawned. Slice 137 handed off (d46419cee; its slice check passed; merged): `entriesOf` and `todosOf` order by id, no assertion changed; the flake was not reproduced. Slice 136 (merged): the flake was the group layout's live queries still owed a result at 300 ms (run 46358191123's log; the old test failed 10 of 10 under 20x throttle, the new one passed 10 of 10); the test settles first, then starts the ticker; `settle` untouched. Follow-up filed: B-1229 (onboardingUser.int.test.ts's unordered reads), for a later wave. Components run 46362553058 green on deea4872c (both quarantined tests passed in it); no dev sync needed, no browser checks apply; nothing to fold (tests only). **Landed** (2026-11-30) as 5b6e22b56 through PR #500 at components, on an unsynced tip (**Codex out of credits: not reviewed**, `--no-review`); to-test/2026-11-30-0102-fixes-tooling.md; report filed; slice worktrees removed.
 - **Hand-over (after wave 25):** no slice in flight. Next: ingest, sync, then wave 26 (slice 138 on) for B-1229, triaged: order `othersRows`'s five reads in `packages/data/src/db/seeds/onboardingUser.int.test.ts`, and check `sessionIds` in `packages/auth/src/emailChangeVerify.int.test.ts` (its session count isn't confirmed; fixes-nit has had hot files in `packages/auth/src/`, so read `risa backlog prd list` first). Not reproduced, found by reading. When nothing waits after it, close with `risa rm fixes-tooling`.
+- **Wave 26** (2026-11-30, a fresh session after an interruption; `land --resume` found no journal, `risa sync` needed no merge): slice 138 (B-1229, opus). When it lands and nothing waits, close with `risa rm fixes-tooling`.
 - **Waiting triaged items:** B-1229 (B-459 and B-780 are parked, not for this topic by the user's word of 2026-11-27).
 - **Watch:** wait on a check with `risa wait check`; confirm any failure alone 3x before calling it a flake. Agent shells need Node 24 first on PATH (`$HOME/.nvm/versions/node/v24.*/bin`).
 - Gotchas: this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`).
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+| Slice | Item   | State   | Merge |
+| ----- | ------ | ------- | ----- |
+| 138   | B-1229 | started |       |
 
 ## Wave 1
 
@@ -1397,3 +1399,15 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/data-layer.md, docs/domain
 - Order both helpers' reads by id. Look through the file for a test that relied on the insertion order the unordered read happened to give (an index into the result, a `toEqual` on a list of kinds) and make it order-independent or sort explicitly; don't weaken an assertion to "contains" where it said "exactly".
 - Any other unordered read compared with `toEqual` in the same file is in scope; elsewhere, list it in the hand-off.
 - Integration test: the file passes, the quarantined test included (`CARETOOK_QUARANTINE=run`).
+
+## Wave 26
+
+### Slice 138: the onboarding account's seed test reads other accounts' rows in a fixed order (B-1229)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/data-layer.md · Tests: integration · Blocked by: none · Check: packages/data/src/db/seeds/onboardingUser.int.test.ts
+
+`othersRows` in `onboardingUser.int.test.ts` selects five tables (users, groups, members, accounts, sessions) with no ORDER BY, and the test compares it before and after the reset with `toEqual`, so a changed row order alone fails it. Found by reading (slice 137), not reproduced. `sessionIds` in `packages/auth/src/emailChangeVerify.int.test.ts` has the same shape.
+
+- Order each of the five reads by its table's primary key. The assertion stays exact (`toEqual`), over every row.
+- `sessionIds`: confirm from the test and the code under test how many sessions its users can have where it is compared. Only where there can be two or more, order it by id; with at most one, leave the file unchanged and say so in the hand-off.
+- Integration test: `onboardingUser.int.test.ts` passes (and `emailChangeVerify.int.test.ts`, if touched).
