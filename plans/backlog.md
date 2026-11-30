@@ -261,7 +261,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1230 | bug | landed | fixes-tooling |  | CI component shards run close to their 360 s cutoff: a run with every test passing can fail on time |
 | B-1231 | bug | triaged | fixes-bug |  | Settings saves aren't queued: two quick changes can reach the server out of order and keep the older, and a save refused for a lost session says it couldn't be saved yet is sent after the next sign-in |
 | B-1232 | bug | triaged | fixes-tooling |  | A fresh slice stack's first browser check fails: PowerSync answers 500 PSYNC_S2302 'No sync config available' |
-| B-1233 | chore | inbox |  |  | ops/data-copies.md is stale: it says soft deletes keep content and that the AI vendors aren't built |
+| B-1233 | chore | triaged | fixes-nit |  | ops/data-copies.md is stale: it says soft deletes keep content and that the AI vendors aren't built |
 
 ## Items
 
@@ -1107,9 +1107,10 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 
 ### B-1233 · chore · ops/data-copies.md is stale: it says soft deletes keep content and that the AI vendors aren't built
 
-- status: inbox
-- prd:
+- status: triaged
+- prd: fixes-nit
 - owner:
 - commit:
 
 - 2026-11-30 (Robert Bo Davis): From the inbox: From the 2026-11-30 check of plans/security-review.md against the code: the AI vendors row and the S-1 lines (Postgres, devices, 'Deleted when you ask') no longer match what data-rights and the assistant built; the 'to confirm' cells (Neon, PowerSync, Resend, Vercel consoles) are still blank. Reread the code before rewriting a promise. (inbox key 0b0deb2705e7)
+- 2026-11-30 (Robert Bo Davis): The user chose to keep plans/security-review.md public and fix these lines as a small task (2026-11-30, picked in a poll).
