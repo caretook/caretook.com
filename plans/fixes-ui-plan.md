@@ -26,7 +26,7 @@ Notes for every wave:
 | Slice | Item   | State                                        | Merge |
 | ----- | ------ | -------------------------------------------- | ----- |
 | 137   | B-1168 | working (opus, worktree made, agent spawned) |       |
-| 138   | B-1161 | working (opus, worktree made, agent spawned) |       |
+| 138   | B-1161 | handed off 5de137bd7, reviewed (opus)        |       |
 | 139   | B-1171 | working (opus, worktree made, agent spawned) |       |
 | 140   | B-1172 | working (opus, worktree made, agent spawned) |       |
 
