@@ -50,11 +50,11 @@ describe("features content", () => {
   });
 
   // The app calls quick entry Jot, so the marketing pages do too.
-  it("names Jot in the quick entry block and home's timeline item", () => {
+  it("names Jot in the quick entry block and home's quick entry item", () => {
     const quick = content.showcases.find((s) => s.id === "quick-entry");
     expect([quick?.heading, ...(quick?.paragraphs ?? [])].join(" ")).toMatch(new RegExp(`\\b${JOT}\\b`));
-    const timeline = homeContent.helps.items.find((i) => i.icon === "timeline");
-    expect(timeline?.body).toMatch(new RegExp(`\\b${JOT}\\b`));
+    const jot = homeContent.helps.items.find((i) => i.icon === "quickEntry");
+    expect(jot?.body).toMatch(new RegExp(`\\b${JOT}\\b`));
   });
 
   it("gives every section a heading, text and a known icon", () => {
