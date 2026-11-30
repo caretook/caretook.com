@@ -2,7 +2,7 @@
 
 The care recipient profiles area's rules and decisions. An orchestrator folds a landing's lasting decisions for this area in here.
 
-PRD: [`plans/profiles-prd.md`](../../plans/profiles-prd.md).
+PRD: `profiles`.
 
 - **Visibility** (pure, client-safe `db/schema/profiles/profileVisibility.ts`, used everywhere): name, preferred name, birthday, basics and the note for helpers are read by every member and edited by writers; the recipient's phones, email, address, insurance and outside contacts are writers only (outside contacts edited by owners and admins); emergency rank and primary contact are read by every member and set by owners and admins; a member's account contact details are theirs alone, and what they share is per group.
 - **Tables** (migration `0017_profiles`, which ends with a hand-written `ALTER PUBLICATION`: keep it when regenerating):

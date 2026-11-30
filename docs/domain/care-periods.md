@@ -2,7 +2,7 @@
 
 The care periods area's rules and decisions, moved out of AGENTS.md (whose core rules still apply). An orchestrator folds a landing's lasting decisions for this area in here.
 
-PRD: [`plans/care-periods-prd.md`](../../plans/care-periods-prd.md). Where the recipient is (home, hospital, rehab, hospice…), over time.
+PRD: `care-periods`. Where the recipient is (home, hospital, rehab, hospice…), over time.
 
 - **One track per group, stored by start only** (`care_period`, migration `0018_care_periods`): a period's end is the next period's start; the latest has none and is current. No gaps or overlaps; care never ends on the track. Editing a start moves the previous period's end; a (soft) delete extends the previous one. Order is `(started_at, created_at, id)`; two with one start both stay (the earlier-created has zero length and shows, so it can be deleted).
 - **Columns:** `group_id`, `recipient_id` (composite FK to `care_recipient`), `type`, `label`, `place_provider_id` (composite FK to `provider`, `NO ACTION`; any type; a provider deleted later stays linked; `placeName` names the removed place), `place_detail` (room, bed), `started_at`, `date_only`, `deleted_at`; unique `(group_id, id)`. Regenerating its migration, keep the `ALTER PUBLICATION` at its end.

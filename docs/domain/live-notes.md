@@ -1,6 +1,6 @@
 # Live notes (collaborative documents)
 
-PRD: [`plans/live-notes-ux-prd.md`](../../plans/live-notes-ux-prd.md).
+PRD: `live-notes-ux`.
 
 - **What they are:** the text of every **note and event** (`NOTE_DOCUMENT_KINDS`), a Yjs document. **Its id is the entry's id**, so two devices adding one offline make the same row and merge.
 - **Tables:**

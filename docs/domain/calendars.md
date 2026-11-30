@@ -1,6 +1,6 @@
 # Calendars
 
-✅ PRD: [`plans/appointments-2-prd.md`](../../plans/appointments-2-prd.md) (B-61, B-62, B-63; series are in [appointments](appointments.md)). Calendar items, the sharing settings, an iCal feed, reminder emails and Google Calendar, all reading one projection.
+✅ PRD: `appointments-2` (B-61, B-62, B-63; series are in [appointments](appointments.md)). Calendar items, the sharing settings, an iCal feed, reminder emails and Google Calendar, all reading one projection.
 
 - **Code:** schema, rules and pure planners in `packages/data/src/db/schema/calendars/` (client-safe), `google/` for Google, services in `packages/data/src/services/`, procedures in `packages/api/src/calendars/`, the page in `apps/web/app/routes/app/groups/settings/calendar/`, device helpers in `lib/calendars/`.
 - **One projection** (`calendarItems.ts`): `calendarItems` gives `CalendarItem`s (uid `entry:<id>` or `todo:<id>`; `CALENDAR_ITEM_KINDS` appointment or todo; app link `/todos/<id>` for a todo; all-day items carry days with an exclusive end) for `calendarWindow` (±90 days; Google's push and pull: `googleWindow`, 365 ahead). Cancelled appointments stay (status `cancelled`); open todos need a due day; feed and push: top-level only (reminders keep subtasks). Notes give none. Lengths: 60 min (appointment), 30 (timed todo).

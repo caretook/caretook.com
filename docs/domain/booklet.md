@@ -1,6 +1,6 @@
 # Booklet
 
-PRDs: [`care-booklet-prd`](../../plans/care-booklet-prd.md), [`care-booklet-3-prd`](../../plans/care-booklet-3-prd.md). ✅ Built: the printable care booklet, `…/booklet`, every page a member may see, picked by a checklist (`?pages=`; one Unselect all / Select all button, Select all only with none ticked), each on a new sheet of paper.
+PRDs: `care-booklet`, `care-booklet-3`. ✅ Built: the printable care booklet, `…/booklet`, every page a member may see, picked by a checklist (`?pages=`; one Unselect all / Select all button, Select all only with none ticked), each on a new sheet of paper.
 
 ## The page contract
 
