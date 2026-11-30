@@ -182,7 +182,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | -- | ---- | ------ | --- | ----- | ----- |
 | B-33 | plan | triaged | hosting |  | Production hosting and launch: hosted Postgres, production migrations, PowerSync Cloud, Vercel deploy, staging environment |
 | B-40 | chore | triaged | hosting |  | Real app screenshots for the marketing site before launch |
-| B-52 | feature | triaged | data-rights-2 |  | Ability to download all data from the app to a file for backup or transfer to another device. |
+| B-52 | feature | in-progress | data-rights-2 | prd/data-rights-2 | Ability to download all data from the app to a file for backup or transfer to another device. |
 | B-53 | feature | triaged | data-rights-2 | prd/data-rights | Ability to delete ALL data from the app. |
 | B-54 | feature | triaged | marketing |  | privacy policy and terms of service. |
 | B-56 | feature | triaged | documents |  | ability to upload photos of patient drivers license, insurance card, DNR, etc. |
@@ -213,7 +213,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-561 | feature | triaged | demo-site |  | Shared demo site: demo.caretook.com with a fictional care group, generic logins and a nightly reset, to link from invites |
 | B-562 | change | triaged | data-rights-3 |  | Notice before a material change to the legal pages: the privacy policy promises notice and consent where required, and nothing does this yet |
 | B-564 | change | triaged | hosting |  | App-store prerequisites for the Capacitor apps |
-| B-565 | feature | triaged | data-rights-2 |  | Ownership transfer: a last owner can hand a care group to another member |
+| B-565 | feature | in-progress | data-rights-2 | prd/data-rights-2 | Ownership transfer: a last owner can hand a care group to another member |
 | B-665 | change | landed | onboarding-3 | prd/onboarding-3 | Remove the standalone Invite someone notice from the Timeline; inviting lives in the onboarding setup steps |
 | B-750 | bug | triaged | ci-flakes |  | Second-zone failures past the filing cap: test files that fail in America/New_York beyond the release tier's 10 filings |
 | B-752 | bug | triaged | ci-flakes | prd/fixes-bug | timelineJump.browser.test.tsx can hang a components shard in CI |
@@ -301,7 +301,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1164 | bug | landed | fixes-bug | prd/fixes-bug | Connector read tools leave record ids (and nextCursor) out of their text, so an assistant that reads only text can't append, update, tag or page |
 | B-1165 | bug | landed | fixes-bug | prd/fixes-bug | Server search: a quoted phrase with a hyphenated word finds nothing when a word comes before it ("dentist follow-up") |
 | B-1166 | change | triaged | quick-entry-5 |  | Jot decides by the text's length whether words go in the title or the body, the same way for notes and events |
-| B-1167 | bug | in-progress | fixes-bug | prd/fixes-bug | Connector dose and overview read tools (todays_doses, dose_schedule, past_doses, latest_vitals, group_overview) leave record ids out of their text (rest of B-1164) |
+| B-1167 | bug | ready | fixes-bug | prd/fixes-bug | Connector dose and overview read tools (todays_doses, dose_schedule, past_doses, latest_vitals, group_overview) leave record ids out of their text (rest of B-1164) |
 | B-1168 | change | ready | fixes-ui | prd/fixes-ui | Tabs redesigned to match the phone footer nav: a floating rounded bar with the active tab as an inset tinted pill, keeping each section's accent colour for the active highlight |
 | B-1169 | change | triaged | care-booklet-2 |  | Medication chart (weekly sheet): room to write the time given on each dose, and each Med time's header row markable once per day (G, S or R, time, initials) when every med in it got the same answer |
 | B-1170 | feature | triaged | care-booklet-2 |  | Connector: log_past_doses takes the time given written on the medication chart, and one Med time mark answers all its doses, instead of logging each at its scheduled time |
@@ -314,12 +314,14 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1177 | bug | landed | fixes-bug | prd/fixes-bug | Unbatched cron purges (purgeSent, rateLimitService.purge) could time out forever on a large backlog under the app role's 30s statement_timeout |
 | B-1178 | bug | triaged | fixes-tooling |  | app-shell.spec's Easy helper step counts and soft-deletes seeded entries when run within a minute of datastore:reset |
 | B-1179 | change | triaged | fixes-ui |  | Condensed provider rows get a second row for their tags, badges and icons, so the name isn't cut off |
-| B-1180 | bug | in-progress | fixes-bug | prd/fixes-bug | entry.server.tsx prints a render error raw (console.error), which can carry values into server logs |
-| B-1181 | bug | in-progress | fixes-bug | prd/fixes-bug | Better Auth's core logger outside an endpoint has no setting, so adapter messages on $context calls (JSON parse errors, staff emails) could print values |
+| B-1180 | bug | ready | fixes-bug | prd/fixes-bug | entry.server.tsx prints a render error raw (console.error), which can carry values into server logs |
+| B-1181 | bug | ready | fixes-bug | prd/fixes-bug | Better Auth's core logger outside an endpoint has no setting, so adapter messages on $context calls (JSON parse errors, staff emails) could print values |
 | B-1182 | bug | triaged | fixes-ui |  | Primary count badge on tabs is 4.13:1 in dark (wants 4.5:1) |
 | B-1183 | change | triaged | onboarding-4 |  | The first-entry setup nudge opens Jot ('Jot down your first entry?'), for setters and invited members |
 | B-1184 | feature | triaged | quick-entry-4 |  | Jot's sheet has a ? icon button that opens the quick tips any time, also after they stop showing by themselves |
 | B-1185 | change | landed | fixes-ui |  | Phone footer nav: the Jot circle sits a few px higher |
+| B-1186 | bug | triaged | fixes-bug |  | An invite sign-up whose credential write fails after the user row is made leaves an account with no password and answers as if it already existed |
+| B-1187 | bug | triaged | fixes-bug |  | A server render error inside a Suspense boundary is never logged for bots and the SPA shell (shellRendered is only set at onAllReady) |
 
 ## Items
 
@@ -357,9 +359,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-52 · feature · Ability to download all data from the app to a file for backup or transfer to another device.
 
-- status: triaged
+- status: in-progress
 - prd: data-rights-2
-- owner:
+- owner: prd/data-rights-2
 - commit:
 
 - 2026-11-18 (Robert Bo Davis): Proposed for a new PRD 'data-rights' (to write): export everything you can see (per group and per account) to a file. Compliance (AGENTS.md) already requires user data deletion; export belongs with it.
@@ -681,9 +683,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-565 · feature · Ownership transfer: a last owner can hand a care group to another member
 
-- status: triaged
+- status: in-progress
 - prd: data-rights-2
-- owner:
+- owner: prd/data-rights-2
 - commit:
 
 - 2026-11-22 (plan/onboarding): Split from B-360's review note (2026-11-22): careGroupMemberService says the last owner must hand over ownership first, and no flow does. Related to the open question on a last owner deleting their account.
@@ -1605,10 +1607,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1167 · bug · Connector dose and overview read tools (todays_doses, dose_schedule, past_doses, latest_vitals, group_overview) leave record ids out of their text (rest of B-1164)
 
-- status: in-progress
+- status: ready
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: a76022b5a
 
 - 2026-11-29 (prd/fixes-bug): Split from B-1164: todaysDoses.ts and doseSchedule.ts are med-intervals-2's hot files, so this waits until it lands; uses the shared id form slice fixes-bug/115 adds, and empties that slice's test's pending list.
 - 2026-11-29 (prd/fixes-bug): Slice 115 (merged): use tools/textIds.ts; empty IDS_PENDING_B1167 in readTools.int.test.ts.
@@ -1739,19 +1741,19 @@ Proposed, not from the user: the second row at every width, so there is one layo
 
 ### B-1180 · bug · entry.server.tsx prints a render error raw (console.error), which can carry values into server logs
 
-- status: in-progress
+- status: ready
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: a76022b5a
 
 - 2026-11-29 (prd/fixes-bug): From slice 122 (B-1175), by reading, not reproduced: use logError (docs/domain/api.md, Logging).
 
 ### B-1181 · bug · Better Auth's core logger outside an endpoint has no setting, so adapter messages on $context calls (JSON parse errors, staff emails) could print values
 
-- status: in-progress
+- status: ready
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: a76022b5a
 
 - 2026-11-29 (prd/fixes-bug): From slice 122 (B-1175), by reading, no path of ours found that reaches it: check the $context calls first; close it if none does.
 
@@ -1797,3 +1799,21 @@ Undecided: with the ? button there, whether slice 4's quiet 'What can I say?' li
 
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'I also want the jot icon on mobile footer nav to move up a few more px.' Where: --tab-bar-jot-rise in apps/web/app/app.css, 0.875rem (14px). Proposed: 1.125rem (18px, 4px up), the amount not from the user; the 68px circle then overhangs the 48px bar's foot by 2px instead of 6px. The space kept under the page and the toasts' lift derive from the same token: check both follow, and update the comment above it that names 14px. Phone only.
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'set it to .95rem'. Done in the main checkout's working tree on dev, uncommitted until the user asks: --tab-bar-jot-rise 0.95rem (15.2px; the circle overhangs 4.8px), comments, and the pinned numbers in three component tests (pass). Replaces the proposed 18px. fixes-ui: don't build this one.
+
+### B-1186 · bug · An invite sign-up whose credential write fails after the user row is made leaves an account with no password and answers as if it already existed
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-29 (prd/fixes-bug): From slice fixes-bug/126, by reading packages/auth/src/tickets.ts (createUser then linkAccount, not in one transaction; the catch takes the new row for a concurrent sign-up): the person would need the password reset to get in. The access-code path is one transaction and isn't affected.
+
+### B-1187 · bug · A server render error inside a Suspense boundary is never logged for bots and the SPA shell (shellRendered is only set at onAllReady)
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-29 (prd/fixes-bug): From slice fixes-bug/125, by reading entry.server.tsx; the document still answers 500, only the log line is missing.
