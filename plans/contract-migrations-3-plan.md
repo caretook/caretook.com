@@ -15,7 +15,7 @@
 | 3     | 2    | handed off, reviewed (68b6a20b1, migration 0062); merge after wave 1 lands |                                                        |
 | 4     | 1    | merged                                                                     | 5f3e740db (819553fde)                                  |
 | 5     | 1    | merged                                                                     | c9da60938 (cb3a5793d)                                  |
-| 6     | 2    | started (worktree, agent on opus)                                          |                                                        |
+| 6     | 2    | handed off, reviewed (9b24d10d4); merge after wave 1 lands                 |                                                        |
 | 7     | 3    |                                                                            |                                                        |
 
 **Wave 1 gate:** components CI run requested at b6a8259c4; slices 3 and 6 merge only after wave 1 lands.
