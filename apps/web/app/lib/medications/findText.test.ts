@@ -19,7 +19,7 @@ const both = <T>(write: (words?: typeof ENGLISH) => T): [T, T] => {
   return [write(), write(SPANISH)];
 };
 /** `Intl` puts narrow no-break spaces in: not what's tested. */
-const plain = (texts: string[]) => texts.map((text) => text.replace(/[  ]/g, " "));
+const plain = (texts: string[]) => texts.map((text) => text.replace(/\s/g, " "));
 
 describe("the allergy warning, in English and Spanish", () => {
   const allergy = (substance: string, severity: AllergySeverity = "unknown") => ({
