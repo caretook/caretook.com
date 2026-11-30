@@ -1,16 +1,16 @@
 import { CalendarClock, List } from "lucide-react";
 import { useLayoutEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { describe, expect, test } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { afterEach, describe, expect, test } from "vitest";
+import { cdp, page, userEvent } from "vitest/browser";
 
-import { surfaceContrast, textContrast } from "../../../test/contrast";
+import { ratio, rgba, surfaceContrast, surfaceOf, textContrast } from "../../../test/contrast";
 import { renderInRouter } from "../../../test/device";
 import { accentClass, ACCENTS } from "./accents";
-import { TabNav } from "./index";
+import { FormTabs, TabNav } from "./index";
 
 // TabNav's per-tab fields (icon, count, current, replace), its sideways
-// scroll, and the current pill's contrast. Its contract (a named nav of
+// scroll, the current pill's place, slide and contrast (FormTabs' too). Its contract (a named nav of
 // links, the first claimant current, pending navigation, prefetch) is
 // tested in primitives.browser.test.tsx.
 
@@ -130,7 +130,7 @@ describe("TabNav", () => {
     expect(nav().element().getBoundingClientRect().width).toBeGreaterThan(380);
   });
 
-  test("a segmented bar: the tabs sit edge to edge, the current one filling its section top to bottom, the focus ring inside it", async () => {
+  test("the footer nav's bar: 48px on its solid surface, 44px tabs edge to edge, the focus ring inside them", async () => {
     await renderInRouter(
       <TabNav
         label="Medications tabs"
@@ -145,24 +145,20 @@ describe("TabNav", () => {
     const bar = nav().element();
     const current = nav().getByRole("link", { name: "List" });
     await expect.element(current).toHaveAttribute("aria-current", "page");
-    // Inside the bar's 1 px border: no inset padding, so the fill meets its edges.
     const b = bar.getBoundingClientRect();
-    const border = parseFloat(getComputedStyle(bar).borderTopWidth);
-    const t = current.element().getBoundingClientRect();
-    expect(t.top - b.top).toBeLessThanOrEqual(border + 0.5);
-    expect(b.bottom - t.bottom).toBeLessThanOrEqual(border + 0.5);
-    expect(t.height).toBeGreaterThanOrEqual(44);
-    expect(getComputedStyle(current.element()).borderTopLeftRadius).toBe("0px");
+    expect(b.height).toBe(48);
+    expect(rgba(getComputedStyle(bar).backgroundColor)[3]).toBe(1);
+    expect(getComputedStyle(bar).backdropFilter).toBe("none");
     expect(getComputedStyle(bar).overflowX).toBe("auto");
-    // No gap: each tab starts where the one before it ends.
     const rects = nav()
       .getByRole("link")
       .elements()
       .map((l) => l.getBoundingClientRect());
-    const lefts = rects.map((r) => r.left);
-    const rights = rects.map((r) => r.right);
-    expect(Math.abs(Math.min(...lefts) - b.left)).toBeLessThanOrEqual(border + 0.5);
-    const gaps = lefts.slice(1).map((left, i) => Math.abs(left - (rights[i] ?? left)));
+    for (const r of rects) expect(r.height).toBeGreaterThanOrEqual(44);
+    expect(rects[0]!.left - b.left).toBeCloseTo(2, 0);
+    expect(rects[0]!.top - b.top).toBeCloseTo(2, 0);
+    // No gap: each tab starts where the one before it ends.
+    const gaps = rects.slice(1).map((r, i) => Math.abs(r.left - rects[i]!.right));
     expect(Math.max(...gaps)).toBeLessThan(1);
     // Keyboard focus draws the ring inside the tab, where the bar's clip can't hide it.
     (nav().getByRole("link", { name: "Schedule" }).element() as HTMLElement).focus();
@@ -173,59 +169,189 @@ describe("TabNav", () => {
     expect(parseFloat(ring.outlineOffset)).toBeLessThan(0);
   });
 
-  test.each(["light", "dark"] as const)(
-    "in %s the current pill's text clears 4.5:1 and the bar stands off the page at 3:1 or its edge shows",
-    async (theme) => {
-      await renderInRouter(
-        <TabNav
-          label="Medications tabs"
-          tabs={[
-            { label: "Schedule", to: "/m/schedule" },
-            { label: "List", to: "/m/list", count: 3 },
-          ]}
-        />,
-        { url: "/m/schedule", theme },
+  test("a new bar with the same label carries the slide on from the one it replaces", async () => {
+    const NEXT = [
+      { label: "Upcoming", to: "/p" },
+      { label: "Past", to: "/p/past" },
+    ];
+    function Pages() {
+      const [on, setOn] = useState(0);
+      return (
+        <>
+          <TabNav
+            key={on}
+            label="Medications tabs"
+            tabs={NEXT.map((tab, i) => ({ ...tab, current: i === on }))}
+          />
+          <button type="button" onClick={() => setOn(1)}>
+            Next page
+          </button>
+        </>
       );
-      const current = nav().getByRole("link", { name: "Schedule" }).element();
-      const pill = textContrast(current);
-      const other = textContrast(nav().getByRole("link", { name: "List, 3" }).element());
-      const bar = surfaceContrast(nav().element(), document.body);
-      expect(pill).toBeGreaterThanOrEqual(4.5);
-      expect(other).toBeGreaterThanOrEqual(4.5);
-      // The bar's own surface against the page: daisyUI's base-100 on base-200
-      // is a quiet step, so the shadow (light) and border (dark) carry the edge.
-      expect(bar).toBeGreaterThan(1);
-      const style = getComputedStyle(nav().element());
-      if (theme === "dark") expect(style.borderTopColor).not.toBe("rgba(0, 0, 0, 0)");
-      else expect(style.boxShadow).not.toBe("none");
-    },
-  );
+    }
+    await renderInRouter(<Pages />, { url: "/p", width: 420 });
+    await userEvent.click(page.getByRole("button", { name: "Next page" }));
+    await expect.element(nav().getByRole("link", { name: "Past" })).toHaveAttribute("aria-current", "page");
+    expect(getComputedStyle(pillIn(nav().element())).animationName).toBe("tab-pill");
+  });
 
-  describe.each(["light", "dark"] as const)("with an accent, in %s", (theme) => {
-    test.each(ACCENTS)("%s: the current tab and the count read at 4.5:1", async (accent) => {
-      await renderInRouter(
-        <TabNav
-          label="Medications tabs"
-          accent={accent}
-          tabs={[
-            { label: "Schedule", to: "/m/schedule", count: 2 },
-            { label: "List", to: "/m/list", count: 3 },
-          ]}
-        />,
-        { url: "/m/schedule", theme },
-      );
-      const current = nav().getByRole("link", { name: "Schedule, 2" }).element();
-      expect(textContrast(current)).toBeGreaterThanOrEqual(4.5);
-      for (const name of ["Schedule, 2", "List, 3"]) {
-        const count = nav().getByRole("link", { name }).element().querySelector(".badge")!;
-        expect(textContrast(count)).toBeGreaterThanOrEqual(4.5);
-      }
-      const probe = document.createElement("span");
-      probe.className = accentClass(accent, "soft");
-      document.body.append(probe);
-      const fill = getComputedStyle(probe).backgroundColor;
-      probe.remove();
-      expect(getComputedStyle(current).backgroundColor).toBe(fill);
+  test.each(["light", "dark"] as const)("in %s the other tabs and the bar stand out", async (theme) => {
+    await renderInRouter(
+      <TabNav
+        label="Medications tabs"
+        tabs={[
+          { label: "Schedule", to: "/m/schedule" },
+          { label: "List", to: "/m/list", count: 3 },
+        ]}
+      />,
+      { url: "/m/schedule", theme },
+    );
+    const other = nav().getByRole("link", { name: "List, 3" }).element();
+    expect(textContrast(other)).toBeGreaterThanOrEqual(4.5);
+    // base-100 on base-200 is a quiet step in light, so the shadow carries the edge.
+    expect(surfaceContrast(nav().element(), document.body)).toBeGreaterThan(1);
+    expect(getComputedStyle(nav().element()).boxShadow).not.toBe("none");
+  });
+});
+
+// The pill, for both kinds of tabs.
+
+const pillIn = (bar: Element) => bar.querySelector<HTMLElement>("[data-tab-pill]")!;
+const currentIn = (bar: Element) =>
+  bar.querySelector<HTMLElement>('[aria-current="page"], [aria-selected="true"]')!;
+/** Wait out a slide, if one runs. */
+const settled = (bar: Element) =>
+  Promise.all(
+    pillIn(bar)
+      .getAnimations()
+      .map((a) => a.finished),
+  );
+/** Computed colours a probe with these classes or styles gets. */
+const painted = (className: string, color = "") => {
+  const probe = document.createElement("span");
+  probe.className = className;
+  probe.style.color = color;
+  document.body.append(probe);
+  const { backgroundColor, color: text } = getComputedStyle(probe);
+  probe.remove();
+  return { backgroundColor, text: rgba(text) };
+};
+const devtools = () => cdp() as unknown as { send: (method: string, params: object) => Promise<unknown> };
+
+afterEach(async () => {
+  await devtools().send("Emulation.setEmulatedMedia", { features: [] });
+});
+
+type TabsProps = { names: string[]; accent?: (typeof ACCENTS)[number] };
+const KINDS = [
+  {
+    kind: "TabNav",
+    Tabs: ({ names, accent }: TabsProps) => (
+      <TabNav
+        label="Pill tabs"
+        accent={accent}
+        tabs={names.map((label, i) => ({ label, to: `/s/${i + 1}`, count: 2, icon: List }))}
+      />
+    ),
+    bar: () => page.getByRole("navigation", { name: "Pill tabs" }).element() as HTMLElement,
+  },
+  {
+    kind: "FormTabs",
+    Tabs: ({ names, accent }: TabsProps) => (
+      <FormTabs
+        label="Pill tabs"
+        accent={accent}
+        tabs={names.map((label, i) => ({ id: `${i}`, label, count: 2, icon: List, panel: label }))}
+      />
+    ),
+    bar: () => page.getByRole("tablist", { name: "Pill tabs" }).element() as HTMLElement,
+  },
+];
+const THREE = ["One", "Two", "Medications"];
+const EIGHT = Array.from({ length: 8 }, (_, i) => `Section ${i + 1}`);
+
+describe.each(KINDS)("$kind's pill", ({ Tabs, bar }) => {
+  const expectInset = async () => {
+    await settled(bar());
+    const p = pillIn(bar()).getBoundingClientRect();
+    const t = currentIn(bar()).getBoundingClientRect();
+    const insets = [p.left - t.left, p.top - t.top, t.right - p.right, t.bottom - p.bottom];
+    for (const inset of insets) expect(inset).toBeCloseTo(4, 1);
+  };
+  const tap = async (index: number) => {
+    const before = pillIn(bar());
+    await userEvent.click(page.elementLocator(bar().children[index]!));
+    await expect.poll(() => currentIn(bar())).toBe(bar().children[index]);
+    expect(pillIn(bar())).not.toBe(before);
+  };
+
+  test.each([420, 900])("is 4px inside the current tab, and slides to the next (at %i)", async (width) => {
+    await renderInRouter(<Tabs names={THREE} />, { url: "/s/1", width });
+    await expectInset();
+    const from = pillIn(bar()).getBoundingClientRect();
+    await tap(2);
+    // Frozen at its start, the slide stands where the pill was.
+    const pill = pillIn(bar());
+    expect(getComputedStyle(pill).animationName).toBe("tab-pill");
+    const [slide] = pill.getAnimations();
+    if (slide) {
+      slide.pause();
+      slide.currentTime = 0;
+      const at = pill.getBoundingClientRect();
+      // Offsets are whole pixels, so to about one.
+      expect(Math.abs(at.left - from.left)).toBeLessThan(1.5);
+      expect(Math.abs(at.width - from.width)).toBeLessThan(1.5);
+      slide.finish();
+    }
+    await expectInset();
+    expect(bar().querySelectorAll("[data-tab-pill]")).toHaveLength(1);
+  });
+
+  test("scrolls with its tab, which is kept in view", async () => {
+    await renderInRouter(<Tabs names={EIGHT} />, { url: "/s/1", width: 420 });
+    await tap(7);
+    await settled(bar());
+    const b = bar().getBoundingClientRect();
+    expect(currentIn(bar()).getBoundingClientRect().right).toBeLessThanOrEqual(b.right + 1);
+    expect(bar().scrollLeft).toBeGreaterThan(0);
+    const x = pillIn(bar()).getBoundingClientRect().left;
+    const by = 60;
+    bar().scrollLeft -= by;
+    expect(pillIn(bar()).getBoundingClientRect().left).toBeCloseTo(x + by, 0);
+    await expectInset();
+  });
+
+  test("doesn't slide under reduced motion", async () => {
+    await devtools().send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-motion", value: "reduce" }],
     });
+    await renderInRouter(<Tabs names={THREE} />, { url: "/s/1", width: 420 });
+    await tap(2);
+    const style = getComputedStyle(pillIn(bar()));
+    expect(style.animationName).toBe("none");
+    expect(parseFloat(style.transitionDuration)).toBe(0);
+    await expectInset();
+  });
+
+  describe.each(["light", "dark"] as const)("in %s", (theme) => {
+    test.each([undefined, ...ACCENTS])(
+      "accent %s colours only the pill: selected text is black or white and reads on it, as does the count",
+      async (accent) => {
+        await renderInRouter(<Tabs names={THREE} accent={accent} />, { url: "/s/1", theme });
+        const tab = currentIn(bar());
+        const pill = pillIn(bar());
+        const text = rgba(getComputedStyle(tab).color);
+        const ink = painted("", theme === "light" ? "var(--color-base-content)" : "white").text;
+        expect(text).toEqual(ink);
+        expect(rgba(getComputedStyle(tab.querySelector("svg")!).color)).toEqual(ink);
+        expect(ratio(text, surfaceOf(pill))).toBeGreaterThanOrEqual(4.5);
+        const fill = painted(accent ? accentClass(accent, "soft") : "bg-(--nav-current-fill)");
+        expect(getComputedStyle(pill).backgroundColor).toBe(fill.backgroundColor);
+        // Without an accent the count is daisyUI's own primary badge.
+        if (accent)
+          for (const badge of bar().querySelectorAll(".badge"))
+            expect(textContrast(badge)).toBeGreaterThanOrEqual(4.5);
+      },
+    );
   });
 });
