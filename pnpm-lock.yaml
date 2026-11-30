@@ -212,8 +212,8 @@ importers:
         specifier: 3.10.1
         version: 3.10.1
       risa:
-        specifier: github:interrobangc/risa#852f31161b2a18e58f1bd64e4150e85749db3807
-        version: https://codeload.github.com/interrobangc/risa/tar.gz/852f31161b2a18e58f1bd64e4150e85749db3807
+        specifier: github:interrobangc/risa#d34684d877e2cd822d09bad6981574a67ada2f95
+        version: https://codeload.github.com/interrobangc/risa/tar.gz/d34684d877e2cd822d09bad6981574a67ada2f95
       typescript:
         specifier: 5.9.3
         version: 5.9.3
@@ -4089,9 +4089,9 @@ packages:
     resolution: {integrity: sha512-g6QUff04oZpHs0eG5p83rFLhHeV00ug/Yf9nZM6fLeUrPguBTkTQOdpAWWspMh55TZfVQDPaN3NQJfbVRAxdIw==}
     engines: {iojs: '>=1.0.0', node: '>=0.10.0'}
 
-  risa@https://codeload.github.com/interrobangc/risa/tar.gz/852f31161b2a18e58f1bd64e4150e85749db3807:
-    resolution: {gitHosted: true, integrity: sha512-sVwJecLaZVsyI3qNBOZN8ZkmnUvb14VjY5Fb5Bd69rloKmFpiNAgPZNQbA6Ks/NPiLGOqHxsbg7ecMyIj3AU3g==, tarball: https://codeload.github.com/interrobangc/risa/tar.gz/852f31161b2a18e58f1bd64e4150e85749db3807}
-    version: 0.5.2
+  risa@https://codeload.github.com/interrobangc/risa/tar.gz/d34684d877e2cd822d09bad6981574a67ada2f95:
+    resolution: {gitHosted: true, integrity: sha512-sV0qyxlu9B5N32+61foG0AxnTjYuUh2sQVJVSx/KhkykjxADKeEVHZ91hWf0jTA9p6ItRvjsubLgFsDa0BY3sQ==, tarball: https://codeload.github.com/interrobangc/risa/tar.gz/d34684d877e2cd822d09bad6981574a67ada2f95}
+    version: 0.5.3
     engines: {node: '>=24'}
     hasBin: true
 
@@ -8104,7 +8104,7 @@ snapshots:
 
   reusify@1.1.0: {}
 
-  risa@https://codeload.github.com/interrobangc/risa/tar.gz/852f31161b2a18e58f1bd64e4150e85749db3807: {}
+  risa@https://codeload.github.com/interrobangc/risa/tar.gz/d34684d877e2cd822d09bad6981574a67ada2f95: {}
 
   rolldown@1.2.19:
     dependencies:
