@@ -56,11 +56,11 @@ describe("devicesIntent", () => {
     return f;
   };
   it("reads one device or every other one", () => {
-    for (const post of [
+    const posts: Record<string, string>[] = [
       { intent: "signOut", userId: "u", id: "x" },
       { intent: "signOutOthers", userId: "u" },
-    ])
-      expect(devicesIntent(form(post))).toEqual(post);
+    ];
+    for (const post of posts) expect(devicesIntent(form(post))).toEqual(post);
   });
   it("refuses anything else", () => {
     expect(devicesIntent(form({ intent: "signOut", userId: "u" }))).toBeNull();
