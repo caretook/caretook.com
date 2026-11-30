@@ -1,6 +1,7 @@
 import type { RecipientProfile } from "~/lib/profiles/profile.sync";
 
-import { Pencil, Printer } from "lucide-react";
+import { Pencil } from "lucide-react";
+import { BookletLink } from "~/components/print/controls";
 import { Button, DetailHeader, UserAvatar } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
@@ -40,7 +41,7 @@ export function ProfileHeader({ profile }: { profile: RecipientProfile }) {
       }
       actions={
         <div className="flex flex-wrap items-start justify-end gap-2">
-          <PrintLink groupId={group.id} />
+          <BookletLink groupId={group.id} short />
           {editable && <EditBasics groupId={group.id} />}
         </div>
       }
@@ -81,22 +82,6 @@ function EditBasics({ groupId }: { groupId: string }) {
       data-edit-basics=""
     >
       Edit
-    </Button>
-  );
-}
-
-/** The care booklet: every member prints the pages their device holds. */
-function PrintLink({ groupId }: { groupId: string }) {
-  return (
-    <Button
-      to={appUrls.booklet(groupId)}
-      prefetch="render"
-      size="sm"
-      icon={Printer}
-      aria-label="Print care booklet"
-      data-print-link=""
-    >
-      Print
     </Button>
   );
 }
