@@ -1,0 +1,96 @@
+import type { Text } from "./namespace";
+
+import { describe, expect, it } from "vitest";
+import { LANGUAGES } from "../db/schema/app-shell/language";
+import { ENGLISH, serverText, TRANSLATIONS } from "./server";
+
+/** Every entry by its dotted key. */
+const flat = (text: Text, prefix = ""): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(text).flatMap(([key, value]) =>
+      typeof value === "string" ? [[prefix + key, value]] : Object.entries(flat(value, `${prefix}${key}.`)),
+    ),
+  );
+const placeholders = (text: string) =>
+  [...new Set([...text.matchAll(/\{\{\s*([^},\s]+)[^}]*\}\}/g)].map((m) => m[1]))].sort();
+
+/** The English entry a translation's answers to: an extra plural form (`_many`) answers to `_other`. */
+const sourceKey = (key: string, english: Record<string, string>) =>
+  key in english ? key : key.replace(/_[a-z]+$/, "_other");
+
+/** What's wrong with a translation of `english`, by key. */
+const problems = (language: string, english: Record<string, string>, translated: Record<string, string>) => {
+  const found: string[] = [];
+  for (const [key, value] of Object.entries(translated)) {
+    const source = english[sourceKey(key, english)];
+    if (source === undefined) found.push(`${key}: not in English`);
+    else if (placeholders(source).join() !== placeholders(value).join())
+      found.push(`${key}: placeholders differ`);
+    if (!value.trim()) found.push(`${key}: empty`);
+  }
+  const forms = new Intl.PluralRules(language).resolvedOptions().pluralCategories;
+  for (const key of Object.keys(english).filter((k) => k.endsWith("_other")))
+    for (const form of forms) {
+      const wanted = key.replace(/_other$/, `_${form}`);
+      if (!(wanted in translated)) found.push(`${wanted}: missing plural form`);
+    }
+  for (const key of Object.keys(english)) if (!(key in translated)) found.push(`${key}: missing`);
+  return found;
+};
+
+describe.each(Object.entries(TRANSLATIONS))("the %s catalog", (language, namespaces) => {
+  it("has every English namespace, once", () => {
+    expect(namespaces.map((n) => n.ns).sort()).toEqual(ENGLISH.map((n) => n.ns).sort());
+  });
+
+  it.each(namespaces.map((n) => [n.ns, n] as const))("matches English: %s", (ns, namespace) => {
+    const english = ENGLISH.find((n) => n.ns === ns);
+    expect(problems(language, flat(english?.text ?? {}), flat(namespace.text))).toEqual([]);
+  });
+});
+
+describe("the parity check", () => {
+  it("names a wrong placeholder, a missing plural form, and a key on one side only", () => {
+    const english = {
+      sent: "To {{email}}",
+      days_one: "{{count}} day",
+      days_other: "{{count}} days",
+      gone: "x",
+    };
+    const spanish = {
+      sent: "A {{correo}}",
+      days_one: "{{count}} día",
+      days_other: "{{count}} días",
+      extra: "x",
+    };
+    expect(problems("es", english, spanish)).toEqual([
+      "sent: placeholders differ",
+      "extra: not in English",
+      "days_many: missing plural form",
+      "gone: missing",
+    ]);
+  });
+});
+
+describe("an instance", () => {
+  it("speaks its own language, whatever others are made", () => {
+    const [english, spanish] = LANGUAGES.map((language) => serverText(language, { throwOnMissing: true }));
+    const say = (text: typeof english) =>
+      text?.t("messages.emailChanged", { ns: "auth", email: "a@example.com" });
+    expect(say(english)).toBe("Your email is changed. It's now a@example.com.");
+    expect(say(spanish)).toBe("Tu correo cambió. Ahora es a@example.com.");
+  });
+
+  it("falls back to English when the language has no entry", () => {
+    const text = serverText("es", { throwOnMissing: true });
+    text.addResourceBundle("en", "auth", { onlyEnglish: "English only" }, true);
+    expect(text.t("onlyEnglish", { ns: "auth" })).toBe("English only");
+  });
+
+  it("throws on a missing key where asked to, and shows the key otherwise", () => {
+    expect(() => serverText("en", { throwOnMissing: true }).t("no.such.key", { ns: "auth" })).toThrow(
+      "no.such.key",
+    );
+    expect(serverText("en").t("no.such.key", { ns: "auth" })).toBe("no.such.key");
+  });
+});

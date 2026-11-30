@@ -1,8 +1,10 @@
 import type { EasyModeSetting } from "./easyMode";
+import type { Language } from "./language";
 import type { UnitChoices } from "../timeline/vitals";
 
 import { z } from "zod";
 import { DEFAULT_EASY_MODE_SETTING, EASY_MODE_SETTINGS } from "./easyMode";
+import { languageZSchema, parseLanguage } from "./language";
 import { UNIT_OPTIONS } from "../timeline/vitals";
 
 // Per-user settings, stored as jsonb on `user.preferences`. Every field is
@@ -78,6 +80,8 @@ export const userPreferencesZSchema = z.strictObject({
   /** Easy mode: your own choice, easy or full (easyMode.ts). */
   easyMode: z.enum(EASY_MODE_SETTINGS).optional(),
   daySummary: z.enum(DAY_SUMMARY_MODES).optional(),
+  /** The language they chose (language.ts); unset follows the browser. */
+  language: languageZSchema.optional(),
   /** The care groups whose setup card you dismissed. Only ever grows (`mergeSetupDismissed`). */
   setupDismissed: z.array(z.uuid()).max(MAX_SETUP_DISMISSED).optional(),
   /** Each care group's setup record (opened, retired nudges). Only ever grows (`mergeGroupSetup`). */
@@ -108,6 +112,10 @@ export const resolveEasyModeSetting = (prefs: UserPreferences | null | undefined
 
 export const resolveDaySummaryMode = (prefs: UserPreferences | null | undefined): DaySummaryMode =>
   prefs?.daySummary ?? DEFAULT_DAY_SUMMARY_MODE;
+
+/** The language they chose, or undefined: the browser decides then (`resolveLanguage`). */
+export const resolveLanguagePreference = (prefs: UserPreferences | null | undefined): Language | undefined =>
+  parseLanguage(prefs?.language) ?? undefined;
 
 export const resolveSetupDismissed = (prefs: UserPreferences | null | undefined): string[] =>
   prefs?.setupDismissed ?? [];

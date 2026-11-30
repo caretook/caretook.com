@@ -5,6 +5,7 @@ import {
   resolveDaySummaryMode,
   resolveEasyModeSetting,
   resolveGroupSetup,
+  resolveLanguagePreference,
   resolveProvidersView,
   resolveSetupDismissed,
   resolveTagsView,
@@ -40,6 +41,8 @@ export const me = {
       tagsView: resolveTagsView(user.preferences),
       easyMode: resolveEasyModeSetting(user.preferences),
       daySummary: resolveDaySummaryMode(user.preferences),
+      /** The language you chose; left out until you choose one. */
+      language: resolveLanguagePreference(user.preferences),
       setupDismissed: resolveSetupDismissed(user.preferences),
       /** Each care group's setup record, per group id; none is `{}`. */
       groupSetup: resolveGroupSetup(user.preferences),
@@ -61,6 +64,7 @@ export const me = {
       tagsView: resolveTagsView(preferences),
       easyMode: resolveEasyModeSetting(preferences),
       daySummary: resolveDaySummaryMode(preferences),
+      language: resolveLanguagePreference(preferences),
     };
   }),
 
