@@ -280,6 +280,14 @@ describe("applyRoles", () => {
     expect(left.rows).toEqual([]);
   });
 
+  it("leaves no retired event link column on the todo table", async () => {
+    const left = await getDb().$client.query<{ column_name: string }>(
+      `SELECT column_name FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'todo' AND column_name IN ('id', 'event_id')`,
+    );
+    expect(left.rows).toEqual([{ column_name: "id" }]);
+  });
+
   it("publishes the same tables with the same column lists", () => {
     if ("code" in generated) throw new Error("not applied");
     const sorted = (lists: Record<string, string[]>) =>

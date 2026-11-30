@@ -143,7 +143,7 @@ type ConditionPlan =
   | { type: "addCondition"; input: Parameters<typeof recipientConditionService.create>[1] }
   | { type: "updateCondition"; id: string; patch: Parameters<typeof recipientConditionService.update>[2] }
   | { type: "resolveCondition"; id: string };
-/** A todo, and the event it's linked to: a link row, never `todo.event_id`. */
+/** A todo, and the event it's linked to by a link row. */
 type TodoPlan = { input: Parameters<typeof todoService.create>[1]; entryId: string | null };
 type Plan =
   | { index: number; rows: (EntryPlan | LoggedDose)[] }
