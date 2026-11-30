@@ -497,7 +497,14 @@ test("deleting a group: it leaves another member's device on the next sync", asy
     await test.step("the owner deletes it; the member's next sync takes it off their device", async () => {
       await M.goto(`/app/groups/${GROUP}/settings/details`);
       const card = M.locator('main [data-section="delete-group"]');
+      // The setup nudge (dismissing setup makes member@ due one) can open over
+      // the button once the device's facts arrive, or after it's found: close
+      // it with its x whenever it's there. Only for this click: a nudge behind
+      // the confirm is inert and covers nothing.
+      const nudge = M.locator("[data-toast][data-setup-nudge]:not([data-exiting])");
+      await M.addLocatorHandler(nudge, () => nudge.getByRole("button", { name: "Dismiss" }).click());
       await card.getByRole("button", { name: "Delete care group" }).click({ timeout: 45_000 });
+      await M.removeLocatorHandler(nudge);
       await M.getByRole("textbox", { name: `Type ${NAME} to confirm` }).fill(NAME);
       await M.locator("dialog[open]").getByRole("button", { name: "Delete care group" }).click();
       await M.waitForURL((u) => u.pathname === "/app", { timeout: 30_000 });
