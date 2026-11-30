@@ -27,6 +27,8 @@ const open = async (fixtures: Parameters<typeof renderWithDevice>[0]["fixtures"]
   return { db, people, queued };
 };
 
+const matching = (text: RegExp): unknown => expect.stringMatching(text);
+
 const event = fx.event({ occurredAt: hoursAgo(2) });
 
 describe("linkMember", () => {
@@ -53,25 +55,25 @@ describe("linkMember", () => {
     const judy = { name: "Judy Lark" };
     expect(await linkMember(db, note.id, "driver", judy)).toMatchObject({
       ok: false,
-      error: expect.stringMatching(/role/),
+      error: matching(/role/),
     });
     expect(await linkMember(db, refused.id, "gave", judy)).toMatchObject({
       ok: false,
-      error: expect.stringMatching(/role/),
+      error: matching(/role/),
     });
     expect(await linkMember(db, refused.id, "with", judy)).toMatchObject({ ok: true });
     expect(await linkMember(db, event.id, "going", { userId: newId() })).toMatchObject({
       ok: false,
-      error: expect.stringMatching(/care group/),
+      error: matching(/care group/),
     });
     expect(await linkMember(db, event.id, "going", { name: "  " })).toMatchObject({
       ok: false,
-      error: expect.stringMatching(/invalid/),
+      error: matching(/invalid/),
     });
     expect(await linkMember(db, event.id, "going", { name: "J".repeat(121) })).toMatchObject({ ok: false });
     expect(await linkMember(db, gone.id, "going", judy)).toMatchObject({
       ok: false,
-      error: expect.stringMatching(/gone/),
+      error: matching(/gone/),
     });
     expect(await queued()).toHaveLength(1);
   });
