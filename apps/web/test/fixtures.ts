@@ -3,6 +3,7 @@ import type {
   ConditionChangeDetails,
   ConditionChangeType,
   DoseStatus,
+  EntryMemberRole,
   MedicationChangeType,
   MedicationSchedule,
   SymptomDetails,
@@ -11,6 +12,7 @@ import type {
 
 import {
   conditionManagerId,
+  entryMemberId,
   entryProviderId,
   entryTodoId,
   recordTagId,
@@ -730,6 +732,32 @@ export const recordTag = (
     providerId: null,
     medicationId: null,
     [target]: recordId,
+    createdAt: created,
+    updatedAt: created,
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+};
+
+// --- The people on an entry --------------------------------------------------
+
+/** Someone on an entry, in a role: a member (its derived id) or a typed name (a random one). */
+export const entryMember = (
+  entryId: string,
+  role: EntryMemberRole,
+  person: { userId: string } | { name: string },
+  v: Partial<Values<"timelineEntryMembers">> = {},
+) => {
+  const created = hoursAgo(1);
+  return row("timelineEntryMembers", {
+    id: "userId" in person ? entryMemberId(entryId, role, person.userId) : newId(),
+    groupId,
+    entryId,
+    role,
+    userId: null,
+    name: null,
+    ...person,
     createdAt: created,
     updatedAt: created,
     createdBy: TEST_USER.id,

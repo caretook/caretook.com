@@ -1,4 +1,3 @@
-import type { z } from "zod";
 import type { TagCreateInput, Tx } from "../db";
 import type { ServiceContext } from "./types";
 
@@ -18,6 +17,7 @@ import {
 import { isError, newError } from "../errors";
 import { careGroupMemberModel, tagModel } from "../models";
 import { isSystemUser, rejectError } from "../permissions";
+import { invalid } from "./invalid";
 
 // A care group's shared tag list. Write through here: the key is
 // derived from the name (`tagKey`) and the id from the group, the key and a
@@ -28,12 +28,6 @@ import { isSystemUser, rejectError } from "../permissions";
 // records stay.
 
 export const schemaName = tagModel.schemaName;
-
-const invalid = (error: z.ZodError) =>
-  newError({
-    code: "tagService:invalid",
-    meta: { issues: error.issues.map(({ path, message }) => ({ path: path.join("."), message })) },
-  });
 
 const system = (tx: Tx) => ({ authUser: SYSTEM_USER, tx });
 
@@ -91,7 +85,7 @@ export const getByName = (ctx: ServiceContext, groupId: string, name: string) =>
 export const create = (ctx: ServiceContext, input: TagCreateInput) =>
   withTransaction(async (tx) => {
     const parsed = tagCreateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("tagService:invalid", parsed.error);
     const { groupId, name } = parsed.data;
 
     if (!ctx.authUser) return rejectError(null);
@@ -139,7 +133,7 @@ export const create = (ctx: ServiceContext, input: TagCreateInput) =>
 export const rename = (ctx: ServiceContext, id: string, name: string) =>
   withTransaction(async (tx) => {
     const parsed = tagNameZSchema.safeParse(name);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("tagService:invalid", parsed.error);
     if (!ctx.authUser) return rejectError(null);
 
     const tag = await tagModel.getById(id, { ...ctx, tx });
@@ -175,7 +169,7 @@ export const rename = (ctx: ServiceContext, id: string, name: string) =>
 export const recolor = (ctx: ServiceContext, id: string, color: string) =>
   withTransaction(async (tx) => {
     const parsed = tagColorZSchema.safeParse(color);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("tagService:invalid", parsed.error);
     if (!ctx.authUser) return rejectError(null);
 
     const filter = { id: { type: "eq" as const, value: id.toLowerCase() } };

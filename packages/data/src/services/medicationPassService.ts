@@ -1,4 +1,3 @@
-import type { z } from "zod";
 import type {
   MedicationPass,
   MedicationPassCreateInput,
@@ -37,6 +36,7 @@ import { isError, newError } from "../errors";
 import { careRecipientModel, medicationModel, medicationPassModel, timelineEntryModel } from "../models";
 import { timeInZone } from "../domain/core/zonedDay";
 import { rejectError } from "../permissions";
+import { invalid } from "./invalid";
 import { createIfAbsent } from "./upserted";
 import { resolveRecipient } from "./medicationService";
 
@@ -48,12 +48,6 @@ import { resolveRecipient } from "./medicationService";
 // transaction.
 
 export const schemaName = medicationPassModel.schemaName;
-
-const invalid = (error: z.ZodError) =>
-  newError({
-    code: "medicationPassService:invalid",
-    meta: { issues: error.issues.map(({ path, message }) => ({ path: path.join("."), message })) },
-  });
 
 const notFound = () => newError({ code: "medicationPassService:notFound" });
 const nameTaken = () =>
@@ -125,7 +119,7 @@ const writeMoved = async (
     timeZone,
     details,
   });
-  if (!content.success) return invalid(content.error);
+  if (!content.success) return invalid("medicationPassService:invalid", content.error);
 
   return timelineEntryModel.create({
     ...ctx,
@@ -182,7 +176,7 @@ export const list = (ctx: ServiceContext, { groupId, ...opts }: IncludeDeleted &
 export const create = (ctx: ServiceContext, input: MedicationPassCreateInput) =>
   withTransaction(async (tx) => {
     const parsed = medicationPassCreateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("medicationPassService:invalid", parsed.error);
     const { recipientId, ...data } = parsed.data;
 
     const recipient = await resolveRecipient(ctx, tx, data.groupId, recipientId);
@@ -218,7 +212,7 @@ export const update = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = medicationPassUpdateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("medicationPassService:invalid", parsed.error);
     const patch = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
 
     const visible = await medicationPassModel.getById(id, { ...ctx, tx });
@@ -229,7 +223,7 @@ export const update = (
     if (!before) return notFound();
 
     const merged = medicationPassContentZSchema.safeParse({ ...before, ...patch });
-    if (!merged.success) return invalid(merged.error);
+    if (!merged.success) return invalid("medicationPassService:invalid", merged.error);
 
     if (merged.data.name !== before.name) {
       const locked = await medicationPassModel.lockGroup(before.groupId, tx);
@@ -271,7 +265,7 @@ export const update = (
 export const upsert = (ctx: ServiceContext, input: MedicationPassUpsertInput, _opts: PassWriteOptions = {}) =>
   withTransaction(async (tx) => {
     const parsed = medicationPassUpsertZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("medicationPassService:invalid", parsed.error);
     const { id, groupId, recipientId } = parsed.data;
 
     return createIfAbsent({

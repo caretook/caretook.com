@@ -1,0 +1,158 @@
+import type { EntryMemberRow } from "./entryMembers.sync";
+
+import { entryMemberId } from "@caretook/data/schema";
+import { describe, expect, test } from "vitest";
+import { renderWithDevice } from "../../../test/device";
+import { entryMember, fx, hoursAgo, newId, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
+import {
+  entryMembersQuery,
+  linkMember,
+  timelineMembersQuery,
+  toEntryMemberLink,
+  unlinkMember,
+} from "./entryMembers.sync";
+import { readRows } from "./timeline.sync";
+import { peopleOf } from "@caretook/data/domain";
+
+// The people on an entry, on the device: what linking and unlinking write and
+// refuse, and what the reads leave out. Every name is made up.
+
+const open = async (fixtures: Parameters<typeof renderWithDevice>[0]["fixtures"]) => {
+  const { db } = await renderWithDevice({ element: <p>Device</p>, fixtures });
+  const people = (id: string) => readRows<EntryMemberRow>(db, entryMembersQuery(id));
+  const queued = async () =>
+    ((await db.powersync.getCrudBatch(100))?.crud ?? [])
+      .filter((c) => c.table === "timeline_entry_member")
+      .map((c) => ({ op: c.op, id: c.id }));
+  return { db, people, queued };
+};
+
+const matching = (text: RegExp): unknown => expect.stringMatching(text);
+
+const event = fx.event({ occurredAt: hoursAgo(2) });
+
+describe("linkMember", () => {
+  test("a member gets the derived id, once; a typed name is kept trimmed, once in any case", async () => {
+    const { db, people, queued } = await open([event]);
+    const id = entryMemberId(event.id, "going", TEST_USER.id);
+    const member = { userId: TEST_USER.id.toUpperCase() };
+    expect(await linkMember(db, event.id, "going", member)).toEqual({ ok: true, id });
+    expect(await linkMember(db, event.id, "going", member)).toEqual({ ok: true, id });
+    const named = await linkMember(db, event.id, "driver", { name: "  Judy Lark " });
+    expect(await linkMember(db, event.id, "driver", { name: "judy lark" })).toEqual(named);
+    expect(await people(event.id)).toMatchObject([
+      { id, role: "going", user_id: TEST_USER.id, name: null },
+      { role: "driver", user_id: null, name: "Judy Lark" },
+    ]);
+    expect((await queued()).map((c) => c.op)).toEqual(["PUT", "PUT"]);
+  });
+
+  test("refuses a role that doesn't fit, a non-member, a blank or long name and a deleted entry", async () => {
+    const note = fx.note({ occurredAt: hoursAgo(1) });
+    const refused = fx.dose({ medicationId: newId(), status: "refused" });
+    const gone = fx.event({ deletedAt: hoursAgo(1) });
+    const { db, queued } = await open([event, note, refused, gone]);
+    const judy = { name: "Judy Lark" };
+    expect(await linkMember(db, note.id, "driver", judy)).toMatchObject({
+      ok: false,
+      error: matching(/role/),
+    });
+    expect(await linkMember(db, refused.id, "gave", judy)).toMatchObject({
+      ok: false,
+      error: matching(/role/),
+    });
+    expect(await linkMember(db, refused.id, "with", judy)).toMatchObject({ ok: true });
+    expect(await linkMember(db, event.id, "going", { userId: newId() })).toMatchObject({
+      ok: false,
+      error: matching(/care group/),
+    });
+    expect(await linkMember(db, event.id, "going", { name: "  " })).toMatchObject({
+      ok: false,
+      error: matching(/invalid/),
+    });
+    expect(await linkMember(db, event.id, "going", { name: "J".repeat(121) })).toMatchObject({ ok: false });
+    expect(await linkMember(db, gone.id, "going", judy)).toMatchObject({
+      ok: false,
+      error: matching(/gone/),
+    });
+    expect(await queued()).toHaveLength(1);
+  });
+
+  test("viewers and the easy roles can't link or unlink", async () => {
+    for (const role of ["viewer", "easy_helper", "easy_viewer"] as const) {
+      const judy = entryMember(event.id, "driver", { name: "Judy Lark" });
+      const { db } = await renderWithDevice({ element: <p>Device</p>, role, fixtures: [event, judy] });
+      expect(await linkMember(db, event.id, "going", { userId: TEST_USER.id })).toMatchObject({ ok: false });
+      expect(await unlinkMember(db, [judy.id])).toMatchObject({ ok: false });
+      expect(await readRows(db, entryMembersQuery(event.id))).toHaveLength(1);
+    }
+  });
+});
+
+describe("unlinkMember", () => {
+  test("takes off every row of a repeated name, in one transaction; rows already gone are fine", async () => {
+    const twice = ["Judy Lark", "judy lark"].map((name) => entryMember(event.id, "driver", { name }));
+    const { db, people, queued } = await open([event, twice]);
+    const entry = { kind: "event", createdBy: TEST_USER.id };
+    const [driver] = peopleOf(entry, (await people(event.id)).map(toEntryMemberLink));
+    expect(driver?.people).toHaveLength(1);
+    const { linkIds } = driver!.people[0]!;
+    expect([...linkIds].sort()).toEqual(twice.map((f) => f.id).sort());
+
+    expect(await unlinkMember(db, linkIds)).toEqual({ ok: true });
+    expect(await unlinkMember(db, linkIds)).toEqual({ ok: true });
+    expect(await unlinkMember(db, [])).toEqual({ ok: true });
+    expect(await people(event.id)).toEqual([]);
+    expect((await queued()).map((c) => c.op)).toEqual(["DELETE", "DELETE"]);
+    const crud = (await db.powersync.getCrudBatch(100))!.crud;
+    expect(new Set(crud.map((c) => c.transactionId)).size).toBe(1);
+  });
+});
+
+describe("the reads", () => {
+  test("skip blank names and deleted entries; the timeline's covers its window only", async () => {
+    const gone = fx.event({ deletedAt: hoursAgo(1), occurredAt: hoursAgo(1) });
+    const older = fx.note({ occurredAt: hoursAgo(9) });
+    const judy = entryMember(event.id, "driver", { name: "Judy Lark" });
+    const { db, people } = await open([
+      event,
+      gone,
+      older,
+      judy,
+      entryMember(event.id, "with", { name: "" }),
+      entryMember(event.id, "with", { name: " " }),
+      entryMember(gone.id, "going", { userId: TEST_USER.id }),
+      entryMember(older.id, "with", { name: "Mark Lark" }),
+    ]);
+    expect((await people(event.id)).map((r) => r.id)).toEqual([judy.id]);
+    expect(await people(gone.id)).toEqual([]);
+    const cutoff = new Date().toISOString();
+    const inWindow = async (limit: number) =>
+      (
+        await readRows<EntryMemberRow>(
+          db,
+          timelineMembersQuery(TEST_GROUP.id, { kind: null, author: null }, limit, cutoff),
+        )
+      ).map((r) => r.name);
+    expect(await inWindow(0)).toEqual(["Judy Lark"]);
+    expect((await inWindow(30)).sort()).toEqual(["Judy Lark", "Mark Lark"]);
+  });
+
+  test("keep a blank Gave and Measured, so neither reads as the logger's", async () => {
+    const dose = fx.dose({ medicationId: newId() });
+    const vital = fx.vital();
+    const { people } = await open([
+      dose,
+      vital,
+      entryMember(dose.id, "gave", { name: "" }),
+      entryMember(dose.id, "assisted", { name: "" }),
+      entryMember(vital.id, "measured", { name: "" }),
+    ]);
+    expect(await people(dose.id)).toMatchObject([{ role: "gave", name: "" }]);
+    expect(await people(vital.id)).toMatchObject([{ role: "measured", name: "" }]);
+    const entry = { kind: "dose", details: { status: "given" }, createdBy: TEST_USER.id };
+    expect(peopleOf(entry, (await people(dose.id)).map(toEntryMemberLink))).toMatchObject([
+      { role: "gave", people: [{ type: "someone" }] },
+    ]);
+  });
+});
