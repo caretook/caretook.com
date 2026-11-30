@@ -1,6 +1,7 @@
 import type { UnitChoices } from "@caretook/data/schema";
 import type { ActionResult } from "../core/api";
-import type { VisitEvent, VisitPrepData, VisitWindow } from "./visitPrep";
+import type { VisitPrepData } from "./visitPrep";
+import type { VisitEvent, VisitWindow } from "./visitWindow";
 import type { SyncDb } from "../sync/index";
 import type { CarePeriodRow } from "../care-periods/carePeriods.sync";
 import type { PassRow } from "../medications/medicationPasses.sync";
@@ -10,7 +11,7 @@ import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
 
 import { canHaveNoteDocument } from "@caretook/data/schema";
 import { localTimeZone } from "../core/format";
-import { visitWindow } from "./visitPrep";
+import { visitWindow } from "./visitWindow";
 import { carePeriodsQuery, toPeriodSpans } from "../care-periods/carePeriods.sync";
 import { passesQuery, toPasses } from "../medications/medicationPasses.sync";
 import {
