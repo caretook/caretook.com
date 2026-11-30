@@ -101,8 +101,9 @@ describe("a failing database call", () => {
 });
 
 // Outside an endpoint Better Auth's core logger has no setting: it prints its
-// message and arguments as they are. Each thing we do with `$context` there.
-describe("a failing database call on a $context path", () => {
+// message and arguments as they are. Each thing we do with `$context` there,
+// and the account writes beside it.
+describe("a failing database call outside an endpoint", () => {
   const person = `${MARKER} Person`;
   const password = `${MARKER} correct horse`;
   const address = () => `${MARKER}-${crypto.randomUUID()}@example.com`;
@@ -131,18 +132,20 @@ describe("a failing database call on a $context path", () => {
     expect(printsNoValue()).toContain("auth: oauth-provider: could not seed `resources` at startup");
   });
 
-  it("a ticket's account (createUser) prints no value", async () => {
+  it("a ticket's account prints no value", async () => {
     const signUp = await inviteSignUp();
     const failed = await failQueries('insert into "user"');
-    await expect(signUp()).rejects.toThrow();
+    const answer = await signUp();
+    expect(isError(answer) && answer.code).toBe("baseModel:create");
     expect(failed).toHaveLength(1);
     printsNoValue();
   });
 
-  it("a ticket's password (linkAccount) prints no value", async () => {
+  it("a ticket's password prints no value", async () => {
     const signUp = await inviteSignUp();
     const failed = await failQueries('insert into "account"');
-    await signUp();
+    const answer = await signUp();
+    expect(isError(answer) && answer.code).toBe("db:transaction");
     expect(failed).toHaveLength(1);
     printsNoValue();
   });
