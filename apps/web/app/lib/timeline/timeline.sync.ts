@@ -846,8 +846,7 @@ export const removeEntry = async (db: SyncDb, id: string): Promise<RemoveEntryRe
           ),
         );
       // Its todos stay, and so do their link rows: readers join
-      // live entries, so the link just stops showing. The server clears an
-      // old client's `event_id` (`releaseEvent`).
+      // live entries, so the link just stops showing.
     }
   });
   return { ok: true, kept };
