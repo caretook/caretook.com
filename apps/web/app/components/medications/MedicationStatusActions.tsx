@@ -40,7 +40,8 @@ const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
  * and the day it stopped (today in the recipient's zone unless changed);
  * Restart goes ahead. Each posts to the route it's on (its clientAction
  * makes the device write, `statusRequestFromForm`), `onSubmit` hears of
- * each one as it's sent, and `onDone` of each write that went through.
+ * each one as it's sent, `onDone` of each write that went through and
+ * `onRefused` of each that didn't.
  * (`onDone` can miss a Delete: the live row may show it deleted, and its
  * caller hide these actions, before the write's result arrives.)
  *
@@ -53,12 +54,14 @@ export function MedicationStatusActions({
   layout,
   onSubmit,
   onDone,
+  onRefused,
 }: {
   medication: LocalMedication;
   recipientTimeZone: string | null;
   layout: "menu" | "buttons";
   onSubmit?: (intent: StatusIntent) => void;
   onDone?: (intent: StatusIntent) => void;
+  onRefused?: (intent: StatusIntent) => void;
 }) {
   const fetcher = useFetcher<ActionResult>();
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -90,12 +93,12 @@ export function MedicationStatusActions({
     void fetcher.submit({ [STATUS_FIELD.intent]: intent, ...fields }, { method: "post" });
   };
 
-  // A write that went through is reported once; a refusal stays in its dialog, with its message.
+  // Each answer is reported once; a refusal also stays in its dialog, with its message.
   useEffect(() => {
-    if (fetcher.state !== "idle" || !fetcher.data?.ok || handled.current === fetcher.data) return;
+    if (fetcher.state !== "idle" || !fetcher.data || handled.current === fetcher.data) return;
     handled.current = fetcher.data;
-    if (sent.current) onDone?.(sent.current);
-  }, [fetcher.state, fetcher.data, onDone]);
+    if (sent.current) (fetcher.data.ok ? onDone : onRefused)?.(sent.current);
+  }, [fetcher.state, fetcher.data, onDone, onRefused]);
 
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
   // The dialog closes once its write goes through (opening one clears the last result).
