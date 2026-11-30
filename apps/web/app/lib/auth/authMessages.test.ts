@@ -22,6 +22,17 @@ describe("requestFailure", () => {
   });
 });
 
+describe("requestFailure, two-factor locked", () => {
+  it("says to wait 15 minutes, and any other 429 keeps the rate-limit message", () => {
+    expect(requestFailure({ status: 429, code: "ACCOUNT_TEMPORARILY_LOCKED" })).toBe(
+      authMessages.twoFactorLocked,
+    );
+    expect(authMessages.twoFactorLocked).toContain("15 minutes");
+    expect(requestFailure({ status: 429 })).toBe(authMessages.tooManyTries);
+    expect(requestFailure({ status: 429, code: "TOO_MANY_REQUESTS" })).toBe(authMessages.tooManyTries);
+  });
+});
+
 describe("unreached", () => {
   it("turns a fetch that never reached the server into the offline message", () => {
     const { data, error } = unreached(new TypeError("Failed to fetch"));

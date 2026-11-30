@@ -10,7 +10,12 @@
 // Vercel, background email runs under `waitUntil`.
 import { PassThrough } from "node:stream";
 
-import type { EntryContext, HandleDataRequestFunction, RouterContextProvider } from "react-router";
+import type {
+  EntryContext,
+  HandleDataRequestFunction,
+  HandleErrorFunction,
+  RouterContextProvider,
+} from "react-router";
 import { createReadableStreamFromReadable } from "@react-router/node";
 import { ServerRouter } from "react-router";
 import { isbot } from "isbot";
@@ -20,6 +25,7 @@ import { attachDatabasePool, waitUntil } from "@vercel/functions";
 
 import { setCalendarBackgroundRunner, setPoolHook } from "./.server/data";
 import { deployEnvRefusal } from "./.server/deployEnv";
+import { logRenderError, logRequestError } from "./.server/errorLog";
 import { setBackgroundRunner } from "./.server/notifications";
 import { applySecurityHeaders, contentSecurityPolicy, envOptions, newNonce } from "./.server/securityHeaders";
 import { CspContext } from "./lib/security-headers/csp";
@@ -105,8 +111,8 @@ export default function handleRequest(
         },
         onError(error: unknown) {
           responseStatusCode = 500;
-          // Errors in the shell reject and are logged by handleDocumentRequest.
-          if (shellRendered) console.error(error);
+          // Errors in the shell reject, and React Router hands them to handleError.
+          if (shellRendered) logRenderError(error, request);
         },
       },
     );
@@ -122,3 +128,6 @@ export const handleDataRequest: HandleDataRequestFunction = (response, { request
   applySecurityHeaders(response.headers);
   return response;
 };
+
+// React Router's default prints every error raw (docs/domain/api.md, Logging).
+export const handleError: HandleErrorFunction = (error, { request }) => logRequestError(error, request);

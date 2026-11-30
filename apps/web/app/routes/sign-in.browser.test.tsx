@@ -342,6 +342,31 @@ describe("two-factor sign-in", () => {
     await expect.element(page.getByLabelText(labelled("Password"))).toBeVisible();
   });
 
+  // Better Auth locks the second step after 10 wrong codes in a row, and
+  // answers even the right code with this 429 until the lock ends.
+  test("a locked second step says to wait 15 minutes, by either way, and stays on the step", async () => {
+    server({ verify: () => refused("ACCOUNT_TEMPORARILY_LOCKED", 429) });
+    await open(accountUrls.twoFactor(TO));
+    await userEvent.fill(codeBox(), RIGHT_CODE);
+    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.twoFactorLocked);
+    await expect.element(codeBox()).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: "Use a backup code" }));
+    await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+    await userEvent.fill(page.getByRole("textbox", { name: "Backup code" }), BACKUP);
+    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.twoFactorLocked);
+    expect(landed().elements()).toHaveLength(0);
+  });
+
+  test("a plain rate limit on the second step keeps its own message", async () => {
+    server({ verify: () => refused("TOO_MANY_REQUESTS", 429) });
+    await open(accountUrls.twoFactor(TO));
+    await userEvent.fill(codeBox(), RIGHT_CODE);
+    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.tooManyTries);
+  });
+
   test("without two-factor, a password sign-in lands as before", async () => {
     const auth = server({ twoFactor: false });
     await open(accountUrls.signIn("password", TO));
