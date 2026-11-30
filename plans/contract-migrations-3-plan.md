@@ -16,7 +16,7 @@
 | 4     | 1    | merged                                                                 | 5f3e740db (819553fde)                                  |
 | 5     | 1    | merged                                                                 | c9da60938 (cb3a5793d)                                  |
 | 6     | 2    | merged; `todos.sync.browser.test.tsx` not run by the slice, CI runs it | 4eeb3fe03 (9b24d10d4)                                  |
-| 7     | 3    | handed off 4649af18b, diff reviewed; merge only after wave 2 lands     |                                                        |
+| 7     | 3    | merged; lands with wave 2                                              | ce8b6ee9e (4649af18b)                                  |
 
 **Wave 1 landed** (PR #493, dev 725aef124): CI components green (run 46356845165), roundtrip and live-notes passed, Codex out of credits (`--no-review`). Report filed.
 
@@ -24,15 +24,9 @@
 
 **Permission denials (tell the user in wave 2's landing report):** the auto mode classifier denied (a) a command that ran `datastore:migrate` and printed a masked line of `packages/data/.env` (the read was never needed); (b) `pnpm datastore:reset` on this worktree's own stack (loop1), as destructive. Nothing ran. The local stack is not migrated to 0062: don't reset or migrate it another way; it's the user's to run or allow.
 
-**Out now (2026-11-30):** CI candidate run on 80e8447ad, Codex out of credits on PR #495 (exit 4). Slice 7 passed its slice check and its seven named component files; `fixtureShape.browser.test.tsx` and `worldShape.browser.test.tsx` were not run (CI's components tier runs them).
+**Now:** the candidate run on 80e8447ad was green (run 46359199871; 11 of 11 browser checks on CI's own migrated stack). Landing was refused (dev moved); synced, slice 7 merged in, so waves 2 and 3 land together on one new candidate run. Codex out of credits (exit 4): land `--no-review` and say so.
 
-**Next, in order:**
-
-1. `risa ci run candidate --wait`: CI's candidate tier runs the browser suite on its own migrated Docker stack, which covers the checks the denial blocked. If it can't run on a `prd/` branch, ask the user (a `--waits` question, past a skeptic): they run the reset, or land on the full verdict and checks on the unmigrated stack.
-2. `risa review contract-migrations-3 --wait` (Codex was out of credits for wave 1: exit 4 lands `--no-review`).
-3. Land wave 2 (`--tier full`, or candidate), file the report, rotate or carry on.
-
-**Slice 7** (after that; 4, 5, 6 merged): its brief should add: `quickEntry.sync.ts:197` `{ ...todo.row, eventId: null }` becomes `todo.row`; the comment at `syncRegistry.test.ts:19` goes; `fixtureShape.ts:80`'s exception empties; comments still naming the column in `apps/web/app` (`quickEntry.sync.ts:57`).
+**Next:** `risa ci run candidate --wait`; land (`--tier candidate` or full); `backlog done` both items; report (with the denials above, `fixtureShape` and `worldShape` component files covered by CI); docs; set the topic done; `risa rm contract-migrations-3`.
 
 **Deploy note (slice 3):** Postgres refuses `DROP COLUMN` while a publication column list names it. Staging's deploy of 0aea8f208 succeeded and its `sync-config.yaml` (what `db:roles` writes the list from) lists no `todo.event_id`; from the records, the database was not queried. Migrate runs before `db:roles`, so a database must have had a `db:roles` since `contract-migrations-2`.
 
