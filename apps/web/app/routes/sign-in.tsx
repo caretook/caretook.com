@@ -1,7 +1,9 @@
+import type { PlainAuthMessage } from "~/lib/auth/authMessages";
 import type { SignInMethod } from "~/lib/auth/accountUrls";
 import type { TwoFactorIntent } from "./account/TwoFactorStep";
 import type { Route } from "./+types/sign-in";
 
+import { auth } from "@caretook/data/i18n";
 import { Form, Link, redirect, useNavigation } from "react-router";
 import { Button, Field, LINK, TabNav } from "~/components/ui/plain";
 import { preloadLanding } from "~/lib/app-shell/preloadRoutes";
@@ -11,18 +13,19 @@ import { expireKeptCopy } from "~/lib/auth/keptCopy";
 import { finishPendingSignOut } from "~/lib/auth/pendingSignOut";
 import { sessionChanged } from "~/lib/auth/sessionEpoch";
 import {
-  authMessages,
   isCodeShaped,
   isUnverified,
   needsSecondFactor,
   normalizeCode,
-  requestFailure,
+  requestFailureKey,
   twoFactorEnd,
-  twoFactorEndMessage,
+  twoFactorEndKey,
   unreached,
 } from "~/lib/auth/authMessages";
 import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { formString } from "~/lib/core/form";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { safeRedirect } from "~/lib/core/redirect";
 import { AuthCard, EmailField, ErrorMessage, StatusMessage } from "./account/AuthCard";
 import { TwoFactorStep } from "./account/TwoFactorStep";
@@ -42,7 +45,7 @@ import { TwoFactorStep } from "./account/TwoFactorStep";
 // code. A step that has ended (10 minutes, or its tries) starts over here.
 
 export function meta({}: Route.MetaArgs) {
-  return [{ title: "Sign in · Caretook" }];
+  return [{ title: textOf(auth)("signIn.title") }];
 }
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
@@ -73,7 +76,7 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   };
 }
 
-type ActionData = { intent: SignInMethod | TwoFactorIntent; sentTo?: string; error?: string };
+type ActionData = { intent: SignInMethod | TwoFactorIntent; sentTo?: string; error?: PlainAuthMessage };
 
 const TWO_FACTOR_INTENTS: readonly string[] = [
   "two-factor-totp",
@@ -88,7 +91,7 @@ async function finishTwoFactor(
   redirectTo: string,
 ): Promise<ActionData> {
   const backup = intent === "two-factor-backup";
-  const wrong = backup ? authMessages.backupCodeWrong : authMessages.twoFactorWrongCode;
+  const wrong = backup ? "backupCodeWrong" : "twoFactorWrongCode";
   const code = backup ? raw.trim() : normalizeCode(raw);
   if (backup ? !code : !isCodeShaped(code)) return { intent, error: wrong };
   const { error } = await (
@@ -96,7 +99,7 @@ async function finishTwoFactor(
   ).catch(unreached);
   const ended = twoFactorEnd(error);
   if (ended) throw redirect(accountUrls.twoFactorEnded(ended, redirectTo));
-  if (error) return { intent, error: requestFailure(error) ?? wrong };
+  if (error) return { intent, error: requestFailureKey(error) ?? wrong };
   sessionChanged();
   preloadLanding(redirectTo);
   throw redirect(redirectTo);
@@ -110,10 +113,10 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
   // An offline sign-out's server half goes first: while it's owed, the next
   // session check would end the new session too. It fails only offline.
   if ((await finishPendingSignOut()) === "pending") {
-    if (isTwoFactorIntent(intent)) return { intent, error: authMessages.offline };
+    if (isTwoFactorIntent(intent)) return { intent, error: "offline" };
     return {
       intent: intent === "send-email" || intent === "code" ? "email" : "password",
-      error: authMessages.offline,
+      error: "offline",
     };
   }
 
@@ -128,16 +131,16 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
         errorCallbackURL: accountUrls.magicLinkError(),
       })
       .catch(unreached);
-    const failure = requestFailure(error);
+    const failure = requestFailureKey(error);
     return failure ? { intent: "email", error: failure } : { intent: "email", sentTo: email };
   }
 
   if (intent === "code") {
     const code = normalizeCode(formString(form, "code"));
-    const failed = (error: string) => ({ intent: "email" as const, sentTo: email, error });
-    if (!isCodeShaped(code)) return failed(authMessages.wrongCode);
+    const failed = (error: PlainAuthMessage) => ({ intent: "email" as const, sentTo: email, error });
+    if (!isCodeShaped(code)) return failed("wrongCode");
     const { data, error } = await authClient.signIn.emailOtp({ email, otp: code }).catch(unreached);
-    if (error) return failed(requestFailure(error) ?? authMessages.wrongCode);
+    if (error) return failed(requestFailureKey(error) ?? "wrongCode");
     if (needsSecondFactor(data)) throw redirect(accountUrls.twoFactor(redirectTo));
     sessionChanged();
     preloadLanding(redirectTo);
@@ -156,7 +159,7 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
   // has just emailed a new link. Nobody gets here without the password.
   if (isUnverified(error)) throw redirect(accountUrls.verifyEmail(email, redirectTo));
   // One message for every other failure: don't reveal which emails have accounts.
-  if (error) return { intent: "password", error: requestFailure(error) ?? authMessages.wrongPassword };
+  if (error) return { intent: "password", error: requestFailureKey(error) ?? "wrongPassword" };
   if (needsSecondFactor(data)) throw redirect(accountUrls.twoFactor(redirectTo));
   sessionChanged();
   // The screen it lands on loads its chunks together, not one round at a time (B-764).
@@ -164,14 +167,12 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
   throw redirect(redirectTo);
 }
 
-const METHODS: { method: SignInMethod; label: string }[] = [
-  { method: "password", label: "Password" },
-  { method: "email", label: "Email" },
-];
+const METHODS: readonly SignInMethod[] = ["password", "email"];
 
 export default function SignIn({ loaderData, actionData }: Route.ComponentProps) {
   const { redirectTo, method, linkExpired, offlineTooLong, rateLimited, twoFactor, twoFactorEnded } =
     loaderData;
+  const t = useText(auth);
   // Busy from submit until the navigation it starts is idle: a successful sign-in
   // redirects, and the state is "loading" while /app's loaders run (up to the first
   // sync), so checking only "submitting" would re-enable the button for a second
@@ -184,12 +185,12 @@ export default function SignIn({ loaderData, actionData }: Route.ComponentProps)
 
   if (twoFactor)
     return (
-      <AuthCard title="Sign in to Caretook">
+      <AuthCard title={t("signIn.heading")}>
         <TwoFactorStep
           redirectTo={redirectTo}
           error={
             actionData?.error && isTwoFactorIntent(actionData.intent)
-              ? { intent: actionData.intent, message: actionData.error }
+              ? { intent: actionData.intent, message: t(`messages.${actionData.error}`) }
               : undefined
           }
           busy={busy}
@@ -199,17 +200,17 @@ export default function SignIn({ loaderData, actionData }: Route.ComponentProps)
     );
 
   return (
-    <AuthCard title="Sign in to Caretook">
-      {offlineTooLong && <StatusMessage>{authMessages.offlineTooLong}</StatusMessage>}
-      {rateLimited && <StatusMessage>{authMessages.sessionRateLimited}</StatusMessage>}
-      {twoFactorEnded && <ErrorMessage>{twoFactorEndMessage[twoFactorEnded]}</ErrorMessage>}
+    <AuthCard title={t("signIn.heading")}>
+      {offlineTooLong && <StatusMessage>{t("messages.offlineTooLong")}</StatusMessage>}
+      {rateLimited && <StatusMessage>{t("messages.sessionRateLimited")}</StatusMessage>}
+      {twoFactorEnded && <ErrorMessage>{t(`messages.${twoFactorEndKey[twoFactorEnded]}`)}</ErrorMessage>}
       <TabNav
-        label="Ways to sign in"
+        label={t("signIn.ways")}
         className="mx-auto"
         tabs={METHODS.map((m) => ({
-          label: m.label,
-          to: accountUrls.signIn(m.method, redirectTo),
-          current: m.method === method,
+          label: t(`signIn.${m}`),
+          to: accountUrls.signIn(m, redirectTo),
+          current: m === method,
           replace: true,
         }))}
       />
@@ -219,18 +220,25 @@ export default function SignIn({ loaderData, actionData }: Route.ComponentProps)
           <input type="hidden" name="intent" value="password" />
           <input type="hidden" name="redirectTo" value={redirectTo} />
           <EmailField />
-          <Field kind="input" label="Password" required>
+          <Field kind="input" label={t("signIn.password")} required>
             {(control) => (
               <input {...control} type="password" name="password" autoComplete="current-password" required />
             )}
           </Field>
-          {result?.error && <ErrorMessage>{result.error}</ErrorMessage>}
-          <Button type="submit" variant="primary" block className="mt-2" busy={busy} busyLabel="Signing in…">
-            Sign in
+          {result?.error && <ErrorMessage>{t(`messages.${result.error}`)}</ErrorMessage>}
+          <Button
+            type="submit"
+            variant="primary"
+            block
+            className="mt-2"
+            busy={busy}
+            busyLabel={t("signIn.submitting")}
+          >
+            {t("signIn.submit")}
           </Button>
           <p className="pt-2 text-center text-sm">
             <Link to={accountUrls.resetPassword()} className={LINK}>
-              Forgot password?
+              {t("signIn.forgot")}
             </Link>
           </p>
         </Form>
@@ -240,23 +248,30 @@ export default function SignIn({ loaderData, actionData }: Route.ComponentProps)
         <Form method="post" onSubmit={submitOnce} className="space-y-1">
           <input type="hidden" name="intent" value="send-email" />
           <input type="hidden" name="redirectTo" value={redirectTo} />
-          {linkExpired && !result && <ErrorMessage>{authMessages.linkExpired}</ErrorMessage>}
+          {linkExpired && !result && <ErrorMessage>{t("messages.linkExpired")}</ErrorMessage>}
           <EmailField />
-          {result?.error && <ErrorMessage>{result.error}</ErrorMessage>}
-          <Button type="submit" variant="primary" block className="mt-2" busy={busy} busyLabel="Sending…">
-            Send email
+          {result?.error && <ErrorMessage>{t(`messages.${result.error}`)}</ErrorMessage>}
+          <Button
+            type="submit"
+            variant="primary"
+            block
+            className="mt-2"
+            busy={busy}
+            busyLabel={t("signIn.sending")}
+          >
+            {t("signIn.sendEmail")}
           </Button>
         </Form>
       )}
 
       {method === "email" && result?.sentTo && (
         <div className="space-y-3">
-          <StatusMessage>{authMessages.signInSent(result.sentTo)}</StatusMessage>
+          <StatusMessage>{t("messages.signInSent", { email: result.sentTo })}</StatusMessage>
           <Form method="post" onSubmit={submitOnce} className="space-y-1">
             <input type="hidden" name="intent" value="code" />
             <input type="hidden" name="email" value={result.sentTo} />
             <input type="hidden" name="redirectTo" value={redirectTo} />
-            <Field kind="input" label="Code" required>
+            <Field kind="input" label={t("signIn.code")} required>
               {(control) => (
                 <input
                   {...control}
@@ -273,7 +288,7 @@ export default function SignIn({ loaderData, actionData }: Route.ComponentProps)
                 />
               )}
             </Field>
-            {result.error && <ErrorMessage>{result.error}</ErrorMessage>}
+            {result.error && <ErrorMessage>{t(`messages.${result.error}`)}</ErrorMessage>}
             <Button
               type="submit"
               variant="primary"
@@ -281,9 +296,9 @@ export default function SignIn({ loaderData, actionData }: Route.ComponentProps)
               className="mt-2"
               busy={busy && busyIntent === "code"}
               disabled={busy}
-              busyLabel="Signing in…"
+              busyLabel={t("signIn.submitting")}
             >
-              Sign in
+              {t("signIn.submit")}
             </Button>
           </Form>
           <Form method="post" onSubmit={submitOnce} className="text-center">
@@ -296,9 +311,9 @@ export default function SignIn({ loaderData, actionData }: Route.ComponentProps)
               size="sm"
               busy={busy && busyIntent === "send-email"}
               disabled={busy}
-              busyLabel="Sending…"
+              busyLabel={t("signIn.sending")}
             >
-              Send a new link and code
+              {t("signIn.resend")}
             </Button>
           </Form>
         </div>

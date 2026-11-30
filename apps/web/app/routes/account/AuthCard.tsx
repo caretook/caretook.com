@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 
+import { auth } from "@caretook/data/i18n";
 import { Card, Field, Message, Notice } from "~/components/ui/plain";
+import { useText } from "~/lib/i18n/useText";
 // The site's one header and skip link, used here as they are. They stay in the marketing folder, with the
 // page list, words and look they read; the layout route (which holds the analytics hook) is never imported.
 import { MarketingHeader } from "../marketing/layout/MarketingHeader";
@@ -45,8 +47,9 @@ export function AuthCard({ title, children }: { title: string; children: ReactNo
 
 /** An email field (the same on every account form). */
 export function EmailField({ defaultValue }: { defaultValue?: string }) {
+  const t = useText(auth);
   return (
-    <Field kind="input" label="Email" required>
+    <Field kind="input" label={t("signIn.email")} required>
       {(control) => (
         <input
           {...control}
