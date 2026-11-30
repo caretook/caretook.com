@@ -627,6 +627,7 @@ const SCHEMA_EXPORTS = [
   "userUpdateZSchema",
   "verificationSchema",
   "vitalDetailsZSchema",
+  "vitalNumber",
   "vitalReadingZSchema",
   "waitlistEntrySchema",
   "waitlistFilterZSchema",
@@ -635,6 +636,7 @@ const SCHEMA_EXPORTS = [
   "whenText",
   "withManagersChange",
   "withTagParam",
+  "withUnit",
   "withoutPass",
 ];
 
