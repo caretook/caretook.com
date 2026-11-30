@@ -363,6 +363,8 @@ describe("medicationPassService timing", () => {
     const both = { type: "scheduled" as const, slots: [{ passId: morning.id }, { passId: evening.id }] };
     const own = { type: "scheduled" as const, slots: [{ passId: morning.id }, { time: "14:00" }] };
     const metformin = await addMedication({ schedule: both });
+    // Read back: pass slots are stored by pass id, so in either order.
+    const stored = await scheduleOf(metformin.id);
     const stopped = await addMedication({ name: "Aspirin", schedule: own });
     ok(
       await medicationService.update(u.caretaker.ctx, stopped.id, {
@@ -389,7 +391,7 @@ describe("medicationPassService timing", () => {
       name: "Morning",
       timing: null,
     });
-    expect(await scheduleOf(metformin.id)).toEqual(both);
+    expect(await scheduleOf(metformin.id)).toEqual(stored);
     expect(await movedIn(w)).toEqual([]);
 
     // Out of the other slots, it saves. A slot added since refuses only a change of the interval.
