@@ -15,12 +15,8 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item  | State                             | Merge     |
-| ----- | ----- | --------------------------------- | --------- |
-| 117   | B-344 | merged; worktree kept until green | 5b783c764 |
-| 118   | B-346 | merged; worktree kept until green | 3b68af4b3 |
-| 119   | B-349 | merged; worktree kept until green | 22748397b |
-| 120   | B-345 | merged; worktree kept until green | ba0413a0a |
+| Slice | Item | State | Merge |
+| ----- | ---- | ----- | ----- |
 
 **Wave 41 landed** (2026-11-29): PR #429 (dev 4eb8397), Codex out of credits (--no-review), CI integration green (run 46284269615) + on the synced tip a32a8498 (run 46284752131); no browser checks needed; to-test `2026-11-29-1140-fixes-bug.md`. B-1135 done (slice 112 merged ff0640f11: the wipe skips `APP_APPEND_ONLY_TABLES`; the audit log has no FKs since 0052). Anchors fixed (slice 106's old inbox path reworded). Slice worktree removed.
 
@@ -30,13 +26,11 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 46 landed** (2026-11-29): PR #461 (dev 5e42cb9bc), Codex out of credits (--no-review), CI integration green (run 46324546446) + on the synced tip 00ec9259 (run 46325077968); no browser checks needed; to-test `2026-11-29-1851-fixes-bug.md`. B-1164 done (slice 115 merged 9e77e1670: `tools/textIds.ts`, nine tools), B-1165 done (slice 116 merged 045a64778: alternatives in `tsTerm`, stop-word guard after a send-back). Search and connectors docs folded. Slice worktrees removed. Slice 116's agent disclosed a stray `tail` of other tasks' output, saved by the harness as a 64 MB file in the old session's `tool-results` (path in the report); left for the user.
 
-**Wave 47** (in flight): slices 117, 118, 119 side by side; 120 after 117 merges (both edit `db/migrate.ts`). All four items confirmed in today's code by the orchestrator. Agents on opus.
+**Wave 47 landed** (2026-11-29): PR #463 (dev 696ed40e0), Codex out of credits (--no-review), CI full green (run 46327014296); landed on an unsynced tip (one unrelated dev commit; merge typechecked). Browser checks by name on the rebuilt server: sign-in, first-sync, invites pass; the rest of the lean set not run (`--changed` expands to all of it; the user doesn't want that unasked). To-test `2026-11-29-1919-fixes-bug.md`. Merged: 117 B-344 (5b783c764), 118 B-346 (3b68af4b3, edited by the orchestrator on the user's word, a591), 119 B-349 (22748397b), 120 B-345 (ba0413a0a). Docs folded. Slice worktrees removed. Permission denials ("Undermining Oversight"): told in the report.
 
-**For the landing report and docs (slice 117):** the check runs after drizzle commits, so a rerun fails again until the skipped migration gets a newer `when` (runbook's `migrate` row, line 282, which also wrongly says a transaction each). Permission denials ("Undermining Oversight"), tell the user: the orchestrator's combined read with an inline journal script; 117's throwaway journal script and, after that denial, a second batch that also read `_journal.json` (neither ran; it went on with plain reads, some of the same files, and the assigned tests); 118's edits and a read after them (a591).
+Idle hand-over after wave 47: no slice in flight.
 
-**Also for the landing:** 118 was made by the orchestrator on the user's word (prettier and its two test files run; no slice check; `vercel build` prerendering not tried): the mail allowlist is off only for `APP_ENV=production`; a check build with MAIL_SENDER=resend is now allowlisted. User's live steps before a deploy: APP_ENV set at runtime in both Vercel projects, system env vars exposed; if `db:roles` logs a warning, run its ALTER ROLE as owner. Docs: api.md line 39, notifications.md's senders, data-layer.md (timeouts, `SET LOCAL`, scripts through `run`, no values in AppError messages), runbook. New items to file: `seedRefusal` trusts the label, not the database; `logError`'s frames; Better Auth logger prints query params; emails in admin workflow logs; unbatched cron purges vs the 30s limit; NOT VALID constraints. The wave needs tier full (vitest.config.ts).
-
-**Next:** B-1167 (the other connector read tools) waits until med-intervals-2's hot files are free: use `textIds.ts` and empty `IDS_PENDING_B1167`. Held: B-750, B-752 (ci-flakes); B-1046 open for report 2. At wave 47's landing: fold `ops/runbook.md` (loops don't edit it): the deploy's migration check, the timeouts and, if the migrations role can't alter the app role, the user's one-off command; tell the user any live step in the report.
+**Next:** wave 48 candidates filed at landing, for the user's review: B-1173 (seedRefusal trusts the label), B-1174 (logError frames), B-1175 (Better Auth logger), B-1176 (emails in public Action logs), B-1177 (unbatched cron purges); `backlog show` each first. B-1167 waits until med-intervals-2's hot files are free: use `textIds.ts` and empty `IDS_PENDING_B1167`. Held: B-750, B-752 (ci-flakes); B-1046 open for report 2.
 
 ## Wave 1
 
