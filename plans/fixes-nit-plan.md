@@ -12,10 +12,11 @@ Landing mode: **run everything through** (the user, 2026-11-21: "Run everything 
 
 Wave 1 (slices 1–3) landed in dev (72298bc8). Wave 2 (slices 4–7) landed as a1d501f7 (PR #239). Wave 3 (slice 8, B-931) landed 2026-11-26 as 30315b3 through PR #240: CI `components` green on 87f36114 (run 45916082224), browser `--changed` 2/2, Codex out of credits (`--no-review`); report a292 filed; ui-kit _Tokens_ unchanged (the /80 → `text-muted`, /40 → `text-faint` picks live in the code). Slice worktree removed.
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+| Slice | Item   | State                                | Merge |
+| ----- | ------ | ------------------------------------ | ----- |
+| 20    | B-1158 | held on fixes-bug slice 147 (B-1227) |       |
 
-Idle hand-over, no slice in flight.
+**Wave 11 (2026-11-30):** slice 20 written, not started: fixes-bug's slice 147 is editing `routes/account/verify-email/`. Asked its orchestrator to message when B-1227 lands; background wait on `pnpm log dev` runs. Then: `risa sync --force`, recheck its hot row, set the hot files, claim B-1158, start (opus).
 
 **2026-11-30 (fixes-nit, wave 10):** landed as 19e8fac57 through PR #499 (slices 18–19, B-1224, B-1226; merges e2a07cba0, 2b898a529). CI `components` green on aae0a3e7 (run 46360975698) and on the synced ee289dc5 (run 46361799186); one later dev commit unsynced (typecheck only). Codex out of credits (`--no-review`); browser `--changed` 5/5 before the last sync, not rerun after it. auth.md folded (it is near its 10240 B budget). to-test 2026-11-30-0055-fixes-nit.md; report a636 filed. Slice worktrees removed. **Open gap (told the user in the report and PR):** B-1224's test was never run with its guard removed: the permission classifier denied the agent's command, and it wasn't retried by another route; leave it to the user. Waiting: B-1158 (Share useSubmitOnce): its hold was fixes-bug's B-1222, which has landed (87d572d13), but fixes-bug's row still listed `routes/account/verify-email/` hot at this hand-over. Next: ingest, list, check that row, then write wave 11. Lessons: `risa serve --restart` needs the name here (`risa serve fixes-nit --restart`); `risa browser --changed` before a sync that brings a migration leaves the checks behind the tip, so sync first.
 
@@ -409,3 +410,29 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain
 - [ ] The existing entry focus tests (B-1223) pass unchanged; `risa check --quick "slice hand-off"` passes.
 
 **Blocks:** none. **Blocked by:** none.
+
+## Wave 11 (written 2026-11-30 by the orchestrator, from the triaged fixes-nit items)
+
+## Slice 20: The two-factor card and the account forms share one double-tap guard (B-1158)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/auth.md, docs/domain/components.md · Tests: component · Model: opus
+
+**Problem.** `useSubmitOnce` (`routes/account/AuthCard.tsx`) and `useTwoFactor.ts`'s `once` each hold their own "one request at a time" ref: the same job written twice. `useSubmitOnce` can't simply be reused: it submits a form to a route action, and the two-factor card calls the auth client directly.
+
+**Build.**
+
+- One hook, `useOnce` in `apps/web/app/lib/auth/useOnce.ts`, owns the pending ref: it takes an async request, ignores a call while one is out, and frees itself when that one finishes or throws. Move `useSubmitOnce` beside it (`lib/auth/useSubmitOnce.ts`), built on `useOnce`; keep its doc comment's reason (B-1).
+- `useTwoFactor` uses `useOnce` and keeps its own `busy` and `error` state (the card shows them). Its behaviour doesn't change.
+- Every import of `useSubmitOnce` moves to the new module (`sign-in.tsx`, `account/{verify-email,join,reset-password,invite}/route.tsx`); `AuthCard.tsx` stops exporting it, with no re-export.
+- Check that this keeps the guard working when a request throws, and that a second press in the same tick is still dropped (the ref, not state, decides).
+- `docs/domain/auth.md` line 17 names the old file: this slice is the exception to "loops never edit `docs/`" for that one path. The doc is at 10236 of 10240 B, so the edit must not grow it.
+
+**Acceptance criteria.**
+
+- [ ] One pending ref for both; `grep -rn "useSubmitOnce" apps/web/app` shows no import from `AuthCard`.
+- [ ] Component test (`useOnce.browser.test.tsx`): two presses in one tick send one request; after it finishes, or throws, the next press goes out.
+- [ ] Existing account, sign-in and two-factor component tests pass unchanged.
+- [ ] `docs/domain/auth.md` is no bigger than before.
+- [ ] `pnpm prd check --quick "slice hand-off"` passes.
+
+**Blocks:** none. **Blocked by:** fixes-bug slice 147 (B-1227) in dev.
