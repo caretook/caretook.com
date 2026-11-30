@@ -135,6 +135,20 @@ describe("the connect nudge", () => {
     expect(reads()).toBe(2);
   });
 
+  test("connected in another tab while it shows, it goes once that's known, not while it's unknown", async () => {
+    const server = heldAnswers();
+    const { device, reads } = await open(server.answer);
+    await expect.poll(reads).toBe(1);
+    server.release(0, []);
+    await expect.element(connect).toBeVisible();
+    focus();
+    await expect.poll(reads).toBe(2);
+    await device.settle();
+    await expect.element(connect).toBeVisible();
+    server.release(1, [grant(TEST_GROUP.id)]);
+    await expect.element(connect).not.toBeInTheDocument();
+  });
+
   test("a link or field taking focus doesn't read again", async () => {
     const { device, reads } = await open(() => [grant(TEST_GROUP.id)]);
     await expect.poll(reads).toBe(1);

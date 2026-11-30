@@ -41,6 +41,9 @@ export const FORM_SURFACE =
 export const ICON_TILE =
   "flex size-12 items-center justify-center rounded-box bg-primary/10 text-primary-ink";
 
+/** A title beside its icon tile or step number, centered on it. */
+export const TITLE_ROW = "flex items-center gap-4";
+
 /** The page's opening: a soft primary glow from the top, fading into the page. */
 export const OPENING =
   "bg-base-100 bg-radial-[ellipse_at_50%_0%] from-primary/15 via-primary/5 to-transparent to-70%";

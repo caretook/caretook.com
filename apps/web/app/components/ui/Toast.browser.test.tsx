@@ -2,8 +2,10 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import { Link, Route, Routes } from "react-router";
 
+import { over, ratio, rgba, surfaceContrast, surfaceOf, textContrast, textOf } from "../../../test/contrast";
 import { renderInRouter } from "../../../test/device";
 import { fixClock } from "../../../test/found";
+import { getByCss } from "../../../test/locators";
 import { dismissToast, toast, TOAST_TIMEOUT, ToastRegion } from "./index";
 
 // The shared toasts (B-669): one queue, one region, one toast at a time (the
@@ -18,6 +20,7 @@ const reduceMotion = () =>
   });
 
 afterEach(async () => {
+  document.documentElement.style.fontSize = "";
   await devtools().send("Emulation.setEmulatedMedia", { features: [] });
 });
 
@@ -253,5 +256,213 @@ describe("toasts and the screen", () => {
     toast({ message: "Note deleted", timeout: null });
     await expect.element(page.getByRole("region", { name: /notification/i })).toBeVisible();
     await expect.element(shown("Note deleted").getByRole("alert")).toHaveTextContent("Note deleted");
+  });
+});
+
+describe.each(["light", "dark"] as const)("the toast's look in %s", (theme) => {
+  /** A toast with two actions, still, with the page and a card to compare it with. */
+  const open = async () => {
+    await reduceMotion();
+    await renderInRouter(
+      <>
+        <div className="bg-base-200" data-surface="page" />
+        <div className="bg-base-100" data-surface="card" />
+        <ToastRegion />
+      </>,
+      { theme },
+    );
+    toast({
+      message: "Want help onboarding?",
+      timeout: null,
+      action: { label: "Open", onAction: () => {} },
+      secondAction: { label: "Don't ask again", onAction: () => {} },
+    });
+    const shownToast = shown("Want help onboarding?");
+    await expect.element(shownToast).toBeVisible();
+    return shownToast;
+  };
+  /** A colour expression's paint, resolved where the toast is. */
+  const paint = (host: Element, color: string) => {
+    const probe = document.createElement("i");
+    probe.style.backgroundColor = color;
+    host.append(probe);
+    const painted = rgba(getComputedStyle(probe).backgroundColor);
+    probe.remove();
+    return painted;
+  };
+
+  test("text, actions and the x read against an opaque fill, in every state", async () => {
+    const shownToast = await open();
+    const box = shownToast.element();
+    const fill = rgba(getComputedStyle(box).backgroundColor);
+    expect(fill[3], "the fill is opaque").toBe(1);
+    expect(getComputedStyle(box).opacity).toBe("1");
+
+    const measured: [name: string, contrast: number, min: number][] = [
+      ["text", textContrast(shownToast.getByText("Want help onboarding?").element()), 4.5],
+    ];
+    for (const name of ["Open", "Don't ask again"]) {
+      const button = shownToast.getByRole("button", { name }).element();
+      const edge = over(paint(box, "var(--toast-ring)"), fill);
+      // The ring is what the token says, and goes all the way round the button.
+      const wrap = button.closest("[data-toast-action]");
+      expect(wrap && getComputedStyle(wrap).boxShadow, name).toContain(`0px 0px 0px 1px`);
+      expect(wrap?.getBoundingClientRect()).toEqual(button.getBoundingClientRect());
+      const read = (state: string) =>
+        measured.push(
+          [`${name}, label, ${state}`, textContrast(button), 4.5],
+          [`${name}, edge or fill, ${state}`, Math.max(surfaceContrast(button, box), ratio(edge, fill)), 3],
+        );
+      console.info(theme, name, "fill alone", surfaceContrast(button, box).toFixed(2));
+      read("rest");
+      await userEvent.hover(button);
+      read("hover");
+      (button as HTMLElement).focus({ focusVisible: true } as FocusOptions);
+      const outline = rgba(getComputedStyle(button).outlineColor);
+      measured.push([`${name}, focus ring`, ratio(outline, fill), 3]);
+    }
+    const x = shownToast.getByRole("button", { name: "Dismiss" }).element();
+    measured.push(["x", ratio(textOf(x), fill), 3]);
+    await userEvent.hover(x);
+    measured.push(["x, hover", textContrast(x), 3]);
+
+    console.info(theme, JSON.stringify(measured.map(([name, n]) => [name, Math.round(n * 100) / 100])));
+    for (const [name, contrast, min] of measured) {
+      expect.soft(contrast, `${name}, ${theme}`).toBeGreaterThanOrEqual(min);
+    }
+  });
+
+  test("it is the nav's tint on the bar's surface, and neither the page's colour nor a card's", async () => {
+    const box = (await open()).element();
+    const fill = rgba(getComputedStyle(box).backgroundColor);
+    for (const surface of ["page", "card"]) {
+      const other = surfaceOf(getByCss(`[data-surface="${surface}"]`).element());
+      console.info(theme, surface, ratio(fill, other).toFixed(2));
+      expect(ratio(fill, other), surface).toBeGreaterThanOrEqual(1.15);
+    }
+    // The share of `primary` is read back from the nav's own fill, so neither can change alone.
+    const share = Math.round(paint(box, "var(--nav-current-fill)")[3] * 100);
+    expect(fill).toEqual(
+      paint(box, `color-mix(in oklab, var(--color-primary) ${share}%, var(--tab-bar-surface))`),
+    );
+  });
+});
+
+describe("the toast's layout", () => {
+  const LONG = "Want help setting up the care group, so that everyone knows where things are?";
+  const WORD = "Supercalifragilisticexpialidocious".repeat(3);
+  const two = {
+    action: { label: "Open", onAction: () => {} },
+    secondAction: { label: "Don't ask again", onAction: () => {} },
+  };
+
+  /** A still toast on a screen `width` wide, and where each of its parts is. */
+  async function lay(width: number, content: Omit<Parameters<typeof toast>[0], "timeout">, large = false) {
+    await reduceMotion();
+    if (large) document.documentElement.style.fontSize = "200%";
+    await renderInRouter(<ToastRegion />, { width });
+    toast({ ...content, timeout: null });
+    const it = shown(content.message);
+    await expect.element(it).toBeVisible();
+    const rect = (el: Element) => el.getBoundingClientRect();
+    const text = document.createRange();
+    text.selectNodeContents(it.getByText(content.message).element());
+    const lines = [...text.getClientRects()];
+    const buttons = it.getByRole("button").elements();
+    const x = it.getByRole("button", { name: "Dismiss" }).element();
+    return {
+      it,
+      box: rect(it.element()),
+      lines,
+      buttons,
+      actions: buttons.filter((b) => b !== x).map(rect),
+      x: rect(x),
+    };
+  }
+  type Laid = Awaited<ReturnType<typeof lay>>;
+  const middle = (r: DOMRect) => r.top + r.height / 2;
+
+  /** The x is at the top right, level with the first line, and clear of everything else. */
+  function expectXAtTopRight({ box, lines, actions, x }: Laid) {
+    expect(box.right - x.right, "x, from the right").toBeLessThanOrEqual(20);
+    expect(x.top - box.top, "x, from the top").toBeLessThanOrEqual(20);
+    const [first] = lines;
+    expect(first && Math.abs(middle(first) - middle(x)), "x and the first line").toBeLessThanOrEqual(1.5);
+    for (const r of [...lines, ...actions]) expect(r.right).toBeLessThanOrEqual(x.left);
+  }
+
+  function expectNoOverflow({ it, box, lines, buttons, actions, x }: Laid) {
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(window.innerWidth);
+    for (const r of [...lines, ...actions, x]) {
+      expect(r.left).toBeGreaterThanOrEqual(box.left);
+      expect(r.right).toBeLessThanOrEqual(box.right);
+      expect(r.bottom).toBeLessThanOrEqual(box.bottom);
+    }
+    for (const el of [it.element(), ...buttons]) {
+      expect(el.scrollWidth).toBeLessThanOrEqual(el.clientWidth);
+      expect(el.scrollHeight).toBeLessThanOrEqual(el.clientHeight);
+    }
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+  }
+
+  function expectActionsBelow({ lines, actions }: Laid) {
+    const last = Math.max(...lines.map((r) => r.bottom));
+    for (const r of actions) expect(r.top).toBeGreaterThanOrEqual(last);
+  }
+
+  test.each([420, 320])("at %ipx, two actions wrap together under a long message", async (width) => {
+    const laid = await lay(width, { message: LONG, ...two });
+    expect(laid.actions).toHaveLength(2);
+    expectXAtTopRight(laid);
+    expectActionsBelow(laid);
+    expectNoOverflow(laid);
+    expect(new Set(laid.actions.map((r) => r.top)).size, "one row of actions").toBe(1);
+  });
+
+  test("at 420px, two actions that don't fit beside a short message wrap under it, not the x", async () => {
+    const laid = await lay(420, { message: "Want help onboarding?", ...two });
+    expect(laid.lines).toHaveLength(1);
+    expectXAtTopRight(laid);
+    expectActionsBelow(laid);
+    expectNoOverflow(laid);
+  });
+
+  test.each([
+    ["no action at 420px", 420, {}],
+    ["one short action at 420px", 420, { undo: () => {} }],
+    ["two actions at a desktop width", 1280, two],
+  ])("%s: message, actions and x share one line", async (_name, width, actions) => {
+    const laid = await lay(width, { message: "Want help onboarding?", ...actions });
+    expect(laid.lines).toHaveLength(1);
+    expectXAtTopRight(laid);
+    expectNoOverflow(laid);
+    for (const r of laid.actions) expect(Math.abs(middle(r) - middle(laid.x))).toBeLessThanOrEqual(1);
+    // As tall as its x, its padding (8px each) and its edges: nothing wrapped.
+    expect(laid.box.height).toBeCloseTo(laid.x.height + 18, 0);
+  });
+
+  test.each(
+    [420, 320].flatMap((width) =>
+      [WORD, LONG].flatMap((message) => [100, 200].map((size) => ({ width, message, size }))),
+    ),
+  )("at $width px, $size% text, $message: it wraps inside the toast", async ({ width, message, size }) => {
+    const laid = await lay(width, { message, ...two }, size === 200);
+    expectXAtTopRight(laid);
+    expectActionsBelow(laid);
+    expectNoOverflow(laid);
+  });
+
+  test("Tab goes through the actions and then the x, and each keeps its size", async () => {
+    const { it, buttons, actions, x } = await lay(420, { message: LONG, ...two });
+    const names = ["Open", "Don't ask again", "Dismiss"];
+    it.getByRole("button", { name: "Open" }).element().focus();
+    for (const [i, name] of names.entries()) {
+      if (i > 0) await userEvent.keyboard("{Tab}");
+      expect(document.activeElement, name).toBe(buttons[i]);
+      await expect.element(it.getByRole("button", { name })).toHaveFocus();
+    }
+    for (const r of actions) expect(r.height).toBe(32);
+    expect([x.width, x.height]).toEqual([32, 32]);
   });
 });
