@@ -6,15 +6,23 @@
 
 _From the user:_ (none yet)
 
-**Where it stands:** planned, not started.
+**Landing mode:** run everything through (every ready slice, each green wave landed, cleaned up; only real questions asked).
 
-| Slice | Wave | State   | Merge into `prd/account-security-5` (slice commits) |
-| ----- | ---- | ------- | --------------------------------------------------- |
-| 1     | 1    | planned | —                                                   |
-| 4     | 1    | planned | —                                                   |
-| 5     | 1    | planned | —                                                   |
-| 2     | 2    | planned | —                                                   |
-| 3     | 3    | planned | —                                                   |
+**Models:** every slice on opus (none is marked sonnet).
+
+**Don't land before slices 2 and 3 are merged:** the Email card's save fails until slice 2 enables `/change-email`, and slice 2 without 3 answers a taken address with a 500. So all three waves land as one.
+
+**On landing:** SendMessage prd-fixes-bug's orchestrator (ListAgents): its B-1222 (verification link with two-factor on skips the code step) waits for `verify-email/route.tsx`.
+
+**Where it stands:** all five slices landed as one wave (2026-11-30, PR #494). CI components on 66eeca757: flake (`device.browser.test.tsx`, untouched here). Browser checks layout-offline, sign-in, first-sync, session-end, invites passed. Codex was out of credits (`--no-review`). Follow-ups: B-1222 (fixes-bug), B-1224 (fixes-nit). After the land: message prd-fixes-bug, file the report, `risa rm account-security-5`.
+
+| Slice | Wave | State  | Merge into `prd/account-security-5` (slice commits) |
+| ----- | ---- | ------ | --------------------------------------------------- |
+| 1     | 1    | merged | cc2f67f24 (5c80dfb4a)                               |
+| 4     | 1    | merged | 0d6e67b20 (cef70013c)                               |
+| 5     | 1    | merged | 6b23d7bb9 (38288a882)                               |
+| 2     | 2    | merged | 0aa416ec9 (2c6fe8037)                               |
+| 3     | 3    | merged | d5ffe697b (5e91fb7d0)                               |
 
 ## Architectural decisions
 

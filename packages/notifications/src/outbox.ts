@@ -47,6 +47,8 @@ export const SUPPRESSION_EXEMPT: readonly NotificationName[] = [
   "signInEmail",
   "resetPassword",
   "verifyEmail",
+  "approveEmailChange",
+  "confirmNewEmail",
 ];
 
 const BACKOFF_BASE_MS = 60_000;
