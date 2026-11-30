@@ -10,7 +10,7 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): wave 14 running: slices 19, 20, 21, 59 started, one background agent each (opus).** Boundary done: nothing in the inbox, no new i18n items, tip e8e1978dc equals dev plus its own docs; 882c5d9d3 (Risa v0.5.0) is on local dev, not on origin: `risa pr` pushes it (asked the backlog session). Waves 1 to 13 are in `dev`. B-1230 (CI's components-5 took 359 s of 360): asked the backlog session to have it fixed before wave 14's run; a run that fails on time alone with every test passing: ask, never raise the cutoff. B-1232: a fresh stack's first browser check fails (PowerSync). Asks are read by Adm Marcus's session (`risa asks --go-between`). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11. Spanish review list for B-378: the carried notes, safety wording first (slice 17's). **Room in `app`:** 59 moves `suggestionText` and its words out of `periodDisplay.ts` and `periodShell` (into `carePeriods`) first, and puts the layout's words at the end of `frame`; the others aim for 0 and at most 250 B.
+**Now (2026-11-30): wave 14 running: slices 19, 20, 21, 59 started, one background agent each (opus).** Boundary done: nothing in the inbox, no new i18n items, tip e8e1978dc equals dev plus its own docs; 882c5d9d3 (Risa v0.5.0) is on local dev, not on origin: `risa pr` pushes it (the backlog session: the normal flow). Waves 1 to 13 are in `dev`. B-1230 (CI's components-5 took 359 s of 360): the backlog session is asking the user (fixes-tooling cannot start while i18n runs alone); a run that fails on time alone with every test passing goes to that session, never raise the cutoff. B-1232: a fresh stack's first browser check fails (PowerSync). Asks are read by Adm Marcus's session (`risa asks --go-between`). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11. Spanish review list for B-378: the carried notes, safety wording first (slice 17's). **Room in `app`:** 59 moves `suggestionText` and its words out of `periodDisplay.ts` and `periodShell` (into `carePeriods`) first, and puts the layout's words at the end of `frame`; the others aim for 0 and at most 250 B.
 
 **Decided before wave 13:** `common.actions` holds Save, Saving…, Edit, Done, Delete and Loading… (added by the orchestrator, both languages; entry): later sweeps use it where the word stands alone on a plain control. Slices 14 to 17 keep their own copies (no churn). "Note" stays per area.
 
@@ -58,10 +58,10 @@
 | 49    | 13   | landed       | a2c07c5bf |
 | 50    | 13   | landed       | a24fd6936 |
 | 51    | 13   | landed       | 40b823eb8 |
-| 19    | 14   | not started  |           |
-| 20    | 14   | not started  |           |
-| 21    | 14   | not started  |           |
-| 59    | 14   | not started  |           |
+| 19    | 14   | started      |           |
+| 20    | 14   | started      |           |
+| 21    | 14   | started      |           |
+| 59    | 14   | started      |           |
 | 22    | 15   | not started  |           |
 | 23    | 15   | not started  |           |
 | 52    | 15   | not started  |           |
