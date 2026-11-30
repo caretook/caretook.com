@@ -1,6 +1,7 @@
 import type { AllergySeverity } from "@caretook/data/schema";
 
 import { foldSearchText } from "@caretook/data/domain";
+import { ENGLISH, findText, type Words } from "@caretook/data/i18n";
 import { allergySeverity } from "@caretook/data/labels/allergies";
 
 // The recipient's allergies, in words: one line per allergy, the region's
@@ -62,7 +63,7 @@ export const allergySummary = (state: AllergyState) =>
       ? NO_KNOWN_ALLERGIES
       : ALLERGIES_NOT_RECORDED;
 
-const words = (text: string) =>
+const foldedWords = (text: string) =>
   foldSearchText(text)
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
@@ -78,27 +79,29 @@ const allIn = (needles: readonly string[], haystack: ReadonlySet<string>) =>
  * matches "Amoxicillin": plain words, no drug families.
  */
 export const allergyMatches = <A extends AllergyLike>(name: string, allergies: readonly A[]): A[] => {
-  const nameWords = words(name);
+  const nameWords = foldedWords(name);
   if (!nameWords.length) return [];
   const nameSet = new Set(nameWords);
   return sortAllergies(
     allergies.filter((a) => {
-      const substance = words(a.substance);
+      const substance = foldedWords(a.substance);
       return allIn(substance, nameSet) || allIn(nameWords, new Set(substance));
     }),
   );
 };
 
 /** One matched allergy for the warning: "Penicillin (severe)", or just "Sulfa" when the severity isn't known. */
-const matchText = ({ substance, severity }: AllergyLike) =>
-  severity === "unknown" ? substance : `${substance} (${severity})`;
+const matchText = ({ substance, severity }: AllergyLike, words: Words) =>
+  words.of(findText)(`allergy.match.${severity}`, { substance });
 
 /**
  * The name field's warning, or null: "Matches an allergy on file: Penicillin
  * (severe)". It never says a name is safe, and it never blocks a save.
  */
-export const allergyWarning = (matches: readonly AllergyLike[]) => {
-  if (matches.length === 0) return null;
-  const list = matches.map(matchText).join(", ");
-  return matches.length === 1 ? `Matches an allergy on file: ${list}` : `Matches allergies on file: ${list}`;
-};
+export const allergyWarning = (matches: readonly AllergyLike[], words: Words = ENGLISH) =>
+  matches.length === 0
+    ? null
+    : words.of(findText)("allergy.warning", {
+        count: matches.length,
+        list: matches.map((match) => matchText(match, words)).join(", "),
+      });

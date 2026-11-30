@@ -10,35 +10,17 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 to 8 are in `dev` (wave 8: 86ce2b71d, PR #514, CI full green, `--no-review`: Codex out of credits; report filed), docs folded.** Wave 9 (35 to 38) merged (8c324f0c7); CI components run and browser checks (`--changed --base dev`) out; docs folded. Next: PR, review, land, rotate. B-1230 (CI component shards close to their 360 s cutoff) is filed; shards 1 and 5 warned in wave 8 (301 s, 324 s). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 to 9 are in `dev` (wave 9: b8acff5ee, PR #515, CI components green, `--no-review`: Codex out of credits; report filed), docs folded.** **Wave 10 (39, 40, 41, 42) started 2026-11-30**: all four merged (39 to 42); the wave's CI run next (components). CI component shards near their 360 s cutoff are B-1230 (components-4 took 323 s in wave 9). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
 
 **Plan skeptic:** **go** (s167); the re-split is final, the `assumed` choices need no question.
 
 **Browser checks:** never the suite unasked: when `--changed` names the whole lean set, run the touched ones by name and report the rest as not run.
 
-**Next:** at the boundary, ingest and `risa sync`, then wave 9: slices 35, 36, 37, 38 (opus; they share no file). Tell each to commit whole parts and hand back the rest past 150k, and give it _From slice 13_. `risa serve i18n --restart` (it needs the name) before browser checks; `risa browser` takes one check name. Recheck sizes after wave 9 (the first builders) and wave 12 (the first sweeps). Spawn prompt: have the agent run `risa prompt slice i18n <n>` itself.
-
-**From slice 13** (137k tokens, planned 70k): a sweep fills its list on the `export default` line only (a `**/*` glob in the comment above closes it and the guard says nothing: check it fires). `pageTitle(words, section)` in `meta`, with `textOf` words; watch `app` when 18, 29 and 58 adopt it; slices 10 and 24 replace their own local `pageTitle`. Slice 18's keys: `common.errorPage` (`title`, `notFoundTitle`, `notFound`, `unexpected`). `emails` and `calendar` are exported from the index: no screen may import them (8, 9).
-
-**From slice 34:** child loaders run beside the layout's `enterApp()`: text built in a loader can be English, so the sweeps build it where it's shown. A signed-out message with `{{vital}}` or `{{kind}}` keeps the English word: known, accepted.
-
-**From slice 35:** `entryDisplay.ts`'s `conditionChangeRow` should pass `words` (its "Removed condition" and "… changed" are still English: slice 49); `lib/profiles/conditions.ts` has its own `conditionText` (alias one), `MONTH_NAMES` and `sinceText` in English: slice 20. Review: "Se resolvió", "Resuelta", "Diagnóstico de".
-
-**From slice 36:** pass `words` to `formatReading` (`entryDisplay.ts`, `TodayCard.tsx`, `useTodayCard.ts`) and `actionPreview` (`useQuickEntry.ts`: in its `useMemo` dependencies; its assignee "You" and `newItemPreview` are still literal). `visitPrep.ts` and `daySummary.ts` have their own `withUnit` and `en-US` `shown`: use the exported `withUnit` and `vitalNumber` (round an integer field's averages first). Review: "sin medir", "Evac. tipo 4", "Todo dado", "Medicamentos de {{pass}}", bpm and h.
-
-**From slice 38** : **trap:** `MemberItem.tsx` compares `badge === "Primary contact"` for tone and `data-badge`: whoever passes `words` uses `member.is_primary_contact`. `SharingForm.tsx` uses `SHARING_HELP` and `NO_CONTACT_YET` (English): use `useText(careText)`, then delete them. Pass `words` in `MemberItem`, `YourSharing`, `SharingForm`, `EmergencySection`, `EmergencyForm` (its "removed from the list." too), `DetailsSections`, `emergencyPrintSheet`, `contactsSheet`; `callAction`/`textAction` (providers) need `words`, then `memberContactLines` and `emergencyPhoneLines`. App-group code imports `emergencyMatches` and `phones`, never `emergencyList` or `memberContact` as values (docs fold). Review: emergency and sharing wording, "Miembro".
-
-**From wave 9:** sizes `app` 388,104, entry 132,938, root 143,497.
-
-**From slice 37:** pass `words` in `useVisitPrepPreview.ts` (memo dependencies) and the booklet's `visitNotes.tsx` (its aria-label takes `visitText.heading`). `visitPrep.ts`'s `dayText` and `stayTitle` repeat `periodDisplay`'s: merge once those take `words` (slice 48's). A reworded Spanish `heading` also goes in `HEADINGS`, beside the old one. App-group code imports `visitWindow`, not `visitPrep`. Review: "sin registrar", "lectura", "intensidad máxima", "estancias", "síntoma nuevo".
-
-**From slice 33:** `passText` is not in `textIn`: nothing the app group loads may import it. `todoRules.ts` imports `repeatText` (so `planText`): if the app group comes to load it, the budget fails naming the importers.
-
-**From slice 32:** `searchCount` and `repeatUnit` have no reader through `labelWords`; the first to read them needs a counted way.
+**Next:** wave 10's CI run, then land, docs fold (carried notes 39 to 42), rotate. Tell each to commit whole parts and hand back the rest past 150k, and give it _From slice 13_ and _From wave 9's slices_ (_Carried notes_, below the plan). `risa serve i18n --restart` (it needs the name) before browser checks; `risa browser --changed --base dev` runs the touched ones. Recheck sizes after wave 12 (the first sweeps). Spawn prompt: have the agent run `risa prompt slice i18n <n>` itself.
 
 **Issues:** `check-plan.mjs` and `risa anchors` take minutes on this plan (`sliceWaves` in Risa has no memo; reported to the backlog session). Long timeout; not a blocker. The anchors listed belong to slices not built yet; no bad `Model:`.
 
-**Sizes:** after slice 13 `app` 388,213 (287 under 388,500; ceiling 392,954); entry 132,937 (ceiling 139,984); root 143,496 (ceiling 148,730). Builder slices stay short: slice 12 took 259k tokens for five builders and a test.
+**Sizes:** after wave 9 `app` 388,104 (ceiling 392,954); entry 132,938 (139,984); root 143,497 (148,730).
 
 | Slice | Wave | State        | Merge     |
 | ----- | ---- | ------------ | --------- |
@@ -51,14 +33,14 @@
 | 34    | 7    | landed       | 0ee62a45e |
 | 13    | 8    | landed       | fbf44c35d |
 | 43    | 8    | landed       | 9a8cef2a5 |
-| 35    | 9    | merged       | 5d7516fde |
-| 36    | 9    | merged       | a16721cbe |
-| 37    | 9    | merged       | 4626a7c84 |
-| 38    | 9    | merged       | 8c324f0c7 |
-| 39    | 10   | not started  |           |
-| 40    | 10   | not started  |           |
-| 41    | 10   | not started  |           |
-| 42    | 10   | not started  |           |
+| 35    | 9    | landed       | 5d7516fde |
+| 36    | 9    | landed       | a16721cbe |
+| 37    | 9    | landed       | 4626a7c84 |
+| 38    | 9    | landed       | 8c324f0c7 |
+| 39    | 10   | merged       | 235700ffc |
+| 40    | 10   | merged       | 071a1c523 |
+| 41    | 10   | merged       | a58b28569 |
+| 42    | 10   | merged       | affc6ca5e |
 | 44    | 11   | not started  |           |
 | 45    | 11   | not started  |           |
 | 46    | 11   | not started  |           |
@@ -1621,3 +1603,33 @@ Final bundle budget numbers, and the size of the `es` `app` text chunks (gzip) w
 - [ ] Every existing test passes with its expected text unchanged. `pnpm check` passes.
 
 **Blocked by:** slices 8–10, 13–67. **Blocks:** none.
+
+## Carried notes
+
+From built slices, for the slices and sweeps after them (read before starting one).
+
+**From slice 13** (137k tokens, planned 70k): a sweep fills its list on the `export default` line only (a `**/*` glob in the comment above closes it and the guard says nothing: check it fires). `pageTitle(words, section)` in `meta`, with `textOf` words; watch `app` when 18, 29 and 58 adopt it; slices 10 and 24 replace their own local `pageTitle`. Slice 18's keys: `common.errorPage` (`title`, `notFoundTitle`, `notFound`, `unexpected`). `emails` and `calendar` are exported from the index: no screen may import them (8, 9).
+
+**From slice 34:** child loaders run beside the layout's `enterApp()`: text built in a loader can be English, so the sweeps build it where it's shown. A signed-out message with `{{vital}}` or `{{kind}}` keeps the English word: known, accepted.
+
+**From slice 35:** `entryDisplay.ts`'s `conditionChangeRow` should pass `words` (its "Removed condition" and "… changed" are still English: slice 49); `lib/profiles/conditions.ts` has its own `conditionText` (alias one), `MONTH_NAMES` and `sinceText` in English: slice 20. Review: "Se resolvió", "Resuelta", "Diagnóstico de".
+
+**From slice 36:** pass `words` to `formatReading` (`entryDisplay.ts`, `TodayCard.tsx`, `useTodayCard.ts`) and `actionPreview` (`useQuickEntry.ts`: in its `useMemo` dependencies; its assignee "You" and `newItemPreview` are still literal). `visitPrep.ts` and `daySummary.ts` have their own `withUnit` and `en-US` `shown`: use the exported `withUnit` and `vitalNumber` (round an integer field's averages first). Review: "sin medir", "Evac. tipo 4", "Todo dado", "Medicamentos de {{pass}}", bpm and h.
+
+**From slice 38** : **trap:** `MemberItem.tsx` compares `badge === "Primary contact"` for tone and `data-badge`: whoever passes `words` uses `member.is_primary_contact`. `SharingForm.tsx` uses `SHARING_HELP` and `NO_CONTACT_YET` (English): use `useText(careText)`, then delete them. Pass `words` in `MemberItem`, `YourSharing`, `SharingForm`, `EmergencySection`, `EmergencyForm` (its "removed from the list." too), `DetailsSections`, `emergencyPrintSheet`, `contactsSheet`; `callAction`/`textAction` (providers) need `words`, then `memberContactLines` and `emergencyPhoneLines`. App-group code imports `emergencyMatches` and `phones`, never `emergencyList` or `memberContact` as values (docs fold). Review: emergency and sharing wording, "Miembro".
+
+**From wave 9:** sizes `app` 388,104, entry 132,938, root 143,497.
+
+**From slice 37:** pass `words` in `useVisitPrepPreview.ts` (memo dependencies) and the booklet's `visitNotes.tsx` (its aria-label takes `visitText.heading`). `visitPrep.ts`'s `dayText` and `stayTitle` repeat `periodDisplay`'s: merge once those take `words` (slice 48's). A reworded Spanish `heading` also goes in `HEADINGS`, beside the old one. App-group code imports `visitWindow`, not `visitPrep`. Review: "sin registrar", "lectura", "intensidad máxima", "estancias", "síntoma nuevo".
+
+**From slice 39** (handed off e0e74767a; `app` 387,898, entry 132,935, root 143,494): `listNames`, `writingLabel`, `liveDotLabel`, `announcementText`, `editingLabel` live in `liveText.ts` (apart from `liveNow.ts`), `chipLabel` and `withText` in `entryProvidersText.ts` (apart from `entryProviders.ts`): app-group code imports only `liveNow` and `entryProviders`; a builder in an `app-helpers` module costs about 750 B (`words.ts` isn't loaded there). `withText`'s `words` is its third argument. **Trap:** never `.map(chipLabel)`. `EditorAvatars` already uses `useWords()`. Pass `words` in `LiveNowBanner`, `useTimelineData.ts`, `LinkedEntries`, `EntryBody` (`withText`, `chipLabel` twice), `EntryWithRow`, `EntryPrintView`, `providerPicker.ts` (`chosenLabel`), `fromGroups.ts`, `ImportList`, `CopyToGroup`; `REMOVED_PROVIDER` becomes `useText(shellText)("removedProvider")` in `ProviderCard`, `ProviderHeader`, `ConditionProviders`; `IMPORT_*`, `ALREADY_HERE`, `COPY_*` become `useText(importText)`. Review: "Profesional de salud eliminado", "está escribiendo aquí ahora", `notesStayIn`, "Importar de/desde", "con … y N más".
+
+**From slice 40** (handed off 38fe65f7e; `app` +4 B): no screen passes `words` yet. Pass it in `useTodoTick.ts` (`todoUndoLabel` twice, `activeWords()`), `TodoMenu.tsx` (`deletedLabel`), `OpenTodosMark.tsx`, `lib/todos/linkOptions.ts` (its own `dayLabel`; `useLinkSearch.ts` passes them), `TodoEntryLinks.tsx`, `TodoLinkFields.tsx`, `TagChips.tsx` (`moreTagsText`), `DeleteTagDialog.tsx` (`deleteTagMessage`). **Trap:** `MergeTagDialog` joins `recordCount` into its sentence: give it one whole counted key, then delete `recordCount` and `tag.noRecords`/`tag.records_*`. `entryLinkOptions` has no screen caller (maybe dead). Docs fold: `tallyText`'s contents; a tick of one todo is `planText.todo.completed`, of several `tallyText.todo.ticked`. Review: "elemento" for a tagged record, "Hecha(s)", "Se eliminó", `tag.deleteUnused`, "todas las personas del grupo".
+
+**From slice 42** (handed off 4b9eb4e8d; `app` 388,099, entry 132,937, root 143,496): Docs fold: a run of facts (" · "), of edits ("; ") or a plain comma list is punctuation and may be joined; a sentence, a label with its value or an amount in parentheses is a key. Joins kept with why: `passOtherSlotsIssue` (a service refusal `errors` matches), `medicationSummaryLine`, `editsText`, `passLogText`, `changeText`, `repeatPattern`, `ordinal`. Callers without `words`: the medication, todo, entry, search, period, booklet and print screens, `EasyNow`, `usePassLog.ts`, `medicationEntries.ts`, `todoList.ts` (`dayHeading`), `repeatChoice.ts` (`weekdayName`, and `ordinal` without a language): each owner's, or slice 66's. Review: `dose.most`, `change.timing` (both reworded), `dose.missed` (medical), `dayHeading`'s lower-case weekday beside "Mañana", "se agregó/se quitó", "Cada lun, mié, 6:00", "nada".
+
+**From slice 41** (handed off 32c916086; `app` 388,108, entry 132,939, root 143,498): counted maps read through `labelWords({ searchCount }, { value, count }, words)` (an overload; docs fold: replaces "never a counted one"; slice 32's note is settled). Pass `words` in `NameField.tsx` (`allergyWarning`), `TodayMedicationsRow.tsx` (`medicationStripText`; `findText.strip.line` is the whole sentence), `SearchResults.tsx` (`resultCountText`, fourth argument; `section.label.toLowerCase()` is its own), `RepeatField.tsx` (`monthlyOptions`, `unitText`, `endLabels`, `visitLabel`, `repeatText`, `weekdayName`: its fixed labels too, slice 52). Call them in render, never in a loader. **Trap:** `allergySummary` uses `.map(allergyText)`: call it through an arrow before giving it `words`. `findText` may not be imported by what the app group loads (`allergies.ts`, `medicationStrip.ts`, `searchResults.ts`, `repeatChoice.ts` import it). The Spanish preview time in `RepeatField` is English until it passes `words`. Still English: `allergyText` and its kin, `SECTION_LABELS`, `PRESET_LABELS`. Review: "Coincide con una alergia registrada", severities (medical), strip "Próxima/Pendiente/Atrasada", "queda(n)", "Nada tiene la etiqueta", "visitas" against the glossary's "evento".
+
+**From slice 33:** `passText` is not in `textIn`: nothing the app group loads may import it. `todoRules.ts` imports `repeatText` (so `planText`): if the app group comes to load it, the budget fails naming the importers.
+
+**From slice 32:** `searchCount` and `repeatUnit` have no reader through `labelWords`; the first to read them needs a counted way.

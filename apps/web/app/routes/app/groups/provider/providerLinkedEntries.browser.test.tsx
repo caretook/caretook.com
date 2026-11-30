@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { formatTime } from "~/lib/core/format";
-import { liveDotLabel } from "~/lib/live-notes/liveNow";
+import { liveDotLabel } from "~/lib/live-notes/liveText";
 import { removeEntry } from "~/lib/timeline/timeline.sync";
 import { renderWithDevice } from "../../../../../test/device";
 import { found, waitUntil } from "../../../../../test/found";

@@ -8,7 +8,7 @@ import { useGroupRecordTags } from "~/components/tags";
 import { EmptyState, List, Section } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useLiveDocuments } from "~/lib/live-notes/editors.sync";
-import { liveDotLabel } from "~/lib/live-notes/liveNow";
+import { liveDotLabel } from "~/lib/live-notes/liveText";
 import { toPreviews } from "~/lib/live-notes/notes.sync";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
 import { providerEntriesQuery, providerEntryDocumentsQuery } from "~/lib/providers/providers.sync";
