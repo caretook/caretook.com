@@ -1,8 +1,10 @@
-import type { DeviceRoute } from "../../../../../test/device";
+import type { DeviceRoute, RouteModule } from "../../../../../test/device";
+import type { ActionResult } from "~/lib/core/api";
 
 import { useLayoutEffect } from "react";
-import { useNavigate } from "react-router";
-import { beforeEach, describe, expect, test } from "vitest";
+import { PowerSyncDatabase } from "@powersync/web";
+import { useLocation, useNavigate } from "react-router";
+import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
@@ -46,8 +48,10 @@ import { pickTime } from "../../../../../test/timeSelect";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
 import { currentHourTime } from "~/lib/core/timeOfDay";
 import { medicationNameSuggestions } from "~/lib/medications/medicationNames";
-import { medicationNamesQuery } from "~/lib/medications/medications.sync";
+import { medicationNamesQuery, medicationQuery } from "~/lib/medications/medications.sync";
 import * as medicationPage from "../medication/route";
+import * as editSheet from "./edit/route";
+import * as medicationsLayout from "./route";
 import { chosenLabel } from "~/lib/providers/providerPicker";
 import { MEDICATION_TYPE_LABELS, MEDICATION_TYPES, zonedInstant } from "@caretook/data/domain";
 import { changeText, STATUS_LABELS } from "@caretook/data/schema";
@@ -748,6 +752,195 @@ describe("the status actions", () => {
     expect(listNames("Completed and discontinued medications")).not.toContain(TITLE);
     expect((await medication(device, LOSARTAN.id)).deleted_at).toBeTruthy();
   });
+});
+
+// The write's answer and the live row can arrive in either order: each test holds one of them.
+describe("deleting, whichever comes first", () => {
+  type Screen = "page" | "sheet";
+  const SCREENS: Screen[] = ["page", "sheet"];
+  const REFUSED = "Not this one.";
+
+  /** The path of every navigation the Medications screens saw, in order. */
+  let visits: string[] = [];
+  let lastKey: string | null = null;
+  const noted =
+    (Screen: NonNullable<RouteModule["default"]>) =>
+    // The stub passes route component props through.
+    (props: object) => {
+      const { key, pathname } = useLocation();
+      useLayoutEffect(() => {
+        if (key === lastKey) return;
+        lastKey = key;
+        visits.push(pathname);
+      }, [key, pathname]);
+      return <Screen {...props} />;
+    };
+  beforeEach(() => {
+    visits = [];
+    lastKey = null;
+  });
+
+  /** A promise the test opens when it chooses. */
+  const gate = () => {
+    let resolve = () => {};
+    const promise = new Promise<void>((done) => (resolve = done));
+    return { promise, resolve };
+  };
+
+  /** Posts go through `around`, which runs the route's own action (or doesn't) and answers when it likes. */
+  const routesWith = (around: (write: () => Promise<ActionResult>) => Promise<ActionResult>) => {
+    const wrap = (route: DeviceRoute): DeviceRoute => {
+      const { module, children } = route;
+      const acts = module === medicationPage || module === editSheet;
+      const { clientAction } = module;
+      const shows = module === medicationPage || module === medicationsLayout;
+      return {
+        ...route,
+        module: {
+          ...module,
+          ...(shows && module.default && { default: noted(module.default) }),
+          ...(acts &&
+            clientAction && {
+              clientAction: (args: unknown) =>
+                around(() => Promise.resolve(clientAction(args) as Promise<ActionResult>)),
+            }),
+        },
+        children: children?.map(wrap),
+      };
+    };
+    return MEDICATION_ROUTES.map(wrap);
+  };
+
+  /** Keeps the live row's results from the screen between `hold()` and `release()`. Call before opening. */
+  const holdableRow = () => {
+    type Handler = { onResult: (result: unknown) => void };
+    type Watch = (
+      this: unknown,
+      sql: string,
+      params: unknown[],
+      handler: Handler,
+      ...rest: unknown[]
+    ) => unknown;
+    const { sql: rowSql, params: rowParams } = medicationQuery(LOSARTAN.id);
+    const proto = PowerSyncDatabase.prototype as unknown as { watch: Watch };
+    const watch = proto.watch;
+    let holding = false;
+    let held: (() => void)[] = [];
+    const spy = vi.spyOn(proto, "watch").mockImplementation(function (
+      this: unknown,
+      sql,
+      params,
+      handler,
+      ...rest
+    ) {
+      const isRow = sql === rowSql && params[0] === rowParams[0];
+      const onResult = (result: unknown) =>
+        isRow && holding ? void held.push(() => handler.onResult(result)) : handler.onResult(result);
+      return watch.call(this, sql, params, { ...handler, onResult }, ...rest);
+    });
+    onTestFinished(() => spy.mockRestore());
+    return {
+      hold: () => (holding = true),
+      /** How many results are waiting. */
+      waiting: () => held.length,
+      release: () => {
+        holding = false;
+        for (const hand of held) hand();
+        held = [];
+      },
+    };
+  };
+
+  /** Open the page, or the sheet from it with a change not saved, and confirm its Delete; `before` runs first. */
+  const confirmDelete = async (on: Screen, routes: DeviceRoute[], before: () => void = () => undefined) => {
+    const device = await open(medicationUrl(LOSARTAN.id), { route: routes });
+    if (on === "page") await pageAction(TITLE, "Delete");
+    else {
+      await userEvent.click(getByCss("main [data-edit-medication]"));
+      await waitUntil(() => !!FORM(), "the edit sheet");
+      await userEvent.fill(await found(() => field("dose")), "2 tablets");
+      await userEvent.click(
+        await found(() =>
+          [...(SHEET()?.querySelectorAll<HTMLElement>("[data-status-actions] button") ?? [])].find(
+            (b) => b.textContent?.trim() === "Delete medication",
+          ),
+        ),
+      );
+    }
+    await waitUntil(() => dialogButton("Delete")?.disabled === false, "the dialog");
+    await device.settle();
+    visits = [];
+    before();
+    await userEvent.click(await found(() => dialogButton("Delete")));
+    return device;
+  };
+
+  /** On the list, gone there once, with the medication gone and nothing asked ("Discard changes?" would hold it). */
+  const leftForList = async (device: Awaited<ReturnType<typeof open>>) => {
+    await expect.poll(() => !SHEET() && device.location()).toBe(LIST);
+    await device.settle();
+    expect(OPEN_DIALOG()).toBeNull();
+    expect(visits).toEqual([LIST]);
+    expect(listNames("Current medications")).toEqual(SEEDED_CURRENT);
+    expect((await medication(device, LOSARTAN.id)).deleted_at).toBeTruthy();
+  };
+
+  test.each(SCREENS)(
+    "the live row first, the write's answer after: the %s leaves for the list",
+    async (on) => {
+      const answer = gate();
+      const answered = gate();
+      const device = await confirmDelete(
+        on,
+        routesWith(async (write) => {
+          const result = await write();
+          await answer.promise;
+          answered.resolve();
+          return result;
+        }),
+      );
+      await leftForList(device);
+      answer.resolve();
+      await answered.promise;
+      await leftForList(device);
+    },
+  );
+
+  test.each(SCREENS)(
+    "the write's answer first, the live row after: the %s leaves for the list",
+    async (on) => {
+      const row = holdableRow();
+      const device = await confirmDelete(
+        on,
+        routesWith((write) => write()),
+        row.hold,
+      );
+      // The sheet leaves on the answer, the page on the row: both are in once the dialog has closed.
+      await waitUntil(() => !OPEN_DIALOG(), "the dialog to close");
+      if (on === "page") {
+        await waitUntil(() => row.waiting() > 0, "the live row's result");
+        expect(device.location()).toBe(medicationUrl(LOSARTAN.id));
+      } else await leftForList(device);
+      row.release();
+      await leftForList(device);
+    },
+  );
+
+  test.each(SCREENS)(
+    "a refused delete stays on the %s, with its message, and changes nothing",
+    async (on) => {
+      const device = await confirmDelete(
+        on,
+        routesWith(() => Promise.resolve({ ok: false, error: REFUSED, issues: [] })),
+      );
+      await waitUntil(() => OPEN_DIALOG()?.textContent?.includes(REFUSED), "the message");
+      await device.settle();
+      expect(visits).toEqual([]);
+      expect(!!SHEET()).toBe(on === "sheet");
+      expect((await medication(device, LOSARTAN.id)).deleted_at).toBeNull();
+      expect(await device.queued()).toEqual([]);
+    },
+  );
 });
 
 describe("a viewer", () => {

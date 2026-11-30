@@ -12,11 +12,11 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 | PRD | Flags | After | Hot files | Doc and notes |
 | --- | ----- | ----- | --------- | ------------- |
-| `fixes-ui` | standing | — | — | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
+| `fixes-ui` | standing | — | `apps/web/app/routes/marketing/home/`, `apps/web/app/routes/marketing/faq/`, `apps/web/app/routes/marketing/about/`, `apps/web/app/routes/marketing/features/content.ts`, `apps/web/app/routes/marketing/sections/`, `apps/web/app/components/ui/styles.ts`, `apps/web/app/components/ui/ComboBox`, `apps/web/app/routes/app/settings/account/`, `apps/web/app/routes/app/groups/timeline/FeelingFields` | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
 | `quick-entry-4` | done | `undo-first`, `code-health-10` | `apps/web/app/components/quick-entry/`, `packages/data/src/domain/assistant/`, `packages/data/src/db/schema/assistant/`, `apps/web/app/lib/assistant/`, `apps/web/app/routes/app/groups/jot/`, `apps/web/app/routes/app/groups/setup/layout/` | — |
 | `med-intervals-2` | done | `med-intervals` | `packages/data/src/db/schema/medications/`, `packages/data/src/db/migrations/`, `packages/data/src/domain/sync/scrub.ts`, `packages/api/src/syncRegistry.ts`, `packages/data/src/services/medicationPassService.ts`, `packages/data/src/services/assistantActionService.ts`, `packages/api/src/connectors/tools/todaysDoses.ts`, `packages/api/src/connectors/tools/doseSchedule.ts`, `powersync/sync-config.yaml`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/medications/` | Interval Med times and as-needed Med times; part 2 of B-938 (B-981) |
 | `onboarding-3` | done | `onboarding-2` | `apps/web/app/lib/app-shell/setupNudges`, `apps/web/app/lib/app-shell/gettingStarted`, `apps/web/app/routes/app/groups/layout/`, `apps/web/app/routes/app/groups/settings/members/InviteSheet.tsx`, `apps/web/app/lib/care-groups/urls.ts`, `apps/web/app/lib/care-groups/members.sync.ts`, `packages/data/src/db/schema/app-shell/userPreferences.ts`, `packages/data/src/db/seeds/setupDismissed`, `apps/web/app/routes/app/groups/timeline/` | — |
-| `fixes-bug` | standing | — | `apps/web/app/routes/marketing/layout/`, `apps/web/app/routes/account/`, `apps/web/app/routes/app/groups/medications/medicationForm.browser.test.tsx`, `apps/web/app/routes/app/groups/medications/edit/`, `apps/web/app/routes/app/groups/medication/route.tsx`, `apps/web/app/components/medications/MedicationStatusActions.tsx` | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
+| `fixes-bug` | standing | — | `apps/web/app/routes/app/groups/medication/`, `apps/web/app/routes/app/groups/medications/medicationForm.browser.test.tsx`, `apps/web/app/components/medications/MedicationStatusActions.tsx`, `apps/web/app/routes/app/groups/todo/`, `apps/web/app/components/todos/TodoMenu.tsx`, `scripts/ci/` | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
 | `jot` | done | — | `apps/web/app/components/quick-entry/`, `apps/web/app/routes/app/layout/`, `apps/web/app/components/ui/Sheet.tsx`, `apps/web/app/components/ui/ToastView.tsx`, `apps/web/app/lib/app-shell/keyboard.ts`, `apps/web/app/app.css`, `apps/web/app/routes/app/groups/timeline/route.tsx`, `apps/web/app/routes/app/groups/timeline/timelineWithBox`, `apps/web/app/routes/app/groups/timeline/timelineWorld`, `packages/data/src/db/schema/assistant/quickEntry` | — |
 | `marketing-3` | done | — | `apps/web/app/routes/marketing/sections/`, `apps/web/app/routes/marketing/home/`, `apps/web/app/routes/marketing/features/`, `apps/web/app/routes/marketing/layout/`, `apps/web/app/routes/marketing/accessibility/`, `apps/web/app/routes/marketing/contact/route.tsx`, `apps/web/app/routes/marketing/site/pages.ts`, `apps/web/app/routes/marketing/routes.ts`, `scripts/browser-checks/marketing.spec.mjs`, `docs/research/` | to write: marketing copy and site refresh (B-887, B-888, B-855, B-836, B-563, B-829); split from the held marketing topic 2026-11-28 by the user |
 | `account-security` | done | — | `packages/auth/`, `packages/api/src/rateLimit.ts`, `packages/api/src/procedures.ts`, `packages/api/src/connectors/http.ts`, `packages/api/src/calendars/feed.ts`, `packages/api/src/marketing/publicForms.ts`, `packages/data/src/services/careGroupMemberService.ts`, `packages/data/src/services/careGroupInviteService.ts`, `packages/data/src/services/joinRequestService.ts`, `packages/data/src/services/connectorGrantService.ts`, `packages/data/src/services/groupAdminService.ts`, `packages/data/src/services/accountAdminService.ts`, `packages/data/src/services/adminAuditService.ts`, `packages/data/src/db/roles/`, `packages/notifications/`, `scripts/browser-checks/session-end.spec.mjs`, `scripts/browser-checks/roundtrip.spec.mjs` | to write (B-85: two-factor required for owners, admins and staff; breached-password check) · Depends on: `invites` (done); B-80 (the Devices page) first (soft) · Hot files: `packages/auth`, account settings, group settings Members, `careGroupService` and the access-code and invite flows (owners must enrol) |
@@ -326,12 +326,18 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1206 | change | landed | fixes-bug | prd/fixes-bug | Sign-in page in a browser shows the marketing header (not in the installed PWA) |
 | B-1207 | bug | triaged | data-rights-3 |  | Group deletion mail leftovers: a non-sensitive row in sending keeps its body until the purge, a batch already claimed can still send once, and the purge's undated statement was never EXPLAINed |
 | B-1208 | change | dropped | fixes-bug | prd/fixes-bug | Marketing header on phones shows a visible Log in button, not only in the hamburger menu |
-| B-1209 | change | ready | fixes-bug | prd/fixes-bug | Marketing header's hamburger menu opens and closes with motion |
-| B-1210 | bug | triaged | fixes-ui |  | Primary used as text in dark is low contrast: the feeling tiles' checked text measures 2.95:1, and link-primary/text-primary text wasn't measured (wants 4.5:1; text-primary-ink is the existing fix) |
-| B-1211 | change | triaged | fixes-ui |  | Home page: a 6th intro card for Jot, the timeline card without its Jot mention, and a new title for the planner card |
-| B-1212 | change | triaged | fixes-ui |  | Marketing copy: home, FAQ and About say you delete your account yourself in Settings, not by writing to us |
+| B-1209 | change | landed | fixes-bug | prd/fixes-bug | Marketing header's hamburger menu opens and closes with motion |
+| B-1210 | bug | landed | fixes-ui | prd/fixes-ui | Primary used as text in dark is low contrast: the feeling tiles' checked text measures 2.95:1, and link-primary/text-primary text wasn't measured (wants 4.5:1; text-primary-ink is the existing fix) |
+| B-1211 | change | landed | fixes-ui | prd/fixes-ui | Home page: a 6th intro card for Jot, the timeline card without its Jot mention, and a new title for the planner card |
+| B-1212 | change | landed | fixes-ui | prd/fixes-ui | Marketing copy: home, FAQ and About say you delete your account yourself in Settings, not by writing to us |
 | B-1213 | change | triaged | fixes-ui |  | Marketing: Join the waitlist (header and hero) scrolls smoothly to the form instead of jumping |
-| B-1214 | bug | in-progress | fixes-bug | prd/fixes-bug | Medication delete may leave its page open when the live query reports it before the action answers (MedicationStatusActions' onDone) |
+| B-1214 | bug | landed | fixes-bug | prd/fixes-bug | Medication delete may leave its page open when the live query reports it before the action answers (MedicationStatusActions' onDone) |
+| B-1215 | bug | in-progress | fixes-bug | prd/fixes-bug | Medication page: after a refused Delete, someone else's later delete sends you to the list silently instead of saying it was deleted |
+| B-1216 | bug | triaged | fixes-ui |  | Primary icons on a primary tint or a dark card are under 3:1 in dark |
+| B-1217 | change | triaged | fixes-ui |  | The checked feeling tile looks quieter than its unchecked neighbours in dark |
+| B-1218 | bug | in-progress | fixes-bug | prd/fixes-bug | Todo page: after a refused Delete or skip, someone else's later delete sends you to the list silently instead of saying it was deleted |
+| B-1219 | bug | in-progress | fixes-bug | prd/fixes-bug | CI's hang watchdog keeps a stray timer for a file run in two zone projects, failing the shard once it passes 300 s |
+| B-1220 | bug | triaged | fixes-bug |  | Deleted medication's page still shows Edit and the actions menu, Delete included |
 
 ## Items
 
@@ -615,6 +621,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-25 (plan/data-rights): plan/data-rights (2026-11-25): moved to the follow-on data-rights-2 to keep data-rights at six slices; data-rights builds scrub-on-delete, hand-over, group and account deletion and kept consent evidence (plans/data-rights-prd.md, Out of scope). data-rights-2 also adds the retention sweep and removing Caretook's Google calendar on delete.
 - 2026-11-28 (plan/data-rights-2): plan/data-rights-2 (2026-11-28): moved to data-rights-3 (B-356 by the user's answer a444; the rest to keep data-rights-2 small). data-rights-2 builds self-service account deletion (accountDeletionService.deleteAccount, reusable by staff with a reason) and export. For B-356: staff delete with an optional 'also their records' that soft-deletes through the services (a443). Also for data-rights-3: the retention sweep (evidence, tombstones, email suppression rows of a deleted address: ask as compliance), removing Caretook's Google calendar on delete, and a fresh-session check before account deletion.
 - 2026-11-29 (Robert Bo Davis): Backlog session, 2026-11-29: self-service deletion (B-53) and download (B-52) are on dev, so these lines go stale when they deploy: privacy/content.ts 'Deleting your information' (by writing to us; 'there is no self-service account deletion yet'), health-data-privacy/content.ts ('During early access, deletion is by request'), terms/content.ts ('ask us to delete your account'). Privacy's 'entries you added stay with that group' carries a [Review] marker the built behaviour now answers. A legal text change may bump legal versions (legalVersions.test.ts).
+- 2026-11-29 (prd/fixes-ui): fixes-ui slice 146 (B-1212), 2026-11-29: home, FAQ and About now say deletion is self-service, so until this item is done the FAQ and privacy/content.ts (185, 187: 'no self-service account deletion yet') disagree once that wave deploys. The FAQ's 'Former member' and only-owner lines are the wording to match.
 
 ### B-377 · feature · Push notifications for appointment reminders (B-61 shipped email only)
 
@@ -706,6 +713,8 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-27 (Robert Bo Davis): Parked 2026-11-27 by the backlog sweep (standing order): not runnable, so fixes-bug kept restarting idle. B-750 waits for overflow notes naming files; B-752 waits for a recurrence named by B-753's watchdog. Move back to fixes-bug when there is something to act on.
 - 2026-11-29 (Robert Bo Davis): Moved from fixes-tooling to ci-flakes (held): parked, so fixes-tooling stops restarting with nothing runnable (fixes-tooling orchestrator's lane check, 2026-11-29).
 - 2026-11-29 (prd/fixes-bug): The watchdog named a file (2026-11-29, prd/fixes-bug, components-5, run 46346568248): apps/web/app/routes/app/groups/timeline/timelineHeader.browser.test.tsx, still running past 300 s, though its log shows 33 of 33 passed in both zone projects before that. Not reproducible: alone 3 times in each zone (33 of 33, about 20 s each), and the same tip's repeated tier is green (46347712384). Cause unknown. Different file from this item's; possibly the same class of hang.
+- 2026-11-29 (prd/code-health-7): Recurred 2026-11-29 on prd/code-health-7 (components-5, run 46348949183, a5112863): timelineHeader.browser.test.tsx called hung past 300 s by the watchdog, its log showing 33 tests passed in chromium (45.7 s) minutes before. The branch touches no timeline route or component; blame's narrowed run on dev is green (46349616794). Cause unknown.
+- 2026-11-29 (prd/code-health-7): Correction to prd/code-health-7's note above: that timelineHeader stop is a watchdog bug, B-1219 (CI's hang watchdog keeps a stray timer for a file run in two zone projects), not a hang of the file. fixes-bug's 46346568248 looks the same. timelineJump's own hang here is separate.
 
 ### B-759 · feature · Install-the-app tip on mobile browsers: a step in onboarding, then a dismissable tip at sign-in until installed or 'never show again'
 
@@ -1847,7 +1856,7 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 
 ### B-1209 · change · Marketing header's hamburger menu opens and closes with motion
 
-- status: ready
+- status: landed
 - prd: fixes-bug
 - owner: prd/fixes-bug
 - commit: 8c49f963d
@@ -1857,19 +1866,19 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 
 ### B-1210 · bug · Primary used as text in dark is low contrast: the feeling tiles' checked text measures 2.95:1, and link-primary/text-primary text wasn't measured (wants 4.5:1; text-primary-ink is the existing fix)
 
-- status: triaged
+- status: landed
 - prd: fixes-ui
-- owner:
-- commit:
+- owner: prd/fixes-ui
+- commit: 391248331
 
 - 2026-11-29 (prd/fixes-bug): From slice fixes-bug/137 (B-1197): CHOICE_TILE checked (FeelingFields.tsx) measured 2.95:1 in dark; btn-outline leaves the fill transparent, so the text is primary on a card. Other link-primary and text-primary uses (account and details settings links, the two-factor link, ComboBox's Create row, marketing) were only seen in a grep.
 
 ### B-1211 · change · Home page: a 6th intro card for Jot, the timeline card without its Jot mention, and a new title for the planner card
 
-- status: triaged
+- status: landed
 - prd: fixes-ui
-- owner:
-- commit:
+- owner: prd/fixes-ui
+- commit: 391248331
 
 - 2026-11-29 (Robert Bo Davis): User, 2026-11-29, approved this copy ("A sounds good") for a 6th card in the home page's What Caretook helps with grid (an even count in two columns: "Odd numbers irritate me on desktop"). Second, right after the timeline, icon quickEntry:
 title: Just jot it down
@@ -1881,10 +1890,10 @@ Also, the user, 2026-11-29: '"What\'s coming up" sounds like the feature isn\'t 
 
 ### B-1212 · change · Marketing copy: home, FAQ and About say you delete your account yourself in Settings, not by writing to us
 
-- status: triaged
+- status: landed
 - prd: fixes-ui
-- owner:
-- commit:
+- owner: prd/fixes-ui
+- commit: 391248331
 
 - 2026-11-29 (Robert Bo Davis): User, 2026-11-29: 'Lets fix the "write to us" stuff' (after the backlog session listed home, FAQ and About, offered the home wording below, and proposed the legal lines go to B-358). Self-service deletion (B-53) and download (B-52) are on dev. Ships with or after that code on each site.
 Home (home/content.ts, promise 'Yours to delete'), wording shown to the user: "Delete your account and what's tied to it yourself, any time, in Settings. Records you added to a shared care group stay with the group."
@@ -1899,12 +1908,71 @@ The legal pages (privacy, terms, health-data-privacy) are NOT part of this: B-35
 - commit:
 
 - 2026-11-29 (Robert Bo Davis): User, 2026-11-29: 'We need motion for page scroll on Join the waitlist click in header and hero. It is confusing when the jump is instant and you don't know it was actually a scroll. Make that the 3rd'. MARKETING_LINKS.waitlist (site/pages.ts), MarketingHeader.tsx, the hero. Suggestions: instant under prefers-reduced-motion; the form clears the sticky header; from another page (a navigation to home) check what happens and don't animate the whole page load; keyboard focus unchanged or improved.
+- 2026-11-29 (prd/fixes-ui): fixes-ui slice 144: MarketingHeader's active page link (text-primary) measures 2.95:1 in dark on base-100; use text-primary-ink in the slice that takes this item, once fixes-bug's header (B-1209) is in dev.
 
 ### B-1214 · bug · Medication delete may leave its page open when the live query reports it before the action answers (MedicationStatusActions' onDone)
+
+- status: landed
+- prd: fixes-bug
+- owner: prd/fixes-bug
+- commit: a9d0acbbf
+
+- 2026-11-29 (prd/fixes-tooling): Found by fixes-tooling slice 135 (B-1205, the same race on the care period page, fixed there by useDeletePeriod). Read only, not tested: MedicationStatusActions' fetcher is in a component the live query can unmount, so its onDone can miss a Delete; the medication page passes onSubmit instead, the edit sheet passes onDone (groups/medications/edit/route.tsx). First check whether the sheet's own gone handling covers it.
+- 2026-11-29 (prd/fixes-bug): Slice 140 (d10182c1b): not a bug. Both callers already handle either order (page: removedHere on the live row; sheet: its gone effect and onDone). 6 component tests pin it; no app code changed.
+
+### B-1215 · bug · Medication page: after a refused Delete, someone else's later delete sends you to the list silently instead of saying it was deleted
 
 - status: in-progress
 - prd: fixes-bug
 - owner: prd/fixes-bug
 - commit:
 
-- 2026-11-29 (prd/fixes-tooling): Found by fixes-tooling slice 135 (B-1205, the same race on the care period page, fixed there by useDeletePeriod). Read only, not tested: MedicationStatusActions' fetcher is in a component the live query can unmount, so its onDone can miss a Delete; the medication page passes onSubmit instead, the edit sheet passes onDone (groups/medications/edit/route.tsx). First check whether the sheet's own gone handling covers it.
+- 2026-11-29 (prd/fixes-bug): Found reading in fixes-bug slice 140, not tested: medication/route.tsx sets removedHere when Delete is sent and never clears it after a refusal. Clear it when the write is refused.
+- 2026-11-29 (prd/fixes-bug): Left after slice 141, by reading: a refusal is missed (the flag stays set) if the dialog is cancelled mid-write and another opened (fetcher.reset), Restart is sent mid-write, or the person becomes a viewer mid-write. The window is one local write.
+
+### B-1216 · bug · Primary icons on a primary tint or a dark card are under 3:1 in dark
+
+- status: triaged
+- prd: fixes-ui
+- owner:
+- commit:
+
+- 2026-11-29 (prd/fixes-ui): fixes-ui slice 144 (B-1210), 2026-11-29: text-primary on bg-primary/15 is 2.56:1 in dark (MedicationIcon, DetailHeader's primary tone, PassList), on bg-primary/10 2.69 (marketing ICON_TILE), a bare primary icon on base-100 2.95 (EasyNow, EasyTodos, if on base-100). Many are decorative beside a name; measure which carry meaning, then text-primary-ink.
+
+### B-1217 · change · The checked feeling tile looks quieter than its unchecked neighbours in dark
+
+- status: triaged
+- prd: fixes-ui
+- owner:
+- commit:
+
+- 2026-11-29 (prd/fixes-ui): fixes-ui slice 144 (B-1210), 2026-11-29: text is now 6.91:1; the only other cue at rest is the primary edge (2.95:1 on the card in dark; unchecked edges are white). A fill changes the tile's look: the user's to see (recommend a has-checked:bg-primary/10 tint, both themes).
+
+### B-1218 · bug · Todo page: after a refused Delete or skip, someone else's later delete sends you to the list silently instead of saying it was deleted
+
+- status: in-progress
+- prd: fixes-bug
+- owner: prd/fixes-bug
+- commit:
+
+- 2026-11-29 (prd/fixes-bug): Found reading for fixes-bug wave 55 (sibling of B-1215, a different screen), not tested: todo/route.tsx sets removedHere from TodoMenu's onDelete before the local write (remove and skip) and never clears it when the write is refused or throws.
+
+### B-1219 · bug · CI's hang watchdog keeps a stray timer for a file run in two zone projects, failing the shard once it passes 300 s
+
+- status: in-progress
+- prd: fixes-bug
+- owner: prd/fixes-bug
+- commit:
+
+- 2026-11-29 (prd/code-health-7): scripts/ci/progress-reporter.mjs: onTestModuleStart/End key this.timers by the file path only. A component file in both web:components and web:components:ny (timelineHeader.browser.test.tsx) overlaps on a shard: the second start overwrites the first timer in the map, the first end clears the second's, and the first timer is never cleared. It fires 300 s after the file's first start with both projects' 33 of 33 long passed, and the verdict calls the file hung. Evidence: prd/code-health-7 runs 46348949183 and 46350046576 (components-5: both projects finished 03:57:28 and 03:57:59, stopped 04:01:45), prd/fixes-bug 46346568248. Fix: key by project name and file (testModule.project.name), or count starts; a test in scripts/ci/ with two modules of one path. Explains this hang noted on B-752, a separate one from timelineJump's. Wants to land soon: it blocks landings at random (blame's narrowed run is never past 300 s, so it names the branch).
+- 2026-11-29 (prd/code-health-7): prd/code-health-7 waits for this in dev to land (its five slices are merged; only this stop fails its components run).
+- 2026-11-29 (Robert Bo Davis): Backlog session, 2026-11-29: confirmed by reading (timers keyed by file only). Moved from fixes-tooling to fixes-bug because no lane is free for fixes-tooling and it blocks code-health-7's landing and can stop the 06:01 staging candidate's CI.
+
+### B-1220 · bug · Deleted medication's page still shows Edit and the actions menu, Delete included
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-29 (prd/fixes-bug): Found in fixes-bug slice 141, by reading, not tested: medication/route.tsx gates the header's actions on canWrite only, not on deleted (the tags and editors beside it are gated). Delete there answers ok and writes nothing. Check what Edit and Restart do on it; the comments saying the row unmounts the actions are wrong until then.

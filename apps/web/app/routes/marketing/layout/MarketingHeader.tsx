@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Link, NavLink } from "react-router";
 
 import { FullLogo } from "~/components/brand";
-import { IconButton } from "~/components/ui/plain";
+import { Collapse, IconButton } from "~/components/ui/plain";
 import { BAND_PAGE, CONTAINER, HEADER_SURFACE } from "../sections/look";
 import { MARKETING_LINKS, MARKETING_PAGES } from "../site/pages";
 import { layoutContent } from "./content";
@@ -11,18 +11,33 @@ import { layoutContent } from "./content";
 const words = layoutContent.header;
 const HEADER_PAGES = MARKETING_PAGES.filter((p) => "header" in p && p.header);
 
+/** The menu panel's fade, beside `Collapse`'s slide. */
+const FADE =
+  "motion-safe:transition-opacity motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease)";
+
 /**
  * The marketing header: the wordmark, the header pages, Sign in and Join the
  * waitlist. Below `md` the pages and Sign in move into a disclosure menu: a
- * button with `aria-expanded` that opens a panel under the header. It traps
- * nothing; Escape closes it and returns focus to the button, and choosing a
- * link closes it.
+ * button with `aria-expanded` that slides and fades open a panel under the
+ * header (`Collapse`; at once under "reduce motion"). It traps nothing; Escape
+ * closes it and returns focus to the button, and choosing a link closes it, at
+ * once: a panel still sliding shut would move the page under the scroll to
+ * where the link goes.
  */
 export function MarketingHeader() {
   const [open, setOpen] = useState(false);
+  // Closed by a link: no closing motion.
+  const [chosen, setChosen] = useState(false);
   const menuId = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const close = () => setOpen(false);
+  const close = () => {
+    setOpen(false);
+    setChosen(true);
+  };
+  const toggle = () => {
+    setOpen((v) => !v);
+    setChosen(false);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -65,39 +80,44 @@ export function MarketingHeader() {
           className="md:hidden"
           expanded={open}
           controls={menuId}
-          onPress={() => setOpen((v) => !v)}
+          onPress={toggle}
         />
       </div>
-      <nav
+      {/* Important: the Collapse rules are outside the utilities' layer. */}
+      <Collapse
+        open={open}
         id={menuId}
-        aria-label={words.navLabel}
-        hidden={!open}
-        className={`border-t border-base-300 md:hidden ${BAND_PAGE}`}
-        data-marketing-menu
+        className={chosen ? "transition-none!" : undefined}
+        data-marketing-menu=""
       >
-        <ul className={`${CONTAINER} flex flex-col py-2`}>
-          {HEADER_PAGES.map((page) => (
-            <li key={page.id}>
-              <NavLink
-                to={page.path}
+        <nav
+          aria-label={words.navLabel}
+          className={`border-t border-base-300 md:hidden ${BAND_PAGE} ${open ? "" : "opacity-0"} ${chosen ? "" : FADE}`}
+        >
+          <ul className={`${CONTAINER} flex flex-col py-2`}>
+            {HEADER_PAGES.map((page) => (
+              <li key={page.id}>
+                <NavLink
+                  to={page.path}
+                  onClick={close}
+                  className={({ isActive }) => `block py-3 ${navLink({ isActive })}`}
+                >
+                  {page.label}
+                </NavLink>
+              </li>
+            ))}
+            <li>
+              <Link
+                to={MARKETING_LINKS.signIn}
                 onClick={close}
-                className={({ isActive }) => `block py-3 ${navLink({ isActive })}`}
+                className="block rounded-field px-3 py-3 font-medium hover:bg-base-200"
               >
-                {page.label}
-              </NavLink>
+                {words.signIn}
+              </Link>
             </li>
-          ))}
-          <li>
-            <Link
-              to={MARKETING_LINKS.signIn}
-              onClick={close}
-              className="block rounded-field px-3 py-3 font-medium hover:bg-base-200"
-            >
-              {words.signIn}
-            </Link>
-          </li>
-        </ul>
-      </nav>
+          </ul>
+        </nav>
+      </Collapse>
     </header>
   );
 }
