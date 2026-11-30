@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { IconButton, SURFACE } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { dismissTips, takeTipsFocus } from "~/lib/assistant/quickEntryTips";
+import { QuickEntryHelpLink } from "./QuickEntryHelpLink";
 
 /** How soon after a press on the field, or a Tab, its focus counts as the user's own. */
 const GESTURE_MS = 1000;
@@ -64,7 +65,9 @@ export function useQuickEntryTips(field: RefObject<HTMLTextAreaElement | null>, 
  * commas, floating under the field (inside its `relative` wrapper) so nothing
  * below moves; at phone width it scrolls inside itself. A press on it never
  * takes focus from the field. Its words are hidden from screen readers: the
- * box's description says the same (`quickEntryRules`). It fades in like the
+ * box's description says the same (`quickEntryRules`). The cheat sheet's
+ * link ends it, after the X, read by screen readers (the press rule leaves its
+ * click alone). It fades in like the
  * kit's overlays (`motion-overlay`; none under reduced motion).
  */
 export function QuickEntryTips({
@@ -84,27 +87,30 @@ export function QuickEntryTips({
   }, []);
   return (
     <div
-      className={`${SURFACE} motion-overlay absolute top-full right-0 left-0 z-20 mt-1 flex max-h-[50dvh] items-start gap-2 overflow-y-auto p-3`}
+      className={`${SURFACE} motion-overlay absolute top-full right-0 left-0 z-20 mt-1 max-h-[50dvh] overflow-y-auto p-3`}
       data-quick-tips-panel=""
       data-entering={entering ? "" : undefined}
       role="presentation"
       onMouseDown={(e) => e.preventDefault()}
     >
-      <div aria-hidden="true" className="min-w-0 flex-1 space-y-2 text-sm">
-        <p className="font-semibold">Why don’t you try</p>
-        <ul className="space-y-1">
-          {examples.map((line) => (
-            <li key={line} className="font-mono break-words">
-              {line}
-            </li>
-          ))}
-        </ul>
-        <p className="text-muted">
-          <span className="font-mono">n:</span> for a note, <span className="font-mono">e:</span> for an
-          event. Commas log several at once.
-        </p>
+      <div className="flex items-start gap-2">
+        <div aria-hidden="true" className="min-w-0 flex-1 space-y-2 text-sm">
+          <p className="font-semibold">Why don’t you try</p>
+          <ul className="space-y-1">
+            {examples.map((line) => (
+              <li key={line} className="font-mono break-words">
+                {line}
+              </li>
+            ))}
+          </ul>
+          <p className="text-muted">
+            <span className="font-mono">n:</span> for a note, <span className="font-mono">e:</span> for an
+            event. Commas log several at once.
+          </p>
+        </div>
+        <IconButton label="Hide these tips for good" icon={X} onPress={onDismiss} />
       </div>
-      <IconButton label="Hide these tips for good" icon={X} onPress={onDismiss} />
+      <QuickEntryHelpLink />
     </div>
   );
 }
