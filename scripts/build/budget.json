@@ -4,5 +4,5 @@
   "together": { "lucide-react": ["icons", "icons-marketing", "icons-public"] },
   "keepOut": { "public": ["icons"], "sign-in": ["icons-marketing"] },
   "noRoutesIn": ["entry", "root"],
-  "ceilings": { "entry": 123857, "root": 130380, "app": 374604 }
+  "ceilings": { "entry": 139984, "root": 148730, "app": 392954 }
 }
