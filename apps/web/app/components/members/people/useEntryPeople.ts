@@ -3,13 +3,13 @@ import type { EntryMemberRow } from "~/lib/timeline/entryMembers.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
 import { peopleOf } from "@caretook/data/domain";
-import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { useCallback, useMemo } from "react";
 import { useGroup } from "~/lib/app-shell/group";
-import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
 import { entryMembersQuery, toEntryMemberLink } from "~/lib/timeline/entryMembers.sync";
+import { memberText, personText } from "~/lib/timeline/entryMembersText";
 import { membersQuery } from "~/lib/timeline/timeline.sync";
 
 const NO_ROWS: EntryMemberRow[] = [];
@@ -25,7 +25,7 @@ export type EntryOfPeople = Omit<PeopledEntry, "createdBy"> & { id: string; crea
  */
 export function useEntryPeople({ id, kind, details, createdBy }: EntryOfPeople) {
   const { id: groupId, userId: meId } = useGroup();
-  const t = useText(entryMembersText);
+  const words = useWords();
   const query = entryMembersQuery(id);
   const rows = useLiveQuery<EntryMemberRow>(query.sql, query.params, NO_ROWS);
   const mq = membersQuery(groupId);
@@ -36,24 +36,11 @@ export function useEntryPeople({ id, kind, details, createdBy }: EntryOfPeople) 
     return peopleOf({ kind, details, createdBy: createdBy ?? meId }, rows.map(toEntryMemberLink), ids);
   }, [rows, members, fresh, kind, details, createdBy, meId]);
 
-  const nameOfMember = useCallback(
-    (userId: string) => {
-      const name = members.find((m) => m.user_id === userId)?.name || t("person.unnamed");
-      return userId === meId ? t("person.you", { name }) : name;
-    },
-    [members, meId, t],
+  const reader = useMemo(
+    () => ({ members: new Map(members.map((m) => [m.user_id, m.name])), meId }),
+    [members, meId],
   );
-  const nameOf = (person: EntryPerson) => {
-    switch (person.type) {
-      case "member":
-        return nameOfMember(person.userId);
-      case "former":
-        return t("person.former");
-      case "name":
-        return person.name;
-      case "someone":
-        return t("person.someone");
-    }
-  };
+  const nameOfMember = useCallback((userId: string) => memberText(userId, reader, words), [reader, words]);
+  const nameOf = (person: EntryPerson) => personText(person, reader, words);
   return { rows, roles, members, meId, nameOf, nameOfMember };
 }

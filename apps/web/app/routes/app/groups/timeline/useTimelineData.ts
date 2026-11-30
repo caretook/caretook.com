@@ -5,6 +5,8 @@ import type { EntryMedicationRow } from "~/lib/medications/medicationTimeline.sy
 import type { NoteDocRow } from "~/lib/live-notes/notes.sync";
 import type { NoteBlock } from "~/lib/live-notes/noteRichText";
 import type { EntryFilters, EntryRow, MemberRow, ReadingRow } from "~/lib/timeline/timeline.sync";
+import type { EntryMemberLink } from "@caretook/data/domain";
+import type { EntryMemberRow } from "~/lib/timeline/entryMembers.sync";
 import type { TimelineRows } from "./timelineRows";
 import type { TimelineDay } from "~/lib/timeline/timelineDays";
 import type { PeriodMarker } from "~/lib/care-periods/periodMarkers";
@@ -26,6 +28,9 @@ import { useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import { useTimelineMedications } from "~/lib/medications/medicationTimeline.sync";
 import { cachedRichText, toPreviews, windowDocumentsQuery } from "~/lib/live-notes/notes.sync";
 import { timelineLinksQuery } from "~/lib/providers/providers.sync";
+import { timelineMembersQuery, toEntryMemberLink } from "~/lib/timeline/entryMembers.sync";
+import { peopleLine } from "~/lib/timeline/entryMembersText";
+import { useWords } from "~/lib/i18n/useWords";
 import {
   fromLocalTimestamp,
   historyQuery,
@@ -78,6 +83,8 @@ export type TimelineData = {
   richTextOf: (entryId: string) => NoteBlock[] | null;
   /** A note's or event's linked providers, in link order (the "with …" line). */
   providersOf: (entryId: string) => LinkedProviderName[] | undefined;
+  /** The people on an entry, as its row's line; undefined when there's no one to name (a default Gave isn't). */
+  peopleLineOf: (entry: TimelineEntry) => string | undefined;
   /** A pass's name (deleted ones too), for a pass log's row; null when it isn't on the device. */
   passNameOf: (passId: string | null) => string | null;
   /** Where the history ends (`historyCutoff`); what's ahead is worked out at this moment. */
@@ -221,12 +228,30 @@ export function useTimelineData({
     restored?.linkRows ?? initial.linkRows,
   );
   const linkRows = links.rows;
+  // The people on them too.
+  const peopleSql = timelineMembersQuery(groupId, filters, requested, cutoff, before);
+  const people = useLiveRows<EntryMemberRow>(
+    peopleSql.sql,
+    peopleSql.params,
+    restored?.peopleRows ?? initial.peopleRows,
+  );
+  const peopleRows = people.rows;
+  const words = useWords();
   // What's ahead of the history: the Today card's appointment.
   const ahead = aheadQueries(groupId, filters, cutoff);
   const nextRows = useLiveQuery<EntryRow>(ahead.next.sql, ahead.next.params, initial.nextRows);
   const providersByEntry = useMemo(() => groupLinksByEntry(linkRows, fromLocalTimestamp), [linkRows]);
+  const peopleByEntry = useMemo(() => {
+    const byEntry = new Map<string | null, EntryMemberLink[]>();
+    for (const row of peopleRows) {
+      const links = byEntry.get(row.entry_id);
+      if (links) links.push(toEntryMemberLink(row));
+      else byEntry.set(row.entry_id, [toEntryMemberLink(row)]);
+    }
+    return byEntry;
+  }, [peopleRows]);
   // The rows last read whole, which stay up while a moved window loads.
-  const windowFresh = entries.fresh && links.fresh && documents.fresh;
+  const windowFresh = entries.fresh && links.fresh && people.fresh && documents.fresh;
   const [held, setHeld] = useState(entries.rows);
   // The window the rows on screen were fetched for: the cutoff's minute turn
   // refetches the same window, so it doesn't shrink the list while it does. A restored window
@@ -271,6 +296,7 @@ export function useTimelineData({
   const passes = useSchedulePasses(groupId);
 
   const members = memberRows.map(toMember);
+  const reader = { members: new Map(memberRows.map((m) => [m.user_id, m.name])), meId: userId };
   const nameOf = (id: string) => members.find((m) => m.userId === id)?.name ?? "Former member";
 
   const liveDocuments = useLiveDocuments(groupId, userId, liveTitle);
@@ -308,6 +334,7 @@ export function useTimelineData({
       rows: {
         entryRows: entries.rows,
         linkRows: links.rows,
+        peopleRows,
         summaryRows,
         medicationRows: medications.rows,
         documentRows,
@@ -323,6 +350,7 @@ export function useTimelineData({
     before,
     entries.rows,
     links.rows,
+    peopleRows,
     summaryRows,
     medications.rows,
     documentRows,
@@ -384,6 +412,10 @@ export function useTimelineData({
       return row ? cachedRichText(row) : null;
     },
     providersOf: (id) => providersByEntry.get(id),
+    peopleLineOf: (entry) => {
+      const links = peopleByEntry.get(entry.id);
+      return (links && peopleLine(entry, links, reader, words)) || undefined;
+    },
     passNameOf: (id) => {
       const pass = id ? passes.find((p) => p.id === id) : undefined;
       return pass ? passLabel(pass) : null;

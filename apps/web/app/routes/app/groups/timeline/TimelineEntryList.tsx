@@ -132,6 +132,7 @@ export function TimelineEntryList({
     | "liveLabelOf"
     | "nameOf"
     | "providersOf"
+    | "peopleLineOf"
     | "richTextOf"
     | "imageOf"
     | "passNameOf"
@@ -334,6 +335,7 @@ export function TimelineEntryList({
         }
         liveLabel={data.liveLabelOf(entry.id)}
         providers={data.providersOf(entry.id)}
+        people={data.peopleLineOf(entry)}
         richText={look === "full" && canHaveNoteDocument(entry.kind) ? data.richTextOf(entry.id) : undefined}
         search={marked ? parsed : undefined}
         easy={easy}
