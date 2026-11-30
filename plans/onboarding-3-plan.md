@@ -10,14 +10,14 @@
 
 **Now:** wave 2 (slice 3) landed 2026-11-29 as 2528de2ef (PR 464, `--no-review`: Codex out of credits; CI components 46327212061 green on 13b92a9b4; app-shell, first-sync and invites browser checks green; not the `--suite`, which the user's memory says to ask for first); docs folded (app-shell's nudge order), slice worktree removed, report filed. Wave 1 landed as d8b8fb3ca. **Wave 3 started** 2026-11-29 (boundary done: ingest empty, synced, `fixes-ui` idle and out of the Timeline): slices 4 and 5 (both opus, an agent each). **Next:** merge them in plan order, then `risa ci run` at `risa tier`. app-shell.md is at its budget: trim what you fold in (slice 4: the Welcome's `InviteSomeoneCard` words go). B-665, B-858, B-901 stay claimed; done with their last slice (B-665: slice 4, B-858: 5, B-901: 6).
 
-| Slice | Wave | State   | Merge into `prd/onboarding-3` (slice commits) |
-| ----- | ---- | ------- | --------------------------------------------- |
-| 1     | 1    | landed  | 81281ae0f (b010509dc)                         |
-| 2     | 1    | landed  | 62ff9d7cb (5018c8a15)                         |
-| 3     | 2    | landed  | f786fe234 (d4b9ad08b)                         |
-| 4     | 3    | merged  | c34a9efad (f230472bc)                         |
-| 5     | 3    | started |                                               |
-| 6     | 4    | —       |                                               |
+| Slice | Wave | State  | Merge into `prd/onboarding-3` (slice commits) |
+| ----- | ---- | ------ | --------------------------------------------- |
+| 1     | 1    | landed | 81281ae0f (b010509dc)                         |
+| 2     | 1    | landed | 62ff9d7cb (5018c8a15)                         |
+| 3     | 2    | landed | f786fe234 (d4b9ad08b)                         |
+| 4     | 3    | merged | c34a9efad (f230472bc)                         |
+| 5     | 3    | merged | 6b1cdd2df (e5e1e205c, b77c0716e)              |
+| 6     | 4    | —      |                                               |
 
 **Notes for later slices:** `appUrls.inviteMember` carries no `location.state` or hash (the replace drops them), and an arrival that isn't allowed opens nothing later; `useSetupNudges.ts` `OPEN_URLS` is keyed by `OfferedNudge` (the ids in `SETUP_NUDGE_ORDER`), so slice 5's id needs its entry to typecheck; slice 6's separate order must widen `OfferedNudge`; its facts spread `live.facts`, so slice 5 adds `connected` in that memo; look at the contact message at phone width in slice 6.
 
