@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { chooseLanguage } from "./language";
+import { chooseLanguage } from "./chooseLanguage";
 
 vi.mock("@caretook/data/i18n", async (original) => ({
   ...(await original<object>()),

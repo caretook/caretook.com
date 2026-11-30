@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useCachedSettings } from "../app-shell/me";
-import { chooseLanguage } from "./language";
+import { chooseLanguage } from "./chooseLanguage";
 
 /**
  * The account's saved language, shown and kept on this device whenever it's

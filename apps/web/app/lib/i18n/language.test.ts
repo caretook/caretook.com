@@ -1,15 +1,25 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import type * as I18n from "@caretook/data/i18n";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { auth, common } from "@caretook/data/i18n";
+import { languageCookie, rememberLanguage } from "./chooseLanguage";
 import { documentLanguage } from "./documentLanguage";
-import {
-  applyLanguage,
-  deviceLanguage,
-  languageCookie,
-  rememberLanguage,
-  startLanguage,
-  type DeviceInputs,
-} from "./language";
+import { applyLanguage, deviceLanguage, startLanguage, type DeviceInputs } from "./language";
 import { deviceText, textOf } from "./text";
+
+const { loads } = vi.hoisted(() => ({ loads: vi.fn() }));
+vi.mock("@caretook/data/i18n", async (original) => {
+  const real = await original<typeof I18n>();
+  return {
+    ...real,
+    // Asked for, then answered: the real text, unless a test gives an answer of its own.
+    loadTranslations: async (language: "en" | "es", group: "public" | "app") => {
+      const answer: unknown = loads(language, group);
+      await answer;
+      return real.loadTranslations(language, group);
+    },
+  };
+});
 
 const inputs = (over: Partial<DeviceInputs> = {}): DeviceInputs => ({
   saved: null,
@@ -19,6 +29,7 @@ const inputs = (over: Partial<DeviceInputs> = {}): DeviceInputs => ({
 });
 
 afterEach(async () => {
+  loads.mockReset();
   vi.unstubAllGlobals();
   await applyLanguage("en");
 });
@@ -85,6 +96,135 @@ describe("the device's text", () => {
   it("throws for a key with no text", () => {
     // @ts-expect-error -- not a key: the catalogs' types refuse it
     expect(() => textOf(auth)("no.such.key")).toThrow("No text for auth:no.such.key");
+  });
+});
+
+describe("the text a page loads", () => {
+  /** The module as a page of its own has it, at `pathname`. */
+  const pageAt = async (pathname: string) => {
+    vi.resetModules();
+    vi.stubGlobal("location", { pathname, protocol: "https:" });
+    vi.stubGlobal("localStorage", { setItem: vi.fn() });
+    vi.stubGlobal("document", { cookie: "" });
+    return {
+      ...(await import("./language")),
+      ...(await import("./chooseLanguage")),
+      text: (await import("./text")).deviceText,
+    };
+  };
+  const asked = () => [...new Set(loads.mock.calls.map(([, group]) => group as string))];
+  const moveTo = (pathname: string) => vi.stubGlobal("location", { pathname, protocol: "https:" });
+  const held = (group: string) => {
+    let arrive = () => {};
+    const wait = new Promise<void>((resolve) => (arrive = resolve));
+    loads.mockImplementation((_language, asks) => (asks === group ? wait : undefined));
+    return () => arrive();
+  };
+  const failing = (group: string) =>
+    loads.mockImplementation((_language, asks) =>
+      asks === group ? Promise.reject(new TypeError("offline")) : undefined,
+    );
+
+  beforeEach(() => void vi.spyOn(console, "warn").mockImplementation(() => {}));
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("is the public text alone at a signed-out start, and at a switch there", async () => {
+    const page = await pageAt("/sign-in");
+    await page.startLanguage(inputs({ saved: "es" }));
+    expect(page.text.language).toBe("es");
+    await page.chooseLanguage("en");
+    expect(await page.chooseLanguage("es")).toBe("shown");
+    expect(asked()).toEqual(["public"]);
+  });
+
+  it("is all of it at a start in the app, and on the pages that lead into it", async () => {
+    const page = await pageAt("/app/groups/1/timeline");
+    await page.startLanguage(inputs({ saved: "es" }));
+    expect(page.text.language).toBe("es");
+    expect(asked()).toEqual(["public", "app"]);
+    expect(page.groupsOf("/invite/abc")).toEqual(["public", "app"]);
+    expect(page.groupsOf("/application")).toEqual(["public"]);
+  });
+
+  it("on a signed-out page doesn't need the app's, which entering the app loads", async () => {
+    const page = await pageAt("/sign-in");
+    failing("app");
+    expect(await page.chooseLanguage("es")).toBe("shown");
+    expect(page.text.hasResourceBundle("es", "labels")).toBe(false);
+    loads.mockReset();
+    await page.enterApp();
+    expect(asked()).toContain("app");
+    expect(page.text.hasResourceBundle("es", "labels")).toBe(true);
+    expect(page.text.language).toBe("es");
+    loads.mockClear();
+    await page.enterApp();
+    expect(loads).not.toHaveBeenCalled();
+  });
+
+  it("is nothing on entering the app in English", async () => {
+    const page = await pageAt("/sign-in");
+    await page.enterApp();
+    expect(loads).not.toHaveBeenCalled();
+  });
+
+  it("lets the app open in English when it fails, and a switch there leave the page as it was", async () => {
+    const page = await pageAt("/sign-in");
+    failing("app");
+    await page.chooseLanguage("es");
+    await page.enterApp();
+    expect(page.text.language).toBe("en");
+    moveTo("/app");
+    expect(await page.chooseLanguage("es")).toBe("failed");
+    expect(page.text.language).toBe("en");
+    // Nothing the person didn't see is opened in: an entry after a failed choice stays in English.
+    loads.mockClear();
+    await page.enterApp();
+    expect(loads).not.toHaveBeenCalled();
+  });
+
+  it("is waited for START_WAIT_MS at most: the app opens in English, then shows it when it comes", async () => {
+    const page = await pageAt("/sign-in");
+    const arrive = held("app");
+    await page.chooseLanguage("es");
+    vi.useFakeTimers();
+    const entered = vi.fn();
+    void page.enterApp().then(entered);
+    await vi.advanceTimersByTimeAsync(page.START_WAIT_MS - 1);
+    expect(entered).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(entered).toHaveBeenCalled();
+    expect(page.text.language).toBe("en");
+    // On the app's pages nothing waits again, even with a load under way.
+    moveTo("/app");
+    void page.chooseLanguage("es");
+    await page.enterApp();
+    vi.useRealTimers();
+    arrive();
+    await vi.waitFor(() => expect(page.text.language).toBe("es"));
+  });
+
+  it("is waited for once at a start in the app", async () => {
+    const page = await pageAt("/app");
+    held("app");
+    vi.useFakeTimers();
+    const started = page.startLanguage(inputs({ saved: "es" }));
+    await vi.advanceTimersByTimeAsync(page.START_WAIT_MS);
+    await started;
+    await page.enterApp();
+    expect(page.text.language).toBe("en");
+  });
+
+  it("of a signed-out page that arrives in the app waits for the app's", async () => {
+    const page = await pageAt("/sign-in");
+    const arrive = held("public");
+    const chosen = page.chooseLanguage("es");
+    moveTo("/app");
+    arrive();
+    expect(await chosen).toBe("shown");
+    expect(page.text.hasResourceBundle("es", "labels")).toBe(true);
   });
 });
 

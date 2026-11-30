@@ -6,6 +6,8 @@ import { googleCalendarRoutes } from "./routes/api/google/routes";
 import { connectorRoutes } from "./routes/connectors/routes";
 import { devUiRoutes, notificationRoutes } from "./routes/dev/routes";
 import { marketingRoutes } from "./routes/marketing/routes";
+import { routeKind } from "../../../scripts/build/chunks.mjs";
+import { groupsOf } from "./lib/i18n/language";
 import { composeRoutes } from "./routes";
 
 // Rules the route config keeps, not a list of its routes: adding a route
@@ -74,5 +76,13 @@ describe("the native route config", () => {
     expect(own.map((r) => r.path)).toEqual(["/"]);
     expect(own.every((r) => webPaths.has(r.path))).toBe(true);
     expect(NATIVE.filter((r) => !own.includes(r) && !web.has(key(r))).map(key)).toEqual([]);
+  });
+});
+
+describe("a page's text", () => {
+  it("is all of it on the pages the build counts as the app's, and no others", () => {
+    const pages = WEB.filter((r) => r.leaf && !/:|\*/.test(r.path.split("/")[1] ?? ""));
+    const differ = pages.filter((r) => groupsOf(r.path).includes("app") !== (routeKind(r.file) === "app"));
+    expect(differ.map(key)).toEqual([]);
   });
 });
