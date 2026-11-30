@@ -8,6 +8,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - 2026-11-28 (relayed by the backlog session, ask a471, fixes-bug idle): "Close it out"
 - 2026-11-29 (in this session): "I approve slice 118 (B-346), ask a591: edit apps/web/app/.server/deployEnv.ts, packages/notifications/src/config.ts, their two test files and the comment in routes/web/route.ts, then run prettier and those two test files. Answer a591 with option 1. Make the edits in this session, not in an agent. If one is denied again, stop and show me what was denied."
+- 2026-11-29 (ask a610, slice 135, B-1201): "Yes, the orchestrator edits in its own session: that file and the two test files (groupDelete.int.test.ts, outbox.int.test.ts), then prettier, those tests and the slice check; stop and show any further denial" (that file: `packages/data/src/services/careGroupService.ts`)
 
 **Landing mode: run everything through** (started run-through; land each green wave, clean up, ask only real questions via `pnpm prd ask`).
 
@@ -15,12 +16,10 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State                                       | Merge     |
-| ----- | ------ | ------------------------------------------- | --------- |
-| 130   | B-1194 | merged                                      | 36876cfc1 |
-| 131   | B-1195 | withdrawn: stays out of the wave (see Next) |           |
-| 132   | B-1198 | merged                                      | ac10a980f |
-| 133   | B-1191 | merged                                      | 8c79139d2 |
+| Slice | Item   | State  | Merge     |
+| ----- | ------ | ------ | --------- |
+| 134   | B-1202 | merged | 4f9ab0483 |
+| 135   | B-1201 | merged | df1957997 |
 
 **Wave 46 landed** (2026-11-29): PR #461 (dev 5e42cb9bc), Codex out of credits (--no-review), CI integration green (run 46324546446) + on the synced tip 00ec9259 (run 46325077968); no browser checks needed; to-test `2026-11-29-1851-fixes-bug.md`. B-1164 done (slice 115 merged 9e77e1670: `tools/textIds.ts`, nine tools), B-1165 done (slice 116 merged 045a64778: alternatives in `tsTerm`, stop-word guard after a send-back). Search and connectors docs folded. Slice worktrees removed. Slice 116's agent disclosed a stray `tail` of other tasks' output, saved by the harness as a 64 MB file in the old session's `tool-results` (path in the report); left for the user.
 
@@ -32,11 +31,11 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 50 landed** (2026-11-29): PR #473 (dev 240c6a4), Codex out of credits (--no-review), CI components green (run 46336283951); landed on an unsynced tip (7 unrelated dev commits; merge typechecked). Browser checks by name: sign-in, first-sync, session-end, invites, marketing pass; phase2, roundtrip, live-notes not run. To-test `2026-11-29-2049-fixes-bug.md`. Merged: 128 B-1186 (a72292cc1), 129 B-1187 (419eaaa85). Docs folded (auth, api). Slice worktrees removed. Report filed.
 
-**Next:** wave 51 is landing: PR #477, Codex out of credits (--no-review), CI components green on c337e30a (run 46339831504); dev synced at b2f30d0d (auth.md conflict), recheck out, then `risa land fixes-bug --tier components --no-review`. Browser checks pass: sign-in, first-sync, session-end, invites, marketing, app-shell (context kept past 175k for the landing). Then wave 52: the sign-up answer leak (the new backlog item, B-333's, security: first), B-1201, and B-1195 only after it. Slice 131 is withdrawn: `slice/fixes-bug/131` changes no file but holds the confirming test (3a3e91aa1), so don't merge, push or remove its worktree until the leak is fixed.
+**Wave 51 landed** (2026-11-29): PR #477 (dev a2fb88093), Codex out of credits (--no-review), CI components green (run 46339831504, and 46341335788 on the synced tip). Browser checks by name (before the sync): sign-in, first-sync, session-end, invites, marketing, app-shell pass; phase2, roundtrip, live-notes not run. To-test `2026-11-29-2137-fixes-bug.md`. Merged: 130 B-1194 (36876cfc1), 132 B-1198 (ac10a980f), 133 B-1191 (8c79139d2). 131 (B-1195) withdrawn. Docs folded (auth, api, notifications). Slice worktrees removed. Report filed, with the two denials.
 
-**Wave 51, for the report:** slice 133's agent had one Bash call denied ("Undermining Oversight": a sed, a masked print of `packages/data/.env.test.local`, a grep, `risa test-db use` and a direct vitest run in one call). Not retried by anyone; it then ran its instructed `risa check` (green). So its failing-test-first was never run (B-1191 confirmed by reading only) and the purge's index use is unmeasured.
+Wave 52: both slices merged (135 edited by the orchestrator on a610); the wave's CI run is next. Slice 134's agent polled in two waits; nothing else to report. Follow-up filed for B-1201's leftovers.
 
-Slice 130's agent ran one bare `vitest --project integration` on its test file (it doesn't know which test database that cleared: its own or the main checkout's on :5435; test databases only), then a combined command that printed env files was blocked by a deny rule (`.loops/fixes-bug/packages/data/.env.test.local`); not retried. For the report, with what `globalSetup.ts` says.
+**Next:** land wave 52, then decide B-1195, which waits on B-1202 (either fix tried makes the leak cheaper to probe). `slice/fixes-bug/131` changes no file but holds B-1202's confirming test (3a3e91aa1): never merge or push it, and keep the branch (its worktree is gone) until B-1202 lands.
 
 **Held:** B-1173 waits (a marker row needs a migration and a live step of the user's); B-750, B-752 (ci-flakes); B-1046 open for report 2. A denied agent edit goes to the user, never to another agent or route. `risa browser` takes one check per call; `risa serve fixes-bug --restart` needs the name.
 
@@ -1484,3 +1483,29 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/notifications.md, docs/dom
 - Check what becomes of a row that is `sending` when its group is deleted (`skipGroupMail` touches only `pending`): it must not be sent again after the deletion if its claim goes stale. If that needs more than a small change here, change nothing for it and describe it in the hand-off for its own item.
 - Don't edit `accountDeletionService.ts` (data-rights-2's).
 - Integration tests: a skipped row gets `sentAt`; an old one with none is purged and a recent one isn't; `pending`, `sending` and `failed` rows of the same age stay.
+
+## Wave 52
+
+Leftovers of wave 51. A tool call that's denied is not retried or reached another way: stop and say in the hand-off what was denied. Anything set or run on a live service is the user's step. The repo is public: keep commit subjects, comments and docs about slice 134 general.
+
+### Slice 134: a sign-up refuses input it can't store before it looks the address up (B-1202)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/auth.md · Tests: integration · Model: opus · Check: packages/auth/src/auth.int.test.ts
+
+Input the sign-up accepts but the database refuses fails only where a row is written (`risa backlog show B-1202`; the confirming test is `git show 3a3e91aa1`, on `slice/fixes-bug/131`: bring the test over, never merge or push that branch).
+
+- Every value a sign-up writes or looks up by is checked before anything is counted, hashed or looked up, so a refusal is the same for every address and spends nothing. Go through each value of each ticket kind (the group's fields too) and say in the hand-off what can still make its write fail.
+- The check sits in one place every sign-up passes, not only in a form or an API schema. Reuse an existing error where one fits; `packages/data/src/errors/care-groups.ts` is data-rights-2's, so leave it alone.
+- Valid input, non-Latin names and emoji included, signs up as before. An access code's refusals stay alike for both kinds of address.
+- Integration tests, for a link and for an access code: the answer, the use count, the accounts and the mail are the same for an address with an account and for a new one.
+
+### Slice 135: mail being sent when its group is deleted isn't sent again (B-1201)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/notifications.md, docs/domain/care-groups.md · Tests: integration · Model: opus · Check: packages/data/src/services/groupDelete.int.test.ts, packages/notifications/src/outbox.int.test.ts
+
+`careGroupService.skipGroupMail` takes only `pending` rows, so a `sending` one with a stale claim, or whose send fails, can go out after the deletion; and the rows it skips keep their body until the purge (`risa backlog show B-1201`; by reading: confirm with failing tests first).
+
+- A `sending` row stays `sending`, so a send that succeeds is still recorded (provider id, later bounces, the redaction), but it gets `expires_at` now: a stale claim or a retry is then skipped as `expired` by the code already there. If that doesn't hold in some order of events (the claim read before the deletion commits, a lock wait), say which and fix only what is small.
+- A row skipped at the deletion loses its HTML and text whatever its kind, as redacted mail does. Nothing else about it changes.
+- Don't edit `accountDeletionService.ts` (data-rights-2's), add no migration. Note in the hand-off how the purge's undated statement plans (EXPLAIN on the test database); change nothing for it.
+- Integration tests: a stale `sending` row and a failed send of a deleted group are never sent again and end blanked; a send that succeeds is recorded as sent; another group's mail is untouched; a skipped row has no body.

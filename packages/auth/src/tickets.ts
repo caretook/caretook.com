@@ -8,6 +8,7 @@ import {
   emailDomain,
   emailKey,
   emailMatches,
+  inviteEmailZ,
   isError,
   legalAcceptanceService,
   logError,
@@ -90,6 +91,32 @@ const isInboxTaken = (error: unknown): boolean => {
   return isInboxTaken(error.cause);
 };
 
+const NUL = "\u0000";
+
+/**
+ * Input no sign-up can store, or null: a NUL in any text it writes (the
+ * group's fields too), or an address that isn't one or is too long to index.
+ * Postgres would refuse it only where a row is written, so only for an
+ * address with no account. Every sign-up checks it, after a ticket that's bad
+ * by itself, the wrong address and a weak password, and before anything is
+ * counted, hashed or looked up by address: the answer is then the same for
+ * every address. The error is the form's, whatever the ticket.
+ */
+const inputRefusal = (name: string, address: string, group?: NewCareGroupInput) => {
+  const texts: [string, unknown][] = [
+    ["name", name],
+    ["email", address],
+    ...Object.entries(group ?? {}).map(([key, value]): [string, unknown] => [`group.${key}`, value]),
+  ];
+  const issues = texts
+    .filter(([, value]) => typeof value === "string" && value.includes(NUL))
+    .map(([path]) => ({ path, message: "Contains a character that can't be saved" }));
+  if (!issues.length && !inviteEmailZ.safeParse(address).success) {
+    issues.push({ path: "email", message: "Enter an email address" });
+  }
+  return issues.length ? newError({ code: "accessCodeService:invalid", meta: { issues } }) : null;
+};
+
 let defaultLimits: AuthLimits | undefined;
 const limitsOf = (opts: SignUpWithTicketOptions) => opts.limits ?? (defaultLimits ??= createAuthLimits());
 
@@ -152,11 +179,13 @@ export const signUpWithTicket = async (
   }
 
   const address = normalizeInviteEmail(byEmail && invite.email ? invite.email : email);
-  const refused = await signUpRefusal(
-    byEmail ? { kind: "invite" } : { kind: "link", inviteId: invite.id },
-    address,
-    opts,
-  );
+  const refused =
+    inputRefusal(name, address) ??
+    (await signUpRefusal(
+      byEmail ? { kind: "invite" } : { kind: "link", inviteId: invite.id },
+      address,
+      opts,
+    ));
   if (refused) return refused;
 
   // Hashed before the lookup, for an address with an account too, so both
@@ -238,7 +267,8 @@ const signUpWithAccessCode = async (
   }
   const address = normalizeInviteEmail(email);
   // Past a sign-up limit, a used-up code's answer: nothing created or used.
-  const refused = await signUpRefusal({ kind: "accessCode" }, address, opts);
+  const refused =
+    inputRefusal(name, address, ticket.group) ?? (await signUpRefusal({ kind: "accessCode" }, address, opts));
   if (refused) return refused;
   const hash = await ctx.password.hash(password);
   // The email goes to the account's own address, which may be another

@@ -35,7 +35,7 @@ A recipient's caretakers' shared space: never "care circle".
   - Only owners change owners; a group keeps one. `updateRole`, `remove` and staff changes lock target and owners (`lockForChange`; every membership lock in id order), then read.
   - Leaving, removal and a demotion below manager revoke the member's waiting invites and links; owner to admin loses owner invites.
   - Removing or leaving runs `leaveSteps` in its transaction: open todos keep their name as free text (`keepName`, off for a deleted account); grants, calendar settings, overrides and feed go; Google disconnects.
-  - **Deleting a group:** `careGroupService.remove` (owners, the typed name, `confirmsGroupName`; `careGroup.delete`, online). As `system`, `deleteGroup` (reused by account deletion) revokes grants, disconnects Google, skips waiting mail (`groupDeleted`), audits `group.deleted`, hard-deletes. Details' last card.
+  - **Deleting a group:** `careGroupService.remove` (owners, the typed name, `confirmsGroupName`; `careGroup.delete`, online). As `system`, `deleteGroup` (reused by account deletion) revokes grants, disconnects Google, skips or expires its mail, audits `group.deleted`, hard-deletes. Details' last card.
   - **Deleting an account:** only `accountDeletionService.deleteAccount` (`system`, one transaction; Google after commit). `lastOwner`: each shared group is handed over (role menu) or deleted first; solo ones go, shared ones keep the records. Invites and mail to the inbox are cleared; `user.deleted` audited. Self-service `remove` refuses staff.
   - **Export:** `exportService.forAccount`, as the member (RBAC); new group tables join `EXPORT_SPEC`.
   - `careGroupInviteService` (rules, texts in `inviteRules.ts`):
