@@ -10,13 +10,12 @@
 
 **Landing mode:** run everything through (started by the dispatcher, 2026-11-29): start every ready slice, land each green wave, ask only real questions (`risa ask`). Wave gate: a requested CI run (`risa ci run <tier> --wait`), which replaces the quick checks named below.
 
-**Now (hand-over, 2026-11-29):** wave 1 (slices 1, 3) landed as 47af9b763, PR #471, `--no-review` (Codex out of credits); its docs are folded (care-groups). Wave 2 (slices 2, 4) is merged, not yet gated. No agent is running. Next:
+**Now (hand-over, 2026-11-29):** wave 1 (slices 1, 3) landed as 47af9b763, PR #471, `--no-review` (Codex out of credits); its docs are folded (care-groups). Wave 2 (slices 2, 4) is merged and green: CI components on 65f7574fd (run 46336351123), so slice 4's unrun sweeps passed. Not yet synced, no PR yet. No agent is running. Next:
 
-1. `risa ci run components --wait` (what `risa tier` proposes may differ), then `risa rm data-rights-2-2` and `-4`; `risa sync`, gate, `risa browser --changed` (slice 4 touches screens: handbook's lean set), PR, land (`--no-review` while Codex is out of credits).
+1. `risa sync`, the recheck at the tier the gate peek names, `risa serve data-rights-2 --restart`, browser checks (slice 4 touches screens: `caffeinate -i risa browser --suite` once, plus what `--changed --list` names), PR, land (`--no-review` while Codex is out of credits), report.
 2. Docs at wave 2's landing: api.md _Limits_ and procedure list (`account.export`, 10/h per user), app-shell.md's Account cards (`ExportCard`), care-groups.md and auth.md (account deletion). Those docs sit within about 30 bytes of 10,240: check `wc -c`, trim more than you add, before `risa land`.
 3. Then slice 5 (wave 3), whose items to pass on: `remove` refuses staff but `deleteAccount` doesn't; whether `lastOwner`'s `meta.groups` reaches the client is unchecked (`blockers` gives the same list); the card reads `useSyncState().connected`, as ExportCard does.
 
-- Gaps to judge in wave 2's CI: `callLimits.int`, `procedureSweep.int`, `accessSweep.int`, `rateLimit.int` and the other account-route component tests weren't run by slice 4.
 - Say in the wave 2 report: 10 exports an hour is a slice choice; a real browser or Safari download is unproven.
 - Slice 3: viewers and Easy roles get no `careRecipientDetailsSchema` rows (RBAC); the criterion was corrected.
 - Follow-ups filed: B-1191 (fixes-bug), B-1192, B-1193 (data-rights-3), B-1199 (export size, data-rights-3), B-1200 (native download, hosting). Wave 1's report is a602.
