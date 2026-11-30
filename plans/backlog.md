@@ -258,6 +258,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1203 | bug | triaged | data-rights-3 |  | After an account is deleted, another signed-in device with unsent changes may keep its closed local copy with no owner left to reopen it |
 | B-1204 | change | triaged | data-rights-3 |  | No integration test calls account.delete and account.deleteBlockers through the router (only the service and the card are tested) |
 | B-1207 | bug | triaged | data-rights-3 |  | Group deletion mail leftovers: a non-sensitive row in sending keeps its body until the purge, a batch already claimed can still send once, and the purge's undated statement was never EXPLAINed |
+| B-1230 | bug | triaged | fixes-tooling |  | CI component shards run close to their 360 s cutoff: a run with every test passing can fail on time |
+| B-1231 | bug | triaged | fixes-bug |  | Settings saves aren't queued: two quick changes can reach the server out of order and keep the older, and a save refused for a lost session says it couldn't be saved yet is sent after the next sign-in |
+| B-1232 | bug | triaged | fixes-tooling |  | A fresh slice stack's first browser check fails: PowerSync answers 500 PSYNC_S2302 'No sync config available' |
 
 ## Items
 
@@ -1071,3 +1074,32 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 
 - 2026-11-29 (prd/fixes-bug): Rest of B-1201 (ask a610 left these out). Emptying sending rows needs deliverDue to refuse an emptied body, else a clock skew sends a blank email. Batch: up to 100 rows are held in memory, so a row claimed before the deletion commits goes out once; a fix re-reads per send. Clock skew: expires_at is the database's now(), compared with Date.now().
 - 2026-11-29 (Robert Bo Davis): Moved from fixes-bug, 2026-11-29 (retention after a deletion, like B-1192), on prd-fixes-bug's advice. An agent's edit for its sibling B-1201 was denied there and the user's answer to a610 covers only B-1201's files: these edits may need the user's own approval; moving it grants none.
+
+### B-1230 · bug · CI component shards run close to their 360 s cutoff: a run with every test passing can fail on time
+
+- status: triaged
+- prd: fixes-tooling
+- owner:
+- commit:
+
+- 2026-11-30 (prd/i18n): Seen on prd/i18n run 46393929014 (tip d792c2f5, 2026-11-30): components-5, 61 files and 649 tests all passed, step 362 s against the 360 s cutoff (aim 300 s); shards 3 and 4 warned at 310 and 339 s. Whole-job shard times over the five CI runs before it (job seconds, not the step's): 226 to 380, varying by runner. Cause not established: runner noise or growth in the suite. Slowest file in that shard: timelineHeader.browser.test.tsx, listed twice at 44 s and 43 s.
+- 2026-11-30 (prd/i18n): prd/i18n run 46412051328 (2026-11-30, tip 1b1a813a): every test passed; components-1 327 s, components-2 341 s, components-4 301 s, all past the 300 s aim.
+- 2026-11-30 (prd/i18n): 2026-11-30, i18n wave 13's full run (46429367771): components-5 took 359 s, one second under the cutoff.
+
+### B-1231 · bug · Settings saves aren't queued: two quick changes can reach the server out of order and keep the older, and a save refused for a lost session says it couldn't be saved yet is sent after the next sign-in
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-30 (prd/i18n): Found by i18n slice 43, read in apps/web/app/lib/app-shell/me.ts (saveSettings), not reproduced. (1) Each saveSettings sends at once with no order: needs a queue or a version. (2) An UNAUTHORIZED keeps the change pending (meant for after the next sign-in, see isSignedOut) but rejects, so the Language page puts the old language back while the picker follows the pending one: either report it as pending or drop it.
+
+### B-1232 · bug · A fresh slice stack's first browser check fails: PowerSync answers 500 PSYNC_S2302 'No sync config available'
+
+- status: triaged
+- prd: fixes-tooling
+- owner:
+- commit:
+
+- 2026-11-30 (prd/i18n): Seen 2026-11-30 on three fresh stacks in i18n's slices 49 (live-notes, once) and 50 (sign-in, twice; the second stack's PowerSync log ended with PSYNC_S1141 'Publication powersync does not exist'). Only the no-console-errors assertion failed; not confirmed on the base. The same checks pass on the integration stack. Probable: the stack reports up before PowerSync has its sync config and publication; cause not verified.
