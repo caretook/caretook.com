@@ -4,12 +4,16 @@
 
 ## Status
 
-**From the user:** the opt-in "wrote nothing" marker for `createIfAbsent` (ask a459, 2026-11-28). The topic is held (`hold`) until the user lifts it.
+**From the user:** the opt-in "wrote nothing" marker for `createIfAbsent` (ask a459, 2026-11-28).
+
+**Landing mode:** run everything through (2026-11-29, dispatcher-started run-through). The planning hold was lifted before the start.
+
+**Now:** wave 1: slices 1 and 2 starting (one opus agent each; the plan marks none sonnet). `code-health-9` has landed, so `refusals.test.ts` has no medications entries left. `risa anchors` warns of Build file counts (slices 1, 3, 4, 5); not split, the budgets stay within the plan's shape.
 
 | Slice | Wave | State   | Merge into `prd/code-health-7` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | planned |                                                |
-| 2     | 1    | planned |                                                |
+| 1     | 1    | started |                                                |
+| 2     | 1    | started |                                                |
 | 3     | 2    | planned |                                                |
 | 4     | 2    | planned |                                                |
 | 5     | 3    | planned |                                                |
