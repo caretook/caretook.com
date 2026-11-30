@@ -32,7 +32,7 @@ A recipient's caretakers' shared space: never "care circle".
 - **Staff get no default care-data access.**
 - **Write memberships and invites through the services**; they enforce what the map can't:
   - `careGroupService.create` makes the creator the first owner, unless `groupLimitService.refusal` (non-system): groups started and still owned (user locked) vs `user.group_limit` or `limits.groupsStarted`; `atLimit` (409).
-  - Only owners change owners; a group keeps one. `updateRole`, `remove` and staff changes lock target and owners (`lockForChange`; memberships in id order), then read. **A join locks accounts, group (`lockForJoin`), then invite or request; account deletion, also groups its invites, requests name.**
+  - Only owners change owners; one stays. `updateRole`, `remove` and staff changes lock target and owners (`lockForChange`; memberships in id order), then read. **A join locks accounts, group (`lockForJoin`), then invite or request; account deletion also groups its invites, requests, mail name.**
   - Leaving, removal and a demotion below manager revoke the member's waiting invites and links; owner to admin loses owner invites.
   - Removing or leaving runs `leaveSteps` inside: open todos keep their name as free text (`keepName`, off for a deleted account); grants, calendar settings, overrides and feed go; Google disconnects.
   - **Deleting a group:** `careGroupService.remove` (owners, typed name: `confirmsGroupName`; `careGroup.delete`, online). `deleteGroup` (`system`; account deletion too) revokes grants, disconnects Google, skips or expires its mail, audits `group.deleted`, hard-deletes. Details' last card.
