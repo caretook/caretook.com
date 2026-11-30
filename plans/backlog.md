@@ -261,7 +261,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1139 | bug | staging | fixes-ui | prd/fixes-ui | New version reload prompt sits too high on every screen size |
 | B-1140 | bug | staging | fixes-ui | prd/fixes-ui | Jot first open is still too slow after B-1127's fix |
 | B-1141 | change | triaged | undo-first-2 |  | Act first, Undo after, part 2: the recent actions list, the other deletes act first (medication, pass, provider, care period, allergy, condition, Remove my last entry, a series's This and later, the planner's entry delete), Undo of an edit, quick entry sheet closes on Save with the toast Undo, the parent todo tick (ask a544) |
-| B-1142 | feature | triaged | account-security-5 |  | Account settings: change your email (current inbox approves, new inbox confirms); cut from B-338 |
+| B-1142 | feature | in-progress | account-security-5 | prd/account-security-5 | Account settings: change your email (current inbox approves, new inbox confirms); cut from B-338 |
 | B-1143 | change | staging | fixes-ui | prd/fixes-ui | The /app header's buttons (search, group menu, account menu) are 32px tall, under the 44px tap target |
 | B-1144 | bug | staging | fixes-ui | prd/fixes-ui | Sign-out browser check (session-end) flaked on the staging candidate: tapping a row's kind filter… |
 | B-1145 | change | staging | fixes-ui | prd/fixes-ui | Timeline rows: the ⋯ menu sits above the author's avatar in both looks (Condensed puts it to the… |
@@ -1207,9 +1207,9 @@ Asked, unanswered: write to-do rather than todo in the examples; the group's own
 
 ### B-1142 · feature · Account settings: change your email (current inbox approves, new inbox confirms); cut from B-338
 
-- status: triaged
+- status: in-progress
 - prd: account-security-5
-- owner:
+- owner: prd/account-security-5
 - commit:
 
 - 2026-11-29 (plan/account-security-3): Cut from B-338 by account-security-3's planner (2026-11-29) to keep that PRD at six slices; B-338 ships name and password. Design and skeptic s141's fixes in plans/account-security-3-prd.md, Notes (for account-security-5's planner).
