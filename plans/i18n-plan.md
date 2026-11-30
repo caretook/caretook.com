@@ -4,9 +4,19 @@
 
 ## Status
 
+**From the user**
+
+- 2026-11-30 (start prompt): "Landing mode: run everything through." "the user asked for the whole plan to run without prompting."
+
+**Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
+
+**Now:** start conditions met (B-249, B-248, B-221 landed; registry: no other topic running; row `alone`). Wave 1: slice 1 starting (agent on opus). B-209 (multiple languages for all text) claimed with it; B-378 (file the follow-ups) goes with slice 11.
+
+**Plan drift (the plan is from 2026-11-21; 8,821 commits since).** Commands it names: `pnpm prd …` is now `risa …`. "Appointment" is "Event" on screens. Areas newer than the plan, owner to settle before wave 3 (slice 7 takes "any remaining `/app` route" by default): `booklet`, `tags`, `setup` and the getting-started card, `jot`, `care-periods`, account security, the connectors' consent screens. Recheck sizes of slices 3 to 7 before spawning; a slice over budget goes back to the planner. Slice 8's migration is generated on the base then.
+
 | Slice | Wave | State       | Merge into `prd/i18n` (slice commits) |
 | ----- | ---- | ----------- | ------------------------------------- |
-| 1     | 1    | not started |                                       |
+| 1     | 1    | started     |                                       |
 | 2     | 2    | not started |                                       |
 | 3     | 3    | not started |                                       |
 | 4     | 3    | not started |                                       |
