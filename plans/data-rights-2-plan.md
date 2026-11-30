@@ -10,12 +10,12 @@
 
 **Landing mode:** run everything through (started by the dispatcher, 2026-11-29): start every ready slice, land each green wave, ask only real questions (`risa ask`). Wave gate: a requested CI run (`risa ci run <tier> --wait`), which replaces the quick checks named below.
 
-**Now:** wave 1 (slices 1 and 3) starting 2026-11-29, agents on opus. `risa anchors` lists only things the plan creates.
+**Now:** wave 1 (slices 1 and 3): slice 1 merged, slice 3 running; slice 2 started as soon as 1 merged (2026-11-29), agents on opus. Slice 1's agent: `leaveSteps` must run before the account row goes, with the `tx` from `withTransaction`, and leaves the membership row and the last-owner check to the caller. No CI run yet. `risa anchors` lists only things the plan creates.
 
 | Slice | Wave | State   | Merge into `prd/data-rights-2` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | started |                                                |
-| 2     | 2    | planned |                                                |
+| 1     | 1    | merged  | a68ca5054 (7b1f2b057, b9177f9c4)               |
+| 2     | 2    | started |                                                |
 | 3     | 1    | started |                                                |
 | 4     | 2    | planned |                                                |
 | 5     | 3    | planned |                                                |
