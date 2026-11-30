@@ -10,7 +10,7 @@
 
 | Slice | Wave | State                               | Merge into `prd/contract-migrations-3` (slice commits) |
 | ----- | ---- | ----------------------------------- | ------------------------------------------------------ |
-| 1     | 1    | started (worktree, agent on opus)   |                                                        |
+| 1     | 1    | merged                              | 31f97da5f (116d51ef2)                                  |
 | 2     | 1    | started (worktree, agent on opus)   |                                                        |
 | 3     | 2    |                                     |                                                        |
 | 4     | 1    | started (worktree, agent on sonnet) |                                                        |
