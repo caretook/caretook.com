@@ -7,6 +7,7 @@ import { ORPCError } from "@orpc/client";
 import { Link } from "react-router";
 import { ConnectGuide } from "~/components/connectors";
 import { SettingsCard, SettingsPage } from "~/components/settings";
+import { LINK } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
@@ -120,7 +121,7 @@ export default function GroupAssistants({ loaderData }: Route.ComponentProps) {
         {!access.manage && (
           <p className="text-sm" data-devices-link="">
             Your own connected assistants are in{" "}
-            <Link to={appUrls.settings("devices")} className="link link-primary">
+            <Link to={appUrls.settings("devices")} className={LINK}>
               Settings → Devices
             </Link>
             .
