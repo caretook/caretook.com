@@ -24,7 +24,7 @@ export function RemoveLastEntry({ groupId, userId, now }: { groupId: string; use
   const entry = removableEntry(latest, now);
   const { remove, isRemoving, error } = useEntryRemoval();
   const id = entry?.id;
-  const kind = entry?.kind;
+  const kind = entry?.kind ?? null;
 
   return (
     <div className="space-y-1" data-remove-last="">
