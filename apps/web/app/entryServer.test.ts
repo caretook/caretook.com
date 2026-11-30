@@ -1,4 +1,4 @@
-import { createElement, Suspense, type ReactNode } from "react";
+import { createElement, Fragment, Suspense, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import type * as ReactRouter from "react-router";
 import { RouterContextProvider, type EntryContext } from "react-router";
@@ -51,6 +51,29 @@ const lateThrow = (thrown: unknown, beforeThrow = () => {}) => {
     throw thrown;
   };
   return createElement(Late);
+};
+
+/** Content that throws as soon as it renders. */
+const Throws = ({ error }: { error: unknown }) => {
+  throw error;
+};
+
+/** Shell content that waits a little, then runs `beforeReady` and renders. */
+const lateContent = (beforeReady: () => void) => {
+  let settled = false;
+  const pending = new Promise<void>((resolve) =>
+    setTimeout(() => {
+      settled = true;
+      resolve();
+    }, 5),
+  );
+  const Late = () => {
+    // eslint-disable-next-line @typescript-eslint/only-throw-error -- Suspense waits on a thrown promise
+    if (!settled) throw pending;
+    beforeReady();
+    return "late";
+  };
+  return createElement(Late, { key: "late" });
 };
 
 /** A document whose shell renders, then whose content throws `thrown`; its status. */
@@ -176,6 +199,111 @@ describe("a document's onError", () => {
       expect(response.status).toBe(200);
       expect(await response.text()).toContain("content");
       expect(spy).not.toHaveBeenCalled();
+    });
+  });
+
+  // React reports it before the shell is ready, and the shell then succeeds.
+  describe.each([
+    ["a normal document", {}],
+    ["a bot's document", BOT],
+    ["the SPA shell", SPA],
+  ])("of %s, for an error inside a boundary on the first pass", (_name, mode) => {
+    const inBoundary = (...thrown: unknown[]) =>
+      thrown.map((error, key) =>
+        createElement(Suspense, { key, fallback: "…" }, createElement(Throws, { error })),
+      );
+
+    it("logs it once, and answers 500 with its shell", async () => {
+      const response = await render(inBoundary(leakyError()), requestFor(), mode);
+      expect(response.status).toBe(500);
+      expect(await response.text()).toContain("…");
+      expectSafe();
+      expect(printed()).toContain("[caretook] web: render failed error=TypeError");
+      expect(printed()).toContain("caused by error=Error");
+    });
+
+    it("logs it before a normal document is sent, or a waiting one's later content", async () => {
+      const late = createElement(
+        Suspense,
+        { key: "late", fallback: "…" },
+        lateThrow(new RangeError(MARKER), () => expectSafe()),
+      );
+      const response = await render([...inBoundary(leakyError()), late], requestFor(), mode);
+      await response.text();
+      expect(response.status).toBe(500);
+      expect(spy.mock.calls).toEqual([
+        [expect.stringContaining("error=TypeError")],
+        [expect.stringContaining("error=RangeError")],
+      ]);
+      expect(printed()).not.toContain(MARKER);
+    });
+
+    it("logs each of two errors once", async () => {
+      const response = await render(inBoundary(leakyError(), new RangeError(MARKER)), requestFor(), mode);
+      await response.text();
+      expect(spy.mock.calls).toEqual([
+        [expect.stringContaining("error=TypeError")],
+        [expect.stringContaining("error=RangeError")],
+      ]);
+      expect(printed()).not.toContain(MARKER);
+    });
+
+    it("logs one error once, though two boundaries throw it", async () => {
+      const error = leakyError();
+      const response = await render(inBoundary(error, error), requestFor(), mode);
+      await response.text();
+      expectSafe();
+    });
+
+    it("logs one error once, though later content throws it again", async () => {
+      const error = leakyError();
+      const late = createElement(Suspense, { key: "late", fallback: "…" }, lateThrow(error));
+      const response = await render([...inBoundary(error), late], requestFor(), mode);
+      await response.text();
+      expectSafe();
+    });
+
+    it("waits for the shell to log it", async () => {
+      let callsBeforeShell: number | undefined;
+      const response = await render(
+        [...inBoundary(leakyError()), lateContent(() => (callsBeforeShell = spy.mock.calls.length))],
+        requestFor(),
+        mode,
+      );
+      await response.text();
+      expect(callsBeforeShell).toBe(0);
+      expect(response.status).toBe(500);
+      expectSafe();
+    });
+
+    it.each(["at once", "late"])("logs only the shell's error, thrown %s, by handleError", async (when) => {
+      const error = new RangeError(MARKER);
+      const shell = when === "late" ? lateThrow(error) : createElement(Throws, { error });
+      const content = [...inBoundary(leakyError()), createElement(Fragment, { key: "shell" }, shell)];
+      await expect(render(content, requestFor(), mode)).rejects.toBe(error);
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it("prints nothing once the request is aborted, before or after it's thrown", async () => {
+      const response = await render(inBoundary(leakyError()), aborted(), mode);
+      await response.text();
+      const controller = new AbortController();
+      const later = await render(
+        [...inBoundary(leakyError()), lateContent(() => controller.abort())],
+        requestFor(controller.signal),
+        mode,
+      );
+      await later.text();
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it("prints why in the build only", async () => {
+      vi.stubEnv("IS_RR_BUILD_REQUEST", "yes");
+      const error = leakyError();
+      const response = await render(inBoundary(error), requestFor(), mode);
+      await response.text();
+      expect(response.status).toBe(500);
+      expect(spy.mock.calls).toEqual([[error]]);
     });
   });
 
