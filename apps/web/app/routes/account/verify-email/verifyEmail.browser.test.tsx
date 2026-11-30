@@ -102,6 +102,20 @@ const server = (verify: () => Response, sessionUser: { id: string } | null = nul
   return tokens;
 };
 
+/** Answers `/get-session` with `answer` (after `server`), recording which asks skip the cookie cache. */
+const answerSession = (answer: (live: boolean) => Response | Promise<Response>) => {
+  const asks: ("live" | "cached")[] = [];
+  const before = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const { pathname, searchParams } = new URL(new Request(input, init).url);
+    if (pathname !== "/api/auth/get-session") return before(input, init);
+    const live = searchParams.get("disableCookieCache") === "true";
+    asks.push(live ? "live" : "cached");
+    return answer(live);
+  };
+  return asks;
+};
+
 const expired = () => Response.json({ code: "TOKEN_EXPIRED", message: "expired" }, { status: 401 });
 const status = () => page.getByRole("status");
 const sendAgain = () => page.getByRole("button", { name: "Send a new link" });
@@ -178,11 +192,92 @@ describe("a plain verification", () => {
       .element(page.getByRole("link", { name: "Continue to Caretook" }))
       .toHaveAttribute("href", "/invite/fictional");
 
-  test("confirms the address and goes on to its target", async () => {
-    server(() => Response.json({ status: true, user: null }));
+  // The server's answer to a fresh confirm and to a link used before alike.
+  const verified = () => Response.json({ status: true, user: null });
+  const confirmed = () =>
+    expect.element(page.getByRole("heading", { level: 1, name: "Email confirmed" })).toBeVisible();
+  const signInLink = () => page.getByRole("main").getByRole("link", { name: "Sign in", exact: true });
+  const noSession = () => Response.json(null);
+  const aSession = () => Response.json({ session: { id: "session-fictional" }, user: TEST_USER });
+
+  /** Confirmed, with Sign in (keeping `next`) and no claim of being signed in or expired. */
+  const offersSignIn = async (next?: string) => {
+    await confirmed();
+    await expect.element(status()).toBeVisible();
+    await expect.element(signInLink()).toHaveAttribute("href", accountUrls.signIn("password", next));
+    expect(getByCss("[data-signed-in]").query()).toBeNull();
+    expect(page.getByRole("link", { name: "Continue to Caretook" }).query()).toBeNull();
+    expect(page.getByRole("alert").query()).toBeNull();
+    expect(sendAgain().query()).toBeNull();
+  };
+
+  test("with a session, confirms the address and goes on to its target", async () => {
+    server(verified);
+    const asks = answerSession(aSession);
     await open(url);
-    await expect.element(page.getByRole("heading", { level: 1, name: "Email confirmed" })).toBeVisible();
+    await confirmed();
+    await expect.element(getByCss("[data-signed-in]")).toBeVisible();
     await continues();
+    expect(signInLink().query()).toBeNull();
+    expect(asks).toEqual(["live"]);
+  });
+
+  test("a used link opened signed out offers Sign in, keeping its target", async () => {
+    const tokens = server(verified);
+    await open(url);
+    await offersSignIn("/invite/fictional");
+    expect(tokens).toEqual(["fictional-token"]);
+  });
+
+  test.each(["", "&next=%2F%2Fevil.example"])(
+    "signed out with next %j, Sign in has no target",
+    async (next) => {
+      server(verified);
+      await open(`/verify-email?token=fictional-token${next}`);
+      await offersSignIn();
+      expect(accountUrls.signIn("password")).not.toContain("redirectTo");
+    },
+  );
+
+  test("a stale cached user isn't a session, and sign-in opens", async () => {
+    cacheSessionUser({ ...TEST_USER });
+    server(verified);
+    await open(url);
+    await offersSignIn("/invite/fictional");
+    await userEvent.click(signInLink());
+    await expect.element(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+    await expect
+      .element(getByCss("[data-at]"))
+      .toHaveAttribute("data-at", accountUrls.signIn("password", "/invite/fictional"));
+  });
+
+  // Asked for the live session, the server finds none and expires the cookies, cache and all.
+  test("a stale session cookie cache isn't a session, and sign-in opens", async () => {
+    server(verified);
+    let cookies = true;
+    const asks = answerSession((live) => {
+      if (live) cookies = false;
+      return cookies ? aSession() : noSession();
+    });
+    await open(url);
+    await offersSignIn("/invite/fictional");
+    await userEvent.click(signInLink());
+    await expect.element(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+    expect(asks).toEqual(["live", "cached"]);
+  });
+
+  test.each<[string, () => Response | Promise<Response>]>([
+    ["offline", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["rate-limited", () => Response.json({ message: "Too many requests" }, { status: 429 })],
+    ["a server error", () => Response.json({ message: "Failed" }, { status: 500 })],
+    ["a failure of its own", () => Promise.reject(new Error("Unreadable"))],
+  ])("with the session unread (%s), the address is confirmed and Sign in is offered", async (_, answer) => {
+    cacheSessionUser({ ...TEST_USER });
+    server(verified);
+    const asks = answerSession(answer);
+    await open(url);
+    await offersSignIn("/invite/fictional");
+    expect(asks[0]).toBe("live");
   });
 
   describe("with two-factor on", () => {
@@ -195,9 +290,12 @@ describe("a plain verification", () => {
 
     test("goes on to the code step, keeping its target", async () => {
       const tokens = server(needsCode);
+      const asks = answerSession(noSession);
       await open(url);
       await codeStep("/invite/fictional");
       expect(tokens).toEqual(["fictional-token"]);
+      // Sign-in's own check, and none before it.
+      expect(asks).toEqual(["cached"]);
     });
 
     test.each(["", "&next=%2F%2Fevil.example"])("with next %j, the code step has no target", async (next) => {
@@ -217,9 +315,9 @@ describe("a plain verification", () => {
     // The server keeps the session the request came with, so it asks for no code.
     test("already signed in, still reads as verified", async () => {
       cacheSessionUser({ ...TEST_USER });
-      server(() => Response.json({ status: true, user: null }), TEST_USER);
+      server(verified, TEST_USER);
       await open(url);
-      await expect.element(page.getByRole("heading", { level: 1, name: "Email confirmed" })).toBeVisible();
+      await confirmed();
       await continues();
     });
   });
