@@ -7,11 +7,10 @@
 **From the user**
 
 - 2026-11-30 (start prompt): "Landing mode: run everything through." "the user asked for the whole plan to run without prompting."
-- 2026-11-30 (relayed by the backlog session): "Tell i18n to pause after the next landing and lets get risa updated"
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): PAUSED at the user's word. Waves 1 to 13 are in `dev`** (wave 13: 1bdf6ad99, PR #519, CI full green on 923e5b1c, `--no-review`: Codex out of credits; report filed), docs folded. No slice in flight, no CI run out, worktrees removed. Resume only when the backlog session says the Risa bump is done: `risa sync` first, then rotate, then wave 14 (19, 20, 21, 59). B-1230: CI's components-5 took 359 s of 360, so ask for a fix before wave 14 adds tests. B-1232: fresh stacks' first browser check fails (PowerSync). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11. Spanish review list for B-378: the carried notes, safety wording first (slice 17's).
+**Now (2026-11-30): pause done: Risa v0.5.0 (882c5d9d3) merged from local dev (not pushed to origin when merged), dependencies installed, tooling tests green (693). Waves 1 to 13 are in `dev`** (wave 13: 1bdf6ad99, PR #519, CI full green on 923e5b1c, `--no-review`: Codex out of credits; report filed), docs folded. No slice in flight, no CI run out, worktrees removed. Start wave 14 (19, 20, 21, 59) after the boundary's ingest. Risa 0.5.0: long work runs as `risa job run`/`job wait`; questions go through `risa asks --go-between` (Adm Marcus's session relays); a `tender` session may nudge a stall: read `risa doc orchestrator` afresh. A wave 14 CI failure with every test passing is B-1230 (components-5's 360 s cutoff): ask, never raise the cutoff. B-1230: CI's components-5 took 359 s of 360, so ask for a fix before wave 14 adds tests. B-1232: fresh stacks' first browser check fails (PowerSync). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11. Spanish review list for B-378: the carried notes, safety wording first (slice 17's).
 
 **Decided before wave 13:** `common.actions` holds Save, Saving…, Edit, Done, Delete and Loading… (added by the orchestrator, both languages; entry): later sweeps use it where the word stands alone on a plain control. Slices 14 to 17 keep their own copies (no churn). "Note" stays per area.
 
@@ -19,9 +18,9 @@
 
 **Browser checks:** never the suite unasked: when `--changed` names the whole lean set, run the touched ones by name and report the rest as not run.
 
-**Next:** once resumed, wave 14. Wave 12's first agents each spent about 180k tokens on reading before an edit and came back partial: each prompt names the few carried notes and doc sections to read (the sweep rules, _From slice 13_, the notes naming its files), reads a file just before editing it, and commits whole folders. `risa browser --changed` needs a stack (`risa stack up` then down): say so in the prompt; `pnpm test:components --changed prd/i18n` picks all 304 files, so leave it to CI, and ask for the `Check:` file and the component tests beside the changed files by name. `risa serve i18n --restart` (it needs the name) before browser checks. `RichText` costs about 250 B once (root and app). A wave touching `scripts/build/` is tier full.
+**Next:** wave 14. Wave 12's first agents each spent about 180k tokens on reading before an edit and came back partial: each prompt names the few carried notes and doc sections to read (the sweep rules, _From slice 13_, the notes naming its files), reads a file just before editing it, and commits whole folders. `risa browser --changed` needs a stack (`risa stack up` then down): say so in the prompt; `pnpm test:components --changed prd/i18n` picks all 304 files, so leave it to CI, and ask for the `Check:` file and the component tests beside the changed files by name. `risa serve i18n --restart` (it needs the name) before browser checks. `RichText` costs about 250 B once (root and app). A wave touching `scripts/build/` is tier full.
 
-**Issues:** `check-plan.mjs` and `risa anchors` take minutes on this plan (`sliceWaves` in Risa has no memo; reported to the backlog session). Long timeout; not a blocker. The anchors listed belong to slices not built yet; no bad `Model:`.
+**Issues:** The anchors listed belong to slices not built yet; no bad `Model:`.
 
 **Browser (wave 13):** `sign-in`, `live-notes`, `app-shell` pass on the integration stack; the rest of the lean set not run. `risa browser` takes one name.
 
