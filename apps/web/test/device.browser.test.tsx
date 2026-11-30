@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { Form, useActionData, useLoaderData, useLocation } from "react-router";
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -24,14 +25,27 @@ const SORE_KNEE = {
   details: { name: "Sore knee", severity: 2 },
 };
 
-/** A screen that never settles: it changes on every frame. */
+/**
+ * A screen that's still until Start, then never settles: it changes on every frame, committed in the
+ * frame itself (a render left to React's scheduler can miss frames on a slow machine).
+ */
 function Ticker() {
   const [n, setN] = useState(0);
+  const [ticking, setTicking] = useState(false);
   useEffect(() => {
-    const id = requestAnimationFrame(() => setN(n + 1));
+    if (!ticking) return;
+    let id = requestAnimationFrame(function tick() {
+      flushSync(() => setN((before) => before + 1));
+      id = requestAnimationFrame(tick);
+    });
     return () => cancelAnimationFrame(id);
-  }, [n]);
-  return <p>Frame {n}</p>;
+  }, [ticking]);
+  return (
+    <>
+      <button onClick={() => setTicking(true)}>Start</button>
+      <p>Frame {n}</p>
+    </>
+  );
 }
 
 describe("the test device", () => {
@@ -202,8 +216,11 @@ describe("settle", () => {
   });
 
   test("a screen that never stops changing: settle times out, saying why", async () => {
-    const device = await renderWithDevice({ element: <Ticker />, settle: false });
-    await expect.element(device.screen.getByText(/Frame \d+/)).toBeVisible();
+    // Settled first, so every live query of the group layout has reported: one still owed a result at
+    // the limit (a slow machine) is the reason settle would rightly give instead.
+    const device = await renderWithDevice({ element: <Ticker /> });
+    await userEvent.click(device.screen.getByRole("button", { name: "Start" }));
+    await expect.element(device.screen.getByText(/Frame [1-9]/)).toBeVisible();
     await expect(device.settle({ timeout: 300 })).rejects.toThrow(
       "settle: the screen didn't settle within 300 ms: the screen kept changing (the DOM changed in every frame).",
     );
