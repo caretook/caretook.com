@@ -1,18 +1,22 @@
+import type { Tx } from "../db";
 import type { GoogleCalendarConnection } from "../db/schema";
-import type { FakeGoogleCalendar, GoogleEvent } from "../google";
+import type { AppError } from "../errors";
+import type { FakeGoogleCalendar, GoogleCalendarClient, GoogleEvent } from "../google";
 
-import { and, eq, notInArray } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { and, eq, notInArray, sql } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWorld, ok, system } from "../../test/fixtures";
-import { getDb } from "../db";
+import { getDb, withTransaction } from "../db";
 import {
+  calendarSyncJobSchema,
   googleCalendarConnectionSchema,
   googleEventLinkSchema,
   noteDocumentSchema,
   todoSchema,
   timelineEntrySchema,
+  userSchema,
 } from "../db/schema";
-import { isError } from "../errors";
+import { isError, newError } from "../errors";
 import {
   fakeGoogleCalendar,
   googleEventId,
@@ -20,12 +24,14 @@ import {
   setGoogleCalendarClient,
   UID_PROPERTY,
 } from "../google";
-import { timelineEntryModel } from "../models";
+import { careGroupMemberModel, timelineEntryModel } from "../models";
 import { openGoogleToken } from "../utils/googleToken";
 import * as appointmentSeriesService from "./appointmentSeriesService";
 import * as calendarPullService from "./calendarPullService";
 import * as calendarSyncService from "./calendarSyncService";
+import * as careGroupMemberService from "./careGroupMemberService";
 import * as googleConnectionService from "./googleConnectionService";
+import { lockMember } from "./googleRun";
 import * as todoService from "./todoService";
 import * as timelineEntryService from "./timelineEntryService";
 
@@ -709,5 +715,275 @@ describe("the sync token and the schedule", () => {
       configured: false,
       pulled: 0,
     });
+  });
+});
+
+/** The fake, with `act` run (awaited) inside the first `method` call on `calendarId`, before the call's answer comes back. */
+const during = (
+  method: "listChanges" | "listWindow",
+  calendarId: string,
+  act: () => Promise<unknown>,
+  answer?: () => AppError,
+): GoogleCalendarClient => {
+  let acted = false;
+  return {
+    ...google,
+    refresh: async (token) => {
+      const session = await google.refresh(token);
+      if (isError(session)) return session;
+      const real = session[method] as (...args: unknown[]) => Promise<unknown>;
+      const wrapped = async (...args: unknown[]) => {
+        const result = await real(...args);
+        if (acted || args[0] !== calendarId) return result;
+        acted = true;
+        await act();
+        return answer ? answer() : result;
+      };
+      return { ...session, [method]: wrapped };
+    },
+  };
+};
+
+/** Run `work` in a transaction that commits only once another session waits for its locks. */
+const heldUntilWaitedFor = (work: (tx: Tx) => Promise<unknown>) => {
+  let started!: () => void;
+  const locked = new Promise<void>((resolve) => (started = resolve));
+  const committed = withTransaction(async (tx) => {
+    const done = await work(tx);
+    if (isError(done)) return done;
+    const { rows } = await tx.execute(sql`SELECT pg_backend_pid() AS pid`);
+    started();
+    await vi.waitFor(
+      async () => {
+        const waiting = await getDb().execute(
+          sql`SELECT 1 FROM pg_stat_activity WHERE ${rows[0]!.pid as number} = ANY(pg_blocking_pids(pid))`,
+        );
+        expect(waiting.rows.length).toBeGreaterThan(0);
+      },
+      { timeout: 10_000, interval: 20 },
+    );
+    return true;
+  }).finally(() => started());
+  return { locked, committed };
+};
+
+const linksOf = (conn: GoogleCalendarConnection) =>
+  getDb().select().from(googleEventLinkSchema).where(eq(googleEventLinkSchema.connectionId, conn.id));
+const jobsOf = (conn: GoogleCalendarConnection) =>
+  getDb().select().from(calendarSyncJobSchema).where(eq(calendarSyncJobSchema.connectionId, conn.id));
+const setDisabled = (userId: string, disabledAt: string | null) =>
+  getDb().update(userSchema).set({ disabledAt }).where(eq(userSchema.id, userId));
+
+describe("a pull under way", () => {
+  /** A caretaker connected and pulled, who has since moved the appointment and made an event in Google. */
+  const toPull = async () => {
+    const world = await setup();
+    const { caretaker, owner, group, appointment } = world;
+    const { id } = await connect(caretaker, group.id);
+    const conn = await connectionRow(id);
+    await pull(conn);
+    const start = plusHours(appointment.occurredAt, 2);
+    google.user.move(
+      conn.calendarId,
+      googleEventId(`entry:${appointment.id}`),
+      timed(start),
+      timed(plusHours(start, 1)),
+    );
+    google.user.create(conn.calendarId, {
+      summary: "Eye exam",
+      start: timed(inDays(4, 20)),
+      end: timed(inDays(4, 21)),
+    });
+    const [membership] = ok(
+      await careGroupMemberService.list(system, {
+        filter: {
+          groupId: { type: "eq", value: group.id },
+          userId: { type: "eq", value: caretaker.user.id },
+        },
+      }),
+    ).data;
+    return {
+      ...world,
+      conn: await connectionRow(conn.id),
+      disconnect: async () => ok(await googleConnectionService.disconnect(caretaker.ctx as never, group.id)),
+      remove: async () => ok(await careGroupMemberService.remove(owner.ctx, membership!.id)),
+      lower: async () =>
+        ok(await careGroupMemberService.updateRole(owner.ctx, { id: membership!.id, role: "viewer" })),
+      membershipId: membership!.id,
+    };
+  };
+  type World = Awaited<ReturnType<typeof toPull>>;
+
+  const eyeExams = (groupId: string) =>
+    getDb()
+      .select()
+      .from(timelineEntrySchema)
+      .where(and(eq(timelineEntrySchema.groupId, groupId), eq(timelineEntrySchema.title, "Eye exam")));
+  const nothingApplied = async ({ group, appointment }: World) => {
+    expect(ms((await entryRow(appointment.id)).occurredAt)).toBe(ms(appointment.occurredAt));
+    expect(await eyeExams(group.id)).toEqual([]);
+  };
+  const disconnected = async ({ conn }: World) => {
+    expect(await linksOf(conn)).toEqual([]);
+    expect(await jobsOf(conn)).toEqual([]);
+    const row = await connectionRow(conn.id);
+    expect(row).toMatchObject({
+      refreshTokenSealed: null,
+      syncToken: null,
+      lastPulledAt: conn.lastPulledAt,
+      lastCatchUpAt: conn.lastCatchUpAt,
+      lastError: null,
+      lastErrorAt: null,
+    });
+    expect(row.disconnectedAt).not.toBeNull();
+  };
+  const run = async (conn: GoogleCalendarConnection, client: GoogleCalendarClient) => {
+    const result = await calendarPullService.pullConnection(conn, {
+      client,
+      now: new Date(Date.now() + 60_000),
+    });
+    await settled();
+    return result;
+  };
+
+  it.each(["disconnect", "remove"] as const)(
+    "applies nothing and keeps nothing after a %s while Google lists the changes",
+    async (how) => {
+      const world = await toPull();
+      const result = await run(world.conn, during("listChanges", world.conn.calendarId, world[how]));
+      await nothingApplied(world);
+      await disconnected(world);
+      expect(result).toEqual({ status: "skipped" });
+    },
+  );
+
+  it("asks for no full sync after a disconnect", async () => {
+    const world = await toPull();
+    google.expireSyncTokens();
+    const lists = google.calls.listChanges;
+    const result = await run(world.conn, during("listChanges", world.conn.calendarId, world.disconnect));
+    expect(google.calls.listChanges).toBe(lists + 1);
+    await disconnected(world);
+    expect(result).toEqual({ status: "skipped" });
+  });
+
+  it.each(["googleCalendar:revoked", "googleCalendar:failed"] as const)(
+    "records no stop and no failure when the call in flight at a disconnect answers %s",
+    async (code) => {
+      const world = await toPull();
+      const result = await run(
+        world.conn,
+        during("listChanges", world.conn.calendarId, world.disconnect, () => newError({ code })),
+      );
+      await disconnected(world);
+      expect(result).toEqual({ status: "skipped" });
+    },
+  );
+
+  it("applies nothing for an account disabled meanwhile, and keeps the sync token for when it's back", async () => {
+    const world = await toPull();
+    const { caretaker, conn } = world;
+    const client = during("listChanges", conn.calendarId, () =>
+      setDisabled(caretaker.user.id, new Date().toISOString()),
+    );
+    const result = await run(conn, client);
+    await setDisabled(caretaker.user.id, null);
+    await nothingApplied(world);
+    expect(await connectionRow(conn.id)).toMatchObject({
+      syncToken: conn.syncToken,
+      lastPulledAt: conn.lastPulledAt,
+    });
+    expect(result).toEqual({ status: "skipped" });
+    // Back, the next pull takes both changes.
+    expect(await pull(conn)).toMatchObject({ applied: 2 });
+  });
+
+  it("takes the changes as a viewer when the role is lowered meanwhile: both are put back", async () => {
+    const world = await toPull();
+    const { conn } = world;
+    const result = await run(conn, during("listChanges", conn.calendarId, world.lower));
+    await nothingApplied(world);
+    expect(result).toMatchObject({ status: "pulled", applied: 0, overwritten: 2 });
+  });
+
+  it("takes no event of the daily catch-up after a disconnect while Google lists its window", async () => {
+    const world = await toPull();
+    const { conn } = world;
+    // The change list has already passed the new event, so only the catch-up sees it.
+    const session = ok(await google.refresh(openGoogleToken(conn.refreshTokenSealed!, conn.id)!));
+    const current = ok(await session.listChanges(conn.calendarId, null));
+    if (current.fullSyncRequired) throw new Error("expected a token");
+    await getDb()
+      .update(googleCalendarConnectionSchema)
+      .set({ syncToken: current.syncToken, lastCatchUpAt: null })
+      .where(eq(googleCalendarConnectionSchema.id, conn.id));
+    const due = await connectionRow(conn.id);
+    const windows = google.calls.listWindow;
+    const result = await run(due, during("listWindow", conn.calendarId, world.disconnect));
+    expect(google.calls.listWindow).toBe(windows + 1);
+    await nothingApplied(world);
+    expect(await linksOf(conn)).toEqual([]);
+    expect(await connectionRow(conn.id)).toMatchObject({ syncToken: null, lastCatchUpAt: null });
+    expect(result).toEqual({ status: "skipped" });
+  });
+
+  it("doesn't stop a connection reconnected meanwhile when its old token fails", async () => {
+    const { caretaker, group, conn } = await toPull();
+    const client = during(
+      "listChanges",
+      conn.calendarId,
+      () => connect(caretaker, group.id),
+      () => newError({ code: "googleCalendar:revoked" }),
+    );
+    const result = await run(conn, client);
+    expect(await connectionRow(conn.id)).toMatchObject({ lastError: null, lastErrorAt: null });
+    expect(result).toEqual({ status: "skipped" });
+  });
+
+  it.each(["disconnect", "removal", "disable"] as const)(
+    "waits for a %s that hasn't committed, then applies nothing",
+    async (how) => {
+      const world = await toPull();
+      const { caretaker, owner, group, conn, membershipId } = world;
+      const work = (tx: Tx): Promise<unknown> =>
+        how === "disconnect"
+          ? googleConnectionService.disconnect({ ...caretaker.ctx, tx }, group.id)
+          : how === "removal"
+            ? careGroupMemberService.remove({ ...owner.ctx, tx }, membershipId)
+            : Promise.resolve(
+                tx
+                  .update(userSchema)
+                  .set({ disabledAt: new Date().toISOString() })
+                  .where(eq(userSchema.id, caretaker.user.id)),
+              );
+      let committed: Promise<unknown> = Promise.resolve();
+      const client = during("listChanges", conn.calendarId, async () => {
+        const held = heldUntilWaitedFor(work);
+        committed = held.committed;
+        await held.locked;
+      });
+      const result = await run(conn, client);
+      expect(await committed).toBe(true);
+      await nothingApplied(world);
+      if (how === "disable") await setDisabled(caretaker.user.id, null);
+      else await disconnected(world);
+      expect(result).toEqual({ status: "skipped" });
+    },
+  );
+
+  it("holds a removal off until a change being applied has committed", async () => {
+    const world = await toPull();
+    const { group, caretaker } = world;
+    const removed = heldUntilWaitedFor(async (tx) => {
+      const role = await lockMember(tx, world.conn);
+      expect(role).toBe("caretaker");
+      return role;
+    });
+    await removed.locked;
+    await world.remove();
+    expect(await removed.committed).toBe(true);
+    const left = await careGroupMemberModel.getRole(group.id, caretaker.user.id);
+    expect(left).toBeNull();
+    await settled();
   });
 });
