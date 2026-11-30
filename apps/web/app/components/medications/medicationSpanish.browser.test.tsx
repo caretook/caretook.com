@@ -23,7 +23,7 @@ const texts = (selector: string, from: () => ParentNode | null) =>
 /** What each radio of a group says. */
 const choices = (from: () => ParentNode | null, name: string) =>
   [...(from()?.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`) ?? [])].map((input) =>
-    input.closest("label")?.textContent?.trim(),
+    input.getAttribute("aria-label"),
   );
 
 beforeEach(async () => {
