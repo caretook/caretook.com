@@ -1374,6 +1374,7 @@ Asked, unanswered: write to-do rather than todo in the examples; the group's own
 - 2026-11-29 (prd/fixes-nit): fixes-nit orchestrator: held for a later wave; useTwoFactor.ts isn't in dev yet and account-security-4 is running with settings/account/ and sign-in.tsx hot.
 - 2026-11-30 (prd/fixes-nit): fixes-nit orchestrator: account-security-4 landed, but the move touches routes/account/verify-email/, hot for the running fixes-bug (B-1222). Held for a later wave.
 - 2026-11-30 (prd/fixes-nit): fixes-nit orchestrator: fixes-bug's B-1222 landed (87d572d13), so the hold is lifting; the next wave takes it once fixes-bug's row no longer lists routes/account/verify-email/.
+- 2026-11-30 (prd/fixes-nit): fixes-nit orchestrator: slice 20 is written; held until fixes-bug's slice 147 (B-1227, same verify-email folder) lands in dev.
 
 ### B-1159 · feature · Interval Med times, part 3: one current-round rule (due now, else the next) for the lookups that pick a round by passId alone (give_pass passDoses, the device's quick-entry give-pass, useQuickEntryPasses, the Dose sheet's asked, log_past_doses roundOf), and the Med time form's Every few hours (B-981, split by the user a561)
 
