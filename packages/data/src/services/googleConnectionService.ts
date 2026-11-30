@@ -1,5 +1,6 @@
 import type { Tx } from "../db";
 import type { GoogleCalendarConnection, GoogleCalendarStatus, GoogleOauthState } from "../db/schema";
+import type { AppError } from "../errors";
 import type { GoogleCalendarClient, GoogleCalendarSession } from "../google";
 import type { ServiceContext } from "./types";
 
@@ -35,7 +36,7 @@ import { lockLive, lockMember } from "./googleRun";
 // `complete` checks that state is the member's and fresh, seals the refresh
 // token (GOOGLE_TOKEN_KEY, the connection id as associated data), makes the
 // "Caretook: <recipient>" calendar and queues a full push. `disconnect`
-// revokes the token at Google, forgets it and stops syncing, and leaves the
+// forgets the token, revokes it at Google and stops syncing, and leaves the
 // calendar in Google as it was. Leaving or being removed from the group
 // disconnects in the removal's transaction. One live connection per member
 // and group; viewers connect too (their calendar is kept current). No
@@ -45,8 +46,12 @@ import { lockLive, lockMember } from "./googleRun";
 // connection's row locked (`googleRun.ts` has the order), and no lock is held
 // across a Google call. Revoking any token at Google ends that account's
 // whole grant, every other token of ours in it included (its OAuth docs,
-// "Token revocation", read 2026-11-30). So a token a connect can't keep is
-// revoked (`dropToken`), unless that would stop a live connection.
+// "Token revocation", read 2026-11-30), the member's other groups' too. So:
+// - a token a connect can't keep is revoked unless that could stop a live
+//   connection (`sharesGrant`: true in doubt);
+// - the token of a connection that ended (disconnected, left, removed) is
+//   revoked unless another live connection is seen to share its grant
+//   (`endAccess`: revoked in doubt).
 
 type Opts = { client?: GoogleCalendarClient | null; now?: Date };
 
@@ -135,12 +140,17 @@ export const stateGroup = async (state: string) => {
 };
 
 /**
- * Whether revoking a token whose session is `session` could stop a live
- * connection of `userId`'s, in any group: one whose calendar that session
- * can see is of the same Google account, so of the same grant. Also true
- * when it can't be told.
+ * Whether the grant of the token whose session `open` gives is also that of a
+ * live connection of `userId`'s, in any group: one whose calendar the session
+ * can see is of the same Google account, so of the same grant. "unknown" when
+ * none is seen to share it and it can't be told of them all. Opens no session
+ * when there's none to ask about, and uses no other connection's token.
  */
-const sharesGrant = async (userId: string, session: GoogleCalendarSession | null, now: Date) => {
+const grantUse = async (
+  userId: string,
+  open: () => Promise<GoogleCalendarSession | AppError>,
+  now: Date,
+): Promise<"shared" | "unshared" | "unknown"> => {
   const live = await dbFails(() =>
     getDb()
       .select({ calendarId: connection.calendarId })
@@ -150,20 +160,47 @@ const sharesGrant = async (userId: string, session: GoogleCalendarSession | null
         and(eq(connection.userId, userId), isNull(connection.disconnectedAt), isNull(connection.lastError)),
       ),
   );
-  if (isError(live)) return true;
-  if (!live.length) return false;
-  if (!session) return true;
+  if (isError(live)) return "unknown";
+  if (!live.length) return "unshared";
+  const session = await open();
+  if (isError(session)) return "unknown";
+  let use: "unshared" | "unknown" = "unshared";
   for (const { calendarId } of live) {
     const seen = await session.listWindow(calendarId, now, new Date(now.getTime() + 60_000));
-    if (!isError(seen) || seen.code !== "googleCalendar:notFound") return true;
+    if (!isError(seen)) return "shared";
+    if (seen.code !== "googleCalendar:notFound") use = "unknown";
   }
-  return false;
+  return use;
 };
 
-/** Revoke a token this connect was given and can't keep. A failure is logged, without the token. */
-const dropToken = async (client: GoogleCalendarClient, refreshToken: string) => {
+/** Whether revoking `session`'s token could stop a live connection of `userId`'s. Also true when it can't be told. */
+const sharesGrant = async (userId: string, session: GoogleCalendarSession | AppError, now: Date) =>
+  (await grantUse(userId, () => Promise.resolve(session), now)) !== "unshared";
+
+/** Revoke a token nothing here holds any more. A failure is logged, without the token. */
+const dropToken = async (client: GoogleCalendarClient, refreshToken: string, recordId?: string) => {
   const revoked = await client.revoke(refreshToken);
-  if (isError(revoked)) logError("calendars: Google revoke failed", revoked);
+  if (isError(revoked)) logError("calendars: Google revoke failed", revoked, recordId ? { recordId } : {});
+};
+
+/** A connection's access that ended here, to end at Google too. */
+type EndedAccess = { userId: string; refreshToken: string; recordId?: string };
+
+/**
+ * Revoke the token of access that has ended, unless another live connection
+ * of that member's is seen to share its grant. Call it once the end has
+ * committed, with no transaction open: of two that end at once the later to
+ * commit sees neither live, so they never both leave the grant standing.
+ */
+const endAccess = async (
+  client: GoogleCalendarClient,
+  { userId, refreshToken, recordId }: EndedAccess,
+  now: Date,
+  open = () => client.refresh(refreshToken),
+) => {
+  // A throw is no answer. It isn't logged: it could hold the request, token included.
+  const use = await grantUse(userId, open, now).catch(() => "unknown" as const);
+  if (use !== "shared") await dropToken(client, refreshToken, recordId);
 };
 
 /**
@@ -307,10 +344,10 @@ export const complete = async (
     ? session
     : await connectWith(ctx, pending, existing, session, refreshToken);
   if (!isError(done)) return done;
-  // A member who's gone holds nothing here: theirs goes whatever else it ends, as a removal's does.
-  const gone = done.code === "googleConnectionService:notMember";
-  if (gone || !(await sharesGrant(userId, isError(session) ? null : session, now)))
-    await dropToken(client, refreshToken);
+  // A member who's gone holds nothing here: theirs ends as a removal's does.
+  if (done.code === "googleConnectionService:notMember")
+    await endAccess(client, { userId, refreshToken }, now, () => Promise.resolve(session));
+  else if (!(await sharesGrant(userId, session, now))) await dropToken(client, refreshToken);
   return done;
 };
 
@@ -354,20 +391,14 @@ const forget = async (tx: Tx, conn: GoogleCalendarConnection, by: string) => {
   return isError(done) ? done : token;
 };
 
-/** Revoke at Google after commit, in the background; a failure is logged (the token is forgotten either way). */
-const revokeAfter = (tx: Tx, token: string | null, client: GoogleCalendarClient | null) => {
-  if (!token || !client) return;
-  afterCommit(tx, () =>
-    inCalendarBackground(async () => {
-      const revoked = await client.revoke(token);
-      if (isError(revoked)) logError("calendars: Google revoke failed", revoked);
-    }),
-  );
-};
+/** `endAccess` in the background once `tx` commits (the token is forgotten either way). */
+const endAccessAfter = (tx: Tx, client: GoogleCalendarClient, access: EndedAccess, now: Date) =>
+  afterCommit(tx, () => inCalendarBackground(() => endAccess(client, access, now)));
 
 /**
- * The actor disconnects Google for `groupId`: the token is revoked at
- * Google and forgotten, syncing stops, and the calendar stays in Google.
+ * The actor disconnects Google for `groupId`: the token is forgotten
+ * and revoked at Google (`endAccess`), syncing stops, and the calendar stays
+ * in Google.
  */
 export const disconnect = async (ctx: ServiceContext, groupId: string, opts: Opts = {}) => {
   const client = opts.client === undefined ? getGoogleCalendarClient() : opts.client;
@@ -381,18 +412,20 @@ export const disconnect = async (ctx: ServiceContext, groupId: string, opts: Opt
     return isError(token) ? token : { id: row.id, token };
   }, ctx);
   if (isError(ended)) return ended;
-  // Awaited here (the member asked), unlike a removal's.
   if (ended.token && client) {
-    const revoked = await client.revoke(ended.token);
-    if (isError(revoked)) logError("calendars: Google revoke failed", revoked, { recordId: ended.id });
+    const access = { userId, refreshToken: ended.token, recordId: ended.id };
+    const now = opts.now ?? new Date();
+    // Awaited here (the member asked), unlike a removal's, unless the caller's transaction is still open.
+    if (ctx.tx) endAccessAfter(ctx.tx, client, access, now);
+    else await endAccess(client, access, now);
   }
   return { groupId, connected: false as const };
 };
 
 /**
  * A member leaving or removed: their Google connection in `groupId` is
- * disconnected in the removal's transaction, and its token revoked once
- * that commits.
+ * disconnected in the removal's transaction, and its token revoked
+ * (`endAccess`) once that commits.
  */
 export const disconnectForMember = async (
   tx: Tx,
@@ -405,6 +438,8 @@ export const disconnectForMember = async (
   if (!row) return null;
   const token = await forget(tx, row, SYSTEM);
   if (isError(token)) return token;
-  revokeAfter(tx, token, opts.client === undefined ? getGoogleCalendarClient() : opts.client);
+  const client = opts.client === undefined ? getGoogleCalendarClient() : opts.client;
+  if (token && client)
+    endAccessAfter(tx, client, { userId, refreshToken: token, recordId: row.id }, new Date());
   return null;
 };

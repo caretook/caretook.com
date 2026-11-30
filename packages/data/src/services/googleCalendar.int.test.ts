@@ -974,29 +974,6 @@ describe("connecting while something else changes it", () => {
     },
   );
 
-  it("revokes a removed member's new token even when another group's connection shares its account", async () => {
-    const { caretaker, group } = await setup();
-    const other = await createWorld({ members: [] });
-    await connect(other.u.owner, other.group.id, OLD);
-    // The same person in both groups: the other group's owner, a caretaker here.
-    ok(
-      await careGroupMemberService.create(system, {
-        groupId: group.id,
-        userId: other.u.owner.user.id,
-        role: "caretaker",
-      }),
-    );
-    const who = other.u.owner;
-    expect(caretaker.user.id).not.toBe(who.user.id);
-    const back = await consent(who, group.id);
-    const client = oneAccount(
-      actingIn("createCalendar", async () => ok(await careGroupMemberService.leave(who.ctx, group.id))),
-    );
-    const done = await googleConnectionService.complete(who.ctx, back, { client });
-    expect(isError(done) && done.code).toBe("googleConnectionService:notMember");
-    expect(google.revoked()).toEqual([NEW]);
-  });
-
   // `held` commits its reconnect only once the other waits for it, so the other began before and acts after.
   it.each(["disconnects", "leaves", "is removed"] as const)(
     "revokes the token a reconnect just stored when its member %s",
@@ -1126,5 +1103,353 @@ describe("connecting while something else changes it", () => {
     } finally {
       logged.mockRestore();
     }
+  });
+});
+
+describe("ending one of a member's connections", () => {
+  const ONE = "1//fake-refresh-one";
+  const TWO = "1//fake-refresh-two";
+  const NEW = "1//fake-refresh-new";
+  type Who = Awaited<ReturnType<typeof createUser>>;
+  type Ends = (who: Who, groupId: string) => Promise<unknown>;
+
+  /**
+   * The fake with Google's grants: the tokens of one account see each other's
+   * calendars (so do its tokens of another member), and revoking one ends
+   * them all. A token is of the account named in `accounts`, else of `pat`.
+   */
+  const granting = (accounts: Record<string, string> = {}) => {
+    const base = { ...google };
+    const accountOf = (token: string) => accounts[token] ?? "pat";
+    const given = new Set<string>();
+    const calendarAccounts = new Map<string, string>();
+    const asked: { token: string; calendarId: string }[] = [];
+    const client: GoogleCalendarClient = {
+      ...base,
+      exchangeCode: async (args) => {
+        const tokens = await base.exchangeCode(args);
+        if (!isError(tokens) && tokens.refreshToken) given.add(tokens.refreshToken);
+        return tokens;
+      },
+      refresh: async (token) => {
+        const session = await base.refresh(token);
+        if (isError(session)) return session;
+        return {
+          ...session,
+          createCalendar: async (args) => {
+            const made = await session.createCalendar(args);
+            if (!isError(made)) calendarAccounts.set(made.id, accountOf(token));
+            return made;
+          },
+          listWindow: async (calendarId, from, to) => {
+            asked.push({ token, calendarId });
+            const seen = await session.listWindow(calendarId, from, to);
+            const own = calendarAccounts.get(calendarId) === accountOf(token);
+            return isError(seen) && seen.code === "googleCalendar:notFound" && own ? [] : seen;
+          },
+        };
+      },
+      revoke: async (token) => {
+        const revoked = await base.revoke(token);
+        if (!isError(revoked))
+          for (const other of given) if (accountOf(other) === accountOf(token)) base.revokeAccess(other);
+        return revoked;
+      },
+    };
+    setGoogleCalendarClient(client);
+    const works = async (token: string) => !isError(await base.refresh(token));
+    return { client, asked, works };
+  };
+
+  /** The same member in two groups (an owner of neither). */
+  const inTwoGroups = async () => {
+    const who = await createUser("member");
+    const one = await createWorld({ members: [] });
+    const two = await createWorld({ members: [] });
+    for (const { groupId } of [one, two])
+      ok(await careGroupMemberService.create(system, { groupId, userId: who.user.id, role: "caretaker" }));
+    return { who, one, two };
+  };
+  /** Connected in both, with a token each. */
+  const connectedInTwo = async (accounts: Record<string, string> = {}) => {
+    const fake = granting(accounts);
+    const world = await inTwoGroups();
+    const first = await connect(world.who, world.one.groupId, ONE);
+    const second = await connect(world.who, world.two.groupId, TWO);
+    fake.asked.length = 0;
+    return { ...world, ...fake, first, second };
+  };
+  const consent = async (who: Who, groupId: string) => {
+    const started = ok(await googleConnectionService.start(who.ctx, groupId));
+    const state = new URL(started.url).searchParams.get("state")!;
+    return { state, code: google.grant({ refreshToken: NEW }) };
+  };
+  const disconnects: Ends = async (who, groupId) =>
+    expect(ok(await googleConnectionService.disconnect(who.ctx, groupId))).toEqual({
+      groupId,
+      connected: false,
+    });
+  const leaves: Ends = async (who, groupId) => ok(await careGroupMemberService.leave(who.ctx, groupId));
+  const isRemoved: Ends = async (who, groupId) => {
+    const [membership] = ok(
+      await careGroupMemberService.list(system, {
+        filter: { groupId: { type: "eq", value: groupId }, userId: { type: "eq", value: who.user.id } },
+      }),
+    ).data;
+    ok(await careGroupMemberService.remove(system, membership!.id));
+  };
+  const ways = [
+    ["disconnects", disconnects],
+    ["leaves", leaves],
+    ["is removed", isRemoved],
+  ] as const;
+
+  it.each(ways)(
+    "keeps the other group's connection when its member %s, and the last one ends the access",
+    async (_how, end) => {
+      const { who, one, two, first, second, works, asked } = await connectedInTwo();
+      await end(who, one.groupId);
+      await settled();
+      expect(await connectionRow(first.id)).toMatchObject({ refreshTokenSealed: null, syncToken: null });
+      expect(await linksOf(first)).toEqual([]);
+      expect(await jobsOf(first)).toEqual([]);
+      expect(google.revoked()).toEqual([]);
+      expect(await works(TWO)).toBe(true);
+      expect(asked).toEqual([{ token: ONE, calendarId: second.calendarId }]);
+
+      await end(who, two.groupId);
+      await settled();
+      expect(google.revoked()).toEqual([TWO]);
+      expect(await works(ONE)).toBe(false);
+    },
+  );
+
+  it("keeps the other group's connection when a connect's member was removed meanwhile", async () => {
+    const { client, works } = granting();
+    const { who, one, two } = await inTwoGroups();
+    await connect(who, two.groupId, TWO);
+    const back = await consent(who, one.groupId);
+    const done = await googleConnectionService.complete(who.ctx, back, {
+      client: {
+        ...client,
+        exchangeCode: async (args) => {
+          const tokens = await client.exchangeCode(args);
+          await isRemoved(who, one.groupId);
+          return tokens;
+        },
+      },
+    });
+    expect(isError(done) && done.code).toBe("googleConnectionService:notMember");
+    expect(google.revoked()).toEqual([]);
+    expect(await works(TWO)).toBe(true);
+
+    await disconnects(who, two.groupId);
+    expect(await works(NEW)).toBe(false);
+  });
+
+  it("revokes a removed member's new token when it can't be told whether another connection shares it", async () => {
+    const { client } = granting();
+    const { who, one, two } = await inTwoGroups();
+    await connect(who, two.groupId, TWO);
+    const back = await consent(who, one.groupId);
+    const done = await googleConnectionService.complete(who.ctx, back, {
+      client: {
+        ...client,
+        exchangeCode: async (args) => {
+          const tokens = await client.exchangeCode(args);
+          await isRemoved(who, one.groupId);
+          google.failCalls(true, "listWindow");
+          return tokens;
+        },
+      },
+    });
+    expect(isError(done) && done.code).toBe("googleConnectionService:notMember");
+    expect(google.revoked()).toEqual([NEW]);
+  });
+
+  it.each(ways)(
+    "revokes when the other connection is of another account and its member %s",
+    async (_how, end) => {
+      const { who, one, works, asked } = await connectedInTwo({ [TWO]: "pat-work" });
+      await end(who, one.groupId);
+      await settled();
+      expect(google.revoked()).toEqual([ONE]);
+      expect(await works(TWO)).toBe(true);
+      // The other account's own token isn't used to find out.
+      expect(asked.map(({ token }) => token)).toEqual([ONE]);
+    },
+  );
+
+  it.each(ways)("asks nothing about another member's connection when its member %s", async (_how, end) => {
+    const { asked } = granting();
+    const { who, one } = await inTwoGroups();
+    await connect(who, one.groupId, ONE);
+    await connect(one.u.owner, one.groupId, TWO);
+    asked.length = 0;
+    const refreshes = google.calls.refresh;
+    await end(who, one.groupId);
+    await settled();
+    expect(google.revoked()).toEqual([ONE]);
+    expect(asked).toEqual([]);
+    expect(google.calls.refresh).toBe(refreshes);
+  });
+
+  it("doesn't count a connection Google already refuses", async () => {
+    const { who, one, second } = await connectedInTwo();
+    await getDb()
+      .update(googleCalendarConnectionSchema)
+      .set({ lastError: "revoked" })
+      .where(eq(googleCalendarConnectionSchema.id, second.id));
+    await disconnects(who, one.groupId);
+    expect(google.revoked()).toEqual([ONE]);
+  });
+
+  it("finds the one that shares the account past one it can't be told of", async () => {
+    const { who, one, two, second, client, works } = await connectedInTwo();
+    const three = await createWorld({ members: [] });
+    ok(
+      await careGroupMemberService.create(system, {
+        groupId: three.groupId,
+        userId: who.user.id,
+        role: "viewer",
+      }),
+    );
+    const third = await connect(who, three.groupId, NEW);
+    // Whichever is asked about first fails; the other answers.
+    let failed = false;
+    const flaky: GoogleCalendarClient = {
+      ...client,
+      refresh: async (token) => {
+        const session = await client.refresh(token);
+        if (isError(session)) return session;
+        return {
+          ...session,
+          listWindow: (...args) => {
+            expect([second.calendarId, third.calendarId]).toContain(args[0]);
+            if (failed) return session.listWindow(...args);
+            failed = true;
+            return Promise.resolve(newError({ code: "googleCalendar:failed" }));
+          },
+        };
+      },
+    };
+    ok(await googleConnectionService.disconnect(who.ctx, one.groupId, { client: flaky }));
+    expect(failed).toBe(true);
+    expect(google.revoked()).toEqual([]);
+    expect(await works(TWO)).toBe(true);
+    expect(ok(await googleConnectionService.status(who.ctx, two.groupId))).toMatchObject({ connected: true });
+  });
+
+  const unsure: [string, (client: GoogleCalendarClient) => GoogleCalendarClient][] = [
+    [
+      "Google is down",
+      (client) => ({
+        ...client,
+        refresh: () => Promise.resolve(newError({ code: "googleCalendar:failed" })),
+      }),
+    ],
+    [
+      "the token is refused",
+      (client) => ({
+        ...client,
+        refresh: () => Promise.resolve(newError({ code: "googleCalendar:revoked" })),
+      }),
+    ],
+    ["the check throws", (client) => ({ ...client, refresh: () => Promise.reject(new Error(`no ${ONE}`)) })],
+    [
+      "the calendar can't be read",
+      (client) => ({
+        ...client,
+        refresh: async (token) => {
+          const session = await client.refresh(token);
+          if (isError(session)) return session;
+          return {
+            ...session,
+            listWindow: () => Promise.resolve(newError({ code: "googleCalendar:failed" })),
+          };
+        },
+      }),
+    ],
+  ];
+  it.each(unsure.flatMap(([why, broken]) => ways.map(([how, end]) => [why, how, broken, end] as const)))(
+    "revokes, and nothing fails, when %s as its member %s",
+    async (_why, _how, broken, end) => {
+      const { who, one, client, first } = await connectedInTwo();
+      setGoogleCalendarClient(broken(client));
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      try {
+        await end(who, one.groupId);
+        await settled();
+        expect(JSON.stringify(logged.mock.calls)).not.toContain("fake-refresh");
+      } finally {
+        logged.mockRestore();
+      }
+      expect(google.revoked()).toEqual([ONE]);
+      expect((await connectionRow(first.id)).disconnectedAt).not.toBeNull();
+    },
+  );
+
+  it("revokes when the last two are disconnected at once, whichever commits last", async () => {
+    const { who, one, two, client, works } = await connectedInTwo();
+    // The second ends while the first asks: it found the second live, and leaves the grant to it.
+    let ended = false;
+    const meeting: GoogleCalendarClient = {
+      ...client,
+      refresh: async (token) => {
+        const session = await client.refresh(token);
+        if (isError(session) || token !== ONE) return session;
+        return {
+          ...session,
+          listWindow: async (...args) => {
+            const seen = await session.listWindow(...args);
+            ended = true;
+            await disconnects(who, two.groupId);
+            return seen;
+          },
+        };
+      },
+    };
+    ok(await googleConnectionService.disconnect(who.ctx, one.groupId, { client: meeting }));
+    expect(ended).toBe(true);
+    expect(google.revoked()).toEqual([TWO]);
+    expect(await works(ONE)).toBe(false);
+    expect(await works(TWO)).toBe(false);
+  });
+
+  it("revokes when two disconnects ask at the same moment", async () => {
+    const { who, one, two, works } = await connectedInTwo();
+    await Promise.all([disconnects(who, one.groupId), disconnects(who, two.groupId)]);
+    expect(google.revoked().length).toBeGreaterThan(0);
+    expect(await works(ONE)).toBe(false);
+    expect(await works(TWO)).toBe(false);
+  });
+
+  it("revokes when one transaction ends both, deciding only once it commits", async () => {
+    const { who, one, two, works } = await connectedInTwo();
+    const ended = await withTransaction(async (tx) => {
+      for (const { groupId } of [one, two])
+        ok(await googleConnectionService.disconnectForMember(tx, groupId, who.user.id));
+      expect(pending).toEqual([]);
+      return true;
+    });
+    expect(ended).toBe(true);
+    await settled();
+    expect(google.revoked().length).toBeGreaterThan(0);
+    expect(await works(ONE)).toBe(false);
+    expect(await works(TWO)).toBe(false);
+  });
+
+  it("decides a disconnect in a caller's transaction once that commits", async () => {
+    const { who, one, two, works } = await connectedInTwo();
+    const ended = await withTransaction(async (tx) => {
+      for (const { groupId } of [one, two])
+        ok(await googleConnectionService.disconnect({ ...who.ctx, tx }, groupId));
+      expect(google.revoked()).toEqual([]);
+      return true;
+    });
+    expect(ended).toBe(true);
+    await settled();
+    expect(await works(ONE)).toBe(false);
+    expect(await works(TWO)).toBe(false);
   });
 });
