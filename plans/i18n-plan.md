@@ -10,7 +10,9 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now:** start conditions met (B-249, B-248, B-221 landed; registry: no other topic running; row `alone`). Wave 1: slice 1 starting (agent on opus). B-209 (multiple languages for all text) claimed with it; B-378 (file the follow-ups) goes with slice 11.
+**Now:** start conditions met (registry: no other topic running; row `alone`). B-209 claimed; B-378 (file the follow-ups) goes with slice 11. **Wave 1, slice 1 (worktree `i18n-1`, in two parts after the first agent ran out of context; opus):** part A, the server-safe core, done and checked (ae4155442, 227165c4d; on `slice/i18n/1`, not merged). Part B, the web runtime and the sign-in screens: started (agent on opus). Part C, pickers, lint rule, e2e step, budget: after B, same worktree. Slice 1 merges only when C hands off.
+
+**Rulings on slice 1 (2026-11-30):** sign-in, its second step and `AuthCard` are slice 1's; the bodies of join, invite, reset and verify go to slice 3. `/sign-in` is client-only, so the server can only send `lang`, the title and the fallback's text in Spanish; the e2e step asserts that, then the hydrated Spanish page (say so in the landing report). `lang` stays `en` on marketing and `/admin` for now. English text ships with its screen (a `useText(namespace)` hook), only `common` in the entry. Spanish chunks stay out of the service worker's install list. `eslint-plugin-i18next` seems dead on ESLint 10: part C proves it or writes the local rule and drops the dependency.
 
 **Plan drift (the plan is from 2026-11-21; 8,821 commits since).** Commands it names: `pnpm prd …` is now `risa …`. "Appointment" is "Event" on screens. Areas newer than the plan, owner to settle before wave 3 (slice 7 takes "any remaining `/app` route" by default): `booklet`, `tags`, `setup` and the getting-started card, `jot`, `care-periods`, account security, the connectors' consent screens. Recheck sizes of slices 3 to 7 before spawning; a slice over budget goes back to the planner. Slice 8's migration is generated on the base then.
 
