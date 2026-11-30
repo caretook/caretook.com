@@ -8,11 +8,11 @@
 
 **Landing mode:** run everything through (2026-11-29, dispatcher-started run-through). The planning hold was lifted before the start.
 
-**Now (hand-over):** all five slices merged, B-1076 and B-1079 done, docs folded (data-layer, sync). No slice, no fix agent in flight; slice worktrees `code-health-7-1` to `-5` kept until green.
+**Now (hand-over):** all five slices merged, B-1076 and B-1079 done, docs folded (data-layer, sync). No slice, no fix agent in flight; slice worktrees removed (green).
 
-- **Wave run:** on d9a74d229 `flake` (integration: accountDelete, symptomEntryType; files this branch doesn't touch; passed on rerun). On a51128634 and 0c1c84c3 `file`: `timelineHeader` stopped by CI's watchdog, B-1219, fixed by fixes-bug (3f93789bc), now synced. **Verdict on 5c449b5b: exit 0 (run the wave's gate peek for the line).** If a shard still stops on `timelineHeader`, it isn't that timer: send the run link to fixes-bug (Capt Saru) and the backlog session. No `--force`, no lower tier, no scripts/ci edit (backlog session agrees, 2026-11-29).
+- **Wave run:** on d9a74d229 `flake` (integration: accountDelete, symptomEntryType; files this branch doesn't touch; passed on rerun). On a51128634 and 0c1c84c3 `file`: `timelineHeader` stopped by CI's watchdog, B-1219, fixed by fixes-bug (3f93789bc), now synced. **Verdict on 5c449b5b: green** (run 46353565140; `risa ci gate … --peek` exits 0). If a shard still stops on `timelineHeader`, it isn't that timer: send the run link to fixes-bug (Capt Saru) and the backlog session. No `--force`, no lower tier, no scripts/ci edit (backlog session agrees, 2026-11-29).
 - **Browser checks** (`risa browser --changed --base dev`: roundtrip, live-notes): passed before and after the first dev sync; passed after the second too (2026-11-29, 5c449b5b).
-- **Next:** on a green verdict: `risa rm` the slice worktrees, `risa pr`, `risa review --wait`, triage, `risa land code-health-7 --tier components -m "refactor(code-health-7): …(B-1076, B-1079)"`, landing report (`risa ask --report`), `risa status-trim`, `risa rm code-health-7` last (the last wave: all slices land together).
+- **Next:** start here: `risa pr`, `risa review --wait`, triage, `risa land code-health-7 --tier components -m "refactor(code-health-7): …(B-1076, B-1079)"`, landing report (`risa ask --report`), `risa status-trim`, `risa rm code-health-7` last (the last wave: all slices land together).
 - **For the landing report:** refactor only, nothing a screen shows changes; slice 4 compared every path of `upsert`/`upsertOccurrence`; the null-row path returns `WROTE_NOTHING` after a write, as before; B-752's note was corrected.
 
 | Slice | Wave | State  | Merge into `prd/code-health-7` (slice commits) |
