@@ -1,19 +1,37 @@
 import type { GroupRoleName } from "../constants";
 import type { Tx } from "../db";
 
-import { sql } from "drizzle-orm";
-import { describe, expect, it, vi } from "vitest";
+import { randomUUID } from "node:crypto";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createUser, createWorld, ok, system } from "../../test/fixtures";
 import { GROUP_ROLE_NAMES } from "../constants";
 import { getDb, withTransaction } from "../db";
-import { isError } from "../errors";
+import {
+  careGroupInviteSchema,
+  connectorGrantSchema,
+  googleCalendarConnectionSchema,
+  memberCalendarSettingSchema,
+  oauthClientSchema,
+  reminderOverrideSchema,
+  todoSchema,
+} from "../db/schema";
+import { isError, newError } from "../errors";
+import { fakeGoogleCalendar, setCalendarBackgroundRunner, setGoogleCalendarClient } from "../google";
 import { careGroupMemberModel } from "../models";
 import {
+  calendarSettingService,
+  careGroupInviteService,
   careGroupMemberService,
   careGroupService,
+  connectorGrantService,
   emergencyContactService,
+  googleConnectionService,
   memberSharingService,
+  timelineEntryService,
+  todoService,
   userContactService,
+  userService,
 } from ".";
 
 // The member role matrix: every role, and a user
@@ -195,6 +213,231 @@ describe("careGroupMemberService.leave", () => {
       "careGroupMemberService:notFound",
     );
     expect(await w.roles()).toEqual(w.SEEDED);
+  });
+});
+
+describe("the hand-over", () => {
+  it("lets an owner make another member owner, demote themselves, then leave", async () => {
+    const w = await matrixWorld();
+    const owner = w.u.owner.ctx;
+    ok(await careGroupMemberService.updateRole(owner, { id: w.ids.caretaker, role: "owner" }));
+    ok(await careGroupMemberService.updateRole(owner, { id: w.ids.owner, role: "viewer" }));
+    expect(await w.roles()).toEqual({ ...w.SEEDED, owner: "viewer", caretaker: "owner" });
+
+    ok(await careGroupMemberService.leave(owner, w.groupId));
+    expect(await careGroupService.getById(owner, w.groupId)).toBeNull();
+    expect(await w.roles()).toEqual({ ...w.SEEDED, owner: null, caretaker: "owner" });
+    // The new owner holds the group: they can do what only an owner can.
+    ok(await careGroupMemberService.updateRole(w.u.caretaker.ctx, { id: w.ids.admin, role: "owner" }));
+  });
+});
+
+// What ends with a membership: one set of steps for a member who goes
+// (`remove`, which keeps their name on their open todos) and for an account
+// being deleted (which keeps no name).
+describe("careGroupMemberService.leaveSteps", () => {
+  const google = fakeGoogleCalendar();
+  let pending: Promise<unknown>[] = [];
+  /** Wait for the work started after a commit (Google's revoke). */
+  const settled = async () => {
+    while (pending.length) await Promise.all(pending.splice(0));
+  };
+  beforeAll(() => {
+    setCalendarBackgroundRunner((work) => pending.push(work));
+    setGoogleCalendarClient(google);
+  });
+  afterAll(() => {
+    setCalendarBackgroundRunner(null);
+    setGoogleCalendarClient(undefined);
+  });
+
+  /** A group whose admin and owner each have one of everything that ends with a membership. */
+  const busyWorld = async () => {
+    const w = await createWorld({ members: ["admin"] });
+    const { groupId } = w;
+    const clientId = `client-${randomUUID()}`;
+    const redirectUri = "https://assistant.example.com/oauth/callback";
+    await getDb()
+      .insert(oauthClientSchema)
+      .values({
+        clientId,
+        name: "Test Assistant",
+        redirectUris: [redirectUri],
+        tokenEndpointAuthMethod: "none",
+        scopes: ["group:read", "group:write", "offline_access"],
+      });
+    ok(
+      await careGroupService.update(system, {
+        filter: { id: { type: "eq", value: groupId } },
+        data: { connectorsEnabled: true },
+      }),
+    );
+    const entry = ok(
+      await timelineEntryService.create(w.u.owner.ctx, {
+        groupId,
+        kind: "note",
+        title: "Ate lunch",
+        occurredAt: "2026-11-17T12:00:00-08:00",
+        timeZone: "America/Los_Angeles",
+      }),
+    )!;
+    const refreshTokenOf = (userId: string) => `1//fake-refresh-${userId}`;
+    for (const { user, ctx } of [w.u.admin, w.u.owner]) {
+      ok(await connectorGrantService.grant(ctx, { clientId, groupId, scope: "read", redirectUri }));
+      ok(await calendarSettingService.update(ctx, groupId, { remindersOn: true }));
+      await getDb().insert(reminderOverrideSchema).values({
+        userId: user.id,
+        groupId,
+        entryId: entry.id,
+        mode: "mute",
+        createdBy: user.id,
+        updatedBy: user.id,
+      });
+      const started = ok(await googleConnectionService.start(ctx, groupId));
+      const state = new URL(started.url).searchParams.get("state")!;
+      const code = google.grant({ refreshToken: refreshTokenOf(user.id) });
+      ok(await googleConnectionService.complete(ctx, { code, state }));
+      await settled();
+      const email = `invited-${randomUUID().slice(0, 8)}@example.com`;
+      ok(await careGroupInviteService.createEmail(ctx, { groupId, email, role: "viewer", attested: true }));
+      ok(await careGroupInviteService.createLink(ctx, { groupId, role: "viewer", attested: true }));
+    }
+    const assigneeId = w.u.admin.user.id;
+    const open = ok(
+      await todoService.create(w.u.owner.ctx, { groupId, title: "Refill the pill box", assigneeId }),
+    )!;
+    const done = ok(
+      await todoService.create(w.u.owner.ctx, { groupId, title: "Call the pharmacy", assigneeId }),
+    )!;
+    ok(await todoService.complete(w.u.admin.ctx, done.id));
+
+    /** What's left of `who`'s in the group, and whether Google was told. */
+    const heldBy = async (who: { user: { id: string } }) => {
+      const db = getDb();
+      const id = who.user.id;
+      return {
+        grants: await db.$count(
+          connectorGrantSchema,
+          and(
+            eq(connectorGrantSchema.groupId, groupId),
+            eq(connectorGrantSchema.userId, id),
+            isNull(connectorGrantSchema.revokedAt),
+          ),
+        ),
+        settings: await db.$count(
+          memberCalendarSettingSchema,
+          and(eq(memberCalendarSettingSchema.groupId, groupId), eq(memberCalendarSettingSchema.userId, id)),
+        ),
+        overrides: await db.$count(
+          reminderOverrideSchema,
+          and(eq(reminderOverrideSchema.groupId, groupId), eq(reminderOverrideSchema.userId, id)),
+        ),
+        google: await db.$count(
+          googleCalendarConnectionSchema,
+          and(
+            eq(googleCalendarConnectionSchema.groupId, groupId),
+            eq(googleCalendarConnectionSchema.userId, id),
+            isNull(googleCalendarConnectionSchema.disconnectedAt),
+          ),
+        ),
+        googleRevoked: google.revoked().includes(refreshTokenOf(id)),
+        invites: (
+          await db
+            .select({ kind: careGroupInviteSchema.kind, status: careGroupInviteSchema.status })
+            .from(careGroupInviteSchema)
+            .where(and(eq(careGroupInviteSchema.groupId, groupId), eq(careGroupInviteSchema.createdBy, id)))
+            .orderBy(asc(careGroupInviteSchema.kind))
+        ).map((i) => `${i.kind} ${i.status}`),
+      };
+    };
+    const assigneeOf = async (id: string) =>
+      (
+        await getDb()
+          .select({ assigneeId: todoSchema.assigneeId, assigneeName: todoSchema.assigneeName })
+          .from(todoSchema)
+          .where(eq(todoSchema.id, id))
+      )[0];
+    return { ...w, open, done, heldBy, assigneeOf };
+  };
+
+  const HELD = {
+    grants: 1,
+    settings: 1,
+    overrides: 1,
+    google: 1,
+    googleRevoked: false,
+    invites: ["email pending", "link pending"],
+  };
+  const ENDED = {
+    grants: 0,
+    settings: 0,
+    overrides: 0,
+    google: 0,
+    googleRevoked: true,
+    invites: ["email revoked", "link revoked"],
+  };
+
+  it("ends everything of theirs and types no name into their open todos with keepName: false", async () => {
+    const w = await busyWorld();
+    const { admin, owner } = w.u;
+    expect(await w.heldBy(admin)).toEqual(HELD);
+
+    const left = await withTransaction((tx) =>
+      careGroupMemberService.leaveSteps(tx, { groupId: w.groupId, userId: admin.user.id, keepName: false }),
+    );
+    expect(codeOf(left)).toBe("ok");
+    await settled();
+    expect(await w.heldBy(admin)).toEqual(ENDED);
+    expect(await w.heldBy(owner)).toEqual(HELD);
+    // The membership is the caller's, and the todos wait for the account row.
+    expect(await w.membershipOf(admin)).toMatchObject({ role: "admin" });
+    expect(await w.assigneeOf(w.open.id)).toEqual({ assigneeId: admin.user.id, assigneeName: null });
+
+    ok(await userService.remove(system, { filter: { id: { type: "eq", value: admin.user.id } } }));
+    expect(await w.assigneeOf(w.open.id)).toEqual({ assigneeId: null, assigneeName: null });
+    expect(await w.assigneeOf(w.done.id)).toEqual({ assigneeId: null, assigneeName: null });
+  });
+
+  it("revokes nothing at Google when the caller's transaction rolls back", async () => {
+    const w = await busyWorld();
+    const { admin } = w.u;
+    const left = await withTransaction(async (tx) => {
+      ok(
+        await careGroupMemberService.leaveSteps(tx, {
+          groupId: w.groupId,
+          userId: admin.user.id,
+          keepName: false,
+        }),
+      );
+      return newError({ code: "careGroupMemberService:notFound" });
+    });
+    expect(codeOf(left)).toBe("careGroupMemberService:notFound");
+    await settled();
+    expect(await w.heldBy(admin)).toEqual(HELD);
+  });
+
+  it("has nothing to do for a member with none of it", async () => {
+    const w = await createWorld({ members: ["viewer"] });
+    const left = await withTransaction((tx) =>
+      careGroupMemberService.leaveSteps(tx, {
+        groupId: w.groupId,
+        userId: w.u.viewer.user.id,
+        keepName: false,
+      }),
+    );
+    expect(left).toBeNull();
+  });
+
+  it("runs in `remove`, which keeps their name on their open todos", async () => {
+    const w = await busyWorld();
+    const { admin, owner } = w.u;
+    const { id } = await w.membershipOf(admin);
+    ok(await careGroupMemberService.remove(owner.ctx, id));
+    await settled();
+    expect(await w.heldBy(admin)).toEqual(ENDED);
+    expect(await w.heldBy(owner)).toEqual(HELD);
+    expect(await w.assigneeOf(w.open.id)).toEqual({ assigneeId: null, assigneeName: "admin" });
+    expect(await w.assigneeOf(w.done.id)).toEqual({ assigneeId: admin.user.id, assigneeName: null });
   });
 });
 
