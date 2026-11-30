@@ -11,8 +11,9 @@ export type MailConfig = {
   /** Outside production, the only addresses (or `@domain`s) Resend may mail. */
   allowlist: readonly string[];
   /**
-   * Whether Resend mails only the allowlist: outside production, and on
-   * staging (`APP_ENV=staging`), which runs as production otherwise.
+   * Whether Resend mails only the allowlist: everywhere but a production
+   * build with `APP_ENV=production`. Staging runs as production otherwise, so
+   * a missing or mistyped `APP_ENV` must not mail everyone (B-346).
    */
   allowlisted: boolean;
 };
@@ -85,7 +86,7 @@ export const getMailConfig = (env: NodeJS.ProcessEnv = process.env): MailConfig 
     from: env.MAIL_FROM?.trim() || DEFAULT_FROM,
     resendApiKey,
     allowlist: parseAllowlist(env.MAIL_ALLOWLIST),
-    allowlisted: !production || env.APP_ENV?.trim() === "staging",
+    allowlisted: !production || env.APP_ENV?.trim() !== "production",
   };
 };
 

@@ -257,12 +257,21 @@ describe("getMailConfig", () => {
 
   it("allowlists outside production and on staging, which runs as production (hosting slice 1)", () => {
     const resend = { NODE_ENV: "production", APP_URL, RESEND_API_KEY: "re_x" } as const;
-    expect(getMailConfig(resend).allowlisted).toBe(false);
     expect(getMailConfig({ ...resend, APP_ENV: "production" }).allowlisted).toBe(false);
+    expect(getMailConfig({ ...resend, APP_ENV: " production " }).allowlisted).toBe(false);
     expect(getMailConfig({ ...resend, APP_ENV: "staging" }).allowlisted).toBe(true);
     expect(getMailConfig({ NODE_ENV: "development" }).allowlisted).toBe(true);
     expect(getMailConfig({ NODE_ENV: "test" }).allowlisted).toBe(true);
   });
+
+  it.each([undefined, "", " ", "prod", "Production", "stagin"])(
+    "allowlists in production when APP_ENV is missing or mistyped (%j)",
+    (appEnv) => {
+      const env = { NODE_ENV: "production", APP_URL, RESEND_API_KEY: "re_x", APP_ENV: appEnv } as const;
+      expect(getMailConfig(env).allowlisted).toBe(true);
+      expect(getMailConfig({ ...env, VERCEL: "1" }).allowlisted).toBe(true);
+    },
+  );
 
   it("trims a trailing slash from APP_URL", () => {
     expect(getMailConfig({ NODE_ENV: "test", APP_URL: "http://localhost:6873/" }).appUrl).toBe(
