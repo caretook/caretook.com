@@ -258,6 +258,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1203 | bug | triaged | data-rights-3 |  | After an account is deleted, another signed-in device with unsent changes may keep its closed local copy with no owner left to reopen it |
 | B-1204 | change | triaged | data-rights-3 |  | No integration test calls account.delete and account.deleteBlockers through the router (only the service and the card are tested) |
 | B-1207 | bug | triaged | data-rights-3 |  | Group deletion mail leftovers: a non-sensitive row in sending keeps its body until the purge, a batch already claimed can still send once, and the purge's undated statement was never EXPLAINed |
+| B-1230 | bug | triaged | fixes-tooling |  | CI component shards run close to their 360 s cutoff: a run with every test passing can fail on time |
 
 ## Items
 
@@ -1071,3 +1072,12 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 
 - 2026-11-29 (prd/fixes-bug): Rest of B-1201 (ask a610 left these out). Emptying sending rows needs deliverDue to refuse an emptied body, else a clock skew sends a blank email. Batch: up to 100 rows are held in memory, so a row claimed before the deletion commits goes out once; a fix re-reads per send. Clock skew: expires_at is the database's now(), compared with Date.now().
 - 2026-11-29 (Robert Bo Davis): Moved from fixes-bug, 2026-11-29 (retention after a deletion, like B-1192), on prd-fixes-bug's advice. An agent's edit for its sibling B-1201 was denied there and the user's answer to a610 covers only B-1201's files: these edits may need the user's own approval; moving it grants none.
+
+### B-1230 · bug · CI component shards run close to their 360 s cutoff: a run with every test passing can fail on time
+
+- status: triaged
+- prd: fixes-tooling
+- owner:
+- commit:
+
+- 2026-11-30 (prd/i18n): Seen on prd/i18n run 46393929014 (tip d792c2f5, 2026-11-30): components-5, 61 files and 649 tests all passed, step 362 s against the 360 s cutoff (aim 300 s); shards 3 and 4 warned at 310 and 339 s. Whole-job shard times over the five CI runs before it (job seconds, not the step's): 226 to 380, varying by runner. Cause not established: runner noise or growth in the suite. Slowest file in that shard: timelineHeader.browser.test.tsx, listed twice at 44 s and 43 s.
