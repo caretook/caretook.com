@@ -10,7 +10,15 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now:** start conditions met (registry: no other topic running; row `alone`). B-209 claimed; B-378 (file the follow-ups) goes with slice 11. **Wave 1, slice 1 (worktree `i18n-1`, in two parts after the first agent ran out of context; opus):** part A, the server-safe core, done and checked (ae4155442, 227165c4d; on `slice/i18n/1`, not merged). Part B (the web runtime and sign-in), written by one agent, proven by the next (B2; commits to 0d4d6d122). Web and native builds run and the Spanish chunk is right. **Part C committed (to 70e6d4252): failed-chunk guard, pickers, lint rule (the plugin works; it is blind inside ALL_CAPS variables), e2e step, ceilings = old ceiling + the libraries' measured cost (accepted). The slice check is not yet green on the tip, nor the type-level proof redone: the part C agent was nudged to finish both (it was resumed, so it may be mid-run: `risa watch i18n`).** Then: merge, CI run, land.
+**Now (2026-11-30): slice 1 merged (2011a9c90), wave 1 not yet run in CI.** Registry: no other topic running; row `alone`. B-209 claimed (done only after slice 11); B-378 (file the follow-ups) goes with slice 11. Slice 1's agents are past their context: a fix goes to a fresh `--continue` agent in `i18n-1` (worktree kept until green).
+
+**Next steps:** (1) `risa ci run full --wait` (the proposed tier: a `package.json` changed). (2) Green: `risa rm i18n-1`, `risa sync`, then per the handbook's _Landing a wave_: the lean browser suite is the handbook's step but AGENTS/_Landing_ says never `--suite` without asking, so use `risa browser --changed --base dev` and name `layout-offline` and `first-sync` (mapped to the changed settings files, not run yet). By hand or a check: a signed-in `/app` from a service-worker shell cached in the other language, unchecked. (3) `risa pr i18n`, `risa review i18n --wait`, land (run-through). (4) Docs: `docs/domain/i18n.md` is begun; fold the Docs lists below, then `risa status-trim i18n`. (5) Slice 2.
+
+**Slice 1 evidence:** slice check green on 70e6d4252; type proof shown (missing and extra key fail); `sign-in` browser check 7/7 on its last run (its first failed with `PSYNC_S2302` on a seconds-old stack, cause unproven); root, layout, settings, account, auth component files by hand. Not run: the full `pnpm check`, the suite. Sizes (entry/root/app gzip): 113,646/121,480/365,068 before, 132,141/142,725/385,724 after; ceilings 139,984/148,730/392,954 (old plus the libraries' measured cost; accepted). Landing report must say: e2e doesn't assert the server's body text; `/join` (sign-up), invite, reset, verify stay English until slice 3; the lean suite wasn't run.
+
+**To fold into docs at landing:** i18n: `useText(ns)`, `textOf(ns)` (meta and actions, at call time), `RichText`; the device's order; `text-<lang>-<group>` chunk names are load-bearing (manifest.mjs, serviceWorkerRoutes.ts); `TRANSLATED_FILES` in `scripts/eslint/text-guard.mjs` and the ALL_CAPS blind spot; `Vary: Accept-Language, Cookie`; startup imports `@caretook/data/language`, never `/schema`; a new namespace adds a line to `types.ts`; `loadingText` (a failed text chunk never reloads the page). auth: the cookie `caretook:lang`. app-shell: the Language subpage, `LanguagePicker` in every `AuthCard`, `SavedChoice`. The core: the stack line (`i18next` 27.2.10, `react-i18next` 18.0.3, `eslint-plugin-i18next` 6.1.5). layout: `packages/data/src/i18n/`. `components/i18n`.
+
+**Spanish to review:** `signIn.title` (infinitive) and `heading` (imperative), "venció", "aplicación de autenticación", `signInSent`, `passwordChanged`; glossary terms (persona a tu cuidado, cronología, ronda, Planificador, observador, libreta de cuidado).
 
 **Rulings on slice 1 (2026-11-30):** sign-in, its second step and `AuthCard` are slice 1's; the bodies of join, invite, reset and verify go to slice 3. `/sign-in` is client-only, so the server can only send `lang`, the title and the fallback's text in Spanish; the e2e step asserts that, then the hydrated Spanish page (say so in the landing report). `lang` stays `en` on marketing and `/admin` for now. English text ships with its screen (a `useText(namespace)` hook), only `common` in the entry. Spanish chunks stay out of the service worker's install list. `eslint-plugin-i18next` seems dead on ESLint 10: part C proves it or writes the local rule and drops the dependency.
 
@@ -22,7 +30,7 @@
 
 | Slice | Wave | State       | Merge into `prd/i18n` (slice commits) |
 | ----- | ---- | ----------- | ------------------------------------- |
-| 1     | 1    | started     |                                       |
+| 1     | 1    | merged      | 2011a9c90 (ae4155442..70e6d4252)      |
 | 2     | 2    | not started |                                       |
 | 3     | 3    | not started |                                       |
 | 4     | 3    | not started |                                       |
