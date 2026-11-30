@@ -15,6 +15,8 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { z } from "zod";
+import { medicationText } from "../../../i18n/en/medicationText";
+import { ENGLISH, type Words } from "../../../i18n/words";
 import { careGroupSchema } from "../care-groups/careGroup";
 import { careRecipientSchema } from "../profiles/careRecipient";
 import { audits, id, timestamps } from "../core/columns";
@@ -159,10 +161,11 @@ export type PassLike = {
 const isLive = (pass: PassLike) => !pass.deletedAt;
 
 /** What a deleted pass reads as: its delete cleared its name. */
-export const REMOVED_PASS = "Removed med time";
+export const REMOVED_PASS = medicationText.text.removedPass;
 
 /** A pass's name as screens show it: a deleted one's, cleared, reads `REMOVED_PASS`. */
-export const passLabel = (pass: Pick<PassLike, "name">) => pass.name.trim() || REMOVED_PASS;
+export const passLabel = (pass: Pick<PassLike, "name">, words: Words = ENGLISH) =>
+  pass.name.trim() || words.of(medicationText)("removedPass");
 
 /**
  * Passes in the day's order: by time, then name. The `sort_order` column is
@@ -203,7 +206,8 @@ export const nextSortOrder = (passes: readonly PassLike[]) =>
   );
 
 /** A timing as it reads ("every 4 hours, from when given"), or null at a clock time. */
-export const passTimingText = (timing: PassTiming) => (timing ? intervalText(timing) : null);
+export const passTimingText = (timing: PassTiming, words: Words = ENGLISH) =>
+  timing ? intervalText(timing, words) : null;
 
 /** Whether a schedule has a slot in this pass. */
 export const scheduleHasPass = (schedule: MedicationSchedule, passId: string) =>

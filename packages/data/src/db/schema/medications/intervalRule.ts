@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { medicationText } from "../../../i18n/en/medicationText";
+import { ENGLISH, type Words } from "../../../i18n/words";
 
 // A dose every few hours: every `everyMinutes` of elapsed time, counted from
 // the last due time (`due`) or from when the last dose was answered
@@ -53,11 +55,8 @@ export const intervalWindowMinutes = (everyMinutes: number) =>
 export const intervalAnswerGapMinutes = (everyMinutes: number) =>
   everyMinutes - intervalWindowMinutes(everyMinutes);
 
-const hoursText = (everyMinutes: number) => {
-  const hours = everyMinutes / 60;
-  return hours === 1 ? "every hour" : `every ${hours} hours`;
-};
-
 /** "every 4 hours, from when given", "every hour, from the due time". */
-export const intervalText = ({ everyMinutes, from }: Pick<IntervalRule, "everyMinutes" | "from">) =>
-  `${hoursText(everyMinutes)}, ${from === "given" ? "from when given" : "from the due time"}`;
+export const intervalText = (
+  { everyMinutes, from }: Pick<IntervalRule, "everyMinutes" | "from">,
+  words: Words = ENGLISH,
+): string => words.of(medicationText)(`every.${from}`, { count: everyMinutes / 60 });
