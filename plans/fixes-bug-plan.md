@@ -15,10 +15,10 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State                            | Merge |
-| ----- | ------ | -------------------------------- | ----- |
-| 128   | B-1186 | in flight (worktree, opus agent) |       |
-| 129   | B-1187 | in flight (worktree, opus agent) |       |
+| Slice | Item   | State                            | Merge     |
+| ----- | ------ | -------------------------------- | --------- |
+| 128   | B-1186 | merged                           | a72292cc1 |
+| 129   | B-1187 | in flight (worktree, opus agent) |           |
 
 **Wave 41 landed** (2026-11-29): PR #429 (dev 4eb8397), Codex out of credits (--no-review), CI integration green (run 46284269615) + on the synced tip a32a8498 (run 46284752131); no browser checks needed; to-test `2026-11-29-1140-fixes-bug.md`. B-1135 done (slice 112 merged ff0640f11: the wipe skips `APP_APPEND_ONLY_TABLES`; the audit log has no FKs since 0052). Anchors fixed (slice 106's old inbox path reworded). Slice worktree removed.
 
@@ -34,7 +34,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 49 landed** (2026-11-29): PR #469 (dev 7c68b9622), Codex out of credits (--no-review), CI full green (run 46332926205); landed on an unsynced tip (2 unrelated dev commits; merge typechecked). Browser checks by name: sign-in, marketing pass. To-test `2026-11-29-2015-fixes-bug.md`. Merged: 125 B-1180 (668779139), 126 B-1181 (e37b5c7fb, no code needed, pinned by a test), 127 B-1167 (e9b8bc094; `group_overview` has no ids to say). Docs folded (api, connectors). Slice worktrees removed.
 
-**Wave 50 in flight** (2026-11-29): slices 128 (B-1186) and 129 (B-1187), both opus, parallel (no shared file).
+**Wave 50 in flight** (2026-11-29): slices 128 (B-1186) and 129 (B-1187), both opus, parallel (no shared file). 128 handed off and merged; its leftovers filed as B-1194 (access code's concurrent sign-up 500s) and B-1195 (a one-use link can't be retried after a failed write), for wave 51. Fold at landing (auth.md): every ticket sign-up writes through `createAccount` in one transaction, so a Better Auth user or account create hook or `validateUserInfo` would not run.
 
 **Held:** B-1173 waits (a marker row needs a migration and a live step of the user's); B-750, B-752 (ci-flakes); B-1046 open for report 2. A denied agent edit goes to the user, never to another agent or route. `risa browser` takes one check per call; `risa serve fixes-bug --restart` needs the name.
 
