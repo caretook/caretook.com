@@ -10,7 +10,7 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 to 10 are in `dev` (wave 10: cac6e3c76, PR #516, CI components green, `--no-review`: Codex out of credits; report filed), docs folded.** Wave 11 (44 to 48) started 2026-11-30 after a resume and an up-to-date sync: all five merged; its CI run (full) is next. CI component shards near their 360 s cutoff are B-1230 (components-2 took 341 s in wave 10; noted there). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 to 10 are in `dev` (wave 10: cac6e3c76, PR #516, CI components green, `--no-review`: Codex out of credits; report filed), docs folded.** Wave 11 (44 to 48) started 2026-11-30 after a resume and an up-to-date sync: all five merged; CI full requested on 02815c8fe (running); budget `app` 388,047; browser live-notes and sign-in passed. After green: land --tier full, report, rm worktrees 44-48, rotate. CI component shards near their 360 s cutoff are B-1230 (components-2 took 341 s in wave 10; noted there). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
 
 **Plan skeptic:** **go** (s167); the re-split is final, the `assumed` choices need no question.
 
