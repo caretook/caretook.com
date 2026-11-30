@@ -98,6 +98,28 @@ const isMember = async (db: SyncDb, groupId: string, userId: string) => {
 
 const folded = (name: string | null) => (name ?? "").trim().toLowerCase();
 
+/** A new row, as it's stored: a member's id is the derived one, a typed name's random. */
+export const entryMemberRow = (
+  db: SyncDb,
+  link: {
+    groupId: string;
+    entryId: string;
+    role: EntryMemberRole;
+    userId: string | null;
+    name: string | null;
+  },
+) => {
+  const now = nowTimestamp();
+  return {
+    id: link.userId ? entryMemberId(link.entryId, link.role, link.userId) : crypto.randomUUID(),
+    ...link,
+    createdAt: now,
+    updatedAt: now,
+    createdBy: db.userId,
+    updatedBy: db.userId,
+  };
+};
+
 /**
  * Put someone on an entry, in a role (writers). The entry must be live, the
  * role one that fits it, and a member currently in the group. Idempotent: a
@@ -136,21 +158,9 @@ export const linkMember = async (
   if (!rolesForEntry(entry).includes(role)) return wrongRole;
   if (userId && !(await isMember(db, groupId, userId))) return notMember;
 
-  const id = userId ? entryMemberId(entryId, role, userId) : crypto.randomUUID();
-  const now = nowTimestamp();
-  await db.drizzle.insert(timelineEntryMembers).values({
-    id,
-    groupId,
-    entryId,
-    role,
-    userId,
-    name,
-    createdAt: now,
-    updatedAt: now,
-    createdBy: db.userId,
-    updatedBy: db.userId,
-  });
-  return { ok: true, id };
+  const added = entryMemberRow(db, { groupId, entryId, role, userId, name });
+  await db.drizzle.insert(timelineEntryMembers).values(added);
+  return { ok: true, id: added.id };
 };
 
 /**
