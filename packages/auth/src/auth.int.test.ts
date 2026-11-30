@@ -659,6 +659,24 @@ describe("link sign-up (the ticket path)", () => {
     }
   });
 
+  it("answers a name Postgres can't store alike for an address with an account and a new one", async () => {
+    const answerTo = async (email: string) => {
+      const { inviteId, token } = await createLink(1);
+      const answer = await signUpWithTicket(
+        {
+          ticket: { kind: "invite", token, legal: true },
+          name: "Link\u0000Person",
+          email,
+          password: PASSWORD,
+        },
+        { clientIp: randomIp() },
+      );
+      return { code: isError(answer) ? answer.code : "ok", uses: await useCount(inviteId) };
+    };
+    const { email: known } = await createLogin();
+    expect(await answerTo(known)).toEqual(await answerTo(unknownEmail()));
+  });
+
   it("refuses past the per-link limit as a used-up link", async () => {
     const { token } = await createLink();
     const limits = createAuthLimits({ enabled: true, limits: { linkSignUpLink: 2 } });
@@ -834,6 +852,174 @@ describe("sign-up limits (limits on, low counts)", () => {
     expect(answerOf(await byCode(code.code, refused, { clientIp, limits }))).toMatchObject(usedUpCode);
     expect(await userCount(refused)).toBe(0);
     expect(await codeUses(code.id)).toBe(1);
+  });
+});
+
+describe("a sign-up's input Postgres can't store", () => {
+  const NAME = "Robin Example";
+  const GROUP = { recipientName: "Rowan Example", timeZone: "America/Denver" };
+  const NUL = "\u0000";
+  type Kind = "link" | "email invite" | "code";
+  type Input = { name?: string; group?: NewCareGroupInput; email: string; password?: string };
+
+  /** A ticket of `kind`, what signs up with it, and how often it has been used. */
+  const ticketOf = async (kind: Kind, invited = "") => {
+    const maker = await createUser("storable", kind === "code" ? "admin" : "member");
+    const signUp =
+      (make: (group: NewCareGroupInput) => Parameters<typeof signUpWithTicket>[0]["ticket"]) =>
+      ({ name = NAME, group = GROUP, email, password = PASSWORD }: Input, limits?: Limits) =>
+        signUpWithTicket(
+          { ticket: make(group), name, email, password },
+          { clientIp: limits?.ip ?? randomIp(), ...(limits ? { limits: limits.limits } : {}) },
+        );
+    if (kind === "code") {
+      const { id, code } = ok(
+        await accessCodeService.create(maker.ctx, { label: "Storable", expiresInDays: 7 }),
+      );
+      return {
+        signUp: signUp((group) => ({ kind: "accessCode", code, group, legal: true })),
+        uses: async () =>
+          (await getDb().select().from(accessCodeSchema).where(eq(accessCodeSchema.id, id)))[0]?.useCount,
+      };
+    }
+    const { group } = await createGroup(maker);
+    const { invite, token } = ok(
+      kind === "link"
+        ? await careGroupInviteService.createLink(maker.ctx, { groupId: group.id, role: "viewer" })
+        : await careGroupInviteService.createEmail(maker.ctx, {
+            groupId: group.id,
+            email: invited,
+            role: "caretaker",
+            attested: true,
+          }),
+    );
+    return {
+      signUp: signUp(() => ({ kind: "invite", token, legal: true })),
+      uses: async () =>
+        (await getDb().select().from(careGroupInviteSchema).where(eq(careGroupInviteSchema.id, invite.id)))[0]
+          ?.useCount,
+    };
+  };
+  type Limits = { ip: string; limits: ReturnType<typeof createAuthLimits> };
+
+  /** Accounts with `email`'s inbox (an alias's tag doesn't change it). */
+  const accountCount = async (email: string) =>
+    (
+      await getDb()
+        .select()
+        .from(userSchema)
+        .where(eq(userSchema.emailKey, emailKey(email)))
+    ).length;
+
+  /** Everything a sign-up at `email` could leave: the answer, the ticket's uses, accounts gained, mail. */
+  const outcome = async (kind: Kind, email: string, input: (email: string) => Input) => {
+    const ticket = await ticketOf(kind, email);
+    const before = await accountCount(email);
+    const hash = vi.spyOn((await getAuth().$context).password, "hash");
+    try {
+      const limits = {
+        ip: randomIp(),
+        limits: createAuthLimits({ enabled: true, limits: { signUpIp: 1, signUpDomain: 1000 } }),
+      };
+      const answer = await ticket.signUp(input(email), limits);
+      const result = {
+        answer: isError(answer) ? { code: answer.code, meta: answer.meta } : "ok",
+        hashed: hash.mock.calls.length,
+        uses: await ticket.uses(),
+        gained: (await accountCount(email)) - before,
+        mail: (await mailTo(email)).map((m) => m.name),
+      };
+      // It spent nothing of the IP's one sign-up (example.com is every test's domain, so its limit is high).
+      const next = await (await ticketOf("link")).signUp({ email: unknownEmail() }, limits);
+      return { ...result, next: isError(next) ? next.code : "ok" };
+    } finally {
+      hash.mockRestore();
+    }
+  };
+
+  const refusedWith = (path: string) => ({
+    answer: {
+      code: "accessCodeService:invalid",
+      meta: { issues: [expect.objectContaining({ path }) as unknown] },
+    },
+    hashed: 0,
+    uses: 0,
+    gained: 0,
+    mail: [],
+    next: "ok",
+  });
+
+  const tagged = (email: string, tag: string) => email.replace("@", `+${tag}@`);
+  // Random, so it doesn't compress under the longest key a btree index holds.
+  const longTag = () => Array.from({ length: 200 }, () => crypto.randomUUID()).join("");
+  const anyKind: [string, string, (email: string) => Input][] = [
+    ["a NUL in the name", "name", (email) => ({ email, name: `Robin${NUL}Example` })],
+    ["a NUL in the address", "email", (email) => ({ email: tagged(email, NUL) })],
+    ["an address too long to index", "email", (email) => ({ email: tagged(email, longTag()) })],
+    ["an address that isn't one", "email", (email) => ({ email: tagged(email, "\u0130 \ud800") })],
+  ];
+  const groupFields: typeof anyKind = (
+    ["recipientName", "preferredName", "groupName", "timeZone"] as const
+  ).map((field) => [
+    `a NUL in the group's ${field}`,
+    `group.${field}`,
+    (email) => ({ email, group: { ...GROUP, [field]: `UTC${NUL}` } }),
+  ]);
+  const cases = [
+    ...anyKind.map((c) => ["link", ...c] as const),
+    ...[...anyKind, ...groupFields].map((c) => ["code", ...c] as const),
+  ];
+
+  it.each(cases)(
+    "%s: refuses %s for an address with an account as for a new one, and spends nothing",
+    async (kind, _what, path, input) => {
+      const { email: known } = await createLogin();
+      const forKnown = await outcome(kind, known, input);
+      const forNew = await outcome(kind, unknownEmail(), input);
+      expect(forKnown).toEqual(forNew);
+      expect(forNew).toEqual(refusedWith(path));
+    },
+  );
+
+  it("email invite: refuses a NUL in the name for an address with an account as for a new one", async () => {
+    const input = (email: string) => ({ email, name: `Robin${NUL}Example` });
+    const { email: known } = await createLogin();
+    const forKnown = await outcome("email invite", known, input);
+    expect(forKnown).toEqual(await outcome("email invite", unknownEmail(), input));
+    expect(forKnown).toEqual(refusedWith("name"));
+  });
+
+  it("answers a bad ticket, a wrong address and a weak password first, as with valid input", async () => {
+    const code = async (answer: ReturnType<typeof signUpWithTicket>) => {
+      const result = await answer;
+      return isError(result) ? result.code : "ok";
+    };
+    const bad = { email: unknownEmail(), name: NUL, password: "short" };
+    for (const kind of ["link", "code"] as const) {
+      expect(await code((await ticketOf(kind)).signUp(bad))).toBe("ticket:weakPassword");
+    }
+    const invite = await ticketOf("email invite", unknownEmail());
+    expect(await code(invite.signUp(bad))).toBe("ticket:emailMismatch");
+    const unknown = { kind: "invite", token: "x".repeat(43), legal: true } as const;
+    expect(await code(signUpWithTicket({ ...bad, ticket: unknown }))).toBe("ticket:invalid");
+  });
+
+  // The last ends in half an emoji, which Postgres stores as U+FFFD.
+  it.each([
+    "\u6797\u7f8e\u7389",
+    "\u0645\u0631\u064a\u0645",
+    "Robin \u{1F469}\u200D\u{1F4BB}",
+    "Robin \ud83d",
+  ])("signs up as %j by link and by code, group fields included", async (name) => {
+    for (const kind of ["link", "code"] as const) {
+      const email = unknownEmail();
+      const ticket = await ticketOf(kind);
+      const group = { recipientName: name, preferredName: name, groupName: name, timeZone: "Asia/Taipei" };
+      ok(await ticket.signUp({ email, name, group }));
+      const [row] = await getDb().select().from(userSchema).where(eq(userSchema.email, email));
+      expect(row?.name).toBe(name.toWellFormed());
+      expect(await ticket.uses()).toBe(1);
+    }
   });
 });
 
