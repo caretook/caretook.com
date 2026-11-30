@@ -1,11 +1,13 @@
 import type { DeviceRoute } from "../../../../../test/device";
 
 import { ERRORS } from "@caretook/data/errors";
+import { common } from "@caretook/data/i18n";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as settingsLayout from "../layout/route";
 import { EXPORT_FAILED, EXPORT_OFFLINE } from "./ExportCard";
 import * as account from "./route";
+import { switchSession } from "./sessionWorld";
 import { apiCalls, refusal } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { fixClock, waitUntil } from "../../../../../test/found";
@@ -108,4 +110,15 @@ describe("the Download my data card", () => {
     await expect.element(card().getByRole("alert")).toHaveTextContent(EXPORT_FAILED);
     expect(saved).toEqual([]);
   });
+});
+
+test("the cookie someone else's now: their file is never asked for or saved", async () => {
+  const { calls } = await open(exported);
+  const { refused } = switchSession();
+  await userEvent.click(button());
+  await expect.element(card().getByRole("alert")).toHaveTextContent(common.text.errors.signedOut);
+  expect(refused).toContain("account.export");
+  expect(calls.of("account.export")).toEqual([]);
+  expect(saved).toEqual([]);
+  expect(card().getByRole("status").elements()).toHaveLength(0);
 });

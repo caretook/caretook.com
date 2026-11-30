@@ -26,9 +26,10 @@ const exportFailure = (e: unknown): ActionResult => {
 
 /**
  * Download my data: everything you can read, in every care group, as one JSON
- * file built on the server and saved by the browser. Online only.
+ * file built on the server and saved by the browser. Online only. The call
+ * names the user, so it's refused once the session is someone else's.
  */
-export function ExportCard() {
+export function ExportCard({ userId }: { userId: string }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ActionResult>();
   const reasonId = useId();
@@ -40,7 +41,8 @@ export function ExportCard() {
     setResult(undefined);
     setBusy(true);
     try {
-      saveJson(exportFileName(), await rpc.account.export());
+      const content = await rpc.account.export(undefined, { context: { forUser: userId } });
+      saveJson(exportFileName(), content);
       setResult({ ok: true });
     } catch (e) {
       setResult(exportFailure(e));
