@@ -6,18 +6,18 @@
 - **Rules:**
   - **Soft delete** (`deleted_at`, delete permission; [data-layer](data-layer.md#scrub)) scrubs the row. **Schedule history** is the carve-out: a deleted dose keeps slot and time, a deleted change line its schedule, while its medication is live; deleting the medication clears both. Labels `REMOVED_MEDICATION`, `REMOVED_CONDITION`, "Removed medication changed". Reads hide deleted rows unless `includeDeleted`.
   - **Keyset pagination** on `(occurred_at, id)` (offline devices add older entries).
-  - `create` defaults `recipientId` and checks the group first (a non-member learns nothing). `update` validates the **merged** row.
+  - `create` defaults `recipientId` and checks the group first. `update` validates the **merged** row.
   - `occurredAt` reads back as text: normalise at the API.
 - **Kinds**:
-  - **Note:** **its text is its live document** (`body` always null, title optional), at `/entries/:id`.
-  - **Symptom:** something the recipient **feels or reports**: free-text `name` plus `severity` 0-10. **Pain is a symptom.**
-  - **Vital:** something **measured, counted or observed**, with a fixed unit or scale (without one, like mood, it's a symptom). Bowel movement, urine output and sleep are vitals.
-  - **Dose:** a medication **given, skipped or refused** (`details`: `medicationId`, `status`; no title or body). The medication is in the entry's group; deleting it leaves its doses.
+  - **Note:** **its text is its live document** (`body` null, title optional), at `/entries/:id`.
+  - **Symptom:** what the recipient **feels or reports**: free-text `name` plus `severity` 0-10. **Pain is a symptom.**
+  - **Vital:** something **measured, counted or observed**, in a fixed unit or scale (else, like mood, a symptom). Bowel movement, urine and sleep are vitals.
+  - **Dose:** a medication of the group **given, skipped or refused** (`details`: `medicationId`, `status`; no title or body). Deleting it leaves its doses.
   - **Medication change:** system-written (`SYSTEM_WRITTEN_KINDS`); writers may delete one.
   - **Condition change:** written like a medication change ([profiles](profiles.md)).
-  - **Event:** something that happened. Like a note, **its text is its live document**, at `/entries/:id`. Untitled, the device saves `"Event"` (`DEFAULT_EVENT_TITLE`); the field shows "Add a title" (`isUnnamedEvent`). A future event is an appointment (_Appointments_).
+  - **Event:** something that happened; like a note, **its text is its live document**. Untitled, the device saves `"Event"` (`DEFAULT_EVENT_TITLE`); the field shows "Add a title" (`isUnnamedEvent`). A future event is an appointment (_Appointments_).
 - **Symptom catalog** (`symptom_type`; `symptomCatalog.ts`, the only fold): `symptomKey` folds case and spaces; id `symptomTypeId(group, key)`. 23 defaults per new group (`backfill`: migrate, seed). Any role reads; `LOGGERS` add (idempotent PUT). **Archived** (`archived_at`) or a **tombstone** (`replaced_by_id`, a deleted name): server-set, not uploaded; `WRITERS` archive online (`timeline.symptomTypes`, Symptoms settings). **`symptom_type_id`** (same-group FK): server-derived on each write (`serverSet`); devices write it with a new name's row. A deleted name saves as its replacement (`resolveSymptom`), on server and device (unsynced: itself). **Delete** (owners, online; `DeleteSymptomDialog` picks another): `symptomTypes.replace`, one transaction under the `symptom_catalog` lock, moves every entry and older tombstones (no chains). **A new name** (sheet, Easy form, quick entry): exact `similarSymptoms` match (archived too) wins; a similar active one asks "Use <name>" or "Add new" (quick entry: the closest); empty Easy form: "Feeling". Pickers: active rows. Summaries, visit prep, predictions group by `symptomKey`; filters, pointer.
-- **People** (`timeline_entry_member`, `entryMemberService`): a member (derived id) or typed name in a fixed role (`rolesFor`); any role reads, writers link and unlink. No row: Gave or Measured is the logger's, applied only in `peopleOf`. `user_id` has no FK: leaving changes nothing (type `former`). A delete blanks typed names (`ENTRY_CHILD_SCRUBS`, apart from `SCRUB_SPECS`; trigger in 0063); rows stay. A replay returns the row before role and membership checks.
+- **People** (`timeline_entry_member`, `entryMemberService`): a member (derived id) or typed name in a fixed role (`rolesFor`); any role reads, writers link and unlink. No row: Gave or Measured is the logger's, applied only in `peopleOf`. `user_id` has no FK: leaving changes nothing (type `former`). A delete blanks typed names (`ENTRY_CHILD_SCRUBS`, apart from `SCRUB_SPECS`; trigger in 0063); rows stay. A replay returns the row before role and membership checks. Device (`entryMembers.sync.ts`): reads skip blank names, but in Gave and Measured (`ENTRY_DEFAULT_ROLES`).
 - **Vitals** (`db/schema/timeline/vitals.ts`, the single spec):
   - `details = { readings: [...] }`, at most one per type (types in `VITAL_TYPES`; blood pressure needs diastolic < systolic).
   - **A new type is spec-only:** `VITAL_TYPES`, `VITALS`, one `reading(...)` (keys in `VitalFieldSpec["key"]`).
