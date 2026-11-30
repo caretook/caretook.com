@@ -10,22 +10,17 @@ Small nits: small tidies that users won't notice. There is no PRD: this plan is 
 
 Landing mode: **run everything through** (the user, 2026-11-21: "Run everything through", "Every ready slice", "run in auto mode"; the dispatcher's run-through start again 2026-11-26). Land each green wave, clean up, ask only real questions (through `pnpm prd ask`). B-379: **track only** (the user: file backlog items for each contract step, no migration now).
 
-Wave 1 (slices 1–3) landed in dev (72298bc8). Wave 2 (slices 4–7) landed as a1d501f7 (PR #239). Wave 3 (slice 8, B-931) landed 2026-11-26 as 30315b3 through PR #240: CI `components` green on 87f36114 (run 45916082224), browser `--changed` 2/2, Codex out of credits (`--no-review`); report a292 filed; ui-kit _Tokens_ unchanged (the /80 → `text-muted`, /40 → `text-faint` picks live in the code). Slice worktree removed.
-
 | Slice | Item   | State  | Merge     |
 | ----- | ------ | ------ | --------- |
-| 18    | B-1224 | merged | e2a07cba0 |
-| 19    | B-1226 | merged | 2b898a529 |
+| 20    | B-1158 | merged | 6b3c34230 |
 
-**2026-11-30 (fixes-nit, wave 10):** started run-through by the dispatcher; landing mode unchanged (run everything through). dev merged (ce1dd4537). Slices 18 and 19 on opus, no stack. B-1158 (Share useSubmitOnce) stays held: account-security-4 landed, but the move touches `routes/account/verify-email/`, hot for fixes-bug (B-1222). Slice 18: quick check green on 7cf26f928 (189 s). **Open gap:** its criterion "fails without the guard" wasn't shown by a run: the permission classifier denied the agent's command that commented the guard out; not retried by another route. The limiter spy shows Better Auth reached the new address's sender. Tell the user in the landing report. At landing: fold a clause into auth.md, _Changing your email_. Slice 19: quick check green on cdbf77f25 (210 s); the bug reproduced on three paths before the fix. CI `components` green on aae0a3e7 (run 46360975698; docs-only commits since); slice worktrees removed; browser `--changed` 5/5; auth.md folded. Next: PR, Codex, land, status-trim, rotate (past the soft context limit).
+**Wave 11 (2026-11-30):** slice 20 (B-1158), started 2026-11-30 on 9b956970e (dev synced, B-1227 landed as 14188ec1a, fixes-bug's hot row cleared). Handed off (quick check green on 8b71dd338; the guard's test fails with the guard removed), merged 6b3c34230; CI `components` green on 4fca186de (synced tip); browser `--changed` 5/5. Next: PR, Codex, land.
+
+**2026-11-30 (fixes-nit, wave 10):** landed as 19e8fac57 through PR #499 (slices 18–19, B-1224, B-1226; merges e2a07cba0, 2b898a529). CI `components` green on aae0a3e7 (run 46360975698) and on the synced ee289dc5 (run 46361799186); one later dev commit unsynced (typecheck only). Codex out of credits (`--no-review`); browser `--changed` 5/5 before the last sync, not rerun after it. auth.md folded (it is near its 10240 B budget). to-test 2026-11-30-0055-fixes-nit.md; report a636 filed. Slice worktrees removed. **Open gap (told the user in the report and PR):** B-1224's test was never run with its guard removed: the permission classifier denied the agent's command, and it wasn't retried by another route; leave it to the user. Waiting: B-1158 (Share useSubmitOnce): its hold was fixes-bug's B-1222, which has landed (87d572d13), but fixes-bug's row still listed `routes/account/verify-email/` hot at this hand-over. Next: ingest, list, check that row, then write wave 11. Lessons: `risa serve --restart` needs the name here (`risa serve fixes-nit --restart`); `risa browser --changed` before a sync that brings a migration leaves the checks behind the tip, so sync first.
 
 **2026-11-29 (fixes-nit, wave 9):** landed as aa5163ed0 through PR #454 (slices 16–17, B-1155, B-1163; merges 5a8df5186, a417a7920). CI `components` green on a3f67fba (run 46320078592); Codex out of credits (`--no-review`); browser `--changed`: none needed. Docs folded by slice 17 (components.md); connectors.md already says the rule. to-test 2026-11-29-1758-fixes-nit.md; report filed. Slice worktrees removed. Slice 17's agent wrote and deleted a stray `.git/null` in the main checkout (told the user in the report). Waiting: B-1158 (Share useSubmitOnce) until account-security-4 lands. Next: the next session checks that hold (ingest, list) and writes wave 10 if anything is free.
 
 **2026-11-29 (fixes-nit, wave 8):** landed as 952a21b through PR #430 (slice 15, B-1096; merge 8ce49c7f6), after a forced sync (a stale B-1103 brake notice; dev brought only plans). CI `full` green on f2b8bffc (run 46286820348); Codex out of credits (`--no-review`); browser `--changed`: none needed. Docs folded by the slice (booklet.md, components.md `print/`). to-test 2026-11-29-1205-fixes-nit.md; report filed. Slice worktree removed. No triaged fixes-nit item waits. Next: the next session runs a boundary check (ingest, list) and writes wave 9 if anything is triaged. Lesson: a 3-sheet move ran to 33 files (hook warning); fine for renames.
-
-**2026-11-29 (fixes-nit, boundary check 2):** ingest found nothing new; B-1096 still the only triaged fixes-nit item and still held: med-intervals is now `running` (hot `apps/web/app/routes/app/groups/medications/`). No wave 8 written; rotated idle. Next session: recheck that hold.
-
-**2026-11-29 (fixes-nit, boundary check):** ingest found nothing new; the only triaged fixes-nit item is B-1096 (move the print sheets into a shared print folder), still held: med-intervals is `planned`, not landed, and its hot files cover `apps/web/app/routes/app/groups/medications/`. No wave 8 written; rotated idle. Next session: recheck that hold.
 
 **2026-11-28 (fixes-nit, wave 7):** landed as 115a8b8e2 through PR #383 (slices 13–14, B-995, B-1098; merges b8fce03ff, 208f95311). CI `components` `file` on 12c20dd (run 46222009537): every failure dev's (project-data.test.mjs, B-1101) or flaky (groupMenuPeriod, filed B-1102); Codex clean; browser `--changed`: none needed (an import move and a read helper). to-test 2026-11-28-2256-fixes-nit.md; no doc fold (no doc names the moved paths). Slice worktrees removed. Waiting: B-1096 until med-intervals lands. Next: rotate; the next session checks that hold and writes wave 8.
 
@@ -409,3 +404,29 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain
 - [ ] The existing entry focus tests (B-1223) pass unchanged; `risa check --quick "slice hand-off"` passes.
 
 **Blocks:** none. **Blocked by:** none.
+
+## Wave 11 (written 2026-11-30 by the orchestrator, from the triaged fixes-nit items)
+
+## Slice 20: The two-factor card and the account forms share one double-tap guard (B-1158)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/auth.md, docs/domain/components.md · Tests: component · Model: opus
+
+**Problem.** `useSubmitOnce` (`routes/account/AuthCard.tsx`) and `useTwoFactor.ts`'s `once` each hold their own "one request at a time" ref: the same job written twice. `useSubmitOnce` can't simply be reused: it submits a form to a route action, and the two-factor card calls the auth client directly.
+
+**Build.**
+
+- One hook, `useOnce` in `apps/web/app/lib/auth/useOnce.ts`, owns the pending ref: it takes an async request, ignores a call while one is out, and frees itself when that one finishes or throws. Move `useSubmitOnce` beside it (`lib/auth/useSubmitOnce.ts`), built on `useOnce`; keep its doc comment's reason (B-1).
+- `useTwoFactor` uses `useOnce` and keeps its own `busy` and `error` state (the card shows them). Its behaviour doesn't change.
+- Every import of `useSubmitOnce` moves to the new module (`sign-in.tsx`, `account/{verify-email,join,reset-password,invite}/route.tsx`); `AuthCard.tsx` stops exporting it, with no re-export.
+- Check that this keeps the guard working when a request throws, and that a second press in the same tick is still dropped (the ref, not state, decides).
+- `docs/domain/auth.md` line 17 names the old file: this slice is the exception to "loops never edit `docs/`" for that one path. The doc is at 10236 of 10240 B, so the edit must not grow it.
+
+**Acceptance criteria.**
+
+- [ ] One pending ref for both; `grep -rn "useSubmitOnce" apps/web/app` shows no import from `AuthCard`.
+- [ ] Component test (`useOnce.browser.test.tsx`): two presses in one tick send one request; after it finishes, or throws, the next press goes out.
+- [ ] Existing account, sign-in and two-factor component tests pass unchanged.
+- [ ] `docs/domain/auth.md` is no bigger than before.
+- [ ] `pnpm prd check --quick "slice hand-off"` passes.
+
+**Blocks:** none. **Blocked by:** fixes-bug slice 147 (B-1227) in dev.

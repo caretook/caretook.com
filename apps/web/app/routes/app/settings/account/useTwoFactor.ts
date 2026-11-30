@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { authClient } from "~/lib/auth/auth-client";
 import {
   authMessages,
@@ -8,6 +8,7 @@ import {
   unreached,
 } from "~/lib/auth/authMessages";
 import { checkSessionNow, updateSessionUser } from "~/lib/auth/session";
+import { useOnce } from "~/lib/auth/useOnce";
 import { NO_PASSWORD_YET } from "./PasswordCard";
 
 /** A password that doesn't match. */
@@ -61,7 +62,7 @@ export function useTwoFactor(userId: string, enabled: boolean) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
-  const pending = useRef(false);
+  const oneAtATime = useOnce();
 
   const go = (next: TwoFactorStep) => {
     setError(undefined);
@@ -69,18 +70,16 @@ export function useTwoFactor(userId: string, enabled: boolean) {
     setStep(next);
   };
 
-  const once = async (request: () => Promise<void>) => {
-    if (pending.current) return;
-    pending.current = true;
-    setBusy(true);
-    setError(undefined);
-    try {
-      await request();
-    } finally {
-      pending.current = false;
-      setBusy(false);
-    }
-  };
+  const once = (request: () => Promise<void>) =>
+    oneAtATime(async () => {
+      setBusy(true);
+      setError(undefined);
+      try {
+        await request();
+      } finally {
+        setBusy(false);
+      }
+    });
 
   const enable = (password: string) =>
     once(async () => {

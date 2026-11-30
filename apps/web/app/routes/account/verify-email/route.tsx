@@ -7,9 +7,10 @@ import { accountUrls } from "~/lib/auth/accountUrls";
 import { authClient } from "~/lib/auth/auth-client";
 import { authMessages, needsSecondFactor, requestFailure, unreached } from "~/lib/auth/authMessages";
 import { NETWORK_ANSWER_MS, withTimeout } from "~/lib/auth/sessionRules";
+import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { formString } from "~/lib/core/form";
 import { safeRedirect } from "~/lib/core/redirect";
-import { AuthCard, useSubmitOnce, EmailField, ErrorMessage, StatusMessage } from "../AuthCard";
+import { AuthCard, EmailField, ErrorMessage, StatusMessage } from "../AuthCard";
 import { EmailChangeResult } from "./EmailChangeResult";
 import { checkChange, parseChange } from "./emailChangeLink";
 

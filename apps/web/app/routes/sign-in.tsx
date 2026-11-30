@@ -21,9 +21,10 @@ import {
   twoFactorEndMessage,
   unreached,
 } from "~/lib/auth/authMessages";
+import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { formString } from "~/lib/core/form";
 import { safeRedirect } from "~/lib/core/redirect";
-import { AuthCard, useSubmitOnce, EmailField, ErrorMessage, StatusMessage } from "./account/AuthCard";
+import { AuthCard, EmailField, ErrorMessage, StatusMessage } from "./account/AuthCard";
 import { TwoFactorStep } from "./account/TwoFactorStep";
 
 // Shared by web + native: client-only, like every /app route.
