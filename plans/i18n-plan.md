@@ -10,9 +10,9 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): wave 1 landed in `dev` as 751fd1eb4 (PR #506, tier full; `--no-review`, Codex out of credits; report filed). Docs folded (auth.md is full, so the cookie is in i18n.md). No slice in flight.** Registry row `alone`. B-209 stays claimed (done only after slice 11); B-378 goes with slice 11.
+**Now (2026-11-30): wave 1 landed in `dev` as 751fd1eb4 (PR #506, tier full; `--no-review`, Codex out of credits; report filed). Docs folded (auth.md is full, so the cookie is in i18n.md). ** **Wave 2: slice 2 started 2026-11-30 (opus, worktree `i18n-2`, background agent; `risa watch i18n --wait` running).** Registry row `alone`. B-209 stays claimed (done only after slice 11); B-378 goes with slice 11.
 
-**Next steps:** (1) the wave boundary: `risa backlog ingest`, `doctor`, `list`; `risa sync`. (2) Start slice 2 (opus; blocked by nothing left), passing it _For slice 2_ below and the plan drift. (3) Before wave 3: settle the newer areas' owners and recheck sizes.
+**Next steps:** (1) slice 2's hand-off: review, merge, `risa ci run` at `risa tier`'s tier, land wave 2, fold docs, rotate. (2) Before wave 3: settle the newer areas' owners and recheck sizes.
 
 **Open from wave 1:** not run: `phase2 roundtrip live-notes ui` and the lean suite (never `--suite` without asking; name the checks, one `risa browser <name>` a run). Unchecked: a signed-in `/app` from a service-worker shell cached in the other language. Unwritten tests: the preference at a real sign-in, sign-out, the 4 s wait, `ignoreVary`. Bundle after slice 1 (entry/root/app gzip): 132,141/142,725/385,724; ceilings 139,984/148,730/392,954 (slice 11 compares).
 
@@ -27,7 +27,7 @@
 | Slice | Wave | State       | Merge into `prd/i18n` (slice commits) |
 | ----- | ---- | ----------- | ------------------------------------- |
 | 1     | 1    | landed      | 2011a9c90 (ae4155442..70e6d4252)      |
-| 2     | 2    | not started |                                       |
+| 2     | 2    | in flight   |                                       |
 | 3     | 3    | not started |                                       |
 | 4     | 3    | not started |                                       |
 | 5     | 3    | not started |                                       |
