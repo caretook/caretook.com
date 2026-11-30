@@ -20,11 +20,17 @@
 
 **Wave 1 landed** (PR #493, dev 725aef124): CI components green (run 46356845165), roundtrip and live-notes passed, Codex out of credits (`--no-review`). Report filed.
 
-**Wave 2 gate:** (3, 6) merged; full CI green at a972f4915 (run 46358161013); `todos.md` folded; `risa browser --changed` (lean set) and the PR next. This session rotates only after it is green and 3's and 6's worktrees are removed (`risa rotate` refuses before).
+**Wave 2 (3, 6), merged, not landed:** PR #495; CI full green at a972f4915 (run 46358161013), only docs since; `todos.md` folded; B-1063 marked ready. Slices 3 and 6 removed (verdict green).
 
-**Blocked (permission):** the auto mode classifier denied `pnpm datastore:reset` (destructive) on this worktree's stack, loop1, and before it a command with `datastore:migrate` that also read `.env` (dropped: never needed). The stack is not migrated to 0062; don't route around it. The user is being asked (`risa asks`). Browser checks run against the unmigrated stack.
+**Permission denials (tell the user in wave 2's landing report):** the auto mode classifier denied (a) a command that ran `datastore:migrate` and printed a masked line of `packages/data/.env` (the read was never needed); (b) `pnpm datastore:reset` on this worktree's own stack (loop1), as destructive. Nothing ran. The local stack is not migrated to 0062: don't reset or migrate it another way; it's the user's to run or allow.
 
-**After that:** start slice 7 (4, 5, 6 merged). Slice 7's brief should add: `quickEntry.sync.ts:197` `{ ...todo.row, eventId: null }` becomes `todo.row`; the comment at `syncRegistry.test.ts:19` goes; `fixtureShape.ts:80`'s exception empties; comments still naming the column in `apps/web/app` (`quickEntry.sync.ts:57`).
+**Next (fresh session), in order:**
+
+1. `risa ci run candidate --wait`: CI's candidate tier runs the browser suite on its own migrated Docker stack, which covers the checks the denial blocked. If it can't run on a `prd/` branch, ask the user (a `--waits` question, past a skeptic): they run the reset, or land on the full verdict and checks on the unmigrated stack.
+2. `risa review contract-migrations-3 --wait` (Codex was out of credits for wave 1: exit 4 lands `--no-review`).
+3. Land wave 2 (`--tier full`, or candidate), file the report, rotate or carry on.
+
+**Slice 7** (after that; 4, 5, 6 merged): its brief should add: `quickEntry.sync.ts:197` `{ ...todo.row, eventId: null }` becomes `todo.row`; the comment at `syncRegistry.test.ts:19` goes; `fixtureShape.ts:80`'s exception empties; comments still naming the column in `apps/web/app` (`quickEntry.sync.ts:57`).
 
 **Deploy note (slice 3):** Postgres refuses `DROP COLUMN` while a publication column list names it. Staging's deploy of 0aea8f208 succeeded and its `sync-config.yaml` (what `db:roles` writes the list from) lists no `todo.event_id`; from the records, the database was not queried. Migrate runs before `db:roles`, so a database must have had a `db:roles` since `contract-migrations-2`.
 
