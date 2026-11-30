@@ -28,6 +28,8 @@ const PAGE_URLS: Record<QuickEntryPage, (groupId: string) => string> = {
   members: (groupId) => appUrls.groupSettings(groupId, "members"),
   tags: (groupId) => appUrls.groupSettings(groupId, "tags"),
   search: (groupId) => appUrls.search(groupId),
+  cheatSheet: (groupId) => appUrls.jotHelp(groupId),
+  words: (groupId) => appUrls.jotWords(groupId),
 };
 
 /**
