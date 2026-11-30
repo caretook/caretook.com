@@ -2,6 +2,7 @@ import type { StaffCapability } from "@caretook/data/schema";
 import type { ActionCopy } from "./helpActions";
 
 import { ASSIGNABLE_ROLE_NAMES } from "@caretook/data/schema";
+import { formString } from "../../../lib/core/form";
 import { staffRoleLabel } from "../accountDisplay";
 
 // The account actions beyond the help ones: disable,
@@ -43,10 +44,7 @@ export const parseGroupLimit = (text: string): number | null => (text.trim() ===
 
 /** The posted form as an admin action, or null when its intent isn't one. */
 export const parseAccountActionForm = (form: FormData): AccountActionRequest | null => {
-  const text = (name: string) => {
-    const value = form.get(name);
-    return typeof value === "string" ? value.trim() : "";
-  };
+  const text = (name: string) => formString(form, name).trim();
   const intent = text("intent");
   if (!isAccountActionIntent(intent)) return null;
   return {
