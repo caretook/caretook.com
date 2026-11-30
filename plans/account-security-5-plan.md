@@ -12,13 +12,13 @@ _From the user:_ (none yet)
 
 **Where it stands:** wave 1 (slices 1, 4, 5) starting, 2026-11-29. `risa anchors` lists only things this plan creates.
 
-| Slice | Wave | State   | Merge into `prd/account-security-5` (slice commits) |
-| ----- | ---- | ------- | --------------------------------------------------- |
-| 1     | 1    | started | —                                                   |
-| 4     | 1    | started | —                                                   |
-| 5     | 1    | started | —                                                   |
-| 2     | 2    | planned | —                                                   |
-| 3     | 3    | planned | —                                                   |
+| Slice | Wave | State                  | Merge into `prd/account-security-5` (slice commits) |
+| ----- | ---- | ---------------------- | --------------------------------------------------- |
+| 1     | 1    | started                | —                                                   |
+| 4     | 1    | handed off (cef70013c) | —                                                   |
+| 5     | 1    | started                | —                                                   |
+| 2     | 2    | planned                | —                                                   |
+| 3     | 3    | planned                | —                                                   |
 
 ## Architectural decisions
 
