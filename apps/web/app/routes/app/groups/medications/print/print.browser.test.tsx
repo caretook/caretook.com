@@ -1,3 +1,5 @@
+import type { DeviceRoute } from "../../../../../../test/device";
+
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../../test/found";
@@ -6,6 +8,7 @@ import { renderWithDevice } from "../../../../../../test/device";
 import { allergy, condition, fx } from "../../../../../../test/fixtures";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { GROUP, LIST, MEDICATION_ROUTES, MEDS, SCHEDULE, world } from "../medicationWorld";
+import * as weekSheet from "./week/route";
 
 // The printable sheets (medications.mjs's print, weekly and their offline
 // steps): the list's Print menu with both sheets; the medication list's
@@ -403,6 +406,53 @@ describe("the weekly chart", () => {
     await userEvent.fill(getByCss("main input[data-week-start]"), "2026-10-26");
     await expect.poll(firstDay).toBe("2026-10-26");
     expect(device.location()).toBe(`${MEDS}/print/week?start=2026-10-26`);
+  });
+
+  test("taps made before the last one's week has opened each move it by a week", async () => {
+    // The chart's loader waits on each move, so the taps all land while the first is pending.
+    let moving: Promise<void> | null = null;
+    const held: DeviceRoute = {
+      path: "/app/groups/:groupId/medications/print/week",
+      module: {
+        ...weekSheet,
+        shouldRevalidate: () => true,
+        clientLoader: async (args: Parameters<typeof weekSheet.clientLoader>[0]) => {
+          await moving;
+          return weekSheet.clientLoader(args);
+        },
+      },
+    };
+    const device = await open(`${MEDS}/print/week`, { route: held });
+    await waitUntil(onWeek, "the weekly chart");
+    const start = monday();
+    const whileHeld = async (taps: () => Promise<void>) => {
+      let release = () => {};
+      moving = new Promise((resolve) => (release = resolve));
+      const before = firstDay();
+      await taps();
+      expect(firstDay()).toBe(before);
+      release();
+    };
+
+    await whileHeld(async () => {
+      await userEvent.click(getByCss("main [data-week-previous]"));
+      await userEvent.click(getByCss("main [data-week-previous]"));
+      await userEvent.click(getByCss("main [data-week-previous]"));
+    });
+    await expect.poll(firstDay).toBe(shiftDay(start, -21));
+
+    // The other way, with This week and the start day among them.
+    await whileHeld(async () => {
+      await userEvent.click(getByCss("main [data-week-this]"));
+      await userEvent.click(getByCss("main [data-week-next]"));
+    });
+    await expect.poll(firstDay).toBe(shiftDay(start, 7));
+    await whileHeld(async () => {
+      await userEvent.fill(getByCss("main input[data-week-start]"), "2026-10-26");
+      await userEvent.click(getByCss("main [data-week-next]"));
+    });
+    await expect.poll(firstDay).toBe("2026-11-02");
+    expect(device.location()).toBe(`${MEDS}/print/week?start=2026-11-02`);
   });
 
   test("links to the care booklet beside Print, never printed", async () => {
