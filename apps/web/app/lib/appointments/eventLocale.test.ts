@@ -28,7 +28,7 @@ beforeEach(async () => {
 afterEach(() => applyLanguage("en"));
 
 /** `Intl` puts narrow no-break spaces in: not what's tested. */
-const plain = (text: string | null) => text?.replace(/[  ]/g, " ");
+const plain = (text: string | null) => text?.replace(/[\u00a0\u202f]/g, " ");
 
 /** What a function says in English and in Spanish, each the same as when that language is the one in use. */
 const both = async (say: (language?: "en" | "es") => string | null) => {
