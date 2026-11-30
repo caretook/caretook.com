@@ -31,7 +31,6 @@ const MOVE: LocalTodo = {
   doneBy: null,
   providerId: null,
   medicationId: null,
-  eventId: null,
   deletedAt: null,
   createdAt: at,
   updatedAt: at,
