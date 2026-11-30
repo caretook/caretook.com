@@ -157,10 +157,10 @@ const schemasIn = (value: unknown, seen: Set<unknown>): z.core.$ZodType[] => {
   seen.add(value);
   if (!("_zod" in value)) return Array.isArray(value) ? value.flatMap((item) => schemasIn(item, seen)) : [];
   const node = value as z.core.$ZodType;
-  const { shape, getter, ...rest } = node._zod.def as object as Record<string, unknown>;
+  const { shape, getter, ...rest } = node._zod.def as object as Record<string, object>;
   const inside: unknown[] = [
     ...Object.values(rest),
-    ...Object.values<unknown>(shape ?? {}),
+    ...Object.values<unknown>({ ...shape }),
     typeof getter === "function" ? (getter as () => unknown)() : null,
   ];
   return ["run" in node._zod ? [node] : [], ...inside.map((part) => schemasIn(part, seen))].flat();
