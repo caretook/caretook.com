@@ -1,14 +1,16 @@
 import type { TimelineEntry } from "~/lib/core/rpc";
 
+import { entries } from "@caretook/data/i18n";
 import { useCallback, useState } from "react";
 import { recordAction } from "~/lib/app-shell/recentActions";
-import { isEntryKind, KIND_META } from "~/lib/timeline/entryDisplay";
+import { isEntryKind } from "~/lib/timeline/entryDisplay";
+import { textOf } from "~/lib/i18n/text";
 import { removeEntry, restoreEntry } from "~/lib/timeline/timeline.sync";
 import { getSync } from "~/lib/sync";
 
 /** "Note deleted", "Event deleted", "Symptom deleted": a deleted entry's Undo. */
 export const entryDeletedLabel = (kind: string) =>
-  `${isEntryKind(kind) ? KIND_META[kind].label : "Entry"} deleted`;
+  textOf(entries)(`deleted.${isEntryKind(kind) ? kind : "other"}`);
 
 /**
  * Deleting an entry, the same on every screen with an entry's Delete (the

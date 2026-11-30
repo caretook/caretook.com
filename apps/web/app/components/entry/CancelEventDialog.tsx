@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { entries } from "@caretook/data/i18n";
 import { TIMELINE_LIMITS } from "@caretook/data/schema";
 import { ConfirmDialog, Field } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 
 /**
  * Cancelling an event: a confirm with an optional reason ("Office called,
@@ -16,6 +18,7 @@ export function CancelEventDialog({
   onConfirm: (reason: string) => void;
   onClose: () => void;
 }) {
+  const t = useText(entries);
   const [reason, setReason] = useState("");
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
@@ -26,21 +29,21 @@ export function CancelEventDialog({
   return (
     <ConfirmDialog
       open={open}
-      title="Cancel this event?"
-      message="It stays on the timeline, struck through and marked Cancelled, so everyone knows it isn't happening."
-      confirmLabel="Cancel event"
-      cancelLabel="Keep it"
+      title={t("cancelEvent.title")}
+      message={t("cancelEvent.message")}
+      confirmLabel={t("cancelEvent.confirm")}
+      cancelLabel={t("cancelEvent.keep")}
       onConfirm={() => onConfirm(reason)}
       onClose={onClose}
     >
-      <Field label="Reason">
+      <Field label={t("cancelEvent.reason")}>
         {(control) => (
           <input
             {...control}
             type="text"
             value={reason}
             maxLength={TIMELINE_LIMITS.cancelReason}
-            placeholder="Office called, doctor out sick"
+            placeholder={t("cancelEvent.reasonExample")}
             autoComplete="off"
             enterKeyHint="done"
             data-cancel-reason

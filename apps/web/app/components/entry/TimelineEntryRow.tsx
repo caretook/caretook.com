@@ -6,6 +6,7 @@ import type { TimelineEntry } from "~/lib/core/rpc";
 import type { NoteBlock } from "~/lib/live-notes/noteRichText";
 import type { ReactNode } from "react";
 
+import { entries } from "@caretook/data/i18n";
 import { KindFilterLink, KindIcon } from "./KindIcon";
 import { EntryAside } from "./EntryAside";
 import { EntryBody } from "./EntryBody";
@@ -13,6 +14,7 @@ import { RepeatMark } from "./RepeatMark";
 import { QuickTags } from "~/components/tags";
 import { Badge, ViaTag } from "~/components/ui";
 import { formatTime, formatTimeInZone, localTimeZone } from "~/lib/core/format";
+import { useLanguage, useText } from "~/lib/i18n/useText";
 import { cancelledLabel } from "~/lib/appointments/upcomingLabels";
 import { entryLabel, rowDayLabel } from "~/lib/timeline/entryLabels";
 import { EntryOpenTarget } from "./EntryOpenTarget";
@@ -83,11 +85,12 @@ export function RowTags({
   readOnly,
   className,
 }: Pick<EntryViewProps, "entry" | "tags"> & { readOnly?: boolean; className?: string }) {
+  const language = useLanguage();
   return (
     <QuickTags
       target="entry"
       recordId={entry.id}
-      label={entryLabel(entry)}
+      label={entryLabel(entry, language)}
       createdBy={entry.createdBy}
       max={2}
       tags={tags ?? NO_TAGS}
@@ -152,7 +155,8 @@ export function TimelineEntryRow({
   tagsReadOnly?: boolean;
   trailing?: ReactNode;
 } & DataHooks) {
-  const otherZone = formatTimeInZone(entry.occurredAt, entry.timeZone);
+  const language = useLanguage();
+  const otherZone = formatTimeInZone(entry.occurredAt, entry.timeZone, language);
   // Plain icon and author: easy mode, and away from the timeline.
   const plain = easy || elsewhere;
   const full = look === "full";
@@ -224,6 +228,8 @@ export function TimelineEntryRow({
  * the day over it.
  */
 function EntryTime({ entry, elsewhere }: { entry: TimelineEntry; elsewhere?: boolean }) {
+  const t = useText(entries);
+  const language = useLanguage();
   return (
     <>
       <time
@@ -233,10 +239,15 @@ function EntryTime({ entry, elsewhere }: { entry: TimelineEntry; elsewhere?: boo
         {elsewhere && (
           <span className="block" data-row-day="">
             {/* An all-day entry's day is its own zone's date, not the device's. */}
-            {rowDayLabel(entry.occurredAt, entry.allDay ? entry.timeZone : localTimeZone(), new Date())}
+            {rowDayLabel(
+              entry.occurredAt,
+              entry.allDay ? entry.timeZone : localTimeZone(),
+              new Date(),
+              language,
+            )}
           </span>
         )}
-        {entry.allDay ? "All day" : formatTime(entry.occurredAt)}
+        {entry.allDay ? t("row.allDay") : formatTime(entry.occurredAt, language)}
       </time>
       <RepeatMark seriesId={entry.seriesId} className="text-muted" />
     </>
