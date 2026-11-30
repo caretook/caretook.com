@@ -564,6 +564,7 @@ export const findTime = (words: readonly string[], { periodAfterDay = false } = 
 // Resolving a phrase to a moment, in a zone
 // ---------------------------------------------------------------------------
 
+// A machine format: en-US only to read its parts (the weekday by its English name), whatever the language.
 const wallFormats = new Map<string, Intl.DateTimeFormat>();
 const wallFormat = (timeZone: string) => {
   let format = wallFormats.get(timeZone);

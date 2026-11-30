@@ -1,6 +1,7 @@
 import type { Language } from "@caretook/data/language";
 
 import { getLocalTimeZone } from "@internationalized/date";
+import { dayLabel } from "@caretook/data/domain";
 import { common } from "@caretook/data/i18n";
 import { localeFor } from "../i18n/locale";
 import { activeLanguage, textOf } from "../i18n/text";
@@ -30,6 +31,22 @@ const shortDayFormat = (language: Language) =>
   dateFormat(language, "short", { month: "short", day: "numeric" });
 const timeFormat = (language: Language, timeZone?: string) =>
   dateFormat(language, "time", { hour: "numeric", minute: "2-digit", timeZone });
+
+/** A date as a row, a heading or a notice names it: "Jun 9", "Jun 9, 2026", "Wed, Nov 18", "Wed, Nov 18, 2026". */
+const DATE_STYLES = {
+  monthDay: { month: "short", day: "numeric" },
+  monthDayYear: { month: "short", day: "numeric", year: "numeric" },
+  weekday: { weekday: "short", month: "short", day: "numeric" },
+  weekdayYear: { weekday: "short", month: "short", day: "numeric", year: "numeric" },
+} as const satisfies Record<string, Intl.DateTimeFormatOptions>;
+
+/** The calendar date an instant falls on in `timeZone`. A day key's is its UTC one. */
+export const formatDate = (
+  at: string | number,
+  style: keyof typeof DATE_STYLES,
+  timeZone: string,
+  language = activeLanguage(),
+) => dateFormat(language, style, { ...DATE_STYLES[style], timeZone }).format(new Date(at));
 
 /** The shared words, in a given language: whichever is on screen, they go with the formats around them. */
 const words = (language: Language) => {
@@ -106,6 +123,19 @@ export const formatList = (items: readonly string[], language = activeLanguage()
   return textOf(common)("time.and", { first, last: items.at(-1) ?? "", lng: language });
 };
 
+const orLists = new Map<Language, Intl.ListFormat>();
+
+/** "a", "a or b", "a, b or c". English is `en-GB`'s, whatever the device's: no comma before the last. */
+export const formatOrList = (items: readonly string[], language = activeLanguage()) => {
+  let format = orLists.get(language);
+  if (!format) {
+    const locale = language === "en" ? "en-GB" : localeFor(language);
+    format = new Intl.ListFormat(locale, { type: "disjunction" });
+    orLists.set(language, format);
+  }
+  return format.format(items);
+};
+
 /** A number, to `digits` decimals at most. */
 export const formatNumber = (value: number, digits = 1, language = activeLanguage()) =>
   value.toLocaleString(localeFor(language), { maximumFractionDigits: digits });
@@ -116,3 +146,7 @@ export const dayWords = (language = activeLanguage()) => {
   const word = (key: "today" | "yesterday" | "tomorrow") => t(`time.${key}`, { lng: language });
   return { today: word("today"), yesterday: word("yesterday"), tomorrow: word("tomorrow") };
 };
+
+/** A day heading: "Today", "Yesterday", "Tomorrow", else "Monday, Nov 16", with the year when it isn't `now`'s. */
+export const formatDayLabel = (iso: string, timeZone: string, now: Date, language = activeLanguage()) =>
+  dayLabel(iso, timeZone, now, localeFor(language), dayWords(language));

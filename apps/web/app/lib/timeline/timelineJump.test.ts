@@ -31,7 +31,7 @@ describe("the window's bound for a day (jumpBound)", () => {
 });
 
 describe("the jump notice (jumpNotice)", () => {
-  const base = { day: "2026-11-03", filtered: false, locale: "en-US" };
+  const base = { day: "2026-11-03", filtered: false, language: "en" as const };
 
   it("says nothing when the chosen day is the one shown", () => {
     expect(jumpNotice({ ...base, shownDay: "2026-11-03" })).toBeNull();
@@ -57,7 +57,7 @@ describe("the jump notice (jumpNotice)", () => {
   });
 
   it("names the day itself in any zone", () => {
-    expect(jumpDayText("2026-01-01", "en-US")).toBe("Jan 1, 2026");
+    expect(jumpDayText("2026-01-01", "en")).toBe("Jan 1, 2026");
   });
 });
 

@@ -206,5 +206,6 @@ export const planReminders = ({
     }
   }
 
+  // Machine values (an ISO instant, a key): any locale will do.
   return sends.sort((a, b) => a.sendAt.localeCompare(b.sendAt) || a.key.localeCompare(b.key));
 };

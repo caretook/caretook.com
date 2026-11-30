@@ -1,4 +1,8 @@
+import type { Language } from "@caretook/data/language";
+
 import { addDays, dayInZone, startOfDay } from "@caretook/data/domain";
+import { formatDate } from "../core/format";
+import { activeLanguage } from "../i18n/text";
 
 // Jumping to a day on the timeline (`?day=`, read and written by
 // `timelineFilters.ts`): what the day means for the window, and what the list
@@ -21,13 +25,8 @@ export const jumpBound = (day: string, timeZone: string, now: Date): string | nu
   day >= dayInZone(now, timeZone) ? null : startOfDay(addDays(day, 1), timeZone).toISOString();
 
 /** "Nov 3, 2026": a day key as the jump notice names it, whatever the viewer's zone. */
-export const jumpDayText = (day: string, locale?: string) =>
-  new Date(`${day}T12:00:00.000Z`).toLocaleDateString(locale, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+export const jumpDayText = (day: string, language = activeLanguage()) =>
+  formatDate(`${day}T12:00:00.000Z`, "monthDayYear", "UTC", language);
 
 /**
  * What the list says when the chosen day isn't the day shown: `shownDay` is
@@ -38,17 +37,17 @@ export const jumpNotice = ({
   day,
   shownDay,
   filtered,
-  locale,
+  language = activeLanguage(),
 }: {
   day: string;
   shownDay: string | null;
   /** A kind, author or vital filter is on, so the day may hold entries it hides. */
   filtered: boolean;
-  locale?: string;
+  language?: Language;
 }) => {
   if (shownDay === day) return null;
   const entries = filtered ? "matching entries" : "entries";
-  const chosen = jumpDayText(day, locale);
+  const chosen = jumpDayText(day, language);
   if (shownDay === null) return `No ${entries} on or before ${chosen}.`;
-  return `No ${entries} on ${chosen}. Showing ${jumpDayText(shownDay, locale)}, the nearest earlier day.`;
+  return `No ${entries} on ${chosen}. Showing ${jumpDayText(shownDay, language)}, the nearest earlier day.`;
 };
