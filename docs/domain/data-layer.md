@@ -4,7 +4,7 @@ The data layer area's rules and decisions (AGENTS.md's core rules still apply).
 
 - **Entry points:**
   - `@caretook/data` is **server only**: never import the root from client code.
-  - `/schema`, `/domain`, `/errors` and `/permissions` are client-safe; `/series` too (rrule: loaded only where a series is written or previewed, not in the schema index or first load).
+  - `/schema`, `/domain`, `/errors` and `/permissions` are client-safe; `/labels/*` too ([i18n](i18n.md)), and `/series` (rrule: loaded only where a series is written or previewed).
   - **Schema or domain:** `db/schema/<area>/` holds tables, relations, row types, Zod and column helpers, plus the reasoned allow-list in `schemaLayout.test.ts`; other pure logic goes in `domain/<area>/` (export it from the area index, add it to `DOMAIN_EXPORTS`). The domain imports only types from the schema, never `drizzle-orm` or `pg` (`domain.test.ts`). One import path per name (the frozen lists share none; no shims).
   - apps/web's server code imports through `app/.server/data.ts`.
 - **Layers, bottom up:**

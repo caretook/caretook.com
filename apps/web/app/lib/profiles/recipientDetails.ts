@@ -4,7 +4,7 @@ import type { ContactAction } from "../providers/contactActions";
 import { INSURANCE_RANKS } from "@caretook/data/schema";
 import { callAction } from "../providers/contactActions";
 import { parsePhones } from "./memberContact";
-import { labels } from "@caretook/data/i18n";
+import { insuranceRank } from "@caretook/data/labels/profiles";
 
 // The recipient's writers-only details (profiles): phones, email, address,
 // insurance plans and outside contacts, as the device has them (the synced
@@ -107,7 +107,7 @@ export const toRecipientDetails = (row: RecipientDetailsRow | null | undefined):
       }
     : EMPTY_DETAILS;
 
-export const INSURANCE_RANK_LABELS: Record<InsuranceRank, string> = labels.text.insuranceRank;
+export const INSURANCE_RANK_LABELS: Record<InsuranceRank, string> = insuranceRank;
 
 /** Plans in rank order (primary, secondary, then others), keeping their saved order within a rank. */
 export const plansByRank = (plans: readonly InsurancePlan[]): InsurancePlan[] =>

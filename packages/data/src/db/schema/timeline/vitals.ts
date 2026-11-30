@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { labels } from "../../../i18n/en/labels";
+import { bristol, vital, vitalField, vitalShort } from "../../../i18n/en/labels/vitals";
 
 // Vital signs and other measurements on the timeline (kind "vital").
 // Client-safe: the same definitions drive the form, the card and the server.
@@ -118,12 +118,12 @@ const fixed = (label: string) => ({ fixed: label });
 
 export const VITALS: Record<VitalType, VitalSpec> = {
   bloodPressure: {
-    label: labels.text.vital.bloodPressure,
-    short: labels.text.vitalShort.bloodPressure,
+    label: vital.bloodPressure,
+    short: vitalShort.bloodPressure,
     fields: [
       {
         key: "systolic",
-        label: labels.text.vitalField.bloodPressure_systolic,
+        label: vitalField.bloodPressure_systolic,
         unit: fixed("mmHg"),
         min: 40,
         max: 300,
@@ -132,7 +132,7 @@ export const VITALS: Record<VitalType, VitalSpec> = {
       },
       {
         key: "diastolic",
-        label: labels.text.vitalField.bloodPressure_diastolic,
+        label: vitalField.bloodPressure_diastolic,
         unit: fixed("mmHg"),
         min: 20,
         max: 200,
@@ -142,12 +142,12 @@ export const VITALS: Record<VitalType, VitalSpec> = {
     ],
   },
   heartRate: {
-    label: labels.text.vital.heartRate,
-    short: labels.text.vitalShort.heartRate,
+    label: vital.heartRate,
+    short: vitalShort.heartRate,
     fields: [
       {
         key: "value",
-        label: labels.text.vitalField.heartRate_value,
+        label: vitalField.heartRate_value,
         unit: fixed("bpm"),
         min: 20,
         max: 300,
@@ -157,12 +157,12 @@ export const VITALS: Record<VitalType, VitalSpec> = {
     ],
   },
   temperature: {
-    label: labels.text.vital.temperature,
-    short: labels.text.vitalShort.temperature,
+    label: vital.temperature,
+    short: vitalShort.temperature,
     fields: [
       {
         key: "value",
-        label: labels.text.vitalField.temperature_value,
+        label: vitalField.temperature_value,
         unit: "temperature",
         min: 25,
         max: 45,
@@ -172,12 +172,12 @@ export const VITALS: Record<VitalType, VitalSpec> = {
     ],
   },
   spo2: {
-    label: labels.text.vital.spo2,
-    short: labels.text.vitalShort.spo2,
+    label: vital.spo2,
+    short: vitalShort.spo2,
     fields: [
       {
         key: "value",
-        label: labels.text.vitalField.spo2_value,
+        label: vitalField.spo2_value,
         unit: fixed("%"),
         min: 50,
         max: 100,
@@ -187,12 +187,12 @@ export const VITALS: Record<VitalType, VitalSpec> = {
     ],
   },
   respiratoryRate: {
-    label: labels.text.vital.respiratoryRate,
-    short: labels.text.vitalShort.respiratoryRate,
+    label: vital.respiratoryRate,
+    short: vitalShort.respiratoryRate,
     fields: [
       {
         key: "value",
-        label: labels.text.vitalField.respiratoryRate_value,
+        label: vitalField.respiratoryRate_value,
         unit: fixed("/min"),
         min: 2,
         max: 80,
@@ -202,12 +202,12 @@ export const VITALS: Record<VitalType, VitalSpec> = {
     ],
   },
   weight: {
-    label: labels.text.vital.weight,
-    short: labels.text.vitalShort.weight,
+    label: vital.weight,
+    short: vitalShort.weight,
     fields: [
       {
         key: "value",
-        label: labels.text.vitalField.weight_value,
+        label: vitalField.weight_value,
         unit: "weight",
         min: 0.5,
         max: 500,
@@ -216,12 +216,12 @@ export const VITALS: Record<VitalType, VitalSpec> = {
     ],
   },
   bloodGlucose: {
-    label: labels.text.vital.bloodGlucose,
-    short: labels.text.vitalShort.bloodGlucose,
+    label: vital.bloodGlucose,
+    short: vitalShort.bloodGlucose,
     fields: [
       {
         key: "value",
-        label: labels.text.vitalField.bloodGlucose_value,
+        label: vitalField.bloodGlucose_value,
         unit: "glucose",
         min: 10,
         max: 1000,
@@ -231,12 +231,12 @@ export const VITALS: Record<VitalType, VitalSpec> = {
     ],
   },
   bowelMovement: {
-    label: labels.text.vital.bowelMovement,
-    short: labels.text.vitalShort.bowelMovement,
+    label: vital.bowelMovement,
+    short: vitalShort.bowelMovement,
     fields: [
       {
         key: "bristol",
-        label: labels.text.vitalField.bowelMovement_bristol,
+        label: vitalField.bowelMovement_bristol,
         unit: fixed(""),
         min: 1,
         max: 7,
@@ -246,12 +246,12 @@ export const VITALS: Record<VitalType, VitalSpec> = {
     ],
   },
   urineOutput: {
-    label: labels.text.vital.urineOutput,
-    short: labels.text.vitalShort.urineOutput,
+    label: vital.urineOutput,
+    short: vitalShort.urineOutput,
     fields: [
       {
         key: "value",
-        label: labels.text.vitalField.urineOutput_value,
+        label: vitalField.urineOutput_value,
         unit: "volume",
         min: 0,
         max: 5000,
@@ -261,12 +261,12 @@ export const VITALS: Record<VitalType, VitalSpec> = {
     ],
   },
   sleep: {
-    label: labels.text.vital.sleep,
-    short: labels.text.vitalShort.sleep,
+    label: vital.sleep,
+    short: vitalShort.sleep,
     fields: [
       {
         key: "value",
-        label: labels.text.vitalField.sleep_value,
+        label: vitalField.sleep_value,
         unit: fixed("h"),
         min: 0,
         max: 24,
@@ -279,7 +279,7 @@ export const VITALS: Record<VitalType, VitalSpec> = {
 };
 
 /** The Bristol stool scale, for the picker and the card. */
-export const BRISTOL_TYPES: Record<number, string> = labels.text.bristol;
+export const BRISTOL_TYPES: Record<number, string> = bristol;
 
 // ---------------------------------------------------------------------------
 // Unit helpers (for a field, given the user's choices)
