@@ -17,6 +17,7 @@ import { defineTool, READ_ANNOTATIONS } from "../registry";
 import { zonedIso } from "../time";
 import { DAY_MS, entriesBetween, LIST_PAGE_MAX } from "./readSupport";
 import { asMember, loadGroup, loadMembers } from "./shared";
+import { doseIds, idSuffix } from "./textIds";
 import { addDays, dayInZone, startOfDay } from "@caretook/data/domain";
 
 /** `past_doses` reads this many days by default (ending today), and at most MAX. */
@@ -192,6 +193,8 @@ export const pastDoses = defineTool({
       })),
     }));
 
+    const roundIds = (r: (typeof days)[number]["rounds"][number]) =>
+      idSuffix(r.passId, "med time") + doseIds(r.slots.map((s) => ({ ...s, label: s.medication })));
     const text = [
       `Past doses, ${from} to ${to} (${timeZone}):`,
       ...record.days.flatMap((d, i) => [
@@ -204,7 +207,7 @@ export const pastDoses = defineTool({
                     const out = days[i]!.rounds[j]!.slots[k]!;
                     return `${out.medication}${out.amount ? `, ${out.amount}` : ""}: ${stateLine(s, out.dose?.loggedBy ?? null, timeZone)}`;
                   })
-                  .join("; ")}`,
+                  .join("; ")}${roundIds(days[i]!.rounds[j]!)}`,
             )
           : ["  No scheduled doses"]),
       ]),
