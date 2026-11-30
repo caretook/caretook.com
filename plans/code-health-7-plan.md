@@ -8,7 +8,7 @@
 
 **Landing mode:** run everything through (2026-11-29, dispatcher-started run-through). The planning hold was lifted before the start.
 
-**Now:** all five slices merged and dev synced (nothing new); docs folded. Out: the wave CI run (`components`, requested on d9a74d229 or its status commit) and `risa browser --changed`. Then `risa pr`, `risa review --wait`, land, `risa rm`. No rotation while the run is out. Slice agents' worktrees kept until green.
+**Now:** all five slices merged, docs folded. Wave CI on d9a74d229: `flake` (components; accountDelete, symptomEntryType, files this branch doesn't touch; passed on rerun). Browser checks roundtrip and live-notes passed (before the dev sync). dev synced at c09a144c; recheck (components) out on the synced tip. Then PR, review, land, `risa rm`. Slice worktrees kept until green.
 
 | Slice | Wave | State  | Merge into `prd/code-health-7` (slice commits) |
 | ----- | ---- | ------ | ---------------------------------------------- |
