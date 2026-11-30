@@ -1,4 +1,5 @@
 import type { SetupNudge } from "@caretook/data/schema";
+import type { OfferedNudge, SetupNudgeFacts } from "~/lib/app-shell/setupNudges";
 
 import { useEffect, useMemo, useReducer, useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -33,6 +34,13 @@ const MESSAGES: Record<SetupNudge, string> = {
   invite: "Invite someone to help?",
   connect: "Connect your AI assistant?",
   contact: "Add your contact details so others in this group can reach you?",
+};
+
+/** Where each nudge's Open goes. */
+const OPEN_URLS: Record<OfferedNudge, (groupId: string, facts: SetupNudgeFacts | null) => string> = {
+  help: (groupId, facts) => appUrls.setup(groupId, (facts && firstUnfinishedStep(facts)) ?? undefined),
+  entry: (groupId) => appUrls.newEntry(groupId, "note"),
+  invite: (groupId) => appUrls.inviteMember(groupId),
 };
 
 /** Under the settings cache's prefix, so signing out (`forgetSettings`) clears it. */
@@ -92,7 +100,7 @@ export function useSetupNudges() {
   /** The toast of the nudge this group showed, while it may still be on screen. */
   const shownToast = useRef<string | null>(null);
 
-  const facts = useMemo(() => (live ? { ...live.setup, hasEntry: live.facts.hasEntry } : null), [live]);
+  const facts = useMemo(() => (live ? { ...live.setup, ...live.facts } : null), [live]);
   const setupPage = onSetupPage(pathname, groupId);
 
   useEffect(() => {
@@ -140,10 +148,7 @@ export function useSetupNudges() {
       const nudge = plan.nudge;
       markShown(userId, now);
       followUpAt.current = null;
-      const to =
-        nudge === "help"
-          ? appUrls.setup(groupId, (facts && firstUnfinishedStep(facts)) ?? undefined)
-          : appUrls.newEntry(groupId, "note");
+      const to = OPEN_URLS[nudge](groupId, facts);
       shownToast.current = toast({
         message: MESSAGES[nudge],
         timeout: SETUP_NUDGE_TIMEOUT,
