@@ -16,11 +16,17 @@ export const QUICK_TIPS = "Quick tips";
  */
 export function QuickEntryHelpRow({
   empty,
-  tips,
+  asked,
+  askedId,
+  onAsk,
+  button,
 }: {
   empty: boolean;
-  /** `useQuickEntryTips`. */
-  tips: { asked: boolean; askedId: string; ask: () => void; button: RefObject<HTMLButtonElement | null> };
+  /** The tips were asked for, and show in the panel with this id. */
+  asked: boolean;
+  askedId: string;
+  onAsk: () => void;
+  button: RefObject<HTMLButtonElement | null>;
 }) {
   const { canLog } = useGroup();
   if (!canLog) return null;
@@ -31,10 +37,10 @@ export function QuickEntryHelpRow({
         <IconButton
           label={QUICK_TIPS}
           icon={CircleQuestionMark}
-          onPress={tips.ask}
-          expanded={tips.asked}
-          controls={tips.asked ? tips.askedId : undefined}
-          ref={tips.button}
+          onPress={onAsk}
+          expanded={asked}
+          controls={asked ? askedId : undefined}
+          ref={button}
           hitArea
         />
       </div>

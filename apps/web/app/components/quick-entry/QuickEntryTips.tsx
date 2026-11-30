@@ -24,13 +24,16 @@ const GESTURE_MS = 1000;
  * the automatic one's place and neither counts as a focus nor touches what's
  * stored; a real focus while it's open counts as none either. None for a reader.
  */
-export function useQuickEntryTips(field: RefObject<HTMLTextAreaElement | null>, idle: boolean) {
+export function useQuickEntryTips(
+  field: RefObject<HTMLTextAreaElement | null>,
+  button: RefObject<HTMLButtonElement | null>,
+  idle: boolean,
+) {
   const { userId, canLog } = useGroup();
   const [on, setOn] = useState(false);
   const [asking, setAsking] = useState(false);
   const asked = asking && canLog;
   const askedId = useId();
-  const button = useRef<HTMLButtonElement>(null);
   const pressedAt = useRef(-Infinity);
   const tabbedAt = useRef(-Infinity);
   useEffect(() => {
@@ -67,7 +70,6 @@ export function useQuickEntryTips(field: RefObject<HTMLTextAreaElement | null>, 
     },
     asked,
     askedId,
-    button,
     /** The ? button: open it, or close it. */
     ask: () => {
       setAsking(!asked);

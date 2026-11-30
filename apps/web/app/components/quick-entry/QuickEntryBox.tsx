@@ -86,7 +86,8 @@ function QuickEntryForm({
   const due = passChips ? q.dueNow : [];
   const suggest = empty && (due.length > 0 || usual.length > 0 || recent.length > 0);
   const showNames = !empty && completions.length > 0 && names.open;
-  const tips = useQuickEntryTips(field, count === 0 && !q.command && !showNames);
+  const tipsButton = useRef<HTMLButtonElement>(null);
+  const tips = useQuickEntryTips(field, tipsButton, count === 0 && !q.command && !showNames);
   const examples = useMemo(
     () => quickEntryExamples({ providers: q.providers, medications: q.medications }),
     [q.providers, q.medications],
@@ -178,7 +179,13 @@ function QuickEntryForm({
         <p id={rulesId} className="sr-only">
           {quickEntryRules(examples)}
         </p>
-        <QuickEntryHelpRow empty={empty} tips={tips} />
+        <QuickEntryHelpRow
+          empty={empty}
+          asked={tips.asked}
+          askedId={tips.askedId}
+          onAsk={tips.ask}
+          button={tipsButton}
+        />
         {tips.asked && (
           <QuickEntryTips asked id={tips.askedId} typed={!empty} examples={examples} onClose={tips.close} />
         )}
