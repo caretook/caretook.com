@@ -25,6 +25,7 @@ Notes for every wave:
 | ----- | ------ | -------------------- | ----- |
 | 147   | B-1213 | agent running (opus) |       |
 | 148   | B-1216 | agent running (opus) |       |
+| 149   | B-1217 | agent running (opus) |       |
 
 **Wave 32 landed 2026-11-29** as dev b7a921acd through PR #470 (`--no-review`: Codex out of credits), CI components green on the synced tip (run 46333074368, 6e47ec744; first run 46331140321 failed sectionAccents, fixed in c76c09cd1). Slices 137 (B-1168 footer-nav tabs with the sliding `[data-tab-pill]`; opus, 5727b11a5), 138 (B-1161 locked two-factor sign-in message; opus, b95f9fae0), 139 (B-1171 Unselect all / Select all in the booklet picker; opus, e6cdf7047), 140 (B-1172 `PrintControls`/`BookletLink` on the three print pages; opus, 9d3bf181f). Browser `--changed`: ui pass (no `--suite`: the user wants it asked first); stack migrated, not reset. Docs folded into ui-kit, booklet. Slice worktrees removed. to-test/2026-11-29-2015-fixes-ui.md; report a600 filed. Wave 31's hand-over is in the history.
 
@@ -2230,3 +2231,17 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain
 - [ ] Contrast test: the `MedicationIcon`, `DetailHeader` primary, `PassList` and `ICON_TILE` icons are 3:1 or more on their own background in light and dark, and so is a bare one on base-100.
 - [ ] The hand-off lists each use with its measured ratio before and after, in both themes, and whether it carries meaning.
 - [ ] Existing tests and the gallery pass.
+
+## Slice 149: The checked feeling tile is filled (B-1217)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/ui-kit.md · Tests: component
+
+**Problem.** In dark, easy mode's checked feeling tile (`CHOICE_TILE`, `FeelingFields.tsx`) is quieter than its unchecked neighbours: at rest its only cue besides the text is a primary edge at 2.95:1, against white edges.
+
+**Build.** `assumed` (skeptic s164, ask a623; the user may veto): the checked tile is a solid primary fill in both themes, as the same job already looks elsewhere (`ChoiceGroup`'s `GRID_OPTION`, `Button`'s `pressed`). Its text and face take `primary-content`, so `has-checked:[--btn-rest-fg:var(--color-primary-ink)]` goes. `btn-outline` keeps a checked tile transparent: find how the fill wins at rest, hover, focus and active, with no new colour and no theme change. Unchecked tiles look as today.
+
+**Acceptance criteria.**
+
+- [ ] Contrast test: with the radio really checked, the tile's background is the primary fill (not transparent) and its text is 4.5:1 or more on it, in light and dark.
+- [ ] Test: an unchecked tile's background and edge are unchanged.
+- [ ] Existing FeelingFields, contrast and gallery tests pass (slice 144's contrast test on the checked tile now measures against the fill).
