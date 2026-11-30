@@ -14,15 +14,23 @@ import * as layoutRoute from "./route";
 // builders are site/meta.test.ts's and the hero's links home/content.test.ts's.
 
 const menuPanel = () => document.querySelector<HTMLElement>("[data-marketing-menu]");
+const menuShown = () => !!menuPanel()?.checkVisibility({ visibilityProperty: true });
+const menuHeight = () => menuPanel()?.getBoundingClientRect().height;
 const headerNav = () => document.querySelector("header nav");
 const shown = (el: Element | null) => !!el && getComputedStyle(el).display !== "none";
 /** Chrome DevTools, for media emulation (Vitest types the session loosely). */
 const devtools = () => cdp() as unknown as { send: (method: string, params: object) => Promise<unknown> };
+/** The menu's motion made too long to end within a test, so what's read is mid-motion. */
+const slowMotion = () => document.documentElement.style.setProperty("--motion", "600s");
+/** The menu's own moving parts (the sliding region and the fading panel). */
+const moving = () => menuPanel()?.getAnimations({ subtree: true }) ?? [];
+const finish = () => moving().forEach((a) => a.finish());
 /** A labelled nav's list: its links' text and targets. */
 const listLinks = (nav: Element) =>
   [...nav.querySelectorAll(":scope ul > li > a")].map((a) => [a.textContent?.trim(), a.getAttribute("href")]);
 
 afterEach(async () => {
+  document.documentElement.style.removeProperty("--motion");
   await devtools().send("Emulation.setEmulatedMedia", { features: [] });
 });
 
@@ -67,12 +75,12 @@ describe("the marketing frame", () => {
     const { screen } = await openMarketing("/");
     const button = screen.getByRole("button", { name: "Menu" });
     await expect.element(button).toHaveAttribute("aria-expanded", "false");
-    expect(menuPanel()?.hidden).toBe(true);
+    expect(menuShown()).toBe(false);
     await expect.element(button).toHaveAttribute("aria-controls", menuPanel()?.id ?? "");
     button.element().focus();
     await userEvent.keyboard("{Enter}");
     await expect.element(button).toHaveAttribute("aria-expanded", "true");
-    expect(menuPanel()?.hidden).toBe(false);
+    expect(menuShown()).toBe(true);
     const links = [...(menuPanel()?.querySelectorAll("a") ?? [])].map((a) => [
       a.textContent?.trim(),
       a.getAttribute("href"),
@@ -90,7 +98,7 @@ describe("the marketing frame", () => {
     await expect.element(button).not.toHaveFocus();
     await userEvent.keyboard("{Escape}");
     await expect.element(button).toHaveAttribute("aria-expanded", "false");
-    expect(menuPanel()?.hidden).toBe(true);
+    await expect.poll(menuShown).toBe(false);
     await expect.element(button).toHaveFocus();
   });
 
@@ -103,7 +111,7 @@ describe("the marketing frame", () => {
     await userEvent.click(device.screen.getByRole("banner").getByRole("link", { name: "FAQ" }));
     await expect.poll(() => device.location()).toBe("/faq");
     await expect.element(button).toHaveAttribute("aria-expanded", "false");
-    expect(menuPanel()?.hidden).toBe(true);
+    expect(menuShown()).toBe(false);
   });
 
   test("Join the waitlist goes to home's band; Sign in (the header link at 1280) reaches /sign-in", async () => {
@@ -114,6 +122,122 @@ describe("the marketing frame", () => {
       .toHaveAttribute("href", MARKETING_LINKS.waitlist);
     await userEvent.click(banner.getByRole("link", { name: "Sign in" }).first());
     await expect.poll(() => device.location()).toBe(MARKETING_LINKS.signIn);
+  });
+});
+
+describe("the phone menu's motion", () => {
+  const openHome = async () => {
+    const device = await openMarketing("/");
+    const button = device.screen.getByRole("button", { name: "Menu" });
+    await expect.element(button).toBeVisible();
+    return { device, button };
+  };
+  /** Where Tab goes from the menu button. */
+  const tabFromButton = async (button: { element(): Element }) => {
+    (button.element() as HTMLElement).focus();
+    await userEvent.tab();
+    return document.activeElement;
+  };
+
+  test("loaded, it is closed and still: no motion, no height, no link to Tab to", async () => {
+    const { button } = await openHome();
+    expect(moving()).toEqual([]);
+    expect(menuShown()).toBe(false);
+    expect(menuHeight()).toBe(0);
+    expect(menuPanel()?.contains(await tabFromButton(button))).toBe(false);
+  });
+
+  test("it slides and fades open, then shut to no height, and the content ends where it was", async () => {
+    const { button } = await openHome();
+    const mainTop = () => document.querySelector("main")?.getBoundingClientRect().top;
+    const before = mainTop();
+    slowMotion();
+    await userEvent.click(button);
+    const properties = () =>
+      moving()
+        .map((a) => (a as CSSTransition).transitionProperty)
+        .sort();
+    await expect.poll(properties).toEqual(["grid-template-rows", "opacity"]);
+    finish();
+    await expect.poll(menuHeight).toBeGreaterThan(100);
+    await expect.poll(() => menuPanel()?.hasAttribute("data-settled")).toBe(true);
+
+    await userEvent.click(button);
+    await expect.poll(properties).toEqual(["grid-template-rows", "opacity", "visibility"]);
+    finish();
+    await expect.poll(menuShown).toBe(false);
+    expect(menuHeight()).toBe(0);
+    expect(mainTop()).toBe(before);
+  });
+
+  test("closing, its links are already out of the tab order and the accessibility tree", async () => {
+    const { device, button } = await openHome();
+    const faq = device.screen.getByRole("banner").getByRole("link", { name: "FAQ" });
+    await userEvent.click(button);
+    await expect.element(faq).toBeVisible();
+    finish();
+    slowMotion();
+    await userEvent.click(button);
+    await expect.element(button).toHaveAttribute("aria-expanded", "false");
+    expect(menuShown(), "still sliding").toBe(true);
+    // `inert` is what takes it out of both (the role locators don't know it).
+    expect(menuPanel()?.inert).toBe(true);
+    const next = await tabFromButton(button);
+    expect(next).not.toBe(button.element());
+    expect(menuPanel()?.contains(next)).toBe(false);
+  });
+
+  test("a second tap reverses it mid-motion, either way", async () => {
+    const { device, button } = await openHome();
+    slowMotion();
+    await userEvent.dblClick(button);
+    await expect.element(button).toHaveAttribute("aria-expanded", "false");
+    expect(menuPanel()?.inert).toBe(true);
+    finish();
+    await expect.poll(menuShown).toBe(false);
+    expect(menuHeight()).toBe(0);
+
+    await userEvent.click(button);
+    await expect.poll(() => moving().length).toBe(2);
+    finish();
+    await userEvent.dblClick(button);
+    await expect.element(button).toHaveAttribute("aria-expanded", "true");
+    expect(menuPanel()?.inert).toBe(false);
+    finish();
+    const faq = device.screen.getByRole("banner").getByRole("link", { name: "FAQ" });
+    await userEvent.click(faq);
+    await expect.poll(() => device.location()).toBe("/faq");
+  });
+
+  test("a chosen link closes it with no motion, so the page it goes to doesn't move; the next opening moves", async () => {
+    const { device, button } = await openHome();
+    await userEvent.click(button);
+    await expect.poll(menuHeight).toBeGreaterThan(100);
+    finish();
+    slowMotion();
+    await userEvent.click(device.screen.getByRole("banner").getByRole("link", { name: "Join the waitlist" }));
+    await expect.element(button).toHaveAttribute("aria-expanded", "false");
+    expect(menuShown()).toBe(false);
+    expect(menuHeight()).toBe(0);
+    await userEvent.click(button);
+    await expect.poll(() => moving().length).toBe(2);
+  });
+
+  test("under reduced motion it opens and closes at once, with no transition", async () => {
+    await devtools().send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+    });
+    const { button } = await openHome();
+    for (const el of [menuPanel(), menuPanel()?.querySelector("nav")]) {
+      expect(el && parseFloat(getComputedStyle(el).transitionDuration)).toBe(0);
+    }
+    await userEvent.click(button);
+    expect(moving()).toEqual([]);
+    expect(menuHeight()).toBeGreaterThan(100);
+    await userEvent.click(button);
+    expect(moving()).toEqual([]);
+    expect(menuShown()).toBe(false);
+    expect(menuHeight()).toBe(0);
   });
 });
 
