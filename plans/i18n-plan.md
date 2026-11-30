@@ -10,13 +10,15 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 to 12 are in `dev` (wave 12: 33b1de6c2, PR #518, CI full green, `--no-review`: Codex out of credits; report filed), docs folded.** No slice in flight, no CI run or review out, the wave's worktrees removed. CI component shards near their 360 s cutoff are B-1230. B-209 stays claimed until slice 11 merges; B-378 goes with slice 11. Spanish review list for B-378: the carried notes, safety wording first (slice 17's).
+**Now (2026-11-30): wave 13 runs:** slices 18, 49, 50, 51, one opus agent each (waves 1 to 12 are in `dev`; wave 12: 33b1de6c2, PR #518). No CI run or review out. CI component shards near their 360 s cutoff are B-1230. B-209 stays claimed until slice 11 merges; B-378 goes with slice 11. Spanish review list for B-378: the carried notes, safety wording first (slice 17's).
+
+**Decided before wave 13:** `common.actions` holds Save, Saving…, Edit, Done, Delete and Loading… (added by the orchestrator, both languages; entry): later sweeps use it where the word stands alone on a plain control. Slices 14 to 17 keep their own copies (no churn). "Note" stays per area.
 
 **Plan skeptic:** **go** (s167); the re-split is final, the `assumed` choices need no question.
 
 **Browser checks:** never the suite unasked: when `--changed` names the whole lean set, run the touched ones by name and report the rest as not run.
 
-**Next:** at the boundary, ingest and `risa sync`, then wave 13: slices 18, 49, 50, 51 (the frame and more shared pieces; opus; blocked by 14 to 17, all merged). Wave 12's first agents each spent about 180k tokens on reading before an edit and came back partial: each prompt names the few carried notes and doc sections to read (the sweep rules, _From slice 13_, the notes naming its files), reads a file just before editing it, and commits whole folders. First decide whether `common` gets shared Save, Edit, Done, Delete, Note (14, 16, 17 each hold their own), and tell 18 (the frame). `risa browser --changed` needs a stack (`risa stack up` then down): say so in the prompt; `pnpm test:components --changed prd/i18n` picks all 304 files, so leave it to CI, and ask for the `Check:` file and the component tests beside the changed files by name. `risa serve i18n --restart` (it needs the name) before browser checks. `RichText` costs about 250 B once (root and app). A wave touching `scripts/build/` is tier full.
+**Next:** finish wave 13 (its gate, landing, docs), then wave 14. Wave 12's first agents each spent about 180k tokens on reading before an edit and came back partial: each prompt names the few carried notes and doc sections to read (the sweep rules, _From slice 13_, the notes naming its files), reads a file just before editing it, and commits whole folders. `risa browser --changed` needs a stack (`risa stack up` then down): say so in the prompt; `pnpm test:components --changed prd/i18n` picks all 304 files, so leave it to CI, and ask for the `Check:` file and the component tests beside the changed files by name. `risa serve i18n --restart` (it needs the name) before browser checks. `RichText` costs about 250 B once (root and app). A wave touching `scripts/build/` is tier full.
 
 **Issues:** `check-plan.mjs` and `risa anchors` take minutes on this plan (`sliceWaves` in Risa has no memo; reported to the backlog session). Long timeout; not a blocker. The anchors listed belong to slices not built yet; no bad `Model:`.
 
@@ -46,14 +48,14 @@
 | 46    | 11   | landed       | 570e20dd5 |
 | 47    | 11   | landed       | 4c193bafe |
 | 48    | 11   | landed       | 6315e185e |
-| 14    | 12   | not started  |           |
-| 15    | 12   | not started  |           |
-| 16    | 12   | not started  |           |
-| 17    | 12   | not started  |           |
-| 18    | 13   | not started  |           |
-| 49    | 13   | not started  |           |
-| 50    | 13   | not started  |           |
-| 51    | 13   | not started  |           |
+| 14    | 12   | landed       | de2dcb2f4 |
+| 15    | 12   | landed       | 50d0cb7cb |
+| 16    | 12   | landed       | 2dced0bd3 |
+| 17    | 12   | landed       | 3ae10738a |
+| 18    | 13   | started      |           |
+| 49    | 13   | started      |           |
+| 50    | 13   | started      |           |
+| 51    | 13   | started      |           |
 | 19    | 14   | not started  |           |
 | 20    | 14   | not started  |           |
 | 21    | 14   | not started  |           |
