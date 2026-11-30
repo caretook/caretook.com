@@ -114,7 +114,7 @@ function ToastItem({ toast }: { toast: QueuedToast<ToastContent> }) {
                 <Button
                   variant="primary"
                   size="sm"
-                  className="h-auto min-h-(--size) min-w-0 py-1 wrap-anywhere"
+                  className="h-auto min-h-(--size) min-w-0 shrink py-1 wrap-anywhere"
                   onClick={() => runToastAction(toast, action)}
                 >
                   {action.label}
