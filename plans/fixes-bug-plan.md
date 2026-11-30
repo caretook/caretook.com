@@ -24,8 +24,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 | Slice | Item   | State  | Merge     |
 | ----- | ------ | ------ | --------- |
-| 141   | B-1215 | merged | cfa8cdba0 |
-| 142   | B-1218 | merged | 84a23c32e |
+| 144   | B-1220 | merged | 19e179f8a |
 
 **Wave 53 landed** (2026-11-29): PR #483 (dev a8249d0be), Codex out of credits (--no-review), CI components green on c7822703 (run 46347712384; the first, 46346568248, stopped on a hang, noted on B-752); unsynced tip, merge typechecked. Browser checks by name: sign-in, invites, marketing, session-end, first-sync, app-shell, ui pass. To-test `2026-11-29-2240-fixes-bug.md`. Merged: 136 B-1206 (5baa255ac), 137 B-1197 (26b94d709). 138 (B-1208) cancelled. Docs folded (marketing, ui-kit). Report filed with B-1197's values. Slice worktrees removed. B-1195 closed by default (a616).
 
@@ -33,9 +32,9 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Slice 143 landed alone** (2026-11-29, B-1219, asked by the backlog session): PR #488 (dev 3f93789bc), Codex out of credits (--no-review), full CI green on 151020a0 (run 46351884250), components recheck green on the synced tip 270daff4 (run 46352824779; docs/domain/marketing.md conflict resolved by hand). No browser checks apply. A real overlap past 300 s not seen in CI. Merged b6c924f3b. To-test `2026-11-29-2327-fixes-bug.md`. Report filed (a624). prd-code-health-7 told; the backlog session's message must go to its current address if not delivered.
 
-**Next (wave 55, the rest):** 141 and 142 are merged here, reviewed, slice checks green; worktrees fixes-bug-141 and -142 kept until the run is green (their agents are gone after the rotation: a failure gets a fresh fix agent). Run `risa ci run components --wait` on this tip (the proposed tier; none has run on it), then the lean browser set, PR, land. Fold at landing: medications (`onRefused` clears the page's removedHere) and todos (`onDeleteFailed`, counted) if worth a line. 142's agent didn't run todo, todoRepeat or todoRowMenu component tests. B-1215 notes a narrow leftover window.
+**Wave 55 landed** (2026-11-29): PR #490 (dev 8e3878d6c), Codex out of credits (--no-review), CI components green on 766fb3fc (run 46353538947). Browser checks by name: roundtrip, app-shell pass; the rest of the lean set not run. To-test `2026-11-29-2337-fixes-bug.md`. Merged: 141 B-1215 (cfa8cdba0), 142 B-1218 (84a23c32e). No doc fold (docs at budget). Report filed. Slice worktrees removed.
 
-**Wave 56:** B-1220 (deleted medication's page still shows Edit and the ⋯ menu; by reading, untested).
+**Wave 56:** slice 144 (B-1220), on opus: merged; its CI run is out (it also runs slice 141's medicationForm tests, not run by the agent). "Opened already deleted" is a 404 in the loader, so the notice only shows for a delete while open.
 
 `slice/fixes-bug/131` holds only reverted commits: deleting it is the user's word.
 
@@ -1602,3 +1601,15 @@ Confirmed in `scripts/ci/progress-reporter.mjs`: `timers` is keyed by file only,
 - `hungFiles`: a file started in two projects and finished in one, in a run killed from outside, reads as hung (today the `Set` of finished files hides it), listed once. The progress file's shape stays what `verdict.mjs`, `blame` and the tooling read: paths, no project names in them. A file that ran and finished in both is not hung.
 - Tests, beside the existing ones (find them: `test-job.test.mjs` or `verdict.test.mjs` cover this file): two modules of one path overlapping, ending in either order, leave no timer; the same with one that never ends is still stopped at its own limit, and not at the other's; `hungFiles` for a repeated path. Fake timers through `ReporterIo`, never real waits. Show the first test failing on today's code.
 - Keep to `scripts/ci/progress-reporter.mjs` and its tests. The limit, the workflow and the other CI files don't change. `pnpm test:tooling` passes.
+
+### Slice 144: a deleted medication's page shows no Edit and no actions menu (B-1220)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/medications.md · Tests: component · Model: opus
+
+By reading, not tested: `medication/route.tsx` gates the header's `actions` on `canWrite` only, so a deleted medication's page still offers Edit and the ⋯ menu, Delete included (Delete there answers ok and writes nothing).
+
+- Prove it first: a component test in `medication/medication.browser.test.tsx`: opened already deleted, and deleted by someone else while open, a writer's page says "This medication was deleted." and shows neither Edit nor the ⋯ menu. If it passes, change no app code and hand off the test.
+- The fix: the header's actions need `canWrite && !deleted`, as the tags and editors beside them do.
+- The actions then unmount when the row shows the delete. A delete made here still leaves for the list whichever of the row and the answer is first; someone else's delete with the Delete dialog open closes it and the page says it was deleted (test); no error is thrown by an answer that arrives after the unmount. Slice 141's tests in `medicationForm.browser.test.tsx` pass unchanged; if one relies on the actions staying mounted, say so in the hand-off before changing it.
+- Check what Edit (its route already sends a deleted one to the tab) and Restart do on a deleted medication, and say so in the hand-off; change nothing there. Correct a comment only where it's still wrong.
+- Keep to `routes/app/groups/medication/`, `components/medications/MedicationStatusActions.tsx` (comments only) and the tests.
