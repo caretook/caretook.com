@@ -12,11 +12,11 @@
 
 **Landing mode:** run everything through (started run-through; land each green wave, ask only real questions by `risa ask`). Models: slice 6 sonnet, the rest opus.
 
-**Now:** wave 1 starting. `risa anchors` flags only files earlier slices create. Slice 7 (B-1184) was added at this boundary.
+**Now:** wave 1: slice 1 started 2026-11-29, worktree `.loops/quick-entry-4-1`, opus agent. `risa anchors` flags only files earlier slices create. Slice 7 (B-1184) was added at this boundary.
 
 | Slice | Wave | State   | Merge into `prd/quick-entry-4` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | planned |                                                |
+| 1     | 1    | started |                                                |
 | 2     | 2    | planned |                                                |
 | 3     | 3    | planned |                                                |
 | 4     | 3    | planned |                                                |
