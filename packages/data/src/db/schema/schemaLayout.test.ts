@@ -25,6 +25,7 @@ const STAYS = {
   ],
   "read by path from scripts/": ["connectors/connectorRules.ts", "timeline/symptomCatalog.ts"],
   "the @caretook/data/series entry (rrule, off the schema index)": ["appointments/series.ts"],
+  "the @caretook/data/language entry (no Zod, for the startup chunks)": ["app-shell/language.ts"],
 } as const;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
