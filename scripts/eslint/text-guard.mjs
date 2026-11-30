@@ -4,6 +4,7 @@
 
 /** The files that are translated: their words come from the catalogs. An area adds its own once it's translated. */
 export const TRANSLATED_FILES = [
+  "apps/web/app/components/ui/**/*.{ts,tsx}",
   "apps/web/app/components/i18n/**/*.{ts,tsx}",
   "apps/web/app/routes/sign-in.tsx",
   "apps/web/app/routes/sign-out.tsx",

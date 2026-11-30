@@ -11,7 +11,7 @@ import {
   type Language,
 } from "@caretook/data/language";
 import { loadTranslations } from "@caretook/data/i18n";
-import { deviceText } from "./text";
+import { deviceText, register } from "./text";
 import { loadingText } from "./textLoading";
 
 /** The device's own copy of the choice, in localStorage: what an offline or native start reads. */
@@ -74,8 +74,13 @@ let wanted: Language = DEFAULT_LANGUAGE;
 export const applyLanguage = async (language: Language): Promise<boolean> => {
   wanted = language;
   try {
-    for (const { ns, text } of await loadingText(() => loadTranslations(language, "public")))
+    const groups = await loadingText(() =>
+      Promise.all([loadTranslations(language, "public"), loadTranslations(language, "app")]),
+    );
+    for (const { ns, text, english } of groups.flat()) {
       if (!deviceText.hasResourceBundle(language, ns)) deviceText.addResourceBundle(language, ns, text);
+      if (english) register(deviceText, english);
+    }
   } catch (e) {
     console.warn("Couldn't load the language's text", e);
     return false;
@@ -85,10 +90,16 @@ export const applyLanguage = async (language: Language): Promise<boolean> => {
   return true;
 };
 
-/** A person's choice: kept on this device and shown at once. */
-export const chooseLanguage = (language: Language) => {
+/**
+ * A person's choice: shown, then kept on this device, so what's kept is always
+ * what the page could show. "failed" when its text couldn't be fetched;
+ * "superseded" when a newer choice came first.
+ */
+export const chooseLanguage = async (language: Language): Promise<"shown" | "failed" | "superseded"> => {
+  const shown = await applyLanguage(language);
+  if (!shown) return wanted === language ? "failed" : "superseded";
   rememberLanguage(language);
-  return applyLanguage(language);
+  return "shown";
 };
 
 /**

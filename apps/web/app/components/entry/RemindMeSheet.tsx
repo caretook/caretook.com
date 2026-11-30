@@ -7,6 +7,7 @@ import { CheckField, FormFooter, Loading, Message, Sheet } from "~/components/ui
 import { REMIND_OFFLINE, remindSummary } from "~/lib/calendars/remindMe";
 import { rpc } from "~/lib/core/rpc";
 import { LEADS_CAP_NOTE, leadChoices, withLead } from "~/lib/calendars/reminderChoices";
+import { errorText } from "~/lib/i18n/errorText";
 
 type Mode = RemindChoice["mode"];
 
@@ -80,7 +81,7 @@ export function RemindMeSheet({
         e instanceof TypeError
           ? REMIND_OFFLINE
           : e instanceof ORPCError && e.message
-            ? e.message
+            ? errorText(e)
             : "Couldn't save that. Try again.",
       );
     }

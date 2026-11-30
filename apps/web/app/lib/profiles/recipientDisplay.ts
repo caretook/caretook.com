@@ -1,6 +1,7 @@
 import type { CodeStatus } from "@caretook/data/schema";
 
 import { dayInZone } from "@caretook/data/domain";
+import { labels } from "@caretook/data/i18n";
 
 // How a care recipient's profile reads (profiles): the age, the birthday, and
 // the labels for the medical basics. Pure, so web:unit tests it; the profile
@@ -59,11 +60,7 @@ export const birthdayText = (value: string, locale?: string) => {
   return date.toLocaleDateString(locale, { timeZone: "UTC", dateStyle: "long" });
 };
 
-export const CODE_STATUS_LABELS: Record<CodeStatus, string> = {
-  fullCode: "Full code",
-  dnr: "DNR",
-  dnrPolst: "DNR/POLST",
-};
+export const CODE_STATUS_LABELS: Record<CodeStatus, string> = labels.text.codeStatus;
 
 /** A code status for people; a value this build doesn't know shows as it is. */
 export const codeStatusLabel = (value: string | null | undefined) =>

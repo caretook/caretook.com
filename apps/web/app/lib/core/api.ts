@@ -1,5 +1,8 @@
 import { ORPCError } from "@orpc/client";
+import { common } from "@caretook/data/i18n";
 import { data, redirect } from "react-router";
+import { errorText } from "../i18n/errorText";
+import { textOf } from "../i18n/text";
 import { signInUrl } from "./redirect";
 
 export type FieldIssue = { path: string; message: string };
@@ -63,9 +66,9 @@ export const toActionResult = (e: unknown): ActionResult => {
   }));
   const message =
     e.code === "FORBIDDEN"
-      ? "You don't have permission to do that."
+      ? textOf(common)("errors.forbidden")
       : e.code === "UNAUTHORIZED"
-        ? "Your session ended. Sign in again."
-        : e.message;
+        ? textOf(common)("errors.signedOut")
+        : errorText(e);
   return { ok: false, error: message, issues };
 };

@@ -8,6 +8,8 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { IconButton } from "./IconButton";
 import { useSheetChanges } from "./useSheetChanges";
 import { NavigationHold, useSheetExit } from "./useSheetExit";
+import { common } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
 
 /** What had focus as the sheet mounted. A menu item is gone by the close, so its menu's trigger instead. */
 function findOpener() {
@@ -126,6 +128,7 @@ export function Sheet({
     hasChanges,
   });
 
+  const t = useText(common);
   const center = placement === "center";
   const visible = useViewportInsets();
   const [contentHeight, contentRef] = useMeasuredHeight(center && isOpen);
@@ -139,7 +142,7 @@ export function Sheet({
               {title}
             </Heading>
             <IconButton
-              label="Close"
+              label={t("kit.close")}
               icon={X}
               onPress={close}
               hitArea
@@ -151,10 +154,10 @@ export function Sheet({
           {(guardChanges !== false || asking) && (
             <ConfirmDialog
               open={asking}
-              title="Discard changes?"
-              message="What you changed here won't be saved."
-              confirmLabel="Discard"
-              cancelLabel="Keep editing"
+              title={t("kit.discardTitle")}
+              message={t("kit.discardMessage")}
+              confirmLabel={t("kit.discard")}
+              cancelLabel={t("kit.keepEditing")}
               onConfirm={discard}
               onClose={keepEditing}
             />

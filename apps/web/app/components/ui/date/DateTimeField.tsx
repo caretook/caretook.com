@@ -18,6 +18,7 @@ import {
   FieldError,
   Group,
   Heading,
+  I18nProvider,
   Label,
 } from "react-aria-components";
 import { localTimeZone } from "~/lib/core/format";
@@ -26,6 +27,10 @@ import { buttonClass } from "../buttonClass";
 import { PopoverPanel } from "../Popover";
 import { RequiredLabel } from "../Required";
 import { FIELD_ERROR, FIELD_LABEL } from "../styles";
+import { common } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
+import { useMessageText } from "~/lib/i18n/errorText";
+import { useFormat } from "~/lib/i18n/useFormat";
 
 /** The field's and the calendar's icon-only buttons. */
 const ICON_BUTTON = buttonClass({ variant: "ghost", size: "sm", shape: "square" });
@@ -133,6 +138,9 @@ export function DateTimeField({
     const timer = setTimeout(() => setOwnOpen(true), 50);
     return () => clearTimeout(timer);
   }, [calendarOpen, setOpenId, id]);
+  const t = useText(common);
+  const said = useMessageText();
+  const { locale } = useFormat();
   // An inline calendar that closes with focus in it (a day picked, Escape)
   // hands focus back to its button, as the popover does.
   const button = useRef<HTMLButtonElement>(null);
@@ -192,70 +200,73 @@ export function DateTimeField({
   };
 
   return (
-    <DatePicker
-      name={name}
-      value={value}
-      isOpen={open}
-      onOpenChange={setOpen}
-      granularity={granularity}
-      maxValue={max ? parseAbsolute(max, zone) : undefined}
-      isRequired={required}
-      isInvalid={error ? true : undefined}
-      onChange={change}
-      className="fieldset"
-    >
-      <Label className={FIELD_LABEL}>
-        <RequiredLabel required={required}>{label}</RequiredLabel>
-      </Label>
-      {/* min-w-0: the fieldset is a grid, whose items otherwise grow to the
+    <I18nProvider locale={locale}>
+      <DatePicker
+        name={name}
+        value={value}
+        isOpen={open}
+        onOpenChange={setOpen}
+        granularity={granularity}
+        maxValue={max ? parseAbsolute(max, zone) : undefined}
+        isRequired={required}
+        isInvalid={error ? true : undefined}
+        onChange={change}
+        className="fieldset"
+      >
+        <Label className={FIELD_LABEL}>
+          <RequiredLabel required={required}>{label}</RequiredLabel>
+        </Label>
+        {/* min-w-0: the fieldset is a grid, whose items otherwise grow to the
           segments' width and spill out of a narrow popover (B-71). The
           segments wrap (the time drops to a second line) before they'd clip. */}
-      <Group className="input h-auto min-h-10 w-full min-w-0 gap-1 py-0.5 pe-1">
-        {/* Captures the step keys before the segment's own handler (stepClamped). */}
-        <div className="contents" onKeyDownCapture={stepClamped}>
-          <DateInput className="flex min-w-0 flex-1 flex-wrap items-center">
-            {(segment) => (
-              <DateSegment
-                segment={segment}
-                className={`rounded tabular-nums outline-none data-[focused]:bg-primary data-[focused]:text-primary-content data-[placeholder]:text-faint ${segment.type === "literal" ? "" : "px-0.5"}`}
-              />
-            )}
-          </DateInput>
-        </div>
-        {/* 32 px to look at, at least 44 px to tap (the after: box, kept inside the field on the right). */}
-        <Button
-          ref={button}
-          aria-label="Pick a date"
-          // Inline, a second tap closes the calendar (the popover closes on a tap outside).
-          {...(inline ? { "aria-haspopup": false, onPress: () => open && setOpen(false) } : {})}
-          className={`${ICON_BUTTON} relative shrink-0 outline-offset-2 after:absolute after:-inset-y-2 after:-right-1 after:-left-2 after:z-10 data-[focus-visible]:outline-2`}
-        >
-          <CalendarIcon className="size-4" aria-hidden="true" />
-        </Button>
-      </Group>
-      <FieldError className={FIELD_ERROR}>{error}</FieldError>
-      {inline ? (
-        open && <MonthCalendar inline onPick={onCalendarPick} />
-      ) : (
-        <PopoverPanel placement="bottom end">
-          <MonthCalendar onPick={onCalendarPick} />
-        </PopoverPanel>
-      )}
-    </DatePicker>
+        <Group className="input h-auto min-h-10 w-full min-w-0 gap-1 py-0.5 pe-1">
+          {/* Captures the step keys before the segment's own handler (stepClamped). */}
+          <div className="contents" onKeyDownCapture={stepClamped}>
+            <DateInput className="flex min-w-0 flex-1 flex-wrap items-center">
+              {(segment) => (
+                <DateSegment
+                  segment={segment}
+                  className={`rounded tabular-nums outline-none data-[focused]:bg-primary data-[focused]:text-primary-content data-[placeholder]:text-faint ${segment.type === "literal" ? "" : "px-0.5"}`}
+                />
+              )}
+            </DateInput>
+          </div>
+          {/* 32 px to look at, at least 44 px to tap (the after: box, kept inside the field on the right). */}
+          <Button
+            ref={button}
+            aria-label={t("kit.chooseDate")}
+            // Inline, a second tap closes the calendar (the popover closes on a tap outside).
+            {...(inline ? { "aria-haspopup": false, onPress: () => open && setOpen(false) } : {})}
+            className={`${ICON_BUTTON} relative shrink-0 outline-offset-2 after:absolute after:-inset-y-2 after:-right-1 after:-left-2 after:z-10 data-[focus-visible]:outline-2`}
+          >
+            <CalendarIcon className="size-4" aria-hidden="true" />
+          </Button>
+        </Group>
+        <FieldError className={FIELD_ERROR}>{said(error)}</FieldError>
+        {inline ? (
+          open && <MonthCalendar inline onPick={onCalendarPick} />
+        ) : (
+          <PopoverPanel placement="bottom end">
+            <MonthCalendar onPick={onCalendarPick} />
+          </PopoverPanel>
+        )}
+      </DatePicker>
+    </I18nProvider>
   );
 }
 
 /** The month calendar, in the field's popover or inline below it. */
 function MonthCalendar({ inline = false, onPick }: { inline?: boolean; onPick?: () => void }) {
+  const t = useText(common);
   return (
     // React Aria chains this after the picker's own onChange (which sets the value).
     <Calendar className={inline ? "w-full" : "w-72 max-w-full"} onChange={onPick && (() => onPick())}>
       <header className="mb-2 flex items-center gap-1">
-        <Button slot="previous" aria-label="Previous month" className={ICON_BUTTON}>
+        <Button slot="previous" aria-label={t("kit.previousMonth")} className={ICON_BUTTON}>
           <ChevronLeft className="size-4" aria-hidden="true" />
         </Button>
         <Heading className="flex-1 text-center font-semibold" />
-        <Button slot="next" aria-label="Next month" className={ICON_BUTTON}>
+        <Button slot="next" aria-label={t("kit.nextMonth")} className={ICON_BUTTON}>
           <ChevronRight className="size-4" aria-hidden="true" />
         </Button>
       </header>

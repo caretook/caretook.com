@@ -75,6 +75,7 @@ export function UserAvatar({
       className={`${colorClass} inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold ${SIZE[size]} ${className}`}
     >
       {glyph ? (
+        // eslint-disable-next-line i18next/no-literal-string -- a class, not words
         createElement(glyph, { className: "size-3/5" })
       ) : showImage ? (
         <img src={image} alt="" className="size-full object-cover" onError={() => setFailed(true)} />

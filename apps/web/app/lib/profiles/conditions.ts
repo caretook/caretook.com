@@ -1,6 +1,7 @@
 import type { ConditionStatus } from "@caretook/data/schema";
 
 import { sortConditions } from "@caretook/data/domain";
+import { labels } from "@caretook/data/i18n";
 
 // The recipient's conditions, in words: their order (active first), the
 // "since" text, a condition's one-line summary and the card's states. Pure:
@@ -16,10 +17,7 @@ export type ConditionLike = {
   note: string | null;
 };
 
-export const CONDITION_STATUS_LABELS: Record<ConditionStatus, string> = {
-  active: "Active",
-  resolved: "Resolved",
-};
+export const CONDITION_STATUS_LABELS: Record<ConditionStatus, string> = labels.text.conditionStatus;
 
 export const MONTH_NAMES = [
   "January",
