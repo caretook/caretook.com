@@ -22,9 +22,8 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State  | Merge     |
-| ----- | ------ | ------ | --------- |
-| 144   | B-1220 | merged | 19e179f8a |
+| Slice | Item | State | Merge |
+| ----- | ---- | ----- | ----- |
 
 **Wave 53 landed** (2026-11-29): PR #483 (dev a8249d0be), Codex out of credits (--no-review), CI components green on c7822703 (run 46347712384; the first, 46346568248, stopped on a hang, noted on B-752); unsynced tip, merge typechecked. Browser checks by name: sign-in, invites, marketing, session-end, first-sync, app-shell, ui pass. To-test `2026-11-29-2240-fixes-bug.md`. Merged: 136 B-1206 (5baa255ac), 137 B-1197 (26b94d709). 138 (B-1208) cancelled. Docs folded (marketing, ui-kit). Report filed with B-1197's values. Slice worktrees removed. B-1195 closed by default (a616).
 
@@ -34,7 +33,11 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 55 landed** (2026-11-29): PR #490 (dev 8e3878d6c), Codex out of credits (--no-review), CI components green on 766fb3fc (run 46353538947). Browser checks by name: roundtrip, app-shell pass; the rest of the lean set not run. To-test `2026-11-29-2337-fixes-bug.md`. Merged: 141 B-1215 (cfa8cdba0), 142 B-1218 (84a23c32e). No doc fold (docs at budget). Report filed. Slice worktrees removed.
 
-**Wave 56:** slice 144 (B-1220), on opus: merged; its CI run is out (it also runs slice 141's medicationForm tests, not run by the agent). "Opened already deleted" is a 404 in the loader, so the notice only shows for a delete while open.
+**Wave 56 landed** (2026-11-30): PR #492 (dev c6d37614c), Codex out of credits (--no-review), CI components green on d6f33ce9 (run 46355737339; the quarantined print.browser.test.tsx test passed); unsynced tip (4 unrelated dev commits; merge typechecked). Browser checks by name: roundtrip passes; the rest of the lean set not run (`--changed` named none). To-test `2026-11-30-0001-fixes-bug.md`. Merged: 144 B-1220 (19e179f8a). "Opened already deleted" is a 404 in the loader, so the notice shows only for a delete while the page is open. No doc fold (nothing lasting). Report filed (a628). Slice worktree removed.
+
+Idle hand-over after wave 56: no slice in flight.
+
+**Next, wave 57:** B-1222 (its verify-email test is account-security-5's: after it lands, or in a region of its own) and B-1223 (focus; `risa backlog list`, triaged, fixes-bug). Check B-1222 against account-security-5's hot files first. Next number from `risa status-trim fixes-bug --next`.
 
 `slice/fixes-bug/131` holds only reverted commits: deleting it is the user's word.
 
