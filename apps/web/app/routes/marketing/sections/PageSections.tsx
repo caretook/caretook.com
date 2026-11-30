@@ -158,7 +158,7 @@ export function Showcase({
           <div
             aria-hidden="true"
             data-showcase-icon
-            className={`${CARD} hidden aspect-square w-full items-center justify-center text-primary sm:flex ${aside}`}
+            className={`${CARD} hidden aspect-square w-full items-center justify-center text-primary-ink sm:flex ${aside}`}
           >
             <span className="flex size-40 items-center justify-center rounded-full bg-primary/10">
               <MarketingIcon name={content.icon} className="size-20" />

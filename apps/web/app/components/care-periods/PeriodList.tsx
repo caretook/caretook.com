@@ -54,7 +54,7 @@ export function PeriodList({
               to={appUrls.period(groupId, period.id)}
               className="hover:bg-base-200 -mx-2 flex items-start gap-3 rounded-box px-2 py-3"
             >
-              <Icon className="text-primary mt-0.5 size-5 shrink-0" aria-hidden="true" />
+              <Icon className="text-primary-ink mt-0.5 size-5 shrink-0" aria-hidden="true" />
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-baseline gap-x-2">
                   <span className="font-medium" data-period-title>
