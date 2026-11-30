@@ -17,9 +17,8 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 | Slice | Item   | State  | Merge     |
 | ----- | ------ | ------ | --------- |
-| 125   | B-1180 | merged | 668779139 |
-| 126   | B-1181 | merged | e37b5c7fb |
-| 127   | B-1167 | merged | e9b8bc094 |
+| 128   | B-1186 | merged | a72292cc1 |
+| 129   | B-1187 | merged | 419eaaa85 |
 
 **Wave 41 landed** (2026-11-29): PR #429 (dev 4eb8397), Codex out of credits (--no-review), CI integration green (run 46284269615) + on the synced tip a32a8498 (run 46284752131); no browser checks needed; to-test `2026-11-29-1140-fixes-bug.md`. B-1135 done (slice 112 merged ff0640f11: the wipe skips `APP_APPEND_ONLY_TABLES`; the audit log has no FKs since 0052). Anchors fixed (slice 106's old inbox path reworded). Slice worktree removed.
 
@@ -33,9 +32,11 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 48 landed** (2026-11-29): PR #467 (dev ebee3ee88), Codex out of credits (--no-review), CI full green (run 46329940430); landed on an unsynced tip (4 unrelated dev commits; merge typechecked). Browser checks by name: sign-in, first-sync, session-end, invites, marketing pass. To-test `2026-11-29-1949-fixes-bug.md`. Merged: 121 B-1174 (9b801c0a0), 122 B-1175 (c8511d2f8), 123 B-1176 (d70d085d2), 124 B-1177 (145443a56). Docs folded (api, auth, notifications, admin). Slice worktrees removed. Slice 123's one denial (a bundled script, parse uncertainty; nothing ran) is in the report.
 
-Wave 49 in flight (2026-11-29, after a restart; no landing journal; synced to dev 81576a4e3 first): slices 125-127 on opus.
+**Wave 49 landed** (2026-11-29): PR #469 (dev 7c68b9622), Codex out of credits (--no-review), CI full green (run 46332926205); landed on an unsynced tip (2 unrelated dev commits; merge typechecked). Browser checks by name: sign-in, marketing pass. To-test `2026-11-29-2015-fixes-bug.md`. Merged: 125 B-1180 (668779139), 126 B-1181 (e37b5c7fb, no code needed, pinned by a test), 127 B-1167 (e9b8bc094; `group_overview` has no ids to say). Docs folded (api, connectors). Slice worktrees removed.
 
-**Next:** B-1173 waits: a marker row needs a migration and a live step of the user's (med-intervals-2 has landed, so its hot files no longer block it). Held: B-750, B-752 (ci-flakes); B-1046 open for report 2. A denied agent edit goes to the user, never to another agent or route. `risa browser` takes one check per call.
+**Wave 50 in flight** (2026-11-29): slices 128 (B-1186) and 129 (B-1187), both opus, parallel (no shared file). 128 handed off and merged; its leftovers filed as B-1194 (access code's concurrent sign-up 500s) and B-1195 (a one-use link can't be retried after a failed write), for wave 51. Fold at landing (auth.md): every ticket sign-up writes through `createAccount` in one transaction, so a Better Auth user or account create hook or `validateUserInfo` would not run. 129 handed off and merged; its leftover filed as B-1198 (a first-pass boundary error is logged in no mode), for wave 51. Next: the wave's CI run, then land; the slice worktrees stay until it's green.
+
+**Held:** B-1173 waits (a marker row needs a migration and a live step of the user's); B-750, B-752 (ci-flakes); B-1046 open for report 2. A denied agent edit goes to the user, never to another agent or route. `risa browser` takes one check per call; `risa serve fixes-bug --restart` needs the name.
 
 ## Wave 1
 
@@ -1408,3 +1409,28 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/connectors.md, docs/domain
 - **Dose text stays unambiguous:** an id goes at the end of its line, after the dose, unit and time, never between them; a line's wording is otherwise as it is. Where one medication repeats on many dose lines, say its id once on its heading line if there is one.
 - `IDS_PENDING_B1167` is removed with its uses, so the shared test covers all read tools; add a `said(...)` line for each of the five. An id left out needs its reason in `LEFT_OUT`.
 - Update only test expectations in this file that the new text changes; another test file that breaks is named in the hand-off.
+
+## Wave 50
+
+The last leftovers of waves 48 and 49. A tool call that's denied is not retried or reached another way: stop and say in the hand-off what was denied. Anything set or run on a live service is the user's step.
+
+### Slice 128: an invite sign-up writes the account and its password together (B-1186)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/auth.md · Tests: integration · Model: opus · Check: packages/auth/src/auth.int.test.ts
+
+`signUpWithTicket` (`packages/auth/src/tickets.ts`) calls `createUser` then `linkAccount` outside a transaction: when the second fails, the new row stays without a password and the catch takes it for a concurrent sign-up (`risa backlog show B-1186`; by reading: confirm with a failing test first).
+
+- The user row and its credential account are written in one transaction, the way `signUpWithAccessCode` does it: a failure leaves neither, and is thrown or returned as an error (never `accountExists` or the link's "new account" answer). What `createUser` and `linkAccount` set or run today (read Better Auth 1.7.25's source: hooks, defaults, normalized email, `emailVerified`, `createdBy`/`updatedBy`) is kept; say in the hand-off what each did and how it's kept.
+- A true concurrent sign-up with one inbox (one address, or two aliases) still answers as now, for an email invite and for a link. The legal acceptance stays after the commit, as `recordInviteSignUp` says. The limits, the hashing before the lookup and the link's use count don't move. A failure that isn't the unique email key is never looked up as "taken".
+- Keep the error's logging as it is: no value of it printed (docs/domain/api.md, _Logging_; `authLogger.int.test.ts` pins the failing path and may need the new one; name it in the hand-off if so).
+- Integration tests: the credential write fails (email invite, and link) and no user row is left, the answer isn't "exists" or "created", and a second try with the same invite then succeeds and can sign in; two concurrent sign-ups with one inbox leave one account with a password.
+
+### Slice 129: a render error inside a Suspense boundary is logged for bots and the SPA shell (B-1187)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/api.md · Tests: unit · Model: opus · Check: apps/web/app/entryServer.test.ts
+
+In `apps/web/app/entry.server.tsx`, `shellRendered` is set only in the ready callback, which is `onAllReady` for bots and the SPA shell, so an error after the shell is neither rejected nor logged there (`risa backlog show B-1187`; by reading: confirm with a failing test first).
+
+- The shell counts as rendered at `onShellReady` in every mode; the response is still sent at the same point as today (`onAllReady` for bots and SPA mode). An error in the shell still rejects and is logged once, by `handleError`, never twice. The answer's status stays 500 for a bot whose content failed.
+- A failed prerender of the native SPA shell must still fail the build and say why in the build's output (as slice 125 checked it); say in the hand-off how you checked it, and what an error inside a boundary does to the prerender before and after.
+- Unit tests: a bot's document and SPA mode, each with an error inside a boundary, log it once with no marker; a shell error in each logs nothing from `onError`; a normal document is as it was.
