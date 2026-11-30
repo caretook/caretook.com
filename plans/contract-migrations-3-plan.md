@@ -8,17 +8,19 @@
 
 **Landing mode:** run everything through; ask only real questions via `risa ask`.
 
-| Slice | Wave | State                                                                      | Merge into `prd/contract-migrations-3` (slice commits) |
-| ----- | ---- | -------------------------------------------------------------------------- | ------------------------------------------------------ |
-| 1     | 1    | merged                                                                     | 31f97da5f (116d51ef2)                                  |
-| 2     | 1    | merged; passes with the column dropped (slice 3's run)                     | 8b4b1fd2f (735abc077)                                  |
-| 3     | 2    | handed off, reviewed (68b6a20b1, migration 0062); merge after wave 1 lands |                                                        |
-| 4     | 1    | merged                                                                     | 5f3e740db (819553fde)                                  |
-| 5     | 1    | merged                                                                     | c9da60938 (cb3a5793d)                                  |
-| 6     | 2    | handed off, reviewed (9b24d10d4); merge after wave 1 lands                 |                                                        |
-| 7     | 3    |                                                                            |                                                        |
+| Slice | Wave | State                                                                  | Merge into `prd/contract-migrations-3` (slice commits) |
+| ----- | ---- | ---------------------------------------------------------------------- | ------------------------------------------------------ |
+| 1     | 1    | merged                                                                 | 31f97da5f (116d51ef2)                                  |
+| 2     | 1    | merged; passes with the column dropped (slice 3's run)                 | 8b4b1fd2f (735abc077)                                  |
+| 3     | 2    | merged (migration 0062)                                                | 9fcffee4c (68b6a20b1)                                  |
+| 4     | 1    | merged                                                                 | 5f3e740db (819553fde)                                  |
+| 5     | 1    | merged                                                                 | c9da60938 (cb3a5793d)                                  |
+| 6     | 2    | merged; `todos.sync.browser.test.tsx` not run by the slice, CI runs it | 4eeb3fe03 (9b24d10d4)                                  |
+| 7     | 3    |                                                                        |                                                        |
 
-**Wave 1 gate:** components CI green at b6a8259c4 (run 46356845165), no sync needed; PR, Codex and `risa browser --changed` (roundtrip, live-notes) next; slices 3 and 6 merge only after wave 1 lands.
+**Wave 1 landed** (PR #493, dev 725aef124): CI components green (run 46356845165), roundtrip and live-notes passed, Codex out of credits (`--no-review`). Report filed.
+
+**Next (fresh session):** wave 2 (3, 6) is merged, not gated: start slice 7 (ready: 4, 5, 6 merged), run the wave's CI at the tier `risa tier` proposes (a migration, so expect full), `risa browser --changed`, land. No rotation is owed before that. Slice 7's brief should add: `quickEntry.sync.ts:197` `{ ...todo.row, eventId: null }` becomes `todo.row`; the comment at `syncRegistry.test.ts:19` goes; `fixtureShape.ts:80`'s exception empties; comments still naming the column in `apps/web/app` (`quickEntry.sync.ts:57`). Docs are unfolded until then: `todos.md` lines 7, 9, 15, 21.
 
 **Deploy note (slice 3):** Postgres refuses `DROP COLUMN` while a publication column list names it. Staging's deploy of 0aea8f208 succeeded and its `sync-config.yaml` (what `db:roles` writes the list from) lists no `todo.event_id`; from the records, the database was not queried. Migrate runs before `db:roles`, so a database must have had a `db:roles` since `contract-migrations-2`.
 
