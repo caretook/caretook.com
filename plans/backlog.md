@@ -313,6 +313,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1176 | bug | ready | fixes-bug | prd/fixes-bug | The admin-grant and db-access workflows show the operator-typed email and reason in public Action logs |
 | B-1177 | bug | ready | fixes-bug | prd/fixes-bug | Unbatched cron purges (purgeSent, rateLimitService.purge) could time out forever on a large backlog under the app role's 30s statement_timeout |
 | B-1178 | bug | triaged | fixes-tooling |  | app-shell.spec's Easy helper step counts and soft-deletes seeded entries when run within a minute of datastore:reset |
+| B-1179 | change | triaged | fixes-ui |  | Condensed provider rows get a second row for their tags, badges and icons, so the name isn't cut off |
 
 ## Items
 
@@ -1716,3 +1717,15 @@ Scope: change tabLook.tsx only where possible, so all five places follow. Active
 - commit:
 
 - 2026-11-29 (prd/onboarding-3): scripts/browser-checks/app-shell.spec.mjs, 'easy role: the owner's choice reaches the member's device': mine() counts caretaker@'s entries with created_at >= now() - 1 minute, and the finally soft-deletes them all. Right after pnpm datastore:reset the seed rows fall in that window: 2026-11-29 19:29 in onboarding-3, 158 received for 1 expected (rows created 00:29:02 UTC, test 00:29:33), and 157 seed rows were soft-deleted in that worktree's database, after which the retry passed (logged FLAKY in .browser-flakes.log). Scope count and cleanup by the entry's TAG text, not by time. Whether the file's earlier flakes share this cause wasn't checked.
+
+### B-1179 · change · Condensed provider rows get a second row for their tags, badges and icons, so the name isn't cut off
+
+- status: triaged
+- prd: fixes-ui
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29, with a phone screenshot of the Providers list (dark, Condensed): 'The provider entries need a second row for all of the tags and icons'. Seen there: 'Dr. ...' beside Primary and a tag, 'Westside Famil...' with 'Pri...', 'Mercy Gener...' with 'H.'.
+Where: the condensed branch of components/providers/ProviderCard.tsx, the one place (drawn through ProviderListItem and by a medication's Prescriber/Pharmacy; check its other callers). Today one flex row holds the icon, name, specialty, badges, QuickTags, contact action and trailing.
+Scope: row 1 is the type icon, name and specialty (full width); row 2, aligned under the name, is the Primary/Past badge, the tags (QuickTags) and, at its end, Add tag and the contact action(s). Keep 44px targets, the stretched name link, the label line, trailing (a link's Remove), removed rows and ROW_CHIPS. Full look unchanged.
+Proposed, not from the user: the second row at every width, so there is one layout; a row with nothing for row 2 (a viewer, no tags, badge or contact) stays one line. Medication rows are not asked for. Condensed is described as 'one dense line' in ProviderCard's and ProviderListItem's comments and the providers and components docs: update them. Test in providerCard.browser.test.tsx: at phone width a long name keeps the room row 2 took from it.
