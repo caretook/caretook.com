@@ -12,7 +12,8 @@ export { auth } from "./en/auth";
 export { common } from "./en/common";
 export { labels } from "./en/labels";
 export { messageKey } from "./messageKey";
-export { defineNamespace, SOURCE_LANGUAGE } from "./namespace";
+export { translatedMessage } from "./messageText";
+export { defineNamespace, localeOf, SOURCE_LANGUAGE } from "./namespace";
 export type { CatalogName, Catalogs } from "./types";
 export type { AnyTranslation, Namespace, Review, Text, Translated, Translation } from "./namespace";
 
