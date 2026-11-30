@@ -16,6 +16,14 @@ describe("messageKey", () => {
     expect(messageKey(text, "Enter a name, please")).toBeNull();
     expect(messageKey(text, "")).toBeNull();
   });
+
+  it("looks up Zod's own messages without their types and values", () => {
+    const zod = { input: "Invalid input", keys: "Unrecognized keys" };
+    const found = (key: string) => ({ key, values: {} });
+    expect(messageKey(zod, "Invalid input: expected string, received null")).toEqual(found("input"));
+    expect(messageKey(zod, 'Unrecognized keys: "a", "b"')).toEqual(found("keys"));
+    expect(messageKey(zod, "Invalid option: expected one of 1|2")).toBeNull();
+  });
 });
 
 describe("the errors catalog", () => {
