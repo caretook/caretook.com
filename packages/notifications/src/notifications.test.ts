@@ -366,7 +366,10 @@ describe("email change emails", () => {
       expect(SUPPRESSION_EXEMPT).toContain(name);
       for (const token of ["", 'x" onclick="y']) {
         const out = await renderNotification(name, { ...SAMPLES[name], token }, ctx);
-        expect(out).toMatchObject({ code: "notify:invalidData", meta: { issues: [{ path: "token" }] } });
+        expect(out).toMatchObject({ code: "notify:invalidData" });
+        // An empty token breaks two rules, so there can be more than one issue.
+        const issues = (out as { meta?: { issues?: { path: string }[] } }).meta?.issues ?? [];
+        expect(new Set(issues.map((i) => i.path))).toEqual(new Set(["token"]));
       }
     },
   );
