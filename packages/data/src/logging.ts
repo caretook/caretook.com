@@ -7,8 +7,8 @@ import { isError } from "./errors";
 // from values), `meta` (it holds the failing values and validation issues)
 // or `cause`'s message. For anything else (a pg error, a thrown Error): the
 // class name, a code when it's a constant (`23505`, `ECONNREFUSED`), and the
-// stack frames without the first line, because messages carry values (pg's
-// "Key (email)=(…) already exists"). Frames are file paths and function
+// stack frames without the message's lines, because messages carry values
+// (pg's "Key (email)=(…) already exists"). Frames are file paths and function
 // names, which are ours.
 
 /** What a log line may say besides the error. Ids only, never values. */
@@ -48,15 +48,56 @@ const className = (error: unknown) => {
   return typeof name === "string" && name ? name : "Object";
 };
 
-/** Stack frames only: the `at …` lines, never the message line(s) above them. */
+/** A frame's place: a path or URL with a line and column, or one of V8's own. */
+const FRAME_PLACE = String.raw`(?:(?:/|[a-z][\w+.-]+:|[A-Z]:\\).*:\d+:\d+|eval at .+, <anonymous>:\d+:\d+|native|<anonymous>|index \d+)`;
+
+/** A whole frame line, as V8 prints it. */
+const FRAME = new RegExp(String.raw`^ {4}at (?:.+ \(${FRAME_PLACE}\)|(?:async )?${FRAME_PLACE})$`);
+
+/** A class name, never free text. */
+const SAFE_NAME = /^[A-Za-z_$][\w$]*$/;
+
+/**
+ * The names a stack's header can start with: the error's own, or a class's it
+ * extends (the header is written at the throw, often before `name` is set),
+ * each also as Node prints it, with a code or a DOMException's name.
+ */
+const headerNamesOf = (error: Error) => {
+  const names = new Set<unknown>([error.name]);
+  for (let at: unknown = Object.getPrototypeOf(error); at; at = Object.getPrototypeOf(at)) {
+    // Not `at.name`: a getter (DOMException's) throws on its prototype.
+    names.add(Object.getOwnPropertyDescriptor(at, "name")?.value).add(className(at));
+  }
+  const safe = [...names].filter((name): name is string => typeof name === "string" && SAFE_NAME.test(name));
+  const code = (error as { code?: unknown }).code;
+  const labels = [error.name, code].filter((label) => typeof label === "string");
+  return safe.flatMap((name) => [name, ...labels.map((label) => `${name} [${label}]`)]);
+};
+
+/**
+ * `stack` after its header (the name, then the message unless it was empty
+ * when the stack was made), or undefined when the header isn't there: a
+ * message changed since can't be told apart from frames.
+ */
+const afterHeader = (error: Error, stack: string) => {
+  for (const name of headerNamesOf(error)) {
+    for (const header of [`${name}: ${error.message}\n`, `${name}\n`]) {
+      if (stack.startsWith(header)) return stack.slice(header.length);
+    }
+  }
+  return undefined;
+};
+
+/**
+ * Stack frames only, never a line of the message. All or none: a line that
+ * isn't a frame may be the rest of a message that was cut short after the
+ * throw, so nothing beside it is trusted either.
+ */
 const framesOf = (error: unknown) => {
   const stack = error instanceof Error ? error.stack : undefined;
-  if (!stack) return [];
-  return stack
-    .split("\n")
-    .filter((line) => /^\s+at /.test(line))
-    .slice(0, MAX_FRAMES)
-    .map((line) => `    ${line.trim()}`);
+  if (!(error instanceof Error) || typeof stack !== "string") return [];
+  const lines = afterHeader(error, stack)?.trimEnd().split("\n") ?? [];
+  return lines.every((line) => FRAME.test(line)) ? lines.slice(0, MAX_FRAMES) : [];
 };
 
 const describeOne = (error: unknown) => {

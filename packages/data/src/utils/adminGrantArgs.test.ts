@@ -28,4 +28,15 @@ describe("parseAdminGrantArgs", () => {
     expect(parseAdminGrantArgs(["a@example.com", "b@example.com"])).toHaveProperty("error");
     expect(parseAdminGrantArgs(["a@example.com", "--force"])).toHaveProperty("error");
   });
+
+  it.each([
+    ["an unknown option", ["a@example.com", "--marker"]],
+    ["an unknown option's value", ["a@example.com", "--other=marker"]],
+    ["a second email", ["a@example.com", "marker@example.com"]],
+    ["another role", ["a@example.com", "--role", "marker"]],
+  ])("doesn't repeat %s in its error", (_, argv) => {
+    const res = parseAdminGrantArgs(argv);
+    expect(res).toHaveProperty("error");
+    expect(JSON.stringify(res)).not.toContain("marker");
+  });
 });

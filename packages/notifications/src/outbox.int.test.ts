@@ -320,6 +320,46 @@ describe("purgeSent", () => {
   });
 });
 
+describe("purgeSent in batches", () => {
+  /** `n` sent rows 31 days old and one sent just now, with no other old row in the table. */
+  const oldRows = async (n: number) => {
+    await drain();
+    const ids = await Promise.all(Array.from({ length: n }, () => queue()));
+    const recent = await queue();
+    await getDb()
+      .update(outbox)
+      .set({ status: "sent", sentAt: sql`now() - interval '31 days'` })
+      .where(inArray(outbox.id, ids));
+    await getDb()
+      .update(outbox)
+      .set({ status: "sent", sentAt: sql`now()` })
+      .where(eq(outbox.id, recent));
+    const left = async () =>
+      (await getDb().select({ id: outbox.id }).from(outbox).where(inArray(outbox.id, ids))).length;
+    return { recent, left };
+  };
+  const drain = async () => {
+    const purged = await purgeSent({ maxBatches: 1000 });
+    if (isError(purged)) throw purged;
+  };
+
+  it("removes more rows than a batch holds, and keeps newer ones", async () => {
+    const { recent, left } = await oldRows(5);
+    expect(await purgeSent({ batchSize: 2 })).toBe(5);
+    expect(await left()).toBe(0);
+    expect(await rowOf(recent)).toMatchObject({ status: "sent" });
+  });
+
+  it("stops at the run's cap, and the next run takes the rest", async () => {
+    const { recent, left } = await oldRows(6);
+    expect(await purgeSent({ batchSize: 2, maxBatches: 2 })).toBe(4);
+    expect(await left()).toBe(2);
+    expect(await purgeSent({ batchSize: 2, maxBatches: 2 })).toBe(2);
+    expect(await left()).toBe(0);
+    expect(await rowOf(recent)).toMatchObject({ status: "sent" });
+  });
+});
+
 describe("/api/cron/outbox", () => {
   const secret = `cron-${run}`;
   const request = (authorization?: string) =>
