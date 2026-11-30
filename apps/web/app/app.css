@@ -219,7 +219,16 @@ fieldset:disabled :is(.input, .select, .textarea) {
    The current section (B-1129), in the bar and the header (`navLinkClass`):
    a tint of `primary` (--nav-current-fill: 16% in light, 34% in dark), not
    solid `primary`, under a deeper `primary` in light and a lighter one in
-   dark (--nav-current-ink).
+   dark (--nav-current-ink). Its shares of `primary` are tokens of their own
+   (--nav-current-share-light, -dark).
+
+   The toast (`ui/ToastView`) takes the same colour: --toast-fill is those
+   shares of `primary` mixed into the bar's surface, opaque, since a toast
+   floats over content (in dark that surface, `base-300`, stands out more than
+   `base-100`). Its text is `base-content`, stronger on it than the nav's ink.
+   In dark a solid `primary` button is under 3:1 on it, so the toast rings
+   each action (--toast-ring, the nav's ink; none in light, where the fills
+   keep 3:1), and focus inside it takes the same ink in dark.
 
    Jot's mark (`JotIcon`, on `JotButton` in the bar and in the corner from
    `sm`): a `primary` disc (--jot-disc), a pale `primary` squiggle
@@ -240,14 +249,22 @@ fieldset:disabled :is(.input, .select, .textarea) {
   --tab-bar-surface: light-dark(var(--color-base-100), var(--color-base-300));
   --tab-bar-content: var(--color-base-content);
   --tab-bar-glass: var(--tab-bar-surface);
+  --nav-current-share-light: 16%;
+  --nav-current-share-dark: 34%;
   --nav-current-fill: light-dark(
-    color-mix(in oklab, var(--color-primary) 16%, transparent),
-    color-mix(in oklab, var(--color-primary) 34%, transparent)
+    color-mix(in oklab, var(--color-primary) var(--nav-current-share-light), transparent),
+    color-mix(in oklab, var(--color-primary) var(--nav-current-share-dark), transparent)
   );
   --nav-current-ink: light-dark(
     color-mix(in oklab, var(--color-primary) 85%, black),
     color-mix(in oklab, var(--color-primary) 22%, white)
   );
+  --toast-fill: light-dark(
+    color-mix(in oklab, var(--color-primary) var(--nav-current-share-light), var(--tab-bar-surface)),
+    color-mix(in oklab, var(--color-primary) var(--nav-current-share-dark), var(--tab-bar-surface))
+  );
+  --toast-edge: color-mix(in oklab, var(--color-primary) 40%, var(--toast-fill));
+  --toast-ring: light-dark(transparent, var(--nav-current-ink));
   --jot-disc: var(--color-primary);
   --jot-squiggle: light-dark(
     color-mix(in oklab, var(--color-primary) 25%, white),
@@ -329,6 +346,11 @@ fieldset:disabled :is(.input, .select, .textarea) {
   [data-toast-region] {
     max-width: calc(100vw - 2 * (1.5rem + 3.5rem + 0.5rem + env(safe-area-inset-right, 0px)));
   }
+}
+
+/* Keyboard focus in a toast: solid `primary` is too close to its dark fill. */
+[data-toast] :focus-visible {
+  outline-color: light-dark(var(--color-primary), var(--nav-current-ink));
 }
 
 /* Live notes (Tiptap). Tailwind's reset removes heading and list styles;
