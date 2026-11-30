@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { useLocation, useNavigationType } from "react-router";
+import { NavigationType, useLocation, useNavigationType } from "react-router";
 
 /**
  * The motion of every in-page link on the site (Join the waitlist, the jump
@@ -24,14 +24,14 @@ export function useHashMotion() {
     const from = last.current;
     last.current = location;
     if (!from || from === location) return;
-    if (type === "POP" || !location.hash || from.pathname !== location.pathname) return;
+    if (type === NavigationType.Pop || !location.hash || from.pathname !== location.pathname) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     document.documentElement.style.scrollBehavior = "smooth";
   }, [location, type]);
 
   useEffect(() => {
     document.documentElement.style.removeProperty("scroll-behavior");
-    if (type === "POP" || !location.hash) return;
+    if (type === NavigationType.Pop || !location.hash) return;
     document.getElementById(location.hash.slice(1))?.focus({ preventScroll: true });
   }, [location, type]);
 }

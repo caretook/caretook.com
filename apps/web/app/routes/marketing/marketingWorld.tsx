@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { ScrollRestoration, useNavigate } from "react-router";
 
 import type { DeviceOptions, RouteModule } from "../../../test/device";
@@ -39,7 +40,10 @@ const OUTSIDE: [string, RouteModule][] = [
 
 let navigate: ReturnType<typeof useNavigate> | undefined;
 function BackProbe() {
-  navigate = useNavigate();
+  const go = useNavigate();
+  useEffect(() => {
+    navigate = go;
+  }, [go]);
   return null;
 }
 /** Back, as the browser's button does it (with `scrolls`: the test device's history is in memory). */

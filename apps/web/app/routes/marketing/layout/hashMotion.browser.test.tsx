@@ -22,7 +22,7 @@ const behavior = () => getComputedStyle(document.documentElement).scrollBehavior
 
 beforeEach(async () => {
   calls = [];
-  const real = Element.prototype.scrollIntoView;
+  const real = Reflect.get(Element.prototype, "scrollIntoView") as (how?: unknown) => void;
   vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element, how) {
     calls.push(behavior());
     real.call(this, how);
@@ -116,10 +116,10 @@ test("Back returns to where the page was, with nothing animated", async () => {
   await atBand();
   const restores: string[] = [];
   const real = window.scrollTo.bind(window);
-  vi.spyOn(window, "scrollTo").mockImplementation(((x: number, y: number) => {
+  vi.spyOn(window, "scrollTo").mockImplementation((...args: unknown[]) => {
     restores.push(behavior());
-    real(x, y);
-  }) as typeof window.scrollTo);
+    Reflect.apply(real, window, args);
+  });
   calls = [];
   await goBack();
   await expect.poll(() => window.scrollY).toBe(120);
@@ -141,7 +141,7 @@ test("a jump link scrolls the same way", async () => {
 describe.each(["light", "dark"] as const)("the header's current page link in %s", (theme) => {
   test("is 4.5:1 or more in the bar", async () => {
     await openMarketing("/faq", { width: 1280, theme });
-    const current = await found(() => document.querySelector('header nav a[aria-current="page"]'));
+    const current = await found(() => document.querySelector<HTMLElement>('header nav a[aria-current="page"]'));
     await expect.element(current).toBeVisible();
     await expect.poll(() => textContrast(current)).toBeGreaterThanOrEqual(4.5);
   });
@@ -150,7 +150,7 @@ describe.each(["light", "dark"] as const)("the header's current page link in %s"
     await motion("reduce");
     const { screen } = await openMarketing("/faq", { theme });
     await userEvent.click(screen.getByRole("button", { name: "Menu" }));
-    const current = await found(() => document.querySelector('[data-marketing-menu] a[aria-current="page"]'));
+    const current = await found(() => document.querySelector<HTMLElement>('[data-marketing-menu] a[aria-current="page"]'));
     await expect.element(current).toBeVisible();
     await expect.poll(() => textContrast(current)).toBeGreaterThanOrEqual(4.5);
   });
