@@ -1,6 +1,5 @@
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
-import type { ActionResult } from "~/lib/core/api";
 import type { TimelineOutlet } from "./sheet";
 import type { TagRow } from "~/lib/tags/tags.sync";
 
@@ -10,12 +9,11 @@ import { Outlet, PrefetchPageLinks } from "react-router";
 import { Page } from "~/components/ui";
 import { useGroupTags } from "~/components/tags";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { formString } from "~/lib/core/form";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { loadSettings, useMySettings } from "~/lib/app-shell/me";
 import { sessionContext } from "~/lib/auth/session";
 import { loadSearchPeriods, searchPeriodRange } from "~/lib/care-periods/periodSearch.sync";
-import { readRows, removeEntry } from "~/lib/timeline/timeline.sync";
+import { readRows } from "~/lib/timeline/timeline.sync";
 import { tagsQuery } from "~/lib/tags/tags.sync";
 import { parseFilters, readDay } from "~/lib/timeline/timelineFilters";
 import { jumpBound } from "~/lib/timeline/timelineJump";
@@ -44,7 +42,9 @@ import { dayInZone } from "@caretook/data/domain";
 
 // Shared by web + native. Reads and writes go to the device's local copy
 // (PowerSync), so the timeline works offline and other members' changes
-// appear as they sync (`useTimelineData`). Only settings come from the API:
+// appear as they sync (`useTimelineData`). It has no action: deletes are local
+// writes (`useEntryRemoval`), and adding and editing are the sheets'
+// (`new/route.tsx`, `edit/route.tsx`). Only settings come from the API:
 // the loader answers from their cache, and `useMySettings` follows the
 // background refresh.
 
@@ -127,21 +127,7 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
 }
 
 /**
- * Deletes go to the local database; live queries show them at once and
- * PowerSync uploads them. (Adding and editing are the sheets':
- * `new/route.tsx` and `edit/route.tsx`.)
- */
-export async function clientAction({ request, context }: Route.ClientActionArgs): Promise<ActionResult> {
-  getGroup(context);
-  const { db } = context.get(sessionContext);
-  const form = await request.formData();
-  const intent = formString(form, "intent");
-  if (intent === "remove") return removeEntry(db, formString(form, "id"));
-  throw new Error(`Unknown intent: ${intent}`);
-}
-
-/**
- * Live queries already reflect every write, so a submission doesn't rerun
+ * Live queries already reflect every write, so a sheet's submission doesn't rerun
  * the loader (that would reset the loaded pages), and neither does opening or
  * closing a sheet over the timeline. Other navigation (a new filter) does.
  */
