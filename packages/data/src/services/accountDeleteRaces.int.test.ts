@@ -610,7 +610,7 @@ describe("deleting an account while what names its address is written", () => {
     },
   };
   for (const [name, write] of Object.entries(late)) {
-    it(`an ${name} from each of two groups to the other's owner, both deleting their accounts`, async () => {
+    it(`late ${name} from each of two groups to the other's owner, both deleting their accounts`, async () => {
       const [one, two, helper] = [
         await createUser("one"),
         await createUser("two"),
