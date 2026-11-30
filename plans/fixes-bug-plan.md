@@ -22,23 +22,18 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State  | Merge     |
-| ----- | ------ | ------ | --------- |
-| 145   | B-1223 | merged | a0b3ef739 |
-
-**Wave 53 landed** (2026-11-29): PR #483 (dev a8249d0be), Codex out of credits (--no-review), CI components green on c7822703 (run 46347712384; the first, 46346568248, stopped on a hang, noted on B-752); unsynced tip, merge typechecked. Browser checks by name: sign-in, invites, marketing, session-end, first-sync, app-shell, ui pass. To-test `2026-11-29-2240-fixes-bug.md`. Merged: 136 B-1206 (5baa255ac), 137 B-1197 (26b94d709). 138 (B-1208) cancelled. Docs folded (marketing, ui-kit). Report filed with B-1197's values. Slice worktrees removed. B-1195 closed by default (a616).
-
-**Wave 54 landed** (2026-11-29): PR #486 (dev 8d0390f19), Codex out of credits (--no-review), CI components green on a9d0acbb (run 46349670495); unsynced tip (9 unrelated dev commits; merge typechecked). Browser checks by name: marketing, sign-in, invites pass; the rest of the lean set not run. Not seen by eye or in Safari. To-test `2026-11-29-2300-fixes-bug.md`. Merged: 139 B-1209 (8d9818984), 140 B-1214 (d10182c1b: not a bug, tests only). Docs folded (marketing). Report filed. Slice worktrees removed.
-
-**Slice 143 landed alone** (2026-11-29, B-1219, asked by the backlog session): PR #488 (dev 3f93789bc), Codex out of credits (--no-review), full CI green on 151020a0 (run 46351884250), components recheck green on the synced tip 270daff4 (run 46352824779; docs/domain/marketing.md conflict resolved by hand). No browser checks apply. A real overlap past 300 s not seen in CI. Merged b6c924f3b. To-test `2026-11-29-2327-fixes-bug.md`. Report filed (a624). prd-code-health-7 told; the backlog session's message must go to its current address if not delivered.
+| Slice | Item | State | Merge |
+| ----- | ---- | ----- | ----- |
 
 **Wave 55 landed** (2026-11-29): PR #490 (dev 8e3878d6c), Codex out of credits (--no-review), CI components green on 766fb3fc (run 46353538947). Browser checks by name: roundtrip, app-shell pass; the rest of the lean set not run. To-test `2026-11-29-2337-fixes-bug.md`. Merged: 141 B-1215 (cfa8cdba0), 142 B-1218 (84a23c32e). No doc fold (docs at budget). Report filed. Slice worktrees removed.
 
 **Wave 56 landed** (2026-11-30): PR #492 (dev c6d37614c), Codex out of credits (--no-review), CI components green on d6f33ce9 (run 46355737339; the quarantined print.browser.test.tsx test passed); unsynced tip (4 unrelated dev commits; merge typechecked). Browser checks by name: roundtrip passes; the rest of the lean set not run (`--changed` named none). To-test `2026-11-30-0001-fixes-bug.md`. Merged: 144 B-1220 (19e179f8a). "Opened already deleted" is a 404 in the loader, so the notice shows only for a delete while the page is open. No doc fold (nothing lasting). Report filed (a628). Slice worktree removed.
 
-**Wave 57 running** (2026-11-30): slice 145 (B-1223) alone. No dev sync was needed at its start.
+**Wave 57 landed** (2026-11-30): PR #496 (dev a8cc4dfc8), Codex out of credits (--no-review), CI components green on ec77cd47 (run 46358648070; the quarantined print.browser.test.tsx test passed); unsynced tip (7 unrelated dev commits; merge typechecked). Browser checks by name: ui, roundtrip pass; the rest of the lean set not run. To-test `2026-11-30-0027-fixes-bug.md`. Merged: 145 B-1223 (a0b3ef739): `useLostFocus` in `Notice.tsx`. Docs folded (ui-kit). Not tried with a screen reader or seen by eye. Known gap: on the entry page, if the live row drops about 3 frames before `removeEntry` answers, focus may touch the notice before the page leaves (`EntryPageHeader`). Report filed. Slice worktree removed.
 
-**Next, wave 58:** B-1222 waits for account-security-5 to land (its branch changes `routes/account/verify-email/` and its tests); then `risa sync --force` before the slice.
+Idle hand-over after wave 57: no slice in flight.
+
+**Next, wave 58:** B-1222. account-security-5 landed (58ce7fb18): first `risa sync --force`. Its orchestrator says the plain verification now lives in a `Verification` component in `routes/account/verify-email/route.tsx`, `verifyEmail.browser.test.tsx` pins today's Continue link (the fix changes it), and `twoFactorGate.ts` is unchanged. Fix as sign-in does: go to `accountUrls.twoFactor(next)`. Next number from `risa status-trim fixes-bug --next`.
 
 `slice/fixes-bug/131` holds only reverted commits: deleting it is the user's word.
 
