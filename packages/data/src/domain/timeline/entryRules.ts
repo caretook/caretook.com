@@ -16,23 +16,37 @@ export const LOGGED_KINDS = [
   "dose",
 ] as const satisfies readonly TimelineEntryKind[];
 
-/** Appointment fields only writers set: a series, a reschedule and a cancellation. */
+/** Appointment fields only writers set: a series (and being off it), a reschedule and a cancellation. */
 export const ENTRY_SETUP_FIELDS = [
   "seriesId",
   "seriesDay",
+  "seriesDetached",
   "rescheduledTo",
   "cancelledAt",
   "cancelReason",
 ] as const;
 
-type SetupFields = Partial<Record<(typeof ENTRY_SETUP_FIELDS)[number], unknown>>;
+type SetupField = (typeof ENTRY_SETUP_FIELDS)[number];
+type SetupFields = Partial<Record<SetupField, unknown>>;
+
+/**
+ * Whether a write leaves this setup field as it is. Detached is yes or no
+ * (no on a new entry), so the same answer sent again passes; the others
+ * must be empty, and empty already.
+ */
+const leavesSetup = (field: SetupField, fields: SetupFields, existing?: SetupFields) => {
+  if (fields[field] === undefined) return true;
+  if (field === "seriesDetached") return !!fields[field] === !!existing?.[field];
+  return fields[field] == null && (!existing || existing[field] == null);
+};
 
 /**
  * Whether `role` may write an entry of `kind` with these fields: writers
  * any; an Easy helper only the logged kinds, with no appointment setup.
  * On an update, pass the entry as it is (`existing`): an Easy helper may
  * not change a setup field from its value either, so clearing a writer's
- * cancellation or reschedule is refused too. A field left out is unchanged.
+ * cancellation or reschedule is refused too, and so is taking a visit off
+ * its series. A field left out is unchanged.
  */
 export const canLogEntry = (
   role: string | null | undefined,
@@ -44,10 +58,7 @@ export const canLogEntry = (
   if (!isLoggerRole(role)) return false;
   return (
     (LOGGED_KINDS as readonly string[]).includes(kind) &&
-    ENTRY_SETUP_FIELDS.every(
-      (field) =>
-        fields[field] == null && (fields[field] === undefined || !existing || existing[field] == null),
-    )
+    ENTRY_SETUP_FIELDS.every((field) => leavesSetup(field, fields, existing))
   );
 };
 

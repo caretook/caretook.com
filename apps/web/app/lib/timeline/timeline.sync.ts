@@ -672,11 +672,11 @@ export const updateEntry = async (
   const group = await groupFor(db, entry.groupId);
   // Writers change any entry; an Easy helper only one they made.
   if (!canChangeEntry({ role: group?.role, userId: db.userId, entry })) return forbidden;
-  // Nor may an Easy helper set, or clear, an appointment's setup.
-  if (!canLogEntry(group?.role, entry.kind, patch, entry)) return forbidden;
-
   const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
   if (detach && entry.seriesId) defined.seriesDetached = true;
+  // Nor may an Easy helper set, or clear, an appointment's setup, or take a
+  // visit off its series: saved undetached, the next series edit would undo it.
+  if (!canLogEntry(group?.role, entry.kind, defined, entry)) return forbidden;
   const stored = {
     kind: entry.kind,
     title: entry.title,
