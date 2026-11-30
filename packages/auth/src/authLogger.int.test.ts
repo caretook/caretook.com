@@ -16,9 +16,8 @@ beforeEach(() => {
   for (const method of ["error", "warn", "log", "info", "debug"] as const)
     vi.spyOn(console, method).mockImplementation((...args: unknown[]) => void printed.push(args));
   // "relation" and "column" in the message: Better Auth's router prints such a message as it is.
-  vi.spyOn(getDb().$client, "query").mockImplementation(() =>
-    Promise.reject(new Error(`relation column ${MARKER} does not exist`)),
-  );
+  const fail = (): unknown => Promise.reject(new Error(`relation column ${MARKER} does not exist`));
+  vi.spyOn(getDb().$client, "query").mockImplementation(fail);
 });
 afterEach(() => vi.restoreAllMocks());
 
