@@ -8,6 +8,7 @@ import { careRecipientDetailsUpdateZSchema, outsideContactsZSchema } from "../db
 import { isError, newError } from "../errors";
 import { careRecipientDetailsModel, careRecipientModel } from "../models";
 import { actorRole, renumber } from "./emergencyContactService";
+import { invalid } from "./invalid";
 import { canEditRecipient, canReadRecipient } from "../domain/profiles/profileVisibility";
 
 // The recipient's sensitive details (profiles): phones, email, address and
@@ -16,12 +17,6 @@ import { canEditRecipient, canReadRecipient } from "../domain/profiles/profileVi
 // row per recipient, its id the recipient's, made on the first save.
 
 export const schemaName = careRecipientDetailsModel.schemaName;
-
-const invalid = (error: z.ZodError) =>
-  newError({
-    code: "careRecipientDetailsService:invalid",
-    meta: { issues: error.issues.map(({ path, message }) => ({ path: path.join("."), message })) },
-  });
 
 /**
  * The group's recipient, and the actor's role, after checking they may use
@@ -84,7 +79,7 @@ export const update = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = careRecipientDetailsUpdateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("careRecipientDetailsService:invalid", parsed.error);
     const data = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
 
     const recipient = await access(ctx, groupId, tx, "edit");
@@ -123,7 +118,7 @@ export const updateOutsideContacts = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = outsideContactsZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("careRecipientDetailsService:invalid", parsed.error);
 
     const recipient = await access(ctx, groupId, tx, "manage");
     if (isError(recipient)) return recipient;

@@ -9,6 +9,7 @@ import { isError, newError } from "../errors";
 import { careGroupMemberModel, careRecipientDetailsModel, memberContactShareModel } from "../models";
 import { isSystemUser } from "../permissions";
 import { canBeEmergencyContact, canManageEmergencyContacts } from "../domain/profiles/profileVisibility";
+import { invalid } from "./invalid";
 
 // The group's emergency list (profiles): one order across members and
 // outside contacts, and one member marked as the primary contact. Owners and
@@ -18,12 +19,6 @@ import { canBeEmergencyContact, canManageEmergencyContacts } from "../domain/pro
 export const schemaName = careGroupMemberModel.schemaName;
 
 const system = (tx: Tx) => ({ authUser: SYSTEM_USER, tx });
-
-const invalid = (error: z.ZodError) =>
-  newError({
-    code: "emergencyContactService:invalid",
-    meta: { issues: error.issues.map(({ path, message }) => ({ path: path.join("."), message })) },
-  });
 
 const notFound = () => newError({ code: "careGroupService:notFound" });
 
@@ -149,7 +144,7 @@ const noPhone = (index: number) =>
   });
 
 const notOnList = (index: number, message: string) =>
-  newError({ code: "emergencyContactService:invalid", meta: { issues: [{ path: String(index), message }] } });
+  invalid("emergencyContactService:invalid", [{ path: [String(index)], message }]);
 
 /**
  * Set the whole emergency list, first to call first (owners and admins).
@@ -164,7 +159,7 @@ export const setOrder = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = emergencyOrderZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("emergencyContactService:invalid", parsed.error);
     const refs = parsed.data;
 
     const loaded = await forManager(ctx, groupId, tx);

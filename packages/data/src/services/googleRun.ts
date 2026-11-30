@@ -22,7 +22,7 @@ import { isError } from "../errors";
 // - before each Google call it asks `runState`, which takes no lock (no lock
 //   and no transaction is ever held across a Google call);
 // - each of its writes is made with the connection row locked and still live
-//   (`whileLive`, `lockLive`). A disconnect's UPDATE takes the same row lock
+//   (`whileLive`, `lockLive`). A disconnect reads the row under the same lock
 //   before it deletes the links and jobs, so it deletes what the run wrote,
 //   or the run finds the row disconnected and writes nothing.
 //
@@ -31,8 +31,9 @@ import { isError } from "../errors";
 // (`lockLive`), then its links and its own jobs. Account deletion locks the
 // account, the groups and the memberships in that order, the group delete its
 // group, a removal memberships, and each takes a connection (in `forget`) only
-// after those; disconnecting and reconnecting start at the connection. A run
-// locks at most one connection, and nothing above it once it holds that.
+// after those; a connect takes the member, then the connection; disconnecting
+// starts at the connection. A run locks at most one connection, and nothing
+// above it once it holds that.
 // The connection's lock is `NO KEY UPDATE`, so it doesn't conflict with the
 // key lock an insert into its jobs takes from a service queueing a push.
 
@@ -98,7 +99,7 @@ export const whileLive = <T>(
  */
 export const lockMember = async (
   tx: Tx,
-  conn: GoogleCalendarConnection,
+  conn: Pick<GoogleCalendarConnection, "userId" | "groupId">,
 ): Promise<GroupRoleName | null | AppError> => {
   const rows = await dbFails(async () => {
     const [account] = await tx

@@ -1,4 +1,3 @@
-import type { z } from "zod";
 import type {
   NoteDocument,
   NoteDocumentCreateInput,
@@ -26,6 +25,7 @@ import { isWriterRole } from "../constants";
 import { isSystemUser, rejectError } from "../permissions";
 import { buildNoteDoc, encodeNoteDoc, noteText } from "../domain/live-notes/noteYjs";
 import { mergeEditors, parseNoteEditors } from "../domain/live-notes/noteEditors";
+import { invalid } from "./invalid";
 
 // Live documents (collaborative notes) on note and event entries, on
 // providers, medications, care periods and todos. Write documents and updates through here, not the models: this
@@ -36,12 +36,6 @@ import { mergeEditors, parseNoteEditors } from "../domain/live-notes/noteEditors
 // the plain text.
 
 export const schemaName = noteDocumentModel.schemaName;
-
-const invalid = (error: z.ZodError) =>
-  newError({
-    code: "noteDocumentService:invalid",
-    meta: { issues: error.issues.map(({ path, message }) => ({ path: path.join("."), message })) },
-  });
 
 const notFound = () => newError({ code: "noteDocumentService:notFound" });
 const immutable = () => newError({ code: "noteDocumentService:immutable" });
@@ -206,7 +200,7 @@ export const currentDoc = (ctx: ServiceContext, id: string) =>
 export const create = (ctx: ServiceContext, input: NoteDocumentCreateInput) =>
   withTransaction(async (tx) => {
     const parsed = noteDocumentCreateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("noteDocumentService:invalid", parsed.error);
     const { id, groupId, subject } = parsed.data;
 
     const owner = await liveOwner(ctx, tx, subject, id);
@@ -247,7 +241,7 @@ export const createForEntries = (ctx: ServiceContext, input: { groupId: string; 
   withTransaction(async (tx) => {
     for (const id of input.ids) {
       const parsed = noteDocumentCreateZSchema.safeParse({ id, groupId: input.groupId });
-      if (!parsed.success) return invalid(parsed.error);
+      if (!parsed.success) return invalid("noteDocumentService:invalid", parsed.error);
     }
     const { groupId } = input;
     const ids = [...input.ids];
@@ -318,7 +312,7 @@ export const createForEntries = (ctx: ServiceContext, input: { groupId: string; 
 export const appendUpdate = (ctx: ServiceContext, input: NoteUpdateCreateInput) =>
   withTransaction(async (tx) => {
     const parsed = noteUpdateCreateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("noteDocumentService:invalid", parsed.error);
     const { id, groupId, documentId, data } = parsed.data;
 
     const doc = await visibleDocument(ctx, tx, documentId);

@@ -8,6 +8,7 @@ import { isError, newError } from "../errors";
 import { careRecipientModel } from "../models";
 import { rejectError } from "../permissions";
 import { getService } from "./baseService";
+import { invalid } from "./invalid";
 
 export const schemaName = careRecipientModel.schemaName;
 
@@ -33,12 +34,6 @@ export const update = (ctx: ServiceContext, opts: ServiceUpdateArgs<K>) =>
 export const upsert = (ctx: ServiceContext, data: CareRecipientInsert) =>
   badTimeZone(data.timeZone) ? invalidTimeZone() : base.upsert(ctx, data);
 
-const invalid = (error: z.ZodError) =>
-  newError({
-    code: "careRecipientService:invalid",
-    meta: { issues: error.issues.map(({ path, message }) => ({ path: path.join("."), message })) },
-  });
-
 /**
  * Edit the recipient's profile: the name, preferred name and birthday, the
  * medical basics and the note for helpers (owners, admins and caretakers).
@@ -52,7 +47,7 @@ export const updateProfile = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = careRecipientProfileZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("careRecipientService:invalid", parsed.error);
 
     const recipient = await careRecipientModel.get({
       ...ctx,

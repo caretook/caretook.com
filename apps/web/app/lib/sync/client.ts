@@ -4,6 +4,7 @@ import { DrizzleAppSchema, wrapPowerSyncWithDrizzle } from "@powersync/drizzle-d
 import { PowerSyncDatabase } from "@powersync/web";
 import { authClient } from "../auth/auth-client";
 import { forgetUserData } from "../auth/forgetUserData";
+import { clearChangesKept } from "../auth/keptChanges";
 import { writeKept } from "../auth/keptCopy";
 import { localCopyFate } from "../auth/localCopyRules";
 import { rpc } from "../core/rpc";
@@ -100,14 +101,16 @@ const writeOwner = (userId: string | null) => {
  * previous user's localStorage keys (`forgetUserData`): a shared device never
  * shows one person another's care data. That includes a copy kept for its
  * owner after their session ended (`closeKept`); the owner's own sign-in
- * reopens it, and its waiting changes upload.
+ * reopens it, and its waiting changes upload. The opener's own unsent settings
+ * changes are spared: a session that ended with nothing waiting wiped the owner
+ * but kept those for them (auth/keptChanges.ts).
  */
 export const open = async (userId: string): Promise<SyncDb> => {
   const powersync = createDatabase();
   await powersync.init();
   if (readOwner() !== userId && localCopyFate({ reason: "otherUser", waiting: 0 }) === "wipe") {
     // The previous user's settings, recent searches and lines go too (B-317).
-    forgetUserData();
+    forgetUserData({ keepPending: { of: userId } });
     // The search index holds the same text, outside PowerSync's tables.
     await dropSearchTables(powersync);
     await powersync.disconnectAndClear();
@@ -115,6 +118,8 @@ export const open = async (userId: string): Promise<SyncDb> => {
   }
   // Open for its owner again: no longer a kept copy.
   writeKept(null);
+  // Their own settings changes are theirs again too.
+  clearChangesKept();
   if (testDatabase) return syncDb(userId, powersync);
   if (powersyncUrl()) void powersync.connect(connector);
   else console.warn("VITE_POWERSYNC_URL is not set: the timeline won't sync.");

@@ -1,6 +1,6 @@
 import type { Tx } from "../db";
-import type { GoogleCalendarConnection, GoogleCalendarStatus } from "../db/schema";
-import type { GoogleCalendarClient } from "../google";
+import type { GoogleCalendarConnection, GoogleCalendarStatus, GoogleOauthState } from "../db/schema";
+import type { GoogleCalendarClient, GoogleCalendarSession } from "../google";
 import type { ServiceContext } from "./types";
 
 import { randomUUID } from "node:crypto";
@@ -27,6 +27,7 @@ import { logError } from "../logging";
 import { careGroupMemberModel } from "../models";
 import { googleTokenKeyConfigured, openGoogleToken, sealGoogleToken } from "../utils/googleToken";
 import * as calendarSyncService from "./calendarSyncService";
+import { lockLive, lockMember } from "./googleRun";
 
 // A member's Google Calendar connection for one care group.
 // Connect: `start` stores a state (hashed) and a PKCE verifier
@@ -39,6 +40,13 @@ import * as calendarSyncService from "./calendarSyncService";
 // disconnects in the removal's transaction. One live connection per member
 // and group; viewers connect too (their calendar is kept current). No
 // procedure ever returns a token.
+//
+// Connecting, disconnecting and leaving can overlap: each decides with the
+// connection's row locked (`googleRun.ts` has the order), and no lock is held
+// across a Google call. Revoking any token at Google ends that account's
+// whole grant, every other token of ours in it included (its OAuth docs,
+// "Token revocation", read 2026-11-30). So a token a connect can't keep is
+// revoked (`dropToken`), unless that would stop a live connection.
 
 type Opts = { client?: GoogleCalendarClient | null; now?: Date };
 
@@ -61,9 +69,10 @@ const ready = (client: GoogleCalendarClient | null | undefined) => {
   return client;
 };
 
-const liveConnection = (userId: string, groupId: string, tx?: Tx) =>
+/** The member's live connection for `groupId`; `locked`, with its row held until `tx` ends (what a disconnect acts on). */
+const liveConnection = (userId: string, groupId: string, tx?: Tx, { locked = false } = {}) =>
   dbFails(async () => {
-    const [row] = await txOrDb(tx)
+    const rows = txOrDb(tx)
       .select()
       .from(connection)
       .where(
@@ -73,6 +82,7 @@ const liveConnection = (userId: string, groupId: string, tx?: Tx) =>
           isNull(connection.disconnectedAt),
         ),
       );
+    const [row] = await (locked ? rows.for("no key update") : rows);
     return row ?? null;
   });
 
@@ -125,10 +135,141 @@ export const stateGroup = async (state: string) => {
 };
 
 /**
+ * Whether revoking a token whose session is `session` could stop a live
+ * connection of `userId`'s, in any group: one whose calendar that session
+ * can see is of the same Google account, so of the same grant. Also true
+ * when it can't be told.
+ */
+const sharesGrant = async (userId: string, session: GoogleCalendarSession | null, now: Date) => {
+  const live = await dbFails(() =>
+    getDb()
+      .select({ calendarId: connection.calendarId })
+      .from(connection)
+      .where(
+        // One Google already refuses has no access left to lose.
+        and(eq(connection.userId, userId), isNull(connection.disconnectedAt), isNull(connection.lastError)),
+      ),
+  );
+  if (isError(live)) return true;
+  if (!live.length) return false;
+  if (!session) return true;
+  for (const { calendarId } of live) {
+    const seen = await session.listWindow(calendarId, now, new Date(now.getTime() + 60_000));
+    if (!isError(seen) || seen.code !== "googleCalendar:notFound") return true;
+  }
+  return false;
+};
+
+/** Revoke a token this connect was given and can't keep. A failure is logged, without the token. */
+const dropToken = async (client: GoogleCalendarClient, refreshToken: string) => {
+  const revoked = await client.revoke(refreshToken);
+  if (isError(revoked)) logError("calendars: Google revoke failed", revoked);
+};
+
+/**
+ * Keep the connect's token, in one transaction that decides under the lock:
+ * the member is still in the group, and the connection it began with is still
+ * live (`existing`) or there's still none. A disconnect since then refuses
+ * it, rather than make a fresh connection: it was the member's last word, and
+ * its revoke may have ended the new token's access too. The loser of two
+ * first connects is refused as well.
+ */
+const keep = (
+  ctx: ServiceContext,
+  existing: GoogleCalendarConnection | null,
+  made: Pick<
+    GoogleCalendarConnection,
+    "id" | "userId" | "groupId" | "calendarId" | "calendarName" | "refreshTokenSealed"
+  >,
+) =>
+  withTransaction(async (tx) => {
+    const role = await lockMember(tx, made);
+    if (isError(role)) return role;
+    if (!role) return notMember();
+    if (existing) {
+      const live = await lockLive(tx, existing.id);
+      if (isError(live)) return live;
+      if (!live) return badState();
+    }
+    const written = await dbFails(async () =>
+      existing
+        ? tx
+            .update(connection)
+            .set({
+              refreshTokenSealed: made.refreshTokenSealed,
+              lastError: null,
+              lastErrorAt: null,
+              updatedBy: made.userId,
+            })
+            .where(eq(connection.id, made.id))
+            .returning({ id: connection.id })
+        : tx
+            .insert(connection)
+            .values({ ...made, createdBy: made.userId, updatedBy: made.userId })
+            .onConflictDoNothing({
+              target: [connection.userId, connection.groupId],
+              where: sql`${connection.disconnectedAt} IS NULL`,
+            })
+            .returning({ id: connection.id }),
+    );
+    if (isError(written)) return written;
+    if (!written.length) return badState();
+    const queued = await calendarSyncService.enqueue(tx, { connectionId: made.id }, "connect");
+    return queued ?? { id: made.id };
+  }, ctx);
+
+/** The calendar a connect pushes to: the one it has, or a new "Caretook: <recipient>". */
+const calendarOf = async (
+  session: GoogleCalendarSession,
+  existing: GoogleCalendarConnection | null,
+  groupId: string,
+) => {
+  if (existing) return { calendarId: existing.calendarId, calendarName: existing.calendarName };
+  const recipients = await dbFails(() =>
+    getDb()
+      .select({
+        name: careRecipientSchema.name,
+        preferredName: careRecipientSchema.preferredName,
+        timeZone: careRecipientSchema.timeZone,
+      })
+      .from(careRecipientSchema)
+      .where(eq(careRecipientSchema.groupId, groupId)),
+  );
+  if (isError(recipients)) return recipients;
+  const recipient = recipients[0];
+  const calendarName = `Caretook: ${recipient?.preferredName?.trim() || recipient?.name || "care group"}`;
+  const made = await session.createCalendar({
+    summary: calendarName,
+    timeZone: recipient?.timeZone ?? "UTC",
+  });
+  return isError(made) ? made : { calendarId: made.id, calendarName };
+};
+
+/** The rest of a connect, once Google gave its session. Returns the error that keeps it from holding the token. */
+const connectWith = async (
+  ctx: ServiceContext,
+  { userId, groupId }: Pick<GoogleOauthState, "userId" | "groupId">,
+  existing: GoogleCalendarConnection | null,
+  session: GoogleCalendarSession,
+  refreshToken: string,
+) => {
+  const calendar = await calendarOf(session, existing, groupId);
+  if (isError(calendar)) return calendar;
+  const id = existing?.id ?? randomUUID();
+  const sealed = sealGoogleToken(refreshToken, id);
+  if (!sealed) return newError({ code: "googleConnectionService:keyMissing" });
+  const kept = await keep(ctx, existing, { id, userId, groupId, ...calendar, refreshTokenSealed: sealed });
+  return isError(kept) ? kept : { groupId, connectionId: id, calendarName: calendar.calendarName };
+};
+
+/**
  * Finish connecting, from Google's callback: the state must be the actor's
  * and under 10 minutes old (it's used once either way). Seals the refresh
  * token, makes the calendar (or keeps the one a live connection has, when
- * reconnecting after an error) and queues a full push.
+ * reconnecting after an error) and queues a full push. A connect that can't
+ * finish revokes the token Google just gave it (`dropToken`). One that
+ * replaces a live connection's token leaves the old one alone: revoking it
+ * would end the new one with it, and the disconnect's revoke ends both.
  */
 export const complete = async (
   ctx: ServiceContext,
@@ -153,67 +294,24 @@ export const complete = async (
   if (isError(userId)) return userId;
   const codeVerifier = openGoogleToken(pending.codeVerifierSealed, pending.id);
   if (!codeVerifier) return badState();
+  // Read before Google is asked, so `keep` sees a disconnect during any of its calls.
+  const existing = await liveConnection(userId, pending.groupId);
+  if (isError(existing)) return existing;
 
   const tokens = await client.exchangeCode({ code, codeVerifier });
   if (isError(tokens)) return tokens;
-  if (!tokens.refreshToken) return newError({ code: "googleConnectionService:noRefreshToken" });
-  const session = await client.refresh(tokens.refreshToken);
-  if (isError(session)) return session;
-
-  const existing = await liveConnection(userId, pending.groupId);
-  if (isError(existing)) return existing;
-  let calendarId = existing?.calendarId;
-  let calendarName = existing?.calendarName;
-  if (!existing) {
-    const recipients = await dbFails(() =>
-      getDb()
-        .select({
-          name: careRecipientSchema.name,
-          preferredName: careRecipientSchema.preferredName,
-          timeZone: careRecipientSchema.timeZone,
-        })
-        .from(careRecipientSchema)
-        .where(eq(careRecipientSchema.groupId, pending.groupId)),
-    );
-    if (isError(recipients)) return recipients;
-    const recipient = recipients[0];
-    calendarName = `Caretook: ${recipient?.preferredName?.trim() || recipient?.name || "care group"}`;
-    const made = await session.createCalendar({
-      summary: calendarName,
-      timeZone: recipient?.timeZone ?? "UTC",
-    });
-    if (isError(made)) return made;
-    calendarId = made.id;
-  }
-
-  const id = existing?.id ?? randomUUID();
-  const sealed = sealGoogleToken(tokens.refreshToken, id);
-  if (!sealed) return newError({ code: "googleConnectionService:keyMissing" });
-  const saved = await withTransaction(async (tx) => {
-    const db = txOrDb(tx);
-    const written = await dbFails(() =>
-      existing
-        ? db
-            .update(connection)
-            .set({ refreshTokenSealed: sealed, lastError: null, lastErrorAt: null, updatedBy: userId })
-            .where(eq(connection.id, id))
-        : db.insert(connection).values({
-            id,
-            userId,
-            groupId: pending.groupId,
-            calendarId: calendarId!,
-            calendarName: calendarName!,
-            refreshTokenSealed: sealed,
-            createdBy: userId,
-            updatedBy: userId,
-          }),
-    );
-    if (isError(written)) return written;
-    const queued = await calendarSyncService.enqueue(tx, { connectionId: id }, "connect");
-    return queued ?? { id };
-  }, ctx);
-  if (isError(saved)) return saved;
-  return { groupId: pending.groupId, connectionId: id, calendarName: calendarName! };
+  const { refreshToken } = tokens;
+  if (!refreshToken) return newError({ code: "googleConnectionService:noRefreshToken" });
+  const session = await client.refresh(refreshToken);
+  const done: Awaited<ReturnType<typeof connectWith>> = isError(session)
+    ? session
+    : await connectWith(ctx, pending, existing, session, refreshToken);
+  if (!isError(done)) return done;
+  // A member who's gone holds nothing here: theirs goes whatever else it ends, as a removal's does.
+  const gone = done.code === "googleConnectionService:notMember";
+  if (gone || !(await sharesGrant(userId, isError(session) ? null : session, now)))
+    await dropToken(client, refreshToken);
+  return done;
 };
 
 const statusOf = (row: GoogleCalendarConnection | null, isConfigured: boolean): GoogleCalendarStatus =>
@@ -238,7 +336,7 @@ export const status = async (ctx: ServiceContext, groupId: string, opts: Opts = 
 };
 
 /**
- * Stop syncing `conn` inside `tx`: forget its tokens, its links and waiting
+ * Stop syncing `conn`, read with its row locked, inside `tx`: forget its tokens, its links and waiting
  * jobs, and mark it disconnected; the calendar stays in Google. Returns the
  * refresh token to revoke once this commits (or null).
  */
@@ -275,15 +373,18 @@ export const disconnect = async (ctx: ServiceContext, groupId: string, opts: Opt
   const client = opts.client === undefined ? getGoogleCalendarClient() : opts.client;
   const userId = await memberOf(ctx, groupId);
   if (isError(userId)) return userId;
-  const row = await liveConnection(userId, groupId);
-  if (isError(row)) return row;
-  if (!row) return newError({ code: "googleConnectionService:notConnected" });
-  const token = await withTransaction((tx) => forget(tx, row, userId), ctx);
-  if (isError(token)) return token;
+  const ended = await withTransaction(async (tx) => {
+    const row = await liveConnection(userId, groupId, tx, { locked: true });
+    if (isError(row)) return row;
+    if (!row) return newError({ code: "googleConnectionService:notConnected" });
+    const token = await forget(tx, row, userId);
+    return isError(token) ? token : { id: row.id, token };
+  }, ctx);
+  if (isError(ended)) return ended;
   // Awaited here (the member asked), unlike a removal's.
-  if (token && client) {
-    const revoked = await client.revoke(token);
-    if (isError(revoked)) logError("calendars: Google revoke failed", revoked, { recordId: row.id });
+  if (ended.token && client) {
+    const revoked = await client.revoke(ended.token);
+    if (isError(revoked)) logError("calendars: Google revoke failed", revoked, { recordId: ended.id });
   }
   return { groupId, connected: false as const };
 };
@@ -299,7 +400,7 @@ export const disconnectForMember = async (
   userId: string,
   opts: Pick<Opts, "client"> = {},
 ) => {
-  const row = await liveConnection(userId, groupId, tx);
+  const row = await liveConnection(userId, groupId, tx, { locked: true });
   if (isError(row)) return row;
   if (!row) return null;
   const token = await forget(tx, row, SYSTEM);
