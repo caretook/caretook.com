@@ -9,6 +9,13 @@ export const medications = defineNamespace("medications", {
     none: "No known allergies",
     notRecorded: "Allergies not recorded",
     manage: "Manage<hidden> allergies on the profile</hidden>",
+    // One allergy with its reaction, and how severe it is when that's known.
+    withReaction: {
+      mild: "{{substance}} ({{reaction}}, mild)",
+      moderate: "{{substance}} ({{reaction}}, moderate)",
+      severe: "{{substance}} ({{reaction}}, severe)",
+      unknown: "{{substance}} ({{reaction}})",
+    },
   },
   conditions: {
     title: "Conditions",
@@ -20,6 +27,29 @@ export const medications = defineNamespace("medications", {
     noOthers: "No other conditions on the profile",
   },
   card: { removed: "Removed medication" },
+  entry: {
+    // A dose whose medication isn't on the device.
+    medication: "Medication",
+    removedChanged: "Removed medication changed",
+  },
+  undo: {
+    given: "{{medication}} logged",
+    skipped: "{{medication}} marked skipped",
+    refused: "{{medication}} marked refused",
+  },
+  added: "Added {{medication}}",
+  // The screen a medication's page goes back to.
+  back: {
+    schedule: "Schedule",
+    list: "Medications",
+    passes: "Med times",
+    timeline: "Timeline",
+    search: "Search",
+    planner: "Planner",
+    provider: "Provider",
+    todo: "Todo",
+    condition: "Condition",
+  },
   dose: {
     give: "Given",
     giveOne: "Given: {{medication}}, {{time}}",
@@ -129,6 +159,8 @@ export const medications = defineNamespace("medications", {
     discontinueMessage: "Say why it was stopped early. It moves below the current medications.",
     why: "Why was it stopped?",
     note: "Note",
+    // Mark completed's day: it ran its course, nobody stopped it early.
+    completedOn: "Stopped on",
     stoppedOn: "Stopped on",
     restart: "Restart",
     delete: "Delete",

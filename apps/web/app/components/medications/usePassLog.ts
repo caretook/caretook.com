@@ -97,7 +97,7 @@ export function usePassLog(groupId: string) {
       run(async () => {
         const result = await logDose(getSync(), groupId, slotDose(slot, status, { note, passLogId }));
         if (result.ok && asToast)
-          offerUndoToast(groupId, doseUndoLabel(slot.medication.name, status), [result.id]);
+          offerUndoToast(groupId, doseUndoLabel(slot.medication.name, status, activeWords()), [result.id]);
         return result;
       }),
     [groupId, run, asToast],

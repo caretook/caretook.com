@@ -3,6 +3,7 @@ import type { AllergyState } from "~/lib/medications/allergies";
 import { useId } from "react";
 import { medications } from "@caretook/data/i18n";
 import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { allergySummary, allergyText } from "~/lib/medications/allergies";
 
 /**
@@ -13,6 +14,7 @@ import { allergySummary, allergyText } from "~/lib/medications/allergies";
 export function PrintAllergies({ state }: { state: AllergyState }) {
   // A page can print the block more than once, so each copy names its own heading.
   const t = useText(medications);
+  const words = useWords();
   const headingId = useId();
   return (
     <section
@@ -32,12 +34,12 @@ export function PrintAllergies({ state }: { state: AllergyState }) {
               className={a.severity === "severe" ? "font-semibold" : undefined}
               data-print-allergy
             >
-              {allergyText(a)}
+              {allergyText(a, words)}
             </li>
           ))}
         </ul>
       ) : (
-        <p className="text-sm font-semibold">{allergySummary(state)}</p>
+        <p className="text-sm font-semibold">{allergySummary(state, words)}</p>
       )}
     </section>
   );

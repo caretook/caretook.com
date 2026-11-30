@@ -7,6 +7,7 @@ import { Button, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 
 /**
  * The recipient's allergies, at the top of the medication list and each
@@ -31,6 +32,7 @@ export function AllergiesRegion({
   band?: boolean;
 }) {
   const t = useText(medications);
+  const words = useWords();
   const recorded = state.kind === "recorded";
   const severe = recorded && state.allergies.some((a) => a.severity === "severe");
   const box = `rounded-box flex items-start gap-2.5 border px-3 py-2 ${
@@ -50,9 +52,9 @@ export function AllergiesRegion({
               <span key={a.id} data-allergy={a.id} data-severe={a.severity === "severe" ? "" : undefined}>
                 {i > 0 && " · "}
                 {a.severity === "severe" ? (
-                  <strong className="text-error-ink font-semibold">{allergyText(a)}</strong>
+                  <strong className="text-error-ink font-semibold">{allergyText(a, words)}</strong>
                 ) : (
-                  allergyText(a)
+                  allergyText(a, words)
                 )}
               </span>
             ))}

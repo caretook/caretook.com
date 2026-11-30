@@ -1,5 +1,7 @@
+import type { Words } from "@caretook/data/i18n";
 import type { TimelineEntryDetails, TimelineEntryKind, SchedulePass } from "@caretook/data/schema";
 
+import { medications } from "@caretook/data/i18n";
 import {
   isDoseDetails,
   isMedicationChangeDetails,
@@ -8,7 +10,7 @@ import {
   doseText,
   passMovedText,
 } from "@caretook/data/schema";
-import { removedChangeText } from "../timeline/entryDisplay";
+import { activeWords } from "../i18n/useWords";
 
 // The dose, schedule and change wording is `medicationDisplay`'s, shared with
 // the medication page; re-exported so the timeline imports one module.
@@ -36,7 +38,7 @@ export type WithMedication = {
   schedulePasses?: readonly SchedulePass[];
 };
 
-/** What a deleted medication reads as: its name went with it (a delete scrubs the row). */
+/** What a deleted medication reads as (a delete scrubs the row, its name too), in English: `card.removed` is the key. */
 export const REMOVED_MEDICATION = "Removed medication";
 
 /**
@@ -45,11 +47,12 @@ export const REMOVED_MEDICATION = "Removed medication";
  */
 export const medicationLabel = (
   medication: (Pick<EntryMedication, "name" | "strength"> & { deletedAt?: string | null }) | null | undefined,
+  words: Words = activeWords(),
 ) =>
   !medication
-    ? "Medication"
+    ? words.of(medications)("entry.medication")
     : medication.deletedAt
-      ? REMOVED_MEDICATION
+      ? words.of(medications)("card.removed")
       : [medication.name, medication.strength?.trim()].filter(Boolean).join(" ");
 
 /** The medication a dose's or change's details name, or null for any other entry. */
@@ -99,20 +102,21 @@ export const medicationEntryText = (
     kind: TimelineEntryKind;
     details: TimelineEntryDetails | null;
   } & WithMedication,
+  words: Words = activeWords(),
 ): { what: string; note: string | null; standalone?: true; removed?: true } | null => {
   if (entry.kind === "medicationChange" && isPassMovedDetails(entry.details))
-    return { what: passMovedText(entry.details), note: null, standalone: true };
+    return { what: passMovedText(entry.details, words), note: null, standalone: true };
   if (entry.kind === "dose" && isDoseDetails(entry.details))
-    return { what: doseText(entry.details), note: entry.details.note?.trim() || null };
+    return { what: doseText(entry.details, words), note: entry.details.note?.trim() || null };
   if (
     entry.kind === "medicationChange" &&
     isMedicationChangeDetails(entry.details) &&
     entry.medication?.deletedAt
   )
-    return { what: removedChangeText(REMOVED_MEDICATION), note: null, removed: true };
+    return { what: words.of(medications)("entry.removedChanged"), note: null, removed: true };
   if (entry.kind === "medicationChange" && isMedicationChangeDetails(entry.details))
     return {
-      what: changeText(entry.details, entry.schedulePasses),
+      what: changeText(entry.details, entry.schedulePasses, words),
       note: entry.details.stopNote?.trim() || null,
     };
   return null;

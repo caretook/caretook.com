@@ -130,8 +130,8 @@ export function MedicationStatusActions({
     { id: "remove", label: t("status.delete"), icon: Trash2, tone: "danger", onAction: () => open("remove") },
   ];
 
-  const stopDay = (
-    <Field label={t("status.stoppedOn")} kind="input" required>
+  const stopDay = (label: string) => (
+    <Field label={label} kind="input" required>
       {(control) => (
         <input
           {...control}
@@ -204,7 +204,7 @@ export function MedicationStatusActions({
         onConfirm={() => submit("complete", { [STATUS_FIELD.stoppedOn]: stoppedOn })}
         onClose={() => setDialog(null)}
       >
-        {stopDay}
+        {stopDay(t("status.completedOn"))}
         {otherError && <Message tone="error">{otherError}</Message>}
       </ConfirmDialog>
 
@@ -248,7 +248,7 @@ export function MedicationStatusActions({
               />
             )}
           </Field>
-          {stopDay}
+          {stopDay(t("status.stoppedOn"))}
           {otherError && <Message tone="error">{otherError}</Message>}
         </div>
       </ConfirmDialog>
