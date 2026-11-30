@@ -3,7 +3,10 @@ import type { BadgeTone } from "~/components/ui";
 
 import { CheckCheck } from "lucide-react";
 import { useId, useState } from "react";
+import { listWords, medications } from "@caretook/data/i18n";
 import { Badge, Button, Chevron, Collapse, Message, STATUS_TONE, TITLE_SECTION } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { DoseSlotRow } from "./DoseSlotRow";
 import { PassExtraDoseWarnings } from "./ExtraDoseWarning";
 import { usePassLog } from "./usePassLog";
@@ -11,7 +14,6 @@ import type { DoseSlot, DuePass, PassState } from "@caretook/data/schema";
 import {
   clockTime,
   givenAllLabel,
-  listText,
   medicationTitle,
   passLoggedText,
   passStateText,
@@ -53,6 +55,8 @@ export function PassCard({
   onMark: (slot: DoseSlot, status: MarkStatus, passLogId: string) => void;
   defaultExpanded?: boolean;
 }) {
+  const t = useText(medications);
+  const words = useWords();
   const { givenAll, busy, error } = usePassLog(groupId);
   const [expanded, setExpanded] = useState(defaultExpanded);
   // The round a single mark joins: the pass's, else the one its key and day
@@ -60,11 +64,11 @@ export function PassCard({
   const passLogId = passLogIdFor(pass);
   const listId = useId();
   const title = passTitle(pass);
-  const logged = passLoggedText(pass, nameOf);
+  const logged = passLoggedText(pass, nameOf, words);
 
   return (
     <section
-      aria-label={`${title}, ${clockTime(pass.time)}`}
+      aria-label={t("pass.label", { pass: title, time: clockTime(pass.time) })}
       className="rounded-box border-base-300 bg-base-100 border"
       data-pass={pass.key}
       data-pass-state={pass.state}
@@ -77,11 +81,15 @@ export function PassCard({
             <time className="text-muted font-normal tabular-nums">{clockTime(pass.time)}</time>
           </h3>
           <p className="text-muted text-sm" data-pass-summary>
-            {logged ?? listText(pass.slots.map((s) => medicationTitle(s.medication)))}
+            {logged ??
+              listWords(
+                pass.slots.map((s) => medicationTitle(s.medication)),
+                words,
+              )}
           </p>
         </div>
         <Badge tone={PASS_TONE[pass.state]} className="shrink-0" data-pass-badge="">
-          {passStateText(pass)}
+          {passStateText(pass, words)}
         </Badge>
         <div className="flex items-center gap-1">
           {canWrite && pass.open.length > 0 && (
@@ -90,11 +98,11 @@ export function PassCard({
               size="sm"
               icon={CheckCheck}
               disabled={busy}
-              aria-label={givenAllLabel(pass)}
+              aria-label={givenAllLabel(pass, words)}
               data-given-all=""
               onClick={() => void givenAll(pass)}
             >
-              Given all
+              {t("pass.givenAll")}
             </Button>
           )}
           <Button
@@ -103,7 +111,7 @@ export function PassCard({
             shape="square"
             expanded={expanded}
             controls={listId}
-            aria-label={`${expanded ? "Hide" : "Show"} each medication: ${title}`}
+            aria-label={t(expanded ? "pass.hide" : "pass.show", { pass: title })}
             data-pass-expand=""
             onClick={() => setExpanded((e) => !e)}
           >

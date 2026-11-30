@@ -2,6 +2,8 @@ import type { DoseStatus, DoseSlot, DuePass } from "@caretook/data/schema";
 
 import { createContext, useCallback, useContext, useState } from "react";
 import { dismissToast, toast } from "~/components/ui";
+import { activeWords } from "~/lib/i18n/useWords";
+import { messageText } from "~/lib/i18n/errorText";
 import { clearUndo, doseUndoLabel, offerUndo, removeOffered, UNDO_MS } from "~/lib/medications/passUndo";
 import { getSync } from "~/lib/sync";
 import { logDose, logDoses } from "~/lib/medications/medications.sync";
@@ -35,7 +37,7 @@ export function offerUndoToast(groupId: string, label: string, doseIds: readonly
     data: { "data-undo-toast": "" },
     undo: () =>
       void undoPassLog(offer.key, offer.doseIds).then((result) => {
-        if (!result.ok) toast({ message: result.error });
+        if (!result.ok) toast({ message: messageText(result.error) });
       }),
   });
 }
@@ -78,8 +80,9 @@ export function usePassLog(groupId: string) {
         if (!writes.length) return { ok: true };
         const result = await logDoses(getSync(), groupId, writes);
         if (!result.ok) return result;
-        if (asToast) offerUndoToast(groupId, passLoggedLabel(pass), result.ids);
-        else offerUndo({ groupId, label: passLoggedLabel(pass), doseIds: result.ids, place });
+        const label = passLoggedLabel(pass, activeWords());
+        if (asToast) offerUndoToast(groupId, label, result.ids);
+        else offerUndo({ groupId, label, doseIds: result.ids, place });
         return result;
       }),
     [groupId, run, asToast],

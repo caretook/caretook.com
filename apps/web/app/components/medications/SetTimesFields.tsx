@@ -6,9 +6,12 @@ import type { TimeRow } from "~/lib/medications/scheduleSlots";
 import { Plus, X } from "lucide-react";
 import { useId } from "react";
 import { Link } from "react-router";
+import { medications } from "@caretook/data/i18n";
 import { MEDICATION_LIMITS, clockTime } from "@caretook/data/schema";
 import { Button, CheckField, EmptyState, Field, IconButton, LINK, TimeSelect } from "~/components/ui";
 import { currentHourTime } from "~/lib/core/timeOfDay";
+import { useMessageText } from "~/lib/i18n/errorText";
+import { useText } from "~/lib/i18n/useText";
 import { FIELD, passAmountField } from "~/lib/medications/medicationFormData";
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
@@ -46,6 +49,8 @@ export function SetTimesFields({
   zone: string;
   issues: FieldIssue[];
 }) {
+  const t = useText(medications);
+  const said = useMessageText();
   const id = useId();
   const timesError = issueFor(issues, "schedule.times");
   const passesError = issueFor(issues, "schedule.passes");
@@ -65,14 +70,14 @@ export function SetTimesFields({
       >
         <div className="flex items-baseline justify-between gap-2">
           <span id={`${id}-passes`} className="fieldset-legend">
-            Med times
+            {t("schedule.passes")}
           </span>
           <Link to={passesHref} className={`${LINK} text-sm`} data-manage-passes>
-            Manage med times
+            {t("schedule.managePasses")}
           </Link>
         </div>
         {live.length === 0 ? (
-          <EmptyState>No med times yet. Add Morning or Evening on Med times.</EmptyState>
+          <EmptyState>{t("schedule.noPasses")}</EmptyState>
         ) : (
           <ul className="space-y-1.5">
             {live.map((pass) => {
@@ -107,7 +112,7 @@ export function SetTimesFields({
                   />
                   {slot && (
                     <Field
-                      label={`Amount at ${pass.name}`}
+                      label={t("schedule.passAmount", { pass: pass.name })}
                       labelHidden
                       className="w-44"
                       error={amountError}
@@ -135,7 +140,7 @@ export function SetTimesFields({
         )}
         {passesError && (
           <p id={`${id}-passes-error`} className="text-error-ink text-sm">
-            {passesError}
+            {said(passesError)}
           </p>
         )}
       </fieldset>
@@ -148,14 +153,14 @@ export function SetTimesFields({
         data-schedule-times
       >
         <span id={`${id}-times`} className="fieldset-legend">
-          {live.length ? "Other times" : "Times each day"}
+          {live.length ? t("schedule.otherTimes") : t("schedule.timesEachDay")}
         </span>
         {times.length > 0 && (
           <ul className="space-y-1.5">
             {times.map((time, index) => (
               <li key={time.key} className="flex flex-wrap items-start gap-x-1 gap-y-1" data-time-slot>
                 <TimeSelect
-                  label={`Time ${index + 1}`}
+                  label={t("schedule.time", { number: index + 1 })}
                   labelHidden
                   name={FIELD.time}
                   className="w-44"
@@ -165,7 +170,7 @@ export function SetTimesFields({
                   onChange={(value) => setTime(time.key, { value })}
                 />
                 <Field
-                  label={`Amount at time ${index + 1}`}
+                  label={t("schedule.timeAmount", { number: index + 1 })}
                   labelHidden
                   className="w-44"
                   error={issueFor(issues, `schedule.times.${index}.amount`)}
@@ -184,7 +189,7 @@ export function SetTimesFields({
                   )}
                 </Field>
                 <IconButton
-                  label={`Remove time ${index + 1}`}
+                  label={t("schedule.removeTime", { number: index + 1 })}
                   icon={X}
                   className="mt-1.5"
                   onPress={() => setTimes((all) => all.filter((t) => t.key !== time.key))}
@@ -211,12 +216,12 @@ export function SetTimesFields({
             }
             data-add-time=""
           >
-            {live.length ? "Add another time" : "Add a time"}
+            {live.length ? t("schedule.addAnother") : t("schedule.addTime")}
           </Button>
         )}
         {timesError && (
           <p id={`${id}-times-error`} className="text-error-ink text-sm">
-            {timesError}
+            {said(timesError)}
           </p>
         )}
       </fieldset>

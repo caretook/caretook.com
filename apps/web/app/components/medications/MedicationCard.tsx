@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 
 import { Link } from "react-router";
+import { medications } from "@caretook/data/i18n";
 import { ListRow } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { REMOVED_MEDICATION } from "~/lib/medications/medicationEntries";
+import { useText } from "~/lib/i18n/useText";
 import { useMedicationLinkState } from "~/lib/medications/medicationOrigin";
 import { medicationTitle } from "@caretook/data/schema";
 import { MedicationIcon } from "./MedicationIcon";
@@ -64,6 +65,7 @@ export function MedicationCard({
   notes?: ReactNode;
   children?: ReactNode;
 } & DataHooks) {
+  const t = useText(medications);
   const linkState = useMedicationLinkState();
   const muted = stopped || removed;
   const opens = !removed && open !== null;
@@ -85,7 +87,7 @@ export function MedicationCard({
         <p className="flex min-w-0 items-start justify-between gap-2">
           {removed ? (
             <span className={nameClass} data-medication-name>
-              {REMOVED_MEDICATION}
+              {t("card.removed")}
             </span>
           ) : open === null ? (
             <span className={nameClass} data-medication-name>

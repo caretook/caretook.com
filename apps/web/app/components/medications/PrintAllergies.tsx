@@ -1,6 +1,8 @@
 import type { AllergyState } from "~/lib/medications/allergies";
 
 import { useId } from "react";
+import { medications } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
 import { allergySummary, allergyText } from "~/lib/medications/allergies";
 
 /**
@@ -10,6 +12,7 @@ import { allergySummary, allergyText } from "~/lib/medications/allergies";
  */
 export function PrintAllergies({ state }: { state: AllergyState }) {
   // A page can print the block more than once, so each copy names its own heading.
+  const t = useText(medications);
   const headingId = useId();
   return (
     <section
@@ -19,7 +22,7 @@ export function PrintAllergies({ state }: { state: AllergyState }) {
       data-print-allergies={state.kind}
     >
       <h2 id={headingId} className="text-base font-semibold">
-        Allergies
+        {t("allergies.title")}
       </h2>
       {state.kind === "recorded" ? (
         <ul className="list-disc ps-5 text-sm">
