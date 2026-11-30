@@ -140,6 +140,11 @@ export const QUICK_ENTRY_CHEAT_SHEET: readonly GuideSection[] = [
       { line: "go to meds", says: "Opens a page", reads: "command" },
       { line: "go to last tuesday", says: "Opens the timeline on a day", reads: "command" },
       { line: "planner in a new tab", says: "Opens a page in a new tab", reads: "command" },
+      {
+        line: "help",
+        says: 'Opens this page, and so does "what can I say" or "what can you do"',
+        reads: "command",
+      },
     ],
   },
 ];
@@ -282,6 +287,8 @@ const PAGE_TITLES: Record<QuickEntryPage, string> = {
   members: "Go to members",
   tags: "Go to tags",
   search: "Go to search",
+  cheatSheet: "Go to the cheat sheet",
+  words: "Go to the words",
 };
 
 /** A letter is a prefix only with its colon ("n:"); a kind word needs none. */

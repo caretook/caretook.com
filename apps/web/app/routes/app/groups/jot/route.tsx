@@ -1,23 +1,17 @@
 import { QUICK_ENTRY_CHEAT_SHEET } from "@caretook/data/schema";
-import { JOT } from "~/components/quick-entry/quickEntryCopy";
-import { BackLink, Card, Page, PageHeader } from "~/components/ui";
-import { appUrls } from "~/lib/app-shell/appUrls";
-import { useGroup } from "~/lib/app-shell/group";
+import { Card, Page } from "~/components/ui";
+import { JOT_HELP_TITLE, JotHelpHeader } from "./JotHelpHeader";
 
 // Shared by web + native. `…/jot`: the cheat sheet, example lines for quick
 // entry by kind, for every member. The guide beside the parser is the list;
 // there is no loader and no device read, so it works offline.
 
-const TITLE = `What you can tell ${JOT}`;
-
-export const meta = () => [{ title: `${TITLE} · Caretook` }];
+export const meta = () => [{ title: `${JOT_HELP_TITLE} · Caretook` }];
 
 export default function JotHelp() {
-  const group = useGroup();
   return (
     <Page data-jot-help="">
-      <BackLink to={appUrls.timeline(group.id)} label="Timeline" />
-      <PageHeader title={TITLE} />
+      <JotHelpHeader />
       {QUICK_ENTRY_CHEAT_SHEET.map(({ id, title, examples }) => (
         <Card key={id} id={id} title={title}>
           <ul className="space-y-3">

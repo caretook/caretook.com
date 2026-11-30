@@ -12,18 +12,18 @@
 
 **Landing mode:** run everything through (started run-through; land each green wave, ask only real questions by `risa ask`). Models: slice 6 sonnet, the rest opus.
 
-**Now:** wave 1 (slice 1) landed as 7a57d0111 (PR #475, integration green on run 46338360048, Codex out of credits so `--no-review`); its docs are in assistant.md. Slice 2 is merged. **Next:** wave 2's CI run on the synced tip (propose with `risa tier`), then PR, land; `risa rm quick-entry-4-2` when green. Then settle the tips lines (Open) and start wave 3 (slices 3, 4, 5, 6). Landing: use `--no-review` again if review exits 4. `risa anchors` flags only files earlier slices create. Slice 7 (B-1184) was added at wave 1.
+**Now:** waves 1 and 2 are landed: wave 1 (slice 1) as 7a57d0111 (PR #475), wave 2 (slice 2, the cheat sheet page) as 067aa83 (PR #476, components green on run 46339261979, layout-offline and first-sync browser checks passed). Codex is out of credits: both landed `--no-review` (review exits 4; do the same next time). Docs folded into assistant.md (10 KB, full: trim before adding). Wave 3 (slices 3, 4, 5, 6) is merged; `risa sync` needed no merge. The run was a flake outside our files (period.browser.test.tsx, run 46341332374), browser checks passed, docs folded, PR #478, Codex out of credits. The first land refused on a docs conflict with dev: synced with `--force` (78728e519); landing again with a components run on the synced tip. **Next:** that landing, the report, `risa rm` slices 3 to 6, rotate, then wave 4 (slice 7). `risa anchors` flags only files earlier slices create. The lean browser suite needs the user's word (never run it unasked): browser checks are `risa browser --changed` only.
 
-**Open:** slice 1 added two example lines the user hasn't seen (`new med lisinopril 10 mg tablet`, `add provider Dr Kim cardiology 555-0100`) and all titles and `says` texts: name them in the landing report. The six tips-panel lines in B-896's notes (approved with the rest) are in no slice yet: settle before wave 3. Slice 3: over 45 word groups, so cluster them (ids are prefixed). Slice 2's hand-off: the guide's text loads only in the jot routes' chunk, so slice 3 should re-check (search the built assets for `ate half of breakfast` and `hallucinating`); `QUICK_ENTRY_WORDS` is in the cheat sheet's chunk too, accepted. `main[data-jot-help]`, one `main` back link and `data-section` counts are what its test relies on. Slice 5: a new page key needs `PAGE_TITLES` in the guide.
+**Open:** slice 1 added two example lines the user hasn't seen (`new med lisinopril 10 mg tablet`, `add provider Dr Kim cardiology 555-0100`) and all titles and `says` texts: name them in the landing report. The six tips-panel lines are in slice 7 (settled 2026-11-29). Also unseen by the user (slices 3, 5): the help example's text, `Go to the cheat sheet` and `Go to the words`, six card headings on the words page (`wordClusters.ts`); "show words" and the new page names after a go verb are now commands. Slice 7: never import `JotHelpHeader` outside jot/ (it pulls the guide's text into the shell); while the tips show, two "What can I say?" links are in the DOM, so scope tests to `[data-quick-tips-panel]`.
 
 | Slice | Wave | State   | Merge into `prd/quick-entry-4` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
 | 1     | 1    | landed  | 065c9e004 (2c89f02b8, febc1bbed)               |
-| 2     | 2    | merged  | f81124603 (849585d26)                          |
-| 3     | 3    | planned |                                                |
-| 4     | 3    | planned |                                                |
-| 5     | 3    | planned |                                                |
-| 6     | 3    | planned |                                                |
+| 2     | 2    | landed  | f81124603 (849585d26)                          |
+| 3     | 3    | merged  | 087530a0b (0757ffd7c)                          |
+| 4     | 3    | merged  | 25471f04e (8cf310206)                          |
+| 5     | 3    | merged  | e0ed2cf46 (16582750e)                          |
+| 6     | 3    | merged  | 5ec3ec22a (31b19f7ce)                          |
 | 7     | 4    | planned |                                                |
 
 ## Decisions every slice follows
@@ -184,6 +184,7 @@ Stack: no · Reads: docs/domain/assistant.md, docs/domain/components.md, docs/do
 - An `IconButton` (a question mark from lucide, label "Quick tips", `aria-expanded`, 44px) in the Jot sheet, toggling the tips panel on request, however many focuses were used and after "Hide these tips for good". The "What can I say?" line from slice 4 stays.
 - `useQuickEntryTips` and `QuickEntryTips.tsx`: a panel asked for also shows with a line typed, without hiding the cards. Asking never counts as one of `TIPS_FOCUSES`; closing it (by ? or its X) neither dismisses nor un-dismisses the automatic showing, and its X then reads "Close". Asked for, the panel's words are readable by screen readers. Focus stays in the field.
 - Who sees no Jot (Viewers, B-1153) sees no button.
+- `quickEntryExamples` (`quickEntryCopy.ts`) becomes the tips panel's six lines from B-896's notes (approved 2026-11-29, to-do spelled so): `bp 130/85 hr 72`, `gave metformin at 8am`, `pain 4 left knee`, `Dr Lee Friday 2pm`, `to-do call pharmacy tomorrow`, `gave metformin, bp 130/85, slept well`, still naming the group's own provider and medication; `quickEntryCopy.test.ts` follows. Each must read as the kind it shows; correct one only if it doesn't, and say so.
 
 ### Acceptance criteria
 
