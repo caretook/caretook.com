@@ -1,7 +1,7 @@
 import type { CareGroupInsert, CareRecipientInsert, Tx } from "../db";
 import type { ServiceContext, ServiceSelectArgs, ServiceUpdateArgs } from "./types";
 
-import { and, eq, isNull, like, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, like, or, sql } from "drizzle-orm";
 import { DEFAULT_PAGE_SIZE, isOwnerRole, SYSTEM_USER } from "../constants";
 import { dbMayFail, txOrDb, withTransaction } from "../db";
 import {
@@ -115,12 +115,14 @@ export const update = (ctx: ServiceContext, opts: ServiceUpdateArgs<K>) => {
 const dbFails = <T>(run: () => PromiseLike<T>) => dbMayFail(run, "careGroupService:db");
 
 /**
- * The group's mail still waiting to go: skipped (`groupDeleted`), never
- * sent. The outbox keeps no group id, so a row is the group's by what it
- * carries: a reminder's key (`reminder:<user>:<group>:…`), a link into the
- * group (`/app/groups/<id>`: join requests, assistants, staff changes,
- * reminders), or an invite of the group's (`groupInvite:<id>:…`,
- * `ownerInvite:<id>:…`). Inside `tx`, before the invites cascade away.
+ * The group's mail still waiting to go: skipped (`groupDeleted`), never sent. A
+ * row being sent is skipped too: the send under way may still arrive, but a
+ * stale claim or a failed send's retry can't send it after this. The outbox
+ * keeps no group id, so a row is the group's by what it carries: a reminder's
+ * key (`reminder:<user>:<group>:…`), a link into the group (`/app/groups/<id>`:
+ * join requests, assistants, staff changes, reminders), or an invite of the
+ * group's (`groupInvite:<id>:…`, `ownerInvite:<id>:…`). Inside `tx`, before the
+ * invites cascade away.
  */
 const skipGroupMail = (tx: Tx, groupId: string) =>
   dbFails(async () => {
@@ -145,10 +147,17 @@ const skipGroupMail = (tx: Tx, groupId: string) =>
     );
     await db
       .update(outbox)
-      .set({ status: "skipped", lastError: "groupDeleted", updatedBy: SYSTEM_USER.id, updatedAt: sql`now()` })
+      .set({
+        status: "skipped",
+        lastError: "groupDeleted",
+        // The purge goes by `sent_at`, so a skipped row needs one.
+        sentAt: sql`now()`,
+        updatedBy: SYSTEM_USER.id,
+        updatedAt: sql`now()`,
+      })
       .where(
         and(
-          eq(outbox.status, "pending"),
+          inArray(outbox.status, ["pending", "sending"]),
           or(
             like(outbox.idempotencyKey, `reminder:%:${groupId}:%`),
             sql`position(${`/app/groups/${groupId}`} in ${outbox.text}) > 0`,

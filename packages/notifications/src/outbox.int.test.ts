@@ -320,6 +320,69 @@ describe("purgeSent", () => {
   });
 });
 
+describe("purgeSent on rows with no sent_at", () => {
+  /** A row of this status, last changed this many days ago, that never got a `sent_at`. */
+  const unsent = async (status: (typeof outbox.$inferSelect)["status"], days: number) => {
+    const id = await queue();
+    const at = sql`now() - make_interval(days => ${days})`;
+    await getDb()
+      .update(outbox)
+      .set({ status, sentAt: null, createdAt: sql`now() - interval '90 days'`, updatedAt: at })
+      .where(eq(outbox.id, id));
+    return id;
+  };
+
+  it("removes an old row by its last change, and keeps a recent one", async () => {
+    const old = await Promise.all(
+      (["skipped", "sent", "bounced", "complained"] as const).map((status) => unsent(status, 31)),
+    );
+    const recent = await unsent("skipped", 29);
+    await purgeSent({ maxBatches: 1000 });
+    for (const id of old) expect(await rowOf(id)).toBeUndefined();
+    expect(await rowOf(recent)).toMatchObject({ status: "skipped", sentAt: null });
+  });
+
+  it("keeps pending, sending and failed rows of the same age", async () => {
+    const statuses = ["pending", "sending", "failed"] as const;
+    const ids = await Promise.all(statuses.map((status) => unsent(status, 31)));
+    await purgeSent({ maxBatches: 1000 });
+    for (const [i, id] of ids.entries()) expect(await rowOf(id)).toMatchObject({ status: statuses[i] });
+  });
+
+  it("goes by sent_at when there is one, however old the last change", async () => {
+    const id = await unsent("sent", 31);
+    await getDb()
+      .update(outbox)
+      .set({ sentAt: sql`now()`, updatedAt: sql`now() - interval '31 days'` })
+      .where(eq(outbox.id, id));
+    await purgeSent({ maxBatches: 1000 });
+    expect(await rowOf(id)).toMatchObject({ status: "sent" });
+  });
+
+  it("takes them in batches, oldest first, before the rows with a sent_at and within the same cap", async () => {
+    await purgeSent({ maxBatches: 1000 });
+    const [d33, d50, d34, d32] = [
+      await unsent("skipped", 33),
+      await unsent("skipped", 50),
+      await queue(),
+      await queue(),
+    ];
+    for (const [id, days] of [
+      [d34, 34],
+      [d32, 32],
+    ] as const)
+      await getDb()
+        .update(outbox)
+        .set({ status: "sent", sentAt: sql`now() - make_interval(days => ${days})` })
+        .where(eq(outbox.id, id));
+    for (const next of [d50, d33, d34, d32]) {
+      expect(await rowOf(next)).toBeDefined();
+      expect(await purgeSent({ batchSize: 1, maxBatches: 1 })).toBe(1);
+      expect(await rowOf(next)).toBeUndefined();
+    }
+  });
+});
+
 describe("purgeSent in batches", () => {
   /** `n` sent rows 31 days old and one sent just now, with no other old row in the table. */
   const oldRows = async (n: number) => {
