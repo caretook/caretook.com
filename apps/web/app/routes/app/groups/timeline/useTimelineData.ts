@@ -17,7 +17,7 @@ import { isEntryKind, KIND_META } from "~/lib/timeline/entryDisplay";
 import { groupLinksByEntry } from "~/lib/providers/entryProviders";
 import { localTimeZone } from "~/lib/core/format";
 import { isLiveEntryKind } from "~/lib/live-notes/liveEntry";
-import { liveDotLabel } from "~/lib/live-notes/liveNow";
+import { liveDotLabel } from "~/lib/live-notes/liveText";
 import { withMedication } from "~/lib/medications/medicationEntries";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { useLiveDocuments } from "~/lib/live-notes/editors.sync";

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { chipLabel, groupLinksByEntry, withSummary, withText } from "./entryProviders";
+import { groupLinksByEntry, withSummary } from "./entryProviders";
+import { chipLabel, withText } from "./entryProvidersText";
 
 const patel = { id: "p1", name: "Dr. Samuel Patel", deletedAt: null };
 const lee = { id: "p2", name: "Dr. Ana Lee", deletedAt: null };
