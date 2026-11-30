@@ -19,10 +19,13 @@ Notes for every wave:
 
 - Run checks with `NODE_OPTIONS=--max-old-space-size=6144` until B-576 is confirmed fixed.
 
-**Hand-over (2026-11-29, ninth session):** none in flight (slice table below). **Wave 32 landed 2026-11-29** as dev b7a921acd through PR #470 (`--no-review`: Codex out of credits), CI components green on the synced tip (run 46333074368, 6e47ec744; first run 46331140321 failed sectionAccents, fixed in c76c09cd1). Slices 137 (B-1168 footer-nav tabs with the sliding `[data-tab-pill]`; opus, 5727b11a5), 138 (B-1161 locked two-factor sign-in message; opus, b95f9fae0), 139 (B-1171 Unselect all / Select all in the booklet picker; opus, e6cdf7047), 140 (B-1172 `PrintControls`/`BookletLink` on the three print pages; opus, 9d3bf181f). Browser `--changed`: ui pass (no `--suite`: the user wants it asked first); stack migrated, not reset. Docs folded into ui-kit, booklet. Slice worktrees removed. to-test/2026-11-29-2015-fixes-ui.md; report a600 filed. Wave 31's hand-over is in the history. **Next:** B-1157 (hide the empty Timeline's 'Add an entry' from Viewers; onboarding-3 is done, so its files are free), B-1179 (condensed provider rows' second row), B-1182 (tabs' plain primary count badge 4.13:1 in dark). Browser checks: one check per `risa browser` call. Landing mode: run everything through.
+**Hand-over (2026-11-29, ninth session):** none in flight (slice table below). **Wave 32 landed 2026-11-29** as dev b7a921acd through PR #470 (`--no-review`: Codex out of credits), CI components green on the synced tip (run 46333074368, 6e47ec744; first run 46331140321 failed sectionAccents, fixed in c76c09cd1). Slices 137 (B-1168 footer-nav tabs with the sliding `[data-tab-pill]`; opus, 5727b11a5), 138 (B-1161 locked two-factor sign-in message; opus, b95f9fae0), 139 (B-1171 Unselect all / Select all in the booklet picker; opus, e6cdf7047), 140 (B-1172 `PrintControls`/`BookletLink` on the three print pages; opus, 9d3bf181f). Browser `--changed`: ui pass (no `--suite`: the user wants it asked first); stack migrated, not reset. Docs folded into ui-kit, booklet. Slice worktrees removed. to-test/2026-11-29-2015-fixes-ui.md; report a600 filed. Wave 31's hand-over is in the history. **Wave 33 is running (slices below):** B-1157 (hide the empty Timeline's 'Add an entry' from Viewers; onboarding-3 is done, so its files are free), B-1179 (condensed provider rows' second row), B-1182 (tabs' plain primary count badge 4.13:1 in dark). Browser checks: one check per `risa browser` call. Landing mode: run everything through.
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+| Slice | Item   | State          | Merge |
+| ----- | ------ | -------------- | ----- |
+| 141   | B-1157 | started (opus) |       |
+| 142   | B-1179 | started (opus) |       |
+| 143   | B-1182 | started (opus) |       |
 
 **Wave 28 landed 2026-11-29** as dev adfa136 through PR #432. Slices 124 (B-1126 centred `Sheet` inside `useViewportInsets`; opus, fcc309488), 125 (B-1128 `openQuickEntry` `flushSync` + focus in the tap; opus, a446723f5), 126 (B-1136 pull spinner at the top, `html` primary while pulled; opus, 090242e73), 127 (B-1138 fixed header shrinking on scroll, `--app-header-h`; opus, 35680bf84, CI fix 2a6d4f999 for `staff` and `timelineBlank`), 128 (B-1139 toast region placement; opus, 6ba81b705), 129 (B-1140 `useQuickEntryWarm`/`useQuickEntryReads`, ~11 live reads held per group page after idle; opus, 660c44e22). Browser `--changed`: 4/4 pass after `datastore:reset` (no `--suite`). Slice worktrees removed.
 
@@ -2088,3 +2091,48 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain
 
 - [ ] Component test per route: the link shows with that name and the booklet's URL, and is in a `print:hidden` part.
 - [ ] Component test: no sideways overflow at phone width on the three pages.
+
+## Wave 33 (written 2026-11-29 by the orchestrator, from the triaged fixes-ui items)
+
+Slices 141, 142, 143. All three run at once; no migration, no new dependency, and none shares a file with another.
+
+## Slice 141: Viewers see no 'Add an entry' on the empty Today (B-1157)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/timeline.md · Tests: component · Check: apps/web/app/routes/app/groups/timeline/timelineHeader.browser.test.tsx
+
+**Problem.** The empty Today's 'Add an entry' opens Jot, which refuses a reader. People who can't act see no controls.
+
+**Build.** In `routes/app/groups/timeline/route.tsx` (and whichever component passes `onAddEntry` down), pass `onAddEntry` only when the group's `canLog` holds, the rule B-1153 used to hide Jot. The empty line and its mark stay for everyone. Check the list's other empty states for the same button. Don't edit `components/quick-entry/`.
+
+**Acceptance criteria.**
+
+- [ ] Component test: a Viewer with nothing today sees the line and no 'Add an entry'; a Caretaker sees it and it opens Jot.
+- [ ] Existing `timelineHeader`, `timelineWelcome`, `sectionEmptyStates` and `quickEntryTapFocus` tests pass.
+
+## Slice 142: Condensed provider rows get a second row (B-1179)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/providers.md, docs/domain/tags.md · Tests: component · Check: apps/web/app/components/providers/providerCard.browser.test.tsx
+
+**Problem.** The user (2026-11-29, with a phone screenshot of the Condensed Providers list): 'The provider entries need a second row for all of the tags and icons'. The names were cut to 'Dr. ...' and 'Westside Famil...'.
+
+**Build.** In the condensed branch of `components/providers/ProviderCard.tsx` only, so every caller follows (check each: `ProviderListItem`, `MedicationProviders`, `TodoLinks`, `TagItems`, `ProviderResultItem`). Row 1: the type icon, the name and the specialty, full width. Row 2, aligned under the name: the Primary or Past badge, the tags (`QuickTags`), and at its end Add tag and the contact action(s). Two rows at every width, so there is one layout; a row with nothing for row 2 (a viewer, no tags, badge or contact) stays one line, with no empty gap. Keep 44px targets, the stretched name link with everything that acts above it, the label line, `trailing` (a link's Remove), removed rows and `ROW_CHIPS`. The full look doesn't change, and medication rows aren't asked for. `QuickTags` can render nothing for a viewer: find out from its own rule, don't copy it. Update the comments that say 'one dense line' here and in `ProviderListItem`; docs are folded in by the orchestrator.
+
+**Acceptance criteria.**
+
+- [ ] Component test at phone width: a long name has the room row 2 took from it (badge, tags and actions sit below it, aligned under the name).
+- [ ] Component test: a row with nothing for row 2 is one line; a removed row and a row with `label` and `trailing` keep theirs.
+- [ ] Component test: the row's own targets are 44px and act without opening the provider; no sideways overflow at phone width.
+- [ ] Existing provider, tag, todo link, search and medication page tests pass (update only those that assert the one line).
+
+## Slice 143: The tabs' plain count badge reads at 4.5:1 (B-1182)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/ui-kit.md · Tests: component · Check: apps/web/app/components/ui/TabNav.browser.test.tsx
+
+**Problem.** With no accent passed, `TabContent`'s count badge (`badge-primary` in `components/ui/tabLook.tsx`) is 4.13:1 in dark; it wants 4.5:1. The contrast test asserts only accented bars.
+
+**Build.** Give the badge readable text in both themes from what the kit already has: `badgeClass.ts` pairs `badge-primary` with `text-primary-ink`. Use that shared tone if it measures 4.5:1 or more in both themes, rather than a new colour. Accented badges and the tabs' look (wave 32, approved by the user) stay as they are.
+
+**Acceptance criteria.**
+
+- [ ] Contrast test: the plain count badge's text on its own background is 4.5:1 or more in light and dark, for `TabNav` and `FormTabs` where it takes a count.
+- [ ] Existing TabNav, FormTabs and gallery tests pass.
