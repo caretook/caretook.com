@@ -14,7 +14,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | --- | ----- | ----- | --------- | ------------- |
 | `med-intervals-2` | — | `med-intervals` | `packages/data/src/db/schema/medications/`, `packages/data/src/db/migrations/`, `packages/data/src/domain/sync/scrub.ts`, `packages/api/src/syncRegistry.ts`, `packages/data/src/services/medicationPassService.ts`, `packages/data/src/services/assistantActionService.ts`, `packages/api/src/connectors/tools/todaysDoses.ts`, `packages/api/src/connectors/tools/doseSchedule.ts`, `powersync/sync-config.yaml`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/medications/` | Interval Med times and as-needed Med times; part 2 of B-938 (B-981) |
 | `onboarding-3` | — | `onboarding-2` | `apps/web/app/lib/app-shell/setupNudges`, `apps/web/app/lib/app-shell/gettingStarted`, `apps/web/app/routes/app/groups/layout/`, `apps/web/app/routes/app/groups/settings/members/InviteSheet.tsx`, `apps/web/app/lib/care-groups/urls.ts`, `apps/web/app/lib/care-groups/members.sync.ts`, `packages/data/src/db/schema/app-shell/userPreferences.ts`, `packages/data/src/db/seeds/setupDismissed`, `apps/web/app/routes/app/groups/timeline/` | — |
-| `fixes-bug` | standing | — | `packages/data/src/db/migrate`, `packages/data/src/db/roles/`, `packages/data/scripts/`, `apps/web/app/.server/deployEnv`, `packages/notifications/src/config` | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
+| `fixes-bug` | standing | — | — | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
 | `jot` | done | — | `apps/web/app/components/quick-entry/`, `apps/web/app/routes/app/layout/`, `apps/web/app/components/ui/Sheet.tsx`, `apps/web/app/components/ui/ToastView.tsx`, `apps/web/app/lib/app-shell/keyboard.ts`, `apps/web/app/app.css`, `apps/web/app/routes/app/groups/timeline/route.tsx`, `apps/web/app/routes/app/groups/timeline/timelineWithBox`, `apps/web/app/routes/app/groups/timeline/timelineWorld`, `packages/data/src/db/schema/assistant/quickEntry` | — |
 | `fixes-ui` | standing | — | — | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
 | `marketing-3` | done | — | `apps/web/app/routes/marketing/sections/`, `apps/web/app/routes/marketing/home/`, `apps/web/app/routes/marketing/features/`, `apps/web/app/routes/marketing/layout/`, `apps/web/app/routes/marketing/accessibility/`, `apps/web/app/routes/marketing/contact/route.tsx`, `apps/web/app/routes/marketing/site/pages.ts`, `apps/web/app/routes/marketing/routes.ts`, `scripts/browser-checks/marketing.spec.mjs`, `docs/research/` | to write: marketing copy and site refresh (B-887, B-888, B-855, B-836, B-563, B-829); split from the held marketing topic 2026-11-28 by the user |
@@ -194,12 +194,12 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-325 | change | triaged | hosting |  | Native readiness: no top safe-area inset on the header or sticky day headers (viewport-fit=cover), and /app is a blank page on cold start for up to about 4 s (HydrateFallback returns null) |
 | B-340 | change | staging | connectors-6 | prd/connectors-6 | A member in two groups can connect a given assistant to only one (one grant per user and client) |
 | B-343 | bug | triaged | hosting |  | The break-glass database grant (pnpm db:access grant) very likely fails on Neon: it sends a SCRAM verifier, which the runbook records Neon rejecting |
-| B-344 | bug | ready | fixes-bug | prd/fixes-bug | The migrator can silently skip a migration whose journal timestamp is older than the last applied one; nothing guards it |
-| B-345 | bug | ready | fixes-bug | prd/fixes-bug | No lock_timeout, statement_timeout or idle_in_transaction_session_timeout anywhere: a migration queued behind a PowerSync snapshot blocks every query on that table |
-| B-346 | bug | ready | fixes-bug | prd/fixes-bug | Staging's self-check and mail allowlist fail open when APP_ENV is missing or mistyped in Vercel |
+| B-344 | bug | landed | fixes-bug | prd/fixes-bug | The migrator can silently skip a migration whose journal timestamp is older than the last applied one; nothing guards it |
+| B-345 | bug | landed | fixes-bug | prd/fixes-bug | No lock_timeout, statement_timeout or idle_in_transaction_session_timeout anywhere: a migration queued behind a PowerSync snapshot blocks every query on that table |
+| B-346 | bug | landed | fixes-bug | prd/fixes-bug | Staging's self-check and mail allowlist fail open when APP_ENV is missing or mistyped in Vercel |
 | B-347 | change | triaged | hosting |  | Deploy order: migrate, roles and sync config run before vercel build, so a build failure leaves the database ahead of the code; a smoke failure has no rollback |
 | B-348 | chore | triaged | hosting |  | Purge what is never purged: expired session rows (IP, user agent), expired OAuth access and refresh tokens, failed outbox rows, unused oauth_client rows |
-| B-349 | bug | ready | fixes-bug | prd/fixes-bug | packages/data/scripts/run.ts prints the raw failure cause to public Action logs (query params: staff emails, reasons, seed password hashes) |
+| B-349 | bug | landed | fixes-bug | prd/fixes-bug | packages/data/scripts/run.ts prints the raw failure cause to public Action logs (query params: staff emails, reasons, seed password hashes) |
 | B-350 | chore | triaged | hosting |  | Bind local Postgres and PowerSync to 127.0.0.1 (they listen on all interfaces with repo-known credentials) |
 | B-351 | feature | triaged | hosting |  | Monitoring and alerting with no health data: cron failures (the calendar cron returns 200 when a step fails), replication-slot lag, 5xx rate, failed mail, uptime |
 | B-352 | chore | triaged | hosting |  | Write and run a restore drill before production (Neon point-in-time restore, then the PowerSync slot and re-snapshot, then devices holding newer rows), and confirm the vendor 'to confirm' cells in ops/data-copies.md |
@@ -307,6 +307,11 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1170 | feature | triaged | care-booklet-2 |  | Connector: log_past_doses takes the time given written on the medication chart, and one Med time mark answers all its doses, instead of logging each at its scheduled time |
 | B-1171 | change | triaged | fixes-ui |  | Care booklet page picker: one 'Unselect all' button that turns into 'Select all' |
 | B-1172 | change | triaged | fixes-ui |  | Every individual print page links to the Print care booklet screen |
+| B-1173 | bug | triaged | fixes-bug |  | seedRefusal and resetRefusal trust the APP_ENV label, not which database they're connected to |
+| B-1174 | bug | triaged | fixes-bug |  | logError's framesOf keeps any message line that starts with 'at', so a multi-line error message can leak a line into server logs |
+| B-1175 | bug | triaged | fixes-bug |  | Better Auth's own logger prints a raw DrizzleQueryError with its query and params |
+| B-1176 | bug | triaged | fixes-bug |  | The admin-grant and db-access workflows show the operator-typed email and reason in public Action logs |
+| B-1177 | bug | triaged | fixes-bug |  | Unbatched cron purges (purgeSent, rateLimitService.purge) could time out forever on a large backlog under the app role's 30s statement_timeout |
 
 ## Items
 
@@ -479,7 +484,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-344 · bug · The migrator can silently skip a migration whose journal timestamp is older than the last applied one; nothing guards it
 
-- status: ready
+- status: landed
 - prd: fixes-bug
 - owner: prd/fixes-bug
 - commit: 3f1197d66
@@ -489,17 +494,18 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-345 · bug · No lock_timeout, statement_timeout or idle_in_transaction_session_timeout anywhere: a migration queued behind a PowerSync snapshot blocks every query on that table
 
-- status: ready
+- status: landed
 - prd: fixes-bug
 - owner: prd/fixes-bug
 - commit: 26fdf58e9
 
 - 2026-11-21 (Robert Bo Davis): Code review 2026-11-21, from a reviewer's reading, not re-verified by the backlog session. db/client.ts, migrate.ts, roles/rolesSql.ts. ALTER ROLE caretook_app SET … in rolesSql, and SET lock_timeout in the migrate script. Related: enum CHECKs are dropped and re-added validated under ACCESS EXCLUSIVE (use NOT VALID then VALIDATE).
 - 2026-11-29 (Robert Bo Davis): Moved from hosting (held) to fixes-bug on the user's word, 2026-11-29: 'Release everything you recommend.' These are code fixes that needn't wait for the launch. Not rechecked against today's code since the 2026-11-21 review: confirm each still exists first. Anything needing a setting or command on a live service (Vercel, Neon) is the user's step, not the slice's.
+- 2026-11-29 (prd/fixes-bug): Left out of slice 120: enum CHECKs re-added validated under ACCESS EXCLUSIVE (NOT VALID then VALIDATE): a new item if wanted.
 
 ### B-346 · bug · Staging's self-check and mail allowlist fail open when APP_ENV is missing or mistyped in Vercel
 
-- status: ready
+- status: landed
 - prd: fixes-bug
 - owner: prd/fixes-bug
 - commit: 26fdf58e9
@@ -527,7 +533,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-349 · bug · packages/data/scripts/run.ts prints the raw failure cause to public Action logs (query params: staff emails, reasons, seed password hashes)
 
-- status: ready
+- status: landed
 - prd: fixes-bug
 - owner: prd/fixes-bug
 - commit: 26fdf58e9
@@ -1651,3 +1657,48 @@ Scope: change tabLook.tsx only where possible, so all five places follow. Active
 
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'all individual print pages should have a link to the "print care booklet" screen.' Three print routes today, each with its own on-screen controls: medications/print/route.tsx (list), medications/print/week/route.tsx (chart), profile/print/route.tsx (emergency sheet). The link goes to appUrls.booklet(groupId), named 'Print care booklet' as in ProfileHeader.tsx; one shared control on all three, never printed (print:hidden). Printing from an entry's own page (entry/EntryPageHeader.tsx) is not a print page and is out of scope unless the user says so; staff access codes (admin) are unrelated. Component test: each route shows the link.
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29 (ask tool): 'Only the three pages'. Entries' own Print stays as it is.
+
+### B-1173 · bug · seedRefusal and resetRefusal trust the APP_ENV label, not which database they're connected to
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-29 (prd/fixes-bug): From slice 118 (B-346), by reading: APP_ENV=staging with production's URL would seed or wipe production. Needs the database's identity, e.g. a marker row naming its environment read before any write (then it isn't a pure env check); touching a live database is the user's step.
+
+### B-1174 · bug · logError's framesOf keeps any message line that starts with 'at', so a multi-line error message can leak a line into server logs
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-29 (prd/fixes-bug): From slice 119 (B-349), by reading, not reproduced. packages/data/src/logging.ts.
+
+### B-1175 · bug · Better Auth's own logger prints a raw DrizzleQueryError with its query and params
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-29 (prd/fixes-bug): From slice 119 (B-349): seen in test output (oauth-provider 'could not seed resources'); whether deployed logs carry user values is unchecked.
+
+### B-1176 · bug · The admin-grant and db-access workflows show the operator-typed email and reason in public Action logs
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-29 (prd/fixes-bug): From slice 119 (B-349): EMAIL and REASON are step env, which Actions prints; the scripts' run names and success lines, and parse*Args errors, echo them too.
+
+### B-1177 · bug · Unbatched cron purges (purgeSent, rateLimitService.purge) could time out forever on a large backlog under the app role's 30s statement_timeout
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-29 (prd/fixes-bug): From slice 120 (B-345): fine at today's size (every minute); after a long outage each run could fail and never shrink. Batch them.
