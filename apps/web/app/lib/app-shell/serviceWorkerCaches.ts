@@ -1,5 +1,13 @@
 // The worker's cache work, against a `CacheStorage` passed in (tests pass a fake).
-import { cacheName, OFFLINE_PATH, SHELL_PATH, staleCaches } from "./serviceWorkerRoutes";
+import {
+  CACHE_PREFIX,
+  cacheName,
+  keptLanguages,
+  OFFLINE_PATH,
+  SHELL_PATH,
+  staleCaches,
+  textPaths,
+} from "./serviceWorkerRoutes";
 
 /** The parts of `CacheStorage` the worker uses. */
 export type Caches = Pick<CacheStorage, "open" | "keys" | "delete">;
@@ -77,6 +85,41 @@ export async function precache(
   await Promise.all(Array.from({ length: Math.min(PRECACHE_CONCURRENCY, paths.length) }, runner));
 }
 
+/**
+ * What a new version's install fetches besides its precache list: the text of
+ * the languages earlier versions kept on this device. Their chunks have new
+ * names now, so without this an update would lose the language offline.
+ */
+export async function carriedText(caches: Caches, text: readonly string[]) {
+  const languages = new Set<string>();
+  for (const name of await caches.keys()) {
+    if (!name.startsWith(CACHE_PREFIX)) continue;
+    const requests = await (await caches.open(name)).keys();
+    for (const language of keptLanguages(requests.map((r) => new URL(r.url).pathname)))
+      languages.add(language);
+  }
+  return textPaths(text, languages);
+}
+
+/**
+ * A page's language: its text is fetched into this version's cache, what's
+ * there already left alone. A page's first load isn't answered by the worker,
+ * so the chunk it used then isn't kept by `fetchAndKeep`.
+ */
+export async function keepText(
+  caches: Caches,
+  version: string,
+  text: readonly string[],
+  language: string,
+  origin: string,
+  deps: PrecacheDeps = {},
+) {
+  const cache = await caches.open(cacheName(version));
+  const missing: string[] = [];
+  for (const path of textPaths(text, new Set([language]))) if (!(await cache.match(path))) missing.push(path);
+  await precache(caches, version, missing, origin, deps);
+}
+
 /** Activate: delete earlier versions' caches. Returns the names it deleted. */
 export async function deleteStaleCaches(caches: Caches, version: string) {
   const stale = staleCaches(await caches.keys(), version);
@@ -84,10 +127,14 @@ export async function deleteStaleCaches(caches: Caches, version: string) {
   return stale;
 }
 
-/** A cached answer from this version's cache, or `undefined`. */
+/**
+ * A cached answer from this version's cache, or `undefined`. Whatever the
+ * answer varies by: the shell does for any reader (the page corrects its
+ * language), and a miss here would be a blank offline start.
+ */
 export async function fromCache(caches: Caches, version: string, key: string) {
   const cache = await caches.open(cacheName(version));
-  return cache.match(key);
+  return cache.match(key, { ignoreVary: true });
 }
 
 /**

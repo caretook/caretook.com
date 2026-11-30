@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  carriedText,
   deleteStaleCaches,
   fetchAndKeep,
   fromCache,
+  keepText,
   networkOrOffline,
   precache,
   PRECACHE_BACKOFF_MS,
@@ -27,6 +29,10 @@ function fakeCaches(names: string[] = []) {
           puts.push({ key, response });
           return Promise.resolve();
         },
+        keys: () =>
+          Promise.resolve(
+            [...store.keys()].map((path) => new Request(new URL(path, "https://caretook.test"))),
+          ),
         match: (key: string) => Promise.resolve(store.has(key) ? new Response(`cached ${key}`) : undefined),
       };
       return Promise.resolve(cache as unknown as Cache);
@@ -243,5 +249,36 @@ describe("networkOrOffline", () => {
   it("leaves /app page loads to the shell", () => {
     expect(routeOf("/app")).toBe("shell");
     expect(routeOf("/app/groups/g1/timeline")).toBe("shell");
+  });
+});
+
+describe("a language's text", () => {
+  const ORIGIN = "https://caretook.test";
+  const TEXT = ["/assets/text-es-app-n2.js", "/assets/text-es-public-n1.js", "/assets/text-fr-public-n3.js"];
+  const SPANISH = TEXT.slice(0, 2);
+
+  it("is carried into an update for the languages an earlier version kept", async () => {
+    const { caches } = fakeCaches(["other-app"]);
+    expect(await carriedText(caches, TEXT)).toEqual([]);
+    await (await caches.open("caretook-old")).put("/assets/text-es-public-o1.js", new Response(""));
+    await (await caches.open("caretook-old")).put("/assets/root-o2.js", new Response(""));
+    await (await caches.open("other-app")).put("/assets/text-fr-public-o3.js", new Response(""));
+    expect(await carriedText(caches, TEXT)).toEqual(SPANISH);
+  });
+
+  it("is kept when a page says which language it shows, what's there left alone", async () => {
+    const { caches, stores } = fakeCaches();
+    await (await caches.open("caretook-v2")).put(SPANISH[1]!, new Response(""));
+    const { deps, requests } = precacheFetch();
+    await keepText(caches, "v2", TEXT, "es", ORIGIN, deps);
+    expect(requests.map((r) => new URL(r.url).pathname)).toEqual([SPANISH[0]]);
+    expect([...stores.get("caretook-v2")!.keys()].sort()).toEqual(SPANISH);
+  });
+
+  it("fetches nothing for English, which comes with the screens", async () => {
+    const { caches } = fakeCaches();
+    const { deps, requests } = precacheFetch();
+    await keepText(caches, "v2", TEXT, "en", ORIGIN, deps);
+    expect(requests).toEqual([]);
   });
 });

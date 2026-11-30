@@ -1,4 +1,5 @@
 import type { ApiOutputs } from "../core/rpc";
+import type { Language } from "@caretook/data/schema";
 
 import { ORPCError } from "@orpc/client";
 import {
@@ -51,7 +52,10 @@ export type MySettings = Pick<
   | "daySummary"
   | "setupDismissed"
   | "groupSetup"
->;
+> & {
+  /** Unset until the person chooses one: the device's own choice stands. */
+  language?: Language;
+};
 /**
  * A change to some settings. `units` may name only some measures;
  * `setupDismissed` adds to the list, and `groupSetup` names only the groups
@@ -141,6 +145,7 @@ const clearPending = (userId: string, sent: SettingsChange) => {
   if ("providersView" in sent && same(left.providersView, sent.providersView)) delete left.providersView;
   if ("tagsView" in sent && same(left.tagsView, sent.tagsView)) delete left.tagsView;
   if ("easyMode" in sent && same(left.easyMode, sent.easyMode)) delete left.easyMode;
+  if ("language" in sent && same(left.language, sent.language)) delete left.language;
   if ("daySummary" in sent && same(left.daySummary, sent.daySummary)) delete left.daySummary;
   if (left.setupDismissed && sent.setupDismissed) {
     const sentIds = new Set(sent.setupDismissed);
@@ -300,6 +305,7 @@ const refresh = async (request: Request, userId: string, send: SettingsChange | 
       daySummary: me.daySummary,
       setupDismissed: me.setupDismissed,
       groupSetup: me.groupSetup,
+      language: me.language,
     });
     markKnown(userId);
     return "refreshed";

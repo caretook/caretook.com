@@ -6,7 +6,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import globals from "globals";
 import jsxA11y from "eslint-plugin-jsx-a11y";
 import tseslint from "typescript-eslint";
-import caretook, { kitGuard, roleGuard } from "./scripts/eslint/plugin.mjs";
+import caretook, { kitGuard, roleGuard, textGuard } from "./scripts/eslint/plugin.mjs";
 
 export default defineConfig(
   globalIgnores([
@@ -84,6 +84,9 @@ export default defineConfig(
 
   // The role guard: no role-name comparisons outside the role module (lists: scripts/eslint/role-guard.mjs).
   ...roleGuard,
+
+  // The text guard: no words written in the JSX of a translated file (list: scripts/eslint/text-guard.mjs).
+  ...textGuard,
 
   // Plain JS config files aren't in any tsconfig.
   { files: ["**/*.{js,mjs,cjs}"], extends: [tseslint.configs.disableTypeChecked] },

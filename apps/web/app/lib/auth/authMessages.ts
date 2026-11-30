@@ -4,40 +4,91 @@
 
 import type { TwoFactorEnd } from "./accountUrls";
 
+import { auth } from "@caretook/data/i18n";
+import { textOf } from "../i18n/text";
+
 export type AuthError = { status?: number; code?: string; message?: string } | null | undefined;
 
+/** A message's key in the `auth` text: what an action returns, so the words on screen follow the language. */
+export type AuthMessage = keyof (typeof auth)["text"]["messages"];
+
+/** A message about nothing but the request or the code: it names no one, so its key is all it needs. */
+export type PlainAuthMessage = Exclude<
+  AuthMessage,
+  "signInSent" | "resetSent" | "verifySent" | "emailChanged"
+>;
+
+/** Each message in the language in use when it's read: read it where it's shown, not once at load. */
+const said = (key: PlainAuthMessage) => textOf(auth)(`messages.${key}`);
+const saidTo = (key: Exclude<AuthMessage, PlainAuthMessage>, email: string) =>
+  textOf(auth)(`messages.${key}`, { email });
+
 export const authMessages = {
-  wrongPassword: "That email and password don't match an account.",
-  signInSent: (email: string) =>
-    `Check your email. If ${email} has a Caretook account, we've sent it a sign-in link and a 6-digit code. Tap the link, or type the code here. Both work for 5 minutes.`,
-  wrongCode: "That code didn't work. Check it, or send a new one.",
-  twoFactorWrongCode: "That code didn't work. Type the code your authenticator app shows now.",
-  backupCodeWrong: "That backup code didn't work. Check it, or use one you haven't used before.",
-  twoFactorExpired: "That sign-in took more than 10 minutes. Sign in again.",
-  twoFactorTooManyTries: "Too many wrong codes. Sign in again to try again.",
-  linkExpired: "That sign-in link has expired or was already used. Send yourself a new one.",
-  resetSent: (email: string) =>
-    `Check your email. If ${email} has a Caretook account, we've sent it a link to choose a new password. It works once, for an hour.`,
-  resetExpired: "This link has expired or was already used. Ask for a new one.",
-  passwordChanged:
-    "Your password is changed, and you're signed out everywhere else. Sign in with the new one.",
-  passwordsDiffer: "The two passwords don't match.",
-  passwordTooShort: "Use at least 12 characters.",
-  verifySent: (email: string) =>
-    `If ${email} still needs confirming, we've sent it a new link. It works for an hour.`,
-  verifyExpired: "This link has expired or was already used. Send yourself a new one.",
-  emailChangeApproved:
-    "You've approved the change. We've sent a link to your new address: open it to finish. It works for an hour.",
-  emailChanged: (email: string) => `Your email is changed. It's now ${email}.`,
-  emailChangeExpired:
-    "This link has expired or was already used. You can start the change again in your account settings.",
-  twoFactorLocked: "Too many wrong codes. Wait 15 minutes, then try again.",
-  tooManyTries: "Too many tries. Wait a minute, then try again.",
-  sessionRateLimited: "Too many attempts. Try again in a moment.",
-  offlineTooLong: "You've been offline for 3 days. Sign in to keep going.",
-  offline: "Couldn't reach Caretook. Check your connection and try again.",
-  failed: "Something went wrong. Try again.",
-} as const;
+  get wrongPassword() {
+    return said("wrongPassword");
+  },
+  signInSent: (email: string) => saidTo("signInSent", email),
+  get wrongCode() {
+    return said("wrongCode");
+  },
+  get twoFactorWrongCode() {
+    return said("twoFactorWrongCode");
+  },
+  get backupCodeWrong() {
+    return said("backupCodeWrong");
+  },
+  get twoFactorExpired() {
+    return said("twoFactorExpired");
+  },
+  get twoFactorTooManyTries() {
+    return said("twoFactorTooManyTries");
+  },
+  get linkExpired() {
+    return said("linkExpired");
+  },
+  resetSent: (email: string) => saidTo("resetSent", email),
+  get resetExpired() {
+    return said("resetExpired");
+  },
+  get passwordChanged() {
+    return said("passwordChanged");
+  },
+  get passwordsDiffer() {
+    return said("passwordsDiffer");
+  },
+  get passwordTooShort() {
+    return said("passwordTooShort");
+  },
+  verifySent: (email: string) => saidTo("verifySent", email),
+  get verifyExpired() {
+    return said("verifyExpired");
+  },
+  get emailChangeApproved() {
+    return said("emailChangeApproved");
+  },
+  emailChanged: (email: string) => saidTo("emailChanged", email),
+  get emailChangeExpired() {
+    return said("emailChangeExpired");
+  },
+  get twoFactorLocked() {
+    return said("twoFactorLocked");
+  },
+  get tooManyTries() {
+    return said("tooManyTries");
+  },
+  get sessionRateLimited() {
+    return said("sessionRateLimited");
+  },
+  get offlineTooLong() {
+    return said("offlineTooLong");
+  },
+  get offline() {
+    return said("offline");
+  },
+  get failed() {
+    return said("failed");
+  },
+};
 
 /**
  * Better Auth's answer to any code at sign-in while the account's second step
@@ -46,14 +97,20 @@ export const authMessages = {
  */
 const isTwoFactorLocked = (error: AuthError) => error?.code === "ACCOUNT_TEMPORARILY_LOCKED";
 
-/** The message for a failure that isn't about the account itself. */
-export const requestFailure = (error: AuthError) => {
+/** The message for a failure that isn't about the account itself, by its key. */
+export const requestFailureKey = (error: AuthError): PlainAuthMessage | null => {
   if (!error) return null;
   // A 429 too, but a minute's wait won't lift it.
-  if (isTwoFactorLocked(error)) return authMessages.twoFactorLocked;
-  if (error.status === 429) return authMessages.tooManyTries;
-  if (!error.status) return authMessages.offline;
+  if (isTwoFactorLocked(error)) return "twoFactorLocked";
+  if (error.status === 429) return "tooManyTries";
+  if (!error.status) return "offline";
   return null;
+};
+
+/** The same, in words. */
+export const requestFailure = (error: AuthError) => {
+  const key = requestFailureKey(error);
+  return key && said(key);
 };
 
 /**
@@ -91,9 +148,17 @@ export const twoFactorEnd = (error: AuthError): TwoFactorEnd | null => {
 };
 
 /** What sign-in says after the second step ended. */
-export const twoFactorEndMessage: Record<TwoFactorEnd, string> = {
-  expired: authMessages.twoFactorExpired,
-  tries: authMessages.twoFactorTooManyTries,
+export const twoFactorEndKey = {
+  expired: "twoFactorExpired",
+  tries: "twoFactorTooManyTries",
+} satisfies Record<TwoFactorEnd, PlainAuthMessage>;
+export const twoFactorEndMessage: Readonly<Record<TwoFactorEnd, string>> = {
+  get expired() {
+    return said(twoFactorEndKey.expired);
+  },
+  get tries() {
+    return said(twoFactorEndKey.tries);
+  },
 };
 
 /** A reset or verification token that's expired, used or made up. */

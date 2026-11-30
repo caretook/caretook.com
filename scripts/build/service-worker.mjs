@@ -33,13 +33,13 @@ export function serviceWorkerVersion(list, sources) {
 }
 
 export async function writeServiceWorker(clientDir) {
-  const list = readPrecacheList(clientDir);
+  const { list, text } = readPrecacheList(clientDir);
   // The offline page isn't content-hashed: its text versions the worker too.
   const sources = [
     ...WORKER_SOURCES.map((f) => readFileSync(join(workerDir, f), "utf8")),
     readFileSync(join(clientDir, OFFLINE_PAGE), "utf8"),
   ];
-  const version = serviceWorkerVersion(list, sources);
+  const version = serviceWorkerVersion([...list, ...text], sources);
   // Vite is apps/web's dependency, not the repo root's.
   const vite = await import(pathToFileURL(createRequire(join(web, "package.json")).resolve("vite")).href);
   await vite.build({
@@ -47,7 +47,7 @@ export async function writeServiceWorker(clientDir) {
     root: web,
     logLevel: "warn",
     publicDir: false,
-    define: { __PRECACHE__: JSON.stringify(list), __SW_VERSION__: JSON.stringify(version) },
+    define: { __PRECACHE__: JSON.stringify(list), __TEXT__: JSON.stringify(text), __SW_VERSION__: JSON.stringify(version) },
     build: {
       outDir: clientDir,
       emptyOutDir: false,

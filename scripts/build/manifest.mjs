@@ -92,6 +92,13 @@ export const SQLITE_WASM = /^wa-sqlite-async-[\w-]+\.wasm$/;
 /** The offline page, copied from apps/web/public/ (OFFLINE_PATH in serviceWorkerRoutes.ts). */
 export const OFFLINE_PAGE = "/offline.html";
 
+/** A translation's chunk, named after its module (packages/data/src/i18n/es/text-es-*.ts). */
+export const TEXT_CHUNK = /^text-[a-z]{2,3}-[^/]*\.js$/;
+
+/** The translations' chunks: out of the precache list, kept by the worker for the languages a device uses. */
+export const textList = ({ files }) =>
+  [...new Set(files.filter((f) => TEXT_CHUNK.test(f)))].sort().map((f) => `/assets/${f}`);
+
 /**
  * The service worker's precache list (scripts/build/service-worker.mjs): the
  * shell first, the offline page (public/offline.html, B-788: what a failed
@@ -109,7 +116,7 @@ export const OFFLINE_PAGE = "/offline.html";
  * `/assets/` file on first use (`keep` in serviceWorkerRoutes.ts).
  */
 export function precacheList({ files, shell = "/app", offline = OFFLINE_PAGE }) {
-  const precached = (f) => /\.(js|css|woff2)$/.test(f) || SQLITE_WASM.test(f);
+  const precached = (f) => (/\.(js|css|woff2)$/.test(f) && !TEXT_CHUNK.test(f)) || SQLITE_WASM.test(f);
   const assets = files.filter(precached).map((f) => `/assets/${f}`);
   return [shell, offline, ...[...new Set(assets)].sort()];
 }
@@ -124,5 +131,5 @@ export function readPrecacheList(clientDir) {
     throw new Error(`no SQLite WASM matching ${SQLITE_WASM} in ${clientDir}/assets: update SQLITE_WASM`);
   // Without it the install's precache would fail on every device.
   if (!existsSync(join(clientDir, OFFLINE_PAGE))) throw new Error(`no ${OFFLINE_PAGE} in ${clientDir}`);
-  return precacheList({ files });
+  return { list: precacheList({ files }), text: textList({ files }) };
 }
