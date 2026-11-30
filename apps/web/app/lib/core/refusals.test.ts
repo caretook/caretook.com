@@ -18,10 +18,7 @@ const HOMES = ["timeline/timeline.sync.ts"];
 
 const SWEPT = "swept in code-health-7";
 
-const EXCEPTIONS: Record<string, string> = {
-  "tags/tags.sync.ts": SWEPT,
-  "todos/todos.sync.ts": SWEPT,
-};
+const EXCEPTIONS: Record<string, string> = {};
 
 const libDir = fileURLToPath(new URL("..", import.meta.url));
 
