@@ -91,6 +91,28 @@ describe("open: the device's owner", () => {
     expect(localStorage.getItem("caretook:sync-owner")).toBe("u2");
   });
 
+  it("with no owner left (a wipe), spares only the opener's own pending changes and clears their mark", async () => {
+    localStorage.removeItem("caretook:sync-owner");
+    localStorage.setItem("caretook:pending-kept", "1000");
+    // One id that starts another's isn't its owner.
+    for (const key of ["settings-pending:u12", "avatar-pending:u12", "calendar-pending:u12:g1"])
+      localStorage.setItem(`caretook:${key}`, "fictional");
+    await open("u1");
+    expect(storedKeys().sort()).toEqual([
+      "caretook:calendar-pending:u1:g1",
+      "caretook:settings-pending:u1",
+      "caretook:sync-owner",
+    ]);
+    expect(disconnectAndClear).toHaveBeenCalledOnce();
+  });
+
+  it("clears the mark when the owner's database opens again", async () => {
+    localStorage.setItem("caretook:pending-kept", "1000");
+    await open("u1");
+    expect(localStorage.getItem("caretook:pending-kept")).toBeNull();
+    expect(storedKeys()).toEqual(expect.arrayContaining(PREVIOUS_USER_KEYS));
+  });
+
   it("keeps the session's own keys when someone else signs in", async () => {
     localStorage.setItem("caretook:session-user", JSON.stringify({ id: "u2" }));
     await open("u2");

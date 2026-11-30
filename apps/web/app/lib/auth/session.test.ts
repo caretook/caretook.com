@@ -1,5 +1,13 @@
+import type * as ForgetUserData from "./forgetUserData";
+
+import { ORPCError } from "@orpc/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { confirmedSessionId, signOutOnServer } from "./pendingSignOut";
+import { saveSettings } from "../app-shell/me";
+import { saveMyAvatar } from "../app-shell/myAvatar";
+import { clientAction as signOutAction } from "../../routes/sign-out";
+import { expireKeptCopy } from "./keptCopy";
+import { KEPT_COPY_LIMIT_MS } from "./localCopyRules";
 import { endSession, requireSession, updateSessionUser, wipeDevice } from "./session";
 
 // The session check's two new duties (B-290), with the
@@ -10,7 +18,8 @@ import { endSession, requireSession, updateSessionUser, wipeDevice } from "./ses
 // - a marker naming its session (B-730) asks first whose session the cookie
 //   holds: the same is signed out, a newer one kept, none drops the marker;
 // - a session the server ended keeps the local copy for its owner when
-//   changes wait to upload, else wipes it.
+//   changes wait to upload, else wipes it, all but that person's own unsent
+//   settings, avatar and calendar changes (the real forget list, spied on).
 
 const auth = vi.hoisted(() => ({
   getSession: vi.fn(),
@@ -21,11 +30,23 @@ const sync = vi.hoisted(() => ({
   countWaiting: vi.fn(() => Promise.resolve(0)),
   openSync: vi.fn((userId: string) => Promise.resolve({ userId })),
 }));
-const forget = vi.hoisted(() => vi.fn((_options?: { keepPending?: boolean }) => undefined));
+const forget = vi.hoisted(() => vi.fn((_options?: { keepPending?: true | { of: string } }) => undefined));
 
 vi.mock("./auth-client", () => ({ authClient: auth }));
 vi.mock("../sync", () => sync);
-vi.mock("./forgetUserData", () => ({ forgetUserData: forget }));
+vi.mock("./forgetUserData", async (original) => {
+  const real = await original<typeof ForgetUserData>();
+  return {
+    forgetUserData: (...args: Parameters<typeof real.forgetUserData>) => {
+      forget(...args);
+      real.forgetUserData(...args);
+    },
+  };
+});
+const me = vi.hoisted(() => ({ updatePreferences: vi.fn(), setAvatar: vi.fn(), get: vi.fn() }));
+vi.mock("../core/rpc", () => ({ rpc: { me } }));
+// The forget list clears the recent actions, whose toasts' React Aria queue can't load here.
+vi.mock("../../components/ui/toastQueue", () => ({ toast: () => "", dismissToast: () => undefined }));
 
 const memoryStorage = () => {
   const items: Record<string, string> = {};
@@ -181,7 +202,7 @@ describe("endSession: the server ended the session", () => {
     sync.countWaiting.mockResolvedValue(0);
     expect(await endSession()).toBe("wipe");
     expect(sync.closeSync).toHaveBeenCalledWith();
-    expect(forget).toHaveBeenCalledWith();
+    expect(forget).toHaveBeenCalledWith({});
   });
 
   it("is what a signed-out answer does for a cached user", async () => {
@@ -247,5 +268,222 @@ describe("updateSessionUser: a name the server took", () => {
     expect(JSON.parse(localStorage.getItem("caretook:session-user")!)).toMatchObject({
       name: "Fictional Renamed",
     });
+  });
+});
+
+describe("unsent settings changes outlive a session the server ended", () => {
+  const MARK = "caretook:pending-kept";
+  const KEYS = [
+    "caretook:settings-pending:u1",
+    "caretook:avatar-pending:u1",
+    "caretook:calendar-pending:u1:g1",
+  ];
+  const left = () => [...KEYS, MARK].filter((key) => localStorage.getItem(key) !== null);
+  const signedInAs = (user: typeof USER) =>
+    localStorage.setItem("caretook:session-user", JSON.stringify(user));
+  const leaveChanges = () => {
+    for (const key of KEYS) localStorage.setItem(key, "fictional");
+  };
+
+  beforeEach(async () => {
+    sync.countWaiting.mockResolvedValue(0);
+    // Another test's session isn't still known to this page.
+    await wipeDevice();
+    signedInAs(USER);
+    leaveChanges();
+  });
+  afterEach(() => void sync.openSync.mockImplementation((userId: string) => Promise.resolve({ userId })));
+
+  it("a signed-out answer keeps them, marked", async () => {
+    expect(await redirectOf(requireSession(request()))).toBe("/sign-in");
+    expect(left()).toEqual([...KEYS, MARK]);
+    expect(localStorage.getItem("caretook:session-user")).toBeNull();
+  });
+
+  it("the same person's session check leaves them for the open", async () => {
+    await endSession();
+    auth.getSession.mockResolvedValue(signedIn(USER, "s2"));
+    await requireSession(request());
+    expect(left()).toEqual([...KEYS, MARK]);
+  });
+
+  it("someone else's session check deletes them before the database opens", async () => {
+    await endSession();
+    let atOpen: string[] | null = null;
+    sync.openSync.mockImplementation((userId: string) => {
+      atOpen = left();
+      return Promise.resolve({ userId });
+    });
+    auth.getSession.mockResolvedValue(signedIn(OTHER, "s2"));
+    await requireSession(request());
+    expect(atOpen).toEqual([]);
+  });
+
+  it("someone else's session check deletes them even when the database can't open", async () => {
+    await endSession();
+    sync.openSync.mockImplementation(() => Promise.reject(new Error("no database")));
+    auth.getSession.mockResolvedValue(signedIn(OTHER, "s2"));
+    await expect(requireSession(request())).rejects.toThrow("no database");
+    expect(left()).toEqual([]);
+  });
+
+  it("someone else's check leaves a kept copy's changes to the open", async () => {
+    sync.countWaiting.mockResolvedValue(1);
+    await endSession();
+    // The faked close leaves no mark of its own.
+    localStorage.setItem("caretook:sync-kept", String(Date.now()));
+    sync.openSync.mockImplementation(() => Promise.reject(new Error("no database")));
+    auth.getSession.mockResolvedValue(signedIn(OTHER, "s2"));
+    await expect(requireSession(request())).rejects.toThrow("no database");
+    expect(left()).toEqual(KEYS);
+  });
+
+  it("a second ended session doesn't restart the clock", async () => {
+    await endSession();
+    localStorage.setItem(MARK, "12345");
+    signedInAs(USER);
+    await endSession();
+    expect(localStorage.getItem(MARK)).toBe("12345");
+    expect(left()).toEqual([...KEYS, MARK]);
+  });
+
+  it("at the limit they stay, past it they go", async () => {
+    await endSession();
+    localStorage.setItem(MARK, "1000");
+    await expireKeptCopy(1000 + KEPT_COPY_LIMIT_MS);
+    expect(left()).toEqual([...KEYS, MARK]);
+    await expireKeptCopy(1001 + KEPT_COPY_LIMIT_MS);
+    expect(left()).toEqual([]);
+  });
+
+  it("the app's start expires them, before asking who is signed in", async () => {
+    await endSession();
+    localStorage.setItem(MARK, "1000");
+    auth.getSession.mockRejectedValue(new TypeError("Failed to fetch"));
+    await requireSession(request()).catch(() => undefined);
+    expect(left()).toEqual([]);
+  });
+
+  it("an unreadable mark counts as past the limit", async () => {
+    await endSession();
+    localStorage.setItem(MARK, "fictional");
+    await expireKeptCopy();
+    expect(left()).toEqual([]);
+  });
+
+  it("expiry never touches a signed-in user's choice, but does anyone else's", async () => {
+    await endSession();
+    localStorage.setItem(MARK, "1000");
+    signedInAs(USER);
+    await expireKeptCopy();
+    expect(left().filter((key) => key !== MARK)).toEqual(KEYS);
+    signedInAs(OTHER);
+    await expireKeptCopy();
+    expect(left()).toEqual([]);
+  });
+
+  it("with no mark and nobody's data on the device, they go at the next start", async () => {
+    localStorage.removeItem("caretook:session-user");
+    await expireKeptCopy();
+    expect(left()).toEqual([]);
+  });
+
+  it.each(["caretook:session-user", "caretook:sync-kept", "caretook:sync-owner"])(
+    "with no mark but a %s, they stay",
+    async (key) => {
+      localStorage.removeItem("caretook:session-user");
+      localStorage.setItem(key, key.endsWith("kept") ? String(Date.now()) : "u1");
+      await expireKeptCopy();
+      expect(left()).toEqual(KEYS);
+    },
+  );
+
+  const signOut = () =>
+    signOutAction({
+      request: new Request("https://caretook.invalid/sign-out", { method: "POST" }),
+    } as Parameters<typeof signOutAction>[0]).catch(() => undefined);
+
+  it("an explicit sign-out (an account deletion's too) deletes them and the mark", async () => {
+    await endSession();
+    auth.signOut.mockResolvedValue({ data: { success: true }, error: null });
+    await signOut();
+    expect(left()).toEqual([]);
+  });
+
+  it("an offline sign-out finished later leaves none, nor any written since", async () => {
+    await endSession();
+    auth.signOut.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await signOut();
+    expect(left()).toEqual([]);
+    // A page still open writes one more before the server hears of it.
+    leaveChanges();
+    auth.signOut.mockResolvedValue({ data: { success: true }, error: null });
+    expect(await redirectOf(requireSession(request()))).toBe("/sign-in");
+    expect(localStorage.getItem(PENDING)).toBeNull();
+    expect(left()).toEqual([]);
+  });
+
+  it.each(["answer", "refusal"])("a settings save's late %s clears nothing kept", async (late) => {
+    localStorage.removeItem(KEYS[0]!);
+    let settle = () => undefined as void;
+    me.updatePreferences.mockReturnValue(
+      new Promise((resolve, reject) => {
+        settle = () => (late === "answer" ? resolve({}) : reject(new ORPCError("BAD_REQUEST")));
+      }),
+    );
+    const saving = saveSettings("u1", { easyMode: "easy" });
+    await endSession();
+    settle();
+    await saving.catch(() => undefined);
+    expect(localStorage.getItem(KEYS[0]!)).toBe(JSON.stringify({ easyMode: "easy" }));
+  });
+
+  it.each(["answer", "refusal"])("an avatar save's late %s clears nothing kept", async (late) => {
+    const choice = { color: "teal", icon: null } as unknown as Parameters<typeof saveMyAvatar>[1];
+    let settle = () => undefined as void;
+    me.setAvatar.mockReturnValue(
+      new Promise((resolve, reject) => {
+        settle = () =>
+          late === "answer" ? resolve({ avatar: choice }) : reject(new ORPCError("BAD_REQUEST"));
+      }),
+    );
+    const saving = saveMyAvatar("u1", choice);
+    await endSession();
+    settle();
+    await saving.catch(() => undefined);
+    expect(localStorage.getItem(KEYS[1]!)).toBe(JSON.stringify(choice));
+  });
+
+  it.each(["the mark", "a change"])(
+    "storage that refuses %s keeps nothing, and the wipe completes",
+    async (which) => {
+      const storage = localStorage;
+      const refuses = which === "the mark" ? MARK : KEYS[1]!;
+      vi.stubGlobal(
+        "localStorage",
+        new Proxy(storage, {
+          get: (target, name) =>
+            name === "setItem"
+              ? (key: string, value: string) => {
+                  if (key === refuses) throw new DOMException("full", "QuotaExceededError");
+                  target.setItem(key, value);
+                }
+              : (Reflect.get(target, name) as unknown),
+        }),
+      );
+      expect(await endSession()).toBe("wipe");
+      expect(left()).toEqual([]);
+      expect(localStorage.getItem("caretook:session-user")).toBeNull();
+      expect(sync.closeSync).toHaveBeenCalledWith();
+    },
+  );
+
+  it("storage that throws at everything still lets the wipe complete", async () => {
+    const throws = () => {
+      throw new DOMException("denied", "SecurityError");
+    };
+    vi.stubGlobal("localStorage", { getItem: throws, setItem: throws, removeItem: throws, key: throws });
+    expect(await endSession()).toBe("wipe");
+    expect(sync.closeSync).toHaveBeenCalledWith();
   });
 });

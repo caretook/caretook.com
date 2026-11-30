@@ -1,4 +1,5 @@
-import { localCopyFate } from "./localCopyRules";
+import { dropKeptChanges, readChangesKept } from "./keptChanges";
+import { keptCopyExpired, localCopyFate } from "./localCopyRules";
 
 // A local copy kept for its owner after the server ended their session with
 // changes still waiting to upload (B-290). The copy
@@ -29,11 +30,41 @@ export const writeKept = (at: number | null) => {
   }
 };
 
+/** The session's cached user and the database's owner, from session.ts and sync/client.ts (too heavy to import here). */
+const USER_KEY = "caretook:session-user";
+const OWNER_KEY = "caretook:sync-owner";
+
+/**
+ * Delete settings changes kept without a copy (keptChanges.ts) past the same
+ * limit, but never a signed-in user's: they came back for theirs, and may have
+ * changed them since. Changes with no mark, on a device with no user, owner or
+ * kept copy (a page still open after the wipe wrote them), go at once: nothing
+ * says how long they've waited.
+ */
+const expireKeptChanges = (now: number) => {
+  try {
+    const keptAt = readChangesKept();
+    const user = localStorage.getItem(USER_KEY);
+    if (keptAt === null) {
+      if (user === null && readKept() === null && localStorage.getItem(OWNER_KEY) === null)
+        dropKeptChanges(null);
+      return;
+    }
+    if (!keptCopyExpired(keptAt, now)) return;
+    const id = user === null ? null : (JSON.parse(user) as { id?: unknown } | null)?.id;
+    dropKeptChanges(typeof id === "string" ? id : null);
+  } catch {
+    // Storage unavailable: nothing is kept.
+  }
+};
+
 /**
  * Wipe a kept copy that has waited past its limit (the whole device, as
- * sign-out does). Resolves whether it wiped. Nothing kept: nothing to do.
+ * sign-out does), and first the settings changes kept without one. Resolves
+ * whether it wiped the copy. Nothing kept: nothing to do.
  */
 export const expireKeptCopy = async (now: number = Date.now()): Promise<boolean> => {
+  expireKeptChanges(now);
   const keptAt = readKept();
   if (keptAt === null) return false;
   if (localCopyFate({ reason: "keptCopy", waiting: 0, keptAt, now }) === "keep") return false;
