@@ -34,7 +34,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 58 landed** (2026-11-30): PR #498 (dev 2b2d8f1f6), Codex out of credits (--no-review), CI components green on 74fda42b (run 46361574860), after a forced dev sync (migration 0062; datastore reset here). Browser checks by name: sign-in, invites pass (before the sync); the rest of the lean set not run. To-test `2026-11-30-0051-fixes-bug.md`. Merged: 146 B-1222 (c7b531b22). Docs folded (auth). A real link with two-factor on was not tried. Native: a stored bearer token would keep the old session and bounce the code step (check when Capacitor adds token storage). Report filed. Slice worktree removed.
 
-**Wave 59:** slice 147 (B-1227), started 2026-11-30. No dev sync was needed at its start.
+**Wave 59:** slice 147 (B-1227), started 2026-11-30. No dev sync was needed at its start. Once it lands: clear the verify-email path from the row's hot files and message fixes-nit's orchestrator (its B-1158 waits on both).
 
 `slice/fixes-bug/131` holds only reverted commits: deleting it is the user's word.
 
