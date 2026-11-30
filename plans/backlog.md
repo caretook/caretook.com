@@ -13,7 +13,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | PRD | Flags | After | Hot files | Doc and notes |
 | --- | ----- | ----- | --------- | ------------- |
 | `fixes-ui` | standing | — | — | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
-| `quick-entry-4` | — | `undo-first`, `code-health-10` | `apps/web/app/components/quick-entry/`, `packages/data/src/domain/assistant/`, `packages/data/src/db/schema/assistant/`, `apps/web/app/lib/assistant/`, `apps/web/app/routes/app/groups/jot/`, `apps/web/app/routes/app/groups/setup/layout/` | — |
+| `quick-entry-4` | done | `undo-first`, `code-health-10` | `apps/web/app/components/quick-entry/`, `packages/data/src/domain/assistant/`, `packages/data/src/db/schema/assistant/`, `apps/web/app/lib/assistant/`, `apps/web/app/routes/app/groups/jot/`, `apps/web/app/routes/app/groups/setup/layout/` | — |
 | `med-intervals-2` | done | `med-intervals` | `packages/data/src/db/schema/medications/`, `packages/data/src/db/migrations/`, `packages/data/src/domain/sync/scrub.ts`, `packages/api/src/syncRegistry.ts`, `packages/data/src/services/medicationPassService.ts`, `packages/data/src/services/assistantActionService.ts`, `packages/api/src/connectors/tools/todaysDoses.ts`, `packages/api/src/connectors/tools/doseSchedule.ts`, `powersync/sync-config.yaml`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/medications/` | Interval Med times and as-needed Med times; part 2 of B-938 (B-981) |
 | `onboarding-3` | done | `onboarding-2` | `apps/web/app/lib/app-shell/setupNudges`, `apps/web/app/lib/app-shell/gettingStarted`, `apps/web/app/routes/app/groups/layout/`, `apps/web/app/routes/app/groups/settings/members/InviteSheet.tsx`, `apps/web/app/lib/care-groups/urls.ts`, `apps/web/app/lib/care-groups/members.sync.ts`, `packages/data/src/db/schema/app-shell/userPreferences.ts`, `packages/data/src/db/seeds/setupDismissed`, `apps/web/app/routes/app/groups/timeline/` | — |
 | `fixes-bug` | standing | — | `apps/web/app/routes/account/`, `apps/web/app/routes/sign-in`, `apps/web/app/routes/marketing/layout/`, `apps/web/app/app.css` | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
@@ -220,7 +220,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-831 | feature | triaged | data-rights-3 |  | Inactive group scrub: a care group with no member sign-in for X days gets a cycle of reminder emails, then its data is scrubbed automatically |
 | B-853 | chore | triaged | marketing |  | Connect ChatGPT (Developer mode) and Claude to a care group by hand on staging before the marketing link is shared |
 | B-854 | chore | triaged | marketing |  | Confirm Google OAuth verification before the marketing link is shared (Google Calendar connect works only for test users until then) |
-| B-896 | feature | ready | quick-entry-4 | prd/quick-entry-4 | Quick entry cheat sheet and vocabulary pages, linked from quick entry (and onboarding), so people learn everything it understands without guessing; just before launch |
+| B-896 | feature | landed | quick-entry-4 | prd/quick-entry-4 | Quick entry cheat sheet and vocabulary pages, linked from quick entry (and onboarding), so people learn everything it understands without guessing; just before launch |
 | B-919 | feature | triaged | care-booklet-guides |  | Printed medication guide page for each medication, as booklet pages |
 | B-938 | feature | in-progress | med-intervals | prd/med-intervals | Interval schedules for medications and Med times: every N hours, changed often (hospice: PRN, then every 6 h, 4 h, 3 h), each next dose due from the last due time or from when it was given |
 | B-977 | feature | triaged | hosting |  | Human deploy path run from GitHub: a workflow_dispatch 'Deploy to staging' (cut a release candidate from dev, run the candidate tier, promote on green) and 'Deploy to production' (staging to main PR, release gate, merge), today only the local risa ci candidate cut / promote and pnpm prd ci release |
@@ -301,7 +301,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1181 | bug | landed | fixes-bug | prd/fixes-bug | Better Auth's core logger outside an endpoint has no setting, so adapter messages on $context calls (JSON parse errors, staff emails) could print values |
 | B-1182 | bug | landed | fixes-ui | prd/fixes-ui | Primary count badge on tabs is 4.13:1 in dark (wants 4.5:1) |
 | B-1183 | change | triaged | onboarding-4 |  | The first-entry setup nudge opens Jot ('Jot down your first entry?'), for setters and invited members |
-| B-1184 | feature | ready | quick-entry-4 | prd/quick-entry-4 | Jot's sheet has a ? icon button that opens the quick tips any time, also after they stop showing by themselves |
+| B-1184 | feature | landed | quick-entry-4 | prd/quick-entry-4 | Jot's sheet has a ? icon button that opens the quick tips any time, also after they stop showing by themselves |
 | B-1185 | change | landed | fixes-ui |  | Phone footer nav: the Jot circle sits a few px higher |
 | B-1186 | bug | landed | fixes-bug | prd/fixes-bug | An invite sign-up whose credential write fails after the user row is made leaves an account with no password and answers as if it already existed |
 | B-1187 | bug | landed | fixes-bug | prd/fixes-bug | A server render error inside a Suspense boundary is never logged for bots and the SPA shell (shellRendered is only set at onAllReady) |
@@ -325,7 +325,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1205 | bug | in-progress | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/groups/period/period.browser.test.tsx: deleting Delete asks first, saying the period before runs on; then the list, without it, and the delete is queued |
 | B-1206 | change | in-progress | fixes-bug | prd/fixes-bug | Sign-in page in a browser shows the marketing header (not in the installed PWA) |
 | B-1207 | bug | triaged | data-rights-3 |  | Group deletion mail leftovers: a non-sensitive row in sending keeps its body until the purge, a batch already claimed can still send once, and the purge's undated statement was never EXPLAINed |
-| B-1208 | change | triaged | fixes-bug |  | Marketing header on phones shows a visible Log in button, not only in the hamburger menu |
+| B-1208 | change | in-progress | fixes-bug | prd/fixes-bug | Marketing header on phones shows a visible Log in button, not only in the hamburger menu |
 
 ## Items
 
@@ -751,7 +751,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-896 · feature · Quick entry cheat sheet and vocabulary pages, linked from quick entry (and onboarding), so people learn everything it understands without guessing; just before launch
 
-- status: ready
+- status: landed
 - prd: quick-entry-4
 - owner: prd/quick-entry-4
 - commit: be34d61fc
@@ -1595,7 +1595,7 @@ Reading: 'the first nudge' taken as the first-entry nudge, its place in the orde
 
 ### B-1184 · feature · Jot's sheet has a ? icon button that opens the quick tips any time, also after they stop showing by themselves
 
-- status: ready
+- status: landed
 - prd: quick-entry-4
 - owner: prd/quick-entry-4
 - commit: be34d61fc
@@ -1827,9 +1827,10 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 
 ### B-1208 · change · Marketing header on phones shows a visible Log in button, not only in the hamburger menu
 
-- status: triaged
+- status: in-progress
 - prd: fixes-bug
-- owner:
+- owner: prd/fixes-bug
 - commit:
 
 - 2026-11-29 (Robert Bo Davis): User, 2026-11-29: 'mobile nav marketing header should have a visible log in button, not bury the action in hamburger. hand that to fixes-bug too'. apps/web/app/routes/marketing/layout/MarketingHeader.tsx. Same component as B-1206 (the header on signed-out account pages).
+- 2026-11-29 (Robert Bo Davis): Backlog session: the header's existing label is 'Sign in' (words.signIn); the user said 'log in'. Suggest keeping the one existing label unless the user says to rename it. Below md, Sign in sits only in the disclosure menu while Join the waitlist stays visible: fit logo, Sign in, waitlist and menu at 320px.
