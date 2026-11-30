@@ -171,6 +171,7 @@ export const createPass = async (
     groupId,
     recipientId: recipient.id,
     ...parsed.data,
+    timing: parsed.data.timing ? JSON.stringify(parsed.data.timing) : null,
     deletedAt: null,
     createdAt: now,
     updatedAt: now,
