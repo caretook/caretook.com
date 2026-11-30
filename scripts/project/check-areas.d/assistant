@@ -15,5 +15,8 @@ apps/web/app/lib/assistant/useEasyMode.ts app-shell
 # one note_update like typing): component tests
 # (components/visitPrep/visitPrep.browser.test.tsx).
 apps/web/app/components/visitPrep/       -
+# The cheat sheet page: component tests (jot/cheatSheet.browser.test.tsx).
+apps/web/app/routes/app/groups/jot/      -
+apps/web/app/routes/app/groups/jot/routes.ts first-sync layout-offline
 # Directory defaults: a new file here needs no rule.
 apps/web/app/lib/assistant/              -
