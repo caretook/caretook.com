@@ -18,7 +18,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 | Slice | Item   | State                     | Merge     |
 | ----- | ------ | ------------------------- | --------- |
 | 121   | B-1174 | merged                    | 9b801c0a0 |
-| 122   | B-1175 | started                   |           |
+| 122   | B-1175 | merged                    | c8511d2f8 |
 | 123   | B-1176 | handed off, waits for 122 |           |
 | 124   | B-1177 | handed off, waits for 122 |           |
 
