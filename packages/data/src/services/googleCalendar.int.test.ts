@@ -1,7 +1,10 @@
-import type { FakeGoogleCalendar } from "../google";
+import type { Tx } from "../db";
+import type { GoogleCalendarConnection } from "../db/schema";
+import type { AppError } from "../errors";
+import type { FakeGoogleCalendar, GoogleCalendarClient, GoogleCalendarSession } from "../google";
 
-import { and, eq, isNull, ne } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createUser, createWorld, ok, system } from "../../test/fixtures";
 import { getDb, withTransaction } from "../db";
 import {
@@ -14,7 +17,7 @@ import {
   todoSchema,
   userSchema,
 } from "../db/schema";
-import { isError } from "../errors";
+import { isError, newError } from "../errors";
 import {
   fakeGoogleCalendar,
   setCalendarBackgroundRunner,
@@ -621,5 +624,231 @@ describe("disconnecting", () => {
     const result = ok(await calendarSyncService.sweep());
     expect(result).toMatchObject({ configured: true, queuedDaily: 1 });
     await db.update(userSchema).set({ disabledAt: null }).where(eq(userSchema.id, caretaker.user.id));
+  });
+});
+
+/** The fake, with `act` run (awaited) inside the first `method` call on `calendarId`, before the call's answer comes back. */
+const during = (
+  method: "upsertEvent" | "deleteEvent",
+  calendarId: string,
+  act: () => Promise<unknown>,
+  answer?: () => AppError,
+): GoogleCalendarClient => {
+  let acted = false;
+  return {
+    ...google,
+    refresh: async (token) => {
+      const session = await google.refresh(token);
+      if (isError(session)) return session;
+      const real = session[method] as (...args: unknown[]) => Promise<unknown>;
+      const wrapped = async (...args: unknown[]) => {
+        const result = await real(...args);
+        if (acted || args[0] !== calendarId) return result;
+        acted = true;
+        await act();
+        return answer ? answer() : result;
+      };
+      return { ...session, [method]: wrapped } as GoogleCalendarSession;
+    },
+  };
+};
+
+/** Run `work` in a transaction that commits only once another session waits for its locks. */
+const heldUntilWaitedFor = (work: (tx: Tx) => Promise<unknown>) => {
+  let started!: () => void;
+  const locked = new Promise<void>((resolve) => (started = resolve));
+  const committed = withTransaction(async (tx) => {
+    const done = await work(tx);
+    if (isError(done)) return done;
+    const { rows } = await tx.execute(sql`SELECT pg_backend_pid() AS pid`);
+    started();
+    await vi.waitFor(
+      async () => {
+        const waiting = await getDb().execute(
+          sql`SELECT 1 FROM pg_stat_activity WHERE ${rows[0]!.pid as number} = ANY(pg_blocking_pids(pid))`,
+        );
+        expect(waiting.rows.length).toBeGreaterThan(0);
+      },
+      { timeout: 10_000, interval: 20 },
+    );
+    return true;
+  }).finally(() => started());
+  return { locked, committed };
+};
+
+const linksOf = (conn: GoogleCalendarConnection) =>
+  getDb().select().from(googleEventLinkSchema).where(eq(googleEventLinkSchema.connectionId, conn.id));
+const jobsOf = (conn: GoogleCalendarConnection) =>
+  getDb().select().from(calendarSyncJobSchema).where(eq(calendarSyncJobSchema.connectionId, conn.id));
+const setDisabled = (userId: string, disabledAt: string | null) =>
+  getDb().update(userSchema).set({ disabledAt }).where(eq(userSchema.id, userId));
+const connectionRow = async (id: string) => {
+  const [row] = await getDb()
+    .select()
+    .from(googleCalendarConnectionSchema)
+    .where(eq(googleCalendarConnectionSchema.id, id));
+  return row!;
+};
+
+describe("a push under way", () => {
+  /** A caretaker connected, with both events to write again and no job waiting. */
+  const toRewrite = async () => {
+    const world = await setup();
+    const conn = await connect(world.caretaker, world.group.id);
+    const clear = () =>
+      getDb()
+        .update(googleEventLinkSchema)
+        .set({ pushedHash: "" })
+        .where(eq(googleEventLinkSchema.connectionId, conn.id));
+    await clear();
+    return { ...world, conn, clear, upserts: google.calls.upsertEvent };
+  };
+  const disconnected = async (conn: GoogleCalendarConnection) => {
+    expect(await linksOf(conn)).toEqual([]);
+    expect(await jobsOf(conn)).toEqual([]);
+    const row = await connectionRow(conn.id);
+    expect(row).toMatchObject({
+      refreshTokenSealed: null,
+      syncToken: null,
+      lastPushedAt: conn.lastPushedAt,
+      lastError: null,
+      lastErrorAt: null,
+    });
+    expect(row.disconnectedAt).not.toBeNull();
+  };
+
+  it.each(["disconnects", "leaves"] as const)(
+    "stops after the event being written when its member %s, and keeps nothing",
+    async (how) => {
+      const { caretaker, group, conn, upserts } = await toRewrite();
+      const client = during("upsertEvent", conn.calendarId, async () =>
+        ok(
+          how === "leaves"
+            ? await careGroupMemberService.leave(caretaker.ctx, group.id)
+            : await googleConnectionService.disconnect(caretaker.ctx, group.id),
+        ),
+      );
+      const result = await calendarSyncService.pushConnection(conn, { client });
+      await settled();
+      expect(google.calls.upsertEvent).toBe(upserts + 1);
+      await disconnected(conn);
+      expect(result).toEqual({ status: "ended" });
+    },
+  );
+
+  it("stops after the event being deleted when its member disconnects", async () => {
+    const { owner, caretaker, group, conn, appointment, todo } = await toRewrite();
+    setGoogleCalendarClient(null);
+    ok(await timelineEntryService.remove(owner.ctx, appointment.id));
+    ok(await todoService.remove(owner.ctx, todo.id));
+    setGoogleCalendarClient(google);
+    const deletes = google.calls.deleteEvent;
+    const client = during("deleteEvent", conn.calendarId, async () =>
+      ok(await googleConnectionService.disconnect(caretaker.ctx, group.id)),
+    );
+    const result = await calendarSyncService.pushConnection(conn, { client });
+    expect(google.calls.deleteEvent).toBe(deletes + 1);
+    await disconnected(conn);
+    expect(result).toEqual({ status: "ended" });
+  });
+
+  it("writes no next event for an account disabled meanwhile, and keeps the link of the one written", async () => {
+    const { caretaker, conn, upserts } = await toRewrite();
+    const client = during("upsertEvent", conn.calendarId, () =>
+      setDisabled(caretaker.user.id, new Date().toISOString()),
+    );
+    const result = await calendarSyncService.pushConnection(conn, { client });
+    await setDisabled(caretaker.user.id, null);
+    expect(google.calls.upsertEvent).toBe(upserts + 1);
+    expect((await linksOf(conn)).filter((l) => l.pushedHash)).toHaveLength(1);
+    expect(await connectionRow(conn.id)).toMatchObject({ lastError: null, lastPushedAt: conn.lastPushedAt });
+    expect(result).toEqual({ status: "ended" });
+  });
+
+  it("makes no call for a connection of the same job disconnected before its turn", async () => {
+    const { owner, caretaker, group, conn, clear } = await toRewrite();
+    const other = await connect(owner, group.id);
+    await clear();
+    await getDb()
+      .update(googleEventLinkSchema)
+      .set({ pushedHash: "" })
+      .where(eq(googleEventLinkSchema.connectionId, other.id));
+    const members = { [conn.id]: caretaker, [other.id]: owner };
+    // Whichever of the two is pushed first disconnects the other.
+    let second: GoogleCalendarConnection | undefined;
+    const refreshed: string[] = [];
+    const swap = (mine: GoogleCalendarConnection, theirs: GoogleCalendarConnection) => async () => {
+      if (second) return;
+      second = theirs;
+      ok(await googleConnectionService.disconnect(members[theirs.id]!.ctx, group.id));
+    };
+    const first = during("upsertEvent", conn.calendarId, swap(conn, other));
+    const then = during("upsertEvent", other.calendarId, swap(other, conn));
+    const tokens = {
+      [openGoogleToken(conn.refreshTokenSealed!, conn.id)!]: first,
+      [openGoogleToken(other.refreshTokenSealed!, other.id)!]: then,
+    };
+    const client: GoogleCalendarClient = {
+      ...google,
+      refresh: (token) => {
+        refreshed.push(token);
+        return (tokens[token] ?? google).refresh(token);
+      },
+    };
+    ok(await calendarSyncService.enqueue(undefined, { groupId: group.id }, "entry"));
+    const summary = ok(await calendarSyncService.runDue({ client }));
+    expect(summary.retried).toBe(0);
+    expect(refreshed).not.toContain(openGoogleToken(second!.refreshTokenSealed!, second!.id));
+    await disconnected(second!);
+  });
+
+  it("drops the job of a push that fails as its member disconnects, instead of retrying it", async () => {
+    const { caretaker, group, conn } = await toRewrite();
+    const client = during(
+      "upsertEvent",
+      conn.calendarId,
+      async () => ok(await googleConnectionService.disconnect(caretaker.ctx, group.id)),
+      () => newError({ code: "googleCalendar:failed" }),
+    );
+    // Queued directly, so only this run takes it.
+    await getDb()
+      .insert(calendarSyncJobSchema)
+      .values({ connectionId: conn.id, reason: "daily", createdBy: conn.userId, updatedBy: conn.userId });
+    ok(await calendarSyncService.runDue({ client }));
+    await disconnected(conn);
+  });
+
+  it("doesn't stop a connection reconnected meanwhile when its old token fails", async () => {
+    const { caretaker, group, conn } = await toRewrite();
+    const client = during(
+      "upsertEvent",
+      conn.calendarId,
+      async () => {
+        // The fake's calendar is its token's, so the same one, sealed afresh.
+        const token = openGoogleToken(conn.refreshTokenSealed!, conn.id)!;
+        const again = await connect(caretaker, group.id, token);
+        expect(again.id).toBe(conn.id);
+      },
+      () => newError({ code: "googleCalendar:revoked" }),
+    );
+    const result = await calendarSyncService.pushConnection(conn, { client });
+    expect(await connectionRow(conn.id)).toMatchObject({ lastError: null, lastErrorAt: null });
+    expect(result).toEqual({ status: "ended" });
+  });
+
+  it("waits for a disconnect that hasn't committed, then keeps nothing", async () => {
+    const { caretaker, group, conn } = await toRewrite();
+    let committed: Promise<unknown> = Promise.resolve();
+    const client = during("upsertEvent", conn.calendarId, async () => {
+      const held = heldUntilWaitedFor((tx) =>
+        googleConnectionService.disconnect({ ...caretaker.ctx, tx }, group.id),
+      );
+      committed = held.committed;
+      await held.locked;
+    });
+    const result = await calendarSyncService.pushConnection(conn, { client });
+    expect(await committed).toBe(true);
+    await disconnected(conn);
+    expect(result).toEqual({ status: "ended" });
   });
 });
