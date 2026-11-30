@@ -470,24 +470,24 @@ describe("deleting an account while what names its address is written", () => {
 
   /** The row `gate` locks, held until `open` is called, and the backend holding it. */
   const hold = async (gate: SQL) => {
-    const held = Promise.withResolvers<number>();
-    const opened = Promise.withResolvers<void>();
-    const done = getDb()
-      .transaction(async (tx) => {
+    let open = () => {};
+    const opened = new Promise<void>((resolve) => (open = resolve));
+    let done: Promise<void> | undefined;
+    const pid = await new Promise<number>((held, failed) => {
+      done = getDb().transaction(async (tx) => {
         expect((await tx.execute(gate)).rows, "the gate's row").toHaveLength(1);
-        held.resolve(await backend(tx));
-        await opened.promise;
-      })
-      .catch((error: unknown) => {
-        held.reject(error);
-        throw error;
+        held(await backend(tx));
+        await opened;
       });
-    const pid = await held.promise;
-    const open = async () => {
-      opened.resolve();
-      await done;
+      done.catch(failed);
+    });
+    return {
+      pid,
+      open: async () => {
+        open();
+        await done;
+      },
     };
-    return { pid, open };
   };
 
   /** Start `run` and wait until it stops at `gate`. */
