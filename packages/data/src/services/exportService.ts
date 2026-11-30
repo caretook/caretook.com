@@ -1,0 +1,308 @@
+import type { DbFieldKey, DbSchemaName, DbSelect, User } from "../db";
+import type { AppError } from "../errors";
+import type { Filter, QuerySelectArgs } from "../models";
+import type { ServiceContext } from "./types";
+
+import { getTableColumns } from "drizzle-orm";
+import { getSchema, withTransaction } from "../db";
+import { buildNoteDoc, noteText } from "../domain/live-notes/noteYjs";
+import { isError, newError } from "../errors";
+import {
+  appointmentSeriesModel,
+  careGroupConsentModel,
+  careGroupMemberModel,
+  careGroupModel,
+  carePeriodModel,
+  careRecipientDetailsModel,
+  careRecipientModel,
+  conditionManagerModel,
+  legalAcceptanceModel,
+  medicationConditionModel,
+  medicationModel,
+  medicationPassModel,
+  memberCalendarSettingModel,
+  memberContactShareModel,
+  noteDocumentModel,
+  noteUpdateModel,
+  providerModel,
+  recipientAllergyModel,
+  recipientConditionModel,
+  recordTagModel,
+  reminderOverrideModel,
+  symptomTypeModel,
+  tagModel,
+  timelineEntryModel,
+  timelineEntryProviderModel,
+  timelineEntryTodoModel,
+  todoModel,
+  userContactModel,
+  userModel,
+} from "../models";
+import { isSystemUser, rejectError } from "../permissions";
+import { PUBLIC_PROFILE_FIELDS } from "../permissions/blocks";
+
+// "Download my data": one file of everything a member can read, built as
+// that member. Every read goes through a model with the member's own scope,
+// so a role that can't see something in the app (a viewer and the
+// recipient's contact and insurance details) doesn't get it here either.
+
+type Row = Record<string, unknown>;
+
+type ExportedTable = {
+  read: (ctx: ServiceContext, groupId: string) => Promise<Row[] | AppError>;
+  /** Columns the file never holds. */
+  omit: readonly string[];
+  /**
+   * Columns pointing at a row that can be soft-deleted, and that row's table.
+   * A row pointing at one the file doesn't hold is left out with it.
+   */
+  parents: Readonly<Record<string, DbSchemaName>>;
+};
+
+type ListResult = { data: object[] } | AppError;
+
+/** A table the file holds: the model that reads it, scoped to the actor. */
+const table = <K extends DbSchemaName>(
+  model: { schemaName: K; list: (args: QuerySelectArgs<K>) => Promise<ListResult> },
+  options: {
+    omit?: readonly DbFieldKey<K>[];
+    parents?: Partial<Record<DbFieldKey<K>, DbSchemaName>>;
+  } = {},
+): ExportedTable => ({
+  omit: options.omit ?? [],
+  parents: (options.parents ?? {}) as Record<string, DbSchemaName>,
+  read: async (ctx, groupId) => {
+    const rows = await model.list({
+      ...ctx,
+      filter: { groupId: { type: "eq", value: groupId } } as unknown as Filter<K>,
+    });
+    return isError(rows) ? rows : rows.data.map((row) => ({ ...row }));
+  },
+});
+
+/** Every table with a group id: in the file, or never, with the reason. */
+export const EXPORT_SPEC = {
+  exported: {
+    // In the file as the group's `recipient`; the rest are under `tables`.
+    careRecipientSchema: table(careRecipientModel),
+    careRecipientDetailsSchema: table(careRecipientDetailsModel),
+    careGroupMemberSchema: table(careGroupMemberModel, { omit: ["emergencyDroppedAt"] }),
+    memberContactShareSchema: table(memberContactShareModel),
+    carePeriodSchema: table(carePeriodModel),
+    providerSchema: table(providerModel),
+    medicationSchema: table(medicationModel),
+    medicationPassSchema: table(medicationPassModel),
+    recipientAllergySchema: table(recipientAllergyModel),
+    recipientConditionSchema: table(recipientConditionModel),
+    medicationConditionSchema: table(medicationConditionModel, {
+      parents: { medicationId: "medicationSchema", conditionId: "recipientConditionSchema" },
+    }),
+    conditionManagerSchema: table(conditionManagerModel, {
+      parents: { conditionId: "recipientConditionSchema", providerId: "providerSchema" },
+    }),
+    symptomTypeSchema: table(symptomTypeModel),
+    appointmentSeriesSchema: table(appointmentSeriesModel),
+    timelineEntrySchema: table(timelineEntryModel),
+    timelineEntryProviderSchema: table(timelineEntryProviderModel, {
+      parents: { entryId: "timelineEntrySchema", providerId: "providerSchema" },
+    }),
+    timelineEntryTodoSchema: table(timelineEntryTodoModel, {
+      parents: { entryId: "timelineEntrySchema", todoId: "todoSchema" },
+    }),
+    todoSchema: table(todoModel),
+    tagSchema: table(tagModel),
+    recordTagSchema: table(recordTagModel, {
+      parents: {
+        entryId: "timelineEntrySchema",
+        todoId: "todoSchema",
+        providerId: "providerSchema",
+        medicationId: "medicationSchema",
+      },
+    }),
+    // The plain text, with edits not yet compacted (`withCurrentText`).
+    noteDocumentSchema: table(noteDocumentModel, {
+      omit: ["snapshot", "editors"],
+      parents: {
+        entryId: "timelineEntrySchema",
+        providerId: "providerSchema",
+        medicationId: "medicationSchema",
+        carePeriodId: "carePeriodSchema",
+        todoId: "todoSchema",
+      },
+    }),
+    // The member's own rows only.
+    memberCalendarSettingSchema: table(memberCalendarSettingModel, { omit: ["feedTokenHash"] }),
+    reminderOverrideSchema: table(reminderOverrideModel, { parents: { entryId: "timelineEntrySchema" } }),
+  },
+  never: {
+    noteUpdateSchema: "pending edits, folded into the document's text",
+    careGroupConsentSchema: "the account part holds the member's own rows",
+    careGroupInviteSchema: "invitees' addresses and link tokens",
+    careGroupJoinRequestSchema: "joining's bookkeeping, about people who may not be members",
+    accessCodeRedemptionSchema: "staff only",
+    connectorGrantSchema: "assistant access, not care data",
+    assistantRequestSchema: "bookkeeping for a request email",
+    googleCalendarConnectionSchema: "sealed Google tokens",
+    googleOauthStateSchema: "sealed sign-in secrets",
+    calendarSyncJobSchema: "a job queue",
+  },
+} as const satisfies {
+  exported: Partial<Record<DbSchemaName, ExportedTable>>;
+  never: Partial<Record<DbSchemaName, string>>;
+};
+
+export type ExportedTableName = keyof typeof EXPORT_SPEC.exported;
+
+/** The account's own fields; staff's notes on it (why it was disabled, its limits) aren't among them. */
+const PROFILE_FIELDS = [
+  "id",
+  "email",
+  "emailVerified",
+  "name",
+  "image",
+  "avatarColor",
+  "avatarIcon",
+  "twoFactorEnabled",
+  "createdAt",
+  "updatedAt",
+] as const satisfies readonly (keyof User)[];
+
+const pick = <T extends object, K extends keyof T>(row: T, keys: readonly K[]) =>
+  Object.fromEntries(keys.map((key) => [key, row[key]])) as Pick<T, K>;
+
+/** The table's columns (nothing a model adds) without the left-out ones. */
+const exportColumns = (name: ExportedTableName, row: Row): Row => {
+  const omit: readonly string[] = EXPORT_SPEC.exported[name].omit;
+  const keys = Object.keys(getTableColumns(getSchema(name))).filter((key) => !omit.includes(key));
+  return Object.fromEntries(keys.map((key) => [key, row[key]]));
+};
+
+/**
+ * The documents with their current text. `updates` was read before the
+ * documents, so an edit compacted in between is in the snapshot as well
+ * (applying one twice changes nothing) and none is lost.
+ */
+const withCurrentText = (documents: Row[], updates: { documentId: string; data: string }[]): Row[] => {
+  const pending = new Map<string, string[]>();
+  for (const { documentId, data } of updates) {
+    const list = pending.get(documentId);
+    if (list) list.push(data);
+    else pending.set(documentId, [data]);
+  }
+  return documents.map((row) => {
+    const edits = pending.get(row.id as string);
+    if (!edits) return row;
+    const doc = buildNoteDoc(row.snapshot as DbSelect<"noteDocumentSchema">["snapshot"], edits);
+    const text = noteText(doc);
+    doc.destroy();
+    return { ...row, text };
+  });
+};
+
+/** A group's part of the file: its recipient, members and tables, as the actor sees them. */
+const groupPart = async (ctx: ServiceContext, group: DbSelect<"careGroupSchema">) => {
+  const updates = await noteUpdateModel.list({
+    ...ctx,
+    filter: { groupId: { type: "eq", value: group.id } },
+  });
+  if (isError(updates)) return updates;
+
+  const names = Object.keys(EXPORT_SPEC.exported) as ExportedTableName[];
+  const rows = {} as Record<ExportedTableName, Row[]>;
+  for (const name of names) {
+    const read = await EXPORT_SPEC.exported[name].read(ctx, group.id);
+    if (isError(read)) return read;
+    rows[name] = read;
+  }
+  rows.noteDocumentSchema = withCurrentText(rows.noteDocumentSchema, updates.data);
+
+  // Only live rows were read: what points at a missing one belongs to a deleted record.
+  const ids = new Map<DbSchemaName, Set<unknown>>(
+    names.map((name) => [name, new Set(rows[name].map((row) => row.id))]),
+  );
+  const tables = {} as Record<Exclude<ExportedTableName, "careRecipientSchema">, Row[]>;
+  for (const name of names) {
+    if (name === "careRecipientSchema") continue;
+    const parents = Object.entries(EXPORT_SPEC.exported[name].parents);
+    tables[name] = rows[name]
+      .filter((row) =>
+        parents.every(([field, parent]) => row[field] === null || ids.get(parent)?.has(row[field])),
+      )
+      .map((row) => exportColumns(name, row));
+  }
+
+  const members = await userModel.list({
+    ...ctx,
+    filter: {
+      id: { type: "inArray", value: rows.careGroupMemberSchema.map((row) => row.userId as string) },
+    },
+  });
+  if (isError(members)) return members;
+
+  const recipient = rows.careRecipientSchema[0];
+  return {
+    group,
+    recipient: recipient ? exportColumns("careRecipientSchema", recipient) : null,
+    members: members.data.map((member) => pick(member, PUBLIC_PROFILE_FIELDS)),
+    tables,
+  };
+};
+
+/** The account's part of the file: the member's own rows, whatever group they're about. */
+const accountPart = async (ctx: ServiceContext, userId: string) => {
+  const user = await userModel.getWholeById(userId, ctx);
+  if (isError(user)) return user;
+  if (!user) return newError({ code: "userModel:notFound" });
+
+  const own = { userId: { type: "eq", value: userId } } as const;
+  const contacts = await userContactModel.get({ ...ctx, filter: own });
+  if (isError(contacts)) return contacts;
+  const legalAcceptances = await legalAcceptanceModel.list({ ...ctx, filter: own });
+  if (isError(legalAcceptances)) return legalAcceptances;
+  // A manager reads the whole group's consent: only their own is theirs.
+  const consents = await careGroupConsentModel.list({ ...ctx, filter: own });
+  if (isError(consents)) return consents;
+
+  return {
+    profile: pick(user, PROFILE_FIELDS),
+    preferences: user.preferences,
+    contacts,
+    legalAcceptances: legalAcceptances.data,
+    consents: consents.data,
+  };
+};
+
+/**
+ * Everything the actor can read, as one JSON file's content. A signed-in
+ * person only: the system, which reads everything, has no account to export.
+ */
+export const forAccount = (ctx: ServiceContext) =>
+  withTransaction(async (tx) => {
+    const { authUser } = ctx;
+    if (!authUser || isSystemUser(authUser)) return rejectError(authUser);
+    const inTx = { authUser, tx };
+
+    const account = await accountPart(inTx, authUser.id);
+    if (isError(account)) return account;
+
+    const groups = await careGroupModel.list(inTx);
+    if (isError(groups)) return groups;
+    const parts = [];
+    for (const group of groups.data) {
+      const part = await groupPart(inTx, group);
+      if (isError(part)) return part;
+      parts.push(part);
+    }
+
+    return {
+      format: "caretook-export" as const,
+      version: 1 as const,
+      exportedAt: new Date().toISOString(),
+      account,
+      groups: parts,
+    };
+  }, ctx);
+
+type ForAccount = Awaited<ReturnType<typeof forAccount>>;
+/** The exported file. */
+export type AccountExport = Exclude<ForAccount, AppError>;

@@ -44,6 +44,7 @@ const OPEN_URLS: Record<OfferedNudge, (groupId: string, facts: SetupNudgeFacts |
   entry: (groupId) => appUrls.newEntry(groupId, "note"),
   invite: (groupId) => appUrls.inviteMember(groupId),
   connect: (groupId) => appUrls.groupSettings(groupId, "assistants"),
+  contact: (groupId) => appUrls.groupSettings(groupId, "members"),
 };
 
 /** Under the settings cache's prefix, so signing out (`forgetSettings`) clears it. */

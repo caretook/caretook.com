@@ -73,6 +73,13 @@ export const lockQueries = {
       .for("update"),
   groupMembers: (groupId: string, tx: Tx) =>
     tx.select().from(m).where(eq(m.groupId, groupId)).orderBy(m.id).for("update"),
+  forAccount: (userId: string, groupIds: readonly string[], tx: Tx) =>
+    tx
+      .select({ id: m.id })
+      .from(m)
+      .where(or(inArray(m.groupId, [...groupIds]), eq(m.userId, userId), eq(m.invitedBy, userId)))
+      .orderBy(m.id)
+      .for("update"),
 };
 
 /**
@@ -87,7 +94,8 @@ export const lockOwners = async (groupId: string, tx: Tx) => {
 };
 
 // The lock order: every helper here that locks membership rows locks them in
-// id order (`lockOwners`, `lockForChange`, `lockGroupMembers`), so a role
+// id order (`lockOwners`, `lockForChange`, `lockGroupMembers`,
+// `lockForAccount`), so a role
 // change and an emergency-list save on the same group wait on each other
 // instead of deadlocking. A new lock on these rows orders by id too; callers
 // that need another order sort the returned rows themselves.
@@ -128,6 +136,14 @@ export const insertFirstOwner = async (args: { groupId: string; userId: string; 
  */
 export const lockGroupMembers = async (groupId: string, tx: Tx) =>
   dbMayFail(() => lockQueries.groupMembers(groupId, tx), "careGroupMemberModel:lockGroupMembers");
+
+/**
+ * Lock the memberships deleting `userId`'s account reads or changes: every
+ * one in `groupIds` (their groups), and those they let in anywhere, whose
+ * `invited_by` empties with the account.
+ */
+export const lockForAccount = async (userId: string, groupIds: readonly string[], tx: Tx) =>
+  dbMayFail(() => lockQueries.forAccount(userId, groupIds, tx), "careGroupMemberModel:lockForAccount");
 
 /** Every membership of `userId`. Unscoped: for keeping their own shares in step. */
 export const listForUser = async (userId: string, tx: Tx) =>

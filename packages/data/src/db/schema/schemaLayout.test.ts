@@ -12,6 +12,7 @@ const STAYS = {
   "needs a schema value": [
     "appointments/seriesEdit.ts",
     "assistant/quickEntry.ts",
+    "assistant/quickEntryGuide.ts",
     "assistant/quickEntryNewItem.ts",
     "assistant/quickEntryPreview.ts",
     "medications/doseSchedule.ts",

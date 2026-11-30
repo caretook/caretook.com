@@ -1,42 +1,56 @@
 import type { LucideIcon } from "lucide-react";
+import type { RefObject } from "react";
 import type { Accent } from "./accents";
 
 import { CircleAlert } from "lucide-react";
+import { useLayoutEffect } from "react";
 import { accentClass } from "./accents";
 
 // The one tabs look, shared by `TabNav` (page tabs: links in a nav) and
 // `FormTabs` (form tabs: a tablist whose panels switch in place). Only the
-// behaviour differs; the bar, the sections, the current fill, the icon, the
-// count and the markers are drawn here.
+// behaviour differs; the bar, the tabs, the current tab's pill, the icon, the
+// count and the markers are drawn here. It is the phone footer nav's look
+// (`TabBar`, B-1168), on its solid surface.
 
 /**
- * The current tab: a primary-tinted section with primary text. Dark's `primary`
- * on its own tint is under 3:1, so there the text is primary lifted toward
- * white (`light-dark` follows the theme's color-scheme); see the contrast
- * test in TabNav.browser.test.tsx.
- */
-const CURRENT_FILL =
-  "bg-primary/15 text-[light-dark(var(--color-primary),color-mix(in_oklab,var(--color-primary)_55%,white))]";
-
-/**
- * The bar: a segmented, fully rounded `base-100` bar with a soft shadow (a
- * faint border in dark). Full width on phones, fit to its tabs from `sm`;
- * when the tabs don't fit it scrolls sideways (the page doesn't).
+ * The bar: the footer nav's 48px (its 2px padding leaves 44px tabs), fully
+ * rounded, on the solid `--tab-bar-surface` (no glass, no blur) with its
+ * shadow. Full width on phones, fit to its tabs from `sm`; when the tabs don't
+ * fit it scrolls sideways (the page doesn't). `isolate` keeps the pill, drawn
+ * under every label, above the bar's own surface.
  */
 export const TAB_BAR =
-  "border-[color:light-dark(transparent,var(--color-base-300))] bg-base-100 relative flex w-full max-w-full overflow-x-auto rounded-full border shadow-sm [scrollbar-width:none] sm:w-fit";
+  "relative isolate flex min-h-(--tab-bar-bar) w-full max-w-full overflow-x-auto rounded-full bg-(--tab-bar-surface) p-0.5 shadow-lg [scrollbar-width:none] sm:w-fit";
 
 /**
- * One tab's section: edge to edge with its neighbours, the bar's full 44 px
- * height, so the current tint and a hover fill the whole section, clipped by
- * the bar's rounded ends (the end tabs round with them, so the focus ring,
- * drawn inside, follows the curve). Equal tabs on phones.
+ * One tab: 44px, rounded like the pill so the focus ring, drawn inside it in
+ * the bar's content colour, follows the curve. Selected text and icon are
+ * base-content in light and white in dark on every bar, accented or not: only
+ * the pill (`TabPill`) carries colour. A hover tints the pill's place. Equal
+ * tabs on phones.
  */
-export function tabClass(current: boolean, accent?: Accent) {
-  const fill = accent ? accentClass(accent, "soft") : CURRENT_FILL;
-  return `flex min-h-11 flex-1 items-center justify-center gap-1.5 px-4 text-sm font-medium whitespace-nowrap transition-colors focus-visible:-outline-offset-2! first:rounded-s-full last:rounded-e-full sm:flex-none ${
-    current ? fill : "text-muted hover:bg-base-200"
+export function tabClass(current: boolean) {
+  return `relative flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-medium whitespace-nowrap focus-visible:-outline-offset-2! focus-visible:outline-(--tab-bar-content)! sm:flex-none ${
+    current
+      ? "text-[light-dark(var(--color-base-content),white)]"
+      : "text-muted before:absolute before:inset-1 before:-z-10 before:rounded-full hover:before:bg-base-content/5"
   }`;
+}
+
+/**
+ * The current tab's pill, 4px inside its tab: the accent's soft fill, else
+ * `--nav-current-fill`, as in the footer nav. It is a child of the tab, so it
+ * scrolls and resizes with it and is in the server's page; `useTabBar` starts
+ * its slide (`[data-tab-pill]` in app.css).
+ */
+function TabPill({ accent }: { accent?: Accent }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-tab-pill
+      className={`absolute inset-1 -z-10 rounded-full ${accent ? accentClass(accent, "soft") : "bg-(--nav-current-fill)"}`}
+    />
+  );
 }
 
 /** What a tab shows besides its label. */
@@ -65,7 +79,7 @@ export function tabName({ label, count, hasContent, error }: TabParts) {
   return extras.length ? [label, ...extras].join(", ") : undefined;
 }
 
-/** A tab's insides: icon, label, count, then the content and error markers. */
+/** A tab's insides: the pill under the current one, icon, label, count, then the content and error markers. */
 export function TabContent({
   label,
   icon: Icon,
@@ -73,10 +87,16 @@ export function TabContent({
   hasContent,
   error,
   accent,
-}: TabParts & { accent?: Accent }) {
-  const countBadge = accent ? `border-transparent ${accentClass(accent, "solid")}` : "badge-primary";
+  current,
+}: TabParts & { accent?: Accent; current: boolean }) {
+  // `primary-content` is under 4.5:1 on solid `primary` in dark (and
+  // `primary-ink` is for tints), so there the count is white, like the selected tab.
+  const countBadge = accent
+    ? `border-transparent ${accentClass(accent, "solid")}`
+    : "badge-primary text-[light-dark(var(--color-primary-content),white)]";
   return (
     <>
+      {current && <TabPill accent={accent} />}
       {Icon && <Icon className="size-4 shrink-0" aria-hidden="true" />}
       {label}
       {count !== undefined && (
@@ -92,7 +112,7 @@ export function TabContent({
         />
       )}
       {error && (
-        <CircleAlert aria-hidden="true" data-tab-marker="error" className="text-error size-4 shrink-0" />
+        <CircleAlert aria-hidden="true" data-tab-marker="error" className="text-error-ink size-4 shrink-0" />
       )}
     </>
   );
@@ -100,13 +120,51 @@ export function TabContent({
 
 /**
  * Keeps the tab at `index` in view when the bar scrolls sideways, without
- * scrolling the page (scrollIntoView would). Call it from a layout effect.
+ * scrolling the page (scrollIntoView would).
  */
-export function keepTabInView(bar: HTMLElement | null, index: number) {
+function keepTabInView(bar: HTMLElement | null, index: number) {
   const tab = bar?.children[index] as HTMLElement | undefined;
   if (!bar || !tab || bar.scrollWidth <= bar.clientWidth) return;
   const start = tab.offsetLeft;
   const end = start + tab.offsetWidth;
   if (start < bar.scrollLeft) bar.scrollLeft = start;
   else if (end > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = end - bar.clientWidth;
+}
+
+/** Where each bar (by label) last had its pill, where that slid from, and when it started and left. */
+const pills = new Map<string, { index: number; from: number; started: number; left: number }>();
+/** A bar mounted within this of one with its label leaving stands in for it (ms). */
+const HANDOVER = 200;
+
+/**
+ * The bar's layout: the current tab kept in view, and its pill slid there from
+ * the tab that was current. The places are kept by `label`, not in the
+ * component: a page whose tabs are separate routes (the planner) mounts a new
+ * bar on each, mid-slide, and that bar carries the slide on.
+ */
+export function useTabBar(bar: RefObject<HTMLElement | null>, index: number, label: string) {
+  useLayoutEffect(() => {
+    const el = bar.current;
+    keepTabInView(el, index);
+    const now = performance.now();
+    const last = pills.get(label);
+    const recent = last && now - last.left < HANDOVER ? last : undefined;
+    const state =
+      recent?.index === index ? recent : { index, from: recent?.index ?? index, started: now, left: now };
+    pills.set(label, state);
+    const tab = el?.children[index] as HTMLElement | undefined;
+    const from = el?.children[state.from] as HTMLElement | undefined;
+    const pill = tab?.querySelector<HTMLElement>("[data-tab-pill]");
+    if (tab && from && pill && from !== tab) {
+      const start = from.offsetLeft - tab.offsetLeft;
+      const end = tab.offsetWidth - from.offsetWidth - start;
+      pill.style.setProperty("--tab-pill-start", `${start}px`);
+      pill.style.setProperty("--tab-pill-end", `${end}px`);
+      pill.style.setProperty("--tab-pill-delay", `${state.started - now}ms`);
+      pill.dataset.slide = "";
+    }
+    return () => {
+      state.left = performance.now();
+    };
+  }, [bar, index, label]);
 }

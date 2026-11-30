@@ -151,7 +151,7 @@ describe("the directory", () => {
 });
 
 describe("Condensed and Full (B-909)", () => {
-  test("Condensed by default: one line each, the name, specialty and the main contact action; no type or practice line", async () => {
+  test("Condensed by default: the name, specialty and the main contact action; no type or practice line", async () => {
     await open();
     await expect.poll(() => listNames("Current providers")).toEqual(CURRENT_NAMES);
     expect(layout()).toBe("rows");

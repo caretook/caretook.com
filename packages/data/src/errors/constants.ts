@@ -135,6 +135,9 @@ export const MODEL_ERRORS = {
   "careGroupMemberModel:lockForChange": {
     message: "Failed to lock the membership",
   },
+  "careGroupMemberModel:lockForAccount": {
+    message: "Failed to lock the account's group members",
+  },
   "careGroupMemberModel:lockGroupMembers": {
     message: "Failed to lock group members",
   },

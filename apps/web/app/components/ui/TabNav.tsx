@@ -1,9 +1,9 @@
 import type { LucideIcon } from "lucide-react";
 import type { Accent } from "./accents";
 
-import { useLayoutEffect, useRef } from "react";
+import { useRef } from "react";
 import { Link, useLocation, useNavigation } from "react-router";
-import { keepTabInView, TAB_BAR, TabContent, tabClass, tabName } from "./tabLook";
+import { TAB_BAR, TabContent, tabClass, tabName, useTabBar } from "./tabLook";
 
 export type TabNavTab = {
   label: string;
@@ -44,14 +44,14 @@ const claims = (tab: TabNavTab, pathname: string) => {
  * at once, before its loader finishes; a cancelled navigation falls back to
  * the current path. Links prefetch on render, so a switch works offline.
  *
- * The look (shared with `FormTabs`, in `tabLook.tsx`): a segmented bar, fully rounded `base-100` with a soft shadow (a
- * faint border in dark), plain labels. The tabs sit edge to edge with no
- * inset or gap, each the bar's full 44 px height, so the current tab's tint
- * and a hover fill the whole section, clipped by the bar's rounded ends (the
- * end tabs round with them, so the focus ring, drawn inside the tab, follows
- * the curve). Full width with equal tabs on phones, fit to its tabs from `sm`;
- * when the tabs don't fit it scrolls sideways (the page doesn't), keeping the
- * current tab in view. `accent` puts the current section and the counts in a
+ * The look (shared with `FormTabs`, in `tabLook.tsx`) is the phone footer
+ * nav's: a 48px, fully rounded bar on its solid surface, the current tab a
+ * pill 4px inside its 44px tab that slides to the next one (not under reduced
+ * motion). Selected text is black in light and white in dark, whatever the
+ * accent; only the pill carries colour. Full width with equal tabs on phones,
+ * fit to its tabs from `sm`; when the tabs don't fit it scrolls sideways (the
+ * page doesn't), keeping the current tab in view. `accent` puts the pill and
+ * the counts in a
  * section's colour instead of primary. `className` is for the outer element
  * only.
  */
@@ -70,8 +70,7 @@ export function TabNav({
   const target = useNavigation().location?.pathname ?? pathname;
   const current = tabs.findIndex((tab) => claims(tab, target));
   const nav = useRef<HTMLElement>(null);
-  // Keep the current tab in view when the bar scrolls sideways.
-  useLayoutEffect(() => keepTabInView(nav.current, current), [current]);
+  useTabBar(nav, current, label);
 
   return (
     <nav ref={nav} aria-label={label} className={`${TAB_BAR} ${className}`}>
@@ -83,9 +82,15 @@ export function TabNav({
           prefetch="render"
           aria-current={index === current ? "page" : undefined}
           aria-label={tabName(tab)}
-          className={tabClass(index === current, accent)}
+          className={tabClass(index === current)}
         >
-          <TabContent label={tab.label} icon={tab.icon} count={tab.count} accent={accent} />
+          <TabContent
+            label={tab.label}
+            icon={tab.icon}
+            count={tab.count}
+            accent={accent}
+            current={index === current}
+          />
         </Link>
       ))}
     </nav>
