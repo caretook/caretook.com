@@ -22,11 +22,7 @@
 
 **From slice 34:** child loaders run beside the layout's `enterApp()`: text built in a loader can be English, so the sweeps build it where it's shown. A signed-out message with `{{vital}}` or `{{kind}}` keeps the English word: known, accepted.
 
-**From slice 43:** its two leftovers are B-1231 (`fixes-bug`).
-
 **From slice 33:** `passText` is not in `textIn`: nothing the app group loads may import it. `todoRules.ts` imports `repeatText` (so `planText`): if the app group comes to load it, the budget fails naming the importers.
-
-**From slice 61:** text chunks add translations through `addTranslation`; the lookup slot is in `lib/i18n/text.ts` (the entry sets it), the server's in `.server/text.ts`.
 
 **From slice 32:** `searchCount` and `repeatUnit` have no reader through `labelWords`; the first to read them needs a counted way.
 
