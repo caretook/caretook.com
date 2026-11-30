@@ -104,7 +104,7 @@ describe("an error nothing catches", { timeout: 30_000 }, () => {
         "--eval",
         `const { guardUncaught, run } = await import(${JSON.stringify(new URL("run.ts", import.meta.url).href)}); ${body}`,
       ],
-      { cwd: new URL("..", import.meta.url), encoding: "utf8", env: { PATH: process.env.PATH } },
+      { cwd: new URL("..", import.meta.url), encoding: "utf8", env: {} },
     );
 
   it.each([
