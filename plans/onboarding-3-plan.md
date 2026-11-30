@@ -8,12 +8,12 @@
 
 **Landing mode:** run everything through (2026-11-29, the run-through start): start every ready slice, land each green wave, ask only real questions.
 
-**Now:** wave 1 (slices 1, 2) merged, CI full green twice (run 46324762038; run 46325401424 on ed35e3c66), browser checks app-shell, layout-offline, first-sync, invites green; slice worktrees removed. PR 462 open; **Codex is out of credits**, so it lands `--no-review` (standing rule). dev moved (test setup), so synced again with the docs fold; recheck, then `risa land`, report, rotate. B-665, B-858, B-901 claimed; none is done until its last slice (B-665: slice 4, B-858: 5, B-901: 6). Next: wave 2, slice 3.
+**Now:** wave 1 (slices 1, 2) landed 2026-11-29 as d8b8fb3ca (PR 462, `--no-review`: Codex out of credits; CI full 46325401424 + integration recheck 46326029935 green; app-shell, layout-offline, first-sync and invites browser checks green); docs folded (app-shell's Invites), report filed. No slice in flight. **Next:** at the boundary `risa backlog ingest` and `risa sync`, then wave 2: slice 3 (opus). B-665, B-858, B-901 stay claimed; done with their last slice (B-665: slice 4, B-858: 5, B-901: 6). Slice 4 waits until `fixes-ui`'s running wave isn't in the Timeline folder.
 
 | Slice | Wave | State  | Merge into `prd/onboarding-3` (slice commits) |
 | ----- | ---- | ------ | --------------------------------------------- |
-| 1     | 1    | merged | 81281ae0f (b010509dc)                         |
-| 2     | 1    | merged | 62ff9d7cb (5018c8a15)                         |
+| 1     | 1    | landed | 81281ae0f (b010509dc)                         |
+| 2     | 1    | landed | 62ff9d7cb (5018c8a15)                         |
 | 3     | 2    | —      |                                               |
 | 4     | 3    | —      |                                               |
 | 5     | 3    | —      |                                               |
