@@ -91,4 +91,8 @@ export const TIMELINE_ERRORS = {
     message: "Couldn't lock the entry",
     statusCode: 500,
   },
+  "timelineEntryMemberModel:restoreName": {
+    message: "Couldn't put the name back",
+    statusCode: 500,
+  },
 } as const;

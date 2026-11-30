@@ -5,6 +5,7 @@ import { useCallback, useState } from "react";
 import { toast } from "~/components/ui";
 import { isDoseEntry, removeDoses, toMedicationEntry } from "~/lib/medications/medications.sync";
 import { passLogDosesQuery, restorePassLog } from "~/lib/medications/passLogs.sync";
+import { typedNames } from "~/lib/timeline/entryMemberNames.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { getSync } from "~/lib/sync";
 
@@ -28,8 +29,16 @@ export function usePassLogRemoval(groupId: string) {
         const entry = toMedicationEntry(r);
         return entry && isDoseEntry(entry) ? [entry] : [];
       });
-      // Kept before the delete: the server scrubs a deleted dose's words.
-      const kept: LoggedDose[] = doses.map((d) => ({ id: d.id, details: d.details }));
+      // Kept before the delete: the delete scrubs a dose's words and the names on it.
+      const names = await typedNames(
+        db,
+        doses.map((d) => d.id),
+      );
+      const kept: LoggedDose[] = doses.map((d) => ({
+        id: d.id,
+        details: d.details,
+        names: names.filter((n) => n.entryId === d.id),
+      }));
       const result = await removeDoses(
         db,
         doses.map((d) => d.id),

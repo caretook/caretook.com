@@ -26,6 +26,7 @@ import medicationPages from "./medicationPages";
 import jot from "./jot";
 import timeline from "./timeline";
 import entryPage from "./entryPage";
+import entryMembers from "./entryMembers";
 import timelineForms from "./timelineForms";
 import planner from "./planner";
 import members from "./members";
@@ -74,6 +75,7 @@ export default [
   jot,
   timeline,
   entryPage,
+  entryMembers,
   timelineForms,
   planner,
   members,

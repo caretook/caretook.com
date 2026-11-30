@@ -55,7 +55,8 @@ export const TIMELINE_PERMISSIONS = {
   },
 
   // The people on an entry, by role. Writers add and remove them (a hard
-  // delete); a row never changes, so update is the system's. Write through
+  // delete); an Undo puts a blanked name back (`restoreName`), and nothing
+  // else changes a row, so update is the system's. Write through
   // entryMemberService, which checks the entry, the role and the person.
   timelineEntryMemberSchema: {
     groupField: "groupId",

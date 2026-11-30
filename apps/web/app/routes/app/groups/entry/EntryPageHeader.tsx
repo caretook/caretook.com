@@ -12,6 +12,7 @@ import {
   useRemindMe,
   useSeriesScope,
 } from "~/components/entry";
+import { EntryPeople } from "~/components/members/people";
 import { QuickTags } from "~/components/tags";
 import { Message, ViaTag } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -34,7 +35,7 @@ import { ShareButton } from "./ShareButton";
  * link to, Share and the ⋯ menu (for writers, an event's Reschedule, its
  * Cancel or Undo cancel, then Print and Delete (at once, back to where it
  * was opened from, with the toast's Undo: `useEntryRemoval`); for viewers, Print);
- * its tags (`QuickTags`); who it was with (providers); for writers on an event that says the
+ * its tags (`QuickTags`); who it was with (providers) and the people on it; for writers on an event that says the
  * recipient moved, a care period to start; and, for events, where it is.
  * On an upcoming series visit, the ⋯ menu's Edit, Reschedule, Cancel and
  * Delete, and a title, time or place typed here, ask Only this visit or
@@ -184,6 +185,12 @@ export function EntryPageHeader({
               ensureStored={live.ensureStored}
               pending={live.pendingProviders}
               onDropPending={live.dropProvider}
+              people={
+                <EntryPeople
+                  entry={{ id: entry.id, kind: entry.kind, createdBy: entry.createdBy }}
+                  ensureStored={live.ensureStored}
+                />
+              }
             />
           )
         }
