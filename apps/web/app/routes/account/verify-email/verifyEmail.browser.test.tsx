@@ -105,7 +105,7 @@ const server = (verify: () => Response, sessionUser: { id: string } | null = nul
 /** Answers `/get-session` with `answer` (after `server`), recording which asks skip the cookie cache. */
 const answerSession = (answer: (live: boolean) => Response | Promise<Response>) => {
   const asks: ("live" | "cached")[] = [];
-  const before = window.fetch;
+  const before = window.fetch.bind(window);
   window.fetch = async (input, init) => {
     const { pathname, searchParams } = new URL(new Request(input, init).url);
     if (pathname !== "/api/auth/get-session") return before(input, init);
