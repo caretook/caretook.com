@@ -1,5 +1,7 @@
 import type { FilterSection } from "../../components/ui/filterModel";
 
+import { todoView, todoViewChip } from "@caretook/data/labels/filters";
+
 // The todo lists' view option (pure, web:unit tests it):
 // subtasks in their tree (the default, no parameter) or on their own
 // (`?subtasks=own`: each open todo its own row, placed by its own due). The
@@ -15,10 +17,7 @@ export type TodoView = "tree" | "own";
 
 export const DEFAULT_TODO_VIEW: TodoView = "tree";
 
-const VIEW_LABELS: Record<TodoView, string> = {
-  tree: "In their tree",
-  own: "On their own",
-};
+const VIEW_LABELS: Record<TodoView, string> = todoView;
 
 /** The view a search string asks for: `own` for `?subtasks=own`, anything else `tree`. */
 export const todoViewOf = (search: string): TodoView =>
@@ -43,7 +42,7 @@ export const todoViewSection = (search: string, view: TodoView = todoViewOf(sear
   title: "Subtasks",
   current: view,
   defaultId: DEFAULT_TODO_VIEW,
-  chipLabel: view === "own" ? "Subtasks on their own" : undefined,
+  chipLabel: view === "own" ? todoViewChip.own : undefined,
   options: (["tree", "own"] as const).map((id) => ({
     id,
     label: VIEW_LABELS[id],

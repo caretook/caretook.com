@@ -15,10 +15,12 @@ import {
   Activity,
 } from "lucide-react";
 import { periodType, periodTypeNow, periodTypeShort } from "@caretook/data/labels/carePeriods";
+import { localeFor } from "../i18n/locale";
+import { activeLanguage } from "../i18n/text";
 
 // Care periods in words: the one home for how a period, the current-period
 // line, a timeline marker and a length read. Pure (no React or database);
-// web:unit tests it. Times and days are in the recipient's zone.
+// web:unit tests it. Times and days are in the recipient's zone, in `language`.
 
 type TypeMeta = {
   /** The form's choice: "Rehab or skilled nursing". */
@@ -124,28 +126,33 @@ export const currentLineText = (
 // ---------------------------------------------------------------------------
 
 const formats = new Map<string, Intl.DateTimeFormat>();
-const format = (key: string, options: Intl.DateTimeFormatOptions) => {
+const format = (locale: string, name: string, options: Intl.DateTimeFormatOptions) => {
+  const key = `${locale}:${name}`;
   let f = formats.get(key);
   if (!f) {
-    f = new Intl.DateTimeFormat("en-US", options);
+    f = new Intl.DateTimeFormat(locale, options);
     formats.set(key, f);
   }
   return f;
 };
 
 /** "14:20" in the zone. */
-export const timeText = (iso: string, timeZone: string) =>
-  format(`t:${timeZone}`, { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(
-    new Date(iso),
-  );
+export const timeText = (iso: string, timeZone: string, language = activeLanguage()) =>
+  format(localeFor(language), `t:${timeZone}`, {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(iso));
 
+/** A machine format (en-US only to compare): the year an instant falls in. */
 const yearOf = (instant: string | number | Date, timeZone: string) =>
-  format(`y:${timeZone}`, { timeZone, year: "numeric" }).format(new Date(instant));
+  format("en-US", `y:${timeZone}`, { timeZone, year: "numeric" }).format(new Date(instant));
 
 /** "Nov 12", with the year when it isn't `now`'s ("Nov 12, 2025"). */
-export const dateText = (iso: string, timeZone: string, now: Date) => {
+export const dateText = (iso: string, timeZone: string, now: Date, language = activeLanguage()) => {
   const withYear = yearOf(iso, timeZone) !== yearOf(now, timeZone);
-  return format(`d:${timeZone}:${withYear}`, {
+  return format(localeFor(language), `d:${timeZone}:${withYear}`, {
     timeZone,
     month: "short",
     day: "numeric",
@@ -154,14 +161,20 @@ export const dateText = (iso: string, timeZone: string, now: Date) => {
 };
 
 /** A start: "Nov 12, 14:20", or "Nov 12" for a date-only start. */
-export const startText = (startedAt: string, dateOnly: boolean, timeZone: string, now: Date) =>
+export const startText = (
+  startedAt: string,
+  dateOnly: boolean,
+  timeZone: string,
+  now: Date,
+  language = activeLanguage(),
+) =>
   dateOnly
-    ? dateText(startedAt, timeZone, now)
-    : `${dateText(startedAt, timeZone, now)}, ${timeText(startedAt, timeZone)}`;
+    ? dateText(startedAt, timeZone, now, language)
+    : `${dateText(startedAt, timeZone, now, language)}, ${timeText(startedAt, timeZone, language)}`;
 
 /** Where a span ends on the periods page: "until Nov 20" (a date, like the next start shows it), or "now". */
-export const untilText = (endsAt: string | null, timeZone: string, now: Date) =>
-  endsAt ? `until ${dateText(endsAt, timeZone, now)}` : "now";
+export const untilText = (endsAt: string | null, timeZone: string, now: Date, language = activeLanguage()) =>
+  endsAt ? `until ${dateText(endsAt, timeZone, now, language)}` : "now";
 
 /** A length in calendar days: "Less than a day", "1 day", "9 days", "3 weeks", "4 months". */
 export const lengthText = (days: number) => {
@@ -193,19 +206,21 @@ const placeText = ({ placeName, placeDetail, to }: MarkerWords) => {
 };
 
 /** A marker row: "Home → Hospital · Mercy General, room 412 · 14:20", or "Started: Home" for the first. A date-only start has no time. */
-export const markerText = (marker: MarkerWords, timeZone: string) => {
+export const markerText = (marker: MarkerWords, timeZone: string, language = activeLanguage()) => {
   const head = marker.from
     ? `${periodName(marker.from)} → ${periodName(marker.to)}`
     : `Started: ${periodName(marker.to)}`;
-  const time = marker.to.dateOnly ? null : timeText(marker.to.startedAt, timeZone);
+  const time = marker.to.dateOnly ? null : timeText(marker.to.startedAt, timeZone, language);
   return [head, placeText(marker), time].filter(Boolean).join(" · ");
 };
 
 /** The marker as one sentence for screen readers: "Moved from Home to Hospital, Mercy General, at 14:20". */
-export const markerSentence = (marker: MarkerWords, timeZone: string) => {
+export const markerSentence = (marker: MarkerWords, timeZone: string, language = activeLanguage()) => {
   const place = placeText(marker);
   const where = place ? `, ${place}` : "";
-  const when = marker.to.dateOnly ? "" : `${place ? "," : ""} at ${timeText(marker.to.startedAt, timeZone)}`;
+  const when = marker.to.dateOnly
+    ? ""
+    : `${place ? "," : ""} at ${timeText(marker.to.startedAt, timeZone, language)}`;
   return marker.from
     ? `Moved from ${periodName(marker.from)} to ${periodName(marker.to)}${where}${when}`
     : `Started: ${periodName(marker.to)}${where}${when}`;

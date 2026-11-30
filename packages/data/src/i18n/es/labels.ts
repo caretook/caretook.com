@@ -26,6 +26,40 @@ export default {
         "Para alguien que no se siente a gusto con las aplicaciones o que tiene dificultades de memoria o de razonamiento. Letra grande y una sola pantalla: lee y marca las tareas que tiene asignadas.",
     },
     roleGroup: { regular: "Roles habituales", easier: "Más fáciles de usar" },
+    roleInProse: {
+      owner: "propietario",
+      admin: "administrador",
+      caretaker: "cuidador",
+      viewer: "observador",
+      easy_helper: "ayudante en vista fácil",
+      easy_viewer: "observador en vista fácil",
+    },
+    roleSees: {
+      owner:
+        "Todo lo del grupo, incluidos los datos de contacto, el seguro y los contactos externos de la persona a tu cuidado.",
+      admin:
+        "Todo lo del grupo, incluidos los datos de contacto, el seguro y los contactos externos de la persona a tu cuidado.",
+      caretaker:
+        "Todo lo relacionado con el cuidado, incluidos los datos de contacto, el seguro y los contactos externos de la persona a tu cuidado.",
+      viewer:
+        "La cronología, los medicamentos, los profesionales de salud, los eventos, las tareas y el perfil básico de la persona a tu cuidado. No ve sus teléfonos, correo, dirección, seguro ni contactos externos.",
+      easy_helper:
+        "El cuidado del grupo en la vista fácil. No ve los teléfonos, el correo, la dirección, el seguro ni los contactos externos de la persona a tu cuidado.",
+      easy_viewer:
+        "El cuidado del grupo en la vista fácil. No ve los teléfonos, el correo, la dirección, el seguro ni los contactos externos de la persona a tu cuidado.",
+    },
+    roleChanges: {
+      owner:
+        "Toda la información del cuidado, los datos y la configuración del grupo, y todos los miembros e invitaciones, incluidos los demás propietarios. Solo un propietario puede activar los asistentes o eliminar el grupo. Un grupo siempre conserva al menos un propietario.",
+      admin:
+        "Toda la información del cuidado, el nombre y la configuración del grupo, las invitaciones, las solicitudes para unirse y los roles de los miembros que no son propietarios. No puede agregar, cambiar ni quitar a un propietario, cambiar la configuración de los asistentes ni eliminar el grupo.",
+      caretaker:
+        "La cronología, los medicamentos y las dosis, los profesionales de salud, los eventos, las tareas y el perfil de la persona a tu cuidado. No puede cambiar los contactos de emergencia, cambiar el nombre del grupo ni decidir quién está en él.",
+      viewer: "Nada del cuidado, salvo marcar las tareas que tiene asignadas.",
+      easy_helper:
+        "Registra el cuidado (notas, síntomas, dosis) y solo puede corregir o quitar lo que registró; marca las tareas que tiene asignadas. No puede cambiar los medicamentos, los profesionales de salud, los eventos ni la configuración.",
+      easy_viewer: "Nada, salvo marcar las tareas que tiene asignadas.",
+    },
     medicationType: {
       prescription: "Con receta",
       otc: "Sin receta",
@@ -257,5 +291,39 @@ export default {
       monthly_many: "meses",
       monthly_other: "meses",
     },
+    reminderLead: {
+      eveningBefore: "La noche anterior, a las 18:00",
+      morningOf: "La mañana del mismo día, a las 7:00",
+      "120": "2 h antes",
+      "60": "1 h antes",
+      "30": "30 min antes",
+    },
+    filterName: {
+      kind: "Tipo de registro",
+      vital: "Tipo de signo vital",
+      symptom: "Síntoma",
+      tag: "Etiqueta",
+      period: "Período",
+      status: "Estado",
+      type: "Tipo",
+      show: "Mostrar",
+      author: "Por",
+      assignee: "Asignada a",
+      subtasks: "Subtareas",
+      others: "También activos",
+    },
+    filterAny: {
+      all: "Todos",
+      vital: "Todos los signos vitales",
+      symptom: "Todos los síntomas",
+      tag: "Cualquiera",
+      tags: "Todas las etiquetas",
+      type: "Todos los tipos",
+      period: "Todas las fechas",
+      author: "Cualquier persona",
+    },
+    todoWho: { everyone: "Todas las personas", mine: "Las mías", unassigned: "Sin asignar" },
+    todoView: { tree: "En su árbol", own: "Por separado" },
+    todoViewChip: { own: "Subtareas por separado" },
   },
 } satisfies Translation<typeof labels>;

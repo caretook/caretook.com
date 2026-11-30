@@ -10,17 +10,17 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 to 9 are in `dev` (wave 9: b8acff5ee, PR #515, CI components green, `--no-review`: Codex out of credits; report filed), docs folded.** **Wave 10 (39, 40, 41, 42) started 2026-11-30**: all four merged (39 to 42); the wave's CI run next (components). CI component shards near their 360 s cutoff are B-1230 (components-4 took 323 s in wave 9). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 to 10 are in `dev` (wave 10: cac6e3c76, PR #516, CI components green, `--no-review`: Codex out of credits; report filed), docs folded.** Wave 11 (44 to 48) started 2026-11-30 after a resume and an up-to-date sync: all five merged; CI full requested on 02815c8fe (running); budget `app` 388,047; browser live-notes and sign-in passed. After green: land --tier full, report, rm worktrees 44-48, rotate. CI component shards near their 360 s cutoff are B-1230 (components-2 took 341 s in wave 10; noted there). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
 
 **Plan skeptic:** **go** (s167); the re-split is final, the `assumed` choices need no question.
 
 **Browser checks:** never the suite unasked: when `--changed` names the whole lean set, run the touched ones by name and report the rest as not run.
 
-**Next:** wave 10's CI run, then land, docs fold (carried notes 39 to 42), rotate. Tell each to commit whole parts and hand back the rest past 150k, and give it _From slice 13_ and _From wave 9's slices_ (_Carried notes_, below the plan). `risa serve i18n --restart` (it needs the name) before browser checks; `risa browser --changed --base dev` runs the touched ones. Recheck sizes after wave 12 (the first sweeps). Spawn prompt: have the agent run `risa prompt slice i18n <n>` itself.
+**Next:** merge wave 11 in plan order (44 to 48), then its CI run. For wave 12's agents: tell each to commit whole parts and hand back the rest past 150k, and give it _From slice 13_ and the paragraphs from slices 33 to 42 (_Carried notes_, below the plan). `risa serve i18n --restart` (it needs the name) before browser checks; `risa browser --changed --base dev` runs the touched ones. Recheck sizes after wave 12 (the first sweeps). Spawn prompt: have the agent run `risa prompt slice i18n <n>` itself.
 
 **Issues:** `check-plan.mjs` and `risa anchors` take minutes on this plan (`sliceWaves` in Risa has no memo; reported to the backlog session). Long timeout; not a blocker. The anchors listed belong to slices not built yet; no bad `Model:`.
 
-**Sizes:** after wave 9 `app` 388,104 (ceiling 392,954); entry 132,938 (139,984); root 143,497 (148,730).
+**Sizes:** after wave 10 `app` 387,893 (ceiling 392,954); entry 132,936 (139,984); root 143,495 (148,730).
 
 | Slice | Wave | State        | Merge     |
 | ----- | ---- | ------------ | --------- |
@@ -37,15 +37,15 @@
 | 36    | 9    | landed       | a16721cbe |
 | 37    | 9    | landed       | 4626a7c84 |
 | 38    | 9    | landed       | 8c324f0c7 |
-| 39    | 10   | merged       | 235700ffc |
-| 40    | 10   | merged       | 071a1c523 |
-| 41    | 10   | merged       | a58b28569 |
-| 42    | 10   | merged       | affc6ca5e |
-| 44    | 11   | not started  |           |
-| 45    | 11   | not started  |           |
-| 46    | 11   | not started  |           |
-| 47    | 11   | not started  |           |
-| 48    | 11   | not started  |           |
+| 39    | 10   | landed       | 235700ffc |
+| 40    | 10   | landed       | 071a1c523 |
+| 41    | 10   | landed       | a58b28569 |
+| 42    | 10   | landed       | affc6ca5e |
+| 44    | 11   | merged       | 87dfebd92 |
+| 45    | 11   | merged       | 6b3664f0e |
+| 46    | 11   | merged       | 570e20dd5 |
+| 47    | 11   | merged       | 4c193bafe |
+| 48    | 11   | merged       | 6315e185e |
 | 14    | 12   | not started  |           |
 | 15    | 12   | not started  |           |
 | 16    | 12   | not started  |           |
@@ -1618,7 +1618,7 @@ From built slices, for the slices and sweeps after them (read before starting on
 
 **From slice 38** : **trap:** `MemberItem.tsx` compares `badge === "Primary contact"` for tone and `data-badge`: whoever passes `words` uses `member.is_primary_contact`. `SharingForm.tsx` uses `SHARING_HELP` and `NO_CONTACT_YET` (English): use `useText(careText)`, then delete them. Pass `words` in `MemberItem`, `YourSharing`, `SharingForm`, `EmergencySection`, `EmergencyForm` (its "removed from the list." too), `DetailsSections`, `emergencyPrintSheet`, `contactsSheet`; `callAction`/`textAction` (providers) need `words`, then `memberContactLines` and `emergencyPhoneLines`. App-group code imports `emergencyMatches` and `phones`, never `emergencyList` or `memberContact` as values (docs fold). Review: emergency and sharing wording, "Miembro".
 
-**From wave 9:** sizes `app` 388,104, entry 132,938, root 143,497.
+**From wave 10:** sizes `app` 387,893, entry 132,936, root 143,495.
 
 **From slice 37:** pass `words` in `useVisitPrepPreview.ts` (memo dependencies) and the booklet's `visitNotes.tsx` (its aria-label takes `visitText.heading`). `visitPrep.ts`'s `dayText` and `stayTitle` repeat `periodDisplay`'s: merge once those take `words` (slice 48's). A reworded Spanish `heading` also goes in `HEADINGS`, beside the old one. App-group code imports `visitWindow`, not `visitPrep`. Review: "sin registrar", "lectura", "intensidad máxima", "estancias", "síntoma nuevo".
 
@@ -1632,4 +1632,12 @@ From built slices, for the slices and sweeps after them (read before starting on
 
 **From slice 33:** `passText` is not in `textIn`: nothing the app group loads may import it. `todoRules.ts` imports `repeatText` (so `planText`): if the app group comes to load it, the budget fails naming the importers.
 
-**From slice 32:** `searchCount` and `repeatUnit` have no reader through `labelWords`; the first to read them needs a counted way.
+**From slice 45** (handed off 5afe43da6; `app` 387,900, entry 132,936, root 143,495): no screen passes it yet. Swap in `useText(consents)` in `account/invite/route.tsx` (`join`, `shared.*`, `attestation`; "The person who invited you confirmed: “…”" needs its own key with the attestation as `{{value}}`), `InviteSheet.tsx` (`attestation`), `DetailsCard.tsx` (`calendarDetails`), `ConnectConsent.tsx` (`connector`), `lib/auth/legalLinks.ts` (an optional translate parameter, called in render), and `LegalAgreement.tsx` through `RichText` (`legal.agree`; keep `legalHref`, `target`, `rel`). **Ruling:** `/connect` shows the Spanish rendering (PRD's consent note, _Coverage_, slice 58); "the connector's consent text stays English" means the constant, the server, `/mcp` and records. **Trap:** recorded versions come from the constants in any language; `consents` isn't in `textIn`. Docs fold: `consents` copies the versioned constants (the test holds them equal), a new wording changes constant, version, English and Spanish together and goes back to legal review. Review (legal, all of it): "a su/nuestro cuidado" against `errors.notAttested`'s "a tu cuidado", "aceptó" against "dio su consentimiento", "suscripción de calendario" (9 and 58 use the same word), "citas" in `connector`, the MHMDA policy's official Spanish name, whether agreeing in Spanish to English pages is enough.
+
+**From slice 46** (handed off 40e40c532; `app` 387,968, entry 132,935, root 143,494): a label is `labelWords(map, value, useWords())`, never the English constant; it gives "" for a value it doesn't know, so check `isGroupRoleName` first; `roleLabel(null)` ("Member") is in no map. A label leaf a `/domain` module in the app group imports must be in `LAYOUT_LABELS` (`scripts/build/chunks.mjs`, as `calendars` is), or `app` grows about 1 KB. `filterName`, `filterAny` (`.tag` "Any", `.tags` "All tags", `.all` "All") wait for the timeline, medications, providers, Planner and todos sweeps. **Trap:** `remindMe.ts` uses `leads.map(reminderLeadLabel)`: replace the call, never give it `words`. Spanish `roleInProse` has no article ("como cuidador"). Left to their owners: `TAGS_KIND_LABELS`, `UPCOMING_SHOW_LABELS`, the "Filter …" menu names, the sentences in `reminderChoices.ts` and `remindMe.ts`. English constants **kept** by a server or staff reader: `groupRoleInProse`, `groupRoleLabel`, `medicationTypeLabel`, `MEDICATION_TYPE_LABELS`, `VITALS[].label`, `FORM_LABELS`, `KIND_LABELS`, `CONTACT_TOPIC_LABELS`, `CARING_FOR_LABELS`, `CONNECTOR_SCOPE_LABELS`. **Web only (delete with the owner's sweep; grep first):** `ROLE_GROUP_LABELS`, `reminderLeadLabel`, `WHO_LABELS`, `VIEW_LABELS`, `PRESET_LABELS`, `SEVERITY_LABELS`, `CODE_STATUS_LABELS`, `bloodTypeLabel`, `STATUS_LABELS`, `STOP_REASON_LABELS`, `medicationTypeBadge`, `medicationTypeDetail`, `medicationTypeGroupHeading`, `INSURANCE_RANK_LABELS`, `CONDITION_STATUS_LABELS`, `PROVIDER_TYPE_META`, `PERIOD_TYPE_META`, `periodTypeMeta`, `KIND_META`, `BRISTOL_TYPES` (their labels; `SECTION_LABELS`, `QUICK_ENTRY_PAGE_NAMES` are read in their own files only). `domain.test.ts` and `schemaExports.test.ts` list some exports. Review: the roles' generic masculine ("propietario", "cuidador", "observador", "los miembros"), "persona a tu cuidado" said to a manager, "contactos externos", lead times with 24-hour clock ("a las 18:00"), filter names ("Por", "Asignada a", "Tipo de registro", "Todos", "Cualquiera", "Las mías", "En su árbol").
+
+**From slice 48** (handed off 55d7b867c; `app` 387,976, entry 132,936, root 143,495): event, period and profile builders take `language` last (the one in use by default); an explicit `locale` beats it for formats only. **Trap:** never pass them straight to `.map`. **Stale after a live switch** (a memo lacks the language): `useVitalAverages` (`vitalAverages.sync.ts`: slice 20), `useSearchPeriods` (`periodSearch.sync.ts`, with a `language` argument for `periodDates` and `periodChoices`: slice 50); check `booklet/pages/schedule.tsx`'s and `visitNotes.tsx`'s (31). **Days that don't follow the language yet:** `entrySchedule.ts` (`scheduleText`: 15), `todoLinks.ts` (`eventWhen`: 55), `booklet/pages/schedule.tsx` (31). `lib/core/format.ts` has no zoned `formatTime`: one would replace `timeOf` in `upcomingLabels.ts` and `eventCancel.ts` (66). Literal sentences left in all five files for their sweeps; `suggestionText` needs one key per period type; slice 37's merge with `visitPrep.ts` still waits on `words`. English dates now follow `localeFor` (an `en-GB` device reads "12 Nov"; an English app on a Spanish device writes English).
+
+**From slice 44** (handed off ed3d68964; `app` 387,903, entry 132,938, root 143,497): `errors.device` and `errors.zod` hold the local writes' refusals and Zod's defaults; `messageKey` cuts Zod's technical part ("Invalid input: expected …") before the lookup. `deviceRefusals.test.ts` reads them from the code: a new `.sync.ts` refusal needs an entry or a reasoned `NOT_REFUSALS` line, and English words in a placeholder go in its `WORDS`. **Sweeps make their own routes' refusals keys** (outside `.sync.ts`, not covered): "Nothing to do", "Unknown action.", "Choose a role.", "Check the link's settings.", "Check the invitation.", "Pick four tiles.", "Choose a unit for each measurement.", "That log is gone…", `LiveNotesEditor`'s "That provider is gone from the other group."; "Former member" (`memberNames.sync.ts`) and "This med time" too. Slice 19: `deleteBlockedNote` (`providers/edit/route.tsx`) is shown through a `Message` or `useMessageText`. Docs fold: i18n _Errors_. Review: "afecciones" (`device.conditions`) against `consents`' "condiciones médicas", "profesional que receta", "visitas" against "evento", "Este valor no es válido", "Esta tarjeta".
+
+**From slice 47** (handed off 599f2a959; `app` 388,082, entry 132,936, root 143,495): `lib/core/format.ts` has `formatDate(at, style, timeZone, language)`, `formatDayLabel`, `formatOrList`; `jumpNotice` is in `timelineJumpText.ts`. **Trap:** what `quickEntryCopy` imports may not import `lib/i18n/text`, `lib/i18n/locale` or `lib/core/format` (+1.7 kB in the app group: `JotButton` imports `JOT` from it); so `jumpDayText(day, locale?)` takes a locale (62 passes it through `commandTarget`, or moves `JOT` to its own file). **Trap:** never pass these builders straight to `.map`. Pass `useLanguage()` in: `TimelineEntryRow.tsx`, `EntryAside.tsx`, `EntryOpenTarget.tsx` (14); `useTimelineData.ts`, `TimelineEntryList.tsx` (24; check its hand-built "Today" section's full label); `timeline/edit/route.tsx` (26). `dayLabel` callers with English day words: `upcomingDays.ts`, `entrySchedule.ts`, `linkOptions.ts`, `plannerTodos.ts`, `todoLinks.ts` (use `formatDayLabel`). No caller yet: `formatRelative`, `formatList`; 48 calls `formatNumber` (66 removes what stays unused; `useFormat.dayLabel` repeats `formatDayLabel`). Domain locales left, all machine formats or parameters but `calendarText`'s two `en-US` (slice 9); `conditionOrder` sorts ñ with n on purpose. Review: dates from `es-419` ("dom, 15 nov", "miércoles, 31 de dic de 2025").

@@ -3,6 +3,7 @@ import type { TodoTree, TreeTodo } from "./todoTreeView";
 import { matchingText } from "../core/textFilter";
 import type { TodoRuleFields } from "@caretook/data/domain";
 import { assigneeOf, localDate, todoState, dayHeading } from "@caretook/data/domain";
+import { todoWho } from "@caretook/data/labels/filters";
 
 // The todo list's shape (pure; web:unit tests it): which todos the
 // Everyone / Mine / Unassigned filter shows, its default, and the sections
@@ -12,11 +13,7 @@ import { assigneeOf, localDate, todoState, dayHeading } from "@caretook/data/dom
 export const TODO_WHO = ["everyone", "mine", "unassigned"] as const;
 export type TodoWho = (typeof TODO_WHO)[number];
 
-export const WHO_LABELS: Record<TodoWho, string> = {
-  mine: "Mine",
-  unassigned: "Unassigned",
-  everyone: "Everyone",
-};
+export const WHO_LABELS: Record<TodoWho, string> = todoWho;
 
 /** The filter's URL param. */
 export const WHO_PARAM = "who";

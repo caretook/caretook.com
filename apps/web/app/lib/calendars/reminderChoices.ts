@@ -1,7 +1,10 @@
+import type { Words } from "@caretook/data/i18n";
 import type { ReminderLead } from "@caretook/data/schema";
 
 import { MAX_REMINDER_LEADS } from "@caretook/data/schema";
-import { REMINDER_LEADS, reminderLeadLabel } from "@caretook/data/domain";
+import { REMINDER_LEADS } from "@caretook/data/domain";
+import { labelWords } from "@caretook/data/i18n";
+import { reminderLead } from "@caretook/data/labels/calendars";
 
 // The Reminders card's pure parts: the
 // lead choices with the three-lead cap, and the wording. The server checks
@@ -17,11 +20,16 @@ export const LEADS_CAP_NOTE = `Pick up to ${MAX_REMINDER_LEADS}.`;
 export type LeadChoice = { lead: ReminderLead; label: string; checked: boolean; disabled: boolean };
 
 /** Each lead as a checkbox: once three are picked, the others wait. */
-export const leadChoices = (leads: readonly ReminderLead[]): LeadChoice[] => {
+export const leadChoices = (leads: readonly ReminderLead[], words?: Words): LeadChoice[] => {
   const full = leads.length >= MAX_REMINDER_LEADS;
   return REMINDER_LEADS.map((lead) => {
     const checked = leads.includes(lead);
-    return { lead, label: reminderLeadLabel(lead), checked, disabled: !checked && full };
+    return {
+      lead,
+      label: labelWords({ reminderLead }, `${lead}`, words),
+      checked,
+      disabled: !checked && full,
+    };
   });
 };
 
