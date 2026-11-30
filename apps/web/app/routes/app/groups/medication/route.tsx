@@ -9,7 +9,7 @@ import { useLocation, useNavigate } from "react-router";
 import { AllergiesRegion, MedicationStatusActions } from "~/components/medications";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
 import { LinkedTodos } from "~/components/todos";
-import { BackLink, Button, Message, Notice, Page, Section } from "~/components/ui";
+import { BackLink, Button, Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { useRecordView } from "~/lib/core/recentlyViewed";
@@ -96,6 +96,8 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
   const live = rows[0] ? toMedication(rows[0]) : null;
   const medication = live ?? loaderData.medication;
   const deleted = !live || !!live.deletedAt || live.groupId !== groupId;
+  // Deleted by someone else: focus that was on what goes with it goes to the notice.
+  const deletedNotice = useLostFocus(deleted);
   // Recently viewed (B-947): the todo link box suggests it.
   useRecordView(userId, "medication", deleted ? null : medicationId);
   const passes = useSchedulePasses(groupId, loaderData.passRows);
@@ -135,7 +137,8 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
             !deleted && <EditorAvatars documentId={medicationId} groupId={groupId} viewerId={db.userId} />
           }
           actions={
-            canWrite && (
+            canWrite &&
+            !deleted && (
               <>
                 <Button
                   to={appUrls.editMedication(groupId, medicationId, "list")}
@@ -165,7 +168,7 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
 
       {deleted ? (
         <Section>
-          <Notice tone="error" action={{ label: "Back to medications", to: listUrl }}>
+          <Notice ref={deletedNotice} tone="error" action={{ label: "Back to medications", to: listUrl }}>
             This medication was deleted.
           </Notice>
         </Section>

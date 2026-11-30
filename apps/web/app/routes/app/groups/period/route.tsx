@@ -5,7 +5,7 @@ import type { ProviderRow } from "~/lib/providers/providers.sync";
 
 import { useMemo, useState } from "react";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
-import { BackLink, Message, Notice, Page, Section } from "~/components/ui";
+import { BackLink, Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { periodTitle } from "~/lib/care-periods/periodDisplay";
@@ -85,6 +85,8 @@ function PeriodPage({ loaderData, params }: Route.ComponentProps) {
   }, [trackRows, periodId]);
   // Gone from the track: deleted, here or on another device.
   const deleted = !span;
+  // Deleted by someone else: focus that was on what goes with it goes to the notice.
+  const deletedNotice = useLostFocus(deleted);
   const period = span?.period ?? loaderData.period;
 
   const placeQuery = providerQuery(period.placeProviderId ?? "");
@@ -125,7 +127,12 @@ function PeriodPage({ loaderData, params }: Route.ComponentProps) {
 
       {deleted ? (
         <Section>
-          <Notice tone="error" action={{ label: "Back to care periods", to: listUrl }} data-period-deleted="">
+          <Notice
+            ref={deletedNotice}
+            tone="error"
+            action={{ label: "Back to care periods", to: listUrl }}
+            data-period-deleted=""
+          >
             This care period was deleted.
           </Notice>
         </Section>
