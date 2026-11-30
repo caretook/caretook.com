@@ -1,6 +1,8 @@
 import type { CodeStatus } from "@caretook/data/schema";
 
 import { dayInZone } from "@caretook/data/domain";
+import { localeFor } from "../i18n/locale";
+import { activeLanguage } from "../i18n/text";
 import { codeStatus } from "@caretook/data/labels/profiles";
 
 // How a care recipient's profile reads (profiles): the age, the birthday, and
@@ -53,11 +55,11 @@ export const ageText = (
   return age === null ? null : `Age ${age}`;
 };
 
-/** A stored birthday (`1941-03-09`) as a long date ("March 9, 1941"), whatever the device's zone. */
-export const birthdayText = (value: string, locale?: string) => {
+/** A stored birthday (`1941-03-09`) as a long date ("March 9, 1941") in `language`, whatever the device's zone. */
+export const birthdayText = (value: string, locale?: string, language = activeLanguage()) => {
   const date = new Date(`${value}T00:00:00Z`);
   if (!DATE.test(value) || Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString(locale, { timeZone: "UTC", dateStyle: "long" });
+  return date.toLocaleDateString(locale ?? localeFor(language), { timeZone: "UTC", dateStyle: "long" });
 };
 
 export const CODE_STATUS_LABELS: Record<CodeStatus, string> = codeStatus;
