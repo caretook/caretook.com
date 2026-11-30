@@ -33,10 +33,11 @@ export function clientLoader({ context }: Route.ClientLoaderArgs) {
 export default function AccountSettings({ loaderData }: Route.ComponentProps) {
   const { userId, name, email, twoFactorEnabled } = loaderData;
   return (
-    <SettingsPage title="Account">
+    // Another user is another page: nothing typed or loaded for the last one is left in it.
+    <SettingsPage key={userId} title="Account">
       <AvatarCard userId={userId} name={name} email={email} />
-      <NameCard name={name} />
-      <ExportCard />
+      <NameCard userId={userId} name={name} />
+      <ExportCard userId={userId} />
       <PasswordCard userId={userId} />
       <TwoFactorCard userId={userId} enabled={twoFactorEnabled} />
       <EmailCard email={email} />
