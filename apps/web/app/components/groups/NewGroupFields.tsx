@@ -1,9 +1,11 @@
 import type { FieldIssue } from "~/lib/core/api";
 
+import { groupPages } from "@caretook/data/i18n";
 import { defaultGroupName } from "@caretook/data/schema";
 import { useState } from "react";
 import { Field } from "~/components/ui";
 import { formString } from "~/lib/core/form";
+import { useText } from "~/lib/i18n/useText";
 
 // "Who do you care for?": the care recipient's name and preferred name, and
 // the group's name (empty: "<preferred or first name>'s care", shown as its
@@ -12,13 +14,15 @@ import { formString } from "~/lib/core/form";
 const INPUT = "input w-full";
 
 export function NewGroupFields({ issues = [] }: { issues?: FieldIssue[] }) {
+  const t = useText(groupPages);
   const [recipientName, setRecipientName] = useState("");
   const [preferredName, setPreferredName] = useState("");
   const issue = (path: string) => issues.find((i) => i.path === path)?.message;
+  // English in every language: the name the server gives the group.
   const placeholder = recipientName.trim() ? defaultGroupName({ recipientName, preferredName }) : "";
   return (
     <div data-new-group-fields="">
-      <Field label="Their name" required help="The person you help care for." error={issue("recipientName")}>
+      <Field label={t("new.recipient")} required help={t("new.recipientHelp")} error={issue("recipientName")}>
         {(control) => (
           <input
             {...control}
@@ -32,7 +36,7 @@ export function NewGroupFields({ issues = [] }: { issues?: FieldIssue[] }) {
           />
         )}
       </Field>
-      <Field label="What you call them" help="Grandma, Dad, a nickname." error={issue("preferredName")}>
+      <Field label={t("new.preferred")} help={t("new.preferredHelp")} error={issue("preferredName")}>
         {(control) => (
           <input
             {...control}
@@ -46,8 +50,8 @@ export function NewGroupFields({ issues = [] }: { issues?: FieldIssue[] }) {
         )}
       </Field>
       <Field
-        label="Group name"
-        help={placeholder ? `Leave empty for “${placeholder}”.` : "Leave empty to name it after them."}
+        label={t("new.name")}
+        help={placeholder ? t("new.nameHelpNamed", { name: placeholder }) : t("new.nameHelp")}
         error={issue("groupName")}
       >
         {(control) => (

@@ -65,7 +65,8 @@
         width: 2.25rem;
         height: 2.25rem;
       }
-      h1 {
+      h1,
+      h2 {
         margin: 1.5rem 0 0.5rem;
         font-size: 1.75rem;
         line-height: 1.2;
@@ -82,6 +83,9 @@
         color: var(--brand-text);
         font-weight: 600;
         text-decoration: none;
+      }
+      section {
+        margin-top: 2.5rem;
       }
       a:focus-visible {
         outline: 3px solid var(--brand);
@@ -115,6 +119,14 @@
       <h1>You're offline</h1>
       <p>Caretook works offline once you've signed in on this device. Open the app to see what's on it.</p>
       <a href="/app">Open Caretook</a>
+      <section lang="es">
+        <h2>No tienes conexión</h2>
+        <p>
+          Caretook funciona sin conexión si ya iniciaste sesión en este dispositivo. Abre la aplicación para
+          ver lo que hay en él.
+        </p>
+        <a href="/app">Abrir Caretook</a>
+      </section>
     </main>
   </body>
 </html>

@@ -21,7 +21,6 @@ const lib = fileURLToPath(new URL("../../../../apps/web/app/lib", import.meta.ur
 
 /** Sentences in those files that are no refusal, each with why. One that's reworded or gone must leave the list. */
 const NOT_REFUSALS: Record<string, string> = {
-  "Former member": "a name, which the screens' own text has",
   "This med time": "a name; the refusals that hold it are read with it inside",
 };
 

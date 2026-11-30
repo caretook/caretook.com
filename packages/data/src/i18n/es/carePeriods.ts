@@ -77,5 +77,17 @@ export default {
       during: "Durante {{period}}",
       chip: "Durante {{period}}, {{dates}}: buscar en todas las fechas",
     },
+    suggest: {
+      home: "¿Iniciar un período en casa?",
+      emergency: "¿Iniciar un período en la sala de emergencias?",
+      hospital: "¿Iniciar un período en el hospital?",
+      rehab: "¿Iniciar un período en rehabilitación?",
+      assistedLiving: "¿Iniciar un período en una residencia asistida?",
+      memoryCare: "¿Iniciar un período en cuidado de la memoria?",
+      nursingHome: "¿Iniciar un período en un hogar de ancianos?",
+      hospiceHome: "¿Iniciar un período en hospicio en casa?",
+      hospiceFacility: "¿Iniciar un período en un centro de hospicio?",
+      other: "¿Iniciar un período en otro lugar?",
+    },
   },
 } satisfies Translation<typeof carePeriods>;

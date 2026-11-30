@@ -18,7 +18,7 @@ import {
   track,
   typeRadio,
 } from "../periods/periodWorld";
-import { suggestionText } from "../../../../lib/care-periods/periodDisplay";
+import { suggestionText } from "../../../../lib/care-periods/periodSuggestionText";
 import * as entryRoute from "./route";
 
 // The care period suggestion on the entry page (care-periods.mjs's
