@@ -66,6 +66,17 @@ const describeOne = (error: unknown) => {
   return `error=${className(error)}${safe}`;
 };
 
+/** `error`'s causes, nearest first, at most `MAX_CAUSES`. */
+const causesOf = (error: unknown) => {
+  const causes: unknown[] = [];
+  let cause = error instanceof Error ? error.cause : undefined;
+  while (cause !== undefined && cause !== null && causes.length < MAX_CAUSES) {
+    causes.push(cause);
+    cause = cause instanceof Error ? cause.cause : undefined;
+  }
+  return causes;
+};
+
 /**
  * The log line for `error`: `[caretook] <event> code=… procedure=… actor=…`,
  * then causes and stack frames on the lines below. `event` must be a fixed
@@ -78,15 +89,37 @@ export const formatErrorLog = (event: string, error: unknown, fields: LogFields 
     if (value !== undefined && value !== null && value !== "") parts.push(`${label}=${String(value)}`);
   }
   const lines = [parts.join(" "), ...framesOf(error)];
-  let cause = error instanceof Error ? error.cause : undefined;
-  for (let depth = 0; cause !== undefined && cause !== null && depth < MAX_CAUSES; depth++) {
-    lines.push(`  caused by ${describeOne(cause)}`, ...framesOf(cause));
-    cause = cause instanceof Error ? cause.cause : undefined;
-  }
+  for (const cause of causesOf(error)) lines.push(`  caused by ${describeOne(cause)}`, ...framesOf(cause));
   return lines.join("\n");
 };
 
 /** Log `error` to the server's log with codes and ids only (see above). */
 export const logError = (event: string, error: unknown, fields?: LogFields) => {
   console.error(formatErrorLog(event, error, fields));
+};
+
+/** A schema identifier (a constraint's or a table's name), never free text. */
+const SAFE_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/;
+
+/** `describeOne`, with the constraint and table pg names. */
+const describeWithNames = (error: unknown) => {
+  const names = (["constraint", "table"] as const).flatMap((key) => {
+    const value = (error as Partial<Record<typeof key, unknown>> | null)?.[key];
+    return typeof value === "string" && SAFE_IDENTIFIER.test(value) ? [`${key}=${value}`] : [];
+  });
+  return [describeOne(error), ...names].join(" ");
+};
+
+/**
+ * A CLI script's failure, for a terminal or a public Action log: an AppError's
+ * code and message, anything else's class and code, then each cause's class,
+ * code, constraint and table. No stack: a script's failure is named by its code.
+ *
+ * An AppError's message is fixed text, or one a caller of `newError` built; it
+ * is never taken from its cause. Code a script runs must not build one from values.
+ */
+export const formatFailure = (name: string, error: unknown) => {
+  const what = isError(error) ? `[${String(error.code)}] ${error.message}` : describeWithNames(error);
+  const causes = causesOf(error).map((cause) => `  caused by ${describeWithNames(cause)}`);
+  return [`❌ ${name} failed: ${what}`, ...causes].join("\n");
 };
