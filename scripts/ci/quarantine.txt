@@ -4,3 +4,7 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
+packages/data/src/services/accountDelete.int.test.ts	deleting an account revokes their Google connections, shared and solo, once it commits, and no one else's	B-1273
+packages/data/src/services/symptomEntryType.int.test.ts	the backfill's pointers fills live entries' pointers, joining case variants, with wording and updated_at as they were	B-1274
+packages/data/src/services/symptomEntryType.int.test.ts	the backfill's pointers points a deleted name's entry at its replacement, wording as it was	B-1275
+packages/data/src/services/symptomEntryType.int.test.ts	the backfill's pointers leaves a soft-deleted entry, an unreadable name and other kinds without a pointer	B-1276
