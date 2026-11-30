@@ -14,7 +14,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | --- | ----- | ----- | --------- | ------------- |
 | `med-intervals-2` | — | `med-intervals` | `packages/data/src/db/schema/medications/`, `packages/data/src/db/migrations/`, `packages/data/src/domain/sync/scrub.ts`, `packages/api/src/syncRegistry.ts`, `packages/data/src/services/medicationPassService.ts`, `packages/data/src/services/assistantActionService.ts`, `packages/api/src/connectors/tools/todaysDoses.ts`, `packages/api/src/connectors/tools/doseSchedule.ts`, `powersync/sync-config.yaml`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/medications/` | Interval Med times and as-needed Med times; part 2 of B-938 (B-981) |
 | `onboarding-3` | — | `onboarding-2` | `apps/web/app/lib/app-shell/setupNudges`, `apps/web/app/lib/app-shell/gettingStarted`, `apps/web/app/routes/app/groups/layout/`, `apps/web/app/routes/app/groups/settings/members/InviteSheet.tsx`, `apps/web/app/lib/care-groups/urls.ts`, `apps/web/app/lib/care-groups/members.sync.ts`, `packages/data/src/db/schema/app-shell/userPreferences.ts`, `packages/data/src/db/seeds/setupDismissed`, `apps/web/app/routes/app/groups/timeline/` | — |
-| `fixes-bug` | standing | — | — | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
+| `fixes-bug` | standing | — | `packages/data/src/logging`, `packages/auth/src/auth`, `.github/workflows/admin-grant.yml`, `.github/workflows/db-access.yml`, `scripts/deploy/workflows.test.mjs`, `packages/data/scripts/`, `packages/data/src/utils/`, `packages/data/src/services/rateLimit`, `packages/notifications/src/outbox` | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
 | `jot` | done | — | `apps/web/app/components/quick-entry/`, `apps/web/app/routes/app/layout/`, `apps/web/app/components/ui/Sheet.tsx`, `apps/web/app/components/ui/ToastView.tsx`, `apps/web/app/lib/app-shell/keyboard.ts`, `apps/web/app/app.css`, `apps/web/app/routes/app/groups/timeline/route.tsx`, `apps/web/app/routes/app/groups/timeline/timelineWithBox`, `apps/web/app/routes/app/groups/timeline/timelineWorld`, `packages/data/src/db/schema/assistant/quickEntry` | — |
 | `fixes-ui` | standing | — | — | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
 | `marketing-3` | done | — | `apps/web/app/routes/marketing/sections/`, `apps/web/app/routes/marketing/home/`, `apps/web/app/routes/marketing/features/`, `apps/web/app/routes/marketing/layout/`, `apps/web/app/routes/marketing/accessibility/`, `apps/web/app/routes/marketing/contact/route.tsx`, `apps/web/app/routes/marketing/site/pages.ts`, `apps/web/app/routes/marketing/routes.ts`, `scripts/browser-checks/marketing.spec.mjs`, `docs/research/` | to write: marketing copy and site refresh (B-887, B-888, B-855, B-836, B-563, B-829); split from the held marketing topic 2026-11-28 by the user |
@@ -214,7 +214,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-562 | change | triaged | data-rights-3 |  | Notice before a material change to the legal pages: the privacy policy promises notice and consent where required, and nothing does this yet |
 | B-564 | change | triaged | hosting |  | App-store prerequisites for the Capacitor apps |
 | B-565 | feature | triaged | data-rights-2 |  | Ownership transfer: a last owner can hand a care group to another member |
-| B-665 | change | in-progress | onboarding-3 | prd/onboarding-3 | Remove the standalone Invite someone notice from the Timeline; inviting lives in the onboarding setup steps |
+| B-665 | change | ready | onboarding-3 | prd/onboarding-3 | Remove the standalone Invite someone notice from the Timeline; inviting lives in the onboarding setup steps |
 | B-750 | bug | triaged | ci-flakes |  | Second-zone failures past the filing cap: test files that fail in America/New_York beyond the release tier's 10 filings |
 | B-752 | bug | triaged | ci-flakes | prd/fixes-bug | timelineJump.browser.test.tsx can hang a components shard in CI |
 | B-759 | feature | triaged | onboarding-4 |  | Install-the-app tip on mobile browsers: a step in onboarding, then a dismissable tip at sign-in until installed or 'never show again' |
@@ -308,10 +308,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1171 | change | triaged | fixes-ui |  | Care booklet page picker: one 'Unselect all' button that turns into 'Select all' |
 | B-1172 | change | triaged | fixes-ui |  | Every individual print page links to the Print care booklet screen |
 | B-1173 | bug | triaged | fixes-bug |  | seedRefusal and resetRefusal trust the APP_ENV label, not which database they're connected to |
-| B-1174 | bug | triaged | fixes-bug |  | logError's framesOf keeps any message line that starts with 'at', so a multi-line error message can leak a line into server logs |
-| B-1175 | bug | triaged | fixes-bug |  | Better Auth's own logger prints a raw DrizzleQueryError with its query and params |
-| B-1176 | bug | triaged | fixes-bug |  | The admin-grant and db-access workflows show the operator-typed email and reason in public Action logs |
-| B-1177 | bug | triaged | fixes-bug |  | Unbatched cron purges (purgeSent, rateLimitService.purge) could time out forever on a large backlog under the app role's 30s statement_timeout |
+| B-1174 | bug | in-progress | fixes-bug | prd/fixes-bug | logError's framesOf keeps any message line that starts with 'at', so a multi-line error message can leak a line into server logs |
+| B-1175 | bug | in-progress | fixes-bug | prd/fixes-bug | Better Auth's own logger prints a raw DrizzleQueryError with its query and params |
+| B-1176 | bug | in-progress | fixes-bug | prd/fixes-bug | The admin-grant and db-access workflows show the operator-typed email and reason in public Action logs |
+| B-1177 | bug | in-progress | fixes-bug | prd/fixes-bug | Unbatched cron purges (purgeSent, rateLimitService.purge) could time out forever on a large backlog under the app role's 30s statement_timeout |
 
 ## Items
 
@@ -686,10 +686,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-665 · change · Remove the standalone Invite someone notice from the Timeline; inviting lives in the onboarding setup steps
 
-- status: in-progress
+- status: ready
 - prd: onboarding-3
 - owner: prd/onboarding-3
-- commit:
+- commit: 4ef7b953e
 
 - 2026-11-23 (Robert Bo Davis): From the user, 2026-11-23: the 'invite someone' notice at the top of the Timeline should move out of the page and into the onboarding flow. Today the setup card (GettingStartedCard.tsx) already has an 'Invite someone to help' step for owners and admins, but line 137-138 falls back to InviteSomeoneCard after setup is dismissed or its 14 days end, so the notice comes back. Fix: drop the fallback and delete InviteSomeoneCard. Update what relies on data-invite-card: newGroup.browser.test.tsx, gettingStarted.browser.test.tsx, scripts/browser-checks/first-sync.spec.mjs, invites.spec.mjs. Note: the setup card itself still shows on the Timeline; moving it elsewhere would be a separate decision.
 - 2026-11-23 (Robert Bo Davis): User decision, 2026-11-23 (testing on dev): replaces the fix above. Don't just delete the notice: move the Invite someone prompt into a toast, so no card sits on the Timeline. It belongs in the second onboarding PRD the user is about to triage; prd stays fixes-ui until that topic exists. Reuse the ui Toast (AddedMedicationToast.tsx is the pattern: timed, clears on navigation, one action). Same audience as today: an owner or admin who is the group's only member, after the setup card is dismissed or its 14 days end. Still open: what triggers the toast and how often it may return, so it doesn't appear on every Timeline visit. InviteSomeoneCard and the data-invite-card tests still need updating.
@@ -1666,39 +1666,40 @@ Scope: change tabLook.tsx only where possible, so all five places follow. Active
 - commit:
 
 - 2026-11-29 (prd/fixes-bug): From slice 118 (B-346), by reading: APP_ENV=staging with production's URL would seed or wipe production. Needs the database's identity, e.g. a marker row naming its environment read before any write (then it isn't a pure env check); touching a live database is the user's step.
+- 2026-11-29 (prd/fixes-bug): fixes-bug lane check 2026-11-29: not in wave 48. A marker row needs a migration (med-intervals-2's hot files) and writing it in the live databases is the user's step.
 
 ### B-1174 · bug · logError's framesOf keeps any message line that starts with 'at', so a multi-line error message can leak a line into server logs
 
-- status: triaged
+- status: in-progress
 - prd: fixes-bug
-- owner:
+- owner: prd/fixes-bug
 - commit:
 
 - 2026-11-29 (prd/fixes-bug): From slice 119 (B-349), by reading, not reproduced. packages/data/src/logging.ts.
 
 ### B-1175 · bug · Better Auth's own logger prints a raw DrizzleQueryError with its query and params
 
-- status: triaged
+- status: in-progress
 - prd: fixes-bug
-- owner:
+- owner: prd/fixes-bug
 - commit:
 
 - 2026-11-29 (prd/fixes-bug): From slice 119 (B-349): seen in test output (oauth-provider 'could not seed resources'); whether deployed logs carry user values is unchecked.
 
 ### B-1176 · bug · The admin-grant and db-access workflows show the operator-typed email and reason in public Action logs
 
-- status: triaged
+- status: in-progress
 - prd: fixes-bug
-- owner:
+- owner: prd/fixes-bug
 - commit:
 
 - 2026-11-29 (prd/fixes-bug): From slice 119 (B-349): EMAIL and REASON are step env, which Actions prints; the scripts' run names and success lines, and parse*Args errors, echo them too.
 
 ### B-1177 · bug · Unbatched cron purges (purgeSent, rateLimitService.purge) could time out forever on a large backlog under the app role's 30s statement_timeout
 
-- status: triaged
+- status: in-progress
 - prd: fixes-bug
-- owner:
+- owner: prd/fixes-bug
 - commit:
 
 - 2026-11-29 (prd/fixes-bug): From slice 120 (B-345): fine at today's size (every minute); after a long outage each run could fail and never shrink. Batch them.
