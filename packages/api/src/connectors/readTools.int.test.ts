@@ -1820,15 +1820,6 @@ describe("read tools: nothing private leaves", { timeout: 60_000 }, () => {
   });
 });
 
-// Read tools whose text still leaves ids out: B-1167 adds them and empties this list.
-const IDS_PENDING_B1167: readonly string[] = [
-  "group_overview",
-  "latest_vitals",
-  "todays_doses",
-  "dose_schedule",
-  "past_doses",
-];
-
 // Ids the text leaves out, by where they are in the structured output (an
 // array item is named by its `kind`), each with why.
 const LEFT_OUT: Record<string, Record<string, string>> = {
@@ -1869,15 +1860,36 @@ describe("read tools: ids and cursors in the text", { timeout: 60_000 }, () => {
       ok(await providerService.create(ctx, { groupId, type, name } as never))!;
     const doctor = await provider("clinician", "Dr. Zorbin");
     const pharmacy = await provider("pharmacy", "Zorb Pharmacy");
+    // Started days ago, so the dose tools have slots at any hour the test runs.
+    const daysAgo = { changedAt: hoursAgo(72) };
     const medication = (name: string) =>
-      addMedication(ctx, groupId, {
-        name,
-        schedule: { type: "scheduled", slots: [{ passId: morning.id }] },
-        prescriberId: doctor.id,
-        pharmacyId: pharmacy.id,
-      });
+      addMedication(
+        ctx,
+        groupId,
+        {
+          name,
+          schedule: { type: "scheduled", slots: [{ passId: morning.id }] },
+          prescriberId: doctor.id,
+          pharmacyId: pharmacy.id,
+        },
+        daysAgo,
+      );
     const med = await medication("Zorbitol");
     await medication("Zorbinol");
+    const withSchedule = (name: string, schedule: Record<string, unknown>) =>
+      addMedication(ctx, groupId, { name, schedule }, daysAgo);
+    // Never changed: its slots are there whatever the hour (a change drops the day's earlier ones).
+    const steady = await withSchedule("Zorbsteady", {
+      type: "scheduled",
+      slots: [{ passId: evening.id }],
+    });
+    const prn = await withSchedule("Zorbaid", { type: "asNeeded", maxPerDay: 3 });
+    const interval = await withSchedule("Zorbahour", {
+      type: "interval",
+      everyMinutes: 240,
+      from: "due",
+      startsAt: hoursAgo(72),
+    });
     ok(
       await medicationService.update(ctx, med.id, {
         schedule: { type: "scheduled", slots: [{ passId: morning.id }, { passId: evening.id }] },
@@ -1889,7 +1901,10 @@ describe("read tools: ids and cursors in the text", { timeout: 60_000 }, () => {
     const note = await entry(ctx, { kind: "note", title: "Zorb call" });
     const event = await entry(ctx, { kind: "event", title: "Zorb visit", occurredAt: hoursAhead(40) });
     await entry(ctx, { kind: "event", title: "Zorb follow-up", occurredAt: hoursAhead(60) });
-    await entry(ctx, { kind: "vital", details: { readings: [{ type: "heartRate", value: 70 }] } });
+    const vital = await entry(ctx, {
+      kind: "vital",
+      details: { readings: [{ type: "heartRate", value: 70 }] },
+    });
     await entry(w.owner.ctx, { kind: "symptom", details: { name: "Cough", severity: 1 } });
     await entry(ctx, {
       kind: "dose",
@@ -1932,6 +1947,10 @@ describe("read tools: ids and cursors in the text", { timeout: 60_000 }, () => {
       doctor,
       pharmacy,
       med,
+      steady,
+      prn,
+      interval,
+      vital,
       note,
       event,
       parent,
@@ -1955,14 +1974,13 @@ describe("read tools: ids and cursors in the text", { timeout: 60_000 }, () => {
     const w = await seeded();
     const token = await w.connect(w.viewer);
     const reads = CONNECTOR_TOOLS.filter((t) => t.scope === "read");
-    expect(reads.map((t) => t.name)).toEqual(expect.arrayContaining([...IDS_PENDING_B1167]));
 
     const missing: string[] = [];
     const shown = new Map<string, Set<string>>();
     const unused = new Set(
       Object.entries(LEFT_OUT).flatMap(([tool, paths]) => Object.keys(paths).map((p) => `${tool} ${p}`)),
     );
-    for (const tool of reads.filter((t) => !IDS_PENDING_B1167.includes(t.name))) {
+    for (const tool of reads) {
       const { pages, args } = argsFor(tool);
       // Whole, then a page of one where the tool pages, so there is a next page.
       for (const call of pages ? [args, { ...args, limit: 1 }] : [args]) {
@@ -2001,6 +2019,12 @@ describe("read tools: ids and cursors in the text", { timeout: 60_000 }, () => {
     said("list_tags", w.tag);
     said("tagged_items", w.tag, w.event, w.parent, w.doctor, w.med);
     said("recipient_profile", w.condition);
+    said("latest_vitals", w.vital);
+    said("todays_doses", w.steady, w.prn, w.interval, w.passes.evening);
+    said("dose_schedule", w.med, w.steady, w.prn, w.interval);
+    said("past_doses", w.med, w.steady, w.interval, w.passes.morning, w.passes.evening);
+    // Its data has names and roles, no ids: list_groups has the group's.
+    expect([...shown.get("group_overview")!]).toEqual([]);
   });
 
   it("list_timeline: a schedule change says the med times it names, and each author's id is said once", async () => {
@@ -2011,5 +2035,87 @@ describe("read tools: ids and cursors in the text", { timeout: 60_000 }, () => {
     expect(change).toContain(`(med time Evening, id ${w.passes.evening.id})`);
     expect(change).not.toContain(w.passes.morning.id);
     for (const who of [w.owner, w.caretaker]) expect(text.split(who.user.id)).toHaveLength(2);
+  });
+
+  it("the dose tools' lines end with their ids, after the dose, unit and time", async () => {
+    // 12:00 in Los Angeles (PDT).
+    const handler = handlerAt(new Date("2030-06-12T19:00:00.000Z"));
+    const w = await world();
+    const passes = ok(await medicationPassService.list(w.owner.ctx, { groupId: w.group.id })).data;
+    const morning = passes.find((p) => p.name === "Morning")!;
+    const evening = passes.find((p) => p.name === "Evening")!;
+    const medication = (name: string, fields: Record<string, unknown>) =>
+      addMedication(
+        w.caretaker.ctx,
+        w.group.id,
+        { name, strength: null, ...fields },
+        { changedAt: "2030-06-01T19:00:00.000Z" },
+      );
+    const at = (...slots: unknown[]) => ({ schedule: { type: "scheduled", slots } });
+    const aspirin = await medication("Aspirin", at({ passId: morning.id }, { passId: evening.id }));
+    const zinc = await medication("Zinc", { ...at({ passId: morning.id }), dose: "2 capsules" });
+    const pain = await medication("Ibuprofen", { schedule: { type: "asNeeded", maxPerDay: 3 } });
+    const every = await medication("Zorbahour", {
+      schedule: { type: "interval", everyMinutes: 1440, from: "due", startsAt: "2030-06-02T17:00:00.000Z" },
+    });
+    const dose = ok(
+      await timelineEntryModel.create({
+        ...w.caretaker.ctx,
+        data: {
+          groupId: w.group.id,
+          recipientId: w.recipient.id,
+          kind: "dose",
+          occurredAt: "2030-06-12T15:05:00.000Z",
+          timeZone: "America/Los_Angeles",
+          details: {
+            medicationId: aspirin.id,
+            status: "given",
+            amount: "1 tablet",
+            scheduledFor: "08:00",
+            passId: morning.id,
+          } as never,
+        },
+      }),
+    )!;
+    const token = await w.connect(w.viewer);
+    const lines = async (tool: string, args = {}) =>
+      textOf(await callTool(handler, token, tool, args)).split("\n");
+
+    const today = await lines("todays_doses");
+    expect(today).toContain(
+      `  - Aspirin, 1 tablet: Given 1 tablet at 2030-06-12T08:05:00-07:00 (medication id ${aspirin.id}) (dose entry id ${dose.id})`,
+    );
+    expect(today).toContain(`  - Zinc, 2 capsules: Overdue (medication id ${zinc.id})`);
+    expect(today).toContain(`As needed: Ibuprofen 0 of 3 today. (medication id ${pain.id})`);
+    // Yesterday's: one medication a time, each named as the line's words are.
+    const missed = today.find((l) => l.startsWith("Missed yesterday: "))!;
+    const [words] = missed.split(" (");
+    expect(words).toMatch(/^Missed yesterday: [^()]*Aspirin at 08:00[^()]*\.$/);
+    expect(missed).toContain(` (medication Aspirin at 08:00, id ${aspirin.id})`);
+    expect(missed).toContain(` (medication Aspirin at 20:00, id ${aspirin.id})`);
+    expect(missed).toContain(` (medication Zinc at 08:00, id ${zinc.id})`);
+
+    const past = await lines("past_doses", { from: "2030-06-12" });
+    const both = past.find((l) => l.startsWith("  Morning (08:00): "))!;
+    const [doses, ids] = [both.slice(0, both.indexOf(" (med time")), both.slice(both.indexOf(" (med time"))];
+    expect(doses).toBe(
+      "  Morning (08:00): Aspirin, 1 tablet: Given by caretaker at 8:05; Zinc, 2 capsules: Overdue",
+    );
+    expect(ids).toBe(
+      ` (med time id ${morning.id}) (medication Aspirin, id ${aspirin.id}) (dose entry id ${dose.id}) (medication Zinc, id ${zinc.id})`,
+    );
+    expect(past).toContain(
+      `  Evening (20:00): Aspirin, 1 tablet: Later (med time id ${evening.id}) (medication id ${aspirin.id})`,
+    );
+
+    const plan = await lines("dose_schedule", { days: 1 });
+    expect(plan).toContain(
+      `  Morning (08:00): Aspirin, 1 tablet; Zinc, 2 capsules (medication Aspirin, id ${aspirin.id}) (medication Zinc, id ${zinc.id})`,
+    );
+    expect(plan).toContain(`  Evening (20:00): Aspirin, 1 tablet (medication id ${aspirin.id})`);
+    expect(plan).toContain(
+      `Every few hours: Zorbahour, every 24 hours, from the due time. (medication id ${every.id})`,
+    );
+    expect(plan).toContain(`As needed: Ibuprofen (at most 3 a day). (medication id ${pain.id})`);
   });
 });
