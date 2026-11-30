@@ -19,16 +19,10 @@ Notes for every wave:
 
 - Run checks with `NODE_OPTIONS=--max-old-space-size=6144` until B-576 is confirmed fixed.
 
-**Ninth session (2026-11-29), wave 32:** dev merged in first. Slices 137-140 on opus. B-1157 waits for onboarding-3 (timeline hot files). CI components run 46331140321 on f1b65e268: 2 failures, both sectionAccents' tab fill, slice 137's (blame named 139, 140 by files); fixed (c76c09cd1). Green on synced tip 87a3e2e02 (run 46332356308); ui browser check pass; dev synced again (6e47ec744), recheck running; PR #470, Codex review out. Docs folded (ui-kit, booklet). Landing mode: run everything through.
+**Hand-over (2026-11-29, ninth session):** none in flight (slice table below). **Wave 32 landed 2026-11-29** as dev b7a921acd through PR #470 (`--no-review`: Codex out of credits), CI components green on the synced tip (run 46333074368, 6e47ec744; first run 46331140321 failed sectionAccents, fixed in c76c09cd1). Slices 137 (B-1168 footer-nav tabs with the sliding `[data-tab-pill]`; opus, 5727b11a5), 138 (B-1161 locked two-factor sign-in message; opus, b95f9fae0), 139 (B-1171 Unselect all / Select all in the booklet picker; opus, e6cdf7047), 140 (B-1172 `PrintControls`/`BookletLink` on the three print pages; opus, 9d3bf181f). Browser `--changed`: ui pass (no `--suite`: the user wants it asked first); stack migrated, not reset. Docs folded into ui-kit, booklet. Slice worktrees removed. to-test/2026-11-29-2015-fixes-ui.md; report a600 filed. Wave 31's hand-over is in the history. **Next:** B-1157 (hide the empty Timeline's 'Add an entry' from Viewers; onboarding-3 is done, so its files are free), B-1179 (condensed provider rows' second row), B-1182 (tabs' plain primary count badge 4.13:1 in dark). Browser checks: one check per `risa browser` call. Landing mode: run everything through.
 
-**Hand-over (2026-11-29, eighth session):** none in flight (slice table below). **Wave 31 landed 2026-11-29** as dev 2a75ebbdb through PR #449 (`--no-review`: Codex out of credits), CI components green on the synced tip (run 46315183818, 67ccdece; pre-sync 46314561121, 3ae991a6). Slices 134 (B-1150 booklet contacts: Call first and Care team as the two columns; opus, 8ad4bd111), 135 (B-1153 Viewers see no Jot tab, corner button or keys, gated on `canLog` in `layout/route.tsx`; opus, c4c7a9687), 136 (B-1154 `:root[data-pull]` moves the frame by `--pull-y`, `app.css`; opus). Browser sign-in, session-end, ui pass; `pnpm datastore:reset` after the sync (migrations 0058, 0059) was refused by the permission classifier, not run. to-test/2026-11-29-1707-fixes-ui.md; report a573 filed. Docs folded into booklet, app-shell (app-shell at budget). Slice worktrees removed. **Next: B-1157 (hide the empty Timeline's 'Add an entry' button from Viewers),** triaged into fixes-ui by this session. Browser checks: one check per `risa browser` call. Landing mode: run everything through.
-
-| Slice | Item   | State         | Merge     |
-| ----- | ------ | ------------- | --------- |
-| 137   | B-1168 | merged (opus) | 5727b11a5 |
-| 138   | B-1161 | merged (opus) | b95f9fae0 |
-| 139   | B-1171 | merged (opus) | e6cdf7047 |
-| 140   | B-1172 | merged (opus) | 9d3bf181f |
+| Slice | Item | State | Merge |
+| ----- | ---- | ----- | ----- |
 
 **Wave 28 landed 2026-11-29** as dev adfa136 through PR #432. Slices 124 (B-1126 centred `Sheet` inside `useViewportInsets`; opus, fcc309488), 125 (B-1128 `openQuickEntry` `flushSync` + focus in the tap; opus, a446723f5), 126 (B-1136 pull spinner at the top, `html` primary while pulled; opus, 090242e73), 127 (B-1138 fixed header shrinking on scroll, `--app-header-h`; opus, 35680bf84, CI fix 2a6d4f999 for `staff` and `timelineBlank`), 128 (B-1139 toast region placement; opus, 6ba81b705), 129 (B-1140 `useQuickEntryWarm`/`useQuickEntryReads`, ~11 live reads held per group page after idle; opus, 660c44e22). Browser `--changed`: 4/4 pass after `datastore:reset` (no `--suite`). Slice worktrees removed.
 
