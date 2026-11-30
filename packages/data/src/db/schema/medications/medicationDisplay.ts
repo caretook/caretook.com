@@ -91,6 +91,7 @@ const slotLabels = (
   dose?: string | null,
   words: Words = ENGLISH,
 ): string[] => {
+  const t = say(words);
   const known = new Map(passes.map((p) => [p.id, p]));
   const inPasses = sortPasses(
     slots.flatMap((slot) => {
@@ -103,7 +104,7 @@ const slotLabels = (
     .sort((a, b) => a.time.localeCompare(b.time));
   const label = (name: string, slot: ScheduleSlot) => {
     const amount = shownAmount(slot, dose);
-    return amount ? `${name} (${amount})` : name;
+    return amount ? t("schedule.withAmount", { schedule: name, amount }) : name;
   };
   return [
     ...inPasses.map((p) => label(passLabel(p, words), p.slot)),
@@ -132,9 +133,11 @@ export const scheduleText = (
   if (schedule.type === "interval") {
     const pass = passes.find((p) => p.id === schedule.passId);
     const text = intervalText(schedule, words);
-    const label = pass ? `${passLabel(pass, words)}, ${text}` : capitalized(text);
+    const label = pass
+      ? t("schedule.inPass", { pass: passLabel(pass, words), timing: text })
+      : capitalized(text);
     const amount = shownAmount(schedule, dose);
-    return amount ? `${label} (${amount})` : label;
+    return amount ? t("schedule.withAmount", { schedule: label, amount }) : label;
   }
   return schedule.maxPerDay ? t("schedule.asNeededMax", { max: schedule.maxPerDay }) : t("schedule.asNeeded");
 };
@@ -206,7 +209,10 @@ export const stoppedText = (
     ? say(words)(`stopped.${status}`, { date: formatDate(stoppedOn, locale ?? words.locale) })
     : labelWords({ medicationStatus }, status, words);
   return status === "discontinued" && stopReason
-    ? `${text} · ${labelWords({ stopReason: stopReasons }, stopReason, words)}`
+    ? say(words)("stopped.withReason", {
+        stopped: text,
+        reason: labelWords({ stopReason: stopReasons }, stopReason, words),
+      })
     : text;
 };
 
@@ -272,7 +278,8 @@ export const scheduleChangeParts = (
       ? `0 ${String(passRank.get(slot.passId) ?? passes.length).padStart(3, "0")} ${slot.passId}`
       : `1 ${slot.time}`;
   const order = (slots: ScheduleSlot[]) => [...slots].sort((a, b) => rank(a).localeCompare(rank(b)));
-  const withAmount = (slot: ScheduleSlot) => (slot.amount ? `${name(slot)} (${slot.amount})` : name(slot));
+  const withAmount = (slot: ScheduleSlot) =>
+    slot.amount ? t("schedule.withAmount", { schedule: name(slot), amount: slot.amount }) : name(slot);
   const added = order(after.slots.filter((slot) => !was.has(slotKey(slot))));
   const removed = order(before.slots.filter((slot) => !now.has(slotKey(slot))));
   const amounts = order(
@@ -320,7 +327,11 @@ const editsText = (details: MedicationChangeDetails, passes: readonly SchedulePa
       }
     }
     fields.push(
-      `${labelWords({ medicationField }, field, words)} ${fieldValue(field, details.before, passes, words)} → ${fieldValue(field, details.after, passes, words)}`,
+      say(words)("change.field", {
+        field: labelWords({ medicationField }, field, words),
+        before: fieldValue(field, details.before, passes, words),
+        after: fieldValue(field, details.after, passes, words),
+      }),
     );
   }
   return [
