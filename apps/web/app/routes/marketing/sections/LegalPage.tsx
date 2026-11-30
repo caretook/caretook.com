@@ -105,7 +105,7 @@ export function LegalPage({ content }: { content: LegalPageContent }) {
               {s.heading}
               <Link
                 to={`#${s.id}`}
-                className="ml-2 rounded-field font-normal text-base-content/50 no-underline hover:text-primary focus-visible:text-primary"
+                className="ml-2 rounded-field font-normal text-base-content/50 no-underline hover:text-primary-ink focus-visible:text-primary-ink"
                 aria-label={`Link to this section: ${s.heading}`}
                 data-anchor
               >
@@ -113,7 +113,7 @@ export function LegalPage({ content }: { content: LegalPageContent }) {
               </Link>
             </h2>
             <div className="mt-4 rounded-box border-l-4 border-primary bg-primary/5 p-4 sm:p-5">
-              <p className="text-sm font-semibold tracking-wide text-primary uppercase">In plain words</p>
+              <p className="text-sm font-semibold tracking-wide text-primary-ink uppercase">In plain words</p>
               <p className="mt-1 leading-relaxed">
                 <Inline text={s.summary} />
               </p>

@@ -50,8 +50,8 @@ The `ui/` contracts; rules, tests: [components](components.md).
 
 - `Page` is a page's one `main` (`max-w-2xl`; `width="wide"` `max-w-4xl`), passes `data-*`, `id`, `className`. Every `/app` page but print sheets, the error screen, first sync.
 - **Every section page starts with a `PageHeader`** (its `h1` and actions; `description`: one quiet line).
-- **Heading scale** (`ui/styles.ts`): `TITLE_PAGE` `text-xl font-semibold`, `TITLE_SECTION` `text-base font-semibold` (sections and cards), `TITLE_SUB` `text-sm font-semibold`.
-- **Tokens:** `text-muted` (70%), `text-faint` (62%) in `app.css`; text on solid `primary` is white in dark. `LINK` (`link text-primary-ink`); `text-<tone>-ink`: 4.5:1 text. `ui/styles.ts`: `ICON_SM`/`ICON`/`ICON_LG` (`size-3.5`, `4`, `5`), `COUNT_BADGE`, `CHOICE_BUTTON`, `CHOICE_TILE`.
+- **Heading scale** (`ui/styles.ts`): `TITLE_PAGE` `text-xl`, `TITLE_SECTION` `text-base` (sections, cards), `TITLE_SUB` `text-sm`; all semibold.
+- **Tokens:** `text-muted` (70%), `text-faint` (62%) in `app.css`; text on solid `primary` is white in dark. `LINK` (`link text-primary-ink`); text takes `text-<tone>-ink` (4.5:1), never `text-<tone>`. `ui/styles.ts`: `ICON_SM`/`ICON`/`ICON_LG` (`size-3.5`, `4`, `5`), `COUNT_BADGE`, `CHOICE_BUTTON`, `CHOICE_TILE`.
 
 ## Bands
 

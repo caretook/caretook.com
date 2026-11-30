@@ -17,7 +17,9 @@ export const EXAMPLE_MEDICATION = "metformin";
  * Lines to try: the tips panel lists them, and the box's description reads
  * them. They name the group's own first clinician (else its first provider)
  * and first current medication, else the fictional defaults. Each parses as
- * the kind it shows; "gave …" is a dose once the group has that medication.
+ * the kind it shows; "gave …" is a dose once the group has that medication,
+ * and the fictional provider's line says "event", since a name that isn't in
+ * the group reads as a note. The last line is three entries.
  */
 export function quickEntryExamples({
   providers = [],
@@ -30,17 +32,20 @@ export function quickEntryExamples({
   const people = named(providers);
   const provider = (people.find((p) => p.type === "clinician") ?? people[0])?.name.trim();
   const medication = named(medications)[0]?.name.trim();
+  const gave = `gave ${medication ?? EXAMPLE_MEDICATION}`;
   return [
     "bp 130/85 hr 72",
-    `gave ${medication ?? EXAMPLE_MEDICATION}`,
+    `${gave} at 8am`,
     "pain 4 left knee",
-    `event ${provider ?? EXAMPLE_PROVIDER} Friday 2pm`,
+    `${provider ?? `event ${EXAMPLE_PROVIDER}`} Friday 2pm`,
+    "to-do call pharmacy tomorrow",
+    `${gave}, bp 130/85, slept well`,
   ] as const;
 }
 
 /** The full rules, for the box's accessible description. */
 export const quickEntryRules = (examples: readonly string[]) =>
-  `Commas separate entries. Start a part with “n:” for a note or “e:” for an event. Examples: ${examples.join(", ")}.`;
+  `Commas separate entries. Start a part with “n:” for a note or “e:” for an event. Examples: ${examples.join("; ")}.`;
 
 /** A Go to line for a day after today. */
 export const GO_TO_AHEAD = "The timeline ends today.";
@@ -63,6 +68,8 @@ export const QUICK_ENTRY_PAGE_NAMES: Record<QuickEntryPage, string> = {
   members: "Members",
   tags: "Tags",
   search: "Search",
+  cheatSheet: "Cheat sheet",
+  words: "Words",
 };
 
 /** The line under a command that opens in a new tab. */

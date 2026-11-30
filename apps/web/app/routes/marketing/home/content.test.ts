@@ -77,9 +77,11 @@ describe("homeContent", () => {
     }
   });
 
-  it("picks five things it helps with, medications and paper among them, and nothing as coming", () => {
+  it("picks six things it helps with, the timeline then quick entry first, medications and paper among them, and nothing as coming", () => {
     const { items } = homeContent.helps;
-    expect(items).toHaveLength(5);
+    // Two columns: an even count leaves no card alone in the last row.
+    expect(items).toHaveLength(6);
+    expect(items.slice(0, 2).map((i) => i.icon)).toEqual(["timeline", "quickEntry"]);
     expect(items.map((i) => i.icon)).toContain("print");
     expect(items.map((i) => i.icon)).toContain("medications");
     expect(homeContent.hero.lead).toMatch(/medications/);
