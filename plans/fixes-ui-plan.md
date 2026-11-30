@@ -21,8 +21,13 @@ Notes for every wave:
 
 **Hand-over (2026-11-29, tenth session):** none in flight (slice table below). **Wave 33 landed 2026-11-29** as dev 1c5435eb2 through PR #472 (`--no-review`: Codex out of credits), CI components green (run 46336024291, bd22f76a; docs only after), on an unsynced tip (dev's 2 commits shared no file). Slices 141 (B-1157: nothing visible, Viewers never saw the button; guard and test; 8b21621a7), 142 (B-1179 `ProviderCard` condensed second row, 44px areas; not seen by eye; 0319de381), 143 (B-1182 plain count badge white in dark, 4.66:1; f99440eb0), all opus. Browser: ui, roundtrip pass (no `--suite`: the user wants it asked first). Docs folded into providers. Slice worktrees removed; stack not reset (the sync brought no migrations or seeds). to-test/2026-11-29-2047-fixes-ui.md; report filed. **Next:** B-1197 (solid primary text in dark, unmeasured beyond the badge: measure first; a theme colour change is the user's to see). Told the backlog session (m26) that `risa check`'s silence limit counts browser-lease waits. Browser checks: one check per `risa browser` call. Landing mode: run everything through.
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+**Wave 34 (2026-11-29, eleventh session):** dev synced first (`--force`, for B-1197 and B-53's code). Slices 144 to 146, all on opus, spawned at once. B-1213 waits for fixes-bug wave 54's `MarketingHeader` to land. Landing mode: run everything through.
+
+| Slice | Item   | State   | Merge |
+| ----- | ------ | ------- | ----- |
+| 144   | B-1210 | started |       |
+| 145   | B-1211 | started |       |
+| 146   | B-1212 | started |       |
 
 **Wave 32 landed 2026-11-29** as dev b7a921acd through PR #470 (`--no-review`: Codex out of credits), CI components green on the synced tip (run 46333074368, 6e47ec744; first run 46331140321 failed sectionAccents, fixed in c76c09cd1). Slices 137 (B-1168 footer-nav tabs with the sliding `[data-tab-pill]`; opus, 5727b11a5), 138 (B-1161 locked two-factor sign-in message; opus, b95f9fae0), 139 (B-1171 Unselect all / Select all in the booklet picker; opus, e6cdf7047), 140 (B-1172 `PrintControls`/`BookletLink` on the three print pages; opus, 9d3bf181f). Browser `--changed`: ui pass (no `--suite`: the user wants it asked first); stack migrated, not reset. Docs folded into ui-kit, booklet. Slice worktrees removed. to-test/2026-11-29-2015-fixes-ui.md; report a600 filed. Wave 31's hand-over is in the history.
 
@@ -2131,3 +2136,59 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain
 
 - [ ] Contrast test: the plain count badge's text on its own background is 4.5:1 or more in light and dark, for `TabNav` and `FormTabs` where it takes a count.
 - [ ] Existing TabNav, FormTabs and gallery tests pass.
+
+## Wave 34 (written 2026-11-29 by the orchestrator, from the triaged fixes-ui items)
+
+Every slice: no migration, no dependency, and no edits under `apps/web/app/routes/marketing/layout/`, `apps/web/app/routes/account/` or `apps/web/app/routes/app/groups/medications/edit/` (fixes-bug is running). B-1213 (the waitlist scroll) waits for fixes-bug's header to land.
+
+## Slice 144: Primary used as text reads at 4.5:1 (B-1210)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/ui-kit.md · Tests: component
+
+**Problem.** In dark, the feeling tiles' checked text (`CHOICE_TILE`, `FeelingFields.tsx`) measures 2.95:1: `btn-outline` leaves the fill transparent, so the text is primary on a card. Other `link-primary` and `text-primary` text was never measured.
+
+**Build.** Measure first (both themes, on the surface each sits on), then fix only what is under 4.5:1 and is text, with the kit's existing `text-primary-ink` (the shared `LINK` for an inline link), no new colour and no theme change. Known uses: `CHOICE_TILE`, ComboBox's Create row, the links in `routes/app/settings/account/` (`TwoFactorCard`, `PasswordCard`, `route.tsx`), `routes/app/groups/settings/details/` and `settings/assistants/`, and marketing's `sections/`. Icons need 3:1 and stay as they are. A checked tile must still look chosen without relying on the text's colour alone; if 4.5:1 can't be had there without changing the tile's look, stop and say so in the hand-off. Leave `MarketingHeader`'s active link, and say what it measures. Look at `CHOICE_BUTTON` too.
+
+**Acceptance criteria.**
+
+- [ ] Contrast test: a checked feeling tile's text is 4.5:1 or more in light and dark, in the state the radio is really checked.
+- [ ] Contrast test: `LINK` and ComboBox's Create row are 4.5:1 or more in both themes.
+- [ ] The hand-off lists each use with its measured ratio before and after.
+
+## Slice 145: A Jot card on the home page (B-1211)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/marketing.md · Tests: component
+
+**Problem.** The home page's _What Caretook helps with_ grid has five cards, an odd number in two columns, and Jot is only a clause in the timeline card. The user, 2026-11-29: "Odd numbers irritate me on desktop"; on the copy, "A sounds good"; on the planner title, 'your pick works'.
+
+**Build.** In `routes/marketing/home/content.ts` (`helps.items`), the copy word for word as approved:
+
+- A sixth card, second, right after the timeline, icon `quickEntry`. Title: `Just jot it down`. Body: `Log entries in a few words, typed or spoken with the dictation already built into your phone. Jot "bp 130/85, gave metformin, pain 4 left knee" and Caretook sorts it into a reading, a dose and a symptom for you to check and save.`
+- The timeline card's body: `Log what happened today: a symptom, a reading or a visit, in a few taps. Everyone in the family sees the same timeline, in order.`
+- The planner card's title: `A planner you share` (body unchanged), and the features page's heading `A planner for what's coming up` becomes the same (`features/content.ts`; keep its `id`).
+
+Check in the parser's own code and tests that Jot really reads that example into a reading, a dose and a symptom (metformin being in the group's list). If it doesn't, change nothing in the parser or the copy; stop and say so.
+
+**Acceptance criteria.**
+
+- [ ] Structure test: the grid has six items, an even count, with the `quickEntry` card second. No word-for-word copy assertions.
+- [ ] Existing marketing, claims and SEO tests pass.
+
+## Slice 146: Marketing says you delete your account yourself (B-1212)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/marketing.md · Tests: unit
+
+**Problem.** Home, FAQ and About say to write to us to delete your account; self-service deletion (B-53) and download (B-52) are on dev.
+
+**Build.** Read `DeleteAccountCard.tsx`, `useDeleteAccount.ts` and `accountDeletionService.ts` first: the copy says the same as the app does, and no more.
+
+- Home (`home/content.ts`, promise 'Yours to delete'), word for word as shown to the user: `Delete your account and what's tied to it yourself, any time, in Settings. Records you added to a shared care group stay with the group.`
+- FAQ (`faq/content.ts`, 'How do I delete my data?') and About (`about/content.ts`): the same, plainly. FAQ: Settings, Account; a care group only you are in goes too; records in shared groups stay, shown as added by "Former member"; the only owner of a shared group first makes someone else an owner or deletes the group. About stays one short clause.
+- Don't promise that every trace is gone (B-1192, B-1203 are open).
+
+The legal pages (privacy, terms, health-data-privacy) are not part of this (B-358): don't edit them. Slice 145 edits the same `home/content.ts`: touch only the promise item.
+
+**Acceptance criteria.**
+
+- [ ] Unit test (content): no home, FAQ or About string sends people to the contact page to delete an account; the FAQ answer names Settings. No word-for-word copy assertions.
+- [ ] Existing marketing and claims tests pass.
