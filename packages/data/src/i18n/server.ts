@@ -14,6 +14,8 @@ import { medicationText } from "./en/medicationText";
 import esApp from "./es/text-es-app";
 import esPublic from "./es/text-es-public";
 
+export { translatedMessage } from "./messageText";
+
 // Every language, in memory: for servers and tests, never the client bundle.
 
 export const ENGLISH: readonly Namespace[] = [

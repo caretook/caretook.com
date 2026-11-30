@@ -1,8 +1,8 @@
 import type { Language } from "@caretook/data/language";
 
 import { useCallback } from "react";
-import { common, SOURCE_LANGUAGE, translatedMessage } from "@caretook/data/i18n";
-import { activeLanguage, activeText, textOf } from "./text";
+import { common, SOURCE_LANGUAGE } from "@caretook/data/i18n";
+import { activeLanguage, activeText, textOf, translateMessage } from "./text";
 import { useLanguage } from "./useText";
 
 // Errors as people read them. Services and schemas speak English; another
@@ -17,7 +17,7 @@ const words = (language: Language) => activeText().getFixedT(language, "errors")
 
 /** A message a schema or a service wrote, in `language`; one the catalog doesn't know stays as it is. */
 export const messageText = (message: string, language: Language = activeLanguage()): string =>
-  translatedMessage(activeText(), message, language) ?? message;
+  translateMessage?.(activeText(), message, language) ?? message;
 
 type ApiError = { status?: number; message?: string; data?: unknown };
 
