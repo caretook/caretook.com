@@ -1,43 +1,43 @@
-import type {
-  ConditionChangeDetails,
-  ConditionChangeType,
-  ConditionSummary,
-  ConditionTrackedField,
-} from "./conditionChange";
-import type { ConditionStatus } from "./recipientCondition";
+import type { ConditionChangeDetails, ConditionSummary, ConditionTrackedField } from "./conditionChange";
 
-import { conditionChange as changeHeads, conditionField } from "../../../i18n/en/labels/conditions";
+import { conditionText } from "../../../i18n/en/conditionText";
+import { conditionField } from "../../../i18n/en/labels/conditions";
+import { labelWords } from "../../../i18n/labelWords";
+import { ENGLISH, type Words } from "../../../i18n/words";
 
 // How a condition change reads: the timeline's row and the assistant's text.
 // Apart from the rule and its schema (`conditionChange.ts`), which the app's
 // startup loads.
 
-const monthName = (month: number) =>
-  new Intl.DateTimeFormat("en", { month: "long", timeZone: "UTC" }).format(Date.UTC(2000, month - 1, 1));
+const monthName = (month: number, { locale = "en" }: Words) =>
+  new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(Date.UTC(2000, month - 1, 1));
 
 /** "2015", "March 2021", or null (as the profile says it). */
-export const conditionSinceWords = (sinceYear: number | null | undefined, sinceMonth?: number | null) => {
+export const conditionSinceWords = (
+  sinceYear: number | null | undefined,
+  sinceMonth?: number | null,
+  words: Words = ENGLISH,
+) => {
   if (sinceYear == null) return null;
+  const year = String(sinceYear);
   return sinceMonth != null && sinceMonth >= 1 && sinceMonth <= 12
-    ? `${monthName(sinceMonth)} ${sinceYear}`
-    : String(sinceYear);
+    ? words.of(conditionText)("monthOfYear", { month: monthName(sinceMonth, words), year })
+    : year;
 };
 
-const FIELD_LABELS: Record<ConditionTrackedField, string> = conditionField;
-
-const fieldValue = (field: ConditionTrackedField, summary: ConditionSummary | undefined) => {
+const fieldValue = (
+  field: ConditionTrackedField,
+  summary: ConditionSummary | undefined,
+  words: Words,
+): string => {
   const value =
     field === "since"
-      ? conditionSinceWords(summary?.sinceYear, summary?.sinceMonth)
+      ? conditionSinceWords(summary?.sinceYear, summary?.sinceMonth, words)
       : field === "managedBy"
         ? summary?.managedBy?.join(", ")
         : summary?.[field]?.trim();
-  return value || "none";
+  return value || words.of(conditionText)(`none.${field}`);
 };
-
-const HEADS: Record<ConditionChangeType, string> = changeHeads;
-
-const STATUS_WORDS: Record<ConditionStatus, string | null> = { active: null, resolved: "Resolved" };
 
 /**
  * What a condition change entry says: a heading ("Added Type 2 diabetes",
@@ -48,23 +48,30 @@ const STATUS_WORDS: Record<ConditionStatus, string | null> = { active: null, res
  */
 export const conditionChangeText = (
   details: ConditionChangeDetails,
+  words: Words = ENGLISH,
 ): { heading: string; lines: string[] } => {
-  const heading = `${HEADS[details.change]} ${details.conditionName}`;
+  const t = words.of(conditionText);
+  const heading = t(`heading.${details.change}`, { name: details.conditionName });
   if (details.change === "added") {
     const after = details.after ?? {};
-    const since = conditionSinceWords(after.sinceYear, after.sinceMonth);
+    const date = conditionSinceWords(after.sinceYear, after.sinceMonth, words);
+    const name = after.diagnosedBy?.trim();
+    const names = after.managedBy?.join(", ");
     const line = [
-      after.status ? STATUS_WORDS[after.status] : null,
-      since && `Since ${since}`,
-      after.note?.trim() || null,
-      after.diagnosedBy?.trim() ? `Diagnosed by ${after.diagnosedBy.trim()}` : null,
-      after.managedBy?.length ? `Managed by ${after.managedBy.join(", ")}` : null,
+      after.status === "resolved" && t("set.resolved"),
+      date && t("set.since", { date }),
+      after.note?.trim(),
+      name && t("set.diagnosedBy", { name }),
+      names && t("set.managedBy", { names }),
     ].filter(Boolean);
     return { heading, lines: line.length ? [line.join(" · ")] : [] };
   }
-  const lines = (details.fields ?? []).map(
-    (field) =>
-      `${FIELD_LABELS[field]}: ${fieldValue(field, details.before)} → ${fieldValue(field, details.after)}`,
+  const lines = (details.fields ?? []).map((field) =>
+    t("edit", {
+      field: labelWords({ conditionField }, field, words),
+      before: fieldValue(field, details.before, words),
+      after: fieldValue(field, details.after, words),
+    }),
   );
   return { heading, lines };
 };
