@@ -10,17 +10,17 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 to 9 are in `dev` (wave 9: b8acff5ee, PR #515, CI components green, `--no-review`: Codex out of credits; report filed), docs folded.** **Wave 10 (39, 40, 41, 42) started 2026-11-30**: all four merged (39 to 42); the wave's CI run next (components). CI component shards near their 360 s cutoff are B-1230 (components-4 took 323 s in wave 9). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 to 10 are in `dev` (wave 10: cac6e3c76, PR #516, CI components green, `--no-review`: Codex out of credits; report filed), docs folded.** No slice in flight, no CI run or review out. CI component shards near their 360 s cutoff are B-1230 (components-2 took 341 s in wave 10; noted there). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
 
 **Plan skeptic:** **go** (s167); the re-split is final, the `assumed` choices need no question.
 
 **Browser checks:** never the suite unasked: when `--changed` names the whole lean set, run the touched ones by name and report the rest as not run.
 
-**Next:** wave 10's CI run, then land, docs fold (carried notes 39 to 42), rotate. Tell each to commit whole parts and hand back the rest past 150k, and give it _From slice 13_ and _From wave 9's slices_ (_Carried notes_, below the plan). `risa serve i18n --restart` (it needs the name) before browser checks; `risa browser --changed --base dev` runs the touched ones. Recheck sizes after wave 12 (the first sweeps). Spawn prompt: have the agent run `risa prompt slice i18n <n>` itself.
+**Next:** at the boundary, ingest and `risa sync`, then wave 11: slices 44, 45, 46, 47, 48 (opus; blocked by 39 to 42, all merged). Tell each to commit whole parts and hand back the rest past 150k, and give it _From slice 13_ and the paragraphs from slices 33 to 42 (_Carried notes_, below the plan). `risa serve i18n --restart` (it needs the name) before browser checks; `risa browser --changed --base dev` runs the touched ones. Recheck sizes after wave 12 (the first sweeps). Spawn prompt: have the agent run `risa prompt slice i18n <n>` itself.
 
 **Issues:** `check-plan.mjs` and `risa anchors` take minutes on this plan (`sliceWaves` in Risa has no memo; reported to the backlog session). Long timeout; not a blocker. The anchors listed belong to slices not built yet; no bad `Model:`.
 
-**Sizes:** after wave 9 `app` 388,104 (ceiling 392,954); entry 132,938 (139,984); root 143,497 (148,730).
+**Sizes:** after wave 10 `app` 387,893 (ceiling 392,954); entry 132,936 (139,984); root 143,495 (148,730).
 
 | Slice | Wave | State        | Merge     |
 | ----- | ---- | ------------ | --------- |
@@ -37,10 +37,10 @@
 | 36    | 9    | landed       | a16721cbe |
 | 37    | 9    | landed       | 4626a7c84 |
 | 38    | 9    | landed       | 8c324f0c7 |
-| 39    | 10   | merged       | 235700ffc |
-| 40    | 10   | merged       | 071a1c523 |
-| 41    | 10   | merged       | a58b28569 |
-| 42    | 10   | merged       | affc6ca5e |
+| 39    | 10   | landed       | 235700ffc |
+| 40    | 10   | landed       | 071a1c523 |
+| 41    | 10   | landed       | a58b28569 |
+| 42    | 10   | landed       | affc6ca5e |
 | 44    | 11   | not started  |           |
 | 45    | 11   | not started  |           |
 | 46    | 11   | not started  |           |
@@ -1618,7 +1618,7 @@ From built slices, for the slices and sweeps after them (read before starting on
 
 **From slice 38** : **trap:** `MemberItem.tsx` compares `badge === "Primary contact"` for tone and `data-badge`: whoever passes `words` uses `member.is_primary_contact`. `SharingForm.tsx` uses `SHARING_HELP` and `NO_CONTACT_YET` (English): use `useText(careText)`, then delete them. Pass `words` in `MemberItem`, `YourSharing`, `SharingForm`, `EmergencySection`, `EmergencyForm` (its "removed from the list." too), `DetailsSections`, `emergencyPrintSheet`, `contactsSheet`; `callAction`/`textAction` (providers) need `words`, then `memberContactLines` and `emergencyPhoneLines`. App-group code imports `emergencyMatches` and `phones`, never `emergencyList` or `memberContact` as values (docs fold). Review: emergency and sharing wording, "Miembro".
 
-**From wave 9:** sizes `app` 388,104, entry 132,938, root 143,497.
+**From wave 10:** sizes `app` 387,893, entry 132,936, root 143,495.
 
 **From slice 37:** pass `words` in `useVisitPrepPreview.ts` (memo dependencies) and the booklet's `visitNotes.tsx` (its aria-label takes `visitText.heading`). `visitPrep.ts`'s `dayText` and `stayTitle` repeat `periodDisplay`'s: merge once those take `words` (slice 48's). A reworded Spanish `heading` also goes in `HEADINGS`, beside the old one. App-group code imports `visitWindow`, not `visitPrep`. Review: "sin registrar", "lectura", "intensidad máxima", "estancias", "síntoma nuevo".
 
@@ -1631,5 +1631,3 @@ From built slices, for the slices and sweeps after them (read before starting on
 **From slice 41** (handed off 32c916086; `app` 388,108, entry 132,939, root 143,498): counted maps read through `labelWords({ searchCount }, { value, count }, words)` (an overload; docs fold: replaces "never a counted one"; slice 32's note is settled). Pass `words` in `NameField.tsx` (`allergyWarning`), `TodayMedicationsRow.tsx` (`medicationStripText`; `findText.strip.line` is the whole sentence), `SearchResults.tsx` (`resultCountText`, fourth argument; `section.label.toLowerCase()` is its own), `RepeatField.tsx` (`monthlyOptions`, `unitText`, `endLabels`, `visitLabel`, `repeatText`, `weekdayName`: its fixed labels too, slice 52). Call them in render, never in a loader. **Trap:** `allergySummary` uses `.map(allergyText)`: call it through an arrow before giving it `words`. `findText` may not be imported by what the app group loads (`allergies.ts`, `medicationStrip.ts`, `searchResults.ts`, `repeatChoice.ts` import it). The Spanish preview time in `RepeatField` is English until it passes `words`. Still English: `allergyText` and its kin, `SECTION_LABELS`, `PRESET_LABELS`. Review: "Coincide con una alergia registrada", severities (medical), strip "Próxima/Pendiente/Atrasada", "queda(n)", "Nada tiene la etiqueta", "visitas" against the glossary's "evento".
 
 **From slice 33:** `passText` is not in `textIn`: nothing the app group loads may import it. `todoRules.ts` imports `repeatText` (so `planText`): if the app group comes to load it, the budget fails naming the importers.
-
-**From slice 32:** `searchCount` and `repeatUnit` have no reader through `labelWords`; the first to read them needs a counted way.
