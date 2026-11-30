@@ -10,9 +10,11 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): wave 1 landed in `dev` as 751fd1eb4 (PR #506, tier full; `--no-review`, Codex out of credits; report filed). Docs folded (auth.md is full, so the cookie is in i18n.md). Wave 2: slice 2 started 2026-11-30 (opus, worktree `i18n-2`, background agent; `risa watch i18n --wait` running).** Registry row `alone`. B-209 stays claimed (done only after slice 11); B-378 goes with slice 11.
+**Now (2026-11-30): wave 1 landed in `dev` as 751fd1eb4 (PR #506, tier full; `--no-review`, Codex out of credits; report filed). Docs folded (auth.md is full, so the cookie is in i18n.md). **Wave 2 (2026-11-30): slice 2 merged as 0896cbaf1, over budget and incomplete: the rest is slice 12 (wave 3, before the sweeps). Full CI requested on it; the Zod ruling is with a skeptic (below). Not landed yet.** Registry row `alone`. B-209 stays claimed (done only after slice 11); B-378 goes with slice 11.
 
-**Next steps:** (1) slice 2's hand-off: review, merge, `risa ci run` at `risa tier`'s tier, land wave 2, fold docs, rotate. (2) Before wave 3: settle the newer areas' owners and recheck sizes.
+**Next steps:** (1) the Zod ruling and the CI verdict; a failure goes to a fresh fix agent in `i18n-2` (slice 2's agent is at 279k). (2) Land wave 2, fold docs (hand-off's _Docs_: below), rotate. (3) Slice 12 (opus). (4) Before wave 4: the newer areas' owners, the sizes of slices 3 to 7.
+
+**Slice 2's deviations (2026-11-30):** Zod messages stay English and the display finds the Spanish by matching the English (`messageKey.ts`): the PRD says keys. Pending a skeptic; unless refused, slice 12 adds the missing test that every schema message a screen shows has its Spanish. Not run by the agent: existing component and integration tests, browser checks. The agent built once on d3fd0a67b: entry/root/app gzip 132,845/143,426/390,373 (app has 2,581 left). Not accepted as done: plurals and concatenation, locales outside the helpers, label maps no screen asks for.
 
 **Open from wave 1:** not run: `phase2 roundtrip live-notes ui` and the lean suite (never `--suite` without asking; name the checks, one `risa browser <name>` a run). Unchecked: a signed-in `/app` from a service-worker shell cached in the other language. Unwritten tests: the preference at a real sign-in, sign-out, the 4 s wait, `ignoreVary`. Bundle after slice 1 (entry/root/app gzip): 132,141/142,725/385,724; ceilings 139,984/148,730/392,954 (slice 11 compares).
 
@@ -24,19 +26,20 @@
 
 **Plan drift (the plan is from 2026-11-21; 8,821 commits since).** Commands it names: `pnpm prd …` is now `risa …`. "Appointment" is "Event" on screens. Areas newer than the plan, owner to settle before wave 3 (slice 7 takes "any remaining `/app` route" by default): `booklet`, `tags`, `setup` and the getting-started card, `jot`, `care-periods`, account security, the connectors' consent screens. Recheck sizes of slices 3 to 7 before spawning; a slice over budget goes back to the planner. Slice 8's migration is generated on the base then.
 
-| Slice | Wave | State       | Merge into `prd/i18n` (slice commits) |
-| ----- | ---- | ----------- | ------------------------------------- |
-| 1     | 1    | landed      | 2011a9c90 (ae4155442..70e6d4252)      |
-| 2     | 2    | in flight   |                                       |
-| 3     | 3    | not started |                                       |
-| 4     | 3    | not started |                                       |
-| 5     | 3    | not started |                                       |
-| 6     | 3    | not started |                                       |
-| 7     | 4    | not started |                                       |
-| 8     | 4    | not started |                                       |
-| 9     | 4    | not started |                                       |
-| 10    | 4    | not started |                                       |
-| 11    | 5    | not started |                                       |
+| Slice | Wave | State        | Merge into `prd/i18n` (slice commits) |
+| ----- | ---- | ------------ | ------------------------------------- |
+| 1     | 1    | landed       | 2011a9c90 (ae4155442..70e6d4252)      |
+| 2     | 2    | merged, part | 0896cbaf1 (4ead1f67e..d3fd0a67b)      |
+| 3     | 4    | not started  |                                       |
+| 4     | 4    | not started  |                                       |
+| 5     | 4    | not started  |                                       |
+| 6     | 4    | not started  |                                       |
+| 7     | 5    | not started  |                                       |
+| 8     | 5    | not started  |                                       |
+| 9     | 5    | not started  |                                       |
+| 10    | 5    | not started  |                                       |
+| 11    | 6    | not started  |                                       |
+| 12    | 3    | not started  |                                       |
 
 **Start conditions:** `list-filters` (last item B-249), `planner-2` (last item B-248), the current `quick-fixes` wave and `simple-mode` (last item B-221; it renames every `simple*` file to `easy*`) are in `dev`. This PRD sweeps every user-facing file, so it **runs alone**: beside it only tooling-only work, and `quick-fixes` slices that the orchestrator checks against the wave's folders first.
 
@@ -75,9 +78,10 @@ Fold into the area docs at landing:
 
 - **Wave 1: slice 1** (the machinery, end to end, proven on the sign-in pages).
 - **Wave 2: slice 2** (the shared pieces every sweep needs).
-- **Wave 3: slices 3, 4, 5, 6** together (app frame and groups; timeline; medications; the Planner side).
-- **Wave 4: slices 7, 8, 9, 10** together (the rest of the app; emails and invites; calendar text; the public site). Slices 8, 9 and 10 depend only on slice 2 and may join wave 3 if the orchestrator has room.
-- **Wave 5: slice 11** (close out).
+- **Wave 3: slice 12** (what slice 2 left; added 2026-11-30 when slice 2 came back over budget).
+- **Wave 4: slices 3, 4, 5, 6** together (app frame and groups; timeline; medications; the Planner side).
+- **Wave 5: slices 7, 8, 9, 10** together (the rest of the app; emails and invites; calendar text; the public site). Slices 8, 9 and 10 depend only on slice 2 and may join wave 4 if the orchestrator has room.
+- **Wave 6: slice 11** (close out).
 - **Ownership:** a sweep slice owns its route folders, its `components/<area>/` and `lib/<area>/` folders, and its own namespaces (English and Spanish). It adds to `common` only through slice 2's file by appending keys at the end of its own region (slice 2 lays out one region per sweep slice). Shared `ui/` and the format helpers are slice 2's; a sweep slice that finds English left in them reports it instead of editing.
 - **The lint rule** is installed in slice 1 and switched on folder by folder: each sweep slice turns it on (as an error) for the folders it owns once they're clean. Slice 11 turns it on for everything left.
 - **Stacks:** slice 1 needs a stack (server rendering, the cookie, a browser check). The rest are stackless.
@@ -148,7 +152,32 @@ The shared `ui/` components and the `common` namespace: every literal in `compon
 - [ ] No `n === 1 ? … : …` plural or sentence concatenation remains in shared code.
 - [ ] Every existing test passes with its expected text unchanged. `pnpm check` passes.
 
-**Blocked by:** slice 1. **Blocks:** slices 3–11.
+**Blocked by:** slice 1. **Blocks:** slices 12 and 3–11.
+
+---
+
+## Slice 12: The rest of the shared pieces
+
+Stack: no · Model: opus · Reads: docs/domain/components.md, docs/domain/data-layer.md, docs/domain/i18n.md · Tests: unit, component
+
+Added 2026-11-30: slice 2 came back over budget, and this is what it left. Runs before every sweep. If it won't fit one slice, do parts 1 and 2 first and hand back the rest.
+
+### What to build
+
+1. **Sentence builders** (`medicationDisplay`, `medicationPass`, `repeatRule`, `todoDisplay`, `conditionChange`, `intervalRule`, vitals' readings, `quickEntryPreview`, `searchResults`, `todoUndo`, `visitPrep`, `liveNow`, `memberContact`, `emergencyList`, `importWording`, `allergies`, `RepeatField`, `TagChips`, `DeleteTagDialog`, `EditorAvatars`): whole-sentence keys with plural forms, through a translate function and language that default to English, so the connector, emails and calendar text don't change. Screen-only ones under `routes/` stay for their sweep slice.
+2. **Locales:** shared code under `lib/`, `components/` and `packages/data/src/domain/` formats through `lib/core/format` (or takes a locale); machine formats are named in a comment. `formatRelative`, `formatList` and `formatNumber` gain callers or are removed.
+3. **Label maps:** one way for a screen to ask for a translated label; the missing maps (roles' `sees`, `changes`, `inProse`, months, reminder leads, list and filter labels); drop the English-constant route where no server or staff caller needs it.
+4. **Bundle and loading:** find what grew the `app` group by 4,649 and split `labels` (or load it lazily) so the sweeps have room; signed-out Spanish pages load only `public`, and a failing `app` chunk doesn't fail a signed-out switch.
+5. **Gaps:** a test that every schema message a screen can show has its Spanish (reworded messages must fail it); in Settings, a newer language choice mustn't report the older one as failed, nor a failed save put back the wrong language, with a component test of the save order; check which `assistantActionService` codes quick entry reaches.
+
+### Acceptance criteria
+
+- [ ] No `n === 1 ? … : …` plural or sentence concatenation remains in shared code (list any exception with why).
+- [ ] Unit tests of the builders in `en` and `es`, one, two and zero.
+- [ ] `app` is under 388,500 gzip after `pnpm build:budget`, with the figures in the hand-off.
+- [ ] Every existing test passes with its expected text unchanged. `pnpm check` passes.
+
+**Blocked by:** slice 2. **Blocks:** slices 3–11.
 
 ---
 
