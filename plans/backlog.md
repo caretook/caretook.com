@@ -337,6 +337,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1217 | change | triaged | fixes-ui |  | The checked feeling tile looks quieter than its unchecked neighbours in dark |
 | B-1218 | bug | in-progress | fixes-bug | prd/fixes-bug | Todo page: after a refused Delete or skip, someone else's later delete sends you to the list silently instead of saying it was deleted |
 | B-1219 | bug | in-progress | fixes-bug | prd/fixes-bug | CI's hang watchdog keeps a stray timer for a file run in two zone projects, failing the shard once it passes 300 s |
+| B-1220 | bug | triaged | fixes-bug |  | Deleted medication's page still shows Edit and the actions menu, Delete included |
 
 ## Items
 
@@ -1927,6 +1928,7 @@ The legal pages (privacy, terms, health-data-privacy) are NOT part of this: B-35
 - commit:
 
 - 2026-11-29 (prd/fixes-bug): Found reading in fixes-bug slice 140, not tested: medication/route.tsx sets removedHere when Delete is sent and never clears it after a refusal. Clear it when the write is refused.
+- 2026-11-29 (prd/fixes-bug): Left after slice 141, by reading: a refusal is missed (the flag stays set) if the dialog is cancelled mid-write and another opened (fetcher.reset), Restart is sent mid-write, or the person becomes a viewer mid-write. The window is one local write.
 
 ### B-1216 · bug · Primary icons on a primary tint or a dark card are under 3:1 in dark
 
@@ -1965,3 +1967,12 @@ The legal pages (privacy, terms, health-data-privacy) are NOT part of this: B-35
 - 2026-11-29 (prd/code-health-7): scripts/ci/progress-reporter.mjs: onTestModuleStart/End key this.timers by the file path only. A component file in both web:components and web:components:ny (timelineHeader.browser.test.tsx) overlaps on a shard: the second start overwrites the first timer in the map, the first end clears the second's, and the first timer is never cleared. It fires 300 s after the file's first start with both projects' 33 of 33 long passed, and the verdict calls the file hung. Evidence: prd/code-health-7 runs 46348949183 and 46350046576 (components-5: both projects finished 03:57:28 and 03:57:59, stopped 04:01:45), prd/fixes-bug 46346568248. Fix: key by project name and file (testModule.project.name), or count starts; a test in scripts/ci/ with two modules of one path. Explains this hang noted on B-752, a separate one from timelineJump's. Wants to land soon: it blocks landings at random (blame's narrowed run is never past 300 s, so it names the branch).
 - 2026-11-29 (prd/code-health-7): prd/code-health-7 waits for this in dev to land (its five slices are merged; only this stop fails its components run).
 - 2026-11-29 (Robert Bo Davis): Backlog session, 2026-11-29: confirmed by reading (timers keyed by file only). Moved from fixes-tooling to fixes-bug because no lane is free for fixes-tooling and it blocks code-health-7's landing and can stop the 06:01 staging candidate's CI.
+
+### B-1220 · bug · Deleted medication's page still shows Edit and the actions menu, Delete included
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-29 (prd/fixes-bug): Found in fixes-bug slice 141, by reading, not tested: medication/route.tsx gates the header's actions on canWrite only, not on deleted (the tags and editors beside it are gated). Delete there answers ok and writes nothing. Check what Edit and Restart do on it; the comments saying the row unmounts the actions are wrong until then.
