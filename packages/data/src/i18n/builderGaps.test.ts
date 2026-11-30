@@ -76,8 +76,7 @@ describe("doses, in English and Spanish", () => {
   });
 
   it("name the slot a dose answers, if any", () => {
-    const slot = (scheduledFor?: string) =>
-      both((w) => m.doseSlotText({ scheduledFor } as Parameters<typeof m.doseSlotText>[0], w));
+    const slot = (scheduledFor?: string) => both((w) => m.doseSlotText({ scheduledFor }, w));
     expect(slot()).toEqual([null, null]);
     expect(slot("08:00")).toEqual(["8:00 dose", "Dosis (8:00)"]);
   });
