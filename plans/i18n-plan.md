@@ -62,7 +62,7 @@
 | 50    | 13   | landed       | a24fd6936 |
 | 51    | 13   | landed       | 40b823eb8 |
 | 19    | 14   | started      |           |
-| 20    | 14   | started      |           |
+| 20    | 14   | handed off   |           |
 | 21    | 14   | started      |           |
 | 59    | 14   | started      |           |
 | 22    | 15   | not started  |           |
