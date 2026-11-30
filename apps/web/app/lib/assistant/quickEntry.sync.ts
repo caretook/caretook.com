@@ -54,7 +54,7 @@ import { duePasses, givenAllWrites } from "@caretook/data/schema";
 // slots on its day, as one round. A todo (`addTodo`) is checked as
 // `createTodo` checks it (`plannedTodo`) and written in the same transaction;
 // it isn't an entry. Its `eventId` is written as a link row
-// (`timeline_entry_todo`), never `todo.event_id`. A symptom adds its name's catalog row when the group
+// (`timeline_entry_todo`). A symptom adds its name's catalog row when the group
 // has none, and a deleted name saves as its replacement (`addSymptomTypeIn`). A refused action refuses the batch, naming
 // the action it was.
 
@@ -189,12 +189,11 @@ export const runActions = async (
     if (action.type === "addTodo") {
       if (!writer) return refuseAt("You don't have permission to do that.", index);
       const { type: _type, ...input } = action;
-      // Checked as before (a live event in the group), but the event is a
-      // link row, never the old `event_id` column.
+      // Checked as the form checks it (a live event in the group); the event is a link row.
       const todo = await plannedTodo(db, groupId, input);
       if (!todo.ok) return refuseAt(todo.error, index, todo.issues);
       const link = input.eventId ? entryTodoRow(db, groupId, input.eventId, todo.row.id) : null;
-      planned.push({ todo: { ...todo.row, eventId: null }, ...(link && { link }) });
+      planned.push({ todo: todo.row, ...(link && { link }) });
       continue;
     }
     const content = timelineEntryContentZSchema.safeParse(contentOf(action, timeZone));

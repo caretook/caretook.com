@@ -396,7 +396,6 @@ export const todos = sqliteTable(
     doneBy: text("done_by"),
     providerId: text("provider_id"),
     medicationId: text("medication_id"),
-    eventId: text("event_id"),
     deletedAt: text("deleted_at"),
     createdAt: text("created_at"),
     updatedAt: text("updated_at"),
