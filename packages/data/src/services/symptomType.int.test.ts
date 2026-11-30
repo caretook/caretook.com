@@ -1,5 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createUser, createWorld, ok } from "../../test/fixtures";
 import { SYSTEM_USER } from "../constants";
 import { getDb, withTransaction } from "../db";
@@ -235,6 +236,36 @@ describe("backfill", () => {
       .from(timelineEntrySchema)
       .where(eq(timelineEntrySchema.id, entry!.id));
     expect(after).toEqual({ ...entry, symptomTypeId: symptomTypeId(g.groupId, "sore wrist") });
+  });
+
+  // No statement reaches Postgres: 500 real groups take seconds to fill and
+  // delete, the more so the fuller the worker's database is. The pool answers
+  // with rows as Drizzle asks for them, arrays of columns.
+  it("adds a whole batch of groups' defaults within a statement's parameter limit", async () => {
+    const ids = Array.from({ length: 500 }, () => randomUUID());
+    const inserts: unknown[][] = [];
+    const unread = [...ids];
+    const answer = (text: string, params: unknown[]) => {
+      if (/^select .* from "care_group"/.test(text)) return unread.splice(0).map((id) => [id]);
+      if (/^select .* from "timeline_entry"/.test(text)) return [];
+      if (!text.startsWith('insert into "symptom_type"')) throw new Error(`Unexpected statement: ${text}`);
+      inserts.push(params);
+      return params.filter((_, i) => i % 6 === 0).map((id) => [id]);
+    };
+    const query = vi
+      .spyOn(getDb().$client, "query")
+      .mockImplementation((({ text }: { text: string }, params: unknown[]) =>
+        Promise.resolve({ rows: answer(text, params) })) as never);
+    try {
+      const summary = ok(await symptomTypeService.backfill());
+      const want = ids.flatMap((id) => DEFAULT_SYMPTOMS.map((name) => symptomTypeId(id, name)));
+      expect(summary).toMatchObject({ groups: ids.length, defaults: want.length });
+      // Postgres's protocol counts a statement's parameters in 16 bits.
+      for (const params of inserts) expect(params.length).toBeLessThanOrEqual(65_535);
+      expect(inserts.flatMap((params) => params.filter((_, i) => i % 6 === 0))).toEqual(want);
+    } finally {
+      query.mockRestore();
+    }
   });
 });
 
