@@ -22,8 +22,10 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+| Slice | Item   | State                         | Merge |
+| ----- | ------ | ----------------------------- | ----- |
+| 139   | B-1209 | started, agent spawned (opus) |       |
+| 140   | B-1214 | started, agent spawned (opus) |       |
 
 **Wave 51 landed** (2026-11-29): PR #477 (dev a2fb88093), Codex out of credits (--no-review), CI components green (run 46339831504, and 46341335788 on the synced tip). Browser checks by name (before the sync): sign-in, first-sync, session-end, invites, marketing, app-shell pass; phase2, roundtrip, live-notes not run. To-test `2026-11-29-2137-fixes-bug.md`. Merged: 130 B-1194 (36876cfc1), 132 B-1198 (ac10a980f), 133 B-1191 (8c79139d2). 131 (B-1195) withdrawn. Docs folded (auth, api, notifications). Slice worktrees removed. Report filed, with the two denials.
 
@@ -31,9 +33,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 53 landed** (2026-11-29): PR #483 (dev a8249d0be), Codex out of credits (--no-review), CI components green on c7822703 (run 46347712384; the first, 46346568248, stopped on a hang, noted on B-752); unsynced tip, merge typechecked. Browser checks by name: sign-in, invites, marketing, session-end, first-sync, app-shell, ui pass. To-test `2026-11-29-2240-fixes-bug.md`. Merged: 136 B-1206 (5baa255ac), 137 B-1197 (26b94d709). 138 (B-1208) cancelled. Docs folded (marketing, ui-kit). Report filed with B-1197's values. Slice worktrees removed. B-1195 closed by default (a616).
 
-Idle hand-over after wave 53: no slice in flight.
-
-**Next, wave 54:** slice 139 (B-1209, hamburger menu motion; written, claimed, in _Wave 54_): `docs/domain/components.md` Motion, `MarketingHeader.tsx`, the account pages use it too. B-1214 (medication delete may leave its page open) is new and read-only; needs its slice (next number from `risa status-trim fixes-bug --next`) and its first step, checking the edit sheet's gone handling. B-1214's note says B-1205 (the period page's race) fixed the same thing with `useDeletePeriod`: reuse it. `slice/fixes-bug/131` holds only reverted commits: deleting it is the user's word.
+**Wave 54 running:** 139 (B-1209) and 140 (B-1214: the orchestrator's reading says both callers are already safe, so test first; `useDeletePeriod` is only on prd/fixes-tooling, not dev). Sync needed no merge. `slice/fixes-bug/131` holds only reverted commits: deleting it is the user's word.
 
 **Held:** B-750, B-752 (ci-flakes); B-1046 open for report 2. A denied agent edit goes to the user, never to another agent or route. `risa browser` takes one check per call; `risa serve fixes-bug --restart` needs the name.
 
@@ -1555,3 +1555,13 @@ Edits the header slice 136 reuses. `MarketingHeader`'s menu below `md` appears a
 - The menu's content, links, Escape, focus return and close-on-choose don't change, and neither does `md` and up. It works the same on the account pages (slice 136). No script-driven animation, no dependency; a prerendered page shows no flash or motion on load.
 - The header doesn't shift the page's content differently from today.
 - Component tests: opening and closing end in the right state; a closed menu's links are unreachable by Tab, also mid-close; a quick double tap; reduced motion has no transition.
+
+### Slice 140: deleting a medication leaves its page and sheet, even when the live row is first (B-1214)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/medications.md · Tests: component · Model: opus
+
+Prove it first. The orchestrator's reading says both callers of `MedicationStatusActions` are already safe: `medication/route.tsx` leaves on the live row (`removedHere`, set by `onSubmit`), and `medications/edit/route.tsx` closes on its own `gone` effect and keeps the actions mounted.
+
+- Component tests in `medicationForm.browser.test.tsx` (the page and the sheet): the live query shows the delete before the action answers, and the action answers before the live query; each ends on the list, once, with the medication gone, and the sheet asks no "Discard changes?". Make the order certain (hold the write's answer, or the query), never by timing; check an existing test doesn't already cover a case.
+- If all pass, change no app code: hand off with the tests only. If one fails, the smallest fix in that route or the component (the pattern: the caller that stays mounted owns the outcome, as `medication/route.tsx` does), never in `routes/app/groups/period/` (fixes-tooling's).
+- A refused delete changes nothing and keeps its message.
