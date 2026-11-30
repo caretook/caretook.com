@@ -165,6 +165,14 @@ const mailState = async (id: string) => {
   return row;
 };
 
+const sentAtOf = async (id: string) => {
+  const [row] = await getDb()
+    .select({ sentAt: notificationOutboxSchema.sentAt })
+    .from(notificationOutboxSchema)
+    .where(eq(notificationOutboxSchema.id, id));
+  return row!.sentAt;
+};
+
 describe("deleting a care group", () => {
   it("empties every care table for the group and its invites; consent and the audit entry stay", async () => {
     const { u, groupId, name } = await setup();
@@ -291,6 +299,19 @@ describe("deleting a care group", () => {
       expect(await mailState(id)).toEqual({ status: "skipped", lastError: "groupDeleted" });
     expect(await mailState(other)).toEqual({ status: "pending", lastError: null });
     expect(await mailState(sent)).toEqual({ status: "sent", lastError: null });
+  });
+
+  it("gives skipped mail its sentAt, which the purge goes by", async () => {
+    const { u, groupId, name } = await setup();
+    const waiting = await queueMail(`reminder:${u.owner.user.id}:${groupId}:entry:${randomUUID()}:60:x`);
+    const other = await queueMail(`groupInvite:${randomUUID()}:hash`);
+
+    ok(await careGroupService.remove(u.owner.ctx, { groupId, confirmName: name }));
+
+    const sentAt = await sentAtOf(waiting);
+    expect(sentAt).not.toBeNull();
+    expect(Math.abs(Date.now() - new Date(sentAt!).getTime())).toBeLessThan(5 * 60_000);
+    expect(await sentAtOf(other)).toBeNull();
   });
 
   it("skips the group's waiting join mail, a decline included, and leaves another group's alone", async () => {
