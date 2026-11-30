@@ -15,16 +15,16 @@ Small tooling fixes: scripts, checks, tests and flakes. There is no PRD: this pl
 
 - **Run of 2026-11-29 (evening, dispatcher):** synced dev; two new waiting flakes, B-1122 (resetStaging int test timed out at 60 s) and B-1137 (medicationTags filter, an extra URL param; a recurrence after slice 129). **Wave 23:** slices 131 (B-1122) and 132 (B-1137), both opus. Neither touches fixes-ui's hot files. Slice 131: the wipe's N² cost came from `timeline_entry_rescheduled_to_fk`'s ON DELETE SET NULL with no index on `(group_id, rescheduled_to)` (10k leftover entries: 5.5 s to 0.6 s); migration 0058 adds a partial index (renumber on a clash at landing); the test stays quarantined (`scripts/ci/quarantine.txt`) until `risa ci` clears it. To fold: data-layer.md (a foreign key's check needs an index on its key columns). Slice 132: a real bug in `ui/SearchFilterBar` (slice 129's open case): a keystroke during a filter choice's transition built its search from the stale rendered location and wrote the old `status` back; it now reads the router's pending or current location (via `UNSAFE_DataRouterContext`, as `useSheetExit` does); a new test reproduces it; B-1137's quarantine entry stays for `risa ci`. To fold: ui-kit.md.
 - **Wave 23 landed** (2026-11-29) as 5632b9a through PR #441 at full (run 46305932023 green on c627b6a3; after `risa sync --force` for the live B-1103 brake notice, a components recheck 46306724966 on the synced tip 20d9d43; **Codex out of credits: not reviewed**, landed `--no-review`); to-test/2026-11-29-1537-fixes-tooling.md. Folded data-layer.md and ui-kit.md (trimmed to budget). Land refuses a PR head behind the local tip: run `risa pr` after a sync.
-- **Wave 24** (new run, dispatcher, 2026-11-29 late evening; landing mode unchanged): slices 133 (B-1156), 134 (B-1178), 135 (B-1205), all opus, side by side. No overlap with quick-entry-4's or fixes-bug's hot files. Slice 133: a tap before the last move's week rendered asked for that same week again (a real bug for a quick tapper; deterministic with the loader held, CI's own timing inferred); `WeekPicker` now counts from the week last asked for. Its three controls became buttons, not links (say so in the landing report). It also touches `components/print/weekly/`, so `medicationPages.browser.test.tsx` (booklet) first runs in the wave's CI. To fold: medications.md if it has room.
+- **Wave 24** (new run, dispatcher, 2026-11-29 late evening; landing mode unchanged): slices 133 (B-1156), 134 (B-1178), 135 (B-1205), all opus, side by side. No overlap with quick-entry-4's or fixes-bug's hot files. Slice 133: a tap before the last move's week rendered asked for that same week again (a real bug for a quick tapper; deterministic with the loader held, CI's own timing inferred); `WeekPicker` now counts from the week last asked for. Its three controls became buttons, not links (say so in the landing report). It also touches `components/print/weekly/`, so `medicationPages.browser.test.tsx` (booklet) first runs in the wave's CI. To fold: medications.md if it has room. Slice 134: count and cleanup scoped by TAG, read from `note_document.text` and the pending Yjs update. Slice 135: a real screen bug (the delete's fetcher lived in `PeriodActions`, which unmounts when the live track drops the period first, leaving the user on the deleted notice); `useDeletePeriod` now owns it in the page (user-visible: say so in the report). All three merged; next: sync, the components CI run, PR, land.
 - **Waiting triaged items:** none beyond wave 24's.
 - **Watch:** wait on a check with `risa wait check`; confirm any failure alone 3x before calling it a flake. Agent shells need Node 24 first on PATH (`$HOME/.nvm/versions/node/v24.*/bin`).
 - Gotchas: this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`).
 
-| Slice | Item   | State   | Merge     |
-| ----- | ------ | ------- | --------- |
-| 133   | B-1156 | merged  | 12a3c5d39 |
-| 134   | B-1178 | merged  | b7c263dcb |
-| 135   | B-1205 | started |           |
+| Slice | Item   | State  | Merge     |
+| ----- | ------ | ------ | --------- |
+| 133   | B-1156 | merged | 12a3c5d39 |
+| 134   | B-1178 | merged | b7c263dcb |
+| 135   | B-1205 | merged | 564cc5228 |
 
 ## Wave 1
 
