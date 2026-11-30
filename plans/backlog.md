@@ -259,6 +259,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1204 | change | triaged | data-rights-3 |  | No integration test calls account.delete and account.deleteBlockers through the router (only the service and the card are tested) |
 | B-1207 | bug | triaged | data-rights-3 |  | Group deletion mail leftovers: a non-sensitive row in sending keeps its body until the purge, a batch already claimed can still send once, and the purge's undated statement was never EXPLAINed |
 | B-1230 | bug | triaged | fixes-tooling |  | CI component shards run close to their 360 s cutoff: a run with every test passing can fail on time |
+| B-1231 | bug | triaged | fixes-bug |  | Settings saves aren't queued: two quick changes can reach the server out of order and keep the older, and a save refused for a lost session says it couldn't be saved yet is sent after the next sign-in |
 
 ## Items
 
@@ -1081,3 +1082,12 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 - commit:
 
 - 2026-11-30 (prd/i18n): Seen on prd/i18n run 46393929014 (tip d792c2f5, 2026-11-30): components-5, 61 files and 649 tests all passed, step 362 s against the 360 s cutoff (aim 300 s); shards 3 and 4 warned at 310 and 339 s. Whole-job shard times over the five CI runs before it (job seconds, not the step's): 226 to 380, varying by runner. Cause not established: runner noise or growth in the suite. Slowest file in that shard: timelineHeader.browser.test.tsx, listed twice at 44 s and 43 s.
+
+### B-1231 · bug · Settings saves aren't queued: two quick changes can reach the server out of order and keep the older, and a save refused for a lost session says it couldn't be saved yet is sent after the next sign-in
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-30 (prd/i18n): Found by i18n slice 43, read in apps/web/app/lib/app-shell/me.ts (saveSettings), not reproduced. (1) Each saveSettings sends at once with no order: needs a queue or a version. (2) An UNAUTHORIZED keeps the change pending (meant for after the next sign-in, see isSignedOut) but rejects, so the Language page puts the old language back while the picker follows the pending one: either report it as pending or drop it.
