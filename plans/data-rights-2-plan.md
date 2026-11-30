@@ -10,7 +10,7 @@
 
 **Landing mode:** run everything through (started by the dispatcher, 2026-11-29): start every ready slice, land each green wave, ask only real questions (`risa ask`). Wave gate: a requested CI run (`risa ci run <tier> --wait`), which replaces the quick checks named below.
 
-**Now:** wave 1 (slices 1 and 3): both merged, wave CI run requested; slices 2 and 4 started (2026-11-29), agents on opus. Slice 1's agent: `leaveSteps` must run before the account row goes, with the `tx` from `withTransaction`, and leaves the membership row and the last-owner check to the caller. Slice 3: the file has no size cap; viewers and Easy roles get no `careRecipientDetailsSchema` rows (RBAC hides them in the app too), so the criterion was corrected (say so in the landing report). `risa anchors` lists only things the plan creates.
+**Now:** wave 1 (slices 1 and 3): both merged, CI integration green on 379cdb19 (run 46333877878), dev synced in 908125c63; next: CI on the synced tip, app-shell browser check, PR, Codex, land; slices 2 and 4 started (2026-11-29), agents on opus. Slice 1's agent: `leaveSteps` must run before the account row goes, with the `tx` from `withTransaction`, and leaves the membership row and the last-owner check to the caller. Slice 3: the file has no size cap; viewers and Easy roles get no `careRecipientDetailsSchema` rows (RBAC hides them in the app too), so the criterion was corrected (say so in the landing report). `risa anchors` lists only things the plan creates.
 
 | Slice | Wave | State   | Merge into `prd/data-rights-2` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
