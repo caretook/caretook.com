@@ -10,6 +10,7 @@ import * as devices from "./route";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
+import { applyLanguage } from "~/lib/i18n/language";
 import { COPIED, mcpUrl, OFF_NOTE, VIEWER_NOTE } from "../../../../lib/connectors/connectGuide";
 import { OFFLINE_DEVICES } from "./devices";
 
@@ -396,4 +397,18 @@ describe("the Devices page's connect guide", () => {
     await expect.element(page.getByText(OFFLINE_DEVICES)).toBeVisible();
     expect(guide()).toBeNull();
   });
+});
+
+test("in Spanish: the confirm, what it did, and the page following a switch back", async () => {
+  await applyLanguage("es");
+  const server = authServer([THIS, PHONE], "this");
+  await renderWithDevice({ route: ROUTES, url: URL, api: server.api, fixtures: [fx.group()] });
+  await expect.element(page.getByRole("heading", { name: "Dispositivos", level: 1 })).toBeVisible();
+  await userEvent.click(page.getByRole("button", { name: /^Cerrar sesión en .*, última actividad: / }));
+  const dialog = page.getByRole("dialog", { name: /^¿Cerrar sesión en .*\?$/ });
+  await userEvent.click(dialog.getByRole("button", { name: "Cerrar sesión" }));
+  await expect.element(page.getByRole("status").filter({ hasText: /^Se cerró la sesión en / })).toBeVisible();
+  expect(server.revoked).toEqual([PHONE.token]);
+  await applyLanguage("en");
+  await expect.element(page.getByRole("heading", { name: "Devices", level: 1 })).toBeVisible();
 });

@@ -1,14 +1,13 @@
 import type { Route } from "./+types/route";
 
-import { common } from "@caretook/data/i18n";
 import { loadSettings } from "~/lib/app-shell/me";
 import { sessionContext } from "~/lib/auth/session";
-import { textOf } from "~/lib/i18n/text";
+import { settingsMeta } from "../settingsTitle";
 import { LanguageChoice } from "./LanguageChoice";
 
 // `/app/settings/language`. Shared by web + native: client-only data.
 
-export const meta = () => [{ title: `${textOf(common)("language.label")} · Settings · Caretook` }];
+export const meta = () => settingsMeta("language");
 
 export async function clientLoader({ request, context }: Route.ClientLoaderArgs) {
   const { user } = context.get(sessionContext);

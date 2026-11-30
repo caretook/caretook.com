@@ -1,11 +1,13 @@
 import type { DevicesActionResult } from "./route";
 import type { DeviceRow } from "./devices";
 
+import { settings } from "@caretook/data/i18n";
 import { LogOut, Monitor, Smartphone } from "lucide-react";
 import { useState } from "react";
 import { useFetcher } from "react-router";
 import { Badge, Button, ConfirmDialog, EmptyState, List, ListRow, Message } from "~/components/ui";
-import { formatAgo } from "~/lib/core/format";
+import { useFormat } from "~/lib/i18n/useFormat";
+import { useText } from "~/lib/i18n/useText";
 
 const MOBILE = /\b(iPhone|iPad|Android)\b/;
 
@@ -14,6 +16,8 @@ type Pending = { kind: "one"; device: DeviceRow } | { kind: "others" } | null;
 
 /** The account's sessions, this device first; Sign out on each other one, then Sign out everywhere else. */
 export function DeviceList({ devices }: { devices: DeviceRow[] }) {
+  const t = useText(settings);
+  const format = useFormat();
   const fetcher = useFetcher<DevicesActionResult>();
   const [pending, setPending] = useState<Pending>(null);
   // What the last sign-out was, said once it has gone through.
@@ -24,10 +28,10 @@ export function DeviceList({ devices }: { devices: DeviceRow[] }) {
   const confirm = () => {
     if (!pending) return;
     if (pending.kind === "one") {
-      setAsked(`Signed out ${pending.device.label}.`);
+      setAsked(t("devices.signedOut", { device: pending.device.label }));
       void fetcher.submit({ intent: "signOut", id: pending.device.id }, { method: "post" });
     } else {
-      setAsked("Signed out everywhere else.");
+      setAsked(t("devices.signedOutOthers"));
       void fetcher.submit({ intent: "signOutOthers" }, { method: "post" });
     }
     setPending(null);
@@ -48,10 +52,10 @@ export function DeviceList({ devices }: { devices: DeviceRow[] }) {
                   <Button
                     size="sm"
                     disabled={busy}
-                    aria-label={`Sign out ${d.label}, last active ${formatAgo(d.lastActive)}`}
+                    aria-label={t("devices.signOutOf", { device: d.label, when: format.ago(d.lastActive) })}
                     onClick={() => setPending({ kind: "one", device: d })}
                   >
-                    Sign out
+                    {t("devices.signOut")}
                   </Button>
                 )
               }
@@ -64,9 +68,9 @@ export function DeviceList({ devices }: { devices: DeviceRow[] }) {
                   </p>
                   <p className="text-muted text-sm">
                     {d.current ? (
-                      <Badge tone="primary">This device</Badge>
+                      <Badge tone="primary">{t("devices.current")}</Badge>
                     ) : (
-                      <>Last active {formatAgo(d.lastActive)}</>
+                      t("devices.lastActive", { when: format.ago(d.lastActive) })
                     )}
                   </p>
                 </div>
@@ -83,25 +87,29 @@ export function DeviceList({ devices }: { devices: DeviceRow[] }) {
             disabled={busy}
             onClick={() => setPending({ kind: "others" })}
           >
-            Sign out everywhere else
+            {t("devices.signOutOthers")}
           </Button>
         </div>
       ) : (
-        <EmptyState>You&apos;re not signed in anywhere else.</EmptyState>
+        <EmptyState>{t("devices.none")}</EmptyState>
       )}
-      <Message>{busy ? "Signing out…" : fetcher.data?.ok ? (asked ?? "") : ""}</Message>
+      <Message>{busy ? t("devices.signingOut") : fetcher.data?.ok ? (asked ?? "") : ""}</Message>
       {fetcher.state === "idle" && fetcher.data && !fetcher.data.ok && (
         <Message tone="error">{fetcher.data.error}</Message>
       )}
       <ConfirmDialog
         open={!!pending}
-        title={pending?.kind === "one" ? `Sign out ${pending.device.label}?` : "Sign out everywhere else?"}
+        title={
+          pending?.kind === "one"
+            ? t("devices.signOutTitle", { device: pending.device.label })
+            : t("devices.signOutOthersTitle")
+        }
         message={
           pending?.kind === "one"
-            ? "It goes to sign-in the next time it's online, and stops getting updates within 15 minutes."
-            : `${others.length === 1 ? "The other device goes" : `All ${others.length} other devices go`} to sign-in the next time they're online. This device stays signed in.`
+            ? t("devices.signOutMessage")
+            : t("devices.signOutOthersMessage", { count: others.length })
         }
-        confirmLabel="Sign out"
+        confirmLabel={t("devices.signOut")}
         onConfirm={confirm}
         onClose={() => setPending(null)}
       />
