@@ -1,4 +1,3 @@
-import type { z } from "zod";
 import type {
   DoseDetails,
   DueDose,
@@ -47,6 +46,7 @@ import {
 } from "../models";
 import { isSystemUser, rejectError } from "../permissions";
 import { asCreated, unchanged } from "./upserted";
+import { invalid } from "./invalid";
 import { enqueue as enqueueCalendarPush } from "./calendarSyncService";
 import {
   ensure as ensureSymptomType,
@@ -59,12 +59,6 @@ import { FUTURE_DATE_MESSAGE, isTooFarAhead, SERVER_FUTURE_SKEW_MS } from "../do
 export const schemaName = timelineEntryModel.schemaName;
 
 type K = typeof schemaName;
-
-const invalid = (error: z.ZodError) =>
-  newError({
-    code: "timelineEntryService:invalid",
-    meta: { issues: error.issues.map(({ path, message }) => ({ path: path.join("."), message })) },
-  });
 
 const notFound = () => newError({ code: "timelineEntryService:notFound" });
 
@@ -189,10 +183,7 @@ const toIsoOrNull = (value: string | null | undefined) => (value ? toIso(value) 
  */
 const refuseFuture = (kind: string, occurredAt: string) =>
   isTooFarAhead(kind, occurredAt, new Date(), SERVER_FUTURE_SKEW_MS)
-    ? newError({
-        code: "timelineEntryService:invalid",
-        meta: { issues: [{ path: "occurredAt", message: FUTURE_DATE_MESSAGE }] },
-      })
+    ? invalid("timelineEntryService:invalid", [{ path: ["occurredAt"], message: FUTURE_DATE_MESSAGE }])
     : null;
 
 /**
@@ -523,7 +514,7 @@ export type EntryWriteOptions = { via?: string | null };
 export const create = (ctx: ServiceContext, input: TimelineEntryCreateInput, opts: EntryWriteOptions = {}) =>
   withTransaction(async (tx) => {
     const parsed = timelineEntryCreateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("timelineEntryService:invalid", parsed.error);
     const { recipientId, details, ...data } = parsed.data;
 
     const refused = refuseSystemWritten(ctx, data.kind);
@@ -625,7 +616,7 @@ export const createMany = (
 
     const entries = [];
     for (const parsed of parsedAll) {
-      if (!parsed.success) return invalid(parsed.error);
+      if (!parsed.success) return invalid("timelineEntryService:invalid", parsed.error);
       const { recipientId, details, ...data } = parsed.data;
 
       const refused = refuseSystemWritten(ctx, data.kind);
@@ -716,7 +707,7 @@ export const update = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = timelineEntryUpdateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("timelineEntryService:invalid", parsed.error);
     const patch = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
 
     const existing = await timelineEntryModel.getById(id, { ...ctx, tx });
@@ -752,7 +743,7 @@ export const update = (
       seriesDetached: existing.seriesDetached,
       ...patch,
     });
-    if (!merged.success) return invalid(merged.error);
+    if (!merged.success) return invalid("timelineEntryService:invalid", merged.error);
     const { kind: _kind, ...content } = merged.data;
 
     // Checked only when the time moves, so an entry stored before the rule
@@ -956,7 +947,7 @@ export const anotherMembersDose = (ctx: ServiceContext, id: string) =>
 export const upsert = (ctx: ServiceContext, input: TimelineEntryUpsertInput) =>
   withTransaction(async (tx) => {
     const parsed = timelineEntryUpsertZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("timelineEntryService:invalid", parsed.error);
     const { id, groupId, recipientId, kind, title, body, occurredAt, timeZone, details } = parsed.data;
     // Appointment fields a device sent; ones it left out keep their value.
     const scheduling = Object.fromEntries(
@@ -1104,7 +1095,7 @@ const recordOwnDoseUpload = async (
 export const restoreOwn = (ctx: ServiceContext, id: string, input: TimelineEntryUpdateInput) =>
   withTransaction(async (tx) => {
     const parsed = timelineEntryUpdateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("timelineEntryService:invalid", parsed.error);
     const locked = await timelineEntryModel.lockId(id, tx);
     if (isError(locked)) return locked;
     const visible = await timelineEntryModel.getById(id, { ...ctx, tx, includeDeleted: true });
@@ -1132,7 +1123,7 @@ export const restoreOwn = (ctx: ServiceContext, id: string, input: TimelineEntry
       seriesDay: visible.seriesDay,
       seriesDetached: visible.seriesDetached,
     });
-    if (!merged.success) return invalid(merged.error);
+    if (!merged.success) return invalid("timelineEntryService:invalid", merged.error);
     const { title, body, details, place, cancelReason } = merged.data;
     const medication = await checkDoseMedication(ctx, tx, visible.groupId, details);
     if (medication) return medication;
