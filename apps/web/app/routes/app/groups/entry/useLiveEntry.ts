@@ -255,7 +255,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
           place: placeRef.current,
         });
         // Refused for the role: saved below as the single event an Easy helper may add (a viewer may not).
-        const notTheirs = !made.ok && made.error === forbidden.error;
+        const notTheirs = made === forbidden;
         if (!notTheirs) {
           saving.current = null;
           if (!made.ok) {
