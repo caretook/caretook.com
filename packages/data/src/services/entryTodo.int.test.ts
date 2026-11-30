@@ -13,11 +13,10 @@ import { isError } from "../errors";
 import { timelineEntryTodoModel } from "../models";
 import { entryTodoService, timelineEntryService, todoService } from ".";
 
-// Entry ↔ todo links: the migration's backfill from
-// `todo.event_id`, entryTodoService (roles, refusals, one row per pair, a
-// hard delete cascading), an old client's `todo.event_id` left as it was,
-// and reopening a repeating todo whose next has a link. Every test builds
-// its own group and users.
+// Entry ↔ todo links: the migration's backfill, entryTodoService (roles,
+// refusals, one row per pair, a hard delete cascading), an event's link rows
+// on a soft delete and an unlink, and reopening a repeating todo whose next
+// has a link. Every test builds its own group and users.
 
 const codeOf = (res: unknown) => (isError(res) ? res.code : "ok");
 const LA = "America/Los_Angeles";
@@ -55,28 +54,15 @@ const setup = async () => {
       .select({ id: timelineEntryTodoSchema.id, entryId: timelineEntryTodoSchema.entryId })
       .from(timelineEntryTodoSchema)
       .where(eq(timelineEntryTodoSchema.todoId, todoId));
-  /** A todo's `todo.event_id`, as Postgres holds it. */
-  const columnOf = async (todoId: string) => {
-    const { rows } = await getDb().$client.query<{ event_id: string | null }>(
-      "SELECT event_id FROM todo WHERE id = $1",
-      [todoId],
-    );
-    return rows[0]?.event_id;
-  };
-  /** A todo as an old client left it: `todo.event_id` written straight to the column, and the event's link row. */
-  const oldClientTodo = async (eventId: string) => {
+  /** A todo with the event's link row. */
+  const linkedTodo = async (eventId: string) => {
     const todo = await addTodo();
-    const { rowCount } = await getDb().$client.query("UPDATE todo SET event_id = $2 WHERE id = $1", [
-      todo.id,
-      eventId,
-    ]);
-    if (rowCount !== 1) throw new Error("todo not updated");
     ok(
       await entryTodoService.link(u.caretaker.ctx, { groupId: group.id, entryId: eventId, todoId: todo.id }),
     );
     return todo;
   };
-  return { ...world, entry, addTodo, linksOf, columnOf, oldClientTodo };
+  return { ...world, entry, addTodo, linksOf, linkedTodo };
 };
 
 describe("the migration's backfill", () => {
@@ -101,21 +87,28 @@ describe("the migration's backfill", () => {
   it("makes one row per todo with an event, with the id entryTodoId gives, and none for a todo without", async () => {
     const { u, group, recipient, entry } = await setup();
     const event = await entry("event");
-    // Stored as an old build left them: the column set, no link row.
     const [linked, unlinked] = [randomUUID().toUpperCase(), randomUUID()];
-    for (const [id, eventId] of [
-      [linked, event.id],
-      [unlinked, null],
-    ] as const)
-      await getDb().$client.query(
-        `INSERT INTO todo (id, group_id, recipient_id, title, event_id, created_by, updated_by)
-         VALUES ($1, $2, $3, 'Bring the insurance card', $4, $5, $5)`,
-        [id, group.id, recipient.id, eventId, u.caretaker.user.id],
-      );
 
     const client = await getDb().$client.connect();
     try {
       await client.query("BEGIN");
+      // The column and its key as the backfill found them; rolled back with the rest.
+      await client.query("ALTER TABLE todo DROP COLUMN IF EXISTS event_id");
+      await client.query("ALTER TABLE todo ADD COLUMN event_id uuid");
+      await client.query(
+        `ALTER TABLE todo ADD FOREIGN KEY (group_id, event_id)
+         REFERENCES timeline_entry (group_id, id) ON DELETE SET NULL (event_id)`,
+      );
+      // Stored as an old build left them: the column set, no link row.
+      for (const [id, eventId] of [
+        [linked, event.id],
+        [unlinked, null],
+      ] as const)
+        await client.query(
+          `INSERT INTO todo (id, group_id, recipient_id, title, event_id, created_by, updated_by)
+           VALUES ($1, $2, $3, 'Bring the insurance card', $4, $5, $5)`,
+          [id, group.id, recipient.id, eventId, u.caretaker.user.id],
+        );
       for (const statement of backfillStatements()) await client.query(statement);
       const { rows } = await client.query<{
         id: string;
@@ -231,20 +224,19 @@ describe("entryTodoService", () => {
   });
 });
 
-describe("an old client's todo.event_id", () => {
-  it("keeps a soft-deleted event's rows and the column as it was", async () => {
-    const { u, entry, linksOf, columnOf, oldClientTodo } = await setup();
+describe("an event's link rows", () => {
+  it("stay when the event is soft-deleted", async () => {
+    const { u, entry, linksOf, linkedTodo } = await setup();
     const event = await entry("event");
-    const todo = await oldClientTodo(event.id);
+    const todo = await linkedTodo(event.id);
     ok(await timelineEntryService.remove(u.caretaker.ctx, event.id));
-    expect(await columnOf(todo.id)).toBe(event.id);
     expect(await linksOf(todo.id)).toEqual([{ id: entryTodoId(event.id, todo.id), entryId: event.id }]);
   });
 
-  it("stays as it was when either of its todo's links is unlinked", async () => {
-    const { u, entry, columnOf, oldClientTodo } = await setup();
+  it("stay when another of the todo's links is unlinked, and go when their own is", async () => {
+    const { u, entry, linksOf, linkedTodo } = await setup();
     const [event, note] = [await entry("event"), await entry("note")];
-    const todo = await oldClientTodo(event.id);
+    const todo = await linkedTodo(event.id);
     ok(
       await entryTodoService.link(u.caretaker.ctx, {
         groupId: todo.groupId,
@@ -253,9 +245,9 @@ describe("an old client's todo.event_id", () => {
       }),
     );
     ok(await entryTodoService.unlinkPair(u.caretaker.ctx, note.id, todo.id));
-    expect(await columnOf(todo.id)).toBe(event.id);
+    expect(await linksOf(todo.id)).toEqual([{ id: entryTodoId(event.id, todo.id), entryId: event.id }]);
     ok(await entryTodoService.unlinkPair(u.caretaker.ctx, event.id, todo.id));
-    expect(await columnOf(todo.id)).toBe(event.id);
+    expect(await linksOf(todo.id)).toEqual([]);
   });
 });
 

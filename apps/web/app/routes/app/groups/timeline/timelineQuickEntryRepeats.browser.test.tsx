@@ -18,8 +18,8 @@ import { addDays, localDate } from "@caretook/data/domain";
 // Mon · Repeats weekly on Monday", Save writes one repeating todo, Undo takes
 // it back, and Edit opens the add-todo sheet with the repeat filled in,
 // writing nothing until its own Save. A repeat that doesn't parse opens the
-// sheet with none. And a todo naming an event writes a link row, never
-// `todo.event_id` (B-245). The parser's phrases are rows in quickEntry.test.ts.
+// sheet with none. And a todo naming an event writes a link row (B-245).
+// The parser's phrases are rows in quickEntry.test.ts.
 
 const ROUTES: DeviceRoute[] = [
   { path: "/app/groups/:groupId/timeline", module: timeline },
@@ -57,7 +57,6 @@ type TodoDbRow = {
   id: string;
   title: string;
   due_on: string | null;
-  event_id: string | null;
   repeat_rule: string | null;
   repeat_starts_on: string | null;
   repeat_id: string | null;
@@ -136,7 +135,7 @@ describe("quick entry makes a repeating todo", () => {
 });
 
 describe("a todo naming an entry (planner-3)", () => {
-  test("the runner writes a link row and no event_id, in the batch's one write", async () => {
+  test("the runner writes a link row, in the batch's one write", async () => {
     const device = await open();
     const result = await runActions(device.db, TEST_GROUP.id, [
       { type: "addTodo", title: "Book a ride", eventId: VISIT_ID },
@@ -144,7 +143,7 @@ describe("a todo naming an entry (planner-3)", () => {
     if (!result.ok) throw new Error(result.error);
     const [todoId] = result.byAction[0]!;
     expect(await device.query<TodoDbRow>(SELECT_TODOS)).toEqual([
-      expect.objectContaining({ id: todoId, title: "Book a ride", event_id: null }),
+      expect.objectContaining({ id: todoId, title: "Book a ride" }),
     ]);
     expect(await device.query("SELECT id, entry_id, todo_id, created_by FROM timeline_entry_todo")).toEqual([
       {
@@ -156,7 +155,6 @@ describe("a todo naming an entry (planner-3)", () => {
     ]);
     const queued = await device.queued();
     expect(queued.map((w) => `${w.type} ${w.op}`)).toEqual(["todo PUT", "timeline_entry_todo PUT"]);
-    expect(queued[0]?.data?.event_id ?? null).toBeNull();
   });
 
   test("the runner refuses an entry that's gone, writing nothing", async () => {
