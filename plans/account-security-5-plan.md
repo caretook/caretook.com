@@ -10,15 +10,17 @@ _From the user:_ (none yet)
 
 **Models:** every slice on opus (none is marked sonnet).
 
+**Don't land before slices 2 and 3 are merged:** the Email card's save fails until slice 2 enables `/change-email`, and slice 2 without 3 answers a taken address with a 500. So all three waves land as one.
+
 **Where it stands:** wave 1 (slices 1, 4, 5) starting, 2026-11-29. `risa anchors` lists only things this plan creates.
 
-| Slice | Wave | State                  | Merge into `prd/account-security-5` (slice commits) |
-| ----- | ---- | ---------------------- | --------------------------------------------------- |
-| 1     | 1    | started                | —                                                   |
-| 4     | 1    | handed off (cef70013c) | —                                                   |
-| 5     | 1    | started                | —                                                   |
-| 2     | 2    | planned                | —                                                   |
-| 3     | 3    | planned                | —                                                   |
+| Slice | Wave | State   | Merge into `prd/account-security-5` (slice commits) |
+| ----- | ---- | ------- | --------------------------------------------------- |
+| 1     | 1    | merged  | cfcaa08ec (5c80dfb4a)                               |
+| 4     | 1    | merged  | 7b318cd45 (cef70013c)                               |
+| 5     | 1    | started | —                                                   |
+| 2     | 2    | started | —                                                   |
+| 3     | 3    | planned | —                                                   |
 
 ## Architectural decisions
 
