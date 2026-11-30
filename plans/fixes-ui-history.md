@@ -2,6 +2,10 @@
 
 Finished-wave history moved out of [the plan](fixes-ui-plan.md)'s _Status_ by `pnpm prd status-trim fixes-ui`, the newest trim first.
 
+## Trimmed 2026-11-30
+
+**Hand-over (2026-11-29, tenth session):** none in flight (slice table below). **Wave 33 landed 2026-11-29** as dev 1c5435eb2 through PR #472 (`--no-review`: Codex out of credits), CI components green (run 46336024291, bd22f76a; docs only after), on an unsynced tip (dev's 2 commits shared no file). Slices 141 (B-1157: nothing visible, Viewers never saw the button; guard and test; 8b21621a7), 142 (B-1179 `ProviderCard` condensed second row, 44px areas; not seen by eye; 0319de381), 143 (B-1182 plain count badge white in dark, 4.66:1; f99440eb0), all opus. Browser: ui, roundtrip pass (no `--suite`: the user wants it asked first). Docs folded into providers. Slice worktrees removed; stack not reset (the sync brought no migrations or seeds). to-test/2026-11-29-2047-fixes-ui.md; report filed. **Next:** B-1197 (solid primary text in dark, unmeasured beyond the badge: measure first; a theme colour change is the user's to see). Told the backlog session (m26) that `risa check`'s silence limit counts browser-lease waits. Browser checks: one check per `risa browser` call. Landing mode: run everything through.
+
 ## Trimmed 2026-11-29
 
 | Slice | Item   | State  | Merge     |
