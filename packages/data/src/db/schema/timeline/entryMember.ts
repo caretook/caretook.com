@@ -1,0 +1,97 @@
+import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
+import type { ProtectedField } from "../core/columns";
+
+import { sql } from "drizzle-orm";
+import { check, foreignKey, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
+import { z } from "zod";
+import { uuidV5 } from "../../../domain/core/uuidV5";
+import { audits, enumCheck, timestamps } from "../core/columns";
+import { timelineEntrySchema } from "./timelineEntry";
+
+// Who an entry was with, and as what: one row per (entry, role, person). A
+// person is a member (`user_id`) or a typed name (`name`), never both.
+//
+// A member's row has a derived id (`entryMemberId`), so two devices that name
+// the same member offline write the same row, and replays land on it. A typed
+// name's row has a random id. Removing someone deletes the row.
+//
+// `user_id` has no foreign key (as `created_by`): nothing changes when the
+// member leaves or deletes their account. Soft-deleting the entry keeps its
+// rows and blanks the typed names (`ENTRY_CHILD_SCRUBS`), so a name may be ''.
+
+/** Every role, in display order. Which fit an entry: `rolesFor` (`/domain`). */
+export const ENTRY_MEMBER_ROLES = [
+  "going",
+  "driver",
+  "with",
+  "phoneSupport",
+  "gave",
+  "assisted",
+  "measured",
+] as const;
+export type EntryMemberRole = (typeof ENTRY_MEMBER_ROLES)[number];
+
+export const ENTRY_MEMBER_LIMITS = { name: 120 } as const;
+
+/** The namespace for a member's row ids (a fixed, random UUID; never change it). */
+export const ENTRY_MEMBER_NAMESPACE = "438c7e68-25bc-41ac-b19c-38e8f617a750";
+
+/** A member's row id: the version 5 UUID of its entry, role and user. Case-insensitive in the ids. */
+export const entryMemberId = (entryId: string, role: EntryMemberRole, userId: string) =>
+  uuidV5(`${entryId.toLowerCase()}:${role}:${userId.toLowerCase()}`, ENTRY_MEMBER_NAMESPACE);
+
+export const timelineEntryMemberSchema = pgTable(
+  "timeline_entry_member",
+  {
+    // A member's: entryMemberId(entryId, role, userId). A typed name's: random.
+    id: uuid("id").primaryKey(),
+    groupId: uuid("group_id").notNull(),
+    entryId: uuid("entry_id").notNull(),
+    role: text("role", { enum: ENTRY_MEMBER_ROLES }).notNull(),
+    userId: uuid("user_id"),
+    // '' once its entry was deleted.
+    name: text("name"),
+    ...timestamps,
+    ...audits,
+  },
+  (t) => [
+    // The entry must be in the row's group; a hard delete of it removes the row.
+    foreignKey({
+      name: "timeline_entry_member_entry_fk",
+      columns: [t.groupId, t.entryId],
+      foreignColumns: [timelineEntrySchema.groupId, timelineEntrySchema.id],
+    }).onDelete("cascade"),
+    enumCheck("timeline_entry_member_role_check", t.role, ENTRY_MEMBER_ROLES),
+    check("timeline_entry_member_one_person", sql`num_nonnulls(${t.userId}, ${t.name}) = 1`),
+    // Also an entry's rows, and the FK's cascade. Typed names (a null user) may repeat.
+    unique("timeline_entry_member_entry_role_user_unique").on(t.entryId, t.role, t.userId),
+  ],
+);
+
+export type TimelineEntryMemberSchema = typeof timelineEntryMemberSchema;
+export type TimelineEntryMemberSelect = InferSelectModel<TimelineEntryMemberSchema>;
+export type TimelineEntryMemberInsert = Omit<InferInsertModel<TimelineEntryMemberSchema>, ProtectedField>;
+export type TimelineEntryMember = TimelineEntryMemberSelect;
+
+/**
+ * Put a person on an entry: a member or a typed name, exactly one. `id`, when
+ * given (a device's upload), must be the derived one for a member.
+ */
+export const entryMemberLinkZSchema = z
+  .strictObject({
+    id: z.uuid().optional(),
+    groupId: z.uuid(),
+    entryId: z.uuid(),
+    role: z.enum(ENTRY_MEMBER_ROLES),
+    userId: z.uuid().nullish(),
+    name: z.string().trim().min(1).max(ENTRY_MEMBER_LIMITS.name).nullish(),
+  })
+  .refine((v) => (v.userId == null) !== (v.name == null), {
+    path: ["person"],
+    error: "A link has a member or a name",
+  })
+  .refine((v) => !v.id || !v.userId || v.id.toLowerCase() === entryMemberId(v.entryId, v.role, v.userId), {
+    path: ["id"],
+    error: "A link's id comes from its entry, role and member",
+  });
+export type EntryMemberLinkInput = z.input<typeof entryMemberLinkZSchema>;

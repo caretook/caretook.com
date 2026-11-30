@@ -241,6 +241,12 @@ export const errors = defineNamespace("errors", {
       replacementNotFound: "The replacement symptom isn't in this care group's list",
       replacementMerged: "The replacement symptom was itself merged into another",
     },
+    entryMemberService: {
+      invalid: "The person on the entry is invalid",
+      entryNotFound: "That entry is gone. It may have been deleted.",
+      wrongRole: "That role doesn't fit this kind of entry",
+      notMember: "That person isn't in this care group",
+    },
   },
   validation: {
     bloodPressureOrder: "The bottom number must be lower than the top one.",
