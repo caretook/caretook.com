@@ -268,6 +268,13 @@ describe("serverDeployEnvProblems", () => {
     expect(serverDeployEnvProblems({ APP_ENV: " " })).toEqual([]);
   });
 
+  it("refuses an unset APP_ENV on Vercel", () => {
+    const missing = [{ variable: "APP_ENV", problem: "is not set" }];
+    expect(serverDeployEnvProblems({ VERCEL: "1" })).toEqual(missing);
+    expect(serverDeployEnvProblems({ ...valid.production, VERCEL: "1", APP_ENV: " " })).toEqual(missing);
+    expect(serverDeployEnvProblems({ ...valid.production, VERCEL: "1" })).toEqual([]);
+  });
+
   it("refuses an unknown APP_ENV", () => {
     expect(serverDeployEnvProblems({ APP_ENV: "prod" }).map((p) => p.variable)).toEqual(["APP_ENV"]);
   });
@@ -281,6 +288,13 @@ describe("deployEnvRefusal", () => {
     const logged: string[] = [];
     expect(deployEnvRefusal(page, { NODE_ENV: "production" }, (line) => logged.push(line))).toBeNull();
     expect(logged).toEqual([]);
+  });
+
+  it("answers 503 on Vercel when APP_ENV is unset, naming only it", () => {
+    const logged: string[] = [];
+    const env = { ...valid.production, APP_ENV: undefined, VERCEL: "1" };
+    expect(deployEnvRefusal(page, env, (line) => logged.push(line))?.status).toBe(503);
+    expect(logged).toEqual(["deploy env: refusing to serve until these are fixed: APP_ENV"]);
   });
 
   it("serves normally with a complete environment", () => {
@@ -315,6 +329,8 @@ describe("deployEnvRefusal", () => {
     });
     const build = { APP_ENV: "staging", IS_RR_BUILD_REQUEST: "yes" };
     expect(deployEnvRefusal(prerender, build, (line) => logged.push(line))).toBeNull();
+    const vercelBuild = { VERCEL: "1", IS_RR_BUILD_REQUEST: "yes" };
+    expect(deployEnvRefusal(prerender, vercelBuild, (line) => logged.push(line))).toBeNull();
     expect(logged).toEqual([]);
     // The header alone, on a deployed server, is refused like any request.
     expect(deployEnvRefusal(prerender, { APP_ENV: "staging" }, () => {})?.status).toBe(503);

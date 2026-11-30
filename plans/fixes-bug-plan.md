@@ -7,6 +7,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 **From the user:**
 
 - 2026-11-28 (relayed by the backlog session, ask a471, fixes-bug idle): "Close it out"
+- 2026-11-29 (in this session): "I approve slice 118 (B-346), ask a591: edit apps/web/app/.server/deployEnv.ts, packages/notifications/src/config.ts, their two test files and the comment in routes/web/route.ts, then run prettier and those two test files. Answer a591 with option 1. Make the edits in this session, not in an agent. If one is denied again, stop and show me what was denied."
 
 **Landing mode: run everything through** (started run-through; land each green wave, clean up, ask only real questions via `pnpm prd ask`).
 
@@ -14,10 +15,12 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State  | Merge     |
-| ----- | ------ | ------ | --------- |
-| 115   | B-1164 | merged | 9e77e1670 |
-| 116   | B-1165 | merged | 045a64778 |
+| Slice | Item  | State                             | Merge     |
+| ----- | ----- | --------------------------------- | --------- |
+| 117   | B-344 | merged; worktree kept until green | 5b783c764 |
+| 118   | B-346 | merged; worktree kept until green | 3b68af4b3 |
+| 119   | B-349 | merged; worktree kept until green | 22748397b |
+| 120   | B-345 | merged; worktree kept until green | ba0413a0a |
 
 **Wave 41 landed** (2026-11-29): PR #429 (dev 4eb8397), Codex out of credits (--no-review), CI integration green (run 46284269615) + on the synced tip a32a8498 (run 46284752131); no browser checks needed; to-test `2026-11-29-1140-fixes-bug.md`. B-1135 done (slice 112 merged ff0640f11: the wipe skips `APP_APPEND_ONLY_TABLES`; the audit log has no FKs since 0052). Anchors fixed (slice 106's old inbox path reworded). Slice worktree removed.
 
@@ -25,9 +28,15 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 45 landed** (2026-11-29): PR #456 (dev a0da38d22), Codex out of credits (--no-review), CI components green (run 46321586538) + on the synced tip 1b05f499 (run 46322272031); no browser checks needed; to-test `2026-11-29-1821-fixes-bug.md`. B-1149 done (slice 114 merged c63b2ddd4: box and title share one cell, 2.5rem a level, the table scrolls in its card on a phone). Booklet doc folded. Slice worktree removed. Known limit: print media at a 420 px viewport is 3 px wider than the page with a four-deep tree (fits at Letter).
 
-**Wave 46** (2026-11-29) in progress: slices 115 and 116, both on Opus. B-1167 (the connector tools left out of 115) waits for med-intervals-2 to land (its hot files: `todaysDoses.ts`, `doseSchedule.ts`).
+**Wave 46 landed** (2026-11-29): PR #461 (dev 5e42cb9bc), Codex out of credits (--no-review), CI integration green (run 46324546446) + on the synced tip 00ec9259 (run 46325077968); no browser checks needed; to-test `2026-11-29-1851-fixes-bug.md`. B-1164 done (slice 115 merged 9e77e1670: `tools/textIds.ts`, nine tools), B-1165 done (slice 116 merged 045a64778: alternatives in `tsTerm`, stop-word guard after a send-back). Search and connectors docs folded. Slice worktrees removed. Slice 116's agent disclosed a stray `tail` of other tasks' output, saved by the harness as a 64 MB file in the old session's `tool-results` (path in the report); left for the user.
 
-**Next:** wave 46's hand-offs, merges, CI run. Held: B-750, B-752; B-1046 open for report 2.
+**Wave 47** (in flight): slices 117, 118, 119 side by side; 120 after 117 merges (both edit `db/migrate.ts`). All four items confirmed in today's code by the orchestrator. Agents on opus.
+
+**For the landing report and docs (slice 117):** the check runs after drizzle commits, so a rerun fails again until the skipped migration gets a newer `when` (runbook's `migrate` row, line 282, which also wrongly says a transaction each). Permission denials ("Undermining Oversight"), tell the user: the orchestrator's combined read with an inline journal script; 117's throwaway journal script and, after that denial, a second batch that also read `_journal.json` (neither ran; it went on with plain reads, some of the same files, and the assigned tests); 118's edits and a read after them (a591).
+
+**Also for the landing:** 118 was made by the orchestrator on the user's word (prettier and its two test files run; no slice check; `vercel build` prerendering not tried): the mail allowlist is off only for `APP_ENV=production`; a check build with MAIL_SENDER=resend is now allowlisted. User's live steps before a deploy: APP_ENV set at runtime in both Vercel projects, system env vars exposed; if `db:roles` logs a warning, run its ALTER ROLE as owner. Docs: api.md line 39, notifications.md's senders, data-layer.md (timeouts, `SET LOCAL`, scripts through `run`, no values in AppError messages), runbook. New items to file: `seedRefusal` trusts the label, not the database; `logError`'s frames; Better Auth logger prints query params; emails in admin workflow logs; unbatched cron purges vs the 30s limit; NOT VALID constraints. The wave needs tier full (vitest.config.ts).
+
+**Next:** B-1167 (the other connector read tools) waits until med-intervals-2's hot files are free: use `textIds.ts` and empty `IDS_PENDING_B1167`. Held: B-750, B-752 (ci-flakes); B-1046 open for report 2. At wave 47's landing: fold `ops/runbook.md` (loops don't edit it): the deploy's migration check, the timeouts and, if the migrations role can't alter the app role, the user's one-off command; tell the user any live step in the report.
 
 ## Wave 1
 
@@ -1273,3 +1282,50 @@ Postgres indexes "Dentist follow-up visit" as `dentist:1 follow-up:2 follow:3 vi
 - Fix it in the query, no migration or reindex: take a phrase's words with and without the compound's extra position (alternatives, or a distance), at most a few per term so a long phrase can't grow the query without bound. Keep the hyphen information `parseSearch` needs for that without changing what the device match (`toFtsMatch`) builds. A phrase's words stay in order and near each other: "dentist visit for a follow-up" isn't matched by `"dentist follow-up"`.
 - Check the device (FTS5) side with the same cases and fix it only if one fails; say which in the hand-off. Use fictional titles.
 - Unit tests for the built query and integration tests against Postgres for the cases above (the same list drives both sides where the harness allows).
+
+## Wave 47
+
+Four code fixes from the 2026-11-21 review, moved here from hosting on the user's word. Anything set or run on a live service (Vercel, Neon) is the user's step: name it in the hand-off, never do it.
+
+### Slice 117: a migration the migrator would skip fails a test and the deploy (B-344)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/data-layer.md · Tests: unit, integration · Check: packages/data/src/db/migrate.test.ts, packages/data/src/db/migrate.int.test.ts
+
+Drizzle 0.45's migrator compares each journal entry's `when` with the last applied row only, so a migration renumbered behind a later one is skipped in silence (`risa backlog show B-344`). Nothing guards it.
+
+- Unit test: in `migrations/meta/_journal.json`, `idx` runs 0..n-1, `when` strictly increases in file order, and every entry has its `.sql` file and every `.sql` file an entry. If today's journal fails, change nothing in `db/migrations/` (med-intervals-2's hot files): stop and report it in the hand-off.
+- After `migrate()` applies, it checks that every journal entry's `when` is in `drizzle.__drizzle_migrations` (`created_at`); a missing one returns an `AppError` naming the missing tags (a new code in the db area's error part), so `datastore:migrate` and the deploy fail. Extra rows in the table are fine (a dev database from another branch). It compares `when`, never counts or hashes.
+- Integration test: on a migrated database, removing one middle row (inside a rolled-back transaction or a throwaway database) makes the check name that tag; a complete one passes.
+- Don't change how drizzle applies migrations (one transaction). `ops/runbook.md` says one each: name the line in the hand-off; the orchestrator fixes it.
+
+### Slice 118: a Vercel server without APP_ENV refuses instead of failing open (B-346)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/api.md, docs/domain/notifications.md · Tests: unit · Check: apps/web/app/.server/deployEnv.test.ts, packages/notifications/src/notifications.test.ts
+
+`serverDeployEnvProblems` (`apps/web/app/.server/deployEnv.ts`) returns no problems when `APP_ENV` is unset, and `packages/notifications/src/config.ts` applies the mail allowlist only when `APP_ENV` is exactly `staging`, so a missing or mistyped `APP_ENV` in Vercel turns off both (`risa backlog show B-346`).
+
+- With `VERCEL` set (Vercel sets it to `1` in its builds and functions) and `APP_ENV` unset or blank, `serverDeployEnvProblems` reports `APP_ENV` and the server answers 503. Without `VERCEL`, unset still checks nothing (dev, tests, check builds). Prerender requests stay exempt, as now; confirm `vercel build` (which may set `VERCEL`) still prerenders.
+- Mail: in production the allowlist is off only when `APP_ENV` is exactly `production`, or when it's unset and `VERCEL` is unset as well (say why if a caller needs that second case; drop it if none does). Anything else in production applies the allowlist. A check build keeps its behaviour.
+- Unit tests for each case, both files. Names only in logs, never values.
+- The seed guard's trust in the label is not in scope: say in the hand-off what `seedRefusal` would need, for a new item.
+
+### Slice 119: the datastore scripts never print a failure's raw cause (B-349)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/data-layer.md · Tests: unit · Check: packages/data/scripts/run.test.ts
+
+`packages/data/scripts/run.ts` prints `res.cause`, which for a database failure carries the query and its parameters (staff emails, reasons, seed password hashes), into public Action logs (`risa backlog show B-349`).
+
+- It prints the error's code and message, and of the cause only what can't hold a value: its class and the Postgres `code` (and constraint or table name when the driver gives them). Never `message`, `detail`, `hint`, `query`, `parameters` or `stack`. Reuse `logError`'s safe form (`packages/data/src/logging`) if it fits, rather than a second one; if the AppError's own `message` can embed the cause's, say so and drop it too.
+- Check the other scripts in `packages/data/scripts/` and the workflows' entry points for the same leak (a thrown error reaching Node's default printer counts: `run` should catch it); fix those in scope, list the rest in the hand-off.
+- Unit test: a fake failure whose cause holds a marker in `message`, `detail`, `query` and `parameters`, returned and thrown, prints none of the markers and exits 1.
+
+### Slice 120: lock and statement timeouts for migrations and the app role (B-345)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/data-layer.md · Tests: unit, integration · Blocked by: 117 · Check: packages/data/src/db/migrate.int.test.ts, packages/data/src/db/roles/rolesSql.test.ts
+
+No timeout is set anywhere (`git grep lock_timeout` is empty), so a migration waiting behind a long lock blocks every later query on that table (`risa backlog show B-345`).
+
+- `migrate()` runs with `lock_timeout` 5s on the connection that applies the SQL (set in the session it uses, not on the pool for good), so a blocked migration fails and can be rerun; no `statement_timeout` there. Integration test: with another connection holding a lock on a table, a DDL statement run the same way fails with `55P03` instead of waiting.
+- `rolesSql` sets on the app role `lock_timeout` 10s, `statement_timeout` 30s and `idle_in_transaction_session_timeout` 60s, only when they differ (a rerun changes nothing). The migrations role may lack the right to alter the app role on Neon: `insufficient_privilege` there raises a warning naming the statement to run as the owner, and never fails `db:roles` or the deploy. Nothing for the migrations or replication roles.
+- Check that no app-role work runs past those limits (the seed, `resetStaging`, the cron sweeps, search backfill, the replication role is separate); anything that could is named in the hand-off and, where it's one statement in one place, sets its own longer `SET LOCAL`.
+- Out of scope: `NOT VALID` constraints (a new item if you think it's worth one). No change under `db/migrations/`.

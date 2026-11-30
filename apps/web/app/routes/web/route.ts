@@ -10,8 +10,9 @@ import { applySecurityHeaders } from "~/.server/securityHeaders";
 // with the nonce, and keep them (applySecurityHeaders keeps what's set).
 // Native has no web-only routes, so this module isn't in its build (root.tsx
 // can't take a server middleware: SPA mode refuses one).
-// With APP_ENV set and its environment incomplete, nothing here runs: a 503
-// (documents and `.data` get theirs in entry.server.tsx).
+// With APP_ENV set and its environment incomplete, or on Vercel without
+// APP_ENV, nothing here runs: a 503 (documents and `.data` get theirs in
+// entry.server.tsx).
 export const middleware: Route.MiddlewareFunction[] = [
   async ({ request }, next) => {
     const refusal = deployEnvRefusal(request);

@@ -31,6 +31,9 @@ export const DB_ERRORS = {
   "db:migrate": {
     message: "Failed to migrate the database",
   },
+  "db:migrate:skipped": {
+    message: "Migrations older than the last applied one were skipped",
+  },
   "db:seed": {
     message: "Failed to seed the database",
   },
