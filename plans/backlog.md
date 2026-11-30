@@ -16,7 +16,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `onboarding-3` | — | `onboarding-2` | `apps/web/app/lib/app-shell/setupNudges`, `apps/web/app/lib/app-shell/gettingStarted`, `apps/web/app/routes/app/groups/layout/`, `apps/web/app/routes/app/groups/settings/members/InviteSheet.tsx`, `apps/web/app/lib/care-groups/urls.ts`, `apps/web/app/lib/care-groups/members.sync.ts`, `packages/data/src/db/schema/app-shell/userPreferences.ts`, `packages/data/src/db/seeds/setupDismissed`, `apps/web/app/routes/app/groups/timeline/` | — |
 | `fixes-bug` | standing | — | `packages/data/src/logging`, `packages/auth/src/auth`, `.github/workflows/admin-grant.yml`, `.github/workflows/db-access.yml`, `scripts/deploy/workflows.test.mjs`, `packages/data/scripts/`, `packages/data/src/utils/`, `packages/data/src/services/rateLimit`, `packages/notifications/src/outbox` | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
 | `jot` | done | — | `apps/web/app/components/quick-entry/`, `apps/web/app/routes/app/layout/`, `apps/web/app/components/ui/Sheet.tsx`, `apps/web/app/components/ui/ToastView.tsx`, `apps/web/app/lib/app-shell/keyboard.ts`, `apps/web/app/app.css`, `apps/web/app/routes/app/groups/timeline/route.tsx`, `apps/web/app/routes/app/groups/timeline/timelineWithBox`, `apps/web/app/routes/app/groups/timeline/timelineWorld`, `packages/data/src/db/schema/assistant/quickEntry` | — |
-| `fixes-ui` | standing | — | `apps/web/app/components/ui/tabLook`, `apps/web/app/components/ui/TabNav`, `apps/web/app/components/ui/FormTabs`, `apps/web/app/lib/auth/authMessages`, `apps/web/app/routes/sign-in`, `apps/web/app/routes/app/groups/booklet/`, `apps/web/app/routes/app/groups/medications/print/`, `apps/web/app/routes/app/groups/profile/print/`, `apps/web/app/routes/app/groups/profile/ProfileHeader.tsx` | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
+| `fixes-ui` | standing | — | `apps/web/app/components/ui/tabLook`, `apps/web/app/components/ui/TabNav`, `apps/web/app/components/ui/FormTabs`, `apps/web/app/lib/auth/authMessages`, `apps/web/app/routes/sign-in`, `apps/web/app/routes/app/groups/booklet/`, `apps/web/app/routes/app/groups/medications/print/`, `apps/web/app/routes/app/groups/profile/print/`, `apps/web/app/routes/app/groups/profile/ProfileHeader.tsx`, `apps/web/app/components/print/controls/` | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
 | `marketing-3` | done | — | `apps/web/app/routes/marketing/sections/`, `apps/web/app/routes/marketing/home/`, `apps/web/app/routes/marketing/features/`, `apps/web/app/routes/marketing/layout/`, `apps/web/app/routes/marketing/accessibility/`, `apps/web/app/routes/marketing/contact/route.tsx`, `apps/web/app/routes/marketing/site/pages.ts`, `apps/web/app/routes/marketing/routes.ts`, `scripts/browser-checks/marketing.spec.mjs`, `docs/research/` | to write: marketing copy and site refresh (B-887, B-888, B-855, B-836, B-563, B-829); split from the held marketing topic 2026-11-28 by the user |
 | `account-security` | done | — | `packages/auth/`, `packages/api/src/rateLimit.ts`, `packages/api/src/procedures.ts`, `packages/api/src/connectors/http.ts`, `packages/api/src/calendars/feed.ts`, `packages/api/src/marketing/publicForms.ts`, `packages/data/src/services/careGroupMemberService.ts`, `packages/data/src/services/careGroupInviteService.ts`, `packages/data/src/services/joinRequestService.ts`, `packages/data/src/services/connectorGrantService.ts`, `packages/data/src/services/groupAdminService.ts`, `packages/data/src/services/accountAdminService.ts`, `packages/data/src/services/adminAuditService.ts`, `packages/data/src/db/roles/`, `packages/notifications/`, `scripts/browser-checks/session-end.spec.mjs`, `scripts/browser-checks/roundtrip.spec.mjs` | to write (B-85: two-factor required for owners, admins and staff; breached-password check) · Depends on: `invites` (done); B-80 (the Devices page) first (soft) · Hot files: `packages/auth`, account settings, group settings Members, `careGroupService` and the access-code and invite flows (owners must enrol) |
 | `free-limits` | done | — | `packages/data/src/services/careGroupService.ts`, `packages/data/src/services/groupLimitService.ts`, `packages/data/src/db/schema/admin/appSettings.ts`, `packages/data/src/db/schema/admin/staffRules.ts`, `packages/data/src/db/schema/admin/adminAudit.ts`, `packages/data/src/db/schema/auth/user.ts`, `packages/data/src/db/migrations/`, `packages/data/src/permissions/auth.ts`, `packages/api/src/admin/usersAdmin.ts`, `apps/web/app/routes/admin/user/` | — |
@@ -295,18 +295,18 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1158 | chore | triaged | fixes-nit |  | Share useSubmitOnce: lift it out of routes/account/AuthCard.tsx so the two-factor card uses it instead of its own busy guard |
 | B-1159 | feature | triaged | med-intervals-3 |  | Interval Med times, part 3: one current-round rule (due now, else the next) for the lookups that pick a round by passId alone (give_pass passDoses, the device's quick-entry give-pass, useQuickEntryPasses, the Dose sheet's asked, log_past_doses roundOf), and the Med time form's Every few hours (B-981, split by the user a561) |
 | B-1160 | feature | triaged | med-intervals-4 |  | As-needed Med times: a Med time given as needed, its medications together (B-981's other half, split by the user a561) |
-| B-1161 | bug | in-progress | fixes-ui | prd/fixes-ui | Sign-in two-factor step: a locked account (ACCOUNT_TEMPORARILY_LOCKED, 15 minutes) shows the generic 'wait a minute' message |
+| B-1161 | bug | ready | fixes-ui | prd/fixes-ui | Sign-in two-factor step: a locked account (ACCOUNT_TEMPORARILY_LOCKED, 15 minutes) shows the generic 'wait a minute' message |
 | B-1162 | change | triaged | code-health-15 |  | FormData text reads onto core/form.ts formString: the local text helpers in contactForm, periodFormData, providerFormData, todoFormData, detailsFormData, basicsFormData, helpActions, accountActions, suppressionsData, and the inline typeof reads in devices, assistants, home route, memberContact, PublicForm |
 | B-1163 | chore | landed | fixes-nit | prd/fixes-nit | Leftovers of code-health-9: libLayout.test.ts's comment says files still hold SQL, and three trimmed wordings in components.md |
 | B-1164 | bug | landed | fixes-bug | prd/fixes-bug | Connector read tools leave record ids (and nextCursor) out of their text, so an assistant that reads only text can't append, update, tag or page |
 | B-1165 | bug | landed | fixes-bug | prd/fixes-bug | Server search: a quoted phrase with a hyphenated word finds nothing when a word comes before it ("dentist follow-up") |
 | B-1166 | change | triaged | quick-entry-5 |  | Jot decides by the text's length whether words go in the title or the body, the same way for notes and events |
 | B-1167 | bug | triaged | fixes-bug |  | Connector dose and overview read tools (todays_doses, dose_schedule, past_doses, latest_vitals, group_overview) leave record ids out of their text (rest of B-1164) |
-| B-1168 | change | in-progress | fixes-ui | prd/fixes-ui | Tabs redesigned to match the phone footer nav: a floating rounded bar with the active tab as an inset tinted pill, keeping each section's accent colour for the active highlight |
+| B-1168 | change | ready | fixes-ui | prd/fixes-ui | Tabs redesigned to match the phone footer nav: a floating rounded bar with the active tab as an inset tinted pill, keeping each section's accent colour for the active highlight |
 | B-1169 | change | triaged | care-booklet-2 |  | Medication chart (weekly sheet): room to write the time given on each dose, and each Med time's header row markable once per day (G, S or R, time, initials) when every med in it got the same answer |
 | B-1170 | feature | triaged | care-booklet-2 |  | Connector: log_past_doses takes the time given written on the medication chart, and one Med time mark answers all its doses, instead of logging each at its scheduled time |
-| B-1171 | change | in-progress | fixes-ui | prd/fixes-ui | Care booklet page picker: one 'Unselect all' button that turns into 'Select all' |
-| B-1172 | change | in-progress | fixes-ui | prd/fixes-ui | Every individual print page links to the Print care booklet screen |
+| B-1171 | change | ready | fixes-ui | prd/fixes-ui | Care booklet page picker: one 'Unselect all' button that turns into 'Select all' |
+| B-1172 | change | ready | fixes-ui | prd/fixes-ui | Every individual print page links to the Print care booklet screen |
 | B-1173 | bug | triaged | fixes-bug |  | seedRefusal and resetRefusal trust the APP_ENV label, not which database they're connected to |
 | B-1174 | bug | ready | fixes-bug | prd/fixes-bug | logError's framesOf keeps any message line that starts with 'at', so a multi-line error message can leak a line into server logs |
 | B-1175 | bug | ready | fixes-bug | prd/fixes-bug | Better Auth's own logger prints a raw DrizzleQueryError with its query and params |
@@ -314,6 +314,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1177 | bug | ready | fixes-bug | prd/fixes-bug | Unbatched cron purges (purgeSent, rateLimitService.purge) could time out forever on a large backlog under the app role's 30s statement_timeout |
 | B-1178 | bug | triaged | fixes-tooling |  | app-shell.spec's Easy helper step counts and soft-deletes seeded entries when run within a minute of datastore:reset |
 | B-1179 | change | triaged | fixes-ui |  | Condensed provider rows get a second row for their tags, badges and icons, so the name isn't cut off |
+| B-1180 | bug | triaged | fixes-bug |  | entry.server.tsx prints a render error raw (console.error), which can carry values into server logs |
+| B-1181 | bug | triaged | fixes-bug |  | Better Auth's core logger outside an endpoint has no setting, so adapter messages on $context calls (JSON parse errors, staff emails) could print values |
+| B-1182 | bug | triaged | fixes-ui |  | Primary count badge on tabs is 4.13:1 in dark (wants 4.5:1) |
 
 ## Items
 
@@ -1539,10 +1542,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1161 · bug · Sign-in two-factor step: a locked account (ACCOUNT_TEMPORARILY_LOCKED, 15 minutes) shows the generic 'wait a minute' message
 
-- status: in-progress
+- status: ready
 - prd: fixes-ui
 - owner: prd/fixes-ui
-- commit:
+- commit: f1b65e268
 
 - 2026-11-29 (prd/account-security-4): From account-security-4 slice 4: Better Auth's lock answers 429, so the step shows requestFailure's generic rate-limit text though the lock lasts 15 minutes. A specific message in authMessages.
 
@@ -1608,10 +1611,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1168 · change · Tabs redesigned to match the phone footer nav: a floating rounded bar with the active tab as an inset tinted pill, keeping each section's accent colour for the active highlight
 
-- status: in-progress
+- status: ready
 - prd: fixes-ui
 - owner: prd/fixes-ui
-- commit:
+- commit: f1b65e268
 
 - 2026-11-29 (Robert Bo Davis): From the user 2026-11-29: 'the tab system should be redesigned to match the mobile footer nav, but with the type based active hilight colors used in the current tabs'.
 What exists: one look for both kinds of tabs, components/ui/tabLook.tsx (TAB_BAR, tabClass, CURRENT_FILL), drawn by TabNav (medications, planner, sign-in) and FormTabs (medication and provider forms). Today the bar is base-100 with a soft shadow, sections edge to edge, the current fill running to the bar's rounded ends. The footer nav (B-1129; TabBar in SectionNav.tsx, --tab-bar-* and --nav-current-* in app.css) is a 48px bar with the active tab a tinted pill inset 4px, on a translucent blurred surface (--tab-bar-glass, solid where unsupported).
@@ -1643,20 +1646,20 @@ Scope: change tabLook.tsx only where possible, so all five places follow. Active
 
 ### B-1171 · change · Care booklet page picker: one 'Unselect all' button that turns into 'Select all'
 
-- status: in-progress
+- status: ready
 - prd: fixes-ui
 - owner: prd/fixes-ui
-- commit:
+- commit: f1b65e268
 
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'also need an "unselect all" that tuns into "select all" option on the pages to print selector'. Where: routes/app/groups/booklet/route.tsx, the checklist driven by ?pages= (all ticked when absent). One button that changes label. Not specified: the label when only some are ticked (proposed: Unselect all while any is ticked, Select all when none is). Go through the same asked ref and replace navigation as tick, so quick ticks still count. Reuse a shared select all control if there is one. Component test in booklet.browser.test.tsx.
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29 (ask tool): 'Unselect all'. It reads Unselect all while any page is ticked, Select all only when none is. Settles the 'Not specified' line above.
 
 ### B-1172 · change · Every individual print page links to the Print care booklet screen
 
-- status: in-progress
+- status: ready
 - prd: fixes-ui
 - owner: prd/fixes-ui
-- commit:
+- commit: f1b65e268
 
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'all individual print pages should have a link to the "print care booklet" screen.' Three print routes today, each with its own on-screen controls: medications/print/route.tsx (list), medications/print/week/route.tsx (chart), profile/print/route.tsx (emergency sheet). The link goes to appUrls.booklet(groupId), named 'Print care booklet' as in ProfileHeader.tsx; one shared control on all three, never printed (print:hidden). Printing from an entry's own page (entry/EntryPageHeader.tsx) is not a print page and is out of scope unless the user says so; staff access codes (admin) are unrelated. Component test: each route shows the link.
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29 (ask tool): 'Only the three pages'. Entries' own Print stays as it is.
@@ -1729,3 +1732,30 @@ Scope: change tabLook.tsx only where possible, so all five places follow. Active
 Where: the condensed branch of components/providers/ProviderCard.tsx, the one place (drawn through ProviderListItem and by a medication's Prescriber/Pharmacy; check its other callers). Today one flex row holds the icon, name, specialty, badges, QuickTags, contact action and trailing.
 Scope: row 1 is the type icon, name and specialty (full width); row 2, aligned under the name, is the Primary/Past badge, the tags (QuickTags) and, at its end, Add tag and the contact action(s). Keep 44px targets, the stretched name link, the label line, trailing (a link's Remove), removed rows and ROW_CHIPS. Full look unchanged.
 Proposed, not from the user: the second row at every width, so there is one layout; a row with nothing for row 2 (a viewer, no tags, badge or contact) stays one line. Medication rows are not asked for. Condensed is described as 'one dense line' in ProviderCard's and ProviderListItem's comments and the providers and components docs: update them. Test in providerCard.browser.test.tsx: at phone width a long name keeps the room row 2 took from it.
+
+### B-1180 · bug · entry.server.tsx prints a render error raw (console.error), which can carry values into server logs
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-29 (prd/fixes-bug): From slice 122 (B-1175), by reading, not reproduced: use logError (docs/domain/api.md, Logging).
+
+### B-1181 · bug · Better Auth's core logger outside an endpoint has no setting, so adapter messages on $context calls (JSON parse errors, staff emails) could print values
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-29 (prd/fixes-bug): From slice 122 (B-1175), by reading, no path of ours found that reaches it: check the $context calls first; close it if none does.
+
+### B-1182 · bug · Primary count badge on tabs is 4.13:1 in dark (wants 4.5:1)
+
+- status: triaged
+- prd: fixes-ui
+- owner:
+- commit:
+
+- 2026-11-29 (prd/fixes-ui): Found by slice 137 (B-1168): badge badge-primary in TabContent (ui/tabLook.tsx) when no accent is passed; its classes predate the slice. Contrast test only asserts accented bars.
