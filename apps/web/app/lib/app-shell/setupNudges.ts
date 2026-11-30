@@ -18,17 +18,24 @@ export const SETUP_NUDGE_FOLLOW_UP_MS = 30_000;
 /** How long a nudge's toast stays (two buttons take longer to read than a done action's). */
 export const SETUP_NUDGE_TIMEOUT = 15_000;
 
-/** What the nudges need to know about the group: the setup pages' facts, and whether anyone logged an entry. */
-export type SetupNudgeFacts = GroupSetupFacts & Readonly<{ hasEntry: boolean }>;
+/**
+ * What the nudges need to know about the group: the setup pages' facts,
+ * whether anyone logged an entry, and whether anyone else is in it.
+ */
+export type SetupNudgeFacts = GroupSetupFacts & Readonly<{ hasEntry: boolean; hasOtherMember: boolean }>;
 
 /**
  * The nudges in the order they're offered, each with when its work is done
- * (by anyone). Invite and connect are to be appended after these.
+ * (by anyone).
  */
-export const SETUP_NUDGE_ORDER: readonly { id: SetupNudge; done: (facts: SetupNudgeFacts) => boolean }[] = [
+export const SETUP_NUDGE_ORDER = [
   { id: "help", done: groupSetupFinished },
   { id: "entry", done: (facts) => facts.hasEntry },
-];
+  { id: "invite", done: (facts) => facts.hasOtherMember },
+] as const satisfies readonly { id: SetupNudge; done: (facts: SetupNudgeFacts) => boolean }[];
+
+/** A nudge the scheduler offers (the stored record may list more). */
+export type OfferedNudge = (typeof SETUP_NUDGE_ORDER)[number]["id"];
 
 /** Whether `pathname` is one of the group's setup pages (no nudge shows over them). */
 export const onSetupPage = (pathname: string, groupId: string) => {
@@ -57,7 +64,7 @@ export type SetupNudgeInput = Readonly<{
 }>;
 
 /** The nudge to show now, or none and when to look again (null: only when something changes). */
-export type SetupNudgePlan = { nudge: SetupNudge } | { nudge: null; checkAt: number | null };
+export type SetupNudgePlan = { nudge: OfferedNudge } | { nudge: null; checkAt: number | null };
 
 const NONE: SetupNudgePlan = { nudge: null, checkAt: null };
 

@@ -10,7 +10,8 @@ export const waitsOnSubtasks = (done: boolean, progress: TodoTickProgress | unde
  * complete the todo (`canCompleteTodo`), so viewers see it on their own
  * todos only. A big hit area for phones. Given a parent's `progress`,
  * an open one with open subtasks is disabled and reads
- * "n of m": its last subtask's tick completes it (the rollup).
+ * "n of m"; once they're all done it's ticked by hand (the last one's toast
+ * offers it).
  */
 export function TodoTick({
   title,

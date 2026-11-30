@@ -1,5 +1,4 @@
 import type { Route } from "./+types/route";
-import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
 import type { CarePeriodRow } from "~/lib/care-periods/carePeriods.sync";
 import type { PeriodPrefillValues } from "~/lib/care-periods/periodSheets";
@@ -52,11 +51,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   return result.ok ? { ok: true } : result;
 }
 
-/** The track and the places are live, so a save needn't reload them. */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (formMethod) return false;
-  return defaultShouldRevalidate;
-}
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function SetupPeriod({ loaderData }: Route.ComponentProps) {
   const { id: groupId, recipient } = useGroup();

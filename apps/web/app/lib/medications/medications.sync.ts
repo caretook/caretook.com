@@ -7,8 +7,9 @@ import type {
   MedicationSchedule,
   MedicationStatus,
   MedicationUpdateInput,
+  PassLike,
 } from "@caretook/data/schema";
-import type { ActionResult } from "../core/api";
+import type { ActionResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { ProviderRow } from "../providers/providers.sync";
 import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
@@ -32,6 +33,7 @@ import {
   medicationUpdateZSchema,
   parseMedicationSchedule,
   schedulePassIds,
+  scheduleWithPasses,
   slotIdReach,
   timelineEntryContentZSchema,
   withoutPass,
@@ -41,14 +43,15 @@ import { eq } from "drizzle-orm";
 import { changedColumns } from "../core/changedColumns";
 import { newProviderRow } from "../providers/providers.sync";
 import { medications, noteDocuments, providers, timelineEntries } from "../sync/schema";
+import { refuse, invalid } from "../core/api";
+import { toPassTiming } from "./passTiming";
 import {
+  canWrite,
   forbidden,
   fromLocalTimestamp,
-  groupFor,
   nowTimestamp,
   readRows,
   toLocalTimestamp,
-  WRITER_ROLES,
   mayChangeEntry,
   mayLog,
 } from "../timeline/timeline.sync";
@@ -315,19 +318,7 @@ export const recipientQuery = (groupId: string): LocalQuery => ({
 // Writes
 // ---------------------------------------------------------------------------
 
-type Refusal = Extract<ActionResult, { ok: false }>;
 export type MedicationWriteResult = { ok: true; id: string } | Refusal;
-
-const refuse = (error: string, issues: Refusal["issues"] = []): Refusal => ({ ok: false, error, issues });
-
-const invalid = (
-  error: { issues: { path: PropertyKey[]; message: string }[] },
-  what = "The medication is invalid",
-): Refusal =>
-  refuse(
-    what,
-    error.issues.map(({ path, message }) => ({ path: path.map(String).join("."), message })),
-  );
 
 const medicationMissing = refuse("That medication is gone. It may have been deleted.");
 const doseMissing = refuse("That entry is gone. It may have been deleted.");
@@ -335,11 +326,6 @@ const badPrescriber = refuse("The prescriber must be a clinician or practice in 
   { ...BAD_PRESCRIBER_ISSUE },
 ]);
 const badPharmacy = refuse("The pharmacy must be a pharmacy in this care group", [{ ...BAD_PHARMACY_ISSUE }]);
-
-const canWrite = async (db: SyncDb, groupId: string) => {
-  const group = await groupFor(db, groupId);
-  return !!group?.role && WRITER_ROLES.includes(group.role);
-};
 
 const localMedication = async (db: SyncDb, id: string) => {
   const [row] = await readRows<MedicationRow>(db, medicationQuery(id));
@@ -551,7 +537,7 @@ export const newMedicationRows = async (
   const recipient = await recipientOf(db, groupId);
   if (!recipient) return refuse("This care group has no care recipient yet");
   const parsed = contentSchema(opts).safeParse(input);
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) return invalid("The medication is invalid", parsed.error);
   const badProviders = await checkProviders(db, groupId, parsed.data, added);
   if (badProviders) return badProviders;
   const schedule = await checkPasses(db, groupId, parsed.data.schedule);
@@ -612,7 +598,7 @@ export const updateMedication = async (
   if (!(await canWrite(db, existing.groupId))) return forbidden as Refusal;
 
   const shape = medicationUpdateZSchema.safeParse(patch);
-  if (!shape.success) return invalid(shape.error);
+  if (!shape.success) return invalid("The medication is invalid", shape.error);
   const added = await newProviderRows(db, existing.groupId, newProviders);
   if ("ok" in added) return added;
   const defined = Object.fromEntries(
@@ -620,7 +606,7 @@ export const updateMedication = async (
   );
   const before = medicationContentOf(existing);
   const merged = contentSchema(opts).safeParse({ ...before, ...defined });
-  if (!merged.success) return invalid(merged.error);
+  if (!merged.success) return invalid("The medication is invalid", merged.error);
   const badProviders = await checkProviders(
     db,
     existing.groupId,
@@ -776,19 +762,48 @@ const doseRow = (
   updatedBy: ctx.userId,
 });
 
+/** A pass as a dose's slot id reads it: a deleted one gives a schedule its interval, never its time. */
+type SlotPass = Pick<PassLike, "id" | "time" | "timing" | "deletedAt">;
+
+/** The group's passes, deleted ones too, for `plannedSlotId`. */
+const slotPasses = async (db: SyncDb, groupId: string): Promise<SlotPass[]> =>
+  (
+    await readRows<{ id: string; time: string | null; timing: string | null; deleted_at: string | null }>(
+      db,
+      {
+        sql: "SELECT id, time, timing, deleted_at FROM medication_pass WHERE group_id = ?",
+        params: [groupId],
+      },
+    )
+  ).map((p) => ({
+    id: p.id,
+    time: p.time ?? "",
+    timing: toPassTiming(p.timing),
+    deletedAt: p.deleted_at,
+  }));
+
 /**
  * The slot id a planned dose of `medication` asks for (`doseSlotIdFor`), with
- * its schedule's reach (`slotIdReach`): an interval dose's is its instance's,
- * keyed by that moment. Null for a dose naming no slot. Pure.
+ * the reach of its schedule as its passes make it read (`slotIdReach`,
+ * `scheduleWithPasses`): an interval dose's, an interval pass's too, is its
+ * instance's, keyed by that moment. Null for a dose naming no slot. Pure.
  */
 export const plannedSlotId = (
   { occurredAt, details, slotAt }: { occurredAt: string; details: DoseDetails; slotAt?: string },
   {
     timeZone,
-    passTime,
+    passes,
     schedule,
-  }: { timeZone: string; passTime?: string | null; schedule: MedicationSchedule },
-) => doseSlotIdFor({ ...details, occurredAt, slotAt }, { timeZone, passTime, ...slotIdReach(schedule) });
+  }: { timeZone: string; passes: readonly SlotPass[]; schedule: MedicationSchedule },
+) =>
+  doseSlotIdFor(
+    { ...details, occurredAt, slotAt },
+    {
+      timeZone,
+      passTime: passes.find((p) => p.id === details.passId && !p.deletedAt)?.time,
+      ...slotIdReach(scheduleWithPasses(schedule, passes)),
+    },
+  );
 
 /**
  * The id a planned dose takes on this device: its slot's (`plannedSlotId`),
@@ -799,17 +814,10 @@ export const plannedSlotId = (
 const plannedDoseId = async (
   db: SyncDb,
   dose: { occurredAt: string; details: DoseDetails; slotAt?: string },
-  { timeZone, schedule }: { timeZone: string; schedule: MedicationSchedule },
+  medication: Parameters<typeof plannedSlotId>[1],
   used: ReadonlySet<string>,
 ) => {
-  const { passId } = dose.details;
-  const [pass] = passId
-    ? await readRows<{ time: string | null }>(db, {
-        sql: "SELECT time FROM medication_pass WHERE id = ? AND deleted_at IS NULL",
-        params: [passId],
-      })
-    : [];
-  const slotId = plannedSlotId(dose, { timeZone, passTime: pass?.time, schedule });
+  const slotId = plannedSlotId(dose, medication);
   if (!slotId || used.has(slotId)) return crypto.randomUUID();
   const [taken] = await readRows<{ id: string }>(db, {
     sql: "SELECT id FROM timeline_entry WHERE id = ?",
@@ -872,6 +880,7 @@ export const doseRows = async (
 ): Promise<{ ok: true; rows: (typeof timelineEntries.$inferInsert)[] } | Refusal> => {
   const now = nowTimestamp();
   const recipientZone = (await recipientOf(db, groupId))?.time_zone || "UTC";
+  const passes = await slotPasses(db, groupId);
   const used = new Set<string>();
   const rows: (typeof timelineEntries.$inferInsert)[] = [];
   for (const { medicationId, occurredAt, timeZone, slotAt, ...rest } of doses) {
@@ -881,11 +890,11 @@ export const doseRows = async (
       { medicationId, ...rest },
       { occurredAt: occurredAt ?? new Date().toISOString(), timeZone: timeZone ?? deviceTimeZone() },
     );
-    if (!parsed.success) return invalid(parsed.error, "The dose is invalid");
+    if (!parsed.success) return invalid("The dose is invalid", parsed.error);
     const id = await plannedDoseId(
       db,
       { occurredAt: parsed.data.occurredAt, details: parsed.data.details as DoseDetails, slotAt },
-      { timeZone: recipientZone, schedule: medication.schedule },
+      { timeZone: recipientZone, passes, schedule: medication.schedule },
       used,
     );
     used.add(id);
@@ -947,10 +956,9 @@ export const quickAddRows = (
   const { occurredAt, timeZone, ...details } = dose;
   const parsedDose = doseContent({ medicationId: ctx.id, ...details }, { occurredAt, timeZone });
   if (!content.success || !parsedDose.success)
-    return invalid(
-      { issues: [...(content.error?.issues ?? []), ...(parsedDose.error?.issues ?? [])] },
-      content.success ? "The dose is invalid" : "The medication is invalid",
-    );
+    return invalid(content.success ? "The dose is invalid" : "The medication is invalid", {
+      issues: [...(content.error?.issues ?? []), ...(parsedDose.error?.issues ?? [])],
+    });
   const rows = medicationRows(content.data, ctx);
   const doseCtx = { id: ctx.doseId, now: ctx.now, groupId: ctx.groupId, userId: ctx.userId };
   return { ok: true as const, ...rows, dose: doseRow(parsedDose.data, rows.medication, doseCtx) };
@@ -1069,7 +1077,7 @@ export const updateDose = async (
     { ...entry.details, ...details },
     { occurredAt: occurredAt ?? entry.occurredAt, timeZone: entry.timeZone },
   );
-  if (!parsed.success) return invalid(parsed.error, "The dose is invalid");
+  if (!parsed.success) return invalid("The dose is invalid", parsed.error);
 
   // Only what changed (the details as JSON values, as the server compares them).
   const changed = changedColumns(

@@ -1,3 +1,4 @@
+import type { MedicationSchedule } from "@caretook/data/schema";
 import type { MedicationRow } from "./medications.sync";
 import type { EntryRow } from "../timeline/timeline.sync";
 
@@ -328,10 +329,14 @@ describe("plannedSlotId (the device's dose ids)", () => {
     from: "given",
     startsAt: "2026-11-17T07:30:00.000Z",
   } as const;
-  const idAt = (occurredAt: string, schedule: Parameters<typeof plannedSlotId>[1]["schedule"]) =>
+  const idAt = (
+    occurredAt: string,
+    schedule: Parameters<typeof plannedSlotId>[1]["schedule"],
+    passes: Parameters<typeof plannedSlotId>[1]["passes"] = [],
+  ) =>
     plannedSlotId(
       { occurredAt, details: { medicationId: MEDICATION_ID, status: "given", scheduledFor: "23:30" } },
-      { timeZone: ZONE, schedule },
+      { timeZone: ZONE, passes, schedule },
     );
 
   it("gives an interval dose near midnight its instance's id, keyed by the moment", () => {
@@ -346,5 +351,43 @@ describe("plannedSlotId (the device's dose ids)", () => {
     expect(idAt("2026-11-17T08:20:00.000Z", clock)).toBe(
       doseSlotId(MEDICATION_ID, "2026-11-16", "23:30", "given"),
     );
+  });
+
+  describe("for a medication in a Med time", () => {
+    const PASS = "5f0c2d1e-7a3b-4c8d-9e6f-1a2b3c4d5e6f";
+    const schedule: MedicationSchedule = { type: "scheduled", slots: [{ passId: PASS }] };
+    const clock = { id: PASS, time: "23:30", timing: null, deletedAt: null };
+    const everyFour = { ...clock, time: "08:00", timing: interval };
+    type Passes = Parameters<typeof plannedSlotId>[1]["passes"];
+    const inPass = (pass: Passes[number], dose: { slotAt?: string; scheduledFor?: string }) =>
+      plannedSlotId(
+        {
+          occurredAt: "2026-11-17T08:20:00.000Z",
+          details: {
+            medicationId: MEDICATION_ID,
+            status: "given",
+            passId: PASS,
+            scheduledFor: dose.scheduledFor ?? "23:30",
+          },
+          slotAt: dose.slotAt,
+        },
+        { timeZone: ZONE, passes: [pass], schedule },
+      );
+
+    it("takes an interval Med time's instance's id, by the moment it names or the one its time gives", () => {
+      const id = doseSlotId(MEDICATION_ID, "2026-11-16", "@2026-11-17T07:30:00.000Z", "given");
+      expect(inPass(everyFour, { slotAt: "2026-11-17T07:30:00.000Z" })).toBe(id);
+      expect(inPass(everyFour, {})).toBe(id);
+      // A deleted one keeps its last timing for schedules still naming it.
+      expect(inPass({ ...everyFour, deletedAt: "2026-11-17T08:00:00.000000Z" }, {})).toBe(id);
+    });
+
+    it("keeps a clock Med time's id, by its pass and day", () => {
+      const id = doseSlotId(MEDICATION_ID, "2026-11-16", PASS, "given");
+      expect(inPass(clock, {})).toBe(id);
+      expect(inPass(clock, { slotAt: "2026-11-17T07:30:00.000Z" })).toBe(id);
+      // Its time now places the day, not the one the dose names.
+      expect(inPass(clock, { scheduledFor: "08:00" })).toBe(id);
+    });
   });
 });

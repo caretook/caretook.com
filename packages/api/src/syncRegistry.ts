@@ -374,7 +374,7 @@ const medicationPass = softDelete({
   errors: "medicationPassService",
   fixed: GROUP_RECIPIENT,
   changedAt: true,
-  content: { ...each("name time", text), sort_order: int },
+  content: { ...each("name time", text), timing: json, sort_order: int },
 });
 
 const recipientAllergy = softDelete({

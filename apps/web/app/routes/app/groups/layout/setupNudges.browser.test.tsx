@@ -3,20 +3,25 @@ import type { DeviceRoute } from "../../../../../test/device";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { SETUP_NUDGE_FOLLOW_UP_MS } from "~/lib/app-shell/setupNudges";
+import {
+  SETUP_NUDGE_FOLLOW_UP_MS,
+  SETUP_NUDGE_INTERVAL_MS,
+  type OfferedNudge,
+} from "~/lib/app-shell/setupNudges";
 import { renderWithDevice } from "../../../../../test/device";
 import { forgetShownNudges } from "./useSetupNudges";
 import { fixClock } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { Link } from "react-router";
-import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 
 // The setup nudges over the group's pages (the group layout's
 // `useSetupNudges`), on the offline test device with a fake clock: the help
 // nudge once the setup pages were opened, Don't ask again retiring it
 // (pending, offline) and the entry nudge following 30 s later, whose Open
-// lands on a new note. The default test device (every nudge retired) shows
-// none. The pages under the group are stand-ins; the scheduler's rules are
+// lands on a new note; then the invite nudge, for a creator alone in the group,
+// whose Open lands on Members asking for its invite form. The default test
+// device (every nudge retired) shows none. The pages under the group are stand-ins; the scheduler's rules are
 // its unit test's. A shown nudge goes with its group (switching groups) and
 // with its eligibility (a setup page opened), so its Open never points at a
 // page that no longer applies.
@@ -51,11 +56,20 @@ const LINKED_ROUTES: DeviceRoute[] = [
   { path: "/app/groups/:groupId/setup/:step", module: { default: () => <p>Setup page</p> } },
 ];
 
-/** This device knows the account's settings: the server answered before, with the setup pages opened. */
-const knownSettings = () => {
+const MEMBERS_PATH = "/app/groups/:groupId/settings/members";
+
+/** A member who joins after the creator (who stays the group's setter). */
+const SAM = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a02";
+const joined = [
+  fx.user({ id: SAM, name: "Sam Okafor" }),
+  fx.member({ userId: SAM, role: "viewer", createdAt: hoursAgo(1) }),
+];
+
+/** This device knows the account's settings: the setup pages opened and these nudges retired. */
+const knownSettings = (...retired: OfferedNudge[]) => {
   localStorage.setItem(
     `caretook:settings:${TEST_USER.id}`,
-    JSON.stringify({ groupSetup: { [TEST_GROUP.id]: { opened: true } } }),
+    JSON.stringify({ groupSetup: { [TEST_GROUP.id]: { opened: true, retired } } }),
   );
   localStorage.setItem(`caretook:settings:${TEST_USER.id}:known`, "true");
 };
@@ -66,7 +80,7 @@ const pendingRetired = () =>
     } | null
   )?.groupSetup?.[TEST_GROUP.id]?.retired ?? [];
 /** A setup nudge (a toast), by which one it is. */
-const nudge = (which: "help" | "entry") => getByCss(`[role=alertdialog][data-setup-nudge="${which}"]`);
+const nudge = (which: OfferedNudge) => getByCss(`[role=alertdialog][data-setup-nudge="${which}"]`);
 const anyNudge = () => document.querySelector("[data-setup-nudge]");
 
 beforeEach(() => {
@@ -118,6 +132,44 @@ describe("the setup nudges", () => {
     await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, "providers"));
     await expect.element(help).not.toBeInTheDocument();
   });
+
+  test("with help and entry retired, a creator alone in the group gets invite; Open asks for the form", async () => {
+    knownSettings("help", "entry");
+    const device = await renderWithDevice({
+      route: [...ROUTES, { path: MEMBERS_PATH, module: { default: () => <p>Members page</p> } }],
+      url: TIMELINE,
+      noSetupRecord: true,
+    });
+    const invite = nudge("invite");
+    await userEvent.click(invite.getByRole("button", { name: "Open" }));
+    await expect.poll(device.location).toBe(appUrls.inviteMember(TEST_GROUP.id));
+    await expect.element(page.getByText("Members page")).toBeVisible();
+    await expect.element(invite).not.toBeInTheDocument();
+  });
+
+  // The invite nudge would come again an hour on: the joined member's date keeps the creator the setter.
+  test.each([true, false])(
+    "an hour on, invite comes again only to a creator still alone (%s)",
+    async (alone) => {
+      fixClock();
+      knownSettings("help", "entry");
+      const device = await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
+      const invite = nudge("invite");
+      await expect.element(invite).toBeVisible();
+      await userEvent.click(invite.getByRole("button", { name: "Dismiss" }));
+      await expect.element(invite).not.toBeInTheDocument();
+
+      if (!alone) await device.sync(joined);
+      await device.settle();
+      vi.advanceTimersByTime(SETUP_NUDGE_INTERVAL_MS);
+      if (alone) {
+        await expect.element(invite).toBeVisible();
+      } else {
+        await device.settle();
+        expect(anyNudge()).toBeNull();
+      }
+    },
+  );
 
   test("with storage refusing writes, the session's first nudge shows once, not again and again", async () => {
     knownSettings();

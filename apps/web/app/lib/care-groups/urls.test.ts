@@ -10,3 +10,9 @@ describe("appUrls.groupSettings", () => {
     expect(appUrls.groupSettings(G, "bogus")).toBe(`/app/groups/${G}/settings`);
   });
 });
+
+describe("appUrls.inviteMember", () => {
+  it("is the Members page, asking for the invite sheet", () => {
+    expect(appUrls.inviteMember("g 1")).toBe("/app/groups/g%201/settings/members?invite=1");
+  });
+});

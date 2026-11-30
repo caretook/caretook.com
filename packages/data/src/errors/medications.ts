@@ -47,6 +47,10 @@ export const MEDICATIONS_ERRORS = {
     message: "Another med time already has that name",
     statusCode: 409,
   },
+  "medicationPassService:otherSlots": {
+    message: "A medication in this med time is also given at other times",
+    statusCode: 409,
+  },
   "medicationPassService:tooMany": {
     message: "This care group already has as many med times as it can",
     statusCode: 409,

@@ -4,7 +4,7 @@
 //
 //   - `pnpm deploy:env <target>` (scripts/deploy/env.mjs), the deploy
 //     Action's first step: it prints the problems and exits 1;
-//   - the server itself, when `APP_ENV` is set (`deployEnvRefusal`): it
+//   - the server itself, when `APP_ENV` is set or on Vercel (`deployEnvRefusal`): it
 //     answers 503 until the problems are fixed, so a change made in Vercel's
 //     dashboard can't silently break a deploy.
 //
@@ -243,12 +243,14 @@ export const formatDeployEnvProblems = (problems: readonly DeployEnvProblem[]) =
   problems.map((p) => `${p.variable} ${p.problem}`);
 
 /**
- * The server's own check: nothing when `APP_ENV` is unset (dev, tests, check
- * builds), else `checkDeployEnv` for it (an unknown `APP_ENV` is a problem).
+ * The server's own check: nothing when `APP_ENV` is unset off Vercel (dev,
+ * tests, check builds), a problem when it's unset on Vercel (which sets
+ * `VERCEL`), so a deploy can't lose its checks with it (B-346); else
+ * `checkDeployEnv` for it (an unknown `APP_ENV` is a problem).
  */
 export function serverDeployEnvProblems(env: Env): DeployEnvProblem[] {
   const appEnv = value(env, "APP_ENV");
-  if (!appEnv) return [];
+  if (!appEnv) return value(env, "VERCEL") ? [{ variable: "APP_ENV", problem: "is not set" }] : [];
   if (!isDeployTarget(appEnv)) return [{ variable: "APP_ENV", problem: 'must be "staging" or "production"' }];
   return checkDeployEnv(appEnv, env, { scope: "server" });
 }

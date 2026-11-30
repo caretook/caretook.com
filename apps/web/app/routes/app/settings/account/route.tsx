@@ -9,24 +9,31 @@ import { sessionContext } from "~/lib/auth/session";
 import { AvatarCard } from "./AvatarCard";
 import { NameCard } from "./NameCard";
 import { PasswordCard } from "./PasswordCard";
+import { TwoFactorCard } from "./TwoFactorCard";
 
-// `/app/settings/account`: your avatar and name, your password, your email (read-only), and Sign out
-// (POST to /sign-out, as the account menu does). Shared by web + native.
+// `/app/settings/account`: your avatar and name, your password, two-factor sign-in, your email
+// (read-only), and Sign out (POST to /sign-out, as the account menu does). Shared by web + native.
 
 export const meta = () => [{ title: "Account · Settings · Caretook" }];
 
 export function clientLoader({ context }: Route.ClientLoaderArgs) {
   const { user } = context.get(sessionContext);
-  return { userId: user.id, name: user.name, email: user.email };
+  return {
+    userId: user.id,
+    name: user.name,
+    email: user.email,
+    twoFactorEnabled: user.twoFactorEnabled === true,
+  };
 }
 
 export default function AccountSettings({ loaderData }: Route.ComponentProps) {
-  const { userId, name, email } = loaderData;
+  const { userId, name, email, twoFactorEnabled } = loaderData;
   return (
     <SettingsPage title="Account">
       <AvatarCard userId={userId} name={name} email={email} />
       <NameCard name={name} />
       <PasswordCard userId={userId} />
+      <TwoFactorCard userId={userId} enabled={twoFactorEnabled} />
       <SettingsCard>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
           <dt className="text-muted">Email</dt>

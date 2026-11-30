@@ -15,7 +15,7 @@ import type { DoseSlot, DoseWarning } from "./dueDoses";
 
 import { timeInZone } from "../../../domain/core/zonedDay";
 import { isPassSlot, slotKey } from "./medication";
-import { passLabel, sortPasses } from "./medicationPass";
+import { passLabel, passTimingText, scheduleHasPass, scheduleWithPasses, sortPasses } from "./medicationPass";
 import { intervalText } from "./intervalRule";
 
 // How medications, their schedules, doses and changes read on screen: the
@@ -63,8 +63,31 @@ export const clockTime = (time: string) => time.replace(/^0(\d:)/, "$1");
 export const listText = (items: readonly string[]) =>
   items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 
+/**
+ * Why a pass can't become an interval: medications in it that have another
+ * slot (one medication can't be on two rhythms), named. Null when none does.
+ * The field issue is the same on the device and the server.
+ */
+export const passOtherSlotsIssue = (
+  medications: readonly { name: string; schedule: MedicationSchedule }[],
+  passId: string,
+) => {
+  const names = medications
+    .filter(
+      ({ schedule }) =>
+        schedule.type === "scheduled" && schedule.slots.length > 1 && scheduleHasPass(schedule, passId),
+    )
+    .map((m) => m.name)
+    .sort((a, b) => a.localeCompare(b));
+  if (names.length === 0) return null;
+  return {
+    path: "timing",
+    message: `${listText(names)} ${names.length === 1 ? "is" : "are"} also given at other times. Take out those times first.`,
+  };
+};
+
 /** What schedule wording needs of a pass (deleted ones too, so old schedules keep their slots: `REMOVED_PASS`). */
-export type SchedulePass = Pick<PassLike, "id" | "name" | "time" | "sortOrder">;
+export type SchedulePass = Pick<PassLike, "id" | "name" | "time" | "timing" | "sortOrder">;
 
 /** A slot's amount as the schedule shows it: only when it's set and differs from the usual dose. */
 const shownAmount = (slot: { amount?: string }, dose: string | null | undefined) => {
@@ -107,19 +130,22 @@ const slotLabels = (
  * "8:00 and 20:00", "Every 4 hours, from when given (500 mg)", "As needed,
  * up to 4 a day", "As needed". Passes read by name, in their order, then
  * times of their own; a slot's (or an interval's) amount shows when it
- * differs from `dose` (the medication's usual dose).
+ * differs from `dose` (the medication's usual dose). In an interval pass it
+ * reads as that alone: "Comfort, every 4 hours, from when given".
  */
 export const scheduleText = (
-  schedule: MedicationSchedule,
+  stored: MedicationSchedule,
   passes: readonly SchedulePass[] = [],
   dose?: string | null,
 ) => {
+  const schedule = scheduleWithPasses(stored, passes);
   if (schedule.type === "scheduled") return listText(slotLabels(schedule.slots, passes, dose)) || "Every day";
   if (schedule.type === "interval") {
+    const pass = passes.find((p) => p.id === schedule.passId);
     const text = intervalText(schedule);
+    const label = pass ? `${passLabel(pass)}, ${text}` : capitalized(text);
     const amount = shownAmount(schedule, dose);
-    const capitalized = text.charAt(0).toUpperCase() + text.slice(1);
-    return amount ? `${capitalized} (${amount})` : capitalized;
+    return amount ? `${label} (${amount})` : label;
   }
   return schedule.maxPerDay ? `As needed, up to ${schedule.maxPerDay} a day` : "As needed";
 };
@@ -324,9 +350,24 @@ export const changeText = (details: MedicationChangeDetails, passes: readonly Sc
   return parts.length ? capitalized(parts.join("; ")) : "Changed";
 };
 
-/** What a pass-moved entry says: "Morning moved 8:00 → 8:30". */
-export const passMovedText = ({ passName, beforeTime, afterTime }: PassMovedDetails) =>
-  `${passName} moved ${clockTime(beforeTime)} → ${clockTime(afterTime)}`;
+/**
+ * What a pass-moved entry says: "Morning moved 8:00 → 8:30"; for a change of
+ * timing, "Comfort: from 8:00 to every 4 hours, from when given"; and when only
+ * an interval's first dose moved, "Comfort: next dose time changed".
+ */
+export const passMovedText = ({
+  passName,
+  beforeTime,
+  afterTime,
+  beforeTiming = null,
+  afterTiming = null,
+}: PassMovedDetails) => {
+  if (!beforeTiming && !afterTiming)
+    return `${passName} moved ${clockTime(beforeTime)} → ${clockTime(afterTime)}`;
+  const before = passTimingText(beforeTiming) ?? clockTime(beforeTime);
+  const after = passTimingText(afterTiming) ?? clockTime(afterTime);
+  return before === after ? `${passName}: next dose time changed` : `${passName}: from ${before} to ${after}`;
+};
 
 /**
  * Schedule times are the recipient's: say so when the viewer's device is in

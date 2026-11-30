@@ -4,9 +4,12 @@ import {
   isBadToken,
   isCodeShaped,
   isUnverified,
+  needsSecondFactor,
   newPasswordProblem,
   normalizeCode,
   requestFailure,
+  twoFactorEnd,
+  twoFactorEndMessage,
   unreached,
 } from "./authMessages";
 
@@ -65,5 +68,22 @@ describe("codes", () => {
     expect(isCodeShaped("123 456")).toBe(true);
     expect(isCodeShaped("12345")).toBe(false);
     expect(isCodeShaped("12345a")).toBe(false);
+  });
+});
+
+describe("two-factor sign-in", () => {
+  it("spots a sign-in that wants the second step", () => {
+    expect(needsSecondFactor({ twoFactorRedirect: true, twoFactorMethods: ["totp"] })).toBe(true);
+    expect(needsSecondFactor({ token: "t", user: {} })).toBe(false);
+    expect(needsSecondFactor(null)).toBe(false);
+  });
+
+  it("tells a step that has ended from a wrong code", () => {
+    expect(twoFactorEnd({ status: 401, code: "INVALID_TWO_FACTOR_COOKIE" })).toBe("expired");
+    expect(twoFactorEnd({ status: 400, code: "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE" })).toBe("tries");
+    expect(twoFactorEnd({ status: 401, code: "INVALID_CODE" })).toBeNull();
+    expect(twoFactorEnd(null)).toBeNull();
+    expect(twoFactorEndMessage.expired).toBe(authMessages.twoFactorExpired);
+    expect(twoFactorEndMessage.tries).toBe(authMessages.twoFactorTooManyTries);
   });
 });

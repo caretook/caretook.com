@@ -1,5 +1,4 @@
 import type { Route } from "./+types/route";
-import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { CreateResult } from "~/lib/core/api";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 
@@ -35,11 +34,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   return { ok: true, id: result.id };
 }
 
-/** The list is live, so a save needn't reload it. */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (formMethod) return false;
-  return defaultShouldRevalidate;
-}
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function SetupProviders({ loaderData }: Route.ComponentProps) {
   const { id: groupId } = useGroup();

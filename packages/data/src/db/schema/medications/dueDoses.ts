@@ -1,14 +1,14 @@
 import type { DoseDetails, MedicationSchedule, MedicationStatus } from "./medication";
-import type { PassLike, TimedSlot } from "./medicationPass";
-import type { DoseSlotName, IntervalSpan, ScheduleChange } from "./scheduleHistory";
+import type { TimedSlot } from "./medicationPass";
+import type { DoseSlotName, HistoryPass, IntervalSpan, ScheduleChange } from "./scheduleHistory";
 import type { IntervalRule } from "./intervalRule";
 
 import { addDays } from "../../../domain/core/entryTiming";
-import { dayInZone, startOfDay, zonedInstant } from "../../../domain/core/zonedDay";
+import { dayInZone, startOfDay, timeInZone, zonedInstant } from "../../../domain/core/zonedDay";
 import { intervalWindowMinutes } from "./intervalRule";
-import { intervalSlots } from "./intervalSlots";
+import { intervalRounds, intervalSlots } from "./intervalSlots";
 import { slotAmount } from "./medication";
-import { scheduleHistory } from "./scheduleHistory";
+import { scheduleHistory, unreadSchedule } from "./scheduleHistory";
 
 // What's due today: a plain function of `now`, so a timer re-evaluates it
 // (`useDueDoses`) and tests pin every boundary. Schedule times are the
@@ -53,6 +53,10 @@ export type SlotState = "upcoming" | "due" | "overdue" | "given" | "skipped" | "
 
 /** One scheduled time of one medication on one day. */
 export type DoseSlot = {
+  /**
+   * Its schedule is the stored one, but on an interval pass's slot: there it's
+   * the interval it reads as (`scheduleWithPasses`), under the rule it had then.
+   */
   medication: DueMedication;
   /** The recipient's day, "YYYY-MM-DD". */
   day: string;
@@ -119,8 +123,8 @@ export type DueDoses = {
 
 export type DueDosesInput = {
   medications: readonly DueMedication[];
-  /** The group's passes, deleted ones too: a pass slot falls at its pass's time. */
-  passes?: readonly Pick<PassLike, "id" | "time">[];
+  /** The group's passes, deleted ones too: a pass slot falls at its pass's time, or on its interval. */
+  passes?: readonly HistoryPass[];
   /** Live doses (not deleted) from yesterday's start on, any order. */
   doses: readonly DueDose[];
   /**
@@ -150,6 +154,20 @@ const MINUTE = 60_000;
 
 const byTime = (a: DueDose, b: DueDose) =>
   a.occurredAt.localeCompare(b.occurredAt) || a.id.localeCompare(b.id);
+
+/** Whether a slot is a round of an interval pass (as `dueDoses` read it). */
+export const isIntervalPassSlot = ({
+  medication: { schedule },
+  passId,
+}: Pick<DoseSlot, "medication" | "passId">) =>
+  !!passId && schedule.type === "interval" && schedule.passId === passId;
+
+/** The medications with the schedules the history reads: one read through an interval pass already, as its slot there. */
+const storedSchedules = (medications: readonly DueMedication[], passes: readonly HistoryPass[]) =>
+  medications.map((m) => {
+    const schedule = unreadSchedule(m.schedule, passes);
+    return schedule === m.schedule ? m : { ...m, schedule };
+  });
 
 const isActive = (m: DueMedication) => m.status === "current" && !m.deletedAt;
 
@@ -296,13 +314,15 @@ const historiesOf = (
     intervalsOf: (m: DueMedication, from: Date, to: Date) =>
       histories.get(m.id)?.intervalsBetween(from.getTime(), to.getTime()) ?? [],
     doseAt: (m: DueMedication, ms: number) => histories.get(m.id)?.doseAt(ms) ?? m.dose,
-    nameOf: (dose: DueDose) =>
-      histories.get(dose.details.medicationId)?.doseName(dose, windowMinutes) ?? dose.details,
+    nameOf: (dose: DueDose) => {
+      const history = histories.get(dose.details.medicationId);
+      return history ? history.doseName(dose, windowMinutes) : dose.details;
+    },
   };
 };
 
 type HistoryInput = {
-  passes: readonly Pick<PassLike, "id" | "time">[];
+  passes: readonly HistoryPass[];
   changes: readonly ScheduleChange[];
   timeZone: string;
   windowMinutes: number;
@@ -314,14 +334,20 @@ const answerSlots = (
   doses: readonly DueDose[],
   windowMinutes: number,
   timeZone: string,
-  nameOf: (dose: DueDose) => DoseSlotName = (dose) => dose.details,
+  nameOf: (dose: DueDose) => DoseSlotName | null = (dose) => dose.details,
 ) => {
   // Doses that name a pass or a slot first, then the rest; each in time order,
   // so the earliest keeps the slot.
-  const slotNames = new Map(doses.map((d) => [d, nameOf(d)]));
+  // One for an interval pass's round answers no clock slot.
+  const slotNames = new Map(
+    doses.flatMap((d) => {
+      const name = nameOf(d);
+      return name ? [[d, name] as const] : [];
+    }),
+  );
   const nameFor = (d: DueDose) => slotNames.get(d) ?? d.details;
   const names = (d: DueDose) => !!nameFor(d).passId || !!nameFor(d).scheduledFor;
-  const ordered = [...doses].sort((a, b) => {
+  const ordered = [...slotNames.keys()].sort((a, b) => {
     const named = Number(!names(a)) - Number(!names(b));
     return named || a.occurredAt.localeCompare(b.occurredAt) || a.id.localeCompare(b.id);
   });
@@ -413,76 +439,219 @@ type IntervalInput = {
   intervalsOf: (m: DueMedication, from: Date, to: Date) => IntervalSpan[];
   /** Doses that answered a clock slot (a day before a switch to an interval): none of its instances. */
   answeredClock: ReadonlySet<string>;
+  /**
+   * Every medication that may have been in an interval pass, stopped ones too:
+   * their doses answer its rounds.
+   */
+  inRounds: readonly DueMedication[];
 };
 
 const isOpenState = (state: SlotState) => state === "upcoming" || state === "due" || state === "overdue";
 
+/** Given doses answering none, after one that's given (`intervalSlotAt`), are that one's extra doses. */
+const addExtras = (slots: readonly DoseSlot[], rule: IntervalRule, doses: readonly DueDose[]) => {
+  const answering = new Set(slots.flatMap((s) => (s.dose ? [s.dose.id] : [])));
+  for (const dose of [...doses].sort(byTime)) {
+    if (answering.has(dose.id) || dose.details.status !== "given") continue;
+    const slot = intervalSlotAt(slots, rule, msOf(dose.occurredAt));
+    if (slot?.dose?.details.status === "given") slot.extra.push(dose);
+  }
+};
+
+/** A medication's doses over the range, and its last answers from before it, but the ones answering a clock slot. */
+const intervalDoses = (medication: DueMedication, input: IntervalInput) => {
+  const mine = (d: DueDose) => d.details.medicationId === medication.id && !input.answeredClock.has(d.id);
+  const recent = input.doses.filter(mine);
+  const recentIds = new Set(recent.map((d) => d.id));
+  const earlier = input.lastAnswers.filter(
+    (d) => mine(d) && msOf(d.occurredAt) < input.from.getTime() && !recentIds.has(d.id),
+  );
+  return { recent, earlier };
+};
+
+const inSpan = (span: IntervalSpan) => (d: DueDose) => {
+  const ms = msOf(d.occurredAt);
+  return ms >= span.from && ms < span.to;
+};
+
+/** The rule from a span's start on: a from-given chain never starts before it. */
+const ruleFrom = (rule: IntervalSpan["rule"], from: number) =>
+  rule.from === "given" && Date.parse(rule.startsAt) < from
+    ? { ...rule, startsAt: new Date(from).toISOString() }
+    : rule;
+
+/** Whether a span's rounds are shared: an interval pass's, from given. */
+const inSharedRounds = ({ rule }: IntervalSpan) => !!rule.passId && rule.from === "given";
+
+/** A medication as its interval slots carry it: in a pass, read as the rule it had then. */
+const asRead = (medication: DueMedication, rule: IntervalSpan["rule"]) =>
+  rule.passId ? { ...medication, schedule: rule } : medication;
+
+/** A pass's rule holds for a medication from the day it started, as clock slots do. */
+const fromStart = (medication: DueMedication, spans: readonly IntervalSpan[], timeZone: string) =>
+  spans.flatMap((span): IntervalSpan[] => {
+    if (!span.rule.passId || !medication.startedOn) return [span];
+    const from = Math.max(span.from, startOfDay(medication.startedOn, timeZone).getTime());
+    return from < span.to ? [{ ...span, from }] : [];
+  });
+
 /**
- * The interval medications' slots over `[from, to)` (`intervalSlots`): each
- * instance as a slot of its own time, with no pass, under the rule it had then
- * (`scheduleHistory`'s spans). A rule's instances stop at the change that
- * ended it, and one still open then is missed; the next rule starts at its
- * `startsAt` (never before the change), answered only by doses from the
- * change on. A from-given chain runs on from `lastAnswers`, so it seeds from
- * the dose that really answered it. A given dose answering none, after one
- * that's given (`intervalSlotAt`), is that one's extra dose.
+ * One medication's slots under rules of its own chain or grid (`intervalSlots`):
+ * every interval but a from-given pass's, whose chain is shared.
  */
-const intervalDoseSlots = (medications: readonly DueMedication[], input: IntervalInput): DoseSlot[] =>
-  medications.flatMap((medication) => {
-    const fromMs = input.from.getTime();
-    const spans = input.intervalsOf(medication, input.from, input.to);
-    if (!spans.length) return [];
-    const mine = (d: DueDose) => d.details.medicationId === medication.id && !input.answeredClock.has(d.id);
-    const recent = input.doses.filter(mine);
-    const recentIds = new Set(recent.map((d) => d.id));
-    const earlier = input.lastAnswers.filter(
-      (d) => mine(d) && msOf(d.occurredAt) < fromMs && !recentIds.has(d.id),
-    );
-    const inSpan = (span: IntervalSpan) => (d: DueDose) => {
-      const ms = msOf(d.occurredAt);
-      return ms >= span.from && ms < span.to;
-    };
-    return spans.flatMap((span) => {
-      const startsAt =
-        span.rule.from === "given" && Date.parse(span.rule.startsAt) < span.from
-          ? new Date(span.from).toISOString()
-          : span.rule.startsAt;
-      const rule = { ...span.rule, startsAt };
-      const ended = span.to <= input.now.getTime();
-      const slots = intervalSlots({
-        ...input,
-        rule,
-        doses: [...earlier, ...recent].filter(inSpan(span)),
-        lastAnswer: null,
-        from: new Date(Math.max(fromMs, span.from)),
-        to: new Date(Math.min(input.to.getTime(), span.to)),
-      })
-        // An instance due and answered before the range is only where the chain
-        // goes on from; one due inside it keeps a dose given just before it.
-        .filter(
-          (instance) =>
-            !instance.dose || msOf(instance.dose.occurredAt) >= fromMs || msOf(instance.at) >= fromMs,
-        )
-        .map((instance): DoseSlot => ({
-          medication,
-          day: instance.day,
-          time: instance.time,
-          passId: null,
-          amount: slotAmount({ dose: input.doseAt(medication, msOf(instance.at)) }, { amount: rule.amount }),
-          at: instance.at,
-          state: ended && isOpenState(instance.state) ? "missed" : instance.state,
-          dose: instance.dose,
+const ownIntervalSlots = (medication: DueMedication, input: IntervalInput): DoseSlot[] => {
+  const fromMs = input.from.getTime();
+  const spans = fromStart(
+    medication,
+    input.intervalsOf(medication, input.from, input.to),
+    input.timeZone,
+  ).filter((span) => !inSharedRounds(span));
+  if (!spans.length) return [];
+  const { recent, earlier } = intervalDoses(medication, input);
+  return spans.flatMap((span) => {
+    const rule = ruleFrom(span.rule, span.from);
+    const ended = span.to <= input.now.getTime();
+    const slots = intervalSlots({
+      ...input,
+      rule,
+      doses: [...earlier, ...recent].filter(inSpan(span)),
+      lastAnswer: null,
+      from: new Date(Math.max(fromMs, span.from)),
+      to: new Date(Math.min(input.to.getTime(), span.to)),
+    })
+      // An instance due and answered before the range is only where the chain
+      // goes on from; one due inside it keeps a dose given just before it.
+      .filter(
+        (instance) =>
+          !instance.dose || msOf(instance.dose.occurredAt) >= fromMs || msOf(instance.at) >= fromMs,
+      )
+      .map((instance): DoseSlot => ({
+        medication: asRead(medication, span.rule),
+        day: instance.day,
+        time: instance.time,
+        passId: span.rule.passId ?? null,
+        amount: slotAmount({ dose: input.doseAt(medication, msOf(instance.at)) }, { amount: rule.amount }),
+        at: instance.at,
+        state: ended && isOpenState(instance.state) ? "missed" : instance.state,
+        dose: instance.dose,
+        extra: [],
+      }));
+    addExtras(slots, rule, recent.filter(inSpan(span)));
+    return slots;
+  });
+};
+
+type RoundMember = { medication: DueMedication; span: IntervalSpan };
+
+/** Earliest first (an open start is -Infinity, so no subtraction). */
+const byStart = (a: RoundMember, b: RoundMember) =>
+  Number(a.span.from > b.span.from) - Number(a.span.from < b.span.from);
+
+/**
+ * Who shares each chain of a from-given interval pass: one per rule it had,
+ * and a new one after a time nobody was in it.
+ */
+const sharedChains = (input: IntervalInput): RoundMember[][] => {
+  const byRule = new Map<string, RoundMember[]>();
+  for (const medication of input.inRounds) {
+    const spans = input.intervalsOf(medication, new Date(0), input.to).filter(inSharedRounds);
+    for (const span of fromStart(medication, spans, input.timeZone)) {
+      const { passId, everyMinutes, startsAt } = span.rule;
+      const key = `${passId}|${everyMinutes}|${Date.parse(startsAt)}`;
+      byRule.set(key, [...(byRule.get(key) ?? []), { medication, span }]);
+    }
+  }
+  return [...byRule.values()].flatMap((members) => {
+    const chains: RoundMember[][] = [];
+    let end = Number.NEGATIVE_INFINITY;
+    for (const member of [...members].sort(byStart)) {
+      const chain = chains.at(-1);
+      if (chain && member.span.from <= end) chain.push(member);
+      else chains.push([member]);
+      end = Math.max(end, member.span.to);
+    }
+    return chains;
+  });
+};
+
+/**
+ * The slots of from-given interval passes: each chain's rounds are read once
+ * over all its medications' doses (`intervalRounds`), and each medication has
+ * a slot in every round it was in the pass for (due while it was, and not
+ * answered before it joined). One whose own dose didn't come is open until the
+ * next round is due, then missed; of its upcoming ones only the first is here.
+ */
+const sharedRoundSlots = (medications: readonly DueMedication[], input: IntervalInput): DoseSlot[] => {
+  const fromMs = input.from.getTime();
+  const nowMs = input.now.getTime();
+  const shown = new Set(medications.map((m) => m.id));
+  return sharedChains(input).flatMap((members) => {
+    const doses = members.map(({ medication, span }) => {
+      const { recent, earlier } = intervalDoses(medication, input);
+      return [...earlier, ...recent].filter(inSpan(span));
+    });
+    const rule = ruleFrom(members[0]!.span.rule, members[0]!.span.from);
+    const rounds = intervalRounds({ rule, doses: doses.flat(), timeZone: input.timeZone });
+    return members.flatMap(({ medication, span }, m) => {
+      if (!shown.has(medication.id)) return [];
+      const ended = span.to <= nowMs;
+      const slots: DoseSlot[] = [];
+      for (const [i, round] of rounds.entries()) {
+        if (round.ms >= Math.min(input.to.getTime(), span.to)) continue;
+        const answer = round.answers.get(medication.id);
+        const dose = answer && inSpan(span)(answer) ? answer : null;
+        // Due before it joined: its own only once it's in the pass, and the round still open then.
+        const closedMs = Math.min(nowMs, round.answeredMs ?? Number.POSITIVE_INFINITY);
+        if (!dose && round.ms < span.from && closedMs < span.from) continue;
+        const next = rounds[i + 1]?.ms ?? Number.POSITIVE_INFINITY;
+        const stateNow = (): SlotState => {
+          if (dose) return dose.details.status;
+          if (ended || nowMs >= next) return "missed";
+          if (nowMs < round.ms) return "upcoming";
+          return nowMs - round.ms >= input.overdueAfterMinutes * MINUTE ? "overdue" : "due";
+        };
+        const state = stateNow();
+        // Before the range: only one still open, or answered within it.
+        if (round.ms < fromMs && !isOpenState(state) && !(dose && msOf(dose.occurredAt) >= fromMs)) continue;
+        if (state === "upcoming" && slots.some((s) => s.state === "upcoming")) continue;
+        const at = new Date(round.ms);
+        slots.push({
+          medication: asRead(medication, span.rule),
+          day: dayInZone(at, input.timeZone),
+          time: timeInZone(at, input.timeZone),
+          passId: span.rule.passId ?? null,
+          amount: slotAmount({ dose: input.doseAt(medication, round.ms) }, { amount: span.rule.amount }),
+          at: at.toISOString(),
+          state,
+          dose,
           extra: [],
-        }));
-      const answering = new Set(slots.flatMap((s) => (s.dose ? [s.dose.id] : [])));
-      for (const dose of recent.filter(inSpan(span)).sort(byTime)) {
-        if (answering.has(dose.id) || dose.details.status !== "given") continue;
-        const slot = intervalSlotAt(slots, rule, msOf(dose.occurredAt));
-        if (slot?.dose?.details.status === "given") slot.extra.push(dose);
+        });
       }
+      addExtras(
+        slots,
+        rule,
+        doses[m]!.filter((d) => !rounds.some((r) => r.answers.get(medication.id)?.id === d.id)),
+      );
       return slots;
     });
   });
+};
+
+/**
+ * The interval medications' slots over `[from, to)`: each instance as a slot
+ * of its own time (in its interval pass, else in none), under the rule it had
+ * then (`scheduleHistory`'s spans). A rule's instances stop at the change that
+ * ended it, and one still open then is missed; the next rule starts at its
+ * `startsAt` (never before the change), answered only by doses from the
+ * change on. A from-given chain runs on from `lastAnswers`, so it seeds from
+ * the dose that really answered it; an interval pass's is one chain over all
+ * its medications. A given dose answering none, after one that's given
+ * (`intervalSlotAt`), is that one's extra dose.
+ */
+const intervalDoseSlots = (medications: readonly DueMedication[], input: IntervalInput): DoseSlot[] => [
+  ...medications.flatMap((medication) => ownIntervalSlots(medication, input)),
+  ...sharedRoundSlots(medications, input),
+];
 
 /** The doses answering a clock slot. */
 const clockAnswers = (working: readonly Working[]) =>
@@ -526,9 +695,11 @@ export function dueDoses({
 }: DueDosesInput): DueDoses {
   const day = dayInZone(now, timeZone);
   const yesterdayDay = addDays(day, -1);
-  const active = medications.filter(isActive).sort(byName);
+  // Stopped ones too: their doses answered the rounds of an interval pass they were in.
+  const live = storedSchedules(medications, passes).filter((m) => !m.deletedAt);
+  const active = live.filter(isActive).sort(byName);
   const reach = [addDays(day, -2), yesterdayDay, day, addDays(day, 1)];
-  const history = historiesOf(active, { passes, changes, timeZone, windowMinutes });
+  const history = historiesOf(live, { passes, changes, timeZone, windowMinutes });
   // Every medication: a day before a switch to an interval keeps its clock slots.
   const working = expandSlots(active, reach, timeZone, history.slotsOn, history.doseAt);
   // Over all four days, before `settle`: a dose near midnight keeps its own slot.
@@ -544,6 +715,7 @@ export function dueDoses({
     doseAt: history.doseAt,
     intervalsOf: history.intervalsOf,
     answeredClock: clockAnswers(working),
+    inRounds: live,
   });
   const slots = [...settle(working, { now, today: day, overdueAfterMinutes }), ...interval].sort(bySlotTime);
 
@@ -641,7 +813,7 @@ export function doseSlotsBetween({
   const days: string[] = [];
   const pastEnd = addDays(lastDay, 1);
   for (let d = addDays(dayInZone(start, timeZone), -1); d <= pastEnd; d = addDays(d, 1)) days.push(d);
-  const taken = medications
+  const taken = storedSchedules(medications, passes)
     .filter((m) => !m.deletedAt && (m.status === "current" || !!m.stoppedOn))
     .sort(byName);
   const history = historiesOf(taken, { passes, changes, timeZone, windowMinutes });
@@ -663,6 +835,7 @@ export function doseSlotsBetween({
     doseAt: history.doseAt,
     intervalsOf: history.intervalsOf,
     answeredClock: clockAnswers(working),
+    inRounds: taken,
   }).filter((s) => msOf(s.at) >= start.getTime());
   return [
     ...settle(inRange, { now: at, today: dayInZone(at, timeZone), overdueAfterMinutes }),
@@ -736,7 +909,11 @@ export function doseWarnings(due: DueDoses, planned: PlannedDose, now: Date): Do
   const ms = Number.isNaN(at.getTime()) ? now.getTime() : at.getTime();
   const warnings: DoseWarning[] = [];
 
-  const mine = due.matched.filter((s) => s.medication.id === planned.medicationId);
+  // Read as now: a medication moved into or out of an interval pass had other slots before.
+  const ours = due.matched.filter((s) => s.medication.id === planned.medicationId);
+  const last = ours.at(-1);
+  const inIntervalPass = !!last && isIntervalPassSlot(last);
+  const mine = ours.filter((s) => isIntervalPassSlot(s) === inIntervalPass);
   const own = mine.map((slot): Working => ({ slot, ms: new Date(slot.at).getTime(), dose: slot.dose }));
   const isGiven = (w: Working | null) => w?.dose?.details.status === "given";
   const named = namedSlots(own, planned);

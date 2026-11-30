@@ -1,5 +1,6 @@
 import type { Route } from "./+types/route";
 import type { ActionResult } from "~/lib/core/api";
+import type { PassRow } from "~/lib/medications/medicationPasses.sync";
 import type { DoseChoiceRow } from "~/lib/medications/medicationTimeline.sync";
 import type { PassLogDoseRow } from "~/lib/medications/passLogs.sync";
 import type { PassLogDose } from "./PassLogForm";
@@ -13,6 +14,7 @@ import { getGroup } from "~/lib/app-shell/group";
 import { medicationLabel } from "~/lib/medications/medicationEntries";
 import { sessionContext } from "~/lib/auth/session";
 import { useLiveQuery } from "~/lib/sync";
+import { passQuery } from "~/lib/medications/medicationPasses.sync";
 import { doseChoicesQuery, toDoseChoices } from "~/lib/medications/medicationTimeline.sync";
 import { addToPassLog, passLogDosesQuery, removePassLog, updateDoses } from "~/lib/medications/passLogs.sync";
 import { fromLocalTimestamp, readRows } from "~/lib/timeline/timeline.sync";
@@ -60,8 +62,6 @@ const toPassLogDoses = (rows: PassLogDoseRow[]): PassLogDose[] =>
     ];
   });
 
-const passNameSql = "SELECT name FROM medication_pass WHERE id = ?";
-
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
   const { db } = context.get(sessionContext);
@@ -81,9 +81,7 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   });
   if ("redirect" in decision) throw redirect(decision.redirect);
   const passId = rows.map((r) => parseDetails(r.details)?.passId).find(Boolean);
-  const [pass] = passId
-    ? await readRows<{ name: string | null }>(db, { sql: passNameSql, params: [passId] })
-    : [];
+  const [pass] = passId ? await readRows<PassRow>(db, passQuery(passId)) : [];
   // A deleted pass's name is cleared: it reads as the timeline's row does.
   const passName = pass ? passLabel({ name: pass.name ?? "" }) : null;
   return { rows, choices: toDoseChoices(choiceRows), passName };
