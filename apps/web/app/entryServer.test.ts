@@ -1,5 +1,6 @@
 import { createElement, Suspense, type ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+import type * as ReactRouter from "react-router";
 import { RouterContextProvider, type EntryContext } from "react-router";
 
 const MARKER = "Ibuprofen for Rosa";
@@ -8,7 +9,7 @@ const URL_MARKER = "secret-token";
 /** What the document renders in place of React Router's tree. */
 let tree: ReactNode = null;
 vi.mock("react-router", async (original) => ({
-  ...(await original<typeof import("react-router")>()),
+  ...(await original<typeof ReactRouter>()),
   ServerRouter: () => tree,
 }));
 
@@ -34,7 +35,7 @@ const streamThrowing = async (thrown: unknown, request = requestFor(), beforeThr
   );
   const context = { isSpaMode: false } as EntryContext;
   const response = await handleRequest(request, 200, new Headers(), context, new RouterContextProvider());
-  await response.text();
+  await (response as Response).text();
 };
 
 /** The entry's handleError, with params that hold a marker too. */
@@ -43,7 +44,7 @@ const handle = (error: unknown, request = requestFor()) =>
     request,
     params: { token: URL_MARKER },
     context: new RouterContextProvider(),
-  } as unknown as Parameters<typeof handleError>[1]);
+  });
 
 const errorResponse = (status: number, error?: Error) => ({
   status,
@@ -60,7 +61,7 @@ const leakyError = () =>
     meta: { title: MARKER },
   });
 
-let spy: ReturnType<typeof vi.spyOn<Console, "error">>;
+let spy: MockInstance<typeof console.error>;
 beforeEach(() => {
   spy = vi.spyOn(console, "error").mockImplementation(() => {});
 });
