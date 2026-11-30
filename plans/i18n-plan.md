@@ -10,7 +10,7 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 (751fd1eb4), 2 (421dfffbe), 3 (137c58b3d) and 4 (91e9621bb, PR #509, tier full green, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded.** No slice in flight; wave 5 (slice 61) is merged and not landed. CI: components run 46393929014 on d792c2f5 was verdict `time` (every test passed; shard 5 took 362 s against a 360 s cutoff); one rerun of the tier is out on the same tip; B-1230 (CI component shards run close to their 360 s cutoff) filed. Browser check sign-in passed on the rebuilt server. B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 (751fd1eb4), 2 (421dfffbe), 3 (137c58b3d) and 4 (91e9621bb, PR #509, tier full green, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded.** No slice in flight; wave 5 (slice 61) is merged and not landed. CI: components green on d792c2f5 (run 46395198017) after a first run (46393929014) with verdict `time` (every test passed, shard 5 took 362 s against 360 s); B-1230 (CI component shards run close to their 360 s cutoff) filed. Browser check sign-in passed on the rebuilt server. B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
 
 **Plan skeptic (2026-11-30):** send-back (s166), reworked, then **go** (s167); its six minor findings are applied, and the three `assumed` choices need no question. The re-split is final; its draft is deleted.
 
