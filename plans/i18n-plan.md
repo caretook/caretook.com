@@ -40,7 +40,7 @@
 | 39    | 10   | in flight    |           |
 | 40    | 10   | handed off   |           |
 | 41    | 10   | in flight    |           |
-| 42    | 10   | in flight    |           |
+| 42    | 10   | handed off   |           |
 | 44    | 11   | not started  |           |
 | 45    | 11   | not started  |           |
 | 46    | 11   | not started  |           |
@@ -1623,6 +1623,8 @@ From built slices, for the slices and sweeps after them (read before starting on
 **From slice 37:** pass `words` in `useVisitPrepPreview.ts` (memo dependencies) and the booklet's `visitNotes.tsx` (its aria-label takes `visitText.heading`). `visitPrep.ts`'s `dayText` and `stayTitle` repeat `periodDisplay`'s: merge once those take `words` (slice 48's). A reworded Spanish `heading` also goes in `HEADINGS`, beside the old one. App-group code imports `visitWindow`, not `visitPrep`. Review: "sin registrar", "lectura", "intensidad máxima", "estancias", "síntoma nuevo".
 
 **From slice 40** (handed off 38fe65f7e; `app` +4 B): no screen passes `words` yet. Pass it in `useTodoTick.ts` (`todoUndoLabel` twice, `activeWords()`), `TodoMenu.tsx` (`deletedLabel`), `OpenTodosMark.tsx`, `lib/todos/linkOptions.ts` (its own `dayLabel`; `useLinkSearch.ts` passes them), `TodoEntryLinks.tsx`, `TodoLinkFields.tsx`, `TagChips.tsx` (`moreTagsText`), `DeleteTagDialog.tsx` (`deleteTagMessage`). **Trap:** `MergeTagDialog` joins `recordCount` into its sentence: give it one whole counted key, then delete `recordCount` and `tag.noRecords`/`tag.records_*`. `entryLinkOptions` has no screen caller (maybe dead). Docs fold: `tallyText`'s contents; a tick of one todo is `planText.todo.completed`, of several `tallyText.todo.ticked`. Review: "elemento" for a tagged record, "Hecha(s)", "Se eliminó", `tag.deleteUnused`, "todas las personas del grupo".
+
+**From slice 42** (handed off 4b9eb4e8d; `app` 388,099, entry 132,937, root 143,496): Docs fold: a run of facts (" · "), of edits ("; ") or a plain comma list is punctuation and may be joined; a sentence, a label with its value or an amount in parentheses is a key. Joins kept with why: `passOtherSlotsIssue` (a service refusal `errors` matches), `medicationSummaryLine`, `editsText`, `passLogText`, `changeText`, `repeatPattern`, `ordinal`. Callers without `words`: the medication, todo, entry, search, period, booklet and print screens, `EasyNow`, `usePassLog.ts`, `medicationEntries.ts`, `todoList.ts` (`dayHeading`), `repeatChoice.ts` (`weekdayName`, and `ordinal` without a language): each owner's, or slice 66's. Review: `dose.most`, `change.timing` (both reworded), `dose.missed` (medical), `dayHeading`'s lower-case weekday beside "Mañana", "se agregó/se quitó", "Cada lun, mié, 6:00", "nada".
 
 **From slice 33:** `passText` is not in `textIn`: nothing the app group loads may import it. `todoRules.ts` imports `repeatText` (so `planText`): if the app group comes to load it, the budget fails naming the importers.
 
