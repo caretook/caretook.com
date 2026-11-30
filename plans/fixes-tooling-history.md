@@ -6,6 +6,12 @@ Finished-wave history moved out of [the plan](fixes-tooling-plan.md)'s _Status_ 
 
 | Slice | Item   | State  | Merge     |
 | ----- | ------ | ------ | --------- |
+| 138   | B-1229 | merged | c81bdb52d |
+
+## Trimmed 2026-11-30
+
+| Slice | Item   | State  | Merge     |
+| ----- | ------ | ------ | --------- |
 | 135   | B-1205 | merged | 564cc5228 |
 | 134   | B-1178 | merged | b7c263dcb |
 | 133   | B-1156 | merged | 12a3c5d39 |
