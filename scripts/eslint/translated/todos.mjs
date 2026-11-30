@@ -1,3 +1,3 @@
 // @ts-check
 /** The translated files whose words are in `todos` and the namespaces beside it. @type {string[]} */
-export default [];
+export default ["apps/web/app/components/tags/**/*.{ts,tsx}"];

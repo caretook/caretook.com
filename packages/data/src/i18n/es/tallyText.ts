@@ -22,10 +22,6 @@ export default {
       more_one: "{{count}} etiqueta más",
       more_many: "{{count}} de etiquetas más",
       more_other: "{{count}} etiquetas más",
-      noRecords: "ningún elemento",
-      records_one: "{{count}} elemento",
-      records_many: "{{count}} de elementos",
-      records_other: "{{count}} elementos",
       deleteUnused: "No está en ningún elemento. Se elimina para todas las personas del grupo.",
       delete_one:
         "Se quita de {{count}} elemento, para todas las personas del grupo. El elemento se conserva.",
