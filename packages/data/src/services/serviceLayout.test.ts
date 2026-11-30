@@ -60,17 +60,13 @@ const INVALID_EXCEPTIONS: Record<string, string> = {
     "swept in code-health-7; another topic (contract-migrations) has this file hot",
   "assistantActionService.ts":
     "takes the issue list it builds itself, paths already joined, beside issues of its own",
-  "entryTodoService.ts": "swept in code-health-7; another topic (contract-migrations) has this file hot",
   "medicationConditionService.ts": "swept in code-health-7",
   "medicationPassService.ts": "swept in code-health-7",
-  "noteDocumentService.ts": "swept in code-health-7",
   "recipientAllergyService.ts": "swept in code-health-7",
   "recipientConditionService.ts": "swept in code-health-7",
-  "recordTagService.ts": "swept in code-health-7",
   "symptomTypeService.ts": "takes issues it builds itself, with paths already strings, not a parse's error",
   "tagService.ts": "swept in code-health-7",
   "timelineEntryService.ts": "swept in code-health-7; another topic (contract-migrations) has this file hot",
-  "userContactService.ts": "swept in code-health-7",
 };
 
 /** Whether a module defines its own `invalid`, as a const, let or function. */

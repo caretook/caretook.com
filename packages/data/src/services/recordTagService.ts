@@ -1,4 +1,3 @@
-import type { z } from "zod";
 import type { RecordTagLinkInput, TagTarget, Tx } from "../db";
 import type { AppError } from "../errors";
 import type { ServiceContext } from "./types";
@@ -17,6 +16,7 @@ import {
   todoModel,
 } from "../models";
 import { isSystemUser, rejectError } from "../permissions";
+import { invalid } from "./invalid";
 
 // Which records carry which tags. Write through here: this is
 // where both ends are checked (a tag and a live record, both in the link's
@@ -29,12 +29,6 @@ import { isSystemUser, rejectError } from "../permissions";
 // is idempotent everywhere: a replay, or two devices tagging one record.
 
 export const schemaName = recordTagModel.schemaName;
-
-const invalid = (error: z.ZodError) =>
-  newError({
-    code: "recordTagService:invalid",
-    meta: { issues: error.issues.map(({ path, message }) => ({ path: path.join("."), message })) },
-  });
 
 const system = (tx: Tx) => ({ authUser: SYSTEM_USER, tx });
 
@@ -128,7 +122,7 @@ export const listForRecord = (ctx: ServiceContext, target: TagTarget, recordId: 
 export const link = (ctx: ServiceContext, input: RecordTagLinkInput) =>
   withTransaction(async (tx) => {
     const parsed = recordTagLinkZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("recordTagService:invalid", parsed.error);
     const { groupId, tagId } = parsed.data;
     const { target, recordId } = targetOf(parsed.data)!;
     const id = recordTagId(tagId, recordId);
