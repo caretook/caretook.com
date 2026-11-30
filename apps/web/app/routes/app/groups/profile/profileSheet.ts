@@ -1,14 +1,14 @@
-import type { ActionResult, FieldIssue } from "~/lib/core/api";
+import type { FieldIssue } from "~/lib/core/api";
+import type { Answered } from "../../settings/account/refusedFor";
 
-import { ORPCError } from "@orpc/client";
 import { useCallback, useRef } from "react";
-import { data, useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { toActionResult } from "~/lib/core/api";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { openedFromProfile } from "~/lib/profiles/profileSheetLink";
 import { PROFILE_NEEDS_CONNECTION } from "~/lib/profiles/recipientDisplay";
 import { useSyncState } from "~/lib/sync";
-import { whoseSession } from "../../settings/account/whoseSession";
+import { refusedFor } from "../../settings/account/refusedFor";
 
 // The profile's edit sheets are child routes (`profile/basics`, and later
 // slices' `profile/contact`, …): the profile stays mounted underneath. Every
@@ -46,10 +46,10 @@ export function useOnline() {
 const isNetworkError = (e: unknown) => e instanceof TypeError;
 
 /** The field that names the user the sheet was shown to (`SheetButtons`), whom its save names. */
-export const FOR_USER_FIELD = "forUser";
+export { FOR_USER_FIELD } from "../../settings/account/refusedFor";
 
 /** A save's result; with a 4xx status, one after which nothing loads again. */
-export type ProfileSaved = ActionResult | ReturnType<typeof data<ActionResult>>;
+export type ProfileSaved = Answered;
 
 /**
  * What a save made for `forUser` that threw says: "Needs a connection" without
@@ -64,9 +64,5 @@ export const failedProfileSave = async (
 ): Promise<ProfileSaved> => {
   if (isNetworkError(e)) return { ok: false, error: PROFILE_NEEDS_CONNECTION, issues: [] };
   const result = toActionResult(e);
-  if (e instanceof ORPCError && e.code === "UNAUTHORIZED") {
-    const whose = await whoseSession(forUser);
-    if (whose === "another" || whose === "unknown") return data(result, { status: 401 });
-  }
-  return result.ok ? result : { ...result, issues: mapIssues(result.issues) };
+  return refusedFor(e, forUser, result.ok ? result : { ...result, issues: mapIssues(result.issues) });
 };

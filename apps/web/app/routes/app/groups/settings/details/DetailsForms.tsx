@@ -4,17 +4,20 @@ import { useState } from "react";
 import { useFetcher } from "react-router";
 import { SaveRow } from "~/components/settings";
 import { Button, Field } from "~/components/ui";
+import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
 import { timeZoneLabel, timeZoneOptions } from "../groupSettings";
 
 // The Details page's forms (online, with the role): the group's name and the
-// recipient's time zone. Each posts its intent to the route's action.
+// recipient's time zone. Each posts its intent to the route's action, as
+// `userId`, the user the page was loaded for.
 
-export function GroupNameForm({ name }: { name: string }) {
+export function GroupNameForm({ userId, name }: { userId: string; name: string }) {
   const fetcher = useFetcher<ActionResult>();
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
   return (
     <fetcher.Form method="post" noValidate className="space-y-3">
       <input type="hidden" name="intent" value="renameGroup" />
+      <input type="hidden" name={FOR_USER_FIELD} value={userId} />
       <TextField label="Name" name="name" value={name} result={result} maxLength={120} />
       <SaveRow busy={fetcher.state !== "idle"} result={result} />
     </fetcher.Form>
@@ -22,12 +25,13 @@ export function GroupNameForm({ name }: { name: string }) {
 }
 
 /** The recipient's time zone (the rest of the recipient is edited on their profile). */
-export function RecipientTimeZoneForm({ timeZone }: { timeZone: string | null }) {
+export function RecipientTimeZoneForm({ userId, timeZone }: { userId: string; timeZone: string | null }) {
   const fetcher = useFetcher<ActionResult>();
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
   return (
     <fetcher.Form method="post" noValidate className="space-y-3">
       <input type="hidden" name="intent" value="updateRecipient" />
+      <input type="hidden" name={FOR_USER_FIELD} value={userId} />
       {/* Keyed on the saved zone, like TextField: a synced change resets the choice. */}
       <TimeZoneField key={timeZone ?? ""} value={timeZone} result={result} />
       <SaveRow busy={fetcher.state !== "idle"} result={result} />
