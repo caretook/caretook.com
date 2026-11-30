@@ -56,11 +56,16 @@ describe("devicesIntent", () => {
     return f;
   };
   it("reads one device or every other one", () => {
-    expect(devicesIntent(form({ intent: "signOut", id: "x" }))).toEqual({ intent: "signOut", id: "x" });
-    expect(devicesIntent(form({ intent: "signOutOthers" }))).toEqual({ intent: "signOutOthers" });
+    for (const post of [
+      { intent: "signOut", userId: "u", id: "x" },
+      { intent: "signOutOthers", userId: "u" },
+    ])
+      expect(devicesIntent(form(post))).toEqual(post);
   });
   it("refuses anything else", () => {
-    expect(devicesIntent(form({ intent: "signOut" }))).toBeNull();
+    expect(devicesIntent(form({ intent: "signOut", userId: "u" }))).toBeNull();
+    expect(devicesIntent(form({ intent: "signOut", id: "x" }))).toBeNull();
+    expect(devicesIntent(form({ intent: "signOutOthers" }))).toBeNull();
     expect(devicesIntent(form({ intent: "bogus", id: "x" }))).toBeNull();
   });
 });

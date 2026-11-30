@@ -38,14 +38,16 @@ export const deviceRows = (sessions: readonly SessionLike[], currentId: string |
 /** The page's offline notice, in English; the page shows the language's own. */
 export const OFFLINE_DEVICES = settings.text.devices.offline;
 
-/** The form's posts: one device, or every other one. */
-export type DevicesIntent = { intent: "signOut"; id: string } | { intent: "signOutOthers" } | null;
+/** The form's posts: one device, or every other one, of the user the list was loaded for. */
+export type DevicesIntent =
+  { intent: "signOut"; userId: string; id: string } | { intent: "signOutOthers"; userId: string } | null;
 
 export const devicesIntent = (form: FormData): DevicesIntent => {
   const intent = form.get("intent");
   const id = formString(form, "id");
-  if (intent === "signOutOthers") return { intent };
-  if (intent === "signOut" && id) return { intent, id };
+  const userId = formString(form, "userId");
+  if (intent === "signOutOthers" && userId) return { intent, userId };
+  if (intent === "signOut" && userId && id) return { intent, userId, id };
   return null;
 };
 

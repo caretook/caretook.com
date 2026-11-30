@@ -7,6 +7,7 @@ import * as settingsLayout from "../layout/route";
 import { EMAIL_CHANGE_ASKED, EMAIL_REQUIRED, SAME_EMAIL } from "./EmailCard";
 import * as account from "./route";
 import { SAVE_UNREACHED } from "./saveFailure";
+import { switchSession } from "./sessionWorld";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { TEST_USER } from "../../../../../test/fixtures";
@@ -82,6 +83,17 @@ describe("the Email card", () => {
     await expect.element(card().getByRole("alert")).toHaveTextContent(message);
     expect(calls.of(CHANGE)).toHaveLength(1);
     await expect.element(field()).toHaveValue(NEW_EMAIL);
+  });
+
+  test("the cookie someone else's now, it's refused: nothing is asked for, and the text stays", async () => {
+    const calls = await open();
+    const { refused: named } = switchSession();
+    await submit(NEW_EMAIL);
+    await expect.element(card().getByRole("alert")).toHaveTextContent(authMessages.failed);
+    expect(named).toEqual([CHANGE]);
+    expect(calls.of(CHANGE)).toEqual([]);
+    await expect.element(field()).toHaveValue(NEW_EMAIL);
+    expect(card().getByText(EMAIL_CHANGE_ASKED).elements()).toHaveLength(0);
   });
 
   test("offline, it says it needs a connection and keeps the text", async () => {
