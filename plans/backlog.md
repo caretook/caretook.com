@@ -319,7 +319,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1182 | bug | triaged | fixes-ui |  | Primary count badge on tabs is 4.13:1 in dark (wants 4.5:1) |
 | B-1183 | change | triaged | onboarding-4 |  | The first-entry setup nudge opens Jot ('Jot down your first entry?'), for setters and invited members |
 | B-1184 | feature | triaged | quick-entry-4 |  | Jot's sheet has a ? icon button that opens the quick tips any time, also after they stop showing by themselves |
-| B-1185 | change | in-progress | fixes-ui |  | Phone footer nav: the Jot circle sits a few px higher |
+| B-1185 | change | landed | fixes-ui |  | Phone footer nav: the Jot circle sits a few px higher |
 
 ## Items
 
@@ -806,6 +806,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-28 (plan/quick-entry-3): 2026-11-28: moved to quick-entry-4's last slice (skeptic: help should list every command, so it lands after them). Keep: linked from the box and onboarding; built from and tested against the parser's tables (kinds, units, vocabulary, pages, commands).
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29: onboarding-3 no longer waits for quick-entry-4; the cheat sheet's slice adds its own link from onboarding.
 - 2026-11-29 (plan/quick-entry-4): Planned in plans/quick-entry-4-prd.md and -plan.md (2026-11-29, six slices): a guide built from the parser's tables, the cheat sheet and words pages, links from the box, tips and setup's last page, and 'help' / 'what can I say'. Covers what the parser reads today; the held commands join through the tables.
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'I want the what can I say, but we'll need to refine the examples a bit'. Slice 1's examples await the user's wording, in discussion with the backlog session.
 
 ### B-901 · plan · Onboarding plan for invited users, based on their user type (we already have one for care group…
 
@@ -1785,13 +1786,14 @@ Reading: 'the first nudge' taken as the first-entry nudge, its place in the orde
 The cheat sheet link is already quick-entry-4 slice 4 (under the empty box, and in QuickEntryTips). New here: the ? button. Build it with slice 4, which edits the same files (QuickEntryTips.tsx, QuickEntryBox.tsx), or as a slice right after it.
 Scope: an IconButton with a question-mark icon (lucide CircleHelp or the version's name for it) in the Jot sheet, label 'Quick tips', aria-expanded, 44px. It toggles the tips panel, on request however many focuses were used and after 'Hide these tips for good'. Opening it never counts as one of TIPS_FOCUSES, and closing it by ? or by its X never un-dismisses or dismisses the automatic showing: only the X of an automatic showing is 'for good', so the X's label must differ (Close) when the panel was asked for. useQuickEntryTips shows only while the box is idle (empty): on request it should show with a line typed too, without hiding the cards (the planner of the slice picks where). Focus stays in the field on a phone (no keyboard drop). The tips' words are aria-hidden today because the box's description says the same: opened by a button, the panel must be readable by screen readers.
 Undecided: with the ? button there, whether slice 4's quiet 'What can I say?' line under the empty box is still wanted; the user was told. Until they say, slice 4 stands as planned. Guests without Jot (Viewers, B-1153) see neither. Tests: component, in quickEntrySheet.browser.test.tsx or quickEntryHelpLink.browser.test.tsx.
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'I want the what can I say, but we'll need to refine the examples a bit'. The 'What can I say?' line under the empty box stays (slice 4 as planned), beside the ? button. Settles the Undecided line above. The examples' wording is being worked out with the user: check B-896's notes before slice 1.
 
 ### B-1185 · change · Phone footer nav: the Jot circle sits a few px higher
 
-- status: in-progress
+- status: landed
 - prd: fixes-ui
 - owner:
-- commit:
+- commit: 9eb35821c
 
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'I also want the jot icon on mobile footer nav to move up a few more px.' Where: --tab-bar-jot-rise in apps/web/app/app.css, 0.875rem (14px). Proposed: 1.125rem (18px, 4px up), the amount not from the user; the 68px circle then overhangs the 48px bar's foot by 2px instead of 6px. The space kept under the page and the toasts' lift derive from the same token: check both follow, and update the comment above it that names 14px. Phone only.
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'set it to .95rem'. Done in the main checkout's working tree on dev, uncommitted until the user asks: --tab-bar-jot-rise 0.95rem (15.2px; the circle overhangs 4.8px), comments, and the pinned numbers in three component tests (pass). Replaces the proposed 18px. fixes-ui: don't build this one.
