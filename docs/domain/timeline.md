@@ -43,4 +43,4 @@
   - **Upcoming** (`EasyNow.tsx`): loggers get each due pass as a big Given all, Undo; the next item opens the Planner's next 5 (`EasyNext`; no doses), See all.
   - **My todos** (`EasyTodos.tsx`, `easyTodoTrees.ts`): trees matching mine, `TodoTree` `easy` look, Undo; `EASY_TODOS_CAP` counts mine, never cuts a tree. `EasyNext`: day trees, no ticks.
   - **Tiles** (loggers, `EasyTiles.tsx`; pure `lib/assistant/easyTiles.ts`): four links: fixed, learned (most-logged in 30 days) or the group's picks (`care_group.easy_tiles`, via `useEasySetup`). Each opens its sheet's **easy variant** (`TimelineOutlet.easy`). Unset, owners and admins get "Choose the tiles" (to Details).
-  - **Remove my last entry** (loggers, `removeLast.ts`): your latest of the last 30 minutes (not system-written); Undo toast. A tap holds it 1 s (or the write).
+  - **Remove my last entry** (loggers, `removeLast.ts`): your latest of the last 30 minutes (not system-written); Undo toast. A tap holds it 1 s or the write.
