@@ -15,9 +15,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `quick-entry-4` | — | `undo-first`, `code-health-10` | `apps/web/app/components/quick-entry/`, `packages/data/src/domain/assistant/`, `packages/data/src/db/schema/assistant/`, `apps/web/app/lib/assistant/`, `apps/web/app/routes/app/groups/jot/`, `apps/web/app/routes/app/groups/setup/layout/` | — |
 | `med-intervals-2` | done | `med-intervals` | `packages/data/src/db/schema/medications/`, `packages/data/src/db/migrations/`, `packages/data/src/domain/sync/scrub.ts`, `packages/api/src/syncRegistry.ts`, `packages/data/src/services/medicationPassService.ts`, `packages/data/src/services/assistantActionService.ts`, `packages/api/src/connectors/tools/todaysDoses.ts`, `packages/api/src/connectors/tools/doseSchedule.ts`, `powersync/sync-config.yaml`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/medications/` | Interval Med times and as-needed Med times; part 2 of B-938 (B-981) |
 | `onboarding-3` | done | `onboarding-2` | `apps/web/app/lib/app-shell/setupNudges`, `apps/web/app/lib/app-shell/gettingStarted`, `apps/web/app/routes/app/groups/layout/`, `apps/web/app/routes/app/groups/settings/members/InviteSheet.tsx`, `apps/web/app/lib/care-groups/urls.ts`, `apps/web/app/lib/care-groups/members.sync.ts`, `packages/data/src/db/schema/app-shell/userPreferences.ts`, `packages/data/src/db/seeds/setupDismissed`, `apps/web/app/routes/app/groups/timeline/` | — |
-| `fixes-bug` | standing | — | — | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
+| `fixes-bug` | standing | — | `packages/auth/src/tickets.ts`, `packages/auth/src/auth.int.test.ts`, `packages/auth/src/authLogger.int.test.ts`, `apps/web/app/entry.server.tsx`, `apps/web/app/entryServer.test.ts`, `apps/web/app/.server/errorLog.ts` | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
 | `jot` | done | — | `apps/web/app/components/quick-entry/`, `apps/web/app/routes/app/layout/`, `apps/web/app/components/ui/Sheet.tsx`, `apps/web/app/components/ui/ToastView.tsx`, `apps/web/app/lib/app-shell/keyboard.ts`, `apps/web/app/app.css`, `apps/web/app/routes/app/groups/timeline/route.tsx`, `apps/web/app/routes/app/groups/timeline/timelineWithBox`, `apps/web/app/routes/app/groups/timeline/timelineWorld`, `packages/data/src/db/schema/assistant/quickEntry` | — |
-| `fixes-ui` | standing | — | `apps/web/app/components/ui/tabLook`, `apps/web/app/components/ui/TabNav`, `apps/web/app/components/ui/FormTabs`, `apps/web/app/lib/auth/authMessages`, `apps/web/app/routes/sign-in`, `apps/web/app/routes/app/groups/booklet/`, `apps/web/app/routes/app/groups/medications/print/`, `apps/web/app/routes/app/groups/profile/print/`, `apps/web/app/routes/app/groups/profile/ProfileHeader.tsx`, `apps/web/app/components/print/controls/` | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
+| `fixes-ui` | standing | — | `apps/web/app/routes/app/groups/timeline/`, `apps/web/app/components/providers/`, `apps/web/app/components/ui/tabLook`, `apps/web/app/components/ui/TabNav`, `apps/web/app/components/ui/FormTabs` | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
 | `marketing-3` | done | — | `apps/web/app/routes/marketing/sections/`, `apps/web/app/routes/marketing/home/`, `apps/web/app/routes/marketing/features/`, `apps/web/app/routes/marketing/layout/`, `apps/web/app/routes/marketing/accessibility/`, `apps/web/app/routes/marketing/contact/route.tsx`, `apps/web/app/routes/marketing/site/pages.ts`, `apps/web/app/routes/marketing/routes.ts`, `scripts/browser-checks/marketing.spec.mjs`, `docs/research/` | to write: marketing copy and site refresh (B-887, B-888, B-855, B-836, B-563, B-829); split from the held marketing topic 2026-11-28 by the user |
 | `account-security` | done | — | `packages/auth/`, `packages/api/src/rateLimit.ts`, `packages/api/src/procedures.ts`, `packages/api/src/connectors/http.ts`, `packages/api/src/calendars/feed.ts`, `packages/api/src/marketing/publicForms.ts`, `packages/data/src/services/careGroupMemberService.ts`, `packages/data/src/services/careGroupInviteService.ts`, `packages/data/src/services/joinRequestService.ts`, `packages/data/src/services/connectorGrantService.ts`, `packages/data/src/services/groupAdminService.ts`, `packages/data/src/services/accountAdminService.ts`, `packages/data/src/services/adminAuditService.ts`, `packages/data/src/db/roles/`, `packages/notifications/`, `scripts/browser-checks/session-end.spec.mjs`, `scripts/browser-checks/roundtrip.spec.mjs` | to write (B-85: two-factor required for owners, admins and staff; breached-password check) · Depends on: `invites` (done); B-80 (the Devices page) first (soft) · Hot files: `packages/auth`, account settings, group settings Members, `careGroupService` and the access-code and invite flows (owners must enrol) |
 | `free-limits` | done | — | `packages/data/src/services/careGroupService.ts`, `packages/data/src/services/groupLimitService.ts`, `packages/data/src/db/schema/admin/appSettings.ts`, `packages/data/src/db/schema/admin/staffRules.ts`, `packages/data/src/db/schema/admin/adminAudit.ts`, `packages/data/src/db/schema/auth/user.ts`, `packages/data/src/db/migrations/`, `packages/data/src/permissions/auth.ts`, `packages/api/src/admin/usersAdmin.ts`, `apps/web/app/routes/admin/user/` | — |
@@ -292,7 +292,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1154 | change | staging | fixes-ui | prd/fixes-ui | Pull to refresh on phones: the header and footer navs stay fixed while the page pulls down, which… |
 | B-1155 | chore | landed | fixes-nit | prd/fixes-nit | Connect: drop submitConnectPage's plain scope fallback now that the consent page posts scope:<groupId> (testing.ts, oauth.int.test.ts may still send it) |
 | B-1156 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/medications/print/print.browser.test.tsx: the weekly chart Next, Previous and … |
-| B-1157 | change | triaged | fixes-ui |  | Hide the empty Timeline's 'Add an entry' button from Viewers: it opens Jot, where they get the reader refusal |
+| B-1157 | change | in-progress | fixes-ui | prd/fixes-ui | Hide the empty Timeline's 'Add an entry' button from Viewers: it opens Jot, where they get the reader refusal |
 | B-1158 | chore | triaged | fixes-nit |  | Share useSubmitOnce: lift it out of routes/account/AuthCard.tsx so the two-factor card uses it instead of its own busy guard |
 | B-1159 | feature | triaged | med-intervals-3 |  | Interval Med times, part 3: one current-round rule (due now, else the next) for the lookups that pick a round by passId alone (give_pass passDoses, the device's quick-entry give-pass, useQuickEntryPasses, the Dose sheet's asked, log_past_doses roundOf), and the Med time form's Every few hours (B-981, split by the user a561) |
 | B-1160 | feature | triaged | med-intervals-4 |  | As-needed Med times: a Med time given as needed, its medications together (B-981's other half, split by the user a561) |
@@ -314,15 +314,15 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1176 | bug | landed | fixes-bug | prd/fixes-bug | The admin-grant and db-access workflows show the operator-typed email and reason in public Action logs |
 | B-1177 | bug | landed | fixes-bug | prd/fixes-bug | Unbatched cron purges (purgeSent, rateLimitService.purge) could time out forever on a large backlog under the app role's 30s statement_timeout |
 | B-1178 | bug | triaged | fixes-tooling |  | app-shell.spec's Easy helper step counts and soft-deletes seeded entries when run within a minute of datastore:reset |
-| B-1179 | change | triaged | fixes-ui |  | Condensed provider rows get a second row for their tags, badges and icons, so the name isn't cut off |
+| B-1179 | change | in-progress | fixes-ui | prd/fixes-ui | Condensed provider rows get a second row for their tags, badges and icons, so the name isn't cut off |
 | B-1180 | bug | landed | fixes-bug | prd/fixes-bug | entry.server.tsx prints a render error raw (console.error), which can carry values into server logs |
 | B-1181 | bug | landed | fixes-bug | prd/fixes-bug | Better Auth's core logger outside an endpoint has no setting, so adapter messages on $context calls (JSON parse errors, staff emails) could print values |
-| B-1182 | bug | triaged | fixes-ui |  | Primary count badge on tabs is 4.13:1 in dark (wants 4.5:1) |
+| B-1182 | bug | in-progress | fixes-ui | prd/fixes-ui | Primary count badge on tabs is 4.13:1 in dark (wants 4.5:1) |
 | B-1183 | change | triaged | onboarding-4 |  | The first-entry setup nudge opens Jot ('Jot down your first entry?'), for setters and invited members |
 | B-1184 | feature | triaged | quick-entry-4 |  | Jot's sheet has a ? icon button that opens the quick tips any time, also after they stop showing by themselves |
 | B-1185 | change | landed | fixes-ui |  | Phone footer nav: the Jot circle sits a few px higher |
-| B-1186 | bug | triaged | fixes-bug |  | An invite sign-up whose credential write fails after the user row is made leaves an account with no password and answers as if it already existed |
-| B-1187 | bug | triaged | fixes-bug |  | A server render error inside a Suspense boundary is never logged for bots and the SPA shell (shellRendered is only set at onAllReady) |
+| B-1186 | bug | in-progress | fixes-bug | prd/fixes-bug | An invite sign-up whose credential write fails after the user row is made leaves an account with no password and answers as if it already existed |
+| B-1187 | bug | in-progress | fixes-bug | prd/fixes-bug | A server render error inside a Suspense boundary is never logged for bots and the SPA shell (shellRendered is only set at onAllReady) |
 | B-1188 | bug | triaged | jot-parser |  | Jot reads dictated lines wrong: a comma after to-do, numbers as words, dash variants, to-dos, to-do list, a final period |
 | B-1189 | bug | triaged | jot-parser |  | Jot misreads: an event's end time as its title, 'appointment with', 'after breakfast' and 'since lunch' in a symptom's name, 'no fever', 'remind Sam to' |
 | B-1190 | plan | triaged | jot-parser |  | In-depth planning and testing of Jot before launch |
@@ -1515,9 +1515,9 @@ Asked, unanswered: write to-do rather than todo in the examples; the group's own
 
 ### B-1157 · change · Hide the empty Timeline's 'Add an entry' button from Viewers: it opens Jot, where they get the reader refusal
 
-- status: triaged
+- status: in-progress
 - prd: fixes-ui
-- owner:
+- owner: prd/fixes-ui
 - commit:
 
 - 2026-11-29 (prd/fixes-ui): Found by slice 135 (B-1153): EmptyToday in routes/app/groups/timeline/route.tsx still calls openQuickEntry for Viewers. People who can't act see no controls; gate on canLog.
@@ -1738,9 +1738,9 @@ Scope: change tabLook.tsx only where possible, so all five places follow. Active
 
 ### B-1179 · change · Condensed provider rows get a second row for their tags, badges and icons, so the name isn't cut off
 
-- status: triaged
+- status: in-progress
 - prd: fixes-ui
-- owner:
+- owner: prd/fixes-ui
 - commit:
 
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29, with a phone screenshot of the Providers list (dark, Condensed): 'The provider entries need a second row for all of the tags and icons'. Seen there: 'Dr. ...' beside Primary and a tag, 'Westside Famil...' with 'Pri...', 'Mercy Gener...' with 'H.'.
@@ -1768,9 +1768,9 @@ Proposed, not from the user: the second row at every width, so there is one layo
 
 ### B-1182 · bug · Primary count badge on tabs is 4.13:1 in dark (wants 4.5:1)
 
-- status: triaged
+- status: in-progress
 - prd: fixes-ui
-- owner:
+- owner: prd/fixes-ui
 - commit:
 
 - 2026-11-29 (prd/fixes-ui): Found by slice 137 (B-1168): badge badge-primary in TabContent (ui/tabLook.tsx) when no accent is passed; its classes predate the slice. Contrast test only asserts accented bars.
@@ -1811,18 +1811,18 @@ Undecided: with the ? button there, whether slice 4's quiet 'What can I say?' li
 
 ### B-1186 · bug · An invite sign-up whose credential write fails after the user row is made leaves an account with no password and answers as if it already existed
 
-- status: triaged
+- status: in-progress
 - prd: fixes-bug
-- owner:
+- owner: prd/fixes-bug
 - commit:
 
 - 2026-11-29 (prd/fixes-bug): From slice fixes-bug/126, by reading packages/auth/src/tickets.ts (createUser then linkAccount, not in one transaction; the catch takes the new row for a concurrent sign-up): the person would need the password reset to get in. The access-code path is one transaction and isn't affected.
 
 ### B-1187 · bug · A server render error inside a Suspense boundary is never logged for bots and the SPA shell (shellRendered is only set at onAllReady)
 
-- status: triaged
+- status: in-progress
 - prd: fixes-bug
-- owner:
+- owner: prd/fixes-bug
 - commit:
 
 - 2026-11-29 (prd/fixes-bug): From slice fixes-bug/125, by reading entry.server.tsx; the document still answers 500, only the log line is missing.
