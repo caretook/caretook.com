@@ -70,12 +70,15 @@ function TodoPage({ loaderData, params }: Route.ComponentProps) {
   // The group's providers, for mentions in the notes (chips only: nothing links here).
   const mentionProviders = useMentionProviders(groupId);
 
-  // Deleted from here: back to the list (the page would only say it's gone).
+  // Deleted from here: back to the list (the page would only say it's gone). Counts the deletes sent
+  // and not failed: one that failed leaves a later delete by someone else to read as theirs, and
+  // doesn't hide another still in flight.
   const navigate = useNavigate();
-  const removedHere = useRef(false);
-  const deleting = useCallback(() => void (removedHere.current = true), []);
+  const removedHere = useRef(0);
+  const deleting = useCallback(() => void (removedHere.current += 1), []);
+  const deleteFailed = useCallback(() => void (removedHere.current -= 1), []);
   useEffect(() => {
-    if (deleted && removedHere.current) void navigate(listUrl, { replace: true });
+    if (deleted && removedHere.current > 0) void navigate(listUrl, { replace: true });
   }, [deleted, navigate, listUrl]);
 
   // Tags: every chip for every role; × and Add tag for a writer (`QuickTags`).
@@ -92,7 +95,10 @@ function TodoPage({ loaderData, params }: Route.ComponentProps) {
           state={page.state}
           via={todo.via}
           editors={!deleted && <EditorAvatars documentId={todoId} groupId={groupId} viewerId={db.userId} />}
-          actions={group.canWrite && !deleted && <TodoMenu todo={todo} onDelete={deleting} />}
+          actions={
+            group.canWrite &&
+            !deleted && <TodoMenu todo={todo} onDelete={deleting} onDeleteFailed={deleteFailed} />
+          }
           tags={
             !deleted &&
             (mayTag || tags.length > 0) && (
