@@ -10,11 +10,13 @@
 - 2026-11-30 (relayed by the backlog session): "I want to hold everything and get risa full updated everywhere. don't release anything until we get there."
 - 2026-11-30 (relayed by the backlog session): "i think freeman can go ahead and exit out and be restarted by dispatch after all of the upgrade work, right?"
 - 2026-11-30 (relayed by the backlog session, on when the hold ends): "after we are sure everything is working. not until my order".
+- 2026-11-30 (relayed by the backlog session): "upgrade and push then transfer to private and start work again."
+- 2026-11-30 (relayed by the backlog session): "Pause after it finishes whatever wave it is in the middle of." (answering whether to pause i18n after wave 14)
 - 2026-11-30 (start prompt): "Landing mode: run everything through." "the user asked for the whole plan to run without prompting."
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**HOLD, for whoever starts next: read this before anything else.** The user's lines above stand over your start prompt and the landing mode. **Being started (by the dispatcher or by hand) is not the order that lifts it**: the order is the user's own, typed here or passed on by the backlog session (Adm Satie since 2026-11-30, Adm Marcus before). Until then: no CI run, PR, push, landing, sync, rotation or new slice, and no `risa slice --restart` or respawn (every slice agent is done). Reconcile, read, tell the backlog session you are here and at the hold, and wait. Keep the four slice worktrees and branches (19, 20, 21, 59).
+**The hold is lifted (lines above, relayed by Adm Hayes, the backlog session): land wave 14, fold its docs, then PAUSE**: no wave 15, no rotation. Everything lands, _Status_ included; then tell the backlog session, which removes the worktree.
 
 **When it lifts:** (1) read the Risa in use afresh (`risa doc orchestrator`; the upgrade may move plans or the backlog into a store: the backlog session says before it touches `plans/i18n-*`); (2) `risa backlog ingest` and `list`; (3) `risa sync`; (4) `risa tier`, then that CI run (hold back anything that fails on time alone: B-1230); (5) `risa serve i18n --restart`, then the browser checks named below, one name each; (6) `risa pr i18n`, `risa review i18n --wait` (exit 4: land `--no-review` and say so); (7) `risa land`; (8) fold the docs from the wave's carried notes (From slices 19, 20, 21, 59, each _Docs_ part) into docs/domain/i18n.md, providers.md, profiles.md and app-shell.md, trimming as much; (9) `risa rm i18n-19`, -20, -21, -59 once green; (10) the landing report, `risa status-trim i18n`, `risa rotate`. Then wave 15 (22, 23, 52, 60).
 
