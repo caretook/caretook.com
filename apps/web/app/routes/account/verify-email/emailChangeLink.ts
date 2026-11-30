@@ -18,6 +18,14 @@ const signedInAs = async (userId: string) => {
   return (error ? cachedSessionUser()?.id : data?.user.id) === userId;
 };
 
+/** The account a confirm's answer names. Better Auth's types leave it out of the answer. */
+const changedUser = (data: unknown): { id: string; email: string } | null => {
+  const user = (data as { user?: { id?: unknown; email?: unknown } | null } | null)?.user;
+  return typeof user?.id === "string" && typeof user.email === "string"
+    ? { id: user.id, email: user.email }
+    : null;
+};
+
 /** Checks an email change's link, which the server acts on at once. */
 export const checkChange = async (change: Change, token: string) => {
   const { data, error } = await authClient.verifyEmail({ query: { token } }).catch(unreached);
@@ -28,7 +36,7 @@ export const checkChange = async (change: Change, token: string) => {
   if (change === "approve") return { state: "approved" as const };
   // Only a confirm's answer names the account, with its new address: without
   // one, some other link was opened here and no address changed.
-  const user = data?.user;
+  const user = changedUser(data);
   if (!user) return { state: "changeExpired" as const };
   // Another account's cached user (someone else's device) is left alone.
   if (cachedSessionUser()?.id === user.id) updateSessionUser({ email: user.email });
