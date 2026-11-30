@@ -183,7 +183,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | -- | ---- | ------ | --- | ----- | ----- |
 | B-33 | plan | triaged | hosting |  | Production hosting and launch: hosted Postgres, production migrations, PowerSync Cloud, Vercel deploy, staging environment |
 | B-40 | chore | triaged | hosting |  | Real app screenshots for the marketing site before launch |
-| B-52 | feature | ready | data-rights-2 | prd/data-rights-2 | Ability to download all data from the app to a file for backup or transfer to another device. |
+| B-52 | feature | landed | data-rights-2 | prd/data-rights-2 | Ability to download all data from the app to a file for backup or transfer to another device. |
 | B-53 | feature | in-progress | data-rights-2 | prd/data-rights-2 | Ability to delete ALL data from the app. |
 | B-54 | feature | triaged | marketing |  | privacy policy and terms of service. |
 | B-56 | feature | triaged | documents |  | ability to upload photos of patient drivers license, insurance card, DNR, etc. |
@@ -311,7 +311,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1191 | bug | in-progress | fixes-bug | prd/fixes-bug | Mail skipped when a group is deleted is never purged: skipGroupMail sets no sent_at, which purgeSent filters on |
 | B-1192 | change | triaged | data-rights-3 |  | After an account is deleted, its address can stay in email_suppression, dev_mail, contact messages, the waitlist and mail to others that names the person |
 | B-1193 | bug | triaged | data-rights-3 |  | Deleting an account could deadlock with a join approval or invite accept on the same account and group (different lock order) |
-| B-1194 | bug | in-progress | fixes-bug | prd/fixes-bug | An access code's concurrent sign-up with one inbox errors (500) instead of answering as an existing account |
+| B-1194 | bug | ready | fixes-bug | prd/fixes-bug | An access code's concurrent sign-up with one inbox errors (500) instead of answering as an existing account |
 | B-1195 | bug | in-progress | fixes-bug | prd/fixes-bug | A one-use invite link can't be retried after its sign-up's account write fails |
 | B-1196 | change | landed | fixes-ui |  | Sheet titles sit in the card's left corner, mirroring Close (Jot and every card sheet) |
 | B-1197 | bug | triaged | fixes-ui |  | Text on solid primary in dark is about 4.13:1 (wants 4.5:1): check primary buttons and other solid-primary surfaces |
@@ -356,7 +356,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-52 · feature · Ability to download all data from the app to a file for backup or transfer to another device.
 
-- status: ready
+- status: landed
 - prd: data-rights-2
 - owner: prd/data-rights-2
 - commit: 65f7574fd
@@ -1681,10 +1681,10 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 
 ### B-1194 · bug · An access code's concurrent sign-up with one inbox errors (500) instead of answering as an existing account
 
-- status: in-progress
+- status: ready
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: 36876cfc1
 
 - 2026-11-29 (prd/fixes-bug): From slice fixes-bug/128, reproduced with a scratch test: signUpWithAccessCode looks the inbox up only on db:transaction, but the unique email key's failure comes back as baseModel:create. Likely fix: isInboxTaken(result), which also stops looking up unrelated failures.
 
