@@ -313,7 +313,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1193 | bug | triaged | data-rights-3 |  | Deleting an account could deadlock with a join approval or invite accept on the same account and group (different lock order) |
 | B-1194 | bug | triaged | fixes-bug |  | An access code's concurrent sign-up with one inbox errors (500) instead of answering as an existing account |
 | B-1195 | bug | triaged | fixes-bug |  | A one-use invite link can't be retried after its sign-up's account write fails |
-| B-1196 | change | inbox |  |  | Sheet titles sit in the card's left corner, mirroring Close (Jot and every card sheet) |
+| B-1196 | change | landed | fixes-ui |  | Sheet titles sit in the card's left corner, mirroring Close (Jot and every card sheet) |
 
 ## Items
 
@@ -1693,7 +1693,9 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 
 ### B-1196 · change · Sheet titles sit in the card's left corner, mirroring Close (Jot and every card sheet)
 
-- status: inbox
-- prd:
+- status: landed
+- prd: fixes-ui
 - owner:
-- commit:
+- commit: 48c2b4acd
+
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'the "jot" modal title needs to be moved further to the right in the header. It looks weird with the x offset horizontally and Jot aligned with the entry box'; asked, they picked the left corner, mirroring Close, on all sheets; then 'that works for me' and 'commit and push'. Done on dev as 48c2b4acd; fixes-ui: don't build this one.
