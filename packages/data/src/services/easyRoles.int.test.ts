@@ -502,7 +502,14 @@ describe("an Easy helper's own entries", () => {
       const w = await setup();
       const { ctx } = w.u.easy_helper;
       const put = (id: string, seriesDetached: boolean) =>
-        timelineEntryService.upsert(ctx, { ...w.note(physio), id, seriesDetached });
+        timelineEntryService.upsert(ctx, {
+          groupId: w.group.id,
+          occurredAt: AT,
+          timeZone: ZONE,
+          ...physio,
+          id,
+          seriesDetached,
+        });
       const [refused, saved] = [randomUUID(), randomUUID()];
       expect(codeOf(await put(refused, true))).toBe("timelineEntryService:loggerOnly");
       expect(await timelineEntryService.getById(ctx, refused)).toBeNull();
