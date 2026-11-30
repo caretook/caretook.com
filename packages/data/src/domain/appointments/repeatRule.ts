@@ -5,6 +5,8 @@
 // `seriesVisits.ts` (its own entry, `@caretook/data/series`) so it stays off
 // pages that never expand one.
 
+import { planText } from "../../i18n/en/planText";
+import { ENGLISH, type Words } from "../../i18n/words";
 import { addDays } from "../core/entryTiming";
 import { uuidV5 } from "../core/uuidV5";
 
@@ -192,16 +194,27 @@ export const ordinal = (n: number) => {
   return `${n}${{ 1: "st", 2: "nd", 3: "rd" }[n % 10] ?? "th"}`;
 };
 
-const WEEK_WORDS: Record<MonthWeek, string> = {
-  1: "1st",
-  2: "2nd",
-  3: "3rd",
-  4: "4th",
-  5: "5th",
-  [-1]: "last",
+const dayFormats = new Map<string, Intl.DateTimeFormat>();
+/** A UTC date's parts in another language's locale; English keeps its own words below. */
+const utcFormat = (locale: string, name: string, options: Intl.DateTimeFormatOptions) => {
+  const key = `${locale}|${name}`;
+  let format = dayFormats.get(key);
+  if (!format)
+    dayFormats.set(key, (format = new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" })));
+  return format;
 };
 
-export const weekdayName = (day: Weekday, style: "short" | "long" = "long") => DAY_NAMES[day][style];
+export const weekdayName = (
+  day: Weekday,
+  style: "short" | "long" = "long",
+  words: Words = ENGLISH,
+): string =>
+  words.language === "en"
+    ? DAY_NAMES[day][style]
+    : // 2024-01-01 is a Monday.
+      utcFormat(words.locale ?? words.language, style, { weekday: style }).format(
+        Date.UTC(2024, 0, 1 + WEEKDAYS.indexOf(day)),
+      );
 
 /** "HH:MM" → "6:00", "18:30" (the 24-hour clock, as the series stores it). */
 const clock = (time: string) => {
@@ -210,33 +223,53 @@ const clock = (time: string) => {
 };
 
 /** "2027-01-31" → "31 Jan", or "31 Jan 2028" when it's more than a year after `startsOn` (or there's none). */
-const shortDate = (day: string, startsOn?: string) => {
+const shortDate = (day: string, startsOn: string | undefined, words: Words) => {
   const [y, m, d] = day.split("-").map(Number);
-  const year = !startsOn || day > addDays(startsOn, 365) ? ` ${y}` : "";
+  const withYear = !startsOn || day > addDays(startsOn, 365);
+  if (words.language !== "en")
+    return utcFormat(words.locale ?? words.language, withYear ? "year" : "day", {
+      day: "numeric",
+      month: "short",
+      year: withYear ? "numeric" : undefined,
+    }).format(Date.UTC(y!, m! - 1, d));
+  const year = withYear ? ` ${y}` : "";
   return `${d} ${MONTHS[m! - 1]}${year}`;
 };
 
-const every = (interval: number, unit: string, alone: string) =>
-  interval === 1 ? alone : `Every ${interval} ${unit}s`;
+/** A rule's key in `repeat` and `line`, and the values it takes. */
+export const repeatPart = (rule: RepeatRule, style: "short" | "long", words: Words) => {
+  const t = words.of(planText);
+  const names = rule.weekdays.length
+    ? sortedDays(rule.weekdays).map((d) => weekdayName(d, style, words))
+    : [];
+  const { monthly } = rule;
+  if (rule.freq !== "monthly" || !monthly) return { key: rule.freq, names } as const;
+  if (monthly.by === "lastDay") return { key: "monthlyLast", names } as const;
+  if (monthly.by === "date")
+    return {
+      key: "monthlyDate",
+      names,
+      day: words.language === "en" ? ordinal(monthly.day) : String(monthly.day),
+    } as const;
+  return {
+    key: "monthlyWeekday",
+    names,
+    week: t(`week.${monthly.nth === -1 ? "last" : monthly.nth}`),
+    weekday: weekdayName(monthly.weekday, "long", words),
+  } as const;
+};
 
 /** What a rule repeats on, without the time or the end: "Every Mon, Wed, Fri", "Monthly on the 2nd Tuesday". */
-export const repeatPattern = (rule: RepeatRule) => {
-  if (rule.freq === "daily") return every(rule.interval, "day", "Every day");
-  if (rule.freq === "weekly") {
-    const days = sortedDays(rule.weekdays)
-      .map((d) => DAY_NAMES[d].short)
-      .join(", ");
-    return rule.interval === 1 ? `Every ${days}` : `Every ${rule.interval} weeks on ${days}`;
-  }
-  const on =
-    rule.monthly?.by === "lastDay"
-      ? "the last day"
-      : rule.monthly?.by === "date"
-        ? `the ${ordinal(rule.monthly.day)}`
-        : rule.monthly
-          ? `the ${WEEK_WORDS[rule.monthly.nth]} ${DAY_NAMES[rule.monthly.weekday].long}`
-          : "";
-  return `${every(rule.interval, "month", "Monthly")} on ${on}`;
+export const repeatPattern = (rule: RepeatRule, words: Words = ENGLISH): string => {
+  const { key, names, ...values } = repeatPart(rule, "short", words);
+  return words.of(planText)(`repeat.${key}`, {
+    day: "",
+    week: "",
+    weekday: "",
+    ...values,
+    days: names.join(", "),
+    count: rule.interval,
+  });
 };
 
 export type RepeatTextInput = {
@@ -255,19 +288,32 @@ export type RepeatTextInput = {
  * 4 weeks on Tue at 9:00", "Monthly on the 2nd Tuesday", "Every 3 days ·
  * 12 visits". All-day series have no time. An unreadable rule is "Repeats".
  */
-export const repeatText = (series: RepeatTextInput) => {
+export const repeatText = (series: RepeatTextInput, words: Words = ENGLISH): string => {
+  const t = words.of(planText);
   const parsed = parseRule(series.rule);
-  if (!parsed.ok) return "Repeats";
+  if (!parsed.ok) return t("repeat.unreadable");
   const { rule } = parsed;
-  const time = !series.allDay && series.startTime ? ` at ${clock(series.startTime)}` : "";
-  const noun = series.kind === "note" ? "time" : "visit";
-  const end =
-    rule.end.type === "on"
-      ? ` · until ${shortDate(rule.end.until, series.startsOn)}`
-      : rule.end.type === "after"
-        ? ` · ${rule.end.count} ${noun}${rule.end.count === 1 ? "" : "s"}`
-        : "";
-  return `${repeatPattern(rule)}${time}${end}`;
+  const pattern = repeatPattern(rule, words);
+  const repeat =
+    !series.allDay && series.startTime
+      ? t("repeat.at", { repeat: pattern, time: clock(series.startTime) })
+      : pattern;
+  return repeatEnd(rule, repeat, (day) => shortDate(day, series.startsOn, words), series.kind, words);
+};
+
+/** A repeat with its end: "… · until 31 Jan", "… · 12 visits". */
+export const repeatEnd = (
+  { end }: RepeatRule,
+  repeat: string,
+  dateOf: (day: string) => string,
+  kind: RepeatTextInput["kind"],
+  words: Words,
+): string => {
+  const t = words.of(planText);
+  if (end.type === "on") return t("repeat.until", { repeat, date: dateOf(end.until) });
+  if (end.type === "after")
+    return t(kind === "note" ? "repeat.times" : "repeat.visits", { repeat, count: end.count });
+  return repeat;
 };
 
 // ---------------------------------------------------------------------------

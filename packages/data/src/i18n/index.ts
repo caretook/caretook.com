@@ -12,7 +12,13 @@ export { auth } from "./en/auth";
 export { common } from "./en/common";
 export { labels } from "./en/labels";
 export { messageKey } from "./messageKey";
-export { defineNamespace, SOURCE_LANGUAGE } from "./namespace";
+export { translatedMessage } from "./messageText";
+export { planText } from "./en/planText";
+export { passText } from "./en/passText";
+export { medicationText } from "./en/medicationText";
+export { ENGLISH, labelWords, listWords, wordsOf } from "./words";
+export type { LabelMap, Words } from "./words";
+export { defineNamespace, localeOf, SOURCE_LANGUAGE } from "./namespace";
 export type { CatalogName, Catalogs } from "./types";
 export type { AnyTranslation, Namespace, Review, Text, Translated, Translation } from "./namespace";
 

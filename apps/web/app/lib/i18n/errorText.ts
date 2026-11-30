@@ -1,8 +1,7 @@
-import type { Namespace } from "@caretook/data/i18n";
 import type { Language } from "@caretook/data/language";
 
 import { useCallback } from "react";
-import { common, messageKey, SOURCE_LANGUAGE } from "@caretook/data/i18n";
+import { common, SOURCE_LANGUAGE, translatedMessage } from "@caretook/data/i18n";
 import { activeLanguage, activeText, textOf } from "./text";
 import { useLanguage } from "./useText";
 
@@ -15,15 +14,10 @@ type Say = (key: string, values?: Record<string, string>) => string;
 
 /** The namespace's own words; its English registers with the translation (`applyLanguage`). */
 const words = (language: Language) => activeText().getFixedT(language, "errors") as unknown as Say;
-const english = () =>
-  activeText().getResourceBundle(SOURCE_LANGUAGE, "errors") as Namespace["text"] | undefined;
 
 /** A message a schema or a service wrote, in `language`; one the catalog doesn't know stays as it is. */
-export const messageText = (message: string, language: Language = activeLanguage()): string => {
-  const text = language === SOURCE_LANGUAGE ? undefined : english();
-  const match = text && messageKey(text, message);
-  return match ? words(language)(match.key, match.values) : message;
-};
+export const messageText = (message: string, language: Language = activeLanguage()): string =>
+  translatedMessage(activeText(), message, language) ?? message;
 
 type ApiError = { status?: number; message?: string; data?: unknown };
 

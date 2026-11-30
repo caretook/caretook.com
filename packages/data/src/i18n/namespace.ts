@@ -1,3 +1,5 @@
+import type { Language } from "../db/schema/app-shell/language";
+
 import { DEFAULT_LANGUAGE } from "../db/schema/app-shell/language";
 
 /** A namespace's text: whole sentences, nested by meaning. */
@@ -47,3 +49,6 @@ export type Translation<N extends Namespace> = {
 
 /** The language every namespace is written in first. */
 export const SOURCE_LANGUAGE = DEFAULT_LANGUAGE;
+
+/** A language's own locale, where no device's is known: Spanish as Latin America writes it ("7:00 p.m.", "1,234.5"). */
+export const localeOf = (language: Language): string => (language === "es" ? "es-419" : language);

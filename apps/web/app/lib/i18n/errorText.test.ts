@@ -44,6 +44,16 @@ describe("messageText", () => {
     );
   });
 
+  it("writes the words inside a message in the language too", () => {
+    const names = "Baclofen and Insulin are also given at other times. Take out those times first.";
+    expect(messageText(names, "es")).toBe(
+      "Baclofen e Insulin también se dan a otras horas. Primero quita esas horas.",
+    );
+    expect(messageText("Weight: that's unusual. Double-check it before saving.", "es")).toBe(
+      "Peso: es un valor poco común. Revísalo antes de guardar.",
+    );
+  });
+
   it("leaves a message it doesn't know", () => {
     expect(messageText("Something new", "es")).toBe("Something new");
   });

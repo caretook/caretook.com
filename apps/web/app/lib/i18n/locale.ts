@@ -1,7 +1,6 @@
 import type { Language } from "@caretook/data/language";
 
-/** Spanish as Latin America writes it ("7:00 p.m.", "1,234.5"), for a device set to no Spanish of its own. */
-const LATIN_AMERICAN = "es-419";
+import { localeOf } from "@caretook/data/i18n";
 
 /** The device's own locale: what `Intl` uses when it's given none. */
 const deviceLocale = new Intl.DateTimeFormat().resolvedOptions().locale;
@@ -13,5 +12,5 @@ const deviceLocale = new Intl.DateTimeFormat().resolvedOptions().locale;
  */
 export const localeFor = (language: Language, device = deviceLocale): string => {
   if (device === language || device.startsWith(`${language}-`)) return device;
-  return language === "es" ? LATIN_AMERICAN : language;
+  return localeOf(language);
 };
