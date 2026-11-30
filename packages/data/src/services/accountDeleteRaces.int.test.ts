@@ -4,7 +4,7 @@ import type { WorldUser } from "../../test/fixtures";
 
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createGroup, createUser, createWorld, ok, system } from "../../test/fixtures";
 import { getDb, withTransaction } from "../db";
 import {
@@ -468,6 +468,17 @@ describe("deleting an account while what names its address is written", () => {
     (await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`)).rows[0]!.pid;
   const until = (check: () => Promise<void>) => vi.waitFor(check, { timeout: 10_000, interval: 10 });
 
+  // A test that fails at a step lets go of its rows and lets its runs end, so
+  // it fails on its own error and leaves nothing holding a connection.
+  let opens: (() => Promise<void>)[] = [];
+  let runs: Promise<unknown>[] = [];
+  afterEach(async () => {
+    for (const open of opens) await open();
+    await Promise.allSettled(runs);
+    opens = [];
+    runs = [];
+  });
+
   /** The row `gate` locks, held until `open` is called, and the backend holding it. */
   const hold = async (gate: SQL) => {
     let open = () => {};
@@ -481,19 +492,35 @@ describe("deleting an account while what names its address is written", () => {
       });
       done.catch(failed);
     });
-    return {
-      pid,
-      open: async () => {
-        open();
-        await done;
-      },
+    const letGo = async () => {
+      open();
+      await done;
     };
+    opens.push(letGo);
+    return { pid, open: letGo };
   };
+
+  /** Whether the person's own group comes before or after the other's in id order. */
+  type Order = "before" | "after";
+  const ORDERS: Order[] = ["before", "after"];
 
   /** Start `run` and wait until it stops at `gate`. */
   const stoppedAt = async (gate: { pid: number }, run: () => Promise<unknown>) => {
     const result = run();
+    runs.push(result);
     return { result, pid: await blockedBy(gate.pid) };
+  };
+
+  /** Whether no one holds the group's row: a lock that won't wait, refused by Postgres (55P03) when someone does. */
+  const isFree = async (groupId: string) => {
+    try {
+      await getDb().execute(sql`${lockGroup(groupId)} NOWAIT`);
+      return true;
+    } catch (error) {
+      for (let cause: unknown = error; cause instanceof Error; cause = cause.cause)
+        if ((cause as { code?: unknown }).code === "55P03") return false;
+      throw error;
+    }
   };
 
   const inviteTo = async (by: WorldUser, groupId: string, to: WorldUser) =>
@@ -530,6 +557,19 @@ describe("deleting an account while what names its address is written", () => {
     for (let i = 0; i < count; i++) ids.push((await createGroup(owner)).group.id);
     return ids.sort();
   };
+  /**
+   * One group of `me`'s alone and one of `owner`'s alone, with `me`'s first or
+   * last in id order: the owner's two, sorted, and one of them handed over.
+   */
+  const inOrder = async (order: Order, me: WorldUser, owner: WorldUser) => {
+    const ids = await ownGroups(owner, 2);
+    const [mine, theirs] = (order === "before" ? ids : ids.reverse()) as [string, string];
+    ok(await careGroupMemberService.create(system, { groupId: mine, userId: me.user.id, role: "owner" }));
+    ok(await careGroupMemberService.leave(owner.ctx, mine));
+    const group = ok(await careGroupService.getById(system, theirs));
+    if (!group) throw new Error("expected a group");
+    return { mine, group };
+  };
   const expectNothingFor = async (who: WorldUser, mail: string[]) => {
     await expectGone(who);
     expect(
@@ -555,47 +595,48 @@ describe("deleting an account while what names its address is written", () => {
     },
   };
   for (const [name, going] of Object.entries(goings)) {
-    it(`an invite from a group that then goes ${name}`, async () => {
-      const [me, owner] = [await createUser("me"), await createUser("owner")];
-      const [mine] = (await ownGroups(me, 1)) as [string];
-      const { group } = await createGroup(owner);
-      const link = await linkIn(owner, group.id);
+    for (const order of ORDERS)
+      it(`an invite from a group that then goes ${name} (theirs ${order} it)`, async () => {
+        const [me, owner] = [await createUser("me"), await createUser("owner")];
+        const { mine, group } = await inOrder(order, me, owner);
+        const link = await linkIn(owner, group.id);
 
+        const waiting = await hold(lockGroup(mine));
+        const deletion = await stoppedAt(waiting, remove(me));
+        const invite = await inviteTo(owner, group.id, me);
+        const mail = await mailTo(me, { key: `groupInvite:${invite.id}:${randomUUID()}` });
+        // Stopped after the group's mail, before that invite (its link, the older row, goes first).
+        const cascade = await hold(lockInvite(link));
+        const gone = await stoppedAt(cascade, going(owner, group));
+        await waiting.open();
+        await until(async () => expect(await backendsBlockedBy(gone.pid)).toEqual([deletion.pid]));
+        await cascade.open();
+
+        expect([codeOf(await deletion.result), codeOf(await gone.result)]).toEqual(["ok", "ok"]);
+        await expectNothingFor(me, [mail]);
+        expect(await careGroupService.getById(system, group.id)).toBeNull();
+      });
+  }
+
+  for (const order of ORDERS)
+    it(`an invite from a shared group: the deletion waits for that group and takes it (theirs ${order} it)`, async () => {
+      const [me, owner] = [await createUser("me"), await createUser("owner")];
+      const { mine, group } = await inOrder(order, me, owner);
       const waiting = await hold(lockGroup(mine));
       const deletion = await stoppedAt(waiting, remove(me));
       const invite = await inviteTo(owner, group.id, me);
       const mail = await mailTo(me, { key: `groupInvite:${invite.id}:${randomUUID()}` });
-      // Stopped after the group's mail, before that invite (its link, the older row, goes first).
-      const cascade = await hold(lockInvite(link));
-      const gone = await stoppedAt(cascade, going(owner, group));
+      const theirs = await hold(lockGroup(group.id));
       await waiting.open();
-      await until(async () => expect(await backendsBlockedBy(gone.pid)).toEqual([deletion.pid]));
-      await cascade.open();
-
-      expect([codeOf(await deletion.result), codeOf(await gone.result)]).toEqual(["ok", "ok"]);
+      await until(async () => expect(await backendsBlockedBy(theirs.pid)).toEqual([deletion.pid]));
+      // It started again from the account alone and takes the groups in id order:
+      // its own is free again if it comes after, and held if it comes before.
+      expect(await isFree(mine)).toBe(order === "after");
+      await theirs.open();
+      expect(codeOf(await deletion.result)).toBe("ok");
       await expectNothingFor(me, [mail]);
-      expect(await careGroupService.getById(system, group.id)).toBeNull();
+      expect(await careGroupService.getById(system, group.id)).not.toBeNull();
     });
-  }
-
-  it("an invite from a shared group: the deletion waits for that group and takes it", async () => {
-    const [me, owner] = [await createUser("me"), await createUser("owner")];
-    const [mine] = (await ownGroups(me, 1)) as [string];
-    const { group } = await createGroup(owner);
-    const waiting = await hold(lockGroup(mine));
-    const deletion = await stoppedAt(waiting, remove(me));
-    const invite = await inviteTo(owner, group.id, me);
-    const mail = await mailTo(me, { key: `groupInvite:${invite.id}:${randomUUID()}` });
-    const theirs = await hold(lockGroup(group.id));
-    await waiting.open();
-    await until(async () => expect(await backendsBlockedBy(theirs.pid)).toEqual([deletion.pid]));
-    // It starts again from the account alone: its own groups are free meanwhile.
-    expect((await getDb().execute(sql`${lockGroup(mine)} NOWAIT`)).rows).toHaveLength(1);
-    await theirs.open();
-    expect(codeOf(await deletion.result)).toBe("ok");
-    await expectNothingFor(me, [mail]);
-    expect(await careGroupService.getById(system, group.id)).not.toBeNull();
-  });
 
   // Each of two deletions takes what its group sent the other.
   const late = {
