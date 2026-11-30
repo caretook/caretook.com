@@ -691,18 +691,29 @@ const connectionRow = async (id: string) => {
 };
 
 describe("a push under way", () => {
+  const clear = (conn: GoogleCalendarConnection) =>
+    getDb()
+      .update(googleEventLinkSchema)
+      .set({ pushedHash: "" })
+      .where(eq(googleEventLinkSchema.connectionId, conn.id));
   /** A caretaker connected, with both events to write again and no job waiting. */
   const toRewrite = async () => {
     const world = await setup();
     const conn = await connect(world.caretaker, world.group.id);
-    const clear = () =>
-      getDb()
-        .update(googleEventLinkSchema)
-        .set({ pushedHash: "" })
-        .where(eq(googleEventLinkSchema.connectionId, conn.id));
-    await clear();
-    return { ...world, conn, clear, upserts: google.calls.upsertEvent };
+    await clear(conn);
+    return { ...world, conn, upserts: google.calls.upsertEvent };
   };
+  /** Queue a job with no run started for it, first in line: the test's own `runDue` takes it. */
+  const queueFor = (target: { groupId: string } | { connectionId: string }) =>
+    getDb()
+      .insert(calendarSyncJobSchema)
+      .values({
+        ...target,
+        reason: "daily",
+        nextAttemptAt: new Date(0).toISOString(),
+        createdBy: system.authUser.id,
+        updatedBy: system.authUser.id,
+      });
   const disconnected = async (conn: GoogleCalendarConnection) => {
     expect(await linksOf(conn)).toEqual([]);
     expect(await jobsOf(conn)).toEqual([]);
@@ -766,24 +777,21 @@ describe("a push under way", () => {
   });
 
   it("makes no call for a connection of the same job disconnected before its turn", async () => {
-    const { owner, caretaker, group, conn, clear } = await toRewrite();
+    const { owner, caretaker, group, conn } = await toRewrite();
     const other = await connect(owner, group.id);
-    await clear();
-    await getDb()
-      .update(googleEventLinkSchema)
-      .set({ pushedHash: "" })
-      .where(eq(googleEventLinkSchema.connectionId, other.id));
+    await clear(conn);
+    await clear(other);
     const members = { [conn.id]: caretaker, [other.id]: owner };
     // Whichever of the two is pushed first disconnects the other.
     let second: GoogleCalendarConnection | undefined;
     const refreshed: string[] = [];
-    const swap = (mine: GoogleCalendarConnection, theirs: GoogleCalendarConnection) => async () => {
+    const drop = (theirs: GoogleCalendarConnection) => async () => {
       if (second) return;
       second = theirs;
       ok(await googleConnectionService.disconnect(members[theirs.id]!.ctx, group.id));
     };
-    const first = during("upsertEvent", conn.calendarId, swap(conn, other));
-    const then = during("upsertEvent", other.calendarId, swap(other, conn));
+    const first = during("upsertEvent", conn.calendarId, drop(other));
+    const then = during("upsertEvent", other.calendarId, drop(conn));
     const tokens = {
       [openGoogleToken(conn.refreshTokenSealed!, conn.id)!]: first,
       [openGoogleToken(other.refreshTokenSealed!, other.id)!]: then,
@@ -795,7 +803,7 @@ describe("a push under way", () => {
         return (tokens[token] ?? google).refresh(token);
       },
     };
-    ok(await calendarSyncService.enqueue(undefined, { groupId: group.id }, "entry"));
+    await queueFor({ groupId: group.id });
     const summary = ok(await calendarSyncService.runDue({ client }));
     expect(summary.retried).toBe(0);
     expect(refreshed).not.toContain(openGoogleToken(second!.refreshTokenSealed!, second!.id));
@@ -810,10 +818,7 @@ describe("a push under way", () => {
       async () => ok(await googleConnectionService.disconnect(caretaker.ctx, group.id)),
       () => newError({ code: "googleCalendar:failed" }),
     );
-    // Queued directly, so only this run takes it.
-    await getDb()
-      .insert(calendarSyncJobSchema)
-      .values({ connectionId: conn.id, reason: "daily", createdBy: conn.userId, updatedBy: conn.userId });
+    await queueFor({ connectionId: conn.id });
     ok(await calendarSyncService.runDue({ client }));
     await disconnected(conn);
   });
