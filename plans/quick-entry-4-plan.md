@@ -12,14 +12,14 @@
 
 **Landing mode:** run everything through (started run-through; land each green wave, ask only real questions by `risa ask`). Models: slice 6 sonnet, the rest opus.
 
-**Now:** wave 1 (slice 1) landed as 7a57d0111 (PR #475, integration green on run 46338360048, Codex out of credits so `--no-review`); its docs are in assistant.md. Slice 2 is merged. **Next:** wave 2's CI run on the synced tip (propose with `risa tier`), then PR, land; `risa rm quick-entry-4-2` when green. Then settle the tips lines (Open) and start wave 3 (slices 3, 4, 5, 6). Landing: use `--no-review` again if review exits 4. `risa anchors` flags only files earlier slices create. Slice 7 (B-1184) was added at wave 1.
+**Now:** waves 1 and 2 are landed: wave 1 (slice 1) as 7a57d0111 (PR #475), wave 2 (slice 2, the cheat sheet page) as 067aa83 (PR #476, components green on run 46339261979, layout-offline and first-sync browser checks passed). Codex is out of credits: both landed `--no-review` (review exits 4; do the same next time). Docs folded into assistant.md (10 KB, full: trim before adding). **Next:** settle the tips lines (Open), start wave 3 (slices 3, 4, 5, 6), then land it and fold the docs. `risa anchors` flags only files earlier slices create. The lean browser suite needs the user's word (never run it unasked): browser checks are `risa browser --changed` only.
 
 **Open:** slice 1 added two example lines the user hasn't seen (`new med lisinopril 10 mg tablet`, `add provider Dr Kim cardiology 555-0100`) and all titles and `says` texts: name them in the landing report. The six tips-panel lines in B-896's notes (approved with the rest) are in no slice yet: settle before wave 3. Slice 3: over 45 word groups, so cluster them (ids are prefixed). Slice 2's hand-off: the guide's text loads only in the jot routes' chunk, so slice 3 should re-check (search the built assets for `ate half of breakfast` and `hallucinating`); `QUICK_ENTRY_WORDS` is in the cheat sheet's chunk too, accepted. `main[data-jot-help]`, one `main` back link and `data-section` counts are what its test relies on. Slice 5: a new page key needs `PAGE_TITLES` in the guide.
 
 | Slice | Wave | State   | Merge into `prd/quick-entry-4` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
 | 1     | 1    | landed  | 065c9e004 (2c89f02b8, febc1bbed)               |
-| 2     | 2    | merged  | f81124603 (849585d26)                          |
+| 2     | 2    | landed  | f81124603 (849585d26)                          |
 | 3     | 3    | planned |                                                |
 | 4     | 3    | planned |                                                |
 | 5     | 3    | planned |                                                |
