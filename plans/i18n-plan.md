@@ -10,11 +10,9 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 (751fd1eb4, PR #506) and 2 (421dfffbe, PR #507, tier full, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded. Slice 12 merged in part (f7ff6ee79); no slice in flight; its worktree stays till the wave is green.** Registry row `alone`. B-209 stays claimed (done only after slice 11); B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 (751fd1eb4, PR #506) and 2 (421dfffbe, PR #507, tier full, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded. Slice 12 merged in part (f7ff6ee79); no slice in flight; CI green (components, f75d7f44); PR #508, browser checks sign-in and roundtrip running.** Registry row `alone`. B-209 stays claimed (done only after slice 11); B-378 goes with slice 11.
 
 **Next steps:** (1) the wave boundary: `risa backlog ingest`, `doctor`, `list`; `risa sync`. (2) Slice 12 (opus; blocked by nothing left). (3) Before wave 4: the newer areas' owners, the sizes of slices 3 to 7 (each over-budget one goes back to the planner).
-
-**Slice 2 (2026-11-30):** validation messages stay English, matched at display (skeptic: decide, a644). Not accepted as done, so slice 12's: plurals and concatenation, locales outside the helpers, label maps no screen asks for. Review list: its medical (code status, Bristol, discontinued, hospice), gendered and consent wording.
 
 **For the sweeps:** only `Field`, `CheckField`, `ChoiceGroup`, `DateTimeField`, error `Message`s (`useMessageText`) and `errorText` translate a message; one shown any other way stays English. `routes/app/groups/timeline/formIssues.ts` writes its own (slice 4).
 
