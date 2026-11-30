@@ -18,8 +18,30 @@ const { default: handleRequest, handleError } = await import("./entry.server");
 const requestFor = (signal?: AbortSignal) =>
   new Request(`https://caretook.test/entries/1?token=${URL_MARKER}`, { signal });
 
-/** A document whose shell renders, then whose content throws `thrown`. */
-const streamThrowing = async (thrown: unknown, request = requestFor(), beforeThrow = () => {}) => {
+/** What differs between documents: a bot's and the SPA shell's wait for all their content. */
+interface Mode {
+  isSpaMode?: boolean;
+  userAgent?: string;
+}
+
+const BOT: Mode = { userAgent: "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" };
+const SPA: Mode = { isSpaMode: true };
+
+const render = (content: ReactNode, request: Request, { isSpaMode = false, userAgent }: Mode) => {
+  tree = createElement("html", null, createElement("body", null, content));
+  if (userAgent) request.headers.set("user-agent", userAgent);
+  const context = { isSpaMode } as EntryContext;
+  return handleRequest(
+    request,
+    200,
+    new Headers(),
+    context,
+    new RouterContextProvider(),
+  ) as Promise<Response>;
+};
+
+/** Content that waits a little, then throws `thrown`. */
+const lateThrow = (thrown: unknown, beforeThrow = () => {}) => {
   let settled = false;
   const pending = Promise.resolve().then(() => new Promise((resolve) => setTimeout(resolve, 5)));
   const Late = () => {
@@ -28,14 +50,20 @@ const streamThrowing = async (thrown: unknown, request = requestFor(), beforeThr
     beforeThrow();
     throw thrown;
   };
-  tree = createElement(
-    "html",
-    null,
-    createElement("body", null, createElement(Suspense, { fallback: "…" }, createElement(Late))),
-  );
-  const context = { isSpaMode: false } as EntryContext;
-  const response = await handleRequest(request, 200, new Headers(), context, new RouterContextProvider());
-  await (response as Response).text();
+  return createElement(Late);
+};
+
+/** A document whose shell renders, then whose content throws `thrown`; its status. */
+const streamThrowing = async (
+  thrown: unknown,
+  request = requestFor(),
+  beforeThrow = () => {},
+  mode: Mode = {},
+) => {
+  const late = lateThrow(thrown, beforeThrow);
+  const response = await render(createElement(Suspense, { fallback: "…" }, late), request, mode);
+  await response.text();
+  return response.status;
 };
 
 /** The entry's handleError, with params that hold a marker too. */
@@ -105,6 +133,66 @@ describe("a document's onError", () => {
     const controller = new AbortController();
     await streamThrowing(leakyError(), requestFor(controller.signal), () => controller.abort());
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("has answered a normal document with its shell, before its content fails", async () => {
+    expect(await streamThrowing(leakyError())).toBe(200);
+    expectSafe();
+  });
+
+  describe.each([
+    ["a bot's document", BOT],
+    ["the SPA shell", SPA],
+  ])("of %s", (_name, mode) => {
+    it("logs an error inside a boundary once, and answers 500", async () => {
+      expect(await streamThrowing(leakyError(), requestFor(), undefined, mode)).toBe(500);
+      expectSafe();
+      expect(printed()).toContain("[caretook] web: render failed error=TypeError");
+    });
+
+    it("prints why in the build only", async () => {
+      vi.stubEnv("IS_RR_BUILD_REQUEST", "yes");
+      const error = leakyError();
+      expect(await streamThrowing(error, requestFor(), undefined, mode)).toBe(500);
+      expect(spy.mock.calls).toEqual([[error]]);
+    });
+
+    it("answers once its content is ready, not with its shell", async () => {
+      let ready = false;
+      const pending = new Promise<void>((resolve) =>
+        setTimeout(() => {
+          ready = true;
+          resolve();
+        }, 5),
+      );
+      const Late = () => {
+        // eslint-disable-next-line @typescript-eslint/only-throw-error -- Suspense waits on a thrown promise
+        if (!ready) throw pending;
+        return "content";
+      };
+      const content = createElement(Suspense, { fallback: "…" }, createElement(Late));
+      const response = await render(content, requestFor(), mode);
+      expect(ready).toBe(true);
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain("content");
+      expect(spy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe.each([
+    ["a normal document", {}],
+    ["a bot's document", BOT],
+    ["the SPA shell", SPA],
+  ])("leaves %s's shell error to handleError", (_name, mode) => {
+    it.each(["at once", "late"])("thrown %s", async (when) => {
+      const error = leakyError();
+      const Now = () => {
+        throw error;
+      };
+      const content = when === "late" ? lateThrow(error) : createElement(Now);
+      await expect(render(content, requestFor(), mode)).rejects.toBe(error);
+      expect(spy).not.toHaveBeenCalled();
+    });
   });
 });
 
