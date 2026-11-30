@@ -2,9 +2,18 @@ import type { DoseStatus, DoseSlot, DuePass } from "@caretook/data/schema";
 
 import { createContext, useCallback, useContext, useState } from "react";
 import { dismissToast, toast } from "~/components/ui";
+import { exitingKey } from "~/components/ui/toastQueue";
 import { activeWords } from "~/lib/i18n/useWords";
 import { messageText } from "~/lib/i18n/errorText";
-import { clearUndo, doseUndoLabel, offerUndo, removeOffered, UNDO_MS } from "~/lib/medications/passUndo";
+import {
+  clearUndo,
+  doseUndoLabel,
+  isOffered,
+  offerUndo,
+  removeOffered,
+  subscribeUndo,
+  UNDO_MS,
+} from "~/lib/medications/passUndo";
 import { getSync } from "~/lib/sync";
 import { logDose, logDoses } from "~/lib/medications/medications.sync";
 import { givenAllWrites, passLoggedLabel, slotDose } from "@caretook/data/schema";
@@ -27,11 +36,15 @@ export const useUndoToast = () => useContext(UndoToastContext);
 /** The toast showing the last offer; the next offer replaces it. */
 let undoToastId: string | null = null;
 
-/** Offer Undo for doses just logged, as a toast (the Schedule tab). */
+/**
+ * Offer Undo for doses just logged, as a toast (the Schedule tab). The toast
+ * goes when its offer leaves the store (undone elsewhere, sign-out).
+ */
 export function offerUndoToast(groupId: string, label: string, doseIds: readonly string[]) {
   const offer = offerUndo({ groupId, label, doseIds, place: UNDO_TOAST_PLACE });
   if (undoToastId) dismissToast(undoToastId);
-  undoToastId = toast({
+  let stop = () => {};
+  const toastId = toast({
     message: label,
     timeout: UNDO_MS,
     data: { "data-undo-toast": "" },
@@ -39,6 +52,14 @@ export function offerUndoToast(groupId: string, label: string, doseIds: readonly
       void undoPassLog(offer.key, offer.doseIds).then((result) => {
         if (!result.ok) toast({ message: messageText(result.error) });
       }),
+    onClose: () => stop(),
+  });
+  undoToastId = toastId;
+  stop = subscribeUndo(() => {
+    if (isOffered(offer.key)) return;
+    stop();
+    // One already fading out (its Undo used) closes itself.
+    if (exitingKey() !== toastId) dismissToast(toastId);
   });
 }
 
@@ -106,8 +127,12 @@ export function usePassLog(groupId: string) {
   return { givenAll, logSlot, busy, error };
 }
 
-/** Undo a round Given all logged: soft-deletes exactly its doses (and, for quick entry's line, its other entries). */
+/**
+ * Undo a round Given all logged: soft-deletes exactly its doses (and, for quick entry's line, its other entries).
+ * Nothing when it's no longer offered: undone from another place.
+ */
 export async function undoPassLog(key: string, doseIds: readonly string[], entryIds: readonly string[] = []) {
+  if (!isOffered(key)) return { ok: true } as const;
   const result = await removeOffered(doseIds, entryIds);
   if (result.ok) clearUndo(key);
   return result;
