@@ -1,4 +1,77 @@
 import { defineNamespace } from "../namespace";
 
 // Care periods.
-export const carePeriods = defineNamespace("carePeriods", {});
+export const carePeriods = defineNamespace("carePeriods", {
+  title: "Care periods",
+  now: "Now",
+  range: "{{from}} – {{to}}",
+  rangeNow: "{{from}} – now",
+  list: {
+    description: "Where {{name}}’s care has been",
+    descriptionViewer: "Where {{name}}’s care has been · You can view this list",
+    add: "Add period",
+    label: "Care periods, newest first",
+    empty: "No care periods yet. Add where care is now, or where it was before.",
+    emptyViewer: "No care periods yet.",
+  },
+  form: {
+    addTitle: "Add a care period",
+    editTitle: "Edit {{period}}",
+    type: "Where is care now?",
+    label: "Label",
+    labelExample: "e.g. Cardiac unit",
+    labelExampleOther: "e.g. Daughter's house",
+    room: "Room or bed",
+    roomExample: "e.g. Room 412, bed B",
+    started: "Started",
+    startedOn: "Started on",
+    dateOnly: "Date only (no time)",
+    saveNew: "Save period",
+    saveChanges: "Save changes",
+  },
+  place: {
+    title: "Place",
+    find: "Find a place",
+    search: "Search hospitals, facilities and providers",
+    noMatch: "No providers match",
+    add: 'Add "{{name}}" as a new place',
+    clear: "Clear the place",
+    chosen: "Chosen place",
+    past: "Past",
+    isNew: "{{name}} (new)",
+    removed: "Removed place",
+  },
+  // A period's page.
+  page: {
+    actions: "Actions for {{period}}",
+    deleted: "This care period was deleted.",
+    back: "Back to care periods",
+    nothingToDo: "Nothing to do",
+    dates: "Dates",
+    started: "Started",
+    until: "Until",
+    length: "Length",
+    notes: "Notes",
+    notesLabel: "Notes on {{period}}",
+    notesHint: "Shared with the care group: discharge instructions, visiting hours, the unit's phone.",
+    notesHintViewer: "Shared with the care group. You can view these notes.",
+    others: "Other care periods",
+    before: "Before",
+    after: "After",
+    previous: "Previous period: {{period}}, {{dates}}",
+    next: "Next period: {{period}}, {{dates}}",
+  },
+  delete: {
+    title: "Delete this care period?",
+    continues: "{{period}} will continue until {{start}}.",
+    currentAgain: "{{period}} will be the current period again.",
+    first: "{{period}} will be the first period.",
+    none: "There will be no care periods.",
+  },
+  // Searching within one period.
+  search: {
+    where: "{{period}} at {{place}}",
+    during: "During {{period}}",
+    chip: "During {{period}}, {{dates}}: search every date",
+  },
+});

@@ -1,12 +1,10 @@
 import type { ProviderStatus, ProviderType } from "@caretook/data/schema";
 
-import {
-  compareProviders,
-  fold,
-  matchesQuery,
-  PROVIDER_TYPE_META,
-  queryTokens,
-} from "../providers/providerDirectory";
+import { carePeriods, labelWords } from "@caretook/data/i18n";
+import { providerType } from "@caretook/data/labels/providers";
+import { activeLanguage } from "../i18n/text";
+import { activeWords } from "../i18n/useWords";
+import { compareProviders, fold, matchesQuery, queryTokens } from "../providers/providerDirectory";
 
 // The care period form's place picker, its pure parts: which of the group's
 // providers it offers for the typed text (practices first: hospitals and
@@ -40,7 +38,9 @@ export const placeOptions = (
   providers: readonly PlaceProvider[],
   text: string,
   limit = PLACE_PICKER_LIMIT,
+  language = activeLanguage(),
 ) => {
+  const words = activeWords(language);
   const names = new Map(providers.map((p) => [p.id, p.name]));
   const tokens = queryTokens(text);
   return providers
@@ -50,8 +50,10 @@ export const placeOptions = (
     .slice(0, limit)
     .map((p) => {
       const practice = p.practiceId ? names.get(p.practiceId) : null;
-      const what = p.specialty || PROVIDER_TYPE_META[p.type].label;
-      const parts = [what, practice, p.status === "past" ? "Past" : null].filter(Boolean);
+      const what = p.specialty || labelWords({ providerType }, p.type, words);
+      const parts = [what, practice, p.status === "past" ? words.of(carePeriods)("place.past") : null].filter(
+        Boolean,
+      );
       return { id: p.id, label: p.name, description: parts.join(" · ") };
     });
 };
@@ -63,13 +65,16 @@ export const canAddPlace = (providers: readonly PlaceProvider[], text: string) =
   return !providers.some((p) => !p.deletedAt && fold(p.name.trim()) === name);
 };
 
-/** What a deleted place reads: a delete scrubs its name, so never the name. */
-export const REMOVED_PLACE = "Removed place";
-
-/** What a period's place reads: its name, or "Removed place" once deleted from the directory. */
-export const placeName = (place: { name: string; deletedAt: string | null }) =>
-  place.deletedAt ? REMOVED_PLACE : place.name;
+/** What a period's place reads: its name, or "Removed place" once deleted (a delete scrubs its name, so never the name). */
+export const placeName = (place: { name: string; deletedAt: string | null }, language = activeLanguage()) =>
+  place.deletedAt ? activeWords(language).of(carePeriods)("place.removed") : place.name;
 
 /** What the chosen place's chip says: its name, "Removed place" once deleted, "(new)" before it's saved. */
-export const placeChipLabel = (name: string, { deleted = false, isNew = false } = {}) =>
-  isNew ? `${name} (new)` : deleted ? REMOVED_PLACE : name;
+export const placeChipLabel = (
+  name: string,
+  { deleted = false, isNew = false } = {},
+  language = activeLanguage(),
+) => {
+  const t = activeWords(language).of(carePeriods);
+  return isNew ? t("place.isNew", { name }) : deleted ? t("place.removed") : name;
+};

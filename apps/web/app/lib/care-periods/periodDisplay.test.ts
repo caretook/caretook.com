@@ -94,7 +94,7 @@ describe("times, days and lengths", () => {
   });
 
   it("says how long", () => {
-    expect([0, 1, 2, 13, 14, 20, 59, 60, 400, 800].map(lengthText)).toEqual([
+    expect([0, 1, 2, 13, 14, 20, 59, 60, 400, 800].map((days) => lengthText(days))).toEqual([
       "Less than a day",
       "1 day",
       "2 days",

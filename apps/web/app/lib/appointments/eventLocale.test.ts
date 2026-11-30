@@ -27,8 +27,8 @@ import {
   upcomingWhen,
 } from "./upcomingLabels";
 
-// Events' sentences in each language, and the dates, times and numbers of care
-// periods and the profile (whose own words are English here in both).
+// Events' and care periods' sentences in each language, and the dates, times and
+// numbers of the profile (whose own words are English here in both).
 
 const LA = "America/Los_Angeles";
 const where = { timeZone: LA };
@@ -200,18 +200,18 @@ describe("care periods", () => {
     expect(await both((l) => startText(start, true, LA, now, l))).toEqual(["Nov 12", "12 nov"]);
   });
   it("writes an end", async () => {
-    expect(await both((l) => untilText(start, LA, now, l))).toEqual(["until Nov 12", "until 12 nov"]);
+    expect(await both((l) => untilText(start, LA, now, l))).toEqual(["until Nov 12", "hasta el 12 nov"]);
   });
   it("writes a marker's time", async () => {
     expect(await both((l) => markerText(marker, LA, l))).toEqual([
       "Started: Home · 14:20",
-      "Started: Home · 14:20",
+      "Inicio: Casa · 14:20",
     ]);
   });
   it("writes a marker's time for a screen reader", async () => {
     expect(await both((l) => markerSentence(marker, LA, l))).toEqual([
       "Started: Home at 14:20",
-      "Started: Home at 14:20",
+      "Inicio: Casa a las 14:20",
     ]);
   });
 });
