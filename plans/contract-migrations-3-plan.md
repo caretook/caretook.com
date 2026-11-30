@@ -8,15 +8,19 @@
 
 **Landing mode:** run everything through; ask only real questions via `risa ask`.
 
-| Slice | Wave | State                                                                          | Merge into `prd/contract-migrations-3` (slice commits) |
-| ----- | ---- | ------------------------------------------------------------------------------ | ------------------------------------------------------ |
-| 1     | 1    | merged                                                                         | 31f97da5f (116d51ef2)                                  |
-| 2     | 1    | merged; not run with the column dropped (the edit was denied): slice 3 runs it | 8b4b1fd2f (735abc077)                                  |
-| 3     | 2    | started (worktree, agent on opus)                                              |                                                        |
-| 4     | 1    | merged                                                                         | 5f3e740db (819553fde)                                  |
-| 5     | 1    | merged                                                                         | c9da60938 (cb3a5793d)                                  |
-| 6     | 2    | started (worktree, agent on opus)                                              |                                                        |
-| 7     | 3    |                                                                                |                                                        |
+| Slice | Wave | State                                                                      | Merge into `prd/contract-migrations-3` (slice commits) |
+| ----- | ---- | -------------------------------------------------------------------------- | ------------------------------------------------------ |
+| 1     | 1    | merged                                                                     | 31f97da5f (116d51ef2)                                  |
+| 2     | 1    | merged; passes with the column dropped (slice 3's run)                     | 8b4b1fd2f (735abc077)                                  |
+| 3     | 2    | handed off, reviewed (68b6a20b1, migration 0062); merge after wave 1 lands |                                                        |
+| 4     | 1    | merged                                                                     | 5f3e740db (819553fde)                                  |
+| 5     | 1    | merged                                                                     | c9da60938 (cb3a5793d)                                  |
+| 6     | 2    | started (worktree, agent on opus)                                          |                                                        |
+| 7     | 3    |                                                                            |                                                        |
+
+**Wave 1 gate:** components CI run requested at b6a8259c4; slices 3 and 6 merge only after wave 1 lands.
+
+**Deploy note (slice 3):** Postgres refuses `DROP COLUMN` while a publication column list names it. Staging's deploy of 0aea8f208 succeeded and its `sync-config.yaml` (what `db:roles` writes the list from) lists no `todo.event_id`; from the records, the database was not queried. Migrate runs before `db:roles`, so a database must have had a `db:roles` since `contract-migrations-2`.
 
 **Backlog:** claim each item when its first slice starts; `risa backlog done` when its last slice merges.
 
