@@ -1,6 +1,6 @@
 {
   "name": "caretook",
-  "risaVersion": "0.5.1",
+  "risaVersion": "0.5.2",
   "tool": {
     "prd": "risa",
     "backlog": "risa backlog"
