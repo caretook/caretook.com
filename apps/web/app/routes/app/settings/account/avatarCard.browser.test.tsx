@@ -1,5 +1,6 @@
 import type { DeviceRoute } from "../../../../../test/device";
 
+import { settings } from "@caretook/data/i18n";
 import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { UserAvatar } from "~/components/ui";
@@ -43,6 +44,9 @@ const radio = (group: string, name: string) =>
 const choose = (group: string, name: string) => userEvent.click(radio(group, name), { force: true });
 const card = () => page.getByRole("region", { name: "Avatar" });
 const save = () => userEvent.click(card().getByRole("button", { name: "Save" }));
+
+/** The API's answer once the session is gone. */
+const signedOut = () => refusal("permissions:unauthenticated");
 
 beforeEach(() => forgetMyAvatar());
 
@@ -137,6 +141,21 @@ describe("choosing offline", () => {
     await expect.element(radio("Color", "Jade")).toBeChecked();
     await expect.element(header()).toHaveAttribute("data-avatar-color", "jade");
     await expect.element(header()).toHaveAttribute("data-avatar-icon", "bird");
+  });
+});
+
+describe("the session gone", () => {
+  test("the choice is kept, and the line is true signed out too", async () => {
+    const { api } = server({ color: null, icon: null });
+    api["me.setAvatar"] = signedOut;
+    await renderWithDevice({ route: ROUTES, url: "/app/settings/account", api, connected: true });
+    await choose("Color", "Jade");
+    await save();
+    await expect
+      .element(card().getByRole("status").filter({ hasText: settings.text.saved.pending }))
+      .toBeVisible();
+    expect(card().getByRole("alert").elements()).toHaveLength(0);
+    expect(localStorage.getItem(`caretook:avatar-pending:${TEST_USER.id}`)).toContain("jade");
   });
 });
 
