@@ -10,7 +10,7 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 (751fd1eb4), 2 (421dfffbe), 3 (137c58b3d), 4 (91e9621bb), 5 (96d8ef07c) and 6 (4387b1fa8, PR #511, CI full green, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded.** No slice in flight, no CI run or review out. B-1230 (CI component shards run close to their 360 s cutoff) is filed; shards 3 and 5 warned again in wave 6 (318 s, 332 s). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 (751fd1eb4), 2 (421dfffbe), 3 (137c58b3d), 4 (91e9621bb), 5 (96d8ef07c) and 6 (4387b1fa8, PR #511, CI full green, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded.** Wave 7: slice 34 in flight (worktree `i18n-34`, one opus agent), no CI run or review out. B-1230 (CI component shards run close to their 360 s cutoff) is filed; shards 3 and 5 warned again in wave 6 (318 s, 332 s). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
 
 **Plan skeptic (2026-11-30):** send-back (s166), reworked, then **go** (s167); its six minor findings are applied, and the three `assumed` choices need no question. The re-split is final; its draft is deleted.
 
@@ -36,7 +36,7 @@
 | 32    | 4    | landed       | a27e55530 |
 | 61    | 5    | landed       | 70c2824d3 |
 | 33    | 6    | landed       | 8c3ce6fe7 |
-| 34    | 7    | not started  |           |
+| 34    | 7    | running      |           |
 | 13    | 8    | not started  |           |
 | 43    | 8    | not started  |           |
 | 35    | 9    | not started  |           |
