@@ -8,15 +8,15 @@
 
 **Landing mode:** run everything through; ask only real questions via `risa ask`.
 
-| Slice | Wave | State                                                    | Merge into `prd/contract-migrations-3` (slice commits) |
-| ----- | ---- | -------------------------------------------------------- | ------------------------------------------------------ |
-| 1     | 1    | merged                                                   | 31f97da5f (116d51ef2)                                  |
-| 2     | 1    | started (worktree, agent on opus)                        |                                                        |
-| 3     | 2    |                                                          |                                                        |
-| 4     | 1    | started (worktree, agent on sonnet)                      |                                                        |
-| 5     | 1    | handed off, reviewed next (cb3a5793d); merges after 2, 4 |                                                        |
-| 6     | 2    |                                                          |                                                        |
-| 7     | 3    |                                                          |                                                        |
+| Slice | Wave | State                                                                          | Merge into `prd/contract-migrations-3` (slice commits) |
+| ----- | ---- | ------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| 1     | 1    | merged                                                                         | 31f97da5f (116d51ef2)                                  |
+| 2     | 1    | merged; not run with the column dropped (the edit was denied): slice 3 runs it | 8b4b1fd2f (735abc077)                                  |
+| 3     | 2    | started (worktree, agent on opus)                                              |                                                        |
+| 4     | 1    | started (worktree, agent on sonnet)                                            |                                                        |
+| 5     | 1    | handed off, reviewed next (cb3a5793d); merges after 2, 4                       |                                                        |
+| 6     | 2    |                                                                                |                                                        |
+| 7     | 3    |                                                                                |                                                        |
 
 **Backlog:** claim each item when its first slice starts; `risa backlog done` when its last slice merges.
 
