@@ -6,12 +6,20 @@ import { accountUrls } from "./accountUrls";
 import { authClient } from "./auth-client";
 import { forgetUserData } from "./forgetUserData";
 import { dropKeptChanges, markChangesKept, readChangesKept } from "./keptChanges";
-import { expireKeptCopy } from "./keptCopy";
+import { expireKept, USER_KEY } from "./keptMark";
 import { localCopyFate } from "./localCopyRules";
-import { finishPendingSignOut, rememberSessionId, signOutPending } from "./pendingSignOut";
+import { rememberSessionId, signOutPending } from "./signOutMarks";
 import { signInUrl } from "../core/redirect";
 import { sessionEpoch } from "./sessionEpoch";
-import { askSession, sessionFreshness, shouldRecheck, withoutAnswer, withTimeout } from "./sessionRules";
+import {
+  askSession,
+  NETWORK_ANSWER_MS,
+  sessionFreshness,
+  shouldRecheck,
+  withoutAnswer,
+  withTimeout,
+} from "./sessionRules";
+import { readTime, writeItem } from "./storedItem";
 import { closeSync, countWaiting, openSync } from "../sync";
 
 // The signed-in user and their local database, for /app clientLoaders.
@@ -45,57 +53,34 @@ export type SessionUser = {
   twoFactorEnabled?: boolean;
 };
 
-const SESSION_KEY = "caretook:session-user";
-
 /** The session this page last checked, for the fresh path. */
 let known: (Session & { epoch: number }) | null = null;
 
 /** The last signed-in user, so the app still opens when the device is offline. */
 const cachedUser = (): SessionUser | null => {
   try {
-    const raw = localStorage.getItem(SESSION_KEY);
-    return raw ? (JSON.parse(raw) as SessionUser) : null;
+    return JSON.parse(localStorage.getItem(USER_KEY) || "null") as SessionUser | null;
   } catch {
     return null;
   }
 };
 
-const cacheUser = (user: SessionUser) => {
-  try {
-    localStorage.setItem(SESSION_KEY, JSON.stringify(user));
-  } catch {
-    // Storage unavailable: offline starts go to sign-in instead.
-  }
-};
+/** Storage unavailable: offline starts go to sign-in instead (so too for `confirmNow`). */
+const cacheUser = (user: SessionUser) => writeItem(USER_KEY, JSON.stringify(user));
 
 const CONFIRMED_PREFIX = "caretook:session-confirmed:";
 
 /** When the server last confirmed this user's session on this device (ms), or null. */
-const lastConfirmed = (userId: string): number | null => {
-  try {
-    const raw = localStorage.getItem(CONFIRMED_PREFIX + userId);
-    return raw === null ? null : Number(raw);
-  } catch {
-    return null;
-  }
-};
+const lastConfirmed = (userId: string) => readTime(CONFIRMED_PREFIX + userId);
 
-const confirmNow = (userId: string) => {
-  try {
-    localStorage.setItem(CONFIRMED_PREFIX + userId, String(Date.now()));
-  } catch {
-    // Storage unavailable: offline starts go to sign-in instead.
-  }
-};
+const confirmNow = (userId: string) => writeItem(CONFIRMED_PREFIX + userId, String(Date.now()));
 
 /** Forget the cached user and when their session was last confirmed. */
 const forgetSessionUser = () => {
   try {
-    localStorage.removeItem(SESSION_KEY);
-    for (let i = localStorage.length - 1; i >= 0; i--) {
-      const key = localStorage.key(i);
-      if (key?.startsWith(CONFIRMED_PREFIX)) localStorage.removeItem(key);
-    }
+    localStorage.removeItem(USER_KEY);
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith(CONFIRMED_PREFIX)) localStorage.removeItem(key);
   } catch {
     // Nothing cached.
   }
@@ -111,10 +96,14 @@ const roleOf = (user: object) => {
 /** Whether sign-in asks for a second factor: the two-factor plugin's field. */
 const twoFactorOf = (user: object) => (user as { twoFactorEnabled?: unknown }).twoFactorEnabled === true;
 
+/** Close the local database: cleared, or (`keep`) as it is. A failure never stops what comes after. */
+const closeLocal = (...how: Parameters<typeof closeSync>) =>
+  closeSync(...how).catch((e: unknown) => console.error("Couldn't close local data", e));
+
 /** Wipe the device, sparing the unsent settings changes of the one person (`spare`, none for null) they're kept for. */
 const wipe = async (spare: string | null) => {
   known = null;
-  await closeSync().catch((e: unknown) => console.error("Couldn't clear local data", e));
+  await closeLocal();
   // Marked before the user goes, so another tab never finds the changes with neither.
   const marked = spare !== null && markChangesKept(spare);
   forgetSessionUser();
@@ -139,7 +128,7 @@ export const wipeDevice = () => wipe(null);
  */
 const keepForOwner = async () => {
   known = null;
-  await closeSync({ keep: true }).catch((e: unknown) => console.error("Couldn't close local data", e));
+  await closeLocal({ keep: true });
   forgetSessionUser();
   forgetUserData({ keepPending: true });
 };
@@ -198,7 +187,12 @@ const getSession = async () => {
  */
 const resolveUser = async (): Promise<Resolved> => {
   if (signOutPending()) {
-    const finished = await finishPendingSignOut();
+    // Loaded only when owed. Finishing needs the server, so code that can't be
+    // fetched (or comes too late, or fails into staleChunk.ts's reload) is the
+    // same as a server that can't be reached: still owed, and signed out.
+    const code = import("./pendingSignOut").catch(() => undefined);
+    const loaded = await withTimeout(code, NETWORK_ANSWER_MS, () => undefined);
+    const finished = loaded ? await loaded.finishPendingSignOut() : "pending";
     if (finished === "pending" || finished === "signedOut") return "signedOut";
   }
   const answer = await askSession(getSession);
@@ -262,10 +256,7 @@ const leavePage = async () => {
   known = null;
   document.body.hidden = true;
   document.title = "Caretook";
-  const closed = closeSync({ keep: true }).catch((e: unknown) =>
-    console.error("Couldn't close local data", e),
-  );
-  await withTimeout(closed, CLOSE_WAIT_MS, () => undefined);
+  await withTimeout(closeLocal({ keep: true }), CLOSE_WAIT_MS, () => undefined);
   pageLoad.replace(appUrls.home());
 };
 
@@ -276,7 +267,7 @@ const check = () =>
     // Taken before asking, so a sign-in during the request isn't credited to it.
     const epoch = sessionEpoch();
     // A copy kept past its limit goes before anything else (B-290).
-    await expireKeptCopy().catch((e: unknown) => console.error("Couldn't expire the kept copy", e));
+    await expireKept(wipeDevice).catch((e: unknown) => console.error("Couldn't expire the kept copy", e));
     const user = await resolveUser();
     if (typeof user === "string") {
       known = null;

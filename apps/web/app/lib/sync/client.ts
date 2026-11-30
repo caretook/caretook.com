@@ -5,7 +5,7 @@ import { PowerSyncDatabase } from "@powersync/web";
 import { authClient } from "../auth/auth-client";
 import { forgetUserData } from "../auth/forgetUserData";
 import { clearChangesKept } from "../auth/keptChanges";
-import { writeKept } from "../auth/keptCopy";
+import { writeKept } from "../auth/keptMark";
 import { localCopyFate } from "../auth/localCopyRules";
 import { sessionChanged } from "../auth/sessionEpoch";
 import { isOthersCopy, isTokenOf, OWNER_KEY, readOwner, uploadFor } from "./ownCopy";
