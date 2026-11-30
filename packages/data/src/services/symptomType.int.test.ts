@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { createUser, createWorld, ok } from "../../test/fixtures";
 import { SYSTEM_USER } from "../constants";
@@ -235,6 +235,31 @@ describe("backfill", () => {
       .from(timelineEntrySchema)
       .where(eq(timelineEntrySchema.id, entry!.id));
     expect(after).toEqual({ ...entry, symptomTypeId: symptomTypeId(g.groupId, "sore wrist") });
+  });
+
+  it("fills a whole batch of groups with no catalog, and a rerun changes nothing", async () => {
+    const groups = await getDb()
+      .insert(careGroupSchema)
+      .values(Array.from({ length: 500 }, (_, i) => ({ name: `Batch Family ${i}`, ...audits })))
+      .returning({ id: careGroupSchema.id });
+    const ids = groups.map((g) => g.id);
+    try {
+      const summary = ok(await symptomTypeService.backfill());
+      expect(summary.defaults).toBeGreaterThanOrEqual(ids.length * DEFAULT_SYMPTOMS.length);
+      const added = await getDb()
+        .select({ groupId: symptomTypeSchema.groupId, nameKey: symptomTypeSchema.nameKey })
+        .from(symptomTypeSchema)
+        .where(inArray(symptomTypeSchema.groupId, ids));
+      const keys = new Map<string, string[]>(ids.map((id) => [id, []]));
+      for (const row of added) keys.get(row.groupId)!.push(row.nameKey);
+      const want = sortedDefaults();
+      for (const [id, got] of keys) expect(got.sort(), id).toEqual(want);
+
+      expect(ok(await symptomTypeService.backfill())).toMatchObject({ defaults: 0, history: 0 });
+    } finally {
+      // Left behind, they'd slow every later backfill in this worker's database.
+      await getDb().delete(careGroupSchema).where(inArray(careGroupSchema.id, ids));
+    }
   });
 });
 
