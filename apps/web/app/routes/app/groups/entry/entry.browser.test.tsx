@@ -2,7 +2,7 @@ import type { RouteModule } from "../../../../../test/device";
 import type { Route } from "./+types/route";
 
 import { useNavigate } from "react-router";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { FUTURE_DATE_MESSAGE } from "@caretook/data/domain";
 import { END_BEFORE_START } from "../../../../lib/appointments/entrySchedule";
@@ -471,8 +471,10 @@ describe("the header: time and Delete", () => {
     await waitUntil(() => !!MENU());
     await userEvent.click(await found(MENU));
     await waitUntil(() => !!menuItem("Delete"));
+    const noticed = watchNotice();
     await userEvent.click(await found(() => menuItem("Delete")));
     await expect.poll(() => device.location()).toBe(TIMELINE);
+    expect(noticed()).toBe(false);
     expect(document.querySelector("dialog[open]")).toBeNull();
     expect((await stored(device, note.id))?.deleted_at).not.toBeNull();
     await waitUntil(() => !!document.querySelector("ol > li"));
@@ -486,6 +488,94 @@ describe("the header: time and Delete", () => {
     await device.sync({ ...note, with: [], row: { ...note.row, deleted_at: at() } });
     await expect.element(device.screen.getByRole("alert")).toBeVisible();
     expect(EDITOR()).toBeNull();
+  });
+});
+
+/** The deleted notice's way out, where focus goes once what had it is gone. */
+const NOTICE_LINK = () => document.querySelector<HTMLElement>('main [role="alert"] a');
+const focusIsOnNotice = () =>
+  expect.poll(() => !!NOTICE_LINK() && document.activeElement === NOTICE_LINK()).toBe(true);
+/** Once the page is still and a restore of focus has had its frames (React Aria's one, the sheet's two). */
+const focusSettles = async (device: { settle: () => Promise<unknown> }) => {
+  await device.settle();
+  for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame);
+};
+/** Whether focus was ever on the deleted notice, from here on. */
+const watchNotice = () => {
+  let was = false;
+  const look = (e: FocusEvent) => (was ||= !!(e.target as Element).closest('main [role="alert"]'));
+  document.addEventListener("focusin", look);
+  onTestFinished(() => document.removeEventListener("focusin", look));
+  return () => was;
+};
+
+describe("focus, when someone else deletes it", () => {
+  const VISIT = fx.event({ title: "Eye exam", occurredAt: at(new Date(TEST_NOW + DAY_MS)) });
+  const openIt = async () => {
+    const device = await open(entryPath(VISIT.id), { role: "caretaker", fixtures: [base(), VISIT] });
+    await found(MENU);
+    await found(EDITOR);
+    return device;
+  };
+  const deleteIt = (device: Awaited<ReturnType<typeof open>>) =>
+    device.sync({ ...VISIT, with: [], row: { ...VISIT.row, deleted_at: at() } });
+  const dialogOpen = () => document.querySelector<HTMLDialogElement>("dialog[open]");
+  const openCancel = async () => {
+    await userEvent.click(await found(MENU));
+    await userEvent.click(await found(() => menuItem("Cancel event")));
+    await waitUntil(() => dialogOpen()?.contains(document.activeElement), "focus in the dialog");
+  };
+
+  const TAKEN: [string, () => Promise<unknown>][] = [
+    [
+      "its ⋯ menu open",
+      async () => {
+        await userEvent.click(await found(MENU));
+        await waitUntil(() => document.activeElement?.closest('[role="menu"]'), "focus in the menu");
+      },
+    ],
+    ["its ⋯ focused", async () => (await found(MENU)).focus()],
+    ["its title focused", async () => (await found(TITLE)).focus()],
+    ["its place focused", async () => (await found(PLACE)).focus()],
+    [
+      "its notes focused",
+      async () => {
+        (await found(EDITOR)).focus();
+        await waitUntil(editorFocused, "the editor");
+      },
+    ],
+  ];
+  test.each(TAKEN)("%s: focus goes to the notice's link", async (_, take) => {
+    const device = await openIt();
+    await take();
+    expect(document.activeElement).not.toBe(document.body);
+    await deleteIt(device);
+    await focusIsOnNotice();
+    await focusSettles(device);
+    await focusIsOnNotice();
+  });
+
+  test("its Cancel dialog open: the dialog keeps focus, and closing it gives focus to the notice's link", async () => {
+    const device = await openIt();
+    await openCancel();
+    await deleteIt(device);
+    await expect.poll(NOTICE_LINK).not.toBeNull();
+    await focusSettles(device);
+    expect(dialogOpen()?.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    await focusIsOnNotice();
+    await focusSettles(device);
+    await focusIsOnNotice();
+  });
+
+  test("a control that stays keeps focus", async () => {
+    const device = await openIt();
+    const stays = await found(() => document.querySelector<HTMLElement>("main a"));
+    stays.focus();
+    await deleteIt(device);
+    await expect.poll(NOTICE_LINK).not.toBeNull();
+    await focusSettles(device);
+    expect(document.activeElement).toBe(stays);
   });
 });
 

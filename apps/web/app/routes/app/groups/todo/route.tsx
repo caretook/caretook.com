@@ -6,7 +6,7 @@ import { useLocation, useNavigate } from "react-router";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
 import { QuickTags, useRecordTags } from "~/components/tags";
 import { TodoMenu, useTodoTick } from "~/components/todos";
-import { BackLink, Message, Notice, Page, Section } from "~/components/ui";
+import { BackLink, Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
@@ -63,6 +63,8 @@ function TodoPage({ loaderData, params }: Route.ComponentProps) {
   const listLabel = group.easyRole ? "Timeline" : "Todos";
   const page = useTodoPage(groupId, todoId, loaderData);
   const { todo, deleted } = page;
+  // Deleted by someone else: focus that was on what goes with it goes to the notice.
+  const deletedNotice = useLostFocus(deleted);
   const tree = useTodoSubtasks(todo, loaderData);
   const tick = useTodoTick(groupId);
   const mayComplete = canCompleteTodo({ role: group.role, userId: group.userId, todo: todo });
@@ -119,6 +121,7 @@ function TodoPage({ loaderData, params }: Route.ComponentProps) {
       {deleted ? (
         <Section>
           <Notice
+            ref={deletedNotice}
             tone="error"
             action={{ label: `Back to ${listLabel.toLowerCase()}`, to: listUrl }}
             data-todo-deleted=""

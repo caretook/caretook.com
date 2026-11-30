@@ -41,7 +41,7 @@ export { FormFooter } from "./FormFooter";
 export type { FormFooterCancel } from "./FormFooter";
 export { Message } from "./Message";
 export type { MessageTone } from "./Message";
-export { Notice } from "./Notice";
+export { Notice, useLostFocus } from "./Notice";
 export type { NoticeAction } from "./Notice";
 export { EmptyState } from "./EmptyState";
 export type { EmptyStateAction } from "./EmptyState";
