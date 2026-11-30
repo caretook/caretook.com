@@ -8,13 +8,13 @@
 
 **Landing mode:** run everything through (2026-11-29, the run-through start): start every ready slice, land each green wave, ask only real questions.
 
-**Now:** wave 1 (slices 1, 2) landed 2026-11-29 as d8b8fb3ca (PR 462, `--no-review`: Codex out of credits; CI full 46325401424 + integration recheck 46326029935 green; app-shell, layout-offline, first-sync and invites browser checks green); docs folded (app-shell's Invites), report filed. Wave boundary done 2026-11-29 (resumed session): ingest nothing new, `risa sync` nothing to merge. **Now running:** wave 2, slice 3 merged as f786fe234 (worktree kept until green); next its CI run, then land wave 2 and rotate. B-665, B-858, B-901 stay claimed; done with their last slice (B-665: slice 4, B-858: 5, B-901: 6). Slice 4 waits until `fixes-ui`'s running wave isn't in the Timeline folder.
+**Now:** wave 2 (slice 3) landed 2026-11-29 as 2528de2ef (PR 464, `--no-review`: Codex out of credits; CI components 46327212061 green on 13b92a9b4; app-shell, first-sync and invites browser checks green; not the `--suite`, which the user's memory says to ask for first); docs folded (app-shell's nudge order), slice worktree removed, report filed. Wave 1 landed as d8b8fb3ca. No slice in flight. **Next:** at the boundary `risa backlog ingest` and `risa sync`, then wave 3: slices 4 and 5 (both opus). app-shell.md is at its budget: trim what you fold in (slice 4: the Welcome's `InviteSomeoneCard` words go). B-665, B-858, B-901 stay claimed; done with their last slice (B-665: slice 4, B-858: 5, B-901: 6). Slice 4 waits until `fixes-ui`'s running wave isn't in the Timeline folder.
 
 | Slice | Wave | State  | Merge into `prd/onboarding-3` (slice commits) |
 | ----- | ---- | ------ | --------------------------------------------- |
 | 1     | 1    | landed | 81281ae0f (b010509dc)                         |
 | 2     | 1    | landed | 62ff9d7cb (5018c8a15)                         |
-| 3     | 2    | merged | f786fe234 (d4b9ad08b)                         |
+| 3     | 2    | landed | f786fe234 (d4b9ad08b)                         |
 | 4     | 3    | —      |                                               |
 | 5     | 3    | —      |                                               |
 | 6     | 4    | —      |                                               |
