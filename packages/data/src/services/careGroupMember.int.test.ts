@@ -237,7 +237,7 @@ describe("the hand-over", () => {
 // being deleted (which keeps no name).
 describe("careGroupMemberService.leaveSteps", () => {
   const google = fakeGoogleCalendar();
-  let pending: Promise<unknown>[] = [];
+  const pending: Promise<unknown>[] = [];
   /** Wait for the work started after a commit (Google's revoke). */
   const settled = async () => {
     while (pending.length) await Promise.all(pending.splice(0));
@@ -300,7 +300,7 @@ describe("careGroupMemberService.leaveSteps", () => {
       await settled();
       const email = `invited-${randomUUID().slice(0, 8)}@example.com`;
       ok(await careGroupInviteService.createEmail(ctx, { groupId, email, role: "viewer", attested: true }));
-      ok(await careGroupInviteService.createLink(ctx, { groupId, role: "viewer", attested: true }));
+      ok(await careGroupInviteService.createLink(ctx, { groupId, role: "viewer" }));
     }
     const assigneeId = w.u.admin.user.id;
     const open = ok(
