@@ -9,6 +9,9 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 - 2026-11-28 (relayed by the backlog session, ask a471, fixes-bug idle): "Close it out"
 - 2026-11-29 (in this session): "I approve slice 118 (B-346), ask a591: edit apps/web/app/.server/deployEnv.ts, packages/notifications/src/config.ts, their two test files and the comment in routes/web/route.ts, then run prettier and those two test files. Answer a591 with option 1. Make the edits in this session, not in an agent. If one is denied again, stop and show me what was denied."
 - 2026-11-29 (ask a610, slice 135, B-1201): "Yes, the orchestrator edits in its own session: that file and the two test files (groupDelete.int.test.ts, outbox.int.test.ts), then prettier, those tests and the slice check; stop and show any further denial" (that file: `packages/data/src/services/careGroupService.ts`)
+- 2026-11-29 (relayed by the backlog session): "just move them to fixes-bug" and "and tell it to pick them up" (them: B-1206, B-1197)
+- 2026-11-29 (relayed, B-1206): "In a browser (not installed PWA), the sign in page needs the marketing header." Which pages: "All signed-out account pages (Recommended)" (sign-in, reset password, verify email, invite and join links)
+- 2026-11-29 (relayed, about a hotfix for these two, since withdrawn): "in runthrough mode so it doesn't wait on me with questions"
 
 **Landing mode: run everything through** (started run-through; land each green wave, clean up, ask only real questions via `pnpm prd ask`).
 
@@ -16,18 +19,18 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+| Slice | Item   | State          | Merge |
+| ----- | ------ | -------------- | ----- |
+| 136   | B-1206 | started (opus) |       |
+| 137   | B-1197 | started (opus) |       |
 
 **Wave 51 landed** (2026-11-29): PR #477 (dev a2fb88093), Codex out of credits (--no-review), CI components green (run 46339831504, and 46341335788 on the synced tip). Browser checks by name (before the sync): sign-in, first-sync, session-end, invites, marketing, app-shell pass; phase2, roundtrip, live-notes not run. To-test `2026-11-29-2137-fixes-bug.md`. Merged: 130 B-1194 (36876cfc1), 132 B-1198 (ac10a980f), 133 B-1191 (8c79139d2). 131 (B-1195) withdrawn. Docs folded (auth, api, notifications). Slice worktrees removed. Report filed, with the two denials.
 
 **Wave 52 landed** (2026-11-29): PR #481 (dev 28f48889f), Codex out of credits (--no-review), CI integration green (run 46344166040); landed on an unsynced tip (3 unrelated dev commits; merge typechecked). Browser checks by name: sign-in, first-sync, session-end, invites, app-shell pass; the rest of the lean set not run. To-test `2026-11-29-2206-fixes-bug.md`. Merged: 134 B-1202 (4f9ab0483), 135 B-1201 (df1957997, edited by the orchestrator on the user's word, a610: the agent's call was denied). B-1201's leftovers are B-1207. Docs folded (auth, notifications, care groups). Slice worktrees removed. Report filed.
 
-Idle hand-over after wave 52: no slice in flight.
+**Wave 53 running:** slices 136 (B-1206) and 137 (B-1197), on the user's word though their look is fixes-ui's. Put B-1197's old and new values and measured contrast in the landing report (backlog session's suggestion: land it, the user sees them there). B-1195: ask a616 (close it or build it; defaults to close at 22:40), skeptic s163; on close, `risa backlog` it as dropped with the answer, on build it becomes a later wave's slice. B-1207 went to data-rights-3 and B-1173 to hosting (the backlog session's call; moving grants no approval). A staging deploy waits on B-1206 and B-1197 landing; the backlog session runs it. `slice/fixes-bug/131` holds only reverted commits: deleting it is the user's word.
 
-**Next:** wave 53: decide B-1195 first (B-1202 has landed, so its two reasons for withdrawal hold less: see the note and slice 131's withdrawal; the alternative is a new link). B-1207 is optional and small-value: its body emptying needs `outbox.ts` (a denied edit once; the a610 answer doesn't cover it, so ask if a fix is wanted). `slice/fixes-bug/131` changes no file but holds 3a3e91aa1 (its test landed with slice 134): the branch may go, but deleting it is the user's word.
-
-**Held:** B-1173 waits (a marker row needs a migration and a live step of the user's); B-750, B-752 (ci-flakes); B-1046 open for report 2. A denied agent edit goes to the user, never to another agent or route. `risa browser` takes one check per call; `risa serve fixes-bug --restart` needs the name.
+**Held:** B-750, B-752 (ci-flakes); B-1046 open for report 2. A denied agent edit goes to the user, never to another agent or route. `risa browser` takes one check per call; `risa serve fixes-bug --restart` needs the name.
 
 ## Wave 1
 
@@ -1499,3 +1502,33 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/notifications.md, docs/dom
 - A row skipped at the deletion loses its HTML and text whatever its kind, as redacted mail does. Nothing else about it changes.
 - Don't edit `accountDeletionService.ts` (data-rights-2's), add no migration. Note in the hand-off how the purge's undated statement plans (EXPLAIN on the test database); change nothing for it.
 - Integration tests: a stale `sending` row and a failed send of a deleted group are never sent again and end blanked; a send that succeeds is recorded as sent; another group's mail is untouched; a skipped row has no body.
+
+## Wave 53
+
+The user asked for both (Status, _From the user_). A tool call that's denied is not retried or reached another way: stop and say in the hand-off what was denied.
+
+### Slice 136: signed-out account pages show the marketing header in a browser (B-1206)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/auth.md, docs/domain/marketing.md, docs/domain/components.md · Tests: component · Model: opus
+
+Sign-in, reset password, verify email, invite and join all sit in `AuthCard` (`apps/web/app/routes/account/AuthCard.tsx`), which has no header. Show the marketing one (`routes/marketing/layout/MarketingHeader.tsx`) above the card, in one place, so all five get it.
+
+- Reuse `MarketingHeader` itself (moved to a shared place only if an import rule needs it); no second header, no copied links.
+- Shown in a browser; not in the installed PWA (`display-mode: standalone`, decided in CSS so the server-rendered page never flashes it; the existing `STANDALONE_QUERY` uses the same query), and not in the native build (marketing routes are web only). Native must not bundle links that don't exist there.
+- The card stays centered in what's left of the screen, and the page doesn't scroll just because of the header at a phone height where it fits. Hidden, the layout is as today.
+- One `main` per page, a skip link if the header puts links before it (reuse marketing's), and the mobile menu works. The header's own Sign in link staying on `/sign-in` is fine.
+- `MarketingHeader`'s look on marketing pages is unchanged. Marketing analytics must not load on these pages (Compliance); say in the hand-off how you checked. No new app chunk loads on marketing pages.
+- Don't change what any form does, and leave `packages/auth` alone.
+- Component tests: each of the five pages shows the header; it's hidden in standalone; absent in the native build.
+
+### Slice 137: text on solid primary in dark reaches 4.5:1 (B-1197)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/ui-kit.md, docs/domain/components.md · Tests: unit, component · Model: opus
+
+`primary-content` on solid `primary` in dark measures about 4.13:1 (slice fixes-ui/143, on the tabs' count badge).
+
+- Measure first, in both themes, with the real computed colors: `btn-primary` (rest, hover, focus, active), `bg-primary` surfaces, the count badge, the Jot pen on its disc. Say which are under 4.5:1 for text (3:1 for icons).
+- Fix the token in one place (`apps/web/app/app.css`, the dark theme), by the smallest change that brings every text pair to 4.5:1. Prefer changing `primary-content`; change `primary` itself only if that can't reach it, and then check everything derived from `primary` (`primary-ink`, nav fills, Jot, focus outline). Light is unchanged unless it fails too.
+- Put a table in the hand-off: token, old value, new value, and the measured contrast before and after per surface. The orchestrator copies it into the report.
+- Test: the contrast of each pair in both themes, computed from the real CSS (look for an existing contrast test to extend).
+- Stay out of `components/quick-entry/` and the other hot files of quick-entry-4.
