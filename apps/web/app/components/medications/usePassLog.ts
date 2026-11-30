@@ -37,11 +37,17 @@ export const useUndoToast = () => useContext(UndoToastContext);
 let undoToastId: string | null = null;
 
 /**
- * Offer Undo for doses just logged, as a toast (the Schedule tab). The toast
- * goes when its offer leaves the store (undone elsewhere, sign-out).
+ * Offer Undo for doses just logged, as a toast (the Schedule tab), or for a
+ * line's entries (`entryIds`, the quick entry sheet). The toast goes when its
+ * offer leaves the store (undone elsewhere, sign-out).
  */
-export function offerUndoToast(groupId: string, label: string, doseIds: readonly string[]) {
-  const offer = offerUndo({ groupId, label, doseIds, place: UNDO_TOAST_PLACE });
+export function offerUndoToast(
+  groupId: string,
+  label: string,
+  doseIds: readonly string[],
+  entryIds: readonly string[] = [],
+) {
+  const offer = offerUndo({ groupId, label, doseIds, entryIds, place: UNDO_TOAST_PLACE });
   if (undoToastId) dismissToast(undoToastId);
   let stop = () => {};
   const toastId = toast({
@@ -49,7 +55,7 @@ export function offerUndoToast(groupId: string, label: string, doseIds: readonly
     timeout: UNDO_MS,
     data: { "data-undo-toast": "" },
     undo: () =>
-      void undoPassLog(offer.key, offer.doseIds).then((result) => {
+      void undoPassLog(offer.key, offer.doseIds, offer.entryIds).then((result) => {
         if (!result.ok) toast({ message: messageText(result.error) });
       }),
     onClose: () => stop(),

@@ -5,7 +5,7 @@ import type { QuickEntryReads } from "./useQuickEntryReads";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { parseQuickEntry, symptomKey } from "@caretook/data/schema";
-import { usePassLog } from "~/components/medications";
+import { offerUndoToast, usePassLog } from "~/components/medications";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { localTimeZone } from "~/lib/core/format";
 import { useGroup } from "~/lib/app-shell/group";
@@ -50,7 +50,8 @@ const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 /**
  * Quick entry's state: the line, its cards (one per part, with the reading
  * chosen for each and the ones removed), Save (every card in one local
- * transaction, then Undo for about 10 s, which removes the whole line) and
+ * transaction, then Undo for about 20 s, which removes the whole line: in
+ * the box, or as a toast when there's an `onSaved` to close it) and
  * Edit (the usual sheet, filled in), and the due passes offered as one tap
  * (`givePass`: Given all, with the same Undo). The line is read against the
  * group's medications, passes and providers on this device (`reads`), in the user's
@@ -60,11 +61,14 @@ export function useQuickEntry({
   groupId,
   units,
   reads,
+  onSaved,
 }: {
   groupId: string;
   units: UnitChoices;
   /** What the line is read against, from the device (`useQuickEntryReads`). */
   reads: QuickEntryReads;
+  /** Called once Save has written the line (not on a refusal or a lone draft); Undo is then a toast. */
+  onSaved?: () => void;
 }) {
   const group = useGroup();
   const navigate = useNavigate();
@@ -276,14 +280,13 @@ export function useQuickEntry({
         const open = draft ? null : openAfterSave(saved.typed);
         reset();
         // "Saved 3 entries · Undo": Undo removes the whole line (its todos too). A lone draft wrote nothing.
-        if (saved.ids.length)
-          offerUndo({
-            groupId,
-            label: savedText(saved.ids.length, saved.todos),
-            doseIds: [],
-            entryIds: saved.ids,
-            place: QUICK_ENTRY_UNDO,
-          });
+        if (saved.ids.length) {
+          const label = savedText(saved.ids.length, saved.todos);
+          if (onSaved) {
+            offerUndoToast(groupId, label, [], saved.ids);
+            onSaved();
+          } else offerUndo({ groupId, label, doseIds: [], entryIds: saved.ids, place: QUICK_ENTRY_UNDO });
+        }
         // The draft opens on the new-event page; else a lone note or event opens on its page (a push: Back returns here).
         if (draft) await openDraft(draft);
         else if (open) await navigate(appUrls.entry(groupId, open));
