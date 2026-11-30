@@ -103,7 +103,8 @@ describe.each(SHEETS)("the $sheet sheet, the session someone else's", (which) =>
   test("once a load learns of them, what was typed before isn't in their form", async () => {
     const { device, learn } = await openTyped(which);
     learn();
-    (await editLink(which.sheet).findElement()).click();
+    const link = (await editLink(which.sheet).findElement()) as HTMLElement;
+    link.click();
     await expect.element(which.typedIn()).not.toHaveValue(TYPED);
     expect(device.location()).toBe(sheetUrl(which.sheet));
     await expect.element(field('input[name="forUser"]')).toHaveValue(OTHER_USER.id);
