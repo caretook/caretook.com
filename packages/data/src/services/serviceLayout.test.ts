@@ -56,13 +56,10 @@ const layoutFailures = (files: Record<string, string>, exceptions: Record<string
 // shrinks: an exception that no longer defines one fails until it is taken off.
 
 const INVALID_EXCEPTIONS: Record<string, string> = {
-  "accountAdminService.ts": "swept in code-health-7",
   "appointmentSeriesService.ts":
     "swept in code-health-7; another topic (contract-migrations) has this file hot",
   "assistantActionService.ts":
     "takes the issue list it builds itself, paths already joined, beside issues of its own",
-  "calendarSettingService.ts": "swept in code-health-7",
-  "careRecipientDetailsService.ts": "swept in code-health-7",
   "careRecipientService.ts": "swept in code-health-7",
   "emailSuppressionService.ts": "swept in code-health-7",
   "emergencyContactService.ts": "swept in code-health-7",

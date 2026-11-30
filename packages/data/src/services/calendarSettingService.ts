@@ -17,6 +17,7 @@ import { careGroupMemberModel, careGroupModel, memberCalendarSettingModel } from
 import { isSystemUser } from "../permissions";
 import { readReminderUnsubscribeToken, reminderUnsubscribeToken } from "../utils/unsubscribeToken";
 import { enqueue as enqueueCalendarPush } from "./calendarSyncService";
+import { invalid } from "./invalid";
 
 // A member's calendar settings for one care group: reminder
 // emails, the details consent, and their feed. Every member,
@@ -48,12 +49,6 @@ export type CalendarSettingsView = {
   /** The member's feed: whether one is live, and when its URL was last made. */
   feed: { active: boolean; rotatedAt: string | null };
 };
-
-const invalid = (error: z.ZodError) =>
-  newError({
-    code: "calendarSettingService:invalid",
-    meta: { issues: error.issues.map(({ path, message }) => ({ path: path.join("."), message })) },
-  });
 
 const notMember = () => newError({ code: "calendarSettingService:notMember" });
 
@@ -132,7 +127,7 @@ export const update = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = calendarSettingsChangeZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("calendarSettingService:invalid", parsed.error);
     const change = parsed.data;
     const role = await roleIn(ctx, groupId, tx);
     if (isError(role)) return role;

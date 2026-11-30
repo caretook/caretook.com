@@ -39,6 +39,7 @@ import {
 import { isError, newError } from "../errors";
 import * as adminAuditService from "./adminAuditService";
 import { revokeAllForUser } from "./connectorGrantService";
+import { invalid } from "./invalid";
 import { auditActorId, staffRefusal } from "./staffAccess";
 
 // Staff account help: find an account, see how it signs
@@ -74,12 +75,6 @@ export type AccountMailer = {
 
 const containsPattern = (value: string) => `%${value.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
-const issuesOf = (error: { issues: { path: PropertyKey[]; message: string }[] }) =>
-  error.issues.map((i) => ({ path: i.path.map(String).join("."), message: i.message }));
-
-const invalid = (error: { issues: { path: PropertyKey[]; message: string }[] }) =>
-  newError({ code: "accountAdmin:invalid", meta: { issues: issuesOf(error) } });
-
 const accountColumns = {
   id: userSchema.id,
   name: userSchema.name,
@@ -111,7 +106,7 @@ export const search = async (ctx: ServiceContext, input: AccountSearchInput) => 
   const refused = staffRefusal(ctx, "users.read");
   if (refused) return refused;
   const parsed = accountSearchZSchema.safeParse(input);
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) return invalid("accountAdmin:invalid", parsed.error);
   const { q, page } = parsed.data;
   const where = q
     ? or(ilike(userSchema.email, containsPattern(q)), ilike(userSchema.name, containsPattern(q)))
@@ -261,7 +256,7 @@ const helpTarget = async <T extends { userId: string; reason: string }>(
   const refused = staffRefusal(ctx, "users.help");
   if (refused) return refused;
   const parsed = schema.safeParse(input);
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) return invalid("accountAdmin:invalid", parsed.error);
   const account = await accountRow(parsed.data.userId, tx);
   if (isError(account)) return account;
   return { input: parsed.data, account };
@@ -415,7 +410,7 @@ const adminTarget = async <T extends { userId: string; reason: string }>(
   const refusal = staffRefusal(ctx, capability);
   if (refusal) return refusal;
   const parsed = schema.safeParse(input);
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) return invalid("accountAdmin:invalid", parsed.error);
   const rows = await dbMayFail(
     () =>
       tx
