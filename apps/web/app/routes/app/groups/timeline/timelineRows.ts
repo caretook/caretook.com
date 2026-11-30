@@ -2,10 +2,12 @@ import type { SyncDb } from "~/lib/sync";
 import type { EntryProviderLinkRow } from "~/lib/providers/entryProviders";
 import type { NoteDocRow } from "~/lib/live-notes/notes.sync";
 import type { EntryFilters, EntryRow, MemberRow, ReadingRow } from "~/lib/timeline/timeline.sync";
+import type { EntryMemberRow } from "~/lib/timeline/entryMembers.sync";
 import type { CarePeriodRow } from "~/lib/care-periods/carePeriods.sync";
 
 import { windowDocumentsQuery } from "~/lib/live-notes/notes.sync";
 import { timelineLinksQuery } from "~/lib/providers/providers.sync";
+import { timelineMembersQuery } from "~/lib/timeline/entryMembers.sync";
 import {
   fromLocalTimestamp,
   historyQuery,
@@ -35,7 +37,7 @@ export const loadTimelineRows = async (
   cutoff = historyCutoff(new Date()),
 ) => {
   const ahead = aheadQueries(groupId, filters, cutoff);
-  const [entryRows, memberRows, readingRows, documentRows, linkRows, nextRows, periodRows] =
+  const [entryRows, memberRows, readingRows, documentRows, linkRows, peopleRows, nextRows, periodRows] =
     await Promise.all([
       readRows<EntryRow>(db, historyQuery(groupId, filters, PAGE_SIZE, cutoff, before)),
       readRows<MemberRow>(db, membersQuery(groupId)),
@@ -46,6 +48,7 @@ export const loadTimelineRows = async (
         windowDocumentsQuery(groupId, historyWindow(groupId, filters, PAGE_SIZE, cutoff, before)),
       ),
       readRows<EntryProviderLinkRow>(db, timelineLinksQuery(groupId, filters, PAGE_SIZE, cutoff, before)),
+      readRows<EntryMemberRow>(db, timelineMembersQuery(groupId, filters, PAGE_SIZE, cutoff, before)),
       readRows<EntryRow>(db, ahead.next),
       // The care periods' track (the current-period line and the markers).
       readRows<CarePeriodRow>(db, carePeriodsQuery(groupId)),
@@ -65,6 +68,7 @@ export const loadTimelineRows = async (
     readingRows,
     documentRows,
     linkRows,
+    peopleRows,
     nextRows,
     periodRows,
     summaryRows,
