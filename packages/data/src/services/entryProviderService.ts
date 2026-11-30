@@ -1,4 +1,3 @@
-import type { z } from "zod";
 import type { EntryProviderLinkInput, TimelineEntryProvider, Tx } from "../db";
 import type { ServiceContext } from "./types";
 
