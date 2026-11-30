@@ -346,6 +346,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1226 | bug | ready | fixes-nit | prd/fixes-nit | Entry page: deleting it yourself can briefly focus the deleted notice before the page leaves |
 | B-1227 | bug | triaged | fixes-bug |  | Reopening a used verification link while signed out says you're signed in, but Continue leads to sign-in |
 | B-1228 | bug | in-progress | fixes-tooling | prd/fixes-tooling | CI flake: packages/data/src/services/assistantAction.int.test.ts: assistantActionService.run refuses a deleted conditio… |
+| B-1229 | bug | triaged | fixes-tooling |  | onboardingUser.int.test.ts compares whole unordered reads: othersRows has no ORDER BY |
 
 ## Items
 
@@ -2062,3 +2063,12 @@ The legal pages (privacy, terms, health-data-privacy) are NOT part of this: B-35
 
 - 2026-11-30 (Robert Bo Davis): [ci-key cf358946750e] Flaked (passed on its rerun); found by prd/contract-migrations-3. First failure: AssertionError: expected [ { …(26) }, { …(26) } ] to deeply equal [ { …(26) }, { …(26) } ] at /home/runner/work/caretook.com/caretook.com/packages/data/src/services/assistantAction.int.test.ts:365:31 at process.processTicksAndRejections (node:internal/process/task_queues:104:5) at async file:///home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/vitest@5.1.0_@types+node@24.19.2_@vitest+browser-playwright@5.1.0_@vitest+ui@5.1.0_vite_4ad326831fd8730b7608e0cf2df5ee30/node_mod…
 - 2026-11-30 (prd/contract-migrations-3): Cause, from run 46360247385's log: the same two entries came back in the other order. entriesOf (assistantAction.int.test.ts:68) selects with no ORDER BY and the test compares with toEqual. todosOf has the same shape. Order by id.
+
+### B-1229 · bug · onboardingUser.int.test.ts compares whole unordered reads: othersRows has no ORDER BY
+
+- status: triaged
+- prd: fixes-tooling
+- owner:
+- commit:
+
+- 2026-11-30 (prd/fixes-tooling): Found by slice 137 (B-1228), read not reproduced: packages/data/src/db/seeds/onboardingUser.int.test.ts othersRows selects five tables with no ORDER BY, and the test compares before and after with toEqual, so a changed row order fails it. Order each by its key. Check too (session count not confirmed): packages/auth/src/emailChangeVerify.int.test.ts sessionIds, same shape.
