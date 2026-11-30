@@ -739,7 +739,7 @@ const during = (
         await act();
         return answer ? answer() : result;
       };
-      return { ...session, [method]: wrapped } as GoogleCalendarSession;
+      return { ...session, [method]: wrapped };
     },
   };
 };
@@ -947,7 +947,7 @@ describe("a pull under way", () => {
       const { caretaker, owner, group, conn, membershipId } = world;
       const work = (tx: Tx): Promise<unknown> =>
         how === "disconnect"
-          ? googleConnectionService.disconnect({ ...caretaker.ctx, tx } as never, group.id)
+          ? googleConnectionService.disconnect({ ...caretaker.ctx, tx }, group.id)
           : how === "removal"
             ? careGroupMemberService.remove({ ...owner.ctx, tx }, membershipId)
             : Promise.resolve(

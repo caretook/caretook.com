@@ -648,7 +648,7 @@ const during = (
         await act();
         return answer ? answer() : result;
       };
-      return { ...session, [method]: wrapped } as GoogleCalendarSession;
+      return { ...session, [method]: wrapped };
     },
   };
 };
