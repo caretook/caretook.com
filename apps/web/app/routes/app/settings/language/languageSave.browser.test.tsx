@@ -223,6 +223,8 @@ test("a choice that can't load, while the one before it saves, leaves that one o
     ["es", "failed"],
   ]);
   expect(deviceText.language).toBe("en");
+  // Spanish, the language last saved, wasn't asked for again.
+  expect(loads.calls).toHaveLength(1);
   english.resolve();
   await expectKept("en");
   expect(inputs()).toEqual([{ language: "en" }]);
