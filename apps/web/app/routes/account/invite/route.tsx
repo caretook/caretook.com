@@ -60,7 +60,7 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
       },
     ),
     authClient.getSession().then(
-      ({ data }) => (data ? { email: data.user.email, name: data.user.name } : null),
+      ({ data }) => (data ? { id: data.user.id, email: data.user.email, name: data.user.name } : null),
       () => null,
     ),
     enterApp(),
@@ -221,7 +221,7 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
           You're signed in as <strong>{view.signedInAs}</strong>, but the invitation was sent to a different
           address. Sign out, then sign in or create an account with the address it was sent to.
         </p>
-        <SignOutButton token={token} />
+        <SignOutButton token={token} userId={user?.id} />
       </AuthCard>
     );
   }
@@ -242,6 +242,7 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
       ) : (
         <ConsentForm
           invite={view.invite}
+          signedInAs={user?.email}
           error={pick(actionData, "accept")}
           legalNeeded={legalNeeded}
           legalIssue={pickLegal(actionData, "accept")}
@@ -362,11 +363,13 @@ function SignUpForm({
 
 function ConsentForm({
   invite,
+  signedInAs,
   error,
   legalNeeded,
   legalIssue,
 }: {
   invite: UsablePreview;
+  signedInAs?: string;
   error?: string;
   legalNeeded: boolean;
   legalIssue?: string;
@@ -377,6 +380,7 @@ function ConsentForm({
   return (
     <Form method="post" onSubmit={submitOnce} className="space-y-3" data-invite-form="accept">
       <input type="hidden" name="intent" value="accept" />
+      {signedInAs && <p className="text-muted text-sm">You're signed in as {signedInAs}.</p>}
       <div className="text-sm">
         <p className="font-medium">{group} shares:</p>
         <ul className="list-disc ps-5">
@@ -414,11 +418,13 @@ function DeclineForm({ error }: { error?: string }) {
   );
 }
 
-function SignOutButton({ token }: { token: string }) {
+function SignOutButton({ token, userId }: { token: string; userId?: string }) {
   const submitOnce = useSubmitOnce();
   const busy = useNavigation().state !== "idle";
   return (
     <Form method="post" action="/sign-out" onSubmit={submitOnce}>
+      {/* Named, so on a stale tab it never signs out whoever has signed in since. */}
+      <input type="hidden" name="userId" value={userId} />
       <input type="hidden" name="redirectTo" value={accountUrls.invite(token)} />
       <Button type="submit" variant="primary" block busy={busy} busyLabel="Signing out…">
         Sign out
