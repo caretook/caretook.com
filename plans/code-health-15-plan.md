@@ -10,13 +10,13 @@
 
 **Landing mode:** run everything through (started by the dispatcher). Wave 1's slice agents run on sonnet, as the plan marks.
 
-| Slice | Wave | State                | Merge into `prd/code-health-15` (slice commits) |
-| ----- | ---- | -------------------- | ----------------------------------------------- |
-| 1     | 1    | merged               | 7910ed72f (a6941b4f6)                           |
-| 2     | 1    | merged               | 38b32c270 (719bc31e0)                           |
-| 3     | 1    | started              |                                                 |
-| 4     | 1    | handed off e2e7bb74f |                                                 |
-| 5     | 2    | planned              |                                                 |
+| Slice | Wave | State          | Merge into `prd/code-health-15` (slice commits) |
+| ----- | ---- | -------------- | ----------------------------------------------- |
+| 1     | 1    | merged         | 7910ed72f (a6941b4f6)                           |
+| 2     | 1    | merged         | 38b32c270 (719bc31e0)                           |
+| 3     | 1    | merged         | 8c429ac0f (89fef9f70)                           |
+| 4     | 1    | merged         | a375e248f (e2e7bb74f)                           |
+| 5     | 2    | started (opus) |                                                 |
 
 **Backlog:** claim B-1162 when the first slice starts and `risa backlog done` it after slice 5.
 
