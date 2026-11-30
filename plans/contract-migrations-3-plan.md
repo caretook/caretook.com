@@ -20,7 +20,9 @@
 
 **Wave 1 landed** (PR #493, dev 725aef124): CI components green (run 46356845165), roundtrip and live-notes passed, Codex out of credits (`--no-review`). Report filed.
 
-**Next (fresh session):** wave 2 (3, 6) is merged, not gated: start slice 7 (ready: 4, 5, 6 merged), run the wave's CI at the tier `risa tier` proposes (a migration, so expect full), `risa browser --changed`, land. No rotation is owed before that. Slice 7's brief should add: `quickEntry.sync.ts:197` `{ ...todo.row, eventId: null }` becomes `todo.row`; the comment at `syncRegistry.test.ts:19` goes; `fixtureShape.ts:80`'s exception empties; comments still naming the column in `apps/web/app` (`quickEntry.sync.ts:57`). Docs are unfolded until then: `todos.md` lines 7, 9, 15, 21.
+**Wave 2 gate:** (3, 6) merged; its CI run (full) is requested from this session, which rotates only after it is green and 3's and 6's worktrees are removed (`risa rotate` refuses before).
+
+**After that:** start slice 7 (4, 5, 6 merged). Slice 7's brief should add: `quickEntry.sync.ts:197` `{ ...todo.row, eventId: null }` becomes `todo.row`; the comment at `syncRegistry.test.ts:19` goes; `fixtureShape.ts:80`'s exception empties; comments still naming the column in `apps/web/app` (`quickEntry.sync.ts:57`). Docs are unfolded until then: `todos.md` lines 7, 9, 15, 21.
 
 **Deploy note (slice 3):** Postgres refuses `DROP COLUMN` while a publication column list names it. Staging's deploy of 0aea8f208 succeeded and its `sync-config.yaml` (what `db:roles` writes the list from) lists no `todo.event_id`; from the records, the database was not queried. Migrate runs before `db:roles`, so a database must have had a `db:roles` since `contract-migrations-2`.
 
