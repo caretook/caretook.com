@@ -10,11 +10,13 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): wave 1 landed in `dev` as 751fd1eb4 (PR #506, tier full; `--no-review`, Codex out of credits; report filed). Docs folded (auth.md is full, so the cookie is in i18n.md). **Wave 2 (2026-11-30): slice 2 merged as 0896cbaf1, over budget and incomplete: the rest is slice 12 (wave 3, before the sweeps). Full CI requested on it; the Zod ruling is with a skeptic (below). Not landed yet.** Registry row `alone`. B-209 stays claimed (done only after slice 11); B-378 goes with slice 11.
+**Now (2026-11-30): wave 1 landed in `dev` as 751fd1eb4 (PR #506, tier full; `--no-review`, Codex out of credits; report filed). Docs folded (auth.md is full, so the cookie is in i18n.md). **Wave 2 (2026-11-30): slice 2 merged as 0896cbaf1, over budget and incomplete: the rest is slice 12 (wave 3, before the sweeps). Full CI requested on it; the Zod ruling is in (below). Not landed yet.** Registry row `alone`. B-209 stays claimed (done only after slice 11); B-378 goes with slice 11.
 
-**Next steps:** (1) the Zod ruling and the CI verdict; a failure goes to a fresh fix agent in `i18n-2` (slice 2's agent is at 279k). (2) Land wave 2, fold docs (hand-off's _Docs_: below), rotate. (3) Slice 12 (opus). (4) Before wave 4: the newer areas' owners, the sizes of slices 3 to 7.
+**Next steps:** (1) the CI verdict; a failure goes to a fresh fix agent in `i18n-2` (slice 2's agent is at 279k). (2) Land wave 2, fold docs (hand-off's _Docs_: below), rotate. (3) Slice 12 (opus). (4) Before wave 4: the newer areas' owners, the sizes of slices 3 to 7.
 
-**Slice 2's deviations (2026-11-30):** Zod messages stay English and the display finds the Spanish by matching the English (`messageKey.ts`): the PRD says keys. Pending a skeptic; unless refused, slice 12 adds the missing test that every schema message a screen shows has its Spanish. Not run by the agent: existing component and integration tests, browser checks. The agent built once on d3fd0a67b: entry/root/app gzip 132,845/143,426/390,373 (app has 2,581 left). Not accepted as done: plurals and concatenation, locales outside the helpers, label maps no screen asks for.
+**Slice 2's deviations (2026-11-30):** Zod messages stay English and the display finds the Spanish by matching the English (`messageKey.ts`): the PRD says keys. Decided 2026-11-30 (skeptic: decide; filed for the user's veto): kept, on condition of slice 12's schema-message test. The PRD is corrected. Not run by the agent: existing component and integration tests, browser checks. The agent built once on d3fd0a67b: entry/root/app gzip 132,845/143,426/390,373 (app has 2,581 left). Not accepted as done: plurals and concatenation, locales outside the helpers, label maps no screen asks for.
+
+**For the sweeps:** only `Field`, `CheckField`, `ChoiceGroup`, `DateTimeField`, error `Message`s (`useMessageText`) and `errorText` translate a message; one shown any other way stays English. `routes/app/groups/timeline/formIssues.ts` writes its own (slice 4).
 
 **Open from wave 1:** not run: `phase2 roundtrip live-notes ui` and the lean suite (never `--suite` without asking; name the checks, one `risa browser <name>` a run). Unchecked: a signed-in `/app` from a service-worker shell cached in the other language. Unwritten tests: the preference at a real sign-in, sign-out, the 4 s wait, `ignoreVary`. Bundle after slice 1 (entry/root/app gzip): 132,141/142,725/385,724; ceilings 139,984/148,730/392,954 (slice 11 compares).
 
@@ -68,7 +70,7 @@ Fold into the area docs at landing:
 - **Keys** are named by meaning, not by English text (`medications.list.empty`, not `noMedicationsYet`), and never reused across unrelated screens; shared words live in `common`.
 - **Loading:** English is bundled. Spanish is one lazy chunk per namespace group, precached by the service worker once Spanish is chosen, and never in the entry, root or app budget groups. The server holds every language.
 - **Formatting:** dates, times, numbers, lists and relative times only through the central format helpers, which take the active language. Machine formats (ISO days, the `en-CA` day trick, iCal fields) stay and are named as machine formats. Zones and units are untouched.
-- **Server text:** services keep codes and English messages; the client translates by code through `errors` and falls back to the server's message. Zod messages shown to users are keys resolved at display. Emails and calendar text are rendered in the recipient's or member's saved language, else English.
+- **Server text:** services keep codes and English messages; the client translates by code through `errors` and falls back to the server's message. Zod messages stay English; the display matches them to the `errors` namespace (decided 2026-11-30). Emails and calendar text are rendered in the recipient's or member's saved language, else English.
 - **Tests stay English:** the test defaults pin `en`, `en-US` and Los Angeles. A slice doesn't edit a test's expected English text; if it must, the hand-off says why.
 - **Not translated:** `/admin`, the connector (MCP text, consent text), seeds, dev routes, logs, audits, user-written content. Quick entry's parser and search's matching stay English.
 - **Spanish drafts:** written by the loop from the English catalog and the glossary (slice 1). Each Spanish namespace carries a review marker (`reviewed: false`); medical and legal entries are listed for a qualified reviewer in slice 11.
@@ -160,7 +162,7 @@ The shared `ui/` components and the `common` namespace: every literal in `compon
 
 Stack: no · Model: opus · Reads: docs/domain/components.md, docs/domain/data-layer.md, docs/domain/i18n.md · Tests: unit, component
 
-Added 2026-11-30: slice 2 came back over budget, and this is what it left. Runs before every sweep. If it won't fit one slice, do parts 1 and 2 first and hand back the rest.
+Added 2026-11-30: slice 2 came back over budget, and this is what it left. Runs before every sweep. If it won't fit one slice, do part 5's schema-message test and parts 1 and 2 first and hand back the rest.
 
 ### What to build
 
@@ -174,6 +176,7 @@ Added 2026-11-30: slice 2 came back over budget, and this is what it left. Runs 
 
 - [ ] No `n === 1 ? … : …` plural or sentence concatenation remains in shared code (list any exception with why).
 - [ ] Unit tests of the builders in `en` and `es`, one, two and zero.
+- [ ] **Can't be handed back:** the schema-message test of part 5. It takes the messages from the schemas themselves (a copied list wouldn't fail on a rewording) and covers composed ones (`medicationDisplay`, `careRecipientDetails`), whose captured English must not leak into the Spanish.
 - [ ] `app` is under 388,500 gzip after `pnpm build:budget`, with the figures in the hand-off.
 - [ ] Every existing test passes with its expected text unchanged. `pnpm check` passes.
 
