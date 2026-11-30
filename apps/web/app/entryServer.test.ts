@@ -384,13 +384,13 @@ describe("the language of a document", () => {
     );
   const document = async (headers: Record<string, string>, method = "GET") => {
     tree = createElement("html", null, createElement("body", null, createElement(Words)));
-    const response = await handleRequest(
+    const response = (await handleRequest(
       new Request("https://caretook.test/sign-in", { headers, method }),
       200,
       new Headers(),
       { isSpaMode: false } as EntryContext,
       new RouterContextProvider(),
-    );
+    )) as Response;
     return { html: await response.text(), vary: response.headers.get("Vary") };
   };
   const SPANISH = "es | Inicia sesión en Caretook | Iniciar sesión · Caretook";

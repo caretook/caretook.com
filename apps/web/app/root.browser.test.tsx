@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createRoutesStub } from "react-router";
 import { afterEach, describe, expect, test } from "vitest";
@@ -50,8 +51,7 @@ describe("the document's language", () => {
     // The whole document renders into a frame's; the attribute it corrects is the page's own.
     document.body.append(frame);
     document.documentElement.lang = "es";
-    const container = frame.contentDocument as unknown as HTMLElement;
-    const screen = await render(<Stub />, { container, baseElement: container });
+    const screen = await render(createPortal(<Stub />, frame.contentDocument as unknown as Element));
     await expect.poll(() => document.documentElement.lang).toBe("en");
     await applyLanguage("es");
     await expect.poll(() => document.documentElement.lang).toBe("es");
