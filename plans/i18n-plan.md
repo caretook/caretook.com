@@ -10,7 +10,7 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 (751fd1eb4, PR #506) and 2 (421dfffbe, PR #507, tier full, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded. Slice 12 in flight (opus; worktree i18n-12, spawned 2026-11-30).** Registry row `alone`. B-209 stays claimed (done only after slice 11); B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 (751fd1eb4, PR #506) and 2 (421dfffbe, PR #507, tier full, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded. Slice 12 merged in part (f7ff6ee79); no slice in flight; its worktree stays till the wave is green.** Registry row `alone`. B-209 stays claimed (done only after slice 11); B-378 goes with slice 11.
 
 **Next steps:** (1) the wave boundary: `risa backlog ingest`, `doctor`, `list`; `risa sync`. (2) Slice 12 (opus; blocked by nothing left). (3) Before wave 4: the newer areas' owners, the sizes of slices 3 to 7 (each over-budget one goes back to the planner).
 
@@ -25,6 +25,8 @@
 **Rulings on slice 1:** the bodies of join, invite, reset and verify go to slice 3. `lang` stays `en` on marketing and `/admin` for now. Spanish chunks stay out of the service worker's install list.
 
 **For slice 3:** the settings entry, the title suffix and the save messages for Language are English. `AppLoading`'s words (`STARTUP_WORDS`) are English in every shell; translating them needs a hydration plan (start from the shell's own `<html lang>`, then switch).
+
+**Slice 12 (2026-11-30, over budget, merged in part):** done: the schema-message test (mutation rerun by the orchestrator: fails as it should; UNSEEN list spot-checked) and the builders `medicationDisplay`, `medicationPass`, `intervalRule`, `repeatRule`, `todoDisplay` (`words` last, `ENGLISH` by default; `useWords()`, `activeWords()`; `listWords`, `labelWords`). **No screen passes `words` yet.** `app` is 392,000 (target 388,500, ceiling 392,954): entry 132,881, root 143,463. **Undone, for planner's slices 32+ (bundle slice first, before any sweep):** (a) bundle and loading (part 4): split `labels` by map (move `labelWords` out of `words.ts`), `messageKey`/`messageText` with the Spanish chunk, why `timeline.sync` needs `repeatRule`/`todoDisplay`, the public/app loading split, a failing `app` chunk; (b) part 1's other builders (`conditionChange`, vitals' readings, `quickEntryPreview`, `searchResults`, `todoUndo`, `visitPrep`, `liveNow`, `memberContact`, `emergencyList`, `importWording`, `allergies`, `RepeatField`, `TagChips`, `DeleteTagDialog`, `EditorAvatars`, `todoRepeatText`) and the first converted files' leftover joins; (c) part 2, locales; (d) part 3, label maps; (e) part 5's Settings save order and its test. Known gaps: refusals in `*.sync.ts` aren't in the schema-message test ("This event was already rescheduled", "Choose one of the tag colors."); Zod's default messages ("Invalid input", "Invalid UUID") have no Spanish; untested Spanish: `doseWarningText`, `extraDoseText`, `dueSlotLabel`, `slotStateText`, `passMovedText`, `doseSlotText`, `medicationSummaryLine`, `dayHeading`, `completedText`. For slice 4/23: Jot's warnings show without `useMessageText` in `QuickEntryCard`, `QuickEntryCommandCard`. `assistantActionService` codes: quick entry reaches none (only connector tools call it, plus three data services).
 
 **Re-split (2026-11-30):** drafted in `plans/i18n-resplit-draft.md` (planner agent; 19 slices, 13 to 31; sweeps in waves 5 to 10; sizes 74k to 98k are estimates). The backlog session advised it (advice, not the user's word). Not applied. After slice 12 merges: recheck sizes and file lists (the draft's section 5 has Checks for 8 to 12, and 12's must name the file it really wrote), move its _Standing rules_ under _Architectural decisions_ (a slice prompt embeds that section, not a section of its own), write the _Status_, _Fold_ and _Blocks_ edits of its section 7, run `check-plan.mjs`, the plan skeptic (`--kind plan`), then delete the draft. Its three open wording choices are `assumed`, the skeptic to judge: suggestion lists stay English; Jot's Spanish help says it saves a plain note, with no example lines; event-title recognition stays English.
 
@@ -43,7 +45,7 @@
 | 9     | 5    | not started  |                                       |
 | 10    | 5    | not started  |                                       |
 | 11    | 6    | not started  |                                       |
-| 12    | 3    | started      |                                       |
+| 12    | 3    | merged, part | f7ff6ee79 (804f4a234..688a4d156)      |
 
 **Start conditions:** `list-filters` (last item B-249), `planner-2` (last item B-248), the current `quick-fixes` wave and `simple-mode` (last item B-221; it renames every `simple*` file to `easy*`) are in `dev`. This PRD sweeps every user-facing file, so it **runs alone**: beside it only tooling-only work, and `quick-fixes` slices that the orchestrator checks against the wave's folders first.
 
