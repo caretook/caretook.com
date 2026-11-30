@@ -7,7 +7,7 @@ import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
 
 import { timelineEntryContentZSchema } from "@caretook/data/schema";
 import { eq } from "drizzle-orm";
-import { isDoseEntry, logDose, removeDoses, toMedicationEntry } from "./medications.sync";
+import { isDoseEntry, logDose, toMedicationEntry } from "./medications.sync";
 import { restoreNames } from "../timeline/entryMemberNames.sync";
 import { timelineEntries } from "../sync/schema";
 import {
@@ -132,20 +132,11 @@ export const addToPassLog = (
     occurredAt: log.occurredAt,
   });
 
-/** Delete a whole log (soft): every dose in it that's still there, in one transaction. */
-export const removePassLog = async (db: SyncDb, groupId: string, passLogId: string) => {
-  const rows = await readRows<EntryRow>(db, passLogDosesQuery(groupId, passLogId));
-  return removeDoses(
-    db,
-    rows.map((r) => r.id),
-  );
-};
-
 /** A dose of a log as it was, kept before the log is deleted so its Undo can bring it back. */
 export type LoggedDose = { id: string; details: DoseDetails; names: KeptName[] };
 
 /**
- * Bring a deleted log back (the timeline's Undo): the same doses, in one
+ * Bring a deleted log back (its delete's Undo): the same doses, in one
  * transaction, each as it was (its id, author, creation time and tags: a
  * soft-deleted dose keeps its links). The delete scrubbed their words
  * (`removeDoses`, as the server does), so the kept details go back with

@@ -3,7 +3,7 @@ import { common } from "@caretook/data/i18n";
 import { Button } from "~/components/ui";
 import { useMessageText } from "~/lib/i18n/errorText";
 import { useText } from "~/lib/i18n/useText";
-import { clearUndo, subscribeUndo, undoFor, undoSnapshot } from "~/lib/medications/passUndo";
+import { endUndo, subscribeUndo, undoFor, undoSnapshot } from "~/lib/medications/passUndo";
 import { undoPassLog } from "./usePassLog";
 
 const noOffer = () => null;
@@ -34,10 +34,10 @@ export function PassUndoStatus({
   const [busy, setBusy] = useState(false);
   const shown = offer ? undoFor(groupId, { place }) : null;
 
-  // Clears itself when its time is up.
+  // Ends itself when its time is up.
   useEffect(() => {
     if (!shown) return;
-    const timer = setTimeout(() => clearUndo(shown.key), Math.max(0, shown.expiresAt - Date.now()));
+    const timer = setTimeout(() => endUndo(shown.key), Math.max(0, shown.expiresAt - Date.now()));
     return () => clearTimeout(timer);
   }, [shown]);
 
