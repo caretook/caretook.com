@@ -344,7 +344,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1224 | bug | landed | fixes-nit | prd/fixes-nit | Changing your email: an account that isn't verified would skip the old inbox's approval (no known way to be signed in unverified) |
 | B-1225 | bug | landed | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/test/device.browser.test.tsx: settle a screen that never stops changing: settle times out, saying why |
 | B-1226 | bug | landed | fixes-nit | prd/fixes-nit | Entry page: deleting it yourself can briefly focus the deleted notice before the page leaves |
-| B-1227 | bug | ready | fixes-bug | prd/fixes-bug | Reopening a used verification link while signed out says you're signed in, but Continue leads to sign-in |
+| B-1227 | bug | landed | fixes-bug | prd/fixes-bug | Reopening a used verification link while signed out says you're signed in, but Continue leads to sign-in |
 | B-1228 | bug | landed | fixes-tooling | prd/fixes-tooling | CI flake: packages/data/src/services/assistantAction.int.test.ts: assistantActionService.run refuses a deleted conditio… |
 | B-1229 | bug | ready | fixes-tooling | prd/fixes-tooling | onboardingUser.int.test.ts compares whole unordered reads: othersRows has no ORDER BY |
 
@@ -2049,7 +2049,7 @@ The legal pages (privacy, terms, health-data-privacy) are NOT part of this: B-35
 
 ### B-1227 · bug · Reopening a used verification link while signed out says you're signed in, but Continue leads to sign-in
 
-- status: ready
+- status: landed
 - prd: fixes-bug
 - owner: prd/fixes-bug
 - commit: 0d447b2b8
