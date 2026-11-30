@@ -24,6 +24,7 @@ const passRow = (overrides: Partial<PassRow> = {}): PassRow => ({
   recipient_id: "r1",
   name: "Morning",
   time: "08:00",
+  timing: null,
   sort_order: 0,
   deleted_at: null,
   created_at: AT,
@@ -43,9 +44,23 @@ describe("toPass", () => {
       recipientId: "r1",
       name: "Morning",
       time: "08:00",
+      timing: null,
       sortOrder: 0,
       deletedAt: null,
     });
+  });
+
+  it("reads its timing from JSON, and one it can't read as a clock time", () => {
+    const timing = {
+      type: "interval",
+      everyMinutes: 240,
+      from: "given",
+      startsAt: "2026-11-18T16:00:00.000Z",
+    };
+    expect(toPass(passRow({ timing: JSON.stringify(timing) }))?.timing).toEqual(timing);
+    expect(toPass({ ...SCRUBBED, timing: JSON.stringify(timing) })?.timing).toEqual(timing);
+    for (const unread of ["{", "null", JSON.stringify({ ...timing, everyMinutes: 90 })])
+      expect(toPass(passRow({ timing: unread }))?.timing).toBeNull();
   });
 
   it("keeps a deleted pass whose name the delete cleared, with its time", () => {
