@@ -95,6 +95,10 @@ export type LiveEntry = {
   back: { label: string; to: string };
   /** Leaves the page for `back`, decided at the moment it's called (a time edited here counts). */
   leave: () => void;
+  /** Leaves once this page's own delete resolves true; a refused one (false, or thrown) stays. */
+  leaveAfter: (removal: Promise<boolean>) => Promise<void>;
+  /** Being deleted here: from `leaveAfter` until the page is left, or the delete is refused. */
+  removing: boolean;
   /** Saves a draft now (to link a provider to it); resolves true once it's stored. The editor stays mounted. */
   ensureStored: () => Promise<boolean>;
   /** The last failed write's message, cleared by the next one that works. */
@@ -407,6 +411,18 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     else void navigate(to);
   };
 
+  const [removing, setRemoving] = useState(false);
+  const leaveAfter = async (removal: Promise<boolean>) => {
+    setRemoving(true);
+    const gone = await removal.catch((error: unknown) => {
+      setRemoving(false);
+      throw error;
+    });
+    // Still set while the page leaves: a step back in history starts a moment later.
+    if (gone) leave();
+    else setRemoving(false);
+  };
+
   return {
     entry,
     stored: !!live,
@@ -422,6 +438,8 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     uncancel,
     back: backTo(!!live || !isNew, new Date()),
     leave,
+    leaveAfter,
+    removing,
     ensureStored: save,
     saveError,
     pendingProviders: live ? [] : withProviders,

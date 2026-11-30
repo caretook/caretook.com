@@ -61,7 +61,7 @@ export const sendVerificationEmail = (
     url,
     token,
   }: {
-    user: AuthEmailUser;
+    user: AuthEmailUser & { emailVerified: boolean };
     url: string;
     token: string;
   },
@@ -72,6 +72,10 @@ export const sendVerificationEmail = (
   inBackground(async () => {
     if (!(await limits.hit("verificationEmail", addressKey(user.email)))) return;
     if (change?.requestType === CHANGE_CONFIRMATION) {
+      // For an unverified account Better Auth skips the current inbox's
+      // approval and comes straight here. `user` is the account it decided
+      // on, with only the address swapped for the new one.
+      if (!user.emailVerified) return;
       // By id: the new address isn't the account's yet.
       if (await isDisabledUser(change.userId)) return;
       logFailure("confirmNewEmail")(

@@ -83,7 +83,8 @@ function EntryPage({ loaderData: loaded, params }: Route.ComponentProps) {
   const live = useLiveEntry(loaderData, groupId);
   const { entry, canWrite, deleted, saveError } = live;
   // Deleted by someone else: focus that was on what goes with it goes to the notice.
-  const deletedNotice = useLostFocus(deleted);
+  // Its own delete leaves the page, however long after the row is gone that is.
+  const deletedNotice = useLostFocus(deleted && !live.removing);
   const { easyRole, userId } = useGroup();
   // Recently viewed (B-947): a saved, live note or event; the todo link box suggests it.
   const viewable = live.stored && !deleted && canHaveNoteDocument(entry.kind);

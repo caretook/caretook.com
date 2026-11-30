@@ -143,11 +143,15 @@ export function EntryPageHeader({
                 onPrint={() => window.print()}
                 onDelete={
                   canWrite
-                    ? () =>
+                    ? () => {
+                        const only = () => void live.leaveAfter(removal.remove(entry));
+                        const removeLater = () =>
+                          scope.later(entry, { action: "delete" }, { only }).then((res) => res.ok);
                         scope.ask(entry, "delete", {
-                          only: () => void removal.remove(entry).then((gone) => gone && live.leave()),
-                          done: live.leave,
-                        })
+                          only,
+                          later: () => void live.leaveAfter(removeLater()),
+                        });
+                      }
                     : undefined
                 }
               />
