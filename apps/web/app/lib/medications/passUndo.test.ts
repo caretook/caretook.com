@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearRecentActions,
+  RECENT_ACTION_MS,
   recentActions,
   recordAction,
   setRecentActionsDeps,
+  undoAction,
 } from "~/lib/app-shell/recentActions";
 import {
   clearUndo,
   doseUndoLabel,
+  endUndo,
+  isOffered,
   offerUndo,
   subscribeUndo,
   UNDO_MS,
@@ -19,6 +23,29 @@ const round = { groupId: "g", label: "Morning logged", doseIds: ["a", "b"] };
 
 const toast = vi.fn(() => "t");
 
+// The sync modules are loaded on use; these stand in for the device's copy.
+const writes = vi.hoisted(() => ({
+  removeEntries: vi.fn(),
+  removeDoses: vi.fn(),
+  restorePassLog: vi.fn(),
+}));
+vi.mock("~/lib/sync", () => ({ getSync: () => "db" }));
+vi.mock("~/lib/assistant/quickEntry.sync", () => ({ removeEntries: writes.removeEntries }));
+vi.mock("~/lib/medications/medications.sync", () => ({
+  removeDoses: writes.removeDoses,
+  toMedicationEntry: (row: { id: string }) => ({ id: row.id, details: { note: `note ${row.id}` } }),
+  isDoseEntry: () => true,
+}));
+vi.mock("~/lib/medications/passLogs.sync", () => ({ restorePassLog: writes.restorePassLog }));
+vi.mock("~/lib/timeline/timeline.sync", () => ({
+  readRows: (_db: unknown, query: { params: [string] }) =>
+    Promise.resolve((JSON.parse(query.params[0]) as string[]).map((id) => ({ id }))),
+}));
+vi.mock("~/lib/timeline/entryMemberNames.sync", () => ({
+  typedNames: (_db: unknown, ids: string[]) =>
+    Promise.resolve(ids.slice(0, 1).map((entryId) => ({ id: "n1", entryId, name: "Rosa" }))),
+}));
+
 describe("passUndo", () => {
   beforeEach(() => setRecentActionsDeps({ toast, dismissToast: () => {} }));
   afterEach(() => {
@@ -26,6 +53,7 @@ describe("passUndo", () => {
     clearRecentActions();
     setRecentActionsDeps();
     toast.mockClear();
+    Object.values(writes).forEach((write) => write.mockReset());
   });
 
   it("offers Undo for 20 s", () => {
@@ -88,10 +116,55 @@ describe("passUndo", () => {
     expect(toast).not.toHaveBeenCalled();
   });
 
-  it("a newer round takes the older one's place in the store", () => {
+  it("a newer round hides the older one, which stays in the store", () => {
     offerUndo(round, 1000);
-    offerUndo({ ...round, label: "Evening logged", doseIds: ["c"] }, 2000);
-    expect(recentActions("g").map((a) => a.label)).toEqual(["Evening logged"]);
+    const newer = offerUndo({ ...round, label: "Evening logged", doseIds: ["c"] }, 2000);
+    expect(recentActions("g").map((a) => a.label)).toEqual(["Evening logged", "Morning logged"]);
+    expect(undoSnapshot()).toBe(newer);
+    expect(undoFor("g", { now: 2000 })).toBe(newer);
+  });
+
+  it("the newer one undone, the older doesn't show again but stays", async () => {
+    writes.removeDoses.mockResolvedValue({ ok: true });
+    offerUndo(round);
+    const newer = offerUndo({ ...round, label: "Evening logged", doseIds: ["c"] });
+    await undoAction(recentActions("g")[0]!.id);
+    expect(writes.removeDoses).toHaveBeenCalledWith("db", ["c"]);
+    expect(isOffered(newer.key)).toBe(false);
+    expect(undoSnapshot()).toBeNull();
+    expect(recentActions("g").map((a) => a.label)).toEqual(["Morning logged"]);
+  });
+
+  it("endUndo hides a dose offer and keeps it, and tells subscribers", () => {
+    const { key } = offerUndo(round, 1000);
+    expect(undoSnapshot()).not.toBeNull();
+    const listener = vi.fn();
+    const stop = subscribeUndo(listener);
+    endUndo(key);
+    stop();
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(undoSnapshot()).toBeNull();
+    expect(undoFor("g", { now: 1000 })).toBeNull();
+    expect(isOffered(key)).toBe(true);
+    expect(recentActions("g")).toHaveLength(1);
+  });
+
+  it("endUndo drops an offer with other entries; a newer offer drops it at once", () => {
+    const first = offerUndo({ ...round, entryIds: ["n"] }, 1000);
+    endUndo(first.key);
+    expect(isOffered(first.key)).toBe(false);
+    const second = offerUndo({ ...round, entryIds: ["n"] }, 2000);
+    offerUndo(round, 3000);
+    expect(isOffered(second.key)).toBe(false);
+    expect(recentActions("g")).toHaveLength(1);
+  });
+
+  it("clearUndo(key) drops an older one", () => {
+    const older = offerUndo(round, 1000);
+    const newer = offerUndo({ ...round, doseIds: ["c"] }, 2000);
+    clearUndo(older.key);
+    expect(isOffered(older.key)).toBe(false);
+    expect(undoSnapshot()).toBe(newer);
   });
 
   it("another kind of action neither replaces it nor is taken for it", () => {
@@ -127,5 +200,91 @@ describe("passUndo", () => {
   it("keeps one snapshot until the store changes", () => {
     offerUndo(round, 1000);
     expect(undoSnapshot()).toBe(undoSnapshot());
+  });
+
+  describe("as time passes", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      writes.removeDoses.mockResolvedValue({ ok: true });
+      writes.removeEntries.mockResolvedValue({ ok: true });
+      writes.restorePassLog.mockResolvedValue({ ok: true });
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it("an offer with other entries leaves the store after 20 s with nothing mounted", () => {
+      offerUndo({ ...round, entryIds: ["n"], place: "quickEntry" });
+      vi.advanceTimersByTime(UNDO_MS - 1);
+      expect(recentActions("g")).toHaveLength(1);
+      vi.advanceTimersByTime(1);
+      expect(recentActions("g")).toEqual([]);
+    });
+
+    it("before the end, undo removes the doses, or the whole line, and records nothing", async () => {
+      offerUndo(round);
+      await undoAction(recentActions("g")[0]!.id);
+      expect(writes.removeDoses).toHaveBeenCalledWith("db", ["a", "b"]);
+      offerUndo({ ...round, entryIds: ["n"] });
+      await undoAction(recentActions("g")[0]!.id);
+      expect(writes.removeEntries).toHaveBeenCalledWith("db", ["a", "b", "n"]);
+      expect(recentActions("g")).toEqual([]);
+    });
+
+    const restorable = async () => {
+      await undoAction(recentActions("g")[0]!.id);
+      expect(writes.removeDoses).toHaveBeenCalledWith("db", ["a", "b"]);
+      const [deleted, ...rest] = recentActions("g");
+      expect(deleted?.label).toBe("Dose deleted");
+      expect(rest).toEqual([]);
+      await undoAction(deleted!.id);
+      expect(writes.restorePassLog).toHaveBeenCalledWith("db", [
+        { id: "a", details: { note: "note a" }, names: [{ id: "n1", entryId: "a", name: "Rosa" }] },
+        { id: "b", details: { note: "note b" }, names: [] },
+      ]);
+      expect(recentActions("g")).toEqual([]);
+    };
+
+    it("an ended dose offer's undo can itself be undone", async () => {
+      endUndo(offerUndo(round).key);
+      await restorable();
+    });
+
+    it("so can a toast's, undone after 20 s with nothing mounted", async () => {
+      offerUndo({ ...round, place: "toast" });
+      vi.advanceTimersByTime(UNDO_MS);
+      expect(undoSnapshot()).toBeNull();
+      await restorable();
+    });
+
+    it("and one whose timer is late", async () => {
+      offerUndo(round);
+      vi.setSystemTime(Date.now() + UNDO_MS);
+      await restorable();
+    });
+
+    it("a refused undo of an ended offer records no delete", async () => {
+      writes.removeDoses.mockResolvedValue({ ok: false, error: "No" });
+      endUndo(offerUndo(round).key);
+      expect(await undoAction(recentActions("g")[0]!.id)).toEqual({ ok: false, error: "No" });
+      expect(recentActions("g").map((a) => a.label)).toEqual(["Morning logged"]);
+      expect(undoSnapshot()).toBeNull();
+    });
+
+    it("an expired line's undo writes nothing and isn't listed again", async () => {
+      offerUndo({ ...round, entryIds: ["n"] });
+      vi.setSystemTime(Date.now() + UNDO_MS);
+      expect(await undoAction(recentActions("g")[0]!.id)).toEqual({ ok: true });
+      expect(writes.removeEntries).not.toHaveBeenCalled();
+      expect(writes.removeDoses).not.toHaveBeenCalled();
+      expect(recentActions("g")).toEqual([]);
+    });
+
+    it("after 30 min none is left", () => {
+      offerUndo(round);
+      offerUndo({ ...round, doseIds: ["c"] });
+      vi.advanceTimersByTime(RECENT_ACTION_MS - 1);
+      expect(recentActions("g")).toHaveLength(2);
+      vi.advanceTimersByTime(1);
+      expect(recentActions("g")).toEqual([]);
+    });
   });
 });
