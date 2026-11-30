@@ -1,21 +1,20 @@
 import type { ReactNode } from "react";
-import type { ActionResult } from "~/lib/core/api";
 import type { TimelineEntry } from "~/lib/core/rpc";
 import type { UpcomingListData } from "./useUpcomingData";
 
 import { resolveUnits } from "@caretook/data/schema";
-import { useState } from "react";
 import { useNavigate } from "react-router";
 import {
   CancelEventDialog,
   UpcomingEntryCard,
+  useEntryRemoval,
   useEventCancel,
   useEventReschedule,
   useRemindMe,
   useSeriesScope,
 } from "~/components/entry";
 import { TodoTree, useTodoTick } from "~/components/todos";
-import { ConfirmDialog, EmptyState, Message, TITLE_SECTION } from "~/components/ui";
+import { EmptyState, Message, TITLE_SECTION } from "~/components/ui";
 import { useVisitPrep } from "~/components/visitPrep";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { canRemind } from "~/lib/calendars/remindMe";
@@ -23,8 +22,6 @@ import { canReschedule } from "~/lib/appointments/eventReschedule";
 import { asksScope, ONLY_THIS_VISIT_STATE } from "~/lib/appointments/seriesScope";
 import { plannerReturnState } from "~/lib/appointments/plannerReturn";
 import { useGroup } from "~/lib/app-shell/group";
-import { getSync } from "~/lib/sync";
-import { removeEntry } from "~/lib/timeline/timeline.sync";
 import { isUpcoming } from "~/lib/appointments/upcoming";
 import { isPlannerTree } from "~/lib/todos/plannerTodos";
 import { rescheduledLabel, upcomingTitle } from "~/lib/appointments/upcomingLabels";
@@ -48,8 +45,8 @@ const LIST_CLASS = "rounded-box border-base-300 bg-base-100 divide-base-200 divi
  * then "+N", and Add tag for whoever may tag it). Each has a ⋯ menu: for
  * writers, Prepare for an
  * upcoming appointment, Reschedule, then Cancel or Undo cancel for events,
- * Print, Copy link, then Delete, with one Cancel and one Delete confirm for the list;
- * for viewers, Print and Copy link. A series visit's Edit, Reschedule, Cancel and Delete
+ * Print, Copy link, then Delete, with one Cancel confirm for the list (Delete acts at
+ * once, with the toast's Undo: `useEntryRemoval`); for viewers, Print and Copy link. A series visit's Edit, Reschedule, Cancel and Delete
  * ask Only this visit or This and later visits first (`useSeriesScope`).
  * The Planner tab's sections can also hold todo trees, one per day
  * (`plannerDayTrees`): the shared `TodoTree`, its top row
@@ -83,13 +80,7 @@ export function UpcomingList({
   const rescheduling = useEventReschedule(groupId, canWrite);
   const remind = useRemindMe(groupId);
   const tick = useTodoTick(groupId);
-  const [deleting, setDeleting] = useState<string | null>(null);
-  // The last delete's refusal (no permission): a local write, so the list says so itself.
-  const [removeError, setRemoveError] = useState<string | null>(null);
-  const remove = (entryId: string) =>
-    void removeEntry(getSync(), entryId).then((res: ActionResult) =>
-      setRemoveError(res.ok ? null : res.error),
-    );
+  const removal = useEntryRemoval();
   const scope = useSeriesScope(canWrite);
   const navigate = useNavigate();
   // The entry page goes back to this tab (B-690).
@@ -126,11 +117,7 @@ export function UpcomingList({
           }
         : undefined,
     onDelete: canWrite
-      ? () =>
-          scope.ask(entry, "delete", {
-            only: () => setDeleting(entry.id),
-            onlyChosen: () => remove(entry.id),
-          })
+      ? () => scope.ask(entry, "delete", { only: () => void removal.remove(entry) })
       : undefined,
   });
   const cardOf = (entry: TimelineEntry) => {
@@ -163,8 +150,8 @@ export function UpcomingList({
       <h2 id="upcoming-list-heading" className="sr-only">
         {label}
       </h2>
-      {(removeError || cancelling.error || scope.error || tick.error) && (
-        <Message tone="error">{removeError ?? cancelling.error ?? scope.error ?? tick.error}</Message>
+      {(removal.error || cancelling.error || scope.error || tick.error) && (
+        <Message tone="error">{removal.error ?? cancelling.error ?? scope.error ?? tick.error}</Message>
       )}
       {data.sections.length === 0 && <EmptyState data-empty="">{empty}</EmptyState>}
       {data.sections.map((section) => (
@@ -211,16 +198,6 @@ export function UpcomingList({
       {remind.sheet}
       {scope.element}
       {prep.sheet}
-      <ConfirmDialog
-        open={!!deleting}
-        title="Delete this entry?"
-        confirmLabel="Delete"
-        onClose={() => setDeleting(null)}
-        onConfirm={() => {
-          if (deleting) remove(deleting);
-          setDeleting(null);
-        }}
-      />
     </section>
   );
 }

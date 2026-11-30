@@ -26,9 +26,10 @@ import { useQuickEntryWarm } from "./useQuickEntryWarm";
 // (`useOfferQuickEntry`): the shortcut works only where the button shows.
 
 /**
- * The quick entry sheet: the same `QuickEntryBox` as the timeline's, with
- * its own Undo, so it stays open after Save; Escape, Close or a tap outside
- * close it, and so does going to another page (the box's Edit, a draft).
+ * The quick entry sheet: the same `QuickEntryBox` as the timeline's. Save
+ * closes it, with Undo for the line as a toast (a due pass's one tap doesn't:
+ * its Undo is the box's); Escape, Close or a tap outside close it too, and so
+ * does going to another page (the box's Edit, a draft).
  * Readers get it too: their lines show no Save (the box's role rule).
  * `/` and Cmd/Ctrl+K open it (`useQuickEntryShortcut`); from any opener it
  * opens with the box focused, in the opener's own handler (`openQuickEntry`),
@@ -74,7 +75,13 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
   const reads = useQuickEntryReads(group.id);
   return (
     <Sheet isOpen={shown} onOpenChange={(next) => !next && closeQuickEntry()} title={JOT} placement="center">
-      <QuickEntryBox groupId={group.id} units={units} fieldRef={field} reads={reads} />
+      <QuickEntryBox
+        groupId={group.id}
+        units={units}
+        fieldRef={field}
+        reads={reads}
+        onSaved={closeQuickEntry}
+      />
     </Sheet>
   );
 }

@@ -1017,6 +1017,16 @@ const SCRUBBED_ENTRY = Object.fromEntries(
   ]),
 ) as Partial<typeof timelineEntries.$inferInsert>;
 
+/** The live doses among these entries, as they are on this device. */
+export const liveDoses = async (db: SyncDb, ids: readonly string[]): Promise<DoseEntry[]> => {
+  const live: DoseEntry[] = [];
+  for (const id of ids) {
+    const entry = await liveMedicationEntry(db, id);
+    if (entry && isDoseEntry(entry)) live.push(entry);
+  }
+  return live;
+};
+
 /**
  * Soft delete exactly these doses (Given all's Undo, a round's delete), in
  * one local transaction, scrubbed as the server scrubs them, with the typed
@@ -1024,11 +1034,7 @@ const SCRUBBED_ENTRY = Object.fromEntries(
  * gone, or not doses, are left alone.
  */
 export const removeDoses = async (db: SyncDb, ids: readonly string[]): Promise<ActionResult> => {
-  const live: DoseEntry[] = [];
-  for (const id of ids) {
-    const entry = await liveMedicationEntry(db, id);
-    if (entry && isDoseEntry(entry)) live.push(entry);
-  }
+  const live = await liveDoses(db, ids);
   for (const entry of live) if (!(await mayChangeEntry(db, entry))) return forbidden;
   if (!live.length) return { ok: true };
   const now = nowTimestamp();
