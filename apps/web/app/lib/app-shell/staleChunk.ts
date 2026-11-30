@@ -14,9 +14,12 @@
 //   `vite:preloadError`, which reloads to the target here.
 //
 // One reload per GUARD_MS (a session-storage marker), so a build that is
-// really broken can't reload in a loop, and never on native, whose chunks ship
-// inside the app.
+// really broken can't reload in a loop; never on native, whose chunks ship
+// inside the app; and never while a language's text is loading, which can fail
+// (offline, say) and leave the page as it was, with what's typed on it.
 import type { ClientInstrumentation } from "react-router";
+
+import { isTextLoading } from "../i18n/textLoading";
 
 /** The marker: when this tab last reloaded for a failed chunk. */
 export const RELOAD_KEY = "caretook:chunk-reload";
@@ -159,6 +162,7 @@ export function watchStaleChunks(build: Build, win: StaleChunkWindow, now = () =
     if (pending) handOff(pending, pathOf(win.location), env());
   });
   win.addEventListener("vite:preloadError", (event) => {
+    if (isTextLoading()) return;
     const target = pending ?? pathOf(win.location);
     // preventDefault keeps Vite from rethrowing while the page reloads.
     if (reloadToTarget(target, env(), (url) => win.location.assign(url))) event.preventDefault();

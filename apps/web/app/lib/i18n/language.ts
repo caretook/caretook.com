@@ -12,6 +12,7 @@ import {
 } from "@caretook/data/language";
 import { loadTranslations } from "@caretook/data/i18n";
 import { deviceText } from "./text";
+import { loadingText } from "./textLoading";
 
 /** The device's own copy of the choice, in localStorage: what an offline or native start reads. */
 export const LANGUAGE_KEY = LANGUAGE_COOKIE;
@@ -73,7 +74,7 @@ let wanted: Language = DEFAULT_LANGUAGE;
 export const applyLanguage = async (language: Language): Promise<boolean> => {
   wanted = language;
   try {
-    for (const { ns, text } of await loadTranslations(language, "public"))
+    for (const { ns, text } of await loadingText(() => loadTranslations(language, "public")))
       if (!deviceText.hasResourceBundle(language, ns)) deviceText.addResourceBundle(language, ns, text);
   } catch (e) {
     console.warn("Couldn't load the language's text", e);
