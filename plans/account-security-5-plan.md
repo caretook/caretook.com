@@ -14,7 +14,7 @@ _From the user:_ (none yet)
 
 **On landing:** SendMessage prd-fixes-bug's orchestrator (ListAgents): its B-1222 (verification link with two-factor on skips the code step) waits for `verify-email/route.tsx`.
 
-**Where it stands:** all five slices merged; the sync needed no merge; the components CI run is out on 66eeca757; docs folded. Next: PR, Codex, land.
+**Where it stands:** all five slices merged; the sync needed no merge; the components CI run on 66eeca757 is a flake (`device.browser.test.tsx`, untouched here; land files it); docs folded. Next: PR and Codex, then `risa land account-security-5 --tier components`.
 
 | Slice | Wave | State  | Merge into `prd/account-security-5` (slice commits) |
 | ----- | ---- | ------ | --------------------------------------------------- |
