@@ -1,6 +1,7 @@
 import { accessCodeExistingAccount } from "./templates/accessCodeExistingAccount";
 import { assistantsRequested } from "./templates/assistantsRequested";
 import { contactMessage } from "./templates/contactMessage";
+import { approveEmailChange, confirmNewEmail } from "./templates/emailChange";
 import { groupInvite } from "./templates/groupInvite";
 import { joinApproved, joinDeclined, joinRequested } from "./templates/joinRequests";
 import { ownerInvite } from "./templates/ownerInvite";
@@ -30,6 +31,8 @@ export const NOTIFICATIONS = {
   todoDue,
   assistantsRequested,
   staffGroupChange,
+  approveEmailChange,
+  confirmNewEmail,
 } as const;
 
 export type Notifications = typeof NOTIFICATIONS;
