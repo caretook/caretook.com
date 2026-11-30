@@ -1,7 +1,7 @@
 import type { Tx } from "../db";
 
 import { createHash } from "node:crypto";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, like } from "drizzle-orm";
 import { normalizeInviteEmail, verificationSchema } from "../db/schema";
 
 // A link's sign-up counts toward its `max_uses` (B-333), so one link can't
@@ -11,8 +11,10 @@ import { normalizeInviteEmail, verificationSchema } from "../db/schema";
 // key-value table: no migration), keyed on the link and the hashed address,
 // expiring with the link. The join request takes it instead of counting.
 
-const identifierFor = (inviteId: string, email: string) =>
-  `link-signup:${inviteId}:${createHash("sha256").update(normalizeInviteEmail(email)).digest("base64url")}`;
+const addressHash = (email: string) =>
+  createHash("sha256").update(normalizeInviteEmail(email)).digest("base64url");
+
+const identifierFor = (inviteId: string, email: string) => `link-signup:${inviteId}:${addressHash(email)}`;
 
 /** Whether `email`'s sign-up through link `inviteId` already counted a use (and it hasn't been taken). */
 export const hasSignUpUse = async (tx: Tx, inviteId: string, email: string) => {
@@ -48,4 +50,11 @@ export const takeSignUpUse = async (tx: Tx, inviteId: string, email: string) => 
     )
     .returning({ id: verificationSchema.id });
   return taken.length > 0;
+};
+
+/** Forget every marker `email`'s sign-ups left (the account is being deleted). */
+export const dropSignUpUses = async (tx: Tx, email: string) => {
+  // A base64url hash can hold `_`, a LIKE wildcard.
+  const hash = addressHash(email).replaceAll("_", "\\_");
+  await tx.delete(verificationSchema).where(like(verificationSchema.identifier, `link-signup:%:${hash}`));
 };
