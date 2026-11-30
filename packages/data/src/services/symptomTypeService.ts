@@ -284,19 +284,30 @@ export const replace = (
     return { moved: moved.rowCount ?? 0 };
   }, ctx);
 
+/**
+ * Catalog rows per insert. A statement takes at most 65,535 parameters and a
+ * row binds six, so a batch of groups' defaults (`BATCH` groups, one row per
+ * default each) doesn't fit in one.
+ */
+const INSERT_ROWS = 1000;
+
 /** Insert catalog rows as the system, leaving any the group already has. Returns how many were added. */
 const insertRows = async (tx: Tx | undefined, rows: ReturnType<typeof symptomTypeRow>[]) => {
-  if (!rows.length) return 0;
-  const added = await dbMayFail(
-    () =>
-      txOrDb(tx)
-        .insert(symptomTypeSchema)
-        .values(rows.map((r) => ({ ...r, ...audits })))
-        .onConflictDoNothing()
-        .returning({ id: symptomTypeSchema.id }),
-    "symptomTypeService:backfill",
-  );
-  return isError(added) ? added : added.length;
+  let count = 0;
+  for (let at = 0; at < rows.length; at += INSERT_ROWS) {
+    const added = await dbMayFail(
+      () =>
+        txOrDb(tx)
+          .insert(symptomTypeSchema)
+          .values(rows.slice(at, at + INSERT_ROWS).map((r) => ({ ...r, ...audits })))
+          .onConflictDoNothing()
+          .returning({ id: symptomTypeSchema.id }),
+      "symptomTypeService:backfill",
+    );
+    if (isError(added)) return added;
+    count += added.length;
+  }
+  return count;
 };
 
 /**
