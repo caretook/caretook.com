@@ -15,8 +15,12 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+| Slice | Item   | State         | Merge |
+| ----- | ------ | ------------- | ----- |
+| 130   | B-1194 | starting      |       |
+| 131   | B-1195 | waits for 130 |       |
+| 132   | B-1198 | starting      |       |
+| 133   | B-1191 | starting      |       |
 
 **Wave 46 landed** (2026-11-29): PR #461 (dev 5e42cb9bc), Codex out of credits (--no-review), CI integration green (run 46324546446) + on the synced tip 00ec9259 (run 46325077968); no browser checks needed; to-test `2026-11-29-1851-fixes-bug.md`. B-1164 done (slice 115 merged 9e77e1670: `tools/textIds.ts`, nine tools), B-1165 done (slice 116 merged 045a64778: alternatives in `tsTerm`, stop-word guard after a send-back). Search and connectors docs folded. Slice worktrees removed. Slice 116's agent disclosed a stray `tail` of other tasks' output, saved by the harness as a 64 MB file in the old session's `tool-results` (path in the report); left for the user.
 
@@ -28,9 +32,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 50 landed** (2026-11-29): PR #473 (dev 240c6a4), Codex out of credits (--no-review), CI components green (run 46336283951); landed on an unsynced tip (7 unrelated dev commits; merge typechecked). Browser checks by name: sign-in, first-sync, session-end, invites, marketing pass; phase2, roundtrip, live-notes not run. To-test `2026-11-29-2049-fixes-bug.md`. Merged: 128 B-1186 (a72292cc1), 129 B-1187 (419eaaa85). Docs folded (auth, api). Slice worktrees removed. Report filed.
 
-Idle hand-over after wave 50: no slice in flight.
-
-**Next:** wave 51 candidates, triaged: B-1194 (access code's concurrent sign-up 500s: `isInboxTaken(result)` there), B-1195 (one-use link can't be retried after a failed write; same file, tickets.ts, so one after the other), B-1198 (first-pass boundary errors: hold pre-shell errors, log at `onShellReady`, drop at `onShellError`), B-1191 (mail skipped at group deletion is never purged; `risa backlog show` it, and check data-rights-2's hot files first).
+**Next:** wave 51 is running: 130, 132, 133 on opus; 131 starts when 130 is merged (same file). Synced check at the start: dev needs no merge. Slice 131 stays out of `linkSignUpUses.ts` (data-rights-2 changes it).
 
 **Held:** B-1173 waits (a marker row needs a migration and a live step of the user's); B-750, B-752 (ci-flakes); B-1046 open for report 2. A denied agent edit goes to the user, never to another agent or route. `risa browser` takes one check per call; `risa serve fixes-bug --restart` needs the name.
 
@@ -1430,3 +1432,51 @@ In `apps/web/app/entry.server.tsx`, `shellRendered` is set only in the ready cal
 - The shell counts as rendered at `onShellReady` in every mode; the response is still sent at the same point as today (`onAllReady` for bots and SPA mode). An error in the shell still rejects and is logged once, by `handleError`, never twice. The answer's status stays 500 for a bot whose content failed.
 - A failed prerender of the native SPA shell must still fail the build and say why in the build's output (as slice 125 checked it); say in the hand-off how you checked it, and what an error inside a boundary does to the prerender before and after.
 - Unit tests: a bot's document and SPA mode, each with an error inside a boundary, log it once with no marker; a shell error in each logs nothing from `onError`; a normal document is as it was.
+
+## Wave 51
+
+Leftovers of wave 50, and one from data-rights-2's review. A tool call that's denied is not retried or reached another way: stop and say in the hand-off what was denied. Anything set or run on a live service is the user's step.
+
+### Slice 130: an access code's concurrent sign-up answers as an existing account (B-1194)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/auth.md · Tests: integration · Model: opus · Check: packages/auth/src/auth.int.test.ts
+
+`signUpWithAccessCode` (`packages/auth/src/tickets.ts`) looks the inbox up only on `db:transaction`, but the unique email key's failure comes back as `baseModel:create`, so a concurrent sign-up is a 500 (`risa backlog show B-1194`; confirm with a failing test first).
+
+- The lookup runs on `isInboxTaken(result)`, as `signUpWithTicket` does, and on nothing else: any other failure is returned as it is.
+- The losing sign-up answers exactly as an address with an account does, in every state: a code the winner's redemption used up or made unusable, or a refused group, must be refused as `accessCodeService.refusal` says for that path, or the hand-off says why the two can't differ. The owner's email is sent once per losing sign-up, as now; nothing is left behind and the code's use count moves once.
+- Integration tests: two concurrent sign-ups with one inbox (one address, and two aliases) leave one account, one group and one use, and the loser gets the existing-account answer; an unrelated failed write is returned as its own error with no lookup and no email.
+
+### Slice 131: a one-use invite link can be retried after its account write fails (B-1195)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/auth.md, docs/domain/care-groups.md · Tests: integration · Model: opus · Check: packages/auth/src/auth.int.test.ts, packages/data/src/services/careGroupInvite.int.test.ts
+
+Blocked by slice 130 (same file). A link's use is counted before the account is written, and `careGroupInviteService.ticketFor` refuses a used-up link before `useLinkForSignUp` can recognize the address's earlier use, so the person's retry is `ticket:invalid` (`risa backlog show B-1195`; confirm with a failing test first).
+
+- A used-up link is usable for a sign-up by an address whose own sign-up through it already counted, and only then; revoked, expired, closed kinds, and a maker who may no longer invite are refused as now (`linkStateFor` has that rule for the join: share it). Its retry counts no second use.
+- The use stays counted before the lookup and for an address with an account too, and the answers and limits stay alike for both (B-333): no answer, and no order of checks, may tell a holder of the link who has an account. Say in the hand-off what a used-up link answers to an address with no marker, before and after.
+- Every other caller of `ticketFor` behaves as before. Leave `packages/data/src/services/linkSignUpUses.ts` alone (data-rights-2 changes it); if the fix needs it, stop and say so.
+- Integration tests: a one-use link's sign-up whose account write fails, then succeeds on retry, with one use counted; another address is refused; the same for an address with an account; a link revoked or expired between the two tries is refused.
+
+### Slice 132: a first-pass render error inside a Suspense boundary is logged (B-1198)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/api.md · Tests: unit · Model: opus · Check: apps/web/app/entryServer.test.ts
+
+In `apps/web/app/entry.server.tsx`, React calls `onError` before `onShellReady` for an error thrown in a boundary on the first pass; the shell then succeeds, so neither `onError` nor `handleError` logs it (`risa backlog show B-1198`; confirm with a failing test first).
+
+- Errors before the shell are held, logged through `logRenderError` at `onShellReady`, and dropped at `onShellError`, where the rejection reaches `handleError`. Each error is logged once, never twice, in every mode (normal, bot, SPA shell). If a boundary error is held and a different error then fails the shell, the shell's error is logged by `handleError`; say in the hand-off what happens to the held one and why.
+- The answer's status and the point it is sent don't change; an aborted request prints nothing.
+- The native SPA prerender still fails the build as today on a failing render, and now says why for a first-pass boundary error too; say in the hand-off how you checked it.
+- Unit tests: a first-pass boundary error in each mode is logged once with no marker; a shell error logs nothing from `onError`; a boundary error followed by a shell error; the later-content cases of slice 129 stay green.
+
+### Slice 133: mail skipped at a group's deletion is purged (B-1191)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/notifications.md, docs/domain/care-groups.md · Tests: integration · Model: opus · Check: packages/notifications/src/outbox.int.test.ts, packages/data/src/services/groupDelete.int.test.ts
+
+`careGroupService.skipGroupMail` sets no `sent_at`, and `purgeSent` (`packages/notifications/src/outbox.ts`) filters on it, so those rows keep their recipient and bodies for good (`risa backlog show B-1191`; by reading: confirm with a failing test first).
+
+- A row skipped as `groupDeleted` gets `sentAt` now, so it's purged on the usual schedule. Look for every other place that sets a terminal status without `sentAt` and list each in the hand-off.
+- Rows already skipped with no `sent_at` are purged too, in the existing sweep and without a migration or a hand-run step: `purgeSent` falls back to the row's `updated_at` for a purgeable status with no `sent_at`. It stays batched and oldest first; say in the hand-off what index the delete uses. `pending`, `sending` and `failed` rows are never purged by this.
+- Check what becomes of a row that is `sending` when its group is deleted (`skipGroupMail` touches only `pending`): it must not be sent again after the deletion if its claim goes stale. If that needs more than a small change here, change nothing for it and describe it in the hand-off for its own item.
+- Don't edit `accountDeletionService.ts` (data-rights-2's).
+- Integration tests: a skipped row gets `sentAt`; an old one with none is purged and a recent one isn't; `pending`, `sending` and `failed` rows of the same age stay.
