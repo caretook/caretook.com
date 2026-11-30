@@ -1017,7 +1017,7 @@ describe("a sign-up's input Postgres can't store", () => {
       const group = { recipientName: name, preferredName: name, groupName: name, timeZone: "Asia/Taipei" };
       ok(await ticket.signUp({ email, name, group }));
       const [row] = await getDb().select().from(userSchema).where(eq(userSchema.email, email));
-      expect(row?.name).toBe(name.toWellFormed());
+      expect(row?.name).toBe(Buffer.from(name).toString());
       expect(await ticket.uses()).toBe(1);
     }
   });
