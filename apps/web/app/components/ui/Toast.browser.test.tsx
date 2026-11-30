@@ -20,6 +20,7 @@ const reduceMotion = () =>
   });
 
 afterEach(async () => {
+  document.documentElement.style.fontSize = "";
   await devtools().send("Emulation.setEmulatedMedia", { features: [] });
 });
 
@@ -344,5 +345,124 @@ describe.each(["light", "dark"] as const)("the toast's look in %s", (theme) => {
     expect(fill).toEqual(
       paint(box, `color-mix(in oklab, var(--color-primary) ${share}%, var(--tab-bar-surface))`),
     );
+  });
+});
+
+describe("the toast's layout", () => {
+  const LONG = "Want help setting up the care group, so that everyone knows where things are?";
+  const WORD = "Supercalifragilisticexpialidocious".repeat(3);
+  const two = {
+    action: { label: "Open", onAction: () => {} },
+    secondAction: { label: "Don't ask again", onAction: () => {} },
+  };
+
+  /** A still toast on a screen `width` wide, and where each of its parts is. */
+  async function lay(width: number, content: Omit<Parameters<typeof toast>[0], "timeout">, large = false) {
+    await reduceMotion();
+    if (large) document.documentElement.style.fontSize = "200%";
+    await renderInRouter(<ToastRegion />, { width });
+    toast({ ...content, timeout: null });
+    const it = shown(content.message);
+    await expect.element(it).toBeVisible();
+    const rect = (el: Element) => el.getBoundingClientRect();
+    const text = document.createRange();
+    text.selectNodeContents(it.getByText(content.message).element());
+    const lines = [...text.getClientRects()];
+    const buttons = it.getByRole("button").elements();
+    const x = it.getByRole("button", { name: "Dismiss" }).element();
+    return {
+      it,
+      box: rect(it.element()),
+      lines,
+      buttons,
+      actions: buttons.filter((b) => b !== x).map(rect),
+      x: rect(x),
+    };
+  }
+  type Laid = Awaited<ReturnType<typeof lay>>;
+  const middle = (r: DOMRect) => r.top + r.height / 2;
+
+  /** The x is at the top right, level with the first line, and clear of everything else. */
+  function expectXAtTopRight({ box, lines, actions, x }: Laid) {
+    expect(box.right - x.right, "x, from the right").toBeLessThanOrEqual(20);
+    expect(x.top - box.top, "x, from the top").toBeLessThanOrEqual(20);
+    const [first] = lines;
+    expect(first && Math.abs(middle(first) - middle(x)), "x and the first line").toBeLessThanOrEqual(1.5);
+    for (const r of [...lines, ...actions]) expect(r.right).toBeLessThanOrEqual(x.left);
+  }
+
+  function expectNoOverflow({ it, box, lines, buttons, actions, x }: Laid) {
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(window.innerWidth);
+    for (const r of [...lines, ...actions, x]) {
+      expect(r.left).toBeGreaterThanOrEqual(box.left);
+      expect(r.right).toBeLessThanOrEqual(box.right);
+      expect(r.bottom).toBeLessThanOrEqual(box.bottom);
+    }
+    for (const el of [it.element(), ...buttons]) {
+      expect(el.scrollWidth).toBeLessThanOrEqual(el.clientWidth);
+      expect(el.scrollHeight).toBeLessThanOrEqual(el.clientHeight);
+    }
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+  }
+
+  function expectActionsBelow({ lines, actions }: Laid) {
+    const last = Math.max(...lines.map((r) => r.bottom));
+    for (const r of actions) expect(r.top).toBeGreaterThanOrEqual(last);
+  }
+
+  test.each([420, 320])("at %ipx, two actions wrap together under a long message", async (width) => {
+    const laid = await lay(width, { message: LONG, ...two });
+    expect(laid.actions).toHaveLength(2);
+    expectXAtTopRight(laid);
+    expectActionsBelow(laid);
+    expectNoOverflow(laid);
+    expect(new Set(laid.actions.map((r) => r.top)).size, "one row of actions").toBe(1);
+  });
+
+  test("at 420px, two actions that don't fit beside a short message wrap under it, not the x", async () => {
+    const laid = await lay(420, { message: "Want help onboarding?", ...two });
+    expect(laid.lines).toHaveLength(1);
+    expectXAtTopRight(laid);
+    expectActionsBelow(laid);
+    expectNoOverflow(laid);
+  });
+
+  test.each([
+    ["no action at 420px", 420, {}],
+    ["one short action at 420px", 420, { undo: () => {} }],
+    ["two actions at a desktop width", 1280, two],
+  ])("%s: message, actions and x share one line", async (_name, width, actions) => {
+    const laid = await lay(width, { message: "Want help onboarding?", ...actions });
+    expect(laid.lines).toHaveLength(1);
+    expectXAtTopRight(laid);
+    expectNoOverflow(laid);
+    for (const r of laid.actions) expect(Math.abs(middle(r) - middle(laid.x))).toBeLessThanOrEqual(1);
+    // As tall as its x, its padding (8px each) and its edges: nothing wrapped.
+    expect(laid.box.height).toBeCloseTo(laid.x.height + 18, 0);
+  });
+
+  test.each(
+    [420, 320].flatMap((width) =>
+      [WORD, LONG].flatMap((message) => [100, 200].map((size) => ({ width, message, size }))),
+    ),
+  )("at $width px, $size% text, $message: it wraps inside the toast", async ({ width, message, size }) => {
+    const laid = await lay(width, { message, ...two }, size === 200);
+    expectXAtTopRight(laid);
+    expectActionsBelow(laid);
+    expectNoOverflow(laid);
+  });
+
+  test("Tab goes through the actions and then the x, and each keeps its size", async () => {
+    const { it, buttons, actions, x } = await lay(420, { message: LONG, ...two });
+    const names = ["Open", "Don't ask again", "Dismiss"];
+    it.getByRole("button", { name: "Open" }).element().focus();
+    for (const [i, name] of names.entries()) {
+      if (i > 0) await userEvent.keyboard("{Tab}");
+      expect(document.activeElement, name).toBe(buttons[i]);
+      await expect.element(it.getByRole("button", { name })).toHaveFocus();
+    }
+    for (const r of actions) expect(r.height).toBe(32);
+    expect([x.width, x.height]).toEqual([32, 32]);
   });
 });
