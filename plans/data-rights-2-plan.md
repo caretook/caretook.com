@@ -4,12 +4,24 @@
 
 ## Status
 
+**From the user:**
+
+- (none yet beyond the start prompt, 2026-11-29: "Landing mode: run everything through.")
+
+**Landing mode:** run everything through (started by the dispatcher, 2026-11-29): start every ready slice, land each green wave, ask only real questions (`risa ask`). Wave gate: a requested CI run (`risa ci run <tier> --wait`), which replaces the quick checks named below.
+
+**Now:** wave 1 (slices 1, 3) is green: CI integration on d33eaf50 (run 46334402346), app-shell browser check passed, PR #471; Codex out of credits, so landing `--no-review`. Slice 2 (3afb44855, hand-off good, reviewed, quick check passed) is merged right after wave 1 lands; slice 4 is running. Then drain and rotate.
+
+- Slice 2, for slice 5: `remove` refuses staff, `deleteAccount` doesn't (data-rights-3's call); whether `lastOwner`'s `meta.groups` reaches the client is unchecked, `blockers` gives the same list. Verifications don't cascade: the service deletes them.
+- Slice 3: viewers and Easy roles get no `careRecipientDetailsSchema` rows (RBAC), so the criterion was corrected: say so in the landing report. The file has no size cap.
+- Follow-ups filed: B-1191 (fixes-bug), B-1192, B-1193 (data-rights-3).
+
 | Slice | Wave | State   | Merge into `prd/data-rights-2` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | planned |                                                |
-| 2     | 2    | planned |                                                |
-| 3     | 1    | planned |                                                |
-| 4     | 2    | planned |                                                |
+| 1     | 1    | merged  | a68ca5054 (7b1f2b057, b9177f9c4)               |
+| 2     | 2    | started |                                                |
+| 3     | 1    | merged  | 473a5b7d8 (6011a2fde, 21faeaec1)               |
+| 4     | 2    | started |                                                |
 | 5     | 3    | planned |                                                |
 
 **Backlog:** claim each slice's item when it starts. `done` B-565 after slice 1, B-52 after slice 4, B-53 after slice 5.
@@ -102,7 +114,7 @@ Stack: no · Reads: docs/domain/data-layer.md, docs/domain/care-groups.md, docs/
 - [ ] Integration (`accountExport.int.test.ts`):
   - every table in the Drizzle schema with a group id is in the spec's exported or never-exported list, and every listed column exists;
   - a member of two groups gets both, with a row of each exported table; nothing from a group they're not in; no deleted row; no left-out column (token, hash, ciphertext);
-  - a viewer and an Easy viewer get the same group rows as an owner;
+  - a viewer and an Easy viewer get the same group rows as an owner, except what their role can't read (the recipient's details: the PRD's RBAC rule wins) and each member's own calendar and reminder rows;
   - a live note comes as plain text; the account part has their profile, contacts, preferences, own legal acceptances and consent rows, and no one else's.
 
 **Blocks:** 4.
