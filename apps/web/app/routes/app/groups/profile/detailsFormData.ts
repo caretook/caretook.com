@@ -2,6 +2,7 @@ import type { ContactPhone, InsurancePlan, InsuranceRank } from "@caretook/data/
 import type { ActionResult, FieldIssue } from "~/lib/core/api";
 
 import { careRecipientDetailsUpdateZSchema, INSURANCE_RANKS } from "@caretook/data/schema";
+import { formString } from "../../../../lib/core/form";
 import { issuesForRows, phonesFromForm } from "../../../../lib/core/contactForm";
 
 // The Contact and Insurance sheets' forms (`profile/contact`,
@@ -12,11 +13,6 @@ import { issuesForRows, phonesFromForm } from "../../../../lib/core/contactForm"
 
 type Failure = Extract<ActionResult, { ok: false }>;
 const CHECK_FIELDS = "Check the highlighted fields.";
-
-const text = (form: FormData, name: string) => {
-  const value = form.get(name);
-  return typeof value === "string" ? value : "";
-};
 
 const zodIssues = (issues: readonly { path: PropertyKey[]; message: string }[]): FieldIssue[] =>
   issues.map(({ path, message }) => ({ path: path.map(String).join("."), message }));
@@ -39,8 +35,8 @@ export const parseRecipientContact = (
   const { phones, phoneRows } = phonesFromForm(form);
   const parsed = careRecipientDetailsUpdateZSchema.safeParse({
     phones,
-    email: text(form, RECIPIENT_CONTACT_FIELD.email),
-    address: text(form, RECIPIENT_CONTACT_FIELD.address),
+    email: formString(form, RECIPIENT_CONTACT_FIELD.email),
+    address: formString(form, RECIPIENT_CONTACT_FIELD.address),
   });
   if (!parsed.success)
     return {
@@ -83,7 +79,7 @@ export const plansFromForm = (form: FormData) => {
   const keys: string[] = [];
   for (const key of form.getAll(PLAN_KEY)) {
     if (typeof key !== "string") continue;
-    const read = (field: PlanField) => text(form, planFieldName(key, field));
+    const read = (field: PlanField) => formString(form, planFieldName(key, field));
     if (TYPED.every((field) => !read(field).trim())) continue;
     plans.push({
       id: read("id") || undefined,
