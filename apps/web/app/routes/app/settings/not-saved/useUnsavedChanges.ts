@@ -8,8 +8,8 @@ import {
   retryUnsaved,
   UNSAVED_SQL,
 } from "~/lib/app-shell/unsavedChanges.sync";
-import { rpc } from "~/lib/core/rpc";
 import { getSync, useLiveQuery } from "~/lib/sync";
+import { uploadFor } from "~/lib/sync/ownCopy";
 
 /** A line's "Try again": sending, or the request failed as a whole (offline, the server down). */
 export type TryAgainState = "sending" | "unreachable";
@@ -26,7 +26,8 @@ export const useUnsavedChanges = (initial: UnsavedRecord[]) => {
       setTries(({ [line.key]: _, ...rest }) => (state ? { ...rest, [line.key]: state } : rest));
     mark("sending");
     try {
-      await retryUnsaved(getSync(), line.ids, (input) => rpc.sync.upload(input));
+      const db = getSync();
+      await retryUnsaved(db, line.ids, uploadFor(db.userId));
       mark(null);
     } catch {
       mark("unreachable");

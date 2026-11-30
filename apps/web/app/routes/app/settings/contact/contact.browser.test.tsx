@@ -1,11 +1,13 @@
 import type { DeviceRoute } from "../../../../../test/device";
 
+import { common, settings } from "@caretook/data/i18n";
 import { ORPCError } from "@orpc/client";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as settingsLayout from "../layout/route";
 import * as contact from "./route";
-import { apiCalls } from "../../../../../test/api";
+import { sessionOf, switchableUser, switchSession } from "../account/sessionWorld";
+import { apiCalls, refusal } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { TEST_USER } from "../../../../../test/fixtures";
 
@@ -27,6 +29,12 @@ const URL = "/app/settings/contact";
 const EMPTY = { phones: [], contactEmail: null, address: null };
 const PHONE = "(555) 010-1942";
 const ADDRESS = "7 Check Lane";
+
+/** Each answer in turn, the last one again after that. */
+const inTurn = (...answers: unknown[]) => {
+  let next = 0;
+  return () => answers[Math.min(next++, answers.length - 1)];
+};
 
 const open = (api?: Record<string, (input: unknown) => unknown>) =>
   renderWithDevice({ route: ROUTES, url: URL, api });
@@ -115,5 +123,88 @@ describe("offline", () => {
     await userEvent.click(save());
     await expect.element(page.getByRole("alert").filter({ hasText: "connection" })).toBeVisible();
     expect(online).toBe(false);
+  });
+});
+
+describe("the session gone, or someone else's", () => {
+  const SIGN_IN: DeviceRoute = { path: "/sign-in", module: { default: () => <p>Sign in</p> } };
+  const signedOut = () => refusal("permissions:unauthenticated");
+
+  /** The page on a wide screen, for its nav, with a user a later load may find changed. */
+  const openWide = async (api: Record<string, (input: unknown) => unknown>) => {
+    const calls = apiCalls();
+    const { user, learn } = switchableUser();
+    const device = await renderWithDevice({
+      route: [...ROUTES, SIGN_IN],
+      url: URL,
+      api: calls.record(api),
+      user,
+      width: 1024,
+      frame: true,
+    });
+    await expect.element(phoneNumber()).toBeVisible();
+    return { device, calls, learn };
+  };
+  const openAgain = () => userEvent.click(page.getByCss("nav[data-settings-nav] a[href$='/contact']"));
+  const THEIRS = { phones: [], contactEmail: "kemi@example.org", address: "9 Other Street" };
+
+  // Their session is there in the cookie; this tab may have learned of it (a background check) or not.
+  test.each([false, true])(
+    "a save is never made as them, and what was typed stays (this tab has learned of them: %s)",
+    async (learned) => {
+      const { device, calls, learn } = await openWide({
+        "me.contact": inTurn(EMPTY, THEIRS),
+        "me.updateContact": () => ({}),
+      });
+      await userEvent.fill(phoneNumber(), PHONE);
+      await userEvent.fill(addressBox(), ADDRESS);
+      const { refused } = switchSession();
+      if (learned) learn();
+      await userEvent.click(save());
+      await expect.element(page.getByRole("alert")).toHaveTextContent(common.text.errors.signedOut);
+      expect(refused).toContain("me.updateContact");
+      expect(calls.of("me.updateContact")).toEqual([]);
+      expect(page.getByRole("status").filter({ hasText: settings.text.saved.done }).elements()).toEqual([]);
+      await device.settle();
+      await expect.element(phoneNumber()).toHaveValue(PHONE);
+      await expect.element(addressBox()).toHaveValue(ADDRESS);
+      await expect.element(emailBox()).toHaveValue("");
+      expect(calls.of("me.contact")).toHaveLength(1);
+      expect(device.location()).toBe(URL);
+    },
+  );
+
+  test("their details aren't read: the load goes to sign-in, which asks who's signed in", async () => {
+    const { device, calls } = await openWide({ "me.contact": inTurn(EMPTY, THEIRS) });
+    const { refused } = switchSession();
+    await openAgain();
+    await expect.poll(() => device.location()).toContain("/sign-in");
+    expect(refused).toContain("me.contact");
+    expect(calls.of("me.contact")).toHaveLength(1);
+  });
+
+  test("once a load learns of them, what was typed before isn't in their form", async () => {
+    const { calls, learn } = await openWide({ "me.contact": () => EMPTY });
+    await userEvent.fill(addressBox(), ADDRESS);
+    switchSession();
+    learn();
+    await openAgain();
+    await expect.poll(() => calls.of("me.contact").length).toBe(2);
+    await expect.element(addressBox()).toHaveValue("");
+  });
+
+  test.each([
+    ["nobody's", () => null],
+    ["theirs still", () => sessionOf(TEST_USER)],
+  ])("a save refused with the session %s loads again, and goes to sign-in", async (_whose, session) => {
+    let ended = false;
+    const { device } = await openWide({
+      "me.contact": () => (ended ? signedOut() : EMPTY),
+      "me.updateContact": signedOut,
+      "/api/auth/get-session": session,
+    });
+    ended = true;
+    await userEvent.click(save());
+    await expect.poll(() => device.location()).toContain("/sign-in");
   });
 });

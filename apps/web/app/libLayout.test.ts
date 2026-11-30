@@ -24,6 +24,8 @@ const SYNC_PLUMBING = [
   "firstSync.ts",
   "index.test.ts",
   "index.ts",
+  "ownCopy.test.ts",
+  "ownCopy.ts",
   "pageCache.test.ts",
   "pageCache.ts",
   "remembered.test.ts",

@@ -20,7 +20,7 @@ A recipient's caretakers' shared space: never "care circle".
   - `care_group_consent`, `care_group_join_request`: read owner, admin, yourself; `system` writes.
   - `access_code`: staff for everything (update: not the code or use count). `access_code_redemption`: read staff; `system` writes.
   - `user`: read self, staff, co-members (`PUBLIC_PROFILE_FIELDS`); create staff; update self (not role, email); delete self, staff.
-  - `timeline_entry`: read any member; create loggers; update and (soft) delete writers, and an Easy helper on own entries (`groupOwn`), never a setup field, even to clear it. `provider`, `medication`, `care_period`, `medication_pass`, `recipient_allergy`, `recipient_condition`: read any member; writers write (soft delete).
+  - `timeline_entry`: read any member; create loggers; update and (soft) delete writers, and an Easy helper on own entries (`groupOwn`), never a setup field (or a detach), even to clear it. `provider`, `medication`, `care_period`, `medication_pass`, `recipient_allergy`, `recipient_condition`: read any member; writers write (soft delete).
   - `medication_condition`, `condition_manager`: read any member; create and delete writers; update `system`. Services check both ends.
   - `todo`: as above, but update also for viewers (`todoService` limits a viewer and both easy roles to ticking a todo assigned to them, `todoService:completionOnly`; [todos](todos.md)). `appointment_series`: as above (writers).
   - `member_calendar_setting`, `reminder_override`: the member's own rows; the feed hash is `system`. `google_*`, `calendar_sync_job`: `system` ([calendars](calendars.md)).
@@ -29,10 +29,10 @@ A recipient's caretakers' shared space: never "care circle".
   - `care_recipient_details`: read, create, update writers (outside contacts: owner, admin); delete `system`.
   - `user_contact`: yourself only (not staff). `member_contact_share`: read any member; `system` writes.
 - `system` has `all` everywhere; only it can change an id pointing at the group.
-- **Staff get no default care-data access;** support access will be an audited grant.
+- **Staff get no default care-data access.**
 - **Write memberships and invites through the services**; they enforce what the map can't:
   - `careGroupService.create` makes the creator the first owner, unless `groupLimitService.refusal` (non-system): groups started and still owned (user locked) vs `user.group_limit` or `limits.groupsStarted`; `atLimit` (409).
-  - Only owners change owners; a group keeps one. `updateRole`, `remove` and staff changes lock target and owners (`lockForChange`; every membership lock in id order), then read.
+  - Only owners change owners; a group keeps one. `updateRole`, `remove` and staff changes lock target and owners (`lockForChange`; memberships in id order), then read. **A join locks accounts, group (`lockForJoin`), then invite or request.**
   - Leaving, removal and a demotion below manager revoke the member's waiting invites and links; owner to admin loses owner invites.
   - Removing or leaving runs `leaveSteps` in its transaction: open todos keep their name as free text (`keepName`, off for a deleted account); grants, calendar settings, overrides and feed go; Google disconnects.
   - **Deleting a group:** `careGroupService.remove` (owners, the typed name, `confirmsGroupName`; `careGroup.delete`, online). As `system`, `deleteGroup` (reused by account deletion) revokes grants, disconnects Google, skips or expires its mail, audits `group.deleted`, hard-deletes. Details' last card.
@@ -43,8 +43,8 @@ A recipient's caretakers' shared space: never "care circle".
     - `preview(token)` (public; closed: no group name), `ticketFor(token)` (sign-up), `accept` (verified email must match; one idempotent `system` transaction: membership with `invitedBy`, consent, email verified), `decline(token)` (anyone holding the link).
     - Accept, link ask, approve, preview and ticket recheck the maker (`inviteMaker.ts`; owner invites need a current owner, others a manager; staff, system exempt); failing reads as revoked.
     - **Links:** `createLink` (managers; caretaker or viewer; 1-90 days, default 7; optional `max_uses`) and `copyLink` (active links; email invites get `notLink`). `accept` with a link goes to `requestWithLink`: a member passes; anyone else gets one pending join request (asking again returns it; declined or withdrawn within 7 days: `requested`, no request, row or email): `{ status: "joined" | "requested" }`. `invite.decline` refuses links (`wrongKind`). Link sign-up takes one use (a `verification` marker, `linkSignUpUses.ts`); its join request none.
-  - `joinRequestService`: `requestWithLink`, `approve` (membership with `invitedBy` = the link's maker), `decline`, `withdraw`; as `system`, row locked. Emails (`JoinMailer`): no health details.
-  - `accessCodeService` (staff `list`, `getById`, `create`, `revoke`; public `preview`; `redeem(tx, …)` as `system`, code locked) and `staffGroupService.createWithOwnerInvite` (a memberless group, then an owner invite via `createEmail`, staff attesting; `ownerInvite` mail). `careGroupModel.createWithoutOwner` is staff and system only.
+  - `joinRequestService`: `requestWithLink`, `approve` (membership with `invitedBy` = the link's maker), `decline`, `withdraw`; as `system`. Emails (`JoinMailer`): no health details.
+  - `accessCodeService` (staff `list`, `getById`, `create`, `revoke`; public `preview`; `redeem(tx, …)` as `system`, code locked) and `staffGroupService.createWithOwnerInvite` (a memberless group, then an owner invite via `createEmail`; `ownerInvite` mail). `careGroupModel.createWithoutOwner` is staff and system only.
   - The `groupInvite` email (no health details): an injected `InviteMailer`, in the invite's transaction.
 - **Seeds** (`packages/data/src/db/seeds/`): "Dev Family": member@ owner, caretaker@, viewer@, an Easy helper and viewer; `moreGroups.ts`, `accessCodes.ts` (`CARE-DEMO-0001`), `invites.ts`.
 - **Easy mode:** `care_group.easy_tiles` jsonb (`easyTilesZSchema`, `app-shell/easyMode.ts`: `{ mode: learned | fixed | custom, tiles? }`, custom exactly 4; null: learned), synced, set online by `careGroup.update`. Easy roles: no connectors.

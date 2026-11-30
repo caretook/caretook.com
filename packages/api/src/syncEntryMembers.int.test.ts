@@ -1,12 +1,14 @@
 import { careGroupMemberService, entryMemberId, getDb, timelineEntryService } from "@caretook/data";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { ENTRY_MEMBER_COPY_METADATA } from "@caretook/data/domain";
 import { createWorld, ok } from "../../data/test/fixtures";
 import { clientFor, deleteOp, outcomes, patchOp, putOp, sqliteTime } from "./testing";
 
 // sync.upload for the people on an entry: a device's timeline_entry_member
 // PUT links a member or a typed name and DELETE unlinks; a replay is one row,
-// even once its member left; a PATCH, none or two people, and a reader's
+// even once its member left; a PATCH (but of `name`, which an Undo's rules
+// decide: syncEntryMembersUndo.int.test.ts), none or two people, and a reader's
 // writes are refused. Each test makes its own users and group.
 
 const TABLE = "timeline_entry_member";
@@ -46,6 +48,7 @@ const setup = async () => {
     ).rows;
   return {
     ...world,
+    entry,
     put,
     rows,
     caretaker: clientFor(u.caretaker.ctx.authUser),
@@ -70,12 +73,24 @@ describe("sync.upload: timeline_entry_member", () => {
     expect(await rows()).toEqual([]);
   });
 
-  it("refuses a PATCH", async () => {
+  it("refuses a PATCH of any column but the name", async () => {
     const { put, rows, caretaker } = await setup();
     const driver = put("driver", { name: "Judy Lark" });
-    const patch = patchOp(TABLE, driver.id, { name: "Mark Lark", updated_at: sqliteTime() });
-    expect(await outcomes(caretaker, [driver, patch])).toEqual(["applied", "sync:readOnlyTable"]);
-    expect(await rows()).toMatchObject([{ name: "Judy Lark" }]);
+    expect(await outcomes(caretaker, [driver])).toEqual(["applied"]);
+    for (const data of [
+      {},
+      { updated_at: sqliteTime() },
+      { role: "with" },
+      { name: "Mark Lark", role: "with" },
+      { name: "Mark Lark", user_id: randomUUID() },
+      { name: "Mark Lark", entry_id: randomUUID() },
+      { name: "Mark Lark", group_id: randomUUID() },
+      { name: "Mark Lark", created_by: randomUUID() },
+    ])
+      expect(await outcomes(caretaker, [patchOp(TABLE, driver.id, data)]), JSON.stringify(data)).toEqual([
+        "sync:readOnlyTable",
+      ]);
+    expect(await rows()).toMatchObject([{ role: "driver", name: "Judy Lark" }]);
   });
 
   it("refuses a new PUT, and a DELETE, from a viewer, an easy helper and an outsider", async () => {
@@ -118,5 +133,144 @@ describe("sync.upload: timeline_entry_member", () => {
       ]),
     ).toEqual([...Array<string>(4).fill("entryMemberService:invalid"), "entryMemberService:wrongRole"]);
     expect(await rows()).toEqual([]);
+  });
+});
+
+describe("sync.upload: the people a reschedule copies", () => {
+  /** A reschedule's write: the new event, its flagged copies, then the old one cancelled. */
+  const reschedule = async () => {
+    const world = await setup();
+    const { u, group, entry } = world;
+    const newId = randomUUID();
+    const now = sqliteTime();
+    const ops = (people: { role: string; user_id?: string; name?: string }[], flagged = true) => [
+      putOp(
+        "timeline_entry",
+        newId,
+        {
+          group_id: group.id,
+          recipient_id: entry.recipientId,
+          kind: "event",
+          title: "Clinic visit",
+          occurred_at: sqliteTime(3 * 86_400_000),
+          time_zone: "America/Los_Angeles",
+          created_at: now,
+          updated_at: now,
+        },
+        7,
+      ),
+      ...people.map((p) => copy(p, flagged)),
+      patchOp("timeline_entry", entry.id, { cancelled_at: now, rescheduled_to: newId, updated_at: now }, 7),
+    ];
+    const copy = (
+      { role, user_id, name }: { role: string; user_id?: string; name?: string },
+      flagged = true,
+    ) => ({
+      ...putOp(
+        TABLE,
+        user_id ? entryMemberId(newId, role as "going", user_id) : randomUUID(),
+        {
+          group_id: group.id,
+          entry_id: newId,
+          role,
+          user_id: user_id ?? null,
+          name: name ?? null,
+          created_at: now,
+          updated_at: now,
+        },
+        7,
+      ),
+      ...(flagged ? { metadata: ENTRY_MEMBER_COPY_METADATA } : {}),
+    });
+    const moved = async () =>
+      (
+        await getDb().$client.query<{ rescheduled_to: string | null }>(
+          "SELECT rescheduled_to FROM timeline_entry WHERE id = $1",
+          [entry.id],
+        )
+      ).rows[0]?.rescheduled_to === newId;
+    const copies = async () =>
+      (
+        await getDb().$client.query<{ role: string; user_id: string | null; name: string | null }>(
+          "SELECT role, user_id, name FROM timeline_entry_member WHERE entry_id = $1 ORDER BY role",
+          [newId],
+        )
+      ).rows;
+    const leave = async () =>
+      ok(await careGroupMemberService.remove(u.owner.ctx, (await world.membershipOf(u.viewer)).id));
+    return { ...world, newId, ops, copy, moved, copies, leave };
+  };
+
+  it("an offline reschedule naming someone who left since still moves, with everyone else", async () => {
+    const { u, put, rows, ops, moved, copies, leave, caretaker } = await reschedule();
+    const going = put("going", { user_id: u.viewer.user.id });
+    expect(await outcomes(caretaker, [going])).toEqual(["applied"]);
+    await leave();
+    const people = [
+      { role: "going", user_id: u.viewer.user.id },
+      { role: "driver", name: "Judy Lark" },
+      { role: "with", user_id: u.owner.user.id },
+    ];
+    expect(await outcomes(caretaker, ops(people))).toEqual(Array(5).fill("applied"));
+    expect(await moved()).toBe(true);
+    expect(await copies()).toEqual([
+      { role: "driver", user_id: null, name: "Judy Lark" },
+      { role: "with", user_id: u.owner.user.id, name: null },
+    ]);
+    // The old event still names them.
+    expect(await rows()).toMatchObject([{ id: going.id }]);
+  });
+
+  it("unflagged, the same write is refused whole", async () => {
+    const { u, ops, moved, copies, leave, caretaker } = await reschedule();
+    await leave();
+    const write = ops([{ role: "going", user_id: u.viewer.user.id }], false);
+    expect(await outcomes(caretaker, write)).toEqual([
+      "sync:writeRefused",
+      "entryMemberService:notMember",
+      "sync:writeRefused",
+    ]);
+    expect(await moved()).toBe(false);
+    expect(await copies()).toEqual([]);
+  });
+
+  it("the flag skips no other check: role, group, id, entry and who writes", async () => {
+    const { u, group, entry, ops, copy, copies, leave, caretaker, easyHelper, outsider, viewer } =
+      await reschedule();
+    const other = await createWorld({ members: ["caretaker"] });
+    const user_id = u.viewer.user.id;
+    expect(await outcomes(caretaker, ops([]))).toEqual(["applied", "applied"]);
+    expect(await outcomes(viewer, [copy({ role: "going", user_id: u.owner.user.id })])).toEqual([
+      "permissions:unauthorized",
+    ]);
+    await leave();
+    const left = copy({ role: "going", user_id });
+    const bad = [
+      copy({ role: "gave", user_id }),
+      { ...left, data: { ...left.data, group_id: other.group.id } },
+      { ...left, id: randomUUID() },
+      { ...copy({ role: "going", user_id }), id: entryMemberId(randomUUID(), "going", user_id) },
+    ];
+    const one = (api: typeof caretaker, op: (typeof bad)[number]) =>
+      outcomes(api, [op]).then(([code]) => code);
+    const codes = [];
+    for (const op of bad) codes.push(await one(caretaker, op));
+    expect(codes).toEqual([
+      "entryMemberService:wrongRole",
+      "entryMemberService:immutable",
+      "entryMemberService:invalid",
+      "entryMemberService:invalid",
+    ]);
+    // Who writes: an easy helper, an outsider, the one who left and another group's writer.
+    for (const api of [easyHelper, outsider, viewer, clientFor(other.u.caretaker.ctx.authUser)])
+      expect(await one(api, left)).toBe("permissions:unauthorized");
+    ok(await timelineEntryService.remove(u.caretaker.ctx, entry.id));
+    const gone = {
+      ...left,
+      id: entryMemberId(entry.id, "going", user_id),
+      data: { ...left.data, group_id: group.id, entry_id: entry.id },
+    };
+    expect(await one(caretaker, gone)).toBe("entryMemberService:entryNotFound");
+    expect(await copies()).toEqual([]);
   });
 });

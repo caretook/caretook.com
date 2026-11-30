@@ -1,14 +1,14 @@
 import type { SyncDb } from "~/lib/sync";
 import type { DeviceRoute } from "../../../../../test/device";
 
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as settingsLayout from "../layout/route";
 import * as notSaved from "./route";
 import { apiCalls } from "../../../../../test/api";
 import { setUploadFailed } from "../../../../../test/database";
 import { renderWithDevice } from "../../../../../test/device";
-import { TEST_GROUP, TEST_RECIPIENT } from "../../../../../test/fixtures";
+import { TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures";
 import { getByCss } from "../../../../../test/locators";
 import { PROBE } from "../../../../../test/probe";
 
@@ -231,6 +231,55 @@ describe("a set-aside change (B-286)", () => {
       ]);
     await expect.element(page.getByRole("button", { name: "Try again" })).toBeEnabled();
     expect(texts()).toContain(SET_ASIDE);
+  });
+
+  describe("sent for the person whose copy is open", () => {
+    const OWNER_KEY = "caretook:sync-owner";
+    afterEach(() => localStorage.removeItem(OWNER_KEY));
+
+    /** The page on a server that, as packages/api's does, refuses a call naming anyone but the cookie's user. */
+    const openAs = async (cookie: string) => {
+      const opened = await openPage(() => ({ results: [{ id: MEDICATION, status: "applied" }] }));
+      const session = { cookie };
+      const answered = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const request = new Request(input, init);
+        const named = request.headers.get("x-caretook-user");
+        if (!request.url.endsWith("/rpc/sync/upload") || named === null || named === session.cookie)
+          return answered(request);
+        const json = { defined: false, code: "UNAUTHORIZED", status: 401, message: "Unauthorized" };
+        return Promise.resolve(Response.json({ json, meta: [] }, { status: 401 }));
+      };
+      return { ...opened, session };
+    };
+    const kept = (device: { query: <T>(sql: string) => Promise<T[]> }) =>
+      device.query("SELECT outcome, recorded_at, code FROM unsaved_change WHERE table_name = 'medication'");
+
+    test("under another person's session it reaches nobody and the line stays, sent once they're back", async () => {
+      const { device, calls, session } = await openAs("another-person");
+      const before = await kept(device);
+      const tryAgain = page.getByRole("button", { name: "Try again" });
+      await userEvent.click(tryAgain);
+      await expect.element(getByCss("main [role='alert']")).toBeVisible();
+      expect(calls.of("sync.upload")).toEqual([]);
+      expect(await kept(device)).toEqual(before);
+      expect(texts()).toContain(SET_ASIDE);
+
+      session.cookie = device.user.id;
+      await userEvent.click(tryAgain);
+      await expect.poll(() => lines().length).toBe(1);
+      expect(calls.of("sync.upload")).toHaveLength(1);
+    });
+
+    test("on a file now someone else's it sends nothing, even in their own session", async () => {
+      const { device, calls } = await openAs(TEST_USER.id);
+      localStorage.setItem(OWNER_KEY, "another-person");
+      const before = await kept(device);
+      await userEvent.click(page.getByRole("button", { name: "Try again" }));
+      await expect.element(getByCss("main [role='alert']")).toBeVisible();
+      expect(calls.of("sync.upload")).toEqual([]);
+      expect(await kept(device)).toEqual(before);
+    });
   });
 });
 

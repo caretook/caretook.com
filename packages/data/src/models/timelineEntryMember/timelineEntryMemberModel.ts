@@ -1,8 +1,8 @@
 import type { TimelineEntryMember, Tx } from "../../db";
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { dbMayFail } from "../../db";
-import { timelineEntrySchema } from "../../db/schema";
+import { timelineEntryMemberSchema, timelineEntrySchema } from "../../db/schema";
 import { isError } from "../../errors";
 import * as baseModel from "../base";
 
@@ -10,7 +10,7 @@ export const schemaName = "timelineEntryMemberSchema";
 
 export const dbToModel = (row: TimelineEntryMember) => row;
 
-// People are put on an entry and taken off, never changed. Write through
+// People are put on an entry and taken off, never changed (but `restoreName`). Write through
 // entryMemberService, which checks the entry, the role and the person.
 export const { create, get, getById, list, remove } = baseModel.getFunctions({ schemaName, dbToModel });
 
@@ -28,4 +28,23 @@ export const lockEntry = async (entryId: string, tx: Tx) => {
   );
   if (isError(rows)) return rows;
   return rows[0]?.deletedAt === null;
+};
+
+/**
+ * Put back a typed name a delete blanked. Only onto a blank one; null when
+ * there was nothing to write. No permission scope: the caller has checked the
+ * actor may change the entry.
+ */
+export const restoreName = async (id: string, name: string, actorId: string, tx: Tx) => {
+  const t = timelineEntryMemberSchema;
+  const rows = await dbMayFail(
+    () =>
+      tx
+        .update(t)
+        .set({ name, updatedBy: actorId })
+        .where(and(eq(t.id, id), eq(t.name, "")))
+        .returning({ id: t.id }),
+    "timelineEntryMemberModel:restoreName",
+  );
+  return isError(rows) ? rows : (rows[0] ?? null);
 };

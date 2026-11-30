@@ -34,6 +34,24 @@ describe("canLogEntry", () => {
     expect(canLogEntry("caretaker", "event", clear, cancelled)).toBe(true);
   });
 
+  it("refuses an Easy helper's change of a visit's detached flag, and passes an unchanged one", () => {
+    const visit = { seriesId: "s1", seriesDetached: false };
+    const detached = { seriesId: "s1", seriesDetached: true };
+    expect(canLogEntry("easy_helper", "event", { seriesDetached: true }, visit)).toBe(false);
+    expect(canLogEntry("easy_helper", "event", { seriesDetached: false }, detached)).toBe(false);
+    expect(canLogEntry("easy_helper", "event", { seriesDetached: false }, visit)).toBe(true);
+    expect(canLogEntry("easy_helper", "event", { seriesDetached: true }, detached)).toBe(true);
+    expect(canLogEntry("easy_helper", "event", {}, detached)).toBe(true);
+    // A new entry starts not detached.
+    expect(canLogEntry("easy_helper", "event", { seriesDetached: false })).toBe(true);
+    expect(canLogEntry("easy_helper", "event", { seriesDetached: true })).toBe(false);
+    for (const [patch, existing] of [
+      [detached, visit],
+      [visit, detached],
+    ] as const)
+      expect(canLogEntry("caretaker", "event", patch, existing)).toBe(true);
+  });
+
   it("refuses viewers, the Easy viewer and non-members", () => {
     for (const role of ["viewer", "easy_viewer", null]) expect(canLogEntry(role, "note")).toBe(false);
   });

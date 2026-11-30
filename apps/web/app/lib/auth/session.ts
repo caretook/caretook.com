@@ -1,16 +1,25 @@
 import type { SyncDb } from "../sync";
 
 import { createContext, redirect } from "react-router";
+import { appUrls } from "../app-shell/appUrls";
 import { accountUrls } from "./accountUrls";
 import { authClient } from "./auth-client";
 import { forgetUserData } from "./forgetUserData";
 import { dropKeptChanges, markChangesKept, readChangesKept } from "./keptChanges";
-import { expireKeptCopy } from "./keptCopy";
+import { expireKept, USER_KEY } from "./keptMark";
 import { localCopyFate } from "./localCopyRules";
-import { finishPendingSignOut, rememberSessionId, signOutPending } from "./pendingSignOut";
+import { rememberSessionId, signOutPending } from "./signOutMarks";
 import { signInUrl } from "../core/redirect";
 import { sessionEpoch } from "./sessionEpoch";
-import { askSession, sessionFreshness, shouldRecheck, withoutAnswer } from "./sessionRules";
+import {
+  askSession,
+  NETWORK_ANSWER_MS,
+  sessionFreshness,
+  shouldRecheck,
+  withoutAnswer,
+  withTimeout,
+} from "./sessionRules";
+import { readTime, writeItem } from "./storedItem";
 import { closeSync, countWaiting, openSync } from "../sync";
 
 // The signed-in user and their local database, for /app clientLoaders.
@@ -44,57 +53,34 @@ export type SessionUser = {
   twoFactorEnabled?: boolean;
 };
 
-const SESSION_KEY = "caretook:session-user";
-
 /** The session this page last checked, for the fresh path. */
 let known: (Session & { epoch: number }) | null = null;
 
 /** The last signed-in user, so the app still opens when the device is offline. */
 const cachedUser = (): SessionUser | null => {
   try {
-    const raw = localStorage.getItem(SESSION_KEY);
-    return raw ? (JSON.parse(raw) as SessionUser) : null;
+    return JSON.parse(localStorage.getItem(USER_KEY) || "null") as SessionUser | null;
   } catch {
     return null;
   }
 };
 
-const cacheUser = (user: SessionUser) => {
-  try {
-    localStorage.setItem(SESSION_KEY, JSON.stringify(user));
-  } catch {
-    // Storage unavailable: offline starts go to sign-in instead.
-  }
-};
+/** Storage unavailable: offline starts go to sign-in instead (so too for `confirmNow`). */
+const cacheUser = (user: SessionUser) => writeItem(USER_KEY, JSON.stringify(user));
 
 const CONFIRMED_PREFIX = "caretook:session-confirmed:";
 
 /** When the server last confirmed this user's session on this device (ms), or null. */
-const lastConfirmed = (userId: string): number | null => {
-  try {
-    const raw = localStorage.getItem(CONFIRMED_PREFIX + userId);
-    return raw === null ? null : Number(raw);
-  } catch {
-    return null;
-  }
-};
+const lastConfirmed = (userId: string) => readTime(CONFIRMED_PREFIX + userId);
 
-const confirmNow = (userId: string) => {
-  try {
-    localStorage.setItem(CONFIRMED_PREFIX + userId, String(Date.now()));
-  } catch {
-    // Storage unavailable: offline starts go to sign-in instead.
-  }
-};
+const confirmNow = (userId: string) => writeItem(CONFIRMED_PREFIX + userId, String(Date.now()));
 
 /** Forget the cached user and when their session was last confirmed. */
 const forgetSessionUser = () => {
   try {
-    localStorage.removeItem(SESSION_KEY);
-    for (let i = localStorage.length - 1; i >= 0; i--) {
-      const key = localStorage.key(i);
-      if (key?.startsWith(CONFIRMED_PREFIX)) localStorage.removeItem(key);
-    }
+    localStorage.removeItem(USER_KEY);
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith(CONFIRMED_PREFIX)) localStorage.removeItem(key);
   } catch {
     // Nothing cached.
   }
@@ -110,10 +96,14 @@ const roleOf = (user: object) => {
 /** Whether sign-in asks for a second factor: the two-factor plugin's field. */
 const twoFactorOf = (user: object) => (user as { twoFactorEnabled?: unknown }).twoFactorEnabled === true;
 
+/** Close the local database: cleared, or (`keep`) as it is. A failure never stops what comes after. */
+const closeLocal = (...how: Parameters<typeof closeSync>) =>
+  closeSync(...how).catch((e: unknown) => console.error("Couldn't close local data", e));
+
 /** Wipe the device, sparing the unsent settings changes of the one person (`spare`, none for null) they're kept for. */
 const wipe = async (spare: string | null) => {
   known = null;
-  await closeSync().catch((e: unknown) => console.error("Couldn't clear local data", e));
+  await closeLocal();
   // Marked before the user goes, so another tab never finds the changes with neither.
   const marked = spare !== null && markChangesKept(spare);
   forgetSessionUser();
@@ -138,7 +128,7 @@ export const wipeDevice = () => wipe(null);
  */
 const keepForOwner = async () => {
   known = null;
-  await closeSync({ keep: true }).catch((e: unknown) => console.error("Couldn't close local data", e));
+  await closeLocal({ keep: true });
   forgetSessionUser();
   forgetUserData({ keepPending: true });
 };
@@ -197,7 +187,12 @@ const getSession = async () => {
  */
 const resolveUser = async (): Promise<Resolved> => {
   if (signOutPending()) {
-    const finished = await finishPendingSignOut();
+    // Loaded only when owed. Finishing needs the server, so code that can't be
+    // fetched (or comes too late, or fails into staleChunk.ts's reload) is the
+    // same as a server that can't be reached: still owed, and signed out.
+    const code = import("./pendingSignOut").catch(() => undefined);
+    const loaded = await withTimeout(code, NETWORK_ANSWER_MS, () => undefined);
+    const finished = loaded ? await loaded.finishPendingSignOut() : "pending";
     if (finished === "pending" || finished === "signedOut") return "signedOut";
   }
   const answer = await askSession(getSession);
@@ -225,14 +220,54 @@ const resolveUser = async (): Promise<Resolved> => {
   return withoutAnswer(answer.kind, cached, cached && lastConfirmed(cached.id), Date.now());
 };
 
-let inflight: Promise<Session | Exclude<Resolved, SessionUser>> | null = null;
+/** Whose frame this page shows, while `frames` says the /app layout is up (its error page counts). */
+let shown: string | null = null;
+let frames = 0;
+
+/**
+ * The /app layout says whose it is while it's on screen; its error page, with
+ * no user of its own, stands in for the frame it replaced. Returns the release.
+ */
+export const holdPage = (userId?: string) => {
+  frames++;
+  if (userId !== undefined) shown = userId;
+  return () => {
+    frames--;
+  };
+};
+
+/** The load that replaces this page: a property, so tests can stub it (`window.location`'s can't be). */
+export const pageLoad = { replace: (url: string) => window.location.replace(url) };
+
+/** How long leaving the page waits for the local database to close. */
+const CLOSE_WAIT_MS = 1_000;
+
+/**
+ * This page shows one person and the session is now another's: blank it and
+ * load /app afresh. Nothing of the first person's goes over, unsaved text
+ * least of all. So the page hides at once, its database closes before
+ * anything can write what's typed into a file that may be the second's by
+ * now, and the load is of home with no history state (a quick entry's draft
+ * waits there) instead of the address. Uncleared: the next page's `open`
+ * decides what becomes of the file. The new page starts with nobody shown, so
+ * it can't come here again for the same change.
+ */
+const leavePage = async () => {
+  known = null;
+  document.body.hidden = true;
+  document.title = "Caretook";
+  await withTimeout(closeLocal({ keep: true }), CLOSE_WAIT_MS, () => undefined);
+  pageLoad.replace(appUrls.home());
+};
+
+let inflight: Promise<Session | Exclude<Resolved, SessionUser> | "left"> | null = null;
 
 const check = () =>
   (inflight ??= (async () => {
     // Taken before asking, so a sign-in during the request isn't credited to it.
     const epoch = sessionEpoch();
     // A copy kept past its limit goes before anything else (B-290).
-    await expireKeptCopy().catch((e: unknown) => console.error("Couldn't expire the kept copy", e));
+    await expireKept(wipeDevice).catch((e: unknown) => console.error("Couldn't expire the kept copy", e));
     const user = await resolveUser();
     if (typeof user === "string") {
       known = null;
@@ -242,6 +277,10 @@ const check = () =>
     // is read or sent, even if the database then can't open.
     if (readChangesKept() !== null) dropKeptChanges(user.id);
     cacheUser(user);
+    if (frames > 0 && shown !== null && shown !== user.id) {
+      void leavePage();
+      return "left";
+    }
     const session = { user, db: await openSync(user.id) };
     known = { ...session, epoch };
     return session;
@@ -252,7 +291,7 @@ const check = () =>
 /**
  * A background recheck's answer, from wherever the user is now: signed out
  * (the device is wiped or kept already, by `resolveUser`) is a full navigation to
- * sign-in, unverified to verify-email, and someone else's session a reload.
+ * sign-in, unverified to verify-email, and someone else's session a full load of the app (`leavePage`).
  * A rate limit or no answer does nothing: the next navigation asks again.
  *
  * "Now" is where the navigation that asked (`going`) is headed while it's
@@ -267,7 +306,7 @@ const recheck = (userId: string, going: string) => {
     (session) => {
       if (session === "signedOut") window.location.assign(signInUrl(new Request(here())));
       else if (session === "unverified") window.location.assign(accountUrls.verifyEmail());
-      else if (typeof session !== "string" && session.user.id !== userId) window.location.reload();
+      else if (typeof session !== "string" && session.user.id !== userId) void leavePage();
     },
     (e: unknown) => console.error("Couldn't recheck the session", e),
   );
@@ -288,6 +327,8 @@ export const requireSession = async (request: Request): Promise<Session> => {
   const fresh = freshSession(request);
   if (fresh) return fresh;
   const session = await check();
+  // Never answered: no loader or action goes on as the second person in the first one's page.
+  if (session === "left") return new Promise<never>(() => undefined);
   if (session === "unverified") throw redirect(accountUrls.verifyEmail());
   if (session === "offlineTooLong") throw redirect(signInUrl(request, { reason: "offline" }));
   if (session === "rateLimited") throw redirect(signInUrl(request, { reason: "rate-limited" }));
