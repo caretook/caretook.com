@@ -3,6 +3,10 @@ import type { FormEvent, ReactNode } from "react";
 import { useCallback, useRef } from "react";
 import { useSubmit } from "react-router";
 import { Card, Field, Message, Notice } from "~/components/ui/plain";
+// The site's one header and skip link, used here as they are. They stay in the marketing folder, with the
+// page list, words and look they read; the layout route (which holds the analytics hook) is never imported.
+import { MarketingHeader } from "../marketing/layout/MarketingHeader";
+import { SkipLink } from "../marketing/layout/SkipLink";
 
 // The card every signed-out account page sits in (sign-in, reset password,
 // verify email). Shared by those routes only, so it lives beside them.
@@ -33,14 +37,37 @@ export function useSubmitOnce() {
   );
 }
 
+/**
+ * The site's header above the card, so a visitor can get back to the site. Web builds only (native has no
+ * marketing pages to link to, and drops this code), and not in the installed app: hidden in CSS, so the
+ * server-rendered page never flashes it. The wrapper has no box, so the header sticks to the page's top; its
+ * text size is the marketing layout's.
+ */
+function SiteHeader() {
+  if (import.meta.env.BUILD_TARGET === "native") return null;
+  return (
+    <div className="contents text-lg [@media(display-mode:standalone)]:hidden" data-site-header>
+      <SkipLink />
+      <MarketingHeader />
+    </div>
+  );
+}
+
 export function AuthCard({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <main className="flex min-h-dvh items-center justify-center px-4 py-8">
-      <Card className="w-full max-w-sm">
-        <h1 className="text-2xl font-semibold">{title}</h1>
-        {children}
-      </Card>
-    </main>
+    <div className="flex min-h-dvh flex-col">
+      <SiteHeader />
+      <main
+        id="main"
+        tabIndex={-1}
+        className="flex flex-1 items-center justify-center px-4 py-8 focus:outline-none"
+      >
+        <Card className="w-full max-w-sm">
+          <h1 className="text-2xl font-semibold">{title}</h1>
+          {children}
+        </Card>
+      </main>
+    </div>
   );
 }
 
