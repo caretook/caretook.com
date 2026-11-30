@@ -54,6 +54,7 @@ describe("the verdict's kinds", () => {
       "components-3": ok,
       "components-4": ok,
       "components-5": ok,
+      "components-6": ok,
       build: ok,
       [job]: { result: "failure", outputs: { started: "true" } },
     };
@@ -431,6 +432,7 @@ describe("the verdict", () => {
       "components-3": ok,
       "components-4": ok,
       "components-5": ok,
+      "components-6": ok,
       build: ok,
     };
     expect(buildVerdict({ ...base, tier: "full", needs })).toMatchObject({
