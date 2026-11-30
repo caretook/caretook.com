@@ -5,6 +5,7 @@ import { UID_PROPERTY } from "./client";
 import type { CalendarItem } from "../domain/calendars/calendarItems";
 import { calendarWindow, googleWindow } from "../domain/calendars/calendarItems";
 import { dayStart, localDate } from "../domain/core/entryTiming";
+import { canChangeEntry, canLogEntry } from "../domain/timeline/entryRules";
 import { isTodoWriter, localTime } from "../domain/todos/todoRules";
 
 // What a change pulled from a member's Google calendar means for Caretook
@@ -29,8 +30,13 @@ import { isTodoWriter, localTime } from "../domain/todos/todoRules";
 //   (90 days back to 365 ahead; 90 ahead for an instance of a Google repeat,
 //   so one daily event can't flood the timeline). The next push tags it, at
 //   the member's share level (generic by default).
+// - **An Easy helper** (`entryRules`): their new event and a time change to an
+//   event they created are taken as a writer's are. Never a delete (it
+//   cancels) or a visit's detach (its series), which only writers set.
 // - **What the member's role can't do** (a viewer's edit): `overwrite`, and
 //   the next push puts our version back (a viewer's new event is removed).
+//   A todo's due day is its writers' (`isTodoWriter`): an easy role only
+//   ticks its own.
 
 /** What a pull knows of a pushed event (a `google_event_link`). */
 export type PullLink = { itemUid: string; googleEventId: string; etag: string | null };
@@ -158,18 +164,42 @@ const inHorizon = (start: GoogleEventTime, recurring: boolean, timeZone: string,
   return at >= from.getTime() && at < to.getTime();
 };
 
+/** What the rules need of who changed an item: their role, and whether they created the entry. */
+type Actor = { role: GroupRoleName; userId: string | null; createdBy: string | null };
+
+/** Whether they may cancel an event: cancelling is a field only writers set. */
+const mayCancel = ({ role }: Actor, now: Date) =>
+  canLogEntry(role, "event", { cancelledAt: now.toISOString() });
+
+/**
+ * Whether they may move an item: a todo its writers, an event whoever may
+ * edit it. Moving a visit that isn't detached takes it off its series, so it
+ * counts as writing its series, which only writers do.
+ */
+const mayMove = ({ role, userId, createdBy }: Actor, item: CalendarItem) => {
+  if (item.kind === "todo") return isTodoWriter(role);
+  const detaches = item.series && !item.series.detached;
+  return (
+    canChangeEntry({ role, userId, entry: { createdBy } }) &&
+    canLogEntry(role, "event", detaches ? { seriesId: item.series!.id } : {})
+  );
+};
+
 /**
  * What one changed Google event means. `link` is what we pushed for it (by
  * Google's event id), `item` the Caretook item that link (or the event's
  * uid) names, as it is now in the Google horizon (null when deleted, done or out of
- * it), `role` the connecting member's in the group, `timeZone` the care
- * recipient's (a new event's zone).
+ * it), `role` the connecting member's in the group and `userId` their id,
+ * `createdBy` who created the item's entry (left out: not them), `timeZone`
+ * the care recipient's (a new event's zone).
  */
 export const interpretGoogleChange = ({
   change,
   link,
   item,
   role,
+  userId = null,
+  createdBy = null,
   now,
   timeZone,
 }: {
@@ -177,10 +207,12 @@ export const interpretGoogleChange = ({
   link: PullLink | null;
   item: CalendarItem | null;
   role: GroupRoleName;
+  userId?: string | null;
+  createdBy?: string | null;
   now: Date;
   timeZone: string;
 }): GoogleChangeAction => {
-  const writer = isTodoWriter(role);
+  const actor: Actor = { role, userId, createdBy };
   const deleted = change.status === "cancelled";
 
   if (!link) {
@@ -191,7 +223,7 @@ export const interpretGoogleChange = ({
     if (!validTime(change.start)) return { type: "ignore", reason: "untimed" };
     if (!inHorizon(change.start, change.recurring, timeZone, now))
       return { type: "ignore", reason: "outsideWindow" };
-    if (!writer) return { type: "overwrite", reason: "role" };
+    if (!canLogEntry(role, "event")) return { type: "overwrite", reason: "role" };
     return newAppointment(change, change.start, change.end, timeZone);
   }
 
@@ -203,7 +235,7 @@ export const interpretGoogleChange = ({
   if (deleted) {
     if (started(item, now)) return { type: "ignore", reason: "started" };
     if (item.kind === "todo") return { type: "overwrite", reason: "todoDelete" };
-    if (!writer) return { type: "overwrite", reason: "role" };
+    if (!mayCancel(actor, now)) return { type: "overwrite", reason: "role" };
     if (item.status === "cancelled") return { type: "ignore", reason: "alreadyCancelled" };
     return { type: "cancelEntry", entryId: id, seriesDetached: !!item.series && !item.series.detached };
   }
@@ -211,7 +243,7 @@ export const interpretGoogleChange = ({
   if (!validTime(change.start)) return { type: "ignore", reason: "untimed" };
   const end = validTime(change.end) ? change.end : null;
   if (sameTimes(item, change.start, end)) return { type: "ignore", reason: "unchanged" };
-  if (!writer) return { type: "overwrite", reason: "role" };
+  if (!mayMove(actor, item)) return { type: "overwrite", reason: "role" };
   if (item.series && started(item, now)) return { type: "overwrite", reason: "pastVisit" };
 
   if (item.kind === "todo") {
