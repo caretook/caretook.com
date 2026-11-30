@@ -1,9 +1,13 @@
 import type { TimelineEntryKind } from "@caretook/data/schema";
 
+import { entries, labelWords } from "@caretook/data/i18n";
+import { entryKind } from "@caretook/data/labels/timeline";
 import { Link, useLocation } from "react-router";
 import { MemberAvatar } from "~/components/members";
 import { IconChip } from "~/components/ui";
 import { Tooltip } from "~/components/ui/tooltip";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { setAuthor, setKind } from "~/lib/timeline/timelineFilters";
 
@@ -18,7 +22,8 @@ export function KindIcon({
   /** The hover text, when the icon is inside a control that does something. Default: the kind. */
   title?: string;
 }) {
-  const { Icon, accent, look, label } = KIND_META[kind];
+  const label = labelWords({ entryKind }, kind, useWords());
+  const { Icon, accent, look } = KIND_META[kind];
   return <IconChip icon={Icon} accent={accent} look={look} size={size} title={title ?? label} />;
 }
 
@@ -44,7 +49,7 @@ const NAME_PRESS = "motion-press -mx-1 rounded-sm px-1 hover:bg-base-300 active:
  */
 export function KindFilterLink({ kind, size = "md" }: { kind: TimelineEntryKind; size?: "sm" | "md" }) {
   const { search } = useLocation();
-  const label = `Show only ${KIND_META[kind].plural.toLowerCase()}`;
+  const label = useText(entries)(`showOnly.${kind}`);
   return (
     <Link
       to={{ search: setKind(search, kind) }}
@@ -79,12 +84,13 @@ export function AuthorFilterLink({
   /** Their picture, for the circle and the tooltip. */
   image?: string | null;
 }) {
+  const t = useText(entries);
   const { search } = useLocation();
   const link = {
     to: { search: setAuthor(search, userId) },
     replace: true,
     preventScrollReset: true,
-    "aria-label": `Show only ${name}'s entries`,
+    "aria-label": t("showOnly.author", { name }),
     "data-author": userId,
   };
   if (!circle) {

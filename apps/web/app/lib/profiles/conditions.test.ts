@@ -1,8 +1,10 @@
 import type { ConditionLike } from "./conditions";
 
 import { recipientConditionContentZSchema } from "@caretook/data/schema";
+import { wordsOf } from "@caretook/data/i18n";
+import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
-import { conditionState, conditionText, sinceText } from "./conditions";
+import { conditionState, conditionText, MONTH_NAMES, monthNames, sinceText } from "./conditions";
 import { sortConditions } from "@caretook/data/domain";
 
 let n = 0;
@@ -15,6 +17,8 @@ const condition = (overrides: Partial<ConditionLike> = {}): ConditionLike => ({
   note: null,
   ...overrides,
 });
+
+const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
 
 describe("sortConditions", () => {
   it("puts active first, the most recent since first (none last), then by name", () => {
@@ -102,5 +106,24 @@ describe("a condition's content", () => {
       success: true,
       data: { name: "Gout", status: "active", sinceYear: null, sinceMonth: null, note: null },
     });
+  });
+});
+
+describe("a condition in Spanish", () => {
+  it("says its since, and its summary in parentheses", () => {
+    expect(sinceText({ sinceYear: 2015, sinceMonth: null }, SPANISH)).toBe("desde 2015");
+    expect(sinceText({ sinceYear: 2021, sinceMonth: 3 }, SPANISH)).toBe("desde marzo de 2021");
+    expect(
+      conditionText(
+        condition({ name: "Hip fracture", status: "resolved", sinceYear: 2019, sinceMonth: 3, note: "Left" }),
+        SPANISH,
+      ),
+    ).toBe("Hip fracture (resuelta; desde marzo de 2019; Left)");
+  });
+
+  it("lists the months, January first", () => {
+    expect(monthNames(SPANISH)).toHaveLength(12);
+    expect(monthNames(SPANISH)[0]).toBe("enero");
+    expect([MONTH_NAMES[0], MONTH_NAMES[11]]).toEqual(["January", "December"]);
   });
 });

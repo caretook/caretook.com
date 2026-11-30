@@ -3,7 +3,8 @@ import { userEvent } from "vitest/browser";
 import { at, fx, TEST_GROUP } from "../../../../../test/fixtures";
 import { found, stopsMoving, waitUntil } from "../../../../../test/found";
 import { historyQuery, newerEdgeQuery } from "~/lib/timeline/timeline.sync";
-import { jumpBound, jumpNotice } from "~/lib/timeline/timelineJump";
+import { jumpBound } from "~/lib/timeline/timelineJump";
+import { jumpNotice } from "~/lib/timeline/timelineJumpText";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
 import {
   button,

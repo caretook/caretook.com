@@ -37,7 +37,7 @@
 // one can't be in a chunk cycle, so a helper may import it.
 //
 // Two kinds never join a helper group, whatever the graph says: the English
-// text (packages/data/src/i18n/) and `RichText.tsx` and `entryDisplay.ts`, which
+// text (packages/data/src/i18n/) and `RichText.tsx`, `useWords.ts` and `entryDisplay.ts`, which
 // bring text with them. `app-helpers` is in the app group, so a namespace there
 // would load on every /app page rather than with the routes that use it.
 // `pnpm build:budget` checks what they hold (budget.json's `textIn`).
@@ -64,7 +64,7 @@ const OURS = /[\\/](apps[\\/]web[\\/]app|packages[\\/][\w-]+[\\/]src)[\\/]/;
 const ROUTE_OR_QUERY = /[\\/]routes[\\/](.*[\\/])?route\.tsx|\?/;
 /** Text, and what brings it along: never in a helper group (the labels have their own, below). */
 const TEXT =
-  /[\\/](packages[\\/]data[\\/]src[\\/]i18n[\\/]|apps[\\/]web[\\/]app[\\/]lib[\\/](i18n[\\/]RichText\.tsx|timeline[\\/]entryDisplay\.ts)(\?|$))/;
+  /[\\/](packages[\\/]data[\\/]src[\\/]i18n[\\/]|apps[\\/]web[\\/]app[\\/]lib[\\/](i18n[\\/](RichText\.tsx|useWords\.ts)|timeline[\\/]entryDisplay\.ts)(\?|$))/;
 /** What the entry and the root route load, before any route. */
 const STARTUP = /[\\/]apps[\\/]web[\\/]app[\\/](root|entry\.client)\.tsx(\?|$)/;
 /** The /app and group layouts: every /app page loads them. */
@@ -75,7 +75,7 @@ const LANDING = /[\\/]routes[\\/]app[\\/](layout|groups[\\/]layout|groups[\\/]ti
 /** An area's label maps (not the index, which brings them all). */
 const LABELS = /[\\/]packages[\\/]data[\\/]src[\\/]i18n[\\/]en[\\/]labels[\\/](?!index\.)(\w+)\.ts$/;
 /** The areas whose labels the /app layout reads. A list: the module graph can't tell, its barrels reach them all. */
-const LAYOUT_LABELS = ["carePeriods", "conditions", "medicationTypes", "providers", "roles", "timeline", "vitals"];
+const LAYOUT_LABELS = ["calendars", "carePeriods", "conditions", "medicationTypes", "providers", "roles", "timeline", "vitals"];
 
 /** Whether a module's static importers lead up to a module matching `target`. */
 export function reaches(target, id, getModuleInfo) {

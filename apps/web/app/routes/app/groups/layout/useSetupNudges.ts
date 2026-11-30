@@ -1,6 +1,6 @@
-import type { SetupNudge } from "@caretook/data/schema";
 import type { OfferedNudge, SetupNudgeFacts } from "~/lib/app-shell/setupNudges";
 
+import { frame } from "@caretook/data/i18n";
 import { useEffect, useMemo, useReducer, useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { dismissToast, toast } from "~/components/ui";
@@ -11,11 +11,13 @@ import { firstUnfinishedStep } from "~/lib/app-shell/groupSetup";
 import { saveSettings, useCachedSettings, useSettingsKnown } from "~/lib/app-shell/me";
 import {
   nextSetupNudge,
+  nudgeStillApplies,
   onSetupPage,
   SETUP_NUDGE_FOLLOW_UP_MS,
   SETUP_NUDGE_TIMEOUT,
   wantsConnected,
 } from "~/lib/app-shell/setupNudges";
+import { textOf } from "~/lib/i18n/text";
 import { useConnected } from "./useConnected";
 
 // The setup nudges for the group on screen: the group layout
@@ -27,16 +29,9 @@ import { useConnected } from "./useConnected";
 // `SETUP_NUDGE_FOLLOW_UP_MS` later. The device's own timing: the last time it
 // showed a nudge (local storage) and whether this browser session has shown
 // one (session storage). A shown nudge goes with its group (the layout
-// unmounts on a switch) and when a setup page opens, so its Open never points
-// at the old group's setup or new note.
-
-const MESSAGES: Record<SetupNudge, string> = {
-  help: "Want help onboarding?",
-  entry: "Log a first entry on the timeline?",
-  invite: "Invite someone to help?",
-  connect: "Connect your AI assistant?",
-  contact: "Add your contact details so others in this group can reach you?",
-};
+// unmounts on a switch), when a setup page opens and once it no longer applies
+// (its step done, or retired elsewhere), so its Open never points at the old
+// group's setup or new note, or at work already done.
 
 /** Where each nudge's Open goes. */
 const OPEN_URLS: Record<OfferedNudge, (groupId: string, facts: SetupNudgeFacts | null) => string> = {
@@ -101,8 +96,8 @@ export function useSetupNudges() {
   const navigate = useNavigate();
   const [wake, bump] = useReducer((n: number) => n + 1, 0);
   const followUpAt = useRef<number | null>(null);
-  /** The toast of the nudge this group showed, while it may still be on screen. */
-  const shownToast = useRef<string | null>(null);
+  /** The nudge this group showed and its toast, while it may still be on screen. */
+  const shownToast = useRef<{ id: string; nudge: OfferedNudge } | null>(null);
 
   const device = live && { ...live.setup, ...live.facts };
   const connected = useConnected(
@@ -111,6 +106,11 @@ export function useSetupNudges() {
   );
   const facts = useMemo(() => (live ? { ...live.setup, ...live.facts, connected } : null), [live, connected]);
   const setupPage = onSetupPage(pathname, groupId);
+  /** The facts now, for a shown nudge's Open: they can change while it's up. */
+  const latestFacts = useRef(facts);
+  useEffect(() => {
+    latestFacts.current = facts;
+  }, [facts]);
 
   useEffect(() => {
     document.addEventListener("visibilitychange", bump);
@@ -124,7 +124,7 @@ export function useSetupNudges() {
   // Its group's pages gone (another group, or left the group): its nudge goes too.
   useEffect(
     () => () => {
-      if (shownToast.current) dismissToast(shownToast.current);
+      if (shownToast.current) dismissToast(shownToast.current.id);
       shownToast.current = null;
     },
     [groupId],
@@ -133,9 +133,19 @@ export function useSetupNudges() {
   // A setup page open: the nudge pointing there no longer applies.
   useEffect(() => {
     if (!setupPage || !shownToast.current) return;
-    dismissToast(shownToast.current);
+    dismissToast(shownToast.current.id);
     shownToast.current = null;
   }, [setupPage]);
+
+  // Its step done, or retired on another device: the nudge goes too.
+  useEffect(() => {
+    const shown = shownToast.current;
+    if (!shown) return;
+    if (nudgeStillApplies(shown.nudge, { groupId, userId, role, facts, settingsKnown: known, settings }))
+      return;
+    dismissToast(shown.id);
+    shownToast.current = null;
+  }, [groupId, userId, role, facts, known, settings]);
 
   useEffect(() => {
     if (document.visibilityState === "hidden") return;
@@ -157,15 +167,24 @@ export function useSetupNudges() {
       const nudge = plan.nudge;
       markShown(userId, now);
       followUpAt.current = null;
-      const to = OPEN_URLS[nudge](groupId, facts);
-      shownToast.current = toast({
-        message: MESSAGES[nudge],
+      const t = textOf(frame);
+      // The last one can still be up (held by hover, a newer toast or the device asleep): this one replaces it.
+      if (shownToast.current) dismissToast(shownToast.current.id);
+      const id = toast({
+        message: t(`nudge.${nudge}`),
         timeout: SETUP_NUDGE_TIMEOUT,
         data: { "data-setup-nudge": nudge },
-        action: { label: "Open", onAction: () => void navigate(to) },
-        secondAction: {
-          label: "Don't ask again",
+        action: {
+          label: t("nudge.open"),
           onAction: () => {
+            shownToast.current = null;
+            void navigate(OPEN_URLS[nudge](groupId, latestFacts.current));
+          },
+        },
+        secondAction: {
+          label: t("nudge.never"),
+          onAction: () => {
+            shownToast.current = null;
             followUpAt.current = Date.now() + SETUP_NUDGE_FOLLOW_UP_MS;
             void saveSettings(userId, { groupSetup: { [groupId]: { retired: [nudge] } } }).catch(
               () => undefined,
@@ -174,6 +193,7 @@ export function useSetupNudges() {
           },
         },
       });
+      shownToast.current = { id, nudge };
       // Look again, to set the next slot's timer.
       bump();
       return;

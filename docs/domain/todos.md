@@ -1,6 +1,6 @@
 # Todos
 
-PRD: [`tasks-prd`](../../plans/tasks-prd.md). A todo: title, assignee, due day and time, done, notes, links. **Not entries:** completing one writes none.
+PRD: `tasks`. A todo: title, assignee, due day and time, done, notes, links. **Not entries:** completing one writes none.
 
 ## The table and its rules
 

@@ -1,7 +1,8 @@
 import type { ProviderStatus, ProviderType } from "@caretook/data/schema";
 
-import { REMOVED_PROVIDER } from "./entryProviders";
-import { compareProviders, fold, matchesQuery, PROVIDER_TYPE_META, queryTokens } from "./providerDirectory";
+import { ENGLISH, providerParts, shellText, type Words } from "@caretook/data/i18n";
+import { compareProviders, fold, matchesQuery, queryTokens } from "./providerDirectory";
+import { providerDescription } from "./providerText";
 
 // The provider pickers' pure parts (the medication form's prescriber and
 // pharmacy, a condition's diagnosed by and managed by): which of the group's
@@ -23,6 +24,9 @@ export type PickableProvider = {
 /** How many choices a picker lists at most. */
 export const PICKER_LIMIT = 20;
 
+/** Who a picker picks, which its words depend on. */
+export type ProviderNoun = "provider" | "prescriber" | "pharmacy";
+
 /** Which providers a picker offers, by type. */
 export type ProviderFit = (type: string) => boolean;
 
@@ -38,6 +42,7 @@ export const pickerOptions = (
   fits: ProviderFit,
   text: string,
   { limit = PICKER_LIMIT, exclude = [] }: { limit?: number; exclude?: readonly string[] } = {},
+  words: Words = ENGLISH,
 ) => {
   const names = new Map(providers.filter((p) => !p.deletedAt).map((p) => [p.id, p.name]));
   const tokens = queryTokens(text);
@@ -46,12 +51,11 @@ export const pickerOptions = (
     .filter((p) => matchesQuery(p, tokens, p.practiceId ? names.get(p.practiceId) : null))
     .sort(compareProviders)
     .slice(0, limit)
-    .map((p) => {
-      const practice = p.practiceId ? names.get(p.practiceId) : null;
-      const what = p.specialty || PROVIDER_TYPE_META[p.type].label;
-      const parts = [what, practice, p.status === "past" ? "Past" : null].filter(Boolean);
-      return { id: p.id, label: p.name, description: parts.join(" · ") };
-    });
+    .map((p) => ({
+      id: p.id,
+      label: p.name,
+      description: providerDescription(p, p.practiceId ? names.get(p.practiceId) : null, words),
+    }));
 };
 
 /**
@@ -72,8 +76,12 @@ export const canAddPicked = (
 };
 
 /** What a chosen provider's chip says: its name, "Removed provider" once deleted, "(new)" before it's saved. */
-export const chosenLabel = (name: string, { deleted = false, isNew = false } = {}) =>
-  isNew ? `${name} (new)` : deleted ? REMOVED_PROVIDER : name;
+export const chosenLabel = (name: string, { deleted = false, isNew = false } = {}, words: Words = ENGLISH) =>
+  isNew
+    ? words.of(providerParts)("picker.unsaved", { name })
+    : deleted
+      ? words.of(shellText)("removedProvider")
+      : name;
 
 /** Who can diagnose or manage a condition: anyone but a pharmacy. */
 export const fitsCondition: ProviderFit = (type) => type !== "pharmacy";

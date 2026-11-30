@@ -31,6 +31,7 @@ import {
   reminderOverrideModel,
   symptomTypeModel,
   tagModel,
+  timelineEntryMemberModel,
   timelineEntryModel,
   timelineEntryProviderModel,
   timelineEntryTodoModel,
@@ -108,6 +109,9 @@ export const EXPORT_SPEC = {
     }),
     timelineEntryTodoSchema: table(timelineEntryTodoModel, {
       parents: { entryId: "timelineEntrySchema", todoId: "todoSchema" },
+    }),
+    timelineEntryMemberSchema: table(timelineEntryMemberModel, {
+      parents: { entryId: "timelineEntrySchema" },
     }),
     todoSchema: table(todoModel),
     tagSchema: table(tagModel),

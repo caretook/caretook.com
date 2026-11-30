@@ -4,6 +4,8 @@ import type { LocalProvider } from "~/lib/providers/providers.sync";
 
 import { useEffect, useId, useRef, useState } from "react";
 import { useFetcher } from "react-router";
+import { common, labelWords, providerParts, providerShell } from "@caretook/data/i18n";
+import { providerType } from "@caretook/data/labels/providers";
 import { PROVIDER_LIMITS, PROVIDER_TYPES } from "@caretook/data/schema";
 import { PhoneFields } from "~/components/contact";
 import {
@@ -16,39 +18,13 @@ import {
   Message,
   revealField,
 } from "~/components/ui";
-import { PROVIDER_TYPE_META } from "~/lib/providers/providerDirectory";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { PHONE_LABELS } from "~/lib/providers/contactActions";
 import { SPECIALTY_SUGGESTIONS } from "~/lib/providers/specialties";
 import { FIELD, hasPractice } from "~/lib/providers/providerFormData";
 
-/** What the specialty field is called, and an example, per type. */
-const SPECIALTY: Record<ProviderType, { label: string; placeholder: string }> = {
-  clinician: { label: "Specialty", placeholder: "e.g. Cardiology" },
-  practice: { label: "Kind of place", placeholder: "e.g. Family medicine clinic" },
-  pharmacy: { label: "Kind of pharmacy", placeholder: "e.g. Retail, mail order" },
-  other: { label: "Role", placeholder: "e.g. Home health aide" },
-};
-
-const NAME_PLACEHOLDER: Record<ProviderType, string> = {
-  clinician: "e.g. Dr. Jane Smith",
-  practice: "e.g. Westside Family Medicine",
-  pharmacy: "e.g. Main Street Pharmacy",
-  other: "e.g. Sam (neighbor)",
-};
-
-/** A provider phone's label choices (before Custom), from the labels people use. */
-const PHONE_LABELS = [
-  "Office",
-  "Mobile",
-  "Front desk",
-  "Nurse line",
-  "After hours",
-  "Refills",
-  "Fax",
-] as const;
-
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
-
-const TYPE_OPTIONS = PROVIDER_TYPES.map((t) => ({ value: t, label: PROVIDER_TYPE_META[t].label }));
 
 /**
  * Add or edit a provider. Posts to the clientAction of the route it's on
@@ -78,6 +54,10 @@ export function ProviderForm({
   /** Editing: asks to delete the provider. */
   onDelete?: () => void;
 }) {
+  const t = useText(providerParts);
+  const shell = useText(providerShell);
+  const tCommon = useText(common);
+  const words = useWords();
   const fetcher = useFetcher<ActionResult | CreateResult>();
   const formRef = useRef<HTMLFormElement>(null);
   const [type, setType] = useState<ProviderType>(provider?.type ?? initialType);
@@ -102,7 +82,6 @@ export function ProviderForm({
   // A practice that's gone (deleted since) still shows, so saving doesn't drop it unasked.
   const currentPractice = provider?.practiceId ?? draft?.practiceId ?? "";
   const missingPractice = !!currentPractice && !choices.some((p) => p.id === currentPractice);
-  const meta = SPECIALTY[type];
   const general = result && !result.ok && issues.length === 0 ? result.error : undefined;
   // More is marked when it holds a value the provider (or a quick-entry draft) brought.
   const moreHasContent = !!(
@@ -119,44 +98,47 @@ export function ProviderForm({
       <input type="hidden" name="intent" value={provider ? "update" : "create"} />
 
       <FormTabs
-        label="Provider sections"
+        label={t("form.sections")}
         tabs={[
           {
             id: "essentials",
-            label: "Essentials",
+            label: t("form.essentials"),
             panel: (
               <div className="space-y-1">
                 <ChoiceGroup
                   name={FIELD.type}
-                  label="Type"
-                  options={TYPE_OPTIONS}
+                  label={t("form.type")}
+                  options={PROVIDER_TYPES.map((value) => ({
+                    value,
+                    label: labelWords({ providerType }, value, words),
+                  }))}
                   value={type}
                   onChange={setType}
                   error={issueFor(issues, "type")}
                   required
                 />
 
-                <Field label="Name" kind="input" error={issueFor(issues, "name")} required>
+                <Field label={t("form.name")} kind="input" error={issueFor(issues, "name")} required>
                   {(control) => (
                     <input
                       {...control}
                       name={FIELD.name}
                       maxLength={PROVIDER_LIMITS.name}
                       defaultValue={provider?.name ?? draft?.name ?? ""}
-                      placeholder={NAME_PLACEHOLDER[type]}
+                      placeholder={t(`form.nameHint.${type}`)}
                       autoComplete="off"
                     />
                   )}
                 </Field>
 
-                <Field label={meta.label} kind="input" error={issueFor(issues, "specialty")}>
+                <Field label={t(`form.specialty.${type}`)} kind="input" error={issueFor(issues, "specialty")}>
                   {(control) => (
                     <input
                       {...control}
                       name={FIELD.specialty}
                       maxLength={PROVIDER_LIMITS.specialty}
                       defaultValue={provider?.specialty ?? draft?.specialty ?? ""}
-                      placeholder={meta.placeholder}
+                      placeholder={t(`form.specialtyHint.${type}`)}
                       autoComplete="off"
                       list={specialtyListId}
                     />
@@ -170,17 +152,18 @@ export function ProviderForm({
                 </datalist>
 
                 {hasPractice(type) && (
-                  <Field label="Practice" kind="select" error={issueFor(issues, "practiceId")}>
+                  <Field label={t("form.practice")} kind="select" error={issueFor(issues, "practiceId")}>
                     {(control) => (
                       <select {...control} name={FIELD.practiceId} defaultValue={currentPractice}>
-                        <option value="">None</option>
+                        <option value="">{t("form.practiceNone")}</option>
                         {choices.map((p) => (
                           <option key={p.id} value={p.id}>
-                            {p.name}
-                            {p.type === "pharmacy" ? " (pharmacy)" : ""}
+                            {p.type === "pharmacy" ? t("form.practicePharmacy", { name: p.name }) : p.name}
                           </option>
                         ))}
-                        {missingPractice && <option value={currentPractice}>(removed practice)</option>}
+                        {missingPractice && (
+                          <option value={currentPractice}>{t("form.practiceRemoved")}</option>
+                        )}
                       </select>
                     )}
                   </Field>
@@ -198,11 +181,11 @@ export function ProviderForm({
           },
           {
             id: "more",
-            label: "More",
+            label: t("form.more"),
             hasContent: moreHasContent,
             panel: (
               <div className="space-y-1">
-                <Field label="Email" kind="input" error={issueFor(issues, "email")}>
+                <Field label={t("form.email")} kind="input" error={issueFor(issues, "email")}>
                   {(control) => (
                     <input
                       {...control}
@@ -216,7 +199,7 @@ export function ProviderForm({
                   )}
                 </Field>
 
-                <Field label="Address" kind="textarea" error={issueFor(issues, "address")}>
+                <Field label={t("form.address")} kind="textarea" error={issueFor(issues, "address")}>
                   {(control) => (
                     <textarea
                       {...control}
@@ -228,7 +211,7 @@ export function ProviderForm({
                   )}
                 </Field>
 
-                <Field label="Website" kind="input" error={issueFor(issues, "website")}>
+                <Field label={t("form.website")} kind="input" error={issueFor(issues, "website")}>
                   {(control) => (
                     <input
                       {...control}
@@ -236,24 +219,24 @@ export function ProviderForm({
                       inputMode="url"
                       maxLength={PROVIDER_LIMITS.website}
                       defaultValue={provider?.website ?? ""}
-                      placeholder="e.g. clinic.example"
+                      placeholder={t("form.websiteHint")}
                       autoComplete="off"
                     />
                   )}
                 </Field>
 
                 <fieldset className="fieldset gap-2 pt-2">
-                  <legend className="sr-only">Status</legend>
+                  <legend className="sr-only">{t("form.status")}</legend>
                   <CheckField
                     name={FIELD.isPrimary}
-                    label="Primary"
-                    help="Pinned at the top of the list"
+                    label={t("primary")}
+                    help={t("form.primaryHelp")}
                     defaultChecked={provider?.isPrimary ?? false}
                   />
                   <CheckField
                     name={FIELD.past}
-                    label="Past"
-                    help="No longer seen; listed under Past providers"
+                    label={shell("past")}
+                    help={t("form.pastHelp")}
                     defaultChecked={provider?.status === "past"}
                   />
                 </fieldset>
@@ -269,14 +252,14 @@ export function ProviderForm({
       <div className="flex flex-wrap items-end gap-2">
         {onDelete && (
           <Button variant="dangerQuiet" onClick={onDelete}>
-            Delete provider
+            {t("form.delete")}
           </Button>
         )}
         <FormFooter
           className="ms-auto"
-          submitLabel={provider ? "Save" : "Add provider"}
+          submitLabel={provider ? tCommon("actions.save") : t("form.add")}
           busy={busy}
-          cancel={onCancel ? { label: "Cancel", onCancel } : undefined}
+          cancel={onCancel ? { label: tCommon("kit.cancel"), onCancel } : undefined}
         />
       </div>
     </fetcher.Form>

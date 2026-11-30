@@ -4,7 +4,7 @@ import type { DeviceRow, careGroupMembers, users } from "../sync/schema";
 import type { EmergencySave } from "../profiles/emergencyList";
 import type { OutsideContact } from "@caretook/data/schema";
 
-import { emergencyMatches } from "../profiles/emergencyList";
+import { emergencyMatches } from "../profiles/emergencyMatches";
 import { toRecipientDetails } from "../profiles/recipientDetails";
 import { loadRecipientDetailsRows } from "../profiles/recipientDetails.sync";
 import { readRows } from "../timeline/timeline.sync";

@@ -1,6 +1,6 @@
 # Marketing site
 
-The marketing site's rules and decisions. PRDs: [`marketing`](../../plans/marketing-prd.md), [`marketing-2`](../../plans/marketing-2-prd.md), [`marketing-3`](../../plans/marketing-3-prd.md).
+The marketing site's rules and decisions. PRDs: `marketing`, `marketing-2`, `marketing-3`.
 
 - **Web only:** a `marketing` layout route (`routes/marketing/layout/`) in `routes.ts`'s web-only list, with `/`, `/features`, `/faq`, `/about`, `/contact`, `/privacy`, `/terms`, `/health-data-privacy`, `/accessibility`, plus `sitemap.xml` and `robots.txt` resource routes. Native's `/` still redirects to `/app`. Marketing code never imports from `routes/app/`, `lib/sync/` or the editor.
 - **Prerendered:** `react-router.config.ts` prerenders `PRERENDER_PATHS` for the web target only.

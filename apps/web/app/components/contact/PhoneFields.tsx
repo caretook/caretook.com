@@ -1,10 +1,15 @@
 import type { FieldIssue } from "~/lib/core/api";
 
+import { providerParts, providerShell } from "@caretook/data/i18n";
 import { PROVIDER_LIMITS } from "@caretook/data/schema";
 import { Plus, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button, Field, IconButton } from "~/components/ui";
 import { PHONE_FIELD } from "~/lib/core/contactForm";
+import { useMessageText } from "~/lib/i18n/errorText";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { phoneLabelText } from "~/lib/providers/contactActions";
 
 type PhoneRow = { key: number; label: string; number: string };
 
@@ -34,6 +39,8 @@ function LabelSelect({
   initial: string;
   error: string | undefined;
 }) {
+  const t = useText(providerParts);
+  const words = useWords();
   const [choice, setChoice] = useState(() => (!initial || options.includes(initial) ? initial : CUSTOM));
   const custom = choice === CUSTOM;
   const customRef = useRef<HTMLInputElement>(null);
@@ -44,7 +51,12 @@ function LabelSelect({
 
   return (
     <div className="w-32 shrink-0 space-y-1" data-phone-label>
-      <Field label={`Phone ${n} label`} labelHidden kind="select" error={custom ? undefined : error}>
+      <Field
+        label={t("phones.label", { number: n })}
+        labelHidden
+        kind="select"
+        error={custom ? undefined : error}
+      >
         {(control) => (
           <select
             {...control}
@@ -55,18 +67,18 @@ function LabelSelect({
               setChoice(e.target.value);
             }}
           >
-            <option value="">No label</option>
+            <option value="">{t("phones.noLabel")}</option>
             {options.map((o) => (
               <option key={o} value={o}>
-                {o}
+                {phoneLabelText(o, words)}
               </option>
             ))}
-            <option value={CUSTOM}>Custom</option>
+            <option value={CUSTOM}>{t("phones.custom")}</option>
           </select>
         )}
       </Field>
       {custom && (
-        <Field label={`Phone ${n} custom label`} labelHidden kind="input" error={error}>
+        <Field label={t("phones.customLabel", { number: n })} labelHidden kind="input" error={error}>
           {(control) => (
             <input
               {...control}
@@ -74,7 +86,7 @@ function LabelSelect({
               name={PHONE_FIELD.label}
               maxLength={PROVIDER_LIMITS.phoneLabel}
               defaultValue={options.includes(initial) ? "" : initial}
-              placeholder="Label"
+              placeholder={t("phones.labelHint")}
               autoComplete="off"
             />
           )}
@@ -97,7 +109,7 @@ function LabelSelect({
 export function PhoneFields({
   initial,
   issues,
-  labelPlaceholder = "Office",
+  labelPlaceholder,
   labelOptions,
 }: {
   initial: readonly { label: string; number: string }[] | undefined;
@@ -105,6 +117,9 @@ export function PhoneFields({
   labelPlaceholder?: string;
   labelOptions?: readonly string[];
 }) {
+  const t = useText(providerParts);
+  const shell = useText(providerShell);
+  const said = useMessageText();
   const id = useId();
   const [phones, setPhones] = useState<PhoneRow[]>(() =>
     initial ? initial.map((p) => phoneRow(p.label, p.number)) : [phoneRow()],
@@ -116,7 +131,7 @@ export function PhoneFields({
 
   return (
     <fieldset className="fieldset" aria-describedby={countError ? countErrorId : undefined}>
-      <legend className="fieldset-legend">Phone numbers</legend>
+      <legend className="fieldset-legend">{t("phones.title")}</legend>
       <ul className="space-y-2" data-phones>
         {phones.map((phone, i) => {
           const n = i + 1;
@@ -131,7 +146,7 @@ export function PhoneFields({
                 />
               ) : (
                 <Field
-                  label={`Phone ${n} label`}
+                  label={t("phones.label", { number: n })}
                   labelHidden
                   kind="input"
                   error={issueFor(issues, `phones.${i}.label`)}
@@ -143,14 +158,14 @@ export function PhoneFields({
                       name={PHONE_FIELD.label}
                       maxLength={PROVIDER_LIMITS.phoneLabel}
                       defaultValue={phone.label}
-                      placeholder={labelPlaceholder}
+                      placeholder={labelPlaceholder ?? shell("phone.office")}
                       autoComplete="off"
                     />
                   )}
                 </Field>
               )}
               <Field
-                label={`Phone ${n} number`}
+                label={t("phones.number", { number: n })}
                 labelHidden
                 kind="input"
                 error={issueFor(issues, `phones.${i}.number`)}
@@ -163,13 +178,13 @@ export function PhoneFields({
                     type="tel"
                     maxLength={PROVIDER_LIMITS.phoneNumber}
                     defaultValue={phone.number}
-                    placeholder="(555) 010-0000"
+                    placeholder={t("phones.numberHint")}
                     autoComplete="off"
                   />
                 )}
               </Field>
               <IconButton
-                label={`Remove phone ${n}`}
+                label={t("phones.remove", { number: n })}
                 icon={X}
                 className="shrink-0"
                 onPress={() => setPhones((rows) => rows.filter((r) => r.key !== phone.key))}
@@ -186,13 +201,15 @@ export function PhoneFields({
           disabled={full}
           onClick={() => setPhones((rows) => [...rows, phoneRow()])}
         >
-          Add a phone number
+          {t("phones.add")}
         </Button>
-        {full && <span className="text-muted text-sm">{PROVIDER_LIMITS.phones} numbers is the most</span>}
+        {full && (
+          <span className="text-muted text-sm">{t("phones.full", { number: PROVIDER_LIMITS.phones })}</span>
+        )}
       </div>
       {countError && (
         <p id={countErrorId} className="text-error-ink text-sm">
-          {countError}
+          {said(countError)}
         </p>
       )}
     </fieldset>

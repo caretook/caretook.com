@@ -1,53 +1,31 @@
-import type { ContactPhone, ContactValues, SharedField } from "@caretook/data/schema";
+import type { ContactValues, SharedField } from "@caretook/data/schema";
 import type { ContactAction } from "../providers/contactActions";
 import { formString } from "../core/form";
 
-import { callAction, mailtoHref, mapsHref, textAction } from "../providers/contactActions";
+import { callAction, mailtoHref, mapsHref, phoneLabelText, textAction } from "../providers/contactActions";
 import type { SharedContact } from "@caretook/data/domain";
 import { SHARED_FIELDS } from "@caretook/data/domain";
+import { careText, labelWords, listWords, type Words } from "@caretook/data/i18n";
+import { activeWords } from "../i18n/useWords";
 import { sharedField } from "@caretook/data/labels/profiles";
+import { parseJson, parsePhones } from "./phones";
 
 // Members' contact details on a group's Members page (profiles): what each
 // member shares with the group (the synced `member_contact_share` row) as
 // links, and your own choices for the group ("What this group sees"). Pure,
 // so web:unit tests it.
 
-/** What each shareable field is called. */
-export const SHARED_FIELD_LABELS: Record<SharedField, string> = sharedField;
+/** Below the choices: where the values come from, and that nothing else is shown. English: a screen says `careText`'s `sharing.help`. */
+export const SHARING_HELP = careText.text.sharing.help;
 
-/** Below the choices: where the values come from, and that nothing else is shown. */
-export const SHARING_HELP = "Only what you tick is shown to this group. Your sign-in email is never shown.";
-
-/** Your own row with no contact details saved: where to add them. */
-export const NO_CONTACT_YET = "You haven't added any contact details yet.";
-
-const parseJson = (text: string | null | undefined): unknown => {
-  if (!text) return null;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return null;
-  }
-};
+/** Your own row with no contact details saved: where to add them. English: `careText`'s `sharing.noContactYet`. */
+export const NO_CONTACT_YET = careText.text.sharing.noContactYet;
 
 /** A membership's `shared_fields` (JSON text on the device): the known fields, in order. */
 export const parseSharedFields = (text: string | null | undefined): SharedField[] => {
   const value = parseJson(text);
   if (!Array.isArray(value)) return [];
   return SHARED_FIELDS.filter((field) => value.some((v) => v === field));
-};
-
-/** Phones as JSON text on the device: the well-formed ones. */
-export const parsePhones = (text: string | null | undefined): ContactPhone[] => {
-  const value = parseJson(text);
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((p: unknown) => {
-    if (typeof p !== "object" || p === null) return [];
-    const { label, number } = p as { label?: unknown; number?: unknown };
-    return typeof number === "string" && number.trim()
-      ? [{ label: typeof label === "string" ? label : "", number }]
-      : [];
-  });
 };
 
 /** A member's share row's columns, as the device has them. */
@@ -90,24 +68,29 @@ const oneLine = (address: string) =>
  * A member's shared details as links: each number (call, with a text action
  * beside it), then the email and the address (maps). Only what makes a link.
  */
-export const memberContactLines = (name: string, share: SharedContact): MemberContactLine[] => {
+export const memberContactLines = (
+  name: string,
+  share: SharedContact,
+  words: Words = activeWords(),
+): MemberContactLine[] => {
+  const t = words.of(careText);
   const lines: MemberContactLine[] = [];
   for (const phone of share.phones ?? []) {
-    const action = callAction(name, phone);
+    const action = callAction(name, phone, words);
     if (!action) continue;
     lines.push({
       field: "phones",
       action,
       text: phone.number.trim(),
-      caption: phone.label.trim() || null,
-      sms: textAction(name, phone),
+      caption: phoneLabelText(phone.label, words) || null,
+      sms: textAction(name, phone, words),
     });
   }
   const mailto = share.email ? mailtoHref(share.email) : null;
   if (share.email && mailto)
     lines.push({
       field: "email",
-      action: { kind: "email", href: mailto, label: `Email ${name}`, value: share.email },
+      action: { kind: "email", href: mailto, label: t("contact.email", { name }), value: share.email },
       text: share.email.trim(),
       caption: null,
       sms: null,
@@ -116,7 +99,7 @@ export const memberContactLines = (name: string, share: SharedContact): MemberCo
   if (share.address && maps)
     lines.push({
       field: "address",
-      action: { kind: "map", href: maps, label: `Open ${name}'s address in maps`, value: share.address },
+      action: { kind: "map", href: maps, label: t("contact.map", { name }), value: share.address },
       text: oneLine(share.address),
       caption: null,
       sms: null,
@@ -155,10 +138,11 @@ const preview = (contact: ContactValues, field: SharedField) =>
 export const sharingOptions = (
   contact: ContactValues,
   sharedFields: readonly SharedField[],
+  words: Words = activeWords(),
 ): SharingOption[] =>
   SHARED_FIELDS.filter((field) => hasValue(contact, field)).map((field) => ({
     field,
-    label: SHARED_FIELD_LABELS[field],
+    label: labelWords({ sharedField }, field, words),
     preview: preview(contact, field),
     checked: sharedFields.includes(field),
   }));
@@ -175,9 +159,9 @@ export const sharingFromForm = (form: FormData) => {
 };
 
 /** "Shares phone numbers and address with this group", or that nothing is shared. */
-export const sharedSummary = (fields: readonly SharedField[]) => {
-  if (fields.length === 0) return "You share nothing with this group.";
-  const names = fields.map((f) => SHARED_FIELD_LABELS[f].toLowerCase());
-  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-  return `You share your ${list} with this group.`;
+export const sharedSummary = (fields: readonly SharedField[], words: Words = activeWords()) => {
+  const t = words.of(careText);
+  if (fields.length === 0) return t("sharing.nothing");
+  const names = fields.map((field) => t(`sharing.yours.${field}`));
+  return t("sharing.summary", { fields: listWords(names, words) });
 };

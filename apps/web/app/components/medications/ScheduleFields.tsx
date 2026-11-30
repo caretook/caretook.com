@@ -4,10 +4,14 @@ import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { MedicationSchedule, ScheduleSlot } from "@caretook/data/schema";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { medications } from "@caretook/data/i18n";
 import { MEDICATION_LIMITS, scheduleText } from "@caretook/data/schema";
 import { Button, ChoiceGroup, Field, TITLE_SECTION } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { localTimeZone } from "~/lib/core/format";
+import { useMessageText } from "~/lib/i18n/errorText";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { FIELD } from "~/lib/medications/medicationFormData";
 import { initialSlots } from "~/lib/medications/scheduleSlots";
 import { IntervalFields } from "./IntervalFields";
@@ -15,11 +19,7 @@ import { SetTimesFields } from "./SetTimesFields";
 
 type ScheduleType = MedicationSchedule["type"];
 
-const TYPE_OPTIONS = [
-  { value: "scheduled", label: "At set times" },
-  { value: "interval", label: "Every few hours" },
-  { value: "asNeeded", label: "As needed" },
-] as const satisfies readonly { value: ScheduleType; label: string }[];
+const TYPES = ["scheduled", "interval", "asNeeded"] as const satisfies readonly ScheduleType[];
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
 /** An issue shown inside the set times overlay. */
@@ -75,6 +75,9 @@ export function ScheduleFields({
   /** Editing: what Every few hours' Next dose at starts from (`intervalAnchors`). */
   intervalAnchors?: IntervalAnchors | null;
 }) {
+  const t = useText(medications);
+  const words = useWords();
+  const said = useMessageText();
   const [type, setType] = useState<ScheduleType>(initial?.type ?? "asNeeded");
   const [start] = useState(() => initialSlots(initial, passes));
   const [ticked, setTicked] = useState(start.passes);
@@ -93,7 +96,7 @@ export function ScheduleFields({
   // Schedule times are the recipient's, so a new one starts at their current hour.
   const zone = useGroup().recipient?.timeZone ?? localTimeZone();
   const live = passes.filter((p) => !p.deletedAt);
-  const everyDay = zoneNote ? `Every day. ${zoneNote}.` : "Every day.";
+  const everyDay = zoneNote ? t("schedule.everyDayZone", { note: zoneNote }) : t("schedule.everyDay");
   const slots: ScheduleSlot[] = [
     ...live.flatMap((p) =>
       ticked[p.id] ? [{ passId: p.id, amount: ticked[p.id]?.amount.trim() || undefined }] : [],
@@ -106,8 +109,8 @@ export function ScheduleFields({
     <div className="space-y-1" data-schedule>
       <ChoiceGroup
         name={FIELD.scheduleType}
-        label="Schedule"
-        options={TYPE_OPTIONS}
+        label={t("schedule.title")}
+        options={TYPES.map((value) => ({ value, label: t(`schedule.${value}`) }))}
         value={type}
         onChange={(next) => {
           openNext.current = next === "scheduled";
@@ -122,13 +125,13 @@ export function ScheduleFields({
             <div className="min-w-0 text-sm">
               <p data-schedule-summary-text>
                 {slots.length
-                  ? scheduleText({ type: "scheduled", slots }, live, dose)
-                  : "No times chosen yet."}
+                  ? scheduleText({ type: "scheduled", slots }, live, dose, words)
+                  : t("schedule.noTimes")}
               </p>
               <p className="text-muted">{everyDay}</p>
               {overlayError && (
                 <p className="text-error-ink" data-schedule-summary-error>
-                  {overlayError}
+                  {said(overlayError)}
                 </p>
               )}
             </div>
@@ -139,7 +142,7 @@ export function ScheduleFields({
               aria-haspopup="dialog"
               data-edit-schedule=""
             >
-              {slots.length ? "Edit times" : "Choose times"}
+              {slots.length ? t("schedule.edit") : t("schedule.choose")}
             </Button>
           </div>
           {start.unknown.map((passId) => (
@@ -156,7 +159,7 @@ export function ScheduleFields({
           >
             <div className="modal-box space-y-1">
               <h2 id={`${id}-title`} className={TITLE_SECTION}>
-                At set times
+                {t("schedule.scheduled")}
               </h2>
               <p className="text-muted text-sm">{everyDay}</p>
               <SetTimesFields
@@ -165,14 +168,14 @@ export function ScheduleFields({
                 setTicked={setTicked}
                 times={times}
                 setTimes={setTimes}
-                placeholder={dose.trim() || "Usual dose"}
+                placeholder={dose.trim() || t("schedule.usualDose")}
                 passesHref={passesHref}
                 zone={zone}
                 issues={issues}
               />
               <div className="modal-action">
                 <Button variant="primary" onClick={() => overlay.current?.close()} data-schedule-done="">
-                  Done
+                  {t("schedule.done")}
                 </Button>
               </div>
             </div>
@@ -188,8 +191,8 @@ export function ScheduleFields({
         />
       ) : (
         <Field
-          label="Most in a day"
-          help="Logging past it shows a warning, never a block."
+          label={t("schedule.most")}
+          help={t("schedule.mostHelp")}
           error={issueFor(issues, "schedule.maxPerDay")}
         >
           {(control) => (

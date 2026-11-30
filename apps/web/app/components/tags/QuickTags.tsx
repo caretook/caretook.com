@@ -1,10 +1,12 @@
 import type { TagTarget } from "@caretook/data/schema";
 
+import { tags as tagText } from "@caretook/data/i18n";
 import { canTagRecord } from "@caretook/data/schema";
 import { TagPlus } from "lucide-react";
 import { useState } from "react";
 import { Button, Message, toast } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
 import { tagRecord, untagRecord } from "~/lib/tags/tags.sync";
 import { TagChips } from "./TagChips";
@@ -66,6 +68,7 @@ function QuickTagsView({
   className = "",
 }: QuickTagsProps & { tags: readonly QuickTag[] }) {
   const group = useGroup();
+  const t = useText(tagText);
   const picker = useTagPicker();
   const [error, setError] = useState<string | null>(null);
   const editable = !readOnly && canTagRecord(group.role, { target, createdBy }, group.userId);
@@ -81,7 +84,7 @@ function QuickTagsView({
       return;
     }
     toast({
-      message: `Removed ${tag.name}`,
+      message: t("chips.removed", { name: tag.name }),
       undo: () =>
         void tagRecord(db, tag.id, target, recordId).then((back) => setError(back.ok ? null : back.error)),
       data: { "data-tag-removed": tag.id },
@@ -92,14 +95,14 @@ function QuickTagsView({
       <TagChips
         tags={tags}
         max={max}
-        onRemove={(t) => void remove(t)}
+        onRemove={(tag) => void remove(tag)}
         onMore={pick}
         add={
           <Button
             variant="ghost"
             size="xs"
             icon={TagPlus}
-            label="Add tag"
+            label={t("chips.add")}
             onClick={pick}
             aria-haspopup="dialog"
             data-quick-tag-add=""

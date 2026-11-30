@@ -1,10 +1,12 @@
 import type { TagTarget } from "@caretook/data/schema";
 
+import { tags as tagText } from "@caretook/data/i18n";
 import { canCreateTag, canRenameTag } from "@caretook/data/schema";
 import { Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { Button, CheckField, EmptyState, Field, IconButton, Message, Sheet } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
 import { exactTag, matchingTags, newTagName } from "~/lib/tags/tagPicker";
 import { createTag, tagRecord, untagRecord } from "~/lib/tags/tags.sync";
@@ -34,9 +36,10 @@ export function TagPickerSheet({
   onClose,
 }: TagPickerTarget & { onClose: () => void }) {
   const group = useGroup();
+  const t = useText(tagText);
   const tags = useGroupTags(group.id);
   const linked = useLoadedRecordTags(target, recordId);
-  const on = new Set((linked ?? []).map((t) => t.id));
+  const on = new Set((linked ?? []).map((tag) => tag.id));
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -71,7 +74,7 @@ export function TagPickerSheet({
   };
 
   return (
-    <Sheet isOpen onOpenChange={(open) => !open && onClose()} title={`Tags: ${label}`}>
+    <Sheet isOpen onOpenChange={(open) => !open && onClose()} title={t("picker.title", { record: label })}>
       <form
         className="space-y-3"
         data-tag-picker=""
@@ -80,7 +83,7 @@ export function TagPickerSheet({
           submit();
         }}
       >
-        <Field label={canAdd ? "Find or add a tag" : "Find a tag"} kind="input">
+        <Field label={canAdd ? t("picker.findOrAdd") : t("picker.find")} kind="input">
           {(control) => (
             <input
               {...control}
@@ -95,35 +98,35 @@ export function TagPickerSheet({
         </Field>
         {adding && (
           <Button variant="secondary" size="sm" icon={Plus} type="submit" data-tag-add="">
-            {`Add “${adding}”`}
+            {t("picker.add", { name: adding })}
           </Button>
         )}
         {error && <Message tone="error">{error}</Message>}
         {!linked ? null : shown.length > 0 ? (
-          <ul className="space-y-2" aria-label="The group's tags" data-tag-list="">
-            {shown.map((t) => (
-              <li key={t.id}>
-                {editing === t.id ? (
-                  <TagEditor tag={t} role={group.role} onDone={() => setEditing(null)} />
+          <ul className="space-y-2" aria-label={t("picker.list")} data-tag-list="">
+            {shown.map((tag) => (
+              <li key={tag.id}>
+                {editing === tag.id ? (
+                  <TagEditor tag={tag} role={group.role} onDone={() => setEditing(null)} />
                 ) : (
                   <div className="flex items-center justify-between gap-2">
                     <CheckField
                       label={
                         <span className="inline-flex min-w-0 items-center gap-2">
-                          <TagSwatch color={t.color} />
-                          <span className="min-w-0 break-words">{t.name}</span>
+                          <TagSwatch color={tag.color} />
+                          <span className="min-w-0 break-words">{tag.name}</span>
                         </span>
                       }
-                      checked={on.has(t.id)}
-                      onChange={(e) => toggle(t.id, e.target.checked)}
-                      data-tag-toggle={t.id}
+                      checked={on.has(tag.id)}
+                      onChange={(e) => toggle(tag.id, e.target.checked)}
+                      data-tag-toggle={tag.id}
                     />
-                    {canRenameTag(group.role, { createdBy: t.created_by }, group.userId) && (
+                    {canRenameTag(group.role, { createdBy: tag.created_by }, group.userId) && (
                       <IconButton
-                        label={`Rename ${t.name}`}
+                        label={t("picker.rename", { name: tag.name })}
                         icon={Pencil}
-                        onPress={() => setEditing(t.id)}
-                        data-tag-edit={t.id}
+                        onPress={() => setEditing(tag.id)}
+                        data-tag-edit={tag.id}
                       />
                     )}
                   </div>
@@ -132,11 +135,11 @@ export function TagPickerSheet({
             ))}
           </ul>
         ) : (
-          !adding && <EmptyState>{tags.length ? "No tags match." : "No tags yet."}</EmptyState>
+          !adding && <EmptyState>{tags.length ? t("picker.noMatch") : t("picker.none")}</EmptyState>
         )}
         <div className="flex justify-end">
           <Button variant="primary" onClick={onClose}>
-            Done
+            {t("picker.done")}
           </Button>
         </div>
       </form>

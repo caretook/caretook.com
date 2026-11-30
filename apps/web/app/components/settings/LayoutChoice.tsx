@@ -1,27 +1,36 @@
 import type { TimelineView } from "@caretook/data/schema";
 import type { MenuSection } from "~/components/ui";
+import type { TFunction } from "i18next";
 
+import { settings } from "@caretook/data/i18n";
 import { Eye, LayoutList, List } from "lucide-react";
 import { CIRCLE, ICON, Menu } from "~/components/ui";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 
-/** The two list layouts, as every list's View options name them. */
-export const LAYOUT_ITEMS: { id: TimelineView; label: string; icon: typeof List }[] = [
-  { id: "rows", label: "Condensed", icon: List },
-  { id: "cards", label: "Full", icon: LayoutList },
+/** The two list layouts, named by `layout.<id>`. */
+const LAYOUTS: { id: TimelineView; icon: typeof List }[] = [
+  { id: "rows", icon: List },
+  { id: "cards", icon: LayoutList },
 ];
 
-const isLayout = (id: string): id is TimelineView => LAYOUT_ITEMS.some((v) => v.id === id);
+const isLayout = (id: string): id is TimelineView => LAYOUTS.some((v) => v.id === id);
 
 /**
  * A View options menu's Layout section: Condensed or Full, one choice. Each
  * list keeps its own setting (the timeline's `timelineView`, the providers
- * list's `providersView`); this is only the choice.
+ * list's `providersView`); this is only the choice. `t` is the
+ * language in use unless given (a component's own follows a switch).
  */
-export const layoutSection = (view: TimelineView, onChange: (view: TimelineView) => void): MenuSection => ({
+export const layoutSection = (
+  view: TimelineView,
+  onChange: (view: TimelineView) => void,
+  t: TFunction<"settings"> = textOf(settings),
+): MenuSection => ({
   type: "section",
   id: "layout",
-  title: "Layout",
-  items: LAYOUT_ITEMS,
+  title: t("layout.title"),
+  items: LAYOUTS.map(({ id, icon }) => ({ id, icon, label: t(`layout.${id}`) })),
   selection: { selected: view, onChange: (id) => isLayout(id) && onChange(id) },
 });
 
@@ -33,15 +42,16 @@ export function LayoutMenu({
   view: TimelineView;
   onChange: (view: TimelineView) => void;
 }) {
+  const t = useText(settings);
   return (
     <Menu
-      label="View options"
+      label={t("layout.options")}
       variant="ghost"
       size="sm"
       shape="square"
       className={CIRCLE}
       width="md"
-      items={[layoutSection(view, onChange)]}
+      items={[layoutSection(view, onChange, t)]}
     >
       <Eye className={ICON} aria-hidden="true" />
     </Menu>

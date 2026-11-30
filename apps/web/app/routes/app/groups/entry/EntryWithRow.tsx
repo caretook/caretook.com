@@ -11,7 +11,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { fromGroupOption, fromGroupSections } from "~/lib/providers/fromGroups";
 import { useOtherGroupProviders } from "~/lib/providers/otherGroupProviders.sync";
-import { chipLabel } from "~/lib/providers/entryProviders";
+import { chipLabel } from "~/lib/providers/entryProvidersText";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import {
   createAndLinkProvider,

@@ -3,7 +3,7 @@
 // fake docker, pnpm, lsof, open and sleep on PATH: nothing here touches real
 // containers. A count in $FAKE_STATE/<name> fails that many calls: pg-slow (the
 // Postgres probe), migrate-fail (pnpm), boot (docker info).
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   cpSync,
@@ -15,6 +15,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -235,6 +236,125 @@ describe("up and down", () => {
     expect(r.stderr).toMatch(/stack up failed: taking it down again/);
     expect(existsSync(join(dir(), ".env"))).toBe(false);
     expect(read(dir(), ".env.loop")).toBe("SLOT=\nBASE_BRANCH=prd/t\n");
+  });
+});
+
+// `up` runs `pnpm datastore:start`, so its order is package.json's. PowerSync looks
+// for the migrations' publication when it starts and then only every 30 s.
+describe("datastore:start", () => {
+  const start = JSON.parse(readFileSync(join(HERE, "../../package.json"), "utf8")).scripts["datastore:start"];
+  const go = () => spawnSync("bash", ["-c", start], { cwd: root, encoding: "utf8", env });
+
+  it("starts PowerSync only after the migrations, then waits for it to be ready", () => {
+    expect(go().status).toBe(0);
+    expect(calls().trim().split("\n")).toEqual([
+      "docker compose up -d --wait postgres powersync-storage",
+      "pnpm datastore:migrate",
+      "pnpm datastore:seed",
+      "pnpm datastore:up",
+      "pnpm datastore:powersync --wait",
+    ]);
+  });
+
+  it("doesn't start PowerSync when the migrations fail", () => {
+    put("migrate-fail", "1");
+    expect(go().status).not.toBe(0);
+    expect(calls()).not.toMatch(/datastore:(up|powersync)/);
+  });
+});
+
+// The real powersync.ts --wait against a fake docker and a fake diagnostics endpoint.
+describe("powersync.ts --wait", () => {
+  const REPO = join(HERE, "../..");
+  const READY = {
+    active_sync_rules: { connections: [{ initial_replication_done: true, last_checkpoint_ts: "t" }] },
+  };
+  const NOT_DONE = { active_sync_rules: { connections: [{ initial_replication_done: false }] } };
+  // answers: the diagnostics' data per request, the last one repeated; null never responds.
+  const wait = async (
+    answers,
+    { secs = "10", running = REPO.replace(/\/$/, ""), exists = "", port = true } = {},
+  ) => {
+    const bin = join(root, "psbin");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(
+      join(bin, "docker"),
+      `#!/usr/bin/env bash
+echo "docker $*" >> "$FAKE_LOG"
+case "$*" in
+  "compose ps --status running"*) [[ -z $FAKE_PS ]] || printf 'caretook-loop9-powersync-1\\t%s\\n' "$FAKE_PS" ;;
+  "compose ps -a"*) echo "$FAKE_EXISTS" ;;
+  "compose port"*) [[ -n $FAKE_PORT ]] || exit 1; echo "0.0.0.0:$FAKE_PORT" ;;
+esac
+`,
+    );
+    chmodSync(join(bin, "docker"), 0o755);
+    let asked = 0;
+    const server = createServer((req, res) => {
+      const data = answers[Math.min(asked++, answers.length - 1)];
+      if (data) res.end(JSON.stringify({ data }));
+    });
+    await new Promise((r) => server.listen(0, "127.0.0.1", r));
+    const child = spawn(
+      join(REPO, "packages/data/node_modules/.bin/tsx"),
+      ["scripts/powersync.ts", "--wait"],
+      {
+        cwd: join(REPO, "packages/data"),
+        env: {
+          ...env,
+          PATH: `${bin}:${env.PATH}`,
+          FAKE_PS: running,
+          FAKE_EXISTS: exists,
+          FAKE_PORT: port ? String(server.address().port) : "",
+          CARETOOK_POWERSYNC_READY_SECS: secs,
+        },
+      },
+    );
+    let out = "";
+    for (const s of [child.stdout, child.stderr]) s.on("data", (d) => (out += d));
+    const status = await new Promise((r) => child.on("close", r));
+    server.closeAllConnections();
+    await new Promise((r) => server.close(r));
+    return { status, out, asked };
+  };
+  // Only looks: no stop, start, restart or exec.
+  const onlyLooked = () => expect(calls()).not.toMatch(/compose (?!ps|port)/);
+
+  it("returns once the sync config is active and the first replication is done", async () => {
+    const r = await wait([{}, NOT_DONE, READY]);
+    expect(r).toMatchObject({ status: 0, asked: 3 });
+    expect(r.out).toMatch(/PowerSync ready/);
+    onlyLooked();
+  });
+
+  it("finds a ready one at the first look, leaving it alone", async () => {
+    expect(await wait([READY])).toMatchObject({ status: 0, asked: 1 });
+    onlyLooked();
+  });
+
+  it("warns, naming the step and where to look, about one that never gets ready", async () => {
+    for (const [answer, step] of [
+      [{}, /sync config isn't active/],
+      [NOT_DONE, /first replication isn't done/],
+      [null, /doesn't answer on :/],
+    ]) {
+      const r = await wait([answer], { secs: "1" });
+      expect(r.status).toBe(0);
+      expect(r.out).toMatch(step);
+      expect(r.out).toMatch(/docker compose logs powersync/);
+      onlyLooked();
+    }
+  });
+
+  it("skips a PowerSync that isn't this stack's, and warns about one that stopped", async () => {
+    expect((await wait([READY], { running: "" })).out).toMatch(/isn't running .*skipped its readiness wait/);
+    expect((await wait([READY], { running: "/elsewhere" })).out).toMatch(/belongs to \/elsewhere/);
+    const stopped = await wait([READY], { running: "", exists: "abc" });
+    expect(stopped).toMatchObject({ status: 0, asked: 0 });
+    const gone = await wait([READY], { port: false });
+    expect(gone).toMatchObject({ status: 0, asked: 0 });
+    expect(gone.out).toMatch(/port can't be read/);
+    expect(stopped.out).toMatch(/has stopped.*docker compose logs powersync/);
   });
 });
 

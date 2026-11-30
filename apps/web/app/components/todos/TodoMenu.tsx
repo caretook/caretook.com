@@ -1,26 +1,28 @@
+import type { Words } from "@caretook/data/i18n";
 import type { MenuEntry } from "~/components/ui";
 import type { LocalTodo, RemovedTodos } from "~/lib/todos/todos.sync";
 
 import { Ellipsis, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { ENGLISH, tallyText, todos as todoText } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { Menu, Message } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { recordAction } from "~/lib/app-shell/recentActions";
+import { useText } from "~/lib/i18n/useText";
+import { activeWords } from "~/lib/i18n/useWords";
 import { getSync } from "~/lib/sync";
 import { removeTodo, restoreTodo, skipTodo } from "~/lib/todos/todos.sync";
 import { listSearch, TODO_SHEET_STATE } from "~/lib/todos/todoSheets";
 import { RepeatDeleteDialog } from "./RepeatDeleteDialog";
 import { useTodoTick } from "./useTodoTick";
 
-const WRITE_FAILED = "Couldn't save that. Try again.";
-
 /** A delete's toast: "Deleted: Hospital stay and 2 subtasks". */
-export const deletedLabel = (title: string, subtasks: number) =>
+export const deletedLabel = (title: string, subtasks: number, words: Words = ENGLISH) =>
   subtasks > 0
-    ? `Deleted: ${title} and ${subtasks === 1 ? "1 subtask" : `${subtasks} subtasks`}`
-    : `Deleted: ${title}`;
+    ? words.of(tallyText)("todo.deletedWith", { title, count: subtasks })
+    : words.of(tallyText)("todo.deleted", { title });
 
 const TOAST_DATA = { "data-todo-delete-toast": "" } as const;
 
@@ -28,7 +30,7 @@ const TOAST_DATA = { "data-todo-delete-toast": "" } as const;
 const recordDelete = (removed: RemovedTodos) =>
   recordAction({
     groupId: removed.groupId,
-    label: deletedLabel(removed.title, removed.rows.length - 1),
+    label: deletedLabel(removed.title, removed.rows.length - 1, activeWords()),
     toastData: TOAST_DATA,
     undo: () => restoreTodo(getSync(), removed),
   });
@@ -59,6 +61,7 @@ export function TodoMenu({
   className?: string;
 }) {
   const group = useGroup();
+  const t = useText(todoText);
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const tick = useTodoTick(todo.groupId);
@@ -81,7 +84,7 @@ export function TodoMenu({
     });
   const failed = (e: unknown) => {
     console.error("Couldn't delete the todo", e);
-    setError(WRITE_FAILED);
+    setError(t("writeFailed"));
   };
   // A delete or skip, told to `onDelete` as it's sent and to `onDeleteFailed` if it doesn't land.
   const send = async <R extends { ok: boolean }>(write: () => Promise<R>) => {
@@ -116,22 +119,22 @@ export function TodoMenu({
     setOpen(true);
   };
   const items: MenuEntry[] = [
-    { id: "edit", label: "Edit", icon: Pencil, onAction: edit },
+    { id: "edit", label: t("menu.edit"), icon: Pencil, onAction: edit },
     done && {
       id: "reopen",
-      label: "Reopen",
+      label: t("menu.reopen"),
       icon: RotateCcw,
       isDisabled: tick.busy,
       onAction: () => void tick.reopen(todo),
     },
-    { id: "delete", label: "Delete", icon: Trash2, tone: "danger", onAction: askDelete },
+    { id: "delete", label: t("menu.delete"), icon: Trash2, tone: "danger", onAction: askDelete },
   ];
   const message = error ?? tick.error;
 
   return (
     <>
       <Menu
-        label={`Actions for ${todo.title}`}
+        label={t("menu.label", { title: todo.title })}
         items={items}
         variant="ghost"
         size="sm"

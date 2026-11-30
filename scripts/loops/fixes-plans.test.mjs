@@ -1,11 +1,13 @@
 // The five fix-topic plans and their shared rules exist, and each plan's Status table parses
 // (all rows, or what `risa status-trim` left; the moved rows' tables in its history parse too).
+// A plan kept outside this repository (the private planning store) is skipped.
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { nextSlice } from "../project/status-trim.mjs";
 
 const plans = new URL("../../plans/", import.meta.url).pathname;
 const CATEGORIES = ["ui", "tooling", "perf", "bug", "nit"];
+const noPlan = (cat) => !existsSync(`${plans}fixes-${cat}-plan.md`);
 
 /** Each table's rows (cells) in the text, one array per table. */
 const tables = (text) => {
@@ -35,7 +37,8 @@ describe("fix topics", () => {
     expect(rules).toContain("One slice and one backlog item per fix.");
   });
 
-  it.each(CATEGORIES)("fixes-%s has a plan with a parsing Status table", (cat) => {
+  it.for(CATEGORIES)("fixes-%s has a plan with a parsing Status table", (cat, { skip }) => {
+    skip(noPlan(cat), "the plan is kept outside this repository");
     const text = readFileSync(`${plans}fixes-${cat}-plan.md`, "utf8");
     expect(text).toContain("[`plans/fixes-rules.md`](fixes-rules.md)");
     expect(text).toContain(`Topic \`fixes-${cat}\``);
@@ -67,9 +70,10 @@ describe("fix topics", () => {
     }
   });
 
-  it.each(CATEGORIES)(
+  it.for(CATEGORIES)(
     "fixes-%s's next slice number is past every slice in the plan and its history",
-    (cat) => {
+    (cat, { skip }) => {
+      skip(noPlan(cat), "the plan is kept outside this repository");
       const text = readFileSync(`${plans}fixes-${cat}-plan.md`, "utf8");
       const file = `${plans}fixes-${cat}-history.md`;
       const history = existsSync(file) ? readFileSync(file, "utf8") : "";

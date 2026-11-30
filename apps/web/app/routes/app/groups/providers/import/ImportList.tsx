@@ -2,6 +2,8 @@ import type { ProviderType } from "@caretook/data/schema";
 import type { LocalProvider, ProviderRow } from "~/lib/providers/providers.sync";
 import type { ImportResult } from "~/lib/providers/providerImport";
 
+import { common, importText, labelWords, providers, providerShell } from "@caretook/data/i18n";
+import { providerType, providerTypes } from "@caretook/data/labels/providers";
 import { PROVIDER_TYPES } from "@caretook/data/schema";
 import { useMemo, useState } from "react";
 import { useFetcher } from "react-router";
@@ -17,8 +19,10 @@ import {
   Message,
   STATUS_TONE,
 } from "~/components/ui";
-import { ALREADY_HERE, importButtonLabel, importSummary, notesStayIn } from "~/lib/providers/importWording";
-import { directoryList, PROVIDER_TYPE_META } from "~/lib/providers/providerDirectory";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { importButtonLabel, importSummary, notesStayIn } from "~/lib/providers/importWording";
+import { directoryList } from "~/lib/providers/providerDirectory";
 import { alreadyHereIds } from "~/lib/providers/providerImport";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { useLiveQuery } from "~/lib/sync";
@@ -44,6 +48,11 @@ export function ImportList({
   target: LocalProvider[];
   onDone: () => void;
 }) {
+  const t = useText(providers);
+  const shared = useText(common);
+  const shell = useText(providerShell);
+  const importing = useText(importText);
+  const words = useWords();
   const query = providersQuery(group.id, { includeDeleted: true });
   const rows = useLiveQuery<ProviderRow>(query.sql, query.params, group.rows);
   const live = useMemo(() => toProviders(rows).filter((p) => !p.deletedAt), [rows]);
@@ -80,15 +89,15 @@ export function ImportList({
   return (
     <>
       <p className="text-muted text-sm" data-notes-rule>
-        {notesStayIn(group.name)}
+        {notesStayIn(group.name, words)}
       </p>
 
-      <Field label={`Search providers in ${group.name}`} labelHidden kind="input">
+      <Field label={t("import.search", { group: group.name })} labelHidden kind="input">
         {(control) => (
           <input
             {...control}
             type="search"
-            placeholder="Search by name, specialty or practice"
+            placeholder={t("import.searchHint")}
             autoComplete="off"
             value={text}
             onChange={(e) => setText(e.currentTarget.value)}
@@ -96,28 +105,30 @@ export function ImportList({
         )}
       </Field>
       <ChipGroup
-        label="Provider types"
+        label={t("import.types")}
         actions={[
-          { id: "all", label: "All", pressed: !type, onPress: () => setType(null) },
-          ...PROVIDER_TYPES.map((t) => ({
-            id: t,
-            label: PROVIDER_TYPE_META[t].plural,
-            pressed: type === t,
-            onPress: () => setType(t),
+          { id: "all", label: t("import.allTypes"), pressed: !type, onPress: () => setType(null) },
+          ...PROVIDER_TYPES.map((value) => ({
+            id: value,
+            label: labelWords({ providerTypes }, value, words),
+            pressed: type === value,
+            onPress: () => setType(value),
           })),
         ]}
       />
 
       {live.length === 0 ? (
-        <EmptyState>No providers in {group.name} yet.</EmptyState>
+        <EmptyState>{t("import.empty", { group: group.name })}</EmptyState>
       ) : shown.length === 0 ? (
-        <EmptyState>No providers match “{text.trim()}”.</EmptyState>
+        <EmptyState>{t("import.noMatch", { text: text.trim() })}</EmptyState>
       ) : (
-        <List label={`Providers in ${group.name}`}>
+        <List label={t("import.list", { group: group.name })}>
           {shown.map((p) => {
             const isHere = here.has(p.id);
             const practice = p.practiceId ? practiceNames.get(p.practiceId) : null;
-            const details = [PROVIDER_TYPE_META[p.type].label, p.specialty, practice].filter(Boolean);
+            const details = [labelWords({ providerType }, p.type, words), p.specialty, practice].filter(
+              Boolean,
+            );
             return (
               <li key={p.id} data-import-row={p.id}>
                 <CheckField
@@ -134,12 +145,12 @@ export function ImportList({
                         </span>
                         <span className="text-muted block truncate text-sm">
                           {details.join(" · ")}
-                          {p.status === "past" && " · Past"}
+                          {p.status === "past" && ` · ${shell("past")}`}
                         </span>
                       </span>
                       {isHere && (
                         <Badge tone={STATUS_TONE.past} className="shrink-0">
-                          {ALREADY_HERE}
+                          {importing("alreadyHere")}
                         </Badge>
                       )}
                     </span>
@@ -151,7 +162,7 @@ export function ImportList({
         </List>
       )}
 
-      <Message data-import-status="">{result?.ok ? importSummary(result.results) : ""}</Message>
+      <Message data-import-status="">{result?.ok ? importSummary(result.results, words) : ""}</Message>
       {result && !result.ok && <Message tone="error">{result.error}</Message>}
 
       <div className="flex justify-end gap-2" data-import-picks>
@@ -160,7 +171,7 @@ export function ImportList({
           <input key={id} type="hidden" name="picked" value={id} />
         ))}
         <Button data-form-cancel="" onClick={onDone}>
-          Done
+          {shared("actions.done")}
         </Button>
         <Button
           variant="primary"
@@ -168,7 +179,7 @@ export function ImportList({
           onClick={submit}
           data-import-submit=""
         >
-          {importButtonLabel(ticked.length)}
+          {importButtonLabel(ticked.length, words)}
         </Button>
       </div>
     </>

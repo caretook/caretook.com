@@ -1,4 +1,6 @@
+import { entries } from "@caretook/data/i18n";
 import { Repeat } from "lucide-react";
+import { useText } from "~/lib/i18n/useText";
 
 /**
  * The mark on a repeating series' visit, beside its time
@@ -6,15 +8,12 @@ import { Repeat } from "lucide-react";
  * screen readers. Nothing for a one-off.
  */
 export function RepeatMark({ seriesId, className = "" }: { seriesId: string | null; className?: string }) {
+  const name = useText(entries)("row.repeats");
   if (!seriesId) return null;
   return (
-    <span
-      className={`inline-flex items-center align-[-0.125em] ${className}`}
-      title="Repeats"
-      data-repeat-mark
-    >
+    <span className={`inline-flex items-center align-[-0.125em] ${className}`} title={name} data-repeat-mark>
       <Repeat className="size-3.5 shrink-0" aria-hidden="true" />
-      <span className="sr-only">Repeats</span>
+      <span className="sr-only">{name}</span>
     </span>
   );
 }

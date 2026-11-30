@@ -4,7 +4,8 @@ import { at, fx, TEST_GROUP } from "../../../../../test/fixtures";
 import { timelineMedicationsQuery } from "~/lib/medications/medicationTimeline.sync";
 import { timelineLinksQuery } from "~/lib/providers/providers.sync";
 import { historyQuery } from "~/lib/timeline/timeline.sync";
-import { jumpBound, jumpNotice } from "~/lib/timeline/timelineJump";
+import { jumpBound } from "~/lib/timeline/timelineJump";
+import { jumpNotice } from "~/lib/timeline/timelineJumpText";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
 import {
   button,

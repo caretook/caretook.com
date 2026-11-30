@@ -1,3 +1,5 @@
+import { wordsOf } from "@caretook/data/i18n";
+import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
 import {
   ageOn,
@@ -8,6 +10,8 @@ import {
   bloodTypeSpoken,
   codeStatusLabel,
 } from "./recipientDisplay";
+
+const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
 
 describe("ageOn", () => {
   it("counts whole years, turning over on the birthday", () => {
@@ -88,5 +92,25 @@ describe("basicLines", () => {
       { id: "bloodType", label: "Blood type", value: "B−", spoken: "B negative" },
       { id: "primaryLanguage", label: "Primary language", value: "Spanish" },
     ]);
+  });
+});
+
+describe("in Spanish", () => {
+  it("counts years, one apart", () => {
+    const now = new Date("2026-11-19T12:00:00Z");
+    expect(ageText("1941-03-14", "UTC", now, SPANISH)).toBe("85 años");
+    expect(ageText("2025-03-14", "UTC", now, SPANISH)).toBe("1 año");
+  });
+
+  it("labels the basics, and keeps an unknown code status as it is", () => {
+    const recipient = { codeStatus: "dnr", bloodType: "O-", primaryLanguage: "Spanish", pronouns: "she/her" };
+    expect(basicLines(recipient, SPANISH)).toEqual([
+      { id: "codeStatus", label: "Indicación de reanimación", value: "No reanimar (DNR)" },
+      { id: "bloodType", label: "Tipo de sangre", value: "O−", spoken: "O negativo" },
+      { id: "primaryLanguage", label: "Idioma principal", value: "Spanish" },
+      { id: "pronouns", label: "Pronombres", value: "she/her" },
+    ]);
+    expect(codeStatusLabel("later", SPANISH)).toBe("later");
+    expect(bloodTypeSpoken("AB+", SPANISH)).toBe("AB positivo");
   });
 });

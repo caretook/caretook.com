@@ -7,6 +7,10 @@ import { useMemo } from "react";
 import { Outlet } from "react-router";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
+import { carePeriods } from "@caretook/data/i18n";
 import { sectionAccent } from "~/lib/app-shell/sectionAccents";
 import { PERIOD_SHEET_STATE, onlyPeriodSheetChanged } from "~/lib/care-periods/periodSheets";
 import { sessionContext } from "~/lib/auth/session";
@@ -23,7 +27,7 @@ import { loadPlaceRows, usePlaceChoices } from "~/lib/care-periods/placeChoices"
 // here, for now or for any time in the past. Not a group section: it's
 // reached from the timeline's line, the group menu and period pages.
 
-export const meta = () => [{ title: "Care periods · Caretook" }];
+export const meta = () => [{ title: pageTitle(textOf(carePeriods)("title")) }];
 
 /** The group's periods and the providers they name: the first render's rows, before the live queries take over. */
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
@@ -50,6 +54,7 @@ export function shouldRevalidate({
 }
 
 export default function Periods({ loaderData, params }: Route.ComponentProps) {
+  const t = useText(carePeriods);
   const group = useGroup();
   const query = carePeriodsQuery(params.groupId);
   const rows = useLiveQuery<CarePeriodRow>(query.sql, query.params, loaderData.rows);
@@ -61,20 +66,17 @@ export default function Periods({ loaderData, params }: Route.ComponentProps) {
   const now = useMemo(() => new Date(tick), [tick]);
   const timeZone = group.recipient?.timeZone ?? "UTC";
 
+  const name = group.recipient?.displayName || group.displayName;
+
   return (
     <Page>
       <PageHeader
-        title="Care periods"
+        title={t("title")}
         {...sectionAccent("periods", { easy: group.easyRole })}
-        description={
-          <>
-            Where {group.recipient?.displayName || group.displayName}’s care has been
-            {!group.canWrite && " · You can view this list"}
-          </>
-        }
+        description={group.canWrite ? t("list.description", { name }) : t("list.descriptionViewer", { name })}
         add={
           group.canWrite && {
-            label: "Add period",
+            label: t("list.add"),
             to: appUrls.newPeriod(params.groupId),
             state: PERIOD_SHEET_STATE,
             // Loaded ahead, so the sheet opens offline too.
@@ -89,8 +91,7 @@ export default function Periods({ loaderData, params }: Route.ComponentProps) {
         <PeriodList groupId={params.groupId} spans={spans} places={places} timeZone={timeZone} now={now} />
       ) : (
         <EmptyState {...sectionAccent("periods", { easy: group.easyRole })} data-periods-empty="">
-          No care periods yet.
-          {group.canWrite && " Add where care is now, or where it was before."}
+          {group.canWrite ? t("list.empty") : t("list.emptyViewer")}
         </EmptyState>
       )}
 

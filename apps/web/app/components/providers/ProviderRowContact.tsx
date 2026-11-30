@@ -3,6 +3,7 @@ import type { LocalProvider } from "~/lib/providers/providers.sync";
 
 import { ACTION_ICONS, actionLinkProps } from "./ContactActions";
 import { Button } from "~/components/ui";
+import { useWords } from "~/lib/i18n/useWords";
 import { rowContact } from "~/lib/providers/contactActions";
 
 /**
@@ -13,7 +14,7 @@ import { rowContact } from "~/lib/providers/contactActions";
  * nothing to reach.
  */
 export function ProviderRowContact({ provider, past }: { provider: LocalProvider; past: boolean }) {
-  const { call, map, email } = rowContact(provider);
+  const { call, map, email } = rowContact(provider, useWords());
   if (!call && !map && !email) return null;
   return (
     <ul

@@ -17,7 +17,7 @@ import { isEntryKind, KIND_META } from "~/lib/timeline/entryDisplay";
 import { groupLinksByEntry } from "~/lib/providers/entryProviders";
 import { localTimeZone } from "~/lib/core/format";
 import { isLiveEntryKind } from "~/lib/live-notes/liveEntry";
-import { liveDotLabel } from "~/lib/live-notes/liveNow";
+import { liveDotLabel } from "~/lib/live-notes/liveText";
 import { withMedication } from "~/lib/medications/medicationEntries";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { useLiveDocuments } from "~/lib/live-notes/editors.sync";
@@ -47,7 +47,8 @@ import { useTimelinePeriods } from "./timelinePeriods";
 import { useHistoryCutoff } from "./useHistoryCutoff";
 import { daySummaryQuery, summariesOff, summarySince } from "~/lib/timeline/daySummary.sync";
 import { keepPaging, startPaging, wasKept } from "./timelinePaging";
-import { isJumpState, jumpNotice } from "~/lib/timeline/timelineJump";
+import { isJumpState } from "~/lib/timeline/timelineJump";
+import { jumpNotice } from "~/lib/timeline/timelineJumpText";
 import { readNewerWindow } from "~/lib/timeline/timelineNewer.sync";
 
 // The timeline's data, live: the loader reads the first screenful

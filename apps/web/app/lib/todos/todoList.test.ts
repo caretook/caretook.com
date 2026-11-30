@@ -1,3 +1,4 @@
+import { todoWho } from "@caretook/data/labels/filters";
 import { describe, expect, it } from "vitest";
 import {
   clearWho,
@@ -12,6 +13,12 @@ import {
   whoOf,
 } from "./todoList";
 import { todoTrees } from "./todoTreeView";
+
+describe("the Assigned to filter", () => {
+  it("labels every choice, and no other", () => {
+    expect(Object.keys(todoWho)).toEqual([...TODO_WHO]);
+  });
+});
 
 const LA = "America/Los_Angeles";
 // Friday 2026-11-20, 12:00 in Los Angeles.

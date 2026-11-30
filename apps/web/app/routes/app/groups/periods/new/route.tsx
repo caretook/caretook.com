@@ -11,6 +11,9 @@ import { PeriodForm } from "~/components/care-periods";
 import { periodFromForm } from "~/lib/care-periods/periodFormData";
 import { loadPlaceRows, usePlaceChoices } from "~/lib/care-periods/placeChoices";
 import { useClosePeriodSheet } from "../periodSheet";
+import { carePeriods } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { scheduleZoneNote } from "@caretook/data/schema";
 
 // Shared by web + native. `periods/new`: the add sheet, over the periods
@@ -41,13 +44,15 @@ export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function NewPeriodSheet({ loaderData, params }: Route.ComponentProps) {
   const close = useClosePeriodSheet();
+  const t = useText(carePeriods);
+  const words = useWords();
   const group = useGroup();
   const { search } = useLocation();
   const providers = usePlaceChoices(params.groupId, loaderData.placeRows);
   const timeZone = group.recipient?.timeZone ?? "UTC";
-  const zoneNote = scheduleZoneNote(timeZone, Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const zoneNote = scheduleZoneNote(timeZone, Intl.DateTimeFormat().resolvedOptions().timeZone, words);
   return (
-    <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title="Add a care period">
+    <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title={t("form.addTitle")}>
       <PeriodForm
         // A new URL is a new form.
         key={search}

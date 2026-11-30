@@ -1,5 +1,7 @@
+import type { Words } from "@caretook/data/i18n";
 import type { TagRow } from "~/lib/tags/tags.sync";
 
+import { tags as tagText } from "@caretook/data/i18n";
 import { TAG_COLORS, canDeleteTag, canRenameTag } from "@caretook/data/schema";
 import { Merge, Palette, Pencil, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
@@ -17,13 +19,18 @@ import {
   tagColorClass,
 } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useText } from "~/lib/i18n/useText";
+import { activeWords, useWords } from "~/lib/i18n/useWords";
 import { getSync } from "~/lib/sync";
 import { recolorTag } from "~/lib/tags/tags.sync";
 
 /** "3 items", "1 item", "0 items". */
-export const itemCount = (n: number) => (n === 1 ? "1 item" : `${n} items`);
+export const itemCount = (n: number, words: Words = activeWords()) =>
+  words.of(tagText)("settings.items", { count: n });
 
-const colorLabel = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
+/** What the count's link does: "3 items tagged Urgent, in search". */
+export const itemsLink = (n: number, name: string, words: Words = activeWords()) =>
+  words.of(tagText)("settings.itemsLink", { count: n, name });
 
 /**
  * One tag on the Tags page: its chip (the shared chip look, in its color)
@@ -49,6 +56,8 @@ export function TagSettingsRow({
   role: string | null | undefined;
   userId: string;
 }) {
+  const t = useText(tagText);
+  const words = useWords();
   const [mode, setMode] = useState<"rename" | "color" | null>(null);
   const [confirming, setConfirming] = useState<"delete" | "merge" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -86,14 +95,14 @@ export function TagSettingsRow({
             <Link
               to={appUrls.search(tag.group_id, null, { tag: tag.id })}
               className={`${LINK} link-hover text-sm`}
-              aria-label={`${itemCount(uses)} tagged ${tag.name}, in search`}
+              aria-label={itemsLink(uses, tag.name, words)}
               data-tag-uses=""
             >
-              {itemCount(uses)}
+              {itemCount(uses, words)}
             </Link>
           ) : (
             <span className="text-muted text-sm" data-tag-uses="">
-              {itemCount(uses)}
+              {itemCount(uses, words)}
             </span>
           )}
         </div>
@@ -101,7 +110,7 @@ export function TagSettingsRow({
           <div className="flex shrink-0 items-center gap-2">
             {canEdit && (
               <IconButton
-                label={`Rename ${tag.name}`}
+                label={t("settings.rename", { name: tag.name })}
                 icon={Pencil}
                 onPress={() => setMode("rename")}
                 data-tag-edit={tag.id}
@@ -109,7 +118,7 @@ export function TagSettingsRow({
             )}
             {canEdit && (
               <IconButton
-                label={`Color of ${tag.name}`}
+                label={t("settings.recolor", { name: tag.name })}
                 icon={Palette}
                 expanded={mode === "color"}
                 controls={panel}
@@ -119,7 +128,7 @@ export function TagSettingsRow({
             )}
             {canDelete && others.length > 0 && (
               <IconButton
-                label={`Merge ${tag.name} into another tag`}
+                label={t("settings.merge", { name: tag.name })}
                 icon={Merge}
                 onPress={() => setConfirming("merge")}
                 data-tag-merge={tag.id}
@@ -127,7 +136,7 @@ export function TagSettingsRow({
             )}
             {canDelete && (
               <IconButton
-                label={`Delete ${tag.name}`}
+                label={t("settings.delete", { name: tag.name })}
                 icon={Trash2}
                 onPress={() => setConfirming("delete")}
                 data-tag-delete={tag.id}
@@ -138,12 +147,12 @@ export function TagSettingsRow({
       </div>
       {mode === "color" && (
         <div id={panel} className="space-y-3">
-          <SwatchGroup label={`Color of “${tag.name}”`}>
+          <SwatchGroup label={t("settings.colors", { name: tag.name })}>
             {TAG_COLORS.map((color) => (
               <Swatch
                 key={color}
                 name={`tag-color-${tag.id}`}
-                label={colorLabel(color)}
+                label={t(`settings.color.${color}`)}
                 checked={tag.color === color}
                 onChange={() => void recolor(color)}
                 className={tagColorClass(color) ?? ""}
@@ -151,7 +160,7 @@ export function TagSettingsRow({
             ))}
           </SwatchGroup>
           <Button size="sm" onClick={() => setMode(null)}>
-            Done
+            {t("settings.colorDone")}
           </Button>
         </div>
       )}

@@ -3,7 +3,7 @@ import type { LiveDocument } from "~/lib/live-notes/liveNow";
 import { useState } from "react";
 import { Button } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { announcementText, writingLabel } from "~/lib/live-notes/liveNow";
+import { announcementText, writingLabel } from "~/lib/live-notes/liveText";
 import { COLUMN_CAP } from "./layout";
 import { LiveDot } from "~/components/entry";
 

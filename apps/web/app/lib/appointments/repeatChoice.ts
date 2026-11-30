@@ -11,7 +11,9 @@ import {
   WEEKDAYS,
   weekdayName,
 } from "@caretook/data/domain";
-import { repeatPreset } from "@caretook/data/labels/appointments";
+import { ENGLISH, findText, labelWords, type Words } from "@caretook/data/i18n";
+import { repeatUnit } from "@caretook/data/labels/appointments";
+import { formatTime } from "../core/format";
 
 // The repeat field's choices: what the sheet's controls
 // hold, the rule they make, and a draft's timing as a series takes it. Pure;
@@ -22,13 +24,41 @@ import { repeatPreset } from "@caretook/data/labels/appointments";
 export const REPEAT_PRESETS = ["none", "daily", "weekly", "monthly", "custom"] as const;
 export type RepeatPreset = (typeof REPEAT_PRESETS)[number];
 
-export const PRESET_LABELS: Record<RepeatPreset, string> = repeatPreset;
+/** Custom's unit, after "Every" and the number: "day", "days". */
+export const unitText = (unit: RepeatFreq, count: number, words: Words = ENGLISH) =>
+  labelWords({ repeatUnit }, { value: unit, count }, words);
 
-export const UNIT_LABELS: Record<RepeatFreq, { one: string; many: string }> = {
-  daily: { one: "day", many: "days" },
-  weekly: { one: "week", many: "weeks" },
-  monthly: { one: "month", many: "months" },
+/** The end's labels: an appointment's visits, or the times of anything else. */
+export const endLabels = (kind: "visits" | "times", words: Words = ENGLISH) => {
+  const t = words.of(findText);
+  return kind === "visits"
+    ? { after: t("repeat.afterVisits"), count: t("repeat.countVisits") }
+    : { after: t("repeat.afterTimes"), count: t("repeat.countTimes") };
 };
+
+const DAY_PARTS = { weekday: "short", month: "short", day: "numeric" } as const;
+const dayFormats = new Map<string, Intl.DateTimeFormat>();
+/** A preview day, in a zone (the viewer's without one). */
+const previewDay = (date: Date, words: Words, timeZone?: string) => {
+  const key = `${words.locale ?? ""}|${timeZone ?? ""}`;
+  let format = dayFormats.get(key);
+  if (!format)
+    dayFormats.set(key, (format = new Intl.DateTimeFormat(words.locale, { ...DAY_PARTS, timeZone })));
+  return format.format(date);
+};
+
+/**
+ * A preview line: an all-day visit's series day ("Wed, Nov 18"); a timed visit's
+ * start instant, day and time both in the viewer's zone, as the Planner shows it
+ * (a Wed 10 PM Los Angeles visit is "Thu, Nov 19, 1:00 AM" in New York).
+ */
+export const visitLabel = (visit: { day: string; start: string }, allDay: boolean, words: Words = ENGLISH) =>
+  allDay
+    ? previewDay(new Date(`${visit.day}T12:00:00Z`), words, "UTC")
+    : words.of(findText)("repeat.visitAt", {
+        day: previewDay(new Date(visit.start), words),
+        time: formatTime(visit.start, words.language),
+      });
 
 export type RepeatEndChoice = "never" | "on" | "after";
 
@@ -72,12 +102,20 @@ export const isLastDayOfMonth = (day: string) => addDays(day, 1).slice(8, 10) ==
  * shorter months)" from the 29th on), "On the 3rd Wednesday" (or a stored
  * rule's kept ordinal and weekday).
  */
-export const monthlyLabels = (startsOn: string, kept?: RepeatChoice["keptWeekday"]) => {
+export const monthlyLabels = (
+  startsOn: string,
+  kept?: RepeatChoice["keptWeekday"],
+  words: Words = ENGLISH,
+) => {
+  const t = words.of(findText);
   const week = kept?.nth ?? monthWeekOf(startsOn);
   const date = Number(startsOn.slice(8, 10));
+  const day = words.language === "en" ? ordinal(date) : String(date);
   return {
-    date: `On the ${ordinal(date)}${date >= 29 ? " (skips shorter months)" : ""}`,
-    weekday: `On the ${week === -1 ? "last" : ordinal(week)} ${weekdayName(kept?.weekday ?? weekdayOf(startsOn))}`,
+    date: t(date >= 29 ? "repeat.dateSkips" : "repeat.date", { day }),
+    weekday: t(`repeat.weekday.${week === -1 ? "last" : week}`, {
+      weekday: weekdayName(kept?.weekday ?? weekdayOf(startsOn), "long", words),
+    }),
   };
 };
 
@@ -89,13 +127,14 @@ export const monthlyLabels = (startsOn: string, kept?: RepeatChoice["keptWeekday
 export const monthlyOptions = (
   startsOn: string,
   choice: Pick<RepeatChoice, "monthlyBy" | "keptWeekday">,
+  words: Words = ENGLISH,
 ): { value: RepeatChoice["monthlyBy"]; label: string }[] => {
-  const labels = monthlyLabels(startsOn, choice.keptWeekday);
+  const labels = monthlyLabels(startsOn, choice.keptWeekday, words);
   return [
     { value: "date", label: labels.date },
     { value: "weekday", label: labels.weekday },
     ...(isLastDayOfMonth(startsOn) || choice.monthlyBy === "lastDay"
-      ? [{ value: "lastDay" as const, label: "On the last day" }]
+      ? [{ value: "lastDay" as const, label: words.of(findText)("repeat.lastDay") }]
       : []),
   ];
 };

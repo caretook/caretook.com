@@ -36,6 +36,14 @@ export const common = defineNamespace("common", {
     undo: "Undo",
     via: "via {{name}}",
   },
+  actions: {
+    delete: "Delete",
+    done: "Done",
+    edit: "Edit",
+    loading: "Loading…",
+    save: "Save",
+    saving: "Saving…",
+  },
   time: {
     today: "Today",
     yesterday: "Yesterday",
@@ -50,6 +58,12 @@ export const common = defineNamespace("common", {
     signedOut: "Your session ended. Sign in again.",
   },
   // App frame and care groups: the frame, settings, account security, setup and getting started.
+  errorPage: {
+    title: "Error",
+    notFoundTitle: "404",
+    notFound: "Page not found.",
+    unexpected: "An unexpected error occurred.",
+  },
   // Timeline: entries, live notes, Jot (quick entry).
   // Medications.
   // Planner side: providers, events, todos, care periods, tags.

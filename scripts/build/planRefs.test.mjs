@@ -245,12 +245,12 @@ const repositorySources = () => {
   return sourcesCache;
 };
 
-/** The repository's topic names. */
+/** The repository's topic names: none when the tracker and the plans are kept outside it. */
 let namesCache = null;
 const repositoryNames = () => {
   namesCache ??= topicNames(
-    readFileSync(`${root}plans/backlog.md`, "utf8"),
-    readdirSync(`${root}plans`),
+    existsSync(`${root}plans/backlog.md`) ? readFileSync(`${root}plans/backlog.md`, "utf8") : "",
+    existsSync(`${root}plans`) ? readdirSync(`${root}plans`) : [],
     readdirSync(`${root}docs/domain`)
       .filter((file) => file.endsWith(".md"))
       .map((file) => file.slice(0, -3)),

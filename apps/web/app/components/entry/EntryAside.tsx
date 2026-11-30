@@ -1,8 +1,10 @@
 import type { EntryViewProps } from "./TimelineEntryRow";
 
+import { entries } from "@caretook/data/i18n";
 import { canHaveNoteDocument } from "@caretook/data/schema";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { localTimeZone } from "~/lib/core/format";
+import { useLanguage, useText } from "~/lib/i18n/useText";
 import { actionsLabel } from "~/lib/timeline/entryLabels";
 import { entryLinkPath } from "~/lib/timeline/timelineLinks";
 import { useCopyLink } from "./CopyLinkButton";
@@ -34,12 +36,13 @@ export function EntryMenu({
   onDelete,
   hitArea,
 }: EntryMenuProps) {
+  const language = useLanguage();
   const link = useCopyLink(entryLinkPath(entry, localTimeZone()));
   return (
     <div className="relative z-10 flex shrink-0" data-copy-link="">
       <EntryActions
         kind={entry.kind}
-        label={label ?? actionsLabel(entry)}
+        label={label ?? actionsLabel(entry, language)}
         onEdit={onEdit}
         cancel={cancel}
         onPrepare={onPrepare}
@@ -76,6 +79,7 @@ export function EntryAside({
   author: { userId: string; name: string; image?: string | null };
   plain?: boolean;
 }) {
+  const t = useText(entries);
   return (
     <div className={ASIDE_CLASS} data-entry-aside="">
       <EntryMenu {...menu} hitArea />
@@ -84,7 +88,7 @@ export function EntryAside({
           userId={author.userId}
           name={author.name}
           image={author.image}
-          label={`By ${author.name}`}
+          label={t("row.by", { name: author.name })}
         />
       ) : (
         <AuthorFilterLink userId={author.userId} name={author.name} image={author.image} circle />

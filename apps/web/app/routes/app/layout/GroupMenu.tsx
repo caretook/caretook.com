@@ -6,9 +6,11 @@ import type { GroupRow } from "~/lib/timeline/timeline.sync";
 import { ChevronDown, MapPin, Plus, Settings, UserRound } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { useLocation, useNavigate, useNavigation, useRouteLoaderData } from "react-router";
+import { frame } from "@caretook/data/i18n";
 import { Menu, SEPARATOR } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { rememberGroup } from "~/lib/app-shell/lastGroup";
+import { useText } from "~/lib/i18n/useText";
 import { useLiveQuery } from "~/lib/sync";
 import { myGroupsQuery, toMyGroup } from "~/lib/timeline/timeline.sync";
 import { NEW_GROUP_LINK_STATE } from "~/lib/care-groups/newGroupLink";
@@ -42,6 +44,7 @@ const NO_ROWS: GroupRow[] = [];
  * shows without its group menu.
  */
 export function GroupMenu({ groupId }: { groupId: string }) {
+  const t = useText(frame);
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const pendingPath = useNavigation().location?.pathname;
@@ -90,8 +93,8 @@ export function GroupMenu({ groupId }: { groupId: string }) {
 
   return (
     <Menu
-      label={periodLabel ? `${name}, ${periodLabel}: switch care group` : `${name}: switch care group`}
-      menuLabel="Care groups"
+      label={periodLabel ? t("group.switchIn", { name, period: periodLabel }) : t("group.switch", { name })}
+      menuLabel={t("group.menu")}
       variant="ghost"
       size="sm"
       hitArea
@@ -102,7 +105,7 @@ export function GroupMenu({ groupId }: { groupId: string }) {
         {
           type: "section",
           id: "groups",
-          ariaLabel: "Switch care group",
+          ariaLabel: t("group.choose"),
           items: groups.map((group) => ({
             id: group.id,
             label: displayName(group),
@@ -112,7 +115,7 @@ export function GroupMenu({ groupId }: { groupId: string }) {
         },
         {
           id: "new-group",
-          label: "New care group",
+          label: t("group.new"),
           icon: Plus,
           href: appUrls.newGroup(),
           state: NEW_GROUP_LINK_STATE,
@@ -122,7 +125,7 @@ export function GroupMenu({ groupId }: { groupId: string }) {
           ? [
               {
                 id: "profile",
-                label: `${current.recipient.displayName}'s profile`,
+                label: t("group.profile", { name: current.recipient.displayName }),
                 icon: UserRound,
                 href: appUrls.profile(groupId),
               },
@@ -130,13 +133,13 @@ export function GroupMenu({ groupId }: { groupId: string }) {
           : []),
         {
           id: "care-periods",
-          label: "Care periods",
+          label: t("group.periods"),
           icon: MapPin,
           href: appUrls.periods(groupId),
         },
         {
           id: "group-settings",
-          label: "Group settings",
+          label: t("group.settings"),
           icon: Settings,
           href: appUrls.groupSettings(groupId),
         },

@@ -2,13 +2,16 @@ import type { NoteDocRow } from "~/lib/live-notes/notes.sync";
 import type { EntryOpen } from "~/lib/timeline/entryOpen";
 import type { EntryRow, MemberRow } from "~/lib/timeline/timeline.sync";
 
+import { providers } from "@caretook/data/i18n";
 import { DEFAULT_UNITS } from "@caretook/data/schema";
 import { useMemo } from "react";
 import { useGroupRecordTags } from "~/components/tags";
 import { EmptyState, List, Section } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useLiveDocuments } from "~/lib/live-notes/editors.sync";
-import { liveDotLabel } from "~/lib/live-notes/liveNow";
+import { liveDotLabel } from "~/lib/live-notes/liveText";
 import { toPreviews } from "~/lib/live-notes/notes.sync";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
 import { providerEntriesQuery, providerEntryDocumentsQuery } from "~/lib/providers/providers.sync";
@@ -38,6 +41,8 @@ const withOpener = (open: EntryOpen | undefined, state: object) =>
  * for the members' too, so no author shows as a former member in between.
  */
 export function LinkedEntries({ groupId, providerId }: { groupId: string; providerId: string }) {
+  const t = useText(providers);
+  const words = useWords();
   const { canWrite, userId } = useGroup();
   const query = providerEntriesQuery(providerId);
   const { rows, fresh } = useLiveRows<EntryRow>(query.sql, query.params, NO_ROWS);
@@ -53,10 +58,16 @@ export function LinkedEntries({ groupId, providerId }: { groupId: string; provid
   const opener = useEntryOpenerState();
 
   const people = members.rows.map(toMember);
-  const nameOf = (id: string) => people.find((m) => m.userId === id)?.name ?? "Former member";
+  const nameOf = (id: string) => people.find((m) => m.userId === id)?.name ?? t("linked.formerMember");
   const imageOf = (id: string) => people.find((m) => m.userId === id)?.image ?? null;
   const liveLabels = new Map(
-    liveDocuments.map((d) => [d.id, liveDotLabel(d.editors.map((e) => nameOf(e.userId)))]),
+    liveDocuments.map((d) => [
+      d.id,
+      liveDotLabel(
+        d.editors.map((e) => nameOf(e.userId)),
+        words,
+      ),
+    ]),
   );
   const entries = toTimelineEntries(rows).map((entry) => ({
     ...entry,
@@ -64,13 +75,9 @@ export function LinkedEntries({ groupId, providerId }: { groupId: string; provid
   }));
 
   return (
-    <Section title="Linked entries" id="linked-entries" data-linked-entries="">
+    <Section title={t("linked.title")} id="linked-entries" data-linked-entries="">
       {entries.length === 0
-        ? fresh && (
-            <EmptyState>
-              No notes or events yet. Link this provider from a note or event's With row.
-            </EmptyState>
-          )
+        ? fresh && <EmptyState>{t("linked.empty")}</EmptyState>
         : members.fresh && (
             <List>
               {entries.map((entry) => (

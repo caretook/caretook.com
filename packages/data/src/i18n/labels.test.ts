@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import { GROUP_ROLE_NAMES, GROUP_ROLES } from "../constants/roles";
 import * as schema from "../db/schema";
 import { REPEAT_FREQS } from "../domain/appointments/repeatRule";
+import { REMINDER_LEADS } from "../domain/calendars/reminderPlan";
 import { MEDICATION_TYPES } from "../domain/medications/medicationTypeDisplay";
 import { SHARED_FIELDS } from "../domain/profiles/profileVisibility";
 import { KIND_LABELS } from "../db/schema/assistant/quickEntry";
 import { CONDITION_CHANGES, CONDITION_TRACKED_FIELDS } from "../db/schema/profiles/conditionChange";
 import { VITAL_TYPES, VITALS } from "../db/schema/timeline/vitals";
 import { labels } from "./en/labels";
+import { filterAny, filterName, todoView, todoWho } from "./en/labels/filters";
 import { medicationForm } from "./en/labels/medications";
 import es from "./es/labels";
 import { createText } from "./create";
@@ -53,6 +55,16 @@ const MAPS: Record<Exclude<keyof typeof labels.text, "searchCount" | "repeatUnit
   insuranceRank: schema.INSURANCE_RANKS,
   sharedField: SHARED_FIELDS,
   repeatPreset: ["none", ...REPEAT_FREQS, "custom"],
+  roleInProse: GROUP_ROLE_NAMES,
+  roleSees: GROUP_ROLE_NAMES,
+  roleChanges: GROUP_ROLE_NAMES,
+  reminderLead: REMINDER_LEADS.map(String),
+  // The app's own lists (its tests hold `todoWho` and `todoView` to theirs).
+  filterName: Object.keys(filterName),
+  filterAny: Object.keys(filterAny),
+  todoWho: Object.keys(todoWho),
+  todoView: Object.keys(todoView),
+  todoViewChip: ["own"],
 };
 
 describe.each(Object.entries(MAPS))("%s", (map, values) => {

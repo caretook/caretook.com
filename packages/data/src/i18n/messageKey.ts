@@ -19,6 +19,9 @@ const pattern = (english: string) =>
       .join("(.+)")}$`,
   );
 
+/** Zod's own messages go on with types, values and patterns nobody should read: only what's before them is looked up. */
+const TECHNICAL = /^(Invalid (?:input|option|string|number|discriminator value)|Unrecognized keys?)[:.] .+$/s;
+
 const lookup = (text: Text) => {
   const exact = new Map<string, string>();
   const patterns: { key: string; names: string[]; match: RegExp }[] = [];
@@ -40,7 +43,7 @@ const lookups = new WeakMap<Text, ReturnType<typeof lookup>>();
 export const messageKey = (text: Text, message: string): MessageMatch | null => {
   let found = lookups.get(text);
   if (!found) lookups.set(text, (found = lookup(text)));
-  const key = found.exact.get(message);
+  const key = found.exact.get(message) ?? found.exact.get(message.replace(TECHNICAL, "$1"));
   if (key) return { key, values: {} };
   for (const { key, names, match } of found.patterns) {
     const values = match.exec(message);

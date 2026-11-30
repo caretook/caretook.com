@@ -10,6 +10,8 @@
 // pure apart from the clock and the toast calls, which tests inject
 // (`setRecentActionsDeps`).
 
+import { frame } from "@caretook/data/i18n";
+import { textOf } from "../i18n/text";
 import type { ToastAction, ToastOptions } from "~/components/ui/toastQueue";
 
 import { dismissToast, toast } from "~/components/ui/toastQueue";
@@ -20,8 +22,6 @@ export const RECENT_UNDO_TOAST_MS = 20_000;
 export const RECENT_ACTION_MS = 30 * 60_000;
 /** The most actions kept per group; the oldest goes first. */
 export const RECENT_ACTION_CAP = 20;
-
-const UNDO_FAILED = "Couldn't undo that. Try again.";
 
 export type UndoResult = { ok: true } | { ok: false; error: string };
 
@@ -211,7 +211,7 @@ async function runUndo(id: string, closeToast: boolean): Promise<UndoResult | nu
     outcome = await entry.action.undo();
   } catch (e) {
     console.error("Couldn't undo", e);
-    outcome = { ok: false, error: UNDO_FAILED };
+    outcome = { ok: false, error: textOf(frame)("undoFailed") };
   }
   if (outcome.ok) return outcome;
   const retry = "retry" in outcome ? outcome.retry : undefined;

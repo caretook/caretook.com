@@ -2,6 +2,7 @@ import type { Route } from "./+types/route";
 import type { ApiOutputs } from "~/lib/core/rpc";
 import type { DeviceRow } from "./devices";
 
+import { settings } from "@caretook/data/i18n";
 import { ORPCError } from "@orpc/client";
 import { ConnectGuide } from "~/components/connectors";
 import { SettingsCard, SettingsPage } from "~/components/settings";
@@ -9,17 +10,13 @@ import { sessionContext } from "~/lib/auth/session";
 import { loadMyAssistantsGroups, useMyAssistantsGroups } from "~/lib/care-groups/assistantsSwitch.sync";
 import { load } from "~/lib/core/api";
 import { rpc } from "~/lib/core/rpc";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { currentSession, listSessions, OFFLINE, revokeOtherSessions, revokeSession } from "./authCalls";
 import { ConnectedAssistants } from "./ConnectedAssistants";
 import { DeviceList } from "./DeviceList";
-import {
-  connectionIntent,
-  deviceRows,
-  devicesIntent,
-  DISCONNECT_FAILED,
-  OFFLINE_DEVICES,
-  SIGN_OUT_FAILED,
-} from "./devices";
+import { connectionIntent, deviceRows, devicesIntent } from "./devices";
+import { settingsMeta } from "../settingsTitle";
 
 // `/app/settings/devices` (security review S-3): every
 // browser signed in to this account, and signing one out, or every other one.
@@ -34,7 +31,7 @@ import {
 // by the member's groups on the device: the off note while none
 // allows assistants.
 
-export const meta = () => [{ title: "Devices · Settings · Caretook" }];
+export const meta = () => settingsMeta("devices");
 
 export type DevicesActionResult = { ok: true } | { ok: false; error: string };
 
@@ -78,19 +75,21 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
   const disconnect = connectionIntent(form);
   if (disconnect) return disconnectAssistant(disconnect.id);
   const intent = devicesIntent(form);
-  if (!intent) return { ok: false, error: SIGN_OUT_FAILED };
+  if (!intent) return { ok: false, error: textOf(settings)("devices.signOutFailed") };
   if (intent.intent === "signOutOthers") {
     const done = await revokeOtherSessions(request);
-    return done === OFFLINE ? { ok: false, error: OFFLINE_DEVICES } : { ok: true };
+    return done === OFFLINE ? { ok: false, error: textOf(settings)("devices.offline") } : { ok: true };
   }
   const [sessions, current] = await Promise.all([listSessions(request), currentSession(request)]);
-  if (sessions === OFFLINE || current === OFFLINE) return { ok: false, error: OFFLINE_DEVICES };
+  if (sessions === OFFLINE || current === OFFLINE)
+    return { ok: false, error: textOf(settings)("devices.offline") };
   // This device signs out through Sign out, never here; a session already gone is done.
-  if (intent.id === current?.session.id) return { ok: false, error: SIGN_OUT_FAILED };
+  if (intent.id === current?.session.id)
+    return { ok: false, error: textOf(settings)("devices.signOutFailed") };
   const target = sessions?.find((s) => s.id === intent.id);
   if (!target) return { ok: true };
   const done = await revokeSession(request, target.token);
-  return done === OFFLINE ? { ok: false, error: OFFLINE_DEVICES } : { ok: true };
+  return done === OFFLINE ? { ok: false, error: textOf(settings)("devices.offline") } : { ok: true };
 }
 
 /** Disconnect one of the member's assistants; one already gone is done. */
@@ -99,22 +98,25 @@ const disconnectAssistant = async (grantId: string): Promise<DevicesActionResult
     await rpc.connector.revoke({ grantId });
     return { ok: true };
   } catch (e) {
-    if (e instanceof TypeError) return { ok: false, error: OFFLINE_DEVICES };
+    if (e instanceof TypeError) return { ok: false, error: textOf(settings)("devices.offline") };
     if (e instanceof ORPCError && e.code === "NOT_FOUND") return { ok: true };
-    return { ok: false, error: DISCONNECT_FAILED };
+    return { ok: false, error: textOf(settings)("assistants.disconnectFailed") };
   }
 };
 
 export default function DevicesSettings({ loaderData }: Route.ComponentProps) {
+  const t = useText(settings);
   const { online, devices, connections, userId, groupRows } = loaderData;
   const groups = useMyAssistantsGroups(userId, groupRows);
   return (
-    <SettingsPage id="devices" title="Devices" offlineNotice={online ? undefined : OFFLINE_DEVICES}>
+    <SettingsPage
+      id="devices"
+      title={t("pages.devices.label")}
+      offlineNotice={online ? undefined : t("devices.offline")}
+    >
       {online && (
         <SettingsCard>
-          <p className="text-muted text-sm">
-            Where you&apos;re signed in. Sign out a device you no longer use, or one you&apos;ve lost.
-          </p>
+          <p className="text-muted text-sm">{t("devices.help")}</p>
           <DeviceList devices={devices} />
         </SettingsCard>
       )}

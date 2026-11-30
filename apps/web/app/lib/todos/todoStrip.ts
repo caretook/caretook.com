@@ -1,5 +1,8 @@
+import type { Words } from "@caretook/data/i18n";
 import type { TodoRuleFields } from "@caretook/data/domain";
 import { todoState } from "@caretook/data/domain";
+import { todos as todoText } from "@caretook/data/i18n";
+import { activeWords } from "~/lib/i18n/useWords";
 
 // The timeline's todo strip: one line, there while the group has open todos
 // overdue or due today. Which todo it names (`todoStrip`) and what it says
@@ -56,25 +59,31 @@ export function todoStrip<T extends TodoRuleFields>(
   };
 }
 
-const LEAD: Record<TodoStripState, string> = { overdue: "Overdue", today: "Today" };
-
 /**
  * The strip's words, in parts: the lead ("Overdue", "Today"), the todo's
  * title (the link) and the rest ("+2 more", or null). `text` is the whole
  * line: "Overdue: Call pharmacy · +2 more", "Today: Pick up walker".
  */
-export function todoStripText({
-  state,
-  todo,
-  more,
-}: {
-  state: TodoStripState;
-  todo: { title: string };
-  more: number;
-}) {
-  const lead = LEAD[state];
-  const rest = more > 0 ? `+${more} more` : null;
-  return { lead, title: todo.title, rest, text: `${lead}: ${todo.title}${rest ? ` · ${rest}` : ""}` };
+export function todoStripText(
+  {
+    state,
+    todo: { title },
+    more,
+  }: {
+    state: TodoStripState;
+    todo: { title: string };
+    more: number;
+  },
+  words: Words = activeWords(),
+) {
+  const t = words.of(todoText);
+  return {
+    lead: t(`strip.${state}.lead`),
+    title,
+    rest: more > 0 ? t("strip.more", { count: more }) : null,
+    text:
+      more > 0 ? t(`strip.${state}.lineMore`, { title, count: more }) : t(`strip.${state}.line`, { title }),
+  };
 }
 
 /** The Todos list's chip the strip opens on: Mine when the named todo is mine, else Everyone (so it's there). */

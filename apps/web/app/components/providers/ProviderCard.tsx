@@ -1,15 +1,17 @@
 import type { ReactNode } from "react";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
+import { labelWords, providerParts, providerShell, shellText } from "@caretook/data/i18n";
+import { providerType } from "@caretook/data/labels/providers";
 import { Link } from "react-router";
 import { ContactActions } from "./ContactActions";
 import { ProviderTypeIcon } from "./ProviderTypeIcon";
 import { QuickTags } from "~/components/tags";
 import { Badge, ListRow, STATUS_TONE } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { quickActions } from "~/lib/providers/contactActions";
-import { REMOVED_PROVIDER } from "~/lib/providers/entryProviders";
-import { PROVIDER_TYPE_META } from "~/lib/providers/providerDirectory";
 import { ROW_CHIPS } from "~/lib/tags/tagPicker";
 
 type DataHooks = { [attr: `data-${string}`]: string | undefined };
@@ -90,6 +92,7 @@ export function ProviderCard({
   children,
   ...data
 }: ProviderCardProps) {
+  const words = useWords();
   const past = provider.status === "past";
   const muted = past || removed;
   const name = <Name provider={provider} title={title} open={open} removed={removed} muted={muted} />;
@@ -108,7 +111,7 @@ export function ProviderCard({
   );
   const labelLine = label && <p className="text-muted text-sm">{label}</p>;
   if (look === "condensed") {
-    const main = quickActions(provider)[0];
+    const main = quickActions(provider, words)[0];
     // `has-[>*>*]`: either group holds something.
     return (
       <ListRow
@@ -153,9 +156,8 @@ export function ProviderCard({
     );
   }
 
-  const detailText = [PROVIDER_TYPE_META[provider.type].label, provider.specialty, practiceName]
-    .filter(Boolean)
-    .join(" · ");
+  const typeLabel = labelWords({ providerType }, provider.type, words);
+  const detailText = [typeLabel, provider.specialty, practiceName].filter(Boolean).join(" · ");
   return (
     <ListRow
       className="hover:bg-base-200/50 relative isolate flex items-start gap-3"
@@ -169,9 +171,7 @@ export function ProviderCard({
           {name}
           {badges}
         </p>
-        <p className="text-muted truncate text-sm">
-          {removed ? PROVIDER_TYPE_META[provider.type].label : (details ?? detailText)}
-        </p>
+        <p className="text-muted truncate text-sm">{removed ? typeLabel : (details ?? detailText)}</p>
         {!removed && contact}
         {children}
         {rowTags}
@@ -195,12 +195,13 @@ function Name({
   removed: boolean;
   muted: boolean;
 }) {
+  const t = useText(shellText);
   const text = title ?? provider.name;
   const className = `min-w-0 shrink truncate font-medium ${muted ? "text-muted" : ""}`;
   if (removed)
     return (
       <span className="text-faint min-w-0 shrink truncate" data-provider-name>
-        {REMOVED_PROVIDER}
+        {t("removedProvider")}
       </span>
     );
   if (open === null)
@@ -233,16 +234,18 @@ function Name({
 }
 
 function Badges({ provider, past }: { provider: LocalProvider; past: boolean }) {
+  const t = useText(providerParts);
+  const shell = useText(providerShell);
   return (
     <>
       {provider.isPrimary && !past && (
         <Badge tone={STATUS_TONE.current} className="shrink-0" data-marker="">
-          Primary
+          {t("primary")}
         </Badge>
       )}
       {past && (
         <Badge tone={STATUS_TONE.past} className="shrink-0" data-marker="">
-          Past
+          {shell("past")}
         </Badge>
       )}
     </>

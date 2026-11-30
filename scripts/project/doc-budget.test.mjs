@@ -3,6 +3,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -178,8 +179,10 @@ describe("plan status warnings", () => {
   // The registry's header is the core's (it writes the table); this file keeps a
   // copy. Reading this checkout's own backlog ties the two: a column the core adds
   // fails here instead of warn mode printing 'plan status: skipped'.
-  it("reads this checkout's own registry table", () => {
-    const backlog = readFileSync(new URL("../../plans/backlog.md", import.meta.url), "utf8");
+  // Skipped when the tracker is kept outside this repository (the planning store).
+  const ownBacklog = new URL("../../plans/backlog.md", import.meta.url);
+  it.skipIf(!existsSync(ownBacklog))("reads this checkout's own registry table", () => {
+    const backlog = readFileSync(ownBacklog, "utf8");
     const rows = registryRows(backlog);
     expect(rows).not.toBeNull();
     expect(rows?.length).toBeGreaterThan(0);

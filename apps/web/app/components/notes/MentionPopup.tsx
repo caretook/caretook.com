@@ -1,10 +1,12 @@
 import type { MentionChoice } from "~/lib/providers/mentionOptions";
 import type { MentionPopupState } from "./useMentionPopup";
 
+import { entryWords } from "@caretook/data/i18n";
 import { Plus } from "lucide-react";
 import { Fragment } from "react";
 import { createPortal } from "react-dom";
 import { SURFACE } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 
 /** The option element's id, for the editor's `aria-activedescendant`. */
 export const mentionOptionId = (popupId: string, index: number) => `${popupId}-${index}`;
@@ -18,6 +20,7 @@ export const mentionOptionId = (popupId: string, index: number) => `${popupId}-$
  * "From <group>" heading; writers' last row adds the typed name as a provider.
  */
 export function MentionPopup({ popup }: { popup: MentionPopupState }) {
+  const t = useText(entryWords);
   const { id, options, active, popupRef, pick, highlight } = popup;
   if (!options) return null;
   const matched = options.some((o) => o.kind !== "add");
@@ -76,11 +79,11 @@ export function MentionPopup({ popup }: { popup: MentionPopupState }) {
     >
       {!matched && (
         <p role="status" className="text-muted px-3 py-2 text-sm">
-          No providers match
+          {t("mentions.noMatch")}
         </p>
       )}
       {options.length > 0 && (
-        <ul id={id} role="listbox" aria-label="Providers to mention">
+        <ul id={id} role="listbox" aria-label={t("mentions.list")}>
           {runs.map((run) =>
             run.heading === null ? (
               <Fragment key={run.key}>{run.rows.map(row)}</Fragment>

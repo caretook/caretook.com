@@ -3,8 +3,10 @@ import type { FieldIssue } from "~/lib/core/api";
 import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 
 import { useState } from "react";
+import { medications } from "@caretook/data/i18n";
 import { INTERVAL_LIMITS } from "@caretook/data/schema";
 import { ChoiceGroup, Field } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import {
   FIELD,
   instantFromInput,
@@ -14,10 +16,7 @@ import {
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
 
-const FROM_OPTIONS = [
-  { value: "due", label: "From the due time" },
-  { value: "given", label: "From when given" },
-] as const satisfies readonly { value: IntervalAnchor; label: string }[];
+const ANCHORS = ["due", "given"] as const satisfies readonly IntervalAnchor[];
 
 const HOUR = 60;
 
@@ -58,6 +57,7 @@ export function IntervalFields({
   zoneNote: string | null;
   issues: FieldIssue[];
 }) {
+  const t = useText(medications);
   const stored = initial?.type === "interval" ? initial : null;
   const [hours, setHours] = useState(stored ? String(stored.everyMinutes / HOUR) : "");
   const [from, setFrom] = useState<IntervalAnchor>(stored?.from ?? "due");
@@ -76,7 +76,7 @@ export function IntervalFields({
   return (
     <div className="space-y-1" data-interval>
       <Field
-        label="Hours between doses"
+        label={t("schedule.hours")}
         error={issueFor(issues, "schedule.everyMinutes")}
         kind="input"
         required
@@ -98,16 +98,16 @@ export function IntervalFields({
       </Field>
       <ChoiceGroup
         name={FIELD.intervalFrom}
-        label="Next dose counted"
-        options={FROM_OPTIONS}
+        label={t("schedule.counted")}
+        options={ANCHORS.map((value) => ({ value, label: t(`schedule.from.${value}`) }))}
         value={from}
         onChange={setFrom}
         error={issueFor(issues, "schedule.from")}
         required
       />
       <Field
-        label="Next dose at"
-        help={zoneNote ? `${zoneNote}.` : undefined}
+        label={t("schedule.nextAt")}
+        help={zoneNote ? t("schedule.zone", { note: zoneNote }) : undefined}
         error={issueFor(issues, "schedule.startsAt")}
         kind="input"
         required

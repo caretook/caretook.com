@@ -1,16 +1,13 @@
-import type { ConnectorScope } from "@caretook/data/schema";
 import type { DevicesActionResult, MyConnection } from "./route";
 
-import { CONNECTOR_READ_ONLY_BY_OWNER_LABEL, CONNECTOR_SCOPE_LABELS } from "@caretook/data/schema";
+import { settings } from "@caretook/data/i18n";
 import { Bot } from "lucide-react";
 import { useState } from "react";
 import { useFetcher } from "react-router";
 import { SettingsCard } from "~/components/settings";
 import { Button, ConfirmDialog, EmptyState, List, ListRow, Message } from "~/components/ui";
-import { formatAgo } from "~/lib/core/format";
-
-const scopeLabel = (scope: string) => CONNECTOR_SCOPE_LABELS[scope as ConnectorScope] ?? scope;
-const groupOf = (c: MyConnection) => c.groupName ?? "a care group";
+import { useFormat } from "~/lib/i18n/useFormat";
+import { useText } from "~/lib/i18n/useText";
 
 /**
  * Settings → Devices' "Connected assistants": the AI assistants the member
@@ -18,6 +15,16 @@ const groupOf = (c: MyConnection) => c.groupName ?? "a care group";
  * behind a confirm. Online only, like the sessions above it.
  */
 export function ConnectedAssistants({ connections }: { connections: MyConnection[] }) {
+  const t = useText(settings);
+  const format = useFormat();
+  const groupOf = (c: MyConnection) => c.groupName ?? t("assistants.unnamedGroup");
+  // What the assistant may do; a scope this build doesn't know shows as it is.
+  const scopeOf = ({ scope, readOnlyByOwner }: MyConnection) =>
+    readOnlyByOwner
+      ? t("assistants.scope.readOnlyByOwner")
+      : scope === "read" || scope === "readWrite"
+        ? t(`assistants.scope.${scope}`)
+        : scope;
   const fetcher = useFetcher<DevicesActionResult>();
   const [pending, setPending] = useState<MyConnection | null>(null);
   // What the last disconnect was, said once it has gone through.
@@ -26,15 +33,15 @@ export function ConnectedAssistants({ connections }: { connections: MyConnection
 
   const confirm = () => {
     if (!pending) return;
-    setAsked(`Disconnected ${pending.clientName} from ${groupOf(pending)}.`);
+    setAsked(t("assistants.disconnected", { name: pending.clientName, group: groupOf(pending) }));
     void fetcher.submit({ intent: "disconnect", id: pending.id }, { method: "post" });
     setPending(null);
   };
 
   return (
-    <SettingsCard id="connected-assistants" title="Connected assistants">
+    <SettingsCard id="connected-assistants" title={t("assistants.title")}>
       {connections.length === 0 ? (
-        <EmptyState>You haven&apos;t connected an AI assistant to a care group.</EmptyState>
+        <EmptyState>{t("assistants.none")}</EmptyState>
       ) : (
         <List data-connections="">
           {connections.map((c) => (
@@ -45,10 +52,10 @@ export function ConnectedAssistants({ connections }: { connections: MyConnection
                 <Button
                   size="sm"
                   disabled={busy}
-                  aria-label={`Disconnect ${c.clientName} from ${groupOf(c)}`}
+                  aria-label={t("assistants.disconnectFrom", { name: c.clientName, group: groupOf(c) })}
                   onClick={() => setPending(c)}
                 >
-                  Disconnect
+                  {t("assistants.disconnect")}
                 </Button>
               }
             >
@@ -59,9 +66,10 @@ export function ConnectedAssistants({ connections }: { connections: MyConnection
                     {c.clientName} · {groupOf(c)}
                   </p>
                   <p className="text-muted text-sm">
-                    {c.readOnlyByOwner ? CONNECTOR_READ_ONLY_BY_OWNER_LABEL : scopeLabel(c.scope)} · Connected{" "}
-                    {formatAgo(c.consentedAt)} ·{" "}
-                    {c.lastUsedAt ? `Last used ${formatAgo(c.lastUsedAt)}` : "Not used yet"}
+                    {scopeOf(c)} · {t("assistants.connected", { when: format.ago(c.consentedAt) })} ·{" "}
+                    {c.lastUsedAt
+                      ? t("assistants.lastUsed", { when: format.ago(c.lastUsedAt) })
+                      : t("assistants.notUsed")}
                   </p>
                 </div>
               </div>
@@ -69,15 +77,17 @@ export function ConnectedAssistants({ connections }: { connections: MyConnection
           ))}
         </List>
       )}
-      <Message>{busy ? "Disconnecting…" : fetcher.data?.ok ? (asked ?? "") : ""}</Message>
+      <Message>{busy ? t("assistants.disconnecting") : fetcher.data?.ok ? (asked ?? "") : ""}</Message>
       {!busy && fetcher.data && !fetcher.data.ok && <Message tone="error">{fetcher.data.error}</Message>}
       <ConfirmDialog
         open={!!pending}
-        title={pending ? `Disconnect ${pending.clientName}?` : "Disconnect?"}
-        message={
-          pending ? `It stops reaching ${groupOf(pending)} at once. You can connect it again later.` : null
+        title={
+          pending
+            ? t("assistants.disconnectTitle", { name: pending.clientName })
+            : t("assistants.disconnectTitleClosing")
         }
-        confirmLabel="Disconnect"
+        message={pending ? t("assistants.disconnectMessage", { group: groupOf(pending) }) : null}
+        confirmLabel={t("assistants.disconnect")}
         onConfirm={confirm}
         onClose={() => setPending(null)}
       />

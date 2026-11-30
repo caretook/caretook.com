@@ -1,6 +1,6 @@
 {
   "name": "caretook",
-  "risaVersion": "0.4.0",
+  "risaVersion": "0.5.3",
   "tool": {
     "prd": "risa",
     "backlog": "risa backlog"
@@ -23,16 +23,36 @@
     "tooling": [".githooks", "risa.json", "scripts/project"]
   },
   "roles": {
-    "backlog": { "additions": "docs/agents/backlog.md" },
-    "hotfix": { "additions": "docs/agents/hotfix.md" },
-    "inbox": { "additions": "docs/agents/inbox.md" },
-    "loop": { "additions": "docs/agents/loop.md" },
-    "machinery": { "additions": "docs/agents/machinery.md" },
-    "orchestration": { "additions": "docs/orchestration.md" },
-    "orchestrator": { "additions": "docs/agents/orchestrator.md" },
-    "planner": { "additions": "docs/agents/planner.md" },
-    "project-config": { "additions": "docs/agents/project-config.md" },
-    "recovery": { "additions": "docs/agents/recovery.md" }
+    "backlog": {
+      "additions": "docs/agents/backlog.md"
+    },
+    "hotfix": {
+      "additions": "docs/agents/hotfix.md"
+    },
+    "inbox": {
+      "additions": "docs/agents/inbox.md"
+    },
+    "loop": {
+      "additions": "docs/agents/loop.md"
+    },
+    "machinery": {
+      "additions": "docs/agents/machinery.md"
+    },
+    "orchestration": {
+      "additions": "docs/orchestration.md"
+    },
+    "orchestrator": {
+      "additions": "docs/agents/orchestrator.md"
+    },
+    "planner": {
+      "additions": "docs/agents/planner.md"
+    },
+    "project-config": {
+      "additions": "docs/agents/project-config.md"
+    },
+    "recovery": {
+      "additions": "docs/agents/recovery.md"
+    }
   },
   "branches": {
     "trunk": "dev",
@@ -93,5 +113,8 @@
   "boundary": {
     "appPaths": ["apps", "packages", "powersync", "docs/domain", "ops"]
   },
-  "inbox": { "repo": "git@github.com:robert-bo-davis/risa-inbox.git" }
+  "inbox": {
+    "repo": "git@github.com:robert-bo-davis/risa-inbox.git",
+    "planning": true
+  }
 }

@@ -384,34 +384,9 @@ export type VitalDetails = z.infer<typeof vitalDetailsZSchema>;
 // Display
 // ---------------------------------------------------------------------------
 
-const num = (field: VitalFieldSpec, value: number, units: UnitChoices) =>
-  toDisplay(field, value, units).toLocaleString(undefined, { maximumFractionDigits: 1 });
-
-const withUnit = (text: string, unit: string) =>
-  // "97%", "18/min" attach; "98.6 °F", "74 bpm" take a space.
-  unit === "" ? text : unit === "%" || unit.startsWith("/") ? `${text}${unit}` : `${text} ${unit}`;
-
 /**
  * Known to this build? Rows can carry types this code doesn't have yet (a
  * newer app synced them) or no longer has (pain moved to symptoms), so
  * screens skip unknown readings instead of crashing.
  */
 export const isKnownReading = (reading: { type: string }): reading is VitalReading => reading.type in VITALS;
-
-/** One reading as short text: "BP 128/82 mmHg", "Temp 98.6 °F", "BM type 4". */
-export const formatReading = (reading: VitalReading, units: UnitChoices) => {
-  const spec = VITALS[reading.type];
-  const field = spec.fields[0]!;
-  const measured = (value: number) =>
-    `${spec.short} ${withUnit(num(field, value, units), fieldUnitLabel(field, units))}`;
-  switch (reading.type) {
-    case "bloodPressure":
-      return `${spec.short} ${reading.systolic}/${reading.diastolic} mmHg`;
-    case "bowelMovement":
-      return reading.bristol == null ? spec.short : `${spec.short} type ${reading.bristol}`;
-    case "urineOutput":
-      return reading.value == null ? `${spec.short} (not measured)` : measured(reading.value);
-    default:
-      return measured(reading.value);
-  }
-};

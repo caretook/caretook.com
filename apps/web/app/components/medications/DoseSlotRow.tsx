@@ -2,7 +2,10 @@ import type { DoseStatus, DoseSlot, SlotState } from "@caretook/data/schema";
 import type { BadgeTone } from "~/components/ui";
 
 import { Check, Ellipsis } from "lucide-react";
+import { medications } from "@caretook/data/i18n";
 import { Badge, Button, Menu, Message, STATUS_TONE } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { ExtraDoseWarning } from "./ExtraDoseWarning";
 import { MedicationCard } from "./MedicationCard";
 import { usePassLog } from "./usePassLog";
@@ -20,9 +23,10 @@ const TONE: Record<SlotState, BadgeTone> = {
 
 /** A slot's state as a badge: "Due", "Overdue", "Given 8:05"… */
 export function SlotBadge({ slot, timeZone }: { slot: DoseSlot; timeZone: string }) {
+  const words = useWords();
   return (
     <Badge tone={TONE[slot.state]} className="shrink-0" data-slot-state={slot.state}>
-      {slotStateText(slot, timeZone)}
+      {slotStateText(slot, timeZone, words)}
     </Badge>
   );
 }
@@ -57,11 +61,13 @@ export function DoseSlotRow({
   loggedBy?: string | null;
   onMark: (slot: DoseSlot, status: MarkStatus) => void;
 }) {
+  const t = useText(medications);
+  const words = useWords();
   const { logSlot, busy, error } = usePassLog(groupId);
   const { medication } = slot;
   const title = medicationTitle(medication);
   const open = canWrite && isOpen(slot);
-  const twice = extraDoseText(slot, timeZone);
+  const twice = extraDoseText(slot, timeZone, words);
 
   return (
     <MedicationCard
@@ -77,20 +83,20 @@ export function DoseSlotRow({
               size="sm"
               icon={Check}
               disabled={busy}
-              aria-label={`Given: ${title}, ${slot.time}`}
+              aria-label={t("dose.giveOne", { medication: title, time: slot.time })}
               data-give=""
               onClick={() => void logSlot(slot, "given", { passLogId })}
             >
-              Given
+              {t("dose.give")}
             </Button>
             <Menu
-              label={`More for ${title}, ${slot.time}`}
+              label={t("dose.more", { medication: title, time: slot.time })}
               variant="ghost"
               size="sm"
               shape="square"
               items={[
-                { id: "skipped", label: "Skipped…", onAction: () => onMark(slot, "skipped") },
-                { id: "refused", label: "Refused…", onAction: () => onMark(slot, "refused") },
+                { id: "skipped", label: t("dose.skipped"), onAction: () => onMark(slot, "skipped") },
+                { id: "refused", label: t("dose.refused"), onAction: () => onMark(slot, "refused") },
               ]}
             >
               <Ellipsis className="size-4" aria-hidden="true" />
@@ -110,7 +116,7 @@ export function DoseSlotRow({
       {slot.amount && <p className="text-muted text-sm">{slot.amount}</p>}
       {loggedBy && slot.dose && (
         <p className="text-muted text-sm" data-logged-by>
-          by {loggedBy}
+          {t("dose.by", { name: loggedBy })}
         </p>
       )}
     </MedicationCard>

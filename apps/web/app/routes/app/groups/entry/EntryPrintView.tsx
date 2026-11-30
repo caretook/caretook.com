@@ -1,6 +1,6 @@
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
-import { chipLabel } from "~/lib/providers/entryProviders";
+import { chipLabel } from "~/lib/providers/entryProvidersText";
 import { shownPlace } from "~/lib/appointments/entryPlace";
 import { scheduleText } from "~/lib/appointments/entrySchedule";
 
@@ -47,7 +47,9 @@ export function EntryPrintView({
             {place.from && ` (from ${place.from})`}
           </p>
         )}
-        {providers.length > 0 && <p data-print="with">With: {providers.map(chipLabel).join(", ")}</p>}
+        {providers.length > 0 && (
+          <p data-print="with">With: {providers.map((p) => chipLabel(p)).join(", ")}</p>
+        )}
       </header>
       <PrintText text={text} />
     </article>

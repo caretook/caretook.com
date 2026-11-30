@@ -1,6 +1,6 @@
 # Tags
 
-One shared tag list per care group; tags go on timeline entries (events included), todos, providers and medications. ✅ [`tags`](../../plans/tags-prd.md) (data, sync, tagging, filters), [`tags-2`](../../plans/tags-2-prd.md) (colors, `QuickTags`), [`tags-3`](../../plans/tags-3-plan.md) (row tags, the Tags page, merge, search by tag), [`tags-4`](../../plans/tags-4-plan.md) (the Planner's Tags tab).
+One shared tag list per care group; tags go on timeline entries (events included), todos, providers and medications. ✅ `tags` (data, sync, tagging, filters), `tags-2` (colors, `QuickTags`), `tags-3` (row tags, the Tags page, merge, search by tag), `tags-4` (the Planner's Tags tab).
 
 ## Data
 

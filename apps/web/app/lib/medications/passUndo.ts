@@ -11,8 +11,10 @@
 // with it, and sign-out ends it (`clearRecentActions`). Pure apart from the
 // clock; web:unit tests it.
 
+import type { Words } from "@caretook/data/i18n";
 import type { RecentAction, UndoResult } from "~/lib/app-shell/recentActions";
 
+import { medications } from "@caretook/data/i18n";
 import {
   dropAction,
   RECENT_UNDO_TOAST_MS,
@@ -20,6 +22,7 @@ import {
   recordAction,
   subscribeRecentActions,
 } from "~/lib/app-shell/recentActions";
+import { activeWords } from "~/lib/i18n/useWords";
 
 /** How long Undo is offered: as long as every Undo's toast. */
 export const UNDO_MS = RECENT_UNDO_TOAST_MS;
@@ -88,8 +91,11 @@ export function offerUndo(round: Omit<PassUndo, "key" | "expiresAt">, now = Date
 }
 
 /** One dose's Undo label: "Tylenol logged", "Tylenol marked skipped", "Tylenol marked refused". */
-export const doseUndoLabel = (name: string, status: "given" | "skipped" | "refused") =>
-  status === "given" ? `${name} logged` : `${name} marked ${status}`;
+export const doseUndoLabel = (
+  name: string,
+  status: "given" | "skipped" | "refused",
+  words: Words = activeWords(),
+) => words.of(medications)(`undo.${status}`, { medication: name });
 
 /** The round Undo is offered for in this group and place, or null (none, another group's or place's, or expired). */
 export function undoFor(

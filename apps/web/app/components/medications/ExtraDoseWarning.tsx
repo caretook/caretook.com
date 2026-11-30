@@ -1,5 +1,8 @@
 import { TriangleAlert } from "lucide-react";
+import { medications } from "@caretook/data/i18n";
 import { Badge } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import type { DuePass } from "@caretook/data/schema";
 import { extraDoseText, medicationTitle } from "@caretook/data/schema";
 
@@ -10,13 +13,14 @@ import { extraDoseText, medicationTitle } from "@caretook/data/schema";
  * and the medication page.
  */
 export function ExtraDoseWarning({ text, className = "" }: { text: string; className?: string }) {
+  const t = useText(medications);
   return (
     <p
       className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-sm ${className}`.trim()}
       data-extra-dose=""
     >
       <Badge tone="warning" icon={TriangleAlert} className="shrink-0" data-extra-dose-badge="">
-        Double dose
+        {t("dose.double")}
       </Badge>
       <span data-extra-dose-text="">{text}</span>
     </p>
@@ -37,12 +41,14 @@ export function PassExtraDoseWarnings({
   timeZone: string;
   className?: string;
 }) {
+  const t = useText(medications);
+  const words = useWords();
   return pass.slots.map((slot) => {
-    const text = extraDoseText(slot, timeZone);
+    const text = extraDoseText(slot, timeZone, words);
     return text ? (
       <ExtraDoseWarning
         key={slot.medication.id}
-        text={`${medicationTitle(slot.medication)}: ${text}`}
+        text={t("dose.doubleOf", { medication: medicationTitle(slot.medication), text })}
         className={className}
       />
     ) : null;

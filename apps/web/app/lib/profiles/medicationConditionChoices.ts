@@ -1,6 +1,9 @@
 import type { ConditionLike } from "./conditions";
 
 import { sinceText } from "./conditions";
+import { activeWords } from "../i18n/useWords";
+import { labelWords, type Words } from "@caretook/data/i18n";
+import { conditionStatus } from "@caretook/data/labels/conditions";
 import { sortConditions } from "@caretook/data/domain";
 
 // The medication form's "For" field: which of the
@@ -14,28 +17,32 @@ export type ConditionChoice = { id: string; label: string; description?: string 
  * only when the medication is already for it (so an edit keeps it). Ones
  * already chosen are left out. Active first, as the profile orders them.
  */
-export const conditionChoices = ({
-  conditions,
-  linkedIds,
-  chosenIds,
-  text,
-}: {
-  conditions: readonly ConditionLike[];
-  /** What the medication was for when the form opened. */
-  linkedIds: readonly string[];
-  chosenIds: readonly string[];
-  text: string;
-}): ConditionChoice[] => {
-  const words = text.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+export const conditionChoices = (
+  {
+    conditions,
+    linkedIds,
+    chosenIds,
+    text,
+  }: {
+    conditions: readonly ConditionLike[];
+    /** What the medication was for when the form opened. */
+    linkedIds: readonly string[];
+    chosenIds: readonly string[];
+    text: string;
+  },
+  words: Words = activeWords(),
+): ConditionChoice[] => {
+  const typed = text.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
   return sortConditions(
     conditions.filter(
       (c) =>
         (c.status === "active" || linkedIds.includes(c.id)) &&
         !chosenIds.includes(c.id) &&
-        words.every((w) => c.name.toLocaleLowerCase().includes(w)),
+        typed.every((w) => c.name.toLocaleLowerCase().includes(w)),
     ),
   ).map((c) => {
-    const description = c.status === "resolved" ? "Resolved" : sinceText(c);
+    const description =
+      c.status === "resolved" ? labelWords({ conditionStatus }, "resolved", words) : sinceText(c, words);
     return description ? { id: c.id, label: c.name, description } : { id: c.id, label: c.name };
   });
 };

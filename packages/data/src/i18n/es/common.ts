@@ -38,6 +38,14 @@ export default {
       undo: "Deshacer",
       via: "mediante {{name}}",
     },
+    actions: {
+      delete: "Eliminar",
+      done: "Listo",
+      edit: "Editar",
+      loading: "Cargando…",
+      save: "Guardar",
+      saving: "Guardando…",
+    },
     time: {
       today: "Hoy",
       yesterday: "Ayer",
@@ -52,6 +60,12 @@ export default {
       signedOut: "Tu sesión terminó. Inicia sesión de nuevo.",
     },
     // App frame and care groups.
+    errorPage: {
+      title: "Error",
+      notFoundTitle: "404",
+      notFound: "No encontramos esta página.",
+      unexpected: "Ocurrió un error inesperado.",
+    },
     // Timeline.
     // Medications.
     // Planner side.
