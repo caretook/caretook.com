@@ -2,9 +2,10 @@ import type { InviteActionResult } from "./inviteApi";
 
 import { ATTESTATION_TEXT } from "@caretook/data/schema";
 import { UserPlus } from "lucide-react";
-import { useState } from "react";
-import { useFetcher } from "react-router";
+import { useEffect, useState } from "react";
+import { useFetcher, useLocation, useSearchParams } from "react-router";
 import { Button, CheckField, Field, Message, Notice, Sheet } from "~/components/ui";
+import { INVITE_PARAM } from "~/lib/care-groups/urls";
 import { roleDescription } from "../groupSettings";
 import { emailInviteRoles } from "./invites";
 import { INVITES_UNAVAILABLE } from "./linkRules";
@@ -15,6 +16,37 @@ import { RoleOptions } from "./RoleOptions";
 // email, a role, and the inviter's confirmation that the care recipient
 // agreed to share. Sending is online only; offline, or while email invites
 // are switched off (admin settings), the button is disabled and says why.
+
+/**
+ * `?invite=1` (`appUrls.inviteMember`) opens the sheet as the address arrives,
+ * on load or while the page is up, when `allowed`; the parameter then goes
+ * (replace), so a reload or Back doesn't open it again. An address that
+ * arrives when it isn't allowed opens nothing, then or once it is.
+ */
+function useInviteParam(allowed: boolean, openSheet: () => void) {
+  const { key } = useLocation();
+  const [params, setParams] = useSearchParams();
+  const asked = params.get(INVITE_PARAM) === "1";
+  // Each arrival is answered once: the replace lands only after the page's
+  // loader, and the sheet may be closed before that.
+  const [answered, setAnswered] = useState<{ key: string; opened: boolean } | null>(null);
+  if (asked && answered?.key !== key) {
+    setAnswered({ key, opened: allowed });
+    if (allowed) openSheet();
+  }
+  const spent = asked && answered?.key === key && answered.opened;
+  useEffect(() => {
+    if (!spent) return;
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete(INVITE_PARAM);
+        return next;
+      },
+      { replace: true, preventScrollReset: true },
+    );
+  }, [spent, key, setParams]);
+}
 
 export function InviteButton({
   myRole,
@@ -40,6 +72,8 @@ export function InviteButton({
     setHandled(result);
     setOpen(false);
   }
+
+  useInviteParam(roles.length > 0 && online && enabled, () => setOpen(true));
 
   if (!roles.length) return null;
   const issue = (path: string) =>

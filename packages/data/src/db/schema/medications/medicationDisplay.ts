@@ -15,7 +15,7 @@ import type { DoseSlot, DoseWarning } from "./dueDoses";
 
 import { timeInZone } from "../../../domain/core/zonedDay";
 import { isPassSlot, slotKey } from "./medication";
-import { passLabel, passTimingText, scheduleWithPasses, sortPasses } from "./medicationPass";
+import { passLabel, passTimingText, scheduleHasPass, scheduleWithPasses, sortPasses } from "./medicationPass";
 import { intervalText } from "./intervalRule";
 
 // How medications, their schedules, doses and changes read on screen: the
@@ -62,6 +62,29 @@ export const clockTime = (time: string) => time.replace(/^0(\d:)/, "$1");
 /** "a", "a and b", "a, b and c". */
 export const listText = (items: readonly string[]) =>
   items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+
+/**
+ * Why a pass can't become an interval: medications in it that have another
+ * slot (one medication can't be on two rhythms), named. Null when none does.
+ * The field issue is the same on the device and the server.
+ */
+export const passOtherSlotsIssue = (
+  medications: readonly { name: string; schedule: MedicationSchedule }[],
+  passId: string,
+) => {
+  const names = medications
+    .filter(
+      ({ schedule }) =>
+        schedule.type === "scheduled" && schedule.slots.length > 1 && scheduleHasPass(schedule, passId),
+    )
+    .map((m) => m.name)
+    .sort((a, b) => a.localeCompare(b));
+  if (names.length === 0) return null;
+  return {
+    path: "timing",
+    message: `${listText(names)} ${names.length === 1 ? "is" : "are"} also given at other times. Take out those times first.`,
+  };
+};
 
 /** What schedule wording needs of a pass (deleted ones too, so old schedules keep their slots: `REMOVED_PASS`). */
 export type SchedulePass = Pick<PassLike, "id" | "name" | "time" | "timing" | "sortOrder">;

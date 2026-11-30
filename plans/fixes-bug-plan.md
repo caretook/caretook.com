@@ -14,39 +14,20 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State                                                                        | Merge     |
-| ----- | ------ | ---------------------------------------------------------------------------- | --------- |
-| 113   | B-1148 | merged + fix; CI green (46303007418, synced 46303448698); PR #438, Codex out | 3fc44707f |
+| Slice | Item   | State  | Merge     |
+| ----- | ------ | ------ | --------- |
+| 115   | B-1164 | merged | 9e77e1670 |
+| 116   | B-1165 | merged | 045a64778 |
 
 **Wave 41 landed** (2026-11-29): PR #429 (dev 4eb8397), Codex out of credits (--no-review), CI integration green (run 46284269615) + on the synced tip a32a8498 (run 46284752131); no browser checks needed; to-test `2026-11-29-1140-fixes-bug.md`. B-1135 done (slice 112 merged ff0640f11: the wipe skips `APP_APPEND_ONLY_TABLES`; the audit log has no FKs since 0052). Anchors fixed (slice 106's old inbox path reworded). Slice worktree removed.
 
-**Wave 43** (2026-11-29): ingest brought B-1148 (Jot vitals units on either side of the number); slice 113 written, hot `packages/data/src/db/schema/assistant/quickEntry`, agent on opus.
+**Wave 43 landed** (2026-11-29): PR #438 (dev fdc7e5f82), Codex out of credits (--no-review), CI integration green (run 46303007418) + on the synced tip 1ffe3d94 (run 46303448698); no browser checks needed; to-test `2026-11-29-1501-fixes-bug.md`. B-1148 done (slice 113 merged 3cd3382b1, fix 3fc44707f: the vital word lists moved to `domain/assistant/quickEntryVitalWords.ts`, off both entry points, since `schemaExports.test.ts` freezes the schema list). Assistant doc folded. Slice worktree removed.
 
-**Wave 42 check** (2026-11-29, after a restart): no journal, no slice worktrees or unmerged slices; ingest found nothing new; no triaged fixes-bug items (B-752 under ci-flakes; B-1046 held for report 2). Closing (`risa rm fixes-bug`).
+**Wave 45 landed** (2026-11-29): PR #456 (dev a0da38d22), Codex out of credits (--no-review), CI components green (run 46321586538) + on the synced tip 1b05f499 (run 46322272031); no browser checks needed; to-test `2026-11-29-1821-fixes-bug.md`. B-1149 done (slice 114 merged c63b2ddd4: box and title share one cell, 2.5rem a level, the table scrolls in its card on a phone). Booklet doc folded. Slice worktree removed. Known limit: print media at a 420 px viewport is 3 px wider than the page with a four-deep tree (fits at Letter).
 
-**Wave 40 check** (2026-11-29): no slice worktrees or unmerged slices; ingest found nothing new; no triaged fixes-bug items (B-752 parked under ci-flakes; B-1046 in-progress, held for report 2). Anchors flag slice 106 (`plans/inbox.md` not on dev): fix before the next slice is written. Nothing runnable: rotated to close.
+**Wave 46** (2026-11-29) in progress: slices 115 and 116, both on Opus. B-1167 (the connector tools left out of 115) waits for med-intervals-2 to land (its hot files: `todaysDoses.ts`, `doseSchedule.ts`).
 
-**Wave 39 landed** (2026-11-29): PR #418 (dev b74b98f), Codex out of credits (--no-review), CI components green (run 46264981096) + components on the forced-sync tip 13c32341 (run 46265893963; dev-brake notice B-1103 still up); no browser checks needed; to-test `2026-11-29-0814-fixes-bug.md`. B-1125 done (slice 111 merged 4d1904aa4: `toast()` gains `onClose`). Slice worktree removed.
-
-**Wave 37 landed** (2026-11-29): PR #409 (dev 3136071), Codex out of credits (--no-review), CI components green (runs 46251027852, 46251677366) + integration recheck after a forced dev sync (run 46252390637); no browser checks needed; to-test `2026-11-29-0532-fixes-bug.md`. B-1120 done (slice 110 merged e45940031); B-1109 closed as fixed by 50fa546d1 (same ci-key as B-1101). Slice worktree removed. `datastore:reset` was denied by the permission classifier this session (no stack here, so not needed).
-
-**Wave 30 landed** (2026-11-28): PR #357 (dev 25fd267), Codex clean, CI full green (run 46191467761) + components recheck after a forced dev sync (run 46193386601); to-test `2026-11-28-1654-fixes-bug.md`. B-1049 (test only), B-1053, B-1071 done; prd-code-health-4 told B-1071 is in dev. Slice worktrees removed.
-
-**Wave 31 landed** (2026-11-28): PR #368 (dev 7d63d9050), Codex clean, CI integration green (run 46205145978) after a forced dev sync (dev brake n290, B-1071 build job); to-test `2026-11-28-1915-fixes-bug.md`. B-1066 done. Slice worktree removed.
-
-**Wave 32 landed** (2026-11-28): PR #372 (dev 5fa83e1), Codex clean, CI components green (run 46208002065) after two forced dev syncs (dev brake n290, B-1071 build job; tags-4 waves 1-2 landed meanwhile); to-test `2026-11-28-1954-fixes-bug.md`. B-1087 done. Slice worktree removed.
-
-**Wave 33 landed** (2026-11-28): PR #375 (dev e65b9e8), Codex clean on the synced head, CI components green (run 46209216897) + components recheck after a forced dev sync (dev brake B-1071; run 46209946598); to-test `2026-11-28-2019-fixes-bug.md`. B-1094 done. Slice worktree removed.
-
-**Wave 34 landed** (2026-11-29): PR #385 (dev f578a12e4), Codex out of credits (--no-review), CI full green but for B-1101 (run 46229360107; build job passes, B-1103 brake lifted) after three forced dev syncs (med-intervals, Risa 0.2.8); browser roundtrip + live-notes pass; to-test `2026-11-29-0037-fixes-bug.md`. B-1099, B-1100, B-1103 done; B-1101 reopened (Risa renders the inbox prompt from the live store; the backlog session owns it). Backlog and Capt Rios told. Slice worktrees removed.
-
-**Wave 35 check** (2026-11-29, after a restart): no landing journal, no slice worktrees or unmerged slices; ingest found nothing new; the only triaged fixes-bug item is B-1101 (backlog session's). Nothing runnable: rotated to close.
-
-**Wave 36 check** (2026-11-29, after a restart): no journal, no slice worktrees; ingest found nothing; no triaged fixes-bug items (B-1101 has left the topic). Closing (`risa rm fixes-bug`).
-
-**Wave 38 check** (2026-11-29, after a restart): no journal, no slice worktrees or unmerged slices; ingest found nothing new; no triaged fixes-bug items (B-1046 stays in-progress, held for report 2). Closing (`risa rm fixes-bug`).
-
-**Next:** check `risa backlog list` for triaged fixes-bug items; none means rotate (a standing topic with nothing runnable closes). Held: B-750, B-752; B-1046 open for report 2.
+**Next:** wave 46's hand-offs, merges, CI run. Held: B-750, B-752; B-1046 open for report 2.
 
 ## Wave 1
 
@@ -1254,3 +1235,41 @@ Jot's vitals parsing (`tokenize` and `readVitalValue` in `packages/data/src/db/s
 
 - Every unit and keyword that names or implies a vital reads the same in all four forms: number then word with and without a space, word then number with and without a space. Where a word means two things ("hr": heart rate as a keyword, sleep hours as a unit), the joined form reads exactly as the spaced form does today; say in the hand-off which reading each ambiguous word gets. Readings that pass today keep passing (the existing tests stay as they are).
 - Table test (`quickEntry.test.ts`): for every entry in `UNIT_WORDS` and `IMPLYING_UNITS` and every vital keyword, each of the four forms gives the same vital, value and unit; generate the rows from the lists so a new unit is covered without a new test.
+
+## Wave 45
+
+### Slice 114: The care booklet's todo sheet prints a clear, even step at every depth (B-1149)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/booklet.md, docs/domain/todos.md, docs/domain/components.md · Tests: component · Check: apps/web/app/routes/app/groups/booklet/todosPage.browser.test.tsx
+
+The user says the printed todo list's nested indents look wrong (`risa backlog show B-1149`). In `apps/web/app/routes/app/groups/booklet/pages/todos.tsx`, `INDENT` is a fixed three-entry list (a row past depth 2 prints at depth 2's indent), and it pads only the title: the tick box stays in its own left column at every depth. `MAX_TODO_DEPTH` is 3 (depths 0 to 2), so the cap alone can't explain the report; look at the sheet at depths 0, 1 and 2 first (on screen and in print media) and say in the hand-off what was wrong.
+
+- Every depth is indented one equal step further than its parent, computed from the row's depth (no fixed list, no cap), with the same step on screen and in print.
+- A row's tick box is indented with its title, so a subtask's box sits under its parent's text as in the app's own trees (`components/todos/TodoTree.tsx`: "each level indented to the row's text"); a wrapped title stays in line with its first line, right of the box. Reuse `TickBox` (`WriteIn.tsx`); the due, who and initials columns and the write-in rows' boxes don't move.
+- `todoSheet`'s rows, order and depths, and the `data-*` hooks, stay as they are.
+- Component test (`todosPage.browser.test.tsx`): a tree four rows deep (a depth past the cap, as a row can arrive) has equal steps between consecutive depths for both box and title, top-level boxes line up with the write-in rows' boxes, and the same holds with print media emulated if the harness can (say so if not). Existing tests keep passing.
+
+## Wave 46
+
+### Slice 115: the connector's read tools say each record's id in their text (B-1164)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/connectors.md, docs/domain/tags.md · Tests: integration · Check: packages/api/src/connectors/readTools.int.test.ts
+
+`protocol.ts` sends a tool's `text` and `structuredContent`; an assistant that reads only the text gets no record id (the user on staging: it couldn't append to an event) and no cursor ("More: call again with nextCursor." without its value). `risa backlog show B-1164`.
+
+- One shared form for an id on a text line and one for the next page's cursor (its real value), as small helpers (in `readSupport.ts` or a file beside it), used by `list_timeline`, `search`, `upcoming`, `list_todos`, `list_medications`, `list_providers`, `list_tags`, `tagged_items` and `recipient_profile` (its conditions). Every id another tool takes as an input is there: entries, events, todos, medications, providers, tags and conditions, and the member ids `list_timeline`'s `authorId` takes (each author once, not per line).
+- Other ids in those tools' structured output (linked events and entries, a todo's parent, a prescriber, pharmacy or practice) are there too where the text mentions that record; the test names any it leaves out, with why.
+- The structured output, the page sizes, the tools' inputs and what is never returned (members' contact details and the rest of the doc's _Never returned_) don't change. Say the largest page's text size before and after in the hand-off.
+- `todays_doses`, `dose_schedule`, `past_doses`, `latest_vitals` and `group_overview` are not edited (the first two are med-intervals-2's hot files): the test keeps them in one named pending list pointing to B-1167, as do any of `list_groups`' gaps. Don't touch `assistantActionService.ts`.
+- Integration test: a loop over every read tool in the registry, each run on a seeded group with data for it, fails when an id in its structured output isn't in its text, or when `nextCursor` is set and its value isn't in the text; a new read tool is covered without editing the test. Update the exact-text assertions the change moves. Keep the diff to about 12 files; say so in the hand-off if it needs more.
+
+### Slice 116: a quoted phrase with a hyphenated word matches after another word (B-1165)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/search.md · Tests: unit, integration · Check: packages/data/src/domain/search/search.test.ts, packages/data/src/services/search.int.test.ts
+
+Postgres indexes "Dentist follow-up visit" as `dentist:1 follow-up:2 follow:3 visit:5`: the compound token takes a position, so `dentist <-> follow` fails and the search `"dentist follow-up"` finds nothing (`risa backlog show B-1165`). `tsTerm` in `packages/data/src/domain/search/search.ts` builds the query, for the app's server search and the connector's `search` alike.
+
+- `"dentist follow-up"` finds "Dentist follow-up visit" on the server, and so do a hyphenated word in the middle or at the end of a phrase, two hyphenated words in one phrase, a typed `x-ray` on its own, and an excluded phrase (`-"dentist follow-up"` leaves it out). A spaced title ("Dentist follow up") still matches the same queries, and `"dentist follow up"` still matches the hyphenated title.
+- Fix it in the query, no migration or reindex: take a phrase's words with and without the compound's extra position (alternatives, or a distance), at most a few per term so a long phrase can't grow the query without bound. Keep the hyphen information `parseSearch` needs for that without changing what the device match (`toFtsMatch`) builds. A phrase's words stay in order and near each other: "dentist visit for a follow-up" isn't matched by `"dentist follow-up"`.
+- Check the device (FTS5) side with the same cases and fix it only if one fails; say which in the hand-off. Use fictional titles.
+- Unit tests for the built query and integration tests against Postgres for the cases above (the same list drives both sides where the harness allows).

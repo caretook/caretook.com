@@ -475,6 +475,7 @@ const SCHEMA_EXPORTS = [
   "passMovedText",
   "passNameKey",
   "passNameTaken",
+  "passOtherSlotsIssue",
   "passRoundId",
   "passStateText",
   "passTimingText",
