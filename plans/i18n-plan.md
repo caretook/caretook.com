@@ -12,6 +12,8 @@
 
 **Now (2026-11-30): waves 1 (751fd1eb4), 2 (421dfffbe) and 3 (137c58b3d, PR #508, tier components, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded.** No slice in flight; the watch is off. B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
 
+**Plan skeptic (2026-11-30): send-back** (one retry left; a second is the user's, `--waits`, with the row on `hold` first). A rework agent (opus) edits this plan uncommitted in this worktree, from the 14 findings. Then a fresh plan skeptic, recorded; then as below.
+
 **Next:** the re-split is applied here (2026-11-30): the plan skeptic (`risa prompt skeptic plan`, recorded `--kind plan`), then delete `plans/i18n-resplit-draft.md`, then slice 32 alone. Agents: opus. Recheck the sizes after slice 32, after wave 8 (the first builders) and after wave 11 (the first sweeps): the estimates aren't calibrated on a finished sweep.
 
 **Sizes:** `app` 392,000 of a 392,954 ceiling; entry 132,881; root 143,463 (rebuilt 2026-11-30). Slice 12 took 259k tokens for five builders and a test, so each builder slice here is a few short ones.
