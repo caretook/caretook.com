@@ -10,7 +10,7 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 to 8 are in `dev` (wave 8: 86ce2b71d, PR #514, CI full green, `--no-review`: Codex out of credits; report filed), docs folded.** No slice in flight, no CI run or review out. B-1230 (CI component shards close to their 360 s cutoff) is filed; shards 1 and 5 warned in wave 8 (301 s, 324 s). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 to 8 are in `dev` (wave 8: 86ce2b71d, PR #514, CI full green, `--no-review`: Codex out of credits; report filed), docs folded.** Wave 9 (35 to 38) in flight: worktrees made, opus agents spawned; no CI run or review out. B-1230 (CI component shards close to their 360 s cutoff) is filed; shards 1 and 5 warned in wave 8 (301 s, 324 s). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
 
 **Plan skeptic:** **go** (s167); the re-split is final, the `assumed` choices need no question.
 
@@ -41,10 +41,10 @@
 | 34    | 7    | landed       | 0ee62a45e |
 | 13    | 8    | landed       | fbf44c35d |
 | 43    | 8    | landed       | 9a8cef2a5 |
-| 35    | 9    | not started  |           |
-| 36    | 9    | not started  |           |
-| 37    | 9    | not started  |           |
-| 38    | 9    | not started  |           |
+| 35    | 9    | in flight    |           |
+| 36    | 9    | in flight    |           |
+| 37    | 9    | in flight    |           |
+| 38    | 9    | in flight    |           |
 | 39    | 10   | not started  |           |
 | 40    | 10   | not started  |           |
 | 41    | 10   | not started  |           |
