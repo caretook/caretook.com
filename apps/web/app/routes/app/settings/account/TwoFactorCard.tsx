@@ -4,7 +4,7 @@ import type { PasswordAction, TwoFactorStep } from "./useTwoFactor";
 import { KeyRound, ShieldCheck, ShieldOff } from "lucide-react";
 import { useState } from "react";
 import { SettingsCard } from "~/components/settings";
-import { Button, Field, FormFooter, Message } from "~/components/ui";
+import { Button, Field, FormFooter, LINK, Message } from "~/components/ui";
 import { useTwoFactor } from "./useTwoFactor";
 
 /** What the card says while two-factor sign-in is off. */
@@ -165,7 +165,7 @@ function SetupStep({
     <form onSubmit={submit} noValidate className="space-y-3">
       <p>
         Add Caretook to your authenticator app: on this phone,{" "}
-        <a href={step.uri} data-otpauth="" className="link link-primary">
+        <a href={step.uri} data-otpauth="" className={LINK}>
           open it in your authenticator app
         </a>
         ; on another device, type this setup key.

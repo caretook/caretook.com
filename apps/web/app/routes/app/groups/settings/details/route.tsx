@@ -7,7 +7,7 @@ import { ORPCError } from "@orpc/client";
 import { UserRound } from "lucide-react";
 import { Link, redirect } from "react-router";
 import { Detail, Details, SettingsCard, SettingsPage } from "~/components/settings";
-import { EmptyState } from "~/components/ui";
+import { EmptyState, LINK } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { formString } from "~/lib/core/form";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
@@ -146,10 +146,7 @@ export default function GroupDetails({ loaderData }: Route.ComponentProps) {
             )}
             <p className="text-sm" data-profile-note="">
               {group.recipient.displayName}'s name, birthday and details are on{" "}
-              <Link
-                to={appUrls.profile(group.id)}
-                className="link link-primary inline-flex items-center gap-1"
-              >
+              <Link to={appUrls.profile(group.id)} className={`${LINK} inline-flex items-center gap-1`}>
                 <UserRound className="size-4" aria-hidden="true" />
                 {group.recipient.displayName}'s profile
               </Link>

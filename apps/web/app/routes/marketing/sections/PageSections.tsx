@@ -59,7 +59,7 @@ export function JumpLinks({ items }: { items: { id: string; heading: string }[] 
             <li key={item.id} className="shrink-0">
               <Link
                 to={`#${item.id}`}
-                className="inline-flex min-h-11 items-center rounded-full border border-base-300 bg-base-100 px-4 whitespace-nowrap hover:border-primary hover:text-primary focus-visible:border-primary"
+                className="inline-flex min-h-11 items-center rounded-full border border-base-300 bg-base-100 px-4 whitespace-nowrap hover:border-primary hover:text-primary-ink focus-visible:border-primary"
               >
                 {item.heading}
               </Link>

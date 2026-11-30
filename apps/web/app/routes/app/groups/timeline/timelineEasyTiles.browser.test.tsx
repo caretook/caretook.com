@@ -1,8 +1,9 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 
-import { describe, expect, test } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { afterEach, describe, expect, test } from "vitest";
+import { cdp, page, userEvent } from "vitest/browser";
+import { rgba, textContrast } from "../../../../../test/contrast";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import * as newDose from "./new-dose/route";
@@ -42,17 +43,20 @@ const open = ({
   easyTiles = null,
   pronouns = "she/her",
   entries = [],
+  theme,
 }: {
   role?: GroupRole;
   easyTiles?: object | null;
   pronouns?: string | null;
   entries?: ReturnType<typeof fx.note>[];
+  theme?: "light" | "dark";
 } = {}) => {
   chooseEasyMode();
   return renderWithDevice({
     route: ROUTES,
     url: TIMELINE_URL,
     role: null,
+    theme,
     fixtures: [
       fx.member({ userId: TEST_USER.id, role }),
       fx.group({ easyTiles: easyTiles ? JSON.stringify(easyTiles) : null }),
@@ -167,6 +171,48 @@ describe("each tile's sheet saves an entry, offline", () => {
     expect(saved?.data).toMatchObject({ kind: "symptom" });
     expect(JSON.parse(saved?.data?.details as string)).toEqual({ name: "Feeling", severity: 4 });
     await waitUntil(() => !document.querySelector('[role="dialog"]'), "the sheet to close");
+  });
+
+  describe.each(["light", "dark"] as const)("the face scale in %s", (theme) => {
+    const devtools = () =>
+      cdp() as unknown as { send: (method: string, params?: Record<string, unknown>) => Promise<unknown> };
+    afterEach(async () => {
+      await devtools().send("Emulation.setEmulatedMedia", { features: [] });
+    });
+
+    test("a checked face's text clears 4.5:1 at rest, hovered and focused, its edge marking it too", async () => {
+      // No fades: a state's colours are read the moment it starts.
+      await devtools().send("Emulation.setEmulatedMedia", {
+        features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+      });
+      await open({ theme });
+      await ready();
+      await userEvent.click(page.getByRole("link", { name: "How she feels" }));
+      const sheet = page.getByRole("dialog", { name: "How she feels" });
+      const radio = sheet.getByRole("radio", { name: "4, unwell" });
+      await userEvent.click(radio, { force: true });
+      await expect.element(radio).toBeChecked();
+      const tile = radio.element().closest("label");
+      const other = sheet.getByRole("radio", { name: "5, unwell" }).element().closest("label");
+      if (!tile || !other) throw new Error("no tile");
+
+      await userEvent.hover(sheet.getByRole("button", { name: "Add to timeline" }));
+      expect(tile.matches(":hover")).toBe(false);
+      const rest = textContrast(tile);
+      const edge = (el: Element) => rgba(getComputedStyle(el).borderTopColor);
+      expect(edge(tile), "the chosen edge differs").not.toEqual(edge(other));
+      await userEvent.keyboard("{ArrowRight}{ArrowLeft}");
+      await expect.element(radio).toBeChecked();
+      expect(tile.matches(":has(:focus-visible)")).toBe(true);
+      const focused = textContrast(tile);
+      await userEvent.hover(tile, { force: true });
+      expect(tile.matches(":hover")).toBe(true);
+      const hovered = textContrast(tile);
+      for (const [state, contrast] of Object.entries({ rest, focused, hovered })) {
+        expect.soft(contrast, `${state}, ${theme}`).toBeGreaterThanOrEqual(4.5);
+      }
+      expect.soft(textContrast(other), `unchecked, ${theme}`).toBeGreaterThanOrEqual(4.5);
+    });
   });
 
   test("a vital: only that type's fields, saved as a vital", async () => {

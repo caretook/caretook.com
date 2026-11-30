@@ -246,7 +246,7 @@ function Option({ item }: { item: ComboBoxOption }) {
     <ListBoxItem
       id={item.id}
       textValue={item.label}
-      className={`${ITEM} ${Icon ? ICON_ITEM : "flex flex-col"} ${item.id === CREATE ? "text-primary font-medium" : ""}`}
+      className={`${ITEM} ${Icon ? ICON_ITEM : "flex flex-col"} ${item.id === CREATE ? "text-primary-ink font-medium" : ""}`}
     >
       <span className={`truncate${text}`}>{item.label}</span>
       {item.description && <span className={`text-muted truncate text-sm${text}`}>{item.description}</span>}
