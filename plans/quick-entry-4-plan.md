@@ -16,15 +16,15 @@
 
 **Open:** slice 1 added two example lines the user hasn't seen (`new med lisinopril 10 mg tablet`, `add provider Dr Kim cardiology 555-0100`) and all titles and `says` texts: name them in the landing report. The six tips-panel lines are in slice 7 (settled 2026-11-29). Slice 3: over 45 word groups, so cluster them (ids are prefixed). Slice 2's hand-off: the guide's text loads only in the jot routes' chunk, so slice 3 should re-check (search the built assets for `ate half of breakfast` and `hallucinating`); `QUICK_ENTRY_WORDS` is in the cheat sheet's chunk too, accepted. `main[data-jot-help]`, one `main` back link and `data-section` counts are what its test relies on. Slice 5: a new page key needs `PAGE_TITLES` in the guide.
 
-| Slice | Wave | State   | Merge into `prd/quick-entry-4` (slice commits) |
-| ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | landed  | 065c9e004 (2c89f02b8, febc1bbed)               |
-| 2     | 2    | landed  | f81124603 (849585d26)                          |
-| 3     | 3    | started |                                                |
-| 4     | 3    | started |                                                |
-| 5     | 3    | started |                                                |
-| 6     | 3    | started |                                                |
-| 7     | 4    | planned |                                                |
+| Slice | Wave | State                  | Merge into `prd/quick-entry-4` (slice commits) |
+| ----- | ---- | ---------------------- | ---------------------------------------------- |
+| 1     | 1    | landed                 | 065c9e004 (2c89f02b8, febc1bbed)               |
+| 2     | 2    | landed                 | f81124603 (849585d26)                          |
+| 3     | 3    | started                |                                                |
+| 4     | 3    | started                |                                                |
+| 5     | 3    | started                |                                                |
+| 6     | 3    | handed off (31b19f7ce) |                                                |
+| 7     | 4    | planned                |                                                |
 
 ## Decisions every slice follows
 
