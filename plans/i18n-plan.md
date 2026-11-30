@@ -10,21 +10,23 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 (751fd1eb4), 2 (421dfffbe), 3 (137c58b3d), 4 (91e9621bb) and 5 (96d8ef07c, PR #510, components green on the second run, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded.** No slice in flight, no CI run or review out. CI's first run for wave 5 (46393929014) was verdict `time` (every test passed, shard 5 took 362 s against 360 s); the rerun of the same code (46395198017) was green, and B-1230 (CI component shards run close to their 360 s cutoff) is filed. B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 (751fd1eb4), 2 (421dfffbe), 3 (137c58b3d), 4 (91e9621bb), 5 (96d8ef07c) and 6 (4387b1fa8, PR #511, CI full green, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded.** No slice in flight, no CI run or review out. B-1230 (CI component shards run close to their 360 s cutoff) is filed; shards 3 and 5 warned again in wave 6 (318 s, 332 s). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
 
 **Plan skeptic (2026-11-30):** send-back (s166), reworked, then **go** (s167); its six minor findings are applied, and the three `assumed` choices need no question. The re-split is final; its draft is deleted.
 
-**Wave 6 (2026-11-30):** boundary done (nothing to ingest, `dev` already in); slice 33 (169k tokens) merged (8c3ce6fe7): `app` 387,739 (761 under 388,500), entry 132,797, root 143,359. Its schema allow-list entry (`intervalText.ts`, `conditionChangeText.ts`) is accepted. CI full green (46398863901; its browser jobs were skipped, so 4 checks run here by name: `app-shell`, `layout-offline`, `sign-in`, `roundtrip`; `--changed` named the whole lean set, not run). PR #511 open, Codex review asked. Docs to fold (i18n.md): `textIn`, `.vite/text-importers.json` (a namespace's file is named after its export; `import * as` isn't seen), text never in helper chunks, rule and text files apart.
+**Wave 6 notes:** slice 33 took 169k tokens (planned 80k). `schemaLayout.test.ts`'s allow-list gained `intervalText.ts` and `conditionChangeText.ts` (accepted: the plan names them at that import path; slice 35 edits the latter). CI's full tier skipped its browser jobs: `--changed` then names the whole lean set for a build change; the user's note is no suite unasked, so four were run by name (`app-shell`, `layout-offline`, `sign-in`, `roundtrip`, all pass) and the rest reported as not run.
 
-**Next:** slice 33 alone (opus), then 34 alone. 61 took 122k tokens against 55k planned (2.2 times; 32 was 2.4), so expect about 180k for 33 and 155k for 34: no split, but tell each to commit whole parts and hand back the rest past 150k. 33 needs `app` under 388,500 (1,799 B). Wave by wave the orchestrator runs `risa serve i18n --restart` (it needs the name) before browser checks. Recheck sizes after wave 9 (the first builders) and wave 12 (the first sweeps). `risa browser` takes one check name; run several one by one.
+**Next:** at the boundary, ingest, `risa sync`, then slice 34 alone (opus; expect about 155k: tell it to commit whole parts and hand back the rest past 150k). Wave 8 is 13 and 43 together. `risa serve i18n --restart` (it needs the name) before browser checks; `risa browser` takes one check name. Recheck sizes after wave 9 (the first builders) and wave 12 (the first sweeps).
+
+**From slice 33:** `passText` is not in `textIn`: nothing the app group loads may import it. `todoRules.ts` imports `repeatText` (so `planText`): if the app group comes to load it, the budget fails naming the importers.
 
 **From slice 61:** later slices that add text chunks add translations through `addTranslation` and keep `errors` with its `translate` in a chunk every switch loads (slice 34 moves it to `public`). The lookup slot is in `lib/i18n/text.ts` (the entry sets it); `.server/text.ts` sets the server's, with no test of its own. RichText's move saves nothing yet (no reader).
 
 **From slice 32:** `searchCount` and `repeatUnit` have no reader through `labelWords`; the first to read them needs a counted way. Docs folded (i18n.md, data-layer.md).
 
-**Issues:** `check-plan.mjs` takes minutes on this plan (`sliceWaves` in Risa walks every path with no memo); the backlog session was asked to file it for Risa. Give it a long timeout; `risa anchors` may be slow too once this plan is in `dev`. Not a blocker. 33's margin under 388,500 is 200 to 1,100 B, estimated.
+**Issues:** `check-plan.mjs` takes minutes on this plan (`sliceWaves` in Risa walks every path with no memo); the backlog session was asked to file it for Risa. Give it a long timeout; `risa anchors` may be slow too once this plan is in `dev`. Not a blocker. `risa anchors` takes over 2 minutes and lists 39 anchors of slices not built yet; those checked (33, 13, 43) name things the plan creates or describes: no bad `Model:`.
 
-**Sizes:** after slice 61 `app` 390,299 of a 392,954 ceiling (1,799 over 388,500, so slice 33's estimated 2,000 to 2,900 B covers it); entry 132,797; root 143,359. Slice 12 took 259k tokens for five builders and a test, so each builder slice here is a few short ones.
+**Sizes:** after slice 33 `app` 387,739 (761 under 388,500; ceiling 392,954); entry 132,797 (at most 132,881); root 143,359 (at most 143,463). Slice 12 took 259k tokens for five builders and a test, so each builder slice here is a few short ones.
 
 | Slice | Wave | State        | Merge     |
 | ----- | ---- | ------------ | --------- |
@@ -33,7 +35,7 @@
 | 12    | 3    | landed, part | f7ff6ee79 |
 | 32    | 4    | landed       | a27e55530 |
 | 61    | 5    | landed       | 70c2824d3 |
-| 33    | 6    | green        | 8c3ce6fe7 |
+| 33    | 6    | landed       | 8c3ce6fe7 |
 | 34    | 7    | not started  |           |
 | 13    | 8    | not started  |           |
 | 43    | 8    | not started  |           |
