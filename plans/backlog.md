@@ -308,10 +308,11 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1171 | change | triaged | fixes-ui |  | Care booklet page picker: one 'Unselect all' button that turns into 'Select all' |
 | B-1172 | change | triaged | fixes-ui |  | Every individual print page links to the Print care booklet screen |
 | B-1173 | bug | triaged | fixes-bug |  | seedRefusal and resetRefusal trust the APP_ENV label, not which database they're connected to |
-| B-1174 | bug | in-progress | fixes-bug | prd/fixes-bug | logError's framesOf keeps any message line that starts with 'at', so a multi-line error message can leak a line into server logs |
+| B-1174 | bug | ready | fixes-bug | prd/fixes-bug | logError's framesOf keeps any message line that starts with 'at', so a multi-line error message can leak a line into server logs |
 | B-1175 | bug | in-progress | fixes-bug | prd/fixes-bug | Better Auth's own logger prints a raw DrizzleQueryError with its query and params |
 | B-1176 | bug | in-progress | fixes-bug | prd/fixes-bug | The admin-grant and db-access workflows show the operator-typed email and reason in public Action logs |
 | B-1177 | bug | in-progress | fixes-bug | prd/fixes-bug | Unbatched cron purges (purgeSent, rateLimitService.purge) could time out forever on a large backlog under the app role's 30s statement_timeout |
+| B-1178 | bug | triaged | fixes-tooling |  | app-shell.spec's Easy helper step counts and soft-deletes seeded entries when run within a minute of datastore:reset |
 
 ## Items
 
@@ -1670,12 +1671,13 @@ Scope: change tabLook.tsx only where possible, so all five places follow. Active
 
 ### B-1174 · bug · logError's framesOf keeps any message line that starts with 'at', so a multi-line error message can leak a line into server logs
 
-- status: in-progress
+- status: ready
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: db1bcb929
 
 - 2026-11-29 (prd/fixes-bug): From slice 119 (B-349), by reading, not reproduced. packages/data/src/logging.ts.
+- 2026-11-29 (prd/fixes-bug): Slice 121 (9b801c0a0): frames print only when the stack starts with the error's own header and every line after it is a frame. Known limit: a message cut after the throw to an exact leading part, whose dropped lines are all shaped like frames, still prints them.
 
 ### B-1175 · bug · Better Auth's own logger prints a raw DrizzleQueryError with its query and params
 
@@ -1703,3 +1705,12 @@ Scope: change tabLook.tsx only where possible, so all five places follow. Active
 - commit:
 
 - 2026-11-29 (prd/fixes-bug): From slice 120 (B-345): fine at today's size (every minute); after a long outage each run could fail and never shrink. Batch them.
+
+### B-1178 · bug · app-shell.spec's Easy helper step counts and soft-deletes seeded entries when run within a minute of datastore:reset
+
+- status: triaged
+- prd: fixes-tooling
+- owner:
+- commit:
+
+- 2026-11-29 (prd/onboarding-3): scripts/browser-checks/app-shell.spec.mjs, 'easy role: the owner's choice reaches the member's device': mine() counts caretaker@'s entries with created_at >= now() - 1 minute, and the finally soft-deletes them all. Right after pnpm datastore:reset the seed rows fall in that window: 2026-11-29 19:29 in onboarding-3, 158 received for 1 expected (rows created 00:29:02 UTC, test 00:29:33), and 157 seed rows were soft-deleted in that worktree's database, after which the retry passed (logged FLAKY in .browser-flakes.log). Scope count and cleanup by the entry's TAG text, not by time. Whether the file's earlier flakes share this cause wasn't checked.
