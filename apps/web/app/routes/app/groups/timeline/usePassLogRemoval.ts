@@ -1,13 +1,11 @@
 import type { ActionResult } from "~/lib/core/api";
-import type { LoggedDose } from "~/lib/medications/passLogs.sync";
 import type { SyncDb } from "~/lib/sync";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";
 
 import { useCallback, useState } from "react";
-import { recordAction } from "~/lib/app-shell/recentActions";
-import { isDoseEntry, removeDoses, toMedicationEntry } from "~/lib/medications/medications.sync";
-import { passLogDosesQuery, restorePassLog } from "~/lib/medications/passLogs.sync";
-import { typedNames } from "~/lib/timeline/entryMemberNames.sync";
+import { deleteDoses } from "~/lib/medications/deleteDoses";
+import { isDoseEntry, toMedicationEntry } from "~/lib/medications/medications.sync";
+import { passLogDosesQuery } from "~/lib/medications/passLogs.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { getSync } from "~/lib/sync";
 
@@ -31,24 +29,11 @@ export async function deletePassLog(
     const entry = toMedicationEntry(r);
     return entry && isDoseEntry(entry) ? [entry] : [];
   });
-  if (!doses.length) return { ok: true };
-  const ids = doses.map((d) => d.id);
-  // Kept before the delete: the delete scrubs a dose's words and the names on it.
-  const names = await typedNames(db, ids);
-  const kept: LoggedDose[] = doses.map((d) => ({
-    id: d.id,
-    details: d.details,
-    names: names.filter((n) => n.entryId === d.id),
-  }));
-  const result = await removeDoses(db, ids);
-  if (!result.ok) return result;
-  recordAction({
+  return deleteDoses(db, doses, {
     groupId,
     label: `${passName?.trim() || "Medication"} log deleted`,
-    undo: () => restorePassLog(db, kept),
     toastData: { "data-pass-log-removed": passLogId },
   });
-  return result;
 }
 
 /** `deletePassLog` for the timeline's list; `error` is the last delete's refusal, for the list to show. */
