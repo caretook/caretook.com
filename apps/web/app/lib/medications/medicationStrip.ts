@@ -1,4 +1,5 @@
 import type { DuePass } from "@caretook/data/schema";
+import { ENGLISH, findText, type Words } from "@caretook/data/i18n";
 import { isPassDueNow, clockTime, passTitle } from "@caretook/data/schema";
 
 // The timeline's medication strip: one line, always there while the group has
@@ -55,9 +56,8 @@ export function medicationStrip(
 }
 
 /** "1 med", "4 meds". */
-export const medCountText = (count: number) => `${count} med${count === 1 ? "" : "s"}`;
-
-const LEAD: Record<StripState, string> = { next: "Next", due: "Due", overdue: "Overdue" };
+export const medCountText = (count: number, words: Words = ENGLISH) =>
+  words.of(findText)("strip.meds", { count });
 
 /**
  * The strip's words, in parts: the lead ("Next", "Due", "Overdue"), the
@@ -67,15 +67,22 @@ const LEAD: Record<StripState, string> = { next: "Next", due: "Due", overdue: "O
  * it already), and "+1 more" due. `text` is the whole line:
  * "Next: Evening · 20:00 · 4 meds", "Overdue: Morning · 8:00 · 2 meds left · +1 more".
  */
-export function medicationStripText({ state, pass, tomorrow, more }: MedicationStrip) {
-  const lead = LEAD[state];
+export function medicationStripText(
+  { state, pass, tomorrow, more }: MedicationStrip,
+  words: Words = ENGLISH,
+) {
+  const t = words.of(findText);
+  const lead = t(`strip.${state}`);
   const title = passTitle(pass);
-  const time = `${tomorrow ? "tomorrow " : ""}${clockTime(pass.time)}`;
+  const clock = clockTime(pass.time);
+  const time = tomorrow ? t("strip.tomorrow", { time: clock }) : clock;
   const count = !pass.name
     ? null
     : tomorrow
-      ? medCountText(pass.slots.length)
-      : `${medCountText(pass.open.length)}${pass.partly ? " left" : ""}`;
-  const rest = [time, count, more > 0 ? `+${more} more` : null].filter(Boolean).join(" · ");
-  return { lead, title, rest, text: `${lead}: ${title} · ${rest}` };
+      ? medCountText(pass.slots.length, words)
+      : pass.partly
+        ? t("strip.left", { count: pass.open.length })
+        : medCountText(pass.open.length, words);
+  const rest = [time, count, more > 0 ? t("strip.more", { count: more }) : null].filter(Boolean).join(" · ");
+  return { lead, title, rest, text: t("strip.line", { lead, title, rest }) };
 }

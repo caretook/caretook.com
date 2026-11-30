@@ -1,22 +1,47 @@
+import type { Language } from "../db/schema/app-shell/language";
 import type { Catalogs } from "./types";
 import type { Words } from "./words";
 
+import { SOURCE_LANGUAGE } from "./namespace";
 import { ENGLISH } from "./words";
 
 type Labels = Catalogs["labels"];
 /** A map of `labels`. */
 export type LabelMap = keyof Labels;
+/** A counted map's values: what its plural forms are of. */
+type CountedValue<M extends LabelMap> = keyof Labels[M] extends infer K
+  ? K extends `${infer Value}_other`
+    ? Value
+    : never
+  : never;
 
 /**
  * A fixed value's label: `labelWords({ medicationForm }, "tablet", words)`. It takes the English of the one map
  * it reads, by the map's name, so a builder brings no other; that is what English says, and what a language
  * whose labels aren't loaded falls back to.
  */
-export const labelWords = <M extends LabelMap>(
+export function labelWords<M extends LabelMap>(
   english: Pick<Labels, M>,
   value: keyof Labels[M] & string,
+  words?: Words,
+): string;
+/** A counted map's label, in the count's plural form: `labelWords({ searchCount }, { value: "entry", count }, words)`. */
+export function labelWords<M extends LabelMap>(
+  english: Pick<Labels, M>,
+  value: { value: CountedValue<M>; count: number },
+  words?: Words,
+): string;
+export function labelWords(
+  english: Partial<Record<string, Record<string, string>>>,
+  value: string | { value: string; count: number },
   words: Words = ENGLISH,
-): string => {
-  const [map] = Object.keys(english) as [M];
-  return words.label(`${map}.${value}`) ?? (english[map][value] as string);
-};
+): string {
+  const [map, text = {}] = Object.entries(english)[0] ?? [];
+  const key = (language: Language) =>
+    typeof value === "string"
+      ? value
+      : `${value.value}_${new Intl.PluralRules(language).select(value.count)}`;
+  // English's own plural form where the language's labels aren't loaded.
+  const label = words.label(`${map}.${key(words.language)}`) ?? text[key(SOURCE_LANGUAGE)] ?? "";
+  return typeof value === "string" ? label : label.replace("{{count}}", String(value.count));
+}
