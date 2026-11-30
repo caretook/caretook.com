@@ -197,7 +197,7 @@ export function CtaBand({ content, tone = "plain" }: { content: CtaBandContent; 
           {content.body}
         </p>
         {content.note && (
-          <p className={`mt-5 font-semibold ${accent ? "" : "text-primary"}`} data-note>
+          <p className={`mt-5 font-semibold ${accent ? "" : "text-primary-ink"}`} data-note>
             {content.note}
           </p>
         )}

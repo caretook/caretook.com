@@ -45,7 +45,12 @@ export const homeContent = {
       {
         icon: "timeline",
         title: "One shared timeline",
-        body: "Log what happened today, a symptom, a reading or a visit in a few taps, or jot it in one line with Jot. Everyone in the family sees the same timeline, in order.",
+        body: "Log what happened today: a symptom, a reading or a visit, in a few taps. Everyone in the family sees the same timeline, in order.",
+      },
+      {
+        icon: "quickEntry",
+        title: "Just jot it down",
+        body: 'Log entries in a few words, typed or spoken with the dictation already built into your phone. Jot "bp 130/85, gave metformin, pain 4 left knee" and Caretook sorts it into a reading, a dose and a symptom for you to check and save.',
       },
       {
         icon: "notes",
@@ -59,7 +64,7 @@ export const homeContent = {
       },
       {
         icon: "planner",
-        title: "What's coming up",
+        title: "A planner you share",
         body: "Events and todos in one planner, with who's doing what. See them in your own calendar, with a reminder email if you want one.",
       },
       {
@@ -131,7 +136,7 @@ export const homeContent = {
       {
         icon: "delete",
         title: "Yours to delete",
-        body: "Write to us from the contact page and we'll delete your account and what's tied to it.",
+        body: "Delete your account and what's tied to it yourself, any time, in Settings. Records you added to a shared care group stay with the group.",
       },
     ],
   } satisfies PromiseContent,

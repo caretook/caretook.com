@@ -2,6 +2,14 @@
 
 Finished-wave history moved out of [the plan](fixes-tooling-plan.md)'s _Status_ by `pnpm prd status-trim fixes-tooling`, the newest trim first.
 
+## Trimmed 2026-11-30
+
+| Slice | Item   | State  | Merge     |
+| ----- | ------ | ------ | --------- |
+| 135   | B-1205 | merged | 564cc5228 |
+| 134   | B-1178 | merged | b7c263dcb |
+| 133   | B-1156 | merged | 12a3c5d39 |
+
 ## Trimmed 2026-11-29 (by hand, waves 17–22)
 
 - **Wave 17 landed** (2026-11-29) as 2d5130c48 through PR #389 at full (run 46232962622 green on the synced tip b609802; Codex clean on a85b135); to-test/2026-11-29-0129-fixes-tooling.md. Slices 113–120 (all opus). Real screen bugs fixed: TagEditor's delete dialog opened before its count loaded (B-1068); TagPickerSheet drew a tag that's on as off before the record's tags loaded (B-1097); the booklet lost a tick made before the URL caught up (B-1104). Test races: See all clicked while moving (B-1065), group menu reopened mid-exit (B-1102), error focus read early (B-791, out of quarantine), layout-offline pending polled (B-1089); B-1073 adds `callLimits.test.ts`. B-921 closed (fixed earlier). The first full run failed only dev's project-data test (B-1109). Browser check layout-offline 1/1; the lean suite needs the user's word first (denied unasked). Folded: tags.md, booklet.md, api.md. Lesson: Vitest 5 has no `--repeat` (use a temporary `{ repeats: n }`); a click on an element still moving can miss without failing.

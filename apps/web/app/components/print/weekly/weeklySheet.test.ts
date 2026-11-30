@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import {
   AS_NEEDED_LINES,
   DOSE_MARKS,
+  moveWeek,
   parseWeekStart,
   thisWeekStart,
   weekLabel,
@@ -84,7 +85,7 @@ describe("the week", () => {
       "Sun Nov 22",
     ]);
     expect(s.label).toBe("Nov 16 – 22, 2026");
-    expect([s.previousStart, s.nextStart]).toEqual(["2026-11-09", "2026-11-23"]);
+    expect([moveWeek(s.start, -1), moveWeek(s.start, 1)]).toEqual(["2026-11-09", "2026-11-23"]);
   });
 
   it("takes the recipient's day, not UTC's: late Sunday there is still last week", () => {
@@ -125,12 +126,12 @@ describe("the week", () => {
     ]);
     expect(fall.days.at(-1)?.weekday).toBe("Sun");
     expect(fall.label).toBe("Oct 26 – Nov 1, 2026");
-    expect(fall.nextStart).toBe("2026-11-02");
+    expect(moveWeek(fall.start, 1)).toBe("2026-11-02");
 
     // Just after midnight on the Monday after spring forward: that Monday's week.
     const spring = sheet([], null, new Date("2026-03-09T07:05:00Z")); // 00:05 PDT, Mar 9
     expect(spring.start).toBe("2026-03-09");
-    expect(spring.previousStart).toBe("2026-03-02");
+    expect(moveWeek(spring.start, -1)).toBe("2026-03-02");
     expect(sheet([], "2026-03-02").days.map((d) => d.day)).toContain("2026-03-08");
   });
 

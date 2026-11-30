@@ -3,7 +3,7 @@ import type { Route } from "./+types/route";
 import { ExternalLink, LogOut } from "lucide-react";
 import { Form } from "react-router";
 import { SettingsCard, SettingsPage } from "~/components/settings";
-import { Button } from "~/components/ui";
+import { Button, LINK } from "~/components/ui";
 import { legalLinks } from "~/lib/auth/legalLinks";
 import { sessionContext } from "~/lib/auth/session";
 import { AvatarCard } from "./AvatarCard";
@@ -59,7 +59,7 @@ export default function AccountSettings({ loaderData }: Route.ComponentProps) {
                 href={href}
                 target="_blank"
                 rel="noreferrer"
-                className="link link-primary inline-flex items-center gap-1"
+                className={`${LINK} inline-flex items-center gap-1`}
               >
                 {label}
                 <ExternalLink aria-hidden="true" className="size-3.5" />

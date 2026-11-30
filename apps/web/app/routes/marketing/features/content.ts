@@ -163,7 +163,7 @@ export const content = {
     {
       id: "planner",
       icon: "planner",
-      heading: "A planner for what's coming up",
+      heading: "A planner you share",
       paragraphs: [
         "The Planner lists upcoming events and todos together by day, soonest first, with past events one tab away. An event can repeat, be rescheduled, or be cancelled with the reason kept.",
         "Before a visit, Prepare for this visit gathers what has changed since the last one with that provider (medication changes, readings and symptoms) and puts it at the top of the event's notes.",
