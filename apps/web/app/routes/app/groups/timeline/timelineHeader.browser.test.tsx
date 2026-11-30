@@ -5,6 +5,7 @@ import { at, fx, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures"
 import { TEST_NOW, fixClock, found, waitUntil } from "../../../../../test/found";
 import { deviceZone, SECOND_ZONE } from "../../../../../test/zone";
 import { closeQuickEntry, quickEntryIsOpen } from "~/lib/assistant/quickEntryOpen";
+import { emptyTimelineText } from "~/lib/timeline/entryLabels";
 import { EMPTY_TODAY_TEXT } from "./TimelineEntryList";
 import {
   chooseEasyMode,
@@ -577,6 +578,15 @@ describe("the empty Today", () => {
   ])("%s shows no empty-Today prompt", async (_, open) => {
     await open();
     await waitUntil(() => rows().length > 0, "the rows");
+    expect(emptyToday()).toBeNull();
+    expect(page.getByRole("button", { name: "Add an entry" }).query()).toBeNull();
+  });
+
+  test("a viewer's timeline with no entries shows its empty line and mark, with no Add an entry", async () => {
+    await openTimeline({ role: "viewer", fixtures: [] });
+    const empty = await found(() => document.querySelector("main [data-empty]"));
+    expect(empty.textContent).toBe(emptyTimelineText(null));
+    await found(() => document.querySelector("main [data-empty] [data-icon-chip]"));
     expect(emptyToday()).toBeNull();
     expect(page.getByRole("button", { name: "Add an entry" }).query()).toBeNull();
   });
