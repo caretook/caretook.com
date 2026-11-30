@@ -8,7 +8,8 @@ import { at, fx, hoursAgo, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from ".
 import { clearTodoUndo } from "~/lib/todos/todoUndo";
 import * as timeline from "./route";
 import { chooseEasyMode } from "./timelineWorld";
-import { waitUntil } from "../../../../../test/found";
+import { textContrast } from "../../../../../test/contrast";
+import { found, waitUntil } from "../../../../../test/found";
 import { addDays, localDate } from "@caretook/data/domain";
 
 // Easy mode's "My todos" card, on the test device
@@ -43,12 +44,13 @@ const MANY = [
   mine("Return the library book", { doneAt: at(new Date(Date.now() - 60_000)), doneBy: TEST_USER.id }),
 ];
 
-const open = (role: GroupRole, fixtures: Fixture[]) => {
+const open = (role: GroupRole, fixtures: Fixture[], theme?: "light" | "dark") => {
   chooseEasyMode();
   return renderWithDevice({
     route: ROUTES,
     url: URL,
     role: null,
+    theme,
     fixtures: [
       fx.member({ userId: TEST_USER.id, role }),
       fx.note({ occurredAt: at(new Date(Date.now() - 10 * 60_000)), text: "Slept well after lunch" }),
@@ -294,3 +296,13 @@ describe("My todos in easy mode", () => {
     expect(document.querySelector("[data-remove-last]")).not.toBeNull();
   });
 });
+
+test.each(["light", "dark"] as const)(
+  "the heading's icon reads at 3:1 on what it sits on (%s)",
+  async (theme) => {
+    await open("caretaker", MANY, theme);
+    const icon = await found(() => card()?.querySelector("h2 svg"));
+    const contrast = textContrast(icon);
+    expect(contrast).toBeGreaterThanOrEqual(3);
+  },
+);

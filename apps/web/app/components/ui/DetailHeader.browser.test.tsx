@@ -1,7 +1,7 @@
 import { Ellipsis, Pencil, Pill } from "lucide-react";
 import { describe, expect, test } from "vitest";
 
-import { rgba } from "../../../test/contrast";
+import { rgba, textContrast } from "../../../test/contrast";
 import { renderInRouter } from "../../../test/device";
 import { Badge, Button, DetailHeader } from "./index";
 
@@ -122,5 +122,21 @@ describe("DetailHeader", () => {
     const muted = paint("muted");
     expect(muted.fill).not.toBe(primary.fill);
     expect(muted.text).not.toBe(primary.text);
+  });
+
+  test.each([
+    ["light", "bg-base-100"],
+    ["light", "bg-base-200"],
+    ["dark", "bg-base-100"],
+    ["dark", "bg-base-200"],
+  ] as const)("the primary tone's icon reads at 3:1 in %s on its tint over %s", async (theme, surface) => {
+    await renderInRouter(
+      <div className={surface}>
+        <DetailHeader icon={Pill} tone="primary" title="Current" />
+      </div>,
+      { theme },
+    );
+    const contrast = textContrast(region("icon")!.querySelector("svg")!);
+    expect(contrast).toBeGreaterThanOrEqual(3);
   });
 });

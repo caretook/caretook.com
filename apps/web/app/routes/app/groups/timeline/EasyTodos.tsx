@@ -53,7 +53,7 @@ export function EasyTodos({
       data-stale={fresh ? undefined : ""}
     >
       <h2 className={EASY_HEADING}>
-        <ListChecks aria-hidden="true" className={`text-primary ${ICON_LG}`} />
+        <ListChecks aria-hidden="true" className={`text-primary-ink ${ICON_LG}`} />
         My todos
       </h2>
       {trees.length > 0 && (
