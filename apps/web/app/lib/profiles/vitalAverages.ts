@@ -1,7 +1,10 @@
+import type { Language } from "@caretook/data/language";
 import type { UnitChoices, VitalFieldSpec, VitalReading, VitalType } from "@caretook/data/schema";
 
 import { fieldUnitLabel, toDisplay, VITALS } from "@caretook/data/schema";
 import { addDays, dayInZone, startOfDay } from "@caretook/data/domain";
+import { formatNumber } from "../core/format";
+import { activeLanguage } from "../i18n/text";
 
 // Recent vital averages (the profile page, B-100): for a fixed core set of
 // vital types, the average and reading count over the last 7 and 30 days.
@@ -50,11 +53,11 @@ export const windowStart = (now: Date, timeZone: string, days: number) =>
 const average = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length;
 
 /** A canonical value in the user's unit, rounded like a reading on the timeline. */
-const shown = (field: VitalFieldSpec, value: number, units: UnitChoices) => {
+const shown = (field: VitalFieldSpec, value: number, units: UnitChoices, language: Language) => {
   const display = toDisplay(field, value, units);
   // A fixed-unit field (mmHg, bpm, %): whole numbers when readings are, else tenths.
   const rounded = typeof field.unit === "object" ? roundTo(display, field.integer ? 0 : 1) : display;
-  return rounded.toLocaleString(undefined, { maximumFractionDigits: 1 });
+  return formatNumber(rounded, 1, language);
 };
 
 const roundTo = (value: number, decimals: number) => {
@@ -82,11 +85,12 @@ const fieldValues = (reading: VitalReading): number[] | null => {
  * The core types' averages over each window, in `AVERAGE_VITALS` order, or
  * null when none of them has a reading in the longest window (the profile
  * then hides the region). Readings after `now`, before the longest window or
- * on deleted entries don't count.
+ * on deleted entries don't count. Numbers are in `language`.
  */
 export const vitalAverages = (
   readings: DatedReading[],
   { now, timeZone, units }: { now: Date; timeZone: string; units: UnitChoices },
+  language = activeLanguage(),
 ): VitalAverageRow[] | null => {
   const end = now.getTime();
   const starts = AVERAGE_WINDOWS.map((days) => ({ days, from: windowStart(now, timeZone, days).getTime() }));
@@ -121,7 +125,7 @@ export const vitalAverages = (
         const fields = perWindow?.[w] ?? [];
         const count = fields[0]?.length ?? 0;
         const value = count
-          ? fields.map((values, f) => shown(spec.fields[f]!, average(values), units)).join("/")
+          ? fields.map((values, f) => shown(spec.fields[f]!, average(values), units, language)).join("/")
           : null;
         return { days, count, value };
       }),
