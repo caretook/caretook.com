@@ -54,13 +54,9 @@ const layoutFailures = (files: Record<string, string>, exceptions: Record<string
 // (invalid.ts). A service defining its own `invalid` has written that error by
 // hand. The exceptions below keep theirs for the reason given, and the list only
 // shrinks: an exception that no longer defines one fails until it is taken off.
+// There are none now; a service needing its own must be listed here with a reason.
 
-const INVALID_EXCEPTIONS: Record<string, string> = {
-  "assistantActionService.ts":
-    "takes the issue list it builds itself, paths already joined, beside issues of its own",
-  "symptomTypeService.ts": "takes issues it builds itself, with paths already strings, not a parse's error",
-  "timelineEntryService.ts": "swept in code-health-7; another topic (contract-migrations) has this file hot",
-};
+const INVALID_EXCEPTIONS: Record<string, string> = {};
 
 /** Whether a module defines its own `invalid`, as a const, let or function. */
 const definesInvalid = (source: string): boolean => /\b(?:const|let|var|function)\s+invalid\b/.test(source);

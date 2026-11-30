@@ -21,6 +21,7 @@ import {
 import { isError, newError } from "../errors";
 import { careGroupMemberModel, symptomTypeModel } from "../models";
 import { isSystemUser, rejectError } from "../permissions";
+import { invalid } from "./invalid";
 
 // A care group's symptom catalog. Write through here:
 // the id and the key are derived from the group and the name
@@ -33,9 +34,6 @@ import { isSystemUser, rejectError } from "../permissions";
 // for groups and entries from before the catalog.
 
 export const schemaName = symptomTypeModel.schemaName;
-
-const invalid = (issues: { path: string; message: string }[]) =>
-  newError({ code: "symptomTypeService:invalid", meta: { issues } });
 
 const audits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
 
@@ -110,7 +108,10 @@ export const ensure = (ctx: ServiceContext, groupId: string, name: string) =>
   withTransaction(async (tx) => {
     const parsed = symptomTypeNameZSchema.safeParse(name);
     if (!parsed.success)
-      return invalid(parsed.error.issues.map(({ message }) => ({ path: "name", message })));
+      return invalid(
+        "symptomTypeService:invalid",
+        parsed.error.issues.map(({ message }) => ({ path: ["name"], message })),
+      );
     const row = symptomTypeRow(groupId, parsed.data);
 
     const catalog = await lockCatalog(tx, groupId, "shared");
@@ -137,8 +138,7 @@ export const ensure = (ctx: ServiceContext, groupId: string, name: string) =>
 export const add = (ctx: ServiceContext, input: SymptomTypeAddInput) =>
   withTransaction(async (tx) => {
     const parsed = symptomTypeAddZSchema.safeParse(input);
-    if (!parsed.success)
-      return invalid(parsed.error.issues.map(({ path, message }) => ({ path: path.join("."), message })));
+    if (!parsed.success) return invalid("symptomTypeService:invalid", parsed.error);
     const { groupId, name } = parsed.data;
     if (!ctx.authUser) return rejectError(null);
     if (!isSystemUser(ctx.authUser)) {
