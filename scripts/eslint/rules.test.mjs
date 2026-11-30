@@ -391,8 +391,8 @@ describe("the text guard", () => {
 
   it("is off everywhere that isn't translated, and in tests", () => {
     for (const file of [
-      "apps/web/app/routes/app/home/route.tsx",
-      "apps/web/app/routes/account/join/route.tsx",
+      "apps/web/app/routes/dev/ui/route.tsx",
+      "apps/web/app/routes/dev/mail/list/route.tsx",
       "apps/web/app/components/i18n/picker.test.tsx",
     ])
       expect(lint("<p>Sign in</p>", file)).not.toContain(REPORTED[0]);
