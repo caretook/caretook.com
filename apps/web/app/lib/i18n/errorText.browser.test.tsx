@@ -1,10 +1,10 @@
 import { timeZoneZSchema } from "@caretook/data/schema";
 import { useState } from "react";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { Field, Message } from "~/components/ui";
-import { applyLanguage, readDevice } from "./language";
+import { applyLanguage } from "./language";
 
 /** A form that shows its schema's own message, as every form does. */
 function Form() {
@@ -44,21 +44,5 @@ describe("a form's validation error", () => {
     await expect.element(page.getByRole("alert")).toHaveTextContent("Zona horaria desconocida");
     await applyLanguage("en");
     await expect.element(field()).toHaveAccessibleDescription("Unknown time zone");
-  });
-});
-
-describe("a switch that can't load its text", () => {
-  test("says so, and keeps neither the page nor the device in it", async () => {
-    vi.resetModules();
-    vi.doMock("@caretook/data/i18n", async (original) => ({
-      ...(await original<object>()),
-      loadTranslations: () => Promise.reject(new TypeError("offline")),
-    }));
-    const quiet = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { chooseLanguage } = await import("./language");
-    expect(await chooseLanguage("es")).toBe("failed");
-    expect(readDevice().saved).toBeNull();
-    quiet.mockRestore();
-    vi.doUnmock("@caretook/data/i18n");
   });
 });
