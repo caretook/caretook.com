@@ -10,13 +10,13 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 (751fd1eb4), 2 (421dfffbe) and 3 (137c58b3d, PR #508, tier components, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded.** Wave 4: slice 32 handed off and merged (a27e55530) 2026-11-30; the wave's CI run is next. Its worktree stays until green. B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 (751fd1eb4), 2 (421dfffbe) and 3 (137c58b3d, PR #508, tier components, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded.** Wave 4: slice 32 handed off and merged (a27e55530) 2026-11-30; CI full green on c6535652 (run 46391051579), PR #509 open, browser checks sign-in, phase2, roundtrip and layout-offline pass; review and landing are next. Its worktree stays until green. B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
 
 **Plan skeptic (2026-11-30):** send-back (s166), reworked, then **go** (s167); its six minor findings are applied, and the three `assumed` choices need no question. The re-split is final; its draft is deleted.
 
 **Next:** (1) the wave's CI, land wave 4, then 61, 33 and 34, each alone in its wave (B-209 is already claimed). A wave that only moves text needs its CI tier as usual. (2) Recheck the sizes after slice 32, after wave 9 (the first builders) and after wave 12 (the first sweeps): the estimates aren't calibrated on a finished sweep. (3) Docs of slices 32 to 34 as _Fold_ says.
 
-**From slice 32, for the docs and later slices:** `labelWords({ map }, value, words)` with the map from `@caretook/data/labels/<area>` (no `useText(labels)` on screens); a new area the `/app` layout reads goes in `LAYOUT_LABELS` (`scripts/build/chunks.mjs`, edited beyond the plan: two label chunks); `searchCount` and `repeatUnit` have no reader through `labelWords`. Fold into i18n.md (_Labels_, _Sentence builders_) and data-layer.md's entry points (`/labels/*`).
+**From slice 32:** `searchCount` and `repeatUnit` have no reader through `labelWords`; the first to read them needs a counted way. Docs folded (i18n.md, data-layer.md).
 
 **Issues:** `check-plan.mjs` takes minutes on this plan (`sliceWaves` in Risa walks every path with no memo); the backlog session was asked to file it for Risa. Give it a long timeout; `risa anchors` may be slow too once this plan is in `dev`. Not a blocker. 33's margin under 388,500 is 200 to 1,100 B, estimated.
 
