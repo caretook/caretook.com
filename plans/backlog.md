@@ -184,7 +184,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-33 | plan | triaged | hosting |  | Production hosting and launch: hosted Postgres, production migrations, PowerSync Cloud, Vercel deploy, staging environment |
 | B-40 | chore | triaged | hosting |  | Real app screenshots for the marketing site before launch |
 | B-52 | feature | landed | data-rights-2 | prd/data-rights-2 | Ability to download all data from the app to a file for backup or transfer to another device. |
-| B-53 | feature | in-progress | data-rights-2 | prd/data-rights-2 | Ability to delete ALL data from the app. |
+| B-53 | feature | ready | data-rights-2 | prd/data-rights-2 | Ability to delete ALL data from the app. |
 | B-54 | feature | triaged | marketing |  | privacy policy and terms of service. |
 | B-56 | feature | triaged | documents |  | ability to upload photos of patient drivers license, insurance card, DNR, etc. |
 | B-145 | question | triaged | encryption |  | Encrypt the device's local copy? SQLite and the cached user in `localStorage` are unencrypted, for… |
@@ -308,17 +308,18 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1188 | bug | triaged | jot-parser |  | Jot reads dictated lines wrong: a comma after to-do, numbers as words, dash variants, to-dos, to-do list, a final period |
 | B-1189 | bug | triaged | jot-parser |  | Jot misreads: an event's end time as its title, 'appointment with', 'after breakfast' and 'since lunch' in a symptom's name, 'no fever', 'remind Sam to' |
 | B-1190 | plan | triaged | jot-parser |  | In-depth planning and testing of Jot before launch |
-| B-1191 | bug | in-progress | fixes-bug | prd/fixes-bug | Mail skipped when a group is deleted is never purged: skipGroupMail sets no sent_at, which purgeSent filters on |
+| B-1191 | bug | ready | fixes-bug | prd/fixes-bug | Mail skipped when a group is deleted is never purged: skipGroupMail sets no sent_at, which purgeSent filters on |
 | B-1192 | change | triaged | data-rights-3 |  | After an account is deleted, its address can stay in email_suppression, dev_mail, contact messages, the waitlist and mail to others that names the person |
 | B-1193 | bug | triaged | data-rights-3 |  | Deleting an account could deadlock with a join approval or invite accept on the same account and group (different lock order) |
 | B-1194 | bug | ready | fixes-bug | prd/fixes-bug | An access code's concurrent sign-up with one inbox errors (500) instead of answering as an existing account |
-| B-1195 | bug | in-progress | fixes-bug | prd/fixes-bug | A one-use invite link can't be retried after its sign-up's account write fails |
+| B-1195 | bug | triaged | fixes-bug | prd/fixes-bug | A one-use invite link can't be retried after its sign-up's account write fails |
 | B-1196 | change | landed | fixes-ui |  | Sheet titles sit in the card's left corner, mirroring Close (Jot and every card sheet) |
 | B-1197 | bug | triaged | fixes-ui |  | Text on solid primary in dark is about 4.13:1 (wants 4.5:1): check primary buttons and other solid-primary surfaces |
-| B-1198 | bug | in-progress | fixes-bug | prd/fixes-bug | A server render error thrown in a Suspense boundary on the first pass is logged in no mode |
+| B-1198 | bug | ready | fixes-bug | prd/fixes-bug | A server render error thrown in a Suspense boundary on the first pass is logged in no mode |
 | B-1199 | bug | triaged | data-rights-3 |  | A very large data export may exceed the hosting platform's response size limit (account.export returns the whole file in one JSON answer) |
 | B-1200 | change | triaged | hosting |  | Native download of the data export: an <a download> on a blob URL may need a native save or share in Capacitor |
 | B-1201 | bug | triaged | fixes-bug |  | Mail being sent when its group is deleted can be sent again after the deletion, and skipped invite mail keeps its body until the purge |
+| B-1202 | bug | triaged | fixes-bug |  | An invite link's sign-up answer can still differ by whether the address has an account, when the account write is made to fail (B-333) |
 
 ## Items
 
@@ -367,10 +368,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-53 · feature · Ability to delete ALL data from the app.
 
-- status: in-progress
+- status: ready
 - prd: data-rights-2
 - owner: prd/data-rights-2
-- commit:
+- commit: 402f60759
 
 - 2026-11-18 (Robert Bo Davis): Proposed for 'data-rights' with B-52. Needs scoping in the PRD: 'delete ALL data' could mean this device's copy, one group (owners), or the whole account. Ties to the open question about a last owner deleting their account.
 - 2026-11-19 (plan/encryption): Security review (plans/security-review.md), S-1 is filed as B-84 for data-rights: soft delete scrubs content; plan it with delete-all.
@@ -761,6 +762,7 @@ Tips panel: 'bp 130/85 hr 72' | 'gave metformin at 8am' | 'pain 4 left knee' | '
 Cheat sheet. Vitals: bp 130/85 hr 72 | temp 37.4 C | sugar 142 before breakfast | o2 96% | weight 154 lb. Symptoms: pain 4 left knee | headache yesterday 8pm. Medications: gave metformin | gave tylenol at 2pm | skipped metformin | refused metformin | gave evening meds. Notes: slept well | n: slept well, ate half of breakfast. Events: Dr Lee Friday 2pm | e: PT Tuesday 10am. Todos: todo call pharmacy tomorrow | todo water plants every Monday | todo pick up meds for Sam tomorrow. Times: bp 130/85 this morning. Several at once: gave metformin at 8am, bp 130/85, slept well. Commands: go to meds | go to last tuesday | planner in a new tab.
 Asked, unanswered: write to-do rather than todo in the examples; the group's own names on the cheat sheet, or the plan's fixed ones.
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29, of the examples above and the two wording recommendations: 'those suggestions work for now. we'll revise them once we don the final testing of jot an it is feature complete. We can go ahead and build the cheat sheet and all fucntionality now and revise content later'. So the examples no longer wait: build slice 1 and the rest with them. Read as covering both recommendations put to the user: 'to-do' rather than 'todo' in the examples (Jot reads both), and fixed example names, not the group's own. Keep the examples in one place so they are easy to revise (B-1190).
+- 2026-11-29 (prd/quick-entry-4): Wave 1 landed 2026-11-29 (7a57d0111): slice 1, the guide. Two example lines added that the user hasn't seen: 'new med lisinopril 10 mg tablet' and 'add provider Dr Kim cardiology 555-0100'; titles and says texts are the agent's. Slice 2 (the page) is merged on prd/quick-entry-4.
 
 ### B-919 · feature · Printed medication guide page for each medication, as booklet pages
 
@@ -1654,10 +1656,10 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 
 ### B-1191 · bug · Mail skipped when a group is deleted is never purged: skipGroupMail sets no sent_at, which purgeSent filters on
 
-- status: in-progress
+- status: ready
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: 8c79139d2
 
 - 2026-11-29 (prd/data-rights-2): From data-rights-2 slice 2's review, read in code (careGroupService.skipGroupMail, packages/notifications/src/outbox.ts purgeSent), not reproduced: rows skipped as groupDeleted keep recipient and bodies for good. Fix: set sentAt to now(), as accountDeletionService.emptyMail does, plus the rows already skipped. Also check 'sending' rows there.
 
@@ -1690,12 +1692,14 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 
 ### B-1195 · bug · A one-use invite link can't be retried after its sign-up's account write fails
 
-- status: in-progress
+- status: triaged
 - prd: fixes-bug
 - owner: prd/fixes-bug
 - commit:
 
 - 2026-11-29 (prd/fixes-bug): From slice fixes-bug/128, seen in a scratch test (db:transaction, then ticket:invalid): the use is counted before the account is written, and ticketFor refuses a used-up link before useLinkForSignUp can recognize the address's earlier use. Keep the use counted for an address with an account too (B-333).
+- 2026-11-29 (prd/fixes-bug): Slice 131: letting a counted address retry a used-up link tells a holder who tried through it (B-333), so the use is given back when the account write fails instead.
+- 2026-11-29 (prd/fixes-bug): Slice 131 withdrawn (its branch changes no file): giving the use back on a failed write would make the sign-up answer leak cheaper to probe, and the link's state a second signal. Fix that item first, then decide whether B-1195 is worth it; the alternative is a new link.
 
 ### B-1196 · change · Sheet titles sit in the card's left corner, mirroring Close (Jot and every card sheet)
 
@@ -1717,10 +1721,10 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 
 ### B-1198 · bug · A server render error thrown in a Suspense boundary on the first pass is logged in no mode
 
-- status: in-progress
+- status: ready
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: 8c79139d2
 
 - 2026-11-29 (prd/fixes-bug): From slice fixes-bug/129 (rest of B-1187), seen in a throwaway unit probe: React calls onError before onShellReady and the shell then succeeds, so nothing rejects and handleError never sees it (500, 0 log lines; a failed native prerender gives no reason). Likely fix: hold pre-shell errors, log them at onShellReady, drop them at onShellError.
 
@@ -1750,3 +1754,12 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 - commit:
 
 - 2026-11-29 (prd/fixes-bug): From slice fixes-bug/133 (rest of B-1191), by reading: skipGroupMail takes only pending rows, so a sending row with a stale claim, or a failed send going back to pending, can go out after the deletion. Skipping sending rows as well loses the send's record (providerMessageId, bounces) and the blanking deliverDue does for sensitive mail (groupInvite, ownerInvite). Pending ones skipped at deletion keep their body for 30 days too, against ops/data-copies.md; packages/data can't read the registry's sensitive flag. See how data-rights-2's emptyMail does both. Also: the purge's undated statement is unmeasured (no EXPLAIN run; updated_at has no index).
+
+### B-1202 · bug · An invite link's sign-up answer can still differ by whether the address has an account, when the account write is made to fail (B-333)
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-29 (prd/fixes-bug): From slice fixes-bug/131, confirmed by a test at the model level (commit 3a3e91aa1 on slice/fixes-bug/131, not over HTTP). Input the route accepts but Postgres refuses fails only where a row is written, so refuse it first, for every address alike: for all free text a sign-up writes. Check access codes too (the group's fields; accessCodeService.refusal). Blocks B-1195.
