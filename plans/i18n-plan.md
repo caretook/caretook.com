@@ -10,13 +10,13 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 (751fd1eb4), 2 (421dfffbe), 3 (137c58b3d), 4 (91e9621bb), 5 (96d8ef07c), 6 (4387b1fa8) and 7 (69acdf71d, PR #512, CI components green, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded.** No slice in flight, no CI run or review out. B-1230 (CI component shards run close to their 360 s cutoff) is filed; shards 3 and 5 warned again in wave 6 (318 s, 332 s), and 2 and 5 in wave 7 (303 s, 332 s). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 (751fd1eb4), 2 (421dfffbe), 3 (137c58b3d), 4 (91e9621bb), 5 (96d8ef07c), 6 (4387b1fa8) and 7 (69acdf71d, PR #512, CI components green, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded.** Wave 8 is running: slices 13 and 43 in flight (worktrees made, opus agents spawned 2026-11-30; `dev` was current, nothing to ingest); no CI run or review out. B-1230 (CI component shards run close to their 360 s cutoff) is filed; shards 3 and 5 warned again in wave 6 (318 s, 332 s), and 2 and 5 in wave 7 (303 s, 332 s). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
 
 **Plan skeptic:** **go** (s167); the re-split is final, the `assumed` choices need no question.
 
 **Browser checks:** never the suite unasked: when `--changed` names the whole lean set, run the touched ones by name and report the rest as not run.
 
-**Next:** at the boundary, ingest and `risa sync`, then wave 8: slices 13 and 43 together (opus; no shared files). Tell each to commit whole parts and hand back the rest past 150k. `risa serve i18n --restart` (it needs the name) before browser checks; `risa browser` takes one check name. Recheck sizes after wave 9 (the first builders) and wave 12 (the first sweeps).
+**Next:** merge 13, then 43, then the wave's CI run (`risa tier`). Tell each slice to commit whole parts and hand back the rest past 150k. `risa serve i18n --restart` (it needs the name) before browser checks; `risa browser` takes one check name. Recheck sizes after wave 9 (the first builders) and wave 12 (the first sweeps).
 
 **From slice 34** (181k tokens, planned 70k): slice 13 edits these loaders next, with entry 1 byte under slice 33's figure, so tell it so (the ceilings are far above). `chooseLanguage`, `rememberLanguage` and `languageCookie` are in `lib/i18n/chooseLanguage.ts`, out of the entry. Child loaders run beside the layout's `enterApp()`: text built in a loader can be English, so slice 13 and the sweeps build it where it's shown. A signed-out message with `{{vital}}` or `{{kind}}` keeps the English word (no `labels` there): known, accepted. `test/setup.ts` also asks for English after each test. Browser checks `sign-in`, `session-end` and `invites` pass; no suite run.
 
@@ -39,8 +39,8 @@
 | 61    | 5    | landed       | 70c2824d3 |
 | 33    | 6    | landed       | 8c3ce6fe7 |
 | 34    | 7    | landed       | 0ee62a45e |
-| 13    | 8    | not started  |           |
-| 43    | 8    | not started  |           |
+| 13    | 8    | in flight    |           |
+| 43    | 8    | in flight    |           |
 | 35    | 9    | not started  |           |
 | 36    | 9    | not started  |           |
 | 37    | 9    | not started  |           |
