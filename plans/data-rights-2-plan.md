@@ -10,18 +10,23 @@
 
 **Landing mode:** run everything through (started by the dispatcher, 2026-11-29): start every ready slice, land each green wave, ask only real questions (`risa ask`). Wave gate: a requested CI run (`risa ci run <tier> --wait`), which replaces the quick checks named below.
 
-**Now:** wave 1 (slices 1, 3) is green: CI integration on d33eaf50 (run 46334402346), app-shell browser check passed, PR #471; Codex out of credits, so landing `--no-review`. Slice 2 (3afb44855, hand-off good, reviewed, quick check passed) is merged right after wave 1 lands; slice 4 is running. Then drain and rotate.
+**Now (hand-over, 2026-11-29):** wave 1 (slices 1, 3) landed as 47af9b763, PR #471, `--no-review` (Codex out of credits); its docs are folded (care-groups). Wave 2 (slices 2, 4) is merged, not yet gated. No agent is running. Next:
 
-- Slice 2, for slice 5: `remove` refuses staff, `deleteAccount` doesn't (data-rights-3's call); whether `lastOwner`'s `meta.groups` reaches the client is unchecked, `blockers` gives the same list. Verifications don't cascade: the service deletes them.
-- Slice 3: viewers and Easy roles get no `careRecipientDetailsSchema` rows (RBAC), so the criterion was corrected: say so in the landing report. The file has no size cap.
-- Follow-ups filed: B-1191 (fixes-bug), B-1192, B-1193 (data-rights-3).
+1. `risa ci run components --wait` (what `risa tier` proposes may differ), then `risa rm data-rights-2-2` and `-4`; `risa sync`, gate, `risa browser --changed` (slice 4 touches screens: handbook's lean set), PR, land (`--no-review` while Codex is out of credits).
+2. Docs at wave 2's landing: api.md _Limits_ and procedure list (`account.export`, 10/h per user), app-shell.md's Account cards (`ExportCard`), care-groups.md and auth.md (account deletion). Those docs sit within about 30 bytes of 10,240: check `wc -c`, trim more than you add, before `risa land`.
+3. Then slice 5 (wave 3), whose items to pass on: `remove` refuses staff but `deleteAccount` doesn't; whether `lastOwner`'s `meta.groups` reaches the client is unchecked (`blockers` gives the same list); the card reads `useSyncState().connected`, as ExportCard does.
+
+- Gaps to judge in wave 2's CI: `callLimits.int`, `procedureSweep.int`, `accessSweep.int`, `rateLimit.int` and the other account-route component tests weren't run by slice 4.
+- Say in the wave 2 report: 10 exports an hour is a slice choice; a real browser or Safari download is unproven.
+- Slice 3: viewers and Easy roles get no `careRecipientDetailsSchema` rows (RBAC); the criterion was corrected.
+- Follow-ups filed: B-1191 (fixes-bug), B-1192, B-1193 (data-rights-3), B-1199 (export size, data-rights-3), B-1200 (native download, hosting). Wave 1's report is a602.
 
 | Slice | Wave | State   | Merge into `prd/data-rights-2` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | merged  | a68ca5054 (7b1f2b057, b9177f9c4)               |
-| 2     | 2    | started |                                                |
-| 3     | 1    | merged  | 473a5b7d8 (6011a2fde, 21faeaec1)               |
-| 4     | 2    | started |                                                |
+| 1     | 1    | landed  | a68ca5054 (7b1f2b057, b9177f9c4)               |
+| 2     | 2    | merged  | 59c2e7671 (3afb44855)                          |
+| 3     | 1    | landed  | 473a5b7d8 (6011a2fde, 21faeaec1)               |
+| 4     | 2    | merged  | bca2f6572 (cb203b5f8, 8d721aff9)               |
 | 5     | 3    | planned |                                                |
 
 **Backlog:** claim each slice's item when it starts. `done` B-565 after slice 1, B-52 after slice 4, B-53 after slice 5.
