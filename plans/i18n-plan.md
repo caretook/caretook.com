@@ -10,7 +10,7 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 (751fd1eb4), 2 (421dfffbe), 3 (137c58b3d), 4 (91e9621bb), 5 (96d8ef07c), 6 (4387b1fa8) and 7 (69acdf71d, PR #512, CI components green, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded.** Wave 8: slices 13 (fbf44c35d) and 43 (9a8cef2a5) merged; its CI run is next or out (`risa ci run components`), then land. B-1230 (CI component shards run close to their 360 s cutoff) is filed; shards 3 and 5 warned again in wave 6 (318 s, 332 s), and 2 and 5 in wave 7 (303 s, 332 s). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 (751fd1eb4), 2 (421dfffbe), 3 (137c58b3d), 4 (91e9621bb), 5 (96d8ef07c), 6 (4387b1fa8) and 7 (69acdf71d, PR #512, CI components green, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded.** Wave 8: slices 13 (fbf44c35d) and 43 (9a8cef2a5) merged; its CI run is next or out (`risa ci run full`), then land. B-1230 (CI component shards run close to their 360 s cutoff) is filed; shards 3 and 5 warned again in wave 6 (318 s, 332 s), and 2 and 5 in wave 7 (303 s, 332 s). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
 
 **Plan skeptic:** **go** (s167); the re-split is final, the `assumed` choices need no question.
 
