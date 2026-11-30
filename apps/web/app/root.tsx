@@ -1,3 +1,4 @@
+import { common } from "@caretook/data/i18n";
 import { useEffect } from "react";
 import {
   isRouteErrorResponse,
@@ -17,7 +18,7 @@ import { useDocumentCsp } from "./lib/security-headers/csp";
 import { BUILD_APP_ENV, robotsMeta } from "./lib/marketing/noindex";
 import { THEME_SCRIPT } from "./lib/app-shell/theme";
 import { documentLanguage } from "./lib/i18n/documentLanguage";
-import { useLanguage } from "./lib/i18n/useText";
+import { useLanguage, useText } from "./lib/i18n/useText";
 import { AppLoading } from "./components/brand";
 
 export const links: Route.LinksFunction = () => [
@@ -95,11 +96,13 @@ export function HydrateFallback() {
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
-  let message = "Error";
-  let details = "An unexpected error occurred.";
+  // Only `common`: it is in the root group, and a signed-out page shows this too.
+  const t = useText(common);
+  let message: string = t("errorPage.title");
+  let details: string = t("errorPage.unexpected");
   if (isRouteErrorResponse(error)) {
-    message = error.status === 404 ? "404" : "Error";
-    details = error.status === 404 ? "Page not found." : error.statusText || details;
+    message = error.status === 404 ? t("errorPage.notFoundTitle") : message;
+    details = error.status === 404 ? t("errorPage.notFound") : error.statusText || details;
   } else if (import.meta.env.DEV && error instanceof Error) {
     details = error.message;
   }

@@ -1,9 +1,11 @@
 import type { SyncState } from "~/lib/sync";
 
+import { frame } from "@caretook/data/i18n";
 import { CloudAlert, CloudOff, RefreshCw, TriangleAlert } from "lucide-react";
 import { Link } from "react-router";
 import { Badge, ICON_SM } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useText } from "~/lib/i18n/useText";
 import { useSyncState } from "~/lib/sync";
 
 /**
@@ -14,6 +16,7 @@ import { useSyncState } from "~/lib/sync";
  * a link to Settings → Changes not saved. Nothing when all is well.
  */
 export function SyncIndicator() {
+  const t = useText(frame);
   const state = useSyncState();
   if (!state) return null;
   return (
@@ -22,7 +25,7 @@ export function SyncIndicator() {
       {state.notSaved > 0 && (
         <Link to={appUrls.settings("not-saved")} className="inline-flex" data-not-saved-link="">
           <Badge tone="warning" icon={CloudAlert}>
-            {state.notSaved} not saved
+            {t("sync.notSaved", { count: state.notSaved })}
           </Badge>
         </Link>
       )}
@@ -31,21 +34,21 @@ export function SyncIndicator() {
 }
 
 function ConnectionBadge({ state }: { state: SyncState }) {
+  const t = useText(frame);
+  const { waiting } = state;
   if (!state.connected)
     return (
-      <span className="inline-flex" role="status" title="Changes are saved on this device and sync later">
-        <Badge icon={CloudOff}>{state.waiting > 0 ? `Offline · ${state.waiting} waiting` : "Offline"}</Badge>
+      <span className="inline-flex" role="status" title={t("sync.offlineHint")}>
+        <Badge icon={CloudOff}>
+          {waiting > 0 ? t("sync.offlineWaiting", { count: waiting }) : t("sync.offline")}
+        </Badge>
       </span>
     );
   if (state.uploadFailed)
     return (
-      <span
-        className="inline-flex"
-        role="status"
-        title="The server couldn't save a change. It tries again soon."
-      >
+      <span className="inline-flex" role="status" title={t("sync.failedHint")}>
         <Badge tone="warning" icon={TriangleAlert}>
-          {state.waiting > 0 ? `Can't sync, retrying · ${state.waiting} waiting` : "Can't sync, retrying"}
+          {waiting > 0 ? t("sync.failedWaiting", { count: waiting }) : t("sync.failed")}
         </Badge>
       </span>
     );
@@ -54,13 +57,13 @@ function ConnectionBadge({ state }: { state: SyncState }) {
       <span className="inline-flex" role="status">
         <Badge>
           <RefreshCw aria-hidden className={`${ICON_SM} animate-spin`} />
-          Syncing…
+          {t("sync.syncing")}
         </Badge>
       </span>
     );
   return (
     <span role="status" className="sr-only">
-      All changes synced
+      {t("sync.synced")}
     </span>
   );
 }
