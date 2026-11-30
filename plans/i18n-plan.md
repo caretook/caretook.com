@@ -10,7 +10,7 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): wave 1 landed in `dev` as 751fd1eb4 (PR #506, tier full; `--no-review`, Codex out of credits; report filed). Docs folded (auth.md is full, so the cookie is in i18n.md). ** **Wave 2: slice 2 started 2026-11-30 (opus, worktree `i18n-2`, background agent; `risa watch i18n --wait` running).** Registry row `alone`. B-209 stays claimed (done only after slice 11); B-378 goes with slice 11.
+**Now (2026-11-30): wave 1 landed in `dev` as 751fd1eb4 (PR #506, tier full; `--no-review`, Codex out of credits; report filed). Docs folded (auth.md is full, so the cookie is in i18n.md). Wave 2: slice 2 started 2026-11-30 (opus, worktree `i18n-2`, background agent; `risa watch i18n --wait` running).** Registry row `alone`. B-209 stays claimed (done only after slice 11); B-378 goes with slice 11.
 
 **Next steps:** (1) slice 2's hand-off: review, merge, `risa ci run` at `risa tier`'s tier, land wave 2, fold docs, rotate. (2) Before wave 3: settle the newer areas' owners and recheck sizes.
 
