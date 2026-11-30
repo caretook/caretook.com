@@ -261,7 +261,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1139 | bug | staging | fixes-ui | prd/fixes-ui | New version reload prompt sits too high on every screen size |
 | B-1140 | bug | staging | fixes-ui | prd/fixes-ui | Jot first open is still too slow after B-1127's fix |
 | B-1141 | change | triaged | undo-first-2 |  | Act first, Undo after, part 2: the recent actions list, the other deletes act first (medication, pass, provider, care period, allergy, condition, Remove my last entry, a series's This and later, the planner's entry delete), Undo of an edit, quick entry sheet closes on Save with the toast Undo, the parent todo tick (ask a544) |
-| B-1142 | feature | ready | account-security-5 | prd/account-security-5 | Account settings: change your email (current inbox approves, new inbox confirms); cut from B-338 |
+| B-1142 | feature | landed | account-security-5 | prd/account-security-5 | Account settings: change your email (current inbox approves, new inbox confirms); cut from B-338 |
 | B-1143 | change | staging | fixes-ui | prd/fixes-ui | The /app header's buttons (search, group menu, account menu) are 32px tall, under the 44px tap target |
 | B-1144 | bug | staging | fixes-ui | prd/fixes-ui | Sign-out browser check (session-end) flaked on the staging candidate: tapping a row's kind filter… |
 | B-1145 | change | staging | fixes-ui | prd/fixes-ui | Timeline rows: the ⋯ menu sits above the author's avatar in both looks (Condensed puts it to the… |
@@ -342,6 +342,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1222 | bug | triaged | fixes-bug |  | With two-factor on, opening a verification link says you're signed in, but Continue leads to sign-in without the code step |
 | B-1223 | bug | ready | fixes-bug | prd/fixes-bug | Keyboard focus is lost when a medication's dialog or menu closes because someone else deleted it |
 | B-1224 | bug | triaged | fixes-nit |  | Changing your email: an account that isn't verified would skip the old inbox's approval (no known way to be signed in unverified) |
+| B-1225 | bug | triaged | fixes-tooling |  | CI flake: apps/web/test/device.browser.test.tsx: settle a screen that never stops changing: settle times out, saying why |
 
 ## Items
 
@@ -1210,7 +1211,7 @@ Asked, unanswered: write to-do rather than todo in the examples; the group's own
 
 ### B-1142 · feature · Account settings: change your email (current inbox approves, new inbox confirms); cut from B-338
 
-- status: ready
+- status: landed
 - prd: account-security-5
 - owner: prd/account-security-5
 - commit: 66eeca757
@@ -2018,3 +2019,12 @@ The legal pages (privacy, terms, health-data-privacy) are NOT part of this: B-35
 - commit:
 
 - 2026-11-30 (prd/account-security-5): Better Auth's changeEmail skips the approval for emailVerified=false. No ordinary unverified session exists; the theoretical one is two simultaneous link/code sign-ins racing past the cleanup lock. A cheap guard: sendVerificationEmail (packages/auth/src/emails.ts) sends nothing for a change-email-verification token when user.emailVerified is false.
+
+### B-1225 · bug · CI flake: apps/web/test/device.browser.test.tsx: settle a screen that never stops changing: settle times out, saying why
+
+- status: triaged
+- prd: fixes-tooling
+- owner:
+- commit:
+
+- 2026-11-30 (Robert Bo Davis): [ci-key 2eb749149e31] Flaked (passed on its rerun); found by prd/account-security-5. First failure: Error: expected [Function] to throw error including 'settle: the screen didn\'t settle wit…' but got 'settle: the screen didn\'t settle wit…' at Assertion.__VITEST_REJECTS__ (http://127.0.0.1:34603/node_modules/.vite/vitest/58cf8ec96f1f9266cf3c45bffb8a3488ce3393e3/deps/index.CZzC1gGg-CNxlpHSe.js?v=82d72fc7:2348:33) at Assertion.propertyGetter (http://127.0.0.1:34603/node_modules/.vite/vitest/58cf8ec96f1f9266cf3c45bffb8a3488ce3393e3/deps/chai-C07JUw21.js?v=82d72fc7:1264:24) at Object…
