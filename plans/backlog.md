@@ -322,6 +322,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1202 | bug | in-progress | fixes-bug | prd/fixes-bug | An invite link's sign-up answer can still differ by whether the address has an account, when the account write is made to fail (B-333) |
 | B-1203 | bug | triaged | data-rights-3 |  | After an account is deleted, another signed-in device with unsent changes may keep its closed local copy with no owner left to reopen it |
 | B-1204 | change | triaged | data-rights-3 |  | No integration test calls account.delete and account.deleteBlockers through the router (only the service and the card are tested) |
+| B-1205 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/period/period.browser.test.tsx: deleting Delete asks first, saying the period before runs on; then the list, without it, and the delete is queued |
 
 ## Items
 
@@ -767,6 +768,7 @@ Asked, unanswered: write to-do rather than todo in the examples; the group's own
 - 2026-11-29 (prd/quick-entry-4): Wave 1 landed 2026-11-29 (7a57d0111): slice 1, the guide. Two example lines added that the user hasn't seen: 'new med lisinopril 10 mg tablet' and 'add provider Dr Kim cardiology 555-0100'; titles and says texts are the agent's. Slice 2 (the page) is merged on prd/quick-entry-4.
 - 2026-11-29 (prd/quick-entry-4): Wave 2 landed 2026-11-29 (067aa83): slice 2, the cheat sheet page at /jot. Waves 3 and 4 remain (words, box link, help commands, setup link, ? button).
 - 2026-11-29 (prd/quick-entry-4): The six tips-panel lines are in slice 7's scope (2026-11-29).
+- 2026-11-29 (prd/quick-entry-4): Wave 3 landed 2026-11-29 (a6d7566b9, PR #478): words page, links from the box, tips and setup, help phrases. Left: slice 7 (wave 4), the ? button (B-1184) and the six tips lines.
 
 ### B-919 · feature · Printed medication guide page for each medication, as booklet pages
 
@@ -1785,3 +1787,12 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 - commit:
 
 - 2026-11-29 (prd/data-rights-2): From data-rights-2 slice 5's hand-off. callLimits.int and procedureSweep.int cover the limits and auth.
+
+### B-1205 · bug · CI flake: apps/web/app/routes/app/groups/period/period.browser.test.tsx: deleting Delete asks first, saying the period before runs on; then the list, without it, and the delete is queued
+
+- status: triaged
+- prd: fixes-tooling
+- owner:
+- commit:
+
+- 2026-11-29 (prd/quick-entry-4): Seen once at components on prd/quick-entry-4 9db9de30, run 46341332374; green on the synced rerun 46342256667. quick-entry-4 doesn't touch the file.
