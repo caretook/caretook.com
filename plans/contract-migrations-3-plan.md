@@ -16,7 +16,7 @@
 | 4     | 1    | merged                                                                 | 5f3e740db (819553fde)                                  |
 | 5     | 1    | merged                                                                 | c9da60938 (cb3a5793d)                                  |
 | 6     | 2    | merged; `todos.sync.browser.test.tsx` not run by the slice, CI runs it | 4eeb3fe03 (9b24d10d4)                                  |
-| 7     | 3    | started (worktree made, agent on opus); merge only after wave 2 lands  |                                                        |
+| 7     | 3    | handed off 4649af18b, diff reviewed; merge only after wave 2 lands     |                                                        |
 
 **Wave 1 landed** (PR #493, dev 725aef124): CI components green (run 46356845165), roundtrip and live-notes passed, Codex out of credits (`--no-review`). Report filed.
 
@@ -24,7 +24,7 @@
 
 **Permission denials (tell the user in wave 2's landing report):** the auto mode classifier denied (a) a command that ran `datastore:migrate` and printed a masked line of `packages/data/.env` (the read was never needed); (b) `pnpm datastore:reset` on this worktree's own stack (loop1), as destructive. Nothing ran. The local stack is not migrated to 0062: don't reset or migrate it another way; it's the user's to run or allow.
 
-**Out now (2026-11-30):** CI candidate run on 80e8447ad, Codex review on PR #495.
+**Out now (2026-11-30):** CI candidate run on 80e8447ad, Codex out of credits on PR #495 (exit 4). Slice 7 passed its slice check and its seven named component files; `fixtureShape.browser.test.tsx` and `worldShape.browser.test.tsx` were not run (CI's components tier runs them).
 
 **Next, in order:**
 
