@@ -129,6 +129,7 @@ describe("the Delete my account card", () => {
         .toHaveAttribute("href", appUrls.groupSettings(id, "members"));
     expect(card().getByRole("link").elements()).toHaveLength(BLOCKERS.length);
     expect(card().getByRole("button").elements()).toHaveLength(0);
+    expect(card().element().querySelector("input")).toBeNull();
   });
 
   test("a wrong email keeps the button off, Enter included; Cancel forgets what was typed", async () => {
@@ -215,10 +216,21 @@ describe("the Delete my account card", () => {
     await expect.element(deleteButton()).toBeEnabled();
   });
 
+  test("an open confirm stays when the connection drops, with its button off", async () => {
+    const { device } = await open();
+    await ask();
+    await typeEmail(TEST_USER.email);
+    device.connect(false);
+    await expect.element(dialog().getByText(DELETE_OFFLINE)).toBeVisible();
+    await expect.element(dialog().getByRole("textbox")).toHaveValue(TEST_USER.email);
+    await expect.element(confirmButton()).toBeDisabled();
+  });
+
   test("offline, it needs a connection; back online it checks the groups", async () => {
     const { device, calls } = await open({ connected: false });
     await expect.element(card().getByText(DELETE_OFFLINE)).toBeVisible();
     expect(card().getByRole("button").elements()).toHaveLength(0);
+    expect(card().element().querySelector("input")).toBeNull();
     expect(calls.of("account.deleteBlockers")).toEqual([]);
     device.connect(true);
     await expect.element(deleteButton()).toBeEnabled();
