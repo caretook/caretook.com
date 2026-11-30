@@ -162,6 +162,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `ci-flakes` | hold (2026-11-29: parked flakes out of fixes-tooling so the standing run stops restarting idle; release on the user's word) | — | — | Parked CI flakes and test-gate gaps; release on the user's word |
 | `entry-members` | — | — | — | Members on timeline entries with roles (B-1130); planner-slots builds on it |
 | `planner-slots` | — | `entry-members` | — | Open slots, I'll take it, Needs someone and Assigned to me filters |
+| `claiming-2` | hold (2026-11-30: wait for alpha tester input (user, 2026-11-30)) | `planner-slots` | — | — |
 | `shift-scheduling` | hold (2026-11-29: brainstorm; design after open slots have been used a while (user, 2026-11-29)) | `planner-slots` | — | Brainstorm only |
 | `card-avatars` | hold (2026-11-29: design it with the user in an interactive session, not by an unattended planner (user, 2026-11-29)) | — | — | — |
 | `undo-first-2` | — | `undo-first` | — | — |
@@ -233,8 +234,8 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1092 | feature | triaged | jot-search-filter |  | Jot can search and filter the timeline by symptoms, medication doses, or any other filter we can… |
 | B-1093 | feature | triaged | jot-search-filter |  | Jot can search anything, not just filter; may need a keyword to trigger search |
 | B-1129 | change | triaged | hotfix-jot-nav |  | Tab bar and Jot, design pass 4: tinted inset active tab, Fable's timeline icon and Jot mark,… |
-| B-1130 | feature | triaged | entry-members |  | Members on timeline entries with roles: a group role catalog (defaults Going, Driver, With, Phone support, Gave, Assisted, Measured; members add their own), shown as member chips in the With row beside providers; @-mentioning a member in a live note adds them as With |
-| B-1131 | feature | triaged | planner-slots |  | Open slots on events: a role with nobody in it ('Driver needed'), an 'I'll take it' button that fills it with you, slots per occurrence on repeating events; Planner filters 'Needs someone' and 'Assigned to me' (events I'm on plus my todos); Today card lines 'Your next' and 'N events need a driver' |
+| B-1130 | feature | triaged | entry-members |  | Members on timeline entries with a fixed set of roles (Going, Driver, With, Phone support, Gave, Assisted, Measured), shown as member chips in the With row beside providers |
+| B-1131 | feature | triaged | planner-slots |  | Claim open roles on events: a role with nobody in it ('Driver needed') and an 'I'll take it' that fills it with you, per visit on repeating events; the Planner's 'Needs someone' and 'Assigned to me' cover events and todos |
 | B-1132 | plan | triaged | shift-scheduling |  | Shift scheduling in the Planner: blocks of time to cover, members signing up for shifts, a week view of the gaps (brainstorm) |
 | B-1133 | plan | triaged | card-avatars |  | Avatars on cards: work out with the user what an avatar on an event card or timeline row means (who added it, who's assigned, who was there) and how to show each, in an interactive session |
 | B-1141 | change | triaged | undo-first-2 |  | Act first, Undo after, part 2: the recent actions list, the other deletes act first (medication, pass, provider, care period, allergy, condition, Remove my last entry, a series's This and later, the planner's entry delete), Undo of an edit, quick entry sheet closes on Save with the toast Undo, the parent todo tick (ask a544) |
@@ -264,6 +265,8 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1233 | chore | triaged | fixes-nit |  | ops/data-copies.md is stale: it says soft deletes keep content and that the AI vendors aren't built |
 | B-1234 | change | triaged | fixes-ui |  | Toasts and onboarding nudges need a different background color, so they stand out more (maybe the active footer nav item's highlight color) |
 | B-1235 | change | triaged | fixes-ui |  | Onboarding nudges stay up to 120 seconds unless dismissed |
+| B-1236 | feature | triaged | planner-slots |  | Claim a todo: 'I'll take it' on unassigned todos through the same claim control as event roles, Undo instead of a confirm, and x to release your own |
+| B-1237 | feature | triaged | claiming-2 |  | Claiming and roles, after the alpha: custom group roles, @-mentioning a member adds them as With, filter a vital's history by who measured, Today lines ('Your next', 'N events need a driver'), claiming a whole repeating series |
 
 ## Items
 
@@ -832,7 +835,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-29 (Robert Bo Davis): Hotfix on the user's word (ASAP), hotfix/jot-nav. Safe alongside fixes-perf (it touches only quick-entry suggestions, not the tab bar or header).
 - 2026-11-29 (Robert Bo Davis): From the user 2026-11-29: 'no text beside the desktop or tablet icon' (the floating Jot button has no label or hint text beside it). From the user 2026-11-29: 'Change the icon order in header and footer nav bars. timeline, planner, medications, provider' (GROUP_SECTIONS order: Timeline, Planner, Medications, Providers; the phone bar splits it Timeline, Planner | Jot | Medications, Providers).
 
-### B-1130 · feature · Members on timeline entries with roles: a group role catalog (defaults Going, Driver, With, Phone support, Gave, Assisted, Measured; members add their own), shown as member chips in the With row beside providers; @-mentioning a member in a live note adds them as With
+### B-1130 · feature · Members on timeline entries with a fixed set of roles (Going, Driver, With, Phone support, Gave, Assisted, Measured), shown as member chips in the With row beside providers
 
 - status: triaged
 - prd: entry-members
@@ -840,8 +843,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit:
 
 - 2026-11-29 (Robert Bo Davis): From a tester conversation 2026-11-29: 'who is supposed to go to appt, who gave/assisted/watched med', 'who was with grandpa when he took his statin', BP normal when Judy reads it and high when Mark does. Proposed shape: a link table entry+member(or typed name, like todo assignee)+role, the provider-link pattern; doses and vitals default Gave/Measured to the logger, changeable; then filter a vital's history by who measured. Events are entries, so it serves the Planner too. Needs a PRD (to write).
+- 2026-11-30 (Robert Bo Davis): Replanned. The user, 2026-11-30 (backlog session, after a five-point replan proposal): "All of your suggestions work for me. Lets unhold (but not start work until R version hold is done)." Scope: a fixed role set, no custom roles. Doses and vitals default Gave/Measured to whoever logged it, changeable; those roles are never claimable. Build what the tester quotes ask for; the rest (custom roles, @-mention adds With, history by who measured) moved to the after-alpha item. Proposed shape, agent's: the link table in the note above. Claiming (the claiming topic, planner-slots) builds on this link, so leave room for an open role (nobody in it).
 
-### B-1131 · feature · Open slots on events: a role with nobody in it ('Driver needed'), an 'I'll take it' button that fills it with you, slots per occurrence on repeating events; Planner filters 'Needs someone' and 'Assigned to me' (events I'm on plus my todos); Today card lines 'Your next' and 'N events need a driver'
+### B-1131 · feature · Claim open roles on events: a role with nobody in it ('Driver needed') and an 'I'll take it' that fills it with you, per visit on repeating events; the Planner's 'Needs someone' and 'Assigned to me' cover events and todos
 
 - status: triaged
 - prd: planner-slots
@@ -849,6 +853,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - commit:
 
 - 2026-11-29 (Robert Bo Davis): From the same tester conversation 2026-11-29: 'can I find what is assigned to me?', 'I can't sign up to take grandma to dialysis', 'way to filter to see if there are holes to fill? The yes/no?'. Builds on entry-members (the role link). Later idea: reminders and a personal calendar feed for events you're on.
+- 2026-11-30 (Robert Bo Davis): Replanned with claiming a todo as one design and one shared claim control. The user, 2026-11-30 (backlog session, after a five-point replan proposal): "All of your suggestions work for me. Lets unhold (but not start work until R version hold is done)." Decided with it: (1) any member, viewers and Easy roles included, may claim something open and release their own claim; only writers assign or remove others (a permission change, enforced on the server). (2) The first claim to reach the server wins, offline included; the other is told 'Judy already has this' (not last write wins). (3) One visit at a time on a repeating event; a whole series waits for the after-alpha item. (4) Can't make it: x releases it and it needs someone again; no notification until push exists. Undo, no confirm. The Today card lines moved to the after-alpha item.
 
 ### B-1132 · plan · Shift scheduling in the Planner: blocks of time to cover, members signing up for shifts, a week view of the gaps (brainstorm)
 
@@ -1134,3 +1139,21 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 - commit:
 
 - 2026-11-30 (plan/care-booklet-2): From the user, 2026-11-30: "Onboarding nudges need to last up to 120 seconds unless the user dismisses them." Pointers: SETUP_NUDGE_TIMEOUT in lib/app-shell/setupNudges.ts is 15 s now; only the nudges, other toasts keep TOAST_TIMEOUT (6 s). Touches the same files as onboarding-4 (B-1183, the first-entry nudge opens Jot).
+
+### B-1236 · feature · Claim a todo: 'I'll take it' on unassigned todos through the same claim control as event roles, Undo instead of a confirm, and x to release your own
+
+- status: triaged
+- prd: planner-slots
+- owner:
+- commit:
+
+- 2026-11-30 (Robert Bo Davis): One design with B-1131 (claim open roles on events); the decisions are in its note. Today viewers and Easy roles may only complete their own todos (todoService completionOnly), so claiming an unassigned one needs its own narrow server rule.
+
+### B-1237 · feature · Claiming and roles, after the alpha: custom group roles, @-mentioning a member adds them as With, filter a vital's history by who measured, Today lines ('Your next', 'N events need a driver'), claiming a whole repeating series
+
+- status: triaged
+- prd: claiming-2
+- owner:
+- commit:
+
+- 2026-11-30 (Robert Bo Davis): Cut from B-1130 and B-1131 in the 2026-11-30 replan: waits for alpha tester input. The user, 2026-11-30 (backlog session, after a five-point replan proposal): "All of your suggestions work for me. Lets unhold (but not start work until R version hold is done)."
