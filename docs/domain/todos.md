@@ -18,9 +18,9 @@ PRD: [`tasks-prd`](../../plans/tasks-prd.md). A todo: title, assignee, due day a
 ## Entry links
 
 - ✅ **`timeline_entry_todo`** links entries and todos many-to-many: id `entryTodoId` (UUID v5 of the pair), cascading composite FKs, unique pair, hard-delete unlink; PUT/DELETE via `linkTable`. Only notes and events (`NOTE_DOCUMENT_KINDS`). Soft deletes keep link rows. Who links: `WRITERS`.
-- ✅ **`todo.event_id` is gone** from the database (0062); an old client's upload of it is accepted and ignored (`serverSet`).
+- ✅ **`todo.event_id` is gone** (0062, and the device schema); an old client's upload of it is accepted and ignored (`serverSet`).
 - ✅ **Touched:** a next with any link row is touched (`isTouched`, `reopenTodo`).
-- ✅ **Device** (`lib/todos/entryTodos.sync.ts`): `linkTodo`, `unlinkTodo`, `entryTodoRow`; `entryTodosQuery`, `todoEntriesQuery`, `openTodoCountsQuery`. `createTodo`, `updateTodo` write link rows in their transaction; never `eventId`.
+- ✅ **Device** (`lib/todos/entryTodos.sync.ts`): `linkTodo`, `unlinkTodo`, `entryTodoRow`; `entryTodosQuery`, `todoEntriesQuery`, `openTodoCountsQuery`. `createTodo`, `updateTodo` write link rows in their transaction.
 
 ## Repeating todos
 
