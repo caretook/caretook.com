@@ -35,6 +35,18 @@ const chunkModules = (): Plugin => ({
   },
 });
 
+// Native has no marketing pages, so an unused marketing import (AuthCard's
+// header, dropped there) must take the site's links and words with it: no
+// marketing module does anything on load, and Rolldown can't tell by itself.
+const dropMarketing = (): Plugin => ({
+  name: "caretook:drop-marketing",
+  apply: () => process.env.BUILD_TARGET === "native",
+  transform: {
+    filter: { id: /[\\/]routes[\\/]marketing[\\/]/ },
+    handler: () => ({ moduleSideEffects: false }),
+  },
+});
+
 // Client chunk groups (B-960, B-966, B-965): React, lucide-react's own code, the
 // icons only the app reaches in one `icons` chunk (the public pages never load
 // it), the public pages' icons by page, and the first /app load's small
@@ -55,7 +67,13 @@ export default defineConfig({
   // Component tests (Vitest's `web:components` project) load this config for
   // `~/`, Tailwind, daisyUI and the dedupes, but render routes in React
   // Router's test stub: the framework plugin isn't for tests.
-  plugins: [tailwindcss(), !process.env.VITEST && reactRouter(), chunkModules(), ...clientChunks.plugins],
+  plugins: [
+    tailwindcss(),
+    !process.env.VITEST && reactRouter(),
+    chunkModules(),
+    dropMarketing(),
+    ...clientChunks.plugins,
+  ],
   // The bundle budget reads .vite/manifest.json from the web client build.
   build: { manifest: true },
   // Both targets' client builds (the server build keeps its default split).

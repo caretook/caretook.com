@@ -9,6 +9,12 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 - 2026-11-28 (relayed by the backlog session, ask a471, fixes-bug idle): "Close it out"
 - 2026-11-29 (in this session): "I approve slice 118 (B-346), ask a591: edit apps/web/app/.server/deployEnv.ts, packages/notifications/src/config.ts, their two test files and the comment in routes/web/route.ts, then run prettier and those two test files. Answer a591 with option 1. Make the edits in this session, not in an agent. If one is denied again, stop and show me what was denied."
 - 2026-11-29 (ask a610, slice 135, B-1201): "Yes, the orchestrator edits in its own session: that file and the two test files (groupDelete.int.test.ts, outbox.int.test.ts), then prettier, those tests and the slice check; stop and show any further denial" (that file: `packages/data/src/services/careGroupService.ts`)
+- 2026-11-29 (relayed by the backlog session): "just move them to fixes-bug" and "and tell it to pick them up" (them: B-1206, B-1197)
+- 2026-11-29 (relayed, B-1206): "In a browser (not installed PWA), the sign in page needs the marketing header." Which pages: "All signed-out account pages (Recommended)" (sign-in, reset password, verify email, invite and join links)
+- 2026-11-29 (relayed, cancelling B-1208): "cancel that. it is fine. The menu is fast and the Join the waitlist is really the CTA on marketing"
+- 2026-11-29 (relayed, B-1209; putting it in fixes-bug is the backlog session's reading): "The hamburger menu DOES need some motion, though"
+- 2026-11-29 (relayed, about B-1209): "that is not a blocker to staging deploy"
+- 2026-11-29 (relayed, about a hotfix for these two, since withdrawn): "in runthrough mode so it doesn't wait on me with questions"
 
 **Landing mode: run everything through** (started run-through; land each green wave, clean up, ask only real questions via `pnpm prd ask`).
 
@@ -18,26 +24,16 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 | Slice | Item   | State  | Merge     |
 | ----- | ------ | ------ | --------- |
-| 134   | B-1202 | merged | 4f9ab0483 |
-| 135   | B-1201 | merged | df1957997 |
-
-**Wave 46 landed** (2026-11-29): PR #461 (dev 5e42cb9bc), Codex out of credits (--no-review), CI integration green (run 46324546446) + on the synced tip 00ec9259 (run 46325077968); no browser checks needed; to-test `2026-11-29-1851-fixes-bug.md`. B-1164 done (slice 115 merged 9e77e1670: `tools/textIds.ts`, nine tools), B-1165 done (slice 116 merged 045a64778: alternatives in `tsTerm`, stop-word guard after a send-back). Search and connectors docs folded. Slice worktrees removed. Slice 116's agent disclosed a stray `tail` of other tasks' output, saved by the harness as a 64 MB file in the old session's `tool-results` (path in the report); left for the user.
-
-**Wave 47 landed** (2026-11-29): PR #463 (dev 696ed40e0), Codex out of credits (--no-review), CI full green (run 46327014296); landed on an unsynced tip (one unrelated dev commit; merge typechecked). Browser checks by name on the rebuilt server: sign-in, first-sync, invites pass; the rest of the lean set not run (`--changed` expands to all of it; the user doesn't want that unasked). To-test `2026-11-29-1919-fixes-bug.md`. Merged: 117 B-344 (5b783c764), 118 B-346 (3b68af4b3, edited by the orchestrator on the user's word, a591), 119 B-349 (22748397b), 120 B-345 (ba0413a0a). Docs folded. Slice worktrees removed. Permission denials ("Undermining Oversight"): told in the report.
-
-**Wave 48 landed** (2026-11-29): PR #467 (dev ebee3ee88), Codex out of credits (--no-review), CI full green (run 46329940430); landed on an unsynced tip (4 unrelated dev commits; merge typechecked). Browser checks by name: sign-in, first-sync, session-end, invites, marketing pass. To-test `2026-11-29-1949-fixes-bug.md`. Merged: 121 B-1174 (9b801c0a0), 122 B-1175 (c8511d2f8), 123 B-1176 (d70d085d2), 124 B-1177 (145443a56). Docs folded (api, auth, notifications, admin). Slice worktrees removed. Slice 123's one denial (a bundled script, parse uncertainty; nothing ran) is in the report.
-
-**Wave 49 landed** (2026-11-29): PR #469 (dev 7c68b9622), Codex out of credits (--no-review), CI full green (run 46332926205); landed on an unsynced tip (2 unrelated dev commits; merge typechecked). Browser checks by name: sign-in, marketing pass. To-test `2026-11-29-2015-fixes-bug.md`. Merged: 125 B-1180 (668779139), 126 B-1181 (e37b5c7fb, no code needed, pinned by a test), 127 B-1167 (e9b8bc094; `group_overview` has no ids to say). Docs folded (api, connectors). Slice worktrees removed.
-
-**Wave 50 landed** (2026-11-29): PR #473 (dev 240c6a4), Codex out of credits (--no-review), CI components green (run 46336283951); landed on an unsynced tip (7 unrelated dev commits; merge typechecked). Browser checks by name: sign-in, first-sync, session-end, invites, marketing pass; phase2, roundtrip, live-notes not run. To-test `2026-11-29-2049-fixes-bug.md`. Merged: 128 B-1186 (a72292cc1), 129 B-1187 (419eaaa85). Docs folded (auth, api). Slice worktrees removed. Report filed.
+| 136   | B-1206 | merged | 5baa255ac |
+| 137   | B-1197 | merged | 26b94d709 |
 
 **Wave 51 landed** (2026-11-29): PR #477 (dev a2fb88093), Codex out of credits (--no-review), CI components green (run 46339831504, and 46341335788 on the synced tip). Browser checks by name (before the sync): sign-in, first-sync, session-end, invites, marketing, app-shell pass; phase2, roundtrip, live-notes not run. To-test `2026-11-29-2137-fixes-bug.md`. Merged: 130 B-1194 (36876cfc1), 132 B-1198 (ac10a980f), 133 B-1191 (8c79139d2). 131 (B-1195) withdrawn. Docs folded (auth, api, notifications). Slice worktrees removed. Report filed, with the two denials.
 
-Wave 52: both slices merged (135 edited by the orchestrator on a610); the wave's CI run is next. Slice 134's agent polled in two waits; nothing else to report. Follow-up filed for B-1201's leftovers.
+**Wave 52 landed** (2026-11-29): PR #481 (dev 28f48889f), Codex out of credits (--no-review), CI integration green (run 46344166040); landed on an unsynced tip (3 unrelated dev commits; merge typechecked). Browser checks by name: sign-in, first-sync, session-end, invites, app-shell pass; the rest of the lean set not run. To-test `2026-11-29-2206-fixes-bug.md`. Merged: 134 B-1202 (4f9ab0483), 135 B-1201 (df1957997, edited by the orchestrator on the user's word, a610: the agent's call was denied). B-1201's leftovers are B-1207. Docs folded (auth, notifications, care groups). Slice worktrees removed. Report filed.
 
-**Next:** land wave 52, then decide B-1195, which waits on B-1202 (either fix tried makes the leak cheaper to probe). `slice/fixes-bug/131` changes no file but holds B-1202's confirming test (3a3e91aa1): never merge or push it, and keep the branch (its worktree is gone) until B-1202 lands.
+**Wave 53, landing:** CI components on c7822703 was `file` (run 46346568248): timelineHeader.browser.test.tsx passed all 33 tests in both zones, then the watchdog stopped shard 5 as hung; blame exit 2 says the branch's (dev's narrowed run was green, 46347424414); the file passed alone three times in each zone, and the tier repeated on the same tip is green (46347712384); the hang is noted on B-752. Browser checks on the built server: sign-in, invites, marketing, session-end, first-sync, app-shell, ui pass (phase2, roundtrip, live-notes, layout-offline not run). PR #483 open; Codex out of credits (review exit 4): land --no-review. Slices 136 (B-1206) and 137 (B-1197), on the user's word though their look is fixes-ui's. Put B-1197's old and new values and measured contrast in the landing report (backlog session's suggestion: land it, the user sees them there). B-1197 for the report: dark `--color-primary-content` oklch(96% 0.018 272.314) → oklch(100% 0 0) (white), light and `primary` unchanged; dark text on solid primary (button rest and focus, chosen options, avatar initials, `bg-primary` span) 4.13 → 4.66, button hover 4.85 → 5.47, held 4.66 → 5.26, checkbox tick, logo strokes and Jot pen 4.13 → 4.66 (icons need 3), pull indicator 3.22 → 3.57; visible: these go from faintly lilac to pure white in dark; marketing bands, numbered steps and the pull indicator were measured on stand-ins. B-1195: ask a616 (close it or build it; defaults to close at 22:40), skeptic s163; on close, `risa backlog` it as dropped with the answer, on build it becomes a later wave's slice. B-1207 went to data-rights-3 and B-1173 to hosting (the backlog session's call; moving grants no approval). Slice 139 (B-1209) is wave 54: it starts after this wave lands and doesn't hold the staging deploy, which waits on B-1206 and B-1197 landing; the backlog session runs it. `slice/fixes-bug/131` holds only reverted commits: deleting it is the user's word.
 
-**Held:** B-1173 waits (a marker row needs a migration and a live step of the user's); B-750, B-752 (ci-flakes); B-1046 open for report 2. A denied agent edit goes to the user, never to another agent or route. `risa browser` takes one check per call; `risa serve fixes-bug --restart` needs the name.
+**Held:** B-750, B-752 (ci-flakes); B-1046 open for report 2. A denied agent edit goes to the user, never to another agent or route. `risa browser` takes one check per call; `risa serve fixes-bug --restart` needs the name.
 
 ## Wave 1
 
@@ -1509,3 +1505,51 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/notifications.md, docs/dom
 - A row skipped at the deletion loses its HTML and text whatever its kind, as redacted mail does. Nothing else about it changes.
 - Don't edit `accountDeletionService.ts` (data-rights-2's), add no migration. Note in the hand-off how the purge's undated statement plans (EXPLAIN on the test database); change nothing for it.
 - Integration tests: a stale `sending` row and a failed send of a deleted group are never sent again and end blanked; a send that succeeds is recorded as sent; another group's mail is untouched; a skipped row has no body.
+
+## Wave 53
+
+The user asked for both (Status, _From the user_). A tool call that's denied is not retried or reached another way: stop and say in the hand-off what was denied.
+
+### Slice 136: signed-out account pages show the marketing header in a browser (B-1206)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/auth.md, docs/domain/marketing.md, docs/domain/components.md · Tests: component · Model: opus
+
+Sign-in, reset password, verify email, invite and join all sit in `AuthCard` (`apps/web/app/routes/account/AuthCard.tsx`), which has no header. Show the marketing one (`routes/marketing/layout/MarketingHeader.tsx`) above the card, in one place, so all five get it.
+
+- Reuse `MarketingHeader` itself (moved to a shared place only if an import rule needs it); no second header, no copied links.
+- Shown in a browser; not in the installed PWA (`display-mode: standalone`, decided in CSS so the server-rendered page never flashes it; the existing `STANDALONE_QUERY` uses the same query), and not in the native build (marketing routes are web only). Native must not bundle links that don't exist there.
+- The card stays centered in what's left of the screen, and the page doesn't scroll just because of the header at a phone height where it fits. Hidden, the layout is as today.
+- One `main` per page, a skip link if the header puts links before it (reuse marketing's), and the mobile menu works. The header's own Sign in link staying on `/sign-in` is fine.
+- `MarketingHeader`'s look on marketing pages is unchanged. Marketing analytics must not load on these pages (Compliance); say in the hand-off how you checked. No new app chunk loads on marketing pages.
+- Don't change what any form does, and leave `packages/auth` alone.
+- Component tests: each of the five pages shows the header; it's hidden in standalone; absent in the native build.
+
+### Slice 137: text on solid primary in dark reaches 4.5:1 (B-1197)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/ui-kit.md, docs/domain/components.md · Tests: unit, component · Model: opus
+
+`primary-content` on solid `primary` in dark measures about 4.13:1 (slice fixes-ui/143, on the tabs' count badge).
+
+- Measure first, in both themes, with the real computed colors: `btn-primary` (rest, hover, focus, active), `bg-primary` surfaces, the count badge, the Jot pen on its disc. Say which are under 4.5:1 for text (3:1 for icons).
+- Fix the token in one place (`apps/web/app/app.css`, the dark theme), by the smallest change that brings every text pair to 4.5:1. Prefer changing `primary-content`; change `primary` itself only if that can't reach it, and then check everything derived from `primary` (`primary-ink`, nav fills, Jot, focus outline). Light is unchanged unless it fails too.
+- Put a table in the hand-off: token, old value, new value, and the measured contrast before and after per surface. The orchestrator copies it into the report.
+- Test: the contrast of each pair in both themes, computed from the real CSS (look for an existing contrast test to extend).
+- Stay out of `components/quick-entry/` and the other hot files of quick-entry-4.
+
+### Slice 138: cancelled by the user before it started (B-1208)
+
+## Wave 54
+
+A tool call that's denied is not retried or reached another way: stop and say in the hand-off what was denied.
+
+### Slice 139: the marketing header's phone menu opens and closes with motion (B-1209)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/marketing.md, docs/domain/components.md · Tests: component · Model: opus
+
+Edits the header slice 136 reuses. `MarketingHeader`'s menu below `md` appears and disappears at once (`hidden={!open}`). The user wants motion, and likes that the menu is fast.
+
+- The panel opens and closes with a short slide or height change plus fade, using `docs/domain/components.md`'s _Motion_ rules and tokens (`--motion` for what opens and closes, unless `--motion-fast` fits "quick" better: say which and why; the existing shared way if there is one, before a new one). Reduced motion: none.
+- Closed, the panel is out of the tab order and hidden from assistive technology as today (during the closing motion too), and it adds no height. A tap during the motion works: it reverses, never blocks.
+- The menu's content, links, Escape, focus return and close-on-choose don't change, and neither does `md` and up. It works the same on the account pages (slice 136). No script-driven animation, no dependency; a prerendered page shows no flash or motion on load.
+- The header doesn't shift the page's content differently from today.
+- Component tests: opening and closing end in the right state; a closed menu's links are unreachable by Tab, also mid-close; a quick double tap; reduced motion has no transition.
