@@ -14,7 +14,9 @@
 
 **Plan skeptic (2026-11-30):** send-back (s166), reworked, then **go** (s167); its six minor findings are applied, and the three `assumed` choices need no question. The re-split is final; its draft is deleted.
 
-**Next:** at the boundary, ingest, `risa sync`, then slice 33 alone (opus), then 34 alone. 61 took 122k tokens against 55k planned (2.2 times; 32 was 2.4), so expect about 180k for 33 and 155k for 34: no split, but tell each to commit whole parts and hand back the rest past 150k. 33 needs `app` under 388,500 (1,799 B). Wave by wave the orchestrator runs `risa serve i18n --restart` (it needs the name) before browser checks. Recheck sizes after wave 9 (the first builders) and wave 12 (the first sweeps). `risa browser` takes one check name; run several one by one.
+**Wave 6 (2026-11-30):** boundary done (nothing to ingest, `dev` already in); slice 33 started (worktree `.loops/i18n-33`, agent on opus).
+
+**Next:** slice 33 alone (opus), then 34 alone. 61 took 122k tokens against 55k planned (2.2 times; 32 was 2.4), so expect about 180k for 33 and 155k for 34: no split, but tell each to commit whole parts and hand back the rest past 150k. 33 needs `app` under 388,500 (1,799 B). Wave by wave the orchestrator runs `risa serve i18n --restart` (it needs the name) before browser checks. Recheck sizes after wave 9 (the first builders) and wave 12 (the first sweeps). `risa browser` takes one check name; run several one by one.
 
 **From slice 61:** later slices that add text chunks add translations through `addTranslation` and keep `errors` with its `translate` in a chunk every switch loads (slice 34 moves it to `public`). The lookup slot is in `lib/i18n/text.ts` (the entry sets it); `.server/text.ts` sets the server's, with no test of its own. RichText's move saves nothing yet (no reader).
 
@@ -31,7 +33,7 @@
 | 12    | 3    | landed, part | f7ff6ee79 |
 | 32    | 4    | landed       | a27e55530 |
 | 61    | 5    | landed       | 70c2824d3 |
-| 33    | 6    | not started  |           |
+| 33    | 6    | started      |           |
 | 34    | 7    | not started  |           |
 | 13    | 8    | not started  |           |
 | 43    | 8    | not started  |           |
