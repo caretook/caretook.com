@@ -33,11 +33,11 @@ A care recipient's caretakers' shared space: "care group", never "care circle".
 - **Write memberships and invites through the services**; they enforce what the map can't:
   - `careGroupService.create` makes the creator the first owner, unless `groupLimitService.refusal` (non-system): groups started and still owned (user locked) vs `user.group_limit` or `limits.groupsStarted`; `atLimit` (409).
   - Only owners change owners; a group keeps one. `updateRole`, `remove` and staff changes lock target and owners (`lockForChange`; every membership lock in id order), then read.
-  - Leaving, removal and a demotion below manager revoke the member's waiting invites and links; an owner made admin loses only owner invites.
+  - Leaving, removal and a demotion below manager revoke the member's waiting invites and links; owner to admin loses owner invites.
   - Removing or leaving runs `leaveSteps` in its transaction: open todos keep their name as free text (`keepName`, off for a deleted account); grants, calendar settings, overrides and feed go; Google disconnects.
   - **Deleting a group:** `careGroupService.remove` (owners, the typed name, `confirmsGroupName`; `careGroup.delete`, online). As `system`, `deleteGroup(tx, …)` (reused by account deletion) revokes grants, disconnects Google, skips waiting mail (`groupDeleted`), audits `group.deleted`, hard-deletes. Details' last card.
-  - **A last owner deleting their account** first hands over (role menu: promote, step down) or deletes each shared group; a solo one goes.
-  - **Export:** `exportService.forAccount`, as the member (RBAC: no details for viewers); a table with a group id goes in `EXPORT_SPEC`.
+  - **A last owner deleting their account** first hands over (role menu) or deletes each shared group; a solo one goes.
+  - **Export:** `exportService.forAccount`, as the member (RBAC: no details for viewers); new group tables join `EXPORT_SPEC`.
   - `careGroupInviteService` (pure rules, consent and attestation texts in `inviteRules.ts`):
     - `createEmail` needs the inviter's attestation, only owners invite owners; refuses members and a second waiting invite, replaces an expired one (7 days). `resend` rotates token and expiry; `revoke` withdraws it. No procedure returns a token.
     - `preview(token)` (public; closed: no group name), `ticketFor(token)` (sign-up), `accept` (verified email must match; one idempotent `system` transaction: membership with `invitedBy`, consent, email verified), `decline(token)` (anyone holding the link).
