@@ -12,11 +12,13 @@
 
 **Landing mode:** run everything through (started run-through; land each green wave, ask only real questions by `risa ask`). Models: slice 6 sonnet, the rest opus.
 
-**Now:** wave 1: slice 1 started 2026-11-29, worktree `.loops/quick-entry-4-1`, opus agent. `risa anchors` flags only files earlier slices create. Slice 7 (B-1184) was added at this boundary.
+**Now:** slice 1 merged; wave 1's CI run next, slice 2 starts from it. B-896 is done only after slice 6; B-1184 after slice 7.
+
+**Open:** slice 1 added two example lines the user hasn't seen (`new med lisinopril 10 mg tablet`, `add provider Dr Kim cardiology 555-0100`) and all titles and `says` texts: name them in the landing report. The six tips-panel lines in B-896's notes (approved with the rest) are in no slice yet: settle before wave 3. Slice 3: over 45 word groups, so cluster them (ids are prefixed). Slice 5: a new page key needs `PAGE_TITLES` in the guide.
 
 | Slice | Wave | State   | Merge into `prd/quick-entry-4` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | started |                                                |
+| 1     | 1    | merged  | 065c9e004 (2c89f02b8, febc1bbed)               |
 | 2     | 2    | planned |                                                |
 | 3     | 3    | planned |                                                |
 | 4     | 3    | planned |                                                |
