@@ -236,7 +236,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1043 | feature | triaged | quick-entry-find |  | Quick entry find, switch and contact: 'find <text>' opens search, 'switch to <group>', 'call <provider>' opens the dialer |
 | B-1044 | feature | triaged | quick-entry-find |  | Quick entry 'go to <provider or medication>' by name (after moving the parser's name matchers into the assistant domain) |
 | B-1046 | bug | in-progress | fixes-bug | prd/fixes-bug | Timeline sometimes renders blank: only the Today header and vitals summary show, the rest of the… |
-| B-1063 | chore | ready | contract-migrations-3 | prd/contract-migrations-3 | Drop the todo.event_id column and take todo off REPLICATION_WHOLE_TABLES |
+| B-1063 | chore | landed | contract-migrations-3 | prd/contract-migrations-3 | Drop the todo.event_id column and take todo off REPLICATION_WHOLE_TABLES |
 | B-1075 | change | triaged | code-health-14 |  | Derive the remaining hand-typed device row types (about 84) from the device schema with code-health-3's DeviceRow helper |
 | B-1076 | change | landed | code-health-7 | prd/code-health-7 | Device writers onto the shared refuse, invalid and canWrite (medications, todos, tags, appointments, assistant, entry todos, conditions, care periods): empties code-health-3's refusals guard |
 | B-1077 | change | triaged | code-health-11 |  | Services onto the one invalid (about 23 left): empties code-health-3's invalid guard in serviceLayout.test.ts |
@@ -345,6 +345,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1225 | bug | triaged | fixes-tooling |  | CI flake: apps/web/test/device.browser.test.tsx: settle a screen that never stops changing: settle times out, saying why |
 | B-1226 | bug | ready | fixes-nit | prd/fixes-nit | Entry page: deleting it yourself can briefly focus the deleted notice before the page leaves |
 | B-1227 | bug | triaged | fixes-bug |  | Reopening a used verification link while signed out says you're signed in, but Continue leads to sign-in |
+| B-1228 | bug | triaged | fixes-tooling |  | CI flake: packages/data/src/services/assistantAction.int.test.ts: assistantActionService.run refuses a deleted conditio… |
 
 ## Items
 
@@ -967,7 +968,7 @@ Asked, unanswered: write to-do rather than todo in the examples; the group's own
 
 ### B-1063 · chore · Drop the todo.event_id column and take todo off REPLICATION_WHOLE_TABLES
 
-- status: ready
+- status: landed
 - prd: contract-migrations-3
 - owner: prd/contract-migrations-3
 - commit: 6744324ca
@@ -2051,3 +2052,12 @@ The legal pages (privacy, terms, health-data-privacy) are NOT part of this: B-35
 - commit:
 
 - 2026-11-30 (prd/fixes-bug): Found in slice 146 (B-1222) by reading, not tried: Better Auth answers an already-confirmed address with { status: true, user: null } and makes no session, so verify-email/route.tsx says 'You're signed in' for a link reopened signed out (or Back from the code step, or opened first by a mail scanner). The answer alone can't tell it from a fresh confirm: the page could ask getSession before saying signed in, offering Sign in otherwise.
+
+### B-1228 · bug · CI flake: packages/data/src/services/assistantAction.int.test.ts: assistantActionService.run refuses a deleted conditio…
+
+- status: triaged
+- prd: fixes-tooling
+- owner:
+- commit:
+
+- 2026-11-30 (Robert Bo Davis): [ci-key cf358946750e] Flaked (passed on its rerun); found by prd/contract-migrations-3. First failure: AssertionError: expected [ { …(26) }, { …(26) } ] to deeply equal [ { …(26) }, { …(26) } ] at /home/runner/work/caretook.com/caretook.com/packages/data/src/services/assistantAction.int.test.ts:365:31 at process.processTicksAndRejections (node:internal/process/task_queues:104:5) at async file:///home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/vitest@5.1.0_@types+node@24.19.2_@vitest+browser-playwright@5.1.0_@vitest+ui@5.1.0_vite_4ad326831fd8730b7608e0cf2df5ee30/node_mod…
