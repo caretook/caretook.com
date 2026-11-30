@@ -6,6 +6,7 @@ import { legalLinks } from "~/lib/auth/legalLinks";
 import * as home from "~/routes/app/home/route";
 import * as account from "./account/route";
 import * as settingsIndex from "./index/route";
+import * as language from "./language/route";
 import * as settingsLayout from "./layout/route";
 import * as timelineLayout from "./timeline/route";
 import * as units from "./units/route";
@@ -13,6 +14,8 @@ import { renderWithDevice } from "../../../../test/device";
 import { found } from "../../../../test/found";
 import { TEST_USER } from "../../../../test/fixtures";
 import { getByCss } from "../../../../test/locators";
+import { deviceText } from "~/lib/i18n/text";
+import { LANGUAGE_KEY } from "~/lib/i18n/language";
 import { setView, TIMELINE_ROUTES, TIMELINE_URL, view, world } from "../groups/timeline/timelineWorld";
 
 // Account settings (ui.mjs's settings steps): Units and Timeline layout as
@@ -31,6 +34,7 @@ const ROUTES: DeviceRoute[] = [
     children: [
       { path: "/app/settings", id: "settings-index", module: settingsIndex },
       { path: "/app/settings/units", module: units },
+      { path: "/app/settings/language", module: language },
       { path: "/app/settings/timeline", module: timelineLayout },
       { path: "/app/settings/account", module: account },
     ],
@@ -80,14 +84,16 @@ describe.each([420, 1280])("at %i", (width) => {
     ).toEqual(["Always", "Never"]);
   });
 
-  test("Account: the name to edit, the email read-only, and Sign out (a POST to /sign-out)", async () => {
+  test("Account: the name to edit, the current email, and Sign out (a POST to /sign-out)", async () => {
     await open("/app/settings/account", width);
     await expect.element(page.getByText(TEST_USER.email)).toBeVisible();
     await expect.element(page.getByRole("textbox", { name: /Your name/ })).toHaveValue(TEST_USER.name);
     expect(document.querySelector('main [data-field="email"]')?.textContent?.trim()).toBe(TEST_USER.email);
-    // Beside the Avatar card's radios and the Password card's two fields, the name is the page's only input.
+    // Beside the Avatar card's radios, the Password card's two fields and the Email card's one, the name is the page's only input.
     const inputs = [...document.querySelectorAll('main input:not([type="radio"])')];
-    expect(inputs.filter((i) => !i.closest('[data-section="password"]'))).toHaveLength(1);
+    expect(
+      inputs.filter((i) => !i.closest('[data-section="password"], [data-section="email"]')),
+    ).toHaveLength(1);
     expect(document.querySelectorAll('main [data-section="password"] input[type="password"]')).toHaveLength(
       2,
     );
@@ -231,6 +237,39 @@ describe("the timeline layout: Settings and the timeline's toggle change one pre
     await openSettings(again);
     expect(chosen()).toBe("Condensed");
   });
+});
+
+test("Language: the picker alone, named by the heading; a choice saves and the page switches with no reload", async () => {
+  const saves: unknown[] = [];
+  const device = await renderWithDevice({
+    route: ROUTES,
+    url: "/app/settings/language",
+    frame: true,
+    api: {
+      "me.updatePreferences": (input: unknown) => {
+        saves.push(input);
+        return { preferences: input };
+      },
+    },
+  });
+  const group = page.getByRole("radiogroup", { name: "Language" });
+  await expect.element(group.getByRole("radio", { name: "English" })).toBeChecked();
+  expect(page.getByRole("radiogroup").elements()).toHaveLength(1);
+  const shownHeading = page.getByRole("heading", { level: 1, name: "Language" }).element();
+
+  await userEvent.click(group.getByRole("radio", { name: "Español" }));
+  await expect.element(page.getByRole("heading", { level: 1, name: "Idioma" })).toBeVisible();
+  await expect
+    .element(page.getByRole("radiogroup", { name: "Idioma" }).getByRole("radio", { name: "Español" }))
+    .toBeChecked();
+  await expect.element(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+  expect(saves).toEqual([{ language: "es" }]);
+  // The same element, its words changed: the page never loaded again.
+  expect(page.getByRole("heading", { level: 1, name: "Idioma" }).element()).toBe(shownHeading);
+  expect(device.location()).toBe("/app/settings/language");
+  expect(deviceText.language).toBe("es");
+  expect(localStorage.getItem(LANGUAGE_KEY)).toBe("es");
+  expect(document.cookie).toContain(`${LANGUAGE_KEY}=es`);
 });
 
 // Offline (the test device has no server: every call fails as a lost

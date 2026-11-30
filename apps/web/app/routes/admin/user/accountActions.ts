@@ -2,14 +2,21 @@ import type { StaffCapability } from "@caretook/data/schema";
 import type { ActionCopy } from "./helpActions";
 
 import { ASSIGNABLE_ROLE_NAMES } from "@caretook/data/schema";
+import { formString } from "../../../lib/core/form";
 import { staffRoleLabel } from "../accountDisplay";
 
 // The account actions beyond the help ones: disable,
-// re-enable and the staff role (admins only), and the care group limit
+// re-enable, a two-factor reset and the staff role (admins only), and the care group limit
 // (admin and support). Each takes a reason, like the help
 // actions, and needs its own capability. Pure, tested.
 
-export const ACCOUNT_ACTION_INTENTS = ["disable", "enable", "setRole", "setGroupLimit"] as const;
+export const ACCOUNT_ACTION_INTENTS = [
+  "disable",
+  "enable",
+  "resetTwoFactor",
+  "setRole",
+  "setGroupLimit",
+] as const;
 export type AccountActionIntent = (typeof ACCOUNT_ACTION_INTENTS)[number];
 
 export const isAccountActionIntent = (value: unknown): value is AccountActionIntent =>
@@ -19,6 +26,7 @@ export const isAccountActionIntent = (value: unknown): value is AccountActionInt
 export const ACCOUNT_ACTION_CAPABILITY: Record<AccountActionIntent, StaffCapability> = {
   disable: "users.disable",
   enable: "users.disable",
+  resetTwoFactor: "users.disable",
   setRole: "users.setRole",
   setGroupLimit: "users.limits",
 };
@@ -36,10 +44,7 @@ export const parseGroupLimit = (text: string): number | null => (text.trim() ===
 
 /** The posted form as an admin action, or null when its intent isn't one. */
 export const parseAccountActionForm = (form: FormData): AccountActionRequest | null => {
-  const text = (name: string) => {
-    const value = form.get(name);
-    return typeof value === "string" ? value.trim() : "";
-  };
+  const text = (name: string) => formString(form, name).trim();
   const intent = text("intent");
   if (!isAccountActionIntent(intent)) return null;
   return {
@@ -49,6 +54,9 @@ export const parseAccountActionForm = (form: FormData): AccountActionRequest | n
     ...(intent === "setGroupLimit" ? { limit: parseGroupLimit(text("limit")) } : {}),
   };
 };
+
+/** "1 session", "2 sessions". */
+const sessions = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "session" : "sessions"}`;
 
 /** A role's name in a sentence: "an admin", "support", "a member". */
 const roleInSentence = (role: string) =>
@@ -60,12 +68,12 @@ export const accountActionDoneMessage = (
   result: { revoked?: number; role?: string; limit?: number; override?: number | null } = {},
 ) => {
   switch (intent) {
-    case "disable": {
-      const n = result.revoked ?? 0;
-      return `Disabled. Signed out of ${n.toLocaleString("en-US")} ${n === 1 ? "session" : "sessions"}.`;
-    }
+    case "disable":
+      return `Disabled. Signed out of ${sessions(result.revoked ?? 0)}.`;
     case "enable":
       return "Re-enabled. They can sign in again.";
+    case "resetTwoFactor":
+      return `Two-factor is off. Signed out of ${sessions(result.revoked ?? 0)}.`;
     case "setRole":
       return `They're ${roleInSentence(result.role ?? "member")} now.`;
     case "setGroupLimit": {
@@ -89,6 +97,14 @@ export const ENABLE_COPY: ActionCopy = {
   title: "Re-enable this account?",
   message: "It can sign in again with its password, an emailed link or a code. Its groups are as they were.",
   confirm: "Re-enable",
+};
+
+export const RESET_TWO_FACTOR_COPY: ActionCopy = {
+  button: "Reset two-factor",
+  title: "Reset their two-factor?",
+  message:
+    "Their authenticator app and backup codes stop working, and every session is signed out now. They sign in with their password, an emailed link or a code alone until they turn it on again in settings.",
+  confirm: "Reset",
 };
 
 const ROLE_EFFECT: Record<(typeof ASSIGNABLE_ROLE_NAMES)[number], string> = {

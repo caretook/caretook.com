@@ -5,6 +5,7 @@ import type { EntryRow } from "../timeline/timeline.sync";
 
 import { entryProviderId, entryTodoId, timelineEntryContentZSchema } from "@caretook/data/schema";
 import { eq } from "drizzle-orm";
+import { refuse } from "../core/api";
 import { cancelPatch, UNCANCEL_PATCH } from "./eventCancel";
 import {
   noteDocuments,
@@ -52,8 +53,6 @@ export type RescheduleInput = Schedule & {
 /** The event that holds the notes now: the same one when it just moved, else the new one. */
 export type RescheduleResult = { ok: true; id: string } | Extract<ActionResult, { ok: false }>;
 
-const refuse = (error: string): RescheduleResult => ({ ok: false, error, issues: [] });
-
 /**
  * Reschedule an event. Without `keepOldAsCancelled` it's an ordinary time
  * update: the event keeps its id, notes and links.
@@ -65,8 +64,7 @@ const refuse = (error: string): RescheduleResult => ({ ok: false, error, issues:
  * its live document, plus one note update carrying the old document's whole
  * Yjs state (devices can't write a snapshot), so the notes carry on there;
  * its live todos' links moved over, open and done (the old
- * event's link rows deleted, `entryTodoId(newId, todoId)` ones made; the
- * server's unlink clears an old client's `event_id` with them);
+ * event's link rows deleted, `entryTodoId(newId, todoId)` ones made);
  * copies of its tags (`recordTagRow`, derived ids; the old event keeps its own);
  * then the old event cancelled (now, unless it already was, keeping its
  * reason) with `rescheduled_to` the new one. The old document is left as it

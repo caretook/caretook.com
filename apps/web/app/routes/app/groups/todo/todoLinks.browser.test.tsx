@@ -14,8 +14,7 @@ import { removeEntry } from "~/lib/timeline/timeline.sync";
 // map actions, the event as the timeline's row with its time (struck
 // through when cancelled), the medication's `MedicationCard`, each opening
 // its page; a deleted provider or medication greyed "Removed item"; a deleted
-// event's link gone. Its events are link rows: the fixtures are
-// a backfilled todo, its `event_id` with the row the migration made for it.
+// event's link gone. Its events are link rows.
 
 /** Stands in for an entry's page. */
 function EntryProbe() {
@@ -51,7 +50,6 @@ const LINKED_FIELDS = {
   id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f9d01",
   title: "Bring the blood pressure log",
   providerId: LARK.id,
-  eventId: VISIT.id,
   medicationId: METFORMIN.id,
 };
 const LINKED = todo(LINKED_FIELDS);
@@ -144,25 +142,24 @@ describe("the todo page's links", () => {
     expect(await device.query("SELECT id FROM timeline_entry_todo WHERE todo_id = ?", [LINKED.id])).toEqual([
       { id: LINKED_ROW.id },
     ]);
-    // Only the event's delete uploads: the todo isn't written (the server clears an old client's `event_id`).
+    // Only the event's delete uploads: the todo isn't written.
     expect((await device.queued()).map((w) => `${w.op} ${w.id}`)).toEqual([`PATCH ${VISIT.id}`]);
   });
 
-  test("lists every linked event from its link rows, newest first, and none from `event_id` alone", async () => {
+  test("lists every linked event from its link rows, newest first, and not one without a row", async () => {
     const later = fx.event({
       id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f9b02",
       title: "Echo scan",
       occurredAt: when(5 * DAY),
     });
     const old = fx.event({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f9b03", title: "Old visit" });
-    const todoRow = todo({ ...LINKED_FIELDS, eventId: old.id });
     await open(LINKED.id, [
       LARK,
       VISIT,
       METFORMIN,
       later,
       old,
-      todoRow,
+      LINKED,
       LINKED_ROW,
       entryTodo(later.id, LINKED.id),
     ]);

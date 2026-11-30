@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { doseSlotIdFor, entryTodoId, passRoundId, REPEAT_NEEDS_DAY_ISSUE, slotIdReach } from "../db/schema";
 import { createGroup, createUser, createWorld, ok, typeParagraph } from "../../test/fixtures";
@@ -7,6 +7,7 @@ import { getDb } from "../db";
 import {
   noteDocumentSchema,
   noteUpdateSchema,
+  medicationPassSchema,
   medicationSchema,
   todoSchema,
   timelineEntryProviderSchema,
@@ -64,9 +65,15 @@ const setup = async () => {
   )!;
   const run = (who: keyof typeof u, actions: unknown[]) =>
     assistantActionService.run(u[who].ctx, group.id, actions, { via: VIA });
+  // Read by id: Postgres promises no order without one, and tests compare whole reads.
   const entriesOf = async () =>
-    getDb().select().from(timelineEntrySchema).where(eq(timelineEntrySchema.groupId, group.id));
-  const todosOf = async () => getDb().select().from(todoSchema).where(eq(todoSchema.groupId, group.id));
+    getDb()
+      .select()
+      .from(timelineEntrySchema)
+      .where(eq(timelineEntrySchema.groupId, group.id))
+      .orderBy(asc(timelineEntrySchema.id));
+  const todosOf = async () =>
+    getDb().select().from(todoSchema).where(eq(todoSchema.groupId, group.id)).orderBy(asc(todoSchema.id));
   return { u, group, recipient, morning, evening, addMedication, provider, run, entriesOf, todosOf };
 };
 
@@ -514,6 +521,122 @@ describe("assistantActionService.run: dose ids", () => {
     expect(rows.find((r) => r.id === second.ids[0])!.details).toMatchObject({ scheduledFor: time });
   });
 
+  describe("in a from-given interval med time", () => {
+    const HOUR = 60;
+    /** The evening med time every 4 hours from given, first due `startsAt`, with two medications. */
+    const inInterval = async (startsAt: string) => {
+      const world = await setup();
+      const { recipient, evening, addMedication, run } = world;
+      const timing = { type: "interval" as const, everyMinutes: 4 * HOUR, from: "given" as const, startsAt };
+      await getDb()
+        .update(medicationPassSchema)
+        .set({ timing })
+        .where(eq(medicationPassSchema.id, evening.id));
+      const weekAgo = minutesAgo(7 * 24 * HOUR);
+      const morphine = await addMedication("Morphine", weekAgo);
+      const lorazepam = await addMedication("Lorazepam", weekAgo);
+      // The rows too: with a later change, a medication's history starts at its row.
+      await getDb()
+        .update(medicationSchema)
+        .set({ createdAt: weekAgo })
+        .where(eq(medicationSchema.groupId, world.group.id));
+      const log = async (medicationId: string, occurredAt: string, note?: string) =>
+        ok(await run("caretaker", [{ type: "logDose", medicationId, status: "given", occurredAt, note }]))
+          .ids[0]!;
+      /** The slot id of a given dose in the round due at `at`. */
+      const idAt = (medicationId: string, at: string) =>
+        doseSlotIdFor(
+          { medicationId, status: "given", passId: evening.id, occurredAt: at, slotAt: at },
+          { timeZone: recipient.timeZone, byMoment: true },
+        );
+      const timeOf = (at: string) => timeInZone(new Date(at), recipient.timeZone);
+      return { ...world, morphine, lorazepam, log, idAt, timeOf };
+    };
+    const after = (at: string, minutes: number) =>
+      new Date(new Date(at).getTime() + minutes * 60_000).toISOString();
+
+    it("answers the round with its slot id, a second dose on a random one", async () => {
+      const startsAt = minutesAgo(30);
+      const { evening, morphine, log, idAt, timeOf, entriesOf } = await inInterval(startsAt);
+      const occurredAt = minutesAgo(2);
+
+      const first = await log(morphine.id, occurredAt);
+      expect(first).toBe(idAt(morphine.id, startsAt));
+      const [row] = await doseRows(entriesOf);
+      expect(row!.details).toMatchObject({ passId: evening.id, scheduledFor: timeOf(startsAt) });
+
+      // The same call again is the dose already there; another dose for the round is its own row.
+      expect(await log(morphine.id, occurredAt)).toBe(first);
+      const second = await log(morphine.id, minutesAgo(1), "Second dose");
+      const rows = await doseRows(entriesOf);
+      expect(rows).toHaveLength(2);
+      expect(second).not.toBe(first);
+      expect(rows.find((r) => r.id === second)!.details).toMatchObject({
+        passId: evening.id,
+        scheduledFor: timeOf(startsAt),
+      });
+    });
+
+    it("joins its other medication's dose to the round the earliest answer fixed", async () => {
+      const startsAt = minutesAgo(10 * HOUR);
+      const { morphine, lorazepam, log, idAt } = await inInterval(startsAt);
+      const earlier = minutesAgo(5 * HOUR);
+      expect(await log(morphine.id, earlier)).toBe(idAt(morphine.id, startsAt));
+
+      // Due 4 hours after that dose; lorazepam's own doses alone would put it at the start.
+      const round = after(earlier, 4 * HOUR);
+      expect(await log(morphine.id, minutesAgo(30))).toBe(idAt(morphine.id, round));
+      expect(await log(lorazepam.id, minutesAgo(1))).toBe(idAt(lorazepam.id, round));
+    });
+
+    it("goes on from its other medication's answer days ago", async () => {
+      const startsAt = minutesAgo(5 * 24 * HOUR);
+      const { morphine, lorazepam, log, idAt } = await inInterval(startsAt);
+      const earlier = after(startsAt, HOUR);
+      expect(await log(morphine.id, earlier)).toBe(idAt(morphine.id, startsAt));
+
+      expect(await log(lorazepam.id, minutesAgo(1))).toBe(idAt(lorazepam.id, after(earlier, 4 * HOUR)));
+    });
+
+    it("counts a medication stopped in the last two days, not one stopped before, as the device does", async () => {
+      const startsAt = minutesAgo(5 * 24 * HOUR);
+      const { u, recipient, morphine, lorazepam, log, idAt } = await inInterval(startsAt);
+      const earlier = after(startsAt, HOUR);
+      await log(morphine.id, earlier);
+      ok(
+        await medicationService.update(u.caretaker.ctx, morphine.id, {
+          status: "discontinued",
+          stoppedOn: dayInZone(new Date(), recipient.timeZone),
+          stopReason: "prescriberStopped",
+        }),
+      );
+
+      const round = after(earlier, 4 * HOUR);
+      const joined = await log(lorazepam.id, minutesAgo(2));
+      expect(joined).toBe(idAt(lorazepam.id, round));
+
+      // Stopped a week ago, its doses answer nothing.
+      ok(await timelineEntryService.remove(u.caretaker.ctx, joined));
+      await getDb()
+        .update(medicationSchema)
+        .set({ updatedAt: minutesAgo(7 * 24 * HOUR) })
+        .where(eq(medicationSchema.id, morphine.id));
+      expect(await log(lorazepam.id, minutesAgo(1))).toBe(idAt(lorazepam.id, startsAt));
+    });
+
+    it("gives the round's doses the same ids with Given all", async () => {
+      const startsAt = minutesAgo(30);
+      const { evening, morphine, lorazepam, run, idAt } = await inInterval(startsAt);
+
+      const given = ok(
+        await run("caretaker", [{ type: "givePass", passId: evening.id, occurredAt: minutesAgo(0) }]),
+      );
+
+      const ids = [morphine, lorazepam].map((m) => idAt(m.id, startsAt));
+      expect(new Set(given.ids)).toEqual(new Set(ids));
+    });
+  });
+
   it("leaves a dose naming no slot on a random id", async () => {
     const { u, group, run, entriesOf, recipient } = await setup();
     const asNeeded = ok(
@@ -789,7 +912,7 @@ describe("assistantActionService.run: addTodo (planner-3)", () => {
     expect(await todosOf()).toEqual([]);
   });
 
-  it("an event it names is a link row, never todo.event_id; a note, another group's or a deleted event is refused", async () => {
+  it("an event it names is a link row; a note, another group's or a deleted event is refused", async () => {
     const { u, group, run, todosOf } = await setup();
     const addEntry = async (ctx: typeof u.owner.ctx, groupId: string, kind: "event" | "note") =>
       ok(
@@ -806,11 +929,6 @@ describe("assistantActionService.run: addTodo (planner-3)", () => {
     const todoId = res.byAction[0]![0]!;
     const [todo] = await todosOf();
     expect(todo).toMatchObject({ id: todoId });
-    const { rows } = await getDb().$client.query<{ event_id: string | null }>(
-      "SELECT event_id FROM todo WHERE id = $1",
-      [todoId],
-    );
-    expect(rows).toEqual([{ event_id: null }]);
     const links = await getDb()
       .select()
       .from(timelineEntryTodoSchema)

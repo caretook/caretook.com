@@ -6,7 +6,20 @@ import { timelineLinksQuery } from "~/lib/providers/providers.sync";
 import { historyQuery } from "~/lib/timeline/timeline.sync";
 import { jumpBound, jumpNotice } from "~/lib/timeline/timelineJump";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
-import { button, frames, openTimeline, rows, rowWith, tapAt, TIMELINE_URL, world } from "./timelineWorld";
+import {
+  button,
+  dismissWelcomeInSettings,
+  EARLIER_OWNER,
+  frames,
+  invitedHere,
+  openTimeline,
+  rows,
+  rowWith,
+  tapAt,
+  TIMELINE_URL,
+  welcomeCard,
+  world,
+} from "./timelineWorld";
 import { found, stopsMoving, waitUntil } from "../../../../../test/found";
 
 // Opening the timeline on a day (`?day=`): the bounded window, its notice,
@@ -96,17 +109,30 @@ describe("opening the timeline on a day", () => {
     expect(scrollY).toBeGreaterThan(0);
   });
 
-  // B-779: with nothing today and no one else in the group, the invite card comes in after the landing.
+  // B-779: with nothing today, the welcome comes in above the landing once the group's facts are known.
   const quietToday = () =>
     Array.from({ length: 60 }, (_, i) =>
       fx.note({ occurredAt: at(daysAgo(1 + Math.floor(i / 3), 8 + (i % 3) * 2)), text: `Older note ${i}` }),
     );
-  const inviteCard = () => document.querySelector("[data-invite-card]");
 
   test("with no entries today, a fresh load still ends with the day's heading at the top", async () => {
-    await openTimeline({ fixtures: quietToday(), query: `?day=${key(5)}` });
+    // Until the earlier owner syncs in, you look like the one who set the group up: no welcome.
+    const device = await openTimeline({
+      fixtures: [invitedHere("owner"), ...quietToday()],
+      role: null,
+      query: `?day=${key(5)}`,
+    });
     const heading = await found(() => document.getElementById(`day-${key(5)}`));
-    await found(inviteCard);
+    await expect.poll(() => Math.round(heading.getBoundingClientRect().top)).toBeLessThan(40);
+    await stopsMoving(() => heading);
+    expect(welcomeCard()).toBeNull();
+    const y = scrollY;
+
+    await device.sync([EARLIER_OWNER]);
+    const card = await found(welcomeCard);
+    expect(card.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The page above the day grew, and the hold scrolled after it.
+    await expect.poll(() => scrollY).toBeGreaterThanOrEqual(y + card.offsetHeight);
     await frames(3);
     await expect.poll(() => Math.round(heading.getBoundingClientRect().top)).toBeLessThan(40);
     expect(heading.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
@@ -114,16 +140,20 @@ describe("opening the timeline on a day", () => {
   });
 
   test("a scroll after the landing wins over the hold when the page above changes", async () => {
-    const device = await openTimeline({ fixtures: quietToday(), query: `?day=${key(5)}` });
+    await openTimeline({
+      fixtures: [EARLIER_OWNER, invitedHere(), ...quietToday()],
+      role: null,
+      query: `?day=${key(5)}`,
+    });
     const heading = await found(() => document.getElementById(`day-${key(5)}`));
-    await found(inviteCard);
+    await found(welcomeCard);
     await expect.poll(() => Math.round(heading.getBoundingClientRect().top)).toBeLessThan(40);
     window.scrollTo(0, scrollY + 200);
     await stopsMoving(() => heading);
     const y = Math.round(scrollY);
-    // Someone joins: the invite card goes, and the page above the day shrinks.
-    await device.sync([fx.person({ name: "Riley Moss", role: "caretaker" })]);
-    await waitUntil(() => !inviteCard(), "the invite card to go");
+    // Dismissed in settings (say, on another device): the welcome goes, and the page above the day shrinks.
+    dismissWelcomeInSettings();
+    await waitUntil(() => !welcomeCard(), "the welcome to go");
     await frames(3);
     expect(Math.abs(Math.round(scrollY) - y)).toBeLessThanOrEqual(2);
   });

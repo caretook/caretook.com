@@ -6,7 +6,7 @@ import { canHaveNoteDocument } from "@caretook/data/schema";
 import { useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
-import { BackLink, Message, Notice, Page, TITLE_SUB } from "~/components/ui";
+import { BackLink, Message, Notice, Page, TITLE_SUB, useLostFocus } from "~/components/ui";
 import { START_AT_PARAM } from "~/lib/timeline/urls";
 import { WHEN_PARAM, WITH_PROVIDER_PARAM } from "~/lib/live-notes/urls";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
@@ -82,6 +82,9 @@ function EntryPage({ loaderData: loaded, params }: Route.ComponentProps) {
   const loaderData = useMemo(() => withEventDraft(loaded, eventDraft), [loaded, eventDraft]);
   const live = useLiveEntry(loaderData, groupId);
   const { entry, canWrite, deleted, saveError } = live;
+  // Deleted by someone else: focus that was on what goes with it goes to the notice.
+  // Its own delete leaves the page, however long after the row is gone that is.
+  const deletedNotice = useLostFocus(deleted && !live.removing);
   const { easyRole, userId } = useGroup();
   // Recently viewed (B-947): a saved, live note or event; the todo link box suggests it.
   const viewable = live.stored && !deleted && canHaveNoteDocument(entry.kind);
@@ -144,6 +147,7 @@ function EntryPage({ loaderData: loaded, params }: Route.ComponentProps) {
 
         {deleted ? (
           <Notice
+            ref={deletedNotice}
             tone="error"
             action={{
               label: `Back to the ${live.back.label === "Planner" ? "Planner" : live.back.label.toLowerCase()}`,

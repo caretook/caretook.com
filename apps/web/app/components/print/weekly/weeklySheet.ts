@@ -118,9 +118,7 @@ export type WeeklySheet = {
   /** The "Every few hours" group's medications, by name. */
   intervals: WeeklyIntervalRow[];
   asNeeded: WeeklyAsNeeded[];
-  /** The week before and after, and this week (its Monday in the recipient's zone). */
-  previousStart: string;
-  nextStart: string;
+  /** This week (its Monday in the recipient's zone). */
   thisWeekStart: string;
 };
 
@@ -141,6 +139,9 @@ export const thisWeekStart = (now: Date, timeZone: string | null | undefined) =>
   const today = dayIn(now, timeZone);
   return addDays(today, -mondayIndex(today));
 };
+
+/** The first day of the week `weeks` after `start`'s (negative is before). */
+export const moveWeek = (start: string, weeks: number) => addDays(start, weeks * 7);
 
 const utc = (day: string) => new Date(`${day}T00:00:00Z`);
 const format = (day: string, options: Intl.DateTimeFormatOptions, locale?: string) =>
@@ -415,8 +416,6 @@ export const weeklySheet = ({
       })),
     intervals,
     asNeeded,
-    previousStart: addDays(current, -7),
-    nextStart: addDays(current, 7),
     thisWeekStart: thisWeek,
   };
 };

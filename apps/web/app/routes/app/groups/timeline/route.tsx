@@ -260,7 +260,7 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
         symptoms={symptoms}
         tag={tag}
         search={{ q, state: search.state }}
-        onAddEntry={openQuickEntry}
+        onAddEntry={canLog ? openQuickEntry : undefined}
       />
       {sheets}
     </Page>

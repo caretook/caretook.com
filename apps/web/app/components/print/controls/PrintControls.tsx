@@ -1,0 +1,25 @@
+import { Printer } from "lucide-react";
+import { BackLink, Button } from "~/components/ui";
+import { BookletLink } from "./BookletLink";
+
+/**
+ * A print page's controls, never printed: Back (`back`), the care booklet's
+ * link and Print (the browser's). On a narrow screen the two buttons wrap
+ * under Back.
+ */
+export function PrintControls({ groupId, back }: { groupId: string; back: { to: string; label: string } }) {
+  return (
+    <div
+      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 print:hidden"
+      data-print-controls=""
+    >
+      <BackLink to={back.to} label={back.label} />
+      <div className="ms-auto flex flex-wrap justify-end gap-2">
+        <BookletLink groupId={groupId} />
+        <Button variant="primary" size="sm" icon={Printer} onClick={() => window.print()}>
+          Print
+        </Button>
+      </div>
+    </div>
+  );
+}

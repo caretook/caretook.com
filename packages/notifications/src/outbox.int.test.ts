@@ -1,4 +1,5 @@
 import {
+  careGroupService,
   getDb,
   isError,
   newError,
@@ -8,6 +9,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { eq, inArray, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
+import { createGroup, createUser, ok } from "../../data/test/fixtures";
 import { handleOutboxCron } from "./cron";
 import { MAX_ATTEMPTS, REDACTED_BODY, deliverDue, notify, purgeSent } from "./outbox";
 import { createMemorySender } from "./senders";
@@ -299,6 +301,90 @@ describe("a message's expiry", () => {
   });
 });
 
+describe("mail of a deleted group", () => {
+  /** A group, a way to delete it, and one of its reminders waiting to go. */
+  const setup = async () => {
+    const owner = await createUser("ob-owner");
+    const { group } = await createGroup(owner);
+    const id = await queue();
+    const reminderKey = `reminder:${owner.user.id}:${group.id}:entry:${randomUUID()}:60:x`;
+    await getDb().update(outbox).set({ idempotencyKey: reminderKey }).where(eq(outbox.id, id));
+    const remove = async () => {
+      ok(await careGroupService.remove(owner.ctx, { groupId: group.id, confirmName: group.name }));
+    };
+    return { id, remove };
+  };
+
+  /** Deletes the group while the message is being sent, then sends or fails it. */
+  const deletingSender = (remove: () => Promise<void>, fail: boolean) => {
+    const inner = createMemorySender({ fail: () => fail });
+    const sender: typeof inner = {
+      ...inner,
+      send: async (message) => {
+        await remove();
+        return inner.send(message);
+      },
+    };
+    return { sender, inner };
+  };
+
+  const stall = (id: string) =>
+    getDb()
+      .update(outbox)
+      .set({ status: "sending", attempts: 1, claimedAt: sql`now() - interval '11 minutes'` })
+      .where(eq(outbox.id, id));
+
+  it("never sends again what a crashed sweep left sending", async () => {
+    const { id, remove } = await setup();
+    await stall(id);
+    await remove();
+    expect((await rowOf(id))?.status).toBe("sending");
+
+    const sender = createMemorySender();
+    expect(await deliverDue({ ids: [id], sender })).toMatchObject({ claimed: 1, sent: 0, expired: 1 });
+    expect(sender.sent).toHaveLength(0);
+    expect(await rowOf(id)).toMatchObject({ status: "skipped", lastError: "expired" });
+  });
+
+  it("never sends again a send that fails after the deletion", async () => {
+    const { id, remove } = await setup();
+    const { sender } = deletingSender(remove, true);
+    // The claim read the row before the deletion, so it goes back to pending…
+    expect(await deliverDue({ ids: [id], sender })).toMatchObject({ claimed: 1, retried: 1 });
+    expect(await rowOf(id)).toMatchObject({ status: "pending" });
+
+    // …and the next claim reads the expiry the deletion set.
+    await makeDue([id]);
+    const next = createMemorySender();
+    expect(await deliverDue({ ids: [id], sender: next })).toMatchObject({ claimed: 1, sent: 0, expired: 1 });
+    expect(next.sent).toHaveLength(0);
+    expect(await rowOf(id)).toMatchObject({ status: "skipped", lastError: "expired" });
+  });
+
+  it("records a send that succeeds after the deletion, whole, with the provider's id", async () => {
+    const { id, remove } = await setup();
+    const { sender, inner } = deletingSender(remove, false);
+    expect(await deliverDue({ ids: [id], sender })).toMatchObject({ claimed: 1, sent: 1 });
+    expect(inner.sent[0]?.text).toContain("Hello");
+    const row = await rowOf(id);
+    expect(row).toMatchObject({ status: "sent", lastError: null });
+    expect(row?.providerMessageId).not.toBeNull();
+    expect(row?.sentAt).not.toBeNull();
+  });
+
+  it("still sends another group's, and takes back its stale claim", async () => {
+    const { remove } = await setup();
+    const other = await setup();
+    await stall(other.id);
+    const before = await rowOf(other.id);
+    await remove();
+    expect(await rowOf(other.id)).toEqual(before);
+    const sender = createMemorySender();
+    expect(await deliverDue({ ids: [other.id], sender })).toMatchObject({ claimed: 1, sent: 1 });
+    expect(sender.sent[0]?.text).toContain("Hello");
+  });
+});
+
 describe("purgeSent", () => {
   it("removes sent rows older than 30 days, and keeps newer and unsent ones", async () => {
     const [old, recent, pending] = [await queue(), await queue(), await queue()];
@@ -317,6 +403,109 @@ describe("purgeSent", () => {
     expect(await rowOf(old)).toBeUndefined();
     expect(await rowOf(recent)).toMatchObject({ status: "sent" });
     expect(await rowOf(pending)).toMatchObject({ status: "pending" });
+  });
+});
+
+describe("purgeSent on rows with no sent_at", () => {
+  /** A row of this status, last changed this many days ago, that never got a `sent_at`. */
+  const unsent = async (status: (typeof outbox.$inferSelect)["status"], days: number) => {
+    const id = await queue();
+    const at = sql`now() - make_interval(days => ${days})`;
+    await getDb()
+      .update(outbox)
+      .set({ status, sentAt: null, createdAt: sql`now() - interval '90 days'`, updatedAt: at })
+      .where(eq(outbox.id, id));
+    return id;
+  };
+
+  it("removes an old row by its last change, and keeps a recent one", async () => {
+    const old = await Promise.all(
+      (["skipped", "sent", "bounced", "complained"] as const).map((status) => unsent(status, 31)),
+    );
+    const recent = await unsent("skipped", 29);
+    await purgeSent({ maxBatches: 1000 });
+    for (const id of old) expect(await rowOf(id)).toBeUndefined();
+    expect(await rowOf(recent)).toMatchObject({ status: "skipped", sentAt: null });
+  });
+
+  it("keeps pending, sending and failed rows of the same age", async () => {
+    const statuses = ["pending", "sending", "failed"] as const;
+    const ids = await Promise.all(statuses.map((status) => unsent(status, 31)));
+    await purgeSent({ maxBatches: 1000 });
+    for (const [i, id] of ids.entries()) expect(await rowOf(id)).toMatchObject({ status: statuses[i] });
+  });
+
+  it("goes by sent_at when there is one, however old the last change", async () => {
+    const id = await unsent("sent", 31);
+    await getDb()
+      .update(outbox)
+      .set({ sentAt: sql`now()`, updatedAt: sql`now() - interval '31 days'` })
+      .where(eq(outbox.id, id));
+    await purgeSent({ maxBatches: 1000 });
+    expect(await rowOf(id)).toMatchObject({ status: "sent" });
+  });
+
+  it("takes them in batches, oldest first, before the rows with a sent_at and within the same cap", async () => {
+    await purgeSent({ maxBatches: 1000 });
+    const [d33, d50, d34, d32] = [
+      await unsent("skipped", 33),
+      await unsent("skipped", 50),
+      await queue(),
+      await queue(),
+    ];
+    for (const [id, days] of [
+      [d34, 34],
+      [d32, 32],
+    ] as const)
+      await getDb()
+        .update(outbox)
+        .set({ status: "sent", sentAt: sql`now() - make_interval(days => ${days})` })
+        .where(eq(outbox.id, id));
+    for (const next of [d50, d33, d34, d32]) {
+      expect(await rowOf(next)).toBeDefined();
+      expect(await purgeSent({ batchSize: 1, maxBatches: 1 })).toBe(1);
+      expect(await rowOf(next)).toBeUndefined();
+    }
+  });
+});
+
+describe("purgeSent in batches", () => {
+  /** `n` sent rows 31 days old and one sent just now, with no other old row in the table. */
+  const oldRows = async (n: number) => {
+    await drain();
+    const ids = await Promise.all(Array.from({ length: n }, () => queue()));
+    const recent = await queue();
+    await getDb()
+      .update(outbox)
+      .set({ status: "sent", sentAt: sql`now() - interval '31 days'` })
+      .where(inArray(outbox.id, ids));
+    await getDb()
+      .update(outbox)
+      .set({ status: "sent", sentAt: sql`now()` })
+      .where(eq(outbox.id, recent));
+    const left = async () =>
+      (await getDb().select({ id: outbox.id }).from(outbox).where(inArray(outbox.id, ids))).length;
+    return { recent, left };
+  };
+  const drain = async () => {
+    const purged = await purgeSent({ maxBatches: 1000 });
+    if (isError(purged)) throw purged;
+  };
+
+  it("removes more rows than a batch holds, and keeps newer ones", async () => {
+    const { recent, left } = await oldRows(5);
+    expect(await purgeSent({ batchSize: 2 })).toBe(5);
+    expect(await left()).toBe(0);
+    expect(await rowOf(recent)).toMatchObject({ status: "sent" });
+  });
+
+  it("stops at the run's cap, and the next run takes the rest", async () => {
+    const { recent, left } = await oldRows(6);
+    expect(await purgeSent({ batchSize: 2, maxBatches: 2 })).toBe(4);
+    expect(await left()).toBe(2);
+    expect(await purgeSent({ batchSize: 2, maxBatches: 2 })).toBe(2);
+    expect(await left()).toBe(0);
+    expect(await rowOf(recent)).toMatchObject({ status: "sent" });
   });
 });
 

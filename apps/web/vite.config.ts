@@ -3,6 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, type Plugin, type Rolldown } from "vite";
 
 import { clientChunks as lucideChunks } from "../../scripts/build/chunks.mjs";
+import { textImportersOf } from "../../scripts/build/manifest.mjs";
 
 // Server-side env for dev and builds: apps/web/.env (auth), then
 // packages/data/.env (DATABASE_URL), so there's one copy of each value. Real
@@ -21,7 +22,8 @@ if (!process.env.VITEST) {
 }
 
 // The bundle budget (scripts/build/) needs to know which source modules each
-// client chunk holds, which Vite's manifest doesn't list: write them beside it.
+// client chunk holds, which Vite's manifest doesn't list: write them beside it,
+// and who imports each English namespace, so a violation can say.
 const chunkModules = (): Plugin => ({
   name: "caretook:chunk-modules",
   apply: "build",
@@ -32,6 +34,24 @@ const chunkModules = (): Plugin => ({
       if (item.type === "chunk") chunks[file] = Object.keys(item.modules);
     }
     this.emitFile({ type: "asset", fileName: ".vite/chunk-modules.json", source: JSON.stringify(chunks) });
+    const importers = textImportersOf(Object.values(chunks).flat(), (id) => this.getModuleInfo(id));
+    this.emitFile({
+      type: "asset",
+      fileName: ".vite/text-importers.json",
+      source: JSON.stringify(importers),
+    });
+  },
+});
+
+// Native has no marketing pages, so an unused marketing import (AuthCard's
+// header, dropped there) must take the site's links and words with it: no
+// marketing module does anything on load, and Rolldown can't tell by itself.
+const dropMarketing = (): Plugin => ({
+  name: "caretook:drop-marketing",
+  apply: () => process.env.BUILD_TARGET === "native",
+  transform: {
+    filter: { id: /[\\/]routes[\\/]marketing[\\/]/ },
+    handler: () => ({ moduleSideEffects: false }),
   },
 });
 
@@ -55,7 +75,13 @@ export default defineConfig({
   // Component tests (Vitest's `web:components` project) load this config for
   // `~/`, Tailwind, daisyUI and the dedupes, but render routes in React
   // Router's test stub: the framework plugin isn't for tests.
-  plugins: [tailwindcss(), !process.env.VITEST && reactRouter(), chunkModules(), ...clientChunks.plugins],
+  plugins: [
+    tailwindcss(),
+    !process.env.VITEST && reactRouter(),
+    chunkModules(),
+    dropMarketing(),
+    ...clientChunks.plugins,
+  ],
   // The bundle budget reads .vite/manifest.json from the web client build.
   build: { manifest: true },
   // Both targets' client builds (the server build keeps its default split).

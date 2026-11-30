@@ -23,10 +23,10 @@ import { seedRefusal } from "./seeds/guard";
 // (`seeds/realOwners.ts`).
 
 /**
- * Tables the wipe leaves alone: sign-ins (seeded users are deleted from them
- * afterwards), the signing keys, and configuration that isn't care data
- * (staff settings such as the email allowlist, bounced addresses, the OAuth
- * resource). The append-only tables (`APP_APPEND_ONLY_TABLES`, the audit
+ * Tables the wipe leaves alone: sign-ins and their second factors (seeded
+ * users are deleted from them afterwards), the signing keys, and
+ * configuration that isn't care data (staff settings such as the email
+ * allowlist, bounced addresses, the OAuth resource). The append-only tables (`APP_APPEND_ONLY_TABLES`, the audit
  * log) stay too: the app role can't delete from them. Every other table in
  * the public schema is emptied, so a table a later migration adds is wiped
  * without an edit here.
@@ -36,6 +36,7 @@ export const KEPT_TABLES: readonly string[] = [
   "account",
   "session",
   "jwks",
+  "two_factor",
   "app_setting",
   "email_suppression",
   "oauth_resource",
@@ -97,6 +98,10 @@ export const wipeStaging = async () => {
   return dbMayFail(
     () =>
       getDb().transaction(async (tx) => {
+        // A whole table's delete may outlast the app role's own timeouts.
+        await tx.execute(
+          sql`SELECT set_config('statement_timeout', '10min', true), set_config('lock_timeout', '1min', true)`,
+        );
         const { rows: tableRows } = await tx.execute<{ name: string }>(
           sql`SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public'`,
         );

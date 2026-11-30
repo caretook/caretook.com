@@ -5,7 +5,8 @@ import { findTime, resolveTime } from "./quickEntryTime";
 
 // Commands: a whole line asking to open a page ("go to meds", "open the
 // planner in a new tab") or the timeline on a day ("go to Nov 3", "jump to
-// last Tuesday", "show yesterday"). A command isn't an assistant action: it
+// last Tuesday", "show yesterday"), or asking for help
+// ("help", "what can I say"). A command isn't an assistant action: it
 // saves nothing, runs on the device, and never reaches the runner, the
 // connector or recent lines. Anything else on the line, or a time of day,
 // leaves it an ordinary log line. Read before the line is split. Pure and
@@ -25,7 +26,9 @@ export type QuickEntryPage =
   | "settings"
   | "members"
   | "tags"
-  | "search";
+  | "search"
+  | "cheatSheet"
+  | "words";
 
 /**
  * The page names a command takes, matched whole after the verb (and an
@@ -55,7 +58,14 @@ export const QUICK_ENTRY_PAGES: readonly { phrase: string; page: QuickEntryPage 
   { phrase: "members", page: "members" },
   { phrase: "tags", page: "tags" },
   { phrase: "search", page: "search" },
+  { phrase: "cheat sheet", page: "cheatSheet" },
+  { phrase: "cheatsheet", page: "cheatSheet" },
+  { phrase: "words", page: "words" },
+  { phrase: "vocabulary", page: "words" },
 ];
+
+/** A whole line asking what quick entry can do, which opens the cheat sheet: no verb, nothing else on the line. */
+export const HELP_PHRASES: readonly string[] = ["help", "what can i say", "what can you do"];
 
 /**
  * Wording that opens the command in a new tab: closing the line ("open meds
@@ -177,8 +187,9 @@ const pageOf = (words: string) => {
 /**
  * The command a whole line is, or null: go to, jump to, open or show (left
  * out after opening new-tab wording) plus a page from `QUICK_ENTRY_PAGES`, or
- * a day as `readGoTo` reads it (not after "open"). Read before the line is
- * split; null leaves it an ordinary line.
+ * a day as `readGoTo` reads it (not after "open"); or one of `HELP_PHRASES`,
+ * the cheat sheet. Read before the line is split; null leaves it an ordinary
+ * line.
  */
 export const readCommand = (
   line: string,
@@ -187,6 +198,7 @@ export const readCommand = (
   const text = folded(line);
   if (!text) return null;
   const { rest, newTab } = withoutNewTab(text);
+  if (HELP_PHRASES.includes(rest)) return { kind: "page", page: "cheatSheet", newTab };
   const said = COMMAND_VERB.exec(rest);
   const verb = said?.[1];
   const target = said?.[2] ?? (newTab ? rest : undefined);

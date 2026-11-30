@@ -15,6 +15,8 @@ import {
   Popover as AriaPopover,
 } from "react-aria-components";
 import { SURFACE } from "./styles";
+import { common } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
 
 /** One choice in a combo box: `description` is a second, dimmer line; `icon` says what it is (decorative). */
 export type ComboBoxOption = { id: string; label: string; description?: string; icon?: LucideIcon };
@@ -69,7 +71,7 @@ export function ComboBox({
   onSelect,
   createLabel,
   onCreate,
-  emptyText = "No matches",
+  emptyText,
   onClose,
   focusOnMount,
   opensOn = "focus",
@@ -100,6 +102,7 @@ export function ComboBox({
   /** From a `Field`'s render prop, plus the input's `name` and `maxLength`. */
   control?: FieldControl & { name?: string; maxLength?: number };
 }) {
+  const t = useText(common);
   const open = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -185,7 +188,9 @@ export function ComboBox({
       >
         <ListBox
           className="outline-none"
-          renderEmptyState={() => <p className="text-muted px-3 py-2 text-sm">{emptyText}</p>}
+          renderEmptyState={() => (
+            <p className="text-muted px-3 py-2 text-sm">{emptyText ?? t("kit.noMatches")}</p>
+          )}
         >
           {listed && options.map((item) => <Option key={item.id} item={item} />)}
           {listed &&
@@ -246,7 +251,7 @@ function Option({ item }: { item: ComboBoxOption }) {
     <ListBoxItem
       id={item.id}
       textValue={item.label}
-      className={`${ITEM} ${Icon ? ICON_ITEM : "flex flex-col"} ${item.id === CREATE ? "text-primary font-medium" : ""}`}
+      className={`${ITEM} ${Icon ? ICON_ITEM : "flex flex-col"} ${item.id === CREATE ? "text-primary-ink font-medium" : ""}`}
     >
       <span className={`truncate${text}`}>{item.label}</span>
       {item.description && <span className={`text-muted truncate text-sm${text}`}>{item.description}</span>}

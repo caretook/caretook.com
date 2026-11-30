@@ -11,6 +11,7 @@ import {
   medicationTitle,
   normalizeSchedule,
   passTitle,
+  scheduleWithPasses,
   slotStateText,
   timelineEntryService,
 } from "@caretook/data";
@@ -19,6 +20,7 @@ import { defineTool, READ_ANNOTATIONS } from "../registry";
 import { zonedIso } from "../time";
 import { entriesBetween } from "./readSupport";
 import { asMember, loadGroup, loadMembers } from "./shared";
+import { doseIds } from "./textIds";
 import { addDays, dayInZone, startOfDay } from "@caretook/data/domain";
 
 /** One slot as the assistant sees it, in the recipient's zone. */
@@ -81,22 +83,25 @@ export const todaysDoses = defineTool({
     const entries = await entriesBetween(ctx, { kinds: ["dose"], from });
     if (isError(entries)) return entries;
     // The schedule each day had, from the first day the matching reaches.
+    const changesFrom = startOfDay(addDays(dayInZone(ctx.now, timeZone), -2), timeZone);
     const changes = await timelineEntryService.scheduleChanges(asMember(ctx), {
       groupId: ctx.groupId,
-      from: startOfDay(addDays(dayInZone(ctx.now, timeZone), -2), timeZone).toISOString(),
+      from: changesFrom.toISOString(),
     });
     if (isError(changes)) return changes;
 
+    // Read through their med times. Ones stopped since then too, as the device takes them
+    // (`dueMedicationsQuery`): their doses answered an interval med time's rounds.
     const medications = meds.data.flatMap((m): DueMedication[] => {
       const schedule = normalizeSchedule(m.schedule);
-      if (!schedule || m.status !== "current") return [];
+      if (!schedule || (m.status !== "current" && new Date(m.updatedAt) < changesFrom)) return [];
       return [
         {
           id: m.id,
           name: m.name,
           strength: m.strength,
           dose: m.dose,
-          schedule,
+          schedule: scheduleWithPasses(schedule, passes.data),
           status: m.status,
           deletedAt: m.deletedAt,
           createdAt: m.createdAt,
@@ -151,20 +156,23 @@ export const todaysDoses = defineTool({
         `${r.name ?? r.time} (${r.time}, ${r.state}${r.passId ? `, id ${r.passId}` : ""}):`,
         ...r.slots.map(
           (s) =>
-            `  - ${s.medication}${s.amount ? `, ${s.amount}` : ""}${s.interval ? ` (${s.interval})` : ""}: ${s.dose ? `${doseText({ status: s.dose.status, amount: s.amount })} at ${s.dose.loggedAt}` : s.status}`,
+            `  - ${s.medication}${s.amount ? `, ${s.amount}` : ""}${s.interval ? ` (${s.interval})` : ""}: ${s.dose ? `${doseText({ status: s.dose.status, amount: s.amount })} at ${s.dose.loggedAt}` : s.status}${doseIds([{ ...s, label: s.medication }])}`,
         ),
       ].join("\n");
+    const missedLabel = (s: (typeof missed)[number]) => `${s.medication} at ${s.time}`;
     const text = [
       `Today, ${due.day} (${timeZone}):`,
       ...(rounds.length ? rounds.map(roundLine) : ["No scheduled doses today."]),
       ...(missed.length
-        ? [`Missed yesterday: ${missed.map((s) => `${s.medication} at ${s.time}`).join(", ")}.`]
+        ? [
+            `Missed yesterday: ${missed.map(missedLabel).join(", ")}.${doseIds(missed.map((s) => ({ ...s, label: missedLabel(s) })))}`,
+          ]
         : []),
       ...(asNeeded.length
         ? [
             `As needed: ${asNeeded
               .map((a) => `${a.medication} ${a.countToday}${a.maxPerDay ? ` of ${a.maxPerDay}` : ""} today`)
-              .join("; ")}.`,
+              .join("; ")}.${doseIds(asNeeded.map((a) => ({ ...a, label: a.medication })))}`,
           ]
         : []),
     ].join("\n");

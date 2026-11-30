@@ -12,7 +12,6 @@ import { describe, expect, it } from "vitest";
 const HELPERS = ["asCreated", "unchanged"] as const;
 
 const EXCEPTIONS: Record<string, string> = {
-  "todoService.ts": "another topic (data-rights) has this file hot",
   "timelineEntryService.ts":
     "after the identity check a dose records its upload, may restore a deleted dose as created, and checks the future and the medication",
 };
@@ -79,7 +78,6 @@ const INVALID_EXCEPTIONS: Record<string, string> = {
   "symptomTypeService.ts": "takes issues it builds itself, with paths already strings, not a parse's error",
   "tagService.ts": "swept in code-health-7",
   "timelineEntryService.ts": "swept in code-health-7; another topic (contract-migrations) has this file hot",
-  "todoService.ts": "swept in code-health-7; another topic (contract-migrations) has this file hot",
   "userContactService.ts": "swept in code-health-7",
 };
 

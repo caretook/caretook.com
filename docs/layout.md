@@ -85,6 +85,7 @@ packages/data/            @caretook/data
                           timeZone, contactFields, rateLimit); index.ts lists the folders; schemaLayout.test.ts keeps pure logic out
   src/domain/<area>/      @caretook/data/domain: the pure logic (client-safe), same areas, an index.ts each; core/ has uuidV5,
                           entryTiming, zonedDay, dayLabel
+  src/i18n/               the catalogs (en/, es/), client-safe; server.ts has every language; GLOSSARY.md
   src/google/             the Google Calendar client seam (client, real, fake), pushPlan, pullPlan
   src/models/, src/services/
 ```

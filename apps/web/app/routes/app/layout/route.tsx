@@ -10,6 +10,8 @@ import { FirstSyncPending } from "~/components/shell";
 import { Button, IconButton, ToastRegion } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { startSettings } from "~/lib/app-shell/me";
+import { enterApp } from "~/lib/i18n/language";
+import { useSavedLanguage } from "~/lib/i18n/savedLanguage";
 import { isFirstSyncPending } from "~/lib/sync/firstSync";
 import { requireSession, sessionContext } from "~/lib/auth/session";
 import { Announcement } from "./Announcement";
@@ -40,8 +42,10 @@ export const clientMiddleware: Route.ClientMiddlewareFunction[] = [
   },
 ];
 
-export function clientLoader({ context }: Route.ClientLoaderArgs) {
+export async function clientLoader({ context }: Route.ClientLoaderArgs) {
   const { user } = context.get(sessionContext);
+  // A signed-out page loads only its own text.
+  await enterApp();
   return { user };
 }
 
@@ -80,6 +84,7 @@ export function clientLoader({ context }: Route.ClientLoaderArgs) {
  */
 export default function AppLayout({ loaderData }: Route.ComponentProps) {
   const { user } = loaderData;
+  useSavedLanguage(user.id);
   const { groupId } = useParams();
   const { pathname } = useLocation();
   // Easy mode's timeline: only the mark, the sync status and a reduced user menu.

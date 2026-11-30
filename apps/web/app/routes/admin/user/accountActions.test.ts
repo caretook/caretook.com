@@ -43,6 +43,13 @@ describe("parseAccountActionForm", () => {
     ).toBeNaN();
   });
 
+  it("reads a two-factor reset as the reason alone", () => {
+    expect(parseAccountActionForm(form({ intent: "resetTwoFactor", reason: " Lost phone " }))).toEqual({
+      intent: "resetTwoFactor",
+      reason: "Lost phone",
+    });
+  });
+
   it("leaves help actions to the help parser, and the other way round", () => {
     expect(parseAccountActionForm(form({ intent: "sendReset", reason: "x" }))).toBeNull();
     expect(parseHelpForm(form({ intent: "enable", reason: "x" }))).toBeNull();
@@ -56,11 +63,18 @@ describe("the admin actions' words", () => {
       expect(["users.disable", "users.setRole", "users.limits"]).toContain(ACCOUNT_ACTION_CAPABILITY[intent]);
     }
     expect(ACCOUNT_ACTION_CAPABILITY.setGroupLimit).toBe("users.limits");
+    expect(ACCOUNT_ACTION_CAPABILITY.resetTwoFactor).toBe("users.disable");
   });
 
   it("say what happened", () => {
     expect(accountActionDoneMessage("disable", { revoked: 1 })).toBe("Disabled. Signed out of 1 session.");
     expect(accountActionDoneMessage("disable", { revoked: 0 })).toBe("Disabled. Signed out of 0 sessions.");
+    expect(accountActionDoneMessage("resetTwoFactor", { revoked: 1 })).toBe(
+      "Two-factor is off. Signed out of 1 session.",
+    );
+    expect(accountActionDoneMessage("resetTwoFactor", { revoked: 3 })).toBe(
+      "Two-factor is off. Signed out of 3 sessions.",
+    );
     expect(accountActionDoneMessage("enable")).toBe("Re-enabled. They can sign in again.");
     expect(accountActionDoneMessage("setRole", { role: "admin" })).toBe("They're an admin now.");
     expect(accountActionDoneMessage("setRole", { role: "member" })).toBe("They're a member now.");

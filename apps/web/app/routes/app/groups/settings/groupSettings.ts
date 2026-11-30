@@ -4,6 +4,7 @@ import type { ActionResult } from "~/lib/core/api";
 import {
   GROUP_ROLES,
   GROUP_ROLE_NAMES,
+  groupRoleLabel,
   OWNERS,
   WRITERS,
   hasGroupRole,
@@ -15,6 +16,7 @@ import type { EasyTile, EasyTiles } from "@caretook/data/schema";
 
 import { careGroupNameZSchema, careRecipientProfileZSchema, EASY_TILE_COUNT } from "@caretook/data/schema";
 import { tileFromKey, tileKey } from "../../../../lib/assistant/easyTiles";
+import { roleGroup } from "@caretook/data/labels/roles";
 
 // The pure parts of group settings (`./route.tsx`): who may
 // edit what, and turning a submitted form into a valid change or field errors.
@@ -174,7 +176,7 @@ const isMemberRole = (role: string | null): role is MemberRole =>
 const roleInfo = (role: string | null) => GROUP_ROLES.find((known) => known.name === role);
 
 /** A role's name for people. A role this build doesn't know shows as it is. */
-export const roleLabel = (role: string | null) => roleInfo(role)?.label ?? (role || "Member");
+export const roleLabel = (role: string | null) => (role ? groupRoleLabel(role) : "Member");
 
 /**
  * Who a role is for and what it may do (`GROUP_ROLES`), for the managers
@@ -184,7 +186,7 @@ export const roleLabel = (role: string | null) => roleInfo(role)?.label ?? (role
 export const roleDescription = (role: string | null) => roleInfo(role)?.description ?? "";
 
 /** A role picker's groups, in order: the regular roles, then "Easier to use". */
-export const ROLE_GROUP_LABELS = { regular: "Regular roles", easier: "Easier to use" } as const;
+export const ROLE_GROUP_LABELS = roleGroup;
 
 export type RoleGroup = { id: keyof typeof ROLE_GROUP_LABELS; label: string; roles: MemberRole[] };
 

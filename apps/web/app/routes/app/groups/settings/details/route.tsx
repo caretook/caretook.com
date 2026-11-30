@@ -7,7 +7,7 @@ import { ORPCError } from "@orpc/client";
 import { UserRound } from "lucide-react";
 import { Link, redirect } from "react-router";
 import { Detail, Details, SettingsCard, SettingsPage } from "~/components/settings";
-import { EmptyState } from "~/components/ui";
+import { EmptyState, LINK } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { formString } from "~/lib/core/form";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
@@ -29,6 +29,7 @@ import {
   tileFieldName,
   timeZoneLabel,
 } from "../groupSettings";
+import { errorText } from "~/lib/i18n/errorText";
 
 // `…/settings/details`. Shared by web + native. The group's name and the
 // recipient's time zone come from the device's local copy (live, so they work
@@ -105,7 +106,7 @@ export async function clientAction({
 const groupRefusal = (e: unknown): string | null => {
   if (!(e instanceof ORPCError)) return null;
   const code = (e.data as { code?: unknown } | undefined)?.code;
-  return typeof code === "string" && code.startsWith("careGroupService:") ? e.message : null;
+  return typeof code === "string" && code.startsWith("careGroupService:") ? errorText(e) : null;
 };
 
 export default function GroupDetails({ loaderData }: Route.ComponentProps) {
@@ -146,10 +147,7 @@ export default function GroupDetails({ loaderData }: Route.ComponentProps) {
             )}
             <p className="text-sm" data-profile-note="">
               {group.recipient.displayName}'s name, birthday and details are on{" "}
-              <Link
-                to={appUrls.profile(group.id)}
-                className="link link-primary inline-flex items-center gap-1"
-              >
+              <Link to={appUrls.profile(group.id)} className={`${LINK} inline-flex items-center gap-1`}>
                 <UserRound className="size-4" aria-hidden="true" />
                 {group.recipient.displayName}'s profile
               </Link>

@@ -11,6 +11,7 @@ import {
 } from "./readSupport";
 import { asMember, loadGroup, loadMembers } from "./shared";
 import { tagsByRecord, tagsOf, tagsSuffix } from "./tagSupport";
+import { idSuffix, peopleLines } from "./textIds";
 import {
   assigneeOf,
   dayInZone,
@@ -158,13 +159,18 @@ export const upcoming = defineTool({
 
     const line = (i: Item) =>
       (i.kind === "todo"
-        ? `- ${i.overdue ? "overdue " : ""}${i.dueOn}${i.dueTime ? ` ${i.dueTime}` : ""} todo: ${i.title}${i.partOf ? ` (part of ${i.partOf.title})` : ""}${i.assignee?.name ? ` (${i.assignee.name})` : ""}${i.repeats ? ` (repeats: ${i.repeats})` : ""}`
+        ? `- ${i.overdue ? "overdue " : ""}${i.dueOn}${i.dueTime ? ` ${i.dueTime}` : ""} todo: ${i.title}${i.partOf ? idSuffix(i.partOf.id, `part of ${i.partOf.title},`) : ""}${i.assignee?.name ? ` (${i.assignee.name})` : ""}${i.repeats ? ` (repeats: ${i.repeats})` : ""}`
         : `- ${i.allDay ? `${i.startsAt.slice(0, 10)} all day` : i.startsAt} ${i.kind}${i.title ? `: ${i.title}` : ""}${i.place ? ` at ${i.place}` : ""}${i.cancelled ? " (cancelled)" : ""}`) +
+      idSuffix(i.id) +
       tagsSuffix(i.tags);
     const text = items.length
       ? [
           `${items.length} upcoming in the next ${days} days (${timeZone}):`,
           ...items.map(line),
+          ...peopleLines(
+            "Assigned to",
+            items.map((i) => (i.kind === "todo" ? i.assignee : null)),
+          ),
           ...(sorted.length > items.length
             ? [`Showing the first ${items.length}; narrow \`days\` for the rest.`]
             : []),

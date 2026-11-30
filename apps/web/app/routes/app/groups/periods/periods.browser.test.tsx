@@ -38,6 +38,7 @@ import {
 } from "./periodWorld";
 import { dayInZone, FUTURE_DATE_MESSAGE, startOfDay, timeInZone } from "@caretook/data/domain";
 import { OTHER_NEEDS_LABEL_ISSUE } from "@caretook/data/schema";
+import { textContrast } from "../../../../../test/contrast";
 
 // The periods page and its add sheet (care-periods.mjs's list, add, earlier,
 // offline, tie and viewer steps): the track newest first with Now, adding
@@ -505,3 +506,13 @@ describe("the page title", () => {
     expect(document.querySelectorAll("h1")).toHaveLength(1);
   });
 });
+
+test.each(["light", "dark"] as const)(
+  "a period's icon reads at 3:1 on what it sits on (%s)",
+  async (theme) => {
+    await open({ theme });
+    const icon = await found(() => document.querySelector("[data-period-list] a > svg"));
+    const contrast = textContrast(icon);
+    expect(contrast).toBeGreaterThanOrEqual(3);
+  },
+);

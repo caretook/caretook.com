@@ -4,7 +4,7 @@
 /** The minutes a picker offers. */
 export const QUARTER_MINUTES = ["00", "15", "30", "45"] as const;
 
-/** The hour it is now in `timeZone`, 0 to 23. */
+/** A machine format (en-US only to read its parts). The hour it is now in `timeZone`, 0 to 23. */
 export const currentHourIn = (timeZone: string, now = new Date()) => {
   const parts = new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone });
   return Number(parts.formatToParts(now).find((part) => part.type === "hour")?.value ?? 0);

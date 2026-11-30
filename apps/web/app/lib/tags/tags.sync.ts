@@ -1,5 +1,5 @@
 import type { TagTarget } from "@caretook/data/schema";
-import type { ActionResult, CreateResult } from "../core/api";
+import type { ActionResult, CreateResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
@@ -19,6 +19,7 @@ import {
   tagNameZSchema,
 } from "@caretook/data/schema";
 import { and, eq } from "drizzle-orm";
+import { refuse } from "../core/api";
 import { recordTags, tags } from "../sync/schema";
 import { forbidden, groupFor, nowTimestamp, readRows } from "../timeline/timeline.sync";
 
@@ -110,8 +111,6 @@ export const groupRecordTagsQuery = (groupId: string, target: TagTarget): LocalQ
 // Writes
 // ---------------------------------------------------------------------------
 
-type Refusal = Extract<ActionResult, { ok: false }>;
-const refuse = (error: string): Refusal => ({ ok: false, error, issues: [] });
 const recordMissing = refuse("That record is gone. It may have been deleted.");
 const tagMissing = refuse("That tag is gone. It may have been deleted.");
 const notAllowed = forbidden as Refusal;

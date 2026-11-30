@@ -1,7 +1,8 @@
+import type { PurgeLimits } from "../db";
 import type { AppError } from "../errors";
 
 import { lt, sql } from "drizzle-orm";
-import { dbMayFail, getDb, withTransaction } from "../db";
+import { dbMayFail, deleteInBatches, getDb, withTransaction } from "../db";
 import { RATE_LIMIT_LONGEST_WINDOW_MS, rateLimitHitSchema, rateLimitSchema } from "../db/schema";
 import { isError } from "../errors";
 
@@ -64,23 +65,28 @@ export const clear = async (prefix: string): Promise<number | AppError> => {
  * Delete rate-limit rows older than the longest window
  * (RATE_LIMIT_LONGEST_WINDOW_MS): our limiter's hits, and Better Auth's
  * counters whose last request is that old (its windows are shorter, so
- * they've expired). Run by the outbox cron's sweep. Returns how many of each.
+ * they've expired). Run by the outbox cron's sweep, in batches: what's over
+ * a run's cap waits for the next one. Returns how many of each.
  */
-export const purge = async ({ now = Date.now() }: { now?: number } = {}): Promise<
+export const purge = async ({ now = Date.now(), ...limits }: { now?: number } & PurgeLimits = {}): Promise<
   { hits: number; authCounters: number } | AppError
 > => {
   const cutoff = now - RATE_LIMIT_LONGEST_WINDOW_MS;
-  const removed = await dbMayFail(async () => {
-    const db = getDb();
-    const oldHits = await db
-      .delete(hits)
-      .where(lt(hits.hitAt, iso(cutoff)))
-      .returning({ id: hits.id });
-    const oldCounters = await db
-      .delete(rateLimitSchema)
-      .where(lt(rateLimitSchema.lastRequest, cutoff))
-      .returning({ id: rateLimitSchema.id });
-    return { hits: oldHits.length, authCounters: oldCounters.length };
-  }, "rateLimitService:store");
-  return removed;
+  return dbMayFail(
+    async () => ({
+      hits: await deleteInBatches(
+        { table: hits, where: lt(hits.hitAt, iso(cutoff)), oldest: hits.hitAt },
+        limits,
+      ),
+      authCounters: await deleteInBatches(
+        {
+          table: rateLimitSchema,
+          where: lt(rateLimitSchema.lastRequest, cutoff),
+          oldest: rateLimitSchema.lastRequest,
+        },
+        limits,
+      ),
+    }),
+    "rateLimitService:store",
+  );
 };

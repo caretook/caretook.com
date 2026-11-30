@@ -1,5 +1,5 @@
 import type { TodoContent, TodoUpdateInput } from "@caretook/data/schema";
-import type { ActionResult } from "../core/api";
+import type { ActionResult, Refusal } from "../core/api";
 import type { NoteDocParts } from "../live-notes/noteStart.sync";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow, timelineEntries } from "../sync/schema";
@@ -37,6 +37,7 @@ import {
   UNDO_NEXT_METADATA,
 } from "@caretook/data/domain";
 import { eq, getTableColumns, inArray, sql } from "drizzle-orm";
+import { invalid, refuse } from "../core/api";
 import { noteDocuments, noteUpdates, recordTags, timelineEntryTodos, todos } from "../sync/schema";
 import { recordTagRow } from "../tags/tags.sync";
 import { forbidden, fromLocalTimestamp, groupFor, nowTimestamp, readRows } from "../timeline/timeline.sync";
@@ -48,9 +49,7 @@ import { entryTodoRow } from "./entryTodos.sync";
 // carePeriods.ts. Writes queue for upload (sync.upload's todoOp), where
 // todoService checks them again. State and order come from todoRules.
 //
-// A todo's events are link rows (`timeline_entry_todo`): this
-// device never writes `todo.event_id` (only the quick-entry runner's
-// `plannedTodo` row still carries it, until it links too). Creating with an
+// A todo's events are link rows (`timeline_entry_todo`). Creating with an
 // event or an entry writes the todo and its link in one local transaction.
 
 // ---------------------------------------------------------------------------
@@ -70,7 +69,6 @@ export type TodoRow = {
   done_by: string | null;
   provider_id: string | null;
   medication_id: string | null;
-  event_id: string | null;
   deleted_at: string | null;
   created_at: string | null;
   updated_at: string | null;
@@ -100,7 +98,6 @@ export type LocalTodo = {
   doneBy: string | null;
   providerId: string | null;
   medicationId: string | null;
-  eventId: string | null;
   deletedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -132,7 +129,6 @@ export const toTodo = (row: TodoRow): LocalTodo | null => {
     doneBy: row.done_by,
     providerId: row.provider_id,
     medicationId: row.medication_id,
-    eventId: row.event_id,
     deletedAt: row.deleted_at ? fromLocalTimestamp(row.deleted_at) : null,
     createdAt: row.created_at ? fromLocalTimestamp(row.created_at) : "",
     updatedAt: row.updated_at ? fromLocalTimestamp(row.updated_at) : "",
@@ -253,17 +249,9 @@ export const todoTreesQuery = (groupId: string): LocalQuery => ({
 // Writes
 // ---------------------------------------------------------------------------
 
-type Refusal = Extract<ActionResult, { ok: false }>;
 export type TodoWriteResult = { ok: true; id: string } | Refusal;
 
-const refuse = (error: string, issues: Refusal["issues"] = []): Refusal => ({ ok: false, error, issues });
-
-const invalid = (error: { issues: { path: PropertyKey[]; message: string }[] }): Refusal =>
-  refuse(
-    "The todo is invalid",
-    error.issues.map(({ path, message }) => ({ path: path.map(String).join("."), message })),
-  );
-
+const TODO_INVALID = "The todo is invalid";
 const todoMissing = refuse("That todo is gone. It may have been deleted.");
 /** A completer's refusal (a viewer or an easy role), the server's `todoService:completionOnly` twin. */
 const completionOnly = refuse("You can only complete or reopen todos assigned to you");
@@ -420,15 +408,15 @@ export type TodoInput = {
 };
 
 /**
- * The row `createTodo` writes, checked as it checks it (the writer role, the
- * shared schema, a member assignee, live links), without writing it: quick
- * entry's runner inserts it in its own transaction.
+ * The row `createTodo` writes and the event it links, checked as it checks
+ * them (the writer role, the shared schema, a member assignee, live links),
+ * without writing them: quick entry's runner does, in its own transaction.
  */
 export const plannedTodo = async (
   db: SyncDb,
   groupId: string,
   input: TodoInput,
-): Promise<{ ok: true; row: typeof todos.$inferInsert } | Refusal> => {
+): Promise<{ ok: true; row: typeof todos.$inferInsert; eventId: string | null } | Refusal> => {
   const group = await groupFor(db, groupId);
   if (!isTodoWriter(group?.role)) return forbidden as Refusal;
   const recipientId = await recipientOf(db, groupId);
@@ -442,7 +430,7 @@ export const plannedTodo = async (
     ...fields
   } = input;
   const parsed = todoCreateZSchema.safeParse({ groupId, ...fields });
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) return invalid(TODO_INVALID, parsed.error);
   const { groupId: _g, recipientId: _r, id: _id, ...content } = parsed.data;
   const assignee = await assigneeRefusal(db, groupId, content.assigneeId);
   if (assignee) return assignee;
@@ -467,8 +455,6 @@ export const plannedTodo = async (
       dueOn: due.dueOn,
       dueTime: due.dueTime,
       parentId: content.parentId,
-      // The quick-entry runner's until it writes a link row; `createTodo` takes it off.
-      eventId: content.eventId,
       ...repeatColumnsFor(id, null, content),
       doneAt: null,
       doneBy: null,
@@ -478,6 +464,7 @@ export const plannedTodo = async (
       createdBy: db.userId,
       updatedBy: db.userId,
     },
+    eventId: content.eventId,
   };
 };
 
@@ -566,12 +553,12 @@ const linkedLiveEntries = async (db: SyncDb, todoId: string) =>
  * Add a todo on this device (writers). It syncs when the device is online.
  * Its `entryIds` and an old caller's `entryId` (each a live note or event in
  * the group, else ignored) and `eventId` (checked live) become link rows in
- * the same local transaction; the todo's `event_id` stays empty.
+ * the same local transaction.
  */
 export const createTodo = async (db: SyncDb, groupId: string, input: TodoInput): Promise<TodoWriteResult> => {
   const planned = await plannedTodo(db, groupId, input);
   if (!planned.ok) return planned;
-  const { eventId, ...row } = planned.row;
+  const { row, eventId } = planned;
   const entries = await linkableEntries(db, groupId, [input.entryId, ...(input.entryIds ?? [])]);
   const linked = [...new Set([eventId, ...entries].filter((id): id is string => !!id))];
   // A new open subtask reopens a done parent (and those above it).
@@ -597,8 +584,7 @@ export const createTodo = async (db: SyncDb, groupId: string, input: TodoInput):
  * transaction: each live note or event in `addEntryIds` it doesn't link yet
  * is linked, each it links in `removeEntryIds` unlinked; the rest stay, so
  * a link another member made or removed meanwhile is kept as they made it.
- * A patch's `eventId`, `entryId` and `entryIds` are ignored, and
- * `event_id` isn't written.
+ * A patch's `eventId`, `entryId` and `entryIds` are ignored.
  */
 export const updateTodo = async (
   db: SyncDb,
@@ -619,10 +605,10 @@ export const updateTodo = async (
   if (!isTodoWriter(group?.role)) return forbidden as Refusal;
 
   const shape = todoUpdateZSchema.safeParse(patch);
-  if (!shape.success) return invalid(shape.error);
+  if (!shape.success) return invalid(TODO_INVALID, shape.error);
   const defined = Object.fromEntries(Object.entries(shape.data).filter(([, v]) => v !== undefined));
   const merged = todoContentZSchema.safeParse({ ...todoContentOf(existing), ...defined });
-  if (!merged.success) return invalid(merged.error);
+  if (!merged.success) return invalid(TODO_INVALID, merged.error);
   const { doneAt: _doneAt, doneBy: _doneBy, ...edited } = merged.data;
   // A subtask's due never passes its parent's day: moving it there is refused; any
   // other edit of one that's already late is clamped, as todoService clamps it.

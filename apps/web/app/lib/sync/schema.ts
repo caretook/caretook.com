@@ -320,6 +320,8 @@ export const medicationPasses = sqliteTable(
     recipientId: text("recipient_id"),
     name: text("name"),
     time: text("time"),
+    // JSON text; null: at its clock `time`.
+    timing: text("timing"),
     sortOrder: integer("sort_order"),
     deletedAt: text("deleted_at"),
     createdAt: text("created_at"),
@@ -394,7 +396,6 @@ export const todos = sqliteTable(
     doneBy: text("done_by"),
     providerId: text("provider_id"),
     medicationId: text("medication_id"),
-    eventId: text("event_id"),
     deletedAt: text("deleted_at"),
     createdAt: text("created_at"),
     updatedAt: text("updated_at"),

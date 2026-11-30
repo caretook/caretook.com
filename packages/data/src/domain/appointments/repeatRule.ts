@@ -1,11 +1,10 @@
 // A series' repeat rule: the RRULE subset Caretook writes,
-// as text and as a structured value, its wording ("Every Mon, Wed, Fri at
-// 6:00 · until 31 Jan") and visit ids. Pure and client-safe, with no
+// as text and as a structured value, and visit ids; `repeatText.ts` has its
+// wording, apart, because the app's startup loads this. Pure and client-safe, with no
 // dependency: expanding a rule into visits needs `rrule`, which lives in
 // `seriesVisits.ts` (its own entry, `@caretook/data/series`) so it stays off
 // pages that never expand one.
 
-import { addDays } from "../core/entryTiming";
 import { uuidV5 } from "../core/uuidV5";
 
 /** RRULE weekday codes, Monday first (the week starts on Monday: `WKST=MO`). */
@@ -167,107 +166,6 @@ export const parseRule = (
     weekday: match[2] as Weekday,
   };
   return { ok: true, rule: { ...base, freq: "monthly", weekdays: [], monthly } };
-};
-
-// ---------------------------------------------------------------------------
-// Wording
-// ---------------------------------------------------------------------------
-
-const DAY_NAMES: Record<Weekday, { short: string; long: string }> = {
-  MO: { short: "Mon", long: "Monday" },
-  TU: { short: "Tue", long: "Tuesday" },
-  WE: { short: "Wed", long: "Wednesday" },
-  TH: { short: "Thu", long: "Thursday" },
-  FR: { short: "Fri", long: "Friday" },
-  SA: { short: "Sat", long: "Saturday" },
-  SU: { short: "Sun", long: "Sunday" },
-};
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** 1 → "1st", 2 → "2nd", 11 → "11th", 22 → "22nd". */
-export const ordinal = (n: number) => {
-  const tens = n % 100;
-  if (tens >= 11 && tens <= 13) return `${n}th`;
-  return `${n}${{ 1: "st", 2: "nd", 3: "rd" }[n % 10] ?? "th"}`;
-};
-
-const WEEK_WORDS: Record<MonthWeek, string> = {
-  1: "1st",
-  2: "2nd",
-  3: "3rd",
-  4: "4th",
-  5: "5th",
-  [-1]: "last",
-};
-
-export const weekdayName = (day: Weekday, style: "short" | "long" = "long") => DAY_NAMES[day][style];
-
-/** "HH:MM" → "6:00", "18:30" (the 24-hour clock, as the series stores it). */
-const clock = (time: string) => {
-  const [h, m] = time.split(":");
-  return `${Number(h)}:${m}`;
-};
-
-/** "2027-01-31" → "31 Jan", or "31 Jan 2028" when it's more than a year after `startsOn` (or there's none). */
-const shortDate = (day: string, startsOn?: string) => {
-  const [y, m, d] = day.split("-").map(Number);
-  const year = !startsOn || day > addDays(startsOn, 365) ? ` ${y}` : "";
-  return `${d} ${MONTHS[m! - 1]}${year}`;
-};
-
-const every = (interval: number, unit: string, alone: string) =>
-  interval === 1 ? alone : `Every ${interval} ${unit}s`;
-
-/** What a rule repeats on, without the time or the end: "Every Mon, Wed, Fri", "Monthly on the 2nd Tuesday". */
-export const repeatPattern = (rule: RepeatRule) => {
-  if (rule.freq === "daily") return every(rule.interval, "day", "Every day");
-  if (rule.freq === "weekly") {
-    const days = sortedDays(rule.weekdays)
-      .map((d) => DAY_NAMES[d].short)
-      .join(", ");
-    return rule.interval === 1 ? `Every ${days}` : `Every ${rule.interval} weeks on ${days}`;
-  }
-  const on =
-    rule.monthly?.by === "lastDay"
-      ? "the last day"
-      : rule.monthly?.by === "date"
-        ? `the ${ordinal(rule.monthly.day)}`
-        : rule.monthly
-          ? `the ${WEEK_WORDS[rule.monthly.nth]} ${DAY_NAMES[rule.monthly.weekday].long}`
-          : "";
-  return `${every(rule.interval, "month", "Monthly")} on ${on}`;
-};
-
-export type RepeatTextInput = {
-  rule: string;
-  /** "HH:MM", or null when all day. */
-  startTime: string | null;
-  allDay?: boolean;
-  /** The series' first day: an end date more than a year later shows its year. */
-  startsOn?: string;
-  /** Visits (events) or times (reminders) in "· 12 visits". */
-  kind?: "event" | "note";
-};
-
-/**
- * The repeat in words: "Every Mon, Wed, Fri at 6:00 · until 31 Jan", "Every
- * 4 weeks on Tue at 9:00", "Monthly on the 2nd Tuesday", "Every 3 days ·
- * 12 visits". All-day series have no time. An unreadable rule is "Repeats".
- */
-export const repeatText = (series: RepeatTextInput) => {
-  const parsed = parseRule(series.rule);
-  if (!parsed.ok) return "Repeats";
-  const { rule } = parsed;
-  const time = !series.allDay && series.startTime ? ` at ${clock(series.startTime)}` : "";
-  const noun = series.kind === "note" ? "time" : "visit";
-  const end =
-    rule.end.type === "on"
-      ? ` · until ${shortDate(rule.end.until, series.startsOn)}`
-      : rule.end.type === "after"
-        ? ` · ${rule.end.count} ${noun}${rule.end.count === 1 ? "" : "s"}`
-        : "";
-  return `${repeatPattern(rule)}${time}${end}`;
 };
 
 // ---------------------------------------------------------------------------

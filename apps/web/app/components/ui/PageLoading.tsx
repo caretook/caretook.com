@@ -3,6 +3,8 @@ import { useLocation, useNavigate } from "react-router";
 import { LoadingMark } from "~/components/brand";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { Button } from "./Button";
+import { common } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
 
 /** How long a load runs before the "taking a while" prompt shows (ms). */
 export const PAGE_LOADING_SLOW_AFTER = 10_000;
@@ -41,12 +43,13 @@ export function PageLoading({
   detail,
   progress,
   back = false,
-  backLabel = "Go back",
+  backLabel,
   onBack,
   slowAfter = PAGE_LOADING_SLOW_AFTER,
-  slowMessage = "This is taking a while.",
+  slowMessage,
   ...data
 }: PageLoadingProps) {
+  const t = useText(common);
   const slow = useSlow(slowAfter);
   const goBack = useGoBack();
   return (
@@ -55,12 +58,12 @@ export function PageLoading({
         <LoadingMark message={message} detail={detail} progress={progress} />
         {slow && (
           <p role="status" className="text-muted text-sm" data-page-loading-slow="">
-            {slowMessage}
+            {slowMessage ?? t("kit.slow")}
           </p>
         )}
         {(back || slow) && (
           <Button size="sm" onClick={onBack ?? goBack} data-page-loading-back="">
-            {backLabel}
+            {backLabel ?? t("kit.goBack")}
           </Button>
         )}
       </div>

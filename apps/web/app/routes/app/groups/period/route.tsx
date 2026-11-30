@@ -1,13 +1,11 @@
 import type { Route } from "./+types/route";
-import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
 import type { CarePeriodRow } from "~/lib/care-periods/carePeriods.sync";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 
-import { useCallback, useMemo, useState } from "react";
-import { useNavigate } from "react-router";
+import { useMemo, useState } from "react";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
-import { BackLink, Message, Notice, Page, Section } from "~/components/ui";
+import { BackLink, Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { periodTitle } from "~/lib/care-periods/periodDisplay";
@@ -18,13 +16,14 @@ import { useNow } from "~/lib/live-notes/editors.sync";
 import { providerQuery, toProvider } from "~/lib/providers/providers.sync";
 import { useMentionProviders } from "~/lib/providers/mentionProviders.sync";
 import { loadPeriod } from "./loadPeriod";
-import { DELETE_INTENT, PeriodActions } from "./PeriodActions";
+import { PeriodActions } from "./PeriodActions";
 import { PeriodDates } from "./PeriodDates";
 import { PeriodHeader } from "./PeriodHeader";
 import { PeriodNeighbours } from "./PeriodNeighbours";
 import { deleteConfirmText } from "./periodPage";
 import { PeriodPlace } from "./PeriodPlace";
 import { useCarePeriodNotes } from "./useCarePeriodNotes";
+import { DELETE_INTENT, useDeletePeriod } from "./useDeletePeriod";
 import { neighbours } from "@caretook/data/domain";
 
 // Shared by web + native. A care period's page: where care was, from when to
@@ -57,11 +56,7 @@ export async function clientAction({
   return removeCarePeriod(db, params.periodId);
 }
 
-/** Live queries keep the page current, so submissions need no reload. */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (formMethod) return false;
-  return defaultShouldRevalidate;
-}
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function Period(props: Route.ComponentProps) {
   // Another period is another page (and another document): start fresh.
@@ -90,6 +85,8 @@ function PeriodPage({ loaderData, params }: Route.ComponentProps) {
   }, [trackRows, periodId]);
   // Gone from the track: deleted, here or on another device.
   const deleted = !span;
+  // Deleted by someone else: focus that was on what goes with it goes to the notice.
+  const deletedNotice = useLostFocus(deleted);
   const period = span?.period ?? loaderData.period;
 
   const placeQuery = providerQuery(period.placeProviderId ?? "");
@@ -101,9 +98,7 @@ function PeriodPage({ loaderData, params }: Route.ComponentProps) {
   // The group's providers, for mentions in the notes (chips only: nothing links here).
   const mentionProviders = useMentionProviders(groupId);
   const title = periodTitle(period);
-  const navigate = useNavigate();
-  // Deleted from here: back to the list (the page would only say it's gone).
-  const onDeleted = useCallback(() => void navigate(listUrl, { replace: true }), [navigate, listUrl]);
+  const { remove, removeError } = useDeletePeriod(listUrl);
 
   return (
     <Page bands data-period-page={period.id}>
@@ -122,7 +117,8 @@ function PeriodPage({ loaderData, params }: Route.ComponentProps) {
                 periodId={periodId}
                 title={title}
                 deleteMessage={deleteConfirmText({ previous, next }, timeZone, now)}
-                onDeleted={onDeleted}
+                onDelete={remove}
+                error={removeError}
               />
             )
           }
@@ -131,7 +127,12 @@ function PeriodPage({ loaderData, params }: Route.ComponentProps) {
 
       {deleted ? (
         <Section>
-          <Notice tone="error" action={{ label: "Back to care periods", to: listUrl }} data-period-deleted="">
+          <Notice
+            ref={deletedNotice}
+            tone="error"
+            action={{ label: "Back to care periods", to: listUrl }}
+            data-period-deleted=""
+          >
             This care period was deleted.
           </Notice>
         </Section>

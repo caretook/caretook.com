@@ -1,5 +1,4 @@
 import type { Route } from "./+types/route";
-import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
 import type { StatusIntent } from "~/lib/medications/medicationStatusForm";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
@@ -10,7 +9,7 @@ import { useLocation, useNavigate } from "react-router";
 import { AllergiesRegion, MedicationStatusActions } from "~/components/medications";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
 import { LinkedTodos } from "~/components/todos";
-import { BackLink, Button, Message, Notice, Page, Section } from "~/components/ui";
+import { BackLink, Button, Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { useRecordView } from "~/lib/core/recentlyViewed";
@@ -72,11 +71,7 @@ export async function clientAction({
   return changeMedicationStatus(db, params.medicationId, status.change);
 }
 
-/** Live queries keep the page current, so submissions need no reload. */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (formMethod) return false;
-  return defaultShouldRevalidate;
-}
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function Medication(props: Route.ComponentProps) {
   // Another medication is another page (and another document): start fresh.
@@ -101,6 +96,8 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
   const live = rows[0] ? toMedication(rows[0]) : null;
   const medication = live ?? loaderData.medication;
   const deleted = !live || !!live.deletedAt || live.groupId !== groupId;
+  // Deleted by someone else: focus that was on what goes with it goes to the notice.
+  const deletedNotice = useLostFocus(deleted);
   // Recently viewed (B-947): the todo link box suggests it.
   useRecordView(userId, "medication", deleted ? null : medicationId);
   const passes = useSchedulePasses(groupId, loaderData.passRows);
@@ -115,9 +112,14 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
   // Deleted from here: back to the list (the page would only say it's gone).
   // Keyed on the live row, not the write's result: the row can show the
   // delete first, which unmounts the actions before they hear the result.
+  // A refused one wasn't deleted from here: a later delete by someone else
+  // keeps the page, which says so.
   const removedHere = useRef(false);
   const statusSent = useCallback((intent: StatusIntent) => {
     if (intent === "remove") removedHere.current = true;
+  }, []);
+  const statusRefused = useCallback((intent: StatusIntent) => {
+    if (intent === "remove") removedHere.current = false;
   }, []);
   useEffect(() => {
     if (deleted && removedHere.current) void navigate(listUrl, { replace: true });
@@ -135,7 +137,8 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
             !deleted && <EditorAvatars documentId={medicationId} groupId={groupId} viewerId={db.userId} />
           }
           actions={
-            canWrite && (
+            canWrite &&
+            !deleted && (
               <>
                 <Button
                   to={appUrls.editMedication(groupId, medicationId, "list")}
@@ -154,6 +157,7 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
                   recipientTimeZone={loaderData.recipientTimeZone}
                   layout="menu"
                   onSubmit={statusSent}
+                  onRefused={statusRefused}
                 />
               </>
             )
@@ -164,7 +168,7 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
 
       {deleted ? (
         <Section>
-          <Notice tone="error" action={{ label: "Back to medications", to: listUrl }}>
+          <Notice ref={deletedNotice} tone="error" action={{ label: "Back to medications", to: listUrl }}>
             This medication was deleted.
           </Notice>
         </Section>

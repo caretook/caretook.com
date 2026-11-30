@@ -14,6 +14,7 @@ import {
   MapPin,
   Activity,
 } from "lucide-react";
+import { periodType, periodTypeNow, periodTypeShort } from "@caretook/data/labels/carePeriods";
 
 // Care periods in words: the one home for how a period, the current-period
 // line, a timeline marker and a length read. Pure (no React or database);
@@ -30,36 +31,51 @@ type TypeMeta = {
 };
 
 export const PERIOD_TYPE_META: Record<CarePeriodType, TypeMeta> = {
-  home: { label: "Home", short: "Home", now: "At home", icon: House },
+  home: { label: periodType.home, short: periodTypeShort.home, now: periodTypeNow.home, icon: House },
   emergency: {
-    label: "Emergency room or observation",
-    short: "Emergency room",
-    now: "In the emergency room",
+    label: periodType.emergency,
+    short: periodTypeShort.emergency,
+    now: periodTypeNow.emergency,
     icon: Ambulance,
   },
-  hospital: { label: "Hospital", short: "Hospital", now: "In hospital", icon: Hospital },
-  rehab: { label: "Rehab or skilled nursing", short: "Rehab", now: "In rehab", icon: Activity },
+  hospital: {
+    label: periodType.hospital,
+    short: periodTypeShort.hospital,
+    now: periodTypeNow.hospital,
+    icon: Hospital,
+  },
+  rehab: { label: periodType.rehab, short: periodTypeShort.rehab, now: periodTypeNow.rehab, icon: Activity },
   assistedLiving: {
-    label: "Assisted living",
-    short: "Assisted living",
-    now: "In assisted living",
+    label: periodType.assistedLiving,
+    short: periodTypeShort.assistedLiving,
+    now: periodTypeNow.assistedLiving,
     icon: Building2,
   },
-  memoryCare: { label: "Memory care", short: "Memory care", now: "In memory care", icon: Brain },
-  nursingHome: { label: "Nursing home", short: "Nursing home", now: "In a nursing home", icon: Armchair },
+  memoryCare: {
+    label: periodType.memoryCare,
+    short: periodTypeShort.memoryCare,
+    now: periodTypeNow.memoryCare,
+    icon: Brain,
+  },
+  nursingHome: {
+    label: periodType.nursingHome,
+    short: periodTypeShort.nursingHome,
+    now: periodTypeNow.nursingHome,
+    icon: Armchair,
+  },
   hospiceHome: {
-    label: "Hospice at home",
-    short: "Hospice at home",
-    now: "In hospice at home",
+    label: periodType.hospiceHome,
+    short: periodTypeShort.hospiceHome,
+    now: periodTypeNow.hospiceHome,
     icon: HousePlus,
   },
   hospiceFacility: {
-    label: "Hospice facility",
-    short: "Hospice facility",
-    now: "In a hospice facility",
+    label: periodType.hospiceFacility,
+    short: periodTypeShort.hospiceFacility,
+    now: periodTypeNow.hospiceFacility,
     icon: HandHeart,
   },
-  other: { label: "Other", short: "Other", now: "Elsewhere", icon: MapPin },
+  other: { label: periodType.other, short: periodTypeShort.other, now: periodTypeNow.other, icon: MapPin },
 };
 
 /** A type's wording and icon; a type this build doesn't know reads as Other. */

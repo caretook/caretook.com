@@ -4,13 +4,16 @@ import { Search } from "lucide-react";
 import { useContext, useEffect, useRef } from "react";
 import { UNSAFE_DataRouterContext, useLocation, useNavigate } from "react-router";
 import { FilterMenu, FilterMenuChips } from "./FilterMenu";
+import { common } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
 
 /** Navigation state that marks a URL change as the search box's own. */
 const FROM_SEARCH_BOX = { listSearchBox: true } as const;
 const isFromSearchBox = (state: unknown) =>
   typeof state === "object" && state !== null && "listSearchBox" in state;
 
-export const SEARCH_PLACEHOLDER = "Type to search";
+/** The placeholder in English, for what isn't translated yet; the box itself follows the language. */
+export const SEARCH_PLACEHOLDER = common.text.kit.typeToSearch;
 
 export type SearchFilterBarProps = {
   /** The search box's accessible name ("Search medications"). */
@@ -45,6 +48,7 @@ export function SearchFilterBar({
   filters,
   className = "",
 }: SearchFilterBarProps) {
+  const t = useText(common);
   const location = useLocation();
   const navigate = useNavigate();
   // The router renders a navigation in a transition, so a keystroke can land
@@ -79,7 +83,7 @@ export function SearchFilterBar({
               type="search"
               name="q"
               aria-label={searchLabel}
-              placeholder={SEARCH_PLACEHOLDER}
+              placeholder={t("kit.typeToSearch")}
               autoComplete="off"
               value={value}
               onChange={(e) => {

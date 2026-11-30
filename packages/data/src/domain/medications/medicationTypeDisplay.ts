@@ -1,4 +1,9 @@
 import type { MedicationType } from "../../db/schema/medications/medication";
+import {
+  medicationType,
+  medicationTypeBadge as typeBadges,
+  medicationTypeGroup,
+} from "../../i18n/en/labels/medicationTypes";
 
 // How a medication's type reads: the form's choice, the list's badge, the
 // medication page, the printed list's groups, search and the connector all
@@ -12,20 +17,10 @@ import type { MedicationType } from "../../db/schema/medications/medication";
 export const MEDICATION_TYPES = ["prescription", "otc", "supplement", "other"] as const;
 
 /** The type's name: the form's choice, the medication page, search and the connector. */
-export const MEDICATION_TYPE_LABELS: Record<MedicationType, string> = {
-  prescription: "Prescription",
-  otc: "Over the counter",
-  supplement: "Supplement",
-  other: "Other",
-};
+export const MEDICATION_TYPE_LABELS: Record<MedicationType, string> = medicationType;
 
 /** The list's badge. */
-export const MEDICATION_TYPE_BADGES: Record<MedicationType, string> = {
-  prescription: "Rx",
-  otc: "OTC",
-  supplement: "Supplement",
-  other: "Other",
-};
+export const MEDICATION_TYPE_BADGES: Record<MedicationType, string> = typeBadges;
 
 /** What a medication with no type says. */
 export const TYPE_NOT_SET = "Type not set";
@@ -45,12 +40,7 @@ export const medicationTypeDetail = (type: MedicationType | null | undefined) =>
 /** The printed list's groups, in order: each type, then the medications with none. */
 export const MEDICATION_TYPE_GROUPS: readonly (MedicationType | null)[] = [...MEDICATION_TYPES, null];
 
-const GROUP_HEADINGS: Record<MedicationType, string> = {
-  prescription: "Prescriptions",
-  otc: "Over the counter",
-  supplement: "Supplements",
-  other: "Other",
-};
+const GROUP_HEADINGS: Record<MedicationType, string> = medicationTypeGroup;
 
 /** A printed group's heading. */
 export const medicationTypeGroupHeading = (type: MedicationType | null) =>

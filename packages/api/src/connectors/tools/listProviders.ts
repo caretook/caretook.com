@@ -4,6 +4,7 @@ import { defineTool, READ_ANNOTATIONS } from "../registry";
 import { LIST_PAGE_MAX, pageOf, pagingInput } from "./readSupport";
 import { asMember, loadGroup } from "./shared";
 import { tagsByRecord, tagsOf, tagsSuffix } from "./tagSupport";
+import { idSuffix, moreLines } from "./textIds";
 
 const input = z.object({
   type: z.enum(PROVIDER_TYPES).optional().describe("Only this type of provider."),
@@ -62,12 +63,12 @@ export const listProviders = defineTool({
     });
 
     const line = (p: (typeof providers)[number]) =>
-      `- ${p.name} (${[p.type, p.specialty, p.practice, p.primary ? "primary" : null, p.status === "past" ? "past" : null].filter(Boolean).join(", ")})${p.phones.length ? ` ${p.phones.map((n) => `${n.label}: ${n.number}`).join("; ")}` : ""}${tagsSuffix(p.tags)}`;
+      `- ${p.name} (${[p.type, p.specialty, p.practice, p.primary ? "primary" : null, p.status === "past" ? "past" : null].filter(Boolean).join(", ")})${p.phones.length ? ` ${p.phones.map((n) => `${n.label}: ${n.number}`).join("; ")}` : ""}${idSuffix(p.id)}${tagsSuffix(p.tags)}`;
     const text = providers.length
       ? [
           `${providers.length} provider${providers.length === 1 ? "" : "s"}:`,
           ...providers.map(line),
-          ...(page.nextCursor ? ["More: call again with nextCursor."] : []),
+          ...moreLines(page.nextCursor),
         ].join("\n")
       : "No providers.";
     return { text, structured: { providers, nextCursor: page.nextCursor } };

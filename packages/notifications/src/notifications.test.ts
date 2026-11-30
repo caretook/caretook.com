@@ -3,7 +3,7 @@ import { DEV_SUPPORT_EMAIL, getMailConfig, getSupportEmail, isCheckBuild, parseA
 import { contactSubject, PRIVACY_SUBJECT_FLAG } from "./templates/contactMessage";
 import { extractLinks } from "./devMail";
 import { linkBuilder } from "./links";
-import { inBackground, retryDelayMs, setBackgroundRunner } from "./outbox";
+import { inBackground, retryDelayMs, SUPPRESSION_EXEMPT, setBackgroundRunner } from "./outbox";
 import { NOTIFICATIONS } from "./registry";
 import { renderNotification } from "./render";
 import { createMemorySender, isAllowlisted, withAllowlist } from "./senders";
@@ -72,6 +72,8 @@ const SAMPLES: { [N in keyof typeof NOTIFICATIONS]: Parameters<typeof renderNoti
     change: { kind: "roleChanged", memberName: "Robin", from: "viewer", to: "caretaker" },
     supportEmail: "support@example.com",
   },
+  approveEmailChange: { name: "Avery", newEmail: "avery.new@example.com", token: "eyJhbGci.approve-x.sig_1" },
+  confirmNewEmail: { name: "Avery", token: "eyJhbGci.confirm-x.sig_2" },
 };
 
 // Notifications whose email carries no link.
@@ -257,12 +259,21 @@ describe("getMailConfig", () => {
 
   it("allowlists outside production and on staging, which runs as production (hosting slice 1)", () => {
     const resend = { NODE_ENV: "production", APP_URL, RESEND_API_KEY: "re_x" } as const;
-    expect(getMailConfig(resend).allowlisted).toBe(false);
     expect(getMailConfig({ ...resend, APP_ENV: "production" }).allowlisted).toBe(false);
+    expect(getMailConfig({ ...resend, APP_ENV: " production " }).allowlisted).toBe(false);
     expect(getMailConfig({ ...resend, APP_ENV: "staging" }).allowlisted).toBe(true);
     expect(getMailConfig({ NODE_ENV: "development" }).allowlisted).toBe(true);
     expect(getMailConfig({ NODE_ENV: "test" }).allowlisted).toBe(true);
   });
+
+  it.each([undefined, "", " ", "prod", "Production", "stagin"])(
+    "allowlists in production when APP_ENV is missing or mistyped (%j)",
+    (appEnv) => {
+      const env = { NODE_ENV: "production", APP_URL, RESEND_API_KEY: "re_x", APP_ENV: appEnv } as const;
+      expect(getMailConfig(env).allowlisted).toBe(true);
+      expect(getMailConfig({ ...env, VERCEL: "1" }).allowlisted).toBe(true);
+    },
+  );
 
   it("trims a trailing slash from APP_URL", () => {
     expect(getMailConfig({ NODE_ENV: "test", APP_URL: "http://localhost:6873/" }).appUrl).toBe(
@@ -326,6 +337,50 @@ describe("groupInvite", () => {
     const out = await renderNotification("groupInvite", data, ctx);
     if ("code" in out) throw new Error(String(out.code));
     expect(out.subject.startsWith("Someone invited you")).toBe(true);
+  });
+});
+
+describe("email change emails", () => {
+  it.each([
+    ["approveEmailChange", "approve"],
+    ["confirmNewEmail", "confirm"],
+  ] as const)("%s links to /verify-email with its token and change=%s", async (name, change) => {
+    const out = await renderNotification(name, SAMPLES[name], ctx);
+    if ("code" in out) throw new Error(String(out.code));
+    expect(extractLinks(out.html)).toEqual([
+      `${APP_URL}/verify-email?token=${SAMPLES[name].token}&change=${change}`,
+    ]);
+  });
+
+  it("names the new address in the approval", async () => {
+    const out = await renderNotification("approveEmailChange", SAMPLES.approveEmailChange, ctx);
+    if ("code" in out) throw new Error(String(out.code));
+    expect(out.html).toContain("avery.new@example.com");
+    expect(out.text).toContain("avery.new@example.com");
+  });
+
+  it.each(["approveEmailChange", "confirmNewEmail"] as const)(
+    "%s is sensitive, reaches a suppressed address, and refuses a bad token",
+    async (name) => {
+      expect(NOTIFICATIONS[name].sensitive).toBe(true);
+      expect(SUPPRESSION_EXEMPT).toContain(name);
+      for (const token of ["", 'x" onclick="y']) {
+        const out = await renderNotification(name, { ...SAMPLES[name], token }, ctx);
+        expect(out).toMatchObject({ code: "notify:invalidData" });
+        // An empty token breaks two rules, so there can be more than one issue.
+        const issues = (out as { meta?: { issues?: { path: string }[] } }).meta?.issues ?? [];
+        expect(new Set(issues.map((i) => i.path))).toEqual(new Set(["token"]));
+      }
+    },
+  );
+
+  it("refuses a new address that isn't an email", async () => {
+    const out = await renderNotification(
+      "approveEmailChange",
+      { ...SAMPLES.approveEmailChange, newEmail: "not an email" },
+      ctx,
+    );
+    expect(out).toMatchObject({ code: "notify:invalidData", meta: { issues: [{ path: "newEmail" }] } });
   });
 });
 

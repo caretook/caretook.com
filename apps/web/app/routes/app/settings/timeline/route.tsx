@@ -2,9 +2,8 @@ import type { EasyModeSetting, TimelineView } from "@caretook/data/schema";
 import type { Route } from "./+types/route";
 import type { ChoiceOption } from "~/components/ui";
 
-import { useRef, useState } from "react";
-import { SettingsCard, SettingsPage } from "~/components/settings";
-import { ChoiceGroup, Message } from "~/components/ui";
+import { SaveStatusLine, SettingsCard, SettingsPage, useSavedChoice } from "~/components/settings";
+import { ChoiceGroup } from "~/components/ui";
 import { loadSettings, saveSettings, useMySettings } from "~/lib/app-shell/me";
 import { clearToggles } from "~/lib/assistant/easyModeToggle";
 import { sessionContext } from "~/lib/auth/session";
@@ -33,44 +32,6 @@ const EASY_MODE_OPTIONS: ChoiceOption<EasyModeSetting>[] = [
 const LAYOUT_HEADING = "layout-heading";
 // `SettingsCard` names its heading `<id>-heading`.
 const EASY_HEADING = "easy-mode-heading";
-
-type SaveStatus = "saving" | "saved" | "pending" | "failed";
-
-/**
- * A setting saved as soon as it's chosen (`saveSettings`), and how that went.
- * `value` is the settings store's (`useMySettings`), which the save publishes
- * to at once, as does a background refresh bringing another device's change.
- */
-function useSavedChoice<T>(value: T, save: (next: T) => Promise<"saved" | "pending">) {
-  const [status, setStatus] = useState<SaveStatus | null>(null);
-  // Only the latest choice reports its outcome.
-  const latest = useRef(0);
-  const choose = (next: T) => {
-    if (next === value) return;
-    const mine = ++latest.current;
-    setStatus("saving");
-    save(next).then(
-      (outcome) => mine === latest.current && setStatus(outcome),
-      () => mine === latest.current && setStatus("failed"),
-    );
-  };
-  return { value, status, choose };
-}
-
-function SaveStatusLine({ status }: { status: SaveStatus | null }) {
-  return (
-    <div className="min-h-5">
-      <Message tone="success">
-        {status === "saved"
-          ? "Saved."
-          : status === "pending"
-            ? "Saved on this device. It'll sync when you're back online."
-            : null}
-      </Message>
-      {status === "failed" && <Message tone="error">Couldn't save that. Try again.</Message>}
-    </div>
-  );
-}
 
 /**
  * Condensed or full: the preference the timeline's own toggle changes, saved the

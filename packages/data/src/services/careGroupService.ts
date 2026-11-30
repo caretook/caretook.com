@@ -1,7 +1,7 @@
 import type { CareGroupInsert, CareRecipientInsert, Tx } from "../db";
 import type { ServiceContext, ServiceSelectArgs, ServiceUpdateArgs } from "./types";
 
-import { and, eq, isNull, like, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, like, or, sql } from "drizzle-orm";
 import { DEFAULT_PAGE_SIZE, isOwnerRole, SYSTEM_USER } from "../constants";
 import { dbMayFail, txOrDb, withTransaction } from "../db";
 import {
@@ -115,8 +115,9 @@ export const update = (ctx: ServiceContext, opts: ServiceUpdateArgs<K>) => {
 const dbFails = <T>(run: () => PromiseLike<T>) => dbMayFail(run, "careGroupService:db");
 
 /**
- * The group's mail still waiting to go: skipped (`groupDeleted`), never
- * sent. The outbox keeps no group id, so a row is the group's by what it
+ * The group's mail still waiting to go: skipped (`groupDeleted`) with its
+ * body emptied, never sent. Mail being sent expires now and stays `sending`,
+ * so a send that succeeds is recorded and no other try is made. The outbox keeps no group id, so a row is the group's by what it
  * carries: a reminder's key (`reminder:<user>:<group>:…`), a link into the
  * group (`/app/groups/<id>`: join requests, assistants, staff changes,
  * reminders), or an invite of the group's (`groupInvite:<id>:…`,
@@ -143,12 +144,26 @@ const skipGroupMail = (tx: Tx, groupId: string) =>
         like(outbox.idempotencyKey, `${kind}:${id}:%`),
       ),
     );
+    const pending = eq(outbox.status, "pending");
+    // One statement for both statuses: Postgres rechecks a row it waited for,
+    // so one that changes between them meanwhile isn't missed.
     await db
       .update(outbox)
-      .set({ status: "skipped", lastError: "groupDeleted", updatedBy: SYSTEM_USER.id, updatedAt: sql`now()` })
+      .set({
+        status: sql`CASE WHEN ${pending} THEN 'skipped' ELSE ${outbox.status} END`,
+        lastError: sql`CASE WHEN ${pending} THEN 'groupDeleted' ELSE ${outbox.lastError} END`,
+        // The purge goes by `sent_at`, so a skipped row needs one.
+        sentAt: sql`CASE WHEN ${pending} THEN now() ELSE ${outbox.sentAt} END`,
+        html: sql`CASE WHEN ${pending} THEN '' ELSE ${outbox.html} END`,
+        text: sql`CASE WHEN ${pending} THEN '' ELSE ${outbox.text} END`,
+        // LEAST ignores a null: an earlier expiry stays.
+        expiresAt: sql`CASE WHEN ${pending} THEN ${outbox.expiresAt} ELSE LEAST(${outbox.expiresAt}, now()) END`,
+        updatedBy: SYSTEM_USER.id,
+        updatedAt: sql`now()`,
+      })
       .where(
         and(
-          eq(outbox.status, "pending"),
+          inArray(outbox.status, ["pending", "sending"]),
           or(
             like(outbox.idempotencyKey, `reminder:%:${groupId}:%`),
             sql`position(${`/app/groups/${groupId}`} in ${outbox.text}) > 0`,

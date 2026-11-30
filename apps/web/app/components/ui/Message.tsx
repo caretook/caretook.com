@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useMessageText } from "~/lib/i18n/errorText";
 
 /** What a message or notice says: an error is announced at once, the others politely. */
 export type MessageTone = "error" | "success" | "warning" | "info";
@@ -32,9 +33,10 @@ export function Message({
   /** Data hooks (`data-*`). */
   [attr: `data-${string}`]: string | undefined;
 }) {
+  const said = useMessageText();
   return (
     <p {...data} role={toneRole(tone)} className={`text-sm empty:hidden ${TEXT[tone]} ${className}`.trim()}>
-      {children}
+      {tone === "error" ? said(children) : children}
     </p>
   );
 }

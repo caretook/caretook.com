@@ -11,11 +11,13 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { authClient } from "~/lib/auth/auth-client";
 import { sessionChanged } from "~/lib/auth/sessionEpoch";
 import { authMessages, newPasswordProblem, requestFailure } from "~/lib/auth/authMessages";
+import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { formString } from "~/lib/core/form";
 import { rpc } from "~/lib/core/rpc";
 import { requireSession } from "~/lib/auth/session";
 import { waitForMembership } from "~/lib/care-groups/members.sync";
-import { AuthCard, ErrorMessage, StatusMessage, useSubmitOnce } from "../AuthCard";
+import { enterApp } from "~/lib/i18n/language";
+import { AuthCard, ErrorMessage, StatusMessage } from "../AuthCard";
 import { LegalAgreement } from "../LegalAgreement";
 import {
   invitedLine,
@@ -61,6 +63,7 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
       ({ data }) => (data ? { email: data.user.email, name: data.user.name } : null),
       () => null,
     ),
+    enterApp(),
   ]);
   // If this read fails the box stays hidden: the server still refuses the
   // accept with `legalRequired`, and the form then shows it.

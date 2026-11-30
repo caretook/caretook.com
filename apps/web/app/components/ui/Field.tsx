@@ -5,6 +5,7 @@ import { useId } from "react";
 import { fieldControl, fieldControlClass } from "./fieldIds";
 import { RequiredLabel } from "./Required";
 import { FIELD_ERROR, FIELD_HELP, FIELD_LABEL, FIELD_WARNING } from "./styles";
+import { useMessageText } from "~/lib/i18n/errorText";
 
 /**
  * A labelled form control with optional help, and an error line or (while
@@ -44,6 +45,7 @@ export function Field({
   className?: string;
   children: (control: FieldControl) => ReactNode;
 }) {
+  const said = useMessageText();
   const id = useId();
   const control: FieldControl = {
     ...fieldControl(id, { help: !!help, error: !!error, warning: !!warning, required }),
@@ -58,7 +60,7 @@ export function Field({
       )}
       {error ? (
         <p id={`${id}-error`} className={FIELD_ERROR}>
-          {error}
+          {said(error)}
         </p>
       ) : (
         warning && (

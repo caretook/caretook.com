@@ -32,6 +32,7 @@ import {
   isUnusual,
   VITALS,
 } from "../timeline/vitals";
+import { quickEntryKind } from "../../../i18n/en/labels/assistant";
 
 // Quick entry: one line ("bp 130/85 hr 72, gave metformin, pain 4 left
 // knee") read as assistant actions, one part per comma, semicolon or "and",
@@ -134,19 +135,10 @@ export type QuickEntryReading = {
 export type QuickEntryPart = { text: string; readings: QuickEntryReading[] };
 export type QuickEntryResult = { parts: QuickEntryPart[] };
 
-export const KIND_LABELS: Record<QuickEntryKind, string> = {
-  vital: "Vital",
-  symptom: "Symptom",
-  dose: "Dose",
-  note: "Note",
-  event: "Event",
-  todo: "Todo",
-  medication: "New medication",
-  provider: "New provider",
-};
+export const KIND_LABELS: Record<QuickEntryKind, string> = quickEntryKind;
 
 /** Kind prefixes: `v: …` is always a vital, `t: …` a todo. */
-const PREFIXES: Record<string, ActionKind> = {
+export const PREFIXES: Record<string, ActionKind> = {
   n: "note",
   e: "event",
   s: "symptom",
@@ -252,7 +244,7 @@ const VITAL_KEYWORD_WORDS = [...new Set(VITAL_WORDS.flatMap(([words]) => words))
   (a, b) => b.length - a.length,
 );
 
-const DOSE_VERBS: Record<string, DoseStatus> = {
+export const DOSE_VERBS: Record<string, DoseStatus> = {
   give: "given",
   gave: "given",
   given: "given",
@@ -401,7 +393,7 @@ const DOSE_FILLER = new Set([
 ]);
 
 /** The start of words for things felt or reported (symptoms). */
-const SYMPTOM_STEMS = [
+export const SYMPTOM_STEMS = [
   "pain",
   "ache",
   "achy",
@@ -464,7 +456,7 @@ const SYMPTOM_STEMS = [
   "burning",
   "bleed",
   "bruis",
-];
+] as const;
 
 const LEADING_SYMPTOM_FILLER = new Set([
   ...FILLER,

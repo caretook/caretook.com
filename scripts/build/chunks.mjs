@@ -30,6 +30,18 @@
 // the root route: then no chunk cycle runs a module before its imports. A
 // helper a public page reaches stays out, so those pages never fetch them.
 //
+// Each area's label maps (packages/data/src/i18n/en/labels/<area>.ts) are leaf
+// modules read by screens and by the lazy Spanish chunk, whose dependencies the
+// entry lists: alone they'd be a chunk each, so they share two, `labels` (what
+// the /app layout reads) and `labels-pages` (the rest). Having no imports,
+// one can't be in a chunk cycle, so a helper may import it.
+//
+// Two kinds never join a helper group, whatever the graph says: the English
+// text (packages/data/src/i18n/) and `RichText.tsx` and `entryDisplay.ts`, which
+// bring text with them. `app-helpers` is in the app group, so a namespace there
+// would load on every /app page rather than with the routes that use it.
+// `pnpm build:budget` checks what they hold (budget.json's `textIn`).
+//
 // Which icons a module uses: `import { Pill } from "lucide-react"` resolves to
 // lucide's barrel, which imports every icon, so the module graph alone can't
 // tell. The plugin reads each module's named imports and the barrel's exports
@@ -50,12 +62,20 @@ export function routeKind(path) {
 const OURS = /[\\/](apps[\\/]web[\\/]app|packages[\\/][\w-]+[\\/]src)[\\/]/;
 /** A route's own module (`route.tsx`) or a build id with a query (React Router's route chunks, virtual modules). */
 const ROUTE_OR_QUERY = /[\\/]routes[\\/](.*[\\/])?route\.tsx|\?/;
+/** Text, and what brings it along: never in a helper group (the labels have their own, below). */
+const TEXT =
+  /[\\/](packages[\\/]data[\\/]src[\\/]i18n[\\/]|apps[\\/]web[\\/]app[\\/]lib[\\/](i18n[\\/]RichText\.tsx|timeline[\\/]entryDisplay\.ts)(\?|$))/;
 /** What the entry and the root route load, before any route. */
 const STARTUP = /[\\/]apps[\\/]web[\\/]app[\\/](root|entry\.client)\.tsx(\?|$)/;
 /** The /app and group layouts: every /app page loads them. */
 const SHELL = /[\\/]routes[\\/]app[\\/](layout|groups[\\/]layout)[\\/]route\.tsx(\?|$)/;
 /** The first /app load: the shell, then the timeline or /app's home. */
 const LANDING = /[\\/]routes[\\/]app[\\/](layout|groups[\\/]layout|groups[\\/]timeline|home)[\\/]route\.tsx(\?|$)/;
+
+/** An area's label maps (not the index, which brings them all). */
+const LABELS = /[\\/]packages[\\/]data[\\/]src[\\/]i18n[\\/]en[\\/]labels[\\/](?!index\.)(\w+)\.ts$/;
+/** The areas whose labels the /app layout reads. A list: the module graph can't tell, its barrels reach them all. */
+const LAYOUT_LABELS = ["carePeriods", "conditions", "medicationTypes", "providers", "roles", "timeline", "vitals"];
 
 /** Whether a module's static importers lead up to a module matching `target`. */
 export function reaches(target, id, getModuleInfo) {
@@ -76,7 +96,7 @@ export function reaches(target, id, getModuleInfo) {
 
 /**
  * The helper group a module joins ("app-helpers", "landing-helpers"), else null:
- * our own non-route code that only the app reaches, that the first /app load
+ * our own non-route code (not text) that only the app reaches, that the first /app load
  * reaches, and whose imports are each loaded at startup or a helper too.
  */
 export function helperGroups() {
@@ -92,18 +112,27 @@ export function helperGroups() {
     deciding.add(id);
     const outer = assumed;
     assumed = false;
-    const kinds = OURS.test(id) && !ROUTE_OR_QUERY.test(id) ? pageKinds(id, get) : new Set();
+    const kinds = OURS.test(id) && !ROUTE_OR_QUERY.test(id) && !TEXT.test(id) ? pageKinds(id, get) : new Set();
     const yes =
       kinds.size === 1 &&
       kinds.has("app") &&
       reaches(LANDING, id, get) &&
-      (get(id)?.importedIds ?? []).every((dep) => reaches(STARTUP, dep, get) || helper(dep, get));
+      (get(id)?.importedIds ?? []).every(
+        (dep) => LABELS.test(dep) || reaches(STARTUP, dep, get) || helper(dep, get),
+      );
     deciding.delete(id);
     if (!yes || !assumed || deciding.size === 0) memo.set(id, yes);
     assumed = outer || (yes && assumed && deciding.size > 0);
     return yes;
   };
   return (id, get) => (helper(id, get) ? (reaches(SHELL, id, get) ? "app-helpers" : "landing-helpers") : null);
+}
+
+/** The chunk an area's label maps join ("labels" when the /app layout reads them, else "labels-pages"), else null. */
+export function labelGroup(id) {
+  const area = LABELS.exec(id)?.[1];
+  if (!area) return null;
+  return LAYOUT_LABELS.includes(area) ? "labels" : "labels-pages";
 }
 
 /** A React Router client route module (its build id carries this query). */
@@ -229,6 +258,13 @@ export function clientChunks() {
       iconsGroup("icons-public", 2),
       iconsGroup("icons-marketing", 1),
       iconsGroup("icons", 0),
+      ...["labels", "labels-pages"].map((name) => ({
+        name: (id) => (labelGroup(id) === name ? name : null),
+        debugName: name,
+        test: LABELS,
+        includeDependenciesRecursively: false,
+        priority: 0,
+      })),
       ...["app-helpers", "landing-helpers"].map((name) => ({
         name: (id, ctx) => (helperOf(id, (m) => ctx.getModuleInfo(m)) === name ? name : null),
         debugName: name,

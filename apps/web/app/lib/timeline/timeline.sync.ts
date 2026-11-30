@@ -19,9 +19,8 @@ import {
 import { and, eq, isNull } from "drizzle-orm";
 import { invalid as invalidAs } from "../core/api";
 import { changedColumns } from "../core/changedColumns";
-import { isEntryKind } from "./entryDisplay";
 import { addSymptomTypeIn } from "./symptomTypes.sync";
-import { TIMELINE_KINDS } from "./timelineFilters";
+import { isTimelineKind, TIMELINE_KINDS } from "./timelineFilters";
 import { noteUpdates, timelineEntries } from "../sync/schema";
 import {
   DEVICE_FUTURE_SKEW_MS,
@@ -121,7 +120,7 @@ export type EntryRow = {
  * build can't show (a kind from a newer app version, a half-synced row).
  */
 export const toTimelineEntry = (row: EntryRow): TimelineEntry | null => {
-  if (!isEntryKind(row.kind) || !row.occurred_at || !row.group_id) return null;
+  if (!isTimelineKind(row.kind) || !row.occurred_at || !row.group_id) return null;
   return {
     id: row.id,
     groupId: row.group_id,
@@ -846,8 +845,7 @@ export const removeEntry = async (db: SyncDb, id: string): Promise<RemoveEntryRe
           ),
         );
       // Its todos stay, and so do their link rows: readers join
-      // live entries, so the link just stops showing. The server clears an
-      // old client's `event_id` (`releaseEvent`).
+      // live entries, so the link just stops showing.
     }
   });
   return { ok: true, kept };

@@ -13,10 +13,10 @@ Small tooling fixes: scripts, checks, tests and flakes. There is no PRD: this pl
 
 **History:** earlier hand-offs and landed waves' rows are in [`plans/fixes-tooling-history.md`](fixes-tooling-history.md) (`risa status-trim`).
 
-- **Run of 2026-11-29 (evening, dispatcher):** synced dev; two new waiting flakes, B-1122 (resetStaging int test timed out at 60 s) and B-1137 (medicationTags filter, an extra URL param; a recurrence after slice 129). **Wave 23:** slices 131 (B-1122) and 132 (B-1137), both opus. Neither touches fixes-ui's hot files. Slice 131: the wipe's N² cost came from `timeline_entry_rescheduled_to_fk`'s ON DELETE SET NULL with no index on `(group_id, rescheduled_to)` (10k leftover entries: 5.5 s to 0.6 s); migration 0058 adds a partial index (renumber on a clash at landing); the test stays quarantined (`scripts/ci/quarantine.txt`) until `risa ci` clears it. To fold: data-layer.md (a foreign key's check needs an index on its key columns). Slice 132: a real bug in `ui/SearchFilterBar` (slice 129's open case): a keystroke during a filter choice's transition built its search from the stale rendered location and wrote the old `status` back; it now reads the router's pending or current location (via `UNSAFE_DataRouterContext`, as `useSheetExit` does); a new test reproduces it; B-1137's quarantine entry stays for `risa ci`. To fold: ui-kit.md.
-- **Wave 23 landed** (2026-11-29) as 5632b9a through PR #441 at full (run 46305932023 green on c627b6a3; after `risa sync --force` for the live B-1103 brake notice, a components recheck 46306724966 on the synced tip 20d9d43; **Codex out of credits: not reviewed**, landed `--no-review`); to-test/2026-11-29-1537-fixes-tooling.md. Folded data-layer.md and ui-kit.md (trimmed to budget). Land refuses a PR head behind the local tip: run `risa pr` after a sync.
-- **Idle hand-over:** no slice in flight after wave 23; nothing waiting, so the run closed with `risa rm`.
-- **Waiting triaged items:** none beyond wave 23's.
+- **Wave 25** (new run, dispatcher, 2026-11-30; landing mode unchanged: run everything through): slices 136 (B-1225, opus) and 137 (B-1228, opus), side by side. No overlap with fixes-bug's (`routes/account/verify-email/`) or fixes-nit's hot files. Both agents spawned. Slice 137 handed off (d46419cee; its slice check passed; merged): `entriesOf` and `todosOf` order by id, no assertion changed; the flake was not reproduced. Slice 136 (merged): the flake was the group layout's live queries still owed a result at 300 ms (run 46358191123's log; the old test failed 10 of 10 under 20x throttle, the new one passed 10 of 10); the test settles first, then starts the ticker; `settle` untouched. Follow-up filed: B-1229 (onboardingUser.int.test.ts's unordered reads), for a later wave. Components run 46362553058 green on deea4872c (both quarantined tests passed in it); no dev sync needed, no browser checks apply; nothing to fold (tests only). **Landed** (2026-11-30) as 5b6e22b56 through PR #500 at components, on an unsynced tip (**Codex out of credits: not reviewed**, `--no-review`); to-test/2026-11-30-0102-fixes-tooling.md; report filed; slice worktrees removed.
+- **Wave 26** (2026-11-30, a fresh session after an interruption; `land --resume` found no journal, `risa sync` needed no merge): slice 138 (B-1229, opus) handed off (09612bc30; slice check passed) and merged (c81bdb52d): `othersRows` orders its five reads by id, assertion unchanged; the order failure was not reproduced; `sessionIds` holds at most one session where compared, so `emailChangeVerify.int.test.ts` is unchanged (read, not run). Full run 46364225427 green on 65770624a (the proposal, for the seeds path); no dev sync needed, no browser checks apply; nothing to fold (tests only). **Landed** (2026-11-30) as PR #502 at full, on an unsynced tip (**Codex out of credits: not reviewed**, `--no-review`); to-test/2026-11-30-0117-fixes-tooling.md; report a639 filed; slice worktree removed.
+- **Run closed** (2026-11-30, after wave 26): no slice in flight and nothing waits for this topic. Next run: ingest, sync, then wave 27 (slice 139 on). The worktree is removed (`risa rm fixes-tooling`).
+- **Waiting triaged items:** none (B-459 and B-780 are parked, not for this topic by the user's word of 2026-11-27).
 - **Watch:** wait on a check with `risa wait check`; confirm any failure alone 3x before calling it a flake. Agent shells need Node 24 first on PATH (`$HOME/.nvm/versions/node/v24.*/bin`).
 - Gotchas: this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`).
 
@@ -1342,3 +1342,71 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain
 
 - First show the cause (which key is extra, and the race that leaves it: a filter write landing after the assertion, a stale param kept by `ui/SearchFilterBar`, or the test reading before navigation settles), then fix that cause in the test or, if the screen keeps a param it should drop, in the screen. `ui/SearchFilterBar` is shared: change it only if the screen is wrong, and say so. No longer timeout alone.
 - Component test: the file passes; run it under a temporary `{ repeats: n }` (Vitest 5 has no `--repeat`) and give the count in the hand-off.
+
+## Wave 24
+
+Two CI flakes and one end-to-end step's scope. Tests only, unless a flake's cause is in the screen. Quarantine entries stay for `risa ci` to clear.
+
+### Slice 133: the weekly medication chart's navigation test reads the settled week (B-1156)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/medications.md · Tests: component · Blocked by: none · Check: apps/web/app/routes/app/groups/medications/print/print.browser.test.tsx
+
+`print.browser.test.tsx` "the weekly chart Next, Previous and This week move it by a week; a start day of its own shows that week" flaked in CI (passed on its rerun; ci-key 68743c62c90f): `expected '2027-06-07' to be '2027-05-31'` at line 299, a poll that never saw the earlier week. The test is quarantined.
+
+- First show the cause (a reasoned reading of the race, or a deterministic failure): a click computed from a stale rendered week, a click swallowed or doubled during a pending navigation, or the test clicking before the previous move settled. Fix that cause, in the screen if a person tapping quickly would hit it, else in the test. No longer timeout alone.
+- Component test: the file passes, the quarantined test included (`CARETOOK_QUARANTINE=run`); run it under a temporary `{ repeats: n }` (Vitest 5 has no `--repeat`) and give the count in the hand-off.
+
+### Slice 134: app-shell.spec's Easy helper step touches only its own entries (B-1178)
+
+Stack: yes · Reads: plans/fixes-rules.md, docs/domain/app-shell.md · Tests: e2e:app-shell · Blocked by: none · Check: scripts/browser-checks/app-shell.spec.mjs
+
+`scripts/browser-checks/app-shell.spec.mjs`, "easy role: the owner's choice reaches the member's device": `mine()` counts caretaker@'s entries with `created_at >= now() - 1 minute`, and the `finally` soft-deletes them all. Run within a minute of `datastore:reset`, the seed rows fall in that window: 158 counted for 1 expected, and 157 seed rows were soft-deleted.
+
+- Scope both the count and the cleanup by the entry's `TAG` text, not by time, so neither can read or change a row the step didn't write.
+- The step still proves what it did (the entry is saved exactly once, on the server). Look for the same time-window cleanup elsewhere in `scripts/browser-checks/`; fix one of the same shape only if it's a line or two, else list it in the hand-off.
+- Show in the hand-off that the step passes right after `pnpm datastore:reset` (within the minute) and that no seed row is soft-deleted afterwards (the count before and after), in the slice's own database only.
+
+### Slice 135: the care period delete test waits for the queued delete (B-1205)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/care-periods.md · Tests: component · Blocked by: none · Check: apps/web/app/routes/app/groups/period/period.browser.test.tsx
+
+`period.browser.test.tsx` "deleting Delete asks first, saying the period before runs on; then the list, without it, and the delete is queued" failed once in CI (components, run 46341332374) and passed on the rerun (46342256667); the branch didn't touch the file.
+
+- Read the failing run's log first (`gh run view 46341332374 --log-failed`; if it has gone, say so) and quote its assertion. Then show the cause (a read before the render or the queued write, or a live query that hadn't emitted) and fix it in the test, or in the screen if the screen is wrong. No longer timeout alone. If no cause can be shown, say so rather than guess at a fix.
+- Component test: the file passes; run it under a temporary `{ repeats: n }` (Vitest 5 has no `--repeat`) and give the count in the hand-off.
+
+## Wave 25
+
+Two CI flakes, tests only unless a flake's cause is in the code under test. Quarantine entries stay for `risa ci` to clear.
+
+### Slice 136: the device's never-settling test survives a slow runner (B-1225)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md · Tests: component · Blocked by: none · Check: apps/web/test/device.browser.test.tsx
+
+`device.browser.test.tsx` "settle a screen that never stops changing: settle times out, saying why" flaked in CI (found by prd/account-security-5; passed on its rerun; ci-key 2eb749149e31): settle rejected with "settle: the screen didn't settle wit…", but not the expected full message, whose reason is "the screen kept changing (the DOM changed in every frame)". The test is quarantined.
+
+- Read the failing run's log first if it can be found (`gh run list --branch prd/account-security-5`), and quote the message settle gave; if it has gone, say so. Then read `settle` in `apps/web/test/device.ts*` and show the cause: which other reason it can report for a ticking screen on a loaded runner (an untaken frame, pending queries, a budget used up before enough frames were seen), and whether that reason is true or misleading. Fix it in the test, or in `settle` if its message is wrong. `settle` is shared by every component test: a change there must not loosen what it waits for, and say so in the hand-off.
+- The test still proves that settle rejects on a screen that never stops changing, naming the limit and that reason. No longer timeout alone.
+- Component test: the file passes, the quarantined test included (`CARETOOK_QUARANTINE=run`); run it under a temporary `{ repeats: n }` (Vitest 5 has no `--repeat`), and once under CPU load, and give the counts in the hand-off.
+
+### Slice 137: the assistantAction tests read entries and todos in a fixed order (B-1228)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/data-layer.md, docs/domain/assistant.md · Tests: integration · Blocked by: none · Check: packages/data/src/services/assistantAction.int.test.ts
+
+`assistantAction.int.test.ts` "assistantActionService.run refuses a deleted condition, another group's and an unknown one, writing nothing" flaked in CI (run 46360247385): the same two entries came back in the other order, because the test's `entriesOf` (line 68) selects with no ORDER BY and the test compares with `toEqual`. `todosOf` has the same shape. The test is quarantined.
+
+- Order both helpers' reads by id. Look through the file for a test that relied on the insertion order the unordered read happened to give (an index into the result, a `toEqual` on a list of kinds) and make it order-independent or sort explicitly; don't weaken an assertion to "contains" where it said "exactly".
+- Any other unordered read compared with `toEqual` in the same file is in scope; elsewhere, list it in the hand-off.
+- Integration test: the file passes, the quarantined test included (`CARETOOK_QUARANTINE=run`).
+
+## Wave 26
+
+### Slice 138: the onboarding account's seed test reads other accounts' rows in a fixed order (B-1229)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/data-layer.md · Tests: integration · Blocked by: none · Check: packages/data/src/db/seeds/onboardingUser.int.test.ts
+
+`othersRows` in `onboardingUser.int.test.ts` selects five tables (users, groups, members, accounts, sessions) with no ORDER BY, and the test compares it before and after the reset with `toEqual`, so a changed row order alone fails it. Found by reading (slice 137), not reproduced. `sessionIds` in `packages/auth/src/emailChangeVerify.int.test.ts` has the same shape.
+
+- Order each of the five reads by its table's primary key. The assertion stays exact (`toEqual`), over every row.
+- `sessionIds`: confirm from the test and the code under test how many sessions its users can have where it is compared. Only where there can be two or more, order it by id; with at most one, leave the file unchanged and say so in the hand-off.
+- Integration test: `onboardingUser.int.test.ts` passes (and `emailChangeVerify.int.test.ts`, if touched).

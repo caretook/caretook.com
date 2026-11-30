@@ -1,0 +1,60 @@
+import type { common } from "../en/common";
+import type { Translation } from "../namespace";
+
+// The same regions as en/common.ts.
+export default {
+  ns: "common",
+  reviewed: false,
+  text: {
+    // Shared by every area.
+    language: {
+      label: "Idioma",
+      failed: "No pudimos cargar ese idioma. Revisa tu conexión y vuelve a intentarlo.",
+    },
+    kit: {
+      cancel: "Cancelar",
+      chooseDate: "Elegir una fecha",
+      clearFilter: "{{label}}: quitar este filtro",
+      clearFilters: "Quitar filtros",
+      close: "Cerrar",
+      discard: "Descartar",
+      discardMessage: "Lo que cambiaste aquí no se guardará.",
+      discardTitle: "¿Descartar los cambios?",
+      dismiss: "Cerrar el aviso",
+      filter: "Filtrar",
+      filtersOn: "Filtros activos",
+      filterOn: "Filtrar, {{count}} en uso",
+      goBack: "Volver",
+      hourOf: "{{label}}: hora",
+      keepEditing: "Seguir editando",
+      minuteOf: "{{label}}: minutos",
+      nextMonth: "Mes siguiente",
+      noMatches: "Sin resultados",
+      noTime: "Sin hora",
+      previousMonth: "Mes anterior",
+      remove: "Quitar {{label}}",
+      slow: "Esto está tardando.",
+      typeToSearch: "Escribe para buscar",
+      undo: "Deshacer",
+      via: "mediante {{name}}",
+    },
+    time: {
+      today: "Hoy",
+      yesterday: "Ayer",
+      tomorrow: "Mañana",
+      justNow: "hace un momento",
+      inPlace: "{{time}} en {{place}}",
+      and: "{{first}} y {{last}}",
+    },
+    errors: {
+      generic: "Algo salió mal",
+      forbidden: "No tienes permiso para hacer eso.",
+      signedOut: "Tu sesión terminó. Inicia sesión de nuevo.",
+    },
+    // App frame and care groups.
+    // Timeline.
+    // Medications.
+    // Planner side.
+    // The rest of the app.
+  },
+} satisfies Translation<typeof common>;

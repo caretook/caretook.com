@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { checkBudget, chunkName, formatTable, formatViolation, isRouteModule, packageOf } from "./budget.mjs";
-import { buildListing, parseRouteManifest } from "./manifest.mjs";
+import {
+  checkBudget,
+  chunkName,
+  formatTable,
+  formatViolation,
+  isRouteModule,
+  namespaceOf,
+  packageOf,
+  repoPath,
+} from "./budget.mjs";
+import { buildListing, parseRouteManifest, textImportersOf } from "./manifest.mjs";
 
 const budget = {
   forbidden: ["@tiptap/", "yjs", "y-", "prosemirror-", "@powersync/"],
@@ -134,6 +143,78 @@ describe("checkBudget: chunk shape (B-960, B-966)", () => {
     // The root route and our shared code aren't route modules.
     expect(isRouteModule("/r/apps/web/app/root.tsx")).toBe(false);
     expect(isRouteModule("/r/apps/web/app/lib/core/api.ts")).toBe(false);
+  });
+});
+
+describe("checkBudget: our own files and text", () => {
+  const en = (name) => `/r/packages/data/src/i18n/en/${name}.ts`;
+  const liveNow = "/r/apps/web/app/lib/live-notes/liveNow.ts";
+  const page = "/r/apps/web/app/routes/app/groups/todos/route.tsx";
+  const rules = { textIn: { entry: ["common"], app: ["common", "frame"] } };
+  const withText = (modules) => ({ ...listing({ "app.js": { gzip: 50, modules } }), textImporters: {} });
+
+  it("reports a namespace outside textIn, and who in the group imports it", () => {
+    const l = { ...withText([liveNow, en("todos")]), textImporters: { [en("todos")]: [liveNow, page] } };
+    const v = checkBudget(l, rules);
+    expect(v).toEqual([
+      {
+        kind: "text",
+        group: "app",
+        chunk: "app.js",
+        namespace: "todos",
+        importers: ["apps/web/app/lib/live-notes/liveNow.ts"],
+      },
+    ]);
+    expect(formatViolation(v[0])).toBe(
+      "app: app.js contains the text of todos (not in textIn), imported by apps/web/app/lib/live-notes/liveNow.ts",
+    );
+  });
+
+  it("passes an allowed namespace, the label maps, and one only a route's chunk holds", () => {
+    const l = {
+      ...withText([en("common"), en("frame"), en("labels/vitals")]),
+      modules: { "app.js": [en("frame")], "todos.js": [page, en("todos")] },
+    };
+    expect(checkBudget(l, rules)).toEqual([]);
+  });
+
+  it("reports an app namespace in the entry, and a module of app-helpers that imports one", () => {
+    const inEntry = listing({ "entry.js": { gzip: 60, modules: [en("frame")] } });
+    expect(checkBudget(inEntry, rules).map((v) => [v.group, v.namespace])).toEqual([["entry", "frame"]]);
+    // What the helpers import loads with the group, whichever chunk it's in.
+    const helpers = {
+      ...listing({ "assets/app-helpers-C2lmwHLk.js": { gzip: 1, modules: [liveNow] }, "t.js": { gzip: 1, modules: [en("todos")] } }),
+      groups: { app: ["assets/app-helpers-C2lmwHLk.js", "t.js"] },
+      textImporters: { [en("todos")]: [liveNow, page] },
+    };
+    expect(checkBudget(helpers, rules)).toMatchObject([{ chunk: "t.js", importers: [repoPath(liveNow)] }]);
+  });
+
+  it("reports a forbidden file of ours by its path in the repo", () => {
+    const pattern = "apps/web/app/lib/i18n/RichText.tsx";
+    const l = withText([`/Users/x/apps/r/.loops/1/${pattern}`]);
+    expect(checkBudget(l, { forbidden: [pattern], forbiddenIn: ["entry", "app"] })).toMatchObject([
+      { kind: "forbidden", group: "app", chunk: "app.js", pattern },
+    ]);
+  });
+
+  it("tells a namespace from a label map and everything else", () => {
+    expect(namespaceOf(en("common"))).toBe("common");
+    expect(namespaceOf(en("labels/vitals"))).toBeNull();
+    expect(namespaceOf("/r/packages/data/src/i18n/es/common.ts")).toBeNull();
+    expect(repoPath("/r/node_modules/a/packages/b/src/c.js")).toBe("/r/node_modules/a/packages/b/src/c.js");
+  });
+
+  it("looks through the index for a namespace's importers, by the names they use", () => {
+    const index = "/r/packages/data/src/i18n/index.ts";
+    const words = "/r/packages/data/src/domain/words.ts";
+    const modules = {
+      [en("todos")]: { importers: [index, words] },
+      [index]: { importers: [liveNow, page] },
+      [liveNow]: { importers: [], code: `import { todos } from "x"; todos;` },
+      [page]: { importers: [], code: `import { common } from "x"; common;` },
+    };
+    expect(textImportersOf([en("todos"), liveNow], (id) => modules[id])).toEqual({ [en("todos")]: [liveNow, words] });
   });
 });
 

@@ -4,16 +4,22 @@
 
 ## Status
 
-**From the user:** (none yet)
+**From the user:**
 
-| Slice | Wave | State   | Merge into `prd/code-health-10` (slice commits) |
-| ----- | ---- | ------- | ----------------------------------------------- |
-| 1     | 1    | planned |                                                 |
-| 2     | 1    | planned |                                                 |
-| 3     | 1    | planned |                                                 |
-| 4     | 1    | planned |                                                 |
-| 5     | 1    | planned |                                                 |
-| 6     | 2    | planned |                                                 |
+- 2026-11-29 (start prompt): "Landing mode: run everything through."
+
+**Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
+
+**Now:** wave 1 landed in dev as 1c14635ae (PR #455, run 46320722867). Wave 2 (slice 6, guard and docs) is landing as PR #458: run 46321745757 green at components, and the synced tip bb1e02b6 rechecked green; both `--no-review`, Codex out of credits. B-1078 done. After the landing: the report, then `risa rm code-health-10-6` and `risa rm code-health-10` last. `verify-email` stays out (PRD).
+
+| Slice | Wave | State  | Merge into `prd/code-health-10` (slice commits) |
+| ----- | ---- | ------ | ----------------------------------------------- |
+| 1     | 1    | merged | f97666722 (0d1e221c8)                           |
+| 2     | 1    | merged | 394914f03 (0afc6650e)                           |
+| 3     | 1    | merged | 928312fb4 (35873906c)                           |
+| 4     | 1    | merged | 702feccdb (2a4b31cf7)                           |
+| 5     | 1    | merged | f65d5f9c1 (894279047)                           |
+| 6     | 2    | merged | 77a1764be (b238fa0ef)                           |
 
 **Backlog:** claim B-1078 when the first slice starts and `risa backlog done` it after slice 6.
 

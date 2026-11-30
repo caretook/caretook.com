@@ -221,7 +221,7 @@ describe("tag reads", { timeout: 120_000 }, () => {
       kinds: ["todo"],
     });
     expect(none.structuredContent).toMatchObject({ tagFound: true, items: [] });
-    expect(textOf(none)).toBe("Nothing of those kinds carries cardiology prep.");
+    expect(textOf(none)).toBe(`Nothing of those kinds carries cardiology prep (id ${w.tags.cardio.id}).`);
   });
 
   it("tagged_items: pages of 50", async () => {

@@ -3,10 +3,9 @@ import {
   conditionChange,
   conditionChangeDetailsZSchema,
   conditionChangeId,
-  conditionChangeText,
-  conditionSinceWords,
   withManagersChange,
 } from "./conditionChange";
+import { conditionChangeText, conditionSinceWords } from "./conditionChangeText";
 import { medicationChangeId } from "../medications/medication";
 
 const DIABETES = {

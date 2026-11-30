@@ -1,7 +1,10 @@
+import { createPortal } from "react-dom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createRoutesStub } from "react-router";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
+import { render } from "vitest-browser-react";
 
+import { applyLanguage } from "./lib/i18n/language";
 import { Layout, links } from "./root";
 
 // The document head's install tags, on every page.
@@ -26,5 +29,32 @@ describe("the root document", () => {
     expect(content("apple-mobile-web-app-capable")).toBe("yes");
     expect(content("apple-mobile-web-app-title")).toBe("Caretook");
     expect(content("apple-mobile-web-app-status-bar-style")).toBe("default");
+  });
+});
+
+describe("the document's language", () => {
+  const Stub = createRoutesStub([{ path: "/", Component: () => <Layout>{null}</Layout> }]);
+  const frame = document.createElement("iframe");
+  afterEach(() => {
+    frame.remove();
+    document.documentElement.lang = "en";
+  });
+
+  test("is sent as the one on screen", async () => {
+    const sent = () => /<html lang="([^"]*)"/.exec(renderToStaticMarkup(<Stub />))?.[1];
+    expect(sent()).toBe("en");
+    await applyLanguage("es");
+    expect(sent()).toBe("es");
+  });
+
+  test("corrects a page sent in another language, and follows a switch", async () => {
+    // The whole document renders into a frame's; the attribute it corrects is the page's own.
+    document.body.append(frame);
+    document.documentElement.lang = "es";
+    const screen = await render(createPortal(<Stub />, frame.contentDocument as unknown as Element));
+    await expect.poll(() => document.documentElement.lang).toBe("en");
+    await applyLanguage("es");
+    await expect.poll(() => document.documentElement.lang).toBe("es");
+    await screen.unmount();
   });
 });

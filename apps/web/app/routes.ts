@@ -4,6 +4,7 @@ import { isNative } from "../build-target";
 import { adminRoutes } from "./routes/admin/routes";
 import { bookletRoutes } from "./routes/app/groups/booklet/routes";
 import { entryRoutes } from "./routes/app/groups/entry/routes";
+import { jotRoutes } from "./routes/app/groups/jot/routes";
 import { medicationRoutes } from "./routes/app/groups/medications/routes";
 import { newGroupRoutes } from "./routes/app/groups/new/routes";
 import { periodRoutes } from "./routes/app/groups/periods/routes";
@@ -49,6 +50,7 @@ const appRoutes = [
         ...todoRoutes,
         ...setupRoutes,
         ...bookletRoutes,
+        ...jotRoutes,
       ]),
       ...newGroupRoutes,
     ]),

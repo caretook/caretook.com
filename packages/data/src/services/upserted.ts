@@ -14,6 +14,15 @@ export const asCreated = <T>(res: T | AppError): Upserted<T> | AppError =>
 /** An existing row a PUT leaves as it was. */
 export const unchanged = <T>(row: T): Upserted<T> => ({ created: false, row });
 
+/**
+ * What a `createIfAbsent` create returns when it wrote nothing: the PUT is
+ * dropped without a row or an error. A model's own `null` still means a create.
+ */
+export const WROTE_NOTHING = Symbol("caretook:wroteNothing");
+
+/** `null` when a create's result type includes `WROTE_NOTHING`, else no extra answer. */
+type NullIfNothing<C> = typeof WROTE_NOTHING extends C ? null : never;
+
 /** A model's read by id, deleted rows included, as the given actor. */
 type ReadById<T> = (
   id: string,
@@ -26,7 +35,8 @@ type ReadById<T> = (
  * an absent id runs `create`. A present one is read as the actor: one they
  * can't see is refused the same way whether or not it exists, an identity
  * field that differs gets `immutable`'s error, and anything else comes back
- * `unchanged`. Runs inside the caller's transaction.
+ * `unchanged`. A `create` returning `WROTE_NOTHING` makes the answer `null`,
+ * so its caller can drop the PUT. Runs inside the caller's transaction.
  */
 export const createIfAbsent = async <T, C>({
   ctx,
@@ -42,10 +52,14 @@ export const createIfAbsent = async <T, C>({
   id: string;
   create: () => Promise<C | AppError>;
   immutable: (visible: T) => AppError | undefined;
-}): Promise<Upserted<T> | Upserted<C> | AppError> => {
+}): Promise<Upserted<T> | Upserted<Exclude<C, typeof WROTE_NOTHING>> | NullIfNothing<C> | AppError> => {
   const existing = await getById(id, { authUser: SYSTEM_USER, tx, includeDeleted: true });
   if (isError(existing)) return existing;
-  if (!existing) return asCreated(await create());
+  if (!existing) {
+    const res = await create();
+    if (res === WROTE_NOTHING) return null as NullIfNothing<C>;
+    return asCreated(res as Exclude<C, typeof WROTE_NOTHING> | AppError);
+  }
 
   const visible = await getById(id, { authUser: ctx.authUser, tx, includeDeleted: true });
   if (isError(visible)) return visible;

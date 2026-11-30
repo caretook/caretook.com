@@ -1,9 +1,11 @@
 import type { ContactPhone, ContactValues, SharedField } from "@caretook/data/schema";
 import type { ContactAction } from "../providers/contactActions";
+import { formString } from "../core/form";
 
 import { callAction, mailtoHref, mapsHref, textAction } from "../providers/contactActions";
 import type { SharedContact } from "@caretook/data/domain";
 import { SHARED_FIELDS } from "@caretook/data/domain";
+import { sharedField } from "@caretook/data/labels/profiles";
 
 // Members' contact details on a group's Members page (profiles): what each
 // member shares with the group (the synced `member_contact_share` row) as
@@ -11,11 +13,7 @@ import { SHARED_FIELDS } from "@caretook/data/domain";
 // so web:unit tests it.
 
 /** What each shareable field is called. */
-export const SHARED_FIELD_LABELS: Record<SharedField, string> = {
-  phones: "Phone numbers",
-  email: "Contact email",
-  address: "Address",
-};
+export const SHARED_FIELD_LABELS: Record<SharedField, string> = sharedField;
 
 /** Below the choices: where the values come from, and that nothing else is shown. */
 export const SHARING_HELP = "Only what you tick is shown to this group. Your sign-in email is never shown.";
@@ -170,10 +168,9 @@ export const SHARING_FIELD = { share: "share", relationship: "relationship" } as
 
 /** Your choices in a submitted sharing form, as `careGroup.updateMySharing` takes them. */
 export const sharingFromForm = (form: FormData) => {
-  const relationship = form.get(SHARING_FIELD.relationship);
   return {
     sharedFields: SHARED_FIELDS.filter((field) => form.getAll(SHARING_FIELD.share).includes(field)),
-    relationship: typeof relationship === "string" ? relationship : "",
+    relationship: formString(form, SHARING_FIELD.relationship),
   };
 };
 

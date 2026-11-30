@@ -1,5 +1,6 @@
 import type { ConnectorScope } from "@caretook/data/schema";
 
+import { formString } from "../../../../../lib/core/form";
 import { isManagerRole, isOwnerRole } from "@caretook/data/permissions";
 import { CONNECTOR_READ_ONLY_BY_OWNER_LABEL, CONNECTOR_SCOPE_LABELS } from "@caretook/data/schema";
 
@@ -64,7 +65,7 @@ export const assistantsIntent = (form: FormData): AssistantsIntent | null => {
     const readOnly = form.get("readOnly");
     if (readOnly === "on" || readOnly === "off") return { intent, readOnly: readOnly === "on" };
   }
-  const id = form.get("id");
-  if (intent === "disconnect" && typeof id === "string" && id) return { intent, id };
+  const id = formString(form, "id");
+  if (intent === "disconnect" && id) return { intent, id };
   return null;
 };

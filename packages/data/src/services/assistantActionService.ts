@@ -7,6 +7,7 @@ import type {
   DueDose,
   DueDoses,
   DueMedication,
+  HistoryPass,
   IntervalRule,
   EntryEditAction,
   SheetDoseOutcome,
@@ -30,6 +31,7 @@ import {
   dueDoses,
   duePasses,
   intervalSlotAt,
+  isIntervalPassSlot,
   slotIdReach,
   FALLBACK_TIME_ZONE,
   givenAllWrites,
@@ -37,6 +39,7 @@ import {
   isSymptomDetails,
   normalizeSchedule,
   passRoundId,
+  scheduleWithPasses,
   SHEET_DOSE_MARKS_MAX,
   sheetDoseMarkZSchema,
   sheetDoseOutcomes,
@@ -140,7 +143,7 @@ type ConditionPlan =
   | { type: "addCondition"; input: Parameters<typeof recipientConditionService.create>[1] }
   | { type: "updateCondition"; id: string; patch: Parameters<typeof recipientConditionService.update>[2] }
   | { type: "resolveCondition"; id: string };
-/** A todo, and the event it's linked to: a link row, never `todo.event_id`. */
+/** A todo, and the event it's linked to by a link row. */
 type TodoPlan = { input: Parameters<typeof todoService.create>[1]; entryId: string | null };
 type Plan =
   | { index: number; rows: (EntryPlan | LoggedDose)[] }
@@ -231,6 +234,20 @@ const future = (kind: string, occurredAt: string, now: Date) =>
 /** Postgres timestamptz text → ISO 8601, so the due-doses core compares like with like. */
 const toIso = (value: string) => new Date(value).toISOString();
 
+/**
+ * The medications `dueDoses` and `lastAnswers` read: the current ones, and any
+ * changed since `changesFrom` (one stopped since then has doses that answered
+ * the rounds of an interval med time). The device's `dueMedicationsQuery`
+ * takes the same ones, so both find the same rounds and slot ids.
+ */
+const dueMedicationsOf = (
+  medications: readonly (DueMedication & { updatedAt: string })[],
+  changesFrom: Date,
+): DueMedication[] =>
+  medications
+    .filter((m) => m.status === "current" || new Date(m.updatedAt) >= changesFrom)
+    .map((m) => ({ ...m, createdAt: m.createdAt ? toIso(m.createdAt) : null }));
+
 /** A medication the member can see in the group, live and current, or why not. */
 const currentMedication = async (ctx: ServiceContext, tx: Tx, groupId: string, id: string) => {
   const medication = await medicationModel.getById(id, { ...ctx, tx });
@@ -277,11 +294,11 @@ const passDoses = async (
   const from = startOfDay(addDays(dayInZone(when, timeZone), -1), timeZone).toISOString();
   const doses = await dosesSince(ctx, tx, groupId, from);
   if (isError(doses)) return doses;
-  const dueMedications = medications.data.map((m): DueMedication => ({
-    ...m,
-    createdAt: m.createdAt ? toIso(m.createdAt) : null,
-  }));
-  const lastAnswers = await lastAnswersOf(ctx, tx, groupId, dueMedications, from);
+  const dueMedications = dueMedicationsOf(
+    medications.data,
+    startOfDay(addDays(dayInZone(when, timeZone), -2), timeZone),
+  );
+  const lastAnswers = await lastAnswersOf(ctx, tx, groupId, dueMedications, passes.data, from);
   if (isError(lastAnswers)) return lastAnswers;
   // From two days back, the first day the matching reaches.
   const changes = await timelineEntryService.scheduleChanges(
@@ -353,7 +370,8 @@ const slotDoseIds = async (
   passTime: string,
   seen: ReadonlySet<string>,
 ): Promise<(string | null)[] | AppError> => {
-  const slotIds = doses.map((dose) => doseSlotIdFor(dose, { timeZone, passTime }));
+  // Only an interval slot's dose has its moment: its id keys by it.
+  const slotIds = doses.map((dose) => doseSlotIdFor(dose, { timeZone, passTime, byMoment: !!dose.slotAt }));
   const wanted = [...new Set(slotIds.filter((id): id is string => !!id && !usedDoseIds.has(id)))];
   if (!wanted.length) return slotIds.map(() => crypto.randomUUID());
   const locked = await timelineEntryModel.lockIds(wanted, tx);
@@ -395,7 +413,9 @@ const saysTheSame = (
  * interval, the instance the dose would answer, else the answered one it
  * comes after (`intervalSlotAt`). With one, the dose names it and takes its id
  * (`doseSlotIdFor`, with the schedule's `slotIdReach`: an interval dose's is
- * keyed by its instance's moment). A repeat is the same
+ * keyed by its instance's moment). A medication in an interval med time is read
+ * through it (`scheduleWithPasses`), with the group's others: they share its
+ * rounds. A repeat is the same
  * answer for the slot with the same amount and note (`saysTheSame`): it is the
  * dose already there (`logged`). The same answer saying something different is
  * a real extra dose: it still names the slot, so its own retry is a repeat, on
@@ -412,8 +432,7 @@ const scheduledDose = async (
   action: Extract<AssistantAction, { type: "logDose" }>,
 ): Promise<{ logged: string } | { id: string; named: SlotName } | null | AppError> => {
   const { groupId, timeZone, usedDoseIds } = setting;
-  const { schedule } = medication;
-  if (schedule.type === "asNeeded") return null;
+  if (medication.schedule.type === "asNeeded") return null;
   const when = new Date(action.occurredAt);
   const filter = { groupId: { type: "eq" as const, value: groupId } };
   // Every row: a page stops at 100, deleted passes counted (B-987).
@@ -424,18 +443,26 @@ const scheduledDose = async (
     includeDeleted: true,
   });
   if (isError(passes)) return passes;
+  const schedule = scheduleWithPasses(medication.schedule, passes.data);
   const today = dayInZone(when, timeZone);
+  let dueMedications: DueMedication[] = [medication];
+  // A round is read over every medication in its med time.
+  if (passes.data.some((p) => p.timing)) {
+    const medications = await medicationModel.list({ ...ctx, tx, filter });
+    if (isError(medications)) return medications;
+    dueMedications = dueMedicationsOf(medications.data, startOfDay(addDays(today, -2), timeZone));
+  }
   const changes = await timelineEntryService.scheduleChanges(
     { ...ctx, tx },
     { groupId, from: startOfDay(addDays(today, -2), timeZone).toISOString() },
   );
   if (isError(changes)) return changes;
   const answersFrom = startOfDay(addDays(today, -1), timeZone).toISOString();
-  const lastAnswers = await lastAnswersOf(ctx, tx, groupId, [medication], answersFrom);
+  const lastAnswers = await lastAnswersOf(ctx, tx, groupId, dueMedications, passes.data, answersFrom);
   if (isError(lastAnswers)) return lastAnswers;
-  const slotsWith = (doses: readonly DueDose[]) =>
-    dueDoses({
-      medications: [medication],
+  const slotsWith = (doses: readonly DueDose[]) => {
+    const due = dueDoses({
+      medications: dueMedications,
       passes: passes.data,
       doses,
       lastAnswers,
@@ -443,6 +470,8 @@ const scheduledDose = async (
       now: when,
       timeZone,
     });
+    return { ...due, matched: due.matched.filter((s) => s.medication.id === medication.id) };
+  };
   const readDoses = () =>
     dosesSince(ctx, tx, groupId, startOfDay(addDays(today, -2), timeZone).toISOString());
 
@@ -453,17 +482,20 @@ const scheduledDose = async (
     if (isError(doses)) return doses;
     slot = intervalSlotFor(slotsWith, doses, schedule, action, when);
   } else {
-    const schedule = slotsWith([]);
+    const due = slotsWith([]);
     const off = (at: string) => Math.abs(new Date(at).getTime() - when.getTime());
-    slot = schedule.matched
-      .filter((s) => off(s.at) <= schedule.windowMinutes * 60_000)
+    // A round from before its med time went back to a clock time isn't one of its slots.
+    slot = due.matched
+      .filter((s) => !isIntervalPassSlot(s) && off(s.at) <= due.windowMinutes * 60_000)
       .reduce<DoseSlot | null>((best, s) => (!best || off(s.at) < off(best.at) ? s : best), null);
   }
   if (!slot) return null;
 
   const named: SlotName = { passId: slot.passId, scheduledFor: slot.time };
   const passTime = passes.data.find((p) => p.id === slot.passId && !p.deletedAt)?.time;
-  const reach = { timeZone, passTime, ...slotIdReach(schedule) };
+  // The slot's kind, as it was then: a clock slot from before its med time became an interval keeps its id.
+  const slotSchedule = slot.medication.schedule;
+  const reach = { timeZone, passTime, ...slotIdReach(slotSchedule) };
   const slotId = doseSlotIdFor(
     { medicationId: medication.id, status: action.status, occurredAt: when, slotAt: slot.at, ...named },
     reach,
@@ -476,7 +508,7 @@ const scheduledDose = async (
   const doses = await readDoses();
   if (isError(doses)) return doses;
   const sameSlot = (s: DoseSlot) =>
-    schedule.type === "interval" ? s.at === slot.at : s.day === slot.day && s.time === slot.time;
+    slotSchedule.type === "interval" ? s.at === slot.at : s.day === slot.day && s.time === slot.time;
   const answer = slotsWith(doses).matched.find(sameSlot)?.dose;
   // The slot's doses with this answer: the one answering it first, then any extra ones naming it.
   const sameAnswer = doses.filter(
@@ -510,20 +542,26 @@ const PLANNED_DOSE_ID = "planned";
 const intervalSlotFor = (
   slotsWith: (doses: readonly DueDose[]) => DueDoses,
   doses: readonly DueDose[],
-  rule: IntervalRule,
+  rule: IntervalRule & { passId?: string | null },
   action: Extract<AssistantAction, { type: "logDose" }>,
   when: Date,
 ): DoseSlot | null => {
   const planned: DueDose = {
     id: PLANNED_DOSE_ID,
     occurredAt: when.toISOString(),
-    details: { medicationId: action.medicationId, status: action.status, scheduledFor: null },
+    details: {
+      medicationId: action.medicationId,
+      status: action.status,
+      scheduledFor: null,
+      // As it'll be written: in an interval med time, for its rounds, not a clock slot from before.
+      passId: rule.passId ?? null,
+    },
   };
   const matched = slotsWith([...doses, planned]).matched;
   return (
     matched.find((s) => s.dose?.id === PLANNED_DOSE_ID) ??
     intervalSlotAt(
-      matched.filter((s) => s.dose),
+      matched.filter((s) => s.dose && isIntervalPassSlot(s) === !!rule.passId),
       rule,
       when.getTime(),
     )
@@ -532,17 +570,25 @@ const intervalSlotFor = (
 
 /**
  * `dueDoses`' `lastAnswers` for these medications: each interval one's doses
- * before `before` (ISO 8601) from its latest sure answer on. No read when none
- * is an interval.
+ * before `before` (ISO 8601) from its latest sure answer on, one in an interval
+ * med time by that med time's rule. No read when none is an interval.
  */
 const lastAnswersOf = (
   ctx: ServiceContext,
   tx: Tx,
   groupId: string,
   medications: readonly DueMedication[],
+  passes: readonly Pick<HistoryPass, "id" | "timing">[],
   before: string,
 ): Promise<DueDose[] | AppError> =>
-  timelineEntryService.lastAnswers({ ...ctx, tx }, { groupId, medications, before });
+  timelineEntryService.lastAnswers(
+    { ...ctx, tx },
+    {
+      groupId,
+      medications: medications.map((m) => ({ ...m, schedule: scheduleWithPasses(m.schedule, passes) })),
+      before,
+    },
+  );
 
 /** The group's live doses from `from` on, as the due-doses core reads them. */
 const dosesSince = async (ctx: ServiceContext, tx: Tx, groupId: string, from: string) => {
