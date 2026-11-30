@@ -24,7 +24,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 | Slice | Item   | State   | Merge |
 | ----- | ------ | ------- | ----- |
-| 144   | B-1220 | written |       |
+| 144   | B-1220 | started |       |
 
 **Wave 53 landed** (2026-11-29): PR #483 (dev a8249d0be), Codex out of credits (--no-review), CI components green on c7822703 (run 46347712384; the first, 46346568248, stopped on a hang, noted on B-752); unsynced tip, merge typechecked. Browser checks by name: sign-in, invites, marketing, session-end, first-sync, app-shell, ui pass. To-test `2026-11-29-2240-fixes-bug.md`. Merged: 136 B-1206 (5baa255ac), 137 B-1197 (26b94d709). 138 (B-1208) cancelled. Docs folded (marketing, ui-kit). Report filed with B-1197's values. Slice worktrees removed. B-1195 closed by default (a616).
 
