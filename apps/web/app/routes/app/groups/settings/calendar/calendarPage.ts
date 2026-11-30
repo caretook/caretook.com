@@ -21,9 +21,6 @@ export type CalendarCardProps = {
  */
 export type CardAction = (args: { groupId: string; form: FormData }) => Promise<ActionResult>;
 
-export const OFFLINE_CALENDAR =
-  "Needs a connection to load these settings. A change you make here is sent when you're back online.";
-
 /** The generic default, said before the switch. */
 export const detailsExplained = (recipient: string) =>
   `Emails, your calendar feed and Google Calendar say only "Event for ${recipient}", the time and a link back to Caretook.`;
