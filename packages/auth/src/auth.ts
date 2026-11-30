@@ -27,6 +27,7 @@ import {
   connectorTokens,
 } from "./connectors";
 import { isDisabledEmail, isDisabledUser, noSession, wrongCode, wrongPassword } from "./disabled";
+import { refuseTakenAddress } from "./emailChange";
 import {
   sendChangeEmailConfirmation,
   sendResetPassword,
@@ -193,7 +194,8 @@ const refuseTrustedDevice = (path: string, body: unknown) =>
  * request's query says (B-140): a revoked session can't open a new sync
  * connection. The path is matched exactly (liveSession.ts). A password
  * change ends the other sessions, and a second factor never trusts the device
- * (above). Sign-in counts toward our limits
+ * (above). An address change's link whose new address was taken meanwhile is
+ * an expired one (emailChange.ts). Sign-in counts toward our limits
  * and refuses a disabled account (above).
  */
 const beforeHooks = (limits: AuthLimits) =>
@@ -204,6 +206,8 @@ const beforeHooks = (limits: AuthLimits) =>
     if (changePassword) return { context: { body: changePassword } };
     const verify = refuseTrustedDevice(ctx.path, ctx.body);
     if (verify) return { context: { body: verify } };
+    const expired = await refuseTakenAddress(ctx);
+    if (expired) return { context: { query: expired } };
     await limitRegistration(limits, ctx.path, ctx.headers);
     const answer = await limitSignIn(limits, ctx.path, ctx.body);
     if (answer) return ctx.json(answer);
