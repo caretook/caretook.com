@@ -19,10 +19,7 @@ const HOMES = ["timeline/timeline.sync.ts"];
 const SWEPT = "swept in code-health-7";
 
 const EXCEPTIONS: Record<string, string> = {
-  "assistant/quickEntry.sync.ts": SWEPT,
-  "profiles/conditions.sync.ts": SWEPT,
   "tags/tags.sync.ts": SWEPT,
-  "todos/entryTodos.sync.ts": SWEPT,
   "todos/todos.sync.ts": SWEPT,
 };
 

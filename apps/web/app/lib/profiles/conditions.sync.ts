@@ -4,7 +4,7 @@ import type {
   ConditionStatus,
   RecipientConditionContentInput,
 } from "@caretook/data/schema";
-import type { ActionResult } from "../core/api";
+import type { ActionResult, Refusal } from "../core/api";
 import type { ConditionLike, ConditionState } from "./conditions";
 import type { SyncDb } from "../sync/index";
 import type { LocalQuery } from "../timeline/timeline.sync";
@@ -19,6 +19,7 @@ import {
 } from "@caretook/data/schema";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { useMemo } from "react";
+import { invalid, refuse } from "../core/api";
 import { conditionState } from "./conditions";
 import { newProviderRow } from "../providers/providers.sync";
 import { useLiveQuery } from "../sync/index";
@@ -29,7 +30,7 @@ import {
   recipientConditions,
   timelineEntries,
 } from "../sync/schema";
-import { forbidden, groupFor, nowTimestamp, readRows, WRITER_ROLES } from "../timeline/timeline.sync";
+import { canWrite, forbidden, nowTimestamp, readRows } from "../timeline/timeline.sync";
 
 // The recipient's conditions on this device: local queries
 // for `useLiveQuery` and loaders, and local writes that validate with the
@@ -196,22 +197,11 @@ export function useConditionNames(groupId: string, initial: { name: string }[]):
 // Writes
 // ---------------------------------------------------------------------------
 
-type Refusal = Extract<ActionResult, { ok: false }>;
 export type ConditionWriteResult = { ok: true; id: string } | Refusal;
 
-const refuse = (error: string, issues: Refusal["issues"] = []): Refusal => ({ ok: false, error, issues });
-const invalid = (error: { issues: { path: PropertyKey[]; message: string }[] }): Refusal =>
-  refuse(
-    "Check the condition and try again",
-    error.issues.map(({ path, message }) => ({ path: path.map(String).join("."), message })),
-  );
+const CONDITION_INVALID = "Check the condition and try again";
 const conditionMissing = refuse("That condition is gone. It may have been deleted.");
 export const HAS_CONDITIONS_MESSAGE = "Remove the conditions on file before recording No known conditions.";
-
-const canWrite = async (db: SyncDb, groupId: string) => {
-  const group = await groupFor(db, groupId);
-  return !!group?.role && WRITER_ROLES.includes(group.role);
-};
 
 const recipientOf = async (db: SyncDb, groupId: string) => {
   const [row] = await readRows<ConditionStatusRow>(db, conditionStatusQuery(groupId));
@@ -457,7 +447,7 @@ export const addCondition = async (
   const recipient = await recipientOf(db, groupId);
   if (!recipient) return refuse("This care group has no care recipient yet");
   const parsed = recipientConditionContentZSchema.safeParse(input);
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) return invalid(CONDITION_INVALID, parsed.error);
 
   const id = crypto.randomUUID();
   const plan = await planProviders(
@@ -528,10 +518,10 @@ export const updateCondition = async (
   if (!existing) return conditionMissing;
   if (!(await canWrite(db, existing.groupId))) return forbidden as Refusal;
   const checked = recipientConditionUpdateZSchema.safeParse(patch);
-  if (!checked.success) return invalid(checked.error);
+  if (!checked.success) return invalid(CONDITION_INVALID, checked.error);
   const defined = Object.fromEntries(Object.entries(checked.data).filter(([, v]) => v !== undefined));
   const merged = recipientConditionContentZSchema.safeParse({ ...existing, ...defined });
-  if (!merged.success) return invalid(merged.error);
+  if (!merged.success) return invalid(CONDITION_INVALID, merged.error);
 
   const plan = await planProviders(
     db,

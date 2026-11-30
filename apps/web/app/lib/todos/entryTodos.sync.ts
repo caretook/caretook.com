@@ -4,6 +4,7 @@ import type { LocalQuery } from "../timeline/timeline.sync";
 
 import { entryTodoId } from "@caretook/data/schema";
 import { eq } from "drizzle-orm";
+import { refuse } from "../core/api";
 import { timelineEntryTodos } from "../sync/schema";
 import { forbidden, groupFor, nowTimestamp, readRows } from "../timeline/timeline.sync";
 import { isTodoWriter } from "@caretook/data/domain";
@@ -61,8 +62,6 @@ export const openCountsByEntry = (rows: readonly OpenTodoCountRow[]) =>
 // Writes
 // ---------------------------------------------------------------------------
 
-type Refusal = Extract<ActionResult, { ok: false }>;
-const refuse = (error: string): Refusal => ({ ok: false, error, issues: [] });
 const entryMissing = refuse("That entry is gone. It may have been deleted.");
 const todoMissing = refuse("That todo is gone. It may have been deleted.");
 
