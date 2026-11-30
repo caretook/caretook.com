@@ -1,10 +1,12 @@
 import type { PlanSeries, SeriesEditChange } from "@caretook/data/series";
 
+import { common, events } from "@caretook/data/i18n";
 import { ruleFrom } from "@caretook/data/series";
 import { useState } from "react";
 import { Field, FormFooter, Message, Sheet, TimeSelect, ToggleField } from "~/components/ui";
 import { choiceOfRule } from "~/lib/appointments/repeatChoice";
 import { currentHourTime } from "~/lib/core/timeOfDay";
+import { useText } from "~/lib/i18n/useText";
 import { repeatOutcome, RepeatField } from "./RepeatField";
 import { parseRule, ruleText, SERIES_LIMITS } from "@caretook/data/domain";
 
@@ -51,6 +53,8 @@ export function SeriesEditSheet({
   /** Why the last save didn't go through. */
   error?: string | null;
 }) {
+  const t = useText(events);
+  const kit = useText(common);
   const event = series.kind === "event";
   const [title, setTitle] = useState(series.title ?? "");
   const [place, setPlace] = useState(series.place ?? "");
@@ -87,7 +91,7 @@ export function SeriesEditSheet({
   };
 
   return (
-    <Sheet guardChanges isOpen onOpenChange={(open) => !open && onClose()} title="Edit this and later visits">
+    <Sheet guardChanges isOpen onOpenChange={(open) => !open && onClose()} title={t("series.title")}>
       <form
         className="space-y-4"
         data-series-edit
@@ -96,7 +100,12 @@ export function SeriesEditSheet({
           save();
         }}
       >
-        <Field label="Title" kind="input" required={event} error={missingTitle ? "Enter a title" : undefined}>
+        <Field
+          label={t("series.name")}
+          kind="input"
+          required={event}
+          error={missingTitle ? t("series.nameMissing") : undefined}
+        >
           {(control) => (
             <input
               {...control}
@@ -109,7 +118,7 @@ export function SeriesEditSheet({
           )}
         </Field>
         <ToggleField
-          label="All day"
+          label={t("allDay")}
           name="allDay"
           checked={allDay}
           onChange={(e) => setAllDay(e.target.checked)}
@@ -117,7 +126,7 @@ export function SeriesEditSheet({
         {!allDay && (
           <div className="flex flex-wrap gap-2">
             <TimeSelect
-              label={event ? "Starts" : "At"}
+              label={event ? t("schedule.starts") : t("series.startsAt")}
               required
               name="startTime"
               className="min-w-0 flex-1"
@@ -126,7 +135,7 @@ export function SeriesEditSheet({
             />
             {event && (
               <TimeSelect
-                label="Ends"
+                label={t("schedule.ends")}
                 name="endTime"
                 optional
                 className="min-w-0 flex-1"
@@ -137,7 +146,7 @@ export function SeriesEditSheet({
           </div>
         )}
         {event && (
-          <Field label="Place" kind="input">
+          <Field label={t("series.place")} kind="input">
             {(control) => (
               <input
                 {...control}
@@ -151,11 +160,9 @@ export function SeriesEditSheet({
           </Field>
         )}
         <RepeatField choice={choice} onChange={setChoice} timing={timing} kind={kind} />
-        <p className="text-muted text-sm">
-          Visits from this one on change. Past visits, and ones changed on their own, stay as they are.
-        </p>
+        <p className="text-muted text-sm">{t("series.help")}</p>
         {error && <Message tone="error">{error}</Message>}
-        <FormFooter submitLabel="Save" cancel={{ label: "Cancel", onCancel: onClose }} />
+        <FormFooter submitLabel={t("series.save")} cancel={{ label: kit("kit.cancel"), onCancel: onClose }} />
       </form>
     </Sheet>
   );

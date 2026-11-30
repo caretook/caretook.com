@@ -23,6 +23,7 @@ import {
   toDisplay,
   VITAL_TYPES,
   VITALS,
+  withUnit,
   doseSlotsBetween,
   missedDoseCounts,
   changeText,
@@ -130,10 +131,6 @@ const dayText = (iso: string, { timeZone, now }: Pick<VisitPrepData, "timeZone" 
     ? format(locale, "day", day).format(date)
     : format(locale, "dayOfYear", { ...day, year: "numeric" }).format(date);
 };
-
-const withUnit = (text: string, unit: string) =>
-  // "97%", "18/min" attach; "98.6 °F", "74 bpm" take a space.
-  unit === "" ? text : unit === "%" || unit.startsWith("/") ? `${text}${unit}` : `${text} ${unit}`;
 
 const shown = (field: VitalFieldSpec, value: number, units: UnitChoices, words: Words) =>
   toDisplay(field, value, units).toLocaleString(localeIn(words), {
