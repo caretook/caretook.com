@@ -196,3 +196,8 @@ export { recordTagService };
 
 import * as groupLimitService from "./groupLimitService";
 export { groupLimitService };
+
+// Not in `services`: it reads many tables and has no model of its own.
+import * as exportService from "./exportService";
+export { exportService };
+export type { AccountExport } from "./exportService";
