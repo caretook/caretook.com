@@ -141,7 +141,9 @@ test("a jump link scrolls the same way", async () => {
 describe.each(["light", "dark"] as const)("the header's current page link in %s", (theme) => {
   test("is 4.5:1 or more in the bar", async () => {
     await openMarketing("/faq", { width: 1280, theme });
-    const current = await found(() => document.querySelector<HTMLElement>('header nav a[aria-current="page"]'));
+    const current = await found(() =>
+      document.querySelector<HTMLElement>('header nav a[aria-current="page"]'),
+    );
     await expect.element(current).toBeVisible();
     await expect.poll(() => textContrast(current)).toBeGreaterThanOrEqual(4.5);
   });
@@ -150,7 +152,9 @@ describe.each(["light", "dark"] as const)("the header's current page link in %s"
     await motion("reduce");
     const { screen } = await openMarketing("/faq", { theme });
     await userEvent.click(screen.getByRole("button", { name: "Menu" }));
-    const current = await found(() => document.querySelector<HTMLElement>('[data-marketing-menu] a[aria-current="page"]'));
+    const current = await found(() =>
+      document.querySelector<HTMLElement>('[data-marketing-menu] a[aria-current="page"]'),
+    );
     await expect.element(current).toBeVisible();
     await expect.poll(() => textContrast(current)).toBeGreaterThanOrEqual(4.5);
   });
