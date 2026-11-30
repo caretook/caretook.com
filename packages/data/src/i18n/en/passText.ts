@@ -1,6 +1,6 @@
 import { defineNamespace } from "../namespace";
 
-// What the app's first load says of med times (medicationPass, intervalRule): apart from medicationText, which loads with the screens that show doses.
+// What med times say (medicationPass, intervalText): apart from medicationText, which loads with the screens that show doses.
 export const passText = defineNamespace("passText", {
   removed: "Removed med time",
   due_one: "every hour, from the due time",

@@ -35,7 +35,7 @@ export function textImportersOf(ids, getModuleInfo) {
   for (const id of ids) {
     const namespace = namespaceOf(id);
     if (namespace === null) continue;
-    const named = new RegExp(`\\b${namespace.replace(/^.*\//, "")}\\b`);
+    const named = new RegExp(`(import|export)\\s*\\{[^}]*\\b${namespace.replace(/^.*\//, "")}\\b`);
     const users = new Set();
     const seen = new Set([id]);
     const queue = [id];
@@ -45,9 +45,8 @@ export function textImportersOf(ids, getModuleInfo) {
         if (seen.has(importer)) continue;
         seen.add(importer);
         // Past a barrel the graph alone can't tell which names a module takes: its code does.
-        if (from !== id && !named.test(getModuleInfo(importer)?.code ?? "")) continue;
         if (/[\\/]index\.ts$/.test(importer)) queue.push(importer);
-        else users.add(importer);
+        else if (from === id || named.test(getModuleInfo(importer)?.code ?? "")) users.add(importer);
       }
     }
     found[id] = [...users].sort();
