@@ -34,7 +34,6 @@ const todo = (todoId: string, title: string, v: Partial<LocalTodo> = {}): LocalT
   doneBy: null,
   providerId: null,
   medicationId: null,
-  eventId: null,
   deletedAt: null,
   createdAt: at,
   updatedAt: at,

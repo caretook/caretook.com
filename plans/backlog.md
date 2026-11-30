@@ -27,7 +27,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `orchestration-split-4` | done | `orchestration-split-3` | `scripts/loops/`, `scripts/ci/`, `scripts/project/project-data.test.mjs`, `vitest.config.ts`, `docs/agents/project-config.md` | Stage 1d of B-543, before the Risa move: the core's tests stand alone in a copy holding only the core files |
 | `orchestration-split-3` | done | `orchestration-split-2` | `scripts/loops/`, `scripts/backlog/`, `scripts/ci/`, `scripts/project/`, `scripts/deploy/workflows`, `.githooks/`, `package.json`, `vitest.config.ts`, `.github/workflows/`, `docs/`, `apps/web/test/`, `risa.json` | — |
 | `todo-subtasks-2` | done | `todo-subtasks` | `apps/web/app/lib/todos/todoList.ts`, `apps/web/app/lib/todos/plannerTodos.ts`, `apps/web/app/lib/todos/todoStrip.ts`, `apps/web/app/components/todos/`, `apps/web/app/routes/app/groups/todos/`, `apps/web/app/routes/app/groups/planner/`, `apps/web/app/routes/app/groups/timeline/` | — |
-| `fixes-nit` | standing | — | — | plan: plans/fixes-nit-plan.md, rules: plans/fixes-rules.md |
+| `fixes-nit` | standing | — | `packages/auth/src/emails.ts`, `packages/auth/src/changeEmail.int.test.ts`, `apps/web/app/routes/app/groups/entry/`, `apps/web/app/components/entry/` | plan: plans/fixes-nit-plan.md, rules: plans/fixes-rules.md |
 | `test-time-gates` | done | `orchestration-split-2` | `scripts/loops/check-`, `scripts/loops/metrics`, `scripts/loops/land.test.mjs`, `scripts/loops/recover.test.mjs`, `scripts/loops/rotate.test.mjs`, `scripts/loops/dispatch.test.mjs`, `scripts/project/check-body`, `scripts/ci/`, `.github/workflows/ci.yml`, `vitest.config.ts`, `risa.json` | to write (B-837): time limit gates for component tests, unit tests and the local quick check (aim 5 min, warn past 5, fail past 6, slowest files on a breach), with B-772 (trim slow component tests), B-781 (check time apart from waits) and B-370 (guards the quick check always runs). Cut from fixes-tooling by the user 2026-11-26 to run first |
 | `test-time-gates-2` | done | `test-time-gates` | `.github/workflows/ci.yml`, `scripts/ci/tiers`, `scripts/ci/component-durations.json`, `scripts/ci/ci.test.mjs`, `scripts/ci/shards.test.mjs`, `scripts/ci/verdict.test.mjs`, `scripts/ci/browser-job.test.mjs`, `scripts/deploy/workflows.test.mjs`, `scripts/loops/time-gate`, `scripts/loops/recover.test`, `scripts/loops/recover-`, `scripts/loops/rotate.test`, `scripts/loops/rotate-` | — |
 | `tags` | done | `symptom-catalog` | `packages/data/src/db/schema/tags/`, `packages/data/src/services/todoService.ts`, `packages/api/src/syncRegistry.ts`, `powersync/sync-config.yaml`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/tags/`, `apps/web/app/lib/timeline/timelineFilters.ts`, `apps/web/app/lib/timeline/timeline.sync.ts`, `apps/web/app/routes/app/groups/timeline/FilterSheet.tsx`, `apps/web/app/routes/app/groups/timeline/TimelineFilters.tsx`, `apps/web/app/routes/app/groups/timeline/TimelineEntryRow.tsx`, `apps/web/app/routes/app/groups/entry/`, `apps/web/app/routes/app/groups/todo/`, `apps/web/app/routes/app/groups/todos/`, `apps/web/app/components/todos/`, `apps/web/app/routes/app/groups/planner/`, `apps/web/app/routes/app/groups/providers/`, `apps/web/app/routes/app/groups/medications/`, `apps/web/app/routes/app/groups/search/`, `scripts/browser-checks/sync-matrix.mjs` | to write (B-548): group-wide tags on every record, filterable on each list and in search; adds a migration |
@@ -35,7 +35,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `tags-2` | done | `todo-subtasks` | `packages/data/src/db/schema/tags/`, `packages/data/src/services/tagService.ts`, `packages/data/src/db/seeds/tags`, `packages/api/src/syncRegistry.ts`, `powersync/sync-config.yaml`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/tags/`, `apps/web/app/components/tags/`, `apps/web/app/components/ui/tagLook`, `apps/web/app/routes/app/groups/entry/EntryPageHeader.tsx`, `apps/web/app/routes/app/groups/todo/`, `apps/web/app/routes/app/groups/todos/edit/`, `apps/web/app/routes/app/groups/provider/`, `apps/web/app/routes/app/groups/providers/edit/`, `apps/web/app/routes/app/groups/medication/MedicationHeader.tsx`, `apps/web/app/routes/app/groups/medications/MedicationTags.tsx`, `apps/web/app/routes/app/groups/timeline/TimelineEntry`, `apps/web/app/routes/app/groups/timeline/edit/` | — |
 | `todo-subtasks-3` | done | `todo-subtasks-2` | `packages/data/src/db/schema/todos/`, `packages/data/src/services/todoService.ts`, `packages/data/src/services/calendarFeedService.ts`, `packages/data/src/services/calendarSyncService.ts`, `packages/api/src/connectors/tools/upcoming.ts`, `apps/web/app/lib/todos/`, `apps/web/app/components/todos/`, `apps/web/app/routes/app/groups/todos/`, `apps/web/app/routes/app/groups/todo/`, `apps/web/app/routes/app/groups/planner/` | Subtask rework: nested view on the Todos page and the todo's page, + quick add at any level, due-date rules (B-941, B-942, B-943). Held 2026-11-27: the user approves a summary of its plan before it starts; plan by hand (pnpm prd plan), then release. |
 | `todo-links` | done | `todo-subtasks-3` | `apps/web/app/lib/todos/`, `apps/web/app/components/todos/`, `apps/web/app/routes/app/groups/todos/`, `apps/web/app/routes/app/groups/todo/`, `apps/web/app/routes/app/groups/entry/EntryTodos.tsx`, `apps/web/app/routes/app/groups/entry/route.tsx`, `apps/web/app/routes/app/groups/provider/route.tsx`, `apps/web/app/routes/app/groups/medication/route.tsx`, `apps/web/app/lib/core/recentlyViewed.ts`, `apps/web/app/lib/auth/forgetUserData.ts`, `apps/web/app/lib/search/search.sync.ts`, `apps/web/app/lib/search/searchTables.sync.ts`, `packages/data/src/db/schema/search/searchDocument.ts` | Todo link picker on site search (one box, type chips and typed type, richer matching, smart empty state) and quick add todos/subtasks from linkable pages; reuses B-942's quick add |
-| `fixes-tooling` | standing | `test-gates` | — | plan: plans/fixes-tooling-plan.md, rules: plans/fixes-rules.md. **On hold 2026-11-24: paused by the user after wave 6 so UI fixes can run (only one fixes topic at a time).** Its tool items moved to Risa with B-543 (2026-11-27); it keeps Caretook's own tests, flakes and check rules. |
+| `fixes-tooling` | standing | `test-gates` | `apps/web/test/device`, `packages/data/src/services/assistantAction.int.test.ts` | plan: plans/fixes-tooling-plan.md, rules: plans/fixes-rules.md. **On hold 2026-11-24: paused by the user after wave 6 so UI fixes can run (only one fixes topic at a time).** Its tool items moved to Risa with B-543 (2026-11-27); it keeps Caretook's own tests, flakes and check rules. |
 | `fixes-perf` | standing | — | — | plan: plans/fixes-perf-plan.md, rules: plans/fixes-rules.md |
 | `sync-safety-2` | done | `sync-safety` | `packages/data/src/services/medicationService.ts`, `packages/data/src/services/medicationPassService.ts`, `packages/data/src/services/recipientConditionService.ts`, `packages/data/src/services/timelineEntryService.ts`, `packages/data/src/services/todoService.ts`, `packages/data/src/models/todo`, `packages/data/src/db/schema/medications/medication.ts`, `packages/api/src/syncRegistry.ts`, `apps/web/app/lib/todos/`, `apps/web/app/lib/auth/`, `apps/web/app/routes/sign-in.tsx`, `apps/web/app/lib/sync/index.ts` | planned 2026-11-25 (B-295, B-296, B-383, B-384, B-387, B-730; B-805 answered): change-entry times, repeating-todo races, sign-ins and tabs; held after two skeptic send-backs (the user split B-294 off to sync-safety-3); lift with flags=- once the assumed rows are read |
 | `data-rights` | done | — | `packages/data/src/db/schema/core/scrub`, `packages/data/src/db/migrations/`, `packages/data/src/services/careGroupService`, `packages/data/src/services/careGroupInviteService`, `packages/data/src/services/joinRequestService`, `packages/data/src/services/todoService.ts`, `packages/data/src/db/schema/care-groups/careGroupConsent`, `packages/data/src/db/schema/auth/legalAcceptance`, `packages/data/src/db/schema/admin/adminAudit`, `packages/api/src/care-groups/`, `apps/web/app/lib/providers/`, `apps/web/app/lib/medications/`, `apps/web/app/lib/profiles/`, `apps/web/app/lib/todos/`, `apps/web/app/lib/timeline/entryDisplay`, `apps/web/app/lib/appointments/visitPrep`, `apps/web/app/components/entry/`, `apps/web/app/components/providers/`, `apps/web/app/routes/app/groups/entry/`, `apps/web/app/routes/app/groups/periods/`, `apps/web/app/routes/app/groups/provider/`, `apps/web/app/routes/app/groups/medication/`, `apps/web/app/routes/app/groups/profile/`, `apps/web/app/routes/app/groups/todo/`, `apps/web/app/routes/app/groups/todos/`, `apps/web/app/routes/app/groups/timeline/pass/`, `apps/web/app/routes/app/groups/settings/details/`, `scripts/browser-checks/roundtrip.spec.mjs`, `scripts/browser-checks/app-shell.spec.mjs` | plans/data-rights-prd.md; held after two plan send-backs (s49, s51), user chose the carve-out (a243) |
@@ -57,7 +57,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `code-health-5` | done | `code-health-4`, `data-rights`, `account-security-2` | `packages/data/src/services/careGroupMemberService.ts`, `packages/data/src/services/careGroupInviteService.ts`, `packages/data/src/services/careGroupService.ts`, `packages/data/src/services/groupAdminService.ts`, `packages/data/src/services/assistantRequestService.ts`, `packages/data/src/services/calendarSettingService.ts`, `packages/api/src/connectors/connect.ts`, `packages/api/src/connectors/tools/groupOverview.ts`, `packages/api/src/connectors/mcp.int.test.ts`, `apps/web/app/routes/app/groups/settings/details/route.tsx`, `apps/web/app/routes/app/groups/profile/profileWorld.tsx`, `scripts/eslint/role-guard.mjs`, `scripts/eslint/rules.test.mjs` | The services' and API's role-name sweep (B-1060), cut from code-health-4 |
 | `contract-migrations` | done | `data-rights` | `packages/data/src/db/migrations/`, `packages/data/src/services/todoService.ts`, `packages/data/src/services/entryTodoService.ts`, `packages/data/src/services/timelineEntryService.ts`, `packages/data/src/services/appointmentSeriesService.ts`, `packages/data/src/db/schema/appointments/appointmentSeries.ts`, `packages/data/src/db/schema/care-groups/`, `packages/data/src/permissions/care-groups.ts`, `packages/data/src/db/roles/rolesSql.ts`, `packages/api/src/syncRegistry.ts`, `powersync/sync-config.yaml` | **On hold 2026-11-21: planning was burning too much Fable usage (nothing wrong with the topic; B-477).** Contract steps tracked from fixes-nit (B-379): B-455, B-456, B-457. Migrations: run alone in its wave. To write. |
 | `contract-migrations-2` | done | `contract-migrations`, `code-health-4`, `free-limits-2` | `packages/data/src/db/migrations/`, `packages/data/src/db/roles/rolesSql.ts`, `packages/data/src/db/roles/roles.int.test.ts`, `packages/data/src/db/schema/todos/todo.ts`, `packages/data/src/domain/appointments/todoRepeat`, `packages/data/src/domain/todos/todoRules.ts`, `packages/data/src/domain/sync/scrub.ts`, `packages/data/src/db/seeds/todos.ts`, `packages/data/src/db/seeds/tedderFamily.ts`, `apps/web/app/lib/todos/todos.sync.ts`, `packages/api/src/syncEventTodos.int.test.ts` | — |
-| `contract-migrations-3` | — | `contract-migrations-2`, `quick-entry-4`, `code-health-7` | `packages/data/src/db/migrations/`, `packages/data/src/db/roles/rolesSql.ts`, `packages/data/src/db/roles/roles.int.test.ts`, `packages/data/src/services/todo.int.test.ts`, `packages/data/src/services/entryTodo.int.test.ts`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/todos/todos.sync.ts`, `apps/web/app/lib/todos/entryTodos.sync.ts`, `apps/web/app/lib/assistant/quickEntry.sync.ts`, `apps/web/app/lib/timeline/timeline.sync.ts`, `apps/web/app/lib/appointments/appointments.sync.ts`, `packages/api/src/syncRegistry.test.ts` | — |
+| `contract-migrations-3` | done | `contract-migrations-2`, `quick-entry-4`, `code-health-7` | `packages/data/src/db/migrations/`, `packages/data/src/db/roles/rolesSql.ts`, `packages/data/src/db/roles/roles.int.test.ts`, `packages/data/src/services/todo.int.test.ts`, `packages/data/src/services/entryTodo.int.test.ts`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/todos/todos.sync.ts`, `apps/web/app/lib/todos/entryTodos.sync.ts`, `apps/web/app/lib/assistant/quickEntry.sync.ts`, `apps/web/app/lib/timeline/timeline.sync.ts`, `apps/web/app/lib/appointments/appointments.sync.ts`, `packages/api/src/syncRegistry.test.ts` | — |
 | `marketing-2` | done | — | `apps/web/app/routes/marketing/`, `apps/web/public/og-default.png` | Light copy wave before sharing the link (B-417) |
 | `planner-3` | done | `simple-mode` | `packages/data/src/db/schema/todos/`, `packages/data/src/db/schema/assistant/`, `packages/data/src/permissions/todos.ts`, `packages/data/src/services/entryTodoService.ts`, `packages/data/src/services/todoService.ts`, `packages/api/src/syncRegistry.ts`, `packages/api/src/connectors/tools/listTodos.ts`, `powersync/sync-config.yaml`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/todos/`, `apps/web/app/lib/timeline/timeline.sync.ts`, `apps/web/app/lib/appointments/`, `apps/web/app/lib/assistant/quickEntry.sync.ts`, `apps/web/app/components/todos/`, `apps/web/app/components/quick-entry/`, `apps/web/app/routes/app/groups/entry/`, `apps/web/app/routes/app/groups/todo/`, `apps/web/app/routes/app/groups/todos/`, `apps/web/app/routes/app/groups/timeline/TimelineEntryRow.tsx`, `scripts/browser-checks/sync-matrix.mjs` | Replanned 2026-11-23: entries and todos many to many (B-245) and quick entry repeats (B-254). |
 | `inbox-agent` | done | `orchestration-3` | `scripts/backlog/`, `scripts/loops/lib.sh`, `scripts/loops/prd.sh`, `scripts/loops/prompt.sh`, `scripts/loops/tidy`, `scripts/loops/queue`, `scripts/loops/session.sh`, `scripts/loops/sessions.mjs`, `scripts/loops/rotate`, `scripts/loops/bye`, `scripts/loops/dispatch`, `scripts/loops/session`, `scripts/loops/keep-alive`, `scripts/loops/open-session` | Replanned 2026-11-23 (16d3b807): inbox agent on fast Opus, origin/dev writes, duplicate checks, auto archive, always-on session, bye for every role (B-425, B-435, B-474, B-515, B-551). Next up (B-406) dropped; priority stays with the backlog session. |
@@ -236,7 +236,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1043 | feature | triaged | quick-entry-find |  | Quick entry find, switch and contact: 'find <text>' opens search, 'switch to <group>', 'call <provider>' opens the dialer |
 | B-1044 | feature | triaged | quick-entry-find |  | Quick entry 'go to <provider or medication>' by name (after moving the parser's name matchers into the assistant domain) |
 | B-1046 | bug | in-progress | fixes-bug | prd/fixes-bug | Timeline sometimes renders blank: only the Today header and vitals summary show, the rest of the… |
-| B-1063 | chore | ready | contract-migrations-3 | prd/contract-migrations-3 | Drop the todo.event_id column and take todo off REPLICATION_WHOLE_TABLES |
+| B-1063 | chore | landed | contract-migrations-3 | prd/contract-migrations-3 | Drop the todo.event_id column and take todo off REPLICATION_WHOLE_TABLES |
 | B-1075 | change | triaged | code-health-14 |  | Derive the remaining hand-typed device row types (about 84) from the device schema with code-health-3's DeviceRow helper |
 | B-1076 | change | landed | code-health-7 | prd/code-health-7 | Device writers onto the shared refuse, invalid and canWrite (medications, todos, tags, appointments, assistant, entry todos, conditions, care periods): empties code-health-3's refusals guard |
 | B-1077 | change | triaged | code-health-11 |  | Services onto the one invalid (about 23 left): empties code-health-3's invalid guard in serviceLayout.test.ts |
@@ -246,7 +246,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1109 | bug | staging | fixes-bug |  | CI: scripts/project/project-data.test.mjs: this checkout's project data passes the tool's project-data check fails on d… |
 | B-1120 | bug | staging | fixes-bug | prd/fixes-bug | Weekly sheet lays out each day by the present schedule only, not the timing that day had, so a mid-week schedule change (clock or interval) prints wrong lines for the earlier days |
 | B-1121 | change | staging | fixes-ui | prd/fixes-ui | Name Jot in the marketing copy: the features page's quick-entry section and the home page's one-line logging line say Jot (B-1083's marketing half) |
-| B-1123 | chore | in-progress | contract-migrations-3 | prd/contract-migrations-3 | Take todo.event_id out of the device schema (apps/web/app/lib/sync/schema.ts), TodoRow and LocalTodo in todos.sync.ts, the browser-test fixtures and DEVICE_ONLY_COLUMNS in syncRegistry.test.ts |
+| B-1123 | chore | landed | contract-migrations-3 | prd/contract-migrations-3 | Take todo.event_id out of the device schema (apps/web/app/lib/sync/schema.ts), TodoRow and LocalTodo in todos.sync.ts, the browser-test fixtures and DEVICE_ONLY_COLUMNS in syncRegistry.test.ts |
 | B-1125 | bug | staging | fixes-bug | prd/fixes-bug | Todo Undo toast closed with its x: a tick within 10 s still joins the old offer and reads 'Done: 2 to-dos' |
 | B-1126 | bug | staging | fixes-ui | prd/fixes-ui | Jot window jumps up and cuts off its top when the keyboard opens (installed PWA only) |
 | B-1128 | bug | staging | fixes-ui | prd/fixes-ui | Jot doesn't focus its input on open; the user should be able to type at once |
@@ -339,11 +339,13 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1219 | bug | landed | fixes-bug | prd/fixes-bug | CI's hang watchdog keeps a stray timer for a file run in two zone projects, failing the shard once it passes 300 s |
 | B-1220 | bug | landed | fixes-bug | prd/fixes-bug | Deleted medication's page still shows Edit and the actions menu, Delete included |
 | B-1221 | bug | landed | fixes-ui | prd/fixes-ui | Marketing jump links' hover text (text-primary) is under 4.5:1 in dark |
-| B-1222 | bug | in-progress | fixes-bug | prd/fixes-bug | With two-factor on, opening a verification link says you're signed in, but Continue leads to sign-in without the code step |
+| B-1222 | bug | ready | fixes-bug | prd/fixes-bug | With two-factor on, opening a verification link says you're signed in, but Continue leads to sign-in without the code step |
 | B-1223 | bug | landed | fixes-bug | prd/fixes-bug | Keyboard focus is lost when a medication's dialog or menu closes because someone else deleted it |
-| B-1224 | bug | triaged | fixes-nit |  | Changing your email: an account that isn't verified would skip the old inbox's approval (no known way to be signed in unverified) |
-| B-1225 | bug | triaged | fixes-tooling |  | CI flake: apps/web/test/device.browser.test.tsx: settle a screen that never stops changing: settle times out, saying why |
-| B-1226 | bug | triaged | fixes-nit |  | Entry page: deleting it yourself can briefly focus the deleted notice before the page leaves |
+| B-1224 | bug | ready | fixes-nit | prd/fixes-nit | Changing your email: an account that isn't verified would skip the old inbox's approval (no known way to be signed in unverified) |
+| B-1225 | bug | in-progress | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/test/device.browser.test.tsx: settle a screen that never stops changing: settle times out, saying why |
+| B-1226 | bug | ready | fixes-nit | prd/fixes-nit | Entry page: deleting it yourself can briefly focus the deleted notice before the page leaves |
+| B-1227 | bug | triaged | fixes-bug |  | Reopening a used verification link while signed out says you're signed in, but Continue leads to sign-in |
+| B-1228 | bug | in-progress | fixes-tooling | prd/fixes-tooling | CI flake: packages/data/src/services/assistantAction.int.test.ts: assistantActionService.run refuses a deleted conditio… |
 
 ## Items
 
@@ -966,7 +968,7 @@ Asked, unanswered: write to-do rather than todo in the examples; the group's own
 
 ### B-1063 · chore · Drop the todo.event_id column and take todo off REPLICATION_WHOLE_TABLES
 
-- status: ready
+- status: landed
 - prd: contract-migrations-3
 - owner: prd/contract-migrations-3
 - commit: 6744324ca
@@ -1065,10 +1067,10 @@ Asked, unanswered: write to-do rather than todo in the examples; the group's own
 
 ### B-1123 · chore · Take todo.event_id out of the device schema (apps/web/app/lib/sync/schema.ts), TodoRow and LocalTodo in todos.sync.ts, the browser-test fixtures and DEVICE_ONLY_COLUMNS in syncRegistry.test.ts
 
-- status: in-progress
+- status: landed
 - prd: contract-migrations-3
 - owner: prd/contract-migrations-3
-- commit:
+- commit: f6f36fe84
 
 - 2026-11-29 (plan/contract-migrations-2): Device half of B-1062, cut at planning (plans/contract-migrations-2-plan.md): about four slices. Also the releaseEvent comment in apps/web/app/lib/timeline/timeline.sync.ts, the eventId link check in apps/web/app/lib/todos/todos.sync.ts, and quickEntry.sync.ts's eventId: null on the todo row. The todo inputs' eventId (a link) stays unless this topic decides otherwise. No precondition: no stream carries the column.
 - 2026-11-29 (plan/contract-migrations-3): Planned in plans/contract-migrations-3-plan.md: B-1063 is slices 1 to 3 (a612, 2026-11-29: the user chose to drop the column), B-1123 slices 4 to 7.
@@ -1369,6 +1371,7 @@ Asked, unanswered: write to-do rather than todo in the examples; the group's own
 
 - 2026-11-29 (prd/account-security-4): From account-security-4 slice 3: useTwoFactor.ts keeps its own one-request-at-a-time ref because useSubmitOnce is route-local and submits to a route action. One shared double-tap guard per the one-control rule.
 - 2026-11-29 (prd/fixes-nit): fixes-nit orchestrator: held for a later wave; useTwoFactor.ts isn't in dev yet and account-security-4 is running with settings/account/ and sign-in.tsx hot.
+- 2026-11-30 (prd/fixes-nit): fixes-nit orchestrator: account-security-4 landed, but the move touches routes/account/verify-email/, hot for the running fixes-bug (B-1222). Held for a later wave.
 
 ### B-1159 · feature · Interval Med times, part 3: one current-round rule (due now, else the next) for the lookups that pick a round by passId alone (give_pass passDoses, the device's quick-entry give-pass, useQuickEntryPasses, the Dose sheet's asked, log_past_doses roundOf), and the Med time form's Every few hours (B-981, split by the user a561)
 
@@ -1996,10 +1999,10 @@ The legal pages (privacy, terms, health-data-privacy) are NOT part of this: B-35
 
 ### B-1222 · bug · With two-factor on, opening a verification link says you're signed in, but Continue leads to sign-in without the code step
 
-- status: in-progress
+- status: ready
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: 87d572d13
 
 - 2026-11-30 (prd/account-security-5): apps/web/app/routes/account/verify-email/route.tsx: the plain verification's clientLoader checks only the error, never the twoFactorRedirect answer twoFactorGate gives. Fix as sign-in does: go to accountUrls.twoFactor(next). account-security-5's verifyEmail.browser.test.tsx pins today's Continue link; the fix changes that. Found by reading the code, not tried in a browser.
 - 2026-11-30 (prd/fixes-bug): Waits for account-security-5 to land: its branch changes routes/account/verify-email/ and its tests. Wave 58.
@@ -2015,18 +2018,18 @@ The legal pages (privacy, terms, health-data-privacy) are NOT part of this: B-35
 
 ### B-1224 · bug · Changing your email: an account that isn't verified would skip the old inbox's approval (no known way to be signed in unverified)
 
-- status: triaged
+- status: ready
 - prd: fixes-nit
-- owner:
-- commit:
+- owner: prd/fixes-nit
+- commit: e2a07cba0
 
 - 2026-11-30 (prd/account-security-5): Better Auth's changeEmail skips the approval for emailVerified=false. No ordinary unverified session exists; the theoretical one is two simultaneous link/code sign-ins racing past the cleanup lock. A cheap guard: sendVerificationEmail (packages/auth/src/emails.ts) sends nothing for a change-email-verification token when user.emailVerified is false.
 
 ### B-1225 · bug · CI flake: apps/web/test/device.browser.test.tsx: settle a screen that never stops changing: settle times out, saying why
 
-- status: triaged
+- status: in-progress
 - prd: fixes-tooling
-- owner:
+- owner: prd/fixes-tooling
 - commit:
 
 - 2026-11-30 (Robert Bo Davis): [ci-key 2eb749149e31] Flaked (passed on its rerun); found by prd/account-security-5. First failure: Error: expected [Function] to throw error including 'settle: the screen didn\'t settle wit…' but got 'settle: the screen didn\'t settle wit…' at Assertion.__VITEST_REJECTS__ (http://127.0.0.1:34603/node_modules/.vite/vitest/58cf8ec96f1f9266cf3c45bffb8a3488ce3393e3/deps/index.CZzC1gGg-CNxlpHSe.js?v=82d72fc7:2348:33) at Assertion.propertyGetter (http://127.0.0.1:34603/node_modules/.vite/vitest/58cf8ec96f1f9266cf3c45bffb8a3488ce3393e3/deps/chai-C07JUw21.js?v=82d72fc7:1264:24) at Object…
@@ -2034,9 +2037,28 @@ The legal pages (privacy, terms, health-data-privacy) are NOT part of this: B-35
 
 ### B-1226 · bug · Entry page: deleting it yourself can briefly focus the deleted notice before the page leaves
 
-- status: triaged
+- status: ready
 - prd: fixes-nit
+- owner: prd/fixes-nit
+- commit: 2b898a529
+
+- 2026-11-30 (prd/fixes-bug): Found in fixes-bug slice 145 (B-1223), by reading, not tested: useLostFocus waits 3 quiet frames and only a started navigation or fetcher holds it. If the entry's live row drops about 3 frames before removeEntry answers, focus touches the notice. The fix is in EntryPageHeader.
+
+### B-1227 · bug · Reopening a used verification link while signed out says you're signed in, but Continue leads to sign-in
+
+- status: triaged
+- prd: fixes-bug
 - owner:
 - commit:
 
-- 2026-11-30 (prd/fixes-bug): Found in fixes-bug slice 145 (B-1223), by reading, not tested: useLostFocus waits 3 quiet frames and only a started navigation or fetcher holds it. If the entry's live row drops about 3 frames before removeEntry answers, focus touches the notice. The fix is in EntryPageHeader.
+- 2026-11-30 (prd/fixes-bug): Found in slice 146 (B-1222) by reading, not tried: Better Auth answers an already-confirmed address with { status: true, user: null } and makes no session, so verify-email/route.tsx says 'You're signed in' for a link reopened signed out (or Back from the code step, or opened first by a mail scanner). The answer alone can't tell it from a fresh confirm: the page could ask getSession before saying signed in, offering Sign in otherwise.
+
+### B-1228 · bug · CI flake: packages/data/src/services/assistantAction.int.test.ts: assistantActionService.run refuses a deleted conditio…
+
+- status: in-progress
+- prd: fixes-tooling
+- owner: prd/fixes-tooling
+- commit:
+
+- 2026-11-30 (Robert Bo Davis): [ci-key cf358946750e] Flaked (passed on its rerun); found by prd/contract-migrations-3. First failure: AssertionError: expected [ { …(26) }, { …(26) } ] to deeply equal [ { …(26) }, { …(26) } ] at /home/runner/work/caretook.com/caretook.com/packages/data/src/services/assistantAction.int.test.ts:365:31 at process.processTicksAndRejections (node:internal/process/task_queues:104:5) at async file:///home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/vitest@5.1.0_@types+node@24.19.2_@vitest+browser-playwright@5.1.0_@vitest+ui@5.1.0_vite_4ad326831fd8730b7608e0cf2df5ee30/node_mod…
+- 2026-11-30 (prd/contract-migrations-3): Cause, from run 46360247385's log: the same two entries came back in the other order. entriesOf (assistantAction.int.test.ts:68) selects with no ORDER BY and the test compares with toEqual. todosOf has the same shape. Order by id.

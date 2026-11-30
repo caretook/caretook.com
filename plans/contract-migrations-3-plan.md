@@ -8,17 +8,25 @@
 
 **Landing mode:** run everything through; ask only real questions via `risa ask`.
 
-| Slice | Wave | State                                                                      | Merge into `prd/contract-migrations-3` (slice commits) |
-| ----- | ---- | -------------------------------------------------------------------------- | ------------------------------------------------------ |
-| 1     | 1    | merged                                                                     | 31f97da5f (116d51ef2)                                  |
-| 2     | 1    | merged; passes with the column dropped (slice 3's run)                     | 8b4b1fd2f (735abc077)                                  |
-| 3     | 2    | handed off, reviewed (68b6a20b1, migration 0062); merge after wave 1 lands |                                                        |
-| 4     | 1    | merged                                                                     | 5f3e740db (819553fde)                                  |
-| 5     | 1    | merged                                                                     | c9da60938 (cb3a5793d)                                  |
-| 6     | 2    | handed off, reviewed (9b24d10d4); merge after wave 1 lands                 |                                                        |
-| 7     | 3    |                                                                            |                                                        |
+| Slice | Wave | State                                                                  | Merge into `prd/contract-migrations-3` (slice commits) |
+| ----- | ---- | ---------------------------------------------------------------------- | ------------------------------------------------------ |
+| 1     | 1    | merged                                                                 | 31f97da5f (116d51ef2)                                  |
+| 2     | 1    | merged; passes with the column dropped (slice 3's run)                 | 8b4b1fd2f (735abc077)                                  |
+| 3     | 2    | merged (migration 0062)                                                | 9fcffee4c (68b6a20b1)                                  |
+| 4     | 1    | merged                                                                 | 5f3e740db (819553fde)                                  |
+| 5     | 1    | merged                                                                 | c9da60938 (cb3a5793d)                                  |
+| 6     | 2    | merged; `todos.sync.browser.test.tsx` not run by the slice, CI runs it | 4eeb3fe03 (9b24d10d4)                                  |
+| 7     | 3    | merged; lands with wave 2                                              | ce8b6ee9e (4649af18b)                                  |
 
-**Wave 1 gate:** components CI green at b6a8259c4 (run 46356845165), no sync needed; PR, Codex and `risa browser --changed` (roundtrip, live-notes) next; slices 3 and 6 merge only after wave 1 lands.
+**Wave 1 landed** (PR #493, dev 725aef124): CI components green (run 46356845165), roundtrip and live-notes passed, Codex out of credits (`--no-review`). Report filed.
+
+**Wave 2 (3, 6), merged, not landed:** PR #495; CI full green at a972f4915 (run 46358161013), only docs since; `todos.md` folded; B-1063 marked ready. Slices 3 and 6 removed (verdict green).
+
+**Permission denials (tell the user in wave 2's landing report):** the auto mode classifier denied (a) a command that ran `datastore:migrate` and printed a masked line of `packages/data/.env` (the read was never needed); (b) `pnpm datastore:reset` on this worktree's own stack (loop1), as destructive. Nothing ran. The local stack is not migrated to 0062: don't reset or migrate it another way; it's the user's to run or allow.
+
+**Now:** the candidate run on 80e8447ad was green (run 46359199871; 11 of 11 browser checks on CI's own migrated stack). Landing was refused (dev moved); synced, slice 7 merged in, so waves 2 and 3 land together on one new candidate run. Codex out of credits (exit 4): land `--no-review` and say so.
+
+**Next:** `risa ci run candidate --wait`; land (`--tier candidate` or full); `backlog done` both items; report (with the denials above, `fixtureShape` and `worldShape` component files covered by CI); docs; set the topic done; `risa rm contract-migrations-3`.
 
 **Deploy note (slice 3):** Postgres refuses `DROP COLUMN` while a publication column list names it. Staging's deploy of 0aea8f208 succeeded and its `sync-config.yaml` (what `db:roles` writes the list from) lists no `todo.event_id`; from the records, the database was not queried. Migrate runs before `db:roles`, so a database must have had a `db:roles` since `contract-migrations-2`.
 

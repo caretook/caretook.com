@@ -49,9 +49,7 @@ import { entryTodoRow } from "./entryTodos.sync";
 // carePeriods.ts. Writes queue for upload (sync.upload's todoOp), where
 // todoService checks them again. State and order come from todoRules.
 //
-// A todo's events are link rows (`timeline_entry_todo`): this
-// device never writes `todo.event_id` (only the quick-entry runner's
-// `plannedTodo` row still carries it, until it links too). Creating with an
+// A todo's events are link rows (`timeline_entry_todo`). Creating with an
 // event or an entry writes the todo and its link in one local transaction.
 
 // ---------------------------------------------------------------------------
@@ -71,7 +69,6 @@ export type TodoRow = {
   done_by: string | null;
   provider_id: string | null;
   medication_id: string | null;
-  event_id: string | null;
   deleted_at: string | null;
   created_at: string | null;
   updated_at: string | null;
@@ -101,7 +98,6 @@ export type LocalTodo = {
   doneBy: string | null;
   providerId: string | null;
   medicationId: string | null;
-  eventId: string | null;
   deletedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -133,7 +129,6 @@ export const toTodo = (row: TodoRow): LocalTodo | null => {
     doneBy: row.done_by,
     providerId: row.provider_id,
     medicationId: row.medication_id,
-    eventId: row.event_id,
     deletedAt: row.deleted_at ? fromLocalTimestamp(row.deleted_at) : null,
     createdAt: row.created_at ? fromLocalTimestamp(row.created_at) : "",
     updatedAt: row.updated_at ? fromLocalTimestamp(row.updated_at) : "",
@@ -413,15 +408,15 @@ export type TodoInput = {
 };
 
 /**
- * The row `createTodo` writes, checked as it checks it (the writer role, the
- * shared schema, a member assignee, live links), without writing it: quick
- * entry's runner inserts it in its own transaction.
+ * The row `createTodo` writes and the event it links, checked as it checks
+ * them (the writer role, the shared schema, a member assignee, live links),
+ * without writing them: quick entry's runner does, in its own transaction.
  */
 export const plannedTodo = async (
   db: SyncDb,
   groupId: string,
   input: TodoInput,
-): Promise<{ ok: true; row: typeof todos.$inferInsert } | Refusal> => {
+): Promise<{ ok: true; row: typeof todos.$inferInsert; eventId: string | null } | Refusal> => {
   const group = await groupFor(db, groupId);
   if (!isTodoWriter(group?.role)) return forbidden as Refusal;
   const recipientId = await recipientOf(db, groupId);
@@ -460,8 +455,6 @@ export const plannedTodo = async (
       dueOn: due.dueOn,
       dueTime: due.dueTime,
       parentId: content.parentId,
-      // The quick-entry runner's until it writes a link row; `createTodo` takes it off.
-      eventId: content.eventId,
       ...repeatColumnsFor(id, null, content),
       doneAt: null,
       doneBy: null,
@@ -471,6 +464,7 @@ export const plannedTodo = async (
       createdBy: db.userId,
       updatedBy: db.userId,
     },
+    eventId: content.eventId,
   };
 };
 
@@ -559,12 +553,12 @@ const linkedLiveEntries = async (db: SyncDb, todoId: string) =>
  * Add a todo on this device (writers). It syncs when the device is online.
  * Its `entryIds` and an old caller's `entryId` (each a live note or event in
  * the group, else ignored) and `eventId` (checked live) become link rows in
- * the same local transaction; the todo's `event_id` stays empty.
+ * the same local transaction.
  */
 export const createTodo = async (db: SyncDb, groupId: string, input: TodoInput): Promise<TodoWriteResult> => {
   const planned = await plannedTodo(db, groupId, input);
   if (!planned.ok) return planned;
-  const { eventId, ...row } = planned.row;
+  const { row, eventId } = planned;
   const entries = await linkableEntries(db, groupId, [input.entryId, ...(input.entryIds ?? [])]);
   const linked = [...new Set([eventId, ...entries].filter((id): id is string => !!id))];
   // A new open subtask reopens a done parent (and those above it).
@@ -590,8 +584,7 @@ export const createTodo = async (db: SyncDb, groupId: string, input: TodoInput):
  * transaction: each live note or event in `addEntryIds` it doesn't link yet
  * is linked, each it links in `removeEntryIds` unlinked; the rest stay, so
  * a link another member made or removed meanwhile is kept as they made it.
- * A patch's `eventId`, `entryId` and `entryIds` are ignored, and
- * `event_id` isn't written.
+ * A patch's `eventId`, `entryId` and `entryIds` are ignored.
  */
 export const updateTodo = async (
   db: SyncDb,
