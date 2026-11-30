@@ -1,7 +1,7 @@
 import type { GroupSettingsPage } from "~/lib/care-groups/urls";
 import type { SettingsItem } from "~/lib/app-shell/settingsNav";
 
-import { Bandage, Bot, CalendarDays, Info, Tag, Users } from "lucide-react";
+import { Bandage, Bot, CalendarDays, Info, Tag, Undo2, Users } from "lucide-react";
 import { appUrls } from "~/lib/app-shell/appUrls";
 
 /**
@@ -53,5 +53,12 @@ export const groupSettingsPages = (groupId: string): (SettingsItem & { id: Group
       "The symptoms the group logs: how many entries each has, and archiving ones no longer needed",
     icon: Bandage,
     path: appUrls.groupSettings(groupId, "symptoms"),
+  },
+  {
+    id: "recent",
+    label: "Recent actions",
+    description: "What you did on this device in the last half hour, with Undo",
+    icon: Undo2,
+    path: appUrls.groupSettings(groupId, "recent"),
   },
 ];

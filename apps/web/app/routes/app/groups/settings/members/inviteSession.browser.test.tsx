@@ -189,11 +189,20 @@ describe("a load under someone else's session", () => {
   test.each(["invite.listForGroup", "invite.listLinks", "invite.options", "joinRequest.list"])(
     "%s isn't read as them: the load goes to sign-in, which asks who's signed in",
     async (call) => {
-      const { device, calls } = await open();
-      const { refused } = switchSession();
+      // The session switches as the page's first read is answered: refused, that one would keep the rest from being sent.
+      let switching = false;
+      let world: ReturnType<typeof switchSession> | undefined;
+      const { device, calls } = await open({
+        "careGroup.recipient": (input) => {
+          if (switching) world ??= switchSession();
+          return READS["careGroup.recipient"]?.(input);
+        },
+      });
+      switching = true;
       await openAgain();
       await expect.poll(() => device.location()).toContain("/sign-in");
-      expect(refused).toContain(call);
+      expect(calls.of("careGroup.recipient")).toHaveLength(2);
+      expect(world?.refused).toContain(call);
       expect(calls.of(call)).toHaveLength(1);
     },
   );

@@ -2,8 +2,9 @@ import type { Device } from "../../../test/device";
 
 import { describe, expect, test } from "vitest";
 import { renderWithDevice } from "../../../test/device";
-import { entryMember, fx, hoursAgo, newId, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
-import { removePassLog, restorePassLog } from "../medications/passLogs.sync";
+import { entryMember, fx, hoursAgo, newId, TEST_USER } from "../../../test/fixtures";
+import { removeDoses } from "../medications/medications.sync";
+import { restorePassLog } from "../medications/passLogs.sync";
 import { typedNames } from "./entryMemberNames.sync";
 import { entryMembersQuery } from "./entryMembers.sync";
 import { readRows, removeEntry, restoreEntry } from "./timeline.sync";
@@ -101,7 +102,7 @@ describe("a round's delete and Undo", () => {
     const kept = await typedNames(device.db, ids);
     expect(kept.map((k) => k.name).sort()).toEqual(["Judy Lark", "Mark Lark"]);
 
-    expect(await removePassLog(device.db, TEST_GROUP.id, passLogId)).toEqual({ ok: true });
+    expect(await removeDoses(device.db, ids)).toEqual({ ok: true });
     expect(
       await restorePassLog(
         device.db,

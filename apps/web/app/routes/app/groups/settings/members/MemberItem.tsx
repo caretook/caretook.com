@@ -12,6 +12,7 @@ import { Badge, Button, ListRow, Message } from "~/components/ui";
 import { emergencyBadges } from "~/lib/profiles/emergencyList";
 import { memberContactLines, memberShare, sharedSummary } from "~/lib/profiles/memberContact";
 import { memberName, roleLabel } from "../groupSettings";
+import { FOR_USER_FIELD } from "./forUser";
 import { memberHistory } from "./invites";
 import { memberStatusLine } from "./memberStatus";
 import { RoleOptions } from "./RoleOptions";
@@ -27,6 +28,7 @@ import { visibleSharedFields } from "@caretook/data/domain";
  */
 export function MemberItem({
   member,
+  userId,
   isSelf,
   myContact,
   status,
@@ -37,6 +39,8 @@ export function MemberItem({
   onRemove,
 }: {
   member: MemberDetailRow;
+  /** The user the page was loaded for, whom a change names. */
+  userId: string;
   isSelf: boolean;
   /** Your contact details, on your own row while online; else null (no sharing form). */
   myContact: ContactValues | null;
@@ -66,7 +70,10 @@ export function MemberItem({
   const shownRole = sent && (busy || result?.ok) ? sent.role : member.role;
   const changeRole = (role: string) => {
     setSent({ role, from: member.role });
-    void fetcher.submit({ intent: "changeRole", userId: member.user_id, role }, { method: "post" });
+    void fetcher.submit(
+      { intent: "changeRole", userId: member.user_id, role, [FOR_USER_FIELD]: userId },
+      { method: "post" },
+    );
   };
 
   const error = (result && !result.ok ? result.error : undefined) ?? removeError;
