@@ -16,9 +16,6 @@ export const tallyText = defineNamespace("tallyText", {
   tag: {
     more_one: "{{count}} more tag",
     more_other: "{{count}} more tags",
-    noRecords: "no records",
-    records_one: "{{count}} record",
-    records_other: "{{count}} records",
     deleteUnused: "It comes off no records, for everyone in the group. The records stay.",
     delete_one: "It comes off {{count}} record, for everyone in the group. The records stay.",
     delete_other: "It comes off {{count}} records, for everyone in the group. The records stay.",

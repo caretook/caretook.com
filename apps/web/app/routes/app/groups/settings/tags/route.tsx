@@ -1,11 +1,15 @@
 import type { Route } from "./+types/route";
 import type { TagRow, TagUseRow } from "~/lib/tags/tags.sync";
 
+import { tags as tagText } from "@caretook/data/i18n";
 import { SettingsCard, SettingsPage } from "~/components/settings";
 import { useGroupTags, useGroupTagUses } from "~/components/tags";
 import { EmptyState, List } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { sessionContext } from "~/lib/auth/session";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { groupTagUsesQuery, tagsQuery } from "~/lib/tags/tags.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { TagSettingsRow } from "./TagSettingsRow";
@@ -17,7 +21,10 @@ import { TagSettingsRow } from "./TagSettingsRow";
 // picker's, so they work offline; who sees each is the tag rules'
 // (`canRenameTag`; `canDeleteTag` for Merge and Delete), and the writes check again.
 
-export const meta = () => [{ title: "Tags · Group settings · Caretook" }];
+export const meta = () => {
+  const t = textOf(tagText);
+  return [{ title: pageTitle(t("settings.title"), t("settings.section")) }];
+};
 
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
   const { groupId } = params;
@@ -32,31 +39,29 @@ export async function clientLoader({ params, context }: Route.ClientLoaderArgs) 
 
 export default function GroupTags({ loaderData }: Route.ComponentProps) {
   const group = useGroup();
+  const t = useText(tagText);
   const tags = useGroupTags(group.id, loaderData.tags);
   const uses = useGroupTagUses(group.id, loaderData.uses);
 
   return (
-    <SettingsPage title="Tags">
+    <SettingsPage title={t("settings.title")}>
       <SettingsCard id="tags">
-        <p className="text-muted text-sm">
-          The care group&rsquo;s one list of tags, shared by everyone in it. Tags go on timeline entries,
-          to-dos, providers and medications.
-        </p>
+        <p className="text-muted text-sm">{t("settings.description")}</p>
         {tags.length ? (
-          <List label="The group's tags" data-tag-list="">
-            {tags.map((t) => (
+          <List label={t("settings.list")} data-tag-list="">
+            {tags.map((tag) => (
               <TagSettingsRow
-                key={t.id}
-                tag={t}
-                uses={uses.get(t.id) ?? 0}
-                others={tags.filter((o) => o.id !== t.id)}
+                key={tag.id}
+                tag={tag}
+                uses={uses.get(tag.id) ?? 0}
+                others={tags.filter((o) => o.id !== tag.id)}
                 role={group.role}
                 userId={group.userId}
               />
             ))}
           </List>
         ) : (
-          <EmptyState data-tags-empty="">No tags yet. Add one from any record&rsquo;s Add tag.</EmptyState>
+          <EmptyState data-tags-empty="">{t("settings.empty")}</EmptyState>
         )}
       </SettingsCard>
     </SettingsPage>

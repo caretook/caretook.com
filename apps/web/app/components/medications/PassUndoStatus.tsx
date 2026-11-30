@@ -1,5 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { common } from "@caretook/data/i18n";
 import { Button } from "~/components/ui";
+import { useMessageText } from "~/lib/i18n/errorText";
+import { useText } from "~/lib/i18n/useText";
 import { clearUndo, subscribeUndo, undoFor, undoSnapshot } from "~/lib/medications/passUndo";
 import { undoPassLog } from "./usePassLog";
 
@@ -24,6 +27,8 @@ export function PassUndoStatus({
   place?: string | null;
   className?: string;
 }) {
+  const t = useText(common);
+  const said = useMessageText();
   const offer = useSyncExternalStore(subscribeUndo, undoSnapshot, noOffer);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,11 +59,11 @@ export function PassUndoStatus({
                 .finally(() => setBusy(false));
             }}
           >
-            Undo
+            {t("kit.undo")}
           </Button>
         </p>
       )}
-      {error && <p className="text-error-ink text-sm">{error}</p>}
+      {error && <p className="text-error-ink text-sm">{said(error)}</p>}
     </div>
   );
 }

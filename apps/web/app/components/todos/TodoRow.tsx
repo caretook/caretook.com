@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { TodoTickProgress } from "./TodoTick";
 import type { LocalTodo } from "~/lib/todos/todos.sync";
 
+import { todos as todoText } from "@caretook/data/i18n";
 import { ListTodo, UserRound } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { QuickTags } from "~/components/tags";
@@ -12,6 +13,8 @@ import { TodoPartOf, TodoProgressMark } from "./TodoTreeMarks";
 import { Badge, Highlight, ViaTag } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { todoPageState } from "~/lib/todos/todoSheets";
 import type { ParsedSearch } from "@caretook/data/domain";
 import {
@@ -106,13 +109,17 @@ export function TodoRow({
   children?: ReactNode;
 } & DataHooks) {
   const group = useGroup();
+  const t = useText(todoText);
+  const words = useWords();
   const { search } = useLocation();
   const context = look === "context";
   const mayTick =
     !!onTick && !context && canCompleteTodo({ role: group.role, userId: group.userId, todo: todo });
   const state = todoState(todo, now, timeZone);
-  const assignee = assigneeLabel(todo, nameOf);
-  const line = todo.doneAt ? doneText(todo, nameOf, now, timeZone) : dueText(todo, now, timeZone);
+  const assignee = assigneeLabel(todo, nameOf, words);
+  const line = todo.doneAt
+    ? doneText(todo, nameOf, now, timeZone, words)
+    : dueText(todo, now, timeZone, words);
   const progress = progressOf?.(todo.id);
   const parent = todo.parentId ? parentOf?.(todo.parentId) : undefined;
   const titleText = match ? (
@@ -166,7 +173,13 @@ export function TodoRow({
 
   if (look === "card") {
     const overdue = state === "overdue";
-    const when = overdue ? "Overdue" : (todo.dueTime ?? "All day");
+    const when = overdue ? t("row.overdue") : (todo.dueTime ?? t("row.allDay"));
+    const chips = tags("mt-0.5");
+    // A long name wraps inside the side column rather than squeezing the title.
+    const sideBadge = assigneeBadge(
+      "mt-auto h-auto max-w-full py-0.5 [&>svg]:shrink-0",
+      <span className="min-w-0 break-words">{assignee.label}</span>,
+    );
     return (
       <li {...data}>
         {/*
@@ -187,7 +200,7 @@ export function TodoRow({
             to={appUrls.todo(group.id, todo.id)}
             state={todoPageState(search)}
             className="hover:bg-base-content/5 focus-visible:outline-primary absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:-outline-offset-2 focus-visible:outline-2"
-            aria-label={`Open todo ${todo.title}, ${line}`}
+            aria-label={t("row.open", { title: todo.title, line: line ?? "" })}
             data-planner-todo-open
           />
           <span className="relative z-10 flex size-6 shrink-0 items-center justify-center">
@@ -215,19 +228,15 @@ export function TodoRow({
               parent={parent}
               className="text-muted relative z-10 block text-sm"
             />
-            {tags("mt-0.5")}
+            {chips}
             {overdue && line && (
               <p className="text-error-ink text-sm" data-todo-due>
                 {line}
               </p>
             )}
           </div>
-          {/* A long name wraps inside the side column rather than squeezing the title. */}
           <div className="flex max-w-[8rem] flex-col items-end" data-todo-side>
-            {assigneeBadge(
-              "mt-auto h-auto max-w-full py-0.5 [&>svg]:shrink-0",
-              <span className="min-w-0 break-words">{assignee.label}</span>,
-            )}
+            {sideBadge}
           </div>
         </div>
         {children}
@@ -275,6 +284,8 @@ export function TodoRow({
     );
   }
 
+  const chips = tags("mt-1");
+  const badge = assigneeBadge("whitespace-nowrap", assignee.label);
   return (
     <li {...data}>
       <div
@@ -304,12 +315,12 @@ export function TodoRow({
             )}
             <TodoRepeatMark todo={todo} className="text-muted" />
             <TodoProgressMark progress={progress} className="text-muted" />
-            {assigneeBadge("whitespace-nowrap", assignee.label)}
+            {badge}
             <ViaTag via={todo.via} />
           </p>
           {footer}
           <TodoPartOf groupId={group.id} parent={parent} className="text-muted mt-0.5 block text-sm" />
-          {tags("mt-1")}
+          {chips}
         </div>
         {!context && group.canWrite && (
           // `-my-1` keeps it to the title's line, like the add-subtask button beside it.

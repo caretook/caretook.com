@@ -1,12 +1,15 @@
 import type { LucideIcon } from "lucide-react";
 import type { LinkOption, LinkPick, LinkType } from "~/lib/todos/linkOptions";
 
+import { todos as todoText } from "@caretook/data/i18n";
 import { useMemo, useState } from "react";
 import { MEDICATION_GLYPH } from "~/components/medications";
 import { PROVIDER_TYPE_ICONS } from "~/components/providers";
 import { ChipGroup, ComboBox } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
-import { LINK_TYPE_CHIPS, linkTypeWord } from "~/lib/todos/linkOptions";
+import { linkTypeChips, linkTypeWord } from "~/lib/todos/linkOptions";
 import { useLinkSearch } from "./useLinkSearch";
 
 /** Each type's icon, the same as its display's: the timeline's kinds, the medication's pill. */
@@ -39,7 +42,7 @@ export function LinkToBox({
   linked,
   onPick,
   cameFrom = null,
-  label = "Link to",
+  label,
 }: {
   groupId: string;
   /** The ids the todo links already (left out). */
@@ -49,6 +52,8 @@ export function LinkToBox({
   cameFrom?: LinkPick | null;
   label?: string;
 }) {
+  const t = useText(todoText);
+  const words = useWords();
   const [text, setText] = useState("");
   const [chosen, setChosen] = useState<LinkType | null>(null);
   const typed = linkTypeWord(text);
@@ -60,7 +65,7 @@ export function LinkToBox({
   // The typed type word, unless the list for this text was searched without it.
   const word = forText === text ? wordType : typed.type;
   const type = word ?? chosen;
-  const chips = LINK_TYPE_CHIPS.map((chip) => ({
+  const chips = linkTypeChips(words).map((chip) => ({
     id: chip.type ?? "all",
     label: chip.label,
     pressed: chip.type === type,
@@ -72,18 +77,18 @@ export function LinkToBox({
   const choices = useMemo(() => options.map((o) => ({ ...o, icon: iconOf(o) })), [options]);
   const emptyText =
     status === "preparing"
-      ? "Preparing search…"
+      ? t("link.preparing")
       : status === "unavailable"
-        ? "Search isn't available on this device"
+        ? t("link.unavailable")
         : typed.rest.trim()
-          ? "Nothing to link matches"
-          : "Type to find a provider, medication, note or event";
+          ? t("link.noMatch")
+          : t("link.start");
   return (
     <div className="flex flex-col gap-1" data-link-to-box="">
-      <ChipGroup label="Link type" actions={chips} />
+      <ChipGroup label={t("link.types")} actions={chips} />
       <ComboBox
-        label={label}
-        placeholder="Link to a provider, medication, note or event"
+        label={label ?? t("link.label")}
+        placeholder={t("link.placeholder")}
         options={choices}
         inputValue={text}
         onInputChange={setText}
@@ -98,7 +103,7 @@ export function LinkToBox({
       />
       {status === "preparing" && (
         <p className="text-muted text-sm" data-link-to-status="">
-          Preparing search…
+          {t("link.preparing")}
         </p>
       )}
     </div>

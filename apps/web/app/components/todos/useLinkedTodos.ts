@@ -1,8 +1,10 @@
 import type { TodoLink, TodoRow } from "~/lib/todos/todos.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
+import { todos as todoText } from "@caretook/data/i18n";
 import { useCallback, useMemo } from "react";
 import { useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
 import { useLiveQuery } from "~/lib/sync";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
 import { useNow } from "~/lib/live-notes/editors.sync";
@@ -23,6 +25,7 @@ const NO_MEMBERS: MemberRow[] = [];
  */
 export function useLinkedTodos(link: TodoLink) {
   const group = useGroup();
+  const t = useText(todoText);
   const timeZone = group.recipient?.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone;
   const now = useNow(60_000);
   const query = linkedTodosQuery(group.id, link);
@@ -35,8 +38,10 @@ export function useLinkedTodos(link: TodoLink) {
   );
   const nameOf = useCallback(
     (userId: string) =>
-      userId === group.userId ? "you" : (members.find((m) => m.user_id === userId)?.name ?? "Former member"),
-    [members, group.userId],
+      userId === group.userId
+        ? t("linked.you")
+        : (members.find((m) => m.user_id === userId)?.name ?? t("linked.formerMember")),
+    [members, group.userId, t],
   );
 
   return { todos, nameOf, now, timeZone, shown: todos.length > 0 };

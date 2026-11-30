@@ -1,8 +1,16 @@
+import type { Words } from "@caretook/data/i18n";
 import type { TodoTickProgress } from "./TodoTick";
 
+import { todos as todoText } from "@caretook/data/i18n";
 import { Link } from "react-router";
 import { LINK } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { RichText } from "~/lib/i18n/RichText";
+import { activeWords, useWords } from "~/lib/i18n/useWords";
+
+/** A parent's subtasks done: "2 of 3 done". */
+export const progressText = ({ done, total }: TodoTickProgress, words: Words = activeWords()) =>
+  words.of(todoText)("row.progress", { done, count: total });
 
 /**
  * The marks a list row shows for the todo tree, beside its
@@ -17,10 +25,11 @@ export function TodoProgressMark({
   progress: TodoTickProgress | undefined;
   className?: string;
 }) {
+  const words = useWords();
   if (!progress?.total) return null;
   return (
     <span className={`whitespace-nowrap tabular-nums ${className}`} data-todo-progress>
-      {progress.done} of {progress.total} done
+      {progressText(progress, words)}
     </span>
   );
 }
@@ -38,10 +47,12 @@ export function TodoPartOf({
   if (!parent) return null;
   return (
     <span className={`min-w-0 break-words ${className}`} data-todo-part-of>
-      Part of{" "}
-      <Link to={appUrls.todo(groupId, parent.id)} className={LINK}>
-        {parent.title}
-      </Link>
+      <RichText
+        of={todoText}
+        k="row.partOf"
+        parts={{ parent: <Link to={appUrls.todo(groupId, parent.id)} className={LINK} /> }}
+        values={{ title: parent.title }}
+      />
     </span>
   );
 }

@@ -1,5 +1,6 @@
 import type { RescheduleTarget } from "~/components/entry";
 
+import { events } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { Button, CheckField, Message, Sheet } from "~/components/ui";
@@ -9,6 +10,7 @@ import { keepOldByDefault, scheduleOf, withMovedStart } from "~/lib/appointments
 import { getSync } from "~/lib/sync";
 import { rescheduleEvent } from "~/lib/appointments/appointments.sync";
 import { upcomingTitle } from "~/lib/appointments/upcomingLabels";
+import { useLanguage, useText } from "~/lib/i18n/useText";
 import { ScheduleFields } from "./ScheduleFields";
 
 /**
@@ -32,6 +34,8 @@ export function RescheduleSheet({
   groupId: string;
   onClose: () => void;
 }) {
+  const t = useText(events);
+  const language = useLanguage();
   const navigate = useNavigate();
   const [initial] = useState(() => scheduleOf(entry));
   const [schedule, setSchedule] = useState(initial);
@@ -58,7 +62,7 @@ export function RescheduleSheet({
       guardChanges
       isOpen
       onOpenChange={(open) => !open && onClose()}
-      title={`Reschedule ${upcomingTitle(entry)}`}
+      title={t("reschedule.title", { title: upcomingTitle(entry, language) })}
     >
       <form
         className="space-y-3"
@@ -72,7 +76,7 @@ export function RescheduleSheet({
           kind="event"
           schedule={schedule}
           timeZone={entry.timeZone}
-          startLabel="New time"
+          startLabel={t("reschedule.newTime")}
           moveStart={withMovedStart}
           onChange={(next) => {
             setSchedule(next);
@@ -80,12 +84,8 @@ export function RescheduleSheet({
           }}
         />
         <CheckField
-          label="Keep the old one as cancelled"
-          help={
-            keepOld
-              ? "It stays, struck through, linking to the new one. Its notes and providers carry over."
-              : "The event just moves to the new time, with its notes and providers."
-          }
+          label={t("reschedule.keepOld")}
+          help={keepOld ? t("reschedule.keepOldHelp") : t("reschedule.moveHelp")}
           checked={keepOld}
           data-keep-old=""
           onChange={(e) => setKeepOld(e.target.checked)}
@@ -96,10 +96,10 @@ export function RescheduleSheet({
           variant="primary"
           block
           busy={busy}
-          busyLabel="Rescheduling…"
+          busyLabel={t("reschedule.busy")}
           disabled={!!endProblem}
         >
-          Reschedule
+          {t("reschedule.submit")}
         </Button>
       </form>
     </Sheet>

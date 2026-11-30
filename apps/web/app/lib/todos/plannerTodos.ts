@@ -2,6 +2,9 @@ import type { TimedEntry } from "../appointments/upcoming";
 import type { UpcomingSection } from "../appointments/upcomingDays";
 import type { TodoTree, TodoTreeNode, TreeTodo } from "./todoTreeView";
 
+import { dayWords } from "../core/format";
+import { localeFor } from "../i18n/locale";
+import { activeLanguage } from "../i18n/text";
 import { NOW_KEY } from "../appointments/upcomingDays";
 import { todoDayOf, todoDayTrees } from "./todoTreeView";
 import type { TodoRuleFields } from "@caretook/data/domain";
@@ -134,6 +137,7 @@ export function withDueTodos<T extends Listed, D extends Due>(
   viewerZone: string,
   todoZone: string,
   locale?: string,
+  language = activeLanguage(),
 ): UpcomingSection<T | D>[] {
   const out: UpcomingSection<T | D>[] = sections.map((s) => ({ ...s, items: [...s.items] }));
   const today = localDate(now, viewerZone);
@@ -155,7 +159,11 @@ export function withDueTodos<T extends Listed, D extends Due>(
     }
     let section = out.find((s) => s.key === key);
     if (!section) {
-      section = { key, label: dayLabel(on[0], on[1], now, locale), items: [] };
+      section = {
+        key,
+        label: dayLabel(on[0], on[1], now, locale ?? localeFor(language), dayWords(language)),
+        items: [],
+      };
       const index = out.findIndex((s) => s.key !== NOW_KEY && s.key > key);
       if (index === -1) out.push(section);
       else out.splice(index, 0, section);

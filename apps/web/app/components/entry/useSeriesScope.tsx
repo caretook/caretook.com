@@ -2,9 +2,11 @@ import type { PlanSeries, SeriesEditChange } from "@caretook/data/series";
 import type { SeriesEditResult } from "~/lib/appointments/series.sync";
 import type { ScopedEntry, SeriesAction } from "~/lib/appointments/seriesScope";
 
+import { entries } from "@caretook/data/i18n";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { applySeriesEdit, fullSeriesQuery, toPlanSeries } from "~/lib/appointments/series.sync";
 import { asksScope } from "~/lib/appointments/seriesScope";
+import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { CancelEventDialog } from "./CancelEventDialog";
@@ -40,6 +42,7 @@ export type ScopeAsk = {
  * refusal's message. `enabled` (writers) fetches the sheet's code at once.
  */
 export function useSeriesScope(enabled: boolean) {
+  const t = useText(entries);
   const [asking, setAsking] = useState<{ entry: Visit; action: SeriesAction; ask: ScopeAsk } | null>(null);
   const [cancelling, setCancelling] = useState<{ entry: Visit; ask: ScopeAsk } | null>(null);
   const [editing, setEditing] = useState<{
@@ -66,7 +69,7 @@ export function useSeriesScope(enabled: boolean) {
       fullSeriesQuery(entry.seriesId ?? null),
     );
     const series = row ? toPlanSeries(row) : null;
-    if (!series || !entry.seriesDay) return setError("This visit's series hasn't synced yet");
+    if (!series || !entry.seriesDay) return setError(t("series.notSynced"));
     setError(null);
     setEditing({ series, entry, ask, error: null });
   };

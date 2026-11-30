@@ -1,6 +1,11 @@
 import type { FilterSection } from "../../components/ui/filterModel";
 
+import type { Words } from "@caretook/data/i18n";
+
+import { labelWords } from "@caretook/data/i18n";
+import { filterAny, filterName } from "@caretook/data/labels/filters";
 import { activeTag, tagFromParams, withTagParam } from "@caretook/data/schema";
+import { activeWords } from "~/lib/i18n/useWords";
 
 // A list's "Tag" filter, pure (web:unit tests it): `?tag=<id>`
 // read against the group's tags (an unknown or deleted one is no filter)
@@ -26,15 +31,19 @@ export const setTagFilter = (search: string, tagId: string | null) => {
  * no chip), then each of the group's tags A to Z (as `tags` come). Null
  * when the group has no tags, so the menu has no empty section.
  */
-export const tagFilterSection = (search: string, tags: readonly Named[]): FilterSection | null => {
+export const tagFilterSection = (
+  search: string,
+  tags: readonly Named[],
+  words: Words = activeWords(),
+): FilterSection | null => {
   if (!tags.length) return null;
   return {
     id: "tag",
-    title: "Tag",
+    title: labelWords({ filterName }, "tag", words),
     current: tagFilterOf(search, tags)?.id ?? ANY_TAG,
     defaultId: ANY_TAG,
     options: [
-      { id: ANY_TAG, label: "Any", search: setTagFilter(search, null) },
+      { id: ANY_TAG, label: labelWords({ filterAny }, "tag", words), search: setTagFilter(search, null) },
       ...tags.map((t) => ({ id: t.id, label: t.name, search: setTagFilter(search, t.id) })),
     ],
   };

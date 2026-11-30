@@ -4,7 +4,7 @@ import { todoRepeatText } from "@caretook/data/domain";
 import { ENGLISH, wordsOf } from "@caretook/data/i18n";
 import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
-import { deleteTagMessage, recordCount } from "~/components/tags/DeleteTagDialog";
+import { deleteTagMessage } from "~/components/tags/DeleteTagDialog";
 import { moreTagsText } from "~/components/tags/TagChips";
 import { deletedLabel } from "~/components/todos/TodoMenu";
 import { entryLinkOptions, linkedEntryName, openTodosMark } from "./entryTodoDisplay";
@@ -133,14 +133,6 @@ describe("tags, counted, in English and Spanish", () => {
     expect(more(1)).toEqual(["1 more tag", "1 etiqueta más"]);
     expect(more(2)).toEqual(["2 more tags", "2 etiquetas más"]);
     expect(more(MANY)).toEqual(["1000000 more tags", "1000000 de etiquetas más"]);
-  });
-
-  it("counts a tag's records", () => {
-    const records = (n: number) => both((w) => recordCount(n, w));
-    expect(records(0)).toEqual(["no records", "ningún elemento"]);
-    expect(records(1)).toEqual(["1 record", "1 elemento"]);
-    expect(records(2)).toEqual(["2 records", "2 elementos"]);
-    expect(records(MANY)).toEqual(["1000000 records", "1000000 de elementos"]);
   });
 
   it("says what deleting a tag does, in a sentence of its own for each count", () => {

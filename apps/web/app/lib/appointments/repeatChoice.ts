@@ -12,7 +12,7 @@ import {
   weekdayName,
 } from "@caretook/data/domain";
 import { ENGLISH, findText, labelWords, type Words } from "@caretook/data/i18n";
-import { repeatPreset, repeatUnit } from "@caretook/data/labels/appointments";
+import { repeatUnit } from "@caretook/data/labels/appointments";
 import { formatTime } from "../core/format";
 
 // The repeat field's choices: what the sheet's controls
@@ -23,8 +23,6 @@ import { formatTime } from "../core/format";
 /** The field's first control: Doesn't repeat, Daily, Weekly, Monthly, or Custom (every N …). */
 export const REPEAT_PRESETS = ["none", "daily", "weekly", "monthly", "custom"] as const;
 export type RepeatPreset = (typeof REPEAT_PRESETS)[number];
-
-export const PRESET_LABELS: Record<RepeatPreset, string> = repeatPreset;
 
 /** Custom's unit, after "Every" and the number: "day", "days". */
 export const unitText = (unit: RepeatFreq, count: number, words: Words = ENGLISH) =>

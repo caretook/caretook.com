@@ -1,9 +1,11 @@
+import type { Words } from "@caretook/data/i18n";
 import type { TodoTree, TreeTodo } from "./todoTreeView";
 
-import { matchingText } from "../core/textFilter";
+import { todos as todoText } from "@caretook/data/i18n";
 import type { TodoRuleFields } from "@caretook/data/domain";
 import { assigneeOf, localDate, todoState, dayHeading } from "@caretook/data/domain";
 import { todoWho } from "@caretook/data/labels/filters";
+import { activeWords } from "~/lib/i18n/useWords";
 
 // The todo list's shape (pure; web:unit tests it): which todos the
 // Everyone / Mine / Unassigned filter shows, its default, and the sections
@@ -55,15 +57,19 @@ export const setTodoQuery = (search: string, q: string) => {
   return rest ? `?${rest}` : "";
 };
 
-const EMPTY_TODOS: Record<TodoWho, string> = {
-  mine: "Nothing assigned to you",
-  unassigned: "No unassigned todos",
-  everyone: "No open todos",
-};
-
 /** What an empty open list says, naming the filter, the tag and the text on. */
-export const emptyTodosText = (who: TodoWho, q = "", tagName?: string | null) =>
-  `${EMPTY_TODOS[who]}${tagName ? ` tagged “${tagName}”` : ""}${matchingText(q)}.`;
+export const emptyTodosText = (
+  who: TodoWho,
+  q = "",
+  tagName?: string | null,
+  words: Words = activeWords(),
+) => {
+  const t = words.of(todoText);
+  const text = q.trim();
+  if (tagName && text) return t(`empty.${who}.tagText`, { tag: tagName, text });
+  if (tagName) return t(`empty.${who}.tag`, { tag: tagName });
+  return text ? t(`empty.${who}.text`, { text }) : t(`empty.${who}.plain`);
+};
 
 /** The filter with no `?who=`: Everyone, always (Mine and Unassigned narrow it). */
 export const DEFAULT_WHO: TodoWho = "everyone";
@@ -101,6 +107,7 @@ export const todoSections = <T extends TreeTodo>(
   trees: readonly TodoTree<T>[],
   now: Date | number,
   timeZone: string,
+  words: Words = activeWords(),
 ): TodoSection<T>[] => {
   const today = localDate(now, timeZone);
   const sections: TodoSection<T>[] = [];
@@ -111,13 +118,9 @@ export const todoSections = <T extends TreeTodo>(
     let section = sections.at(-1);
     if (section?.key !== key) {
       const label =
-        state === "overdue"
-          ? "Overdue"
-          : state === "today"
-            ? "Today"
-            : state === "undated"
-              ? "No due date"
-              : dayHeading(key, today);
+        state === "overdue" || state === "today" || state === "undated"
+          ? words.of(todoText)(`section.${state}`)
+          : dayHeading(key, today, words);
       section = { key, label, trees: [] };
       sections.push(section);
     }

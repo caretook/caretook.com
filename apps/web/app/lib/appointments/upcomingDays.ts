@@ -1,7 +1,12 @@
+import type { Language } from "@caretook/data/language";
 import type { TimedEntry } from "./upcoming";
 
 import { entryTiming, listedDay, upcomingOrderIn } from "./upcoming";
 import { dayLabel } from "@caretook/data/domain";
+import { events } from "@caretook/data/i18n";
+import { dayWords } from "../core/format";
+import { localeFor } from "../i18n/locale";
+import { activeLanguage, textOf } from "../i18n/text";
 
 // Upcoming's and the Past tab's sections, and the timeline's Upcoming block. Pure, so web:unit tests it.
 
@@ -10,6 +15,12 @@ export type UpcomingSection<T> = { key: string; label: string; items: T[] };
 
 /** The section for items in progress, above every day. */
 export const NOW_KEY = "now";
+
+/** A day's heading in `language`; an explicit `locale` beats it for the date only. */
+const dayLabelIn = (now: Date, locale: string | undefined, language: Language) => {
+  const words = dayWords(language);
+  return (iso: string, zone: string) => dayLabel(iso, zone, now, locale ?? localeFor(language), words);
+};
 
 /**
  * Upcoming, in sections: items in progress first ("Now"), then a section per
@@ -24,7 +35,9 @@ export const upcomingSections = <T extends TimedEntry>(
   now: Date,
   viewerZone: string,
   locale?: string,
+  language = activeLanguage(),
 ): UpcomingSection<T>[] => {
+  const labelOf = dayLabelIn(now, locale, language);
   const inProgress: T[] = [];
   const ahead: T[] = [];
   for (const item of items) {
@@ -35,7 +48,11 @@ export const upcomingSections = <T extends TimedEntry>(
   const order = upcomingOrderIn(viewerZone);
   const sections: UpcomingSection<T>[] = [];
   if (inProgress.length > 0) {
-    sections.push({ key: NOW_KEY, label: "Now", items: inProgress.sort(order) });
+    sections.push({
+      key: NOW_KEY,
+      label: textOf(events)("now", { lng: language }),
+      items: inProgress.sort(order),
+    });
   }
   const byDay = new Map<string, UpcomingSection<T>>();
   for (const item of ahead.sort(order)) {
@@ -43,7 +60,7 @@ export const upcomingSections = <T extends TimedEntry>(
     const section = byDay.get(key);
     if (section) section.items.push(item);
     else {
-      const next = { key, label: dayLabel(item.occurredAt, zone, now, locale), items: [item] };
+      const next = { key, label: labelOf(item.occurredAt, zone), items: [item] };
       byDay.set(key, next);
       sections.push(next);
     }
@@ -61,7 +78,9 @@ export const pastSections = <T extends TimedEntry>(
   now: Date,
   viewerZone: string,
   locale?: string,
+  language = activeLanguage(),
 ): UpcomingSection<T>[] => {
+  const labelOf = dayLabelIn(now, locale, language);
   const sections: UpcomingSection<T>[] = [];
   const byDay = new Map<string, UpcomingSection<T>>();
   for (const item of items) {
@@ -70,7 +89,7 @@ export const pastSections = <T extends TimedEntry>(
     const section = byDay.get(key);
     if (section) section.items.push(item);
     else {
-      const next = { key, label: dayLabel(item.occurredAt, zone, now, locale), items: [item] };
+      const next = { key, label: labelOf(item.occurredAt, zone), items: [item] };
       byDay.set(key, next);
       sections.push(next);
     }

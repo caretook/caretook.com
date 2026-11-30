@@ -1,10 +1,12 @@
 import type { FormEvent, KeyboardEvent } from "react";
 import type { LocalTodo, TodoLink } from "~/lib/todos/todos.sync";
 
+import { todos as todoText } from "@caretook/data/i18n";
 import { ListPlus, Plus } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { Button, Field, IconButton, Message } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
 import { createTodo } from "~/lib/todos/todos.sync";
 import { canHaveSubtask, isTodoWriter } from "@caretook/data/domain";
@@ -66,6 +68,7 @@ export function TodoQuickAdd({
   className?: string;
 }) {
   const group = useGroup();
+  const t = useText(todoText);
   const [open, setOpen] = useState(form === "full");
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
@@ -84,7 +87,7 @@ export function TodoQuickAdd({
       .then((result) => (result.ok ? setValue("") : setError(result.error)))
       .catch((err: unknown) => {
         console.error(parent ? "Couldn't add the subtask" : "Couldn't add the todo", err);
-        setError("Couldn't save that. Try again.");
+        setError(t("writeFailed"));
       })
       .finally(() => setBusy(false));
   };
@@ -104,7 +107,7 @@ export function TodoQuickAdd({
   };
 
   const compact = form === "compact";
-  const noun = parent ? "subtask" : "todo";
+  const adds = parent ? "subtask" : "todo";
   return (
     // `contents` when inline: the button and the field join the title line's flex row.
     <div className={inline ? "contents" : `space-y-2 ${className}`} data-todo-quick-add={form}>
@@ -115,7 +118,7 @@ export function TodoQuickAdd({
         <IconButton
           ref={opener}
           icon={ListPlus}
-          label={`Add subtask to ${parent?.title ?? ""}`}
+          label={t("quickAdd.addTo", { title: parent?.title ?? "" })}
           expanded={open}
           controls={formId}
           className={inline ? "relative z-10 -my-1 ms-auto shrink-0" : "ml-1"}
@@ -130,12 +133,12 @@ export function TodoQuickAdd({
           data-subtask-add=""
         >
           <div className="flex items-end gap-2">
-            <Field label={`New ${noun}`} labelHidden kind="input" className="min-w-0 flex-1">
+            <Field label={t(`quickAdd.${adds}.label`)} labelHidden kind="input" className="min-w-0 flex-1">
               {(control) => (
                 <input
                   {...control}
                   type="text"
-                  placeholder={`Add a ${noun}`}
+                  placeholder={t(`quickAdd.${adds}.placeholder`)}
                   // Opened from its button: straight to typing.
                   // eslint-disable-next-line jsx-a11y/no-autofocus -- the person just asked for the field
                   autoFocus={compact}
@@ -146,8 +149,14 @@ export function TodoQuickAdd({
               )}
             </Field>
             {!compact && (
-              <Button type="submit" icon={Plus} disabled={!value.trim()} busy={busy} busyLabel="Adding…">
-                Add {noun}
+              <Button
+                type="submit"
+                icon={Plus}
+                disabled={!value.trim()}
+                busy={busy}
+                busyLabel={t("quickAdd.adding")}
+              >
+                {t(`quickAdd.${adds}.add`)}
               </Button>
             )}
           </div>
