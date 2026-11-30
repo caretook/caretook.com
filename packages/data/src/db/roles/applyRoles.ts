@@ -2,7 +2,7 @@ import type { RoleNames } from "./rolesSql";
 
 import { readFileSync } from "node:fs";
 import { sql } from "drizzle-orm";
-import { dbMayFail, getDb } from "../client";
+import { dbMayFail, getDb, withOwnClient } from "../client";
 import { DEFAULT_ROLE_NAMES, rolesSql } from "./rolesSql";
 import { schemaTables } from "./schemaTables";
 
@@ -99,8 +99,14 @@ export const applyRoles = (opts: { names?: RoleNames; syncConfig?: string } = {}
       tables: schemaTables(),
       names: opts.names,
     });
-    await getDb().transaction(async (tx) => {
-      for (const statement of generated.statements) await tx.execute(sql.raw(statement));
+    await withOwnClient(async (db, client) => {
+      // What the SQL warns about (a setting only the owner can make), in the deploy's log.
+      client.on("notice", (notice) => {
+        if (notice.severity === "WARNING") console.warn(`⚠️  ${notice.message}`);
+      });
+      await db.transaction(async (tx) => {
+        for (const statement of generated.statements) await tx.execute(sql.raw(statement));
+      });
     });
     return { generated, summary: await rolesSummary(generated.names) };
   }, "db:roles");

@@ -1,4 +1,5 @@
 import type { Tx } from "./types";
+import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import type { AppError, ErrorCode } from "../errors";
 
 import { sql } from "drizzle-orm";
@@ -56,6 +57,21 @@ let db: ReturnType<typeof createDb> | null = null;
 export const getDb = () => (db ??= createDb(remember(POOL_KEY, createPool)));
 
 export type Db = ReturnType<typeof createDb>;
+
+/**
+ * Run `fn` on one connection of its own, closed afterwards: whatever it sets
+ * on the session never reaches the pool. Throws what `fn` throws.
+ */
+export const withOwnClient = async <T>(fn: (db: OwnClientDb, client: pg.PoolClient) => Promise<T>) => {
+  const client = await getDb().$client.connect();
+  try {
+    return await fn(drizzle({ client, schema, logger: getDbConfig().debug }), client);
+  } finally {
+    client.release(true);
+  }
+};
+
+export type OwnClientDb = NodePgDatabase<typeof schema>;
 
 export const txOrDb = (tx?: Tx) => tx ?? getDb();
 

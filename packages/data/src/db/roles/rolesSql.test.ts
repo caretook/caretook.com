@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  APP_ROLE_SETTINGS,
   DEFAULT_ROLE_NAMES,
   REPLICATION_WHOLE_TABLES,
   rolesSql,
@@ -143,6 +144,29 @@ describe("rolesSql", () => {
     expect(res.names).toEqual(DEFAULT_ROLE_NAMES);
     expect(res.replication).toEqual(syncedColumns(CONFIG, TABLES));
     expect(res.statements.length).toBeGreaterThan(10);
+  });
+
+  it("sets the app role's timeouts, and no other role's", () => {
+    const { statements } = rolesSql({ syncConfig: CONFIG, tables: TABLES, wholeTables: ["user"] });
+    expect(APP_ROLE_SETTINGS).toEqual({
+      lock_timeout: "10s",
+      statement_timeout: "30s",
+      idle_in_transaction_session_timeout: "60s",
+    });
+    const settings = statements.filter((s) => s.includes(" SET ") && s.includes("ALTER ROLE"));
+    expect(settings).toHaveLength(3);
+    for (const [i, [name, value]] of Object.entries(APP_ROLE_SETTINGS).entries()) {
+      const statement = settings[i] ?? "";
+      const alter = `ALTER ROLE "caretook_app" SET ${name} = '${value}'`;
+      // Only when it differs.
+      expect(statement).toMatch(/IF NOT EXISTS \([^;]*= ANY \(rolconfig\)/);
+      expect(statement).toContain(`'${name}=${value}'`);
+      expect(statement).toContain(`${alter};`);
+      // Refused: a warning with the statement to run, its quotes doubled.
+      const warning = statement.split("WHEN insufficient_privilege THEN")[1] ?? "";
+      expect(warning).toContain("RAISE WARNING");
+      expect(warning).toContain(alter.replace(/'/g, "''"));
+    }
   });
 
   it("refuses role names that aren't plain identifiers, or the same name twice", () => {
