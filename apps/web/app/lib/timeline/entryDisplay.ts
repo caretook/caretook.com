@@ -22,14 +22,12 @@ import {
   PillBottle,
 } from "lucide-react";
 import { isTimelineKind } from "./timelineFilters";
-import { labels } from "@caretook/data/i18n";
+import { entryKind, entryKinds } from "@caretook/data/labels/timeline";
 
 // How each kind of entry looks: label, icon, and an accent in a look. Accents
 // are never status colours, so a kind doesn't read as urgent, and the icon and
 // label carry the kind as well as the colour.
 export type KindChip = { accent: AccentOrNeutral; look: IconChipLook };
-
-const { entryKind, entryKinds } = labels.text;
 
 export const KIND_META: Record<
   TimelineEntryKind,

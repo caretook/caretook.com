@@ -13,7 +13,7 @@ export const activeWords = (language: Language = activeLanguage()): Words =>
 
 /**
  * The words on screen, which the sentence builders of `@caretook/data` take last (`scheduleText(…, words)`,
- * `labelWords("medicationForm", "tablet", words)`). What they write follows a language switch.
+ * `labelWords({ medicationForm }, "tablet", words)`). What they write follows a language switch.
  */
 export const useWords = (): Words => {
   const language = useLanguage();

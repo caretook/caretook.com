@@ -1,4 +1,4 @@
-import { labels } from "../i18n/en/labels";
+import { role, roleDescription } from "../i18n/en/labels/roles";
 
 // Global (account-level) roles stored on the user row. Care group roles
 // (below) live on group membership, not here.
@@ -53,59 +53,59 @@ export type GroupRoleGroup = "regular" | "easier";
 export const GROUP_ROLES = [
   {
     name: "owner",
-    label: labels.text.role.owner,
+    label: role.owner,
     inProse: "an owner",
     group: "regular",
-    description: labels.text.roleDescription.owner,
+    description: roleDescription.owner,
     sees: "Everything in the group, including the care recipient's contact details, insurance and outside contacts.",
     changes:
       "All care information, the group's details and settings, and every member and invitation, other owners included. Only an owner can turn on assistants or delete the group. A group always keeps at least one owner.",
   },
   {
     name: "admin",
-    label: labels.text.role.admin,
+    label: role.admin,
     inProse: "an admin",
     group: "regular",
-    description: labels.text.roleDescription.admin,
+    description: roleDescription.admin,
     sees: "Everything in the group, including the care recipient's contact details, insurance and outside contacts.",
     changes:
       "All care information, the group's name and settings, invitations, requests to join, and the roles of members who aren't owners. Can't add, change or remove an owner, change the assistants settings or delete the group.",
   },
   {
     name: "caretaker",
-    label: labels.text.role.caretaker,
+    label: role.caretaker,
     inProse: "a caretaker",
     group: "regular",
-    description: labels.text.roleDescription.caretaker,
+    description: roleDescription.caretaker,
     sees: "Everything about the care, including the care recipient's contact details, insurance and outside contacts.",
     changes:
       "The timeline, medications and doses, providers, events, todos and the care recipient's profile. Can't change the emergency contacts, rename the group, or change who is in it.",
   },
   {
     name: "viewer",
-    label: labels.text.role.viewer,
+    label: role.viewer,
     inProse: "a viewer",
     group: "regular",
-    description: labels.text.roleDescription.viewer,
+    description: roleDescription.viewer,
     sees: "The timeline, medications, providers, events, todos and the care recipient's basic profile. Not the recipient's phone numbers, email, address, insurance or outside contacts.",
     changes: "Nothing about the care, except ticking off todos assigned to them.",
   },
   {
     name: "easy_helper",
-    label: labels.text.role.easy_helper,
+    label: role.easy_helper,
     inProse: "an Easy helper",
     group: "easier",
-    description: labels.text.roleDescription.easy_helper,
+    description: roleDescription.easy_helper,
     sees: "The group's care in the easy view. Not the care recipient's phone numbers, email, address, insurance or outside contacts.",
     changes:
       "Logs care (notes, symptoms, doses) and can fix or remove only what they logged; ticks off todos assigned to them. Can't change medications, providers, events or settings.",
   },
   {
     name: "easy_viewer",
-    label: labels.text.role.easy_viewer,
+    label: role.easy_viewer,
     inProse: "an Easy viewer",
     group: "easier",
-    description: labels.text.roleDescription.easy_viewer,
+    description: roleDescription.easy_viewer,
     sees: "The group's care in the easy view. Not the care recipient's phone numbers, email, address, insurance or outside contacts.",
     changes: "Nothing, except ticking off todos assigned to them.",
   },

@@ -11,6 +11,7 @@
     "./domain": "./src/domain/index.ts",
     "./i18n": "./src/i18n/index.ts",
     "./i18n/server": "./src/i18n/server.ts",
+    "./labels/*": "./src/i18n/en/labels/*.ts",
     "./language": "./src/db/schema/app-shell/language.ts",
     "./series": "./src/db/schema/appointments/series.ts"
   },

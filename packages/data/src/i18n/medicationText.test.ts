@@ -3,7 +3,9 @@ import * as m from "../db/schema/medications/medicationDisplay";
 import { intervalText } from "../db/schema/medications/intervalRule";
 import { passLabel } from "../db/schema/medications/medicationPass";
 import { serverText } from "./server";
-import { ENGLISH, labelWords, listWords, wordsOf } from "./words";
+import { medicationForm } from "./en/labels/medications";
+import { labelWords } from "./labelWords";
+import { ENGLISH, listWords, wordsOf } from "./words";
 
 const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
 const ZONE = "America/Los_Angeles";
@@ -22,7 +24,7 @@ describe("the words a builder writes in", () => {
   });
 
   it("label a fixed value", () => {
-    expect(both((w) => labelWords("medicationForm", "tablet", w))).toEqual(["Tablet", "Tableta"]);
+    expect(both((w) => labelWords({ medicationForm }, "tablet", w))).toEqual(["Tablet", "Tableta"]);
   });
 
   it("keep what a person wrote, braces and all", () => {

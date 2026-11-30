@@ -16,7 +16,7 @@ import type { EasyTile, EasyTiles } from "@caretook/data/schema";
 
 import { careGroupNameZSchema, careRecipientProfileZSchema, EASY_TILE_COUNT } from "@caretook/data/schema";
 import { tileFromKey, tileKey } from "../../../../lib/assistant/easyTiles";
-import { labels } from "@caretook/data/i18n";
+import { roleGroup } from "@caretook/data/labels/roles";
 
 // The pure parts of group settings (`./route.tsx`): who may
 // edit what, and turning a submitted form into a valid change or field errors.
@@ -186,7 +186,7 @@ export const roleLabel = (role: string | null) => (role ? groupRoleLabel(role) :
 export const roleDescription = (role: string | null) => roleInfo(role)?.description ?? "";
 
 /** A role picker's groups, in order: the regular roles, then "Easier to use". */
-export const ROLE_GROUP_LABELS = labels.text.roleGroup;
+export const ROLE_GROUP_LABELS = roleGroup;
 
 export type RoleGroup = { id: keyof typeof ROLE_GROUP_LABELS; label: string; roles: MemberRole[] };
 

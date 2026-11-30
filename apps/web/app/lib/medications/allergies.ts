@@ -1,7 +1,7 @@
 import type { AllergySeverity } from "@caretook/data/schema";
 
 import { foldSearchText } from "@caretook/data/domain";
-import { labels } from "@caretook/data/i18n";
+import { allergySeverity } from "@caretook/data/labels/allergies";
 
 // The recipient's allergies, in words: one line per allergy, the region's
 // three states, and the medication form's warning. Pure: web:unit tests it;
@@ -15,7 +15,7 @@ export type AllergyLike = {
   severity: AllergySeverity;
 };
 
-export const SEVERITY_LABELS: Record<AllergySeverity, string> = labels.text.allergySeverity;
+export const SEVERITY_LABELS: Record<AllergySeverity, string> = allergySeverity;
 
 const SEVERITY_RANK: Record<AllergySeverity, number> = { severe: 0, moderate: 1, mild: 2, unknown: 3 };
 

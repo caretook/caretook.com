@@ -8,7 +8,12 @@ import { KIND_LABELS } from "../db/schema/assistant/quickEntry";
 import { CONDITION_CHANGES, CONDITION_TRACKED_FIELDS } from "../db/schema/profiles/conditionChange";
 import { VITAL_TYPES, VITALS } from "../db/schema/timeline/vitals";
 import { labels } from "./en/labels";
+import { medicationForm } from "./en/labels/medications";
 import es from "./es/labels";
+import { createText } from "./create";
+import { labelWords } from "./labelWords";
+import { serverText } from "./server";
+import { wordsOf } from "./words";
 
 const vitalFields = VITAL_TYPES.flatMap((type) => VITALS[type].fields.map(({ key }) => `${type}_${key}`));
 const plural = (values: readonly string[], forms: readonly string[]) =>
@@ -70,5 +75,16 @@ describe("the counted labels", () => {
       expect(Object.keys(labels.text[map]).sort()).toEqual(plural(values, ["one", "other"]).sort());
       expect(Object.keys(es.text[map]).sort()).toEqual(plural(values, ["many", "one", "other"]).sort());
     }
+  });
+});
+
+describe("a label in words", () => {
+  it("is the language's own, and English's where its labels aren't loaded", () => {
+    const loaded = wordsOf(serverText("es", { throwOnMissing: true }), "es");
+    expect(labelWords({ medicationForm }, "tablet", loaded)).toBe("Tableta");
+    const unloaded = createText({ language: "es", english: [], throwOnMissing: true });
+    expect(labelWords({ medicationForm }, "tablet", wordsOf(unloaded, "es"))).toBe("Tablet");
+    // It leaves no part of the namespace behind, which would keep the whole from registering.
+    expect(unloaded.hasResourceBundle("en", "labels")).toBe(false);
   });
 });

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { uuidV5 } from "../../../domain/core/uuidV5";
 import { toChangeTime } from "../medications/medication";
 import { CONDITION_STATUSES } from "./recipientCondition";
-import { labels } from "../../../i18n/en/labels";
+import { conditionChange as changeHeads, conditionField } from "../../../i18n/en/labels/conditions";
 
 // A condition's history on the timeline: every add, edit,
 // resolve and reactivate writes one `conditionChange` entry, in the same
@@ -234,7 +234,7 @@ export const conditionSinceWords = (sinceYear: number | null | undefined, sinceM
     : String(sinceYear);
 };
 
-const FIELD_LABELS: Record<ConditionTrackedField, string> = labels.text.conditionField;
+const FIELD_LABELS: Record<ConditionTrackedField, string> = conditionField;
 
 const fieldValue = (field: ConditionTrackedField, summary: ConditionSummary | undefined) => {
   const value =
@@ -246,7 +246,7 @@ const fieldValue = (field: ConditionTrackedField, summary: ConditionSummary | un
   return value || "none";
 };
 
-const HEADS: Record<ConditionChangeType, string> = labels.text.conditionChange;
+const HEADS: Record<ConditionChangeType, string> = changeHeads;
 
 const STATUS_WORDS: Record<ConditionStatus, string | null> = { active: null, resolved: "Resolved" };
 

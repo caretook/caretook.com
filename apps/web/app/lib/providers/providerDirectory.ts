@@ -1,7 +1,7 @@
 import type { ProviderStatus, ProviderType } from "@caretook/data/schema";
 
 import { PROVIDER_TYPES, TAG_PARAM, tagFromParams, withTagParam } from "@caretook/data/schema";
-import { labels } from "@caretook/data/i18n";
+import { providerType, providerTypes } from "@caretook/data/labels/providers";
 
 // The provider directory's list: its filters in the URL (`?q=`, `?type=`, `?tag=`),
 // the display order, and search matching. Pure: no React or database here;
@@ -25,10 +25,10 @@ export const TYPE_PARAM = "type";
 
 /** How each type is named on screen. */
 export const PROVIDER_TYPE_META: Record<ProviderType, { label: string; plural: string }> = {
-  clinician: { label: labels.text.providerType.clinician, plural: labels.text.providerTypes.clinician },
-  practice: { label: labels.text.providerType.practice, plural: labels.text.providerTypes.practice },
-  pharmacy: { label: labels.text.providerType.pharmacy, plural: labels.text.providerTypes.pharmacy },
-  other: { label: labels.text.providerType.other, plural: labels.text.providerTypes.other },
+  clinician: { label: providerType.clinician, plural: providerTypes.clinician },
+  practice: { label: providerType.practice, plural: providerTypes.practice },
+  pharmacy: { label: providerType.pharmacy, plural: providerTypes.pharmacy },
+  other: { label: providerType.other, plural: providerTypes.other },
 };
 
 export const isProviderType = (value: string | null): value is ProviderType =>
