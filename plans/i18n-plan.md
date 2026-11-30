@@ -10,17 +10,17 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 to 10 are in `dev` (wave 10: cac6e3c76, PR #516, CI components green, `--no-review`: Codex out of credits; report filed), docs folded.** Wave 11 (44 to 48) started 2026-11-30 after a resume and an up-to-date sync: all five merged; CI full requested on 02815c8fe (running); budget `app` 388,047; browser live-notes and sign-in passed. After green: land --tier full, report, rm worktrees 44-48, rotate. CI component shards near their 360 s cutoff are B-1230 (components-2 took 341 s in wave 10; noted there). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 to 11 are in `dev` (wave 11: af063d641, PR #517, CI full green, `--no-review`: Codex out of credits; report filed), docs folded.** No slice in flight, no CI run or review out, the wave's worktrees removed. CI component shards near their 360 s cutoff are B-1230. B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
 
 **Plan skeptic:** **go** (s167); the re-split is final, the `assumed` choices need no question.
 
 **Browser checks:** never the suite unasked: when `--changed` names the whole lean set, run the touched ones by name and report the rest as not run.
 
-**Next:** merge wave 11 in plan order (44 to 48), then its CI run. For wave 12's agents: tell each to commit whole parts and hand back the rest past 150k, and give it _From slice 13_ and the paragraphs from slices 33 to 42 (_Carried notes_, below the plan). `risa serve i18n --restart` (it needs the name) before browser checks; `risa browser --changed --base dev` runs the touched ones. Recheck sizes after wave 12 (the first sweeps). Spawn prompt: have the agent run `risa prompt slice i18n <n>` itself.
+**Next:** at the boundary, ingest and `risa sync`, then wave 12: slices 14, 15, 16, 17 (the first sweeps; opus; blocked by 44 to 48, all merged). Tell each to commit whole folders and hand back the rest past 150k, to run `risa prompt slice i18n <n>` itself, and to read _From slice 13_ and the paragraphs from slices 33 to 48 (_Carried notes_, below the plan) that touch its files (14: 47's callers; 15: 48's `entrySchedule`; 16: 40's and 46's; 17: 42's and 46's). `risa serve i18n --restart` (it needs the name) before browser checks; `risa browser --changed --base dev` runs the touched ones. Recheck sizes after wave 12. A wave touching `scripts/build/` is tier full.
 
 **Issues:** `check-plan.mjs` and `risa anchors` take minutes on this plan (`sliceWaves` in Risa has no memo; reported to the backlog session). Long timeout; not a blocker. The anchors listed belong to slices not built yet; no bad `Model:`.
 
-**Sizes:** after wave 10 `app` 387,893 (ceiling 392,954); entry 132,936 (139,984); root 143,495 (148,730).
+**Sizes:** after wave 11 `app` 388,047 (ceiling 392,954); entry 132,936 (139,984); root 143,495 (148,730).
 
 | Slice | Wave | State        | Merge     |
 | ----- | ---- | ------------ | --------- |
@@ -41,11 +41,11 @@
 | 40    | 10   | landed       | 071a1c523 |
 | 41    | 10   | landed       | a58b28569 |
 | 42    | 10   | landed       | affc6ca5e |
-| 44    | 11   | merged       | 87dfebd92 |
-| 45    | 11   | merged       | 6b3664f0e |
-| 46    | 11   | merged       | 570e20dd5 |
-| 47    | 11   | merged       | 4c193bafe |
-| 48    | 11   | merged       | 6315e185e |
+| 44    | 11   | landed       | 87dfebd92 |
+| 45    | 11   | landed       | 6b3664f0e |
+| 46    | 11   | landed       | 570e20dd5 |
+| 47    | 11   | landed       | 4c193bafe |
+| 48    | 11   | landed       | 6315e185e |
 | 14    | 12   | not started  |           |
 | 15    | 12   | not started  |           |
 | 16    | 12   | not started  |           |
