@@ -22,8 +22,9 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+| Slice | Item   | State            | Merge |
+| ----- | ------ | ---------------- | ----- |
+| 147   | B-1227 | in flight (opus) |       |
 
 **Wave 55 landed** (2026-11-29): PR #490 (dev 8e3878d6c), Codex out of credits (--no-review), CI components green on 766fb3fc (run 46353538947). Browser checks by name: roundtrip, app-shell pass; the rest of the lean set not run. To-test `2026-11-29-2337-fixes-bug.md`. Merged: 141 B-1215 (cfa8cdba0), 142 B-1218 (84a23c32e). No doc fold (docs at budget). Report filed. Slice worktrees removed.
 
@@ -33,9 +34,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 58 landed** (2026-11-30): PR #498 (dev 2b2d8f1f6), Codex out of credits (--no-review), CI components green on 74fda42b (run 46361574860), after a forced dev sync (migration 0062; datastore reset here). Browser checks by name: sign-in, invites pass (before the sync); the rest of the lean set not run. To-test `2026-11-30-0051-fixes-bug.md`. Merged: 146 B-1222 (c7b531b22). Docs folded (auth). A real link with two-factor on was not tried. Native: a stored bearer token would keep the old session and bounce the code step (check when Capacitor adds token storage). Report filed. Slice worktree removed.
 
-Idle hand-over after wave 58: no slice in flight.
-
-**Next, wave 59:** B-1227 (its backlog note has the cause and a suggested fix), the same file, `routes/account/verify-email/route.tsx`; the row's hot files still name that folder. Next number from `risa status-trim fixes-bug --next`.
+**Wave 59:** slice 147 (B-1227), started 2026-11-30. No dev sync was needed at its start.
 
 `slice/fixes-bug/131` holds only reverted commits: deleting it is the user's word.
 
@@ -1645,3 +1644,19 @@ By reading, not tested: `verify-email/route.tsx`'s `clientLoader` checks only th
 - The email-change links (`?change=`) keep their behaviour: `EmailChangeResult.tsx` and `emailChangeLink.ts` don't change, and their tests pass unchanged. If an email change's confirm can also answer `twoFactorRedirect`, say what its page shows, in the hand-off only.
 - Correct the route's comment ("confirms the address and signs the user in") where it's now wrong.
 - Keep to `routes/account/verify-email/route.tsx` and its test. `packages/auth/` doesn't change.
+
+## Wave 59
+
+### Slice 147: a used verification link opened signed out offers Sign in (B-1227)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/auth.md, docs/domain/components.md · Tests: component · Model: opus
+
+By reading, not tested: Better Auth answers a link whose address is already confirmed with `{ status: true, user: null }` and makes no session. `verify-email/route.tsx` reads that as verified and says "You're signed in", but Continue leads to sign-in. It happens to a link reopened signed out, to Back from the code step, and when a mail scanner opened the link first. The answer alone can't tell this from a fresh confirm (check that in the installed Better Auth), so the page asks for the session.
+
+- Prove it first: a component test in `verifyEmail.browser.test.tsx` that opens a plain link answered `{ status: true, user: null }` with no session, and expects no claim of being signed in.
+- The fix: after a successful plain verification that needs no second factor, ask the server for the session (`authClient.getSession`, uncached; a cached user or a stale session cookie cache must not count: say how you made sure). With a session, the page stays exactly as it is. With none, it keeps the "Email confirmed" title, says the address is confirmed and offers Sign in to `accountUrls.signIn("password", next)`, in the same `AuthCard`, `StatusMessage` and primary `Button`.
+- When the session can't be read (offline, rate-limited, an error answer), the address is still confirmed: don't say signed in, don't say expired; show the signed-out version.
+- Sign-in's own loader must not loop or bounce a signed-out device with a stale cached user; say what it does. If it bounces, stop and say so before changing `sign-in.tsx` or `lib/auth/`.
+- Component tests also: with a session, "You're signed in" and Continue to `next`; with none, Sign in keeps `next`, and has no `redirectTo` when `next` is left out; a rejected session read; two-factor still goes to the code step without asking for a session; expired and offline verification unchanged. Existing tests that now need a session answer: name them in the hand-off.
+- The email-change links (`?change=`) don't change: `EmailChangeResult.tsx` and `emailChangeLink.ts` stay as they are, and their tests pass unchanged.
+- Correct the route's comment where it's now wrong. Keep to `routes/account/verify-email/route.tsx` and its test; `packages/auth/` doesn't change.
