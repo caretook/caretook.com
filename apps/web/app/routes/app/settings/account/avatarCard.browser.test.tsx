@@ -1,7 +1,7 @@
 import type { DeviceRoute } from "../../../../../test/device";
 
 import { settings } from "@caretook/data/i18n";
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { UserAvatar } from "~/components/ui";
 import { forgetMyAvatar } from "~/lib/app-shell/myAvatar";
@@ -180,6 +180,78 @@ describe("back online", () => {
     await expect.poll(stored).toEqual({ color: "rose", icon: null });
     expect(calls.of("me.setAvatar")).toEqual([{ color: "rose", icon: null }]);
     await expect.element(preview()).toHaveAttribute("data-avatar-color", "rose");
+  });
+});
+
+describe("the cookie someone else's now, in a tab that hasn't checked", () => {
+  const OTHER_USER = "00000000-0000-4000-8000-0000000000b2";
+  const PENDING = `caretook:avatar-pending:${TEST_USER.id}`;
+  const CACHE = `caretook:avatar:${TEST_USER.id}`;
+
+  // Read as it is: a Request made from another takes its body.
+  const requestOf = (input: RequestInfo | URL, init?: RequestInit) =>
+    input instanceof Request ? input : new Request(input, init);
+
+  /** Someone else signs in, in another tab: a call that names this one's user is refused as the API does. */
+  const switchSession = () => {
+    const answer = window.fetch;
+    window.fetch = (input, init) => {
+      const user = requestOf(input, init).headers.get("x-caretook-user");
+      return user !== null && user !== OTHER_USER ? Promise.resolve(signedOut()) : answer(input, init);
+    };
+  };
+
+  /** Opened offline, so nothing is read or sent until the session has switched. */
+  const openOffline = async () => {
+    const { calls, api, stored } = server({ color: "sky", icon: "cat" });
+    const online = { ...api };
+    delete api["me.get"];
+    delete api["me.setAvatar"];
+    await renderWithDevice({ route: ROUTES, url: "/app/settings/account", api, frame: true, width: 1024 });
+    const asked = vi.fn();
+    const reconnect = () => {
+      Object.assign(api, online);
+      switchSession();
+      const answer = window.fetch;
+      window.fetch = (input, init) => {
+        const { pathname } = new URL(requestOf(input, init).url);
+        return answer(input, init).finally(() => pathname.startsWith("/rpc/me/") && asked(pathname));
+      };
+    };
+    return { calls, stored, reconnect, asked };
+  };
+
+  const RETRIES: [string, () => Promise<void>][] = [
+    [
+      "a reconnect",
+      () => {
+        window.dispatchEvent(new Event("online"));
+        return Promise.resolve();
+      },
+    ],
+    ["a navigation", () => userEvent.click(page.getByCss("nav[data-settings-nav] a[href$='/account']"))],
+  ];
+
+  test.each(RETRIES)("%s sends them nothing: the choice stays queued", async (_name, retry) => {
+    const { stored, reconnect, asked } = await openOffline();
+    await choose("Color", "Rose");
+    await save();
+    await expect.element(card().getByRole("status")).toBeVisible();
+    reconnect();
+    await retry();
+    await expect.poll(() => asked.mock.calls).toContainEqual(["/rpc/me/setAvatar"]);
+    await expect.element(preview()).toHaveAttribute("data-avatar-color", "rose");
+    expect(stored()).toEqual({ color: "sky", icon: "cat" });
+    expect(localStorage.getItem(PENDING)).toContain("rose");
+  });
+
+  test.each(RETRIES)("%s with nothing queued keeps nothing of theirs", async (_name, retry) => {
+    const { calls, reconnect, asked } = await openOffline();
+    reconnect();
+    await retry();
+    await expect.poll(() => asked.mock.calls).toContainEqual(["/rpc/me/get"]);
+    expect(calls.of("me.get")).toEqual([]);
+    expect(localStorage.getItem(CACHE)).toBeNull();
   });
 });
 
