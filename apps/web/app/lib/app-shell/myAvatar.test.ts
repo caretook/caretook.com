@@ -118,7 +118,7 @@ describe("beside the settings queue", () => {
     await loadSettings(request, USER);
     await vi.waitFor(() => expect(stored(SETTINGS_PENDING)).toBeNull());
     expect(api.setAvatar).toHaveBeenLastCalledWith(JADE);
-    expect(api.updatePreferences).toHaveBeenLastCalledWith({ units: { weight: "kg" } });
+    expect(api.updatePreferences.mock.lastCall?.[0]).toEqual({ units: { weight: "kg" } });
     expect(stored(PENDING)).toBeNull();
   });
 

@@ -164,7 +164,7 @@ test("the only save fails: the saved language is back, and the error shows", asy
   await expectKept("es");
 });
 
-/** Spanish shown and being saved, then English: both saves wait. */
+/** Spanish shown and being saved, then English: its save waits for Spanish's answer. */
 const bothSaving = async () => {
   const device = await open();
   await choose("es");
@@ -172,15 +172,15 @@ const bothSaving = async () => {
   const spanish = await saves.call(0);
   await expectKept("es");
   await choose("en");
-  const english = await saves.call(1);
   await expectKept("en");
-  return { device, spanish, english };
+  expect(inputs()).toEqual([{ language: "es" }]);
+  return { device, spanish, english: () => saves.call(1) };
 };
 
 test("a save that fails after a newer choice leaves it", async () => {
   const { device, spanish, english } = await bothSaving();
   spanish.resolve(refused());
-  english.resolve();
+  (await english()).resolve();
   await expect.element(page.getByRole("status").filter({ hasText: /./ })).toBeVisible();
   await expectKept("en");
   await device.settle();
@@ -189,11 +189,11 @@ test("a save that fails after a newer choice leaves it", async () => {
   expect(error().elements()).toHaveLength(0);
 });
 
-test("the newer save fails and the older lands: the older, last saved, is back", async () => {
+test("the older save lands and the newer fails: the older, last saved, is back", async () => {
   const { spanish, english } = await bothSaving();
-  english.resolve(refused());
-  await expect.element(error()).toBeVisible();
   spanish.resolve();
+  (await english()).resolve(refused());
+  await expect.element(error()).toBeVisible();
   (await loads.call(1)).resolve(loaded);
   await expectKept("es");
   await expect.element(error()).toBeVisible();
@@ -202,7 +202,7 @@ test("the newer save fails and the older lands: the older, last saved, is back",
 test("both saves fail: the language saved before them is back", async () => {
   const { device, spanish, english } = await bothSaving();
   spanish.resolve(refused());
-  english.resolve(refused());
+  (await english()).resolve(refused());
   await expect.element(error()).toBeVisible();
   await device.settle();
   await expectKept("en");
