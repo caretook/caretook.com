@@ -1,7 +1,6 @@
 import type { Route } from "./+types/route";
-import type { ActionResult } from "~/lib/core/api";
+import type { Answered } from "../../../settings/account/refusedFor";
 import type { MemberDetailRow } from "~/lib/care-groups/members.sync";
-import type { Refused } from "./forUser";
 import type { InviteActionResult } from "./inviteApi";
 import type { LinkActionResult } from "./linkApi";
 
@@ -17,8 +16,9 @@ import { sessionContext } from "~/lib/auth/session";
 import { sharingFromForm } from "~/lib/profiles/memberContact";
 import { memberDetailsQuery, waitForMembershipGone } from "~/lib/care-groups/members.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
-import { failedSave, loadRecipientProfile } from "../api";
+import { failedSaveFor, loadRecipientProfile } from "../api";
 import { MEMBER_ROLES, NEEDS_CONNECTION } from "../groupSettings";
+import { asShownTo, FOR_USER_FIELD } from "./forUser";
 import { inviteAction, isInviteIntent, loadInvites } from "./inviteApi";
 import { emailInviteRoles } from "./invites";
 import { InviteButton } from "./InviteSheet";
@@ -54,12 +54,14 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   const group = getGroup(context);
   const { db, user } = context.get(sessionContext);
   const members = await readRows<MemberDetailRow>(db, memberDetailsQuery(groupId));
-  const { online } = await loadRecipientProfile(request, groupId);
+  const { online } = await loadRecipientProfile(request, groupId, user.id);
   const [invites, { links, requests, inviteOptions }, myContact, statuses] = await Promise.all([
     loadInvites(request, user.id, groupId, group.role, online),
     loadLinksAndRequests(request, user.id, groupId, group.role, online),
-    online ? load(request, rpc.me.contact()).catch(offlineIsNull) : null,
-    loadMemberStatuses(groupId, group.role, online),
+    online
+      ? load(request, rpc.me.contact(undefined, { context: { forUser: user.id } })).catch(offlineIsNull)
+      : null,
+    loadMemberStatuses(request, user.id, groupId, group.role, online),
   ]);
   return {
     userId: user.id,
@@ -81,33 +83,39 @@ const offlineIsNull = (e: unknown) => {
   throw e;
 };
 
+/**
+ * Every change is made as the user the page was shown to, not the session's:
+ * its check may have found someone else since.
+ */
 export async function clientAction({
   request,
   params,
   context,
-}: Route.ClientActionArgs): Promise<ActionResult | InviteActionResult | LinkActionResult | Refused> {
+}: Route.ClientActionArgs): Promise<Answered | InviteActionResult | LinkActionResult> {
   const { groupId } = params;
   const form = await request.formData();
   const intent = formString(form, "intent");
   if (isInviteIntent(intent)) return inviteAction(intent, form, groupId, getGroup(context).role);
   if (isLinkIntent(intent)) return linkAction(intent, form, groupId, getGroup(context).role);
+  const forUser = formString(form, FOR_USER_FIELD);
+  const named = asShownTo(form);
   try {
     if (intent === "changeRole") {
       const chosen = formString(form, "role");
       const role = MEMBER_ROLES.find((known) => known === chosen);
       if (!role) return { ok: false, error: "Choose a role.", issues: [] };
-      await rpc.careGroup.changeRole({ groupId, userId: formString(form, "userId"), role });
+      await rpc.careGroup.changeRole({ groupId, userId: formString(form, "userId"), role }, named);
       return { ok: true };
     }
     if (intent === "updateSharing") {
-      await rpc.careGroup.updateMySharing({ groupId, ...sharingFromForm(form) });
+      await rpc.careGroup.updateMySharing({ groupId, ...sharingFromForm(form) }, named);
       return { ok: true };
     }
     if (intent === "removeMember") {
       const userId = formString(form, "userId");
       const { db } = context.get(sessionContext);
-      await rpc.careGroup.removeMember({ groupId, userId });
-      if (userId !== db.userId) return { ok: true };
+      await rpc.careGroup.removeMember({ groupId, userId }, named);
+      if (userId !== forUser) return { ok: true };
       // You left. `/app` reads the local copy, so wait for the group to go
       // from it first (otherwise `/app` would send you straight back here).
       await waitForMembershipGone(db, { groupId, userId });
@@ -115,7 +123,7 @@ export async function clientAction({
     }
     return { ok: false, error: "Unknown action.", issues: [] };
   } catch (e) {
-    return failedSave(e, memberRefusal);
+    return failedSaveFor(e, forUser, memberRefusal);
   }
 }
 
