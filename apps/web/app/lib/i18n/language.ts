@@ -4,12 +4,11 @@
 import {
   DEFAULT_LANGUAGE,
   LANGUAGE_COOKIE,
-  LANGUAGE_COOKIE_MAX_AGE_SECONDS,
   languageFromCookies,
   resolveLanguage,
   type Language,
 } from "@caretook/data/language";
-import { loadTranslations } from "@caretook/data/i18n";
+import { loadTranslations, type TextGroup } from "@caretook/data/i18n";
 import { addTranslation, deviceText } from "./text";
 import { loadingText } from "./textLoading";
 
@@ -46,56 +45,82 @@ export const readDevice = (): DeviceInputs => {
   };
 };
 
-/** The cookie the server reads. Secure on https; not HttpOnly, as the page writes it. */
-export const languageCookie = (language: Language, protocol: string) =>
-  `${LANGUAGE_COOKIE}=${language}; Path=/; Max-Age=${LANGUAGE_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax${
-    protocol === "https:" ? "; Secure" : ""
-  }`;
-
-/** Keeps a choice on this device: the cookie and its own copy. */
-export const rememberLanguage = (language: Language) => {
-  try {
-    document.cookie = languageCookie(language, location.protocol);
-    localStorage.setItem(LANGUAGE_KEY, language);
-  } catch {
-    // Storage unavailable: the choice lasts until reload.
-  }
-};
-
-/** The language asked for last: text that arrives late doesn't undo a newer choice. */
-let wanted: Language = DEFAULT_LANGUAGE;
+/** Every group of a language's text: what the app's pages need. */
+const GROUPS: readonly TextGroup[] = ["public", "app"];
 
 /**
- * Shows the page in `language`, once its text is here. True when it does;
- * false when the text couldn't be fetched (the page stays as it was) or a
+ * The text a page needs: the app's pages, and those that lead into it, need it
+ * all (by URL what `routeKind` in scripts/build/chunks.mjs says by file).
+ */
+export const groupsOf = (pathname: string) =>
+  /^\/(app|admin|dev|invite|join)(\/|$)/.test(pathname) ? GROUPS : GROUPS.slice(0, 1);
+
+/** What the page on screen needs. */
+export const pageGroups = () => groupsOf(globalThis.location?.pathname ?? "");
+
+/** The language asked for last: text that arrives late doesn't undo a newer choice. */
+export let wanted: Language = DEFAULT_LANGUAGE;
+
+/** What the app opens in: the language asked for, or the one on screen if that failed. */
+let opensIn: Language = DEFAULT_LANGUAGE;
+
+/** The language whose text is all here, English's being with its screens. */
+let complete: Language = DEFAULT_LANGUAGE;
+
+/** How many entries into the app are waiting for its text. */
+let entering = 0;
+
+const load = async (language: Language, groups: readonly TextGroup[]) => {
+  const texts = await loadingText(() =>
+    Promise.all(groups.map((group) => loadTranslations(language, group))),
+  );
+  for (const translation of texts.flat()) addTranslation(language, translation);
+  if (groups === GROUPS) complete = language;
+};
+
+/**
+ * Shows the page in `language`, once the text it needs is here. True when it
+ * does; false when the text couldn't be fetched (the page stays as it was) or a
  * newer choice came first.
  */
-export const applyLanguage = async (language: Language): Promise<boolean> => {
-  wanted = language;
+export const applyLanguage = async (language: Language, groups = GROUPS): Promise<boolean> => {
+  wanted = opensIn = language;
   try {
-    const groups = await loadingText(() =>
-      Promise.all([loadTranslations(language, "public"), loadTranslations(language, "app")]),
-    );
-    for (const translation of groups.flat()) addTranslation(language, translation);
+    await load(language, groups);
+    // A page of the app may have opened meanwhile, which needs more.
+    if (wanted === language) await load(language, entering ? GROUPS : pageGroups());
   } catch (e) {
     console.warn("Couldn't load the language's text", e);
+    if (wanted === language) opensIn = deviceText.language as Language;
     return false;
   }
   if (wanted !== language) return false;
+  opensIn = language;
   if (deviceText.language !== language) await deviceText.changeLanguage(language);
   return true;
 };
 
+/** Waits for the language's text, START_WAIT_MS at most: then a page of the app opens in English. */
+const startIn = async (language: Language, groups = GROUPS) => {
+  if (groups === GROUPS) entering++;
+  const applied = applyLanguage(language, groups).finally(() => groups === GROUPS && entering--);
+  const shown = await Promise.race([
+    applied,
+    new Promise<void>((resolve) => setTimeout(resolve, START_WAIT_MS)),
+  ]);
+  if (shown || wanted !== language || groups !== GROUPS) return;
+  // The text still shows when it comes (`wanted`).
+  await deviceText.changeLanguage(DEFAULT_LANGUAGE);
+};
+
 /**
- * A person's choice: shown, then kept on this device, so what's kept is always
- * what the page could show. "failed" when its text couldn't be fetched;
- * "superseded" when a newer choice came first.
+ * The app's text, before a page of the app shows in a language whose signed-out
+ * text alone may be here: its loaders wait for this. English waits for nothing,
+ * nor does an app page that has opened in it because the text was late.
  */
-export const chooseLanguage = async (language: Language): Promise<"shown" | "failed" | "superseded"> => {
-  const shown = await applyLanguage(language);
-  if (!shown) return wanted === language ? "failed" : "superseded";
-  rememberLanguage(language);
-  return "shown";
+export const enterApp = async () => {
+  if (opensIn === DEFAULT_LANGUAGE || opensIn === complete) return;
+  if (deviceText.language !== DEFAULT_LANGUAGE || pageGroups() !== GROUPS) await startIn(opensIn);
 };
 
 /**
@@ -105,9 +130,5 @@ export const chooseLanguage = async (language: Language): Promise<"shown" | "fai
  */
 export const startLanguage = (inputs: DeviceInputs = readDevice()): Promise<unknown> | null => {
   const language = deviceLanguage(inputs);
-  if (language === DEFAULT_LANGUAGE) return null;
-  return Promise.race([
-    applyLanguage(language),
-    new Promise((resolve) => setTimeout(resolve, START_WAIT_MS)),
-  ]);
+  return language === DEFAULT_LANGUAGE ? null : startIn(language, pageGroups());
 };

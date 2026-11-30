@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { auth } from "@caretook/data/i18n";
 import { LanguagePicker } from "~/components/i18n/LanguagePicker";
 import { Card, Field, Message, Notice } from "~/components/ui/plain";
-import { chooseLanguage } from "~/lib/i18n/language";
+import { chooseLanguage } from "~/lib/i18n/chooseLanguage";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 // The site's one header and skip link, used here as they are. They stay in the marketing folder, with the
 // page list, words and look they read; the layout route (which holds the analytics hook) is never imported.

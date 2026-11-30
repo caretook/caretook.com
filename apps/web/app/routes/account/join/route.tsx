@@ -17,6 +17,7 @@ import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { formString } from "~/lib/core/form";
 import { rpc } from "~/lib/core/rpc";
 import { NEW_GROUP_LINK_STATE } from "~/lib/care-groups/newGroupLink";
+import { enterApp } from "~/lib/i18n/language";
 import { AuthCard, ErrorMessage } from "../AuthCard";
 import { LegalAgreement } from "../LegalAgreement";
 import { CLOSED_CODE, stepForIssues } from "./joinPage";
@@ -52,6 +53,7 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
       ({ data }) => (data ? { email: data.user.email } : null),
       () => null,
     ),
+    enterApp(),
   ]);
   return { code: params.code, preview, user };
 }
