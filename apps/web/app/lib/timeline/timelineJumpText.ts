@@ -1,7 +1,9 @@
 import type { Language } from "@caretook/data/language";
 
+import { entryWords } from "@caretook/data/i18n";
 import { localeFor } from "../i18n/locale";
 import { activeLanguage } from "../i18n/text";
+import { activeWords } from "../i18n/useWords";
 import { jumpDayText } from "./timelineJump";
 
 // What the list says about the day jumped to, apart from `timelineJump.ts` for the reason there.
@@ -25,8 +27,11 @@ export const jumpNotice = ({
 }) => {
   if (shownDay === day) return null;
   const locale = localeFor(language);
-  const entries = filtered ? "matching entries" : "entries";
+  const t = activeWords(language).of(entryWords);
   const chosen = jumpDayText(day, locale);
-  if (shownDay === null) return `No ${entries} on or before ${chosen}.`;
-  return `No ${entries} on ${chosen}. Showing ${jumpDayText(shownDay, locale)}, the nearest earlier day.`;
+  if (shownDay === null) return t(filtered ? "jump.noneMatching" : "jump.none", { day: chosen });
+  return t(filtered ? "jump.earlierMatching" : "jump.earlier", {
+    day: chosen,
+    shown: jumpDayText(shownDay, locale),
+  });
 };

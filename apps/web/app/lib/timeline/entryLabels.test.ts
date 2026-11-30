@@ -1,5 +1,13 @@
-import { describe, expect, it } from "vitest";
-import { formatTime } from "../core/format";
+import { beforeAll, describe, expect, it } from "vitest";
+import { formatDayLabel, formatTime } from "../core/format";
+import { applyLanguage } from "../i18n/language";
+import { titleField } from "../live-notes/liveEntry";
+import { activeWords } from "../i18n/useWords";
+import { entryShell } from "@caretook/data/i18n";
+import { conditionChangeRow, entrySummary } from "./entryDisplay";
+import { entryOriginFrom, entryOriginState } from "./entryOrigin";
+import { groupByDay } from "./timelineDays";
+import { jumpNotice } from "./timelineJumpText";
 import { actionsLabel, emptyTimelineText, entryLabel, openLabel, rowDayLabel } from "./entryLabels";
 
 const AT = "2026-11-17T17:30:00.000Z";
@@ -102,5 +110,65 @@ describe("emptyTimelineText", () => {
   it("no author name is no author filter", () => {
     expect(emptyTimelineText("event", null)).toBe("No events on the timeline yet.");
     expect(emptyTimelineText(null, null)).toBe("Nothing on the timeline yet.");
+  });
+});
+
+describe("in Spanish", () => {
+  const LA = "America/Los_Angeles";
+  const NOW = new Date("2026-11-18T18:00:00Z");
+  const note = { kind: "note", title: null, occurredAt: AT } as const;
+  const plain = (text: string | null) => text?.replace(/[\u00a0\u202f]/g, " ");
+
+  beforeAll(async () => {
+    await applyLanguage("es");
+    return () => applyLanguage("en");
+  });
+
+  it("names entries by title or kind, with the time", () => {
+    expect(plain(entryLabel(note))).toBe("nota, 9:30 a.m.");
+    expect(plain(entryLabel({ ...note, title: "Dentista" }))).toBe("Dentista, 9:30 a.m.");
+    expect(plain(openLabel(note, false))).toBe("Abrir la nota, 9:30 a.m.");
+    expect(plain(openLabel({ ...note, kind: "symptom" }, true))).toBe("Editar el síntoma, 9:30 a.m.");
+    expect(plain(actionsLabel({ ...note, kind: "event" }))).toBe("Acciones del evento, 9:30 a.m.");
+  });
+
+  it("translates the stored default title", () => {
+    const event = { kind: "event", title: "Event", occurredAt: AT } as const;
+    expect(plain(entryLabel(event))).toBe("Evento, 9:30 a.m.");
+    expect(entrySummary(event as never, {} as never, activeWords()).heading).toBe("Evento");
+    expect(titleField("event", "Event", true, activeWords().of(entryShell)).placeholder).toBe(
+      "Agrega un título",
+    );
+  });
+
+  it("heads days in Spanish order", () => {
+    const iso = "2026-11-15T20:00:00Z";
+    expect(formatDayLabel(iso, LA, NOW)).toBe("domingo, 15 nov");
+    expect(groupByDay([{ occurredAt: iso }], LA, NOW)[0]).toMatchObject({
+      label: "domingo, 15 nov",
+      short: "dom, 15 nov",
+    });
+    expect(rowDayLabel(NOW.toISOString(), LA, NOW)).toBe("Hoy");
+  });
+
+  it("says what an empty list and a jump found", () => {
+    expect(emptyTimelineText(null)).toBe("Todavía no hay nada en la cronología.");
+    expect(emptyTimelineText("vital", null, null, "bloodPressure")).toBe(
+      "Todavía no hay lecturas de presión arterial en la cronología.",
+    );
+    expect(emptyTimelineText("symptom", "Alex Rivera")).toBe(
+      "Alex Rivera todavía no ha registrado síntomas.",
+    );
+    expect(jumpNotice({ day: "2026-11-03", shownDay: null, filtered: false })).toBe(
+      "No hay registros hasta el 3 nov 2026.",
+    );
+  });
+
+  it("names the opener and a removed condition", () => {
+    const state = entryOriginState({ from: "/app/groups/g1/todos/t1", idx: 1 });
+    expect(entryOriginFrom("g1", state)?.label).toBe("Tarea");
+    expect(conditionChangeRow({ conditionName: "" } as never, activeWords()).heading).toBe(
+      "Afección eliminada: hubo un cambio",
+    );
   });
 });

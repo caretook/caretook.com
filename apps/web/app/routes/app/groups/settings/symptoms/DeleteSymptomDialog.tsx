@@ -1,8 +1,10 @@
 import type { ActionResult } from "~/lib/core/api";
 
+import { entryWords } from "@caretook/data/i18n";
 import { useState } from "react";
 import { ConfirmDialog, Field, Message } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
 import { rpc } from "~/lib/core/rpc";
 import { failedSave } from "../api";
 
@@ -29,13 +31,14 @@ export function DeleteSymptomDialog({
   open,
   onClose,
 }: {
-  /** The symptom, its name as shown, and how many live entries use it ("2 entries"), or null for none. */
-  symptom: { id: string; name: string; entries: string | null };
+  /** The symptom, its name as shown, and how many live entries use it. */
+  symptom: { id: string; name: string; entries: number };
   /** The group's other active symptoms, A to Z, by their shown names: what takes its place. */
   others: readonly { id: string; name: string }[];
   open: boolean;
   onClose: () => void;
 }) {
+  const t = useText(entryWords);
   const group = useGroup();
   const [intoId, setIntoId] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -62,20 +65,20 @@ export function DeleteSymptomDialog({
   return (
     <ConfirmDialog
       open={open}
-      title={`Delete “${name}”?`}
+      title={t("deleteSymptom.title", { name })}
       message={
         !into
-          ? `Choose the symptom that takes its place: entries logged as “${name}” move to it.`
+          ? t("deleteSymptom.choose", { name })
           : entries
-            ? `The ${entries} logged as “${name}” move to “${into.name}”, for everyone in the group, and “${name}” is deleted.`
-            : `No entry is logged as “${name}”, so it is just deleted.`
+            ? t("deleteSymptom.moves", { count: entries, name, into: into.name })
+            : t("deleteSymptom.unused", { name })
       }
-      confirmLabel="Delete symptom"
+      confirmLabel={t("deleteSymptom.confirm")}
       confirmDisabled={!into || busy}
       onConfirm={() => void remove()}
       onClose={close}
     >
-      <Field label="Replace with" kind="select">
+      <Field label={t("deleteSymptom.replaceWith")} kind="select">
         {(control) => (
           <select
             {...control}
@@ -83,7 +86,7 @@ export function DeleteSymptomDialog({
             onChange={(e) => setIntoId(e.target.value)}
             data-symptom-replace-with=""
           >
-            <option value="">Choose a symptom</option>
+            <option value="">{t("deleteSymptom.chooseSymptom")}</option>
             {others.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name}
