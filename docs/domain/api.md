@@ -1,6 +1,6 @@
 # API: `packages/api` (oRPC)
 
-The api area's rules and decisions (AGENTS.md's core rules still apply). Landings fold their decisions in here.
+The api area's rules and decisions. Landings fold theirs in here.
 
 - It mounts in a resource route or server loaders.
 - **Procedures:** `publicProcedure`, `authedProcedure` and `staffProcedure`, with context `{ authUser?, getAuthUser?, clientIp? }`. `/rpc` passes a memoised lookup (`lazyAuthUser`) only authed and staff procedures resolve; a lookup error is a 500. In-process callers pass `authUser`. Procedures never read requests.
@@ -11,7 +11,7 @@ The api area's rules and decisions (AGENTS.md's core rules still apply). Landing
 - **Public profiles only:** `careGroup.members` returns name, image and role, never email; nor may a new procedure.
 - **`/mcp`** (`src/connectors/`) is JSON-RPC, not oRPC, behind its web route; `connector.*` is composed in `router.ts`. See [connectors](connectors.md).
 - **HTTP:** `createRpcHandler({ prefix, allowedOrigins })`:
-  - CSRF: `SimpleCsrfProtection` (`x-csrf-token`). A call naming its user (`context: { forUser }`, fixed at render) is a 401 under another's session.
+  - CSRF: `SimpleCsrfProtection` (`x-csrf-token`). A call naming its user (`context: { forUser }`, fixed at render) is a 401 under another's session; Better Auth's calls too ([auth](auth.md)).
   - CORS for `allowedOrigins()` only (`packages/auth/src/host.ts`, shared with Better Auth): `AUTH_TRUSTED_ORIGINS`, plus Capacitor's origins only with `NATIVE_APP_ORIGINS=1` (off until the native app ships).
   - `clientIp` is `host.ts` `clientIpOf(headers)`: the configured `CLIENT_IP_HEADER`'s first entry (`x-vercel-forwarded-for` on Vercel; a spoofed `x-forwarded-for` is ignored), else the first `x-forwarded-for` entry, then `x-real-ip`. Better Auth keys on the same header (`ipAddressHeaders`).
   - GET is refused.

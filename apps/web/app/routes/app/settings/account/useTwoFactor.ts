@@ -7,6 +7,7 @@ import {
   requestFailure,
   unreached,
 } from "~/lib/auth/authMessages";
+import { forUser } from "~/lib/auth/forUser";
 import { checkSessionNow, updateSessionUser } from "~/lib/auth/session";
 import { useOnce } from "~/lib/auth/useOnce";
 import { NO_PASSWORD_YET } from "./PasswordCard";
@@ -55,7 +56,7 @@ export const setupKey = (uri: string) => new URL(uri).searchParams.get("secret")
  * from the app verifies (only then is it on); new backup codes and turning it
  * off each ask for the password too. Verifying and turning off replace this
  * device's session, so the known user is updated and the session checked at
- * once. One request at a time: a second submit while one is out is ignored.
+ * once. Verifying needs no password, so it names the user. One request at a time: a second submit while one is out is ignored.
  */
 export function useTwoFactor(userId: string, enabled: boolean) {
   const [step, setStep] = useState<TwoFactorStep>({ kind: enabled ? "on" : "off" });
@@ -113,7 +114,9 @@ export function useTwoFactor(userId: string, enabled: boolean) {
   const verify = (code: string, backupCodes: string[]) => {
     if (!isCodeShaped(code)) return void setError(CODE_REQUIRED);
     return once(async () => {
-      const { error } = await authClient.twoFactor.verifyTotp({ code: normalizeCode(code) }).catch(unreached);
+      const { error } = await authClient.twoFactor
+        .verifyTotp({ code: normalizeCode(code), fetchOptions: forUser(userId) })
+        .catch(unreached);
       if (error) return setError(failure(error));
       go({ kind: "codes", backupCodes });
       updateSessionUser({ twoFactorEnabled: true });

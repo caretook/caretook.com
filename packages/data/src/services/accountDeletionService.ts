@@ -2,11 +2,12 @@ import type { Tx } from "../db";
 import type { ServiceContext } from "./types";
 
 import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import { alias, union } from "drizzle-orm/pg-core";
 import { OWNER_ROLES, SYSTEM_USER } from "../constants";
 import { dbMayFail, txOrDb, withTransaction } from "../db";
 import {
   careGroupInviteSchema,
+  careGroupJoinRequestSchema,
   careGroupMemberSchema,
   careGroupSchema,
   isStaff,
@@ -97,24 +98,60 @@ const lockAccount = async (userId: string, tx: Tx) => {
   return rows[0] ?? newError({ code: "accountDeletionService:notFound" });
 };
 
+const invite = careGroupInviteSchema;
+const request = careGroupJoinRequestSchema;
+
+/** The groups the deletion writes in: theirs, and those with an invite or a join request that names them. */
+const touchedGroups = ({ id, emailKey }: { id: string; emailKey: string }, tx: Tx) =>
+  union(
+    tx.select({ id: m.groupId }).from(m).where(eq(m.userId, id)),
+    tx
+      .select({ id: invite.groupId })
+      .from(invite)
+      .where(
+        or(
+          eq(EMAIL_KEY_SQL(invite.email), emailKey),
+          eq(invite.acceptedBy, id),
+          eq(invite.consentAttestedBy, id),
+        ),
+      ),
+    tx
+      .select({ id: request.groupId })
+      .from(request)
+      .where(or(eq(request.userId, id), eq(request.decidedBy, id))),
+  );
+
 /**
  * Lock what the deletion reads and changes, in one order for every caller:
- * the account (no membership of theirs can start while it's held), their
- * groups by id (none gains a member), then the memberships by id. Invites and
- * join requests come after these, so whatever joins someone to a group holds
- * the accounts, then the group, before those (`lockForJoin`).
+ * the account (no membership of theirs can start while it's held), the groups
+ * it writes in by id, then the memberships by id. Invites, join requests and
+ * mail come after these, so whatever joins someone to a group holds the
+ * accounts, then the group, before those (`lockForJoin`).
+ *
+ * Two deletions that meet on an invite, a request or its mail meet on the
+ * group first, and so does a deletion of that group: one waits for the other.
+ * Their own groups are held `FOR UPDATE` (none gains a member), another's only
+ * `FOR NO KEY UPDATE`, which its members' writes and joins pass. One at a
+ * time, so each gets its own strength in the one id order.
  */
 const lockAll = async (userId: string, tx: Tx) => {
   const account = await lockAccount(userId, tx);
   if (isError(account)) return account;
-  const groups = await dbFails(() =>
-    tx
-      .select({ id: careGroupSchema.id })
+  const own = inArray(careGroupSchema.id, tx.select({ id: m.groupId }).from(m).where(eq(m.userId, userId)));
+  const groups = await dbFails(async () => {
+    const touched = await tx
+      .select({ id: careGroupSchema.id, own: sql<boolean>`${own}` })
       .from(careGroupSchema)
-      .where(inArray(careGroupSchema.id, tx.select({ id: m.groupId }).from(m).where(eq(m.userId, userId))))
-      .orderBy(careGroupSchema.id)
-      .for("update"),
-  );
+      .where(inArray(careGroupSchema.id, touchedGroups(account, tx)))
+      .orderBy(careGroupSchema.id);
+    for (const group of touched)
+      await tx
+        .select({ id: careGroupSchema.id })
+        .from(careGroupSchema)
+        .where(eq(careGroupSchema.id, group.id))
+        .for(group.own ? "update" : "no key update");
+    return touched.filter((group) => group.own);
+  });
   if (isError(groups)) return groups;
   const members = await careGroupMemberModel.lockForAccount(
     userId,

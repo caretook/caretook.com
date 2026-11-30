@@ -92,7 +92,7 @@ describe.each([420, 1280])("at %i", (width) => {
     await expect.element(page.getByRole("textbox", { name: /Your name/ })).toHaveValue(TEST_USER.name);
     expect(document.querySelector('main [data-field="email"]')?.textContent?.trim()).toBe(TEST_USER.email);
     // Beside the Avatar card's radios, the Password card's two fields and the Email card's one, the name is the page's only input.
-    const inputs = [...document.querySelectorAll('main input:not([type="radio"])')];
+    const inputs = [...document.querySelectorAll('main input:not([type="radio"], [type="hidden"])')];
     expect(
       inputs.filter((i) => !i.closest('[data-section="password"], [data-section="email"]')),
     ).toHaveLength(1);

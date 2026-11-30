@@ -1,35 +1,38 @@
 import type { RouterContextProvider } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
 import type { EmergencySave } from "~/lib/profiles/emergencyList";
+import type { ProfileSaved } from "./profileSheet";
 
 import { outsideContactsZSchema } from "@caretook/data/schema";
 import { redirect } from "react-router";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { EMERGENCY_FIELD, outsideFieldName, parseEmergencySave } from "~/lib/profiles/emergencyList";
+import { formString } from "~/lib/core/form";
 import { getGroup } from "~/lib/app-shell/group";
 import { toRecipientDetails } from "~/lib/profiles/recipientDetails";
 import { rpc } from "~/lib/core/rpc";
 import { sessionContext } from "~/lib/auth/session";
 import { loadMemberDetailRows, waitForEmergencyList } from "~/lib/care-groups/members.sync";
 import { loadRecipientDetailsRows } from "~/lib/profiles/recipientDetails.sync";
-import { failedProfileSave } from "./profileSheet";
+import { failedProfileSave, FOR_USER_FIELD } from "./profileSheet";
 import { canManageEmergencyContacts } from "@caretook/data/domain";
 
 // The `profile/emergency` sheet's loader and save (owners and admins only).
 // The save is three online calls, in order: the outside contacts, the whole
-// list's order, then the primary contact. Then it waits for the list to sync
-// back, so the profile shows it when the sheet closes.
+// list's order, then the primary contact. Each names the user the sheet was
+// shown to, and the first one refused ends the save. Then it waits for the list
+// to sync back, so the profile shows it when the sheet closes.
 
 /** The members and outside contacts as the device has them; anyone but a manager lands on the profile. */
 export async function loadEmergencySheet(context: Readonly<RouterContextProvider>, groupId: string) {
   const group = getGroup(context);
   if (!canManageEmergencyContacts(group.role)) throw redirect(appUrls.profile(group.id));
-  const { db } = context.get(sessionContext);
+  const { user, db } = context.get(sessionContext);
   const [members, [row]] = await Promise.all([
     loadMemberDetailRows(db, groupId),
     loadRecipientDetailsRows(db, groupId),
   ]);
-  return { members, outside: toRecipientDetails(row).outsideContacts };
+  return { userId: user.id, members, outside: toRecipientDetails(row).outsideContacts };
 }
 
 const invalid = (issues: { path: string; message: string }[]): ActionResult => ({
@@ -43,7 +46,7 @@ export async function saveEmergencySheet(
   context: Readonly<RouterContextProvider>,
   groupId: string,
   form: FormData,
-): Promise<ActionResult> {
+): Promise<ProfileSaved> {
   getGroup(context);
   const save: EmergencySave | null = parseEmergencySave(form.get(EMERGENCY_FIELD));
   if (!save) return { ok: false, error: "Something went wrong. Try again.", issues: [] };
@@ -62,12 +65,14 @@ export async function saveEmergencySheet(
   }
 
   const { db } = context.get(sessionContext);
+  const forUser = formString(form, FOR_USER_FIELD);
+  const named = { context: { forUser } };
   try {
-    await rpc.careGroup.updateOutsideContacts({ groupId, contacts: parsed.data });
-    await rpc.careGroup.setEmergencyContacts({ groupId, contacts: save.order });
-    await rpc.careGroup.setPrimaryContact({ groupId, userId: save.primaryUserId });
+    await rpc.careGroup.updateOutsideContacts({ groupId, contacts: parsed.data }, named);
+    await rpc.careGroup.setEmergencyContacts({ groupId, contacts: save.order }, named);
+    await rpc.careGroup.setPrimaryContact({ groupId, userId: save.primaryUserId }, named);
   } catch (e) {
-    return failedProfileSave(e);
+    return failedProfileSave(e, forUser);
   }
   await waitForEmergencyList(db, groupId, save);
   return { ok: true };

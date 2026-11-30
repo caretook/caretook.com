@@ -6,18 +6,30 @@ import { useState } from "react";
 import { useFetcher } from "react-router";
 import { Button, Card, ConfirmDialog, EmptyState, List, ListRow, Message } from "~/components/ui";
 import { roleLabel } from "../groupSettings";
+import { FOR_USER_FIELD } from "./forUser";
 import { inviteStatusLine, mayResend, mayRevoke } from "./invites";
 
 // The Members page's Pending list (owners and admins, online): email invites
 // still waiting (expired ones too, to send again) and those declined lately,
 // each with its role, who sent it and when it expires, plus Resend and Revoke.
 
-export function PendingInvites({ invites, myRole }: { invites: InviteRow[]; myRole: string | null }) {
+export function PendingInvites({
+  userId,
+  invites,
+  myRole,
+}: {
+  userId: string;
+  invites: InviteRow[];
+  myRole: string | null;
+}) {
   const [revoking, setRevoking] = useState<InviteRow | null>(null);
   const revokeFetcher = useFetcher<InviteActionResult>();
   const confirmRevoke = () => {
     if (!revoking) return;
-    void revokeFetcher.submit({ intent: "revokeInvite", inviteId: revoking.id }, { method: "post" });
+    void revokeFetcher.submit(
+      { intent: "revokeInvite", inviteId: revoking.id, [FOR_USER_FIELD]: userId },
+      { method: "post" },
+    );
     setRevoking(null);
   };
   const revokeResult = revokeFetcher.state === "idle" ? revokeFetcher.data : undefined;
@@ -29,6 +41,7 @@ export function PendingInvites({ invites, myRole }: { invites: InviteRow[]; myRo
           {invites.map((invite) => (
             <PendingInvite
               key={invite.id}
+              userId={userId}
               invite={invite}
               myRole={myRole}
               revoking={
@@ -54,11 +67,13 @@ export function PendingInvites({ invites, myRole }: { invites: InviteRow[]; myRo
 }
 
 function PendingInvite({
+  userId,
   invite,
   myRole,
   revoking,
   onRevoke,
 }: {
+  userId: string;
   invite: InviteRow;
   myRole: string | null;
   revoking: boolean;
@@ -92,7 +107,10 @@ function PendingInvite({
                   disabled={revoking}
                   aria-label={`Resend the invitation to ${address}`}
                   onClick={() =>
-                    void fetcher.submit({ intent: "resendInvite", inviteId: invite.id }, { method: "post" })
+                    void fetcher.submit(
+                      { intent: "resendInvite", inviteId: invite.id, [FOR_USER_FIELD]: userId },
+                      { method: "post" },
+                    )
                   }
                 >
                   Resend

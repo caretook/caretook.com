@@ -399,49 +399,53 @@ const refused = (refusal: StaffRefusal) =>
       })
     : newError({ code: REFUSAL_CODES[refusal] });
 
-/** The checks an admin action makes first: the capability, the input, the account (locked). */
+const enabledAdmin = and(eq(userSchema.role, "admin"), isNull(userSchema.disabledAt));
+
+/**
+ * The checks an admin action makes first: the capability, the input, the
+ * account (locked). With `admins`, every enabled admin's row is locked first,
+ * the account's among them, in id order: two admins can't each demote or
+ * disable the other at once and leave none, and two changes wait on each
+ * other instead of deadlocking. `FOR NO KEY UPDATE`, which a join's key share
+ * on two admins' accounts (`lockForJoin`, in its own order) doesn't wait for.
+ * `adminCount` is how many enabled admins that held (0 without `admins`).
+ */
 const adminTarget = async <T extends { userId: string; reason: string }>(
   ctx: ServiceContext,
   capability: "users.disable" | "users.setRole",
   schema: z.ZodType<T>,
   input: unknown,
   tx: Tx,
+  { admins = false }: { admins?: boolean } = {},
 ) => {
   const refusal = staffRefusal(ctx, capability);
   if (refusal) return refusal;
   const parsed = schema.safeParse(input);
   if (!parsed.success) return invalid("accountAdmin:invalid", parsed.error);
+  const isTarget = eq(userSchema.id, parsed.data.userId);
+  const held = admins
+    ? await dbMayFail(
+        () =>
+          tx
+            .select({ role: userSchema.role, disabledAt: userSchema.disabledAt })
+            .from(userSchema)
+            .where(or(isTarget, enabledAdmin))
+            .orderBy(userSchema.id)
+            .for("no key update"),
+        "accountAdmin:query",
+      )
+    : [];
+  if (isError(held)) return held;
+  // The account's own row fully: a session being added to it is waited for, so its delete sees it.
   const rows = await dbMayFail(
-    () =>
-      tx
-        .select(accountColumns)
-        .from(userSchema)
-        .where(eq(userSchema.id, parsed.data.userId))
-        .for("update")
-        .limit(1),
+    () => tx.select(accountColumns).from(userSchema).where(isTarget).for("update").limit(1),
     "accountAdmin:query",
   );
   if (isError(rows)) return rows;
   const account = rows[0];
   if (!account) return newError({ code: "accountAdmin:notFound" });
-  return { input: parsed.data, account };
-};
-
-/**
- * How many enabled admins there are, the rows locked so two admins can't
- * each demote or disable the other at once and leave none.
- */
-const enabledAdminCount = async (tx: Tx) => {
-  const rows = await dbMayFail(
-    () =>
-      tx
-        .select({ id: userSchema.id })
-        .from(userSchema)
-        .where(and(eq(userSchema.role, "admin"), isNull(userSchema.disabledAt)))
-        .for("update"),
-    "accountAdmin:query",
-  );
-  return isError(rows) ? rows : rows.length;
+  const adminCount = held.filter((row) => row.role === "admin" && !row.disabledAt).length;
+  return { input: parsed.data, account, adminCount };
 };
 
 /**
@@ -483,12 +487,10 @@ export const voidPendingLinks = (tx: Tx, account: { id: string; email: string })
  */
 export const disable = (ctx: ServiceContext, input: AccountHelpInput) =>
   withTransaction(async (tx) => {
-    const target = await adminTarget(ctx, "users.disable", accountHelpZSchema, input, tx);
+    const target = await adminTarget(ctx, "users.disable", accountHelpZSchema, input, tx, { admins: true });
     if (isError(target)) return target;
-    const { account } = target;
+    const { account, adminCount } = target;
     if (account.disabledAt) return newError({ code: "accountAdmin:alreadyDisabled" });
-    const adminCount = await enabledAdminCount(tx);
-    if (isError(adminCount)) return adminCount;
     const refusal = disableRefusal({
       actorId: auditActorId(ctx),
       targetId: account.id,
@@ -578,11 +580,9 @@ export const enable = (ctx: ServiceContext, input: AccountHelpInput) =>
  */
 export const setRole = (ctx: ServiceContext, input: SetRoleInput) =>
   withTransaction(async (tx) => {
-    const target = await adminTarget(ctx, "users.setRole", setRoleZSchema, input, tx);
+    const target = await adminTarget(ctx, "users.setRole", setRoleZSchema, input, tx, { admins: true });
     if (isError(target)) return target;
-    const { account } = target;
-    const enabled = await enabledAdminCount(tx);
-    if (isError(enabled)) return enabled;
+    const { account, adminCount: enabled } = target;
     // A disabled admin isn't one of the enabled admins, so demoting them
     // leaves every enabled admin in place.
     const adminCount = enabled + (account.role === "admin" && account.disabledAt ? 1 : 0);
