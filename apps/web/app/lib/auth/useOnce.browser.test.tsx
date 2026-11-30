@@ -18,12 +18,8 @@ function Press({ request, onError }: { request: () => Promise<void>; onError: (e
 
 /** The button, with a request the test ends by hand. */
 const open = async () => {
-  const requests: PromiseWithResolvers<void>[] = [];
-  const request = vi.fn(() => {
-    const next = Promise.withResolvers<void>();
-    requests.push(next);
-    return next.promise;
-  });
+  const requests: { resolve: () => void; reject: (error: unknown) => void }[] = [];
+  const request = vi.fn(() => new Promise<void>((resolve, reject) => requests.push({ resolve, reject })));
   const onError = vi.fn();
   await renderInRouter(<Press request={request} onError={onError} />);
   const button = getByCss("[data-press]").element() as HTMLButtonElement;
