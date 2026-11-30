@@ -1,7 +1,7 @@
 import type { SettingsItem } from "~/lib/app-shell/settingsNav";
 import type { AccountSettingsPage } from "~/lib/app-shell/urls";
 
-import { CloudAlert, LayoutList, MonitorSmartphone, Phone, Ruler, UserRound } from "lucide-react";
+import { CloudAlert, Languages, LayoutList, MonitorSmartphone, Phone, Ruler, UserRound } from "lucide-react";
 import { appUrls } from "~/lib/app-shell/appUrls";
 
 /**
@@ -17,6 +17,13 @@ export const ACCOUNT_SETTINGS: readonly (SettingsItem & { id: AccountSettingsPag
     description: "How temperature, weight, blood sugar and fluids show",
     icon: Ruler,
     path: appUrls.settings("units"),
+  },
+  {
+    id: "language",
+    label: "Language",
+    description: "English or Español",
+    icon: Languages,
+    path: appUrls.settings("language"),
   },
   {
     id: "timeline",

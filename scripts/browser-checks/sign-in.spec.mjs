@@ -93,6 +93,48 @@ test(
   },
 );
 
+// The reader's language, with no choice made here before: the server reads
+// Accept-Language and the page the browser's list. The document's body isn't
+// asserted: the route is client-only, so the server sends only root's loading fallback.
+test("sign-in is Spanish for a Spanish browser; choosing English sticks", async ({ device }) => {
+  const { page, context, errors } = await device("spanish", {
+    locale: "es-MX",
+    extraHTTPHeaders: { "accept-language": "es" },
+  });
+  const heading = page.getByRole("heading", { level: 1 });
+  const languageCookie = async () => (await context.cookies()).find((c) => c.name === "caretook:lang")?.value;
+
+  await test.step("the server's document is Spanish, with no cookie", async () => {
+    expect(await languageCookie()).toBeUndefined();
+    const html = await (await page.request.get(`${BASE}/sign-in`)).text();
+    expect(html).toMatch(/<html[^>]* lang="es"/);
+    expect(html).toContain("<title>Iniciar sesión · Caretook</title>");
+  });
+
+  await test.step("so is the hydrated page", async () => {
+    await page.goto("/sign-in");
+    await expect(heading).toHaveText("Inicia sesión en Caretook");
+    await expect(page.locator("html")).toHaveAttribute("lang", "es");
+    await expect(submitButton(page)).toHaveText("Iniciar sesión");
+    await expect(page).toHaveTitle("Iniciar sesión · Caretook");
+    // Seeing it in Spanish isn't choosing it.
+    expect(await languageCookie()).toBeUndefined();
+  });
+
+  await test.step("choosing English sets the cookie and survives a reload", async () => {
+    await page.getByRole("radio", { name: "English", exact: true }).check();
+    await expect(heading).toHaveText("Sign in to Caretook");
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    expect(await languageCookie()).toBe("en");
+    const html = await (await page.reload()).text();
+    expect(html).toMatch(/<html[^>]* lang="en"/);
+    await expect(heading).toHaveText("Sign in to Caretook");
+    await expect(page).toHaveTitle("Sign in · Caretook");
+  });
+
+  expect(errors).toEqual([]);
+});
+
 // Security headers: a document, /rpc, /api/auth and a prerendered marketing
 // page (served as a file, with the host's set).
 test.describe("security headers", () => {

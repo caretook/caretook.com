@@ -8,6 +8,7 @@ import * as account from "~/routes/app/settings/account/route";
 import * as settingsIndex from "~/routes/app/settings/index/route";
 import * as settingsLayout from "~/routes/app/settings/layout/route";
 import * as timelineLayout from "~/routes/app/settings/timeline/route";
+import * as language from "~/routes/app/settings/language/route";
 import * as units from "~/routes/app/settings/units/route";
 import * as groupDetails from "~/routes/app/groups/settings/details/route";
 import * as groupIndex from "~/routes/app/groups/settings/index/route";
@@ -65,6 +66,7 @@ const ACCOUNT_ROUTES: DeviceRoute[] = [
     children: [
       { path: "/app/settings", id: "settings-index", module: settingsIndex },
       { path: "/app/settings/units", module: units },
+      { path: "/app/settings/language", module: language },
       { path: "/app/settings/timeline", module: timelineLayout },
       { path: "/app/settings/account", module: account },
     ],

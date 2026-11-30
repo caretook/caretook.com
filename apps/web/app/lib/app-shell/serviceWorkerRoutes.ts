@@ -76,3 +76,27 @@ export const staleCaches = (names: readonly string[], version: string) =>
 
 /** The message a page posts to a waiting worker to make it take over (the update notice's Reload). */
 export const SKIP_WAITING = "skip-waiting";
+
+/**
+ * A translation's chunk (`/assets/text-es-public-….js`): the language it's for,
+ * else null. Nobody precaches these but a device that uses the language.
+ */
+export const textLanguage = (pathname: string): string | null =>
+  /^\/assets\/text-([a-z]{2,3})-[^/]*\.js$/.exec(pathname)?.[1] ?? null;
+
+/** The languages whose text any of these cached paths holds. */
+export const keptLanguages = (pathnames: readonly string[]): ReadonlySet<string> =>
+  new Set(pathnames.map(textLanguage).filter((language) => language !== null));
+
+/** This build's text chunks, of the languages given. */
+export const textPaths = (paths: readonly string[], languages: ReadonlySet<string>) =>
+  paths.filter((path) => languages.has(textLanguage(path) ?? ""));
+
+/** The message a page posts to say which language it shows, so the worker keeps its text for offline. */
+export type LanguageMessage = { type: "use-language"; language: string };
+export const languageMessage = (language: string): LanguageMessage => ({ type: "use-language", language });
+export const isLanguageMessage = (data: unknown): data is LanguageMessage =>
+  typeof data === "object" &&
+  data !== null &&
+  (data as Partial<LanguageMessage>).type === "use-language" &&
+  typeof (data as Partial<LanguageMessage>).language === "string";

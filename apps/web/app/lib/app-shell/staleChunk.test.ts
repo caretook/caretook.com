@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { loadingText } from "../i18n/textLoading";
 import {
   GUARD_MS,
   HAND_OFF_KEY,
@@ -230,6 +231,37 @@ describe("watchStaleChunks", () => {
     await navigate(() => Promise.resolve(), { to: "/app/groups/g1/providers", currentUrl: "/app/groups/g1" });
     win.dispatchEvent(new Event("pagehide"));
     expect(storage.map.size).toBe(0);
+  });
+
+  it("a language's text that fails to load never reloads the page; a chunk after it still does", async () => {
+    const { win, location, storage } = fakeWindow("/sign-in");
+    watchStaleChunks("web", win, () => 10_000);
+    const event = preloadError();
+    const failed = loadingText(() => {
+      win.dispatchEvent(event);
+      return Promise.reject(new Error("offline"));
+    });
+    await expect(failed).rejects.toThrow("offline");
+    expect(location.assign).not.toHaveBeenCalled();
+    // Vite still rejects the import, and the reload the guard allows isn't spent.
+    expect(event.defaultPrevented).toBe(false);
+    expect(storage.map.size).toBe(0);
+    win.dispatchEvent(preloadError());
+    expect(location.assign).toHaveBeenCalledExactlyOnceWith("/sign-in");
+  });
+
+  it("a text load that ended leaves another one marked", async () => {
+    const { win, location } = fakeWindow("/sign-in");
+    watchStaleChunks("web", win, () => 10_000);
+    let end = () => {};
+    const slow = loadingText(() => new Promise<void>((resolve) => (end = resolve)));
+    await loadingText(() => Promise.resolve());
+    win.dispatchEvent(preloadError());
+    expect(location.assign).not.toHaveBeenCalled();
+    end();
+    await slow;
+    win.dispatchEvent(preloadError());
+    expect(location.assign).toHaveBeenCalledOnce();
   });
 
   it("the native target doesn't reload", () => {
