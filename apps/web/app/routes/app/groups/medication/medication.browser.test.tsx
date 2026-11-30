@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
@@ -13,21 +13,28 @@ import {
   STATUS_LABELS,
   STOP_REASON_LABELS,
 } from "@caretook/data/schema";
+import { getSync } from "~/lib/sync";
+import * as medicationPage from "./route";
 import * as provider from "../provider/route";
 import {
   ACETAMINOPHEN,
   daysAgo,
+  dialogButton,
   ELM,
   GROUP,
   LARK,
   LATANOPROST,
   LISINOPRIL,
+  LIST,
   MEDICATION_ROUTES,
   medicationUrl,
   medPage,
+  menuItem,
   METFORMIN,
   NOTES,
+  OPEN_DIALOG,
   OXYBUTYNIN,
+  pageAction,
   RECIPIENT,
   world,
 } from "../medications/medicationWorld";
@@ -37,8 +44,8 @@ import {
 // lives elsewhere, the prescriber and pharmacy as links to their pages with
 // contact actions, refills, the history newest first, a stopped medication's
 // how and why, the notes (writable for a writer, made on the first
-// keystroke; read-only for a viewer with no actions), and the 404s with no
-// names. The device is offline throughout, so the page here is the offline
+// keystroke; read-only for a viewer with no actions), someone else's delete while a
+// writer has it open (no actions left), and the 404s with no names. The device is offline throughout, so the page here is the offline
 // one too. Two browsers writing one document together is live-notes.mjs's; a
 // medication or its document reaching another device is roundtrip.mjs's
 // sync matrix (6b).
@@ -183,6 +190,161 @@ describe("the notes", () => {
     await open(medicationUrl(METFORMIN.id), { role: "viewer" });
     await waitUntil(() => !!NOTES()?.textContent?.includes("applesauce"), "the notes");
     expect(medPage()).toMatchObject({ editable: "false", readonly: "true", actions: false });
+  });
+});
+
+describe("deleted by someone else", () => {
+  const TITLE = "Lisinopril 10 mg";
+  /** Someone else's delete of it, arriving as a sync would bring it. */
+  const deletedByAnother = { ...LISINOPRIL, row: { ...LISINOPRIL.row, deleted_at: at(daysAgo(0, 11)) } };
+  const edit = () => document.querySelector<HTMLElement>("main [data-edit-medication]");
+  const menu = () => document.querySelector<HTMLElement>(`main button[aria-label="Actions for ${TITLE}"]`);
+  const backLink = () => page.getByRole("link", { name: "Back to medications" });
+  const openAsWriter = async () => {
+    const device = await open(medicationUrl(LISINOPRIL.id), { role: "caretaker" });
+    await waitUntil(onPage, "the page");
+    expect(medPage().actions).toBe(true);
+    expect(edit()).not.toBeNull();
+    expect(menu()).not.toBeNull();
+    return device;
+  };
+  /** The page stays and says so, with nothing to act on it with and nothing left over it. */
+  const saysDeleted = async (device: Awaited<ReturnType<typeof open>>) => {
+    await device.settle();
+    await expect.element(page.getByText("This medication was deleted.")).toBeVisible();
+    await waitUntil(() => !OPEN_DIALOG() && !menuItem("Delete"), "any dialog or menu to close");
+    expect(device.location()).toBe(medicationUrl(LISINOPRIL.id));
+    expect(medPage()).toMatchObject({ h1: TITLE, actions: false });
+    expect(edit()).toBeNull();
+    expect(menu()).toBeNull();
+    expect(await device.queued()).toEqual([]);
+    await userEvent.click(backLink());
+    await expect.poll(device.location).toBe(LIST);
+  };
+
+  test("while the page is open: a writer's page says so, with no Edit and no ⋯", async () => {
+    const device = await openAsWriter();
+    await device.sync([deletedByAnother]);
+    await saysDeleted(device);
+  });
+
+  test("between the loader's read and the first paint: the same", async () => {
+    const loads = medicationPage.clientLoader;
+    const device = await open(medicationUrl(LISINOPRIL.id), {
+      role: "caretaker",
+      route: ROUTES.map((r) =>
+        r.module !== medicationPage
+          ? r
+          : {
+              ...r,
+              module: {
+                ...medicationPage,
+                clientLoader: async (args: Parameters<typeof loads>[0]) => {
+                  const loaded = await loads(args);
+                  await getSync().powersync.execute("UPDATE medication SET deleted_at = ? WHERE id = ?", [
+                    at(daysAgo(0, 11)),
+                    LISINOPRIL.id,
+                  ]);
+                  // As a sync would: nothing of this device's to upload.
+                  await getSync().powersync.execute("DELETE FROM ps_crud");
+                  return loaded;
+                },
+              },
+            },
+      ),
+    });
+    await saysDeleted(device);
+  });
+
+  test("with the ⋯ menu open: it closes", async () => {
+    const device = await openAsWriter();
+    await userEvent.click(await found(menu));
+    await found(() => menuItem("Delete"));
+    await device.sync([deletedByAnother]);
+    await saysDeleted(device);
+  });
+
+  test.each(["Delete", "Mark completed", "Discontinue…"])(
+    "with the %s dialog open: it closes",
+    async (item) => {
+      const device = await openAsWriter();
+      await pageAction(TITLE, item);
+      await waitUntil(() => dialogButton("Cancel"), "the dialog");
+      await device.sync([deletedByAnother]);
+      await saysDeleted(device);
+    },
+  );
+
+  // The actions are gone by the time each of these answers arrives.
+  const heldAnswer = async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let answered = () => {};
+    const done = new Promise<void>((resolve) => (answered = resolve));
+    const errors = vi.spyOn(console, "error");
+    onTestFinished(() => errors.mockRestore());
+    const thrown: unknown[] = [];
+    const caught = (e: ErrorEvent | PromiseRejectionEvent) => thrown.push(e);
+    window.addEventListener("error", caught);
+    window.addEventListener("unhandledrejection", caught);
+    onTestFinished(() => {
+      window.removeEventListener("error", caught);
+      window.removeEventListener("unhandledrejection", caught);
+    });
+    const acts = medicationPage.clientAction;
+    const device = await open(medicationUrl(LISINOPRIL.id), {
+      role: "caretaker",
+      route: ROUTES.map((r) =>
+        r.module !== medicationPage
+          ? r
+          : {
+              ...r,
+              module: {
+                ...medicationPage,
+                clientAction: async (args: Parameters<typeof acts>[0]) => {
+                  const result = await acts(args);
+                  await gate;
+                  answered();
+                  return result;
+                },
+              },
+            },
+      ),
+    });
+    await waitUntil(onPage, "the page");
+    return {
+      device,
+      /** Let the answer through; nothing may be thrown or logged by it. */
+      answer: async () => {
+        release();
+        await done;
+        await device.settle();
+        expect(thrown).toEqual([]);
+        expect(errors).not.toHaveBeenCalled();
+      },
+    };
+  };
+
+  test("while Mark completed waits for its answer: the dialog closes, the page stays, and the answer does nothing", async () => {
+    const { device, answer } = await heldAnswer();
+    await pageAction(TITLE, "Mark completed");
+    await userEvent.click(await found(() => dialogButton("Mark completed")));
+    await device.sync([deletedByAnother]);
+    await waitUntil(() => !medPage().actions && !OPEN_DIALOG(), "the actions and dialog to go");
+    await answer();
+    await expect.element(page.getByText("This medication was deleted.")).toBeVisible();
+    expect(device.location()).toBe(medicationUrl(LISINOPRIL.id));
+    expect(medPage().actions).toBe(false);
+  });
+
+  test("a delete made here, the row first: the page leaves for the list, and the answer after does nothing", async () => {
+    const { device, answer } = await heldAnswer();
+    await pageAction(TITLE, "Delete");
+    await userEvent.click(await found(() => dialogButton("Delete")));
+    await expect.poll(device.location).toBe(LIST);
+    await answer();
+    expect(device.location()).toBe(LIST);
+    expect(OPEN_DIALOG()).toBeNull();
   });
 });
 
