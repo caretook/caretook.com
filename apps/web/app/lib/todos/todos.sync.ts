@@ -1,5 +1,5 @@
 import type { TodoContent, TodoUpdateInput } from "@caretook/data/schema";
-import type { ActionResult } from "../core/api";
+import type { ActionResult, Refusal } from "../core/api";
 import type { NoteDocParts } from "../live-notes/noteStart.sync";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow, timelineEntries } from "../sync/schema";
@@ -37,6 +37,7 @@ import {
   UNDO_NEXT_METADATA,
 } from "@caretook/data/domain";
 import { eq, getTableColumns, inArray, sql } from "drizzle-orm";
+import { invalid, refuse } from "../core/api";
 import { noteDocuments, noteUpdates, recordTags, timelineEntryTodos, todos } from "../sync/schema";
 import { recordTagRow } from "../tags/tags.sync";
 import { forbidden, fromLocalTimestamp, groupFor, nowTimestamp, readRows } from "../timeline/timeline.sync";
@@ -253,17 +254,9 @@ export const todoTreesQuery = (groupId: string): LocalQuery => ({
 // Writes
 // ---------------------------------------------------------------------------
 
-type Refusal = Extract<ActionResult, { ok: false }>;
 export type TodoWriteResult = { ok: true; id: string } | Refusal;
 
-const refuse = (error: string, issues: Refusal["issues"] = []): Refusal => ({ ok: false, error, issues });
-
-const invalid = (error: { issues: { path: PropertyKey[]; message: string }[] }): Refusal =>
-  refuse(
-    "The todo is invalid",
-    error.issues.map(({ path, message }) => ({ path: path.map(String).join("."), message })),
-  );
-
+const TODO_INVALID = "The todo is invalid";
 const todoMissing = refuse("That todo is gone. It may have been deleted.");
 /** A completer's refusal (a viewer or an easy role), the server's `todoService:completionOnly` twin. */
 const completionOnly = refuse("You can only complete or reopen todos assigned to you");
@@ -442,7 +435,7 @@ export const plannedTodo = async (
     ...fields
   } = input;
   const parsed = todoCreateZSchema.safeParse({ groupId, ...fields });
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) return invalid(TODO_INVALID, parsed.error);
   const { groupId: _g, recipientId: _r, id: _id, ...content } = parsed.data;
   const assignee = await assigneeRefusal(db, groupId, content.assigneeId);
   if (assignee) return assignee;
@@ -619,10 +612,10 @@ export const updateTodo = async (
   if (!isTodoWriter(group?.role)) return forbidden as Refusal;
 
   const shape = todoUpdateZSchema.safeParse(patch);
-  if (!shape.success) return invalid(shape.error);
+  if (!shape.success) return invalid(TODO_INVALID, shape.error);
   const defined = Object.fromEntries(Object.entries(shape.data).filter(([, v]) => v !== undefined));
   const merged = todoContentZSchema.safeParse({ ...todoContentOf(existing), ...defined });
-  if (!merged.success) return invalid(merged.error);
+  if (!merged.success) return invalid(TODO_INVALID, merged.error);
   const { doneAt: _doneAt, doneBy: _doneBy, ...edited } = merged.data;
   // A subtask's due never passes its parent's day: moving it there is refused; any
   // other edit of one that's already late is clamped, as todoService clamps it.
