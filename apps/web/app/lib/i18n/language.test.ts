@@ -1,3 +1,5 @@
+import type * as I18n from "@caretook/data/i18n";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { auth, common } from "@caretook/data/i18n";
 import { languageCookie, rememberLanguage } from "./chooseLanguage";
@@ -7,7 +9,7 @@ import { deviceText, textOf } from "./text";
 
 const { loads } = vi.hoisted(() => ({ loads: vi.fn() }));
 vi.mock("@caretook/data/i18n", async (original) => {
-  const real = await original<typeof import("@caretook/data/i18n")>();
+  const real = await original<typeof I18n>();
   return {
     ...real,
     // Asked for, then answered: the real text, unless a test gives an answer of its own.
