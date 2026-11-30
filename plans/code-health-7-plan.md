@@ -8,15 +8,15 @@
 
 **Landing mode:** run everything through (2026-11-29, dispatcher-started run-through). The planning hold was lifted before the start.
 
-**Now:** slices 1 to 3 merged, 5 handed off and reviewed, 4 with its agent (one opus agent each; the plan marks none sonnet). `code-health-9` has landed, so `refusals.test.ts` has no medications entries left. `risa anchors` warns of Build file counts (slices 1, 3, 4, 5); not split, the budgets stay within the plan's shape.
+**Now:** all five slices merged (opus agents); next `risa sync`, then the one wave CI run (tier components), PR, review, land as one, docs fold, `risa rm`. Slice worktrees kept until green.
 
-| Slice | Wave | State                                  | Merge into `prd/code-health-7` (slice commits) |
-| ----- | ---- | -------------------------------------- | ---------------------------------------------- |
-| 1     | 1    | merged                                 | e9aadfb70 (f30e325a3)                          |
-| 2     | 1    | merged                                 | 3796ea6c3 (c11b9c90c)                          |
-| 3     | 2    | merged                                 | 87f919930 (f3dc56e13)                          |
-| 4     | 2    | started                                |                                                |
-| 5     | 3    | handed off (3ef838967), merges after 4 |                                                |
+| Slice | Wave | State  | Merge into `prd/code-health-7` (slice commits) |
+| ----- | ---- | ------ | ---------------------------------------------- |
+| 1     | 1    | merged | e9aadfb70 (f30e325a3)                          |
+| 2     | 1    | merged | 3796ea6c3 (c11b9c90c)                          |
+| 3     | 2    | merged | 87f919930 (f3dc56e13)                          |
+| 4     | 2    | merged | 2e966962f (5a71173d0)                          |
+| 5     | 3    | merged | d21d47ddf (3ef838967)                          |
 
 **Backlog:** claim B-1076 when slice 1 starts and `risa backlog done` it after slice 5; claim B-1079 when slice 2 starts and done it after slice 4.
 
