@@ -61,7 +61,6 @@ const INVALID_EXCEPTIONS: Record<string, string> = {
   "assistantActionService.ts":
     "takes the issue list it builds itself, paths already joined, beside issues of its own",
   "careRecipientService.ts": "swept in code-health-7",
-  "emailSuppressionService.ts": "swept in code-health-7",
   "emergencyContactService.ts": "swept in code-health-7",
   "entryProviderService.ts": "swept in code-health-7",
   "entryTodoService.ts": "swept in code-health-7; another topic (contract-migrations) has this file hot",
