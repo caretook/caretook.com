@@ -19,7 +19,7 @@ const LAST_YEAR = "2025-12-31T20:00:00Z";
 const DAYS = [TOMORROW, TODAY, YESTERDAY, SUNDAY, LAST_YEAR];
 
 /** `Intl` puts narrow no-break spaces in: not what's tested. */
-const plain = (text: string | null) => text?.replace(/[  ]/g, " ");
+const plain = (text: string | null) => text?.replace(/[\u00a0\u202f]/g, " ");
 const note = { kind: "note", title: "PT visit", occurredAt: TODAY } as const;
 
 beforeEach(async () => {
