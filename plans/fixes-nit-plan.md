@@ -10,11 +10,11 @@ Small nits: small tidies that users won't notice. There is no PRD: this plan is 
 
 Landing mode: **run everything through** (the user, 2026-11-21: "Run everything through", "Every ready slice", "run in auto mode"; the dispatcher's run-through start again 2026-11-26). Land each green wave, clean up, ask only real questions (through `pnpm prd ask`). B-379: **track only** (the user: file backlog items for each contract step, no migration now).
 
-| Slice | Item   | State            | Merge |
-| ----- | ------ | ---------------- | ----- |
-| 20    | B-1158 | in flight (opus) |       |
+| Slice | Item   | State  | Merge     |
+| ----- | ------ | ------ | --------- |
+| 20    | B-1158 | merged | 6b3c34230 |
 
-**Wave 11 (2026-11-30):** slice 20 (B-1158), started 2026-11-30 on 9b956970e (dev synced, B-1227 landed as 14188ec1a, fixes-bug's hot row cleared).
+**Wave 11 (2026-11-30):** slice 20 (B-1158), started 2026-11-30 on 9b956970e (dev synced, B-1227 landed as 14188ec1a, fixes-bug's hot row cleared). Handed off (quick check green on 8b71dd338; the guard's test fails with the guard removed), merged 6b3c34230; next: the wave's CI run, then browser --changed.
 
 **2026-11-30 (fixes-nit, wave 10):** landed as 19e8fac57 through PR #499 (slices 18–19, B-1224, B-1226; merges e2a07cba0, 2b898a529). CI `components` green on aae0a3e7 (run 46360975698) and on the synced ee289dc5 (run 46361799186); one later dev commit unsynced (typecheck only). Codex out of credits (`--no-review`); browser `--changed` 5/5 before the last sync, not rerun after it. auth.md folded (it is near its 10240 B budget). to-test 2026-11-30-0055-fixes-nit.md; report a636 filed. Slice worktrees removed. **Open gap (told the user in the report and PR):** B-1224's test was never run with its guard removed: the permission classifier denied the agent's command, and it wasn't retried by another route; leave it to the user. Waiting: B-1158 (Share useSubmitOnce): its hold was fixes-bug's B-1222, which has landed (87d572d13), but fixes-bug's row still listed `routes/account/verify-email/` hot at this hand-over. Next: ingest, list, check that row, then write wave 11. Lessons: `risa serve --restart` needs the name here (`risa serve fixes-nit --restart`); `risa browser --changed` before a sync that brings a migration leaves the checks behind the tip, so sync first.
 
