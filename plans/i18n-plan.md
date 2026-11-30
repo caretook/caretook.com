@@ -27,7 +27,7 @@
 
 **Browser (wave 13):** `sign-in`, `live-notes`, `app-shell` pass on the integration stack; the rest of the lean set not run. `risa browser` takes one name.
 
-**Sizes:** merged wave 13: `app` 391,950 (ceiling 392,954: 1,004 left); entry 133,089 (139,984); root 144,235 (148,730). Next waves must find room before adding to `app`: measure first, then move words out of it (50's `suggestionText`), else ask.
+**Sizes:** merged wave 14: `app` 391,974 (ceiling 392,954: 980 left); entry 133,085 (139,984); root 144,231 (148,730). Next waves must find room before adding to `app`: measure first, then move words out of it (50's `suggestionText`), else ask.
 
 | Slice | Wave | State        | Merge     |
 | ----- | ---- | ------------ | --------- |
