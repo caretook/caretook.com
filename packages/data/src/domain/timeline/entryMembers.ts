@@ -16,7 +16,7 @@ const KIND_ROLES: Readonly<Partial<Record<TimelineEntryKind, readonly EntryMembe
 };
 
 /** The role an entry's logger holds when no row names anyone in it. */
-export const DEFAULT_ROLES: readonly EntryMemberRole[] = ["gave", "measured"];
+export const ENTRY_DEFAULT_ROLES: readonly EntryMemberRole[] = ["gave", "measured"];
 
 /** The roles that fit a kind, in display order; a dose that wasn't given has no Gave. */
 export const rolesFor = (
@@ -85,7 +85,7 @@ export const peopleOf = (
       if (seen) seen.linkIds.push(link.id);
       else people.set(key, personOf(link, [link.id]));
     }
-    if (!people.size && DEFAULT_ROLES.includes(role))
+    if (!people.size && ENTRY_DEFAULT_ROLES.includes(role))
       people.set("logger", personOf({ userId: entry.createdBy, name: null }, []));
     return people.size ? [{ role, people: [...people.values()] }] : [];
   });

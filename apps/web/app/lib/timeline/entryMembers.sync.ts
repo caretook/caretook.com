@@ -18,7 +18,7 @@ import {
   readRows,
   toTimelineEntry,
 } from "./timeline.sync";
-import { DEFAULT_ROLES, rolesForEntry } from "@caretook/data/domain";
+import { ENTRY_DEFAULT_ROLES, rolesForEntry } from "@caretook/data/domain";
 
 // The people on an entry, on this device (`timeline_entry_member`): a member
 // or a typed name, in a role. Writes queue for upload, where
@@ -28,7 +28,7 @@ import { DEFAULT_ROLES, rolesForEntry } from "@caretook/data/domain";
 //
 // Soft-deleting an entry keeps its rows and blanks their typed names, so
 // every read here joins live entries and skips blank names, but a blank Gave
-// or Measured (`DEFAULT_ROLES`): without its row that role would read as the
+// or Measured (`ENTRY_DEFAULT_ROLES`): without its row that role would read as the
 // logger's. One live query per list, never one per row.
 
 // ---------------------------------------------------------------------------
@@ -42,7 +42,7 @@ export type EntryMemberRow = DeviceRow<
 
 const COLUMNS = "l.id, l.entry_id, l.role, l.user_id, l.name";
 /** A member, a name that isn't blank, or a row that keeps a role from reading as the logger's. */
-const NAMED = `(l.user_id IS NOT NULL OR trim(COALESCE(l.name, '')) != '' OR l.role IN (${DEFAULT_ROLES.map((r) => `'${r}'`).join(", ")}))`;
+const NAMED = `(l.user_id IS NOT NULL OR trim(COALESCE(l.name, '')) != '' OR l.role IN (${ENTRY_DEFAULT_ROLES.map((r) => `'${r}'`).join(", ")}))`;
 
 /** A live entry's people, oldest first. */
 export const entryMembersQuery = (entryId: string): LocalQuery => ({
