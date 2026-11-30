@@ -1,4 +1,4 @@
-import type { MedicationPassContentInput, PassLike } from "@caretook/data/schema";
+import type { MedicationPassContentInput, PassLike, PassTiming } from "@caretook/data/schema";
 import type { ActionResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { LocalMedication, MedicationRow, RecipientRow } from "./medications.sync";
@@ -24,6 +24,7 @@ import { eq, sql } from "drizzle-orm";
 import { useMemo } from "react";
 import { useLiveQuery } from "../sync/index";
 import { recipientQuery, toMedications } from "./medications.sync";
+import { toPassTiming } from "./passTiming";
 import { medicationPasses, medications, timelineEntries } from "../sync/schema";
 import { refuse, invalid } from "../core/api";
 import { canWrite, forbidden, fromLocalTimestamp, nowTimestamp, readRows } from "../timeline/timeline.sync";
@@ -44,6 +45,8 @@ export type PassRow = {
   recipient_id: string | null;
   name: string | null;
   time: string | null;
+  /** JSON text; null: at its clock `time`. */
+  timing: string | null;
   sort_order: number | null;
   deleted_at: string | null;
   created_at: string | null;
@@ -53,6 +56,7 @@ export type PassRow = {
 };
 
 export type LocalPass = PassLike & {
+  timing: PassTiming;
   groupId: string;
   recipientId: string;
   /** ISO 8601, or null. A deleted pass still gives schedules naming it their time. */
@@ -72,6 +76,7 @@ export const toPass = (row: PassRow): LocalPass | null => {
     recipientId: row.recipient_id ?? "",
     name: row.name ?? "",
     time: row.time,
+    timing: toPassTiming(row.timing),
     sortOrder: row.sort_order ?? 0,
     deletedAt: row.deleted_at ? fromLocalTimestamp(row.deleted_at) : null,
   };
@@ -166,6 +171,7 @@ export const createPass = async (
     groupId,
     recipientId: recipient.id,
     ...parsed.data,
+    timing: parsed.data.timing ? JSON.stringify(parsed.data.timing) : null,
     deletedAt: null,
     createdAt: now,
     updatedAt: now,

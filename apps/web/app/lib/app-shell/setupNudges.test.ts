@@ -1,4 +1,4 @@
-import type { SetupNudgeFacts, SetupNudgeInput } from "./setupNudges";
+import type { OfferedNudge, SetupNudgeFacts, SetupNudgeInput } from "./setupNudges";
 
 import { describe, expect, it } from "vitest";
 import {
@@ -7,6 +7,7 @@ import {
   SETUP_NUDGE_FOLLOW_UP_MS,
   SETUP_NUDGE_INTERVAL_MS,
   SETUP_NUDGE_ORDER,
+  wantsConnected,
 } from "./setupNudges";
 
 // Fictional ids and times.
@@ -22,6 +23,8 @@ const facts = (over: Partial<SetupNudgeFacts> = {}): SetupNudgeFacts => ({
   hasCarePeriod: false,
   earliestMemberId: ME,
   hasEntry: false,
+  hasOtherMember: false,
+  connected: null,
   ...over,
 });
 const FLOW_DONE = { hasProvider: true, hasProfileBasics: true, hasMedication: true, hasCarePeriod: true };
@@ -41,16 +44,34 @@ const input = (over: Partial<SetupNudgeInput> = {}): SetupNudgeInput => ({
   followUpAt: null,
   ...over,
 });
-const retiring = (...retired: ("help" | "entry")[]) => ({
+const retiring = (...retired: OfferedNudge[]) => ({
   settings: { groupSetup: { [GROUP]: { opened: true as const, retired } }, setupDismissed: [] },
 });
 
 describe("nextSetupNudge", () => {
-  it("offers help first, then entry: the order onboarding-3 extends", () => {
-    expect(SETUP_NUDGE_ORDER.map((n) => n.id)).toEqual(["help", "entry"]);
+  it("offers help first, then entry, invite and connect", () => {
+    expect(SETUP_NUDGE_ORDER.map((n) => n.id)).toEqual(["help", "entry", "invite", "connect"]);
     expect(nextSetupNudge(input())).toEqual({ nudge: "help" });
     expect(nextSetupNudge(input(retiring("help")))).toEqual({ nudge: "entry" });
-    expect(nextSetupNudge(input(retiring("help", "entry")))).toEqual({ nudge: null, checkAt: null });
+    expect(nextSetupNudge(input(retiring("help", "entry")))).toEqual({ nudge: "invite" });
+    const last = { ...retiring("help", "entry", "invite"), facts: facts({ connected: false }) };
+    expect(nextSetupNudge(input(last))).toEqual({ nudge: "connect" });
+  });
+
+  it("shows connect only while it's known that no assistant is connected, until Don't ask again", () => {
+    const none = { nudge: null, checkAt: null };
+    const last = input(retiring("help", "entry", "invite"));
+    expect(nextSetupNudge({ ...last, facts: facts({ connected: null }) })).toEqual(none);
+    expect(nextSetupNudge({ ...last, facts: facts({ connected: true }) })).toEqual(none);
+    const retired = retiring("help", "entry", "invite", "connect");
+    expect(nextSetupNudge(input({ ...retired, facts: facts({ connected: false }) }))).toEqual(none);
+  });
+
+  it("ends invite once another member is in the group, or with Don't ask again", () => {
+    const none = { nudge: null, checkAt: null };
+    const alone = input(retiring("help", "entry"));
+    expect(nextSetupNudge({ ...alone, facts: facts({ hasOtherMember: true }) })).toEqual(none);
+    expect(nextSetupNudge(input(retiring("help", "entry", "invite")))).toEqual(none);
   });
 
   it("shows the session's first nudge at once, whenever the device last showed one", () => {
@@ -80,6 +101,10 @@ describe("nextSetupNudge", () => {
     expect(nextSetupNudge(input({ facts: facts(FLOW_DONE) }))).toEqual({ nudge: "entry" });
     expect(nextSetupNudge(input({ facts: facts({ hasEntry: true }) }))).toEqual({ nudge: "help" });
     expect(nextSetupNudge(input({ facts: facts({ ...FLOW_DONE, hasEntry: true }) }))).toEqual({
+      nudge: "invite",
+    });
+    const all = facts({ ...FLOW_DONE, hasEntry: true, hasOtherMember: true });
+    expect(nextSetupNudge(input({ facts: all }))).toEqual({
       nudge: null,
       checkAt: null,
     });
@@ -107,6 +132,41 @@ describe("nextSetupNudge", () => {
     const none = { nudge: null, checkAt: null };
     expect(nextSetupNudge(input({ role: "caretaker" }))).toEqual(none);
     expect(nextSetupNudge(input({ facts: facts({ earliestMemberId: OTHER }) }))).toEqual(none);
+  });
+});
+
+describe("wantsConnected", () => {
+  const last = retiring("help", "entry", "invite");
+  const all = facts({ ...FLOW_DONE, hasEntry: true, hasOtherMember: true });
+
+  it("reads once every earlier nudge is done or retired", () => {
+    expect(wantsConnected(input(last))).toBe(true);
+    expect(wantsConnected(input({ facts: all }))).toBe(true);
+    expect(
+      wantsConnected(input({ ...retiring("invite"), facts: facts({ ...FLOW_DONE, hasEntry: true }) })),
+    ).toBe(true);
+    for (const waiting of ["help", "entry", "invite"] as const) {
+      const others = (["help", "entry", "invite"] as const).filter((n) => n !== waiting);
+      expect(wantsConnected(input(retiring(...others)))).toBe(false);
+    }
+  });
+
+  it("goes on reading whatever the answer, until connect is retired", () => {
+    for (const connected of [null, true, false])
+      expect(wantsConnected(input({ ...last, facts: facts({ connected }) }))).toBe(true);
+    expect(wantsConnected(input(retiring("help", "entry", "invite", "connect")))).toBe(false);
+  });
+
+  it("reads only for the setter, with known settings, once opened or dismissed, with the facts", () => {
+    expect(wantsConnected(input({ ...last, role: "admin" }))).toBe(false);
+    expect(wantsConnected(input({ ...last, facts: facts({ earliestMemberId: OTHER }) }))).toBe(false);
+    expect(wantsConnected(input({ ...last, settingsKnown: false }))).toBe(false);
+    expect(wantsConnected(input({ ...last, facts: null }))).toBe(false);
+    const unopened = { groupSetup: {}, setupDismissed: [] };
+    expect(wantsConnected(input({ facts: all, settings: unopened }))).toBe(false);
+    expect(wantsConnected(input({ facts: all, settings: { ...unopened, setupDismissed: [GROUP] } }))).toBe(
+      true,
+    );
   });
 });
 
