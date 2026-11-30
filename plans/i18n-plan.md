@@ -25,7 +25,7 @@
 
 **Issues:** `check-plan.mjs` and `risa anchors` take minutes on this plan (`sliceWaves` in Risa has no memo; reported to the backlog session). Long timeout; not a blocker. The anchors listed belong to slices not built yet; no bad `Model:`.
 
-**Sizes:** after wave 11 `app` 388,047 (ceiling 392,954); entry 132,936 (139,984); root 143,495 (148,730).
+**Sizes:** merged wave 13: `app` 391,950 (ceiling 392,954: 1,004 left); entry 133,089 (139,984); root 144,235 (148,730). Next waves must find room before adding to `app`: measure first, then move words out of it (50's `suggestionText`), else ask.
 
 | Slice | Wave | State        | Merge     |
 | ----- | ---- | ------------ | --------- |
@@ -55,10 +55,10 @@
 | 15    | 12   | landed       | 50d0cb7cb |
 | 16    | 12   | landed       | 2dced0bd3 |
 | 17    | 12   | landed       | 3ae10738a |
-| 18    | 13   | handed off   |           |
-| 49    | 13   | handed off   |           |
-| 50    | 13   | handed off   |           |
-| 51    | 13   | handed off   |           |
+| 18    | 13   | merged       | 7b1132473 |
+| 49    | 13   | merged       | a2c07c5bf |
+| 50    | 13   | merged       | a24fd6936 |
+| 51    | 13   | merged       | 40b823eb8 |
 | 19    | 14   | not started  |           |
 | 20    | 14   | not started  |           |
 | 21    | 14   | not started  |           |
