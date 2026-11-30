@@ -5,6 +5,7 @@ import { MarketingAnalytics } from "./MarketingAnalytics";
 import { MarketingFooter } from "./MarketingFooter";
 import { MarketingHeader } from "./MarketingHeader";
 import { SkipLink } from "./SkipLink";
+import { useHashMotion } from "./useHashMotion";
 
 /**
  * The marketing frame (web build only): skip link, header, the page, footer.
@@ -19,6 +20,7 @@ export function loader() {
 }
 
 export default function MarketingLayout() {
+  useHashMotion();
   return (
     <div className="flex min-h-dvh flex-col bg-base-100 text-lg">
       <SkipLink />

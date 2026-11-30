@@ -51,7 +51,7 @@ export function MarketingHeader() {
   }, [open]);
 
   const navLink = ({ isActive }: { isActive: boolean }) =>
-    `rounded-field px-3 py-2 font-medium hover:bg-base-200 ${isActive ? "text-primary" : ""}`;
+    `rounded-field px-3 py-2 font-medium hover:bg-base-200 ${isActive ? "text-primary-ink" : ""}`;
 
   return (
     <header className={`sticky top-0 z-30 ${HEADER_SURFACE}`}>

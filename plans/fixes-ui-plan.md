@@ -19,15 +19,13 @@ Notes for every wave:
 
 - Run checks with `NODE_OPTIONS=--max-old-space-size=6144` until B-576 is confirmed fixed.
 
-**Hand-over (2026-11-29, tenth session):** none in flight (slice table below). **Wave 33 landed 2026-11-29** as dev 1c5435eb2 through PR #472 (`--no-review`: Codex out of credits), CI components green (run 46336024291, bd22f76a; docs only after), on an unsynced tip (dev's 2 commits shared no file). Slices 141 (B-1157: nothing visible, Viewers never saw the button; guard and test; 8b21621a7), 142 (B-1179 `ProviderCard` condensed second row, 44px areas; not seen by eye; 0319de381), 143 (B-1182 plain count badge white in dark, 4.66:1; f99440eb0), all opus. Browser: ui, roundtrip pass (no `--suite`: the user wants it asked first). Docs folded into providers. Slice worktrees removed; stack not reset (the sync brought no migrations or seeds). to-test/2026-11-29-2047-fixes-ui.md; report filed. **Next:** B-1197 (solid primary text in dark, unmeasured beyond the badge: measure first; a theme colour change is the user's to see). Told the backlog session (m26) that `risa check`'s silence limit counts browser-lease waits. Browser checks: one check per `risa browser` call. Landing mode: run everything through.
+**Hand-over (2026-11-29, eleventh session):** none in flight (slice table below). **Wave 34 landed 2026-11-29** as dev f825fa485 through PR #487 (`--no-review`: Codex out of credits), CI components green (run 46350523619, 39124833; docs only after), on an unsynced tip. Slices 144 (B-1210: `text-primary-ink` for primary text; `CHOICE_TILE` sets daisyUI's `--btn-rest-fg`; de31175ef), 145 (B-1211; f31daf44b), 146 (B-1212; 653c7d96b), all opus. Browser: ui, marketing, app-shell, layout-offline pass (no `--suite`: the user wants it asked first). `datastore:reset` was refused by the permission classifier, so the stack was only migrated and seeded. Docs folded into marketing, ui-kit. Slice worktrees removed. to-test/2026-11-29-2310-fixes-ui.md; report filed. **Next:** B-1213 (waitlist scroll; fixes-bug's header, B-1209, is now in dev: `risa sync --force` first, then it's free; take `MarketingHeader`'s active link, 2.95:1 in dark, with it), B-1216 (primary icons under 3:1 in dark; measure which carry meaning), B-1217 (the checked feeling tile's look: the user's to see, ask before building). Browser checks: one check per `risa browser` call. Landing mode: run everything through.
 
-**Wave 34 (2026-11-29, eleventh session):** green, PR #487 open, Codex review out. dev synced first (`--force`, for B-1197 and B-53's code); CI components green (run 46350523619, 39124833; docs only after). Browser: ui, marketing, app-shell, layout-offline pass (no `--suite`). `datastore:reset` refused by the permission classifier, so the stack was only migrated and seeded; slice worktrees removed. B-1213 waits for fixes-bug's header (B-1209) to be in dev (and takes its 2.95:1 active link). Filed from slice 144: B-1216 (primary icons under 3:1 in dark), B-1217 (the checked feeling tile's look: the user's to see, ask before building). Landing mode: run everything through.
-
-| Slice | Item   | State  | Merge     |
-| ----- | ------ | ------ | --------- |
-| 144   | B-1210 | merged | de31175ef |
-| 145   | B-1211 | merged | f31daf44b |
-| 146   | B-1212 | merged | 653c7d96b |
+| Slice | Item   | State         | Merge     |
+| ----- | ------ | ------------- | --------- |
+| 147   | B-1213 | merged (opus) | 46a3dd348 |
+| 148   | B-1216 | merged (opus) | 55eab7e81 |
+| 149   | B-1217 | merged (opus) | 3eeecb8a0 |
 
 **Wave 32 landed 2026-11-29** as dev b7a921acd through PR #470 (`--no-review`: Codex out of credits), CI components green on the synced tip (run 46333074368, 6e47ec744; first run 46331140321 failed sectionAccents, fixed in c76c09cd1). Slices 137 (B-1168 footer-nav tabs with the sliding `[data-tab-pill]`; opus, 5727b11a5), 138 (B-1161 locked two-factor sign-in message; opus, b95f9fae0), 139 (B-1171 Unselect all / Select all in the booklet picker; opus, e6cdf7047), 140 (B-1172 `PrintControls`/`BookletLink` on the three print pages; opus, 9d3bf181f). Browser `--changed`: ui pass (no `--suite`: the user wants it asked first); stack migrated, not reset. Docs folded into ui-kit, booklet. Slice worktrees removed. to-test/2026-11-29-2015-fixes-ui.md; report a600 filed. Wave 31's hand-over is in the history.
 
@@ -2192,3 +2190,58 @@ The legal pages (privacy, terms, health-data-privacy) are not part of this (B-35
 
 - [ ] Unit test (content): no home, FAQ or About string sends people to the contact page to delete an account; the FAQ answer names Settings. No word-for-word copy assertions.
 - [ ] Existing marketing and claims tests pass.
+
+## Wave 35 (written 2026-11-29 by the orchestrator, from the triaged fixes-ui items)
+
+Every slice: no migration, no dependency, and no edits under fixes-bug's or code-health-7's hot files (`risa backlog prd list`). B-1217 (the checked feeling tile's look) is slice 149 when its skeptic decides it; slice 148 leaves `components/ui/styles.ts` to it.
+
+## Slice 147: Join the waitlist scrolls to the form (B-1213)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/marketing.md · Tests: component
+
+**Problem.** The user, 2026-11-29: "We need motion for page scroll on Join the waitlist click in header and hero. It is confusing when the jump is instant and you don't know it was actually a scroll." `MARKETING_LINKS.waitlist` is `/#waitlist`; `WaitlistBand` has `scroll-mt-20`; the header is sticky; React Router's `ScrollRestoration` does the hash scroll.
+
+**Build.**
+
+- On home, choosing Join the waitlist in the header or the hero scrolls smoothly to the form, clear of the sticky header. Instant under `prefers-reduced-motion`.
+- From another page, the load of home isn't animated: it arrives at the form as today.
+- Back and forward, a reload and `ScrollRestoration`'s saved positions behave as today; the jump links (`JumpLinks`, `LegalPage`) share the behaviour only if it comes free and their tests pass. Read the comments on hash `Link`s in `PageSections.tsx` and `LegalPage.tsx` first: no native `<a href="#…">`. No `scroll-behavior: smooth` that would reach `/app`.
+- Keyboard focus is unchanged or better (the next Tab lands in the form's band). Choosing it twice in a row scrolls again.
+- The header menu still closes at once when a link is chosen (`chosen` in `MarketingHeader`).
+- One shared way for every waitlist link, not a copy per place.
+- `MarketingHeader`'s active page link is 2.95:1 in dark (B-1210's slice): use `text-primary-ink`, in the bar and the menu panel.
+
+**Acceptance criteria.**
+
+- [ ] Component test: on home, the header's and the hero's link scroll smoothly to the form (an intermediate position is seen, or the smooth option is asserted where the scroll is called), and the form's top ends up below the header.
+- [ ] Component test: under reduced motion the scroll is instant; from another page nothing animates.
+- [ ] Contrast test: the active header link is 4.5:1 or more in both themes, in the bar and the panel.
+- [ ] Existing marketing tests pass.
+
+## Slice 148: Primary icons that carry meaning read at 3:1 in dark (B-1216)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/ui-kit.md · Tests: component
+
+**Problem.** In dark, `text-primary` icons are 2.56:1 on `bg-primary/15` (`MedicationIcon`, `DetailHeader`'s primary tone, `PassList`), 2.69 on `bg-primary/10` (marketing `ICON_TILE`) and 2.95 bare on base-100 (`EasyNow`, `EasyTodos`, `PeriodList`, the marketing aside in `PageSections.tsx`).
+
+**Build.** Measure each in both themes on the surface it sits on, and note which carry meaning (no words beside them say the same). Then move every primary icon in this list to `text-primary-ink`, the decorative ones too, so one kind of icon keeps one look everywhere; no new colour, no theme change, and the tints stay. Where an icon's tone is shared, change the shared place. If a use already reaches 3:1 in both themes and stands alone, leave it and say so. Not in this slice: `MarketingHeader.tsx` (slice 147) and `components/ui/styles.ts` (slice 149).
+
+**Acceptance criteria.**
+
+- [ ] Contrast test: the `MedicationIcon`, `DetailHeader` primary, `PassList` and `ICON_TILE` icons are 3:1 or more on their own background in light and dark, and so is a bare one on base-100.
+- [ ] The hand-off lists each use with its measured ratio before and after, in both themes, and whether it carries meaning.
+- [ ] Existing tests and the gallery pass.
+
+## Slice 149: The checked feeling tile is filled (B-1217)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/ui-kit.md · Tests: component
+
+**Problem.** In dark, easy mode's checked feeling tile (`CHOICE_TILE`, `FeelingFields.tsx`) is quieter than its unchecked neighbours: at rest its only cue besides the text is a primary edge at 2.95:1, against white edges.
+
+**Build.** `assumed` (skeptic s164, ask a623; the user may veto): the checked tile is a solid primary fill in both themes, as the same job already looks elsewhere (`ChoiceGroup`'s `GRID_OPTION`, `Button`'s `pressed`). Its text and face take `primary-content`, so `has-checked:[--btn-rest-fg:var(--color-primary-ink)]` goes. `btn-outline` keeps a checked tile transparent: find how the fill wins at rest, hover, focus and active, with no new colour and no theme change. Unchecked tiles look as today.
+
+**Acceptance criteria.**
+
+- [ ] Contrast test: with the radio really checked, the tile's background is the primary fill (not transparent) and its text is 4.5:1 or more on it, in light and dark.
+- [ ] Test: an unchecked tile's background and edge are unchanged.
+- [ ] Existing FeelingFields, contrast and gallery tests pass (slice 144's contrast test on the checked tile now measures against the fill).

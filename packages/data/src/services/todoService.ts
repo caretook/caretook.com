@@ -1,4 +1,3 @@
-import type { z } from "zod";
 import type { Todo, TodoCreateInput, TodoOccurrenceInput, TodoUpdateInput, TodoUpsertInput, Tx } from "../db";
 import type { IncludeDeleted } from "../models/todo";
 import type { ServiceContext } from "./types";
@@ -33,7 +32,8 @@ import {
   userModel,
 } from "../models";
 import { isSystemUser, rejectError } from "../permissions";
-import { asCreated, unchanged } from "./upserted";
+import { invalid } from "./invalid";
+import { createIfAbsent, WROTE_NOTHING } from "./upserted";
 import { enqueue as enqueueCalendarPush } from "./calendarSyncService";
 import { copyLinks } from "./recordTagService";
 import {
@@ -54,13 +54,8 @@ import { localDate } from "../domain/core/entryTiming";
 
 export const schemaName = todoModel.schemaName;
 
-const issuesOf = (error: z.ZodError) =>
-  error.issues.map(({ path, message }) => ({ path: path.join("."), message }));
-
-const invalid = (error: z.ZodError) =>
-  newError({ code: "todoService:invalid", meta: { issues: issuesOf(error) } });
-
 const notFound = () => newError({ code: "todoService:notFound" });
+const immutable = () => newError({ code: "todoService:immutable" });
 /** A completer's refusal (`isTodoCompleter`): one code for a viewer and both easy roles. */
 const completionRefused = () => newError({ code: "todoService:completionOnly" });
 
@@ -527,7 +522,7 @@ export type TodoWriteOptions = { via?: string | null };
 export const create = (ctx: ServiceContext, input: TodoCreateInput, opts: TodoWriteOptions = {}) =>
   withTransaction(async (tx) => {
     const parsed = todoCreateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("todoService:invalid", parsed.error);
     // An old client's `eventId` is ignored: entries link through `entryTodoService`.
     const { recipientId, eventId: _eventId, ...data } = parsed.data;
 
@@ -538,7 +533,7 @@ export const create = (ctx: ServiceContext, input: TodoCreateInput, opts: TodoWr
         const visible = await todoModel.getById(data.id, { ...ctx, tx, includeDeleted: true });
         if (isError(visible)) return visible;
         if (!visible) return rejectError(ctx.authUser);
-        return visible.groupId === data.groupId ? visible : newError({ code: "todoService:immutable" });
+        return visible.groupId === data.groupId ? visible : immutable();
       }
     }
 
@@ -593,7 +588,7 @@ export const create = (ctx: ServiceContext, input: TodoCreateInput, opts: TodoWr
 export const update = (ctx: ServiceContext, id: string, input: TodoUpdateInput) =>
   withTransaction(async (tx) => {
     const parsed = todoUpdateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("todoService:invalid", parsed.error);
     // An old client's `eventId` is ignored, as on create.
     const { eventId: _eventId, ...given } = parsed.data;
     const patch = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
@@ -603,7 +598,7 @@ export const update = (ctx: ServiceContext, id: string, input: TodoUpdateInput) 
     if (!existing) return notFound();
 
     const merged = todoContentZSchema.safeParse({ ...todoContentOf(existing), ...patch });
-    if (!merged.success) return invalid(merged.error);
+    if (!merged.success) return invalid("todoService:invalid", merged.error);
 
     const role = await roleIn(ctx, tx, existing.groupId);
     if (isError(role)) return role;
@@ -863,11 +858,11 @@ export const restoreOccurrence = (
     if (isError(role)) return role;
     if (!isTodoWriter(role)) return rejectError(ctx.authUser);
     const parsed = todoUpdateZSchema.safeParse(content);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("todoService:invalid", parsed.error);
     const { repeatRule: _rule, eventId: _eventId, ...given } = parsed.data;
     const patch = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
     const merged = todoContentZSchema.safeParse({ ...todoContentOf(visible), ...patch });
-    if (!merged.success) return invalid(merged.error);
+    if (!merged.success) return invalid("todoService:invalid", merged.error);
     const assignee = await checkAssignee(tx, visible.groupId, merged.data.assigneeId ?? null);
     if (assignee) return assignee;
     const restored = await todoModel.restore(id, patch, tx);
@@ -919,7 +914,7 @@ const checkKeptLinks = async (ctx: ServiceContext, tx: Tx, groupId: string, link
 export const restoreOwn = (ctx: ServiceContext, id: string, content: TodoUpdateInput) =>
   withTransaction(async (tx) => {
     const parsed = todoUpdateZSchema.safeParse(content);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("todoService:invalid", parsed.error);
     const visible = await lockVisible(ctx, tx, id, { includeDeleted: true });
     if (isError(visible)) return visible;
     if (!visible) return notFound();
@@ -935,7 +930,7 @@ export const restoreOwn = (ctx: ServiceContext, id: string, content: TodoUpdateI
     const given = { title, assigneeName, providerId, medicationId };
     const patch = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
     const merged = todoContentZSchema.safeParse({ ...todoContentOf(visible), ...patch });
-    if (!merged.success) return invalid(merged.error);
+    if (!merged.success) return invalid("todoService:invalid", merged.error);
     const links = await checkKeptLinks(ctx, tx, visible.groupId, {
       providerId: merged.data.providerId,
       medicationId: merged.data.medicationId,
@@ -977,49 +972,50 @@ export const upsertOccurrence = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = todoOccurrenceZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("todoService:invalid", parsed.error);
     const { id, groupId, recipientId, repeatStartsOn, repeatId, eventId: _eventId, ...content } = parsed.data;
     if (!content.dueOn || id !== nextTodoId(repeatId, content.dueOn))
       return newError({ code: "todoService:notAnOccurrence" });
 
-    const existing = await todoModel.getById(id, { ...system(tx), includeDeleted: true });
-    if (isError(existing)) return existing;
-    if (existing) {
-      const visible = await todoModel.getById(id, { ...ctx, tx, includeDeleted: true });
-      if (isError(visible)) return visible;
-      if (!visible) return rejectError(ctx.authUser);
-      return visible.groupId === groupId ? unchanged(visible) : newError({ code: "todoService:immutable" });
-    }
-
-    const role = await roleIn(ctx, tx, groupId);
-    if (isError(role)) return role;
-    if (!role) return rejectError(ctx.authUser);
-    if (fromTick) return null;
-    const open = await todoModel.get({
-      ...system(tx),
-      filter: {
-        groupId: { type: "eq", value: groupId },
-        repeatId: { type: "eq", value: repeatId },
-        doneAt: { type: "isNull" },
-      },
-    });
-    if (isError(open)) return open;
-    if (open) return null;
-
-    if (!isTodoWriter(role)) return rejectError(ctx.authUser);
-    const recipient = await resolveRecipient(ctx, tx, groupId, recipientId);
-    if (isError(recipient)) return recipient;
-    const assignee = await checkAssignee(tx, groupId, content.assigneeId);
-    if (assignee) return assignee;
-    // Links are carried from the chain as they are (a provider deleted
-    // since stays linked, greyed), so they aren't checked again.
-    const created = await todoModel.create({
-      ...ctx,
+    return createIfAbsent({
+      ctx,
       tx,
-      data: { ...content, id, groupId, recipientId: recipient.id, repeatStartsOn, repeatId },
+      getById: todoModel.getById,
+      id,
+      create: async () => {
+        const role = await roleIn(ctx, tx, groupId);
+        if (isError(role)) return role;
+        if (!role) return rejectError(ctx.authUser);
+        if (fromTick) return WROTE_NOTHING;
+        const open = await todoModel.get({
+          ...system(tx),
+          filter: {
+            groupId: { type: "eq", value: groupId },
+            repeatId: { type: "eq", value: repeatId },
+            doneAt: { type: "isNull" },
+          },
+        });
+        if (isError(open)) return open;
+        if (open) return WROTE_NOTHING;
+
+        if (!isTodoWriter(role)) return rejectError(ctx.authUser);
+        const recipient = await resolveRecipient(ctx, tx, groupId, recipientId);
+        if (isError(recipient)) return recipient;
+        const assignee = await checkAssignee(tx, groupId, content.assigneeId);
+        if (assignee) return assignee;
+        // Links are carried from the chain as they are (a provider deleted
+        // since stays linked, greyed), so they aren't checked again.
+        const created = await todoModel.create({
+          ...ctx,
+          tx,
+          data: { ...content, id, groupId, recipientId: recipient.id, repeatStartsOn, repeatId },
+        });
+        if (isError(created)) return created;
+        if (!created) return WROTE_NOTHING;
+        return (await enqueueCalendarPush(tx, { todoId: id }, "todo")) ?? created;
+      },
+      immutable: (visible) => (visible.groupId !== groupId ? immutable() : undefined),
     });
-    if (isError(created) || !created) return created;
-    return (await enqueueCalendarPush(tx, { todoId: id }, "todo")) ?? asCreated(created);
   }, ctx);
 
 /**
@@ -1033,19 +1029,20 @@ export const upsertOccurrence = (
 export const upsert = (ctx: ServiceContext, input: TodoUpsertInput) =>
   withTransaction(async (tx) => {
     const parsed = todoUpsertZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("todoService:invalid", parsed.error);
     const { id, groupId, recipientId } = parsed.data;
 
-    const existing = await todoModel.getById(id, { authUser: SYSTEM_USER, tx, includeDeleted: true });
-    if (isError(existing)) return existing;
-    if (!existing) return asCreated(await create({ ...ctx, tx }, input));
-
-    const visible = await todoModel.getById(id, { ...ctx, tx, includeDeleted: true });
-    if (isError(visible)) return visible;
-    if (!visible) return rejectError(ctx.authUser);
-    if (visible.groupId !== groupId || (recipientId !== undefined && visible.recipientId !== recipientId))
-      return newError({ code: "todoService:immutable" });
-    return unchanged(visible);
+    return createIfAbsent({
+      ctx,
+      tx,
+      getById: todoModel.getById,
+      id,
+      create: () => create({ ...ctx, tx }, input),
+      immutable: (visible) =>
+        visible.groupId !== groupId || (recipientId !== undefined && visible.recipientId !== recipientId)
+          ? immutable()
+          : undefined,
+    });
   }, ctx);
 
 /**

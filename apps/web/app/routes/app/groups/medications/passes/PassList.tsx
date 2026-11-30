@@ -156,7 +156,7 @@ function PassRow({
     >
       <span
         aria-hidden="true"
-        className="bg-primary/15 text-primary mt-0.5 grid size-8 shrink-0 place-items-center rounded-full"
+        className="bg-primary/15 text-primary-ink mt-0.5 grid size-8 shrink-0 place-items-center rounded-full"
       >
         <Clock className="size-4" />
       </span>

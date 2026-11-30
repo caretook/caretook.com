@@ -4,6 +4,7 @@ import type { LocalQuery } from "../timeline/timeline.sync";
 
 import { entryTodoId } from "@caretook/data/schema";
 import { eq } from "drizzle-orm";
+import { refuse } from "../core/api";
 import { timelineEntryTodos } from "../sync/schema";
 import { forbidden, groupFor, nowTimestamp, readRows } from "../timeline/timeline.sync";
 import { isTodoWriter } from "@caretook/data/domain";
@@ -16,7 +17,7 @@ import { isTodoWriter } from "@caretook/data/domain";
 //
 // Soft-deleting an entry or a todo keeps its link rows; every read here
 // joins live rows only. No kind check: screens show links on notes and
-// events (`NOTE_DOCUMENT_KINDS`). New code never writes `todo.event_id`.
+// events (`NOTE_DOCUMENT_KINDS`).
 // One live query per list, never one per row.
 
 // ---------------------------------------------------------------------------
@@ -61,8 +62,6 @@ export const openCountsByEntry = (rows: readonly OpenTodoCountRow[]) =>
 // Writes
 // ---------------------------------------------------------------------------
 
-type Refusal = Extract<ActionResult, { ok: false }>;
-const refuse = (error: string): Refusal => ({ ok: false, error, issues: [] });
 const entryMissing = refuse("That entry is gone. It may have been deleted.");
 const todoMissing = refuse("That todo is gone. It may have been deleted.");
 

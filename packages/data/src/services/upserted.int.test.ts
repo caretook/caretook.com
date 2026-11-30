@@ -2,13 +2,14 @@ import type { ProviderCreateInput } from "../db";
 import type { ServiceContext } from "./types";
 
 import { randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { createWorld, ok } from "../../test/fixtures";
+import { SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
 import { isError, newError } from "../errors";
 import { providerModel } from "../models";
 import { providerService } from ".";
-import { createIfAbsent } from "./upserted";
+import { createIfAbsent, WROTE_NOTHING } from "./upserted";
 
 // `createIfAbsent` through the provider model: what every soft-delete
 // service's `upsert` runs after parsing its input.
@@ -84,5 +85,42 @@ describe("createIfAbsent", () => {
       "providerService:immutable",
     );
     expect(ok(await providerService.getById(u.caretaker.ctx, id))).toMatchObject({ groupId: group.id });
+  });
+
+  it("returns null and writes nothing when the create returns WROTE_NOTHING", async () => {
+    const { u, group } = await createWorld();
+    const id = randomUUID();
+    const input = { id, groupId: group.id, type: "clinician" as const, name: "Dr. Dropped" };
+    let creates = 0;
+    const res = await withTransaction((tx) =>
+      createIfAbsent({
+        ctx: u.caretaker.ctx,
+        tx,
+        getById: providerModel.getById,
+        id,
+        create: async () => {
+          creates++;
+          return input.name === "Dr. Dropped"
+            ? WROTE_NOTHING
+            : providerService.create({ ...u.caretaker.ctx, tx }, input);
+        },
+        immutable: () => newError({ code: "providerService:immutable" }),
+      }),
+    );
+    expect(creates).toBe(1);
+    expect(res).toBeNull();
+    expect(ok(await providerService.getById(u.caretaker.ctx, id))).toBeNull();
+    const stored = await providerModel.getById(id, { authUser: SYSTEM_USER, includeDeleted: true });
+    expect(ok(stored)).toBeNull();
+  });
+
+  it("answers null, in its type, only to a create that can write nothing", () => {
+    type Row = { id: string };
+    type Answer<C> = Awaited<ReturnType<typeof createIfAbsent<Row, C>>>;
+    type Always = Answer<Row>;
+    type Sometimes = Answer<Row | typeof WROTE_NOTHING>;
+    expectTypeOf<Extract<Always, null>>().toEqualTypeOf<never>();
+    expectTypeOf<Extract<Sometimes, null>>().toEqualTypeOf<null>();
+    expectTypeOf<Extract<Sometimes, { created: boolean }>["row"]>().toEqualTypeOf<Row>();
   });
 });

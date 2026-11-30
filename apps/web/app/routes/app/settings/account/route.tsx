@@ -8,13 +8,14 @@ import { legalLinks } from "~/lib/auth/legalLinks";
 import { sessionContext } from "~/lib/auth/session";
 import { AvatarCard } from "./AvatarCard";
 import { DeleteAccountCard } from "./DeleteAccountCard";
+import { EmailCard } from "./EmailCard";
 import { ExportCard } from "./ExportCard";
 import { NameCard } from "./NameCard";
 import { PasswordCard } from "./PasswordCard";
 import { TwoFactorCard } from "./TwoFactorCard";
 
 // `/app/settings/account`: your avatar and name, the download of your data, your password, two-factor sign-in, your email
-// (read-only), Sign out (POST to /sign-out, as the account menu does), the legal pages, and deleting the account.
+// and changing it, Sign out (POST to /sign-out, as the account menu does), the legal pages, and deleting the account.
 // Shared by web + native.
 
 export const meta = () => [{ title: "Account · Settings · Caretook" }];
@@ -38,14 +39,9 @@ export default function AccountSettings({ loaderData }: Route.ComponentProps) {
       <ExportCard />
       <PasswordCard userId={userId} />
       <TwoFactorCard userId={userId} enabled={twoFactorEnabled} />
-      <SettingsCard>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-          <dt className="text-muted">Email</dt>
-          <dd data-field="email" className="break-all">
-            {email}
-          </dd>
-        </dl>
-        <Form method="post" action="/sign-out" className="pt-2">
+      <EmailCard email={email} />
+      <SettingsCard id="sign-out">
+        <Form method="post" action="/sign-out">
           <Button type="submit" icon={LogOut}>
             Sign out
           </Button>

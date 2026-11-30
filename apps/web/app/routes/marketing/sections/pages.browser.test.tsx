@@ -4,6 +4,7 @@ import * as faq from "../faq/route";
 import { content as features } from "../features/content";
 import { homeContent } from "../home/content";
 import type { ShowcaseContent } from "./types";
+import { textContrast } from "../../../../test/contrast";
 import { openMarketing, scrollsSideways, SITE_URL } from "../marketingWorld";
 
 // The inner pages (features, FAQ, About) on one device, moved down from
@@ -142,4 +143,16 @@ test("the FAQ's JSON-LD matches its visible questions and answers", async () => 
   const faqPage = ld.find((d) => d["@type"] === "FAQPage");
   expect(visible.length).toBeGreaterThan(0);
   expect(faqPage?.mainEntity?.map((e) => ({ q: e.name, a: e.acceptedAnswer.text }))).toEqual(visible);
+});
+
+describe.each(["light", "dark"] as const)("every primary icon in %s", (theme) => {
+  test.each(["/", "/features"])("reads at 3:1 on what it sits on (%s)", async (path) => {
+    const { screen } = await openMarketing(path, { theme, width: 1280 });
+    await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+    // The icon tiles, and a showcase's large icon where it has no picture.
+    const tinted = [...document.querySelectorAll('main [class~="bg-primary/10"] > svg')];
+    expect(tinted.length).toBeGreaterThan(0);
+    const contrasts = tinted.map(textContrast);
+    expect(Math.min(...contrasts)).toBeGreaterThanOrEqual(3);
+  });
 });
