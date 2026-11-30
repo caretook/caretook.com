@@ -15,12 +15,8 @@ import { UPLOAD_REGISTRY } from "./syncRegistry";
 // No database: the device schema, the sync config and the registry are read
 // as they are. Prior art: scripts/project/sync-matrix.test.mjs, rolesSql.test.ts.
 
-/**
- * Device columns that no stream carries, on purpose: `todo.event_id` is
- * legacy (always null on the device) and stays until a contract migration
- * drops it.
- */
-const DEVICE_ONLY_COLUMNS: Readonly<Record<string, readonly string[]>> = { todo: ["event_id"] };
+/** Device columns that no stream carries, on purpose, by table: none now. */
+const DEVICE_ONLY_COLUMNS: Readonly<Record<string, readonly string[]>> = {};
 
 const WHERE =
   "Each device column must be in apps/web/app/lib/sync/schema.ts (the device schema), " +
