@@ -63,6 +63,8 @@ export const QUICK_ENTRY_PAGE_NAMES: Record<QuickEntryPage, string> = {
   members: "Members",
   tags: "Tags",
   search: "Search",
+  cheatSheet: "Cheat sheet",
+  words: "Words",
 };
 
 /** The line under a command that opens in a new tab. */

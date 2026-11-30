@@ -1,7 +1,8 @@
 import type { Route } from "./+types/route";
 
-import { Outlet, redirect, useLocation } from "react-router";
-import { Button, Page, PageHeader } from "~/components/ui";
+import { Link, Outlet, redirect, useLocation } from "react-router";
+import { JOT } from "~/components/quick-entry/quickEntryCopy";
+import { Button, LINK, Page, PageHeader } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { readSetupFacts, useSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
@@ -49,6 +50,13 @@ export default function SetupLayout({ loaderData }: Route.ComponentProps) {
       {heading && <PageHeader title={heading.title} description={heading.description} />}
       <SetupProgress groupId={groupId} facts={facts} current={current} />
       <Outlet />
+      {!next && (
+        <p>
+          <Link to={appUrls.jotHelp(groupId)} className={LINK} data-setup-jot="">
+            See what you can tell {JOT}
+          </Link>
+        </p>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
         <Button to={timeline} variant="ghost" data-setup-later="">
           Later, take me to Caretook!

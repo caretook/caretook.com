@@ -8,6 +8,7 @@ import { Button, Field, Message } from "~/components/ui";
 import { QuickEntryCard } from "./QuickEntryCard";
 import { QuickEntryCommandCard } from "./QuickEntryCommandCard";
 import { QuickEntryCompletions, useCompletionsOverlay } from "./QuickEntryCompletions";
+import { QuickEntryHelpLink } from "./QuickEntryHelpLink";
 import { QuickEntrySuggestButton, SUGGEST_ROOM } from "./QuickEntrySuggestButton";
 import { QuickEntryTips, useQuickEntryTips } from "./QuickEntryTips";
 import { QUICK_ENTRY_UNDO, useQuickEntry } from "./useQuickEntry";
@@ -30,7 +31,7 @@ const TEXTAREA_CLASS: Record<QuickEntrySize, string> = {
  * a line, see a card per part, fix any with its chips, Edit or Remove, then
  * Save writes them all at once, on this device (offline too), and offers
  * Undo for the whole line for about 10 s. An empty box offers suggestions
- * behind the Sparkles button inside it; while typing, matching names float
+ * behind the Sparkles button inside it, and the cheat sheet's link under it; while typing, matching names float
  * above the field (Tab completes a lone one). Nothing is saved before Save,
  * except a due pass's chip, which is Given all in one tap (with the same
  * Undo). On a user's first few
@@ -176,6 +177,7 @@ function QuickEntryForm({
         <p id={rulesId} className="sr-only">
           {quickEntryRules(examples)}
         </p>
+        {empty && <QuickEntryHelpLink />}
         {q.command && <QuickEntryCommandCard command={q.command} />}
         {count > 0 && (
           <ul aria-label="To save" className="space-y-2" data-quick-cards>

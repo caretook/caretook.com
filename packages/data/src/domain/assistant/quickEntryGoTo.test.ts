@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { NEW_TAB_PHRASES, QUICK_ENTRY_PAGES, readCommand, readGoTo } from "./quickEntryGoTo";
+import { HELP_PHRASES, NEW_TAB_PHRASES, QUICK_ENTRY_PAGES, readCommand, readGoTo } from "./quickEntryGoTo";
 
 /** Thursday, Nov 19, 2026, 8:00 in Los Angeles (16:00 UTC). */
 const NOW = new Date("2026-11-19T16:00:00Z");
@@ -97,6 +97,10 @@ describe("readCommand: a whole line that opens a page", () => {
     ["members", "members"],
     ["tags", "tags"],
     ["search", "search"],
+    ["cheat sheet", "cheatSheet"],
+    ["cheatsheet", "cheatSheet"],
+    ["words", "words"],
+    ["vocabulary", "words"],
   ] as const)("go to %s", (name, page) => {
     expect(readCommand(`go to ${name}`, LA)).toEqual({ kind: "page", page, newTab: false });
   });
@@ -150,6 +154,26 @@ describe("readCommand: in a new tab", () => {
   });
 });
 
+describe("readCommand: help opens the cheat sheet", () => {
+  test.each(["help", "what can i say", "what can you do", "Help!", "What can I say?", "  what  can you do "])(
+    "%s",
+    (line) => {
+      expect(readCommand(line, LA)).toEqual({ kind: "page", page: "cheatSheet", newTab: false });
+    },
+  );
+
+  test.each(["help in a new tab", "pop out help", "new tab what can I say"])("%s", (line) => {
+    expect(readCommand(line, LA)).toEqual({ kind: "page", page: "cheatSheet", newTab: true });
+  });
+
+  test("every help phrase is read", () => {
+    const lines = [...HELP_PHRASES];
+    expect(lines.map((line) => readCommand(line, LA))).toEqual(
+      lines.map(() => ({ kind: "page", page: "cheatSheet", newTab: false })),
+    );
+  });
+});
+
 describe("readCommand: the day rule is readGoTo's", () => {
   test.each([
     ["go to tuesday", "2026-11-17", false],
@@ -178,6 +202,14 @@ describe("readCommand: lines that keep their ordinary reading", () => {
     "go to yesterday 9pm",
     "go to meds\ntags",
     "n: go to meds",
+    "help mom shower",
+    "n: help",
+    "what can i say to her doctor",
+    "help, bp 120/80",
+    "help\ntags",
+    "go to help",
+    "cheat sheet",
+    "words",
     "go to",
   ])("%s", (line) => {
     expect(readCommand(line, LA)).toBeNull();

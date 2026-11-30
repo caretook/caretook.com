@@ -1,5 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { NEW_TAB_PHRASES, QUICK_ENTRY_PAGES, readCommand } from "../../../domain/assistant/quickEntryGoTo";
+import {
+  HELP_PHRASES,
+  NEW_TAB_PHRASES,
+  QUICK_ENTRY_PAGES,
+  readCommand,
+} from "../../../domain/assistant/quickEntryGoTo";
 import { UNIT_WORDS, VITAL_WORDS } from "../../../domain/assistant/quickEntryVitalWords";
 import { QUICK_ENTRY_VOCABULARY } from "../../../domain/assistant/quickEntryVocabulary";
 import { VITAL_TYPES } from "../timeline/vitals";
@@ -70,6 +75,15 @@ describe("the cheat sheet", () => {
     ]);
     expect(actionsOf("to-do water plants every Monday")).toMatchObject([
       { title: "Water plants", dueOn: "2026-11-23", repeatRule: expect.any(String) as string },
+    ]);
+  });
+
+  test("one example names every help phrase", () => {
+    const named = examples.filter(({ line, says }) =>
+      HELP_PHRASES.every((phrase) => `${line} ${says}`.toLowerCase().includes(phrase)),
+    );
+    expect(named.map(({ line }) => readCommand(line, context))).toEqual([
+      { kind: "page", page: "cheatSheet", newTab: false },
     ]);
   });
 
