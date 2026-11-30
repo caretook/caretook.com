@@ -37,7 +37,7 @@ export const deleteInBatches = async (
     // The order is total, so a plan that runs the subquery twice picks the same rows.
     const ids = db
       .select({ id: table.id })
-      .from(table as PgTable)
+      .from(table)
       .where(where)
       .orderBy(asc(oldest), asc(table.id))
       .limit(batchSize);
