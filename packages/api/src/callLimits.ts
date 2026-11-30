@@ -296,7 +296,10 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
     limits: ["auth.verificationEmail", "betterAuth.email"],
   },
   // Approving an address change emails the new address its link.
-  "/api/auth/verify-email": { kind: "email-sending", limits: ["auth.verificationEmail"] },
+  "/api/auth/verify-email": {
+    kind: "email-sending",
+    limits: ["auth.verificationEmail", "betterAuth.default"],
+  },
   // Two-factor: setup, new codes and turning off need a session; the
   // sign-in step's verify calls carry the challenge cookie instead (or a
   // session, when setup confirms its first code). /two-factor/send-otp and

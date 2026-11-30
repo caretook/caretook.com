@@ -42,18 +42,18 @@ The api area's rules and decisions (AGENTS.md's core rules still apply). Landing
 
 ## Limits
 
-From `CALL_LIMITS` (`src/callLimits.ts`). Its tests fail on a procedure or Better Auth endpoint missing, unlimited or gone (`.int`), or on `betterAuth.*` or HTTP entries drifting from the auth config, `routes.ts` or the BA pin. **A new call adds its entry.** Calls: per user · per IP · other. BA: Better Auth's per-IP rule.
+From `CALL_LIMITS` (`src/callLimits.ts`). Its tests fail on a call missing, unlimited or gone (`.int`), or on `betterAuth.*` or HTTP entries drifting from the auth config, `routes.ts` or the BA pin. **A new call adds its entry.** Calls: per user · per IP · other. BA: Better Auth's per-IP rule.
 
 - `me` `account.deleteBlockers` `careGroup` `timeline` `joinRequest` `admin` `search` `connector` `calendars`, the rest of `invite`: 300/min · 6,000/min
 - `account.export`, `account.delete` (each): 10/h · 6,000/min
 - `invite.createEmail` `resend` (shared), `accept`: 30/h · 6,000/min; `sync.upload`: 600/min · 6,000/min
 - `invite.preview` `decline`, `accessCode`, `public.announcement`: · 120/min; `public.waitlist` `contact`: · 120/min, 10/min a form; `invite.signUp` `accessCode.signUp`: · 120/min, 10/h · 20/h a domain, 30/h a link
 - `/api/auth/sign-in/magic-link`: · BA 5/min · 5/h an address (`magic-link/verify`: BA 5/min); `sign-in/email-otp`: · BA 3/min · 10/h an address
-- `request-password-reset`, `send-verification-email`: · BA 3/min · 5/h an address; `sign-in/email`: · BA 3/10 s · its verification email's 5/h
-- `sign-in/social`, `sign-up/email`, `change-password`: · BA 3/10 s; `change-email`: · BA 3/10 s · 5/h an address, 300/min a session; `verify-email` (a change's approval emails the new address): · BA 100/10 s · 5/h an address
+- `request-password-reset`, `send-verification-email`: · BA 3/min · 5/h an address; `sign-in/email`, `change-email`: · BA 3/10 s · its email's 5/h an address
+- `sign-in/social`, `sign-up/email`, `change-password`: · BA 3/10 s
 - `two-factor/*` (`send-otp`, `verify-otp` off): · BA 3/10 s
 - `oauth2/register`: · 600/min, BA 5/min; `authorize` `token` `introspect` `revoke`: · BA 30, 20, 100, 30/min
-- the rest of `/api/auth/*`: · BA 100/10 s; any request with a session: · · 300/min a session
+- other `/api/auth/*`: · BA 100/10 s (`verify-email`: · 5/h an address); any request with a session: · · 300/min a session
 - `/mcp`: · 600/min · 60/min a grant; `/api/calendar/:file`: · 60/min · 30/min a token; `/api/google/connect` `callback`, `/connect`: 300/min · 6,000/min; `/admin/*`: its procedures' 300/min
 - `/api/cron/*`: `CRON_SECRET`; `/api/webhooks/resend`: Svix's signature
 - None: `/api/reminders/unsubscribe/:token` (signed token), `/.well-known/*` (static), `/dev/*` (404)
