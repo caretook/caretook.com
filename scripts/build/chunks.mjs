@@ -75,7 +75,7 @@ const LANDING = /[\\/]routes[\\/]app[\\/](layout|groups[\\/]layout|groups[\\/]ti
 /** An area's label maps (not the index, which brings them all). */
 const LABELS = /[\\/]packages[\\/]data[\\/]src[\\/]i18n[\\/]en[\\/]labels[\\/](?!index\.)(\w+)\.ts$/;
 /** The areas whose labels the /app layout reads. A list: the module graph can't tell, its barrels reach them all. */
-const LAYOUT_LABELS = ["carePeriods", "conditions", "medicationTypes", "providers", "roles", "timeline", "vitals"];
+const LAYOUT_LABELS = ["calendars", "carePeriods", "conditions", "medicationTypes", "providers", "roles", "timeline", "vitals"];
 
 /** Whether a module's static importers lead up to a module matching `target`. */
 export function reaches(target, id, getModuleInfo) {

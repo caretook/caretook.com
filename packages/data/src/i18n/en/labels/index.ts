@@ -1,5 +1,5 @@
 import { defineNamespace } from "../../namespace";
-import { role, roleDescription, roleGroup } from "./roles";
+import { role, roleChanges, roleDescription, roleGroup, roleInProse, roleSees } from "./roles";
 import { medicationType, medicationTypeBadge, medicationTypeGroup } from "./medicationTypes";
 import { medicationForm, medicationStatus, stopReason, medicationField, doseStatus } from "./medications";
 import { vital, vitalShort, vitalField, bristol } from "./vitals";
@@ -12,6 +12,8 @@ import { codeStatus, insuranceRank, sharedField } from "./profiles";
 import { providerType, providerTypes } from "./providers";
 import { periodType, periodTypeShort, periodTypeNow } from "./carePeriods";
 import { repeatPreset, repeatUnit } from "./appointments";
+import { reminderLead } from "./calendars";
+import { filterAny, filterName, todoView, todoViewChip, todoWho } from "./filters";
 
 // What the fixed values are called: one map per enum, keyed by the value, so a label's key is
 // `<map>.<value>` (`t("medicationForm.tablet")`). Each area's maps are plain values in a module of their own,
@@ -22,6 +24,9 @@ export const labels = defineNamespace("labels", {
   role,
   roleDescription,
   roleGroup,
+  roleInProse,
+  roleSees,
+  roleChanges,
   medicationType,
   medicationTypeBadge,
   medicationTypeGroup,
@@ -53,4 +58,10 @@ export const labels = defineNamespace("labels", {
   periodTypeNow,
   repeatPreset,
   repeatUnit,
+  reminderLead,
+  filterName,
+  filterAny,
+  todoWho,
+  todoView,
+  todoViewChip,
 });

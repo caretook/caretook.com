@@ -1,3 +1,4 @@
+import { todoView } from "@caretook/data/labels/filters";
 import { describe, expect, it } from "vitest";
 import { setTodoView, SUBTASKS_PARAM, todoViewOf, todoViewSection } from "./todoView";
 
@@ -26,6 +27,8 @@ describe("the todo lists' view option", () => {
       ["tree", "In their tree", "?who=mine"],
       ["own", "On their own", "?who=mine&subtasks=own"],
     ]);
+
+    expect(Object.keys(todoView)).toEqual(tree.options.map((o) => o.id));
 
     const own = todoViewSection("?subtasks=own&who=mine");
     expect(own.current).toBe("own");
