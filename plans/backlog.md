@@ -173,6 +173,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `onboarding-4` | — | `onboarding-3`, `code-health-10` | — | — |
 | `quick-entry-5` | — | `quick-entry-4` | — | — |
 | `care-booklet-guides` | hold (2026-11-29: needs a guide content source; WAY off (user, 2026-11-26)) | `care-booklet`, `care-booklet-3` | — | Printed medication guide pages (B-919), split from care-booklet-2 on the user's word 2026-11-29: needs a source for guide content (vendor or member-written) and a look at what we may print. WAY off (user, 2026-11-26). |
+| `jot-parser` | hold | — | — | — |
 
 ## Summary
 
@@ -322,6 +323,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1185 | change | landed | fixes-ui |  | Phone footer nav: the Jot circle sits a few px higher |
 | B-1186 | bug | triaged | fixes-bug |  | An invite sign-up whose credential write fails after the user row is made leaves an account with no password and answers as if it already existed |
 | B-1187 | bug | triaged | fixes-bug |  | A server render error inside a Suspense boundary is never logged for bots and the SPA shell (shellRendered is only set at onAllReady) |
+| B-1188 | bug | triaged | jot-parser |  | Jot reads dictated lines wrong: a comma after to-do, numbers as words, dash variants, to-dos, to-do list, a final period |
+| B-1189 | bug | triaged | jot-parser |  | Jot misreads: an event's end time as its title, 'appointment with', 'after breakfast' and 'since lunch' in a symptom's name, 'no fever', 'remind Sam to' |
+| B-1190 | plan | triaged | jot-parser |  | In-depth planning and testing of Jot before launch |
 
 ## Items
 
@@ -809,6 +813,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29: onboarding-3 no longer waits for quick-entry-4; the cheat sheet's slice adds its own link from onboarding.
 - 2026-11-29 (plan/quick-entry-4): Planned in plans/quick-entry-4-prd.md and -plan.md (2026-11-29, six slices): a guide built from the parser's tables, the cheat sheet and words pages, links from the box, tips and setup's last page, and 'help' / 'what can I say'. Covers what the parser reads today; the held commands join through the tables.
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'I want the what can I say, but we'll need to refine the examples a bit'. Slice 1's examples await the user's wording, in discussion with the backlog session.
+- 2026-11-29 (Robert Bo Davis): Examples proposed to the user 2026-11-29, each tried through the parser, AWAITING the user's markup (they said 'refine the examples a bit'; don't take them as approved).
+Tips panel: 'bp 130/85 hr 72' | 'gave metformin at 8am' | 'pain 4 left knee' | 'Dr Lee Friday 2pm' | 'todo call pharmacy tomorrow' | 'gave metformin, bp 130/85, slept well'.
+Cheat sheet. Vitals: bp 130/85 hr 72 | temp 37.4 C | sugar 142 before breakfast | o2 96% | weight 154 lb. Symptoms: pain 4 left knee | headache yesterday 8pm. Medications: gave metformin | gave tylenol at 2pm | skipped metformin | refused metformin | gave evening meds. Notes: slept well | n: slept well, ate half of breakfast. Events: Dr Lee Friday 2pm | e: PT Tuesday 10am. Todos: todo call pharmacy tomorrow | todo water plants every Monday | todo pick up meds for Sam tomorrow. Times: bp 130/85 this morning. Several at once: gave metformin at 8am, bp 130/85, slept well. Commands: go to meds | go to last tuesday | planner in a new tab.
+Asked, unanswered: write to-do rather than todo in the examples; the group's own names on the cheat sheet, or the plan's fixed ones.
 
 ### B-901 · plan · Onboarding plan for invited users, based on their user type (we already have one for care group…
 
@@ -1817,3 +1825,33 @@ Undecided: with the ? button there, whether slice 4's quiet 'What can I say?' li
 - commit:
 
 - 2026-11-29 (prd/fixes-bug): From slice fixes-bug/125, by reading entry.server.tsx; the document still answers 500, only the log line is missing.
+
+### B-1188 · bug · Jot reads dictated lines wrong: a comma after to-do, numbers as words, dash variants, to-dos, to-do list, a final period
+
+- status: triaged
+- prd: jot-parser
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'does to-do work for todos as well? voice to text is going to spell it "correctly"'; then 'You can go ahead and file the ones you found in a jot-parser topic on hold'. Typed through parseQuickEntry 2026-11-29 (group: Dr Lee, Metformin, Tylenol, member Sam, pass Evening meds), not real dictation.
+Misread: 'to-do, call pharmacy tomorrow' = an empty, blocked todo plus a second todo; 'Pain four left knee' = a symptom named that, no severity; 'to-do' with U+2011 or U+2013 = a todo titled 'To-do call pharmacy'; 'to-dos call pharmacy' = a note; 'To-do list call pharmacy' = a todo titled 'List call pharmacy'; 'Pain 4 left knee.' = note 'left knee.' (the period kept). First two proposed as the most important.
+Already right: todo, to-do, to do (any case, with a colon, with a final period, after a comma, 'add a to-do ...'), 'Blood pressure 130 over 85, heart rate 72.', 'Temp 99.1°', 'Doctor Lee Friday at 2 PM', 'gave metformin at 8:00 a.m.', 'Gave evening meds.', 'Note: ...'.
+
+### B-1189 · bug · Jot misreads: an event's end time as its title, 'appointment with', 'after breakfast' and 'since lunch' in a symptom's name, 'no fever', 'remind Sam to'
+
+- status: triaged
+- prd: jot-parser
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'You can go ahead and file the ones you found in a jot-parser topic on hold'. Typed through parseQuickEntry 2026-11-29 (group: Dr Lee, Metformin, Tylenol, member Sam, pass Evening meds), not real dictation.
+'event Dr Lee Friday 2pm to 3pm' = an event titled '3pm'; 'appointment with Dr Lee Friday 2pm' = titled 'Event with Dr Lee'; 'dizzy after breakfast' and 'headache since lunch' = symptoms named with the whole phrase; 'nausea, no fever' = also a symptom named 'No fever'; 'remind Sam to call the pharmacy' = a note, not a todo for Sam. Also seen: 'skipped metformin, upset stomach' = a dose and a separate note 'upset stomach'. What each should read as isn't decided.
+
+### B-1190 · plan · In-depth planning and testing of Jot before launch
+
+- status: triaged
+- prd: jot-parser
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'Add a task to do some in depth planning/testing of jot before launch.' Scope not set: work it out with the user (candidates: real dictation on phones, the misreadings in B-1188 and B-1189, the held quick-entry-find and jot-search-filter commands). Plan with the user, not an unattended planner; jot-parser is on hold.
