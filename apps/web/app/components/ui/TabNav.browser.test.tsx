@@ -155,8 +155,8 @@ describe("TabNav", () => {
       .elements()
       .map((l) => l.getBoundingClientRect());
     for (const r of rects) expect(r.height).toBeGreaterThanOrEqual(44);
-    expect(rects[0]!.left - b.left).toBeCloseTo(2, 0);
-    expect(rects[0]!.top - b.top).toBeCloseTo(2, 0);
+    expect(Math.min(...rects.map((r) => r.left)) - b.left).toBeCloseTo(2, 0);
+    expect(Math.min(...rects.map((r) => r.top)) - b.top).toBeCloseTo(2, 0);
     // No gap: each tab starts where the one before it ends.
     const gaps = rects.slice(1).map((r, i) => Math.abs(r.left - rects[i]!.right));
     expect(Math.max(...gaps)).toBeLessThan(1);
@@ -270,7 +270,7 @@ const KINDS = [
 const THREE = ["One", "Two", "Medications"];
 const EIGHT = Array.from({ length: 8 }, (_, i) => `Section ${i + 1}`);
 
-describe.each(KINDS)("$kind's pill", ({ Tabs, bar }) => {
+describe.each(KINDS)("$kind's pill", ({ kind, Tabs, bar }) => {
   const expectInset = async () => {
     await settled(bar());
     const p = pillIn(bar()).getBoundingClientRect();
@@ -278,9 +278,14 @@ describe.each(KINDS)("$kind's pill", ({ Tabs, bar }) => {
     const insets = [p.left - t.left, p.top - t.top, t.right - p.right, t.bottom - p.bottom];
     for (const inset of insets) expect(inset).toBeCloseTo(4, 1);
   };
+  const tabAt = (index: number) =>
+    page
+      .elementLocator(bar())
+      .getByRole(kind === "TabNav" ? "link" : "tab")
+      .nth(index);
   const tap = async (index: number) => {
     const before = pillIn(bar());
-    await userEvent.click(page.elementLocator(bar().children[index]!));
+    await userEvent.click(tabAt(index));
     await expect.poll(() => currentIn(bar())).toBe(bar().children[index]);
     expect(pillIn(bar())).not.toBe(before);
   };
@@ -343,7 +348,8 @@ describe.each(KINDS)("$kind's pill", ({ Tabs, bar }) => {
         const text = rgba(getComputedStyle(tab).color);
         const ink = painted("", theme === "light" ? "var(--color-base-content)" : "white").text;
         expect(text).toEqual(ink);
-        expect(rgba(getComputedStyle(tab.querySelector("svg")!).color)).toEqual(ink);
+        const icons = [...tab.querySelectorAll("svg")].map((svg) => rgba(getComputedStyle(svg).color));
+        expect(icons).toEqual([ink]);
         expect(ratio(text, surfaceOf(pill))).toBeGreaterThanOrEqual(4.5);
         const fill = painted(accent ? accentClass(accent, "soft") : "bg-(--nav-current-fill)");
         expect(getComputedStyle(pill).backgroundColor).toBe(fill.backgroundColor);
@@ -354,4 +360,28 @@ describe.each(KINDS)("$kind's pill", ({ Tabs, bar }) => {
       },
     );
   });
+});
+
+describe.each(["light", "dark"] as const)("a form tab's error marker, in %s", (theme) => {
+  test.each([undefined, ...ACCENTS])(
+    "accent %s: it shows at 3:1 on the pill and on the bar",
+    async (accent) => {
+      await renderInRouter(
+        <FormTabs
+          label="Pill tabs"
+          accent={accent}
+          tabs={THREE.map((label) => ({ id: label, label, panel: label, error: true }))}
+        />,
+        { theme },
+      );
+      const bar = page.getByRole("tablist", { name: "Pill tabs" }).element();
+      const markers = [...bar.querySelectorAll('[data-tab-marker="error"]')];
+      expect(markers).toHaveLength(3);
+      for (const marker of markers) {
+        const color = rgba(getComputedStyle(marker).color);
+        for (const surface of [pillIn(bar), bar])
+          expect(ratio(color, surfaceOf(surface))).toBeGreaterThanOrEqual(3);
+      }
+    },
+  );
 });

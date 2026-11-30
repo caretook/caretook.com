@@ -108,7 +108,7 @@ export function TabContent({
         />
       )}
       {error && (
-        <CircleAlert aria-hidden="true" data-tab-marker="error" className="text-error size-4 shrink-0" />
+        <CircleAlert aria-hidden="true" data-tab-marker="error" className="text-error-ink size-4 shrink-0" />
       )}
     </>
   );
