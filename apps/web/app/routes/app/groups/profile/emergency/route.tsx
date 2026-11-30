@@ -1,5 +1,5 @@
 import type { Route } from "./+types/route";
-import type { ActionResult } from "~/lib/core/api";
+import type { ProfileSaved } from "../profileSheet";
 
 import { Sheet } from "~/components/ui";
 import { EmergencyForm } from "../EmergencyForm";
@@ -19,7 +19,7 @@ export async function clientAction({
   request,
   params,
   context,
-}: Route.ClientActionArgs): Promise<ActionResult> {
+}: Route.ClientActionArgs): Promise<ProfileSaved> {
   return saveEmergencySheet(context, params.groupId, await request.formData());
 }
 
@@ -30,6 +30,7 @@ export default function EmergencySheet({ loaderData, params }: Route.ComponentPr
   return (
     <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title="Emergency contacts">
       <EmergencyForm
+        key={loaderData.userId}
         members={loaderData.members}
         outside={loaderData.outside}
         onDone={close}

@@ -16,45 +16,70 @@ import { writeItem } from "./storedItem";
 // writes it into the marker. A sign-in made meanwhile through a magic link or
 // an invite (which never pass the sign-in page's guard) replaces the cookie's
 // session, and finishing must not end that newer one.
+//
+// Where the caller knows whose sign-out it is, the call and the marker name
+// the user too: the server never ends anyone else's session, whoever the
+// cookie is by then (a marker naming no session, or a sign-in just after the
+// check of whose it is).
 
 export { confirmedSessionId } from "./signOutMarks";
 
-/** The session the pending sign-out is for, or null (none on record, or a marker without one). */
-const pendingSessionId = (): string | null => {
+/** Whose sign-out it is: the session and the user, each null when unknown. */
+type Whose = { sessionId: string | null; userId: string | null };
+
+const known = (id: unknown) => (typeof id === "string" && id !== "" ? id : null);
+
+/** Who the pending sign-out is for (a marker may name neither). */
+const pendingFor = (): Whose => {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(PENDING_KEY) ?? "null");
-    const session = (parsed as { session?: unknown } | null)?.session;
-    return typeof session === "string" && session !== "" ? session : null;
+    const marker = parsed as { session?: unknown; user?: unknown } | null;
+    return { sessionId: known(marker?.session), userId: known(marker?.user) };
   } catch {
-    return null;
+    return { sessionId: null, userId: null };
   }
 };
 
-/** Leave the marker (for `sessionId`, when known); `false` removes it. */
-const setPending = (pending: false | { sessionId: string | null }) =>
-  writeItem(PENDING_KEY, pending ? JSON.stringify({ at: Date.now(), session: pending.sessionId }) : null);
+/** Leave the marker; `false` removes it. */
+const setPending = (pending: false | Whose) =>
+  writeItem(
+    PENDING_KEY,
+    pending ? JSON.stringify({ at: Date.now(), session: pending.sessionId, user: pending.userId }) : null,
+  );
 
 /**
- * Ask the server to end this device's session. True once the server has
+ * Ask the server to end this device's session. `ended` once the server has
  * answered with anything but a server error (a 4xx means there's no session
- * left to end); false offline or on a 5xx.
+ * left to end); `kept` when the session isn't `userId`'s, whom the call names
+ * (a 401: a sign-out with no session isn't one); `unreached` offline or on a 5xx.
  */
-const tellServer = async (): Promise<boolean> => {
+const tellServer = async (userId: string | null): Promise<"ended" | "kept" | "unreached"> => {
   try {
-    const { error } = await authClient.signOut();
-    return !error || (typeof error.status === "number" && error.status >= 400 && error.status < 500);
+    const { error } = await authClient.signOut(
+      // forUser.ts's header: importing it would add a chunk to the app shell's list.
+      userId === null ? {} : { fetchOptions: { headers: { "x-caretook-user": userId } } },
+    );
+    if (!error) return "ended";
+    if (userId !== null && error.status === 401) return "kept";
+    return typeof error.status === "number" && error.status >= 400 && error.status < 500
+      ? "ended"
+      : "unreached";
   } catch {
     // fetch's TypeError: no connection.
-    return false;
+    return "unreached";
   }
 };
 
 /**
  * Sign-out's server half: tell the server, or leave the marker to finish it
- * later, naming `sessionId` (`confirmedSessionId()`, read before the wipe).
+ * later, naming `sessionId` (`confirmedSessionId()`, read before the wipe) and
+ * the user, when known. Someone else's session is left alone, and nothing is owed.
  */
-export const signOutOnServer = async (sessionId: string | null): Promise<void> => {
-  setPending((await tellServer()) ? false : { sessionId });
+export const signOutOnServer = async (
+  sessionId: string | null,
+  userId: string | null = null,
+): Promise<void> => {
+  setPending((await tellServer(userId)) === "unreached" ? { sessionId, userId } : false);
 };
 
 /** Whose session the cookie holds now: `{ id }` (`null` for none), or `unknown` with no answer. */
@@ -77,7 +102,7 @@ const cookieSession = async (): Promise<{ id: string | null } | "unknown"> => {
  *   the device as signed out without asking who is signed in.
  * - `signedOut`: the session is ended (or the cookie holds none): signed out.
  * - `kept`: the cookie holds a newer session than the one being signed out
- *   (a magic-link or invite sign-in, B-730): it stays, and the caller asks
+ *   (a magic-link or invite sign-in, B-730), or someone else's: it stays, and the caller asks
  *   the server as usual.
  */
 export type PendingSignOut = "none" | "pending" | "signedOut" | "kept";
@@ -86,12 +111,12 @@ export type PendingSignOut = "none" | "pending" | "signedOut" | "kept";
  * Finish a pending sign-out, if there is one. With the session it's for on
  * record, first asks whose session the cookie holds: the same one is signed
  * out, another is kept, none needs nothing more. A marker naming no session
- * signs out whatever the cookie holds. The marker is cleared once that's
+ * signs out whatever the cookie holds, bar anyone else's when it names the user. The marker is cleared once that's
  * settled, never offline.
  */
 export const finishPendingSignOut = async (): Promise<PendingSignOut> => {
   if (!signOutPending()) return "none";
-  const sessionId = pendingSessionId();
+  const { sessionId, userId } = pendingFor();
   if (sessionId !== null) {
     const holding = await cookieSession();
     if (holding === "unknown") return "pending";
@@ -100,7 +125,8 @@ export const finishPendingSignOut = async (): Promise<PendingSignOut> => {
       return holding.id === null ? "signedOut" : "kept";
     }
   }
-  if (!(await tellServer())) return "pending";
+  const told = await tellServer(userId);
+  if (told === "unreached") return "pending";
   setPending(false);
-  return "signedOut";
+  return told === "kept" ? "kept" : "signedOut";
 };

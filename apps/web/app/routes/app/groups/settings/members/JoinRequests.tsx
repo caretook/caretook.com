@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useFetcher } from "react-router";
 import { Button, Card, ConfirmDialog, EmptyState, List, ListRow, Message } from "~/components/ui";
 import { roleLabel } from "../groupSettings";
+import { FOR_USER_FIELD } from "./forUser";
 import { requestedLine, requesterName } from "./linkRules";
 
 // The Members page's Requests list (owners and admins, online): people who
@@ -13,12 +14,15 @@ import { requestedLine, requesterName } from "./linkRules";
 // and the link's role. Approve makes them a member; Decline (after a
 // confirm) leaves them out. Either way they're emailed.
 
-export function JoinRequests({ requests }: { requests: JoinRequestRow[] }) {
+export function JoinRequests({ userId, requests }: { userId: string; requests: JoinRequestRow[] }) {
   const [declining, setDeclining] = useState<JoinRequestRow | null>(null);
   const declineFetcher = useFetcher<LinkActionResult>();
   const confirmDecline = () => {
     if (!declining) return;
-    void declineFetcher.submit({ intent: "declineRequest", requestId: declining.id }, { method: "post" });
+    void declineFetcher.submit(
+      { intent: "declineRequest", requestId: declining.id, [FOR_USER_FIELD]: userId },
+      { method: "post" },
+    );
     setDeclining(null);
   };
   const declineResult = declineFetcher.state === "idle" ? declineFetcher.data : undefined;
@@ -31,6 +35,7 @@ export function JoinRequests({ requests }: { requests: JoinRequestRow[] }) {
           {requests.map((request) => (
             <JoinRequest
               key={request.id}
+              userId={userId}
               request={request}
               declining={
                 declineFetcher.state !== "idle" && declineFetcher.formData?.get("requestId") === request.id
@@ -55,10 +60,12 @@ export function JoinRequests({ requests }: { requests: JoinRequestRow[] }) {
 }
 
 function JoinRequest({
+  userId,
   request,
   declining,
   onDecline,
 }: {
+  userId: string;
   request: JoinRequestRow;
   declining: boolean;
   onDecline: () => void;
@@ -86,7 +93,10 @@ function JoinRequest({
           disabled={declining}
           aria-label={`Approve ${name}`}
           onClick={() =>
-            void fetcher.submit({ intent: "approveRequest", requestId: request.id }, { method: "post" })
+            void fetcher.submit(
+              { intent: "approveRequest", requestId: request.id, [FOR_USER_FIELD]: userId },
+              { method: "post" },
+            )
           }
         >
           Approve

@@ -20,6 +20,11 @@ export default {
       former: "Exmiembro",
       someone: "Alguien",
     },
+    line: {
+      role: "{{role}}: {{names}}",
+      gave: "Dado por {{names}}",
+      measured: "Medido por {{names}}",
+    },
     add: {
       label: "Agregar una persona",
       roles: "Agregar como",

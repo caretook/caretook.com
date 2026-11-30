@@ -13,6 +13,7 @@ import { found } from "../../../../../test/found";
 import { applyLanguage } from "~/lib/i18n/language";
 import { COPIED, mcpUrl, OFF_NOTE, VIEWER_NOTE } from "../../../../lib/connectors/connectGuide";
 import { OFFLINE_DEVICES } from "./devices";
+import { switchSession } from "../account/sessionWorld";
 
 // Account settings → Devices (devices.mjs's screen steps, B-124): the list,
 // Sign out on one device and everywhere else, and the offline notice, against
@@ -28,6 +29,7 @@ const ROUTES: DeviceRoute[] = [
     module: settingsLayout,
     children: [{ path: URL, module: devices }],
   },
+  { path: "/sign-in", module: { default: () => <p>Sign in</p> } },
 ];
 
 const MAC =
@@ -230,6 +232,36 @@ describe("the Devices page", () => {
     expect(server.revoked).toEqual([]);
     expect(rows()).toEqual([]);
     expect(status()).toBe("");
+  });
+
+  test("the cookie someone else's now: their devices aren't listed", async () => {
+    const server = authServer([THIS, PHONE], THIS.id);
+    server.online = false;
+    const device = await open(server);
+    await expect.element(page.getByText(OFFLINE_DEVICES)).toBeVisible();
+    server.online = true;
+    const { refused } = switchSession();
+    window.dispatchEvent(new Event("online"));
+    await expect.poll(() => device.location()).toMatch(/^\/sign-in/);
+    expect(refused).toEqual(["/api/auth/list-sessions"]);
+    expect(document.body.textContent).not.toContain("Safari on iPhone");
+  });
+
+  test.each([
+    ["one device", /^Sign out Safari on iPhone/, "/api/auth/list-sessions"],
+    ["everywhere else", "Sign out everywhere else", "/api/auth/revoke-other-sessions"],
+  ])("the cookie someone else's now: signing out %s ends none of theirs", async (_, name, path) => {
+    const server = authServer([THIS, PHONE], THIS.id);
+    const device = await open(server);
+    await expect.poll(() => rowOf(PHONE.id)).not.toBeNull();
+    const { refused } = switchSession();
+    await userEvent.click(page.getByRole("button", { name }));
+    await expect.poll(() => dialog()?.open).toBe(true);
+    await userEvent.click(dialogButton("Sign out"));
+    await expect.poll(() => device.location()).toMatch(/^\/sign-in/);
+    expect(refused).toContain(path);
+    expect([server.revoked, server.othersRevoked]).toEqual([[], 0]);
+    expect(document.body.textContent).not.toMatch(/Signed out/);
   });
 
   test("offline: a notice and no list; back online, the list returns", async () => {

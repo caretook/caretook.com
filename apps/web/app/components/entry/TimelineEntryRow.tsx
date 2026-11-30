@@ -46,6 +46,8 @@ export type EntryViewProps = {
   liveLabel?: string;
   /** A note's or event's linked providers: the "with …" line. */
   providers?: LinkedProviderName[];
+  /** The people on it, as one line ("Driver Judy"); the timeline's rows only. */
+  people?: string;
   /** A note's or event's formatted text (the Full look only: Condensed keeps the plain two-line clamp). */
   richText?: NoteBlock[] | null;
   /** The timeline's search (`?q=`, parsed): its matches are marked. */
@@ -140,6 +142,7 @@ export function TimelineEntryRow({
   onRemind,
   liveLabel,
   providers,
+  people,
   richText,
   search,
   easy,
@@ -177,6 +180,7 @@ export function TimelineEntryRow({
         units={units}
         clamp={!full}
         providers={providers}
+        people={people}
         richText={full ? richText : undefined}
         search={search}
         className={`${full ? "space-y-0.5" : ""} ${cancelled ? CANCELLED_TEXT : ""}`}

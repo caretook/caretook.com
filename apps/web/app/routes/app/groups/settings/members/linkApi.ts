@@ -1,9 +1,12 @@
-import type { ActionResult } from "~/lib/core/api";
+import type { Refusal } from "~/lib/core/api";
+import type { Refused } from "./forUser";
 import type { JoinRequestRow, LinkRow } from "./linkRules";
 
+import { load } from "~/lib/core/api";
 import { formString } from "~/lib/core/form";
 import { rpc } from "~/lib/core/rpc";
 import { failedSave } from "../api";
+import { asShownTo, refusedAs } from "./forUser";
 import { inviteRefusal } from "./invites";
 import { DEFAULT_INVITE_OPTIONS, linkRoles, parseLinkForm, requestRefusal } from "./linkRules";
 
@@ -12,13 +15,21 @@ import { DEFAULT_INVITE_OPTIONS, linkRoles, parseLinkForm, requestRefusal } from
 // from the API: online, for owners and admins only. Revoking a link is the
 // email invites' `revokeInvite` (inviteApi.ts).
 
-export type LinkActionResult = { ok: true; created?: boolean } | Extract<ActionResult, { ok: false }>;
+export type LinkActionResult = { ok: true; created?: boolean } | Refusal;
 
 /**
  * The group's links and waiting requests, and what the invite controls may
  * offer (admin settings), or none (offline, or not a manager).
+ * A lost session, or someone else's, goes to sign-in.
  */
-export const loadLinksAndRequests = async (groupId: string, myRole: string | null, online: boolean) => {
+export const loadLinksAndRequests = async (
+  request: Request,
+  forUser: string,
+  groupId: string,
+  myRole: string | null,
+  online: boolean,
+) => {
+  const named = { context: { forUser } };
   const none = {
     links: [] as LinkRow[],
     requests: [] as JoinRequestRow[],
@@ -26,11 +37,14 @@ export const loadLinksAndRequests = async (groupId: string, myRole: string | nul
   };
   if (!online || !linkRoles(myRole).length) return none;
   try {
-    const [links, requests, inviteOptions] = await Promise.all([
-      rpc.invite.listLinks({ groupId }),
-      rpc.joinRequest.list({ groupId }),
-      rpc.invite.options({ groupId }),
-    ]);
+    const [links, requests, inviteOptions] = await load(
+      request,
+      Promise.all([
+        rpc.invite.listLinks({ groupId }, named),
+        rpc.joinRequest.list({ groupId }, named),
+        rpc.invite.options({ groupId }, named),
+      ]),
+    );
     return {
       links: links as LinkRow[],
       requests: requests as JoinRequestRow[],
@@ -52,7 +66,8 @@ export const linkAction = async (
   form: FormData,
   groupId: string,
   myRole: string | null,
-): Promise<LinkActionResult> => {
+): Promise<LinkActionResult | Refused> => {
+  const named = asShownTo(form);
   try {
     if (intent === "createLink") {
       const parsed = parseLinkForm(
@@ -64,14 +79,18 @@ export const linkAction = async (
         myRole,
       );
       if (!parsed.ok) return parsed;
-      await rpc.invite.createLink({ groupId, ...parsed.data });
+      await rpc.invite.createLink({ groupId, ...parsed.data }, named);
       return { ok: true, created: true };
     }
     const id = formString(form, "requestId");
-    if (intent === "approveRequest") await rpc.joinRequest.approve({ id });
-    else await rpc.joinRequest.decline({ id });
+    if (intent === "approveRequest") await rpc.joinRequest.approve({ id }, named);
+    else await rpc.joinRequest.decline({ id }, named);
     return { ok: true };
   } catch (e) {
-    return failedSave(e, (err) => requestRefusal(err) ?? inviteRefusal(err));
+    return refusedAs(
+      e,
+      form,
+      failedSave(e, (err) => requestRefusal(err) ?? inviteRefusal(err)),
+    );
   }
 };

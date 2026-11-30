@@ -8,6 +8,7 @@ import { saveMyAvatar } from "../app-shell/myAvatar";
 import { clientAction as signOutAction } from "../../routes/sign-out";
 import { expireKeptCopy } from "./keptCopy";
 import { KEPT_COPY_LIMIT_MS } from "./localCopyRules";
+import { sessionEpoch } from "./sessionEpoch";
 import { endSession, requireSession, updateSessionUser, wipeDevice } from "./session";
 
 // The session check's two new duties (B-290), with the
@@ -29,6 +30,7 @@ const sync = vi.hoisted(() => ({
   closeSync: vi.fn((_options?: { keep?: boolean }) => Promise.resolve()),
   countWaiting: vi.fn(() => Promise.resolve(0)),
   openSync: vi.fn((userId: string) => Promise.resolve({ userId })),
+  syncUserId: vi.fn((): string | null => null),
 }));
 const forget = vi.hoisted(() => vi.fn((_options?: { keepPending?: true | { of: string } }) => undefined));
 
@@ -184,6 +186,99 @@ describe("a pending sign-out names its session (B-730)", () => {
     expect(await redirectOf(requireSession(request()))).toBe("/sign-in");
     expect(auth.signOut).not.toHaveBeenCalled();
     expect(JSON.parse(localStorage.getItem(PENDING)!)).toMatchObject({ session: "s1" });
+  });
+});
+
+describe("a sign-out names whose it is", () => {
+  const OWNER = "caretook:sync-owner";
+  const CACHED = "caretook:session-user";
+  /** The real /sign-out action's redirect, for a form's fields. */
+  const signOut = (fields: Record<string, string> = {}) => {
+    const form = new FormData();
+    for (const [name, value] of Object.entries(fields)) form.set(name, value);
+    const post = new Request("https://caretook.invalid/sign-out", { method: "POST", body: form });
+    return redirectOf(signOutAction({ request: post } as Parameters<typeof signOutAction>[0]));
+  };
+  /** The users the server was told to sign out (undefined: whoever the cookie is). */
+  const named = () =>
+    auth.signOut.mock.calls.map(
+      ([options]) =>
+        (options as { fetchOptions?: { headers: Record<string, string> } } | undefined)?.fetchOptions
+          ?.headers["x-caretook-user"],
+    );
+  const onDevice = (owner: typeof USER, cached: typeof USER) => {
+    localStorage.setItem(OWNER, owner.id);
+    localStorage.setItem(CACHED, JSON.stringify(cached));
+  };
+  const OTHERS = { data: null, error: { status: 401, code: "UNAUTHORIZED" } };
+
+  beforeEach(() => {
+    auth.signOut.mockReset();
+    auth.signOut.mockResolvedValue({ data: { success: true }, error: null });
+    sync.syncUserId.mockReturnValue(USER.id);
+    onDevice(USER, USER);
+  });
+  afterEach(() => void sync.syncUserId.mockReturnValue(null));
+
+  it("wipes the device and signs its user out", async () => {
+    expect(await signOut({ userId: USER.id })).toBe("/sign-in");
+    expect(sync.closeSync).toHaveBeenCalledWith();
+    expect(named()).toEqual([USER.id]);
+  });
+
+  it("from the account menu, which names nobody, it's whose copy the tab has open", async () => {
+    await signOut();
+    expect(named()).toEqual([USER.id]);
+  });
+
+  it("from a page outside /app, it's whoever the cookie is", async () => {
+    onDevice(OTHER, OTHER);
+    expect(await signOut({ redirectTo: "/invite/fictional" })).toBe("/invite/fictional");
+    expect(named()).toEqual([undefined]);
+    expect(sync.closeSync).toHaveBeenCalledOnce();
+  });
+
+  it.each<[string, Record<string, string>, typeof USER, typeof USER]>([
+    ["the copy and cached user", { userId: USER.id }, OTHER, OTHER],
+    ["the copy (from the menu)", {}, OTHER, OTHER],
+    ["the copy alone", {}, OTHER, USER],
+    ["the cached user alone", {}, USER, OTHER],
+  ])(
+    "%s someone else's now: nothing is wiped or ended, and home loads afresh",
+    async (_, form, owner, cached) => {
+      onDevice(owner, cached);
+      localStorage.setItem("caretook:settings-pending:u2", "fictional");
+      const epoch = sessionEpoch();
+      expect(await signOut(form)).toBe("/app");
+      expect(sessionEpoch()).toBeGreaterThan(epoch);
+      expect(sync.closeSync).not.toHaveBeenCalled();
+      expect(auth.signOut).not.toHaveBeenCalled();
+      expect(localStorage.getItem(OWNER)).toBe(owner.id);
+      expect(localStorage.getItem(CACHED)).toBe(JSON.stringify(cached));
+      expect(localStorage.getItem("caretook:settings-pending:u2")).toBe("fictional");
+      expect(localStorage.getItem(PENDING)).toBeNull();
+    },
+  );
+
+  it("only the cookie someone else's: their own copy goes, the session stays and nothing is owed", async () => {
+    auth.signOut.mockResolvedValue(OTHERS);
+    expect(await signOut()).toBe("/sign-in");
+    expect(sync.closeSync).toHaveBeenCalledWith();
+    expect(named()).toEqual([USER.id]);
+    expect(localStorage.getItem(PENDING)).toBeNull();
+  });
+
+  it("offline, the marker names the user; one naming no session never ends someone else's", async () => {
+    auth.signOut.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await signOut();
+    expect(JSON.parse(localStorage.getItem(PENDING)!)).toMatchObject({ session: null, user: USER.id });
+
+    auth.signOut.mockResolvedValue(OTHERS);
+    auth.getSession.mockResolvedValue(signedIn(OTHER, "s2"));
+    const session = await requireSession(request());
+    expect(session.user.id).toBe(OTHER.id);
+    expect(named()).toEqual([USER.id, USER.id]);
+    expect(localStorage.getItem(PENDING)).toBeNull();
   });
 });
 

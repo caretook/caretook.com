@@ -46,6 +46,7 @@ export const titleState = ({
   title: string | null;
   /** Whether the entry is stored (not a draft). */
   saved: boolean;
+  /** Whether you may change its title (`LiveEntry.canEditFields`). */
   canWrite: boolean;
   deleted: boolean;
 }): TitleState => {
