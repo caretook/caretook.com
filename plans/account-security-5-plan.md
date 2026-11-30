@@ -21,8 +21,8 @@ _From the user:_ (none yet)
 | 1     | 1    | merged  | cc2f67f24 (5c80dfb4a)                               |
 | 4     | 1    | merged  | 0d6e67b20 (cef70013c)                               |
 | 5     | 1    | merged  | 6b23d7bb9 (38288a882)                               |
-| 2     | 2    | started | —                                                   |
-| 3     | 3    | planned | —                                                   |
+| 2     | 2    | merged  | 0aa416ec9 (2c6fe8037)                               |
+| 3     | 3    | started | —                                                   |
 
 ## Architectural decisions
 
