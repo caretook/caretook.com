@@ -16,15 +16,15 @@
 
 **Open:** slice 1 added two example lines the user hasn't seen (`new med lisinopril 10 mg tablet`, `add provider Dr Kim cardiology 555-0100`) and all titles and `says` texts: named in wave 3's report (a611). The six tips-panel lines are in slice 7 (settled 2026-11-29). The same for the help example and the words page's six card headings (`wordClusters.ts`). Slice 7: never import `JotHelpHeader` outside jot/ (it pulls the guide's text into the shell); while the tips show, two "What can I say?" links are in the DOM, so scope tests to `[data-quick-tips-panel]`.
 
-| Slice | Wave | State   | Merge into `prd/quick-entry-4` (slice commits) |
-| ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | landed  | 065c9e004 (2c89f02b8, febc1bbed)               |
-| 2     | 2    | landed  | f81124603 (849585d26)                          |
-| 3     | 3    | landed  | 087530a0b (0757ffd7c)                          |
-| 4     | 3    | landed  | 25471f04e (8cf310206)                          |
-| 5     | 3    | landed  | e0ed2cf46 (16582750e)                          |
-| 6     | 3    | landed  | 5ec3ec22a (31b19f7ce)                          |
-| 7     | 4    | started |                                                |
+| Slice | Wave | State  | Merge into `prd/quick-entry-4` (slice commits) |
+| ----- | ---- | ------ | ---------------------------------------------- |
+| 1     | 1    | landed | 065c9e004 (2c89f02b8, febc1bbed)               |
+| 2     | 2    | landed | f81124603 (849585d26)                          |
+| 3     | 3    | landed | 087530a0b (0757ffd7c)                          |
+| 4     | 3    | landed | 25471f04e (8cf310206)                          |
+| 5     | 3    | landed | e0ed2cf46 (16582750e)                          |
+| 6     | 3    | landed | 5ec3ec22a (31b19f7ce)                          |
+| 7     | 4    | merged | 0c1aae6c2 (9abd987ec, fc1f6a13a, fb53bf581)    |
 
 ## Decisions every slice follows
 
