@@ -24,6 +24,8 @@
 
 **From slice 35:** `entryDisplay.ts`'s `conditionChangeRow` should pass `words` (its "Removed condition" and "… changed" are still English: slice 49); `lib/profiles/conditions.ts` has its own `conditionText` (alias one), `MONTH_NAMES` and `sinceText` in English: slice 20. Review: "Se resolvió", "Resuelta", "Diagnóstico de".
 
+**From slice 36:** pass `words` to `formatReading` (`entryDisplay.ts`, `TodayCard.tsx`, `useTodayCard.ts`) and `actionPreview` (`useQuickEntry.ts`: in its `useMemo` dependencies; its assignee "You" and `newItemPreview` are still literal). `visitPrep.ts` and `daySummary.ts` have their own `withUnit` and `en-US` `shown`: use the exported `withUnit` and `vitalNumber` (round an integer field's averages first). Review: "sin medir", "Evac. tipo 4", "Todo dado", "Medicamentos de {{pass}}", bpm and h.
+
 **From slice 33:** `passText` is not in `textIn`: nothing the app group loads may import it. `todoRules.ts` imports `repeatText` (so `planText`): if the app group comes to load it, the budget fails naming the importers.
 
 **From slice 32:** `searchCount` and `repeatUnit` have no reader through `labelWords`; the first to read them needs a counted way.
@@ -44,7 +46,7 @@
 | 13    | 8    | landed       | fbf44c35d |
 | 43    | 8    | landed       | 9a8cef2a5 |
 | 35    | 9    | merged       | 5d7516fde |
-| 36    | 9    | in flight    |           |
+| 36    | 9    | merged       | a16721cbe |
 | 37    | 9    | in flight    |           |
 | 38    | 9    | in flight    |           |
 | 39    | 10   | not started  |           |
