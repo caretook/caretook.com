@@ -3,4 +3,4 @@
 export { isWideSettings, SettingsFrame } from "./SettingsFrame";
 export { Detail, Details, SaveRow, SettingsCard, SettingsPage } from "./SettingsPage";
 export { SaveStatusLine, useSavedChoice } from "./SavedChoice";
-export { LAYOUT_ITEMS, LayoutMenu, layoutSection } from "./LayoutChoice";
+export { LayoutMenu, layoutSection } from "./LayoutChoice";

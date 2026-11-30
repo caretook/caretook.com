@@ -1,3 +1,4 @@
+import { settings } from "@caretook/data/i18n";
 import { deviceLabel } from "../../../../lib/auth/deviceLabel";
 import { formString } from "../../../../lib/core/form";
 
@@ -34,10 +35,8 @@ export const deviceRows = (sessions: readonly SessionLike[], currentId: string |
     }))
     .sort((a, b) => Number(b.current) - Number(a.current) || b.lastActive.localeCompare(a.lastActive));
 
-export const OFFLINE_DEVICES =
-  "Needs a connection to show your devices and assistants, and to sign them out.";
-export const SIGN_OUT_FAILED = "Couldn't sign that device out. Try again.";
-export const DISCONNECT_FAILED = "Couldn't disconnect that assistant. Try again.";
+/** The page's offline notice, in English; the page shows the language's own. */
+export const OFFLINE_DEVICES = settings.text.devices.offline;
 
 /** The form's posts: one device, or every other one. */
 export type DevicesIntent = { intent: "signOut"; id: string } | { intent: "signOutOthers" } | null;
