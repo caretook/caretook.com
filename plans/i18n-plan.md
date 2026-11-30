@@ -10,7 +10,7 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 (751fd1eb4, PR #506) and 2 (421dfffbe, PR #507, tier full, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded. No slice in flight.** Registry row `alone`. B-209 stays claimed (done only after slice 11); B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 (751fd1eb4, PR #506) and 2 (421dfffbe, PR #507, tier full, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded. Slice 12 in flight (opus; worktree i18n-12, spawned 2026-11-30).** Registry row `alone`. B-209 stays claimed (done only after slice 11); B-378 goes with slice 11.
 
 **Next steps:** (1) the wave boundary: `risa backlog ingest`, `doctor`, `list`; `risa sync`. (2) Slice 12 (opus; blocked by nothing left). (3) Before wave 4: the newer areas' owners, the sizes of slices 3 to 7 (each over-budget one goes back to the planner).
 
@@ -41,7 +41,7 @@
 | 9     | 5    | not started  |                                       |
 | 10    | 5    | not started  |                                       |
 | 11    | 6    | not started  |                                       |
-| 12    | 3    | not started  |                                       |
+| 12    | 3    | started      |                                       |
 
 **Start conditions:** `list-filters` (last item B-249), `planner-2` (last item B-248), the current `quick-fixes` wave and `simple-mode` (last item B-221; it renames every `simple*` file to `easy*`) are in `dev`. This PRD sweeps every user-facing file, so it **runs alone**: beside it only tooling-only work, and `quick-fixes` slices that the orchestrator checks against the wave's folders first.
 
