@@ -6,6 +6,7 @@ import {
   helperGroups,
   iconGroup,
   iconOf,
+  labelGroup,
   lucideNamesIn,
   pageKinds,
   routeKind,
@@ -161,7 +162,7 @@ describe("clientChunks (B-966)", () => {
     const order = clientChunks()
       .codeSplitting.groups.toSorted((a, b) => b.priority - a.priority)
       .map((g) => g.debugName ?? g.name);
-    expect(order).toEqual(["react", "icons-public", "icons-marketing", "icons", "app-helpers", "landing-helpers"]);
+    expect(order).toEqual(["react", "icons-public", "icons-marketing", "icons", "labels", "labels-pages", "app-helpers", "landing-helpers"]);
   });
 
   it("leaves everything else to the automatic split", () => {
@@ -247,5 +248,25 @@ describe("helper groups (B-965)", () => {
       input: "x",
       preserveEntrySignatures: "allow-extension",
     });
+  });
+});
+
+describe("the label maps", () => {
+  const labels = (name) => `/r/packages/data/src/i18n/en/labels/${name}.ts`;
+
+  it("share two chunks: the /app layout's areas, and the rest", () => {
+    expect(labelGroup(labels("vitals"))).toBe("labels");
+    expect(labelGroup(labels("search"))).toBe("labels-pages");
+    expect(labelGroup(labels("index"))).toBeNull();
+    const groups = clientChunks().codeSplitting.groups.filter((g) => g.debugName?.startsWith("labels"));
+    expect(groups.map((g) => g.name(labels("search"), {}))).toEqual([null, "labels-pages"]);
+  });
+
+  it("keep no helper out of its group: they import nothing, so no cycle runs through them", () => {
+    const display = app("lib/timeline/entryDisplay.ts");
+    const get = graph({
+      [display]: { importers: [route("routes/app/groups/timeline/route.tsx")], importedIds: [labels("timeline")] },
+    });
+    expect(helperGroups()(display, get)).toBe("landing-helpers");
   });
 });
