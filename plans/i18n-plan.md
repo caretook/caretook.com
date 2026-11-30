@@ -7,11 +7,12 @@
 **From the user**
 
 - 2026-11-30 (relayed by the backlog session): "tell Freeman to hold after slices merge or whenever it makes sense so we can finish risa upgrade to private repo safely."
+- 2026-11-30 (relayed by the backlog session): "I want to hold everything and get risa full updated everywhere. don't release anything until we get there."
 - 2026-11-30 (start prompt): "Landing mode: run everything through." "the user asked for the whole plan to run without prompting."
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**HOLD (from the user, above):** merge wave 14's four slices as they hand off, commit _Status_, then stop: no CI run, PR, landing, rotation or new slice until the backlog session says the hold is lifted. At the hold, message it: the tip, what is in flight, uncommitted work, unsaved plan edits.
+**HOLD (from the user, above), reached:** wave 14's four slices are merged and everything is committed. No CI run, PR, landing, push, rotation or new slice until the backlog session passes on the user's word that the hold is lifted. The dispatcher is paused; `~/.local/bin/risa` links to v0.5.0.
 
 **Now (2026-11-30): wave 14 merged, HELD before its CI run.** 19, 20, 21 and 59 are merged (worktrees kept until the wave is green); no agent, CI run or PR out. All four slice checks passed on their tips (read from each job's record, `risa job show`); CI has not run on the merged tip. When the hold is lifted: `risa sync` if needed, the CI run at the tier `risa tier` proposes, then the browser checks by name on the integration stack (sign-in, app-shell, layout-offline, first-sync, roundtrip, invites; `risa serve i18n --restart` first), PR, review, landing. Waves 1 to 13 are in `dev`. B-1230 (CI's components shards near the 360 s cutoff): the backlog session is asking the user; a run that fails on time alone with every test passing goes to that session, never raise the cutoff. B-1232: a fresh stack's first browser check fails (PowerSync). 882c5d9d3 (Risa v0.5.0) is on local dev, not on origin: the next `risa pr` pushes it. Asks go through Adm Marcus's session. B-209 stays claimed until slice 11 merges; B-378 goes with slice 11. Spanish review list for B-378: the carried notes, safety wording first (slices 17's and 20's). Tell agents to use their own `mktemp -d` and read only their own job's result (the scratchpad is shared).
 
