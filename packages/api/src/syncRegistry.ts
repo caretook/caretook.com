@@ -1,10 +1,11 @@
 import type { AppError, AuthUser, ErrorCode, Tx, Upserted } from "@caretook/data";
-import type { TagColor } from "@caretook/data/schema";
+import type { EntryMemberRole, TagColor } from "@caretook/data/schema";
 import type { CrudOp } from "./sync";
 
 import {
   appointmentSeriesService,
   carePeriodService,
+  entryMemberService,
   entryProviderService,
   entryTodoService,
   isError,
@@ -662,6 +663,29 @@ const recordTag: UploadEntry = {
   },
 };
 
+// timeline_entry_member: who an entry was with, and as what. Like `linkTable`,
+// but a person is a member or a typed name: a null or missing one passes as
+// null, so the service refuses none or both.
+const entryMember: UploadEntry = {
+  columns: columnsOf({ fixed: words("group_id entry_id role user_id name") }),
+  handle: async (ctx, op) => {
+    if (op.op === "PATCH") return readOnly("timeline_entry_member", op.op);
+    if (op.op === "DELETE") return outcome(await entryMemberService.unlink(ctx, op.id));
+    const of = (column: string) => text(op.data?.[column]);
+    return outcome(
+      await entryMemberService.link(ctx, {
+        id: op.id,
+        groupId: of("group_id") ?? "",
+        entryId: of("entry_id") ?? "",
+        // Any text: `link` refuses one that isn't a role (`entryMemberService:invalid`).
+        role: of("role") as EntryMemberRole,
+        userId: of("user_id"),
+        name: of("name"),
+      }),
+    );
+  },
+};
+
 // care_recipient: read-only, except "No known allergies" and "No known
 // conditions": a PATCH of only one of them sets or clears it.
 const NO_KNOWN = {
@@ -744,6 +768,7 @@ export const UPLOAD_REGISTRY: ReadonlyMap<string, UploadEntry> = new Map([
   ["timeline_entry_todo", entryTodo],
   ["tag", tag],
   ["record_tag", recordTag],
+  ["timeline_entry_member", entryMember],
 ]);
 
 /** One op through its table's handler; any other table is read-only. */

@@ -29,6 +29,7 @@ import * as conditions from "./conditions";
 import * as medicationConditions from "./medicationConditions";
 import * as conditionManagers from "./conditionManagers";
 import * as tags from "./tags";
+import * as entryMembers from "./entryMembers";
 
 /**
  * Insert development data. Each seed must be idempotent (safe to re-run).
@@ -71,6 +72,7 @@ export const seed = async () => {
     await appointmentSeries.seed();
     await tedderFamily.seed();
     await tags.seed();
+    await entryMembers.seed();
     // After every group exists.
     const { added } = await realOwners.seed();
     if (added) console.log(`Made real account(s) owners of seeded groups: ${added} membership(s) added`);
