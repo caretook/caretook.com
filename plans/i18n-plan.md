@@ -16,11 +16,9 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**The hold is lifted (lines above, relayed by Adm Hayes, the backlog session): land wave 14, fold its docs, then PAUSE**: no wave 15, no rotation. Everything lands, _Status_ included; then tell the backlog session, which removes the worktree.
+**PAUSED by the user until they resume it** (the line above, "Pause after it finishes…"): waves 1 to 14 are in `dev`, wave 14 in this landing. Start no wave 15. The topic's row carries `hold`; the worktree is removed by the backlog session. **On resuming, first replan the remaining slices (15 to 24) against what landed meanwhile**, since new English arrives with every landing; wave 15 is 22, 23, 52, 60 until then.
 
-**When it lifts:** (1) read the Risa in use afresh (`risa doc orchestrator`; the upgrade may move plans or the backlog into a store: the backlog session says before it touches `plans/i18n-*`); (2) `risa backlog ingest` and `list`; (3) `risa sync`; (4) `risa tier`, then that CI run (hold back anything that fails on time alone: B-1230); (5) `risa serve i18n --restart`, then the browser checks named below, one name each; (6) `risa pr i18n`, `risa review i18n --wait` (exit 4: land `--no-review` and say so); (7) `risa land`; (8) fold the docs from the wave's carried notes (From slices 19, 20, 21, 59, each _Docs_ part) into docs/domain/i18n.md, providers.md, profiles.md and app-shell.md, trimming as much; (9) `risa rm i18n-19`, -20, -21, -59 once green; (10) the landing report, `risa status-trim i18n`, `risa rotate`. Then wave 15 (22, 23, 52, 60).
-
-**Now (2026-11-30): wave 14 merged, HELD before its CI run.** 19, 20, 21 and 59 are merged (worktrees kept until the wave is green); no agent, CI run or PR out. All four slice checks passed on their tips (read from each job's record, `risa job show`); CI has not run on the merged tip. When the hold is lifted: `risa sync` if needed, the CI run at the tier `risa tier` proposes, then the browser checks by name on the integration stack (sign-in, app-shell, layout-offline, first-sync, roundtrip, invites; `risa serve i18n --restart` first), PR, review, landing. Waves 1 to 13 are in `dev`. B-1230 (CI's components shards near the 360 s cutoff): the backlog session is asking the user; a run that fails on time alone with every test passing goes to that session, never raise the cutoff. B-1232: a fresh stack's first browser check fails (PowerSync). 882c5d9d3 (Risa v0.5.0) is on local dev, not on origin: the next `risa pr` pushes it. Asks go through Adm Marcus's session. B-209 stays claimed until slice 11 merges; B-378 goes with slice 11. Spanish review list for B-378: the carried notes, safety wording first (slices 17's and 20's). Tell agents to use their own `mktemp -d` and read only their own job's result (the scratchpad is shared).
+**Wave 14 (19, 20, 21, 59), landed here:** CI full green on 0eb54303 (run 46489629292; components-6 306 s, a warning only); the docs fold after it is Markdown. Browser checks pass on the integration stack: sign-in, app-shell, layout-offline, first-sync, roundtrip, invites; the rest of the lean set not run. Risa is 0.5.3. B-1230 landed in `dev` (a sixth component shard). B-1232: a fresh stack's first browser check fails (PowerSync). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11: the Spanish review list is the carried notes, safety wording first (slices 17's and 20's). Agents use their own `mktemp -d` and read only their own job's result (`risa job show`): the scratchpad is shared.
 
 **Decided before wave 13:** `common.actions` holds Save, Saving…, Edit, Done, Delete and Loading… (added by the orchestrator, both languages; entry): later sweeps use it where the word stands alone on a plain control. Slices 14 to 17 keep their own copies (no churn). "Note" stays per area.
 
@@ -31,8 +29,6 @@
 **Next:** wave 14. Wave 12's first agents each spent about 180k tokens on reading before an edit and came back partial: each prompt names the few carried notes and doc sections to read (the sweep rules, _From slice 13_, the notes naming its files), reads a file just before editing it, and commits whole folders. `risa browser --changed` needs a stack (`risa stack up` then down): say so in the prompt; `pnpm test:components --changed prd/i18n` picks all 304 files, so leave it to CI, and ask for the `Check:` file and the component tests beside the changed files by name. `risa serve i18n --restart` (it needs the name) before browser checks. `RichText` costs about 250 B once (root and app). A wave touching `scripts/build/` is tier full.
 
 **Issues:** The anchors listed belong to slices not built yet; no bad `Model:`.
-
-**Browser (wave 13):** `sign-in`, `live-notes`, `app-shell` pass on the integration stack; the rest of the lean set not run. `risa browser` takes one name.
 
 **Sizes:** merged wave 14: `app` 391,974 (ceiling 392,954: 980 left); entry 133,085 (139,984); root 144,231 (148,730). Next waves must find room before adding to `app`: measure first, then move words out of it (50's `suggestionText`), else ask.
 
@@ -68,10 +64,10 @@
 | 49    | 13   | landed       | a2c07c5bf |
 | 50    | 13   | landed       | a24fd6936 |
 | 51    | 13   | landed       | 40b823eb8 |
-| 19    | 14   | merged       | 80a4743bd |
-| 20    | 14   | merged       | 18745b917 |
-| 21    | 14   | merged       | 00b033a81 |
-| 59    | 14   | merged       | 74b5fe714 |
+| 19    | 14   | landed       | 80a4743bd |
+| 20    | 14   | landed       | 18745b917 |
+| 21    | 14   | landed       | 00b033a81 |
+| 59    | 14   | landed       | 74b5fe714 |
 | 22    | 15   | not started  |           |
 | 23    | 15   | not started  |           |
 | 52    | 15   | not started  |           |
