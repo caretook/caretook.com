@@ -1,7 +1,7 @@
 import type { Tx } from "../db";
 import type { GoogleCalendarConnection } from "../db/schema";
 import type { AppError } from "../errors";
-import type { FakeGoogleCalendar, GoogleCalendarClient, GoogleCalendarSession, GoogleEvent } from "../google";
+import type { FakeGoogleCalendar, GoogleCalendarClient, GoogleEvent } from "../google";
 
 import { and, eq, notInArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
