@@ -26,6 +26,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 | ----- | ------ | ------- | ----- |
 | 141   | B-1215 | started |       |
 | 142   | B-1218 | started |       |
+| 143   | B-1219 | started |       |
 
 **Wave 51 landed** (2026-11-29): PR #477 (dev a2fb88093), Codex out of credits (--no-review), CI components green (run 46339831504, and 46341335788 on the synced tip). Browser checks by name (before the sync): sign-in, first-sync, session-end, invites, marketing, app-shell pass; phase2, roundtrip, live-notes not run. To-test `2026-11-29-2137-fixes-bug.md`. Merged: 130 B-1194 (36876cfc1), 132 B-1198 (ac10a980f), 133 B-1191 (8c79139d2). 131 (B-1195) withdrawn. Docs folded (auth, api, notifications). Slice worktrees removed. Report filed, with the two denials.
 
@@ -36,6 +37,8 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 **Wave 54 landed** (2026-11-29): PR #486 (dev 8d0390f19), Codex out of credits (--no-review), CI components green on a9d0acbb (run 46349670495); unsynced tip (9 unrelated dev commits; merge typechecked). Browser checks by name: marketing, sign-in, invites pass; the rest of the lean set not run. Not seen by eye or in Safari. To-test `2026-11-29-2300-fixes-bug.md`. Merged: 139 B-1209 (8d9818984), 140 B-1214 (d10182c1b: not a bug, tests only). Docs folded (marketing). Report filed. Slice worktrees removed.
 
 **Wave 55 started** (2026-11-29): slices 141 (B-1215) and 142 (B-1218, the same fault on the todo page, found by reading), one background agent each on opus. `slice/fixes-bug/131` holds only reverted commits: deleting it is the user's word.
+
+**Slice 143 (B-1219) lands first, alone** (asked by the backlog session, not the user: it blocks code-health-7's landing and could stop the 06:01 staging candidate): full tier, no --force; 141 and 142 wait for the landing after. When it lands, message the backlog session and prd-code-health-7; if it can't, tell the backlog session.
 
 **Held:** B-750, B-752 (ci-flakes); B-1046 open for report 2. A denied agent edit goes to the user, never to another agent or route. `risa browser` takes one check per call; `risa serve fixes-bug --restart` needs the name.
 
@@ -1589,3 +1592,14 @@ By reading, not tested: `todo/route.tsx` sets `removedHere` from `TodoMenu`'s `o
 - Prove it first: a component test in `todo.browser.test.tsx` (or a file beside it): a refused delete, then the todo deleted by someone else; the page stays and says "This todo was deleted." The same for a refused skip, and for a write that throws. If they pass, change no app code and hand off the tests.
 - The fix: the flag is cleared when the write is refused or throws, and only then; a delete in flight still leaves for the list whichever of the row and the answer is first. A retry that succeeds leaves for the list (test). The error message stays as it is.
 - Keep to `routes/app/groups/todo/`, `components/todos/TodoMenu.tsx` and the tests, never `lib/todos/` (code-health-7's). Callers of `TodoMenu` without `onDelete` don't change.
+
+### Slice 143: CI's hang watchdog keeps one timer per project and file (B-1219)
+
+Stack: no · Reads: plans/fixes-rules.md · Tests: unit · Model: opus
+
+Confirmed in `scripts/ci/progress-reporter.mjs`: `timers` is keyed by file only, so when `web:components` and `web:components:ny` overlap on one file the second start overwrites the first timer, the first end clears the second's, and the first is never cleared: it stops the shard 300 s after the file's first start with every test passed (runs 46346568248, 46348949183, 46350046576: `timelineHeader.browser.test.tsx`).
+
+- Timers are keyed by the project (`testModule.project.name`) and the file. A truly hung module is still stopped at its own limit, named by its file in `timedOut` as today.
+- `hungFiles`: a file started in two projects and finished in one, in a run killed from outside, reads as hung (today the `Set` of finished files hides it), listed once. The progress file's shape stays what `verdict.mjs`, `blame` and the tooling read: paths, no project names in them. A file that ran and finished in both is not hung.
+- Tests, beside the existing ones (find them: `test-job.test.mjs` or `verdict.test.mjs` cover this file): two modules of one path overlapping, ending in either order, leave no timer; the same with one that never ends is still stopped at its own limit, and not at the other's; `hungFiles` for a repeated path. Fake timers through `ReporterIo`, never real waits. Show the first test failing on today's code.
+- Keep to `scripts/ci/progress-reporter.mjs` and its tests. The limit, the workflow and the other CI files don't change. `pnpm test:tooling` passes.
