@@ -50,7 +50,7 @@ describe("saveMyAvatar", () => {
   it("online, sends the choice and leaves nothing queued", async () => {
     api.setAvatar.mockImplementation(echo);
     expect(await saveMyAvatar(USER, JADE)).toBe("saved");
-    expect(api.setAvatar).toHaveBeenCalledWith(JADE);
+    expect(api.setAvatar.mock.lastCall?.[0]).toEqual(JADE);
     expect(stored(PENDING)).toBeNull();
   });
 
@@ -74,7 +74,7 @@ describe("saveMyAvatar", () => {
     expect(stored(PENDING)).toEqual(CLEARED);
     api.setAvatar.mockImplementation(echo);
     expect(await saveMyAvatar(USER, CLEARED)).toBe("saved");
-    expect(api.setAvatar).toHaveBeenLastCalledWith(CLEARED);
+    expect(api.setAvatar.mock.lastCall?.[0]).toEqual(CLEARED);
     expect(stored(PENDING)).toBeNull();
   });
 
@@ -117,7 +117,7 @@ describe("beside the settings queue", () => {
     await saveMyAvatar(USER, JADE);
     await loadSettings(request, USER);
     await vi.waitFor(() => expect(stored(SETTINGS_PENDING)).toBeNull());
-    expect(api.setAvatar).toHaveBeenLastCalledWith(JADE);
+    expect(api.setAvatar.mock.lastCall?.[0]).toEqual(JADE);
     expect(api.updatePreferences.mock.lastCall?.[0]).toEqual({ units: { weight: "kg" } });
     expect(stored(PENDING)).toBeNull();
   });

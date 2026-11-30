@@ -228,7 +228,10 @@ export const saveCalendarSettings = async (
   writeJson(PENDING_PREFIX + key, mergedChange(readPending(key), change));
   publish(userId, groupId);
   try {
-    const saved = await rpc.calendars.settings.update({ groupId, ...change });
+    const saved = await rpc.calendars.settings.update(
+      { groupId, ...change },
+      { context: { forUser: userId } },
+    );
     if (since === forgotten) {
       clearPending(key, change);
       cache(userId, groupId, saved);
@@ -249,10 +252,11 @@ export const saveCalendarSettings = async (
  * dropped, and the rest of the change is still sent. Forgotten meanwhile, it
  * changes nothing more.
  */
-const sendPending = async (key: string, groupId: string, pending: CalendarChange): Promise<void> => {
+const sendPending = async (userId: string, groupId: string, pending: CalendarChange): Promise<void> => {
+  const key = keyOf(userId, groupId);
   const since = forgotten;
   try {
-    await rpc.calendars.settings.update({ groupId, ...pending });
+    await rpc.calendars.settings.update({ groupId, ...pending }, { context: { forUser: userId } });
     if (since === forgotten) clearPending(key, pending);
   } catch (e) {
     if (since !== forgotten && e instanceof ORPCError && !isSignedOut(e)) return;
@@ -262,7 +266,7 @@ const sendPending = async (key: string, groupId: string, pending: CalendarChange
       detailsConsentVersion: pending.detailsConsentVersion,
     });
     const rest = withoutConsent(pending);
-    if (rest) await sendPending(key, groupId, rest);
+    if (rest) await sendPending(userId, groupId, rest);
   }
 };
 
@@ -289,7 +293,7 @@ export const loadCalendarSettings = async (
   const pending = readPending(key);
   if (pending) {
     try {
-      await sendPending(key, groupId, pending);
+      await sendPending(userId, groupId, pending);
     } catch (e) {
       if (isNetworkError(e)) return offline();
       if (isSignedOut(e)) throw redirect(signInUrl(request));
@@ -300,7 +304,10 @@ export const loadCalendarSettings = async (
     if (since !== forgotten) return offline();
   }
   try {
-    const settings = await load(request, rpc.calendars.settings.get({ groupId }));
+    const settings = await load(
+      request,
+      rpc.calendars.settings.get({ groupId }, { context: { forUser: userId } }),
+    );
     if (since !== forgotten) return offline();
     return { online: true, settings: cache(userId, groupId, settings) };
   } catch (e) {

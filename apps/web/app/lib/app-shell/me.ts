@@ -345,7 +345,8 @@ const send = async (
   const since = forgotten;
   const abort = new AbortController();
   const answer = async () => {
-    await rpc.me.updatePreferences(queued.change, { signal: abort.signal });
+    const context = { forUser: userId };
+    await rpc.me.updatePreferences(queued.change, { signal: abort.signal, context });
     return "sent" as const;
   };
   try {
@@ -431,7 +432,7 @@ const refresh = async (request: Request, userId: string, sends: boolean) => {
   const read: { landed: SettingsChange } = { landed: {} };
   reading.set(userId, read);
   try {
-    const me = await load(request, rpc.me.get());
+    const me = await load(request, rpc.me.get(undefined, { context: { forUser: userId } }));
     // Signed out meanwhile: the device has forgotten this user's settings.
     if (since !== forgotten) return "offline";
     const copy: SettingsChange = {
