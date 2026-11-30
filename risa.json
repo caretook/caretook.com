@@ -20,11 +20,7 @@
     "quarantine": "scripts/ci/quarantine.txt",
     "tierData": "scripts/ci/tiers.json",
     "checkPlanRules": "scripts/project/check-plan-rules.json",
-    "tooling": [
-      ".githooks",
-      "risa.json",
-      "scripts/project"
-    ]
+    "tooling": [".githooks", "risa.json", "scripts/project"]
   },
   "roles": {
     "backlog": {
@@ -60,10 +56,7 @@
   },
   "branches": {
     "trunk": "dev",
-    "protected": [
-      "main",
-      "staging"
-    ],
+    "protected": ["main", "staging"],
     "prefixes": {
       "prd": "prd/",
       "slice": "slice/",
@@ -96,10 +89,7 @@
     "checkBuild": "apps/web/build"
   },
   "testProjects": {
-    "tooling": [
-      "project:unit",
-      "project:tooling"
-    ],
+    "tooling": ["project:unit", "project:tooling"],
     "browserHarness": "tooling:browser"
   },
   "hooks": {
@@ -121,13 +111,7 @@
     "lease": "bash node_modules/risa/loops/lease.sh hold"
   },
   "boundary": {
-    "appPaths": [
-      "apps",
-      "packages",
-      "powersync",
-      "docs/domain",
-      "ops"
-    ]
+    "appPaths": ["apps", "packages", "powersync", "docs/domain", "ops"]
   },
   "inbox": {
     "repo": "git@github.com:robert-bo-davis/risa-inbox.git",
