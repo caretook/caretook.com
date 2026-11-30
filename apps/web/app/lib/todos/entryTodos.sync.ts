@@ -1,5 +1,7 @@
 import type { ActionResult } from "../core/api";
+import type { Filled } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow, noteDocuments, timelineEntries } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
 import { entryTodoId } from "@caretook/data/schema";
@@ -42,7 +44,9 @@ export const todoEntriesQuery = (todoId: string): LocalQuery => ({
   params: [todoId],
 });
 
-export type OpenTodoCountRow = { entry_id: string; open: number };
+export type OpenTodoCountRow = Filled<DeviceRow<typeof timelineEntryTodos, "entry_id">, "entry_id"> & {
+  open: number;
+};
 
 /** How many live open todos each live entry in the group links (entries with none are left out). */
 export const openTodoCountsQuery = (groupId: string): LocalQuery => ({
@@ -66,7 +70,7 @@ const entryMissing = refuse("That entry is gone. It may have been deleted.");
 const todoMissing = refuse("That todo is gone. It may have been deleted.");
 
 const liveRow = async (db: SyncDb, table: "timeline_entry" | "todo", id: string) => {
-  const [row] = await readRows<{ group_id: string | null }>(db, {
+  const [row] = await readRows<DeviceRow<typeof timelineEntries, "group_id">>(db, {
     sql: `SELECT group_id FROM ${table} WHERE id = ? AND deleted_at IS NULL`,
     params: [id],
   });
@@ -102,7 +106,7 @@ export const linkTodo = async (db: SyncDb, entryId: string, todoId: string): Pro
   if (!(await canLink(db, groupId))) return forbidden;
 
   const row = entryTodoRow(db, groupId, entryId, todoId);
-  const [linked] = await readRows<{ id: string }>(db, {
+  const [linked] = await readRows<DeviceRow<typeof timelineEntryTodos, "id">>(db, {
     sql: "SELECT id FROM timeline_entry_todo WHERE id = ?",
     params: [row.id],
   });
@@ -113,7 +117,7 @@ export const linkTodo = async (db: SyncDb, entryId: string, todoId: string): Pro
 /** Remove a link (writers; a hard delete, so it uploads as a DELETE). Unlinking what isn't linked is fine. */
 export const unlinkTodo = async (db: SyncDb, entryId: string, todoId: string): Promise<ActionResult> => {
   const id = entryTodoId(entryId, todoId);
-  const [link] = await readRows<{ group_id: string | null }>(db, {
+  const [link] = await readRows<DeviceRow<typeof timelineEntryTodos, "group_id">>(db, {
     sql: "SELECT group_id FROM timeline_entry_todo WHERE id = ?",
     params: [id],
   });
@@ -138,13 +142,11 @@ export const todoEntryDocumentsQuery = (todoId: string): LocalQuery => ({
   params: [todoId],
 });
 
-export type LinkableEntryRow = {
-  id: string;
-  kind: string;
-  title: string | null;
-  occurred_at: string;
-  text: string | null;
-};
+export type LinkableEntryRow = Filled<
+  DeviceRow<typeof timelineEntries, "id" | "kind" | "title" | "occurred_at">,
+  "kind" | "occurred_at"
+> &
+  DeviceRow<typeof noteDocuments, "text">;
 
 /** How many notes and events "Link an entry" reads (newest first). */
 export const LINKABLE_ENTRIES_LIMIT = 500;
