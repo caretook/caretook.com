@@ -1,5 +1,9 @@
 import { emailKey, getDb, userSchema } from "@caretook/data";
+import { signJWT, verifyJWT } from "better-auth/crypto";
 import { and, eq, ne } from "drizzle-orm";
+import type { HookContext } from "./twoFactorGate";
+
+import { isDisabledUser } from "./disabled";
 
 // Changing an account's address (Better Auth's `changeEmail`): the current
 // inbox approves, then the new one confirms, and only the second changes it.
@@ -39,4 +43,24 @@ export const isInboxOfAnother = async (address: string, userId: string) => {
     .where(and(eq(userSchema.emailKey, emailKey(address)), ne(userSchema.id, userId)))
     .limit(1);
   return Boolean(row);
+};
+
+/**
+ * Before `/verify-email`: the query to go on with when either of an address
+ * change's links is for an inbox another account now has, or for an account
+ * disabled since. Its token is swapped for an expired one, so Better Auth
+ * itself gives the answer an expired link gets (it checks the `callbackURL`
+ * first, then redirects to it). The token's signature is checked before
+ * anything is looked up: otherwise a made-up token would be told apart by
+ * whether its address has an account.
+ */
+export const refuseTakenAddress = async ({ path, query, context: { secret } }: HookContext) => {
+  if (path !== "/verify-email") return null;
+  const token: unknown = (query as { token?: unknown } | undefined)?.token;
+  if (typeof token !== "string") return null;
+  const change = changeTokenOf(token);
+  if (!change || !(await verifyJWT(token, secret))) return null;
+  const refused =
+    (await isDisabledUser(change.userId)) || (await isInboxOfAnother(change.updateTo, change.userId));
+  return refused ? { ...query, token: await signJWT({ email: change.email }, secret, -60) } : null;
 };
