@@ -30,7 +30,7 @@ import { ShareButton } from "./ShareButton";
 
 /**
  * The entry page's header, filled from its live entry: the title, when it
- * happened (a chip for writers), who's writing, and, once there's an entry to
+ * happened (a chip for who may change it), who's writing, and, once there's an entry to
  * link to, Share and the ⋯ menu (for writers, an event's Reschedule, its
  * Cancel or Undo cancel, then Print and Delete (at once, back to where it
  * was opened from, with the toast's Undo: `useEntryRemoval`); for viewers, Print);
@@ -59,7 +59,7 @@ export function EntryPageHeader({
   onPickTitle: (title: string) => void;
   editors: ReactNode;
 }) {
-  const { entry, canWrite, canSetUp, deleted, stored } = live;
+  const { entry, canWrite, canEditFields, canSetUp, deleted, stored } = live;
   const noun = KIND_META[entry.kind].label.toLowerCase();
   const removal = useEntryRemoval();
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -92,13 +92,14 @@ export function EntryPageHeader({
           />
         }
         time={
-          canWrite && !deleted && liveKind ? (
+          canEditFields && !deleted && liveKind ? (
             <EntryTimeChip
               key={live.editRevision}
               kind={liveKind}
               schedule={schedule}
               timeZone={entry.timeZone}
-              pickDay={pickDay}
+              // Once saved it's had its day: a chip that comes back doesn't open by itself.
+              pickDay={pickDay && !stored}
               // A new event's day picked first: a title is what saves it (B-692).
               onFirstDayPick={() => titleInput.current?.focus()}
               onChange={live.changeSchedule}
@@ -209,7 +210,7 @@ export function EntryPageHeader({
               key={live.editRevision}
               entryId={entry.id}
               place={entry.place}
-              canWrite={canWrite}
+              canWrite={canEditFields}
               onCommit={live.commitPlace}
             />
           )

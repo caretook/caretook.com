@@ -81,10 +81,11 @@ function EntryPage({ loaderData: loaded, params }: Route.ComponentProps) {
   const [eventDraft] = useState(() => eventDraftFrom(location.state as unknown));
   const loaderData = useMemo(() => withEventDraft(loaded, eventDraft), [loaded, eventDraft]);
   const live = useLiveEntry(loaderData, groupId);
-  const { entry, canWrite, deleted, saveError } = live;
+  const { entry, canWrite, canEditFields, deleted, saveError } = live;
   // Deleted by someone else: focus that was on what goes with it goes to the notice.
   // Its own delete leaves the page, however long after the row is gone that is.
   const deletedNotice = useLostFocus(deleted && !live.removing);
+  const fieldsLostNotice = useLostFocus(live.fieldsLost);
   const { easyRole, userId } = useGroup();
   // Recently viewed (B-947): a saved, live note or event; the todo link box suggests it.
   const viewable = live.stored && !deleted && canHaveNoteDocument(entry.kind);
@@ -102,7 +103,13 @@ function EntryPage({ loaderData: loaded, params }: Route.ComponentProps) {
   const [openedAt] = useState(() => new Date());
   const timing = entry.kind === "event" ? entryTiming(entry, openedAt) : undefined;
   const heading = entryHeading(label, entry.title, live.isNew && !live.stored, timing);
-  const title = titleState({ kind: entry.kind, title: entry.title, saved: live.stored, canWrite, deleted });
+  const title = titleState({
+    kind: entry.kind,
+    title: entry.title,
+    saved: live.stored,
+    canWrite: canEditFields,
+    deleted,
+  });
 
   return (
     <Page className="print:p-0">
@@ -143,6 +150,18 @@ function EntryPage({ loaderData: loaded, params }: Route.ComponentProps) {
           />
         )}
         <EntryVisitPrep live={live} groupId={groupId} />
+        {live.fieldsLost && (
+          <Notice
+            ref={fieldsLostNotice}
+            tone="warning"
+            action={{ label: "OK", onAction: live.dismissFieldsLost }}
+            data-fields-lost=""
+          >
+            You can’t change this {label.toLowerCase()}’s{" "}
+            {entry.kind === "event" ? "title, time or place" : "title or time"} any more. A change you hadn’t
+            finished wasn’t saved.
+          </Notice>
+        )}
         {(saveError || mentions.error) && <Message tone="error">{saveError || mentions.error}</Message>}
 
         {deleted ? (
