@@ -22,16 +22,18 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State  | Merge     |
-| ----- | ------ | ------ | --------- |
-| 136   | B-1206 | merged | 5baa255ac |
-| 137   | B-1197 | merged | 26b94d709 |
+| Slice | Item   | State                                                        | Merge     |
+| ----- | ------ | ------------------------------------------------------------ | --------- |
+| 139   | B-1209 | merged; worktree kept until green                            | 8d9818984 |
+| 140   | B-1214 | merged (tests only; no bug found); worktree kept until green | d10182c1b |
 
 **Wave 51 landed** (2026-11-29): PR #477 (dev a2fb88093), Codex out of credits (--no-review), CI components green (run 46339831504, and 46341335788 on the synced tip). Browser checks by name (before the sync): sign-in, first-sync, session-end, invites, marketing, app-shell pass; phase2, roundtrip, live-notes not run. To-test `2026-11-29-2137-fixes-bug.md`. Merged: 130 B-1194 (36876cfc1), 132 B-1198 (ac10a980f), 133 B-1191 (8c79139d2). 131 (B-1195) withdrawn. Docs folded (auth, api, notifications). Slice worktrees removed. Report filed, with the two denials.
 
 **Wave 52 landed** (2026-11-29): PR #481 (dev 28f48889f), Codex out of credits (--no-review), CI integration green (run 46344166040); landed on an unsynced tip (3 unrelated dev commits; merge typechecked). Browser checks by name: sign-in, first-sync, session-end, invites, app-shell pass; the rest of the lean set not run. To-test `2026-11-29-2206-fixes-bug.md`. Merged: 134 B-1202 (4f9ab0483), 135 B-1201 (df1957997, edited by the orchestrator on the user's word, a610: the agent's call was denied). B-1201's leftovers are B-1207. Docs folded (auth, notifications, care groups). Slice worktrees removed. Report filed.
 
-**Wave 53, landing:** CI components on c7822703 was `file` (run 46346568248): timelineHeader.browser.test.tsx passed all 33 tests in both zones, then the watchdog stopped shard 5 as hung; blame exit 2 says the branch's (dev's narrowed run was green, 46347424414); the file passed alone three times in each zone, and the tier repeated on the same tip is green (46347712384); the hang is noted on B-752. Browser checks on the built server: sign-in, invites, marketing, session-end, first-sync, app-shell, ui pass (phase2, roundtrip, live-notes, layout-offline not run). PR #483 open; Codex out of credits (review exit 4): land --no-review. Slices 136 (B-1206) and 137 (B-1197), on the user's word though their look is fixes-ui's. Put B-1197's old and new values and measured contrast in the landing report (backlog session's suggestion: land it, the user sees them there). B-1197 for the report: dark `--color-primary-content` oklch(96% 0.018 272.314) → oklch(100% 0 0) (white), light and `primary` unchanged; dark text on solid primary (button rest and focus, chosen options, avatar initials, `bg-primary` span) 4.13 → 4.66, button hover 4.85 → 5.47, held 4.66 → 5.26, checkbox tick, logo strokes and Jot pen 4.13 → 4.66 (icons need 3), pull indicator 3.22 → 3.57; visible: these go from faintly lilac to pure white in dark; marketing bands, numbered steps and the pull indicator were measured on stand-ins. B-1195: ask a616 (close it or build it; defaults to close at 22:40), skeptic s163; on close, `risa backlog` it as dropped with the answer, on build it becomes a later wave's slice. B-1207 went to data-rights-3 and B-1173 to hosting (the backlog session's call; moving grants no approval). Slice 139 (B-1209) is wave 54: it starts after this wave lands and doesn't hold the staging deploy, which waits on B-1206 and B-1197 landing; the backlog session runs it. `slice/fixes-bug/131` holds only reverted commits: deleting it is the user's word.
+**Wave 53 landed** (2026-11-29): PR #483 (dev a8249d0be), Codex out of credits (--no-review), CI components green on c7822703 (run 46347712384; the first, 46346568248, stopped on a hang, noted on B-752); unsynced tip, merge typechecked. Browser checks by name: sign-in, invites, marketing, session-end, first-sync, app-shell, ui pass. To-test `2026-11-29-2240-fixes-bug.md`. Merged: 136 B-1206 (5baa255ac), 137 B-1197 (26b94d709). 138 (B-1208) cancelled. Docs folded (marketing, ui-kit). Report filed with B-1197's values. Slice worktrees removed. B-1195 closed by default (a616).
+
+**Wave 54 running:** 139 (B-1209) and 140 (B-1214: the orchestrator's reading says both callers are already safe, so test first; `useDeletePeriod` is only on prd/fixes-tooling, not dev). Sync needed no merge. `slice/fixes-bug/131` holds only reverted commits: deleting it is the user's word.
 
 **Held:** B-750, B-752 (ci-flakes); B-1046 open for report 2. A denied agent edit goes to the user, never to another agent or route. `risa browser` takes one check per call; `risa serve fixes-bug --restart` needs the name.
 
@@ -1553,3 +1555,13 @@ Edits the header slice 136 reuses. `MarketingHeader`'s menu below `md` appears a
 - The menu's content, links, Escape, focus return and close-on-choose don't change, and neither does `md` and up. It works the same on the account pages (slice 136). No script-driven animation, no dependency; a prerendered page shows no flash or motion on load.
 - The header doesn't shift the page's content differently from today.
 - Component tests: opening and closing end in the right state; a closed menu's links are unreachable by Tab, also mid-close; a quick double tap; reduced motion has no transition.
+
+### Slice 140: deleting a medication leaves its page and sheet, even when the live row is first (B-1214)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/medications.md · Tests: component · Model: opus
+
+Prove it first. The orchestrator's reading says both callers of `MedicationStatusActions` are already safe: `medication/route.tsx` leaves on the live row (`removedHere`, set by `onSubmit`), and `medications/edit/route.tsx` closes on its own `gone` effect and keeps the actions mounted.
+
+- Component tests in `medicationForm.browser.test.tsx` (the page and the sheet): the live query shows the delete before the action answers, and the action answers before the live query; each ends on the list, once, with the medication gone, and the sheet asks no "Discard changes?". Make the order certain (hold the write's answer, or the query), never by timing; check an existing test doesn't already cover a case.
+- If all pass, change no app code: hand off with the tests only. If one fails, the smallest fix in that route or the component (the pattern: the caller that stays mounted owns the outcome, as `medication/route.tsx` does), never in `routes/app/groups/period/` (fixes-tooling's).
+- A refused delete changes nothing and keeps its message.
