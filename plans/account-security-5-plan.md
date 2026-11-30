@@ -14,15 +14,15 @@ _From the user:_ (none yet)
 
 **On landing:** SendMessage prd-fixes-bug's orchestrator (ListAgents): its B-1222 (verification link with two-factor on skips the code step) waits for `verify-email/route.tsx`.
 
-**Where it stands:** wave 1 (slices 1, 4, 5) starting, 2026-11-29. `risa anchors` lists only things this plan creates.
+**Where it stands:** all five slices merged; next: sync, the CI run, then land them as one wave.
 
-| Slice | Wave | State   | Merge into `prd/account-security-5` (slice commits) |
-| ----- | ---- | ------- | --------------------------------------------------- |
-| 1     | 1    | merged  | cc2f67f24 (5c80dfb4a)                               |
-| 4     | 1    | merged  | 0d6e67b20 (cef70013c)                               |
-| 5     | 1    | merged  | 6b23d7bb9 (38288a882)                               |
-| 2     | 2    | merged  | 0aa416ec9 (2c6fe8037)                               |
-| 3     | 3    | started | —                                                   |
+| Slice | Wave | State  | Merge into `prd/account-security-5` (slice commits) |
+| ----- | ---- | ------ | --------------------------------------------------- |
+| 1     | 1    | merged | cc2f67f24 (5c80dfb4a)                               |
+| 4     | 1    | merged | 0d6e67b20 (cef70013c)                               |
+| 5     | 1    | merged | 6b23d7bb9 (38288a882)                               |
+| 2     | 2    | merged | 0aa416ec9 (2c6fe8037)                               |
+| 3     | 3    | merged | d5ffe697b (5e91fb7d0)                               |
 
 ## Architectural decisions
 
