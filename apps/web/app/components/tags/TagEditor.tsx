@@ -1,8 +1,10 @@
 import type { TagRow } from "~/lib/tags/tags.sync";
 
+import { common, tags as tagText } from "@caretook/data/i18n";
 import { canDeleteTag } from "@caretook/data/schema";
 import { useEffect, useRef, useState } from "react";
 import { Button, Field } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { renameTag, tagUsesQuery } from "~/lib/tags/tags.sync";
 import { DeleteTagDialog } from "./DeleteTagDialog";
@@ -25,6 +27,8 @@ export function TagEditor({
   role: string | null | undefined;
   onDone: () => void;
 }) {
+  const t = useText(tagText);
+  const shared = useText(common);
   const [name, setName] = useState(tag.name);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -45,7 +49,7 @@ export function TagEditor({
 
   return (
     <div className="space-y-2" data-tag-editor={tag.id}>
-      <Field label={`Rename “${tag.name}”`} kind="input" error={error ?? undefined}>
+      <Field label={t("editor.name", { name: tag.name })} kind="input" error={error ?? undefined}>
         {(control) => (
           <input
             {...control}
@@ -71,14 +75,14 @@ export function TagEditor({
       </Field>
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" size="sm" onClick={() => void save()} data-tag-save="">
-          Save
+          {t("editor.save")}
         </Button>
         <Button size="sm" onClick={onDone}>
-          Cancel
+          {shared("kit.cancel")}
         </Button>
         {canDelete && (
           <Button variant="dangerQuiet" size="sm" onClick={() => setConfirming(true)} data-tag-delete="">
-            Delete
+            {t("editor.delete")}
           </Button>
         )}
       </div>

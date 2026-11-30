@@ -31,6 +31,12 @@ const kindName = (kind: string, words: Words) =>
 export const linkedEntryName = (entry: Named, text: string | null | undefined, words: Words = ENGLISH) =>
   entry.title?.trim() || firstLine(text) || kindName(entry.kind, words);
 
+/** What `dayLabel` calls the days around today. */
+export const dayNames = (words: Words) => {
+  const say = words.of(common);
+  return { today: say("time.today"), yesterday: say("time.yesterday"), tomorrow: say("time.tomorrow") };
+};
+
 export type LinkableEntry = Named & { id: string; occurredAt: string; text: string | null };
 
 export type EntryLinkOption = { id: string; label: string; description: string };
@@ -53,12 +59,6 @@ export const entryLinkOptions = (
 ): EntryLinkOption[] => {
   const tokens = queryTokens(typed);
   const zone = where.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const say = words.of(common);
-  const dayWords = {
-    today: say("time.today"),
-    yesterday: say("time.yesterday"),
-    tomorrow: say("time.tomorrow"),
-  };
   return entries
     .filter((e) => canHaveNoteDocument(e.kind))
     .filter((e) => {
@@ -71,7 +71,7 @@ export const entryLinkOptions = (
       label: linkedEntryName(e, e.text, words),
       description: words.of(tallyText)("entry.choice", {
         kind: kindName(e.kind, words),
-        day: dayLabel(e.occurredAt, zone, now, where.locale ?? words.locale, dayWords),
+        day: dayLabel(e.occurredAt, zone, now, where.locale ?? words.locale, dayNames(words)),
       }),
     }));
 };

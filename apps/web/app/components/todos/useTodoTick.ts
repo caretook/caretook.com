@@ -3,13 +3,16 @@ import type { ToastAction } from "~/components/ui/toastQueue";
 import type { UndoOutcome } from "~/lib/app-shell/recentActions";
 import type { ParentReady } from "~/lib/todos/todos.sync";
 
+import { todos as todoText } from "@caretook/data/i18n";
 import { useCallback, useState } from "react";
 import { recordAction } from "~/lib/app-shell/recentActions";
+import { textOf } from "~/lib/i18n/text";
+import { activeWords } from "~/lib/i18n/useWords";
 import { todoUndoLabel } from "~/lib/todos/todoUndo";
 import { getSync } from "~/lib/sync";
 import { completeTodo, reopenTodo } from "~/lib/todos/todos.sync";
 
-const WRITE_FAILED = "Couldn't save that. Try again.";
+const writeFailed = () => textOf(todoText)("writeFailed");
 
 /** A local write that throws (B-527) is a failed result, so every caller can show it. */
 async function caught<T extends { ok: boolean }>(write: () => Promise<T>) {
@@ -17,7 +20,7 @@ async function caught<T extends { ok: boolean }>(write: () => Promise<T>) {
     return await write();
   } catch (e) {
     console.error("Couldn't save the todo", e);
-    return { ok: false as const, error: WRITE_FAILED };
+    return { ok: false as const, error: writeFailed() };
   }
 }
 
@@ -42,7 +45,7 @@ function recordTick(
   { own = false, offer }: { own?: boolean; offer?: ParentOffer },
 ) {
   const fields = (ticks: readonly TodoTicked[]) => ({
-    label: todoUndoLabel(ticks),
+    label: todoUndoLabel(ticks, activeWords()),
     data: ticks,
     undo: () => reopenTicks(ticks),
   });
@@ -122,8 +125,8 @@ export function useTodoTick(groupId: string) {
 }
 
 const offerFor = (parent: ParentReady, markDone: () => void): ParentOffer => ({
-  prompt: `Mark “${parent.title}” done too?`,
-  action: { label: "Mark done", onAction: markDone },
+  prompt: textOf(todoText)("tick.parentReady", { title: parent.title }),
+  action: { label: textOf(todoText)("tick.markDone"), onAction: markDone },
 });
 
 /**
@@ -132,7 +135,7 @@ const offerFor = (parent: ParentReady, markDone: () => void): ParentOffer => ({
  */
 async function reopenTicks(ticks: readonly TodoTicked[]): Promise<UndoOutcome<readonly TodoTicked[]>> {
   const failed: TodoTicked[] = [];
-  let error = WRITE_FAILED;
+  let error: string = writeFailed();
   for (const tick of [...ticks].reverse()) {
     const result = await caught(() => reopenTodo(getSync(), tick.todoId));
     if (!result.ok) {
@@ -144,6 +147,6 @@ async function reopenTicks(ticks: readonly TodoTicked[]): Promise<UndoOutcome<re
   return {
     ok: false,
     error,
-    retry: { label: todoUndoLabel(failed), data: failed, undo: () => reopenTicks(failed) },
+    retry: { label: todoUndoLabel(failed, activeWords()), data: failed, undo: () => reopenTicks(failed) },
   };
 }
