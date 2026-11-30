@@ -8,7 +8,7 @@
 
 **Landing mode:** run everything through (2026-11-29, dispatcher-started run-through). The planning hold was lifted before the start.
 
-**Now:** all five slices merged, docs folded. Wave CI on d9a74d229: `flake` (components; accountDelete, symptomEntryType, files this branch doesn't touch; passed on rerun). Browser checks roundtrip and live-notes passed (before the dev sync). dev synced at c09a144c; recheck (components) out on the synced tip. Then PR, review, land, `risa rm`. Slice worktrees kept until green.
+**Now:** all five slices merged, docs folded. Wave CI on d9a74d229: `flake` (components; accountDelete, symptomEntryType, files this branch doesn't touch; passed on rerun). Browser checks roundtrip and live-notes passed before and after the dev sync. dev synced at c09a144c; recheck on a51128634: `file`, `timelineHeader` hung after its 33 tests passed (B-752's known hang, noted; narrowed runs green on dev and here); the whole tier is being repeated. Then PR, review, land, `risa rm`. Slice worktrees kept until green.
 
 | Slice | Wave | State  | Merge into `prd/code-health-7` (slice commits) |
 | ----- | ---- | ------ | ---------------------------------------------- |
