@@ -10,19 +10,9 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 (751fd1eb4, PR #506) and 2 (421dfffbe, PR #507, tier full, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded. Slice 12 merged in part (f7ff6ee79); no slice in flight; CI green (components, f75d7f44); PR #508, browser checks sign-in and roundtrip running.** Registry row `alone`. B-209 stays claimed (done only after slice 11); B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 (751fd1eb4), 2 (421dfffbe) and 3 (137c58b3d, PR #508, tier components, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded.** No slice in flight, no agent working; the watch is off. B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
 
-**Next steps:** (1) the wave boundary: `risa backlog ingest`, `doctor`, `list`; `risa sync`. (2) Slice 12 (opus; blocked by nothing left). (3) Before wave 4: the newer areas' owners, the sizes of slices 3 to 7 (each over-budget one goes back to the planner).
-
-**For the sweeps:** only `Field`, `CheckField`, `ChoiceGroup`, `DateTimeField`, error `Message`s (`useMessageText`) and `errorText` translate a message; one shown any other way stays English. `routes/app/groups/timeline/formIssues.ts` writes its own (slice 4).
-
-**Open:** not run: the lean suite, `live-notes` (never `--suite` without asking; one `risa browser <name>` a run). Unchecked: a signed-in `/app` from a service-worker shell cached in the other language. Unwritten tests: the preference at a real sign-in, sign-out, the 4 s wait, `ignoreVary`. Bundle (entry/root/app gzip): 132,845/143,426/390,373, ceilings 139,984/148,730/392,954; before slice 2, 132,141/142,725/385,724.
-
-**Spanish to review:** `signIn.title` (infinitive) and `heading` (imperative), "venció", "aplicación de autenticación", `signInSent`, `passwordChanged`; glossary terms (persona a tu cuidado, cronología, ronda, Planificador, observador, libreta de cuidado).
-
-**Rulings on slice 1:** the bodies of join, invite, reset and verify go to slice 3. `lang` stays `en` on marketing and `/admin` for now. Spanish chunks stay out of the service worker's install list.
-
-**For slice 3:** the settings entry, the title suffix and the save messages for Language are English. `AppLoading`'s words (`STARTUP_WORDS`) are English in every shell; translating them needs a hydration plan (start from the shell's own `<html lang>`, then switch).
+**Next steps:** (1) the wave boundary (`risa backlog ingest`, `doctor`, `list`; `risa sync`). (2) Planner agent: write slices 32+ for what slice 12 left (a) to (e) below, bundle first, sizes calibrated on slice 12 (it ended at 259k tokens on ~5 builders plus the test, so cut small), and finish the re-split (recheck sizes and file lists; every sweep blocked by them). Agents: opus. (3) Apply it to this plan, `check-plan.mjs`, the plan skeptic (`risa prompt skeptic plan`, recorded `--kind plan`), delete the draft. (4) Run the bundle slice alone (nothing else fits under the ceiling: 954 B left), then the others.
 
 **Slice 12 (2026-11-30, over budget, merged in part):** done: the schema-message test (mutation rerun by the orchestrator: fails as it should; UNSEEN list spot-checked) and the builders `medicationDisplay`, `medicationPass`, `intervalRule`, `repeatRule`, `todoDisplay` (`words` last, `ENGLISH` by default; `useWords()`, `activeWords()`; `listWords`, `labelWords`). **No screen passes `words` yet.** `app` is 392,000 (target 388,500, ceiling 392,954): entry 132,881, root 143,463. **Undone, for planner's slices 32+ (bundle slice first, before any sweep):** (a) bundle and loading (part 4): split `labels` by map (move `labelWords` out of `words.ts`), `messageKey`/`messageText` with the Spanish chunk, why `timeline.sync` needs `repeatRule`/`todoDisplay`, the public/app loading split, a failing `app` chunk; (b) part 1's other builders (`conditionChange`, vitals' readings, `quickEntryPreview`, `searchResults`, `todoUndo`, `visitPrep`, `liveNow`, `memberContact`, `emergencyList`, `importWording`, `allergies`, `RepeatField`, `TagChips`, `DeleteTagDialog`, `EditorAvatars`, `todoRepeatText`) and the first converted files' leftover joins; (c) part 2, locales; (d) part 3, label maps; (e) part 5's Settings save order and its test. Known gaps: refusals in `*.sync.ts` aren't in the schema-message test ("This event was already rescheduled", "Choose one of the tag colors."); Zod's default messages ("Invalid input", "Invalid UUID") have no Spanish; untested Spanish: `doseWarningText`, `extraDoseText`, `dueSlotLabel`, `slotStateText`, `passMovedText`, `doseSlotText`, `medicationSummaryLine`, `dayHeading`, `completedText`. For slice 4/23: Jot's warnings show without `useMessageText` in `QuickEntryCard`, `QuickEntryCommandCard`. `assistantActionService` codes: quick entry reaches none (only connector tools call it, plus three data services).
 
@@ -43,7 +33,7 @@
 | 9     | 5    | not started  |                                       |
 | 10    | 5    | not started  |                                       |
 | 11    | 6    | not started  |                                       |
-| 12    | 3    | merged, part | f7ff6ee79 (804f4a234..688a4d156)      |
+| 12    | 3    | landed, part | f7ff6ee79 (804f4a234..688a4d156)      |
 
 **Start conditions:** `list-filters` (last item B-249), `planner-2` (last item B-248), the current `quick-fixes` wave and `simple-mode` (last item B-221; it renames every `simple*` file to `easy*`) are in `dev`. This PRD sweeps every user-facing file, so it **runs alone**: beside it only tooling-only work, and `quick-fixes` slices that the orchestrator checks against the wave's folders first.
 
