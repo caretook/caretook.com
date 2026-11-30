@@ -14,7 +14,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | --- | ----- | ----- | --------- | ------------- |
 | `med-intervals-2` | — | `med-intervals` | `packages/data/src/db/schema/medications/`, `packages/data/src/db/migrations/`, `packages/data/src/domain/sync/scrub.ts`, `packages/api/src/syncRegistry.ts`, `packages/data/src/services/medicationPassService.ts`, `packages/data/src/services/assistantActionService.ts`, `packages/api/src/connectors/tools/todaysDoses.ts`, `packages/api/src/connectors/tools/doseSchedule.ts`, `powersync/sync-config.yaml`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/medications/` | Interval Med times and as-needed Med times; part 2 of B-938 (B-981) |
 | `onboarding-3` | — | `onboarding-2` | `apps/web/app/lib/app-shell/setupNudges`, `apps/web/app/lib/app-shell/gettingStarted`, `apps/web/app/routes/app/groups/layout/`, `apps/web/app/routes/app/groups/settings/members/InviteSheet.tsx`, `apps/web/app/lib/care-groups/urls.ts`, `apps/web/app/lib/care-groups/members.sync.ts`, `packages/data/src/db/schema/app-shell/userPreferences.ts`, `packages/data/src/db/seeds/setupDismissed`, `apps/web/app/routes/app/groups/timeline/` | — |
-| `fixes-bug` | standing | — | `packages/data/src/db/migrate`, `packages/data/src/db/roles/`, `packages/data/scripts/`, `apps/web/app/.server/deployEnv`, `packages/notifications/src/config` | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
+| `fixes-bug` | standing | — | `packages/data/src/logging`, `packages/auth/src/auth`, `.github/workflows/admin-grant.yml`, `.github/workflows/db-access.yml`, `scripts/deploy/workflows.test.mjs`, `packages/data/scripts/`, `packages/data/src/utils/`, `packages/data/src/services/rateLimit`, `packages/notifications/src/outbox` | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
 | `jot` | done | — | `apps/web/app/components/quick-entry/`, `apps/web/app/routes/app/layout/`, `apps/web/app/components/ui/Sheet.tsx`, `apps/web/app/components/ui/ToastView.tsx`, `apps/web/app/lib/app-shell/keyboard.ts`, `apps/web/app/app.css`, `apps/web/app/routes/app/groups/timeline/route.tsx`, `apps/web/app/routes/app/groups/timeline/timelineWithBox`, `apps/web/app/routes/app/groups/timeline/timelineWorld`, `packages/data/src/db/schema/assistant/quickEntry` | — |
 | `fixes-ui` | standing | — | — | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
 | `marketing-3` | done | — | `apps/web/app/routes/marketing/sections/`, `apps/web/app/routes/marketing/home/`, `apps/web/app/routes/marketing/features/`, `apps/web/app/routes/marketing/layout/`, `apps/web/app/routes/marketing/accessibility/`, `apps/web/app/routes/marketing/contact/route.tsx`, `apps/web/app/routes/marketing/site/pages.ts`, `apps/web/app/routes/marketing/routes.ts`, `scripts/browser-checks/marketing.spec.mjs`, `docs/research/` | to write: marketing copy and site refresh (B-887, B-888, B-855, B-836, B-563, B-829); split from the held marketing topic 2026-11-28 by the user |
@@ -194,12 +194,12 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-325 | change | triaged | hosting |  | Native readiness: no top safe-area inset on the header or sticky day headers (viewport-fit=cover), and /app is a blank page on cold start for up to about 4 s (HydrateFallback returns null) |
 | B-340 | change | staging | connectors-6 | prd/connectors-6 | A member in two groups can connect a given assistant to only one (one grant per user and client) |
 | B-343 | bug | triaged | hosting |  | The break-glass database grant (pnpm db:access grant) very likely fails on Neon: it sends a SCRAM verifier, which the runbook records Neon rejecting |
-| B-344 | bug | in-progress | fixes-bug | prd/fixes-bug | The migrator can silently skip a migration whose journal timestamp is older than the last applied one; nothing guards it |
-| B-345 | bug | in-progress | fixes-bug | prd/fixes-bug | No lock_timeout, statement_timeout or idle_in_transaction_session_timeout anywhere: a migration queued behind a PowerSync snapshot blocks every query on that table |
-| B-346 | bug | in-progress | fixes-bug | prd/fixes-bug | Staging's self-check and mail allowlist fail open when APP_ENV is missing or mistyped in Vercel |
+| B-344 | bug | landed | fixes-bug | prd/fixes-bug | The migrator can silently skip a migration whose journal timestamp is older than the last applied one; nothing guards it |
+| B-345 | bug | landed | fixes-bug | prd/fixes-bug | No lock_timeout, statement_timeout or idle_in_transaction_session_timeout anywhere: a migration queued behind a PowerSync snapshot blocks every query on that table |
+| B-346 | bug | landed | fixes-bug | prd/fixes-bug | Staging's self-check and mail allowlist fail open when APP_ENV is missing or mistyped in Vercel |
 | B-347 | change | triaged | hosting |  | Deploy order: migrate, roles and sync config run before vercel build, so a build failure leaves the database ahead of the code; a smoke failure has no rollback |
 | B-348 | chore | triaged | hosting |  | Purge what is never purged: expired session rows (IP, user agent), expired OAuth access and refresh tokens, failed outbox rows, unused oauth_client rows |
-| B-349 | bug | in-progress | fixes-bug | prd/fixes-bug | packages/data/scripts/run.ts prints the raw failure cause to public Action logs (query params: staff emails, reasons, seed password hashes) |
+| B-349 | bug | landed | fixes-bug | prd/fixes-bug | packages/data/scripts/run.ts prints the raw failure cause to public Action logs (query params: staff emails, reasons, seed password hashes) |
 | B-350 | chore | triaged | hosting |  | Bind local Postgres and PowerSync to 127.0.0.1 (they listen on all interfaces with repo-known credentials) |
 | B-351 | feature | triaged | hosting |  | Monitoring and alerting with no health data: cron failures (the calendar cron returns 200 when a step fails), replication-slot lag, 5xx rate, failed mail, uptime |
 | B-352 | chore | triaged | hosting |  | Write and run a restore drill before production (Neon point-in-time restore, then the PowerSync slot and re-snapshot, then devices holding newer rows), and confirm the vendor 'to confirm' cells in ops/data-copies.md |
@@ -214,7 +214,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-562 | change | triaged | data-rights-3 |  | Notice before a material change to the legal pages: the privacy policy promises notice and consent where required, and nothing does this yet |
 | B-564 | change | triaged | hosting |  | App-store prerequisites for the Capacitor apps |
 | B-565 | feature | triaged | data-rights-2 |  | Ownership transfer: a last owner can hand a care group to another member |
-| B-665 | change | in-progress | onboarding-3 | prd/onboarding-3 | Remove the standalone Invite someone notice from the Timeline; inviting lives in the onboarding setup steps |
+| B-665 | change | ready | onboarding-3 | prd/onboarding-3 | Remove the standalone Invite someone notice from the Timeline; inviting lives in the onboarding setup steps |
 | B-750 | bug | triaged | ci-flakes |  | Second-zone failures past the filing cap: test files that fail in America/New_York beyond the release tier's 10 filings |
 | B-752 | bug | triaged | ci-flakes | prd/fixes-bug | timelineJump.browser.test.tsx can hang a components shard in CI |
 | B-759 | feature | triaged | onboarding-4 |  | Install-the-app tip on mobile browsers: a step in onboarding, then a dismissable tip at sign-in until installed or 'never show again' |
@@ -222,7 +222,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-831 | feature | triaged | data-rights-3 |  | Inactive group scrub: a care group with no member sign-in for X days gets a cycle of reminder emails, then its data is scrubbed automatically |
 | B-853 | chore | triaged | marketing |  | Connect ChatGPT (Developer mode) and Claude to a care group by hand on staging before the marketing link is shared |
 | B-854 | chore | triaged | marketing |  | Confirm Google OAuth verification before the marketing link is shared (Google Calendar connect works only for test users until then) |
-| B-858 | feature | in-progress | onboarding-3 | prd/onboarding-3 | Connect your AI assistant setup nudge: the last onboarding toast, opening group settings Assistants |
+| B-858 | feature | ready | onboarding-3 | prd/onboarding-3 | Connect your AI assistant setup nudge: the last onboarding toast, opening group settings Assistants |
 | B-896 | feature | triaged | quick-entry-4 |  | Quick entry cheat sheet and vocabulary pages, linked from quick entry (and onboarding), so people learn everything it understands without guessing; just before launch |
 | B-901 | plan | in-progress | onboarding-3 | prd/onboarding-3 | Onboarding plan for invited users, based on their user type (we already have one for care group… |
 | B-919 | feature | triaged | care-booklet-guides |  | Printed medication guide page for each medication, as booklet pages |
@@ -307,6 +307,11 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1170 | feature | triaged | care-booklet-2 |  | Connector: log_past_doses takes the time given written on the medication chart, and one Med time mark answers all its doses, instead of logging each at its scheduled time |
 | B-1171 | change | triaged | fixes-ui |  | Care booklet page picker: one 'Unselect all' button that turns into 'Select all' |
 | B-1172 | change | triaged | fixes-ui |  | Every individual print page links to the Print care booklet screen |
+| B-1173 | bug | triaged | fixes-bug |  | seedRefusal and resetRefusal trust the APP_ENV label, not which database they're connected to |
+| B-1174 | bug | in-progress | fixes-bug | prd/fixes-bug | logError's framesOf keeps any message line that starts with 'at', so a multi-line error message can leak a line into server logs |
+| B-1175 | bug | in-progress | fixes-bug | prd/fixes-bug | Better Auth's own logger prints a raw DrizzleQueryError with its query and params |
+| B-1176 | bug | in-progress | fixes-bug | prd/fixes-bug | The admin-grant and db-access workflows show the operator-typed email and reason in public Action logs |
+| B-1177 | bug | in-progress | fixes-bug | prd/fixes-bug | Unbatched cron purges (purgeSent, rateLimitService.purge) could time out forever on a large backlog under the app role's 30s statement_timeout |
 
 ## Items
 
@@ -479,30 +484,31 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-344 · bug · The migrator can silently skip a migration whose journal timestamp is older than the last applied one; nothing guards it
 
-- status: in-progress
+- status: landed
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: 3f1197d66
 
 - 2026-11-21 (Robert Bo Davis): Code review 2026-11-21, from a reviewer's reading, not re-verified by the backlog session. drizzle-orm 0.45 applies by 'when', with no per-file check; parallel PRDs renumber migrations. Fix idea: a unit test that 'when' strictly increases in file order, and a deploy step comparing the journal count with drizzle.__drizzle_migrations. The reviewer could not read the journal, so today's state is unverified. Also: all pending migrations run in one transaction (the runbook says one each).
 - 2026-11-29 (Robert Bo Davis): Moved from hosting (held) to fixes-bug on the user's word, 2026-11-29: 'Release everything you recommend.' These are code fixes that needn't wait for the launch. Not rechecked against today's code since the 2026-11-21 review: confirm each still exists first. Anything needing a setting or command on a live service (Vercel, Neon) is the user's step, not the slice's.
 
 ### B-345 · bug · No lock_timeout, statement_timeout or idle_in_transaction_session_timeout anywhere: a migration queued behind a PowerSync snapshot blocks every query on that table
 
-- status: in-progress
+- status: landed
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: 26fdf58e9
 
 - 2026-11-21 (Robert Bo Davis): Code review 2026-11-21, from a reviewer's reading, not re-verified by the backlog session. db/client.ts, migrate.ts, roles/rolesSql.ts. ALTER ROLE caretook_app SET … in rolesSql, and SET lock_timeout in the migrate script. Related: enum CHECKs are dropped and re-added validated under ACCESS EXCLUSIVE (use NOT VALID then VALIDATE).
 - 2026-11-29 (Robert Bo Davis): Moved from hosting (held) to fixes-bug on the user's word, 2026-11-29: 'Release everything you recommend.' These are code fixes that needn't wait for the launch. Not rechecked against today's code since the 2026-11-21 review: confirm each still exists first. Anything needing a setting or command on a live service (Vercel, Neon) is the user's step, not the slice's.
+- 2026-11-29 (prd/fixes-bug): Left out of slice 120: enum CHECKs re-added validated under ACCESS EXCLUSIVE (NOT VALID then VALIDATE): a new item if wanted.
 
 ### B-346 · bug · Staging's self-check and mail allowlist fail open when APP_ENV is missing or mistyped in Vercel
 
-- status: in-progress
+- status: landed
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: 26fdf58e9
 
 - 2026-11-21 (Robert Bo Davis): Code review 2026-11-21, from a reviewer's reading, not re-verified by the backlog session. apps/web/app/.server/deployEnv.ts:251, packages/notifications/src/config.ts:88. Require APP_ENV whenever VERCEL is set. The seed guard also trusts the APP_ENV label, not the database's identity.
 - 2026-11-29 (Robert Bo Davis): Moved from hosting (held) to fixes-bug on the user's word, 2026-11-29: 'Release everything you recommend.' These are code fixes that needn't wait for the launch. Not rechecked against today's code since the 2026-11-21 review: confirm each still exists first. Anything needing a setting or command on a live service (Vercel, Neon) is the user's step, not the slice's.
@@ -527,10 +533,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-349 · bug · packages/data/scripts/run.ts prints the raw failure cause to public Action logs (query params: staff emails, reasons, seed password hashes)
 
-- status: in-progress
+- status: landed
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: 26fdf58e9
 
 - 2026-11-21 (Robert Bo Davis): Code review 2026-11-21, from a reviewer's reading, not re-verified by the backlog session. run.ts:18. Extends B-183.
 - 2026-11-29 (Robert Bo Davis): Moved from hosting (held) to fixes-bug on the user's word, 2026-11-29: 'Release everything you recommend.' These are code fixes that needn't wait for the launch. Not rechecked against today's code since the 2026-11-21 review: confirm each still exists first. Anything needing a setting or command on a live service (Vercel, Neon) is the user's step, not the slice's.
@@ -680,10 +686,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-665 · change · Remove the standalone Invite someone notice from the Timeline; inviting lives in the onboarding setup steps
 
-- status: in-progress
+- status: ready
 - prd: onboarding-3
 - owner: prd/onboarding-3
-- commit:
+- commit: 4ef7b953e
 
 - 2026-11-23 (Robert Bo Davis): From the user, 2026-11-23: the 'invite someone' notice at the top of the Timeline should move out of the page and into the onboarding flow. Today the setup card (GettingStartedCard.tsx) already has an 'Invite someone to help' step for owners and admins, but line 137-138 falls back to InviteSomeoneCard after setup is dismissed or its 14 days end, so the notice comes back. Fix: drop the fallback and delete InviteSomeoneCard. Update what relies on data-invite-card: newGroup.browser.test.tsx, gettingStarted.browser.test.tsx, scripts/browser-checks/first-sync.spec.mjs, invites.spec.mjs. Note: the setup card itself still shows on the Timeline; moving it elsewhere would be a separate decision.
 - 2026-11-23 (Robert Bo Davis): User decision, 2026-11-23 (testing on dev): replaces the fix above. Don't just delete the notice: move the Invite someone prompt into a toast, so no card sits on the Timeline. It belongs in the second onboarding PRD the user is about to triage; prd stays fixes-ui until that topic exists. Reuse the ui Toast (AddedMedicationToast.tsx is the pattern: timed, clears on navigation, one action). Same audience as today: an owner or admin who is the group's only member, after the setup card is dismissed or its 14 days end. Still open: what triggers the toast and how often it may return, so it doesn't appear on every Timeline visit. InviteSomeoneCard and the data-invite-card tests still need updating.
@@ -771,10 +777,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-858 · feature · Connect your AI assistant setup nudge: the last onboarding toast, opening group settings Assistants
 
-- status: in-progress
+- status: ready
 - prd: onboarding-3
 - owner: prd/onboarding-3
-- commit:
+- commit: a72db9488
 
 - 2026-11-25 (plan/onboarding-2): Split from B-670 by the onboarding-2 planner (2026-11-25) to keep onboarding-2 at six slices. From B-670: the last nudge after help, first entry and invite; same rules (one at a time, login plus hourly, Don't ask again moves on after the small wait); action opens appUrls.groupSettings(id, 'assistants'); only points there (switch off by default, /connect consent unchanged). Done = this member has a live grant for the group; connector_grant isn't synced, so read it online (connector.listMine exists) and skip the nudge when unknown (offline). Show only while the creator is still owner. Builds on onboarding-2's nudge scheduler (append to its list) and two-action toast.
 - 2026-11-29 (plan/onboarding-3): Planned in onboarding-3 (2026-11-29). B-665: slices 2, 3, 4. B-858: slice 5. B-901: slice 6 (a579, defaulted: welcome, then role-matched toasts, no connect nudge).
@@ -937,6 +943,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-28 (Robert Bo Davis): The profile may not hold routine and preference fields yet; the planner checks and adds them if needed.
 - 2026-11-28 (plan/care-booklet): Cut to care-booklet-3 (after care-booklet) by the care-booklet planner: the PRD stays small. Builds on care-booklet's page contract (one page file per sheet in routes/app/groups/booklet/pages/; order numbers reserved in its PRD). Routine needs new profile fields (a migration); the as-needed log's minimum gap has no field yet.
 - 2026-11-29 (plan/care-booklet-3): Moved to care-booklet-4 (after care-booklet-3 and med-intervals) by the care-booklet-3 planner: both need new stored fields (B-1028 a minimum gap on as-needed medications; B-1032 routine and preference fields on the profile, a migration), about five slices together; care-booklet-3 keeps the five sheets on existing data. See plans/care-booklet-3-prd.md Notes.
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29 (ask tool): 'Leave it'. Offered as its own earlier PRD; it stays in care-booklet-4.
 
 ### B-1033 · feature · Care booklet cover page: what each sheet is for, how to mark it, and how to photograph it so a connected agent brings it back
 
@@ -1516,6 +1523,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-29 (prd/med-intervals-2): From med-intervals-2 slice 4, known limits: (a) a dose logged late to the old round just before the next is due leaves the next round on time with no doseWarnings warning (given 13:50, round 14:05); (b) in the repeated fall-back hour a second medication's dose within the window of the repeated time reads as the later round; (c) an offline device logging an interval round after the Med time went back to a clock time can still answer that day's clock slot; (d) DoseRecordInput and DoseScheduleInput type passes without timing.
 - 2026-11-29 (prd/med-intervals-2): From med-intervals-2 slice 6: (a) medications.sync.ts checkPasses calls withoutPass with only id and time, so a save naming an interval Med time deleted meanwhile turns its slot into a clock time; (b) removePass already reads timing through toPass and rewrites to the interval rule, updatePass still can't write a timing; (c) by reasoning, not reproduced: last answers are taken per medication, not per shared chain, on the device and the server's answerRuns alike, so overlapping extra doses across two medications of one Med time could seed a different chain than the full history (every 4 h: B 19:00, A 20:00 and 21:30, B 23:00); fix both sides together or slot ids differ.
 - 2026-11-29 (prd/med-intervals-2): From med-intervals-2 slice 3: the device's updatePass must write timing, use passOtherSlotsIssue over the same set as the service (not deleted, any status: a stopped medication with another slot blocks too and is named) and set a new interval Med time's time from its first dose, or device and server disagree. Decide there whether only current medications should block (the Med times tab lists only current ones). A stale replay of an older interval PATCH after a newer timing and a mixed schedule is refused, not applied.
+- 2026-11-29 (prd/med-intervals-2): From med-intervals-2 slice 5: lockDoseSlot's key (log_past_doses) goes by day and passId, the same limit as roundOf; todays_doses and dose_schedule describe an interval medication as 'at its own times', which could name interval Med times; the recently-stopped predicate is written in dueMedicationsOf, todaysDoses and the device's SQL (share it when a schema export fits).
 
 ### B-1160 · feature · As-needed Med times: a Med time given as needed, its medications together (B-981's other half, split by the user a561)
 
@@ -1610,6 +1618,7 @@ Scope: change tabLook.tsx only where possible, so all five places follow. Active
 - 2026-11-29 (Robert Bo Davis): Approved by the user 2026-11-29: 'A is the way' (pass-1.html, option A). Build: 48px bar, 2px edge, solid --tab-bar-surface (base-100 light, base-300 dark; no glass, no blur), the footer nav's shadow, fully rounded; the active tab a pill inset 4px that slides (--motion; none under reduced motion); accent's soft look where a section passes one, else --nav-current-fill with --nav-current-ink (sign-in, forms, Easy roles). Replaces the 'Undecided' line above. Keep labels, counts, markers, sideways scroll (the pill scrolls with its tab), focus ring, 44px targets, print. Full width with equal tabs on phones, fit to tabs from sm, as today. tabLook.tsx, TabNav, FormTabs; component tests for the pill and contrast in both themes; update docs/domain/ui-kit.md. The mockup is at /Users/bo/git/caretook/caretook.com/.local/tabs-redesign/pass-1.html (gitignored: read it by that absolute path from a worktree).
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'I don't love the text color change on selected. Can we stick to white on dark and primary on light? how does that look'. Shown as pass 2 (same file and link, first new section); back to inbox until they approve it. Selected text: primary in light, white in dark, everywhere; the pill keeps the accent tint. Bar and pill stay as approved (option A).
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29, on pass 2: 'nope black on light mode as ell'. Final text rule, replacing every ink line above: selected tab text and icon are black in light (base-content) and white in dark, on every tab bar, accented or not; only the pill carries color (accent soft fill, else --nav-current-fill). The rest of option A stands. Mockup pass 3, same file and link, first new section.
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29 (ask tool), on pass 3: 'Build it as is'. Approved on the stated text rule; the mockup was never checked rendered, so check the built tabs in both themes.
 
 ### B-1169 · change · Medication chart (weekly sheet): room to write the time given on each dose, and each Med time's header row markable once per day (G, S or R, time, initials) when every med in it got the same answer
 
@@ -1637,6 +1646,7 @@ Scope: change tabLook.tsx only where possible, so all five places follow. Active
 - commit:
 
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'also need an "unselect all" that tuns into "select all" option on the pages to print selector'. Where: routes/app/groups/booklet/route.tsx, the checklist driven by ?pages= (all ticked when absent). One button that changes label. Not specified: the label when only some are ticked (proposed: Unselect all while any is ticked, Select all when none is). Go through the same asked ref and replace navigation as tick, so quick ticks still count. Reuse a shared select all control if there is one. Component test in booklet.browser.test.tsx.
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29 (ask tool): 'Unselect all'. It reads Unselect all while any page is ticked, Select all only when none is. Settles the 'Not specified' line above.
 
 ### B-1172 · change · Every individual print page links to the Print care booklet screen
 
@@ -1646,3 +1656,50 @@ Scope: change tabLook.tsx only where possible, so all five places follow. Active
 - commit:
 
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'all individual print pages should have a link to the "print care booklet" screen.' Three print routes today, each with its own on-screen controls: medications/print/route.tsx (list), medications/print/week/route.tsx (chart), profile/print/route.tsx (emergency sheet). The link goes to appUrls.booklet(groupId), named 'Print care booklet' as in ProfileHeader.tsx; one shared control on all three, never printed (print:hidden). Printing from an entry's own page (entry/EntryPageHeader.tsx) is not a print page and is out of scope unless the user says so; staff access codes (admin) are unrelated. Component test: each route shows the link.
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29 (ask tool): 'Only the three pages'. Entries' own Print stays as it is.
+
+### B-1173 · bug · seedRefusal and resetRefusal trust the APP_ENV label, not which database they're connected to
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-29 (prd/fixes-bug): From slice 118 (B-346), by reading: APP_ENV=staging with production's URL would seed or wipe production. Needs the database's identity, e.g. a marker row naming its environment read before any write (then it isn't a pure env check); touching a live database is the user's step.
+- 2026-11-29 (prd/fixes-bug): fixes-bug lane check 2026-11-29: not in wave 48. A marker row needs a migration (med-intervals-2's hot files) and writing it in the live databases is the user's step.
+
+### B-1174 · bug · logError's framesOf keeps any message line that starts with 'at', so a multi-line error message can leak a line into server logs
+
+- status: in-progress
+- prd: fixes-bug
+- owner: prd/fixes-bug
+- commit:
+
+- 2026-11-29 (prd/fixes-bug): From slice 119 (B-349), by reading, not reproduced. packages/data/src/logging.ts.
+
+### B-1175 · bug · Better Auth's own logger prints a raw DrizzleQueryError with its query and params
+
+- status: in-progress
+- prd: fixes-bug
+- owner: prd/fixes-bug
+- commit:
+
+- 2026-11-29 (prd/fixes-bug): From slice 119 (B-349): seen in test output (oauth-provider 'could not seed resources'); whether deployed logs carry user values is unchecked.
+
+### B-1176 · bug · The admin-grant and db-access workflows show the operator-typed email and reason in public Action logs
+
+- status: in-progress
+- prd: fixes-bug
+- owner: prd/fixes-bug
+- commit:
+
+- 2026-11-29 (prd/fixes-bug): From slice 119 (B-349): EMAIL and REASON are step env, which Actions prints; the scripts' run names and success lines, and parse*Args errors, echo them too.
+
+### B-1177 · bug · Unbatched cron purges (purgeSent, rateLimitService.purge) could time out forever on a large backlog under the app role's 30s statement_timeout
+
+- status: in-progress
+- prd: fixes-bug
+- owner: prd/fixes-bug
+- commit:
+
+- 2026-11-29 (prd/fixes-bug): From slice 120 (B-345): fine at today's size (every minute); after a long outage each run could fail and never shrink. Batch them.
