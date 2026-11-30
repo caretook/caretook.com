@@ -1,4 +1,4 @@
-import type { SetupNudgeFacts, SetupNudgeInput } from "./setupNudges";
+import type { OfferedNudge, SetupNudgeFacts, SetupNudgeInput } from "./setupNudges";
 
 import { describe, expect, it } from "vitest";
 import {
@@ -22,6 +22,7 @@ const facts = (over: Partial<SetupNudgeFacts> = {}): SetupNudgeFacts => ({
   hasCarePeriod: false,
   earliestMemberId: ME,
   hasEntry: false,
+  hasOtherMember: false,
   ...over,
 });
 const FLOW_DONE = { hasProvider: true, hasProfileBasics: true, hasMedication: true, hasCarePeriod: true };
@@ -41,16 +42,23 @@ const input = (over: Partial<SetupNudgeInput> = {}): SetupNudgeInput => ({
   followUpAt: null,
   ...over,
 });
-const retiring = (...retired: ("help" | "entry")[]) => ({
+const retiring = (...retired: OfferedNudge[]) => ({
   settings: { groupSetup: { [GROUP]: { opened: true as const, retired } }, setupDismissed: [] },
 });
 
 describe("nextSetupNudge", () => {
-  it("offers help first, then entry: the order onboarding-3 extends", () => {
-    expect(SETUP_NUDGE_ORDER.map((n) => n.id)).toEqual(["help", "entry"]);
+  it("offers help first, then entry, then invite", () => {
+    expect(SETUP_NUDGE_ORDER.map((n) => n.id)).toEqual(["help", "entry", "invite"]);
     expect(nextSetupNudge(input())).toEqual({ nudge: "help" });
     expect(nextSetupNudge(input(retiring("help")))).toEqual({ nudge: "entry" });
-    expect(nextSetupNudge(input(retiring("help", "entry")))).toEqual({ nudge: null, checkAt: null });
+    expect(nextSetupNudge(input(retiring("help", "entry")))).toEqual({ nudge: "invite" });
+  });
+
+  it("ends invite once another member is in the group, or with Don't ask again", () => {
+    const none = { nudge: null, checkAt: null };
+    const alone = input(retiring("help", "entry"));
+    expect(nextSetupNudge({ ...alone, facts: facts({ hasOtherMember: true }) })).toEqual(none);
+    expect(nextSetupNudge(input(retiring("help", "entry", "invite")))).toEqual(none);
   });
 
   it("shows the session's first nudge at once, whenever the device last showed one", () => {
@@ -80,6 +88,10 @@ describe("nextSetupNudge", () => {
     expect(nextSetupNudge(input({ facts: facts(FLOW_DONE) }))).toEqual({ nudge: "entry" });
     expect(nextSetupNudge(input({ facts: facts({ hasEntry: true }) }))).toEqual({ nudge: "help" });
     expect(nextSetupNudge(input({ facts: facts({ ...FLOW_DONE, hasEntry: true }) }))).toEqual({
+      nudge: "invite",
+    });
+    const all = facts({ ...FLOW_DONE, hasEntry: true, hasOtherMember: true });
+    expect(nextSetupNudge(input({ facts: all }))).toEqual({
       nudge: null,
       checkAt: null,
     });

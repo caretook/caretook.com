@@ -19,6 +19,7 @@ type FactsRow = {
   provider: number;
   care_period: number;
   earliest_member_id: string | null;
+  others: number;
 };
 
 /** The system-written kinds' parameters, after the group and user (?1, ?2). */
@@ -45,7 +46,8 @@ const FACTS_SQL = `
     (
       SELECT user_id FROM care_group_member WHERE group_id = ?1
       ORDER BY created_at, id LIMIT 1
-    ) AS earliest_member_id`;
+    ) AS earliest_member_id,
+    EXISTS (SELECT 1 FROM care_group_member WHERE group_id = ?1 AND user_id <> ?2) AS others`;
 
 export type SetupFactsResult = {
   /** When you joined (the Timeline welcome's window). */
@@ -53,6 +55,8 @@ export type SetupFactsResult = {
   facts: Readonly<{
     /** An entry someone logged (not one written automatically with a medication or condition). */
     hasEntry: boolean;
+    /** Someone else is in the group, whatever their role (a pending invite isn't). */
+    hasOtherMember: boolean;
   }>;
   /** The setup pages' (`groupSetup.ts`). */
   setup: GroupSetupFacts;
@@ -60,7 +64,7 @@ export type SetupFactsResult = {
 
 const toResult = (row: FactsRow): SetupFactsResult => ({
   joinedAt: row.joined_at ? fromLocalTimestamp(row.joined_at) : null,
-  facts: { hasEntry: !!row.entry },
+  facts: { hasEntry: !!row.entry, hasOtherMember: !!row.others },
   setup: {
     hasProvider: !!row.provider,
     hasProfileBasics: !!row.allergy_or_condition,
