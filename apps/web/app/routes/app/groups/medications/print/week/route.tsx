@@ -1,10 +1,9 @@
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 
-import { Printer } from "lucide-react";
 import { useSearchParams } from "react-router";
+import { PrintControls } from "~/components/print/controls";
 import { loadWeeklyData, useWeeklySheet, WEEK_START_PARAM, WeeklyChart } from "~/components/print/weekly";
-import { BackLink, Button } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
@@ -44,12 +43,10 @@ export default function MedicationsPrintWeek({ loaderData, params }: Route.Compo
       className="mx-auto max-w-5xl space-y-4 px-4 py-5 [page:weekly] print:max-w-none print:p-0"
       data-print-page
     >
-      <div className="flex flex-wrap items-end justify-between gap-3 print:hidden">
-        <BackLink to={appUrls.medicationSchedule(params.groupId)} label="Medications" />
-        <Button variant="primary" size="sm" icon={Printer} onClick={() => window.print()}>
-          Print
-        </Button>
-      </div>
+      <PrintControls
+        groupId={params.groupId}
+        back={{ to: appUrls.medicationSchedule(params.groupId), label: "Medications" }}
+      />
       <WeekPicker groupId={params.groupId} sheet={sheet} />
       <WeeklyChart sheet={sheet} />
     </main>

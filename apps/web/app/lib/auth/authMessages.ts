@@ -26,6 +26,7 @@ export const authMessages = {
   verifySent: (email: string) =>
     `If ${email} still needs confirming, we've sent it a new link. It works for an hour.`,
   verifyExpired: "This link has expired or was already used. Send yourself a new one.",
+  twoFactorLocked: "Too many wrong codes. Wait 15 minutes, then try again.",
   tooManyTries: "Too many tries. Wait a minute, then try again.",
   sessionRateLimited: "Too many attempts. Try again in a moment.",
   offlineTooLong: "You've been offline for 3 days. Sign in to keep going.",
@@ -33,9 +34,18 @@ export const authMessages = {
   failed: "Something went wrong. Try again.",
 } as const;
 
+/**
+ * Better Auth's answer to any code at sign-in while the account's second step
+ * is locked: 10 wrong codes in a row (across sign-ins) lock it for 15 minutes
+ * (its `accountLockout` defaults, which `packages/auth` keeps).
+ */
+const isTwoFactorLocked = (error: AuthError) => error?.code === "ACCOUNT_TEMPORARILY_LOCKED";
+
 /** The message for a failure that isn't about the account itself. */
 export const requestFailure = (error: AuthError) => {
   if (!error) return null;
+  // A 429 too, but a minute's wait won't lift it.
+  if (isTwoFactorLocked(error)) return authMessages.twoFactorLocked;
   if (error.status === 429) return authMessages.tooManyTries;
   if (!error.status) return authMessages.offline;
   return null;
