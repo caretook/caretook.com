@@ -158,6 +158,13 @@ describe("me.updatePreferences, the setup record", () => {
     });
   });
 
+  it.each(["invite", "connect", "contact"] as const)("returns a saved retirement of %s", async (nudge) => {
+    const { ctx } = await createUser(`group-setup-${nudge}`);
+    const api = clientFor(ctx.authUser);
+    await api.me.updatePreferences({ groupSetup: { [GROUP_A]: { retired: [nudge] } } });
+    expect((await api.me.get()).groupSetup).toEqual({ [GROUP_A]: { retired: [nudge] } });
+  });
+
   it.each([
     ["an unknown nudge", { [GROUP_A]: { retired: ["tour"] } }],
     ["a key that isn't a group id", { "not-a-group": { opened: true } }],
