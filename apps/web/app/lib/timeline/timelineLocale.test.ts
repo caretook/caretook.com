@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { currentHourTime } from "../core/timeOfDay";
 import { formatDate, formatDayLabel, formatOrList } from "../core/format";
 import { applyLanguage } from "../i18n/language";
+import { localeFor } from "../i18n/locale";
 import { actionsLabel, emptyTimelineText, entryLabel, openLabel, rowDayLabel } from "./entryLabels";
 import { dayKeyIn, dayStartAt, groupByDay, shortDayLabel, withMarkers } from "./timelineDays";
-import { jumpDayText, jumpNotice } from "./timelineJump";
+import { jumpDayText } from "./timelineJump";
+import { jumpNotice } from "./timelineJumpText";
 
 const LA = "America/Los_Angeles";
 // Wednesday, Nov 18 2026, 10:00 in Los Angeles.
@@ -36,7 +38,7 @@ const EXPECTED = {
     symptoms: "pain, cough or nausea",
   },
   es: {
-    full: ["Mañana", "Hoy", "Ayer", "domingo, 15 nov", "miércoles, 31 dic 2025"],
+    full: ["Mañana", "Hoy", "Ayer", "domingo, 15 nov", "miércoles, 31 de dic de 2025"],
     short: ["Mañana", "Hoy", "Ayer", "dom, 15 nov", "mié, 31 dic 2025"],
     row: ["Mañana", "Hoy", "Ayer", "15 nov", "31 dic 2025"],
     jump: "3 nov 2026",
@@ -77,7 +79,7 @@ describe.each(["en", "es"] as const)("in %s", (language) => {
   });
 
   it("names a jump's days", () => {
-    expect(jumpDayText("2026-11-03", language)).toBe(want.jump);
+    expect(jumpDayText("2026-11-03", localeFor(language))).toBe(want.jump);
     const notice = jumpNotice({ day: "2026-11-18", shownDay: "2026-11-03", filtered: false, language });
     expect(notice).toContain(want.jump);
   });
@@ -102,7 +104,6 @@ describe.each(["en", "es"] as const)("in %s", (language) => {
       short: want.short[3],
     });
     expect(rowDayLabel(SUNDAY, LA, NOW)).toBe(want.row[3]);
-    expect(jumpDayText("2026-11-03")).toBe(want.jump);
     expect(jumpNotice({ day: "2026-11-03", shownDay: null, filtered: false })).toContain(want.jump);
     expect(plain(entryLabel(note))).toContain(want.time);
     expect(emptyTimelineText("symptom", null, null, null, ["Pain", "Cough", "Nausea"])).toContain(

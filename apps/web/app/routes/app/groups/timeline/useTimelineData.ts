@@ -47,7 +47,8 @@ import { useTimelinePeriods } from "./timelinePeriods";
 import { useHistoryCutoff } from "./useHistoryCutoff";
 import { daySummaryQuery, summariesOff, summarySince } from "~/lib/timeline/daySummary.sync";
 import { keepPaging, startPaging, wasKept } from "./timelinePaging";
-import { isJumpState, jumpNotice } from "~/lib/timeline/timelineJump";
+import { isJumpState } from "~/lib/timeline/timelineJump";
+import { jumpNotice } from "~/lib/timeline/timelineJumpText";
 import { readNewerWindow } from "~/lib/timeline/timelineNewer.sync";
 
 // The timeline's data, live: the loader reads the first screenful

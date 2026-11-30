@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { isJumpState, JUMP_LINK_STATE, jumpBound, jumpDayText, jumpNotice } from "./timelineJump";
+import { isJumpState, JUMP_LINK_STATE, jumpBound, jumpDayText } from "./timelineJump";
+import { jumpNotice } from "./timelineJumpText";
 
 const LA = "America/Los_Angeles";
 const NOW = new Date("2026-11-23T20:00:00.000Z");
@@ -57,7 +58,7 @@ describe("the jump notice (jumpNotice)", () => {
   });
 
   it("names the day itself in any zone", () => {
-    expect(jumpDayText("2026-01-01", "en")).toBe("Jan 1, 2026");
+    expect(jumpDayText("2026-01-01", "en-US")).toBe("Jan 1, 2026");
   });
 });
 
