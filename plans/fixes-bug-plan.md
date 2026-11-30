@@ -15,16 +15,8 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State  | Merge     |
-| ----- | ------ | ------ | --------- |
-| 128   | B-1186 | merged | a72292cc1 |
-| 129   | B-1187 | merged | 419eaaa85 |
-
-**Wave 41 landed** (2026-11-29): PR #429 (dev 4eb8397), Codex out of credits (--no-review), CI integration green (run 46284269615) + on the synced tip a32a8498 (run 46284752131); no browser checks needed; to-test `2026-11-29-1140-fixes-bug.md`. B-1135 done (slice 112 merged ff0640f11: the wipe skips `APP_APPEND_ONLY_TABLES`; the audit log has no FKs since 0052). Anchors fixed (slice 106's old inbox path reworded). Slice worktree removed.
-
-**Wave 43 landed** (2026-11-29): PR #438 (dev fdc7e5f82), Codex out of credits (--no-review), CI integration green (run 46303007418) + on the synced tip 1ffe3d94 (run 46303448698); no browser checks needed; to-test `2026-11-29-1501-fixes-bug.md`. B-1148 done (slice 113 merged 3cd3382b1, fix 3fc44707f: the vital word lists moved to `domain/assistant/quickEntryVitalWords.ts`, off both entry points, since `schemaExports.test.ts` freezes the schema list). Assistant doc folded. Slice worktree removed.
-
-**Wave 45 landed** (2026-11-29): PR #456 (dev a0da38d22), Codex out of credits (--no-review), CI components green (run 46321586538) + on the synced tip 1b05f499 (run 46322272031); no browser checks needed; to-test `2026-11-29-1821-fixes-bug.md`. B-1149 done (slice 114 merged c63b2ddd4: box and title share one cell, 2.5rem a level, the table scrolls in its card on a phone). Booklet doc folded. Slice worktree removed. Known limit: print media at a 420 px viewport is 3 px wider than the page with a four-deep tree (fits at Letter).
+| Slice | Item | State | Merge |
+| ----- | ---- | ----- | ----- |
 
 **Wave 46 landed** (2026-11-29): PR #461 (dev 5e42cb9bc), Codex out of credits (--no-review), CI integration green (run 46324546446) + on the synced tip 00ec9259 (run 46325077968); no browser checks needed; to-test `2026-11-29-1851-fixes-bug.md`. B-1164 done (slice 115 merged 9e77e1670: `tools/textIds.ts`, nine tools), B-1165 done (slice 116 merged 045a64778: alternatives in `tsTerm`, stop-word guard after a send-back). Search and connectors docs folded. Slice worktrees removed. Slice 116's agent disclosed a stray `tail` of other tasks' output, saved by the harness as a 64 MB file in the old session's `tool-results` (path in the report); left for the user.
 
@@ -34,7 +26,11 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 49 landed** (2026-11-29): PR #469 (dev 7c68b9622), Codex out of credits (--no-review), CI full green (run 46332926205); landed on an unsynced tip (2 unrelated dev commits; merge typechecked). Browser checks by name: sign-in, marketing pass. To-test `2026-11-29-2015-fixes-bug.md`. Merged: 125 B-1180 (668779139), 126 B-1181 (e37b5c7fb, no code needed, pinned by a test), 127 B-1167 (e9b8bc094; `group_overview` has no ids to say). Docs folded (api, connectors). Slice worktrees removed.
 
-**Wave 50 in flight** (2026-11-29): slices 128 (B-1186) and 129 (B-1187), both opus, parallel (no shared file). 128 handed off and merged; its leftovers filed as B-1194 (access code's concurrent sign-up 500s) and B-1195 (a one-use link can't be retried after a failed write), for wave 51. Fold at landing (auth.md): every ticket sign-up writes through `createAccount` in one transaction, so a Better Auth user or account create hook or `validateUserInfo` would not run. 129 handed off and merged; its leftover filed as B-1198 (a first-pass boundary error is logged in no mode), for wave 51. Next: the wave's CI run, then land; the slice worktrees stay until it's green.
+**Wave 50 landed** (2026-11-29): PR #473 (dev 240c6a4), Codex out of credits (--no-review), CI components green (run 46336283951); landed on an unsynced tip (7 unrelated dev commits; merge typechecked). Browser checks by name: sign-in, first-sync, session-end, invites, marketing pass; phase2, roundtrip, live-notes not run. To-test `2026-11-29-2049-fixes-bug.md`. Merged: 128 B-1186 (a72292cc1), 129 B-1187 (419eaaa85). Docs folded (auth, api). Slice worktrees removed. Report filed.
+
+Idle hand-over after wave 50: no slice in flight.
+
+**Next:** wave 51 candidates, triaged: B-1194 (access code's concurrent sign-up 500s: `isInboxTaken(result)` there), B-1195 (one-use link can't be retried after a failed write; same file, tickets.ts, so one after the other), B-1198 (first-pass boundary errors: hold pre-shell errors, log at `onShellReady`, drop at `onShellError`), B-1191 (mail skipped at group deletion is never purged; `risa backlog show` it, and check data-rights-2's hot files first).
 
 **Held:** B-1173 waits (a marker row needs a migration and a live step of the user's); B-750, B-752 (ci-flakes); B-1046 open for report 2. A denied agent edit goes to the user, never to another agent or route. `risa browser` takes one check per call; `risa serve fixes-bug --restart` needs the name.
 
