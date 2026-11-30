@@ -12,6 +12,8 @@ _From the user:_ (none yet)
 
 **Don't land before slices 2 and 3 are merged:** the Email card's save fails until slice 2 enables `/change-email`, and slice 2 without 3 answers a taken address with a 500. So all three waves land as one.
 
+**On landing:** SendMessage prd-fixes-bug's orchestrator (ListAgents): its B-1222 (verification link with two-factor on skips the code step) waits for `verify-email/route.tsx`.
+
 **Where it stands:** wave 1 (slices 1, 4, 5) starting, 2026-11-29. `risa anchors` lists only things this plan creates.
 
 | Slice | Wave | State   | Merge into `prd/account-security-5` (slice commits) |
