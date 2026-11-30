@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { doseSlotIdFor, entryTodoId, passRoundId, REPEAT_NEEDS_DAY_ISSUE, slotIdReach } from "../db/schema";
 import { createGroup, createUser, createWorld, ok, typeParagraph } from "../../test/fixtures";
@@ -65,9 +65,15 @@ const setup = async () => {
   )!;
   const run = (who: keyof typeof u, actions: unknown[]) =>
     assistantActionService.run(u[who].ctx, group.id, actions, { via: VIA });
+  // Read by id: Postgres promises no order without one, and tests compare whole reads.
   const entriesOf = async () =>
-    getDb().select().from(timelineEntrySchema).where(eq(timelineEntrySchema.groupId, group.id));
-  const todosOf = async () => getDb().select().from(todoSchema).where(eq(todoSchema.groupId, group.id));
+    getDb()
+      .select()
+      .from(timelineEntrySchema)
+      .where(eq(timelineEntrySchema.groupId, group.id))
+      .orderBy(asc(timelineEntrySchema.id));
+  const todosOf = async () =>
+    getDb().select().from(todoSchema).where(eq(todoSchema.groupId, group.id)).orderBy(asc(todoSchema.id));
   return { u, group, recipient, morning, evening, addMedication, provider, run, entriesOf, todosOf };
 };
 
