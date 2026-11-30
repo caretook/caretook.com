@@ -1,9 +1,13 @@
 import type { AllergyState } from "~/lib/medications/allergies";
 
 import { ShieldAlert } from "lucide-react";
-import { allergyText, NO_KNOWN_ALLERGIES, ALLERGIES_NOT_RECORDED } from "~/lib/medications/allergies";
+import { medications } from "@caretook/data/i18n";
+import { allergyText } from "~/lib/medications/allergies";
 import { Button, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { RichText } from "~/lib/i18n/RichText";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 
 /**
  * The recipient's allergies, at the top of the medication list and each
@@ -27,6 +31,8 @@ export function AllergiesRegion({
   canWrite: boolean;
   band?: boolean;
 }) {
+  const t = useText(medications);
+  const words = useWords();
   const recorded = state.kind === "recorded";
   const severe = recorded && state.allergies.some((a) => a.severity === "severe");
   const box = `rounded-box flex items-start gap-2.5 border px-3 py-2 ${
@@ -41,22 +47,22 @@ export function AllergiesRegion({
       <p className="min-w-0 flex-1 text-sm wrap-break-word" data-allergies-text>
         {recorded ? (
           <>
-            <span className="font-semibold">Allergies: </span>
+            <span className="font-semibold">{t("allergies.lead")} </span>
             {state.allergies.map((a, i) => (
               <span key={a.id} data-allergy={a.id} data-severe={a.severity === "severe" ? "" : undefined}>
                 {i > 0 && " · "}
                 {a.severity === "severe" ? (
-                  <strong className="text-error-ink font-semibold">{allergyText(a)}</strong>
+                  <strong className="text-error-ink font-semibold">{allergyText(a, words)}</strong>
                 ) : (
-                  allergyText(a)
+                  allergyText(a, words)
                 )}
               </span>
             ))}
           </>
         ) : state.kind === "none" ? (
-          <span className="font-semibold">{NO_KNOWN_ALLERGIES}</span>
+          <span className="font-semibold">{t("allergies.none")}</span>
         ) : (
-          <span className="text-muted">{ALLERGIES_NOT_RECORDED}</span>
+          <span className="text-muted">{t("allergies.notRecorded")}</span>
         )}
       </p>
       {canWrite && (
@@ -70,20 +76,20 @@ export function AllergiesRegion({
           className="shrink-0"
           data-manage-allergies=""
         >
-          Manage<span className="sr-only"> allergies on the profile</span>
+          <RichText of={medications} k="allergies.manage" parts={{ hidden: <span className="sr-only" /> }} />
         </Button>
       )}
     </>
   );
   if (band) {
     return (
-      <Section aria-label="Allergies" id="allergies" data-allergies={state.kind}>
+      <Section aria-label={t("allergies.title")} id="allergies" data-allergies={state.kind}>
         <div className={box}>{content}</div>
       </Section>
     );
   }
   return (
-    <section aria-label="Allergies" className={box} data-allergies={state.kind}>
+    <section aria-label={t("allergies.title")} className={box} data-allergies={state.kind}>
       {content}
     </section>
   );

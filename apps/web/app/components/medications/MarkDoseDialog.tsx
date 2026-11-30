@@ -2,7 +2,10 @@ import type { MarkStatus } from "./DoseSlotRow";
 
 import { useState } from "react";
 import { MEDICATION_LIMITS, clockTime, medicationTitle } from "@caretook/data/schema";
+import { medications } from "@caretook/data/i18n";
 import { ConfirmDialog, Field } from "~/components/ui";
+import { useMessageText } from "~/lib/i18n/errorText";
+import { useText } from "~/lib/i18n/useText";
 import { usePassLog } from "./usePassLog";
 import type { DoseSlot } from "@caretook/data/schema";
 
@@ -23,20 +26,25 @@ export function MarkDoseDialog({
   groupId: string;
   onClose: () => void;
 }) {
+  const t = useText(medications);
+  const said = useMessageText();
   const { logSlot, busy, error } = usePassLog(groupId);
   const [note, setNote] = useState("");
 
-  const label = marking?.status === "refused" ? "Refused" : "Skipped";
+  const status = marking?.status === "refused" ? "refused" : "skipped";
   return (
     <ConfirmDialog
       open={marking !== null}
       title={
         marking
-          ? `${label}: ${medicationTitle(marking.slot.medication)}, ${clockTime(marking.slot.time)}`
+          ? t(`mark.title.${status}`, {
+              medication: medicationTitle(marking.slot.medication),
+              time: clockTime(marking.slot.time),
+            })
           : ""
       }
-      message={error}
-      confirmLabel={`Mark ${label.toLowerCase()}`}
+      message={said(error)}
+      confirmLabel={t(`mark.confirm.${status}`)}
       confirmDisabled={busy}
       onConfirm={() => {
         if (!marking) return;
@@ -51,7 +59,7 @@ export function MarkDoseDialog({
         onClose();
       }}
     >
-      <Field label="Note" kind="textarea">
+      <Field label={t("mark.note")} kind="textarea">
         {(control) => (
           <textarea
             {...control}
