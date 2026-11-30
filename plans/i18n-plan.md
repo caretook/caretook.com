@@ -10,7 +10,7 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 to 8 are in `dev` (wave 8: 86ce2b71d, PR #514, CI full green, `--no-review`: Codex out of credits; report filed), docs folded.** Wave 9 (35 to 38) merged; its CI run is next (then PR, review, land, docs, rotate). B-1230 (CI component shards close to their 360 s cutoff) is filed; shards 1 and 5 warned in wave 8 (301 s, 324 s). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 to 8 are in `dev` (wave 8: 86ce2b71d, PR #514, CI full green, `--no-review`: Codex out of credits; report filed), docs folded.** Wave 9 (35 to 38) merged (8c324f0c7); CI components run and browser checks (`--changed --base dev`) out; docs folded. Next: PR, review, land, rotate. B-1230 (CI component shards close to their 360 s cutoff) is filed; shards 1 and 5 warned in wave 8 (301 s, 324 s). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
 
 **Plan skeptic:** **go** (s167); the re-split is final, the `assumed` choices need no question.
 
@@ -27,6 +27,8 @@
 **From slice 36:** pass `words` to `formatReading` (`entryDisplay.ts`, `TodayCard.tsx`, `useTodayCard.ts`) and `actionPreview` (`useQuickEntry.ts`: in its `useMemo` dependencies; its assignee "You" and `newItemPreview` are still literal). `visitPrep.ts` and `daySummary.ts` have their own `withUnit` and `en-US` `shown`: use the exported `withUnit` and `vitalNumber` (round an integer field's averages first). Review: "sin medir", "Evac. tipo 4", "Todo dado", "Medicamentos de {{pass}}", bpm and h.
 
 **From slice 38** : **trap:** `MemberItem.tsx` compares `badge === "Primary contact"` for tone and `data-badge`: whoever passes `words` uses `member.is_primary_contact`. `SharingForm.tsx` uses `SHARING_HELP` and `NO_CONTACT_YET` (English): use `useText(careText)`, then delete them. Pass `words` in `MemberItem`, `YourSharing`, `SharingForm`, `EmergencySection`, `EmergencyForm` (its "removed from the list." too), `DetailsSections`, `emergencyPrintSheet`, `contactsSheet`; `callAction`/`textAction` (providers) need `words`, then `memberContactLines` and `emergencyPhoneLines`. App-group code imports `emergencyMatches` and `phones`, never `emergencyList` or `memberContact` as values (docs fold). Review: emergency and sharing wording, "Miembro".
+
+**From wave 9:** sizes `app` 388,104, entry 132,938, root 143,497.
 
 **From slice 37:** pass `words` in `useVisitPrepPreview.ts` (memo dependencies) and the booklet's `visitNotes.tsx` (its aria-label takes `visitText.heading`). `visitPrep.ts`'s `dayText` and `stayTitle` repeat `periodDisplay`'s: merge once those take `words` (slice 48's). A reworded Spanish `heading` also goes in `HEADINGS`, beside the old one. App-group code imports `visitWindow`, not `visitPrep`. Review: "sin registrar", "lectura", "intensidad máxima", "estancias", "síntoma nuevo".
 
