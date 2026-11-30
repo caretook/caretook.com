@@ -353,10 +353,13 @@ describe.each(KINDS)("$kind's pill", ({ kind, Tabs, bar }) => {
         expect(ratio(text, surfaceOf(pill))).toBeGreaterThanOrEqual(4.5);
         const fill = painted(accent ? accentClass(accent, "soft") : "bg-(--nav-current-fill)");
         expect(getComputedStyle(pill).backgroundColor).toBe(fill.backgroundColor);
-        // Without an accent the count is daisyUI's own primary badge.
-        if (accent)
-          for (const badge of bar().querySelectorAll(".badge"))
-            expect(textContrast(badge)).toBeGreaterThanOrEqual(4.5);
+        // Every tab's count, on the bar and on the pill, accented or plain.
+        const badges = [...bar().querySelectorAll(".badge")];
+        expect(badges).toHaveLength(THREE.length);
+        for (const badge of badges) {
+          expect(rgba(getComputedStyle(badge).backgroundColor)[3]).toBe(1);
+          expect(textContrast(badge)).toBeGreaterThanOrEqual(4.5);
+        }
       },
     );
   });
