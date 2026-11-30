@@ -1,4 +1,13 @@
-import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
+import { useEffect } from "react";
+import {
+  isRouteErrorResponse,
+  Links,
+  Meta,
+  Outlet,
+  Scripts,
+  ScrollRestoration,
+  useMatches,
+} from "react-router";
 
 import type { Route } from "./+types/root";
 
@@ -7,6 +16,8 @@ import fontSans from "./fonts/AtkinsonHyperlegibleNext-Variable.woff2?url";
 import { useDocumentCsp } from "./lib/security-headers/csp";
 import { BUILD_APP_ENV, robotsMeta } from "./lib/marketing/noindex";
 import { THEME_SCRIPT } from "./lib/app-shell/theme";
+import { documentLanguage } from "./lib/i18n/documentLanguage";
+import { useLanguage } from "./lib/i18n/useText";
 import { AppLoading } from "./components/brand";
 
 export const links: Route.LinksFunction = () => [
@@ -30,9 +41,19 @@ export function Layout({ children }: { children: React.ReactNode }) {
   // neither, and the nonce is "": browsers hide a nonce attribute's value, so
   // "" is what hydration finds there.
   const { nonce = "", policy } = useDocumentCsp();
+  // A switch of language renders this again, so the route's title follows it.
+  const lang = documentLanguage(
+    useLanguage(),
+    useMatches().map(({ id }) => id),
+  );
+  // Hydration leaves the attribute as it was sent, and a page sent by the
+  // service worker or as a file may have been made in another language.
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
   return (
-    // The theme script sets data-theme before hydration, so React mustn't flag it.
-    <html lang="en" suppressHydrationWarning>
+    // The theme script sets data-theme before hydration (and lang can differ), so React mustn't flag it.
+    <html lang={lang} suppressHydrationWarning>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />

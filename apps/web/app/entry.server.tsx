@@ -16,16 +16,18 @@ import type {
   HandleErrorFunction,
   RouterContextProvider,
 } from "react-router";
+import { I18nextProvider } from "react-i18next";
 import { createReadableStreamFromReadable } from "@react-router/node";
 import { ServerRouter } from "react-router";
 import { isbot } from "isbot";
-import { renderToPipeableStream } from "react-dom/server";
+import { renderToPipeableStream, type RenderToPipeableStreamOptions } from "react-dom/server";
 import { attachDatabasePool, waitUntil } from "@vercel/functions";
 
 import { setCalendarBackgroundRunner, setPoolHook } from "./.server/data";
 import { deployEnvRefusal } from "./.server/deployEnv";
 import { logRenderError, logRequestError } from "./.server/errorLog";
 import { setBackgroundRunner } from "./.server/notifications";
+import { textForRequest, withText } from "./.server/text";
 import { applySecurityHeaders, contentSecurityPolicy, envOptions, newNonce } from "./.server/securityHeaders";
 import { CspContext } from "./lib/security-headers/csp";
 
@@ -101,35 +103,40 @@ export default function handleRequest(
       resolve(new Response(stream, { headers: responseHeaders, status: responseStatusCode }));
     };
 
-    const { pipe, abort } = renderToPipeableStream(
+    const text = textForRequest(request);
+    const document = (
       <CspContext value={csp}>
-        <ServerRouter context={routerContext} url={request.url} nonce={nonce} />
-      </CspContext>,
-      {
-        nonce,
-        onShellReady() {
-          // In every mode, so an error in later content is logged even when the response waits.
-          shellRendered = true;
-          for (const error of renderErrors) logRenderError(error, request);
-          if (!waitForAll) respond();
-        },
-        onAllReady() {
-          if (waitForAll) respond();
-        },
-        onShellError(error: unknown) {
-          // React Router hands the rejection to handleError, then renders the document again
-          // with its error boundary. The held errors were in the document that's thrown away.
-          renderErrors.clear();
-          reject(error instanceof Error ? error : new Error(String(error)));
-        },
-        onError(error: unknown) {
-          responseStatusCode = 500;
-          if (renderErrors.has(error)) return;
-          renderErrors.add(error);
-          if (shellRendered) logRenderError(error, request);
-        },
-      },
+        <I18nextProvider i18n={text}>
+          <ServerRouter context={routerContext} url={request.url} nonce={nonce} />
+        </I18nextProvider>
+      </CspContext>
     );
+    const render = (options: RenderToPipeableStreamOptions) =>
+      withText(text, () => renderToPipeableStream(document, options));
+    const { pipe, abort } = render({
+      nonce,
+      onShellReady() {
+        // In every mode, so an error in later content is logged even when the response waits.
+        shellRendered = true;
+        for (const error of renderErrors) logRenderError(error, request);
+        if (!waitForAll) respond();
+      },
+      onAllReady() {
+        if (waitForAll) respond();
+      },
+      onShellError(error: unknown) {
+        // React Router hands the rejection to handleError, then renders the document again
+        // with its error boundary. The held errors were in the document that's thrown away.
+        renderErrors.clear();
+        reject(error instanceof Error ? error : new Error(String(error)));
+      },
+      onError(error: unknown) {
+        responseStatusCode = 500;
+        if (renderErrors.has(error)) return;
+        renderErrors.add(error);
+        if (shellRendered) logRenderError(error, request);
+      },
+    });
   });
 }
 

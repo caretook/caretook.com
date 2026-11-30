@@ -1,0 +1,4 @@
+# check-areas: languages (lib/i18n and the catalogs). Directory defaults: a new file here needs no rule.
+apps/web/app/lib/i18n/                   sign-in
+apps/web/app/.server/text.ts             sign-in
+packages/data/src/i18n/                  sign-in

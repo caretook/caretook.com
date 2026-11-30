@@ -1,6 +1,7 @@
 import type { i18n } from "i18next";
 import type { Language } from "../db/schema/app-shell/language";
 import type { AnyTranslation, Namespace } from "./namespace";
+import type {} from "./types";
 
 import { createText } from "./create";
 import { auth } from "./en/auth";

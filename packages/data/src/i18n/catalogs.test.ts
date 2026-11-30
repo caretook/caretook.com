@@ -84,13 +84,13 @@ describe("an instance", () => {
   it("falls back to English when the language has no entry", () => {
     const text = serverText("es", { throwOnMissing: true });
     text.addResourceBundle("en", "auth", { onlyEnglish: "English only" }, true);
-    expect(text.t("onlyEnglish", { ns: "auth" })).toBe("English only");
+    expect(text.t("onlyEnglish" as never, { ns: "auth" })).toBe("English only");
   });
 
   it("throws on a missing key where asked to, and shows the key otherwise", () => {
-    expect(() => serverText("en", { throwOnMissing: true }).t("no.such.key", { ns: "auth" })).toThrow(
-      "no.such.key",
-    );
-    expect(serverText("en").t("no.such.key", { ns: "auth" })).toBe("no.such.key");
+    expect(() =>
+      serverText("en", { throwOnMissing: true }).t("no.such.key" as never, { ns: "auth" }),
+    ).toThrow("no.such.key");
+    expect(serverText("en").t("no.such.key" as never, { ns: "auth" })).toBe("no.such.key");
   });
 });

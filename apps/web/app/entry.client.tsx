@@ -7,29 +7,43 @@
 // (lib/app-shell/staleChunk.ts, B-735); not on native, whose chunks ship inside.
 import { startTransition, StrictMode } from "react";
 import { hydrateRoot } from "react-dom/client";
+import { I18nextProvider } from "react-i18next";
 import { HydratedRouter } from "react-router/dom";
 
-import { registerServiceWorker } from "./lib/app-shell/serviceWorkerRegister";
+import { registerServiceWorker, tellWorkerLanguage } from "./lib/app-shell/serviceWorkerRegister";
 import { watchStaleChunks } from "./lib/app-shell/staleChunk";
+import { startLanguage } from "./lib/i18n/language";
+import { deviceText } from "./lib/i18n/text";
 
 // Production only: the dev server reloads for its own reasons (a module that doesn't compile).
 const instrumentations = import.meta.env.PROD ? watchStaleChunks(import.meta.env.BUILD_TARGET, window) : [];
 
-startTransition(() => {
-  hydrateRoot(
-    document,
-    <StrictMode>
-      <HydratedRouter instrumentations={instrumentations} />
-    </StrictMode>,
-  );
-});
+const start = () =>
+  startTransition(() => {
+    hydrateRoot(
+      document,
+      <StrictMode>
+        <I18nextProvider i18n={deviceText}>
+          <HydratedRouter instrumentations={instrumentations} />
+        </I18nextProvider>
+      </StrictMode>,
+    );
+  });
+
+// Another language's text loads first, so the page doesn't flash English; English starts at once.
+const language = startLanguage();
+if (language) void language.then(start);
+else start();
 
 if (import.meta.env.PROD && import.meta.env.BUILD_TARGET === "web" && "serviceWorker" in navigator) {
   const register = () =>
-    registerServiceWorker(navigator.serviceWorker).catch((error: unknown) => {
-      // No worker means no offline reload, nothing worse: say so, don't break the page.
-      console.warn("Service worker registration failed", error);
-    });
+    registerServiceWorker(navigator.serviceWorker)
+      // The worker keeps the language's text for offline, now and after a switch.
+      .then(() => tellWorkerLanguage(navigator.serviceWorker, deviceText))
+      .catch((error: unknown) => {
+        // No worker means no offline reload, nothing worse: say so, don't break the page.
+        console.warn("Service worker registration failed", error);
+      });
   if (document.readyState === "complete") void register();
   else window.addEventListener("load", () => void register(), { once: true });
 }

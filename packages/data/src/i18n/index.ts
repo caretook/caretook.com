@@ -11,6 +11,7 @@ export { createText } from "./create";
 export { auth } from "./en/auth";
 export { common } from "./en/common";
 export { defineNamespace, SOURCE_LANGUAGE } from "./namespace";
+export type { CatalogName, Catalogs } from "./types";
 export type { AnyTranslation, Namespace, Review, Text, Translated, Translation } from "./namespace";
 
 /** The namespaces that load together. */
