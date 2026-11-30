@@ -461,12 +461,12 @@ describe("Remove my last entry", () => {
       const transaction = drizzle.transaction.bind(drizzle);
       let write = () => {};
       const gate = new Promise<void>((resolve) => (write = resolve));
-      vi.spyOn(drizzle, "transaction").mockImplementationOnce(async (run, config) => {
+      const writes = vi.spyOn(drizzle, "transaction").mockImplementationOnce(async (run, config) => {
         await gate;
         return transaction(run, config);
       });
       tap();
-      await waitUntil(() => vi.mocked(drizzle.transaction).mock.calls.length === 1, "the write");
+      await waitUntil(() => writes.mock.calls.length === 1, "the write");
       endPause();
       await device.settle();
       await isPaused();
