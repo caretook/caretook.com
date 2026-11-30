@@ -18,9 +18,10 @@ export const NAME_REQUIRED = "Enter your name.";
 /**
  * Your name, as your care groups see it. Saving needs the server (there's no
  * offline queue): on success the header and the cached user show the new name
- * at once; a refusal or no connection says so and keeps the text.
+ * at once; a refusal or no connection says so and keeps the text. The call
+ * names the user, so it's refused once the session is someone else's.
  */
-export function NameCard({ name }: { name: string | null }) {
+export function NameCard({ userId, name }: { userId: string; name: string | null }) {
   const [value, setValue] = useState(name ?? "");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ActionResult>();
@@ -37,7 +38,7 @@ export function NameCard({ name }: { name: string | null }) {
     }
     setBusy(true);
     try {
-      const saved = await rpc.me.setName({ name: trimmed });
+      const saved = await rpc.me.setName({ name: trimmed }, { context: { forUser: userId } });
       updateSessionUser({ name: saved.name });
       setValue(saved.name);
       setResult({ ok: true });

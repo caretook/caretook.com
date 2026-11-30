@@ -34,18 +34,10 @@ export type CopyEnd = {
 
 /** Whether a copy kept at `keptAt` has waited past its limit (the edge kept). Unknown counts as past it. */
 export const keptCopyExpired = (keptAt: number | null | undefined, now: number): boolean =>
-  keptAt == null || !Number.isFinite(keptAt) || now - keptAt > KEPT_COPY_LIMIT_MS;
+  !Number.isFinite(keptAt) || now - keptAt! > KEPT_COPY_LIMIT_MS;
 
 export const localCopyFate = ({ reason, waiting, keptAt, now = Date.now() }: CopyEnd): CopyFate => {
-  const unsent = waiting > 0;
-  switch (reason) {
-    case "signOut":
-      return unsent ? "ask" : "wipe";
-    case "sessionEnded":
-      return unsent ? "keep" : "wipe";
-    case "otherUser":
-      return "wipe";
-    case "keptCopy":
-      return keptCopyExpired(keptAt, now) ? "wipe" : "keep";
-  }
+  if (reason === "keptCopy") return keptCopyExpired(keptAt, now) ? "wipe" : "keep";
+  if (reason === "otherUser" || !(waiting > 0)) return "wipe";
+  return reason === "signOut" ? "ask" : "keep";
 };

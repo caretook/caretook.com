@@ -1,0 +1,70 @@
+import type { UploadCall } from "./uploader";
+
+import { ORPCError } from "@orpc/client";
+import { sessionChanged } from "../auth/sessionEpoch";
+import { rpc } from "../core/rpc";
+
+// Whose copy this tab has open, checked whenever it exchanges that copy's data
+// with the server. A stale tab keeps its handle on the device's one file while
+// the cookie, and then the file, become someone else's (B-296), and PowerSync's
+// shared worker may ask any open tab to upload or to fetch a token. These
+// checks only refuse: the server and PowerSync still verify the session and
+// the token.
+
+/** localStorage: whose data the device's file holds (`open` and `clear` in ./client write it). */
+export const OWNER_KEY = "caretook:sync-owner";
+
+export const readOwner = () => {
+  try {
+    return localStorage.getItem(OWNER_KEY);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Whether the file is known to hold someone else's data. An unknown owner
+ * (storage blocked, full or cleared) isn't: a device without storage still
+ * syncs, and there the session and token checks alone decide.
+ */
+export const isOthersCopy = (userId: string) => {
+  const owner = readOwner();
+  return owner !== null && owner !== userId;
+};
+
+/** Refuse as the server refuses a lost session, so the queue stays and PowerSync retries after its delay. */
+const refuseOthersCopy = (userId: string) => {
+  if (!isOthersCopy(userId)) return;
+  // This page's session is stale: the next check asks the server.
+  sessionChanged();
+  throw new ORPCError("UNAUTHORIZED");
+};
+
+/**
+ * `sync.upload` for the user whose copy this tab opened: named, so the server
+ * refuses it under anyone else's session, and refused here when the file is
+ * someone else's, before (the changes would be theirs) and after (the answer
+ * would be recorded, and the queue acknowledged, in theirs).
+ */
+export const uploadFor =
+  (userId: string): UploadCall =>
+  async (input) => {
+    refuseOthersCopy(userId);
+    const [answer] = await Promise.allSettled([rpc.sync.upload(input, { context: { forUser: userId } })]);
+    refuseOthersCopy(userId);
+    if (answer.status === "rejected") throw answer.reason;
+    return answer.value;
+  };
+
+/**
+ * Whether a sync token (a JWT) is `userId`'s: its subject, read without
+ * verifying, which is PowerSync's job. One that can't be read isn't.
+ */
+export const isTokenOf = (userId: string, token: string) => {
+  try {
+    const payload = token.split(".")[1]!.replaceAll("-", "+").replaceAll("_", "/");
+    return (JSON.parse(atob(payload)) as { sub?: unknown } | null)?.sub === userId;
+  } catch {
+    return false;
+  }
+};

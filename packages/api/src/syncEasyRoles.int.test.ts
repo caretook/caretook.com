@@ -1,4 +1,4 @@
-import { timelineEntryService } from "@caretook/data";
+import { appointmentSeriesService, timelineEntryService } from "@caretook/data";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../data/test/fixtures";
@@ -159,6 +159,48 @@ describe("sync.upload as an Easy helper", () => {
       place: "Room 2",
       cancelReason: "Therapist away",
       rescheduledTo: later.id,
+    });
+  });
+
+  it("refuses detaching their own series visit, and lands an upload that leaves the flag as it is", async () => {
+    const { helper, caretaker, owner, group, entryRow } = await setup();
+    const id = randomUUID();
+    const event = entryRow({ kind: "event", title: "Physio", details: null, series_detached: 0 });
+    const series = ok(
+      await appointmentSeriesService.create(caretaker.ctx, {
+        groupId: group.id,
+        kind: "event",
+        rule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=TU",
+        startsOn: "2026-11-17",
+        startTime: "04:00",
+        timeZone: "America/Los_Angeles",
+        title: "Physio",
+        durationMinutes: 60,
+        toppedUpThrough: "2027-02-16",
+      }),
+    );
+    const send = async (by: typeof helper.api, op: "PUT" | "PATCH", data: Record<string, unknown>) => {
+      const { results } = await by.sync.upload({ ops: [{ op, table: "timeline_entry", id, data }] });
+      return results.map((r) => (r.status === "rejected" ? r.code : r.status));
+    };
+    expect(await send(helper.api, "PUT", event)).toEqual(["applied"]);
+    // The caretaker makes it repeat: the event becomes the series' first visit.
+    const repeat = { series_id: series.id, series_day: "2026-11-17", series_detached: 0 };
+    expect(await send(clientFor(caretaker.ctx.authUser), "PATCH", repeat)).toEqual(["applied"]);
+
+    expect(await send(helper.api, "PATCH", { series_detached: 1 })).toEqual([
+      "timelineEntryService:loggerOnly",
+    ]);
+    expect(await send(helper.api, "PATCH", { title: "Physio, renamed", series_detached: 1 })).toEqual([
+      "timelineEntryService:loggerOnly",
+    ]);
+    expect(await send(helper.api, "PUT", { ...event, ...repeat, series_detached: 1 })).toEqual(["applied"]);
+    expect(await send(helper.api, "PATCH", { place: "Room 2", series_detached: 0 })).toEqual(["applied"]);
+    expect(ok(await timelineEntryService.getById(owner.ctx, id))).toMatchObject({
+      title: "Physio",
+      place: "Room 2",
+      seriesId: series.id,
+      seriesDetached: false,
     });
   });
 });

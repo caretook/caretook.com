@@ -1,0 +1,69 @@
+import { dropKeptChanges, readChangesKept } from "./keptChanges";
+import { keptCopyExpired } from "./localCopyRules";
+import { readTime, writeItem } from "./storedItem";
+
+// A local copy kept for its owner after the server ended their session with
+// changes still waiting to upload (B-290). The copy
+// stays closed behind sign-in: the same person's next sign-in reopens it and
+// uploads (`open` in lib/sync/client.ts clears the mark), anyone else's wipes
+// it first, and past `KEPT_COPY_LIMIT_MS` the next app start wipes it
+// (`expireKept`, from the /app session check and, through keptCopy.ts, the
+// sign-in page). Part of the app's first load: it must never load anything,
+// least of all what wipes, which its caller hands in.
+
+const KEPT_KEY = "caretook:sync-kept";
+
+/** Whether a kept copy is on the device, and since when (ms; NaN if unreadable). */
+export const readKept = () => readTime(KEPT_KEY);
+
+/**
+ * Mark the local copy as kept now; `null` removes the mark. Without storage no
+ * copy is ever kept (the session's end wipes it).
+ */
+export const writeKept = (at: number | null) => writeItem(KEPT_KEY, at === null ? null : String(at));
+
+/** The session's cached user, for session.ts too. */
+export const USER_KEY = "caretook:session-user";
+/** The database's owner, from sync/ownCopy.ts (too heavy to import here). */
+const OWNER_KEY = "caretook:sync-owner";
+
+/**
+ * Delete settings changes kept without a copy (keptChanges.ts) past the same
+ * limit, but never a signed-in user's: they came back for theirs, and may have
+ * changed them since. Changes with no mark, on a device with no user, owner or
+ * kept copy (a page still open after the wipe wrote them), go at once: nothing
+ * says how long they've waited.
+ */
+const expireKeptChanges = (now: number) => {
+  try {
+    const keptAt = readChangesKept();
+    const user = localStorage.getItem(USER_KEY);
+    if (keptAt === null) {
+      if (user === null && readKept() === null && localStorage.getItem(OWNER_KEY) === null)
+        dropKeptChanges(null);
+      return;
+    }
+    if (!keptCopyExpired(keptAt, now)) return;
+    const id = user === null ? null : (JSON.parse(user) as { id?: unknown } | null)?.id;
+    dropKeptChanges(typeof id === "string" ? id : null);
+  } catch {
+    // Storage unavailable: nothing is kept.
+  }
+};
+
+/**
+ * Wipe a kept copy that has waited past its limit (the whole device, through
+ * session.ts's `wipeDevice`), and first the settings changes kept without one. Resolves
+ * whether it wiped the copy. Nothing kept: nothing to do.
+ */
+export const expireKept = async (
+  wipeDevice: () => Promise<void>,
+  now: number = Date.now(),
+): Promise<boolean> => {
+  expireKeptChanges(now);
+  const keptAt = readKept();
+  if (keptAt === null || !keptCopyExpired(keptAt, now)) return false;
+  await wipeDevice();
+  writeKept(null);
+  return true;
+};

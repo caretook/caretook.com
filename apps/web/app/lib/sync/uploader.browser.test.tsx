@@ -199,6 +199,32 @@ describe("uploadQueued", () => {
     expect(await recorded(d)).toEqual([]);
   });
 
+  test("a 401 (no session, or another person's) keeps the queue and records nothing", async () => {
+    const d = await open();
+    await d.powersync.execute(
+      `INSERT INTO timeline_entry (id, group_id, recipient_id, kind, occurred_at, title)
+       VALUES (?, ?, ?, 'note', '2027-06-09T12:00:00.000000Z', 'Walk')`,
+      [ENTRY, TEST_GROUP.id, TEST_RECIPIENT.id],
+    );
+    const before = await queuedWrites(d);
+    const refused = new ORPCError("UNAUTHORIZED");
+    let calls = 0;
+    const call: UploadCall = () => {
+      calls++;
+      return Promise.reject(refused);
+    };
+    await expect(uploadQueued(d.powersync, call)).rejects.toBe(refused);
+    expect(calls).toBe(1);
+    expect(await queuedWrites(d)).toEqual(before);
+    expect(await recorded(d)).toEqual([]);
+
+    // The session is theirs again: the same queue goes out.
+    const back = server((op) => ({ id: op.id, status: "applied" }));
+    await uploadQueued(d.powersync, back.call);
+    expect(back.sent[0]?.ops.map((op) => op.id)).toEqual([ENTRY]);
+    expect(await queuedWrites(d)).toEqual([]);
+  });
+
   test("the records are gone after the device is wiped (sign-out's clear)", async () => {
     const d = await open();
     await d.powersync.execute(
@@ -440,6 +466,17 @@ describe("uploadQueued: a request refused as a whole with a 400 (B-374)", () => 
     const outage = new ORPCError("INTERNAL_SERVER_ERROR");
     const { call, sent } = strictServer((n) => (n === 2 ? Promise.reject(outage) : null));
     await expect(uploadQueued(d.powersync, call)).rejects.toBe(outage);
+    expect(sent).toHaveLength(3);
+    expect(await queuedIds(d)).toEqual([NOTES[1]!.id, NOTES[2]!.id]);
+    expect(await recorded(d)).toEqual([]);
+  });
+
+  test("a 401 on the second single-op resend keeps it and what follows queued, and records nothing", async () => {
+    const d = await open();
+    await queueNotes(d, ["One", MALFORMED, "Three"]);
+    const refused = new ORPCError("UNAUTHORIZED");
+    const { call, sent } = strictServer((n) => (n === 2 ? Promise.reject(refused) : null));
+    await expect(uploadQueued(d.powersync, call)).rejects.toBe(refused);
     expect(sent).toHaveLength(3);
     expect(await queuedIds(d)).toEqual([NOTES[1]!.id, NOTES[2]!.id]);
     expect(await recorded(d)).toEqual([]);

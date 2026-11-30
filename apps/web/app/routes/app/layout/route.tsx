@@ -3,6 +3,7 @@ import type { Route } from "./+types/route";
 import type { GroupContext } from "~/lib/app-shell/groupContext";
 
 import { common, frame } from "@caretook/data/i18n";
+import { useLayoutEffect } from "react";
 import { isRouteErrorResponse, Link, Outlet, useLocation, useParams, useRouteLoaderData } from "react-router";
 import { Search } from "lucide-react";
 import { FullLogo } from "~/components/brand";
@@ -15,7 +16,7 @@ import { enterApp } from "~/lib/i18n/language";
 import { useSavedLanguage } from "~/lib/i18n/savedLanguage";
 import { useText } from "~/lib/i18n/useText";
 import { isFirstSyncPending } from "~/lib/sync/firstSync";
-import { requireSession, sessionContext } from "~/lib/auth/session";
+import { holdPage, requireSession, sessionContext } from "~/lib/auth/session";
 import { Announcement } from "./Announcement";
 import { GroupMenu } from "./GroupMenu";
 import { JotButton } from "./JotButton";
@@ -87,6 +88,8 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
 export default function AppLayout({ loaderData }: Route.ComponentProps) {
   const t = useText(frame);
   const { user } = loaderData;
+  // Another person's session, whichever check finds it, replaces this page.
+  useLayoutEffect(() => holdPage(user.id), [user.id]);
   useSavedLanguage(user.id);
   const { groupId } = useParams();
   const { pathname } = useLocation();
@@ -154,6 +157,8 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   const t = useText(frame);
   const shared = useText(common);
+  // In the frame's place: the loader's user is still the first person's behind it.
+  useLayoutEffect(() => holdPage(), []);
   // A new device that hasn't got the group yet (lib/sync/firstSync.ts).
   if (isFirstSyncPending(error)) return <FirstSyncPending />;
   const notFound = isRouteErrorResponse(error) && error.status === 404;

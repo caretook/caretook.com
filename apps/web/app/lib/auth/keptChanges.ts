@@ -1,3 +1,5 @@
+import { readTime, writeItem } from "./storedItem";
+
 // A person's own unsent settings, avatar and calendar changes, kept on the
 // device after the server ended their session with nothing waiting to upload
 // (with changes waiting, the whole copy is kept instead: keptCopy.ts). The rest
@@ -6,24 +8,23 @@
 // them, and so does the limit (`expireKeptCopy`) or a sign-out. A mark says
 // since when. Light: the sign-in page imports it.
 
-/** The prefixes in me.ts, myAvatar.ts and calendarSettings.ts: `<userId>`, or `<userId>:<groupId>` for a calendar's. */
-const PENDING_PREFIXES = [
-  "caretook:settings-pending:",
-  "caretook:avatar-pending:",
-  "caretook:calendar-pending:",
-];
+/**
+ * The unsent changes' keys in me.ts, myAvatar.ts and calendarSettings.ts, up to
+ * the owner's whole id: `<userId>`, or `<userId>:<groupId>` for a calendar's.
+ */
+const PENDING_KEY = /^caretook:(?:settings|avatar|calendar)-pending:([^:]*)/;
 
 const MARK_KEY = "caretook:pending-kept";
 
-/** Whole ids only: one id that starts another's isn't its owner. */
-const isOf = (key: string, userId: string) =>
-  PENDING_PREFIXES.some((prefix) => key === prefix + userId || key.startsWith(`${prefix}${userId}:`));
+/** Whose unsent change the key holds; undefined for any other key. */
+const ownerOf = (key: string) => PENDING_KEY.exec(key)?.[1];
 
 /** The unsent changes on the device: `of` one person, or everyone's. Throws where storage does. */
 const pendingKeys = (of?: string) =>
-  Object.keys(localStorage).filter((key) =>
-    of === undefined ? PENDING_PREFIXES.some((prefix) => key.startsWith(prefix)) : isOf(key, of),
-  );
+  Object.keys(localStorage).filter((key) => {
+    const owner = ownerOf(key);
+    return owner !== undefined && (of === undefined || owner === of);
+  });
 
 /** The unsent changes with their values: `of` one person, or everyone's. */
 export const pendingEntries = (of?: string): [string, string][] => {
@@ -35,22 +36,9 @@ export const pendingEntries = (of?: string): [string, string][] => {
 };
 
 /** Since when changes are kept (ms; NaN if unreadable), or null with none kept. */
-export const readChangesKept = (): number | null => {
-  try {
-    const raw = localStorage.getItem(MARK_KEY);
-    return raw === null ? null : Number(raw);
-  } catch {
-    return null;
-  }
-};
+export const readChangesKept = () => readTime(MARK_KEY);
 
-export const clearChangesKept = () => {
-  try {
-    localStorage.removeItem(MARK_KEY);
-  } catch {
-    // Without storage nothing is kept.
-  }
-};
+export const clearChangesKept = () => writeItem(MARK_KEY, null);
 
 /**
  * Mark the person's unsent changes as kept now (an earlier mark stands: the
@@ -70,7 +58,7 @@ export const markChangesKept = (userId: string): boolean => {
 export const dropKeptChanges = (userId: string | null) => {
   try {
     const keys = pendingKeys();
-    const others = keys.filter((key) => userId === null || !isOf(key, userId));
+    const others = keys.filter((key) => ownerOf(key) !== userId);
     for (const key of others) localStorage.removeItem(key);
     if (others.length === keys.length) localStorage.removeItem(MARK_KEY);
   } catch {
