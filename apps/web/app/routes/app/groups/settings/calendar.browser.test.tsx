@@ -2,6 +2,7 @@ import type { DeviceRoute } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 import type { CalendarSettings } from "~/lib/calendars/calendarSettings";
 
+import { settings } from "@caretook/data/i18n";
 import { DETAILS_CONSENT_TEXT, DETAILS_CONSENT_VERSION } from "@caretook/data/schema";
 import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -125,6 +126,9 @@ const consent = () => page.getByRole("switch", { name: "Include titles, places a
 const cardHeadings = () =>
   [...document.querySelectorAll("main section.card h2")].map((h) => h.textContent.trim());
 const section = (id: string) => document.querySelector(`main [data-section="${id}"]`);
+
+/** The API's answer once the session is gone. */
+const signedOut = () => refusal("permissions:unauthenticated");
 
 beforeEach(() => forgetCalendarSettings());
 
@@ -259,6 +263,19 @@ describe("Calendar & reminders", () => {
       .poll(() => document.querySelector("main [data-details-agreed]")?.textContent)
       .toContain("18 Nov 2026");
     await expect.element(consent()).toBeChecked();
+  });
+
+  test("a change made with the session gone is kept on the device, with no error", async () => {
+    const server = calendarServer("caretaker");
+    server.api["calendars.settings.update"] = signedOut;
+    await open({ api: server.api });
+    await userEvent.click(consent());
+    await expect.element(page.getByText(settings.text.saved.pendingPage)).toBeVisible();
+    await expect.element(consent()).toBeChecked();
+    expect(page.getByRole("alert").elements()).toHaveLength(0);
+    expect(localStorage.getItem(`caretook:calendar-pending:${TEST_USER.id}:${TEST_GROUP.id}`)).toBe(
+      JSON.stringify(AGREE),
+    );
   });
 
   test("loaded offline, it shows this device's copy, and sends a change made then when back online", async () => {

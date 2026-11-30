@@ -29,7 +29,9 @@ export default {
     },
     saved: {
       done: "Se guardó.",
-      pending: "Se guardó en este dispositivo. Se sincronizará cuando vuelvas a tener conexión.",
+      pending: "Se guardó en este dispositivo. Se sincronizará cuando tengas conexión y la sesión iniciada.",
+      pendingPage:
+        "Se guardó en este dispositivo. Se enviará cuando esta página vuelva a cargarse con conexión y la sesión iniciada.",
       failed: "No se pudo guardar. Vuelve a intentarlo.",
     },
     notSet: "Sin especificar",

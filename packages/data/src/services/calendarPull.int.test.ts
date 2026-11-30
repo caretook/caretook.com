@@ -32,8 +32,15 @@ import * as calendarSyncService from "./calendarSyncService";
 import * as careGroupMemberService from "./careGroupMemberService";
 import * as googleConnectionService from "./googleConnectionService";
 import { lockMember } from "./googleRun";
+import * as noteDocumentService from "./noteDocumentService";
 import * as todoService from "./todoService";
 import * as timelineEntryService from "./timelineEntryService";
+
+// The real service, whose document create a test can make fail once.
+vi.mock(import("./noteDocumentService"), async (importOriginal) => {
+  const real = await importOriginal();
+  return { ...real, create: vi.fn(real.create) };
+});
 
 // Google Calendar pull, against the in-memory fake
 // playing the member in Google: moves, deletes and new events come back and
@@ -628,6 +635,240 @@ describe("what the member can't do", () => {
     expect(await done(theirs.id)).toBeNull();
     expect(eventOf(conn, `todo:${todo.id}`).status).toBe("confirmed");
     expect(eventOf(conn, `todo:${theirs.id}`).status).toBe("confirmed");
+  });
+});
+
+describe("an Easy helper", () => {
+  const easySetup = async () => {
+    const {
+      u: { owner, caretaker, easy_helper: helper },
+      group,
+      membershipOf,
+    } = await createWorld({ members: ["caretaker", "easy_helper"] });
+    const event = async (who: typeof owner, title: string) =>
+      ok(
+        await timelineEntryService.create(who.ctx, {
+          groupId: group.id,
+          kind: "event",
+          title,
+          occurredAt: inDays(1),
+          endsAt: inDays(1, 18),
+          timeZone: LA,
+          details: null,
+        }),
+      )!;
+    return { owner, caretaker, helper, group, membershipOf, event };
+  };
+  const eyeExam = (conn: GoogleCalendarConnection, days = 4) =>
+    google.user.create(conn.calendarId, {
+      summary: "Eye exam",
+      start: timed(inDays(days, 20)),
+      end: timed(inDays(days, 21)),
+    });
+  const eyeExams = (groupId: string) =>
+    getDb()
+      .select()
+      .from(timelineEntrySchema)
+      .where(and(eq(timelineEntrySchema.groupId, groupId), eq(timelineEntrySchema.title, "Eye exam")));
+  const documentsIn = (groupId: string) =>
+    getDb().select().from(noteDocumentSchema).where(eq(noteDocumentSchema.groupId, groupId));
+  const linksOfEvent = (conn: GoogleCalendarConnection, googleEventIdOf: string) =>
+    getDb()
+      .select()
+      .from(googleEventLinkSchema)
+      .where(
+        and(
+          eq(googleEventLinkSchema.connectionId, conn.id),
+          eq(googleEventLinkSchema.googleEventId, googleEventIdOf),
+        ),
+      );
+  const move = (conn: GoogleCalendarConnection, id: string, occurredAt: string, hours = 2) => {
+    const start = plusHours(occurredAt, hours);
+    google.user.move(conn.calendarId, googleEventId(`entry:${id}`), timed(start), timed(plusHours(start, 1)));
+    return start;
+  };
+  const googleStart = (conn: GoogleCalendarConnection, uid: string) =>
+    ms((eventOf(conn, uid).start as { dateTime: string }).dateTime);
+
+  it("keeps their new Google event: theirs, with its document, tagged by the push, and movable", async () => {
+    const { helper, group } = await easySetup();
+    const conn = await connect(helper, group.id);
+    await pull(conn);
+    const made = eyeExam(conn);
+    expect(await pull(conn)).toMatchObject({ applied: 1, overwritten: 0 });
+
+    const [entry, ...more] = await eyeExams(group.id);
+    expect(more).toEqual([]);
+    expect(entry).toMatchObject({ kind: "event", createdBy: helper.user.id, timeZone: LA });
+    expect(ms(entry!.occurredAt)).toBe(ms(inDays(4, 20)));
+    expect(await documentsIn(group.id)).toMatchObject([{ id: entry!.id, createdBy: helper.user.id }]);
+    const [linked] = await linksOfEvent(conn, made.id);
+    expect(linked!.itemUid).toBe(`entry:${entry!.id}`);
+    expect(linked!.pushedHash).not.toBe("");
+    expect(google.event(conn.calendarId, made.id)).toMatchObject({
+      status: "confirmed",
+      summary: "Event for Pat Example",
+      privateProperties: { [UID_PROPERTY]: `entry:${entry!.id}` },
+    });
+    // Our tag comes back as an echo, and it isn't taken in twice.
+    expect(await pull(conn)).toMatchObject({ applied: 0, overwritten: 0 });
+
+    const movedTo = inDays(5, 20);
+    google.user.move(conn.calendarId, made.id, timed(movedTo), timed(inDays(5, 21)));
+    expect(await pull(conn)).toMatchObject({ applied: 1, overwritten: 0 });
+    expect(ms((await entryRow(entry!.id)).occurredAt)).toBe(ms(movedTo));
+    expect(await eyeExams(group.id)).toHaveLength(1);
+  });
+
+  it("keeps their new event that only the daily catch-up sees", async () => {
+    const { helper, group } = await easySetup();
+    const conn = await connect(helper, group.id);
+    const first = new Date(Date.now() - 40 * DAY);
+    eyeExam(conn, 360);
+    expect(await pull(conn, first)).toMatchObject({ applied: 0, overwritten: 0 });
+    expect(await pull(conn)).toMatchObject({ applied: 1, overwritten: 0 });
+    expect(await eyeExams(group.id)).toMatchObject([{ createdBy: helper.user.id }]);
+  });
+
+  it("applies a move of an event they created", async () => {
+    const { helper, group, event } = await easySetup();
+    const mine = await event(helper, "Walk in the park");
+    const conn = await connect(helper, group.id);
+    await pull(conn);
+    const start = move(conn, mine.id, mine.occurredAt);
+    expect(await pull(conn)).toMatchObject({ applied: 1, overwritten: 0 });
+    const row = await entryRow(mine.id);
+    expect(ms(row.occurredAt)).toBe(ms(start));
+    expect(row.updatedBy).toBe(helper.user.id);
+    expect(googleStart(conn, `entry:${mine.id}`)).toBe(ms(start));
+  });
+
+  it("puts back their move of someone else's event", async () => {
+    const { owner, helper, group, event } = await easySetup();
+    const theirs = await event(owner, "Dialysis");
+    const conn = await connect(helper, group.id);
+    await pull(conn);
+    move(conn, theirs.id, theirs.occurredAt);
+    expect(await pull(conn)).toMatchObject({ applied: 0, overwritten: 1 });
+    const row = await entryRow(theirs.id);
+    expect(ms(row.occurredAt)).toBe(ms(theirs.occurredAt));
+    expect(row.updatedBy).toBe(owner.user.id);
+    expect(googleStart(conn, `entry:${theirs.id}`)).toBe(ms(theirs.occurredAt));
+  });
+
+  it("puts back their delete of any event, their own too", async () => {
+    const { owner, helper, group, event } = await easySetup();
+    const entries = [await event(owner, "Dialysis"), await event(helper, "Walk in the park")];
+    const conn = await connect(helper, group.id);
+    await pull(conn);
+    for (const { id } of entries) google.user.delete(conn.calendarId, googleEventId(`entry:${id}`));
+    expect(await pull(conn)).toMatchObject({ applied: 0, overwritten: 2 });
+    for (const { id } of entries) {
+      expect(await entryRow(id)).toMatchObject({ cancelledAt: null, deletedAt: null });
+      expect(eventOf(conn, `entry:${id}`).status).toBe("confirmed");
+    }
+  });
+
+  it("puts back their move of a visit of a series they made as a caretaker", async () => {
+    const { owner, caretaker, group, membershipOf } = await easySetup();
+    const series = ok(
+      await appointmentSeriesService.create(caretaker.ctx, {
+        groupId: group.id,
+        kind: "event",
+        rule: "FREQ=DAILY;INTERVAL=1;COUNT=2",
+        startsOn: inDays(2).slice(0, 10),
+        startTime: "09:00",
+        timeZone: LA,
+        title: "Physical therapy",
+        durationMinutes: 60,
+        toppedUpThrough: null,
+      }),
+    );
+    const { id: membershipId } = await membershipOf(caretaker);
+    ok(await careGroupMemberService.updateRole(owner.ctx, { id: membershipId, role: "easy_helper" }));
+    const conn = await connect(caretaker, group.id);
+    await pull(conn);
+    const [visit] = await getDb()
+      .select()
+      .from(timelineEntrySchema)
+      .where(eq(timelineEntrySchema.seriesId, series.id));
+    expect(visit!.createdBy).toBe(caretaker.user.id);
+    move(conn, visit!.id, visit!.occurredAt);
+    expect(await pull(conn)).toMatchObject({ applied: 0, overwritten: 1 });
+    const row = await entryRow(visit!.id);
+    expect(row.seriesDetached).toBe(false);
+    expect(ms(row.occurredAt)).toBe(ms(visit!.occurredAt));
+    expect(googleStart(conn, `entry:${visit!.id}`)).toBe(ms(visit!.occurredAt));
+  });
+
+  it("puts back their move of a todo, even one assigned to them", async () => {
+    const { owner, helper, group } = await easySetup();
+    const dueOn = inDays(3).slice(0, 10);
+    const todo = ok(
+      await todoService.create(owner.ctx, {
+        groupId: group.id,
+        title: "Pick up groceries",
+        dueOn,
+        assigneeId: helper.user.id,
+      }),
+    )!;
+    const conn = await connect(helper, group.id);
+    await pull(conn);
+    const uid = `todo:${todo.id}`;
+    google.user.move(
+      conn.calendarId,
+      googleEventId(uid),
+      { date: inDays(5).slice(0, 10) },
+      { date: inDays(6).slice(0, 10) },
+    );
+    expect(await pull(conn)).toMatchObject({ applied: 0, overwritten: 1 });
+    expect(ok(await todoService.getById(owner.ctx, todo.id))).toMatchObject({ dueOn });
+    expect(eventOf(conn, uid).start).toEqual({ date: dueOn });
+  });
+
+  it("puts back everything by an Easy viewer, even a move of an event they made as a helper", async () => {
+    const { owner, helper, group, event, membershipOf } = await easySetup();
+    const mine = await event(helper, "Walk in the park");
+    const { id } = await membershipOf(helper);
+    ok(await careGroupMemberService.updateRole(owner.ctx, { id, role: "easy_viewer" }));
+    const conn = await connect(helper, group.id);
+    await pull(conn);
+    move(conn, mine.id, mine.occurredAt);
+    const made = eyeExam(conn);
+    expect(await pull(conn)).toMatchObject({ applied: 0, overwritten: 2 });
+    expect(ms((await entryRow(mine.id)).occurredAt)).toBe(ms(mine.occurredAt));
+    expect(await eyeExams(group.id)).toEqual([]);
+    expect(google.event(conn.calendarId, made.id)!.status).toBe("cancelled");
+  });
+
+  it("leaves no entry when its document is refused: the new event is put back", async () => {
+    const { helper, group } = await easySetup();
+    const conn = await connect(helper, group.id);
+    await pull(conn);
+    const made = eyeExam(conn);
+    vi.mocked(noteDocumentService.create).mockResolvedValueOnce(
+      newError({ code: "noteDocumentService:wrongKind" }),
+    );
+    expect(await pull(conn)).toMatchObject({ applied: 0, overwritten: 1 });
+    expect(await eyeExams(group.id)).toEqual([]);
+    expect(await documentsIn(group.id)).toEqual([]);
+    expect(google.event(conn.calendarId, made.id)!.status).toBe("cancelled");
+    expect(await linksOfEvent(conn, made.id)).toEqual([]);
+  });
+
+  it("leaves no entry when its document fails for now, and takes the event on the next pull", async () => {
+    const { helper, group } = await easySetup();
+    const conn = await connect(helper, group.id);
+    await pull(conn);
+    const made = eyeExam(conn);
+    vi.mocked(noteDocumentService.create).mockResolvedValueOnce(newError({ code: "calendarSyncService:db" }));
+    const failed = await calendarPullService.pullConnection(await connectionRow(conn.id), { client: google });
+    expect(isError(failed) && failed.code).toBe("calendarSyncService:db");
+    expect(await eyeExams(group.id)).toEqual([]);
+    expect(google.event(conn.calendarId, made.id)!.status).toBe("confirmed");
+    expect(await pull(conn)).toMatchObject({ applied: 1, overwritten: 0 });
+    const [entry] = await eyeExams(group.id);
+    expect(await documentsIn(group.id)).toMatchObject([{ id: entry!.id }]);
   });
 });
 

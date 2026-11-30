@@ -1,8 +1,10 @@
 import type { CalendarSaveStatus } from "./useCalendarSave";
 
+import { settings } from "@caretook/data/i18n";
 import { useState } from "react";
 import { Button, Message } from "~/components/ui";
 import { reloadToLatest } from "~/lib/app-shell/serviceWorkerRegister";
+import { useText } from "~/lib/i18n/useText";
 
 /** Loads the current version of the app, for a refusal only that can fix. */
 function ReloadButton() {
@@ -22,14 +24,15 @@ function ReloadButton() {
 
 /** How a card's last save went (`useCalendarSave`). */
 export function CalendarSaveLine({ status }: { status: CalendarSaveStatus | null }) {
+  const t = useText(settings);
   return (
     <div className="min-h-5">
       <Message>{status?.kind === "saving" && "Saving…"}</Message>
       <Message tone="success">
         {status?.kind === "saved"
-          ? "Saved."
+          ? t("saved.done")
           : status?.kind === "pending"
-            ? "Saved on this device. It's sent when you're back online."
+            ? t("saved.pendingPage")
             : null}
       </Message>
       {status?.kind === "failed" && <Message tone="error">{status.error}</Message>}

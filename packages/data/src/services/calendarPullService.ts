@@ -13,6 +13,7 @@ import {
   careRecipientSchema,
   googleCalendarConnectionSchema as connection,
   googleEventLinkSchema as link,
+  timelineEntrySchema,
 } from "../db/schema";
 import { ERRORS } from "../errors/constants";
 import { isError, newError } from "../errors";
@@ -105,7 +106,7 @@ const overwrite = (
   dbFails(() =>
     existing
       ? tx.update(link).set({ pushedHash: "", updatedBy: SYSTEM }).where(eq(link.id, existing.id))
-      : // A viewer's new event: a link to no item, which the push deletes.
+      : // A refused new event (a viewer's): a link to no item, which the push deletes.
         tx
           .insert(link)
           .values({
@@ -322,6 +323,22 @@ const groupState = async (groupId: string, now: Date) => {
 };
 
 /**
+ * Who created the entries behind `items`, by entry id. Read here rather than
+ * carried on a `CalendarItem`, which the feed, the push and devices share.
+ */
+const creators = async (items: readonly CalendarItem[]): Promise<Map<string, string | null> | AppError> => {
+  const ids = items.filter((item) => item.source.type === "entry").map((item) => item.source.id);
+  if (!ids.length) return new Map();
+  const rows = await dbFails(() =>
+    getDb()
+      .select({ id: timelineEntrySchema.id, createdBy: timelineEntrySchema.createdBy })
+      .from(timelineEntrySchema)
+      .where(inArray(timelineEntrySchema.id, ids)),
+  );
+  return isError(rows) ? rows : new Map(rows.map((row) => [row.id, row.createdBy]));
+};
+
+/**
  * Pull one connection now: list Google's changes since its sync token,
  * apply them as the member, and keep Google's new token. A refused token or
  * a missing calendar stops the connection (recorded); a passing failure is
@@ -383,6 +400,15 @@ const runPull = async (
   const byEvent = new Map(links.map((l) => [l.googleEventId, l]));
   const byUid = new Map(links.map((l) => [l.itemUid, l]));
 
+  const found = (change: GoogleEvent) => {
+    const uid = eventUid(change);
+    return byEvent.get(change.id) ?? (uid ? byUid.get(uid) : undefined) ?? null;
+  };
+  const createdBy = await creators(
+    listed.events.flatMap((change) => state.items.get(found(change)?.itemUid ?? "") ?? []),
+  );
+  if (isError(createdBy)) return createdBy;
+
   const result = {
     status: "pulled" as const,
     changes: listed.events.length,
@@ -393,14 +419,16 @@ const runPull = async (
   };
   let failure: AppError | null = null;
   for (const change of listed.events) {
-    const uid = eventUid(change);
-    const found = byEvent.get(change.id) ?? (uid ? byUid.get(uid) : undefined) ?? null;
+    const existing = found(change);
+    const item = existing ? (state.items.get(existing.itemUid) ?? null) : null;
     const plan = (role: GroupRoleName) =>
       interpretGoogleChange({
         change,
-        link: found,
-        item: found ? (state.items.get(found.itemUid) ?? null) : null,
+        link: existing,
+        item,
         role,
+        userId: conn.userId,
+        createdBy: item && createdBy.get(item.source.id),
         now,
         timeZone: state.timeZone,
       });
@@ -409,7 +437,7 @@ const runPull = async (
       result.ignored++;
       continue;
     }
-    const outcome = await takeChange(conn, plan, found, change, now);
+    const outcome = await takeChange(conn, plan, existing, change, now);
     if (outcome === ENDED) return ENDED;
     if (isError(outcome)) {
       failure = outcome;

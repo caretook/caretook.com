@@ -363,18 +363,23 @@ const send = async (
 /**
  * Change some settings: cached and marked pending at once, then sent, after
  * any change made before it. Resolves `"saved"` when the server has them, or
- * `"pending"` when offline or unanswered (the next online `loadSettings` sends
- * them), and at a sign-out that comes before its turn (it's never sent from
- * here). Any other failure rejects with the API's error (use `toActionResult`
- * for a form); a refused change is no longer pending, though the cache keeps
- * it until the next load.
+ * `"pending"` when offline or unanswered, or when the session is lost (the next
+ * online, signed-in `loadSettings` sends them), and at a sign-out that comes
+ * before its turn (it's never sent from here). Any other failure rejects with
+ * the API's error (use `toActionResult` for a form); a refused change is no
+ * longer pending, though the cache keeps it until the next load.
  */
 export const saveSettings = async (userId: string, change: SettingsChange): Promise<"saved" | "pending"> => {
   const queued: Queued = { change, under: readPending(userId) ?? {} };
   writeJson(pendingKey(userId), merge(queued.under, change));
   cacheSettings(userId, change);
-  const outcome = await inOrder(userId, queued, () => send(userId, queued));
-  return outcome === "sent" ? "saved" : "pending";
+  try {
+    const outcome = await inOrder(userId, queued, () => send(userId, queued));
+    return outcome === "sent" ? "saved" : "pending";
+  } catch (e) {
+    if (isSignedOut(e)) return "pending";
+    throw e;
+  }
 };
 
 /**

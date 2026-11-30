@@ -22,7 +22,11 @@ export const settings = defineNamespace("settings", {
   // How a save went, on every settings page.
   saved: {
     done: "Saved.",
-    pending: "Saved on this device. It'll sync when you're back online.",
+    // Offline, or the session ended: true of both.
+    pending: "Saved on this device. It'll sync when you're online and signed in.",
+    // A change only its own page sends (Calendar & reminders).
+    pendingPage:
+      "Saved on this device. It's sent when this page next loads while you're online and signed in.",
     failed: "Couldn't save that. Try again.",
   },
   notSet: "Not set",
