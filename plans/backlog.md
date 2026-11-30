@@ -276,7 +276,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1154 | change | staging | fixes-ui | prd/fixes-ui | Pull to refresh on phones: the header and footer navs stay fixed while the page pulls down, which… |
 | B-1156 | bug | landed | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/groups/medications/print/print.browser.test.tsx: the weekly chart Next, Previous and … |
 | B-1157 | change | landed | fixes-ui | prd/fixes-ui | Hide the empty Timeline's 'Add an entry' button from Viewers: it opens Jot, where they get the reader refusal |
-| B-1158 | chore | in-progress | fixes-nit | prd/fixes-nit | Share useSubmitOnce: lift it out of routes/account/AuthCard.tsx so the two-factor card uses it instead of its own busy guard |
+| B-1158 | chore | ready | fixes-nit | prd/fixes-nit | Share useSubmitOnce: lift it out of routes/account/AuthCard.tsx so the two-factor card uses it instead of its own busy guard |
 | B-1159 | feature | triaged | med-intervals-3 |  | Interval Med times, part 3: one current-round rule (due now, else the next) for the lookups that pick a round by passId alone (give_pass passDoses, the device's quick-entry give-pass, useQuickEntryPasses, the Dose sheet's asked, log_past_doses roundOf), and the Med time form's Every few hours (B-981, split by the user a561) |
 | B-1160 | feature | triaged | med-intervals-4 |  | As-needed Med times: a Med time given as needed, its medications together (B-981's other half, split by the user a561) |
 | B-1161 | bug | landed | fixes-ui | prd/fixes-ui | Sign-in two-factor step: a locked account (ACCOUNT_TEMPORARILY_LOCKED, 15 minutes) shows the generic 'wait a minute' message |
@@ -1365,10 +1365,10 @@ Asked, unanswered: write to-do rather than todo in the examples; the group's own
 
 ### B-1158 · chore · Share useSubmitOnce: lift it out of routes/account/AuthCard.tsx so the two-factor card uses it instead of its own busy guard
 
-- status: in-progress
+- status: ready
 - prd: fixes-nit
 - owner: prd/fixes-nit
-- commit:
+- commit: 6f322d158
 
 - 2026-11-29 (prd/account-security-4): From account-security-4 slice 3: useTwoFactor.ts keeps its own one-request-at-a-time ref because useSubmitOnce is route-local and submits to a route action. One shared double-tap guard per the one-control rule.
 - 2026-11-29 (prd/fixes-nit): fixes-nit orchestrator: held for a later wave; useTwoFactor.ts isn't in dev yet and account-security-4 is running with settings/account/ and sign-in.tsx hot.
