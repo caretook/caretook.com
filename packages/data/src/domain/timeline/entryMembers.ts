@@ -1,0 +1,92 @@
+import type { EntryMemberRole } from "../../db/schema/timeline/entryMember";
+import type { TimelineEntryKind } from "../../db/schema/timeline/timelineEntry";
+
+// The people on an entry: which roles fit it, and who holds each. Pure and
+// client-safe: the service, the device's writes and the screens all ask these.
+// `peopleOf` is the one place that applies the default Gave and Measured
+// (whoever logged the entry); nothing stores it.
+
+/** The roles that fit a kind, in display order. */
+const KIND_ROLES: Readonly<Partial<Record<TimelineEntryKind, readonly EntryMemberRole[]>>> = {
+  event: ["going", "driver", "with", "phoneSupport"],
+  note: ["with", "phoneSupport"],
+  symptom: ["with"],
+  dose: ["gave", "assisted", "with"],
+  vital: ["measured", "assisted", "with"],
+};
+
+/** The role an entry's logger holds when no row names anyone in it. */
+const DEFAULT_ROLES: readonly EntryMemberRole[] = ["gave", "measured"];
+
+/** The roles that fit a kind, in display order; a dose that wasn't given has no Gave. */
+export const rolesFor = (
+  kind: string,
+  { doseGiven = true }: { doseGiven?: boolean } = {},
+): readonly EntryMemberRole[] => {
+  const roles = (KIND_ROLES as Record<string, readonly EntryMemberRole[] | undefined>)[kind] ?? [];
+  return kind === "dose" && !doseGiven ? roles.filter((role) => role !== "gave") : roles;
+};
+
+/** An entry, as these rules read it (`details` parsed, never JSON text). */
+export type PeopledEntry = { kind: string; details?: unknown; createdBy: string };
+
+/** The roles that fit this entry. */
+export const rolesForEntry = ({ kind, details }: Omit<PeopledEntry, "createdBy">) =>
+  rolesFor(kind, { doseGiven: (details as { status?: unknown } | null | undefined)?.status === "given" });
+
+/** A row naming someone on an entry, as these rules read it. */
+export type EntryMemberLink = {
+  id: string;
+  role: string;
+  userId: string | null;
+  name: string | null;
+};
+
+/**
+ * Someone on an entry: a member, a "Former member" (an account no longer in
+ * the group), a typed name, or "Someone" (a name blanked by a delete).
+ * `linkIds` are their rows: none for the default, several for a repeated name.
+ */
+export type EntryPerson = { linkIds: string[] } & (
+  { type: "member" | "former"; userId: string } | { type: "name"; name: string } | { type: "someone" }
+);
+
+export type EntryPeople = { role: EntryMemberRole; people: EntryPerson[] };
+
+const keyOf = ({ userId, name }: Pick<EntryMemberLink, "userId" | "name">) =>
+  userId ? `user:${userId.toLowerCase()}` : `name:${(name ?? "").trim().toLowerCase()}`;
+
+/**
+ * An entry's people by role, in display order; roles nobody holds are left
+ * out, and so is a row whose role doesn't fit the entry (a Gave on a dose no
+ * longer given). Gave and Measured are the logger's until a row names someone.
+ * `memberIds` are the group's current members; leave it out until they're
+ * known, and no one reads as a former member.
+ */
+export const peopleOf = (
+  entry: PeopledEntry,
+  links: readonly EntryMemberLink[],
+  memberIds?: ReadonlySet<string>,
+): EntryPeople[] => {
+  const personOf = ({ userId, name }: Pick<EntryMemberLink, "userId" | "name">, linkIds: string[]) => {
+    if (userId) {
+      const former = memberIds !== undefined && !memberIds.has(userId);
+      return { type: former ? ("former" as const) : ("member" as const), userId, linkIds };
+    }
+    const typed = name?.trim();
+    return typed ? { type: "name" as const, name: typed, linkIds } : { type: "someone" as const, linkIds };
+  };
+  return rolesForEntry(entry).flatMap((role) => {
+    const people = new Map<string, EntryPerson>();
+    for (const link of links) {
+      if (link.role !== role) continue;
+      const key = keyOf(link);
+      const seen = people.get(key);
+      if (seen) seen.linkIds.push(link.id);
+      else people.set(key, personOf(link, [link.id]));
+    }
+    if (!people.size && DEFAULT_ROLES.includes(role))
+      people.set("logger", personOf({ userId: entry.createdBy, name: null }, []));
+    return people.size ? [{ role, people: [...people.values()] }] : [];
+  });
+};
