@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assigneeOptions, canAssignName, memberName, UNASSIGNED_OPTION } from "./assigneeOptions";
+import { assigneeOptions, canAssignName, memberName, UNASSIGNED_OPTION } from "./memberOptions";
 
 const ME = "me";
 const MEMBERS = [
