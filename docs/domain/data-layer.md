@@ -18,7 +18,7 @@ The data layer area's rules and decisions (AGENTS.md's core rules still apply).
 - **`withTransaction(fn, { tx })` rolls back on an AppError** (a throw → `db:transaction`); given a `tx`, a savepoint (`inline: tx`: none, this call only). `afterCommit(tx, fn)`: after the outermost commit only.
 - **Arg types use `WithoutProtected<T>`**.
 - **Table conventions:**
-  - UUID PKs via `id()`: clients create rows offline, so `create`/`upsert` accept a caller-supplied id. **`upsert` is create-if-absent** (`Upserted<T>`), through `createIfAbsent` (`services/upserted.ts`): it fixes the lookup order (as the system, then as the actor) and refuses an unseen id without saying whether it exists. `serviceLayout.test.ts` fails on a service importing `asCreated`/`unchanged`, bar its exceptions (`todoService`, `timelineEntryService`), a list that only shrinks.
+  - UUID PKs via `id()`: clients create rows offline, so `create`/`upsert` accept a caller-supplied id. **`upsert` is create-if-absent** (`Upserted<T>`), through `createIfAbsent` (`services/upserted.ts`): it fixes the lookup order (the system, then the actor), refuses an unseen id without saying whether it exists, and answers `null` when `create` returns `WROTE_NOTHING`. `serviceLayout.test.ts` fails on a service importing `asCreated`/`unchanged`, bar `timelineEntryService`.
   - Every table spreads `timestamps` (timestamptz strings) and `audits` (`created_by`/`updated_by`, set by models, not FKs).
 - **Adding a table:**
   1. Write `db/schema/<area>/<name>.ts` (table, types, Zod) and export it from that folder's `index.ts`; a new area adds a folder and a line in `db/schema/index.ts`.

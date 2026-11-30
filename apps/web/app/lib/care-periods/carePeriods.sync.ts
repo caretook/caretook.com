@@ -1,5 +1,5 @@
 import type { CarePeriodContent, CarePeriodContentInput, CarePeriodUpdateInput } from "@caretook/data/schema";
-import type { ActionResult } from "../core/api";
+import type { ActionResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow, careRecipients } from "../sync/schema";
 import type { ProviderRow } from "../providers/providers.sync";
@@ -14,6 +14,7 @@ import {
   isCarePeriodType,
 } from "@caretook/data/schema";
 import { eq } from "drizzle-orm";
+import { invalid, refuse } from "../core/api";
 import { readNoteStart } from "../live-notes/noteStart.sync";
 import { newProviderRow, providerQuery, providersQuery } from "../providers/providers.sync";
 import { carePeriods, noteDocuments, providers } from "../sync/schema";
@@ -136,16 +137,7 @@ export const readCarePeriodPage = async (db: SyncDb, groupId: string, periodId: 
 // Writes
 // ---------------------------------------------------------------------------
 
-type Refusal = Extract<ActionResult, { ok: false }>;
 export type CarePeriodWriteResult = { ok: true; id: string } | Refusal;
-
-const refuse = (error: string, issues: Refusal["issues"] = []): Refusal => ({ ok: false, error, issues });
-
-const invalid = (error: { issues: { path: PropertyKey[]; message: string }[] }): Refusal =>
-  refuse(
-    "The care period is invalid",
-    error.issues.map(({ path, message }) => ({ path: path.map(String).join("."), message })),
-  );
 
 const periodMissing = refuse("That care period is gone. It may have been deleted.");
 const badPlace = refuse("The place must be a provider in this care group", [{ ...BAD_PLACE_ISSUE }]);
@@ -225,7 +217,7 @@ export const createCarePeriod = async (
     ...input,
     ...(place ? { placeProviderId: place.id } : {}),
   });
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) return invalid("The care period is invalid", parsed.error);
   const start = startRefusal(parsed.data, recipient.timeZone);
   if (start) return start;
   if (!place && parsed.data.placeProviderId && !(await placeOk(db, groupId, parsed.data.placeProviderId)))
@@ -266,7 +258,7 @@ export const updateCarePeriod = async (
   if (!(await writerGroup(db, existing.groupId))) return forbidden as Refusal;
 
   const shape = carePeriodUpdateZSchema.safeParse(patch);
-  if (!shape.success) return invalid(shape.error);
+  if (!shape.success) return invalid("The care period is invalid", shape.error);
   const place = await newPlaceRow(db, existing.groupId, newPlace);
   if (place && "ok" in place) return place;
   const defined = Object.fromEntries(
@@ -276,7 +268,7 @@ export const updateCarePeriod = async (
   );
   const before = carePeriodContentOf(existing);
   const merged = carePeriodContentZSchema.safeParse({ ...before, ...defined });
-  if (!merged.success) return invalid(merged.error);
+  if (!merged.success) return invalid("The care period is invalid", merged.error);
 
   const startChanged =
     new Date(merged.data.startedAt).getTime() !== new Date(existing.startedAt).getTime() ||

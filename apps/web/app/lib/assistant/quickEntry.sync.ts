@@ -12,6 +12,7 @@ import {
   isSymptomDetails,
   timelineEntryContentZSchema,
 } from "@caretook/data/schema";
+import { refuse } from "../core/api";
 import { loadDueDoses, toDueDoses } from "../medications/dueDoses.sync";
 import { claimDoseIds, doseRows, medicationQuery, toMedication } from "../medications/medications.sync";
 import { toPasses } from "../medications/medicationPasses.sync";
@@ -87,10 +88,8 @@ type EntryRows = {
 
 const deviceTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-const refuse = (error: string, index: number | null, issues: FieldIssue[] = []): RunActionsResult => ({
-  ok: false,
-  error,
-  issues,
+const refuseAt = (error: string, index: number | null, issues?: FieldIssue[]): RunActionsResult => ({
+  ...refuse(error, issues),
   index,
 });
 
@@ -165,9 +164,9 @@ export const runActions = async (
   const group = await groupFor(db, groupId);
   // Loggers: writers, and an Easy helper (who logs, but adds no todos and
   // links no providers: those are setup).
-  if (!group || !isLoggerRole(group.role)) return refuse("You don't have permission to do that.", null);
+  if (!group || !isLoggerRole(group.role)) return refuseAt("You don't have permission to do that.", null);
   const writer = isWriterRole(group.role);
-  if (!group.recipient) return refuse("This care group has no care recipient yet", null);
+  if (!group.recipient) return refuseAt("This care group has no care recipient yet", null);
   if (!actions.length) return { ok: true, ids: [], byAction: [] };
 
   const now = nowTimestamp();
@@ -177,23 +176,23 @@ export const runActions = async (
     const parsed = assistantActionZSchema.safeParse(input);
     if (!parsed.success) {
       const { issues } = invalid(parsed.error) as { issues: FieldIssue[] };
-      return refuse("This card can't be saved as it is.", index, issues);
+      return refuseAt("This card can't be saved as it is.", index, issues);
     }
     const action = parsed.data;
     if (action.type === "givePass") {
       const doses = await passDoses(db, groupId, action, timeZone);
-      if (!doses.ok) return refuse(doses.error, index, doses.issues);
+      if (!doses.ok) return refuseAt(doses.error, index, doses.issues);
       const [first, ...more] = doses.rows;
       planned.push({ entry: first!, more });
       continue;
     }
     if (action.type === "addTodo") {
-      if (!writer) return refuse("You don't have permission to do that.", index);
+      if (!writer) return refuseAt("You don't have permission to do that.", index);
       const { type: _type, ...input } = action;
       // Checked as before (a live event in the group), but the event is a
       // link row, never the old `event_id` column.
       const todo = await plannedTodo(db, groupId, input);
-      if (!todo.ok) return refuse(todo.error, index, todo.issues);
+      if (!todo.ok) return refuseAt(todo.error, index, todo.issues);
       const link = input.eventId ? entryTodoRow(db, groupId, input.eventId, todo.row.id) : null;
       planned.push({ todo: { ...todo.row, eventId: null }, ...(link && { link }) });
       continue;
@@ -201,16 +200,16 @@ export const runActions = async (
     const content = timelineEntryContentZSchema.safeParse(contentOf(action, timeZone));
     if (!content.success) {
       const { issues } = invalid(content.error) as { issues: FieldIssue[] };
-      return refuse("This card can't be saved as it is.", index, issues);
+      return refuseAt("This card can't be saved as it is.", index, issues);
     }
     const future = futureRefusal(content.data.kind, content.data.occurredAt);
-    if (future && !future.ok) return refuse(future.error, index, future.issues);
+    if (future && !future.ok) return refuseAt(future.error, index, future.issues);
 
     if (action.type === "logDose") {
       const [row] = await readRows<MedicationRow>(db, medicationQuery(action.medicationId));
       const medication = row ? toMedication(row) : null;
       if (!medication || medication.deletedAt || medication.groupId !== groupId)
-        return refuse("That medication is gone. It may have been deleted.", index);
+        return refuseAt("That medication is gone. It may have been deleted.", index);
     }
     const providerIds =
       action.type === "addEvent" || action.type === "addNote" ? [...new Set(action.providerIds)] : [];
@@ -219,7 +218,7 @@ export const runActions = async (
       const [row] = await readRows<ProviderRow>(db, providerQuery(providerId));
       const provider = row ? toProvider(row) : null;
       if (!provider || provider.deletedAt || provider.groupId !== groupId)
-        return refuse("That provider is gone. It may have been deleted.", index);
+        return refuseAt("That provider is gone. It may have been deleted.", index);
       mentions.push({ id: provider.id, label: provider.name });
     }
 
