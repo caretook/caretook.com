@@ -1,9 +1,10 @@
 // A Vitest reporter for CI test steps (test-job.mjs adds it): it records the files
 // each run started and finished in <report>.progress.json beside the report, and
-// a per-file watchdog stops the run when one file runs past FILE_LIMIT_SECONDS
-// (CARETOOK_CI_FILE_LIMIT overrides it), naming that file in `timedOut`, well
-// before the job's own limit cancels it with nothing reported. verdict.mjs reads
-// the file: the files a run left unfinished are its `hung` files, failed by name.
+// a per-file watchdog (per project too: a file two projects run has one each) stops
+// the run when one file runs past FILE_LIMIT_SECONDS (CARETOOK_CI_FILE_LIMIT
+// overrides it), naming that file in `timedOut`, well before the job's own limit
+// cancels it with nothing reported. verdict.mjs reads the file: the files a run
+// left unfinished are its `hung` files, failed by name.
 //
 // Off unless CARETOOK_CI_PROGRESS names the file. Imports only node built-ins.
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -21,15 +22,21 @@ export const progressFileOf = (/** @type {string} */ out) => out.replace(/\.json
 
 /**
  * The files a run left hung: those its watchdog stopped, else those it started and
- * never finished (a run killed from outside). [] for a run that ended, or no file.
+ * never finished (a run killed from outside). A file that two projects run is listed
+ * per run, so it's hung until it has finished as often as it started. [] for a run that
+ * ended, or no file.
  * @param {any} progress a parsed progress file, or null
  * @returns {string[]}
  */
 export function hungFiles(progress) {
   if (!progress || !Array.isArray(progress.started)) return [];
   if (Array.isArray(progress.timedOut) && progress.timedOut.length) return [...progress.timedOut];
-  const finished = new Set(Array.isArray(progress.finished) ? progress.finished : []);
-  return progress.started.filter((/** @type {string} */ f) => !finished.has(f));
+  /** @type {Map<string, number>} */ const running = new Map();
+  const count = (/** @type {string} */ f, /** @type {number} */ by) =>
+    running.set(f, (running.get(f) ?? 0) + by);
+  for (const f of progress.started) count(f, 1);
+  for (const f of Array.isArray(progress.finished) ? progress.finished : []) count(f, -1);
+  return [...running].filter(([, n]) => n > 0).map(([f]) => f);
 }
 
 /**
@@ -43,6 +50,10 @@ const envLimit = () => {
   const n = Number(process.env.CARETOOK_CI_FILE_LIMIT);
   return Number.isFinite(n) && n > 0 ? n : FILE_LIMIT_SECONDS;
 };
+
+/** One project's run of a file: its watchdog's key (two projects can run one file). */
+const runKey = (/** @type {{ moduleId: string, project: { name: string } }} */ m) =>
+  JSON.stringify([m.project.name, m.moduleId]);
 
 export default class ProgressReporter {
   /** @param {ReporterIo} [io] */
@@ -85,24 +96,25 @@ export default class ProgressReporter {
     this.save();
   }
 
-  /** @param {{ moduleId: string }} testModule */
+  /** @param {{ moduleId: string, project: { name: string } }} testModule */
   onTestModuleStart(testModule) {
     if (!this.path) return;
     const file = relative(this.root, testModule.moduleId);
     this.progress.started.push(file);
     this.timers.set(
-      file,
+      runKey(testModule),
       this.setTimer(() => this.timeOut(file), this.progress.limitSeconds * 1000),
     );
     this.save();
   }
 
-  /** @param {{ moduleId: string, state: () => string }} testModule */
+  /** @param {{ moduleId: string, project: { name: string }, state: () => string }} testModule */
   onTestModuleEnd(testModule) {
     if (!this.path) return;
     const file = relative(this.root, testModule.moduleId);
-    this.clearTimer(this.timers.get(file));
-    this.timers.delete(file);
+    const key = runKey(testModule);
+    this.clearTimer(this.timers.get(key));
+    this.timers.delete(key);
     this.progress.finished.push(file);
     if (testModule.state() === "failed") this.progress.failed.push(file);
     this.save();
