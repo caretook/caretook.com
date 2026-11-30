@@ -11,7 +11,7 @@
    bases within 4% lightness, borders darker than the cards they edge).
    The app's convention: base-200 is the page (`body`), base-100 a card on
    it, base-300 a card's border and divider and a quiet fill. Only the bases
-   change; every other token stays daisyUI's. */
+   change, and dark's `primary-content`; every other token stays daisyUI's. */
 @plugin "daisyui/theme" {
   name: "light";
   default: true;
@@ -21,13 +21,17 @@
 }
 /* Dark (ui-kit-3): lifted to a soft indigo-grey (hue 270, toward the brand
    indigo) with clear steps: page 23%, card 30% (1.23:1 on the page), border
-   and quiet fill 40% (1.48:1 on a card). */
+   and quiet fill 40% (1.48:1 on a card). Text on solid `primary` is white:
+   daisyUI's tinted `primary-content` (96%) is 4.13:1 there, and white is the
+   only step that keeps 4.5:1 with room to spare without moving `primary`
+   (a component test). */
 @plugin "daisyui/theme" {
   name: "dark";
   prefersdark: true;
   --color-base-100: oklch(30% 0.022 270);
   --color-base-200: oklch(23% 0.02 270);
   --color-base-300: oklch(40% 0.025 270);
+  --color-primary-content: oklch(100% 0 0);
 }
 
 /* The field fill (ui-kit-3): every text box (daisyUI's `input`, `select`,
