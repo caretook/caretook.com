@@ -359,6 +359,43 @@ describe("the deploy workflows", () => {
     }
   });
 
+  it.each([
+    [".github/workflows/admin-grant.yml", ["email"]],
+    [".github/workflows/db-access.yml", ["email", "reason"]],
+  ])("%s keeps what the operator typed out of the log and the summary", (path, typed) => {
+    const doc = parseYaml(read(path));
+    const steps = stepsOf(doc);
+    // Actions prints names and `with` as well as env and run.
+    const printed = JSON.stringify([
+      doc["run-name"],
+      ...[doc, ...Object.values(doc.jobs), ...steps].map((s) => [s.name, s.env, s.with, s.run]),
+    ]);
+    expect(printed).not.toMatch(/inputs\.(email|reason)(?! \/\/)|inputs\s*\[|toJSON\(|github\.event\b/i);
+
+    const runs = steps.map((s) => s.run ?? "").filter((run) => run.includes("pnpm"));
+    expect(runs).toHaveLength(1);
+    const code = runs[0]
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line && !line.startsWith("#"));
+    // The reads, then the mask over all of them, then everything else.
+    const prelude = [
+      ...typed.map((name) => `${name}=$(jq -r '.inputs.${name} // ""' "$GITHUB_EVENT_PATH")`),
+      String.raw`printf '%s\n' ${typed.map((name) => `"$${name}"`).join(" ")} | tr '\r' '\n' \ `.trim(),
+      // A line under 4 characters isn't masked: it could blank part of the encrypted blob.
+      String.raw`| sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^.\{4,\}/!d' -e 's/%/%25/g' -e 's/^/::add-mask::/'`,
+    ];
+    expect(code.slice(0, prelude.length)).toEqual(prelude);
+
+    // pnpm prints a command with its arguments unless it's silent; nothing else uses the values.
+    const rest = code.slice(prelude.length);
+    const commands = rest.filter((line) => line.includes("pnpm"));
+    expect(commands.length).toBeGreaterThan(0);
+    for (const line of commands) expect(line).toMatch(/\bpnpm --silent (admin:grant|db:access) /);
+    for (const line of rest.filter((l) => !commands.includes(l)))
+      expect(line).not.toMatch(/\$\{?(email|reason)\b/i);
+  });
+
   it("seeds staging only, and grants run in the chosen environment", () => {
     expect(parseYaml(read(".github/workflows/seed-staging.yml")).jobs.seed.environment).toBe("staging");
     // The reset is staging's alone too, behind a typed confirmation, and never beside a seed run.
