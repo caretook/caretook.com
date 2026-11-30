@@ -16,8 +16,8 @@ _From the user:_ (none yet)
 
 | Slice | Wave | State   | Merge into `prd/account-security-5` (slice commits) |
 | ----- | ---- | ------- | --------------------------------------------------- |
-| 1     | 1    | merged  | cfcaa08ec (5c80dfb4a)                               |
-| 4     | 1    | merged  | 7b318cd45 (cef70013c)                               |
+| 1     | 1    | merged  | cc2f67f24 (5c80dfb4a)                               |
+| 4     | 1    | merged  | 0d6e67b20 (cef70013c)                               |
 | 5     | 1    | started | —                                                   |
 | 2     | 2    | started | —                                                   |
 | 3     | 3    | planned | —                                                   |
