@@ -319,7 +319,11 @@ describe("a run's progress", () => {
       setTimer: (fn) => timers.push(fn) - 1,
       clearTimer: (i) => void (timers[/** @type {number} */ (i)] = () => {}),
     });
-    const mod = (/** @type {string} */ f, state = "passed") => ({ moduleId: `/w/${f}`, state: () => state });
+    const mod = (/** @type {string} */ f, state = "passed", project = "unit") => ({
+      moduleId: `/w/${f}`,
+      project: { name: project },
+      state: () => state,
+    });
     return { r, written, timers, exits, lines, mod, read: () => written["r/c.progress.json"] };
   }
 
@@ -350,10 +354,57 @@ describe("a run's progress", () => {
     expect(t.lines[0]).toContain("b.test.ts has run past 300 s");
   });
 
+  // One file in two projects whose runs overlap; timers[0] is the first's, [1] the second's.
+  const PROJECTS = ["web:components", "web:components:ny"];
+  function overlapping() {
+    const t = reporter();
+    const runs = PROJECTS.map((p) => t.mod("a.test.ts", "passed", p));
+    runs.forEach((m) => t.r.onTestModuleStart(m));
+    return { ...t, end: (/** @type {number} */ i) => t.r.onTestModuleEnd(/** @type {any} */ (runs[i])) };
+  }
+
+  it.each([
+    [0, 1],
+    [1, 0],
+  ])("a file in two projects, ending %i then %i, leaves no timer", (first, second) => {
+    const t = overlapping();
+    t.end(first);
+    t.end(second);
+    expect(t.r.timers.size).toBe(0);
+    t.timers.forEach((fn) => fn());
+    expect(t.exits).toEqual([]);
+    expect(t.read().timedOut).toEqual([]);
+    expect(hungFiles(t.read())).toEqual([]);
+  });
+
+  it.each([
+    [0, 1],
+    [1, 0],
+  ])("a file that ended in project %i and hung in %i is stopped at its own limit", (ended, hung) => {
+    const t = overlapping();
+    t.end(ended);
+    t.timers[ended]?.();
+    expect(t.exits).toEqual([]);
+    t.timers[hung]?.();
+    expect(t.exits).toEqual([1]);
+    expect(t.read().timedOut).toEqual(["a.test.ts"]);
+    expect(hungFiles(t.read())).toEqual(["a.test.ts"]);
+  });
+
+  it("a killed run's file that finished in one of its two projects is hung, listed once", () => {
+    const t = overlapping();
+    expect(hungFiles(t.read())).toEqual(["a.test.ts"]);
+    t.end(0);
+    expect(t.read()).toMatchObject({ started: ["a.test.ts", "a.test.ts"], finished: ["a.test.ts"] });
+    expect(hungFiles(t.read())).toEqual(["a.test.ts"]);
+    t.end(1);
+    expect(hungFiles(t.read())).toEqual([]);
+  });
+
   it("does nothing without a progress file", () => {
     const r = new ProgressReporter({ path: null, write: () => expect.fail("wrote") });
     r.onInit();
-    r.onTestModuleStart({ moduleId: "/w/a.test.ts" });
+    r.onTestModuleStart({ moduleId: "/w/a.test.ts", project: { name: "unit" } });
     expect(hungFiles(null)).toEqual([]);
   });
 });
