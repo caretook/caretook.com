@@ -22,9 +22,8 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State  | Merge     |
-| ----- | ------ | ------ | --------- |
-| 146   | B-1222 | merged | c7b531b22 |
+| Slice | Item | State | Merge |
+| ----- | ---- | ----- | ----- |
 
 **Wave 55 landed** (2026-11-29): PR #490 (dev 8e3878d6c), Codex out of credits (--no-review), CI components green on 766fb3fc (run 46353538947). Browser checks by name: roundtrip, app-shell pass; the rest of the lean set not run. To-test `2026-11-29-2337-fixes-bug.md`. Merged: 141 B-1215 (cfa8cdba0), 142 B-1218 (84a23c32e). No doc fold (docs at budget). Report filed. Slice worktrees removed.
 
@@ -32,7 +31,11 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 57 landed** (2026-11-30): PR #496 (dev a8cc4dfc8), Codex out of credits (--no-review), CI components green on ec77cd47 (run 46358648070; the quarantined print.browser.test.tsx test passed); unsynced tip (7 unrelated dev commits; merge typechecked). Browser checks by name: ui, roundtrip pass; the rest of the lean set not run. To-test `2026-11-30-0027-fixes-bug.md`. Merged: 145 B-1223 (a0b3ef739): `useLostFocus` in `Notice.tsx`. Docs folded (ui-kit). Not tried with a screen reader or seen by eye. Known gap: on the entry page, if the live row drops about 3 frames before `removeEntry` answers, focus may touch the notice before the page leaves (`EntryPageHeader`). Report filed. Slice worktree removed.
 
-**Wave 58 ready to land:** slice 146 merged, PR #498, CI components green on 87d572d1 (run 46360534098), Codex out of credits (land `--no-review`). Land refused until a sync: done (dev brought migration 0062); recheck components on the synced tip, `risa pr fixes-bug`, then land. Browser checks: sign-in, invites pass (before the sync). B-1227 filed.
+**Wave 58 landed** (2026-11-30): PR #498 (dev 2b2d8f1f6), Codex out of credits (--no-review), CI components green on 74fda42b (run 46361574860), after a forced dev sync (migration 0062; datastore reset here). Browser checks by name: sign-in, invites pass (before the sync); the rest of the lean set not run. To-test `2026-11-30-0051-fixes-bug.md`. Merged: 146 B-1222 (c7b531b22). Docs folded (auth). A real link with two-factor on was not tried. Native: a stored bearer token would keep the old session and bounce the code step (check when Capacitor adds token storage). Report filed. Slice worktree removed.
+
+Idle hand-over after wave 58: no slice in flight.
+
+**Next, wave 59:** B-1227 (its backlog note has the cause and a suggested fix), the same file, `routes/account/verify-email/route.tsx`; the row's hot files still name that folder. Next number from `risa status-trim fixes-bug --next`.
 
 `slice/fixes-bug/131` holds only reverted commits: deleting it is the user's word.
 
