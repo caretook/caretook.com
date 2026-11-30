@@ -510,7 +510,7 @@ const watchNotice = () => {
 };
 
 describe("focus, when someone else deletes it", () => {
-  const VISIT = fx.event({ title: "Eye exam", occurredAt: new Date(TEST_NOW + DAY_MS) });
+  const VISIT = fx.event({ title: "Eye exam", occurredAt: at(new Date(TEST_NOW + DAY_MS)) });
   const openIt = async () => {
     const device = await open(entryPath(VISIT.id), { role: "caretaker", fixtures: [base(), VISIT] });
     await found(MENU);
