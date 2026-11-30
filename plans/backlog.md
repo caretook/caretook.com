@@ -280,7 +280,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1159 | feature | triaged | med-intervals-3 |  | Interval Med times, part 3: one current-round rule (due now, else the next) for the lookups that pick a round by passId alone (give_pass passDoses, the device's quick-entry give-pass, useQuickEntryPasses, the Dose sheet's asked, log_past_doses roundOf), and the Med time form's Every few hours (B-981, split by the user a561) |
 | B-1160 | feature | triaged | med-intervals-4 |  | As-needed Med times: a Med time given as needed, its medications together (B-981's other half, split by the user a561) |
 | B-1161 | bug | landed | fixes-ui | prd/fixes-ui | Sign-in two-factor step: a locked account (ACCOUNT_TEMPORARILY_LOCKED, 15 minutes) shows the generic 'wait a minute' message |
-| B-1162 | change | in-progress | code-health-15 | prd/code-health-15 | FormData text reads onto core/form.ts formString: the local text helpers in contactForm, periodFormData, providerFormData, todoFormData, detailsFormData, basicsFormData, helpActions, accountActions, suppressionsData, and the inline typeof reads in devices, assistants, home route, memberContact, PublicForm |
+| B-1162 | change | ready | code-health-15 | prd/code-health-15 | FormData text reads onto core/form.ts formString: the local text helpers in contactForm, periodFormData, providerFormData, todoFormData, detailsFormData, basicsFormData, helpActions, accountActions, suppressionsData, and the inline typeof reads in devices, assistants, home route, memberContact, PublicForm |
 | B-1164 | bug | landed | fixes-bug | prd/fixes-bug | Connector read tools leave record ids (and nextCursor) out of their text, so an assistant that reads only text can't append, update, tag or page |
 | B-1165 | bug | landed | fixes-bug | prd/fixes-bug | Server search: a quoted phrase with a hyphenated word finds nothing when a word comes before it ("dentist follow-up") |
 | B-1166 | change | triaged | quick-entry-5 |  | Jot decides by the text's length whether words go in the title or the body, the same way for notes and events |
@@ -318,8 +318,8 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1198 | bug | landed | fixes-bug | prd/fixes-bug | A server render error thrown in a Suspense boundary on the first pass is logged in no mode |
 | B-1199 | bug | triaged | data-rights-3 |  | A very large data export may exceed the hosting platform's response size limit (account.export returns the whole file in one JSON answer) |
 | B-1200 | change | triaged | hosting |  | Native download of the data export: an <a download> on a blob URL may need a native save or share in Capacitor |
-| B-1201 | bug | ready | fixes-bug | prd/fixes-bug | Mail being sent when its group is deleted can be sent again after the deletion, and skipped invite mail keeps its body until the purge |
-| B-1202 | bug | ready | fixes-bug | prd/fixes-bug | An invite link's sign-up answer can still differ by whether the address has an account, when the account write is made to fail (B-333) |
+| B-1201 | bug | landed | fixes-bug | prd/fixes-bug | Mail being sent when its group is deleted can be sent again after the deletion, and skipped invite mail keeps its body until the purge |
+| B-1202 | bug | landed | fixes-bug | prd/fixes-bug | An invite link's sign-up answer can still differ by whether the address has an account, when the account write is made to fail (B-333) |
 | B-1203 | bug | triaged | data-rights-3 |  | After an account is deleted, another signed-in device with unsent changes may keep its closed local copy with no owner left to reopen it |
 | B-1204 | change | triaged | data-rights-3 |  | No integration test calls account.delete and account.deleteBlockers through the router (only the service and the card are tested) |
 | B-1205 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/period/period.browser.test.tsx: deleting Delete asks first, saying the period before runs on; then the list, without it, and the delete is queued |
@@ -1380,10 +1380,10 @@ Asked, unanswered: write to-do rather than todo in the examples; the group's own
 
 ### B-1162 · change · FormData text reads onto core/form.ts formString: the local text helpers in contactForm, periodFormData, providerFormData, todoFormData, detailsFormData, basicsFormData, helpActions, accountActions, suppressionsData, and the inline typeof reads in devices, assistants, home route, memberContact, PublicForm
 
-- status: in-progress
+- status: ready
 - prd: code-health-15
 - owner: prd/code-health-15
-- commit:
+- commit: 8e9bce5f6
 
 - 2026-11-29 (plan/code-health-10): Cut from B-1078 by the code-health-10 planner, 2026-11-29: the shouldRevalidate half fills code-health-10's six slices. File list from plans/code-health-7-prd.md Notes (medications form modules are B-1088's); re-derive on dev.
 - 2026-11-29 (plan/code-health-15): Planned in code-health-15 (2026-11-29): slices 1-4 move the 14 modules onto formString, slice 5 adds a guard test. The API package's connect.ts copy and getAll reads are out of scope (PRD).
@@ -1758,7 +1758,7 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 
 ### B-1201 · bug · Mail being sent when its group is deleted can be sent again after the deletion, and skipped invite mail keeps its body until the purge
 
-- status: ready
+- status: landed
 - prd: fixes-bug
 - owner: prd/fixes-bug
 - commit: df1957997
@@ -1767,7 +1767,7 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 
 ### B-1202 · bug · An invite link's sign-up answer can still differ by whether the address has an account, when the account write is made to fail (B-333)
 
-- status: ready
+- status: landed
 - prd: fixes-bug
 - owner: prd/fixes-bug
 - commit: 4f9ab0483
