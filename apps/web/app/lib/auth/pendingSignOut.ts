@@ -1,12 +1,15 @@
 import { authClient } from "./auth-client";
 import { NETWORK_ANSWER_MS, sessionOutcome, withTimeout } from "./sessionRules";
+import { PENDING_KEY, signOutPending } from "./signOutMarks";
+import { writeItem } from "./storedItem";
 
 // A sign-out the server hasn't heard about yet (B-290).
 // Sign out wipes the device first and then tells the server; offline that
 // second step fails, so a marker is left and the app finishes it the next
 // time it reaches the server, before any session check (`requireSession`,
 // and the sign-in page's loader and action): until then the session cookie
-// could still open the app. Light: the sign-in page imports it.
+// could still open the app. Light: the sign-in page imports it; the session
+// check loads it only when a sign-out is owed (signOutMarks.ts says).
 //
 // The marker names the session being signed out (B-730): each confirmed
 // session check records its id (`rememberSessionId`), and an offline sign-out
@@ -14,36 +17,7 @@ import { NETWORK_ANSWER_MS, sessionOutcome, withTimeout } from "./sessionRules";
 // an invite (which never pass the sign-in page's guard) replaces the cookie's
 // session, and finishing must not end that newer one.
 
-const PENDING_KEY = "caretook:sign-out-pending";
-const SESSION_ID_KEY = "caretook:session-id";
-
-/** Record the id of the session a check just confirmed; `null` forgets it (with the cached user). */
-export const rememberSessionId = (id: string | null) => {
-  try {
-    if (id === null) localStorage.removeItem(SESSION_ID_KEY);
-    else localStorage.setItem(SESSION_ID_KEY, id);
-  } catch {
-    // Storage unavailable: a later pending sign-out names no session.
-  }
-};
-
-/** The id of the session last confirmed on this device, or null. Read it before the wipe forgets it. */
-export const confirmedSessionId = (): string | null => {
-  try {
-    return localStorage.getItem(SESSION_ID_KEY);
-  } catch {
-    return null;
-  }
-};
-
-/** Whether a sign-out is still owed to the server. */
-export const signOutPending = (): boolean => {
-  try {
-    return localStorage.getItem(PENDING_KEY) !== null;
-  } catch {
-    return false;
-  }
-};
+export { confirmedSessionId } from "./signOutMarks";
 
 /** The session the pending sign-out is for, or null (none on record, or a marker without one). */
 const pendingSessionId = (): string | null => {
@@ -57,15 +31,8 @@ const pendingSessionId = (): string | null => {
 };
 
 /** Leave the marker (for `sessionId`, when known); `false` removes it. */
-const setPending = (pending: false | { sessionId: string | null }) => {
-  try {
-    if (pending)
-      localStorage.setItem(PENDING_KEY, JSON.stringify({ at: Date.now(), session: pending.sessionId }));
-    else localStorage.removeItem(PENDING_KEY);
-  } catch {
-    // Storage unavailable: nothing to finish later.
-  }
-};
+const setPending = (pending: false | { sessionId: string | null }) =>
+  writeItem(PENDING_KEY, pending ? JSON.stringify({ at: Date.now(), session: pending.sessionId }) : null);
 
 /**
  * Ask the server to end this device's session. True once the server has

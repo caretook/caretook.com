@@ -74,7 +74,8 @@ const refuseSystemWritten = (ctx: ServiceContext, kind: string) =>
 /**
  * An Easy helper logs care and nothing else (`canLogEntry`): the logged
  * kinds, never an appointment's series, reschedule or cancellation, and on
- * an update never clearing one a writer set (`existing`). (Which
+ * an update never clearing one a writer set (`existing`) or detaching a
+ * visit from its series. (Which
  * rows they may edit or delete is the permission map's `groupOwn`, in SQL.)
  * Writers and the system pass; other roles are refused by the model.
  */

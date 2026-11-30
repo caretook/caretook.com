@@ -100,7 +100,9 @@ const lockAccount = async (userId: string, tx: Tx) => {
 /**
  * Lock what the deletion reads and changes, in one order for every caller:
  * the account (no membership of theirs can start while it's held), their
- * groups by id (none gains a member), then the memberships by id.
+ * groups by id (none gains a member), then the memberships by id. Invites and
+ * join requests come after these, so whatever joins someone to a group holds
+ * the accounts, then the group, before those (`lockForJoin`).
  */
 const lockAll = async (userId: string, tx: Tx) => {
   const account = await lockAccount(userId, tx);

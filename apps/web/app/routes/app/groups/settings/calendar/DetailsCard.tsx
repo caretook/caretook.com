@@ -15,7 +15,7 @@ const agreedOn = (iso: string) =>
  * Details outside Caretook: the member's consent to titles, places and
  * providers in their emails, feed and Google calendar, for this group.
  * Saved as soon as it's switched; offline it's kept on this device and sent
- * when the connection is back. Disabled, with a note, while the group's
+ * when the page next loads online and signed in. Disabled, with a note, while the group's
  * owners keep details private.
  */
 export function DetailsCard({

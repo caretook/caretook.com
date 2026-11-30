@@ -3,7 +3,7 @@
 The api area's rules and decisions (AGENTS.md's core rules still apply). Landings fold their decisions in here.
 
 - It mounts in a resource route or server loaders.
-- **Procedures:** `publicProcedure`, `authedProcedure` and `staffProcedure`, with context `{ authUser?, getAuthUser?, clientIp? }`. `/rpc` passes a memoised lookup (`lazyAuthUser`) that only `authedProcedure` and `staffProcedure` resolve, so public procedures never look up a session; a lookup error is a 500. In-process callers pass `authUser`. Procedures never read requests.
+- **Procedures:** `publicProcedure`, `authedProcedure` and `staffProcedure`, with context `{ authUser?, getAuthUser?, clientIp? }`. `/rpc` passes a memoised lookup (`lazyAuthUser`) only authed and staff procedures resolve; a lookup error is a 500. In-process callers pass `authUser`. Procedures never read requests.
 - **Per-user and per-IP limits** (`limitedProcedure`, context `userLimits`, `ipLimits`, `resHeaders`; _Limits_). Past one: 429 `TOO_MANY_REQUESTS` with `retry-after`; the device keeps a 429'd upload queued.
 - **Errors:** handlers call services and `unwrap()`. `toORPCError` maps an AppError's `statusCode` (400/401/403/404/409) to an oRPC code with `data: { code, issues? }`. Anything else is a generic 500, the `AppError` on the `ORPCError`'s `cause` (never sent).
 - **Logging** (`logError(event, error, fields?)` from `@caretook/data`, server only; in apps/web through `~/.server/data` or `~/.server/api`): server logs carry an error's code (an `AppError`'s, else class and constant code), stack frames (all or none, no message line), and only the fields `procedure`, `actorId`, `groupId`, `recordId`, `notification`, `attempts`. Never messages, `meta`, `issues`, bodies or values. `publicProcedure`'s first middleware (`logFailures`) logs every 5xx and unexpected throw once, `entry.server.tsx` (`.server/errorLog.ts`) a render's (a boundary's, held until the shell is ready) or loader's; 4xx aren't. **Never `console.error(error)` in server code** (a build's prerender may).
@@ -11,11 +11,11 @@ The api area's rules and decisions (AGENTS.md's core rules still apply). Landing
 - **Public profiles only:** `careGroup.members` returns name, image and role, never email; nor may a new procedure.
 - **`/mcp`** (`src/connectors/`) is JSON-RPC, not oRPC, behind its web route; `connector.*` is composed in `router.ts`. See [connectors](connectors.md).
 - **HTTP:** `createRpcHandler({ prefix, allowedOrigins })`:
-  - CSRF through `SimpleCsrfProtection` (the client link sends `x-csrf-token`).
+  - CSRF: `SimpleCsrfProtection` (`x-csrf-token`). A call naming its user (`context: { forUser }`, fixed at render) is a 401 under another's session.
   - CORS for `allowedOrigins()` only (`packages/auth/src/host.ts`, shared with Better Auth): `AUTH_TRUSTED_ORIGINS`, plus Capacitor's origins only with `NATIVE_APP_ORIGINS=1` (off until the native app ships).
   - `clientIp` is `host.ts` `clientIpOf(headers)`: the configured `CLIENT_IP_HEADER`'s first entry (`x-vercel-forwarded-for` on Vercel; a spoofed `x-forwarded-for` is ignored), else the first `x-forwarded-for` entry, then `x-real-ip`. Better Auth keys on the same header (`ipAddressHeaders`).
   - GET is refused.
-- **Mounting:** apps/web mounts it at `/rpc/*` through `app/.server/api.ts`. The browser client (`app/lib/core/rpc.ts`) imports the router type only and sends cookies.
+- **Mounting:** apps/web mounts it at `/rpc/*` through `app/.server/api.ts`. The client (`app/lib/core/rpc.ts`) imports only the router's type.
 - **Procedures** live in `packages/api/src/<area>/` (with their integration tests); `router.ts` composes the area routers:
   - `me.get`, `me.updatePreferences`, `me.setName`; `account.export`, `deleteBlockers`, `delete` (the caller's own);
   - `careGroup.listMine` and `careGroup.members`;

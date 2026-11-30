@@ -113,7 +113,7 @@ const drain = async (userId: string, epoch: number): Promise<Sent> => {
       const sent = readPending(userId);
       if (!sent) return last;
       try {
-        const { avatar } = await rpc.me.setAvatar(sent);
+        const { avatar } = await rpc.me.setAvatar(sent, { context: { forUser: userId } });
         if (epoch !== forgotten) return { outcome: "pending" };
         writes++;
         writeStored(cacheKey(userId), readAvatarChoice(avatar));
@@ -154,7 +154,7 @@ const refresh = async (userId: string) => {
   asked.add(userId);
   const since = writes;
   try {
-    const me = await rpc.me.get();
+    const me = await rpc.me.get(undefined, { context: { forUser: userId } });
     if (since !== writes) return;
     const answer = readAvatarChoice(me.avatar);
     writeStored(cacheKey(userId), answer);

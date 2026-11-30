@@ -227,8 +227,9 @@ fieldset:disabled :is(.input, .select, .textarea) {
    floats over content (in dark that surface, `base-300`, stands out more than
    `base-100`). Its text is `base-content`, stronger on it than the nav's ink.
    In dark a solid `primary` button is under 3:1 on it, so the toast rings
-   each action (--toast-ring, the nav's ink; none in light, where the fills
-   keep 3:1), and focus inside it takes the same ink in dark.
+   each primary action (--toast-ring, the nav's ink; none in light, where the
+   fills keep 3:1, and never on a second action, a ghost button), and focus
+   inside it takes the same ink in dark.
 
    Jot's mark (`JotIcon`, on `JotButton` in the bar and in the corner from
    `sm`): a `primary` disc (--jot-disc), a pale `primary` squiggle
@@ -345,6 +346,28 @@ fieldset:disabled :is(.input, .select, .textarea) {
 @media (width >= 40rem) {
   [data-toast-region] {
     max-width: calc(100vw - 2 * (1.5rem + 3.5rem + 0.5rem + env(safe-area-inset-right, 0px)));
+  }
+}
+
+/* The room a toast takes at a page's end (B-1266): on phones, while one
+   shows, the body gets enough padding for the page's last control to scroll
+   0.5rem above it, and the same is kept clear when focus or a script scrolls
+   something into view. --toast-height is the region's (ToastView measures
+   it); the rest is its offset from the bottom, above, without the keyboard
+   (the visual viewport pans past that), less what the tab bar's spacer
+   already reserves (--tab-bar-height: the same but for its --tab-bar-gap).
+   At the end of the page, so nothing on screen moves as it comes. */
+@media screen and (width < 40rem) {
+  :root:has([data-toast-region]) {
+    --toast-room: calc(var(--toast-height, 0px) + 1.5rem + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: var(--toast-room);
+  }
+  :root:has([data-toast-region]):has([data-tab-bar]) {
+    --toast-room: calc(var(--toast-height, 0px) + 1rem - var(--tab-bar-gap));
+    scroll-padding-bottom: calc(var(--toast-room) + var(--tab-bar-height));
+  }
+  body:has([data-toast-region]) {
+    padding-bottom: var(--toast-room);
   }
 }
 
