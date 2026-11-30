@@ -6,7 +6,7 @@ import type { DeviceRow } from "../sync/schema";
 import type { EntryFilters, EntryRow, LocalQuery } from "./timeline.sync";
 
 import { entryMemberId, entryMemberLinkZSchema } from "@caretook/data/schema";
-import { inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { invalid, refuse } from "../core/api";
 import { timelineEntryMembers } from "../sync/schema";
 import {
@@ -182,5 +182,114 @@ export const unlinkMember = async (db: SyncDb, linkIds: readonly string[]): Prom
       rows.map((r) => r.id),
     ),
   );
+  return { ok: true };
+};
+
+/** The live entry, if this device's user may change who's on it. */
+const writableEntry = async (db: SyncDb, entryId: string) => {
+  const [row] = await readRows<EntryRow>(db, {
+    sql: "SELECT * FROM timeline_entry WHERE id = ? AND deleted_at IS NULL",
+    params: [entryId],
+  });
+  const entry = row && toTimelineEntry(row);
+  if (!entry) return missing as Refusal;
+  return (await canWrite(db, entry.groupId)) ? entry : (forbidden as Refusal);
+};
+
+type MemberDb = Pick<SyncDb["drizzle"], "select">;
+
+/** Who holds a role on an entry, read inside the write that depends on it. */
+const holders = (tx: MemberDb, entryId: string, role: EntryMemberRole) =>
+  tx
+    .select({
+      id: timelineEntryMembers.id,
+      userId: timelineEntryMembers.userId,
+      name: timelineEntryMembers.name,
+    })
+    .from(timelineEntryMembers)
+    .where(and(eq(timelineEntryMembers.entryId, entryId), eq(timelineEntryMembers.role, role)));
+
+/**
+ * Make someone the only one in a role (writers; Gave and Measured hold one
+ * person on screen): everyone else in it is taken off and they are put in, in
+ * one transaction, so no one is ever lost halfway. Checked as `linkMember`
+ * is. Already the only one: nothing changes. Returns the row's id.
+ */
+export const replaceMember = async (
+  db: SyncDb,
+  entryId: string,
+  role: EntryMemberRole,
+  person: { userId: string } | { name: string },
+): Promise<CreateResult> => {
+  const entry = await writableEntry(db, entryId);
+  if ("ok" in entry) return entry;
+  const { groupId } = entry;
+  const parsed = entryMemberLinkZSchema.safeParse({ groupId, entryId, role, ...person });
+  if (!parsed.success) return invalid("The person on the entry is invalid", parsed.error);
+  const userId = parsed.data.userId?.toLowerCase() ?? null;
+  const name = parsed.data.name ?? null;
+  if (!rolesForEntry(entry).includes(role)) return wrongRole;
+  if (userId && !(await isMember(db, groupId, userId))) return notMember;
+
+  const now = nowTimestamp();
+  const id = await db.drizzle.transaction(async (tx) => {
+    const there = await holders(tx, entryId, role);
+    const same = there.find((l) =>
+      userId ? l.userId === userId : !l.userId && folded(l.name) === folded(name),
+    );
+    const others = there.filter((l) => l !== same).map((l) => l.id);
+    if (others.length) await tx.delete(timelineEntryMembers).where(inArray(timelineEntryMembers.id, others));
+    if (same) return same.id;
+    const made = userId ? entryMemberId(entryId, role, userId) : crypto.randomUUID();
+    await tx.insert(timelineEntryMembers).values({
+      id: made,
+      groupId,
+      entryId,
+      role,
+      userId,
+      name,
+      createdAt: now,
+      updatedAt: now,
+      createdBy: db.userId,
+      updatedBy: db.userId,
+    });
+    return made;
+  });
+  return { ok: true, id };
+};
+
+/**
+ * Put back someone just taken off (`unlinkMember`'s Undo; writers): every row
+ * of theirs, under its own id, in one transaction. Rows already back are left
+ * alone, and so is a Gave or Measured someone else was given meanwhile. A
+ * former member or a blank name can't come back (the server would refuse it).
+ */
+export const restoreMember = async (
+  db: SyncDb,
+  entryId: string,
+  rows: readonly EntryMemberRow[],
+): Promise<ActionResult> => {
+  const entry = await writableEntry(db, entryId);
+  if ("ok" in entry) return entry;
+  const { groupId } = entry;
+  const links: (EntryMemberLink & { role: EntryMemberRole })[] = [];
+  for (const { id, role, userId, name } of rows.map(toEntryMemberLink)) {
+    const parsed = entryMemberLinkZSchema.safeParse({ id, groupId, entryId, role, userId, name });
+    if (!parsed.success) return invalid("The person on the entry is invalid", parsed.error);
+    if (!rolesForEntry(entry).includes(parsed.data.role)) return wrongRole;
+    if (userId && !(await isMember(db, groupId, userId))) return notMember;
+    links.push({ id, role: parsed.data.role, userId, name });
+  }
+  const now = nowTimestamp();
+  const audit = { createdAt: now, updatedAt: now, createdBy: db.userId, updatedBy: db.userId };
+  await db.drizzle.transaction(async (tx) => {
+    for (const link of links) {
+      const there = await holders(tx, entryId, link.role);
+      if (there.some((l) => l.id === link.id)) continue;
+      const taken = there.some((l) => !links.some((own) => own.id === l.id));
+      if (taken && ENTRY_DEFAULT_ROLES.includes(link.role)) continue;
+      await tx.insert(timelineEntryMembers).values({ ...link, groupId, entryId, ...audit });
+    }
+  });
   return { ok: true };
 };

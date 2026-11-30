@@ -1,0 +1,39 @@
+import { defineNamespace } from "../namespace";
+
+// The people on an entry.
+export const entryMembers = defineNamespace("entryMembers", {
+  // A role's name, on its chips and in the role choice.
+  roles: {
+    going: "Going",
+    driver: "Driver",
+    with: "With",
+    phoneSupport: "Phone support",
+    gave: "Gave",
+    assisted: "Assisted",
+    measured: "Measured",
+  },
+  // Who someone is, when they aren't simply a member by name.
+  person: {
+    you: "{{name}} (you)",
+    unnamed: "Member",
+    former: "Former member",
+    someone: "Someone",
+  },
+  add: {
+    label: "Add a person",
+    roles: "Add as",
+    find: "Find a person: {{role}}",
+    placeholder: "Search members or type a name",
+    noMatch: "No members match",
+    none: "No members to add: type a name",
+    typed: "Add “{{name}}” (not in the group)",
+    notSaved: "Couldn't save this entry, so no one was added.",
+  },
+  remove: {
+    label: "Remove {{name}} ({{role}})",
+    removed: "Removed {{name}}",
+    confirmTitle: "Remove “{{name}}” ({{role}})?",
+    confirmMessage: "This can't be undone.",
+    confirm: "Remove",
+  },
+});

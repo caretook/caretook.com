@@ -35,6 +35,7 @@ export { medicationPages } from "./en/medicationPages";
 export { jot } from "./en/jot";
 export { timeline } from "./en/timeline";
 export { entryPage } from "./en/entryPage";
+export { entryMembers } from "./en/entryMembers";
 export { timelineForms } from "./en/timelineForms";
 export { planner } from "./en/planner";
 export { members } from "./en/members";
