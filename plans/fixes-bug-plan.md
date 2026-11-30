@@ -15,12 +15,8 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State  | Merge     |
-| ----- | ------ | ------ | --------- |
-| 121   | B-1174 | merged | 9b801c0a0 |
-| 122   | B-1175 | merged | c8511d2f8 |
-| 123   | B-1176 | merged | d70d085d2 |
-| 124   | B-1177 | merged | 145443a56 |
+| Slice | Item | State | Merge |
+| ----- | ---- | ----- | ----- |
 
 **Wave 41 landed** (2026-11-29): PR #429 (dev 4eb8397), Codex out of credits (--no-review), CI integration green (run 46284269615) + on the synced tip a32a8498 (run 46284752131); no browser checks needed; to-test `2026-11-29-1140-fixes-bug.md`. B-1135 done (slice 112 merged ff0640f11: the wipe skips `APP_APPEND_ONLY_TABLES`; the audit log has no FKs since 0052). Anchors fixed (slice 106's old inbox path reworded). Slice worktree removed.
 
@@ -32,7 +28,11 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 47 landed** (2026-11-29): PR #463 (dev 696ed40e0), Codex out of credits (--no-review), CI full green (run 46327014296); landed on an unsynced tip (one unrelated dev commit; merge typechecked). Browser checks by name on the rebuilt server: sign-in, first-sync, invites pass; the rest of the lean set not run (`--changed` expands to all of it; the user doesn't want that unasked). To-test `2026-11-29-1919-fixes-bug.md`. Merged: 117 B-344 (5b783c764), 118 B-346 (3b68af4b3, edited by the orchestrator on the user's word, a591), 119 B-349 (22748397b), 120 B-345 (ba0413a0a). Docs folded. Slice worktrees removed. Permission denials ("Undermining Oversight"): told in the report.
 
-**Wave 48 in flight** (121 to 124, agents on opus). B-1173 waits: a marker row needs a migration (med-intervals-2's hot files) and a live step of the user's. B-1167 waits until med-intervals-2's hot files are free: use `textIds.ts` and empty `IDS_PENDING_B1167`. Held: B-750, B-752 (ci-flakes); B-1046 open for report 2. In wave 47 the auto mode classifier denied agents' edits ("Undermining Oversight"): a denied edit goes to the user, never to another agent or route. Wave 48: slice 123's bundled Bash script was denied as unparseable ("can't rule out a dangerous removal"; the notice allows plain syntax that deletes nothing, "not a workaround"); nothing ran, the orchestrator let the same agent go on with Edit and plain commands, no simulation, no deletion (tell it in the landing report). Also for 123: the role name is built from the email, so both lines drop it.
+**Wave 48 landed** (2026-11-29): PR #467 (dev ebee3ee88), Codex out of credits (--no-review), CI full green (run 46329940430); landed on an unsynced tip (4 unrelated dev commits; merge typechecked). Browser checks by name: sign-in, first-sync, session-end, invites, marketing pass. To-test `2026-11-29-1949-fixes-bug.md`. Merged: 121 B-1174 (9b801c0a0), 122 B-1175 (c8511d2f8), 123 B-1176 (d70d085d2), 124 B-1177 (145443a56). Docs folded (api, auth, notifications, admin). Slice worktrees removed. Slice 123's one denial (a bundled script, parse uncertainty; nothing ran) is in the report.
+
+Idle hand-over after wave 48: no slice in flight.
+
+**Next:** wave 49 candidates, triaged: B-1180 (entry.server prints render errors raw), B-1181 (Better Auth's core logger; find a path that reaches it, else close). B-1173 waits: a marker row needs a migration (med-intervals-2's hot files) and a live step of the user's. B-1167 waits for med-intervals-2's hot files: use `textIds.ts`, empty `IDS_PENDING_B1167`. Held: B-750, B-752 (ci-flakes); B-1046 open for report 2. A denied agent edit goes to the user, never to another agent or route. `risa browser` takes one check per call.
 
 ## Wave 1
 
