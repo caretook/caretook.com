@@ -24,7 +24,7 @@
 | 4     | 3    | landed  | 25471f04e (8cf310206)                          |
 | 5     | 3    | landed  | e0ed2cf46 (16582750e)                          |
 | 6     | 3    | landed  | 5ec3ec22a (31b19f7ce)                          |
-| 7     | 4    | planned |                                                |
+| 7     | 4    | started |                                               |
 
 ## Decisions every slice follows
 
