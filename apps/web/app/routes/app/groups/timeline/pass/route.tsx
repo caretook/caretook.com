@@ -3,6 +3,7 @@ import type { ActionResult } from "~/lib/core/api";
 import type { PassRow } from "~/lib/medications/medicationPasses.sync";
 import type { DoseChoiceRow } from "~/lib/medications/medicationTimeline.sync";
 import type { PassLogDoseRow } from "~/lib/medications/passLogs.sync";
+import type { SyncDb } from "~/lib/sync";
 import type { PassLogDose } from "./PassLogForm";
 
 import { useEffect, useMemo } from "react";
@@ -16,9 +17,10 @@ import { sessionContext } from "~/lib/auth/session";
 import { useLiveQuery } from "~/lib/sync";
 import { passQuery } from "~/lib/medications/medicationPasses.sync";
 import { doseChoicesQuery, toDoseChoices } from "~/lib/medications/medicationTimeline.sync";
-import { addToPassLog, passLogDosesQuery, removePassLog, updateDoses } from "~/lib/medications/passLogs.sync";
+import { addToPassLog, passLogDosesQuery, updateDoses } from "~/lib/medications/passLogs.sync";
 import { fromLocalTimestamp, readRows } from "~/lib/timeline/timeline.sync";
 import { useCloseSheet } from "../sheet";
+import { deletePassLog } from "../usePassLogRemoval";
 import { PassLogForm } from "./PassLogForm";
 import { passLogJoin, passLogPatchesFromForm, passSheetGuard } from "./passSheet";
 import { canChangeEntry } from "@caretook/data/domain";
@@ -62,6 +64,13 @@ const toPassLogDoses = (rows: PassLogDoseRow[]): PassLogDose[] =>
     ];
   });
 
+/** The doses' pass's name. A deleted pass's name is cleared: it reads as the timeline's row does. */
+const passNameOf = async (db: SyncDb, rows: PassLogDoseRow[]) => {
+  const passId = rows.map((r) => parseDetails(r.details)?.passId).find(Boolean);
+  const [pass] = passId ? await readRows<PassRow>(db, passQuery(passId)) : [];
+  return pass ? passLabel({ name: pass.name ?? "" }) : null;
+};
+
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
   const { db } = context.get(sessionContext);
@@ -80,11 +89,7 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
     ),
   });
   if ("redirect" in decision) throw redirect(decision.redirect);
-  const passId = rows.map((r) => parseDetails(r.details)?.passId).find(Boolean);
-  const [pass] = passId ? await readRows<PassRow>(db, passQuery(passId)) : [];
-  // A deleted pass's name is cleared: it reads as the timeline's row does.
-  const passName = pass ? passLabel({ name: pass.name ?? "" }) : null;
-  return { rows, choices: toDoseChoices(choiceRows), passName };
+  return { rows, choices: toDoseChoices(choiceRows), passName: await passNameOf(db, rows) };
 }
 
 /** Local writes; live queries show them at once, and PowerSync uploads them. */
@@ -98,7 +103,10 @@ export async function clientAction({
   const form = await request.formData();
   const intent = formString(form, "intent");
   if (intent === "save") return updateDoses(db, passLogPatchesFromForm(form));
-  if (intent === "delete") return removePassLog(db, group.id, params.passLogId);
+  if (intent === "delete") {
+    const rows = await readRows<PassLogDoseRow>(db, passLogDosesQuery(group.id, params.passLogId));
+    return deletePassLog(db, group.id, params.passLogId, await passNameOf(db, rows));
+  }
   if (intent === "add") {
     const rows = await readRows<PassLogDoseRow>(db, passLogDosesQuery(group.id, params.passLogId));
     const join = passLogJoin(params.passLogId, toPassLogDoses(rows));
