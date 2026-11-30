@@ -105,6 +105,9 @@ const fill = async (owner: Person, group: { id: string }, recipient: { id: strin
     .insert(schema.timelineEntryTodoSchema)
     .values({ id: randomUUID(), groupId, entryId: ids.entry, todoId: ids.todo, ...by });
   await db
+    .insert(schema.timelineEntryMemberSchema)
+    .values({ id: randomUUID(), groupId, entryId: ids.entry, role: "with", name: `Aunt ${marker}`, ...by });
+  await db
     .insert(schema.medicationConditionSchema)
     .values({ id: randomUUID(), groupId, medicationId: ids.medication, conditionId: ids.condition, ...by });
   await db
