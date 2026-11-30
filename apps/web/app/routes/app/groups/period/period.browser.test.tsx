@@ -1,3 +1,5 @@
+import type { DeviceRoute } from "../../../../../test/device";
+
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
@@ -265,6 +267,33 @@ describe("deleting", () => {
     const [op] = await device.queued();
     expect(op).toMatchObject({ op: "PATCH", type: "care_period", id: GONE_STAY.id });
     expect(op?.data?.deleted_at).toBeTruthy();
+  });
+
+  test("the list still opens when the page learns of the delete before the action answers", async () => {
+    const [list, pageRoute] = PERIOD_ROUTES;
+    const answer = Promise.withResolvers<void>();
+    const slow: DeviceRoute = {
+      ...pageRoute!,
+      module: {
+        ...pageRoute!.module,
+        clientAction: async (args: unknown) => {
+          const result = await pageRoute!.module.clientAction?.(args);
+          await answer.promise;
+          return result;
+        },
+      },
+    };
+    const device = await open(periodUrl(GONE_STAY.id), { route: [list!, slow] });
+    await waitUntil(onPage(GONE_STAY.id), "the page");
+    await userEvent.click(getByCss('main header button[aria-label^="Actions for"]'));
+    await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
+    await userEvent.click(await found(() => document.querySelector("dialog[open] .btn-error")));
+    await expect.element(page.getByCss("[data-period-deleted]")).toBeVisible();
+    expect(device.location()).toBe(periodUrl(GONE_STAY.id));
+    answer.resolve();
+    await expect.poll(device.location).toBe(PERIODS_URL);
+    await device.settle();
+    expect(listRows().map((r) => r.id)).not.toContain(GONE_STAY.id);
   });
 
   /** GONE_STAY as another device's delete brings it. */
