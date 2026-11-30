@@ -315,6 +315,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1195 | bug | triaged | fixes-bug |  | A one-use invite link can't be retried after its sign-up's account write fails |
 | B-1196 | change | landed | fixes-ui |  | Sheet titles sit in the card's left corner, mirroring Close (Jot and every card sheet) |
 | B-1197 | bug | triaged | fixes-ui |  | Text on solid primary in dark is about 4.13:1 (wants 4.5:1): check primary buttons and other solid-primary surfaces |
+| B-1198 | bug | triaged | fixes-bug |  | A server render error thrown in a Suspense boundary on the first pass is logged in no mode |
 
 ## Items
 
@@ -1710,3 +1711,12 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 - commit:
 
 - 2026-11-29 (prd/fixes-ui): Found by slice 143 (B-1182), which measured the pair only on the tabs' count badge (primary-content on solid primary, dark). Not measured elsewhere: btn-primary, bg-primary and the Jot pen use the same pair. Fixing the token in one place may be better than per surface; a theme colour change is the user's to see.
+
+### B-1198 · bug · A server render error thrown in a Suspense boundary on the first pass is logged in no mode
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-29 (prd/fixes-bug): From slice fixes-bug/129 (rest of B-1187), seen in a throwaway unit probe: React calls onError before onShellReady and the shell then succeeds, so nothing rejects and handleError never sees it (500, 0 log lines; a failed native prerender gives no reason). Likely fix: hold pre-shell errors, log them at onShellReady, drop them at onShellError.
