@@ -1,13 +1,18 @@
+import type { TFunction } from "i18next";
+import type { Words } from "@caretook/data/i18n";
 import type { ProviderType } from "@caretook/data/schema";
 import type { FilterMenuProps, FilterSection } from "~/components/ui";
 
+import { labelWords, providers } from "@caretook/data/i18n";
+import { providerTypes } from "@caretook/data/labels/providers";
 import { PROVIDER_TYPES } from "@caretook/data/schema";
 import { SearchFilterBar } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import {
   clearFilters,
   clearTag,
   clearType,
-  PROVIDER_TYPE_META,
   setQuery,
   setTag,
   setType,
@@ -37,30 +42,37 @@ export function DirectoryFilterRow({
   /** The group's tags, A to Z: none, no Tag section. */
   tags: readonly Tag[];
 }) {
+  const t = useText(providers);
+  const words = useWords();
   return (
     <SearchFilterBar
-      searchLabel="Search providers"
+      searchLabel={t("directory.search")}
       value={value}
       urlQuery={urlQuery}
       onChange={onChange}
       withQuery={setQuery}
-      filters={(search) => directoryFilterMenu(search, type, tag, tags)}
+      filters={(search) => directoryFilterMenu(search, type, tag, tags, t, words)}
     />
   );
 }
 
-const tagSection = (search: string, tag: string | null, tags: readonly Tag[]): FilterSection[] =>
+const tagSection = (
+  search: string,
+  tag: string | null,
+  tags: readonly Tag[],
+  t: TFunction<"providers">,
+): FilterSection[] =>
   tags.length === 0
     ? []
     : [
         {
           id: "tag",
-          title: "Tag",
+          title: t("directory.tag"),
           current: tag ?? "all",
           defaultId: "all",
           options: [
-            { id: "all", label: "All tags", search: clearTag(search) },
-            ...tags.map((t) => ({ id: t.id, label: t.name, search: setTag(search, t.id) })),
+            { id: "all", label: t("directory.allTags"), search: clearTag(search) },
+            ...tags.map(({ id, name }) => ({ id, label: name, search: setTag(search, id) })),
           ],
         },
       ];
@@ -70,24 +82,26 @@ const directoryFilterMenu = (
   type: ProviderType | null,
   tag: string | null,
   tags: readonly Tag[],
+  t: TFunction<"providers">,
+  words: Words,
 ): FilterMenuProps => ({
-  label: "Filter providers",
+  label: t("directory.filter"),
   clear: clearFilters(search),
   sections: [
     {
       id: "type",
-      title: "Type",
+      title: t("directory.type"),
       current: type ?? "all",
       defaultId: "all",
       options: [
-        { id: "all", label: "All", search: clearType(search) },
-        ...PROVIDER_TYPES.map((t) => ({
-          id: t,
-          label: PROVIDER_TYPE_META[t].plural,
-          search: setType(search, t),
+        { id: "all", label: t("directory.allTypes"), search: clearType(search) },
+        ...PROVIDER_TYPES.map((value) => ({
+          id: value,
+          label: labelWords({ providerTypes }, value, words),
+          search: setType(search, value),
         })),
       ],
     },
-    ...tagSection(search, tag, tags),
+    ...tagSection(search, tag, tags, t),
   ],
 });

@@ -1,6 +1,7 @@
 import type { Route } from "./+types/route";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 
+import { providers } from "@caretook/data/i18n";
 import { canTagRecord } from "@caretook/data/schema";
 import { useState } from "react";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
@@ -9,6 +10,8 @@ import { LinkedTodos } from "~/components/todos";
 import { BackLink, Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
+import { useText } from "~/lib/i18n/useText";
 import { useRecordView } from "~/lib/core/recentlyViewed";
 import { sessionContext } from "~/lib/auth/session";
 import { getSync, useLiveQuery } from "~/lib/sync";
@@ -31,7 +34,7 @@ import { useProviderNotes } from "./useProviderNotes";
 // is the provider's), created on the first real change.
 
 export function meta({ loaderData }: Route.MetaArgs) {
-  return [{ title: loaderData ? `${loaderData.provider.name} · Caretook` : "Caretook" }];
+  return [{ title: pageTitle(loaderData?.provider.name) }];
 }
 
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
@@ -49,6 +52,7 @@ export default function Provider(props: Route.ComponentProps) {
 
 function ProviderPage({ loaderData, params }: Route.ComponentProps) {
   const { groupId, providerId } = params;
+  const t = useText(providers);
   // Live: a role changed on another device shows without a reload.
   const { canWrite, displayName, role, userId } = useGroup();
   const [copyStatus, setCopyStatus] = useState("");
@@ -78,7 +82,7 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
   return (
     <Page bands>
       <Section>
-        <BackLink to={directoryUrl} label="Providers" />
+        <BackLink to={directoryUrl} label={t("title")} />
 
         <ProviderHeader
           provider={provider}
@@ -112,8 +116,8 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
 
       {deleted ? (
         <Section>
-          <Notice ref={deletedNotice} tone="error" action={{ label: "Back to providers", to: directoryUrl }}>
-            This provider was deleted.
+          <Notice ref={deletedNotice} tone="error" action={{ label: t("page.back"), to: directoryUrl }}>
+            {t("page.deleted")}
           </Notice>
         </Section>
       ) : (
@@ -127,18 +131,14 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
           <LinkedTodos link={{ providerId }} band />
 
           <Section
-            title="Notes"
+            title={t("page.notes")}
             id="notes"
-            description={
-              canWrite
-                ? "Shared with the care group: parking, who to ask for, anything worth knowing."
-                : "Shared with the care group. You can view these notes."
-            }
+            description={canWrite ? t("page.notesHint") : t("page.notesHintViewer")}
           >
             {saveError && <Message tone="error">{saveError}</Message>}
             <LiveNotesEditor
               key={providerId}
-              label={`Notes on ${provider.name}`}
+              label={t("page.notesLabel", { name: provider.name })}
               db={db}
               documentId={providerId}
               groupId={groupId}
