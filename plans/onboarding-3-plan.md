@@ -8,16 +8,16 @@
 
 **Landing mode:** run everything through (2026-11-29, the run-through start): start every ready slice, land each green wave, ask only real questions.
 
-**Now:** wave 3 (slices 4 and 5) landed 2026-11-29 as fec9f2440 (PR 466, `--no-review`: Codex out of credits; CI components 46329187735 green on fba238d33; landed on an unsynced tip, 1 dev commit sharing no file, the merge typechecked; browser checks: first-sync and invites green, app-shell failed then passed on its retry, its cause filed as B-1178, a spec defect; not the `--suite`, which the user's memory says to ask for first); docs folded (app-shell), slice worktrees removed, report filed. Earlier: wave 1 d8b8fb3ca, wave 2 2528de2ef. B-665 and B-858 done; B-901 stays claimed, done with slice 6. No slice in flight. **Next:** at the boundary `risa backlog ingest` and `risa sync`, then wave 4, the last: slice 6 (opus). app-shell.md is at its budget (10222 of 10240 bytes): trim what you fold in. After wave 4 lands: `risa rm onboarding-3` as the last step. Don't run app-shell.spec within a minute of `pnpm datastore:reset` (B-1178).
+**Now:** wave 3 (slices 4 and 5) landed 2026-11-29 as fec9f2440 (PR 466, `--no-review`: Codex out of credits; CI components 46329187735 green on fba238d33; landed on an unsynced tip, 1 dev commit sharing no file, the merge typechecked; browser checks: first-sync and invites green, app-shell failed then passed on its retry, its cause filed as B-1178, a spec defect; not the `--suite`, which the user's memory says to ask for first); docs folded (app-shell), slice worktrees removed, report filed. Earlier: wave 1 d8b8fb3ca, wave 2 2528de2ef. B-665 and B-858 done; B-901 stays claimed, done with slice 6. **Wave 4, the last (taken over 2026-11-29 ET):** boundary done (ingest clean, sync needed no merge); slice 6 started (worktree made, opus agent spawned). app-shell.md is at its budget (10222 of 10240 bytes): trim what you fold in. After wave 4 lands: `risa rm onboarding-3` as the last step. Don't run app-shell.spec within a minute of `pnpm datastore:reset` (B-1178).
 
-| Slice | Wave | State  | Merge into `prd/onboarding-3` (slice commits) |
-| ----- | ---- | ------ | --------------------------------------------- |
-| 1     | 1    | landed | 81281ae0f (b010509dc)                         |
-| 2     | 1    | landed | 62ff9d7cb (5018c8a15)                         |
-| 3     | 2    | landed | f786fe234 (d4b9ad08b)                         |
-| 4     | 3    | landed | c34a9efad (f230472bc)                         |
-| 5     | 3    | landed | 6b1cdd2df (e5e1e205c, b77c0716e)              |
-| 6     | 4    | —      |                                               |
+| Slice | Wave | State   | Merge into `prd/onboarding-3` (slice commits) |
+| ----- | ---- | ------- | --------------------------------------------- |
+| 1     | 1    | landed  | 81281ae0f (b010509dc)                         |
+| 2     | 1    | landed  | 62ff9d7cb (5018c8a15)                         |
+| 3     | 2    | landed  | f786fe234 (d4b9ad08b)                         |
+| 4     | 3    | landed  | c34a9efad (f230472bc)                         |
+| 5     | 3    | landed  | 6b1cdd2df (e5e1e205c, b77c0716e)              |
+| 6     | 4    | started |                                               |
 
 **Notes for slice 6:** its separate order must widen `OfferedNudge` (`useSetupNudges.ts` `OPEN_URLS` is keyed by it, so `contact` needs its entry). The eligibility rules now live in `setupNudges.ts` `nextInOrder`, shared by `nextSetupNudge` and `wantsConnected` (the setter's: members must never trigger the `listMine` read); `useSetupNudges.ts` builds `device` and `facts` from `live.setup`, `live.facts` and `connected`. Look at the contact message at phone width. `timelineWorld.tsx` has `EARLIER_OWNER`, `invitedHere(role)` and `dismissWelcomeInSettings()` for invited-member fixtures. `connectNudge.browser.test.tsx` is the pattern for a nudge test.
 
