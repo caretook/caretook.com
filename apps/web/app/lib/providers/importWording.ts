@@ -40,7 +40,7 @@ export const importSummary = (results: readonly ImportResult[], words: Words = E
       .map((r) => r.practiceId),
   ).size;
   if (added.length === 0) return skipped ? t("nothingSkipped", { count: skipped }) : t("nothing");
-  const items = [t("providers", { count: added.length })];
+  const items: string[] = [t("providers", { count: added.length })];
   if (practices) items.push(t("practices", { count: practices }));
   const addedText = t("imported", { count: added.length + practices, items: listWords(items, words) });
   // Two whole sentences, one after the other.
