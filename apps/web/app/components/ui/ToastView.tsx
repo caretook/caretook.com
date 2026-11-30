@@ -40,6 +40,7 @@ import { useText } from "~/lib/i18n/useText";
  * Its actions are primary, but for a `secondAction`: a ghost button, with no
  * ring. Its fill is the current nav item's tint, opaque, and it rings its
  * primary actions in dark so they read on it (app.css, `--toast-fill`).
+ * On phones the page gets room at its end for it (`roomForToast`).
  * It renders nothing on the server and while no toast is queued.
  */
 export const ToastRegionView = memo(function ToastRegionView() {
@@ -47,6 +48,7 @@ export const ToastRegionView = memo(function ToastRegionView() {
   return (
     <AriaToastRegion
       queue={queue}
+      ref={roomForToast}
       data-toast-region=""
       className="toast toast-center z-40 print:hidden"
       style={{ "--toast-keyboard": `${keyboard}px` } as CSSProperties}
@@ -57,6 +59,39 @@ export const ToastRegionView = memo(function ToastRegionView() {
     </AriaToastRegion>
   );
 });
+
+/**
+ * A toast floats over the page, so while one shows on a phone the page gets
+ * room at its end (app.css, from `--toast-height`) and its last control can
+ * scroll clear. The region outlives a change of toast and this follows its
+ * height through every resize, so a newer toast never drops the room and
+ * takes it back (which would move a page scrolled to its end). For the same
+ * reason a shorter toast coming after a taller one keeps the taller one's
+ * room; the room goes with the last toast.
+ */
+function roomForToast(region: HTMLDivElement | null) {
+  if (!region) return;
+  const root = document.documentElement;
+  let current: Element | null = null;
+  let least = 0;
+  let height = 0;
+  const fit = () => {
+    const shown = region.querySelector("[data-toast]");
+    if (shown !== current) {
+      current = shown;
+      least = height;
+    }
+    height = Math.max(least, region.getBoundingClientRect().height);
+    root.style.setProperty("--toast-height", `${height}px`);
+  };
+  fit();
+  const observer = new ResizeObserver(fit);
+  observer.observe(region);
+  return () => {
+    observer.disconnect();
+    root.style.removeProperty("--toast-height");
+  };
+}
 
 function ToastItem({ toast }: { toast: QueuedToast<ToastContent> }) {
   const t = useText(common);
