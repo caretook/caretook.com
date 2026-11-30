@@ -30,7 +30,7 @@
     "hooks:install": "git config core.hooksPath .githooks",
     "log": "bash scripts/project/log.sh",
     "deploy:env": "node scripts/deploy/env.mjs",
-    "datastore:start": "pnpm datastore:up && pnpm datastore:migrate && pnpm datastore:seed",
+    "datastore:start": "docker compose up -d --wait postgres powersync-storage && pnpm datastore:migrate && pnpm datastore:seed && pnpm datastore:up && pnpm datastore:powersync --wait",
     "datastore:up": "docker compose up -d --wait",
     "datastore:stop": "docker compose down",
     "datastore:logs": "docker compose logs -f",
