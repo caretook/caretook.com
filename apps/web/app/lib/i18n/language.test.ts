@@ -83,7 +83,8 @@ describe("the device's text", () => {
   });
 
   it("throws for a key with no text", () => {
-    expect(() => textOf(auth)("no.such.key" as never)).toThrow("No text for auth:no.such.key");
+    // @ts-expect-error -- not a key: the catalogs' types refuse it
+    expect(() => textOf(auth)("no.such.key")).toThrow("No text for auth:no.such.key");
   });
 });
 

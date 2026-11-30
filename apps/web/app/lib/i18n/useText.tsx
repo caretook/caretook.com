@@ -23,8 +23,7 @@ export const useText = <N extends CatalogName>(english: English<N>): TFunction<N
   const text = useActiveText();
   register(text, english);
   // The namespace is a type parameter, which react-i18next's own types can't narrow.
-  return useTranslation(english.ns as CatalogName, { i18n: text, useSuspense: false })
-    .t as unknown as TFunction<N>;
+  return useTranslation(english.ns, { i18n: text, useSuspense: false }).t as unknown as TFunction<N>;
 };
 
 /** The language on screen, live. */
@@ -47,7 +46,5 @@ export function RichText<N extends CatalogName>({
 }) {
   const text = useActiveText();
   useText(of);
-  return (
-    <Trans i18n={text} ns={of.ns as CatalogName} i18nKey={k as never} components={parts} values={values} />
-  );
+  return <Trans i18n={text} ns={of.ns} i18nKey={k as never} components={parts} values={values} />;
 }

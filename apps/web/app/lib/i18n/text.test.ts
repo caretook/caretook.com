@@ -28,11 +28,13 @@ describe("a key with no text", () => {
 
   it("shows the key in production, where English is missing too", async () => {
     const { textOf } = await textIn(true);
-    expect(textOf(auth)("no.such.key" as never)).toBe("no.such.key");
+    // @ts-expect-error -- not a key: the catalogs' types refuse it
+    expect(textOf(auth)("no.such.key")).toBe("no.such.key");
   });
 
   it("throws in development and tests", async () => {
     const { textOf } = await textIn(false);
-    expect(() => textOf(auth)("no.such.key" as never)).toThrow("No text for auth:no.such.key");
+    // @ts-expect-error -- not a key: the catalogs' types refuse it
+    expect(() => textOf(auth)("no.such.key")).toThrow("No text for auth:no.such.key");
   });
 });

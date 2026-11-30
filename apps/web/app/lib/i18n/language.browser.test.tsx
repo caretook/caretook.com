@@ -97,7 +97,8 @@ describe("the text of a component", () => {
 
   test("a missing key throws", async () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
-    const Missing = () => <p>{useText(auth)("no.such.key" as never)}</p>;
+    // @ts-expect-error -- not a key: the catalogs' types refuse it
+    const Missing = () => <p>{useText(auth)("no.such.key")}</p>;
     await render(
       <Caught>
         <Missing />
