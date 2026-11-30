@@ -458,3 +458,206 @@ describe("deleting an account while it uses an access code", () => {
     expect(await codeRow(code.id)).toMatchObject({ useCount: 1 });
   });
 });
+
+describe("deleting an account while what names its address is written", () => {
+  // An invite or a waiting mail needs nothing of the account, so it can come
+  // while the deletion waits for its groups. Rows that name the account by id
+  // can't: their foreign key waits for the account, held first (the tests above).
+
+  const backend = async (tx: Tx) =>
+    (await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`)).rows[0]!.pid;
+  const until = (check: () => Promise<void>) => vi.waitFor(check, { timeout: 10_000, interval: 10 });
+
+  /** The row `gate` locks, held until `open` is called, and the backend holding it. */
+  const hold = async (gate: SQL) => {
+    let open = () => {};
+    const opened = new Promise<void>((resolve) => (open = resolve));
+    let done: Promise<void> | undefined;
+    const pid = await new Promise<number>((held, failed) => {
+      done = getDb().transaction(async (tx) => {
+        expect((await tx.execute(gate)).rows, "the gate's row").toHaveLength(1);
+        held(await backend(tx));
+        await opened;
+      });
+      done.catch(failed);
+    });
+    return {
+      pid,
+      open: async () => {
+        open();
+        await done;
+      },
+    };
+  };
+
+  /** Start `run` and wait until it stops at `gate`. */
+  const stoppedAt = async (gate: { pid: number }, run: () => Promise<unknown>) => {
+    const result = run();
+    return { result, pid: await blockedBy(gate.pid) };
+  };
+
+  const inviteTo = async (by: WorldUser, groupId: string, to: WorldUser) =>
+    ok(
+      await careGroupInviteService.createEmail(by.ctx, {
+        groupId,
+        email: to.user.email,
+        role: "viewer",
+        attested: true,
+      }),
+    ).invite;
+  const mailTo = async ({ user }: WorldUser, values: { key?: string; text?: string } = {}) => {
+    const [row] = await getDb()
+      .insert(notificationOutboxSchema)
+      .values({
+        name: "testMessage",
+        recipient: user.email,
+        subject: "A message",
+        html: "<p>Hello</p>",
+        text: values.text ?? "Hello",
+        idempotencyKey: values.key ?? `test:${randomUUID()}`,
+        createdBy: SYSTEM_USER.id,
+        updatedBy: SYSTEM_USER.id,
+      })
+      .returning();
+    return row!.id;
+  };
+  const linkIn = async (by: WorldUser, groupId: string) =>
+    ok(await careGroupInviteService.createLink(by.ctx, { groupId, role: "viewer", expiresInDays: 7 })).invite
+      .id;
+  /** `count` groups of `owner`'s alone, in id order: the order a deletion goes through them. */
+  const ownGroups = async (owner: WorldUser, count: number) => {
+    const ids: string[] = [];
+    for (let i = 0; i < count; i++) ids.push((await createGroup(owner)).group.id);
+    return ids.sort();
+  };
+  const expectNothingFor = async (who: WorldUser, mail: string[]) => {
+    await expectGone(who);
+    expect(
+      await getDb()
+        .select()
+        .from(careGroupInviteSchema)
+        .where(eq(careGroupInviteSchema.email, who.user.email)),
+    ).toEqual([]);
+    for (const id of mail) {
+      const [row] = await getDb()
+        .select()
+        .from(notificationOutboxSchema)
+        .where(eq(notificationOutboxSchema.id, id));
+      expect(row).toMatchObject({ recipient: "", subject: "", html: "", text: "", status: "skipped" });
+    }
+  };
+
+  // The group's mail goes before its invites; the account's invites before its mail.
+  const goings = {
+    "with its owner's account": (owner: WorldUser) => remove(owner),
+    "deleted by its owner": (owner: WorldUser, { id, name }: { id: string; name: string }) => {
+      return () => careGroupService.remove(owner.ctx, { groupId: id, confirmName: name });
+    },
+  };
+  for (const [name, going] of Object.entries(goings)) {
+    it(`an invite from a group that then goes ${name}`, async () => {
+      const [me, owner] = [await createUser("me"), await createUser("owner")];
+      const [mine] = (await ownGroups(me, 1)) as [string];
+      const { group } = await createGroup(owner);
+      const link = await linkIn(owner, group.id);
+
+      const waiting = await hold(lockGroup(mine));
+      const deletion = await stoppedAt(waiting, remove(me));
+      const invite = await inviteTo(owner, group.id, me);
+      const mail = await mailTo(me, { key: `groupInvite:${invite.id}:${randomUUID()}` });
+      // Stopped after the group's mail, before that invite (its link, the older row, goes first).
+      const cascade = await hold(lockInvite(link));
+      const gone = await stoppedAt(cascade, going(owner, group));
+      await waiting.open();
+      await until(async () => expect(await backendsBlockedBy(gone.pid)).toEqual([deletion.pid]));
+      await cascade.open();
+
+      expect([codeOf(await deletion.result), codeOf(await gone.result)]).toEqual(["ok", "ok"]);
+      await expectNothingFor(me, [mail]);
+      expect(await careGroupService.getById(system, group.id)).toBeNull();
+    });
+  }
+
+  it("an invite from a shared group: the deletion waits for that group and takes it", async () => {
+    const [me, owner] = [await createUser("me"), await createUser("owner")];
+    const [mine] = (await ownGroups(me, 1)) as [string];
+    const { group } = await createGroup(owner);
+    const waiting = await hold(lockGroup(mine));
+    const deletion = await stoppedAt(waiting, remove(me));
+    const invite = await inviteTo(owner, group.id, me);
+    const mail = await mailTo(me, { key: `groupInvite:${invite.id}:${randomUUID()}` });
+    const theirs = await hold(lockGroup(group.id));
+    await waiting.open();
+    await until(async () => expect(await backendsBlockedBy(theirs.pid)).toEqual([deletion.pid]));
+    // It starts again from the account alone: its own groups are free meanwhile.
+    expect((await getDb().execute(sql`${lockGroup(mine)} NOWAIT`)).rows).toHaveLength(1);
+    await theirs.open();
+    expect(codeOf(await deletion.result)).toBe("ok");
+    await expectNothingFor(me, [mail]);
+    expect(await careGroupService.getById(system, group.id)).not.toBeNull();
+  });
+
+  // Each of two deletions takes what its group sent the other.
+  const late = {
+    invite: async (group: string, by: WorldUser, to: WorldUser) => {
+      await inviteTo(by, group, to);
+      ok(await careGroupMemberService.leave(by.ctx, group));
+      return [];
+    },
+    mail: async (group: string, by: WorldUser, to: WorldUser) => {
+      ok(await careGroupMemberService.leave(by.ctx, group));
+      return [await mailTo(to, { text: `See /app/groups/${group}/settings` })];
+    },
+  };
+  for (const [name, write] of Object.entries(late)) {
+    it(`late ${name} from each of two groups to the other's owner, both deleting their accounts`, async () => {
+      const [one, two, helper] = [
+        await createUser("one"),
+        await createUser("two"),
+        await createUser("helper"),
+      ];
+      const [oneWaits, oneGroup, oneLast] = (await ownGroups(one, 3)) as [string, string, string];
+      const [twoWaits, twoGroup] = (await ownGroups(two, 2)) as [string, string];
+      for (const groupId of [oneGroup, twoGroup])
+        ok(await careGroupMemberService.create(system, { groupId, userId: helper.user.id, role: "admin" }));
+      const link = await linkIn(one, oneLast);
+
+      const gates = [await hold(lockGroup(oneWaits)), await hold(lockGroup(twoWaits))] as const;
+      const first = await stoppedAt(gates[0], remove(one));
+      const second = await stoppedAt(gates[1], remove(two));
+      const toTwo = await write(oneGroup, helper, two);
+      const toOne = await write(twoGroup, helper, one);
+      // The first stops again past its groups' rows, before the rows to its own address.
+      const cascade = await hold(lockInvite(link));
+      await gates[0].open();
+      await until(async () => expect(await backendsBlockedBy(cascade.pid)).toEqual([first.pid]));
+      await gates[1].open();
+      await until(async () => expect(await backendsBlockedBy(first.pid)).toEqual([second.pid]));
+      await cascade.open();
+
+      expect([codeOf(await first.result), codeOf(await second.result)]).toEqual(["ok", "ok"]);
+      await expectNothingFor(one, toOne);
+      await expectNothingFor(two, toTwo);
+    });
+  }
+
+  // Mail with no invite or request of theirs behind it: to someone who has left the group since.
+  const mails = {
+    "a link": (groupId: string) => ({ text: `See /app/groups/${groupId}` }),
+    "a reminder": (groupId: string, { user }: WorldUser) => ({
+      key: `reminder:${user.id}:${groupId}:${randomUUID()}`,
+    }),
+  };
+  for (const [name, values] of Object.entries(mails)) {
+    it(`mail (${name}) waiting from each of two groups to the other's owner`, async () => {
+      const [one, two] = [await createUser("one"), await createUser("two")];
+      const [[oneGroup], [twoGroup]] = [await ownGroups(one, 1), await ownGroups(two, 1)];
+      const toTwo = await mailTo(two, values(oneGroup!, two));
+      const toOne = await mailTo(one, values(twoGroup!, one));
+      const gate = lockInvite(await linkIn(one, oneGroup!));
+      expect(await race(gate, remove(one), remove(two))).toEqual(["ok", "ok"]);
+      await expectNothingFor(one, [toOne]);
+      await expectNothingFor(two, [toTwo]);
+    });
+  }
+});
