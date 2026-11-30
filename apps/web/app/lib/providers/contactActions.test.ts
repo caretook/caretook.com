@@ -1,3 +1,5 @@
+import { ENGLISH, wordsOf } from "@caretook/data/i18n";
+import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
 import {
   allActions,
@@ -5,6 +7,8 @@ import {
   contactDetails,
   mailtoHref,
   mapsHref,
+  PHONE_LABELS,
+  phoneLabelText,
   quickActions,
   rowContact,
   smsHref,
@@ -207,5 +211,30 @@ describe("rowContact", () => {
     expect(
       rowContact({ name: "Aide", phones: [{ label: "", number: "ask" }], email: " ", address: "\n" }).call,
     ).toBeNull();
+  });
+});
+
+describe("in another language", () => {
+  const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
+
+  it("names each action in the words given", () => {
+    expect(allActions(alvarez, SPANISH).map((a) => a.label)).toEqual([
+      "Llamar a Dr. Elena Alvarez, consultorio",
+      "Llamar a Dr. Elena Alvarez, fuera de horario",
+      "Enviar un correo a Dr. Elena Alvarez",
+      "Abrir la dirección de Dr. Elena Alvarez en mapas",
+      "Abrir el sitio web de Dr. Elena Alvarez",
+    ]);
+    expect(textAction("Sam", { label: "", number: "555" }, SPANISH)?.label).toBe(
+      "Enviar un mensaje de texto a Sam",
+    );
+    expect(allActions(alvarez, ENGLISH)).toEqual(allActions(alvarez));
+  });
+
+  it("translates the form's phone labels and leaves a typed one", () => {
+    expect(PHONE_LABELS.map((label) => phoneLabelText(label, ENGLISH))).toEqual(PHONE_LABELS);
+    expect(rowContact(alvarez, SPANISH).call?.caption).toBe("Consultorio");
+    expect(phoneLabelText(" Sam's desk ", SPANISH)).toBe("Sam's desk");
+    expect(phoneLabelText("toString", SPANISH)).toBe("toString");
   });
 });

@@ -1,9 +1,15 @@
+import type { Words } from "@caretook/data/i18n";
 import type { ProviderPhone } from "@caretook/data/schema";
+
+import { providerShell } from "@caretook/data/i18n";
+import { textOf } from "../i18n/text";
 
 // One-tap ways to reach a provider: the `href`s for calling, emailing, mapping
 // their address and opening their website, with the accessible names the
 // buttons carry ("Call Dr. Alvarez, office"). Pure: no React here, so the
 // list, the provider page and later screens share it, and web:unit tests it.
+// `words` is the last argument; without it a name is in the language in use.
+// (`ENGLISH` would load `words.ts` with every app page.)
 
 export type ContactAction = {
   kind: "call" | "text" | "email" | "map" | "website";
@@ -78,28 +84,55 @@ export const websiteHref = (website: string): string | null => {
   }
 };
 
+const textIn = (words: Words | undefined) => (words ? words.of(providerShell) : textOf(providerShell));
+
+/** The provider form's phone labels as they're saved (English), and what each is called on screen. */
+const PHONE_LABEL_KEYS = {
+  Office: "office",
+  Mobile: "mobile",
+  "Front desk": "frontDesk",
+  "Nurse line": "nurseLine",
+  "After hours": "afterHours",
+  Refills: "refills",
+  Fax: "fax",
+} as const;
+
+/** The labels the provider form offers, as saved. */
+export const PHONE_LABELS = Object.keys(PHONE_LABEL_KEYS) as (keyof typeof PHONE_LABEL_KEYS)[];
+
+const isPhoneLabel = (label: string): label is keyof typeof PHONE_LABEL_KEYS =>
+  Object.hasOwn(PHONE_LABEL_KEYS, label);
+
+/** A saved phone label as shown: one of the form's is translated, a typed one stays as typed. */
+export const phoneLabelText = (saved: string, words?: Words) => {
+  const label = saved.trim();
+  return isPhoneLabel(label) ? textIn(words)(`phone.${PHONE_LABEL_KEYS[label]}`) : label;
+};
+
 /** "Call Dr. Alvarez, office", or "Call Dr. Alvarez" for an unlabelled number. */
-export const callLabel = (name: string, phone: ProviderPhone) => {
-  const label = phone.label.trim().toLowerCase();
-  return label ? `Call ${name}, ${label}` : `Call ${name}`;
+export const callLabel = (name: string, phone: ProviderPhone, words?: Words) => {
+  const t = textIn(words);
+  const label = phoneLabelText(phone.label, words).toLowerCase();
+  return label ? t("callNumber", { name, label }) : t("call", { name });
 };
 
 /** The action for one of a provider's numbers, or null when it can't be dialled. */
-export const callAction = (name: string, phone: ProviderPhone): ContactAction | null => {
+export const callAction = (name: string, phone: ProviderPhone, words?: Words): ContactAction | null => {
   const href = telHref(phone.number);
-  return href ? { kind: "call", href, label: callLabel(name, phone), value: phone.number } : null;
+  return href ? { kind: "call", href, label: callLabel(name, phone, words), value: phone.number } : null;
 };
 
 /** "Text Sam, mobile", or "Text Sam" for an unlabelled number. */
-export const textLabel = (name: string, phone: ProviderPhone) => {
-  const label = phone.label.trim().toLowerCase();
-  return label ? `Text ${name}, ${label}` : `Text ${name}`;
+export const textLabel = (name: string, phone: ProviderPhone, words?: Words) => {
+  const t = textIn(words);
+  const label = phoneLabelText(phone.label, words).toLowerCase();
+  return label ? t("textNumber", { name, label }) : t("text", { name });
 };
 
 /** A text message to one of someone's numbers, or null when it has no digits. */
-export const textAction = (name: string, phone: ProviderPhone): ContactAction | null => {
+export const textAction = (name: string, phone: ProviderPhone, words?: Words): ContactAction | null => {
   const href = smsHref(phone.number);
-  return href ? { kind: "text", href, label: textLabel(name, phone), value: phone.number } : null;
+  return href ? { kind: "text", href, label: textLabel(name, phone, words), value: phone.number } : null;
 };
 
 export type Contactable = {
@@ -110,21 +143,29 @@ export type Contactable = {
   website?: string | null;
 };
 
-const emailAction = (name: string, email: string | null): ContactAction | null => {
+const emailAction = (name: string, email: string | null, words?: Words): ContactAction | null => {
   const href = email ? mailtoHref(email) : null;
-  return href && email ? { kind: "email", href, label: `Email ${name}`, value: email } : null;
-};
-
-const mapAction = (name: string, address: string | null): ContactAction | null => {
-  const href = address ? mapsHref(address) : null;
-  return href && address
-    ? { kind: "map", href, label: `Open ${name}'s address in maps`, value: address }
+  return href && email
+    ? { kind: "email", href, label: textIn(words)("email", { name }), value: email }
     : null;
 };
 
-const websiteAction = (name: string, website: string | null | undefined): ContactAction | null => {
+const mapAction = (name: string, address: string | null, words?: Words): ContactAction | null => {
+  const href = address ? mapsHref(address) : null;
+  return href && address
+    ? { kind: "map", href, label: textIn(words)("map", { name }), value: address }
+    : null;
+};
+
+const websiteAction = (
+  name: string,
+  website: string | null | undefined,
+  words?: Words,
+): ContactAction | null => {
   const href = website ? websiteHref(website) : null;
-  return href && website ? { kind: "website", href, label: `Open ${name}'s website`, value: website } : null;
+  return href && website
+    ? { kind: "website", href, label: textIn(words)("website", { name }), value: website }
+    : null;
 };
 
 const present = (actions: (ContactAction | null)[]) => actions.filter((a): a is ContactAction => a !== null);
@@ -134,20 +175,23 @@ const present = (actions: (ContactAction | null)[]) => actions.filter((a): a is 
  * address, each only when there's something to reach. (Websites and the
  * other numbers are on the provider's page.)
  */
-export const quickActions = ({ name, phones, email, address }: Contactable): ContactAction[] =>
+export const quickActions = ({ name, phones, email, address }: Contactable, words?: Words): ContactAction[] =>
   present([
-    phones[0] ? callAction(name, phones[0]) : null,
-    emailAction(name, email),
-    mapAction(name, address),
+    phones[0] ? callAction(name, phones[0], words) : null,
+    emailAction(name, email, words),
+    mapAction(name, address, words),
   ]);
 
 /** Every way to reach a provider: each number, then email, address and website. */
-export const allActions = ({ name, phones, email, address, website }: Contactable): ContactAction[] =>
+export const allActions = (
+  { name, phones, email, address, website }: Contactable,
+  words?: Words,
+): ContactAction[] =>
   present([
-    ...phones.map((phone) => callAction(name, phone)),
-    emailAction(name, email),
-    mapAction(name, address),
-    websiteAction(name, website),
+    ...phones.map((phone) => callAction(name, phone, words)),
+    emailAction(name, email, words),
+    mapAction(name, address, words),
+    websiteAction(name, website, words),
   ]);
 
 /** One visible contact link: the action, its text and an optional caption. */
@@ -159,13 +203,15 @@ export type ContactDetail = {
   caption: string | null;
 };
 
-const callDetail = (name: string, phone: ProviderPhone): ContactDetail | null => {
-  const action = callAction(name, phone);
-  return action ? { action, text: phone.number.trim(), caption: phone.label.trim() || null } : null;
+const callDetail = (name: string, phone: ProviderPhone, words?: Words): ContactDetail | null => {
+  const action = callAction(name, phone, words);
+  return action
+    ? { action, text: phone.number.trim(), caption: phoneLabelText(phone.label, words) || null }
+    : null;
 };
 
-const mapDetail = (name: string, address: string | null): ContactDetail | null => {
-  const action = mapAction(name, address);
+const mapDetail = (name: string, address: string | null, words?: Words): ContactDetail | null => {
+  const action = mapAction(name, address, words);
   if (!action) return null;
   const text = action.value
     .split(/\r?\n/)
@@ -181,11 +227,15 @@ const mapDetail = (name: string, address: string | null): ContactDetail | null =
  * the email, each only when it makes a link. The website stays on the
  * provider's page.
  */
-export const contactDetails = ({ name, phones, email, address }: Contactable): ContactDetail[] => {
-  const details = [...phones.map((phone) => callDetail(name, phone)), mapDetail(name, address)].filter(
-    (d): d is ContactDetail => d !== null,
-  );
-  const mail = emailAction(name, email);
+export const contactDetails = (
+  { name, phones, email, address }: Contactable,
+  words?: Words,
+): ContactDetail[] => {
+  const details = [
+    ...phones.map((phone) => callDetail(name, phone, words)),
+    mapDetail(name, address, words),
+  ].filter((d): d is ContactDetail => d !== null);
+  const mail = emailAction(name, email, words);
   if (mail) details.push({ action: mail, text: mail.value.trim(), caption: null });
   return details;
 };
@@ -195,8 +245,8 @@ export const contactDetails = ({ name, phones, email, address }: Contactable): C
  * address as visible links, and the email as an icon button. Each is null
  * when it can't make a link.
  */
-export const rowContact = ({ name, phones, email, address }: Contactable) => ({
-  call: phones[0] ? callDetail(name, phones[0]) : null,
-  map: mapDetail(name, address),
-  email: emailAction(name, email),
+export const rowContact = ({ name, phones, email, address }: Contactable, words?: Words) => ({
+  call: phones[0] ? callDetail(name, phones[0], words) : null,
+  map: mapDetail(name, address, words),
+  email: emailAction(name, email, words),
 });

@@ -1,8 +1,12 @@
 import type { ImportSource, ImportTarget } from "./providerImport";
 
+import { ENGLISH, type Words } from "@caretook/data/i18n";
 import { fromGroupHeading } from "./importWording";
 import { alreadyHereIds } from "./providerImport";
-import { compareProviders, matchesQuery, PROVIDER_TYPE_META, queryTokens } from "./providerDirectory";
+import { compareProviders, matchesQuery, queryTokens } from "./providerDirectory";
+import { providerDescription } from "./providerText";
+
+export { providerDescription };
 
 // The pickers' "From <group>" sections (the With picker and the `@` popup):
 // the user's other groups' providers that match what's typed, so one typed
@@ -28,15 +32,6 @@ export type FromGroupSection = { groupId: string; heading: string; options: From
 /** How many of one group's providers a section lists at most. */
 export const FROM_GROUP_LIMIT = 5;
 
-/** What a provider is, for an option's second line: "Cardiology · Westside Family Medicine", "Pharmacy · Past". */
-export const providerDescription = (
-  p: Pick<ImportSource, "type" | "specialty" | "status">,
-  practiceName: string | null | undefined,
-) => {
-  const what = p.specialty || PROVIDER_TYPE_META[p.type].label;
-  return [what, practiceName, p.status === "past" ? "Past" : null].filter(Boolean).join(" · ");
-};
-
 /**
  * The sections for `query`, in the order the groups are given: each other
  * group's live providers that match, minus ones already here (`here`, this
@@ -47,6 +42,7 @@ export const fromGroupSections = (
   here: readonly ImportTarget[],
   query: string,
   limit = FROM_GROUP_LIMIT,
+  words: Words = ENGLISH,
 ): FromGroupSection[] => {
   const tokens = queryTokens(query);
   if (!tokens.length) return [];
@@ -63,9 +59,9 @@ export const fromGroupSections = (
           groupId: group.id,
           sourceId: p.id,
           label: p.name,
-          description: providerDescription(p, p.practiceId ? names.get(p.practiceId) : null),
+          description: providerDescription(p, p.practiceId ? names.get(p.practiceId) : null, words),
         }));
-      return { groupId: group.id, heading: fromGroupHeading(group.name), options };
+      return { groupId: group.id, heading: fromGroupHeading(group.name, words), options };
     })
     .filter((s) => s.options.length > 0);
 };

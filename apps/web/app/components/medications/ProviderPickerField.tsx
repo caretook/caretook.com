@@ -11,14 +11,13 @@ const ROLES = {
   prescriber: {
     name: FIELD.prescriberId,
     newName: FIELD.newPrescriber,
-    // English: the shared picker builds its own sentences around it.
-    noun: "prescriber",
+    noun: "prescriber" as const,
     fits: (type: string) => fitsRole("prescriber", type),
   },
   pharmacy: {
     name: FIELD.pharmacyId,
     newName: FIELD.newPharmacy,
-    noun: "pharmacy",
+    noun: "pharmacy" as const,
     fits: (type: string) => fitsRole("pharmacy", type),
   },
 } satisfies Record<ProviderRole, object>;
