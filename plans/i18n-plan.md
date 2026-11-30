@@ -10,11 +10,11 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 (751fd1eb4), 2 (421dfffbe) and 3 (137c58b3d, PR #508, tier components, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded.** No slice in flight; the watch is off. B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 (751fd1eb4), 2 (421dfffbe) and 3 (137c58b3d, PR #508, tier components, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded.** Wave 4: slice 32's worktree made and its agent (opus) spawned 2026-11-30; the watch runs. Sync at this boundary: up to date. B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
 
 **Plan skeptic (2026-11-30):** send-back (s166), reworked, then **go** (s167); its six minor findings are applied, and the three `assumed` choices need no question. The re-split is final; its draft is deleted.
 
-**Next:** (1) start slice 32 alone (`risa slice i18n 32`, one background agent, opus, with `risa prompt slice i18n 32`; B-209 is already claimed), then 61, 33 and 34, each alone in its wave. A wave that only moves text needs its CI tier as usual. (2) Recheck the sizes after slice 32, after wave 9 (the first builders) and after wave 12 (the first sweeps): the estimates aren't calibrated on a finished sweep. (3) Docs of slices 32 to 34 as _Fold_ says.
+**Next:** (1) merge slice 32 on its hand-off and land wave 4, then 61, 33 and 34, each alone in its wave (B-209 is already claimed). A wave that only moves text needs its CI tier as usual. (2) Recheck the sizes after slice 32, after wave 9 (the first builders) and after wave 12 (the first sweeps): the estimates aren't calibrated on a finished sweep. (3) Docs of slices 32 to 34 as _Fold_ says.
 
 **Issues:** `check-plan.mjs` takes minutes on this plan (`sliceWaves` in Risa walks every path with no memo); the backlog session was asked to file it for Risa. Give it a long timeout; `risa anchors` may be slow too once this plan is in `dev`. Not a blocker. 33's margin under 388,500 is 200 to 1,100 B, estimated.
 
@@ -25,7 +25,7 @@
 | 1     | 1    | landed       | 2011a9c90 |
 | 2     | 2    | landed, part | 0896cbaf1 |
 | 12    | 3    | landed, part | f7ff6ee79 |
-| 32    | 4    | not started  |           |
+| 32    | 4    | started      |           |
 | 61    | 5    | not started  |           |
 | 33    | 6    | not started  |           |
 | 34    | 7    | not started  |           |
