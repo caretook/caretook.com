@@ -26,6 +26,11 @@ export const authMessages = {
   verifySent: (email: string) =>
     `If ${email} still needs confirming, we've sent it a new link. It works for an hour.`,
   verifyExpired: "This link has expired or was already used. Send yourself a new one.",
+  emailChangeApproved:
+    "You've approved the change. We've sent a link to your new address: open it to finish. It works for an hour.",
+  emailChanged: (email: string) => `Your email is changed. It's now ${email}.`,
+  emailChangeExpired:
+    "This link has expired or was already used. You can start the change again in your account settings.",
   twoFactorLocked: "Too many wrong codes. Wait 15 minutes, then try again.",
   tooManyTries: "Too many tries. Wait a minute, then try again.",
   sessionRateLimited: "Too many attempts. Try again in a moment.",
