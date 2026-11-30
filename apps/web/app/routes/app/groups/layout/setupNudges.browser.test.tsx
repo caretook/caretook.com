@@ -6,6 +6,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import {
   SETUP_NUDGE_FOLLOW_UP_MS,
   SETUP_NUDGE_INTERVAL_MS,
+  SETUP_NUDGE_TIMEOUT,
   type OfferedNudge,
 } from "~/lib/app-shell/setupNudges";
 import { renderWithDevice } from "../../../../../test/device";
@@ -23,7 +24,7 @@ import { fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixture
 // whose Open lands on Members asking for its invite form. The default test
 // device (every nudge retired) shows none. The pages under the group are stand-ins; the scheduler's rules are
 // its unit test's. A shown nudge goes with its group (switching groups) and
-// with its eligibility (a setup page opened), so its Open never points at a
+// with its eligibility (a setup page opened, its step done), so its Open never points at a
 // page that no longer applies.
 
 const ROUTES: DeviceRoute[] = [
@@ -49,11 +50,13 @@ const LINKED_ROUTES: DeviceRoute[] = [
           <p>Timeline page</p>
           <Link to={appUrls.timeline(LOU.id)}>Grandpa Lou</Link>
           <Link to={appUrls.setup(TEST_GROUP.id, "providers")}>Set up providers</Link>
+          <Link to={appUrls.newEntry(TEST_GROUP.id, "note")}>New note</Link>
         </>
       ),
     },
   },
   { path: "/app/groups/:groupId/setup/:step", module: { default: () => <p>Setup page</p> } },
+  { path: "/app/groups/:groupId/entries/:entryId", module: { default: () => <p>Entry page</p> } },
 ];
 
 const MEMBERS_PATH = "/app/groups/:groupId/settings/members";
@@ -211,6 +214,91 @@ describe("the setup nudges", () => {
     await userEvent.click(page.getByRole("link", { name: "Set up providers" }));
     await expect.element(page.getByText("Setup page")).toBeVisible();
     await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, "providers"));
+    await expect.element(help).not.toBeInTheDocument();
+    await device.settle();
+    expect(anyNudge()).toBeNull();
+  });
+
+  test("a nudge stays 120 s", async () => {
+    expect(SETUP_NUDGE_TIMEOUT).toBe(120_000);
+    fixClock();
+    knownSettings();
+    await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
+    const help = nudge("help");
+    await expect.element(help).toBeVisible();
+    // Off the toast: hovering it holds its time.
+    await userEvent.hover(page.getByText("Timeline page"));
+    // The toast's time starts at or after the moment the nudge was recorded as shown.
+    const shownAt = Number(localStorage.getItem(`caretook:settings:${TEST_USER.id}:nudge-shown`));
+    vi.advanceTimersByTime(shownAt + 119_000 - Date.now());
+    expect(anyNudge()).not.toBeNull();
+    await expect.element(help).toBeVisible();
+    expect(document.querySelector("[data-setup-nudge][inert]")).toBeNull();
+    vi.advanceTimersByTime(1_000);
+    await expect.element(help).not.toBeInTheDocument();
+  });
+
+  test.each(["Dismiss", "Don't ask again", "Open"])("%s closes a nudge at once", async (name) => {
+    knownSettings("help");
+    const device = await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
+    const entry = nudge("entry");
+    await userEvent.click(entry.getByRole("button", { name }));
+    await expect.element(entry).not.toBeInTheDocument();
+    await device.settle();
+    expect(anyNudge()).toBeNull();
+  });
+
+  test("a page opened inside the group keeps the nudge", async () => {
+    knownSettings();
+    const device = await renderWithDevice({ route: LINKED_ROUTES, url: TIMELINE, noSetupRecord: true });
+    await expect.element(nudge("help")).toBeVisible();
+    await userEvent.click(page.getByRole("link", { name: "New note" }));
+    await expect.element(page.getByText("Entry page")).toBeVisible();
+    await device.settle();
+    await expect.element(nudge("help")).toBeVisible();
+  });
+
+  test("its step done while it shows, a nudge goes; another step's keeps it", async () => {
+    knownSettings("help", "entry");
+    const device = await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
+    const invite = nudge("invite");
+    await expect.element(invite).toBeVisible();
+    await device.sync(fx.note());
+    await device.settle();
+    await expect.element(invite).toBeVisible();
+    await device.sync(joined);
+    await expect.element(invite).not.toBeInTheDocument();
+    await device.settle();
+    expect(anyNudge()).toBeNull();
+  });
+
+  test("help's Open skips a step done while it shows", async () => {
+    knownSettings();
+    const device = await renderWithDevice({ route: LINKED_ROUTES, url: TIMELINE, noSetupRecord: true });
+    const help = nudge("help");
+    await expect.element(help).toBeVisible();
+    await device.sync(fx.provider());
+    await device.settle();
+    await userEvent.click(help.getByRole("button", { name: "Open" }));
+    await expect.element(page.getByText("Setup page")).toBeVisible();
+    expect(device.location()).not.toBe(appUrls.setup(TEST_GROUP.id, "providers"));
+  });
+
+  test("still up at the next hour's slot (the device slept), a nudge is replaced, not doubled", async () => {
+    fixClock();
+    knownSettings();
+    const device = await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
+    const help = nudge("help");
+    await expect.element(help).toBeVisible();
+    const shownKey = `caretook:settings:${TEST_USER.id}:nudge-shown`;
+    const first = localStorage.getItem(shownKey);
+    // The date moves on and no timer runs, as asleep.
+    vi.setSystemTime(Date.now() + SETUP_NUDGE_INTERVAL_MS);
+    window.dispatchEvent(new Event("focus"));
+    await expect.poll(() => localStorage.getItem(shownKey)).not.toBe(first);
+    await device.settle();
+    await expect.element(help).toBeVisible();
+    await userEvent.click(help.getByRole("button", { name: "Dismiss" }));
     await expect.element(help).not.toBeInTheDocument();
     await device.settle();
     expect(anyNudge()).toBeNull();
