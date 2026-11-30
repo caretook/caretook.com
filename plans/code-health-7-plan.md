@@ -8,7 +8,7 @@
 
 **Landing mode:** run everything through (2026-11-29, dispatcher-started run-through). The planning hold was lifted before the start.
 
-**Now:** all five slices merged (opus agents); next `risa sync`, then the one wave CI run (tier components), PR, review, land as one, docs fold, `risa rm`. Slice worktrees kept until green.
+**Now:** all five slices merged and dev synced (nothing new); docs folded. Out: the wave CI run (`components`, requested on d9a74d229 or its status commit) and `risa browser --changed`. Then `risa pr`, `risa review --wait`, land, `risa rm`. No rotation while the run is out. Slice agents' worktrees kept until green.
 
 | Slice | Wave | State  | Merge into `prd/code-health-7` (slice commits) |
 | ----- | ---- | ------ | ---------------------------------------------- |
