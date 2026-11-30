@@ -17,7 +17,7 @@ import { isTodoWriter } from "@caretook/data/domain";
 //
 // Soft-deleting an entry or a todo keeps its link rows; every read here
 // joins live rows only. No kind check: screens show links on notes and
-// events (`NOTE_DOCUMENT_KINDS`). New code never writes `todo.event_id`.
+// events (`NOTE_DOCUMENT_KINDS`).
 // One live query per list, never one per row.
 
 // ---------------------------------------------------------------------------

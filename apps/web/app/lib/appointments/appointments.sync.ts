@@ -64,8 +64,7 @@ export type RescheduleResult = { ok: true; id: string } | Extract<ActionResult, 
  * its live document, plus one note update carrying the old document's whole
  * Yjs state (devices can't write a snapshot), so the notes carry on there;
  * its live todos' links moved over, open and done (the old
- * event's link rows deleted, `entryTodoId(newId, todoId)` ones made; the
- * server's unlink clears an old client's `event_id` with them);
+ * event's link rows deleted, `entryTodoId(newId, todoId)` ones made);
  * copies of its tags (`recordTagRow`, derived ids; the old event keeps its own);
  * then the old event cancelled (now, unless it already was, keeping its
  * reason) with `rescheduled_to` the new one. The old document is left as it
