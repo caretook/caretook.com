@@ -27,7 +27,7 @@ Notes for every wave:
 | ----- | ------ | -------------------------------------------- | ----- |
 | 137   | B-1168 | working (opus, worktree made, agent spawned) |       |
 | 138   | B-1161 | handed off 5de137bd7, reviewed (opus)        |       |
-| 139   | B-1171 | working (opus, worktree made, agent spawned) |       |
+| 139   | B-1171 | handed off c62818e30, reviewed (opus)        |       |
 | 140   | B-1172 | working (opus, worktree made, agent spawned) |       |
 
 **Wave 28 landed 2026-11-29** as dev adfa136 through PR #432. Slices 124 (B-1126 centred `Sheet` inside `useViewportInsets`; opus, fcc309488), 125 (B-1128 `openQuickEntry` `flushSync` + focus in the tap; opus, a446723f5), 126 (B-1136 pull spinner at the top, `html` primary while pulled; opus, 090242e73), 127 (B-1138 fixed header shrinking on scroll, `--app-header-h`; opus, 35680bf84, CI fix 2a6d4f999 for `staff` and `timelineBlank`), 128 (B-1139 toast region placement; opus, 6ba81b705), 129 (B-1140 `useQuickEntryWarm`/`useQuickEntryReads`, ~11 live reads held per group page after idle; opus, 660c44e22). Browser `--changed`: 4/4 pass after `datastore:reset` (no `--suite`). Slice worktrees removed.
