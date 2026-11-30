@@ -1,8 +1,13 @@
 {
-  "forbidden": ["@tiptap/", "yjs", "y-", "prosemirror-", "@powersync/", "rrule"],
+  "forbidden": ["@tiptap/", "yjs", "y-", "prosemirror-", "@powersync/", "rrule", "apps/web/app/lib/i18n/RichText.tsx"],
   "forbiddenIn": ["entry", "app"],
   "together": { "lucide-react": ["icons", "icons-marketing", "icons-public"] },
   "keepOut": { "public": ["icons"], "sign-in": ["icons-marketing"] },
   "noRoutesIn": ["entry", "root"],
+  "textIn": {
+    "entry": ["common"],
+    "root": ["common"],
+    "app": ["common", "frame", "shellText", "entryShell", "periodShell", "providerShell"]
+  },
   "ceilings": { "entry": 139984, "root": 148730, "app": 392954 }
 }
