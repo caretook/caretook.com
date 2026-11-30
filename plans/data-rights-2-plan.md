@@ -10,7 +10,7 @@
 
 **Landing mode:** run everything through (started by the dispatcher, 2026-11-29): start every ready slice, land each green wave, ask only real questions (`risa ask`). Wave gate: a requested CI run (`risa ci run <tier> --wait`), which replaces the quick checks named below.
 
-**Now (hand-over, 2026-11-29):** waves 1 and 2 landed (wave 2: 11cc4f673, PR #474, `--no-review`, Codex out of credits; CI components green on 8d739c4dc). Its docs are folded (api, app-shell, care-groups, auth) and its report is filed. No agent is running. Next: wave 3, slice 5 (the last): claim nothing new (B-53 is claimed), `risa sync`, `risa slice data-rights-2 5`, one opus agent.
+**Now (hand-over, 2026-11-29):** waves 1 and 2 landed (wave 2: 11cc4f673, PR #474, `--no-review`, Codex out of credits; CI components green on 8d739c4dc). Its docs are folded (api, app-shell, care-groups, auth) and its report is filed. Wave 3 (the last): slice 5 started 2026-11-29 (worktree `.loops/data-rights-2-5`, one opus agent spawned; `risa sync` had nothing to bring). Next: review its hand-off, merge, CI run, land, fold docs, `risa rm data-rights-2`.
 
 - Pass to slice 5: `remove` refuses staff but `deleteAccount` doesn't; whether `lastOwner`'s `meta.groups` reaches the client is unchecked (`blockers` gives the same list); the card reads `useSyncState().connected`, as ExportCard does; new procedures need a `CALL_LIMITS` entry.
 - Browser checks: `risa browser --changed --base dev` only, never `--suite` unasked (the user's standing rule).
@@ -24,7 +24,7 @@
 | 2     | 2    | landed  | 59c2e7671 (3afb44855)                          |
 | 3     | 1    | landed  | 473a5b7d8 (6011a2fde, 21faeaec1)               |
 | 4     | 2    | landed  | bca2f6572 (cb203b5f8, 8d721aff9)               |
-| 5     | 3    | planned |                                                |
+| 5     | 3    | running |                                                |
 
 **Backlog:** claim each slice's item when it starts. `done` B-565 after slice 1, B-52 after slice 4, B-53 after slice 5.
 
