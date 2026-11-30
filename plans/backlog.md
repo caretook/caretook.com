@@ -323,6 +323,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1203 | bug | triaged | data-rights-3 |  | After an account is deleted, another signed-in device with unsent changes may keep its closed local copy with no owner left to reopen it |
 | B-1204 | change | triaged | data-rights-3 |  | No integration test calls account.delete and account.deleteBlockers through the router (only the service and the card are tested) |
 | B-1205 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/period/period.browser.test.tsx: deleting Delete asks first, saying the period before runs on; then the list, without it, and the delete is queued |
+| B-1206 | change | triaged | fixes-ui |  | Sign-in page in a browser shows the marketing header (not in the installed PWA) |
 
 ## Items
 
@@ -1796,3 +1797,12 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 - commit:
 
 - 2026-11-29 (prd/quick-entry-4): Seen once at components on prd/quick-entry-4 9db9de30, run 46341332374; green on the synced rerun 46342256667. quick-entry-4 doesn't touch the file.
+
+### B-1206 · change · Sign-in page in a browser shows the marketing header (not in the installed PWA)
+
+- status: triaged
+- prd: fixes-ui
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): User, 2026-11-29: 'In a browser (not installed PWA), the sign in page needs the marketing header.' Starting points: apps/web/app/routes/sign-in.tsx, routes/account/AuthCard.tsx (the shared card, min-h-dvh main), routes/marketing/layout/MarketingHeader.tsx. Reuse that header. /sign-in is a shared route: not in the native build either (marketing routes are web only).
