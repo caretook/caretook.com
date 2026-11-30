@@ -1,3 +1,4 @@
+import type { DeviceRow, symptomTypes } from "../sync/schema";
 import type { LocalQuery } from "./timeline.sync";
 
 import { useLiveQuery } from "../sync/index";
@@ -8,10 +9,7 @@ import { useLiveQuery } from "../sync/index";
 // tombstone, `replaced_by_id`) is never listed. Archiving is server-set
 // (oRPC), so nothing here writes.
 
-export type SymptomCatalogRow = {
-  id: string;
-  name: string | null;
-  archived_at: string | null;
+export type SymptomCatalogRow = DeviceRow<typeof symptomTypes, "id" | "name" | "archived_at"> & {
   entries: number;
 };
 

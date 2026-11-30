@@ -1,3 +1,5 @@
+import type { Filled } from "../sync/deviceRow";
+import type { DeviceRow, symptomTypes } from "../sync/schema";
 import type { LocalQuery } from "./timeline.sync";
 
 import { useLiveQuery } from "../sync/index";
@@ -8,7 +10,9 @@ import { useLiveQuery } from "../sync/index";
 // `symptom_type_id`, as the filter itself matches); the sheet keeps a chosen
 // one too, by its name here.
 
-export type SymptomFilterRow = { id: string; name: string; used: number };
+export type SymptomFilterRow = Filled<DeviceRow<typeof symptomTypes, "id" | "name">, "name"> & {
+  used: number;
+};
 
 /** The group's catalog, A to Z by key, each with whether a live symptom points at it (`used`, 1 or 0). */
 export const symptomFilterQuery = (groupId: string): LocalQuery => ({
