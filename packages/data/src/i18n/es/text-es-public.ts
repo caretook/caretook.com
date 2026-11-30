@@ -3,6 +3,16 @@ import { errors as english } from "../en/errors";
 import auth from "./auth";
 import common from "./common";
 import errors from "./errors";
+import joining from "./joining";
+import consents from "./consents";
+import marketing from "./marketing";
 import { translatedMessage } from "../messageText";
 
-export default [common, auth, { ...errors, english, translate: translatedMessage }];
+export default [
+  common,
+  auth,
+  { ...errors, english, translate: translatedMessage },
+  joining,
+  consents,
+  marketing,
+];

@@ -52,6 +52,12 @@ export default {
       signedOut: "Tu sesión terminó. Inicia sesión de nuevo.",
     },
     // App frame and care groups.
+    errorPage: {
+      title: "Error",
+      notFoundTitle: "404",
+      notFound: "No encontramos esta página.",
+      unexpected: "Ocurrió un error inesperado.",
+    },
     // Timeline.
     // Medications.
     // Planner side.
