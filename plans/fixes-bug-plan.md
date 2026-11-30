@@ -16,10 +16,10 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State                          | Merge     |
-| ----- | ------ | ------------------------------ | --------- |
-| 134   | B-1202 | merged                         | 4f9ab0483 |
-| 135   | B-1201 | edited (a610), slice check out |           |
+| Slice | Item   | State  | Merge     |
+| ----- | ------ | ------ | --------- |
+| 134   | B-1202 | merged | 4f9ab0483 |
+| 135   | B-1201 | merged | df1957997 |
 
 **Wave 46 landed** (2026-11-29): PR #461 (dev 5e42cb9bc), Codex out of credits (--no-review), CI integration green (run 46324546446) + on the synced tip 00ec9259 (run 46325077968); no browser checks needed; to-test `2026-11-29-1851-fixes-bug.md`. B-1164 done (slice 115 merged 9e77e1670: `tools/textIds.ts`, nine tools), B-1165 done (slice 116 merged 045a64778: alternatives in `tsTerm`, stop-word guard after a send-back). Search and connectors docs folded. Slice worktrees removed. Slice 116's agent disclosed a stray `tail` of other tasks' output, saved by the harness as a 64 MB file in the old session's `tool-results` (path in the report); left for the user.
 
@@ -33,7 +33,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 51 landed** (2026-11-29): PR #477 (dev a2fb88093), Codex out of credits (--no-review), CI components green (run 46339831504, and 46341335788 on the synced tip). Browser checks by name (before the sync): sign-in, first-sync, session-end, invites, marketing, app-shell pass; phase2, roundtrip, live-notes not run. To-test `2026-11-29-2137-fixes-bug.md`. Merged: 130 B-1194 (36876cfc1), 132 B-1198 (ac10a980f), 133 B-1191 (8c79139d2). 131 (B-1195) withdrawn. Docs folded (auth, api, notifications). Slice worktrees removed. Report filed, with the two denials.
 
-Wave 52 in flight: slices 134 and 135, both on opus, independent. Slice 135 waits on a610 (its agent stopped at a denial; only its two test files are changed, uncommitted, in `.loops/fixes-bug-135`); a610 is answered: the orchestrator makes the edit itself.
+Wave 52: both slices merged (135 edited by the orchestrator on a610); the wave's CI run is next. Slice 134's agent polled in two waits; nothing else to report. Follow-up filed for B-1201's leftovers.
 
 **Next:** land wave 52, then decide B-1195, which waits on B-1202 (either fix tried makes the leak cheaper to probe). `slice/fixes-bug/131` changes no file but holds B-1202's confirming test (3a3e91aa1): never merge or push it, and keep the branch (its worktree is gone) until B-1202 lands.
 
