@@ -22,8 +22,9 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+| Slice | Item   | State   | Merge |
+| ----- | ------ | ------- | ----- |
+| 144   | B-1220 | written |       |
 
 **Wave 53 landed** (2026-11-29): PR #483 (dev a8249d0be), Codex out of credits (--no-review), CI components green on c7822703 (run 46347712384; the first, 46346568248, stopped on a hang, noted on B-752); unsynced tip, merge typechecked. Browser checks by name: sign-in, invites, marketing, session-end, first-sync, app-shell, ui pass. To-test `2026-11-29-2240-fixes-bug.md`. Merged: 136 B-1206 (5baa255ac), 137 B-1197 (26b94d709). 138 (B-1208) cancelled. Docs folded (marketing, ui-kit). Report filed with B-1197's values. Slice worktrees removed. B-1195 closed by default (a616).
 
@@ -33,9 +34,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 55 landed** (2026-11-29): PR #490 (dev 8e3878d6c), Codex out of credits (--no-review), CI components green on 766fb3fc (run 46353538947). Browser checks by name: roundtrip, app-shell pass; the rest of the lean set not run. To-test `2026-11-29-2337-fixes-bug.md`. Merged: 141 B-1215 (cfa8cdba0), 142 B-1218 (84a23c32e). No doc fold (docs at budget). Report filed. Slice worktrees removed.
 
-Idle hand-over after wave 55: no slice in flight.
-
-**Next, wave 56:** B-1220 (deleted medication's page still shows Edit and the ⋯ menu; by reading, untested). Needs its slice (next number from `risa status-trim fixes-bug --next`).
+**Wave 56:** slice 144 (B-1220), on opus.
 
 `slice/fixes-bug/131` holds only reverted commits: deleting it is the user's word.
 
@@ -1602,3 +1601,15 @@ Confirmed in `scripts/ci/progress-reporter.mjs`: `timers` is keyed by file only,
 - `hungFiles`: a file started in two projects and finished in one, in a run killed from outside, reads as hung (today the `Set` of finished files hides it), listed once. The progress file's shape stays what `verdict.mjs`, `blame` and the tooling read: paths, no project names in them. A file that ran and finished in both is not hung.
 - Tests, beside the existing ones (find them: `test-job.test.mjs` or `verdict.test.mjs` cover this file): two modules of one path overlapping, ending in either order, leave no timer; the same with one that never ends is still stopped at its own limit, and not at the other's; `hungFiles` for a repeated path. Fake timers through `ReporterIo`, never real waits. Show the first test failing on today's code.
 - Keep to `scripts/ci/progress-reporter.mjs` and its tests. The limit, the workflow and the other CI files don't change. `pnpm test:tooling` passes.
+
+### Slice 144: a deleted medication's page shows no Edit and no actions menu (B-1220)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/medications.md · Tests: component · Model: opus
+
+By reading, not tested: `medication/route.tsx` gates the header's `actions` on `canWrite` only, so a deleted medication's page still offers Edit and the ⋯ menu, Delete included (Delete there answers ok and writes nothing).
+
+- Prove it first: a component test in `medication/medication.browser.test.tsx`: opened already deleted, and deleted by someone else while open, a writer's page says "This medication was deleted." and shows neither Edit nor the ⋯ menu. If it passes, change no app code and hand off the test.
+- The fix: the header's actions need `canWrite && !deleted`, as the tags and editors beside them do.
+- The actions then unmount when the row shows the delete. A delete made here still leaves for the list whichever of the row and the answer is first; someone else's delete with the Delete dialog open closes it and the page says it was deleted (test); no error is thrown by an answer that arrives after the unmount. Slice 141's tests in `medicationForm.browser.test.tsx` pass unchanged; if one relies on the actions staying mounted, say so in the hand-off before changing it.
+- Check what Edit (its route already sends a deleted one to the tab) and Restart do on a deleted medication, and say so in the hand-off; change nothing there. Correct a comment only where it's still wrong.
+- Keep to `routes/app/groups/medication/`, `components/medications/MedicationStatusActions.tsx` (comments only) and the tests.
