@@ -18,7 +18,7 @@
 | 6     | 2    | handed off, reviewed (9b24d10d4); merge after wave 1 lands                 |                                                        |
 | 7     | 3    |                                                                            |                                                        |
 
-**Wave 1 gate:** components CI run requested at b6a8259c4; slices 3 and 6 merge only after wave 1 lands.
+**Wave 1 gate:** components CI green at b6a8259c4 (run 46356845165), no sync needed; PR, Codex and `risa browser --changed` (roundtrip, live-notes) next; slices 3 and 6 merge only after wave 1 lands.
 
 **Deploy note (slice 3):** Postgres refuses `DROP COLUMN` while a publication column list names it. Staging's deploy of 0aea8f208 succeeded and its `sync-config.yaml` (what `db:roles` writes the list from) lists no `todo.event_id`; from the records, the database was not queried. Migrate runs before `db:roles`, so a database must have had a `db:roles` since `contract-migrations-2`.
 
