@@ -15,6 +15,7 @@ import {
 } from "../db/schema";
 import { isError, newError } from "../errors";
 import * as adminAuditService from "./adminAuditService";
+import { invalid } from "./invalid";
 import { auditActorId, staffRefusal } from "./staffAccess";
 
 // Suppressed email addresses. Resend's webhook
@@ -23,12 +24,6 @@ import { auditActorId, staffRefusal } from "./staffAccess";
 // suppressions (`users.read`) and clear one (`users.help`, with a reason,
 // audited). Not a model service: the table is the system's only, so the
 // queries are direct, like the outbox's.
-
-const issuesOf = (error: { issues: { path: PropertyKey[]; message: string }[] }) =>
-  error.issues.map((i) => ({ path: i.path.map(String).join("."), message: i.message }));
-
-const invalid = (error: { issues: { path: PropertyKey[]; message: string }[] }) =>
-  newError({ code: "emailSuppression:invalid", meta: { issues: issuesOf(error) } });
 
 const containsPattern = (value: string) => `%${value.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
@@ -65,10 +60,9 @@ export const suppress = async (
 ) => {
   const normalized = normalizeAddress(address);
   if (!normalized || !eventId.trim()) {
-    return newError({
-      code: "emailSuppression:invalid",
-      meta: { issues: [{ path: normalized ? "eventId" : "address", message: "Required" }] },
-    });
+    return invalid("emailSuppression:invalid", [
+      { path: [normalized ? "eventId" : "address"], message: "Required" },
+    ]);
   }
   const rows = await dbMayFail(
     () =>
@@ -119,7 +113,7 @@ export const list = async (ctx: ServiceContext, input: SuppressionSearchInput) =
   const refused = staffRefusal(ctx, "users.read");
   if (refused) return refused;
   const parsed = suppressionSearchZSchema.safeParse(input);
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) return invalid("emailSuppression:invalid", parsed.error);
   const { query, page } = parsed.data;
   const where = query
     ? and(active, ilike(suppression.address, containsPattern(query.toLowerCase())))
@@ -160,7 +154,7 @@ export const clear = (ctx: ServiceContext, input: ClearSuppressionInput) =>
     const refused = staffRefusal(ctx, "users.help");
     if (refused) return refused;
     const parsed = clearSuppressionZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("emailSuppression:invalid", parsed.error);
     const address = normalizeAddress(parsed.data.address);
     const actorId = auditActorId(ctx);
 
