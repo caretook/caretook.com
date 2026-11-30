@@ -6,7 +6,7 @@ import { useState } from "react";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
 import { QuickTags, useRecordTags } from "~/components/tags";
 import { LinkedTodos } from "~/components/todos";
-import { BackLink, Message, Notice, Page, Section } from "~/components/ui";
+import { BackLink, Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { useRecordView } from "~/lib/core/recentlyViewed";
@@ -62,6 +62,8 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
   const live = rows[0] ? toProvider(rows[0]) : null;
   const provider = live ?? loaderData.provider;
   const deleted = !live || !!live.deletedAt || live.groupId !== groupId;
+  // Deleted by someone else: focus that was on what goes with it goes to the notice.
+  const deletedNotice = useLostFocus(deleted);
   // Recently viewed (B-947): the todo link box suggests it.
   useRecordView(userId, "provider", deleted ? null : providerId);
   // Tags: every chip for every role; × and Add tag for whoever may tag it (`QuickTags`).
@@ -110,7 +112,7 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
 
       {deleted ? (
         <Section>
-          <Notice tone="error" action={{ label: "Back to providers", to: directoryUrl }}>
+          <Notice ref={deletedNotice} tone="error" action={{ label: "Back to providers", to: directoryUrl }}>
             This provider was deleted.
           </Notice>
         </Section>
