@@ -4,6 +4,7 @@ import { createContext, redirect } from "react-router";
 import { accountUrls } from "./accountUrls";
 import { authClient } from "./auth-client";
 import { forgetUserData } from "./forgetUserData";
+import { dropKeptChanges, markChangesKept, readChangesKept } from "./keptChanges";
 import { expireKeptCopy } from "./keptCopy";
 import { localCopyFate } from "./localCopyRules";
 import { finishPendingSignOut, rememberSessionId, signOutPending } from "./pendingSignOut";
@@ -109,19 +110,24 @@ const roleOf = (user: object) => {
 /** Whether sign-in asks for a second factor: the two-factor plugin's field. */
 const twoFactorOf = (user: object) => (user as { twoFactorEnabled?: unknown }).twoFactorEnabled === true;
 
+/** Wipe the device, sparing the unsent settings changes of the one person (`spare`, none for null) they're kept for. */
+const wipe = async (spare: string | null) => {
+  known = null;
+  await closeSync().catch((e: unknown) => console.error("Couldn't clear local data", e));
+  // Marked before the user goes, so another tab never finds the changes with neither.
+  const marked = spare !== null && markChangesKept(spare);
+  forgetSessionUser();
+  forgetUserData(marked ? { keepPending: { of: spare } } : {});
+};
+
 /**
  * Wipe this device's copy: stop syncing, empty the local database (vacuumed,
  * so no freed page keeps a deleted row) and drop its search index, and forget
- * the cached user and the forget list (`forgetUserData`). Sign-out, and a
- * session the server says has ended with nothing waiting to upload, both go
- * through here. Changes not uploaded yet are lost.
+ * the cached user and the forget list (`forgetUserData`). Sign-out, an account
+ * deletion and a kept copy's limit go through here. Changes not uploaded yet,
+ * and unsent settings changes, are lost.
  */
-export const wipeDevice = async () => {
-  known = null;
-  await closeSync().catch((e: unknown) => console.error("Couldn't clear local data", e));
-  forgetSessionUser();
-  forgetUserData();
-};
+export const wipeDevice = () => wipe(null);
 
 /**
  * Keep the local copy for its owner (B-290): close the database without
@@ -140,15 +146,18 @@ const keepForOwner = async () => {
 /**
  * The server says this device's session has ended (signed out elsewhere,
  * expired, revoked): with changes waiting to upload the copy is kept for its
- * owner, else wiped (`localCopyFate`). Resolves which.
+ * owner, else wiped (`localCopyFate`), all but that person's own unsent
+ * settings changes (keptChanges.ts). Resolves which.
  */
 export const endSession = async (): Promise<"keep" | "wipe"> => {
+  // Read first: another tab ending the same session may forget the user meanwhile.
+  const userId = cachedUser()?.id ?? null;
   const waiting = await countWaiting().catch((e: unknown) => {
     console.error("Couldn't count the changes waiting to upload", e);
     return 0;
   });
   const fate = localCopyFate({ reason: "sessionEnded", waiting }) === "keep" ? "keep" : "wipe";
-  await (fate === "keep" ? keepForOwner() : wipeDevice());
+  await (fate === "keep" ? keepForOwner() : wipe(userId));
   return fate;
 };
 
@@ -229,6 +238,9 @@ const check = () =>
       known = null;
       return user;
     }
+    // Someone else's changes kept after their session ended go before anything
+    // is read or sent, even if the database then can't open.
+    if (readChangesKept() !== null) dropKeptChanges(user.id);
     cacheUser(user);
     const session = { user, db: await openSync(user.id) };
     known = { ...session, epoch };
