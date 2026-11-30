@@ -857,3 +857,274 @@ describe("a push under way", () => {
     expect(result).toEqual({ status: "ended" });
   });
 });
+
+describe("connecting while something else changes it", () => {
+  const NEW = "1//fake-refresh-new";
+  const OLD = "1//fake-refresh-old";
+  type Who = Awaited<ReturnType<typeof setup>>["caretaker"];
+
+  /** Consent given at the fake: what the callback gets. */
+  const consent = async (who: Who, groupId: string, refreshToken = NEW) => {
+    const started = ok(await googleConnectionService.start(who.ctx, groupId));
+    return {
+      state: new URL(started.url).searchParams.get("state")!,
+      code: google.grant({ refreshToken }),
+    };
+  };
+  /**
+   * The fake, with `act` run (awaited) inside the first `method` call, after
+   * Google did it and before its answer comes back.
+   */
+  const actingIn = (
+    method: "exchangeCode" | "refresh" | "createCalendar",
+    act: () => Promise<unknown>,
+    answer?: () => AppError,
+  ): GoogleCalendarClient => {
+    let acted = false;
+    const acting = async <T>(result: T) => {
+      if (acted) return result;
+      acted = true;
+      await act();
+      return answer ? answer() : result;
+    };
+    return {
+      ...google,
+      exchangeCode: async (args) => {
+        const result = await google.exchangeCode(args);
+        return method === "exchangeCode" ? acting(result) : result;
+      },
+      refresh: async (token) => {
+        const session = await google.refresh(token);
+        if (method === "refresh") return acting(session);
+        if (isError(session) || method !== "createCalendar") return session;
+        return {
+          ...session,
+          createCalendar: async (args) => acting(await session.createCalendar(args)),
+        };
+      },
+    };
+  };
+  /** `client`, as when every token is of one Google account: each sees every calendar. */
+  const oneAccount = (client: GoogleCalendarClient): GoogleCalendarClient => ({
+    ...client,
+    refresh: async (token) => {
+      const session = await client.refresh(token);
+      return isError(session) ? session : { ...session, listWindow: () => Promise.resolve([]) };
+    },
+  });
+  const rowsOf = (who: Who, groupId: string) =>
+    getDb()
+      .select()
+      .from(googleCalendarConnectionSchema)
+      .where(
+        and(
+          eq(googleCalendarConnectionSchema.userId, who.user.id),
+          eq(googleCalendarConnectionSchema.groupId, groupId),
+        ),
+      );
+  const liveOf = async (who: Who, groupId: string) =>
+    (await rowsOf(who, groupId)).filter((row) => !row.disconnectedAt);
+  const heldTokens = async (who: Who, groupId: string) =>
+    (await rowsOf(who, groupId)).flatMap((row) =>
+      row.refreshTokenSealed ? [openGoogleToken(row.refreshTokenSealed, row.id)] : [],
+    );
+  const ends = {
+    disconnects: (who: Who, groupId: string) => googleConnectionService.disconnect(who.ctx, groupId),
+    leaves: (who: Who, groupId: string) => careGroupMemberService.leave(who.ctx, groupId),
+  };
+
+  it.each([
+    ["exchangeCode", "disconnects", "googleConnectionService:badState"],
+    ["refresh", "disconnects", "googleConnectionService:badState"],
+    ["exchangeCode", "leaves", "googleConnectionService:notMember"],
+    ["refresh", "leaves", "googleConnectionService:notMember"],
+  ] as const)(
+    "refuses a reconnect when, during %s, its member %s, and revokes both tokens",
+    async (method, how, code) => {
+      const { caretaker, group } = await setup();
+      const conn = await connect(caretaker, group.id, OLD);
+      const back = await consent(caretaker, group.id);
+      const client = actingIn(method, async () => ok(await ends[how](caretaker, group.id)));
+      const done = await googleConnectionService.complete(caretaker.ctx, back, { client });
+      await settled();
+      expect(await heldTokens(caretaker, group.id)).toEqual([]);
+      expect(await liveOf(caretaker, group.id)).toEqual([]);
+      expect(await jobsOf(conn)).toEqual([]);
+      expect(google.revoked().sort()).toEqual([NEW, OLD]);
+      expect(isError(done) && done.code).toBe(code);
+    },
+  );
+
+  it.each(["removed", "disabled"] as const)(
+    "refuses a first connect whose member is %s meanwhile, and revokes its token",
+    async (how) => {
+      const { caretaker, group } = await setup();
+      const back = await consent(caretaker, group.id);
+      const client = actingIn("createCalendar", async () =>
+        how === "removed"
+          ? ok(await careGroupMemberService.leave(caretaker.ctx, group.id))
+          : setDisabled(caretaker.user.id, new Date().toISOString()),
+      );
+      const done = await googleConnectionService.complete(caretaker.ctx, back, { client });
+      await setDisabled(caretaker.user.id, null);
+      await settled();
+      expect(await rowsOf(caretaker, group.id)).toEqual([]);
+      expect(google.revoked()).toEqual([NEW]);
+      expect(isError(done) && done.code).toBe("googleConnectionService:notMember");
+    },
+  );
+
+  it("revokes a removed member's new token even when another group's connection shares its account", async () => {
+    const { caretaker, group } = await setup();
+    const other = await createWorld({ members: [] });
+    await connect(other.u.owner, other.group.id, OLD);
+    // The same person in both groups: the other group's owner, a caretaker here.
+    ok(
+      await careGroupMemberService.create(system, {
+        groupId: group.id,
+        userId: other.u.owner.user.id,
+        role: "caretaker",
+      }),
+    );
+    const who = other.u.owner;
+    expect(caretaker.user.id).not.toBe(who.user.id);
+    const back = await consent(who, group.id);
+    const client = oneAccount(
+      actingIn("createCalendar", async () => ok(await careGroupMemberService.leave(who.ctx, group.id))),
+    );
+    const done = await googleConnectionService.complete(who.ctx, back, { client });
+    expect(isError(done) && done.code).toBe("googleConnectionService:notMember");
+    expect(google.revoked()).toEqual([NEW]);
+  });
+
+  // `held` commits its reconnect only once the other waits for it, so the other began before and acts after.
+  it.each(["disconnects", "leaves", "is removed"] as const)(
+    "revokes the token a reconnect just stored when its member %s",
+    async (how) => {
+      const { caretaker, group } = await setup();
+      await connect(caretaker, group.id, OLD);
+      const back = await consent(caretaker, group.id);
+      const held = heldUntilWaitedFor((tx) =>
+        googleConnectionService.complete({ ...caretaker.ctx, tx }, back),
+      );
+      await held.locked;
+      const ended =
+        how === "is removed"
+          ? await withTransaction((tx) =>
+              googleConnectionService.disconnectForMember(tx, group.id, caretaker.user.id),
+            )
+          : await ends[how](caretaker, group.id);
+      expect(await held.committed).toBe(true);
+      expect(isError(ended)).toBe(false);
+      await settled();
+      expect(await heldTokens(caretaker, group.id)).toEqual([]);
+      expect(await liveOf(caretaker, group.id)).toEqual([]);
+      // Only the one it found: at Google, that ends the account's whole grant.
+      expect(google.revoked()).toEqual([NEW]);
+    },
+  );
+
+  it("leaves the token a reconnect replaces alone at Google: revoking it would end the new one too", async () => {
+    const { caretaker, group } = await setup();
+    const conn = await connect(caretaker, group.id, OLD);
+    const again = await connect(caretaker, group.id, NEW);
+    expect(again.id).toBe(conn.id);
+    expect(await heldTokens(caretaker, group.id)).toEqual([NEW]);
+    expect(google.revoked()).toEqual([]);
+  });
+
+  it.each([
+    ["another Google account", [NEW]],
+    ["the same Google account", []],
+  ])("keeps one of two connects at once; the loser, of %s, is refused", async (account, revoked) => {
+    const { caretaker, group } = await setup();
+    const loser = await consent(caretaker, group.id);
+    const acting = actingIn("createCalendar", () => connect(caretaker, group.id, OLD));
+    const client = account === "the same Google account" ? oneAccount(acting) : acting;
+    const done = await googleConnectionService.complete(caretaker.ctx, loser, { client });
+    expect(isError(done) && done.code).toBe("googleConnectionService:badState");
+    expect(await heldTokens(caretaker, group.id)).toEqual([OLD]);
+    expect(await liveOf(caretaker, group.id)).toHaveLength(1);
+    expect(google.revoked()).toEqual(revoked);
+  });
+
+  it("returns the loser's error when two connects store at the same moment", async () => {
+    const { caretaker, group } = await setup();
+    const winner = await consent(caretaker, group.id, OLD);
+    const loser = await consent(caretaker, group.id);
+    const held = heldUntilWaitedFor((tx) =>
+      googleConnectionService.complete({ ...caretaker.ctx, tx }, winner),
+    );
+    await held.locked;
+    const done = await googleConnectionService.complete(caretaker.ctx, loser);
+    expect(await held.committed).toBe(true);
+    await settled();
+    expect(isError(done) && done.code).toBe("googleConnectionService:badState");
+    expect(await heldTokens(caretaker, group.id)).toEqual([OLD]);
+    expect(google.revoked()).toEqual([NEW]);
+  });
+
+  it("keeps the later token of two reconnects at once", async () => {
+    const { caretaker, group } = await setup();
+    const conn = await connect(caretaker, group.id, OLD);
+    const back = await consent(caretaker, group.id);
+    const client = actingIn("exchangeCode", () => connect(caretaker, group.id, "1//fake-refresh-between"));
+    ok(await googleConnectionService.complete(caretaker.ctx, back, { client }));
+    await settled();
+    expect((await liveOf(caretaker, group.id)).map((row) => row.id)).toEqual([conn.id]);
+    expect(await heldTokens(caretaker, group.id)).toEqual([NEW]);
+    expect(google.revoked()).toEqual([]);
+  });
+
+  it.each(["refresh", "createCalendar"] as const)(
+    "revokes the token of a connect that fails in %s",
+    async (method) => {
+      const { caretaker, group } = await setup();
+      const back = await consent(caretaker, group.id);
+      const client = actingIn(
+        method,
+        () => Promise.resolve(),
+        () => newError({ code: "googleCalendar:failed" }),
+      );
+      const done = await googleConnectionService.complete(caretaker.ctx, back, { client });
+      expect(isError(done) && done.code).toBe("googleCalendar:failed");
+      expect(google.revoked()).toEqual([NEW]);
+    },
+  );
+
+  it("revokes nothing when a failed reconnect's live connection may share the account", async () => {
+    const { caretaker, group } = await setup();
+    await connect(caretaker, group.id, OLD);
+    const back = await consent(caretaker, group.id);
+    const client = actingIn(
+      "refresh",
+      () => Promise.resolve(),
+      () => newError({ code: "googleCalendar:failed" }),
+    );
+    const done = await googleConnectionService.complete(caretaker.ctx, back, { client });
+    expect(isError(done)).toBe(true);
+    expect(await heldTokens(caretaker, group.id)).toEqual([OLD]);
+    expect(google.revoked()).toEqual([]);
+  });
+
+  it("logs a failed revoke without the token", async () => {
+    const { caretaker, group } = await setup();
+    await connect(caretaker, group.id, OLD);
+    const back = await consent(caretaker, group.id);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const client = actingIn("refresh", async () => {
+        ok(await googleConnectionService.disconnect(caretaker.ctx, group.id));
+        google.failCalls(true);
+      });
+      const done = await googleConnectionService.complete(caretaker.ctx, back, { client });
+      expect(isError(done) && done.code).toBe("googleConnectionService:badState");
+      const lines = JSON.stringify(logged.mock.calls);
+      expect(lines).toContain("Google revoke failed");
+      expect(lines).not.toContain("fake-refresh");
+      expect(JSON.stringify(done)).not.toContain("fake-refresh");
+    } finally {
+      logged.mockRestore();
+    }
+  });
+});
