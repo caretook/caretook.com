@@ -10,13 +10,13 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 to 9 are in `dev` (wave 9: b8acff5ee, PR #515, CI components green, `--no-review`: Codex out of credits; report filed), docs folded.** No slice in flight, no CI run or review out. CI component shards near their 360 s cutoff are B-1230 (components-4 took 323 s in wave 9). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 to 9 are in `dev` (wave 9: b8acff5ee, PR #515, CI components green, `--no-review`: Codex out of credits; report filed), docs folded.** **Wave 10 (39, 40, 41, 42) started 2026-11-30**: worktrees made, one opus agent each; no CI run or review out. CI component shards near their 360 s cutoff are B-1230 (components-4 took 323 s in wave 9). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
 
 **Plan skeptic:** **go** (s167); the re-split is final, the `assumed` choices need no question.
 
 **Browser checks:** never the suite unasked: when `--changed` names the whole lean set, run the touched ones by name and report the rest as not run.
 
-**Next:** at the boundary, ingest and `risa sync`, then wave 10: slices 39, 40, 41, 42 (opus; blocked by 35 to 38, all merged). Tell each to commit whole parts and hand back the rest past 150k, and give it _From slice 13_ and _From wave 9's slices_ (_Carried notes_, below the plan). `risa serve i18n --restart` (it needs the name) before browser checks; `risa browser --changed --base dev` runs the touched ones. Recheck sizes after wave 12 (the first sweeps). Spawn prompt: have the agent run `risa prompt slice i18n <n>` itself.
+**Next:** collect wave 10, merge in plan order (39 to 42), CI run, land, rotate. Tell each to commit whole parts and hand back the rest past 150k, and give it _From slice 13_ and _From wave 9's slices_ (_Carried notes_, below the plan). `risa serve i18n --restart` (it needs the name) before browser checks; `risa browser --changed --base dev` runs the touched ones. Recheck sizes after wave 12 (the first sweeps). Spawn prompt: have the agent run `risa prompt slice i18n <n>` itself.
 
 **Issues:** `check-plan.mjs` and `risa anchors` take minutes on this plan (`sliceWaves` in Risa has no memo; reported to the backlog session). Long timeout; not a blocker. The anchors listed belong to slices not built yet; no bad `Model:`.
 
@@ -37,10 +37,10 @@
 | 36    | 9    | landed       | a16721cbe |
 | 37    | 9    | landed       | 4626a7c84 |
 | 38    | 9    | landed       | 8c324f0c7 |
-| 39    | 10   | not started  |           |
-| 40    | 10   | not started  |           |
-| 41    | 10   | not started  |           |
-| 42    | 10   | not started  |           |
+| 39    | 10   | in flight    |           |
+| 40    | 10   | in flight    |           |
+| 41    | 10   | in flight    |           |
+| 42    | 10   | in flight    |           |
 | 44    | 11   | not started  |           |
 | 45    | 11   | not started  |           |
 | 46    | 11   | not started  |           |
