@@ -24,21 +24,15 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 | Slice | Item   | State  | Merge     |
 | ----- | ------ | ------ | --------- |
-| 145   | B-1223 | merged | a0b3ef739 |
-
-**Wave 53 landed** (2026-11-29): PR #483 (dev a8249d0be), Codex out of credits (--no-review), CI components green on c7822703 (run 46347712384; the first, 46346568248, stopped on a hang, noted on B-752); unsynced tip, merge typechecked. Browser checks by name: sign-in, invites, marketing, session-end, first-sync, app-shell, ui pass. To-test `2026-11-29-2240-fixes-bug.md`. Merged: 136 B-1206 (5baa255ac), 137 B-1197 (26b94d709). 138 (B-1208) cancelled. Docs folded (marketing, ui-kit). Report filed with B-1197's values. Slice worktrees removed. B-1195 closed by default (a616).
-
-**Wave 54 landed** (2026-11-29): PR #486 (dev 8d0390f19), Codex out of credits (--no-review), CI components green on a9d0acbb (run 46349670495); unsynced tip (9 unrelated dev commits; merge typechecked). Browser checks by name: marketing, sign-in, invites pass; the rest of the lean set not run. Not seen by eye or in Safari. To-test `2026-11-29-2300-fixes-bug.md`. Merged: 139 B-1209 (8d9818984), 140 B-1214 (d10182c1b: not a bug, tests only). Docs folded (marketing). Report filed. Slice worktrees removed.
-
-**Slice 143 landed alone** (2026-11-29, B-1219, asked by the backlog session): PR #488 (dev 3f93789bc), Codex out of credits (--no-review), full CI green on 151020a0 (run 46351884250), components recheck green on the synced tip 270daff4 (run 46352824779; docs/domain/marketing.md conflict resolved by hand). No browser checks apply. A real overlap past 300 s not seen in CI. Merged b6c924f3b. To-test `2026-11-29-2327-fixes-bug.md`. Report filed (a624). prd-code-health-7 told; the backlog session's message must go to its current address if not delivered.
+| 146   | B-1222 | merged | c7b531b22 |
 
 **Wave 55 landed** (2026-11-29): PR #490 (dev 8e3878d6c), Codex out of credits (--no-review), CI components green on 766fb3fc (run 46353538947). Browser checks by name: roundtrip, app-shell pass; the rest of the lean set not run. To-test `2026-11-29-2337-fixes-bug.md`. Merged: 141 B-1215 (cfa8cdba0), 142 B-1218 (84a23c32e). No doc fold (docs at budget). Report filed. Slice worktrees removed.
 
 **Wave 56 landed** (2026-11-30): PR #492 (dev c6d37614c), Codex out of credits (--no-review), CI components green on d6f33ce9 (run 46355737339; the quarantined print.browser.test.tsx test passed); unsynced tip (4 unrelated dev commits; merge typechecked). Browser checks by name: roundtrip passes; the rest of the lean set not run (`--changed` named none). To-test `2026-11-30-0001-fixes-bug.md`. Merged: 144 B-1220 (19e179f8a). "Opened already deleted" is a 404 in the loader, so the notice shows only for a delete while the page is open. No doc fold (nothing lasting). Report filed (a628). Slice worktree removed.
 
-**Wave 57 running** (2026-11-30): slice 145 (B-1223) alone. No dev sync was needed at its start.
+**Wave 57 landed** (2026-11-30): PR #496 (dev a8cc4dfc8), Codex out of credits (--no-review), CI components green on ec77cd47 (run 46358648070; the quarantined print.browser.test.tsx test passed); unsynced tip (7 unrelated dev commits; merge typechecked). Browser checks by name: ui, roundtrip pass; the rest of the lean set not run. To-test `2026-11-30-0027-fixes-bug.md`. Merged: 145 B-1223 (a0b3ef739): `useLostFocus` in `Notice.tsx`. Docs folded (ui-kit). Not tried with a screen reader or seen by eye. Known gap: on the entry page, if the live row drops about 3 frames before `removeEntry` answers, focus may touch the notice before the page leaves (`EntryPageHeader`). Report filed. Slice worktree removed.
 
-**Next, wave 58:** B-1222 waits for account-security-5 to land (its branch changes `routes/account/verify-email/` and its tests); then `risa sync --force` before the slice.
+**Wave 58 ready to land:** slice 146 merged, PR #498, CI components green on 87d572d1 (run 46360534098), Codex out of credits (land `--no-review`). Land refused until a sync: done (dev brought migration 0062); recheck components on the synced tip, `risa pr fixes-bug`, then land. Browser checks: sign-in, invites pass (before the sync). B-1227 filed.
 
 `slice/fixes-bug/131` holds only reverted commits: deleting it is the user's word.
 
@@ -1632,3 +1626,19 @@ By reading, not tested: a record page's header actions (and its notes, tags and 
 - A screen reader hears the notice once: if focus on a `role="alert"` element reads it twice, focus its action or say why not, in the hand-off.
 - Look at `Sheet`'s `opener` restore before choosing the timing (it waits two frames); don't change `Sheet`. The focused notice has the app's visible focus ring only when the browser shows one for script focus.
 - Keep to `components/ui/Notice.tsx` (and a file beside it), those five pages' `route.tsx` and the tests. Not `lib/todos/`, `lib/appointments/`, `lib/timeline/`, nor `routes/app/groups/todo/todoLinks.browser.test.tsx` (contract-migrations-3's). Past 12 files: stop and say how you'd split it.
+
+## Wave 58
+
+### Slice 146: a verification link with two-factor on goes to the code step (B-1222)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/auth.md, docs/domain/components.md · Tests: component · Model: opus
+
+By reading, not tested: `verify-email/route.tsx`'s `clientLoader` checks only the error of a plain verification. With two-factor on, `twoFactorGate` (`packages/auth/src/twoFactorGate.ts`) confirms the address, makes no session and answers `twoFactorRedirect`; the page says "You're signed in", and Continue leads to sign-in without the code step, though the challenge's cookie is already set.
+
+- Prove it first: a component test in `verifyEmail.browser.test.tsx` that opens a plain link answered `{ twoFactorRedirect: true, … }` and expects the code step with `next` kept. The test there that pins today's Continue link for this answer changes with the fix: say which in the hand-off.
+- The fix: as `sign-in.tsx` does, `needsSecondFactor(data)` → `redirect(accountUrls.twoFactor(next))`. Reuse both helpers; `next` stays what `safeRedirect` gave. No new page, copy or state.
+- Component tests also: with `next` left out, the code step has no `redirectTo`; a plain verification with no two-factor still says "Email confirmed" with Continue to `next`; a link opened while already signed in (the gate keeps that session, so no `twoFactorRedirect`) still reads as verified; expired and offline stay as they are.
+- Read sign-in's own loader: a device with a stale cached user must still reach the code step, not bounce to `/app`. Say what it does; if it bounces, stop and say so before changing `sign-in.tsx` or `lib/auth/`.
+- The email-change links (`?change=`) keep their behaviour: `EmailChangeResult.tsx` and `emailChangeLink.ts` don't change, and their tests pass unchanged. If an email change's confirm can also answer `twoFactorRedirect`, say what its page shows, in the hand-off only.
+- Correct the route's comment ("confirms the address and signs the user in") where it's now wrong.
+- Keep to `routes/account/verify-email/route.tsx` and its test. `packages/auth/` doesn't change.

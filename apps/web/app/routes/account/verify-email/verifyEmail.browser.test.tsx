@@ -1,13 +1,15 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { createRoutesStub } from "react-router";
+import { createRoutesStub, Outlet, useLocation } from "react-router";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { authMessages } from "~/lib/auth/authMessages";
 import { cachedSessionUser, cacheSessionUser } from "~/lib/auth/session";
+import * as signIn from "../../sign-in";
 import * as verifyEmail from "./route";
 import { TEST_USER } from "../../../../test/fixtures";
+import { getByCss } from "../../../../test/locators";
 
 // B-314: offline, Better Auth's fetch rejects with a TypeError. Checking the
 // link and sending a new one say they couldn't reach Caretook in place,
@@ -28,13 +30,31 @@ const offline = () => {
   };
 };
 
+/** The screen, with the address it was reached at. */
+function At() {
+  const { pathname, search } = useLocation();
+  return (
+    <div data-at={pathname + search}>
+      <Outlet />
+    </div>
+  );
+}
+
 const open = (url: string) => {
   const Stub = createRoutesStub([
     {
-      path: "/verify-email",
-      loader: verifyEmail.clientLoader as never,
-      action: verifyEmail.clientAction as never,
-      Component: verifyEmail.default as never,
+      Component: At,
+      children: [
+        {
+          path: "/verify-email",
+          loader: verifyEmail.clientLoader as never,
+          action: verifyEmail.clientAction as never,
+          Component: verifyEmail.default as never,
+        },
+        // The real sign-in page, for its own loader's checks.
+        { path: "/sign-in", loader: signIn.clientLoader as never, Component: signIn.default as never },
+        { path: "/app", Component: () => <p>The app</p> },
+      ],
     },
   ]);
   return render(<Stub initialEntries={[url]} />);
@@ -161,14 +181,47 @@ describe("a plain verification", () => {
   test("confirms the address and goes on to its target", async () => {
     server(() => Response.json({ status: true, user: null }));
     await open(url);
-    await expect.element(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect.element(page.getByRole("heading", { level: 1, name: "Email confirmed" })).toBeVisible();
     await continues();
   });
 
-  test("with two-factor on, shows the same page", async () => {
-    server(() => Response.json({ twoFactorRedirect: true, twoFactorMethods: ["totp"] }));
-    await open(url);
-    await continues();
+  describe("with two-factor on", () => {
+    const needsCode = () => Response.json({ twoFactorRedirect: true, twoFactorMethods: ["totp"] });
+    const codeStep = async (next?: string) => {
+      await expect.element(getByCss("[data-two-factor-step]")).toBeVisible();
+      await expect.element(getByCss("[data-at]")).toHaveAttribute("data-at", accountUrls.twoFactor(next));
+      expect(page.getByRole("link", { name: "Continue to Caretook" }).query()).toBeNull();
+    };
+
+    test("goes on to the code step, keeping its target", async () => {
+      const tokens = server(needsCode);
+      await open(url);
+      await codeStep("/invite/fictional");
+      expect(tokens).toEqual(["fictional-token"]);
+    });
+
+    test.each(["", "&next=%2F%2Fevil.example"])("with next %j, the code step has no target", async (next) => {
+      server(needsCode);
+      await open(`/verify-email?token=fictional-token${next}`);
+      await codeStep();
+      expect(accountUrls.twoFactor()).not.toContain("redirectTo");
+    });
+
+    test("a device with a stale cached user reaches the code step", async () => {
+      cacheSessionUser({ ...TEST_USER });
+      server(needsCode);
+      await open(url);
+      await codeStep("/invite/fictional");
+    });
+
+    // The server keeps the session the request came with, so it asks for no code.
+    test("already signed in, still reads as verified", async () => {
+      cacheSessionUser({ ...TEST_USER });
+      server(() => Response.json({ status: true, user: null }), TEST_USER);
+      await open(url);
+      await expect.element(page.getByRole("heading", { level: 1, name: "Email confirmed" })).toBeVisible();
+      await continues();
+    });
   });
 
   test("expired, offers a new link", async () => {

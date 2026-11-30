@@ -1,11 +1,11 @@
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { Route } from "./+types/route";
 
-import { Form, Link, useNavigation } from "react-router";
+import { Form, Link, redirect, useNavigation } from "react-router";
 import { Button, LINK } from "~/components/ui/plain";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { authClient } from "~/lib/auth/auth-client";
-import { authMessages, requestFailure, unreached } from "~/lib/auth/authMessages";
+import { authMessages, needsSecondFactor, requestFailure, unreached } from "~/lib/auth/authMessages";
 import { formString } from "~/lib/core/form";
 import { safeRedirect } from "~/lib/core/redirect";
 import { AuthCard, useSubmitOnce, EmailField, ErrorMessage, StatusMessage } from "../AuthCard";
@@ -14,7 +14,8 @@ import { checkChange, parseChange } from "./emailChangeLink";
 
 // Shared by web + native: client-only. Three ways in:
 // - from the emailed link (`?token=`): the token is checked at once, which
-//   confirms the address and signs the user in;
+//   confirms the address and signs the user in. With two-factor on it makes
+//   no session: the page goes on to sign-in's code step;
 // - from sign-in, when the password was right but the address isn't
 //   confirmed yet (`?email=`): Better Auth has just sent a link, and the
 //   page offers to send another;
@@ -36,11 +37,12 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const change = parseChange(params.get("change"));
   if (token && change) return checkChange(change, token);
   if (token) {
-    const { error } = await authClient.verifyEmail({ query: { token } }).catch(unreached);
+    const { data, error } = await authClient.verifyEmail({ query: { token } }).catch(unreached);
     // Offline or rate-limited, the link wasn't checked: say that, not that it expired.
     const failure = requestFailure(error);
     if (failure) return { state: "unchecked" as const, next, email: "", failure };
     if (error) return { state: "expired" as const, next, email: "", failure: null };
+    if (needsSecondFactor(data)) throw redirect(accountUrls.twoFactor(next));
     return { state: "verified" as const, next, email: "", failure: null };
   }
   return { state: "pending" as const, next, email: params.get("email")?.trim() ?? "", failure: null };
