@@ -232,3 +232,9 @@ Wave 18 landed through PR #258 (2026-11-27).
 **Wave 36 check** (2026-11-29, after a restart): no journal, no slice worktrees; ingest found nothing; no triaged fixes-bug items (B-1101 has left the topic). Closing (`risa rm fixes-bug`).
 
 **Wave 38 check** (2026-11-29, after a restart): no journal, no slice worktrees or unmerged slices; ingest found nothing new; no triaged fixes-bug items (B-1046 stays in-progress, held for report 2). Closing (`risa rm fixes-bug`).
+
+**Wave 41 landed** (2026-11-29): PR #429 (dev 4eb8397), Codex out of credits (--no-review), CI integration green (run 46284269615) + on the synced tip a32a8498 (run 46284752131); no browser checks needed; to-test `2026-11-29-1140-fixes-bug.md`. B-1135 done (slice 112 merged ff0640f11: the wipe skips `APP_APPEND_ONLY_TABLES`; the audit log has no FKs since 0052). Anchors fixed (slice 106's old inbox path reworded). Slice worktree removed.
+
+**Wave 43 landed** (2026-11-29): PR #438 (dev fdc7e5f82), Codex out of credits (--no-review), CI integration green (run 46303007418) + on the synced tip 1ffe3d94 (run 46303448698); no browser checks needed; to-test `2026-11-29-1501-fixes-bug.md`. B-1148 done (slice 113 merged 3cd3382b1, fix 3fc44707f: the vital word lists moved to `domain/assistant/quickEntryVitalWords.ts`, off both entry points, since `schemaExports.test.ts` freezes the schema list). Assistant doc folded. Slice worktree removed.
+
+**Wave 45 landed** (2026-11-29): PR #456 (dev a0da38d22), Codex out of credits (--no-review), CI components green (run 46321586538) + on the synced tip 1b05f499 (run 46322272031); no browser checks needed; to-test `2026-11-29-1821-fixes-bug.md`. B-1149 done (slice 114 merged c63b2ddd4: box and title share one cell, 2.5rem a level, the table scrolls in its card on a phone). Booklet doc folded. Slice worktree removed. Known limit: print media at a 420 px viewport is 3 px wider than the page with a four-deep tree (fits at Letter).
