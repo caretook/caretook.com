@@ -7,6 +7,7 @@
 **From the user**
 
 - 2026-11-30 (start prompt): "Landing mode: run everything through." "the user asked for the whole plan to run without prompting."
+- 2026-11-30 (relayed by the backlog session): "Tell i18n to pause after the next landing and lets get risa updated"
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
@@ -17,6 +18,8 @@
 **Plan skeptic:** **go** (s167); the re-split is final, the `assumed` choices need no question.
 
 **Browser checks:** never the suite unasked: when `--changed` names the whole lean set, run the touched ones by name and report the rest as not run.
+
+**Pause after wave 13 lands:** finish and land wave 13 and its docs, then start no wave or slice, and don't rotate into wave 14. Message the backlog session (Adm Marcus) that i18n is paused, naming any slice in flight. It bumps the Risa pin to v0.5.0 (RISA-1224 check-plan speed, RISA-1209 lease queue time) and messages when done: resume on that, `risa sync` first.
 
 **Next:** finish wave 13 (its gate, landing, docs), then wave 14. Wave 12's first agents each spent about 180k tokens on reading before an edit and came back partial: each prompt names the few carried notes and doc sections to read (the sweep rules, _From slice 13_, the notes naming its files), reads a file just before editing it, and commits whole folders. `risa browser --changed` needs a stack (`risa stack up` then down): say so in the prompt; `pnpm test:components --changed prd/i18n` picks all 304 files, so leave it to CI, and ask for the `Check:` file and the component tests beside the changed files by name. `risa serve i18n --restart` (it needs the name) before browser checks. `RichText` costs about 250 B once (root and app). A wave touching `scripts/build/` is tier full.
 
