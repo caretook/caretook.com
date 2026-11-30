@@ -9,9 +9,9 @@ import {
   markerText,
   periodTitle,
   periodTypeText,
-  suggestionText,
   untilText,
 } from "./periodDisplay";
+import { suggestionText } from "./periodSuggestionText";
 import { placeChipLabel, placeOptions } from "./periodPlaces";
 import { duringChipName, duringText, periodDates, periodWhere } from "./periodSearch";
 import { periodSpans } from "@caretook/data/domain";

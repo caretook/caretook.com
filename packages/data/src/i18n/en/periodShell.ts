@@ -25,17 +25,4 @@ export const periodShell = defineNamespace("periodShell", {
   movedPlace: "Moved from {{from}} to {{period}}, {{place}}",
   movedTime: "Moved from {{from}} to {{period}} at {{time}}",
   movedPlaceTime: "Moved from {{from}} to {{period}}, {{place}}, at {{time}}",
-  // What an event's page offers, by the period's type.
-  suggest: {
-    home: "Start a home period?",
-    emergency: "Start an emergency room period?",
-    hospital: "Start a hospital period?",
-    rehab: "Start a rehab period?",
-    assistedLiving: "Start an assisted living period?",
-    memoryCare: "Start a memory care period?",
-    nursingHome: "Start a nursing home period?",
-    hospiceHome: "Start a hospice at home period?",
-    hospiceFacility: "Start a hospice facility period?",
-    other: "Start an other period?",
-  },
 });

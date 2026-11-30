@@ -251,11 +251,3 @@ export const markerSentence = (marker: MarkerWords, timeZone: string, language =
       : say("movedPlace", { from, period, place });
   return time ? say("movedTime", { from, period, time }) : say("moved", { from, period });
 };
-
-// ---------------------------------------------------------------------------
-// Suggestions from events
-// ---------------------------------------------------------------------------
-
-/** The entry page's offer: "Start a hospital period?", "Start an emergency room period?". */
-export const suggestionText = (type: string, language = activeLanguage()) =>
-  t(language)(`suggest.${knownType(type)}`);
