@@ -340,7 +340,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1220 | bug | landed | fixes-bug | prd/fixes-bug | Deleted medication's page still shows Edit and the actions menu, Delete included |
 | B-1221 | bug | triaged | fixes-ui |  | Marketing jump links' hover text (text-primary) is under 4.5:1 in dark |
 | B-1222 | bug | triaged | fixes-bug |  | With two-factor on, opening a verification link says you're signed in, but Continue leads to sign-in without the code step |
-| B-1223 | bug | ready | fixes-bug | prd/fixes-bug | Keyboard focus is lost when a medication's dialog or menu closes because someone else deleted it |
+| B-1223 | bug | landed | fixes-bug | prd/fixes-bug | Keyboard focus is lost when a medication's dialog or menu closes because someone else deleted it |
 | B-1224 | bug | triaged | fixes-nit |  | Changing your email: an account that isn't verified would skip the old inbox's approval (no known way to be signed in unverified) |
 | B-1225 | bug | triaged | fixes-tooling |  | CI flake: apps/web/test/device.browser.test.tsx: settle a screen that never stops changing: settle times out, saying why |
 
@@ -2004,7 +2004,7 @@ The legal pages (privacy, terms, health-data-privacy) are NOT part of this: B-35
 
 ### B-1223 · bug · Keyboard focus is lost when a medication's dialog or menu closes because someone else deleted it
 
-- status: ready
+- status: landed
 - prd: fixes-bug
 - owner: prd/fixes-bug
 - commit: ec77cd47e
