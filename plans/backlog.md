@@ -14,7 +14,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | --- | ----- | ----- | --------- | ------------- |
 | `med-intervals-2` | done | `med-intervals` | `packages/data/src/db/schema/medications/`, `packages/data/src/db/migrations/`, `packages/data/src/domain/sync/scrub.ts`, `packages/api/src/syncRegistry.ts`, `packages/data/src/services/medicationPassService.ts`, `packages/data/src/services/assistantActionService.ts`, `packages/api/src/connectors/tools/todaysDoses.ts`, `packages/api/src/connectors/tools/doseSchedule.ts`, `powersync/sync-config.yaml`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/medications/` | Interval Med times and as-needed Med times; part 2 of B-938 (B-981) |
 | `onboarding-3` | — | `onboarding-2` | `apps/web/app/lib/app-shell/setupNudges`, `apps/web/app/lib/app-shell/gettingStarted`, `apps/web/app/routes/app/groups/layout/`, `apps/web/app/routes/app/groups/settings/members/InviteSheet.tsx`, `apps/web/app/lib/care-groups/urls.ts`, `apps/web/app/lib/care-groups/members.sync.ts`, `packages/data/src/db/schema/app-shell/userPreferences.ts`, `packages/data/src/db/seeds/setupDismissed`, `apps/web/app/routes/app/groups/timeline/` | — |
-| `fixes-bug` | standing | — | — | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
+| `fixes-bug` | standing | — | `apps/web/app/entry.server.tsx`, `packages/auth/src/authLogger`, `packages/api/src/connectors/tools/`, `packages/api/src/connectors/readTools.int.test.ts` | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
 | `jot` | done | — | `apps/web/app/components/quick-entry/`, `apps/web/app/routes/app/layout/`, `apps/web/app/components/ui/Sheet.tsx`, `apps/web/app/components/ui/ToastView.tsx`, `apps/web/app/lib/app-shell/keyboard.ts`, `apps/web/app/app.css`, `apps/web/app/routes/app/groups/timeline/route.tsx`, `apps/web/app/routes/app/groups/timeline/timelineWithBox`, `apps/web/app/routes/app/groups/timeline/timelineWorld`, `packages/data/src/db/schema/assistant/quickEntry` | — |
 | `fixes-ui` | standing | — | `apps/web/app/components/ui/tabLook`, `apps/web/app/components/ui/TabNav`, `apps/web/app/components/ui/FormTabs`, `apps/web/app/lib/auth/authMessages`, `apps/web/app/routes/sign-in`, `apps/web/app/routes/app/groups/booklet/`, `apps/web/app/routes/app/groups/medications/print/`, `apps/web/app/routes/app/groups/profile/print/`, `apps/web/app/routes/app/groups/profile/ProfileHeader.tsx`, `apps/web/app/components/print/controls/` | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
 | `marketing-3` | done | — | `apps/web/app/routes/marketing/sections/`, `apps/web/app/routes/marketing/home/`, `apps/web/app/routes/marketing/features/`, `apps/web/app/routes/marketing/layout/`, `apps/web/app/routes/marketing/accessibility/`, `apps/web/app/routes/marketing/contact/route.tsx`, `apps/web/app/routes/marketing/site/pages.ts`, `apps/web/app/routes/marketing/routes.ts`, `scripts/browser-checks/marketing.spec.mjs`, `docs/research/` | to write: marketing copy and site refresh (B-887, B-888, B-855, B-836, B-563, B-829); split from the held marketing topic 2026-11-28 by the user |
@@ -224,7 +224,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-854 | chore | triaged | marketing |  | Confirm Google OAuth verification before the marketing link is shared (Google Calendar connect works only for test users until then) |
 | B-858 | feature | landed | onboarding-3 | prd/onboarding-3 | Connect your AI assistant setup nudge: the last onboarding toast, opening group settings Assistants |
 | B-896 | feature | triaged | quick-entry-4 |  | Quick entry cheat sheet and vocabulary pages, linked from quick entry (and onboarding), so people learn everything it understands without guessing; just before launch |
-| B-901 | plan | in-progress | onboarding-3 | prd/onboarding-3 | Onboarding plan for invited users, based on their user type (we already have one for care group… |
+| B-901 | plan | ready | onboarding-3 | prd/onboarding-3 | Onboarding plan for invited users, based on their user type (we already have one for care group… |
 | B-919 | feature | triaged | care-booklet-guides |  | Printed medication guide page for each medication, as booklet pages |
 | B-938 | feature | in-progress | med-intervals | prd/med-intervals | Interval schedules for medications and Med times: every N hours, changed often (hospice: PRN, then every 6 h, 4 h, 3 h), each next dose due from the last due time or from when it was given |
 | B-977 | feature | triaged | hosting |  | Human deploy path run from GitHub: a workflow_dispatch 'Deploy to staging' (cut a release candidate from dev, run the candidate tier, promote on green) and 'Deploy to production' (staging to main PR, release gate, merge), today only the local risa ci candidate cut / promote and pnpm prd ci release |
@@ -301,7 +301,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1164 | bug | landed | fixes-bug | prd/fixes-bug | Connector read tools leave record ids (and nextCursor) out of their text, so an assistant that reads only text can't append, update, tag or page |
 | B-1165 | bug | landed | fixes-bug | prd/fixes-bug | Server search: a quoted phrase with a hyphenated word finds nothing when a word comes before it ("dentist follow-up") |
 | B-1166 | change | triaged | quick-entry-5 |  | Jot decides by the text's length whether words go in the title or the body, the same way for notes and events |
-| B-1167 | bug | triaged | fixes-bug |  | Connector dose and overview read tools (todays_doses, dose_schedule, past_doses, latest_vitals, group_overview) leave record ids out of their text (rest of B-1164) |
+| B-1167 | bug | in-progress | fixes-bug | prd/fixes-bug | Connector dose and overview read tools (todays_doses, dose_schedule, past_doses, latest_vitals, group_overview) leave record ids out of their text (rest of B-1164) |
 | B-1168 | change | ready | fixes-ui | prd/fixes-ui | Tabs redesigned to match the phone footer nav: a floating rounded bar with the active tab as an inset tinted pill, keeping each section's accent colour for the active highlight |
 | B-1169 | change | triaged | care-booklet-2 |  | Medication chart (weekly sheet): room to write the time given on each dose, and each Med time's header row markable once per day (G, S or R, time, initials) when every med in it got the same answer |
 | B-1170 | feature | triaged | care-booklet-2 |  | Connector: log_past_doses takes the time given written on the medication chart, and one Med time mark answers all its doses, instead of logging each at its scheduled time |
@@ -314,9 +314,12 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1177 | bug | landed | fixes-bug | prd/fixes-bug | Unbatched cron purges (purgeSent, rateLimitService.purge) could time out forever on a large backlog under the app role's 30s statement_timeout |
 | B-1178 | bug | triaged | fixes-tooling |  | app-shell.spec's Easy helper step counts and soft-deletes seeded entries when run within a minute of datastore:reset |
 | B-1179 | change | triaged | fixes-ui |  | Condensed provider rows get a second row for their tags, badges and icons, so the name isn't cut off |
-| B-1180 | bug | triaged | fixes-bug |  | entry.server.tsx prints a render error raw (console.error), which can carry values into server logs |
-| B-1181 | bug | triaged | fixes-bug |  | Better Auth's core logger outside an endpoint has no setting, so adapter messages on $context calls (JSON parse errors, staff emails) could print values |
+| B-1180 | bug | in-progress | fixes-bug | prd/fixes-bug | entry.server.tsx prints a render error raw (console.error), which can carry values into server logs |
+| B-1181 | bug | in-progress | fixes-bug | prd/fixes-bug | Better Auth's core logger outside an endpoint has no setting, so adapter messages on $context calls (JSON parse errors, staff emails) could print values |
 | B-1182 | bug | triaged | fixes-ui |  | Primary count badge on tabs is 4.13:1 in dark (wants 4.5:1) |
+| B-1183 | change | triaged | onboarding-4 |  | The first-entry setup nudge opens Jot ('Jot down your first entry?'), for setters and invited members |
+| B-1184 | feature | triaged | quick-entry-4 |  | Jot's sheet has a ? icon button that opens the quick tips any time, also after they stop showing by themselves |
+| B-1185 | change | in-progress | fixes-ui |  | Phone footer nav: the Jot circle sits a few px higher |
 
 ## Items
 
@@ -806,10 +809,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-901 · plan · Onboarding plan for invited users, based on their user type (we already have one for care group…
 
-- status: in-progress
+- status: ready
 - prd: onboarding-3
 - owner: prd/onboarding-3
-- commit:
+- commit: 98fe9a151
 
 - 2026-11-26 (Robert Bo Davis): From the inbox: Onboarding plan for invited users, based on their user type (we already have one for care group creators)
 - 2026-11-26 (Robert Bo Davis): Triage: onboarding for invited members by user type; beside the other onboarding-3 items (held)
@@ -1601,9 +1604,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1167 · bug · Connector dose and overview read tools (todays_doses, dose_schedule, past_doses, latest_vitals, group_overview) leave record ids out of their text (rest of B-1164)
 
-- status: triaged
+- status: in-progress
 - prd: fixes-bug
-- owner:
+- owner: prd/fixes-bug
 - commit:
 
 - 2026-11-29 (prd/fixes-bug): Split from B-1164: todaysDoses.ts and doseSchedule.ts are med-intervals-2's hot files, so this waits until it lands; uses the shared id form slice fixes-bug/115 adds, and empties that slice's test's pending list.
@@ -1735,18 +1738,18 @@ Proposed, not from the user: the second row at every width, so there is one layo
 
 ### B-1180 · bug · entry.server.tsx prints a render error raw (console.error), which can carry values into server logs
 
-- status: triaged
+- status: in-progress
 - prd: fixes-bug
-- owner:
+- owner: prd/fixes-bug
 - commit:
 
 - 2026-11-29 (prd/fixes-bug): From slice 122 (B-1175), by reading, not reproduced: use logError (docs/domain/api.md, Logging).
 
 ### B-1181 · bug · Better Auth's core logger outside an endpoint has no setting, so adapter messages on $context calls (JSON parse errors, staff emails) could print values
 
-- status: triaged
+- status: in-progress
 - prd: fixes-bug
-- owner:
+- owner: prd/fixes-bug
 - commit:
 
 - 2026-11-29 (prd/fixes-bug): From slice 122 (B-1175), by reading, no path of ours found that reaches it: check the $context calls first; close it if none does.
@@ -1759,3 +1762,36 @@ Proposed, not from the user: the second row at every width, so there is one layo
 - commit:
 
 - 2026-11-29 (prd/fixes-ui): Found by slice 137 (B-1168): badge badge-primary in TabContent (ui/tabLook.tsx) when no accent is passed; its classes predate the slice. Contrast test only asserts accented bars.
+
+### B-1183 · change · The first-entry setup nudge opens Jot ('Jot down your first entry?'), for setters and invited members
+
+- status: triaged
+- prd: onboarding-4
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29, agreeing to the proposal that the existing first-entry nudge becomes the Jot nudge: 'yes. we need the first nudge to be jot entry.' 
+Where: routes/app/groups/layout/useSetupNudges.ts: MESSAGES.entry ('Log a first entry on the timeline?') and OPEN_URLS.entry (appUrls.newEntry, the note form). Open calls openQuickEntry (lib/assistant/quickEntryOpen) in the press handler itself, so the phone keyboard opens, instead of navigating. No new nudge id or stored value; done stays hasEntry (an entry from any form counts). Same for onboarding-3's invited-member first-entry nudge: read its code as landed. Wording proposed in the session: 'Jot down your first entry?'.
+Reading: 'the first nudge' taken as the first-entry nudge, its place in the order unchanged (after 'help'). The user was asked to say if they meant first in the order. Viewers and others who can't log get no first-entry nudge and no Jot (B-1153).
+
+### B-1184 · feature · Jot's sheet has a ? icon button that opens the quick tips any time, also after they stop showing by themselves
+
+- status: triaged
+- prd: quick-entry-4
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'We'll also want the cheat sheet to be linked to from the new jot modal. Maybe in the "quick tips" section and add a ? icon button to that modal that pulls up the quick tips even after the "auto show" is done.'
+The cheat sheet link is already quick-entry-4 slice 4 (under the empty box, and in QuickEntryTips). New here: the ? button. Build it with slice 4, which edits the same files (QuickEntryTips.tsx, QuickEntryBox.tsx), or as a slice right after it.
+Scope: an IconButton with a question-mark icon (lucide CircleHelp or the version's name for it) in the Jot sheet, label 'Quick tips', aria-expanded, 44px. It toggles the tips panel, on request however many focuses were used and after 'Hide these tips for good'. Opening it never counts as one of TIPS_FOCUSES, and closing it by ? or by its X never un-dismisses or dismisses the automatic showing: only the X of an automatic showing is 'for good', so the X's label must differ (Close) when the panel was asked for. useQuickEntryTips shows only while the box is idle (empty): on request it should show with a line typed too, without hiding the cards (the planner of the slice picks where). Focus stays in the field on a phone (no keyboard drop). The tips' words are aria-hidden today because the box's description says the same: opened by a button, the panel must be readable by screen readers.
+Undecided: with the ? button there, whether slice 4's quiet 'What can I say?' line under the empty box is still wanted; the user was told. Until they say, slice 4 stands as planned. Guests without Jot (Viewers, B-1153) see neither. Tests: component, in quickEntrySheet.browser.test.tsx or quickEntryHelpLink.browser.test.tsx.
+
+### B-1185 · change · Phone footer nav: the Jot circle sits a few px higher
+
+- status: in-progress
+- prd: fixes-ui
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'I also want the jot icon on mobile footer nav to move up a few more px.' Where: --tab-bar-jot-rise in apps/web/app/app.css, 0.875rem (14px). Proposed: 1.125rem (18px, 4px up), the amount not from the user; the 68px circle then overhangs the 48px bar's foot by 2px instead of 6px. The space kept under the page and the toasts' lift derive from the same token: check both follow, and update the comment above it that names 14px. Phone only.
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'set it to .95rem'. Done in the main checkout's working tree on dev, uncommitted until the user asks: --tab-bar-jot-rise 0.95rem (15.2px; the circle overhangs 4.8px), comments, and the pinned numbers in three component tests (pass). Replaces the proposed 18px. fixes-ui: don't build this one.
