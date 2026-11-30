@@ -4,7 +4,7 @@ import { redirect } from "react-router";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { formString } from "~/lib/core/form";
 import { safeRedirect } from "~/lib/core/redirect";
-import { keptForOthers } from "~/lib/auth/keptChanges";
+import { pendingEntries, readChangesKept } from "~/lib/auth/keptChanges";
 import { confirmedSessionId, cookieSession, signOutOnServer } from "~/lib/auth/pendingSignOut";
 import { cachedSessionUser, wipeDevice } from "~/lib/auth/session";
 import { sessionChanged } from "~/lib/auth/sessionEpoch";
@@ -22,6 +22,10 @@ const signingOut = (form: FormData) =>
 
 /** The database's owner, from lib/sync/ownCopy.ts (importing it would split the app shell's chunks). */
 const OWNER_KEY = "caretook:sync-owner";
+
+/** The unsent changes kept on the device aren't all `userId`'s (here, not in keptChanges.ts: the app shell loads that). */
+const keptForOthers = (userId: string) =>
+  readChangesKept() !== null && pendingEntries().length > pendingEntries(userId).length;
 
 /**
  * Someone else has signed in on this device since: its copy, or its cached

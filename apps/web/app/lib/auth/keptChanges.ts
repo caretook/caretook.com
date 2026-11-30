@@ -38,10 +38,6 @@ export const pendingEntries = (of?: string): [string, string][] => {
 /** Since when changes are kept (ms; NaN if unreadable), or null with none kept. */
 export const readChangesKept = () => readTime(MARK_KEY);
 
-/** Whether unsent changes kept on the device are someone else's than `userId`'s. */
-export const keptForOthers = (userId: string) =>
-  readChangesKept() !== null && pendingEntries().length > pendingEntries(userId).length;
-
 export const clearChangesKept = () => writeItem(MARK_KEY, null);
 
 /**
