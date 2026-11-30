@@ -1,3 +1,6 @@
+import { todos as todoText } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
+
 /** A parent's subtask progress (`subtaskProgress`, `progressByParent`): live subtasks, and how many are done. */
 export type TodoTickProgress = { done: number; total: number };
 
@@ -33,6 +36,7 @@ export function TodoTick({
   /** Easy mode's size: a much bigger box and hit area. */
   large?: boolean;
 }) {
+  const t = useText(todoText);
   const waiting = waitsOnSubtasks(done, progress);
   return (
     <label
@@ -45,10 +49,10 @@ export function TodoTick({
         disabled={disabled || waiting}
         aria-label={
           done
-            ? `Reopen “${title}”`
+            ? t("tick.reopen", { title })
             : waiting
-              ? `“${title}”: ${progress?.done} of ${progress?.total} subtasks done`
-              : `Mark “${title}” done`
+              ? t("tick.waiting", { title, done: progress?.done ?? 0, count: progress?.total ?? 0 })
+              : t("tick.done", { title })
         }
         onChange={(e) => onChange(e.currentTarget.checked)}
         data-todo-tick
@@ -59,7 +63,7 @@ export function TodoTick({
           aria-hidden="true"
           data-tick-progress
         >
-          {progress?.done} of {progress?.total}
+          {t("tick.progress", { done: progress?.done ?? 0, total: progress?.total ?? 0 })}
         </span>
       )}
     </label>

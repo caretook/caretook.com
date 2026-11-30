@@ -1,10 +1,13 @@
 import type { LocalTodo, TodoLink } from "~/lib/todos/todos.sync";
 
+import { todos as todoText } from "@caretook/data/i18n";
 import { UserRound } from "lucide-react";
 import { Link } from "react-router";
 import { Badge, Message, Section, TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { linkOf } from "~/lib/todos/todos.sync";
 import { mayAddTodo, TodoQuickAdd } from "./TodoQuickAdd";
 import { TodoTick } from "./TodoTick";
@@ -36,6 +39,8 @@ export function LinkedTodos({
   className?: string;
 }) {
   const group = useGroup();
+  const t = useText(todoText);
+  const words = useWords();
   const { todos, nameOf, now, timeZone, shown } = useLinkedTodos(link);
   const { complete, reopen, busy, error } = useTodoTick(group.id);
   const chainOf = useQuickAddChains(todos);
@@ -49,11 +54,11 @@ export function LinkedTodos({
       {todos.length > 0 && (
         <ul
           className="rounded-box border-base-300 bg-base-100 divide-base-200 divide-y border px-3"
-          aria-label="Open todos"
+          aria-label={t("linked.list")}
         >
           {todos.map((todo) => {
             const state = todoState(todo, now, timeZone);
-            const assignee = assigneeLabel(todo, nameOf);
+            const assignee = assigneeLabel(todo, nameOf, words);
             return (
               <li
                 key={todo.id}
@@ -81,7 +86,7 @@ export function LinkedTodos({
                   </Link>
                   <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                     <span className={state === "overdue" ? "text-error-ink" : "text-muted"} data-todo-due>
-                      {dueText(todo, now, timeZone)}
+                      {dueText(todo, now, timeZone, words)}
                     </span>
                     <Badge
                       icon={assignee.type === "name" ? UserRound : undefined}
@@ -110,7 +115,7 @@ export function LinkedTodos({
   );
   if (band) {
     return (
-      <Section title="Todos" className={className} data-linked-todos="">
+      <Section title={t("linked.title")} className={className} data-linked-todos="">
         {list}
       </Section>
     );
@@ -118,7 +123,7 @@ export function LinkedTodos({
   return (
     <section aria-labelledby={`linked-todos-${id}`} className={`space-y-2 ${className}`} data-linked-todos="">
       <h2 id={`linked-todos-${id}`} className={TITLE_SECTION}>
-        Todos
+        {t("linked.title")}
       </h2>
       {list}
     </section>

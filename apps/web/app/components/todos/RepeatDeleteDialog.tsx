@@ -1,13 +1,10 @@
 import type { DialogChoice } from "~/components/ui";
 
+import { common, todos as todoText } from "@caretook/data/i18n";
 import { ChoiceDialog } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 
 type Choice = "skip" | "stop";
-
-const CHOICES: DialogChoice<Choice>[] = [
-  { id: "skip", label: "Skip this one", tone: "primary", "data-repeat-skip": true },
-  { id: "stop", label: "Delete and stop repeating", tone: "dangerQuiet", "data-repeat-stop": true },
-];
 
 /**
  * Delete on a repeating todo: a `ChoiceDialog` with "Skip this
@@ -28,13 +25,19 @@ export function RepeatDeleteDialog({
   onStop: () => void;
   onClose: () => void;
 }) {
+  const t = useText(todoText);
+  const shared = useText(common);
+  const choices: DialogChoice<Choice>[] = [
+    { id: "skip", label: t("repeatDelete.skip"), tone: "primary", "data-repeat-skip": true },
+    { id: "stop", label: t("repeatDelete.stop"), tone: "dangerQuiet", "data-repeat-stop": true },
+  ];
   return (
     <ChoiceDialog
       open={open}
-      title="Delete this repeating todo?"
-      message={`Skip this one and the next “${title}” comes on its day, or delete it and stop repeating. Its notes are removed for everyone in the care group.`}
-      choices={CHOICES}
-      cancelLabel="Cancel"
+      title={t("repeatDelete.title")}
+      message={t("repeatDelete.message", { title })}
+      choices={choices}
+      cancelLabel={shared("kit.cancel")}
       onChoose={(id) => (id === "skip" ? onSkip() : onStop())}
       onClose={onClose}
       data-repeat-delete

@@ -4,6 +4,7 @@ import type { LinkCandidate, LinkPick, LinkType } from "~/lib/todos/linkOptions"
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useGroup } from "~/lib/app-shell/group";
 import { recentlyViewed } from "~/lib/core/recentlyViewed";
+import { useWords } from "~/lib/i18n/useWords";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { taggedRecordIdsQuery, tagsQuery } from "~/lib/tags/tags.sync";
 import {
@@ -46,6 +47,7 @@ export function useLinkSearch(
     cameFrom = null,
   }: { linked: readonly string[]; type?: LinkType | null; cameFrom?: LinkPick | null },
 ) {
+  const words = useWords();
   const { userId } = useGroup();
   const [query, setQuery] = useState(text);
   useEffect(() => {
@@ -99,8 +101,8 @@ export function useLinkSearch(
   }, [groupId, userId, query, type, linkedKey, cameFromKey, tagKey, linkKey, changes, status]);
 
   const options = useMemo(
-    () => linkOptions(found.candidates, new Date(), { linked: JSON.parse(linkedKey) as string[] }),
-    [found, linkedKey],
+    () => linkOptions(found.candidates, new Date(), { linked: JSON.parse(linkedKey) as string[] }, words),
+    [found, linkedKey, words],
   );
   return { options, status, wordType: found.wordType, forText: found.query };
 }
