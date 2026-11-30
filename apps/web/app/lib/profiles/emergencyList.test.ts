@@ -1,6 +1,8 @@
 import type { OutsideContact } from "@caretook/data/schema";
 import type { EmergencyMemberRow } from "./emergencyList";
 
+import { wordsOf } from "@caretook/data/i18n";
+import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
 import {
   addableMembers,
@@ -37,6 +39,8 @@ const rosa: OutsideContact = {
   phone: "555 010 4410",
   emergencyRank: 2,
 };
+
+const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
 
 describe("emergencyEntries", () => {
   it("orders members and outside contacts by rank, and leaves out anyone unranked", () => {
@@ -140,5 +144,48 @@ describe("the sheet's draft", () => {
     expect(emergencyMatches(members, [rosa], save)).toBe(true);
     expect(emergencyMatches(members, [rosa], { ...save, primaryUserId: null })).toBe(false);
     expect(emergencyMatches(members, [rosa], { ...save, order: [...save.order].reverse() })).toBe(false);
+  });
+});
+
+// None, one, two and four names, the dropped note, the badges and the moves are in careText.test.ts.
+describe("in both languages", () => {
+  it("names three members who share no phone", () => {
+    expect(withoutPhoneText(["Cy", "Di", "Ed"], SPANISH)).toBe(
+      "Cy, Di y Ed no comparten un número de teléfono con el grupo, así que no se les puede agregar.",
+    );
+  });
+
+  it("joins with e before a name that starts with an i sound", () => {
+    const rest = " no comparten un número de teléfono con el grupo, así que no se les puede agregar.";
+    expect(withoutPhoneText(["Ana", "Inés"], SPANISH)).toBe(`Ana e Inés${rest}`);
+    expect(withoutPhoneText(["Ana", "Cy", "Inés"], SPANISH)).toBe(`Ana, Cy e Inés${rest}`);
+    expect(withoutPhoneText(["Ana", "Inés"])).toContain("Ana and Inés don't share");
+  });
+
+  it("names each call and text link, and translates the form's phone labels only", () => {
+    const phones = JSON.stringify([
+      { label: "Mobile", number: "555 010 1234" },
+      { label: "Casa de Ana", number: "555 010 5678" },
+      { label: "", number: "555 010 9012" },
+    ]);
+    const [entry] = emergencyEntries(
+      [member({ user_id: "a", name: "Ana", emergency_rank: 1, share_phones: phones })],
+      [],
+    );
+    const lines = (words?: typeof SPANISH) =>
+      emergencyPhoneLines(entry!, words).map((l) => [l.action.label, l.sms?.label, l.caption]);
+    expect(lines()).toEqual([
+      ["Call Ana, mobile", "Text Ana, mobile", "Mobile"],
+      ["Call Ana, casa de ana", "Text Ana, casa de ana", "Casa de Ana"],
+      ["Call Ana", "Text Ana", null],
+    ]);
+    expect(lines(SPANISH)).toEqual([
+      ["Llamar a Ana, celular", "Enviar un mensaje de texto a Ana, celular", "Celular"],
+      ["Llamar a Ana, casa de ana", "Enviar un mensaje de texto a Ana, casa de ana", "Casa de Ana"],
+      ["Llamar a Ana", "Enviar un mensaje de texto a Ana", null],
+    ]);
+    // The numbers dialled never change with the language.
+    const hrefs = (words?: typeof SPANISH) => emergencyPhoneLines(entry!, words).map((l) => l.action.href);
+    expect(hrefs(SPANISH)).toEqual(hrefs());
   });
 });

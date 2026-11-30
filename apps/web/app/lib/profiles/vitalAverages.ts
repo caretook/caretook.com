@@ -3,8 +3,11 @@ import type { UnitChoices, VitalFieldSpec, VitalReading, VitalType } from "@care
 
 import { fieldUnitLabel, toDisplay, VITALS } from "@caretook/data/schema";
 import { addDays, dayInZone, startOfDay } from "@caretook/data/domain";
+import { labelWords } from "@caretook/data/i18n";
+import { vital } from "@caretook/data/labels/vitals";
 import { formatNumber } from "../core/format";
 import { activeLanguage } from "../i18n/text";
+import { activeWords } from "../i18n/useWords";
 
 // Recent vital averages (the profile page, B-100): for a fixed core set of
 // vital types, the average and reading count over the last 7 and 30 days.
@@ -85,7 +88,7 @@ const fieldValues = (reading: VitalReading): number[] | null => {
  * The core types' averages over each window, in `AVERAGE_VITALS` order, or
  * null when none of them has a reading in the longest window (the profile
  * then hides the region). Readings after `now`, before the longest window or
- * on deleted entries don't count. Numbers are in `language`.
+ * on deleted entries don't count. Labels and numbers are in `language`.
  */
 export const vitalAverages = (
   readings: DatedReading[],
@@ -114,12 +117,13 @@ export const vitalAverages = (
   }
   if (!any) return null;
 
+  const words = activeWords(language);
   return AVERAGE_VITALS.map((type) => {
     const spec = VITALS[type];
     const perWindow = sums.get(type);
     return {
       type,
-      label: spec.label,
+      label: labelWords({ vital }, type, words),
       unit: fieldUnitLabel(spec.fields[0]!, units),
       windows: starts.map(({ days }, w) => {
         const fields = perWindow?.[w] ?? [];

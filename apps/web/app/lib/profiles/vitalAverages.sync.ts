@@ -6,6 +6,7 @@ import type { LocalQuery } from "../timeline/timeline.sync";
 import { isKnownReading } from "@caretook/data/schema";
 import { useMemo } from "react";
 import { LONGEST_WINDOW, vitalAverages, windowStart } from "./vitalAverages";
+import { useLanguage } from "../i18n/useText";
 import { useNow } from "../live-notes/editors.sync";
 import { useLiveQuery } from "../sync/index";
 import { fromLocalTimestamp, readRows, toLocalTimestamp } from "../timeline/timeline.sync";
@@ -75,6 +76,7 @@ export function useVitalAverages(
   initial: RecentReadingRow[],
 ) {
   const zone = timeZone || FALLBACK_ZONE;
+  const language = useLanguage();
   const now = useNow(AVERAGES_TICK_MS);
   // Keyed on the day, so the query only changes at midnight.
   const day = dayInZone(new Date(now), zone);
@@ -85,7 +87,7 @@ export function useVitalAverages(
   const rows = useLiveQuery<RecentReadingRow>(query.sql, query.params, initial);
   const readings = useMemo(() => toDatedReadings(rows), [rows]);
   return useMemo(
-    () => vitalAverages(readings, { now: new Date(now), timeZone: zone, units }),
-    [readings, now, zone, units],
+    () => vitalAverages(readings, { now: new Date(now), timeZone: zone, units }, language),
+    [readings, now, zone, units, language],
   );
 }
