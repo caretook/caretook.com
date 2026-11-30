@@ -17,10 +17,10 @@ const isNetworkError = (e: unknown) => e instanceof TypeError;
 
 /**
  * The recipient's profile from the API. Without a connection the page still
- * loads, read-only (`online: false`, no profile). With `forUser`, it's read
- * as that user and as nobody else.
+ * loads, read-only (`online: false`, no profile). It's read as `forUser`
+ * and as nobody else.
  */
-export const loadRecipientProfile = (request: Request, groupId: string, forUser?: string) =>
+export const loadRecipientProfile = (request: Request, groupId: string, forUser: string) =>
   load(request, rpc.careGroup.recipient({ groupId }, { context: { forUser } })).then(
     (recipient) => ({ online: true as const, recipient }),
     (e: unknown) => {

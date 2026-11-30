@@ -1,4 +1,5 @@
 import type { ActionResult } from "~/lib/core/api";
+import type { Answered } from "../settings/account/refusedFor";
 
 import { groupPages } from "@caretook/data/i18n";
 import { ORPCError } from "@orpc/client";
@@ -10,6 +11,7 @@ import { toActionResult } from "~/lib/core/api";
 import { rpc } from "~/lib/core/rpc";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
+import { FOR_USER_FIELD, refusedFor } from "../settings/account/refusedFor";
 
 // `/app` home's "Waiting for approval: <group>": the
 // requests to join this person made through invite links, from the API
@@ -29,31 +31,31 @@ export type MyJoinRequest = {
 
 export const WITHDRAW_INTENT = "withdrawRequest";
 
-/** The signed-in user's waiting and recently declined requests; none offline. */
-export const loadMyRequests = async (): Promise<MyJoinRequest[]> => {
+/** `forUser`'s waiting and recently declined requests; none offline, or with someone else signed in. */
+export const loadMyRequests = async (forUser: string): Promise<MyJoinRequest[]> => {
   try {
-    return await rpc.joinRequest.mine();
+    return await rpc.joinRequest.mine(undefined, { context: { forUser } });
   } catch {
-    // Offline, or the session went: the home still loads from the device.
+    // Offline, or the session went (or is someone else's): the home still loads from the device.
     return [];
   }
 };
 
 /**
- * The home's action: withdraw one of your own waiting requests. A request
+ * The home's action: withdraw one of `forUser`'s own waiting requests. A request
  * that's no longer waiting (withdrawn elsewhere, or answered) is gone from
  * the list once the loader runs again, so that's not an error here.
  */
-export const withdrawRequest = async (requestId: string): Promise<ActionResult> => {
+export const withdrawRequest = async (requestId: string, forUser: string): Promise<Answered> => {
   try {
-    await rpc.joinRequest.withdraw({ id: requestId });
+    await rpc.joinRequest.withdraw({ id: requestId }, { context: { forUser } });
     return { ok: true };
   } catch (e) {
     // fetch fails with a TypeError when there's no connection.
     if (e instanceof TypeError)
       return { ok: false, error: textOf(groupPages)("requests.offlineError"), issues: [] };
     if (e instanceof ORPCError && e.code === "NOT_FOUND") return { ok: true };
-    return toActionResult(e);
+    return refusedFor(e, forUser, toActionResult(e));
   }
 };
 
@@ -74,7 +76,16 @@ const useOnline = () =>
     () => true,
   );
 
-export function PendingRequests({ requests, groupIds }: { requests: MyJoinRequest[]; groupIds: string[] }) {
+export function PendingRequests({
+  userId,
+  requests,
+  groupIds,
+}: {
+  /** The user the page was loaded for, whom a withdrawal names. */
+  userId: string;
+  requests: MyJoinRequest[];
+  groupIds: string[];
+}) {
   const t = useText(groupPages);
   const [withdrawing, setWithdrawing] = useState<MyJoinRequest | null>(null);
   const fetcher = useFetcher<ActionResult>();
@@ -85,7 +96,10 @@ export function PendingRequests({ requests, groupIds }: { requests: MyJoinReques
 
   const confirmWithdraw = () => {
     if (!withdrawing) return;
-    void fetcher.submit({ intent: WITHDRAW_INTENT, requestId: withdrawing.id }, { method: "post" });
+    void fetcher.submit(
+      { intent: WITHDRAW_INTENT, requestId: withdrawing.id, [FOR_USER_FIELD]: userId },
+      { method: "post" },
+    );
     setWithdrawing(null);
   };
   const busyId = fetcher.state !== "idle" ? fetcher.formData?.get("requestId") : null;

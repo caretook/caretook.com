@@ -9,9 +9,7 @@ import { SaveRow } from "~/components/settings";
 import { Field } from "~/components/ui";
 import { CONTACT_FIELD } from "~/lib/core/contactForm";
 import { useText } from "~/lib/i18n/useText";
-
-/** The field that names the user the form was shown to. */
-export const FOR_USER_FIELD = "forUser";
+import { FOR_USER_FIELD } from "../account/refusedFor";
 
 /**
  * Your contact details: phone numbers, a contact email (your sign-in email
