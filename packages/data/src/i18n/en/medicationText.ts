@@ -6,11 +6,14 @@ export const medicationText = defineNamespace("medicationText", {
     everyDay: "Every day",
     asNeeded: "As needed",
     asNeededMax: "As needed, up to {{max}} a day",
+    withAmount: "{{schedule}} ({{amount}})",
+    inPass: "{{pass}}, {{timing}}",
     zone: "Times are {{place}} time",
   },
   stopped: {
     completed: "Completed {{date}}",
     discontinued: "Discontinued {{date}}",
+    withReason: "{{stopped}} · {{reason}}",
   },
   dose: {
     given: "Given {{amount}}",
@@ -43,6 +46,7 @@ export const medicationText = defineNamespace("medicationText", {
     resumed: "Resumed",
     changed: "Changed",
     fields: "changed {{fields}}",
+    field: "{{field}} {{before}} → {{after}}",
     stoppedWhy: "{{status}}: {{reason}}",
     none: "none",
     aPass: "a med time",
