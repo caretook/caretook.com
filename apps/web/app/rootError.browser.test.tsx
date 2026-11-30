@@ -8,8 +8,7 @@ import { ErrorBoundary } from "./root";
 
 // The root's error page, which a signed-out page shows too: it has only the text those load.
 
-type Props = Parameters<typeof ErrorBoundary>[0];
-const show = (error: unknown) => renderInRouter(<ErrorBoundary {...({ error, params: {} })} />);
+const show = (error: unknown) => renderInRouter(<ErrorBoundary {...{ error, params: {} }} />);
 const notFound = { status: 404, statusText: "Not Found", internal: true, data: null };
 
 test("a missing page says so in Spanish with only the signed-out text loaded", async () => {
