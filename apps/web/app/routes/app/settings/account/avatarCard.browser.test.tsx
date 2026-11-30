@@ -194,7 +194,7 @@ describe("the cookie someone else's now, in a tab that hasn't checked", () => {
 
   /** Someone else signs in, in another tab: a call that names this one's user is refused as the API does. */
   const switchSession = () => {
-    const answer = window.fetch;
+    const answer = window.fetch.bind(window);
     window.fetch = (input, init) => {
       const user = requestOf(input, init).headers.get("x-caretook-user");
       return user !== null && user !== OTHER_USER ? Promise.resolve(signedOut()) : answer(input, init);
@@ -212,10 +212,12 @@ describe("the cookie someone else's now, in a tab that hasn't checked", () => {
     const reconnect = () => {
       Object.assign(api, online);
       switchSession();
-      const answer = window.fetch;
+      const answer = window.fetch.bind(window);
       window.fetch = (input, init) => {
         const { pathname } = new URL(requestOf(input, init).url);
-        return answer(input, init).finally(() => pathname.startsWith("/rpc/me/") && asked(pathname));
+        return answer(input, init).finally(() => {
+          if (pathname.startsWith("/rpc/me/")) asked(pathname);
+        });
       };
     };
     return { calls, stored, reconnect, asked };
