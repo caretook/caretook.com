@@ -243,7 +243,9 @@ const signUpWithAccessCode = async (
   const hash = await ctx.password.hash(password);
   // The email goes to the account's own address, which may be another
   // alias of the inbox than the one typed; the answer names the typed one.
-  const existingAccount = (account: { email: string }) => {
+  const existingAccount = async (account: { email: string }) => {
+    const refusal = await accessCodeService.refusal(ticket.code, ticket.group);
+    if (refusal) return refusal;
     sendAccessCodeExistingAccount(account.email, normalizeAccessCode(ticket.code) ?? ticket.code);
     return { id: null, email: address, emailVerified: false };
   };
@@ -251,7 +253,7 @@ const signUpWithAccessCode = async (
   const result = await withTransaction(async (tx) => {
     const existing = await accountForInbox(address, tx);
     if (isError(existing)) return existing;
-    if (existing) return (await accessCodeService.refusal(ticket.code, ticket.group)) ?? { existing };
+    if (existing) return { existing };
 
     const user = await createAccount(tx, { email: address, name, emailVerified: false, hash });
     if (isError(user)) return user;
@@ -266,12 +268,13 @@ const signUpWithAccessCode = async (
     if (isError(accepted)) return accepted;
     return { id: user.id, email: user.email, emailVerified: false, groupId: redeemed.groupId };
   });
-  if ("existing" in result && result.existing) return existingAccount(result.existing);
-  // Two sign-ups with one inbox at once (one address, or two aliases): the
-  // unique email key decides.
-  if (isError(result) && result.code === "db:transaction") {
+  if (isError(result)) {
+    if (!isInboxTaken(result)) return result;
+    // Two sign-ups with one inbox at once (one address, or two aliases):
+    // the unique email key decides. The other one has committed, so its use
+    // of the code counts here, as it would for a sign-up that came later.
     const taken = await accountForInbox(address);
-    if (!isError(taken) && taken) return existingAccount(taken);
+    return isError(taken) || !taken ? result : existingAccount(taken);
   }
-  return result;
+  return "existing" in result ? existingAccount(result.existing) : result;
 };
