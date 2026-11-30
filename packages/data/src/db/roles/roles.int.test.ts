@@ -228,6 +228,13 @@ describe("applyRoles", () => {
         `SELECT id, group_id, tag_id, entry_id, todo_id, provider_id, medication_id, created_by FROM record_tag`,
       ),
     ).toBeNull();
+    // Who an entry was with.
+    expect(
+      await failsWith(
+        replication,
+        `SELECT id, group_id, entry_id, role, user_id, name, created_by FROM timeline_entry_member`,
+      ),
+    ).toBeNull();
     // The symptom catalog.
     expect(
       await failsWith(replication, `SELECT id, group_id, name, name_key, created_by FROM symptom_type`),

@@ -611,6 +611,29 @@ export const recordTags = sqliteTable(
 );
 
 /**
+ * Who an entry was with, and as what: a member (`user_id`) or a typed name,
+ * never both. A member's id comes from the entry, role and user
+ * (`entryMemberId`), a typed name's is random; removing someone deletes the
+ * row. A deleted entry's typed names are ''. Readers join live entries.
+ */
+export const timelineEntryMembers = sqliteTable(
+  "timeline_entry_member",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    entryId: text("entry_id"),
+    role: text("role"),
+    userId: text("user_id"),
+    name: text("name"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [index("timeline_entry_member_entry").on(t.entryId)],
+);
+
+/**
  * Local only (never synced, never uploaded; cleared with the local copy): one
  * row per change the server didn't save (B-285). `outcome` is
  * `refused` (a 4xx: the server's `code` and `issues`, JSON text) or
@@ -669,6 +692,7 @@ export const drizzleSchema = {
   timelineEntryTodos,
   tags,
   recordTags,
+  timelineEntryMembers,
   unsavedChanges,
 };
 

@@ -65,6 +65,7 @@ export const FIXTURE_SCHEMAS: Readonly<Record<string, Shape>> = {
   timeline_entry_todo: { schema: server.entryTodoLinkZSchema, reads: "input" },
   tag: { schema: server.tagCreateZSchema, reads: "input" },
   record_tag: { schema: server.recordTagLinkZSchema, reads: "input" },
+  timeline_entry_member: { schema: server.entryMemberLinkZSchema, reads: "input" },
 };
 
 /** Synced tables with no server schema for their rows, each with why. */

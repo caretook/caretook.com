@@ -9,6 +9,7 @@ import {
   conditionChangeEntry,
   conditionManager,
   contactShare,
+  entryMember,
   entryTodo,
   fx,
   medicationCondition,
@@ -68,6 +69,10 @@ const DEFAULTS: Record<string, Fixture[]> = {
   timeline_entry_todo: [entryTodo(entryId, newId())],
   tag: [tag()],
   record_tag: [recordTag(tag().id, entryId)],
+  timeline_entry_member: [
+    entryMember(entryId, "going", { userId: TEST_USER.id }),
+    entryMember(entryId, "driver", { name: "Judy Lark" }),
+  ],
 };
 
 /** Synced tables with a server schema but no builder, each with why. */

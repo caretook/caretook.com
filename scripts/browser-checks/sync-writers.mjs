@@ -188,6 +188,10 @@ export const SYNC_WRITERS = {
     (m, db, ctx) => m.tags.tagRecord(db, ctx.ids.tag, "entry", ctx.ids.timeline_entry),
     (ids) => recordTagId(ids.tag, ids.timeline_entry),
   ),
+  // Device A's user was with the person at the matrix note.
+  timeline_entry_member: own("entryMembers.linkMember", (m, db, ctx) =>
+    m.entryMembers.linkMember(db, ctx.ids.timeline_entry, "with", { userId: ctx.userId }),
+  ),
 };
 
 /** What every writer's `ctx` starts from. */
@@ -239,6 +243,7 @@ export const matrixIds = (ids) => ({
   entryTodo: ids.timeline_entry_todo,
   tag: ids.tag,
   recordTag: ids.record_tag,
+  entryMember: ids.timeline_entry_member,
 });
 
 /** What `cleanupSql` doesn't remove: the note's own live document (materializeLiveEntry writes it). */
