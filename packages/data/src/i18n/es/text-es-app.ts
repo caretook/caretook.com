@@ -4,5 +4,94 @@ import labels from "./labels";
 import planText from "./planText";
 import passText from "./passText";
 import medicationText from "./medicationText";
+import conditionText from "./conditionText";
+import vitalText from "./vitalText";
+import visitText from "./visitText";
+import careText from "./careText";
+import shellText from "./shellText";
+import importText from "./importText";
+import tallyText from "./tallyText";
+import findText from "./findText";
+import entries from "./entries";
+import events from "./events";
+import todos from "./todos";
+import tags from "./tags";
+import medications from "./medications";
+import frame from "./frame";
+import shellPages from "./shellPages";
+import providers from "./providers";
+import profile from "./profile";
+import settings from "./settings";
+import medicationPages from "./medicationPages";
+import jot from "./jot";
+import timeline from "./timeline";
+import entryPage from "./entryPage";
+import timelineForms from "./timelineForms";
+import planner from "./planner";
+import members from "./members";
+import search from "./search";
+import booklet from "./booklet";
+import entryWords from "./entryWords";
+import entryShell from "./entryShell";
+import carePeriods from "./carePeriods";
+import periodShell from "./periodShell";
+import providerParts from "./providerParts";
+import providerShell from "./providerShell";
+import profilePages from "./profilePages";
+import medicationPrint from "./medicationPrint";
+import timelineToday from "./timelineToday";
+import todoPages from "./todoPages";
+import groupSettings from "./groupSettings";
+import setup from "./setup";
+import connections from "./connections";
+import groupPages from "./groupPages";
+import accountSettings from "./accountSettings";
 
-export default [{ ...labels, english: labelsEnglish }, planText, passText, medicationText];
+export default [
+  { ...labels, english: labelsEnglish },
+  planText,
+  passText,
+  medicationText,
+  conditionText,
+  vitalText,
+  visitText,
+  careText,
+  shellText,
+  importText,
+  tallyText,
+  findText,
+  entries,
+  events,
+  todos,
+  tags,
+  medications,
+  frame,
+  shellPages,
+  providers,
+  profile,
+  settings,
+  medicationPages,
+  jot,
+  timeline,
+  entryPage,
+  timelineForms,
+  planner,
+  members,
+  search,
+  booklet,
+  entryWords,
+  entryShell,
+  carePeriods,
+  periodShell,
+  providerParts,
+  providerShell,
+  profilePages,
+  medicationPrint,
+  timelineToday,
+  todoPages,
+  groupSettings,
+  setup,
+  connections,
+  groupPages,
+  accountSettings,
+];
