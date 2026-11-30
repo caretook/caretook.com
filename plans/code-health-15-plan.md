@@ -10,13 +10,15 @@
 
 **Landing mode:** run everything through (started by the dispatcher). Wave 1's slice agents run on sonnet, as the plan marks.
 
-| Slice | Wave | State          | Merge into `prd/code-health-15` (slice commits) |
-| ----- | ---- | -------------- | ----------------------------------------------- |
-| 1     | 1    | merged         | 7910ed72f (a6941b4f6)                           |
-| 2     | 1    | merged         | 38b32c270 (719bc31e0)                           |
-| 3     | 1    | merged         | 8c429ac0f (89fef9f70)                           |
-| 4     | 1    | merged         | a375e248f (e2e7bb74f)                           |
-| 5     | 2    | started (opus) |                                                 |
+| Slice | Wave | State  | Merge into `prd/code-health-15` (slice commits) |
+| ----- | ---- | ------ | ----------------------------------------------- |
+| 1     | 1    | merged | 7910ed72f (a6941b4f6)                           |
+| 2     | 1    | merged | 38b32c270 (719bc31e0)                           |
+| 3     | 1    | merged | 8c429ac0f (89fef9f70)                           |
+| 4     | 1    | merged | a375e248f (e2e7bb74f)                           |
+| 5     | 2    | merged | 77e48007a (8fb264fb8)                           |
+
+**Landing:** both waves land together (slice 5 came back before wave 1's CI verdict). `first-sync` and `marketing` browser checks passed on wave 1's tip. Then: docs folded, `risa sync --force` (so the guard reads dev's modules), `risa ci run components`, PR, Codex, land.
 
 **Backlog:** claim B-1162 when the first slice starts and `risa backlog done` it after slice 5.
 
