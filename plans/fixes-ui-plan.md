@@ -21,11 +21,11 @@ Notes for every wave:
 
 **Hand-over (2026-11-29, eleventh session):** none in flight (slice table below). **Wave 34 landed 2026-11-29** as dev f825fa485 through PR #487 (`--no-review`: Codex out of credits), CI components green (run 46350523619, 39124833; docs only after), on an unsynced tip. Slices 144 (B-1210: `text-primary-ink` for primary text; `CHOICE_TILE` sets daisyUI's `--btn-rest-fg`; de31175ef), 145 (B-1211; f31daf44b), 146 (B-1212; 653c7d96b), all opus. Browser: ui, marketing, app-shell, layout-offline pass (no `--suite`: the user wants it asked first). `datastore:reset` was refused by the permission classifier, so the stack was only migrated and seeded. Docs folded into marketing, ui-kit. Slice worktrees removed. to-test/2026-11-29-2310-fixes-ui.md; report filed. **Next:** B-1213 (waitlist scroll; fixes-bug's header, B-1209, is now in dev: `risa sync --force` first, then it's free; take `MarketingHeader`'s active link, 2.95:1 in dark, with it), B-1216 (primary icons under 3:1 in dark; measure which carry meaning), B-1217 (the checked feeling tile's look: the user's to see, ask before building). Browser checks: one check per `risa browser` call. Landing mode: run everything through.
 
-| Slice | Item   | State                | Merge |
-| ----- | ------ | -------------------- | ----- |
-| 147   | B-1213 | agent running (opus) |       |
-| 148   | B-1216 | handed off (8a8105fab) |       |
-| 149   | B-1217 | handed off (55ea25640) |       |
+| Slice | Item   | State         | Merge     |
+| ----- | ------ | ------------- | --------- |
+| 147   | B-1213 | merged (opus) | 46a3dd348 |
+| 148   | B-1216 | merged (opus) | 55eab7e81 |
+| 149   | B-1217 | merged (opus) | 3eeecb8a0 |
 
 **Wave 32 landed 2026-11-29** as dev b7a921acd through PR #470 (`--no-review`: Codex out of credits), CI components green on the synced tip (run 46333074368, 6e47ec744; first run 46331140321 failed sectionAccents, fixed in c76c09cd1). Slices 137 (B-1168 footer-nav tabs with the sliding `[data-tab-pill]`; opus, 5727b11a5), 138 (B-1161 locked two-factor sign-in message; opus, b95f9fae0), 139 (B-1171 Unselect all / Select all in the booklet picker; opus, e6cdf7047), 140 (B-1172 `PrintControls`/`BookletLink` on the three print pages; opus, 9d3bf181f). Browser `--changed`: ui pass (no `--suite`: the user wants it asked first); stack migrated, not reset. Docs folded into ui-kit, booklet. Slice worktrees removed. to-test/2026-11-29-2015-fixes-ui.md; report a600 filed. Wave 31's hand-over is in the history.
 
