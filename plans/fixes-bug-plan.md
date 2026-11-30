@@ -17,10 +17,9 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 | Slice | Item   | State  | Merge     |
 | ----- | ------ | ------ | --------- |
-| 121   | B-1174 | merged | 9b801c0a0 |
-| 122   | B-1175 | merged | c8511d2f8 |
-| 123   | B-1176 | merged | d70d085d2 |
-| 124   | B-1177 | merged | 145443a56 |
+| 125   | B-1180 | merged | 668779139 |
+| 126   | B-1181 | merged | e37b5c7fb |
+| 127   | B-1167 | merged | e9b8bc094 |
 
 **Wave 41 landed** (2026-11-29): PR #429 (dev 4eb8397), Codex out of credits (--no-review), CI integration green (run 46284269615) + on the synced tip a32a8498 (run 46284752131); no browser checks needed; to-test `2026-11-29-1140-fixes-bug.md`. B-1135 done (slice 112 merged ff0640f11: the wipe skips `APP_APPEND_ONLY_TABLES`; the audit log has no FKs since 0052). Anchors fixed (slice 106's old inbox path reworded). Slice worktree removed.
 
@@ -32,7 +31,11 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 47 landed** (2026-11-29): PR #463 (dev 696ed40e0), Codex out of credits (--no-review), CI full green (run 46327014296); landed on an unsynced tip (one unrelated dev commit; merge typechecked). Browser checks by name on the rebuilt server: sign-in, first-sync, invites pass; the rest of the lean set not run (`--changed` expands to all of it; the user doesn't want that unasked). To-test `2026-11-29-1919-fixes-bug.md`. Merged: 117 B-344 (5b783c764), 118 B-346 (3b68af4b3, edited by the orchestrator on the user's word, a591), 119 B-349 (22748397b), 120 B-345 (ba0413a0a). Docs folded. Slice worktrees removed. Permission denials ("Undermining Oversight"): told in the report.
 
-**Wave 48 in flight** (121 to 124, agents on opus). B-1173 waits: a marker row needs a migration (med-intervals-2's hot files) and a live step of the user's. B-1167 waits until med-intervals-2's hot files are free: use `textIds.ts` and empty `IDS_PENDING_B1167`. Held: B-750, B-752 (ci-flakes); B-1046 open for report 2. In wave 47 the auto mode classifier denied agents' edits ("Undermining Oversight"): a denied edit goes to the user, never to another agent or route. Wave 48: slice 123's bundled Bash script was denied as unparseable ("can't rule out a dangerous removal"; the notice allows plain syntax that deletes nothing, "not a workaround"); nothing ran, the orchestrator let the same agent go on with Edit and plain commands, no simulation, no deletion (tell it in the landing report). Also for 123: the role name is built from the email, so both lines drop it.
+**Wave 48 landed** (2026-11-29): PR #467 (dev ebee3ee88), Codex out of credits (--no-review), CI full green (run 46329940430); landed on an unsynced tip (4 unrelated dev commits; merge typechecked). Browser checks by name: sign-in, first-sync, session-end, invites, marketing pass. To-test `2026-11-29-1949-fixes-bug.md`. Merged: 121 B-1174 (9b801c0a0), 122 B-1175 (c8511d2f8), 123 B-1176 (d70d085d2), 124 B-1177 (145443a56). Docs folded (api, auth, notifications, admin). Slice worktrees removed. Slice 123's one denial (a bundled script, parse uncertainty; nothing ran) is in the report.
+
+Wave 49 in flight (2026-11-29, after a restart; no landing journal; synced to dev 81576a4e3 first): slices 125-127 on opus.
+
+**Next:** B-1173 waits: a marker row needs a migration and a live step of the user's (med-intervals-2 has landed, so its hot files no longer block it). Held: B-750, B-752 (ci-flakes); B-1046 open for report 2. A denied agent edit goes to the user, never to another agent or route. `risa browser` takes one check per call.
 
 ## Wave 1
 
@@ -1369,3 +1372,39 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/notifications.md, docs/dom
 - Each table is purged by a shared helper: delete at most a batch by id (`id IN (SELECT … LIMIT n)`, each batch its own statement and commit), until a batch comes back short or a cap of batches per run is reached; the rest waits for the next run. The sweep's results and the cron's answer keep their shape (counts of what was removed).
 - A purge that fails partway keeps what earlier batches removed. No `RETURNING` of more than ids; no migration, no new index.
 - Integration tests: with a small batch, more rows than a batch are all removed and newer rows stay; with the cap reached, a run removes exactly the cap and the next run the rest. For the outbox and both rate-limit tables.
+
+## Wave 49
+
+The rest of the log leaks, and the dose tools' ids (free since med-intervals-2 landed). A tool call that's denied is not retried or reached another way: stop and say in the hand-off what was denied. Anything set or run on a live service is the user's step.
+
+### Slice 125: the server render prints no error raw (B-1180)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/api.md · Tests: unit · Model: opus · Check: apps/web/app/entryServer.test.ts
+
+`onError` in `apps/web/app/entry.server.tsx` calls `console.error(error)`, so a render error's message and values reach the server log (`risa backlog show B-1180`). The file exports no `handleError`, so React Router's default also prints a raw error for every failed loader, action and document (read its 8.5.1 source and confirm both, and what `onShellError`'s rejection then prints).
+
+- `onError` logs through `logError` (through `~/.server/data`); an exported `handleError` does the same for what React Router hands it, and stays silent for an aborted request as the default does. Only the fields _Logging_ allows; no path, URL or params (ids and tokens ride in them).
+- The native SPA build prerenders through this file: a failed prerender must still fail the build and say why in the build's own output. Keep that working and say in the hand-off how you checked it.
+- Put what needs testing in a small module if the entry itself can't be imported in a unit test. Unit tests (in `apps/web/app/entryServer.test.ts`): an Error whose message, cause and extra fields hold a marker prints none of it, from `onError` and from `handleError`; an aborted request prints nothing; a thrown non-Error prints no value.
+- The 4xx `ErrorResponse`s React Router passes to `handleError` aren't logged (as `logFailures` does).
+
+### Slice 126: Better Auth's adapter messages outside an endpoint print no values (B-1181)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/auth.md, docs/domain/api.md · Tests: unit, integration · Model: opus · Check: packages/auth/src/authLogger.test.ts, packages/auth/src/authLogger.int.test.ts
+
+Better Auth's core logger (the one its adapters import, not the `logger` option) has no setting outside an endpoint, so a message built there could print values (`risa backlog show B-1181`; by reading, and no path of ours found that reaches it).
+
+- First find every `$context` call in our server code (`staffEmails.ts`, `tickets.ts` and the api test helper at least) and read in Better Auth 1.7.25's source what each reaches: which core-logger lines run, with what in them. List each with its verdict in the hand-off.
+- **If none can print a value, change no code**: add an integration test that pins it (a failing database call through each of our `$context` paths prints no marker), and say in the hand-off that the item can be closed.
+- If one can, cover it at the call (a fixed event through `logError`, the raw line kept from printing), without patching the package or replacing `console` globally; the unit test shows the marker absent. Anything that would need more than that: stop and say so in the hand-off.
+
+### Slice 127: the connector's dose and overview tools say ids in their text (B-1167)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/connectors.md, docs/domain/medications.md · Tests: integration · Model: opus · Check: packages/api/src/connectors/readTools.int.test.ts
+
+`todays_doses`, `dose_schedule`, `past_doses`, `latest_vitals` and `group_overview` leave record ids out of their text, so an assistant that reads only text can't act on what it read (`risa backlog show B-1167`; the rest of B-1164, slice 115).
+
+- Each says every id in its structured output, and the next page's cursor, through `tools/textIds.ts` (`idSuffix`, `namedIdSuffix`, `moreLines`, `peopleLines`), in the form the other nine tools use. Read two of them first. Nothing about the structured output, the schemas, the scopes or the permissions changes.
+- **Dose text stays unambiguous:** an id goes at the end of its line, after the dose, unit and time, never between them; a line's wording is otherwise as it is. Where one medication repeats on many dose lines, say its id once on its heading line if there is one.
+- `IDS_PENDING_B1167` is removed with its uses, so the shared test covers all read tools; add a `said(...)` line for each of the five. An id left out needs its reason in `LEFT_OUT`.
+- Update only test expectations in this file that the new text changes; another test file that breaks is named in the hand-off.
