@@ -12,6 +12,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 | PRD | Flags | After | Hot files | Doc and notes |
 | --- | ----- | ----- | --------- | ------------- |
+| `quick-entry-4` | — | `undo-first`, `code-health-10` | `apps/web/app/components/quick-entry/`, `packages/data/src/domain/assistant/`, `packages/data/src/db/schema/assistant/`, `apps/web/app/lib/assistant/`, `apps/web/app/routes/app/groups/jot/`, `apps/web/app/routes/app/groups/setup/layout/` | — |
 | `med-intervals-2` | done | `med-intervals` | `packages/data/src/db/schema/medications/`, `packages/data/src/db/migrations/`, `packages/data/src/domain/sync/scrub.ts`, `packages/api/src/syncRegistry.ts`, `packages/data/src/services/medicationPassService.ts`, `packages/data/src/services/assistantActionService.ts`, `packages/api/src/connectors/tools/todaysDoses.ts`, `packages/api/src/connectors/tools/doseSchedule.ts`, `powersync/sync-config.yaml`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/medications/` | Interval Med times and as-needed Med times; part 2 of B-938 (B-981) |
 | `onboarding-3` | done | `onboarding-2` | `apps/web/app/lib/app-shell/setupNudges`, `apps/web/app/lib/app-shell/gettingStarted`, `apps/web/app/routes/app/groups/layout/`, `apps/web/app/routes/app/groups/settings/members/InviteSheet.tsx`, `apps/web/app/lib/care-groups/urls.ts`, `apps/web/app/lib/care-groups/members.sync.ts`, `packages/data/src/db/schema/app-shell/userPreferences.ts`, `packages/data/src/db/seeds/setupDismissed`, `apps/web/app/routes/app/groups/timeline/` | — |
 | `fixes-bug` | standing | — | `apps/web/app/entry.server.tsx`, `packages/auth/src/authLogger`, `packages/api/src/connectors/tools/`, `packages/api/src/connectors/readTools.int.test.ts` | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
@@ -147,7 +148,6 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `quick-entry-find` | hold (2026-11-29: the user holds Jot's advanced commands (find, go to, undo/fix, act on existing) to discuss with alpha testers) | `quick-entry-3` | — | — |
 | `jot-search-filter` | hold (2026-11-29: User wants to think more and discuss with alpha testers) | `quick-entry-find` | — | — |
 | `undo-first` | done | `quick-entry-3` | `apps/web/app/lib/app-shell/recentActions`, `apps/web/app/lib/todos/`, `apps/web/app/components/todos/`, `apps/web/app/lib/medications/passUndo`, `apps/web/app/lib/timeline/timeline.sync.ts`, `apps/web/app/components/entry/useEntryRemoval`, `apps/web/app/routes/app/groups/entry/EntryPageHeader.tsx`, `apps/web/app/routes/app/groups/timeline/TimelineEntryList.tsx`, `apps/web/app/lib/auth/forgetUserData.ts`, `packages/data/src/models/base/softDeleteModel.ts`, `packages/data/src/models/timelineEntry/`, `packages/data/src/services/timelineEntryService.ts`, `packages/data/src/services/todoService.ts`, `packages/data/src/domain/todos/todoTree.ts`, `packages/api/src/syncRegistry.ts`, `packages/api/src/connectors/tools/listTodos.ts` | — |
-| `quick-entry-4` | — | `undo-first`, `code-health-10` | `apps/web/app/components/quick-entry/`, `packages/data/src/domain/assistant/`, `packages/data/src/db/schema/assistant/`, `apps/web/app/lib/assistant/`, `apps/web/app/routes/app/groups/jot/`, `apps/web/app/routes/app/groups/setup/layout/` | — |
 | `account-security-3` | done | `account-security-2` | `packages/data/src/services/userService.ts`, `packages/api/src/app-shell/me.ts`, `packages/api/src/callLimits.ts`, `packages/api/src/rateLimit.ts`, `packages/api/src/calendars/googleRoutes.ts`, `packages/api/src/connectors/connect.ts`, `packages/auth/src/auth.ts`, `packages/auth/src/sessionsEnded.ts`, `apps/web/app/routes/app/settings/account/`, `apps/web/app/lib/auth/session.ts`, `apps/web/app/.server/connectors.ts` | — |
 | `account-security-4` | done | `account-security-3` | `packages/data/src/db/schema/auth/`, `packages/data/src/permissions/auth.ts`, `packages/data/src/db/roles/personalAccess.ts`, `packages/data/src/db/migrations/`, `packages/auth/src/auth.ts`, `packages/auth/src/twoFactorGate.ts`, `packages/auth/src/client.ts`, `apps/web/app/routes/app/settings/account/`, `apps/web/app/lib/auth/session.ts`, `apps/web/app/routes/sign-in.tsx`, `apps/web/app/lib/auth/authMessages.ts`, `packages/data/src/services/accountAdminService.ts`, `packages/data/src/db/schema/admin/adminAudit.ts`, `packages/api/src/admin/usersAdmin.ts`, `packages/api/src/callLimits.ts`, `apps/web/app/routes/admin/user/` | — |
 | `account-security-5` | — | `account-security-4` | `packages/notifications/src/registry.ts`, `packages/notifications/src/outbox.ts`, `packages/notifications/src/templates/`, `packages/auth/src/auth.ts`, `packages/auth/src/emails.ts`, `packages/auth/src/emailChange.ts`, `packages/auth/src/twoFactorGate.ts`, `packages/api/src/callLimits.ts`, `apps/web/app/routes/app/settings/account/`, `apps/web/app/routes/account/verify-email/`, `apps/web/app/lib/auth/authMessages.ts` | email change, cut from B-338; design in plans/account-security-3-prd.md Notes |
@@ -214,7 +214,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-561 | feature | triaged | demo-site |  | Shared demo site: demo.caretook.com with a fictional care group, generic logins and a nightly reset, to link from invites |
 | B-562 | change | triaged | data-rights-3 |  | Notice before a material change to the legal pages: the privacy policy promises notice and consent where required, and nothing does this yet |
 | B-564 | change | triaged | hosting |  | App-store prerequisites for the Capacitor apps |
-| B-565 | feature | in-progress | data-rights-2 | prd/data-rights-2 | Ownership transfer: a last owner can hand a care group to another member |
+| B-565 | feature | ready | data-rights-2 | prd/data-rights-2 | Ownership transfer: a last owner can hand a care group to another member |
 | B-665 | change | landed | onboarding-3 | prd/onboarding-3 | Remove the standalone Invite someone notice from the Timeline; inviting lives in the onboarding setup steps |
 | B-750 | bug | triaged | ci-flakes |  | Second-zone failures past the filing cap: test files that fail in America/New_York beyond the release tier's 10 filings |
 | B-752 | bug | triaged | ci-flakes | prd/fixes-bug | timelineJump.browser.test.tsx can hang a components shard in CI |
@@ -687,10 +687,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-565 · feature · Ownership transfer: a last owner can hand a care group to another member
 
-- status: in-progress
+- status: ready
 - prd: data-rights-2
 - owner: prd/data-rights-2
-- commit:
+- commit: 99478f6fd
 
 - 2026-11-22 (plan/onboarding): Split from B-360's review note (2026-11-22): careGroupMemberService says the last owner must hand over ownership first, and no flow does. Related to the open question on a last owner deleting their account.
 - 2026-11-22 (Robert Bo Davis): Triage: data-rights, because it decides what account deletion does for a last owner (the open question in AGENTS.md).
@@ -817,6 +817,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 Tips panel: 'bp 130/85 hr 72' | 'gave metformin at 8am' | 'pain 4 left knee' | 'Dr Lee Friday 2pm' | 'todo call pharmacy tomorrow' | 'gave metformin, bp 130/85, slept well'.
 Cheat sheet. Vitals: bp 130/85 hr 72 | temp 37.4 C | sugar 142 before breakfast | o2 96% | weight 154 lb. Symptoms: pain 4 left knee | headache yesterday 8pm. Medications: gave metformin | gave tylenol at 2pm | skipped metformin | refused metformin | gave evening meds. Notes: slept well | n: slept well, ate half of breakfast. Events: Dr Lee Friday 2pm | e: PT Tuesday 10am. Todos: todo call pharmacy tomorrow | todo water plants every Monday | todo pick up meds for Sam tomorrow. Times: bp 130/85 this morning. Several at once: gave metformin at 8am, bp 130/85, slept well. Commands: go to meds | go to last tuesday | planner in a new tab.
 Asked, unanswered: write to-do rather than todo in the examples; the group's own names on the cheat sheet, or the plan's fixed ones.
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29, of the examples above and the two wording recommendations: 'those suggestions work for now. we'll revise them once we don the final testing of jot an it is feature complete. We can go ahead and build the cheat sheet and all fucntionality now and revise content later'. So the examples no longer wait: build slice 1 and the rest with them. Read as covering both recommendations put to the user: 'to-do' rather than 'todo' in the examples (Jot reads both), and fixed example names, not the group's own. Keep the examples in one place so they are easy to revise (B-1190).
 
 ### B-901 · plan · Onboarding plan for invited users, based on their user type (we already have one for care group…
 
@@ -1855,3 +1856,4 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 - commit:
 
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'Add a task to do some in depth planning/testing of jot before launch.' Scope not set: work it out with the user (candidates: real dictation on phones, the misreadings in B-1188 and B-1189, the held quick-entry-find and jot-search-filter commands). Plan with the user, not an unattended planner; jot-parser is on hold.
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29: the cheat sheet's and tips' examples (B-896) are to be revised 'once we don the final testing of jot an it is feature complete'. Include that revision here.
