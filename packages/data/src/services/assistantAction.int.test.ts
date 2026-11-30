@@ -906,7 +906,7 @@ describe("assistantActionService.run: addTodo (planner-3)", () => {
     expect(await todosOf()).toEqual([]);
   });
 
-  it("an event it names is a link row, never todo.event_id; a note, another group's or a deleted event is refused", async () => {
+  it("an event it names is a link row; a note, another group's or a deleted event is refused", async () => {
     const { u, group, run, todosOf } = await setup();
     const addEntry = async (ctx: typeof u.owner.ctx, groupId: string, kind: "event" | "note") =>
       ok(
@@ -923,11 +923,6 @@ describe("assistantActionService.run: addTodo (planner-3)", () => {
     const todoId = res.byAction[0]![0]!;
     const [todo] = await todosOf();
     expect(todo).toMatchObject({ id: todoId });
-    const { rows } = await getDb().$client.query<{ event_id: string | null }>(
-      "SELECT event_id FROM todo WHERE id = $1",
-      [todoId],
-    );
-    expect(rows).toEqual([{ event_id: null }]);
     const links = await getDb()
       .select()
       .from(timelineEntryTodoSchema)

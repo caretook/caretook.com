@@ -27,7 +27,14 @@ import {
   connectorTokens,
 } from "./connectors";
 import { isDisabledEmail, isDisabledUser, noSession, wrongCode, wrongPassword } from "./disabled";
-import { sendResetPassword, sendSignInEmail, sendVerificationEmail, sendVerificationOTP } from "./emails";
+import { refuseTakenAddress } from "./emailChange";
+import {
+  sendChangeEmailConfirmation,
+  sendResetPassword,
+  sendSignInEmail,
+  sendVerificationEmail,
+  sendVerificationOTP,
+} from "./emails";
 import { allowedOrigins, clientIpHeader, clientIpKey, clientIpOf } from "./host";
 import { addressKey, AUTH_LIMITS, CONNECTOR_IP_LIMIT, createAuthLimits, sessionKey } from "./limits";
 import { readsLiveSession } from "./liveSession";
@@ -187,7 +194,8 @@ const refuseTrustedDevice = (path: string, body: unknown) =>
  * request's query says (B-140): a revoked session can't open a new sync
  * connection. The path is matched exactly (liveSession.ts). A password
  * change ends the other sessions, and a second factor never trusts the device
- * (above). Sign-in counts toward our limits
+ * (above). An address change's link whose new address was taken meanwhile is
+ * an expired one (emailChange.ts). Sign-in counts toward our limits
  * and refuses a disabled account (above).
  */
 const beforeHooks = (limits: AuthLimits) =>
@@ -198,6 +206,8 @@ const beforeHooks = (limits: AuthLimits) =>
     if (changePassword) return { context: { body: changePassword } };
     const verify = refuseTrustedDevice(ctx.path, ctx.body);
     if (verify) return { context: { body: verify } };
+    const expired = await refuseTakenAddress(ctx);
+    if (expired) return { context: { query: expired } };
     await limitRegistration(limits, ctx.path, ctx.headers);
     const answer = await limitSignIn(limits, ctx.path, ctx.body);
     if (answer) return ctx.json(answer);
@@ -332,6 +342,14 @@ export const createAuth = ({
       expiresIn: 60 * 60,
     },
     user: {
+      // The current inbox approves, then the new one confirms; nothing changes
+      // before that. The token lifetime is emailVerification's (an hour). The
+      // alias check is in the sender, after the session check: a before hook
+      // would answer people with no session.
+      changeEmail: {
+        enabled: true,
+        sendChangeEmailConfirmation: (data) => sendChangeEmailConfirmation(data, limits),
+      },
       additionalFields: {
         // `input: false`: never settable from a sign-up or update request.
         role: { type: [...USER_ROLE_NAMES], input: false, defaultValue: "member" },

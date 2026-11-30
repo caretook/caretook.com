@@ -98,15 +98,14 @@ const open = (url: string, fixtures = world()) =>
 type Device = Awaited<ReturnType<typeof open>>;
 type LinkRow = {
   provider_id: string | null;
-  event_id: string | null;
   medication_id: string | null;
   entries: string | null;
 };
-/** The todo's provider and medication, its `event_id` (never written now) and its linked entries' ids, sorted. */
+/** The todo's provider and medication, and its linked entries' ids, sorted. */
 const linksOf = async (device: Device, title: string) =>
   (
     await device.query<LinkRow>(
-      `SELECT provider_id, event_id, medication_id,
+      `SELECT provider_id, medication_id,
          (SELECT group_concat(entry_id) FROM (SELECT entry_id FROM timeline_entry_todo l
             WHERE l.todo_id = todo.id ORDER BY entry_id)) AS entries
        FROM todo WHERE title = ?`,
@@ -161,7 +160,6 @@ describe("the todo sheet's links", () => {
     await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
     expect(await linksOf(device, "Bring the BP log")).toEqual({
       provider_id: LARK.id,
-      event_id: null,
       medication_id: METFORMIN.id,
       entries: ids(LATER, NIGHT),
     });
@@ -186,7 +184,7 @@ describe("the todo sheet's links", () => {
     await userEvent.click(dialog.getByRole("button", { name: "Add todo" }));
     await expect
       .poll(() => linksOf(device, "Ask about the stress test"))
-      .toEqual({ provider_id: LARK.id, event_id: null, medication_id: null, entries: SOON.id });
+      .toEqual({ provider_id: LARK.id, medication_id: null, entries: SOON.id });
   });
 
   test("an event's page (`entryId`) starts with the event", async () => {
@@ -221,8 +219,6 @@ describe("the edit sheet's links", () => {
     id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f8d01",
     title: "Reschedule the cleaning",
     providerId: GONE.id,
-    // Backfilled: its `event_id` and the link row the migration made.
-    eventId: CANCELLED.id,
     medicationId: AMOX.id,
   });
   const edit = () =>
@@ -233,7 +229,7 @@ describe("the edit sheet's links", () => {
       entryTodo(SOON.id, linked.id),
     ]);
 
-  test("shows its links, removed ones greyed; adds a note and removes an event on Save, uploading no `event_id`", async () => {
+  test("shows its links, removed ones greyed; adds a note and removes an event on Save, the uploads in one transaction", async () => {
     const device = await edit();
     const dialog = page.getByRole("dialog", { name: "Edit todo" });
     await expect.element(chips(dialog).getByText("Removed item", { exact: true })).toBeInTheDocument();
@@ -252,7 +248,6 @@ describe("the edit sheet's links", () => {
       .poll(() => linksOf(device, "Rebook the cleaning"))
       .toEqual({
         provider_id: GONE.id,
-        event_id: CANCELLED.id,
         medication_id: AMOX.id,
         entries: ids(CANCELLED, NIGHT),
       });
@@ -264,7 +259,6 @@ describe("the edit sheet's links", () => {
     ]);
     expect(new Set(ops.map((o) => o.tx)).size).toBe(1);
     expect(ops[0]?.data).toMatchObject({ title: "Rebook the cleaning" });
-    expect(ops[0]?.data).not.toHaveProperty("event_id");
   });
 
   test("Cancel changes nothing", async () => {
@@ -278,7 +272,6 @@ describe("the edit sheet's links", () => {
     await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
     expect(await linksOf(device, "Reschedule the cleaning")).toEqual({
       provider_id: GONE.id,
-      event_id: CANCELLED.id,
       medication_id: AMOX.id,
       entries: ids(CANCELLED, SOON),
     });
@@ -339,9 +332,7 @@ describe("todos/new with an entry (`entryId`)", () => {
     await expect.element(chips(dialog).getByText("Rough night", { exact: true })).toBeInTheDocument();
     await userEvent.fill(dialog.getByRole("textbox", { name: "Todo" }), "Ask about sleep");
     await userEvent.click(dialog.getByRole("button", { name: "Add todo" }));
-    await expect
-      .poll(() => linksOf(device, "Ask about sleep"))
-      .toMatchObject({ event_id: null, entries: NIGHT.id });
+    await expect.poll(() => linksOf(device, "Ask about sleep")).toMatchObject({ entries: NIGHT.id });
     const ops = await uploads(device);
     expect(ops.map((o) => o.op)).toEqual(["PUT todo", "PUT timeline_entry_todo"]);
     expect(new Set(ops.map((o) => o.tx)).size).toBe(1);

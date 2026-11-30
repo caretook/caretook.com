@@ -9,13 +9,19 @@ import { authMessages, requestFailure, unreached } from "~/lib/auth/authMessages
 import { formString } from "~/lib/core/form";
 import { safeRedirect } from "~/lib/core/redirect";
 import { AuthCard, useSubmitOnce, EmailField, ErrorMessage, StatusMessage } from "../AuthCard";
+import { EmailChangeResult } from "./EmailChangeResult";
+import { checkChange, parseChange } from "./emailChangeLink";
 
-// Shared by web + native: client-only. Two ways in:
+// Shared by web + native: client-only. Three ways in:
 // - from the emailed link (`?token=`): the token is checked at once, which
 //   confirms the address and signs the user in;
 // - from sign-in, when the password was right but the address isn't
 //   confirmed yet (`?email=`): Better Auth has just sent a link, and the
-//   page offers to send another.
+//   page offers to send another;
+// - from an email change's two links (`?token=&change=approve|confirm`): the
+//   current inbox's approves it (nothing changes yet, and a second link goes
+//   to the new address), the new inbox's confirms it, and the address moves.
+//   Neither link can be sent again from here: the change starts in settings.
 // An unverified account never reaches /app: Better Auth refuses its
 // password sign-in, and lib/auth/session.ts sends any such session here.
 
@@ -27,6 +33,8 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const params = new URL(request.url).searchParams;
   const next = safeRedirect(params.get("next"));
   const token = params.get("token");
+  const change = parseChange(params.get("change"));
+  if (token && change) return checkChange(change, token);
   if (token) {
     const { error } = await authClient.verifyEmail({ query: { token } }).catch(unreached);
     // Offline or rate-limited, the link wasn't checked: say that, not that it expired.
@@ -57,6 +65,20 @@ export async function clientAction({ request }: Route.ClientActionArgs) {
 }
 
 export default function VerifyEmail({ loaderData, actionData }: Route.ComponentProps) {
+  return "next" in loaderData ? (
+    <Verification loaderData={loaderData} actionData={actionData} />
+  ) : (
+    <EmailChangeResult result={loaderData} />
+  );
+}
+
+type VerificationProps = {
+  loaderData: Extract<Route.ComponentProps["loaderData"], { next: string }>;
+  actionData: Route.ComponentProps["actionData"];
+};
+
+/** A plain verification's page: confirmed, or the form that sends another link. */
+function Verification({ loaderData, actionData }: VerificationProps) {
   const { state, next, email, failure } = loaderData;
   const busy = useNavigation().state !== "idle";
   const submitOnce = useSubmitOnce();

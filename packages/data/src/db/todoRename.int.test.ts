@@ -8,9 +8,11 @@ import { MIGRATIONS_FOLDER } from "./migrate";
 
 // Migration 0032_todos: tasks become todos in one step. The test
 // database is already migrated, so inside one transaction (rolled back) this
-// puts it back the way 0031 left it, writes rows in that shape, runs 0032's
-// statements, and checks what they left. DDL is transactional in Postgres,
-// and integration files run one at a time, so nothing else sees the detour.
+// puts it back the way 0031 left it (with `todo.event_id` and its foreign
+// key, whether or not the table still has them), writes rows in that shape,
+// runs 0032's statements, and checks what they left. DDL is transactional in
+// Postgres, and integration files run one at a time, so nothing else sees the
+// detour.
 
 const statements = readFileSync(join(MIGRATIONS_FOLDER, "0032_todos.sql"), "utf8")
   .split("--> statement-breakpoint")
@@ -32,6 +34,14 @@ BEGIN
     EXECUTE format('ALTER TABLE "todo" RENAME CONSTRAINT %I TO %I', c.conname, 'task' || substr(c.conname, 5));
   END LOOP;
 END $$;`;
+
+/** `todo.event_id` and its foreign key, as 0032 expects them: 0032 renames the constraint. */
+const EVENT_COLUMN_BACK = [
+  "ALTER TABLE todo DROP COLUMN IF EXISTS event_id",
+  "ALTER TABLE todo ADD COLUMN event_id uuid",
+  `ALTER TABLE todo ADD CONSTRAINT todo_event_fk FOREIGN KEY (group_id, event_id)
+     REFERENCES timeline_entry (group_id, id) ON DELETE SET NULL (event_id)`,
+];
 
 /**
  * 0032 backwards: its checks dropped, its other renames undone (last first,
@@ -87,8 +97,6 @@ describe("migration 0032_todos", () => {
       }),
     )!;
     const todo = ok(await todoService.create(owner.ctx, { groupId: group.id, title: "Bring the BP log" }))!;
-    // An old client's link: the column, written through SQL.
-    await client.query("UPDATE todo SET event_id = $1 WHERE id = $2", [event.id, todo.id]);
     const userId = owner.user.id;
     const reminderKey = (uid: string) => `reminder:${userId}:${group.id}:${uid}:60:${AT}`;
     const entryKey = reminderKey(`entry:${event.id}`);
@@ -99,6 +107,9 @@ describe("migration 0032_todos", () => {
 
     await client.query("BEGIN");
     try {
+      for (const s of EVENT_COLUMN_BACK) await client.query(s);
+      // An old client's link: the column, written through SQL.
+      await client.query("UPDATE todo SET event_id = $1 WHERE id = $2", [event.id, todo.id]);
       for (const s of undo) await client.query(s);
       // Rows as they stood before 0032.
       expect(await one("SELECT title FROM task WHERE id = $1", [todo.id])).toEqual({

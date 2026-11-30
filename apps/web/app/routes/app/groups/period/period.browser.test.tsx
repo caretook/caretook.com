@@ -1,6 +1,6 @@
 import type { DeviceRoute } from "../../../../../test/device";
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
@@ -248,6 +248,24 @@ describe("editing from the page", () => {
   });
 });
 
+/** The deleted notice's way out, where focus goes once what had it is gone. */
+const NOTICE_LINK = () => document.querySelector<HTMLElement>('main [role="alert"] a');
+const focusIsOnNotice = () =>
+  expect.poll(() => !!NOTICE_LINK() && document.activeElement === NOTICE_LINK()).toBe(true);
+/** Once the page is still and a restore of focus has had its frames (React Aria's one, the sheet's two). */
+const focusSettles = async (device: { settle: () => Promise<unknown> }) => {
+  await device.settle();
+  for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame);
+};
+/** Whether focus was ever on the deleted notice, from here on. */
+const watchNotice = () => {
+  let was = false;
+  const look = (e: FocusEvent) => (was ||= !!(e.target as Element).closest('main [role="alert"]'));
+  document.addEventListener("focusin", look);
+  onTestFinished(() => document.removeEventListener("focusin", look));
+  return () => was;
+};
+
 describe("deleting", () => {
   test("Delete asks first, saying the period before runs on; then the list, without it, and the delete is queued", async () => {
     const device = await open(periodUrl(GONE_STAY.id));
@@ -288,12 +306,15 @@ describe("deleting", () => {
     await waitUntil(onPage(GONE_STAY.id), "the page");
     await userEvent.click(getByCss('main header button[aria-label^="Actions for"]'));
     await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
+    const noticed = watchNotice();
     await userEvent.click(await found(() => document.querySelector("dialog[open] .btn-error")));
     await expect.element(page.getByCss("[data-period-deleted]")).toBeVisible();
     expect(device.location()).toBe(periodUrl(GONE_STAY.id));
+    await focusSettles(device);
     answer();
     await expect.poll(device.location).toBe(PERIODS_URL);
     await device.settle();
+    expect(noticed()).toBe(false);
     expect(listRows().map((r) => r.id)).not.toContain(GONE_STAY.id);
   });
 
@@ -317,5 +338,54 @@ describe("deleting", () => {
     await device.sync(gone());
     await expect.element(page.getByCss("[data-period-deleted]")).toBeVisible();
     expect(pageState().edit).toBe(false);
+  });
+
+  const menu = () => document.querySelector<HTMLElement>('main header button[aria-label^="Actions for"]');
+  const TAKEN: [string, () => Promise<unknown>][] = [
+    [
+      "its ⋯ menu open",
+      async () => {
+        await userEvent.click(await found(menu));
+        await waitUntil(() => document.activeElement?.closest('[role="menu"]'), "focus in the menu");
+      },
+    ],
+    [
+      "its Delete dialog open",
+      async () => {
+        await userEvent.click(await found(menu));
+        await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
+        await waitUntil(() => document.activeElement?.closest("dialog[open]"), "focus in the dialog");
+      },
+    ],
+    [
+      "its Edit focused",
+      async () =>
+        (await found(() => document.querySelector<HTMLElement>("main a[data-edit-period]"))).focus(),
+    ],
+    [
+      "its notes focused",
+      async () => (await found(() => document.querySelector<HTMLElement>("main .ProseMirror"))).focus(),
+    ],
+  ];
+  test.each(TAKEN)("deleted on another device with %s: focus goes to the notice's link", async (_, take) => {
+    const device = await open(periodUrl(GONE_STAY.id));
+    await waitUntil(onPage(GONE_STAY.id), "the page");
+    await take();
+    expect(document.activeElement).not.toBe(document.body);
+    await device.sync(gone());
+    await focusIsOnNotice();
+    await focusSettles(device);
+    await focusIsOnNotice();
+  });
+
+  test("deleted on another device: a control that stays keeps focus", async () => {
+    const device = await open(periodUrl(GONE_STAY.id));
+    await waitUntil(onPage(GONE_STAY.id), "the page");
+    const stays = await found(() => document.querySelector<HTMLElement>("main a"));
+    stays.focus();
+    await device.sync(gone());
+    await expect.element(page.getByCss("[data-period-deleted]")).toBeVisible();
+    await focusSettles(device);
+    expect(document.activeElement).toBe(stays);
   });
 });

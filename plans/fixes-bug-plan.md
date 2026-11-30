@@ -22,23 +22,25 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State                                                    | Merge     |
-| ----- | ------ | -------------------------------------------------------- | --------- |
-| 141   | B-1215 | handed off (295134ff4), reviewed; merges after 143 lands |           |
-| 142   | B-1218 | handed off (ab9475e92); merges after 143 lands           |           |
-| 143   | B-1219 | merged; full CI run requested                            | b6c924f3b |
-
-**Wave 51 landed** (2026-11-29): PR #477 (dev a2fb88093), Codex out of credits (--no-review), CI components green (run 46339831504, and 46341335788 on the synced tip). Browser checks by name (before the sync): sign-in, first-sync, session-end, invites, marketing, app-shell pass; phase2, roundtrip, live-notes not run. To-test `2026-11-29-2137-fixes-bug.md`. Merged: 130 B-1194 (36876cfc1), 132 B-1198 (ac10a980f), 133 B-1191 (8c79139d2). 131 (B-1195) withdrawn. Docs folded (auth, api, notifications). Slice worktrees removed. Report filed, with the two denials.
-
-**Wave 52 landed** (2026-11-29): PR #481 (dev 28f48889f), Codex out of credits (--no-review), CI integration green (run 46344166040); landed on an unsynced tip (3 unrelated dev commits; merge typechecked). Browser checks by name: sign-in, first-sync, session-end, invites, app-shell pass; the rest of the lean set not run. To-test `2026-11-29-2206-fixes-bug.md`. Merged: 134 B-1202 (4f9ab0483), 135 B-1201 (df1957997, edited by the orchestrator on the user's word, a610: the agent's call was denied). B-1201's leftovers are B-1207. Docs folded (auth, notifications, care groups). Slice worktrees removed. Report filed.
+| Slice | Item   | State  | Merge     |
+| ----- | ------ | ------ | --------- |
+| 145   | B-1223 | merged | a0b3ef739 |
 
 **Wave 53 landed** (2026-11-29): PR #483 (dev a8249d0be), Codex out of credits (--no-review), CI components green on c7822703 (run 46347712384; the first, 46346568248, stopped on a hang, noted on B-752); unsynced tip, merge typechecked. Browser checks by name: sign-in, invites, marketing, session-end, first-sync, app-shell, ui pass. To-test `2026-11-29-2240-fixes-bug.md`. Merged: 136 B-1206 (5baa255ac), 137 B-1197 (26b94d709). 138 (B-1208) cancelled. Docs folded (marketing, ui-kit). Report filed with B-1197's values. Slice worktrees removed. B-1195 closed by default (a616).
 
 **Wave 54 landed** (2026-11-29): PR #486 (dev 8d0390f19), Codex out of credits (--no-review), CI components green on a9d0acbb (run 46349670495); unsynced tip (9 unrelated dev commits; merge typechecked). Browser checks by name: marketing, sign-in, invites pass; the rest of the lean set not run. Not seen by eye or in Safari. To-test `2026-11-29-2300-fixes-bug.md`. Merged: 139 B-1209 (8d9818984), 140 B-1214 (d10182c1b: not a bug, tests only). Docs folded (marketing). Report filed. Slice worktrees removed.
 
-**Wave 55 started** (2026-11-29): slices 141 (B-1215) and 142 (B-1218, the same fault on the todo page, found by reading), one background agent each on opus. `slice/fixes-bug/131` holds only reverted commits: deleting it is the user's word.
+**Slice 143 landed alone** (2026-11-29, B-1219, asked by the backlog session): PR #488 (dev 3f93789bc), Codex out of credits (--no-review), full CI green on 151020a0 (run 46351884250), components recheck green on the synced tip 270daff4 (run 46352824779; docs/domain/marketing.md conflict resolved by hand). No browser checks apply. A real overlap past 300 s not seen in CI. Merged b6c924f3b. To-test `2026-11-29-2327-fixes-bug.md`. Report filed (a624). prd-code-health-7 told; the backlog session's message must go to its current address if not delivered.
 
-**Slice 143 (B-1219) lands first, alone** (asked by the backlog session, not the user: it blocks code-health-7's landing and could stop the 06:01 staging candidate): full tier, no --force; 141 and 142 wait for the landing after. When it lands, message the backlog session and prd-code-health-7; if it can't, tell the backlog session.
+**Wave 55 landed** (2026-11-29): PR #490 (dev 8e3878d6c), Codex out of credits (--no-review), CI components green on 766fb3fc (run 46353538947). Browser checks by name: roundtrip, app-shell pass; the rest of the lean set not run. To-test `2026-11-29-2337-fixes-bug.md`. Merged: 141 B-1215 (cfa8cdba0), 142 B-1218 (84a23c32e). No doc fold (docs at budget). Report filed. Slice worktrees removed.
+
+**Wave 56 landed** (2026-11-30): PR #492 (dev c6d37614c), Codex out of credits (--no-review), CI components green on d6f33ce9 (run 46355737339; the quarantined print.browser.test.tsx test passed); unsynced tip (4 unrelated dev commits; merge typechecked). Browser checks by name: roundtrip passes; the rest of the lean set not run (`--changed` named none). To-test `2026-11-30-0001-fixes-bug.md`. Merged: 144 B-1220 (19e179f8a). "Opened already deleted" is a 404 in the loader, so the notice shows only for a delete while the page is open. No doc fold (nothing lasting). Report filed (a628). Slice worktree removed.
+
+**Wave 57 running** (2026-11-30): slice 145 (B-1223) alone. No dev sync was needed at its start.
+
+**Next, wave 58:** B-1222 waits for account-security-5 to land (its branch changes `routes/account/verify-email/` and its tests); then `risa sync --force` before the slice.
+
+`slice/fixes-bug/131` holds only reverted commits: deleting it is the user's word.
 
 **Held:** B-750, B-752 (ci-flakes); B-1046 open for report 2. A denied agent edit goes to the user, never to another agent or route. `risa browser` takes one check per call; `risa serve fixes-bug --restart` needs the name.
 
@@ -1603,3 +1605,30 @@ Confirmed in `scripts/ci/progress-reporter.mjs`: `timers` is keyed by file only,
 - `hungFiles`: a file started in two projects and finished in one, in a run killed from outside, reads as hung (today the `Set` of finished files hides it), listed once. The progress file's shape stays what `verdict.mjs`, `blame` and the tooling read: paths, no project names in them. A file that ran and finished in both is not hung.
 - Tests, beside the existing ones (find them: `test-job.test.mjs` or `verdict.test.mjs` cover this file): two modules of one path overlapping, ending in either order, leave no timer; the same with one that never ends is still stopped at its own limit, and not at the other's; `hungFiles` for a repeated path. Fake timers through `ReporterIo`, never real waits. Show the first test failing on today's code.
 - Keep to `scripts/ci/progress-reporter.mjs` and its tests. The limit, the workflow and the other CI files don't change. `pnpm test:tooling` passes.
+
+### Slice 144: a deleted medication's page shows no Edit and no actions menu (B-1220)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/medications.md · Tests: component · Model: opus
+
+By reading, not tested: `medication/route.tsx` gates the header's `actions` on `canWrite` only, so a deleted medication's page still offers Edit and the ⋯ menu, Delete included (Delete there answers ok and writes nothing).
+
+- Prove it first: a component test in `medication/medication.browser.test.tsx`: opened already deleted, and deleted by someone else while open, a writer's page says "This medication was deleted." and shows neither Edit nor the ⋯ menu. If it passes, change no app code and hand off the test.
+- The fix: the header's actions need `canWrite && !deleted`, as the tags and editors beside them do.
+- The actions then unmount when the row shows the delete. A delete made here still leaves for the list whichever of the row and the answer is first; someone else's delete with the Delete dialog open closes it and the page says it was deleted (test); no error is thrown by an answer that arrives after the unmount. Slice 141's tests in `medicationForm.browser.test.tsx` pass unchanged; if one relies on the actions staying mounted, say so in the hand-off before changing it.
+- Check what Edit (its route already sends a deleted one to the tab) and Restart do on a deleted medication, and say so in the hand-off; change nothing there. Correct a comment only where it's still wrong.
+- Keep to `routes/app/groups/medication/`, `components/medications/MedicationStatusActions.tsx` (comments only) and the tests.
+
+## Wave 57
+
+### Slice 145: focus goes to the deleted notice when someone else's delete takes the control that had it (B-1223)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/ui-kit.md · Tests: component · Model: opus
+
+By reading, not tested: a record page's header actions (and its notes, tags and editors) unmount when the row shows someone else's delete, so a dialog or menu that closes with them has no trigger to give focus back to, and focus falls to `body`. Five pages say "This … was deleted.": medication, todo, entry, period, provider.
+
+- Prove it first, per page, with component tests beside each page: focus in what unmounts (the ⋯ menu open, its Delete dialog open, or a focused Edit or field), then deleted by someone else. Wait for React Aria's own restore to finish, never a fixed time. A page that doesn't lose focus gets its test and no app change.
+- The fix is one shared, opt-in way (an option on `Notice`, or a hook beside it that the pages use), never five copies: when the notice appears, or a dialog closing with it has finished, and focus is on nothing (`document.body`, or an element no longer connected), focus goes to the notice (`tabIndex={-1}`). Its action is then the next Tab. Other `Notice` callers don't change.
+- Focus is never taken from someone: in the app's nav, a search box or any control still there, it stays. A page that was deleted from here still leaves for its list with no focus move on the way. Nothing moves on the first load of a page.
+- A screen reader hears the notice once: if focus on a `role="alert"` element reads it twice, focus its action or say why not, in the hand-off.
+- Look at `Sheet`'s `opener` restore before choosing the timing (it waits two frames); don't change `Sheet`. The focused notice has the app's visible focus ring only when the browser shows one for script focus.
+- Keep to `components/ui/Notice.tsx` (and a file beside it), those five pages' `route.tsx` and the tests. Not `lib/todos/`, `lib/appointments/`, `lib/timeline/`, nor `routes/app/groups/todo/todoLinks.browser.test.tsx` (contract-migrations-3's). Past 12 files: stop and say how you'd split it.
