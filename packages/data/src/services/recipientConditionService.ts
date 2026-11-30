@@ -40,6 +40,7 @@ import {
   timelineEntryModel,
 } from "../models";
 import { rejectError } from "../permissions";
+import { invalid } from "./invalid";
 import { createIfAbsent } from "./upserted";
 import { resolveRecipient } from "./medicationService";
 
@@ -57,12 +58,6 @@ import { resolveRecipient } from "./medicationService";
 // links (however many) are one entry with "Managed by: before → after".
 
 export const schemaName = recipientConditionModel.schemaName;
-
-const invalid = (error: z.ZodError) =>
-  newError({
-    code: "recipientConditionService:invalid",
-    meta: { issues: error.issues.map(({ path, message }) => ({ path: path.join("."), message })) },
-  });
 
 const notFound = () => newError({ code: "recipientConditionService:notFound" });
 
@@ -176,7 +171,7 @@ const writeChange = async (
     timeZone,
     details: { conditionId: after.id, ...change },
   });
-  if (!content.success) return invalid(content.error);
+  if (!content.success) return invalid("recipientConditionService:invalid", content.error);
 
   return timelineEntryModel.create({
     ...ctx,
@@ -233,7 +228,7 @@ export const create = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = recipientConditionCreateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("recipientConditionService:invalid", parsed.error);
     const { recipientId, ...data } = parsed.data;
 
     const recipient = await resolveRecipient(ctx, tx, data.groupId, recipientId);
@@ -275,7 +270,7 @@ export const update = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = recipientConditionUpdateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("recipientConditionService:invalid", parsed.error);
     const patch = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
 
     const before = await recipientConditionModel.getById(id, { ...ctx, tx });
@@ -283,7 +278,7 @@ export const update = (
     if (!before) return notFound();
 
     const merged = recipientConditionContentZSchema.safeParse({ ...before, ...patch });
-    if (!merged.success) return invalid(merged.error);
+    if (!merged.success) return invalid("recipientConditionService:invalid", merged.error);
     // Checked when set or changed: one deleted since stays (greyed).
     const diagnosedById = merged.data.diagnosedById;
     if (diagnosedById && diagnosedById.toLowerCase() !== before.diagnosedById?.toLowerCase()) {
@@ -340,7 +335,7 @@ export const upsert = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = recipientConditionUpsertZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("recipientConditionService:invalid", parsed.error);
     const { id, groupId, recipientId } = parsed.data;
 
     return createIfAbsent({
@@ -495,7 +490,7 @@ export const linkManager = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = conditionManagerLinkZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("recipientConditionService:invalid", parsed.error);
     const { groupId, conditionId, providerId } = parsed.data;
     const id = conditionManagerId(conditionId, providerId);
 
@@ -572,7 +567,7 @@ export const setManagers = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = setManagersZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("recipientConditionService:invalid", parsed.error);
     const { conditionId } = parsed.data;
     const wanted = new Set(parsed.data.providerIds.map((id) => id.toLowerCase()));
     // One time for every link, so they all land in one entry.
