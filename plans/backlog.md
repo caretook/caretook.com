@@ -183,7 +183,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | -- | ---- | ------ | --- | ----- | ----- |
 | B-33 | plan | triaged | hosting |  | Production hosting and launch: hosted Postgres, production migrations, PowerSync Cloud, Vercel deploy, staging environment |
 | B-40 | chore | triaged | hosting |  | Real app screenshots for the marketing site before launch |
-| B-52 | feature | in-progress | data-rights-2 | prd/data-rights-2 | Ability to download all data from the app to a file for backup or transfer to another device. |
+| B-52 | feature | ready | data-rights-2 | prd/data-rights-2 | Ability to download all data from the app to a file for backup or transfer to another device. |
 | B-53 | feature | in-progress | data-rights-2 | prd/data-rights-2 | Ability to delete ALL data from the app. |
 | B-54 | feature | triaged | marketing |  | privacy policy and terms of service. |
 | B-56 | feature | triaged | documents |  | ability to upload photos of patient drivers license, insurance card, DNR, etc. |
@@ -212,7 +212,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-561 | feature | triaged | demo-site |  | Shared demo site: demo.caretook.com with a fictional care group, generic logins and a nightly reset, to link from invites |
 | B-562 | change | triaged | data-rights-3 |  | Notice before a material change to the legal pages: the privacy policy promises notice and consent where required, and nothing does this yet |
 | B-564 | change | triaged | hosting |  | App-store prerequisites for the Capacitor apps |
-| B-565 | feature | ready | data-rights-2 | prd/data-rights-2 | Ownership transfer: a last owner can hand a care group to another member |
+| B-565 | feature | landed | data-rights-2 | prd/data-rights-2 | Ownership transfer: a last owner can hand a care group to another member |
 | B-750 | bug | triaged | ci-flakes |  | Second-zone failures past the filing cap: test files that fail in America/New_York beyond the release tier's 10 filings |
 | B-752 | bug | triaged | ci-flakes | prd/fixes-bug | timelineJump.browser.test.tsx can hang a components shard in CI |
 | B-759 | feature | triaged | onboarding-4 |  | Install-the-app tip on mobile browsers: a step in onboarding, then a dismissable tip at sign-in until installed or 'never show again' |
@@ -304,7 +304,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1184 | feature | triaged | quick-entry-4 |  | Jot's sheet has a ? icon button that opens the quick tips any time, also after they stop showing by themselves |
 | B-1185 | change | landed | fixes-ui |  | Phone footer nav: the Jot circle sits a few px higher |
 | B-1186 | bug | ready | fixes-bug | prd/fixes-bug | An invite sign-up whose credential write fails after the user row is made leaves an account with no password and answers as if it already existed |
-| B-1187 | bug | in-progress | fixes-bug | prd/fixes-bug | A server render error inside a Suspense boundary is never logged for bots and the SPA shell (shellRendered is only set at onAllReady) |
+| B-1187 | bug | ready | fixes-bug | prd/fixes-bug | A server render error inside a Suspense boundary is never logged for bots and the SPA shell (shellRendered is only set at onAllReady) |
 | B-1188 | bug | triaged | jot-parser |  | Jot reads dictated lines wrong: a comma after to-do, numbers as words, dash variants, to-dos, to-do list, a final period |
 | B-1189 | bug | triaged | jot-parser |  | Jot misreads: an event's end time as its title, 'appointment with', 'after breakfast' and 'since lunch' in a symptom's name, 'no fever', 'remind Sam to' |
 | B-1190 | plan | triaged | jot-parser |  | In-depth planning and testing of Jot before launch |
@@ -316,6 +316,8 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1196 | change | landed | fixes-ui |  | Sheet titles sit in the card's left corner, mirroring Close (Jot and every card sheet) |
 | B-1197 | bug | triaged | fixes-ui |  | Text on solid primary in dark is about 4.13:1 (wants 4.5:1): check primary buttons and other solid-primary surfaces |
 | B-1198 | bug | triaged | fixes-bug |  | A server render error thrown in a Suspense boundary on the first pass is logged in no mode |
+| B-1199 | bug | triaged | data-rights-3 |  | A very large data export may exceed the hosting platform's response size limit (account.export returns the whole file in one JSON answer) |
+| B-1200 | change | triaged | hosting |  | Native download of the data export: an <a download> on a blob URL may need a native save or share in Capacitor |
 
 ## Items
 
@@ -353,10 +355,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-52 · feature · Ability to download all data from the app to a file for backup or transfer to another device.
 
-- status: in-progress
+- status: ready
 - prd: data-rights-2
 - owner: prd/data-rights-2
-- commit:
+- commit: 65f7574fd
 
 - 2026-11-18 (Robert Bo Davis): Proposed for a new PRD 'data-rights' (to write): export everything you can see (per group and per account) to a file. Compliance (AGENTS.md) already requires user data deletion; export belongs with it.
 - 2026-11-25 (plan/data-rights): plan/data-rights (2026-11-25): moved to the follow-on data-rights-2 to keep data-rights at six slices; data-rights builds scrub-on-delete, hand-over, group and account deletion and kept consent evidence (plans/data-rights-prd.md, Out of scope). data-rights-2 also adds the retention sweep and removing Caretook's Google calendar on delete.
@@ -653,7 +655,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-565 · feature · Ownership transfer: a last owner can hand a care group to another member
 
-- status: ready
+- status: landed
 - prd: data-rights-2
 - owner: prd/data-rights-2
 - commit: 99478f6fd
@@ -1610,10 +1612,10 @@ Undecided: with the ? button there, whether slice 4's quiet 'What can I say?' li
 
 ### B-1187 · bug · A server render error inside a Suspense boundary is never logged for bots and the SPA shell (shellRendered is only set at onAllReady)
 
-- status: in-progress
+- status: ready
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: 2ff9c97b3
 
 - 2026-11-29 (prd/fixes-bug): From slice fixes-bug/125, by reading entry.server.tsx; the document still answers 500, only the log line is missing.
 - 2026-11-29 (slice/fixes-bug/129): Fixed for content that fails after the shell (slice 129). Still unlogged, in every mode and from before: an error thrown in a boundary on the first pass, before onShellReady (500, 0 log lines; probed).
@@ -1720,3 +1722,21 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 - commit:
 
 - 2026-11-29 (prd/fixes-bug): From slice fixes-bug/129 (rest of B-1187), seen in a throwaway unit probe: React calls onError before onShellReady and the shell then succeeds, so nothing rejects and handleError never sees it (500, 0 log lines; a failed native prerender gives no reason). Likely fix: hold pre-shell errors, log them at onShellReady, drop them at onShellError.
+
+### B-1199 · bug · A very large data export may exceed the hosting platform's response size limit (account.export returns the whole file in one JSON answer)
+
+- status: triaged
+- prd: data-rights-3
+- owner:
+- commit:
+
+- 2026-11-29 (prd/data-rights-2): data-rights-2 slice 4, unmeasured: nothing caps it client side; Vercel functions limit non-streamed bodies (about 4.5 MB). Measure with a big group; stream or split if needed.
+
+### B-1200 · change · Native download of the data export: an <a download> on a blob URL may need a native save or share in Capacitor
+
+- status: triaged
+- prd: hosting
+- owner:
+- commit:
+
+- 2026-11-29 (prd/data-rights-2): data-rights-2 slice 4; goes with Capacitor readiness (B-325, B-564).
