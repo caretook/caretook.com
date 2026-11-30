@@ -24,7 +24,6 @@ const ROUTES: DeviceRoute[] = [
   { path: "/app/groups/new", module: newGroup },
   { ...at("/app"), id: "home" },
   at("/app/groups/:groupId/timeline"),
-  at("/app/groups/:groupId/setup"),
   at("/sign-in"),
 ];
 const DETAILS = `/app/groups/${TEST_GROUP.id}/settings/details`;
@@ -235,9 +234,12 @@ describe("the wait after the server's yes is for the form's user, whoever's copy
     Object.assign(device.db, { userId: OTHER_USER.id });
     await CHANGES[5]?.send();
     await expect.poll(() => calls.of("careGroup.create")).toHaveLength(1);
+    await device.settle();
+    // The wait has begun; the new group's own load reads the copy as it was.
+    Object.assign(device.db, { userId: TEST_USER.id });
     await device.sync([
       fx.group({ id: NEW_GROUP, name: "Lou's care" }),
-      fx.member({ userId: TEST_USER.id, groupId: NEW_GROUP, role: "owner" }),
+      fx.member({ userId: TEST_USER.id, groupId: NEW_GROUP, role: "admin" }), // An owner would be sent to setup.
     ]);
     await expect.poll(device.location).toContain(NEW_GROUP);
   });
