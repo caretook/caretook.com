@@ -17,8 +17,8 @@ import { groupSetupFinished, setsUpGroup, setupOpened } from "./groupSetup";
 export const SETUP_NUDGE_INTERVAL_MS = 60 * 60_000;
 /** After Don't ask again, the next nudge follows this soon. */
 export const SETUP_NUDGE_FOLLOW_UP_MS = 30_000;
-/** How long a nudge's toast stays (two buttons take longer to read than a done action's). */
-export const SETUP_NUDGE_TIMEOUT = 15_000;
+/** How long a nudge's toast stays unless it's dismissed, used or no longer applies (other toasts: `TOAST_TIMEOUT`). */
+export const SETUP_NUDGE_TIMEOUT = 120_000;
 
 /**
  * What the nudges need to know about the group: the setup pages' facts,
@@ -105,20 +105,37 @@ type EligibilityInput = Pick<
 >;
 
 /**
- * The next nudge whatever the time and the page, or null: only with known
+ * The nudges left whatever the time and the page, in order: only with known
  * settings; for the person who sets the group up, once the setup pages were
  * opened (or the old setup card dismissed), and for another member, once they
  * dismissed the welcome.
  */
-const nextInOrder = (input: EligibilityInput): OfferedNudge | null => {
+const nudgesLeft = (input: EligibilityInput): readonly OfferedNudge[] => {
   const { groupId, facts, settings } = input;
-  if (!facts || !input.settingsKnown) return null;
+  if (!facts || !input.settingsKnown) return [];
   const setter = setsUpGroup({ userId: input.userId, role: input.role, facts });
   const dismissed = settings.setupDismissed.includes(groupId);
-  if (!dismissed && !(setter && setupOpened(settings.groupSetup, groupId))) return null;
+  if (!dismissed && !(setter && setupOpened(settings.groupSetup, groupId))) return [];
   const retired = settings.groupSetup[groupId]?.retired ?? [];
-  const order = setter ? SETUP_NUDGE_ORDER : memberNudgeOrder(input.role);
-  return order.find((n) => !retired.includes(n.id) && !n.done(facts))?.id ?? null;
+  const order: readonly (NudgeStep & { id: OfferedNudge })[] = setter
+    ? SETUP_NUDGE_ORDER
+    : memberNudgeOrder(input.role);
+  return order.filter((n) => !retired.includes(n.id) && !n.done(facts)).map((n) => n.id);
+};
+
+/** The next nudge whatever the time and the page, or null. */
+const nextInOrder = (input: EligibilityInput): OfferedNudge | null => nudgesLeft(input)[0] ?? null;
+
+/**
+ * Whether a nudge on screen still has its reason: its step isn't done, it
+ * isn't retired (on another device), and this person still gets it. What isn't
+ * known (the facts, the settings, the connection, unknown while it's read
+ * again) doesn't end it.
+ */
+export const nudgeStillApplies = (nudge: OfferedNudge, input: EligibilityInput): boolean => {
+  const { facts } = input;
+  if (!facts || !input.settingsKnown) return true;
+  return nudgesLeft({ ...input, facts: { ...facts, connected: facts.connected ?? false } }).includes(nudge);
 };
 
 /**

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   memberNudgeOrder,
   nextSetupNudge,
+  nudgeStillApplies,
   onSetupPage,
   SETUP_NUDGE_FOLLOW_UP_MS,
   SETUP_NUDGE_INTERVAL_MS,
@@ -247,6 +248,34 @@ describe("wantsConnected", () => {
     expect(wantsConnected(input({ facts: all, settings: { ...unopened, setupDismissed: [GROUP] } }))).toBe(
       true,
     );
+  });
+});
+
+describe("nudgeStillApplies", () => {
+  it.each<[OfferedNudge, Partial<SetupNudgeFacts>]>([
+    ["help", FLOW_DONE],
+    ["entry", { hasEntry: true }],
+    ["invite", { hasOtherMember: true }],
+    ["connect", { connected: true }],
+  ])("%s applies until its step is done, whatever comes before it", (nudge, done) => {
+    expect(nudgeStillApplies(nudge, input())).toBe(true);
+    expect(nudgeStillApplies(nudge, input({ facts: facts(done) }))).toBe(false);
+  });
+
+  it("doesn't end while the connection, the facts or the settings are unknown", () => {
+    expect(nudgeStillApplies("connect", input({ facts: facts({ connected: null }) }))).toBe(true);
+    expect(nudgeStillApplies("help", input({ facts: null }))).toBe(true);
+    expect(nudgeStillApplies("help", input({ ...retiring("help"), settingsKnown: false }))).toBe(true);
+  });
+
+  it("ends once retired, or when the role no longer gets it", () => {
+    expect(nudgeStillApplies("help", input(retiring("help")))).toBe(false);
+    const member = {
+      facts: facts({ earliestMemberId: OTHER }),
+      settings: { groupSetup: {}, setupDismissed: [GROUP] },
+    };
+    expect(nudgeStillApplies("entry", input({ ...member, role: "caretaker" }))).toBe(true);
+    expect(nudgeStillApplies("entry", input({ ...member, role: "viewer" }))).toBe(false);
   });
 });
 
