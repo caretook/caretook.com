@@ -1,4 +1,5 @@
-import { dayLabel } from "@caretook/data/domain";
+import { dayWords, formatDate, formatDayLabel } from "../core/format";
+import { activeLanguage } from "../i18n/text";
 
 // The timeline's day sections. Pure, so web:unit tests it.
 
@@ -13,7 +14,7 @@ export type TimelineDay<T> = { key: string; label: string; short: string; entrie
 // device that was a second of the first add after sign-in).
 const dayKeyFormats = new Map<string, Intl.DateTimeFormat>();
 
-/** A stable key for an instant's calendar day in `timeZone`: "2026-11-17". */
+/** A stable key for an instant's calendar day in `timeZone`: "2026-11-17" (a machine format: en-CA, whatever the language). */
 export const dayKeyIn = (iso: string, timeZone: string) => {
   let format = dayKeyFormats.get(timeZone);
   if (!format) {
@@ -39,16 +40,14 @@ export const BASELINE_DAYS = 7;
  */
 export const baselineStart = (key: string) => `${shiftDayKey(key, -(BASELINE_DAYS + 1))}T00:00:00.000Z`;
 
-const shortFormats = new Map<string, Intl.DateTimeFormat>();
-
 /**
  * A day heading's phone form (B-999), for `dayKey` (as `dayKeyIn` keys it in
- * `timeZone`, the viewer's): "Today", "Yesterday" and "Tomorrow" as `dayLabel`
- * gives them, else the short weekday ("Wed, Nov 18"), with the year when it
- * isn't `now`'s ("Wed, Nov 18, 2025"). `dayLabel` (in `@caretook/data`) keeps
+ * `timeZone`, the viewer's): "Today", "Yesterday" and "Tomorrow" as the full
+ * heading gives them, else the short weekday ("Wed, Nov 18"), with the year when it
+ * isn't `now`'s ("Wed, Nov 18, 2025"). `formatDayLabel` keeps
  * the full form, which shows from `sm` up and stays the heading's name.
  */
-export const shortDayLabel = (dayKey: string, timeZone: string, now: Date, locale?: string) => {
+export const shortDayLabel = (dayKey: string, timeZone: string, now: Date, language = activeLanguage()) => {
   const [y, m, d] = dayKey.split("-").map(Number) as [number, number, number];
   const [ty, tm, td] = dayKeyIn(now.toISOString(), timeZone).split("-").map(Number) as [
     number,
@@ -56,24 +55,11 @@ export const shortDayLabel = (dayKey: string, timeZone: string, now: Date, local
     number,
   ];
   const daysAgo = Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(y, m - 1, d)) / DAY_MS);
-  if (daysAgo === 0) return "Today";
-  if (daysAgo === 1) return "Yesterday";
-  if (daysAgo === -1) return "Tomorrow";
-  const withYear = y !== ty;
-  const formatKey = `${locale ?? ""}|${withYear}`;
-  let format = shortFormats.get(formatKey);
-  if (!format) {
-    // The key is already the viewer's calendar day: read it as that date in UTC.
-    format = new Intl.DateTimeFormat(locale, {
-      timeZone: "UTC",
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-      year: withYear ? "numeric" : undefined,
-    });
-    shortFormats.set(formatKey, format);
-  }
-  return format.format(Date.UTC(y, m - 1, d, 12));
+  if (daysAgo === 0) return dayWords(language).today;
+  if (daysAgo === 1) return dayWords(language).yesterday;
+  if (daysAgo === -1) return dayWords(language).tomorrow;
+  // The key is already the viewer's calendar day: read it as that date in UTC.
+  return formatDate(Date.UTC(y, m - 1, d, 12), y === ty ? "weekday" : "weekdayYear", "UTC", language);
 };
 
 /** The hour a past day's adds start at (the + on its heading): midday. */
@@ -88,6 +74,7 @@ export const dayStartAt = (dayKey: string, timeZone: string, now: Date): string 
   if (dayKey === dayKeyIn(now.toISOString(), timeZone)) return now.toISOString();
   const [y, m, d] = dayKey.split("-").map(Number) as [number, number, number];
   const wall = Date.UTC(y, m - 1, d, DAY_START_HOUR);
+  // A machine format: en-US only to read its parts.
   // The zone's offset at that moment: its wall clock read as UTC, less the moment.
   const offsetAt = (t: number) => {
     const parts = Object.fromEntries(
@@ -120,7 +107,7 @@ export const dayStartAt = (dayKey: string, timeZone: string, now: Date): string 
 
 /**
  * Consecutive entries grouped by calendar day in `timeZone` (the viewer's),
- * labelled by `dayLabel` ("Today", "Yesterday", "Monday, Nov 16") and, for
+ * labelled by `formatDayLabel` ("Today", "Yesterday", "Monday, Nov 16") and, for
  * phones, `shortDayLabel` ("Mon, Nov 16"). The list
  * is already in time order, so a day that comes back later (an entry out of
  * order) starts a new section rather than reordering anything.
@@ -129,7 +116,7 @@ export const groupByDay = <T extends { occurredAt: string }>(
   entries: T[],
   timeZone: string,
   now: Date,
-  locale?: string,
+  language = activeLanguage(),
 ): TimelineDay<T>[] => {
   const days: TimelineDay<T>[] = [];
   for (const entry of entries) {
@@ -139,8 +126,8 @@ export const groupByDay = <T extends { occurredAt: string }>(
     else
       days.push({
         key,
-        label: dayLabel(entry.occurredAt, timeZone, now, locale),
-        short: shortDayLabel(key, timeZone, now, locale),
+        label: formatDayLabel(entry.occurredAt, timeZone, now, language),
+        short: shortDayLabel(key, timeZone, now, language),
         entries: [entry],
       });
   }
@@ -166,7 +153,7 @@ export const withMarkers = <
   markers: readonly M[],
   timeZone: string,
   now: Date,
-  locale?: string,
+  language = activeLanguage(),
 ): TimelineDay<TimelineItem<E, M>>[] => {
   const entries = days.flatMap((d) => d.entries);
   const items: TimelineItem<E, M>[] = [];
@@ -183,5 +170,5 @@ export const withMarkers = <
     items.push({ type: "entry", key: entry.id, occurredAt: entry.occurredAt, entry });
   }
   while (m < markers.length) items.push(asMarker(markers[m++]!));
-  return groupByDay(items, timeZone, now, locale);
+  return groupByDay(items, timeZone, now, language);
 };

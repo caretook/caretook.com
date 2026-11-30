@@ -25,6 +25,7 @@ export type TodoRuleFields = {
 
 export type TodoState = "done" | "overdue" | "today" | "upcoming" | "undated";
 
+// A machine format: en-GB only to read its parts, whatever the language.
 const timeFormats = new Map<string, Intl.DateTimeFormat>();
 const timeFormat = (timeZone: string) => {
   let format = timeFormats.get(timeZone);

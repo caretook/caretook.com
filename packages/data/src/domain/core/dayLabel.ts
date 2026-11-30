@@ -19,7 +19,7 @@ const dayFormat = (timeZone: string) => {
   return format;
 };
 
-/** The heading's formatter, built once per locale, zone and whether it shows the year. */
+/** The heading's formatter, in the caller's locale, built once per locale, zone and whether it shows the year. */
 const labelFormats = new Map<string, Intl.DateTimeFormat>();
 const labelFormat = (locale: string | undefined, timeZone: string, withYear: boolean) => {
   const key = `${locale ?? ""}|${timeZone}|${withYear}`;

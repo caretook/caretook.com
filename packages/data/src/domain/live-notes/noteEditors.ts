@@ -101,5 +101,6 @@ export const recentEditors = ({
   Object.entries(mergeEditors(editors ?? {}, pending))
     .map(([userId, lastEditAt]) => ({ userId, lastEditAt, t: Date.parse(lastEditAt) }))
     .filter(({ userId, t }) => userId !== excludeUserId && Math.abs(now - t) <= windowMs)
+    // A user id only breaks ties: any locale will do.
     .sort((a, b) => b.t - a.t || a.userId.localeCompare(b.userId))
     .map(({ userId, lastEditAt }) => ({ userId, lastEditAt }));
