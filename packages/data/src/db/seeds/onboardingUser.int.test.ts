@@ -1,4 +1,4 @@
-import { eq, inArray, ne } from "drizzle-orm";
+import { asc, eq, inArray, ne } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createGroup, createUser, ok } from "../../../test/fixtures";
@@ -45,18 +45,35 @@ const state = async () => {
   return { user, groups, memberships, sessions, accounts };
 };
 
-/** Every row of the tables the reset could reach that isn't the onboarding account's. */
+/** Every row of the tables the reset could reach that isn't the onboarding account's, by id so two reads compare. */
 const othersRows = async () => {
   const db = getDb();
   return {
-    users: await db.select().from(userSchema).where(ne(userSchema.id, ONBOARDING_USER_ID)),
-    groups: await db.select().from(careGroupSchema).where(ne(careGroupSchema.createdBy, ONBOARDING_USER_ID)),
+    users: await db
+      .select()
+      .from(userSchema)
+      .where(ne(userSchema.id, ONBOARDING_USER_ID))
+      .orderBy(asc(userSchema.id)),
+    groups: await db
+      .select()
+      .from(careGroupSchema)
+      .where(ne(careGroupSchema.createdBy, ONBOARDING_USER_ID))
+      .orderBy(asc(careGroupSchema.id)),
     members: await db
       .select()
       .from(careGroupMemberSchema)
-      .where(ne(careGroupMemberSchema.userId, ONBOARDING_USER_ID)),
-    accounts: await db.select().from(accountSchema).where(ne(accountSchema.userId, ONBOARDING_USER_ID)),
-    sessions: await db.select().from(sessionSchema).where(ne(sessionSchema.userId, ONBOARDING_USER_ID)),
+      .where(ne(careGroupMemberSchema.userId, ONBOARDING_USER_ID))
+      .orderBy(asc(careGroupMemberSchema.id)),
+    accounts: await db
+      .select()
+      .from(accountSchema)
+      .where(ne(accountSchema.userId, ONBOARDING_USER_ID))
+      .orderBy(asc(accountSchema.id)),
+    sessions: await db
+      .select()
+      .from(sessionSchema)
+      .where(ne(sessionSchema.userId, ONBOARDING_USER_ID))
+      .orderBy(asc(sessionSchema.id)),
   };
 };
 
