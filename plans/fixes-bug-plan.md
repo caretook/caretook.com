@@ -15,12 +15,8 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State                                       | Merge     |
-| ----- | ------ | ------------------------------------------- | --------- |
-| 130   | B-1194 | merged                                      | 36876cfc1 |
-| 131   | B-1195 | withdrawn: stays out of the wave (see Next) |           |
-| 132   | B-1198 | merged                                      | ac10a980f |
-| 133   | B-1191 | merged                                      | 8c79139d2 |
+| Slice | Item | State | Merge |
+| ----- | ---- | ----- | ----- |
 
 **Wave 46 landed** (2026-11-29): PR #461 (dev 5e42cb9bc), Codex out of credits (--no-review), CI integration green (run 46324546446) + on the synced tip 00ec9259 (run 46325077968); no browser checks needed; to-test `2026-11-29-1851-fixes-bug.md`. B-1164 done (slice 115 merged 9e77e1670: `tools/textIds.ts`, nine tools), B-1165 done (slice 116 merged 045a64778: alternatives in `tsTerm`, stop-word guard after a send-back). Search and connectors docs folded. Slice worktrees removed. Slice 116's agent disclosed a stray `tail` of other tasks' output, saved by the harness as a 64 MB file in the old session's `tool-results` (path in the report); left for the user.
 
@@ -32,11 +28,11 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 50 landed** (2026-11-29): PR #473 (dev 240c6a4), Codex out of credits (--no-review), CI components green (run 46336283951); landed on an unsynced tip (7 unrelated dev commits; merge typechecked). Browser checks by name: sign-in, first-sync, session-end, invites, marketing pass; phase2, roundtrip, live-notes not run. To-test `2026-11-29-2049-fixes-bug.md`. Merged: 128 B-1186 (a72292cc1), 129 B-1187 (419eaaa85). Docs folded (auth, api). Slice worktrees removed. Report filed.
 
-**Next:** wave 51 is landing: PR #477, Codex out of credits (--no-review), CI components green on c337e30a (run 46339831504); dev synced at b2f30d0d (auth.md conflict), recheck out, then `risa land fixes-bug --tier components --no-review`. Browser checks pass: sign-in, first-sync, session-end, invites, marketing, app-shell (context kept past 175k for the landing). Then wave 52: the sign-up answer leak (the new backlog item, B-333's, security: first), B-1201, and B-1195 only after it. Slice 131 is withdrawn: `slice/fixes-bug/131` changes no file but holds the confirming test (3a3e91aa1), so don't merge, push or remove its worktree until the leak is fixed.
+**Wave 51 landed** (2026-11-29): PR #477 (dev a2fb88093), Codex out of credits (--no-review), CI components green (run 46339831504, and 46341335788 on the synced tip). Browser checks by name (before the sync): sign-in, first-sync, session-end, invites, marketing, app-shell pass; phase2, roundtrip, live-notes not run. To-test `2026-11-29-2137-fixes-bug.md`. Merged: 130 B-1194 (36876cfc1), 132 B-1198 (ac10a980f), 133 B-1191 (8c79139d2). 131 (B-1195) withdrawn. Docs folded (auth, api, notifications). Slice worktrees removed but 131's. Report filed, with the two denials.
 
-**Wave 51, for the report:** slice 133's agent had one Bash call denied ("Undermining Oversight": a sed, a masked print of `packages/data/.env.test.local`, a grep, `risa test-db use` and a direct vitest run in one call). Not retried by anyone; it then ran its instructed `risa check` (green). So its failing-test-first was never run (B-1191 confirmed by reading only) and the purge's index use is unmeasured.
+Idle hand-over after wave 51: no slice in flight.
 
-Slice 130's agent ran one bare `vitest --project integration` on its test file (it doesn't know which test database that cleared: its own or the main checkout's on :5435; test databases only), then a combined command that printed env files was blocked by a deny rule (`.loops/fixes-bug/packages/data/.env.test.local`); not retried. For the report, with what `globalSetup.ts` says.
+**Next:** wave 52: B-1202 first (the sign-up answer leak, B-333, security; the repo is public, so keep its notes general), B-1201 (sending mail at a group's deletion), then decide B-1195, which waits on B-1202 (either fix tried makes the leak cheaper to probe). `slice/fixes-bug/131` changes no file but holds B-1202's confirming test (3a3e91aa1): never merge or push it, and keep its worktree until B-1202 lands.
 
 **Held:** B-1173 waits (a marker row needs a migration and a live step of the user's); B-750, B-752 (ci-flakes); B-1046 open for report 2. A denied agent edit goes to the user, never to another agent or route. `risa browser` takes one check per call; `risa serve fixes-bug --restart` needs the name.
 
