@@ -32,13 +32,22 @@ function SiteHeader() {
   );
 }
 
-export function AuthCard({ title, children }: { title: string; children: ReactNode }) {
+export function AuthCard({
+  title,
+  children,
+  pickLanguage = chooseLanguage,
+}: {
+  title: string;
+  children: ReactNode;
+  /** Applies a chosen language (tests pass their own). */
+  pickLanguage?: typeof chooseLanguage;
+}) {
   const language = useLanguage();
   const t = useText(common);
   const [failed, setFailed] = useState(false);
   const choose = async (next: Language) => {
     setFailed(false);
-    if ((await chooseLanguage(next)) === "failed") setFailed(true);
+    if ((await pickLanguage(next)) === "failed") setFailed(true);
   };
   return (
     <div className="flex min-h-dvh flex-col">
