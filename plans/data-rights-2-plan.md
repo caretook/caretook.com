@@ -10,7 +10,11 @@
 
 **Landing mode:** run everything through (started by the dispatcher, 2026-11-29): start every ready slice, land each green wave, ask only real questions (`risa ask`). Wave gate: a requested CI run (`risa ci run <tier> --wait`), which replaces the quick checks named below.
 
-**Now:** wave 1 (slices 1 and 3): both merged, CI integration green on 379cdb19 (run 46333877878), dev synced in 908125c63; next: CI on the synced tip, app-shell browser check, PR, Codex, land; slices 2 and 4 started (2026-11-29), agents on opus. Slice 1's agent: `leaveSteps` must run before the account row goes, with the `tx` from `withTransaction`, and leaves the membership row and the last-owner check to the caller. Slice 3: the file has no size cap; viewers and Easy roles get no `careRecipientDetailsSchema` rows (RBAC hides them in the app too), so the criterion was corrected (say so in the landing report). `risa anchors` lists only things the plan creates.
+**Now:** wave 1 (slices 1, 3) is green: CI integration on d33eaf50 (run 46334402346), app-shell browser check passed, PR #471; Codex out of credits, so landing `--no-review`. Slice 2 (3afb44855, hand-off good, reviewed, quick check passed) is merged right after wave 1 lands; slice 4 is running. Then drain and rotate.
+
+- Slice 2, for slice 5: `remove` refuses staff, `deleteAccount` doesn't (data-rights-3's call); whether `lastOwner`'s `meta.groups` reaches the client is unchecked, `blockers` gives the same list. Verifications don't cascade: the service deletes them.
+- Slice 3: viewers and Easy roles get no `careRecipientDetailsSchema` rows (RBAC), so the criterion was corrected: say so in the landing report. The file has no size cap.
+- Follow-ups filed: B-1191 (fixes-bug), B-1192, B-1193 (data-rights-3).
 
 | Slice | Wave | State   | Merge into `prd/data-rights-2` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
