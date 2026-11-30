@@ -26,6 +26,8 @@
 
 **For slice 3:** the settings entry, the title suffix and the save messages for Language are English. `AppLoading`'s words (`STARTUP_WORDS`) are English in every shell; translating them needs a hydration plan (start from the shell's own `<html lang>`, then switch).
 
+**Re-split (2026-11-30, in progress):** slices 3 to 7 are far over the planner's size. A background planner agent drafts their replacements (numbers from 13, blocked by 12; 3 to 7 retired with a "replaced by" line; 8 to 12 keep their numbers) in a scratch file, leaving this plan alone; I apply it after slice 12 merges, sizes rechecked, then `check-plan.mjs` and the plan skeptic (`--kind plan`). If it's lost, respawn it from this line. The backlog session advised this (advice, not the user's word).
+
 **Plan drift (the plan is from 2026-11-21; 8,821 commits since).** Commands it names: `pnpm prd …` is now `risa …`. "Appointment" is "Event" on screens. Areas newer than the plan, owner to settle before wave 3 (slice 7 takes "any remaining `/app` route" by default): `booklet`, `tags`, `setup` and the getting-started card, `jot`, `care-periods`, account security, the connectors' consent screens. Recheck sizes of slices 3 to 7 before spawning; a slice over budget goes back to the planner. Slice 8's migration is generated on the base then.
 
 | Slice | Wave | State        | Merge into `prd/i18n` (slice commits) |
