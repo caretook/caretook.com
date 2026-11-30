@@ -22,6 +22,8 @@
 
 **Wave 2 gate:** (3, 6) merged; full CI green at a972f4915 (run 46358161013); `todos.md` folded; `risa browser --changed` (lean set) and the PR next. This session rotates only after it is green and 3's and 6's worktrees are removed (`risa rotate` refuses before).
 
+**Blocked (permission):** the auto mode classifier denied `pnpm datastore:reset` (destructive) on this worktree's stack, loop1, and before it a command with `datastore:migrate` that also read `.env` (dropped: never needed). The stack is not migrated to 0062; don't route around it. The user is being asked (`risa asks`). Browser checks run against the unmigrated stack.
+
 **After that:** start slice 7 (4, 5, 6 merged). Slice 7's brief should add: `quickEntry.sync.ts:197` `{ ...todo.row, eventId: null }` becomes `todo.row`; the comment at `syncRegistry.test.ts:19` goes; `fixtureShape.ts:80`'s exception empties; comments still naming the column in `apps/web/app` (`quickEntry.sync.ts:57`).
 
 **Deploy note (slice 3):** Postgres refuses `DROP COLUMN` while a publication column list names it. Staging's deploy of 0aea8f208 succeeded and its `sync-config.yaml` (what `db:roles` writes the list from) lists no `todo.event_id`; from the records, the database was not queried. Migrate runs before `db:roles`, so a database must have had a `db:roles` since `contract-migrations-2`.
