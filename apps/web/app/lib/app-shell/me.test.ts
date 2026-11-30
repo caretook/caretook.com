@@ -14,6 +14,7 @@ const {
   startSettings,
   subscribeSettings,
 } = await import("./me");
+const { forgetUserData } = await import("../auth/forgetUserData");
 
 const USER = "u1";
 const request = new Request(`http://localhost${appUrls.timeline("g")}`);
@@ -50,6 +51,28 @@ const pending = () => JSON.parse(store.get(`caretook:settings-pending:${USER}`) 
 const cached = () =>
   JSON.parse(store.get(`caretook:settings:${USER}`) ?? "null") as { timelineView?: string };
 
+/** The changes sent, in order. */
+const sent = () => api.updatePreferences.mock.calls.map(([change]) => change as unknown);
+
+type Gate = { resolve: (value?: unknown) => void; reject: (e: unknown) => void; signal?: AbortSignal };
+/** Every send waits until the test answers it. */
+const held = () => {
+  const gates: Gate[] = [];
+  api.updatePreferences.mockImplementation(
+    (_change: unknown, options?: { signal?: AbortSignal }) =>
+      new Promise((resolve, reject) => {
+        gates.push({ resolve, reject, signal: options?.signal });
+      }),
+  );
+  return {
+    gates,
+    call: (n: number) => vi.waitFor(() => gates[n] ?? Promise.reject(new Error(`no send ${n}`))),
+  };
+};
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+const CARDS = { timelineView: "cards" } as const;
+const ROWS = { timelineView: "rows" } as const;
+
 beforeEach(() => {
   forgetSettings();
   store.clear();
@@ -61,7 +84,7 @@ describe("saveSettings", () => {
   it("saves straight away online, leaving nothing pending", async () => {
     api.updatePreferences.mockResolvedValue({});
     expect(await saveSettings(USER, { timelineView: "cards" })).toBe("saved");
-    expect(api.updatePreferences).toHaveBeenCalledWith({ timelineView: "cards" });
+    expect(sent()).toContainEqual({ timelineView: "cards" });
     expect(cached()?.timelineView).toBe("cards");
     expect(pending()).toBeNull();
   });
@@ -85,9 +108,9 @@ describe("saveSettings", () => {
     api.updatePreferences.mockReturnValueOnce(new Promise<void>((r) => (finish = r)));
     const first = saveSettings(USER, { timelineView: "cards" });
     api.updatePreferences.mockRejectedValueOnce(offline());
-    await saveSettings(USER, { timelineView: "rows" });
+    const second = saveSettings(USER, { timelineView: "rows" });
     finish();
-    await first;
+    expect(await Promise.all([first, second])).toEqual(["saved", "pending"]);
     expect(pending()).toEqual({ timelineView: "rows" });
   });
 });
@@ -117,7 +140,7 @@ describe("loadSettings", () => {
     api.get.mockResolvedValue(serverSettings("cards"));
     expect((await loadSettings(request, USER)).timelineView).toBe("cards");
     await vi.waitFor(() => expect(api.get).toHaveBeenCalled());
-    expect(api.updatePreferences).toHaveBeenLastCalledWith({ timelineView: "cards" });
+    expect(sent().at(-1)).toEqual({ timelineView: "cards" });
     expect(api.updatePreferences.mock.invocationCallOrder[1]).toBeLessThan(
       api.get.mock.invocationCallOrder[0] ?? 0,
     );
@@ -143,7 +166,7 @@ describe("loadSettings", () => {
     const settings = await loadSettings(request, USER);
     expect(settings).toMatchObject({ easyMode: "easy", timelineView: "cards" });
     await vi.waitFor(() => expect(api.get).toHaveBeenCalled());
-    expect(api.updatePreferences).toHaveBeenCalledWith({ timelineView: "cards", easyMode: "easy" });
+    expect(sent()).toContainEqual({ timelineView: "cards", easyMode: "easy" });
     await vi.waitFor(() => expect(pending()).toBeNull());
   });
 
@@ -256,9 +279,9 @@ describe("the language", () => {
     api.updatePreferences.mockImplementationOnce(() => new Promise((resolve) => (land = resolve)));
     const first = saveSettings(USER, { language: "es" });
     api.updatePreferences.mockRejectedValueOnce(offline());
-    expect(await saveSettings(USER, { language: "en" })).toBe("pending");
+    const second = saveSettings(USER, { language: "en" });
     land({});
-    await first;
+    expect(await Promise.all([first, second])).toEqual(["saved", "pending"]);
     expect(pending()).toEqual({ language: "en" });
     expect(cachedSettings(USER).language).toBe("en");
   });
@@ -472,5 +495,281 @@ describe("forgetSettings", () => {
     store.set("other", "kept");
     forgetSettings();
     expect([...store.keys()]).toEqual(["other"]);
+  });
+});
+
+describe("the order of sends", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("keeps the newer of two saves, however late the first answers", async () => {
+    let server: unknown;
+    const answers: (() => void)[] = [];
+    // The server keeps a change when it answers.
+    api.updatePreferences.mockImplementation(
+      (change: unknown) =>
+        new Promise((resolve) =>
+          answers.push(() => {
+            server = change;
+            resolve({});
+          }),
+        ),
+    );
+    const first = saveSettings(USER, CARDS);
+    const second = saveSettings(USER, ROWS);
+    expect(cachedSettings(USER).timelineView).toBe("rows");
+    expect(pending()).toEqual(ROWS);
+    await settled();
+    // The newest request in flight answers first.
+    while (answers.length) {
+      answers.pop()?.();
+      await settled();
+    }
+    expect(await Promise.all([first, second])).toEqual(["saved", "saved"]);
+    expect(server).toEqual(ROWS);
+    expect(pending()).toBeNull();
+  });
+
+  it("sends a save made during a refresh's send after it", async () => {
+    store.set(`caretook:settings-pending:${USER}`, JSON.stringify(CARDS));
+    store.set(`caretook:settings:${USER}`, JSON.stringify(serverSettings("cards")));
+    api.get.mockResolvedValue(serverSettings("cards"));
+    const { gates, call } = held();
+    await loadSettings(request, USER);
+    const refreshed = await call(0);
+    const saving = saveSettings(USER, ROWS);
+    await settled();
+    expect(sent()).toEqual([CARDS]);
+    refreshed.resolve();
+    (await call(1)).resolve();
+    expect(await saving).toBe("saved");
+    expect(sent()).toEqual([CARDS, ROWS]);
+    expect(gates).toHaveLength(2);
+    expect(cachedSettings(USER).timelineView).toBe("rows");
+  });
+
+  it("a refresh during a save waits for it, and doesn't send its change again", async () => {
+    store.set(`caretook:settings:${USER}`, JSON.stringify(serverSettings("rows")));
+    api.get.mockResolvedValue(serverSettings("cards"));
+    const { call } = held();
+    const saving = saveSettings(USER, CARDS);
+    await loadSettings(request, USER);
+    await settled();
+    expect(sent()).toEqual([CARDS]);
+    (await call(0)).resolve();
+    expect(await saving).toBe("saved");
+    await vi.waitFor(() => expect(api.get).toHaveBeenCalled());
+    expect(sent()).toEqual([CARDS]);
+  });
+
+  it("a refresh sends what was pending before a save it waits for, and nothing chosen after it", async () => {
+    store.set(`caretook:settings-pending:${USER}`, JSON.stringify({ units: { weight: "kg" } }));
+    api.get.mockResolvedValue(serverSettings("rows"));
+    const { call } = held();
+    const first = saveSettings(USER, CARDS);
+    startSettings(request, USER);
+    await loadSettings(request, USER);
+    const last = saveSettings(USER, { language: "es" });
+    (await call(0)).resolve();
+    (await call(1)).resolve();
+    (await call(2)).resolve();
+    expect(await Promise.all([first, last])).toEqual(["saved", "saved"]);
+    expect(sent()).toEqual([CARDS, { units: { weight: "kg" } }, { language: "es" }]);
+    expect(pending()).toBeNull();
+  });
+
+  it("doesn't make one user wait for another", async () => {
+    const { call } = held();
+    const mine = saveSettings(USER, CARDS);
+    const theirs = saveSettings("u2", ROWS);
+    (await call(1)).resolve();
+    expect(await theirs).toBe("saved");
+    (await call(0)).resolve();
+    expect(await mine).toBe("saved");
+  });
+
+  it("gives each save its own outcome, and a failed one blocks nothing", async () => {
+    const refused = new ORPCError("BAD_REQUEST");
+    api.updatePreferences
+      .mockRejectedValueOnce(refused)
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(offline());
+    const outcomes = await Promise.allSettled([
+      saveSettings(USER, CARDS),
+      saveSettings(USER, { language: "es" }),
+      saveSettings(USER, { easyMode: "easy" }),
+    ]);
+    expect(outcomes).toEqual([
+      { status: "rejected", reason: refused },
+      { status: "fulfilled", value: "saved" },
+      { status: "fulfilled", value: "pending" },
+    ]);
+    expect(pending()).toEqual({ easyMode: "easy" });
+  });
+
+  it("keeps a change pending that's waiting again with a value already saved", async () => {
+    const { call } = held();
+    const saves = [CARDS, ROWS, CARDS].map((change) => saveSettings(USER, change));
+    (await call(0)).resolve();
+    await call(1);
+    expect(pending()).toEqual(CARDS);
+    (await call(1)).resolve();
+    (await call(2)).reject(offline());
+    expect(await Promise.all(saves)).toEqual(["saved", "saved", "pending"]);
+    expect(pending()).toEqual(CARDS);
+  });
+
+  it("a refused change leaves the unsent one it replaced pending", async () => {
+    api.updatePreferences.mockRejectedValueOnce(offline());
+    expect(await saveSettings(USER, CARDS)).toBe("pending");
+    api.updatePreferences.mockRejectedValueOnce(new ORPCError("BAD_REQUEST"));
+    await expect(saveSettings(USER, ROWS)).rejects.toBeInstanceOf(ORPCError);
+    expect(pending()).toEqual(CARDS);
+    expect(cachedSettings(USER).timelineView).toBe("cards");
+  });
+
+  it("a refresh's refused change doesn't take the good ones down", async () => {
+    store.set(`caretook:settings-pending:${USER}`, JSON.stringify({ timelineView: "grid", language: "es" }));
+    api.updatePreferences.mockImplementation((change: object) =>
+      "timelineView" in change ? Promise.reject(new ORPCError("BAD_REQUEST")) : Promise.resolve({}),
+    );
+    api.get.mockResolvedValue({ ...serverSettings("rows"), language: "es" });
+    await loadSettings(request, USER);
+    expect(sent()).toContainEqual({ language: "es" });
+    expect(pending()).toBeNull();
+  });
+
+  it("a lost session still rejects and keeps the change pending", async () => {
+    const lost = new ORPCError("UNAUTHORIZED");
+    api.updatePreferences.mockRejectedValueOnce(lost);
+    await expect(saveSettings(USER, CARDS)).rejects.toBe(lost);
+    expect(pending()).toEqual(CARDS);
+  });
+
+  it.each(["before", "after"])("shows the newer value when me.get answers %s its save", async (when) => {
+    store.set(`caretook:settings:${USER}`, JSON.stringify(serverSettings("rows")));
+    let answer!: (value: unknown) => void;
+    api.get.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const { call } = held();
+    await loadSettings(request, USER);
+    const saving = saveSettings(USER, CARDS);
+    const land = async () => {
+      (await call(0)).resolve();
+      await saving;
+    };
+    if (when === "after") await land();
+    answer(serverSettings("rows"));
+    await settled();
+    expect(cachedSettings(USER).timelineView).toBe("cards");
+    await land();
+    expect(cachedSettings(USER).timelineView).toBe("cards");
+    expect(pending()).toBeNull();
+  });
+
+  it("gives up on a send with no answer, aborts it, and ignores a late one", async () => {
+    vi.useFakeTimers();
+    const { gates } = held();
+    const first = saveSettings(USER, CARDS);
+    const second = saveSettings(USER, ROWS);
+    await vi.advanceTimersByTimeAsync(9999);
+    expect(gates).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await first).toBe("pending");
+    expect(gates[0]?.signal?.aborted).toBe(true);
+    expect(sent()).toEqual([CARDS, ROWS]);
+    gates[0]?.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pending()).toEqual(ROWS);
+    gates[1]?.resolve();
+    expect(await second).toBe("saved");
+    expect(pending()).toBeNull();
+  });
+
+  it("a refresh whose send never answers leaves it pending and gives up", async () => {
+    vi.useFakeTimers();
+    store.set(`caretook:settings-pending:${USER}`, JSON.stringify(CARDS));
+    store.set(`caretook:settings:${USER}`, JSON.stringify(serverSettings("cards")));
+    const { gates } = held();
+    await loadSettings(request, USER);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(gates[0]?.signal?.aborted).toBe(true);
+    expect(api.get).not.toHaveBeenCalled();
+    expect(pending()).toEqual(CARDS);
+  });
+});
+
+describe("sign-out with sends waiting", () => {
+  it("never sends what's queued, under that session or the next user's", async () => {
+    const { gates, call } = held();
+    const first = saveSettings(USER, CARDS);
+    const second = saveSettings(USER, ROWS);
+    forgetSettings();
+    const theirs = saveSettings("u2", { language: "es" });
+    (await call(0)).resolve();
+    expect(await Promise.all([first, second])).toEqual(["saved", "pending"]);
+    (await call(1)).resolve();
+    await theirs;
+    expect(sent()).toEqual([CARDS, { language: "es" }]);
+    expect(gates).toHaveLength(2);
+  });
+
+  it("never sends a refresh's queued change, nor reads the server for it", async () => {
+    store.set(`caretook:settings:${USER}`, JSON.stringify(serverSettings("rows")));
+    store.set(`caretook:settings-pending:${USER}`, JSON.stringify({ language: "es" }));
+    const { call } = held();
+    const saving = saveSettings(USER, CARDS);
+    await loadSettings(request, USER);
+    forgetSettings();
+    (await call(0)).resolve();
+    await saving;
+    await settled();
+    expect(sent()).toEqual([CARDS]);
+    expect(api.get).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["saved", (gate: Gate) => gate.resolve()],
+    ["refused", (gate: Gate) => gate.reject(new ORPCError("BAD_REQUEST"))],
+  ])("a late answer (%s) clears nothing restored since", async (_outcome, answer) => {
+    const { call } = held();
+    const saving = saveSettings(USER, CARDS).catch(() => undefined);
+    const gate = await call(0);
+    forgetSettings();
+    store.set(`caretook:settings-pending:${USER}`, JSON.stringify(CARDS));
+    answer(gate);
+    await saving;
+    expect(pending()).toEqual(CARDS);
+  });
+
+  it("a refresh's late answer clears nothing restored since", async () => {
+    const key = `caretook:settings-pending:${USER}`;
+    store.set(key, JSON.stringify(CARDS));
+    store.set(`caretook:settings:${USER}`, JSON.stringify(serverSettings("cards")));
+    const { call } = held();
+    await loadSettings(request, USER);
+    const gate = await call(0);
+    forgetSettings();
+    store.set(key, JSON.stringify(CARDS));
+    gate.resolve();
+    await settled();
+    expect(pending()).toEqual(CARDS);
+    expect(api.get).not.toHaveBeenCalled();
+  });
+
+  it("a kept pending copy is sent by the next sign-in, after the send still on its way", async () => {
+    const { call } = held();
+    const first = saveSettings(USER, CARDS);
+    const second = saveSettings(USER, ROWS);
+    forgetUserData({ keepPending: true });
+    expect(pending()).toEqual(ROWS);
+    api.get.mockResolvedValue(serverSettings("rows"));
+    const loaded = loadSettings(request, USER);
+    await settled();
+    expect(sent()).toEqual([CARDS]);
+    (await call(0)).resolve();
+    (await call(1)).resolve();
+    expect((await loaded).timelineView).toBe("rows");
+    expect(await Promise.all([first, second])).toEqual(["saved", "pending"]);
+    expect(sent()).toEqual([CARDS, ROWS]);
+    expect(pending()).toBeNull();
   });
 });
