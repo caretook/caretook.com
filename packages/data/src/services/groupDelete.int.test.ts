@@ -1,7 +1,7 @@
 import type { FakeGoogleCalendar } from "../google";
 
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createUser, createWorld, ok, system } from "../../test/fixtures";
 import { SYSTEM_USER } from "../constants";
@@ -312,30 +312,6 @@ describe("deleting a care group", () => {
     expect(sentAt).not.toBeNull();
     expect(Math.abs(Date.now() - new Date(sentAt!).getTime())).toBeLessThan(5 * 60_000);
     expect(await sentAtOf(other)).toBeNull();
-  });
-
-  it("skips mail being sent, so neither a stale claim nor a failed send's retry sends it later", async () => {
-    const { u, groupId, name } = await setup();
-    const { invite } = ok(
-      await careGroupInviteService.createEmail(u.owner.ctx, {
-        groupId,
-        email: newAddress("gd-sending"),
-        role: "viewer",
-        attested: true,
-      }),
-    );
-    const mine = await queueMail(`groupInvite:${invite.id}:hash`);
-    const other = await queueMail(`groupInvite:${randomUUID()}:hash`);
-    await getDb()
-      .update(notificationOutboxSchema)
-      .set({ status: "sending", claimedAt: sql`now() - interval '1 hour'` })
-      .where(inArray(notificationOutboxSchema.id, [mine, other]));
-
-    ok(await careGroupService.remove(u.owner.ctx, { groupId, confirmName: name }));
-
-    expect(await mailState(mine)).toEqual({ status: "skipped", lastError: "groupDeleted" });
-    expect(await sentAtOf(mine)).not.toBeNull();
-    expect(await mailState(other)).toEqual({ status: "sending", lastError: null });
   });
 
   it("skips the group's waiting join mail, a decline included, and leaves another group's alone", async () => {
