@@ -31,6 +31,8 @@ const HOUR_MS = 60 * MINUTE_MS;
  *     and admins): 30 an hour.
  *   - `export`: `account.export`, which reads everything a person can see in
  *     every group: 10 an hour, plenty for a retry.
+ *   - `deleteAccount`: `account.delete`, which locks the account, its groups
+ *     and their members: 10 an hour, plenty for a mistyped email or a retry.
  * Past one, the call is a 429 (`TOO_MANY_REQUESTS`) with `retry-after` (the
  * window, in seconds). The device's uploader sets aside only 400s, so a 429
  * keeps the change queued and PowerSync retries it. On only in production
@@ -42,6 +44,7 @@ export const USER_LIMITS = {
   inviteEmail: { limit: 30, windowMs: HOUR_MS },
   joinAsk: { limit: 30, windowMs: HOUR_MS },
   export: { limit: 10, windowMs: HOUR_MS },
+  deleteAccount: { limit: 10, windowMs: HOUR_MS },
 } as const;
 
 export type UserLimitName = keyof typeof USER_LIMITS;
