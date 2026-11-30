@@ -1,0 +1,176 @@
+import type { EntryMemberLink } from "@caretook/data/domain";
+import type { EntryMemberRole } from "@caretook/data/schema";
+import type { ActionResult, CreateResult, Refusal } from "../core/api";
+import type { SyncDb } from "../sync/index";
+import type { DeviceRow } from "../sync/schema";
+import type { EntryFilters, EntryRow, LocalQuery } from "./timeline.sync";
+
+import { entryMemberId, entryMemberLinkZSchema } from "@caretook/data/schema";
+import { inArray } from "drizzle-orm";
+import { invalid, refuse } from "../core/api";
+import { timelineEntryMembers } from "../sync/schema";
+import {
+  canWrite,
+  forbidden,
+  historyWindow,
+  missing,
+  nowTimestamp,
+  readRows,
+  toTimelineEntry,
+} from "./timeline.sync";
+import { DEFAULT_ROLES, rolesForEntry } from "@caretook/data/domain";
+
+// The people on an entry, on this device (`timeline_entry_member`): a member
+// or a typed name, in a role. Writes queue for upload, where
+// entryMemberService checks them again (PUT links, DELETE unlinks). A
+// member's row id is derived (`entryMemberId`), so two devices naming one
+// person offline make one row; a typed name's is random.
+//
+// Soft-deleting an entry keeps its rows and blanks their typed names, so
+// every read here joins live entries and skips blank names, but a blank Gave
+// or Measured (`DEFAULT_ROLES`): without its row that role would read as the
+// logger's. One live query per list, never one per row.
+
+// ---------------------------------------------------------------------------
+// Queries
+// ---------------------------------------------------------------------------
+
+export type EntryMemberRow = DeviceRow<
+  typeof timelineEntryMembers,
+  "id" | "entry_id" | "role" | "user_id" | "name"
+>;
+
+const COLUMNS = "l.id, l.entry_id, l.role, l.user_id, l.name";
+/** A member, a name that isn't blank, or a row that keeps a role from reading as the logger's. */
+const NAMED = `(l.user_id IS NOT NULL OR trim(COALESCE(l.name, '')) != '' OR l.role IN (${DEFAULT_ROLES.map((r) => `'${r}'`).join(", ")}))`;
+
+/** A live entry's people, oldest first. */
+export const entryMembersQuery = (entryId: string): LocalQuery => ({
+  sql: `SELECT ${COLUMNS} FROM timeline_entry_member l
+        JOIN timeline_entry e ON e.id = l.entry_id AND e.group_id = l.group_id
+        WHERE l.entry_id = ? AND e.deleted_at IS NULL AND ${NAMED}
+        ORDER BY l.created_at, l.id`,
+  params: [entryId],
+});
+
+/**
+ * The people on the timeline's loaded entries: `historyQuery`'s window (as
+ * `timelineLinksQuery`), so paging, the filters and the clock change it too.
+ */
+export const timelineMembersQuery = (
+  groupId: string,
+  filters: EntryFilters,
+  limit: number,
+  cutoff: string,
+  before?: string | null,
+): LocalQuery => {
+  const window = historyWindow(groupId, filters, limit, cutoff, before);
+  return {
+    sql: `SELECT ${COLUMNS} FROM timeline_entry_member l
+          WHERE l.entry_id IN (SELECT id ${window.sql}) AND ${NAMED}
+          ORDER BY l.entry_id, l.created_at, l.id`,
+    params: window.params,
+  };
+};
+
+/** A row as `peopleOf` reads it. */
+export const toEntryMemberLink = (row: EntryMemberRow): EntryMemberLink => ({
+  id: row.id,
+  role: row.role ?? "",
+  userId: row.user_id,
+  name: row.name,
+});
+
+// ---------------------------------------------------------------------------
+// Writes
+// ---------------------------------------------------------------------------
+
+const wrongRole = refuse("That role doesn't fit this kind of entry");
+const notMember = refuse("That person isn't in this care group");
+
+const isMember = async (db: SyncDb, groupId: string, userId: string) => {
+  const rows = await readRows<{ id: string }>(db, {
+    sql: "SELECT id FROM care_group_member WHERE group_id = ? AND user_id = ? LIMIT 1",
+    params: [groupId, userId],
+  });
+  return rows.length > 0;
+};
+
+const folded = (name: string | null) => (name ?? "").trim().toLowerCase();
+
+/**
+ * Put someone on an entry, in a role (writers). The entry must be live, the
+ * role one that fits it, and a member currently in the group. Idempotent: a
+ * member, or a typed name in any case, already there in that role changes
+ * nothing. Returns the row's id.
+ */
+export const linkMember = async (
+  db: SyncDb,
+  entryId: string,
+  role: EntryMemberRole,
+  person: { userId: string } | { name: string },
+): Promise<CreateResult> => {
+  const [row] = await readRows<EntryRow>(db, {
+    sql: "SELECT * FROM timeline_entry WHERE id = ? AND deleted_at IS NULL",
+    params: [entryId],
+  });
+  const entry = row && toTimelineEntry(row);
+  if (!entry) return missing as Refusal;
+  const { groupId } = entry;
+  if (!(await canWrite(db, groupId))) return forbidden as Refusal;
+
+  const parsed = entryMemberLinkZSchema.safeParse({ groupId, entryId, role, ...person });
+  if (!parsed.success) return invalid("The person on the entry is invalid", parsed.error);
+  const userId = parsed.data.userId?.toLowerCase() ?? null;
+  const name = parsed.data.name ?? null;
+
+  const there = await readRows<EntryMemberRow>(db, {
+    sql: `SELECT ${COLUMNS} FROM timeline_entry_member l WHERE l.entry_id = ? AND l.role = ? ORDER BY l.created_at, l.id`,
+    params: [entryId, role],
+  });
+  const same = there.find((l) =>
+    userId ? l.user_id === userId : !l.user_id && folded(l.name) === folded(name),
+  );
+  if (same) return { ok: true, id: same.id };
+
+  if (!rolesForEntry(entry).includes(role)) return wrongRole;
+  if (userId && !(await isMember(db, groupId, userId))) return notMember;
+
+  const id = userId ? entryMemberId(entryId, role, userId) : crypto.randomUUID();
+  const now = nowTimestamp();
+  await db.drizzle.insert(timelineEntryMembers).values({
+    id,
+    groupId,
+    entryId,
+    role,
+    userId,
+    name,
+    createdAt: now,
+    updatedAt: now,
+    createdBy: db.userId,
+    updatedBy: db.userId,
+  });
+  return { ok: true, id };
+};
+
+/**
+ * Take someone off an entry (writers): every row of theirs (a person's
+ * `linkIds`: a name typed on two devices has two), in one hard delete, so
+ * each uploads as a DELETE. Rows already gone are fine.
+ */
+export const unlinkMember = async (db: SyncDb, linkIds: readonly string[]): Promise<ActionResult> => {
+  const rows = await readRows<{ id: string; group_id: string | null }>(db, {
+    sql: "SELECT id, group_id FROM timeline_entry_member WHERE id IN (SELECT value FROM json_each(?))",
+    params: [JSON.stringify(linkIds)],
+  });
+  if (!rows.length) return { ok: true };
+  for (const groupId of new Set(rows.map((r) => r.group_id)))
+    if (!groupId || !(await canWrite(db, groupId))) return forbidden;
+  await db.drizzle.delete(timelineEntryMembers).where(
+    inArray(
+      timelineEntryMembers.id,
+      rows.map((r) => r.id),
+    ),
+  );
+  return { ok: true };
+};

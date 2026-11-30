@@ -16,7 +16,7 @@ const KIND_ROLES: Readonly<Partial<Record<TimelineEntryKind, readonly EntryMembe
 };
 
 /** The role an entry's logger holds when no row names anyone in it. */
-const DEFAULT_ROLES: readonly EntryMemberRole[] = ["gave", "measured"];
+export const DEFAULT_ROLES: readonly EntryMemberRole[] = ["gave", "measured"];
 
 /** The roles that fit a kind, in display order; a dose that wasn't given has no Gave. */
 export const rolesFor = (

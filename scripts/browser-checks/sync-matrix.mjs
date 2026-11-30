@@ -68,6 +68,10 @@ export const tagId = (groupId, name, counter = 0) =>
   uuidV5(`${groupId.toLowerCase()}:${counter}:${tagKey(name)}`, TAG_NAMESPACE);
 export const recordTagId = (tagIdValue, recordId) =>
   uuidV5(`${tagIdValue.toLowerCase()}:${recordId.toLowerCase()}`, RECORD_TAG_NAMESPACE);
+/** packages/data's ENTRY_MEMBER_NAMESPACE: a member's row id comes from its entry, role and user. */
+export const ENTRY_MEMBER_NAMESPACE = "438c7e68-25bc-41ac-b19c-38e8f617a750";
+export const entryMemberId = (entryId, role, userId) =>
+  uuidV5(`${entryId.toLowerCase()}:${role}:${userId.toLowerCase()}`, ENTRY_MEMBER_NAMESPACE);
 /** The matrix's new tag, unique to the run by its tag. */
 export const matrixTagName = (tag) => `${tag} matrix tag`;
 
@@ -109,6 +113,7 @@ export const matrixContext = ({ tag, groupId, recipientId, userId }) => {
       entryTodo: entryTodoId(entry, todo),
       tag: tagId(groupId, matrixTagName(tag)),
       recordTag: recordTagId(tagId(groupId, matrixTagName(tag)), entry),
+      entryMember: entryMemberId(entry, "with", userId),
     },
   };
 };
@@ -442,6 +447,21 @@ export const SYNC_MATRIX = [
         ...audit(ctx),
       }),
   ),
+  // Device A's user was with the person at the matrix note.
+  device(
+    "timeline_entry_member",
+    (ctx) => ctx.ids.entryMember,
+    (ctx) =>
+      insert("timeline_entry_member", {
+        id: ctx.ids.entryMember,
+        group_id: ctx.groupId,
+        entry_id: ctx.ids.entry,
+        role: "with",
+        user_id: ctx.userId,
+        name: null,
+        ...audit(ctx),
+      }),
+  ),
 ];
 
 /**
@@ -469,6 +489,7 @@ export const cleanupSql = (ctx, recordedAt) =>
     `DELETE FROM timeline_entry_todo WHERE id = '${ctx.ids.entryTodo}'`,
     `DELETE FROM record_tag WHERE id = '${ctx.ids.recordTag}'`,
     `DELETE FROM tag WHERE id = '${ctx.ids.tag}'`,
+    `DELETE FROM timeline_entry_member WHERE id = '${ctx.ids.entryMember}'`,
     `DELETE FROM medication_condition WHERE id = '${ctx.ids.medicationCondition}'`,
     `DELETE FROM condition_manager WHERE id = '${ctx.ids.conditionManager}'`,
     `DELETE FROM note_update WHERE document_id = '${ctx.ids.provider}'`,

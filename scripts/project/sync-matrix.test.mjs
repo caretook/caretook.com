@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   CONDITION_MANAGER_NAMESPACE,
+  ENTRY_MEMBER_NAMESPACE,
   ENTRY_PROVIDER_NAMESPACE,
   ENTRY_TODO_NAMESPACE,
   RECORD_TAG_NAMESPACE,
@@ -14,6 +15,7 @@ import {
   SYNC_MATRIX,
   columnMismatches,
   conditionManagerId,
+  entryMemberId,
   entryProviderId,
   entryTodoId,
   recordTagId,
@@ -104,6 +106,13 @@ describe("the sync matrix", () => {
     expect(ENTRY_TODO_NAMESPACE).toBe(data.ENTRY_TODO_NAMESPACE);
     const [entry, todo] = ["0B6F3C1E-5D1A-4C2E-9A77-3F1D2B8C0003", "2f4e1d7a-0c3b-4a5e-9d8f-1a2b3c4d5e72"];
     expect(entryTodoId(entry, todo)).toBe(data.entryTodoId(entry, todo));
+  });
+
+  it("derives an entry member's id as packages/data does", async () => {
+    const data = await import("../../packages/data/src/db/schema/timeline/entryMember.ts");
+    expect(ENTRY_MEMBER_NAMESPACE).toBe(data.ENTRY_MEMBER_NAMESPACE);
+    const [entry, user] = ["0B6F3C1E-5D1A-4C2E-9A77-3F1D2B8C0003", "2f4e1d7a-0c3b-4a5e-9d8f-1a2b3c4d5e73"];
+    expect(entryMemberId(entry, "with", user)).toBe(data.entryMemberId(entry, "with", user));
   });
 
   it("derives a medication's condition link id as packages/data does", async () => {
