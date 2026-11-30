@@ -2,14 +2,16 @@ import type { RouteModule } from "../../../../../test/device";
 import type { Route } from "./+types/route";
 
 import { useNavigate } from "react-router";
-import { afterEach, describe, expect, onTestFinished, test } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { FUTURE_DATE_MESSAGE } from "@caretook/data/domain";
 import { END_BEFORE_START } from "../../../../lib/appointments/entrySchedule";
+import { getSync } from "../../../../lib/sync";
+import { forbidden, myGroupsQuery } from "../../../../lib/timeline/timeline.sync";
 import { titleField } from "../../../../lib/live-notes/liveEntry";
 import { TEST_NOW, found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { at, fx, hoursAgo, series, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import * as editSheet from "../timeline/edit/route";
 import * as newSheet from "../timeline/new/route";
 import * as timeline from "../timeline/route";
@@ -577,6 +579,107 @@ describe("focus, when someone else deletes it", () => {
     await focusSettles(device);
     expect(document.activeElement).toBe(stays);
   });
+});
+
+describe("focus, when it's deleted here", () => {
+  const NOTE = fx.note({ text: "To delete", occurredAt: hoursAgo(1) });
+  // Daily from today at 6:00 in Los Angeles; the visit is tomorrow's.
+  const WALKS = series({
+    title: "Walk",
+    rule: "FREQ=DAILY;INTERVAL=1",
+    startsOn: "2027-06-09",
+    toppedUpThrough: "2027-06-10",
+  });
+  const WALK = fx.event({
+    title: "Walk",
+    occurredAt: "2027-06-10T13:00:00.000Z",
+    endsAt: "2027-06-10T17:00:00.000Z",
+    seriesId: WALKS.id,
+    seriesDay: "2027-06-10",
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const openIt = async (id: string) => {
+    const device = await open(entryPath(id), { role: "caretaker", fixtures: [base(), NOTE, WALKS, WALK] });
+    await found(EDITOR);
+    return device;
+  };
+  const pickDelete = async () => {
+    await userEvent.click(await found(MENU));
+    await userEvent.click(await found(() => menuItem("Delete")));
+  };
+  /** The next local write lands, but doesn't answer until the returned call. */
+  const holdNextWrite = () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const { drizzle } = getSync();
+    const write = drizzle.transaction.bind(drizzle);
+    vi.spyOn(drizzle, "transaction").mockImplementationOnce(async (run, config) => {
+      const res = await write(run, config);
+      await held;
+      return res;
+    });
+    return release;
+  };
+
+  const choose = (text: string) => async () =>
+    userEvent.click(
+      await found(() =>
+        [...document.querySelectorAll<HTMLButtonElement>("dialog[open] button")].find(
+          (b) => b.textContent?.trim() === text,
+        ),
+      ),
+    );
+  const DELETES: [string, string, () => Promise<unknown>][] = [
+    ["a note", NOTE.id, () => Promise.resolve()],
+    ["a series visit (Only this visit)", WALK.id, choose("Only this visit")],
+    ["a series visit (This and later visits)", WALK.id, choose("This and later visits")],
+  ];
+  test.each(DELETES)(
+    "%s: still deleting after its row is gone, focus stays off the notice",
+    async (_, id, confirm) => {
+      const device = await openIt(id);
+      const noticed = watchNotice();
+      const release = holdNextWrite();
+      await pickDelete();
+      await confirm();
+      await expect.poll(NOTICE_LINK).not.toBeNull();
+      await focusSettles(device);
+      const early = noticed();
+      release();
+      await expect.poll(() => device.location()).toBe(TIMELINE);
+      expect(early).toBe(false);
+      expect(noticed()).toBe(false);
+    },
+  );
+
+  const REFUSED: [string, string, () => Promise<unknown>][] = [DELETES[0]!, DELETES[2]!];
+  test.each(REFUSED)(
+    "%s: refused, then deleted by someone else: focus goes to the notice's link",
+    async (_, id, confirm) => {
+      const device = await openIt(id);
+      // The write's own check of the role says no; the page's live queries don't read through this.
+      const { powersync, userId } = getSync();
+      const read = powersync.getAll.bind(powersync);
+      vi.spyOn(powersync, "getAll").mockImplementation((sql, params) =>
+        sql === myGroupsQuery(userId).sql ? Promise.resolve([]) : read(sql, params),
+      );
+      await pickDelete();
+      await confirm();
+      await waitUntil(
+        () => !forbidden.ok && document.querySelector("main")?.textContent?.includes(forbidden.error),
+        "the refusal",
+      );
+      vi.restoreAllMocks();
+      await focusSettles(device);
+      (await found(MENU)).focus();
+      const gone = id === NOTE.id ? NOTE : WALK;
+      await device.sync({ ...gone, with: [], row: { ...gone.row, deleted_at: at() } });
+      await focusIsOnNotice();
+      await focusSettles(device);
+      await focusIsOnNotice();
+    },
+  );
 });
 
 describe("Share", () => {
