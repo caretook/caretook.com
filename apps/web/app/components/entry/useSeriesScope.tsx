@@ -22,8 +22,6 @@ type Visit = ScopedEntry & { id: string; seriesDay?: string | null };
 export type ScopeAsk = {
   /** "Only this visit" (or any change to a one-off or a past visit): the screen's own write. */
   only: () => void;
-  /** "Only this visit" chosen in the dialog, when it differs (Delete: the dialog was the confirm). */
-  onlyChosen?: () => void;
   /** "This and later visits", when it isn't the default (the series sheet, or the series write). */
   later?: () => void;
   /** Cancel or Escape. */
@@ -79,7 +77,7 @@ export function useSeriesScope(enabled: boolean) {
     setAsking(null);
     if (!current) return;
     const { entry, action, ask } = current;
-    if (scope === "only") return (ask.onlyChosen ?? ask.only)();
+    if (scope === "only") return ask.only();
     if (ask.later) return ask.later();
     if (action === "delete") return void run(entry, { action: "delete" }, ask);
     if (action === "cancel") return setCancelling({ entry, ask });
