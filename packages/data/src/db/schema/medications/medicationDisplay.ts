@@ -16,7 +16,7 @@ import type { DoseSlot, DoseWarning } from "./dueDoses";
 import { timeInZone } from "../../../domain/core/zonedDay";
 import { isPassSlot, slotKey } from "./medication";
 import { passLabel, passTimingText, scheduleHasPass, scheduleWithPasses, sortPasses } from "./medicationPass";
-import { intervalText } from "./intervalRule";
+import { intervalText } from "./intervalText";
 import {
   doseStatus,
   medicationField,

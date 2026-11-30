@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as m from "../db/schema/medications/medicationDisplay";
-import { intervalText } from "../db/schema/medications/intervalRule";
+import { intervalText } from "../db/schema/medications/intervalText";
 import { passLabel } from "../db/schema/medications/medicationPass";
 import { serverText } from "./server";
 import { medicationForm } from "./en/labels/medications";
