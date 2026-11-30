@@ -8,14 +8,14 @@
 
 **Landing mode:** run everything through (2026-11-29, dispatcher-started run-through). The planning hold was lifted before the start.
 
-**Now:** slice 1 merged, slice 2 with its agent, slice 3 started as soon as 1 merged (one opus agent each; the plan marks none sonnet). `code-health-9` has landed, so `refusals.test.ts` has no medications entries left. `risa anchors` warns of Build file counts (slices 1, 3, 4, 5); not split, the budgets stay within the plan's shape.
+**Now:** slices 1 and 2 merged, 3 and 4 with their agents (one opus agent each; the plan marks none sonnet). `code-health-9` has landed, so `refusals.test.ts` has no medications entries left. `risa anchors` warns of Build file counts (slices 1, 3, 4, 5); not split, the budgets stay within the plan's shape.
 
 | Slice | Wave | State   | Merge into `prd/code-health-7` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
 | 1     | 1    | merged  | e9aadfb70 (f30e325a3)                          |
-| 2     | 1    | started |                                                |
+| 2     | 1    | merged  | 3796ea6c3 (c11b9c90c)                          |
 | 3     | 2    | started |                                                |
-| 4     | 2    | planned |                                                |
+| 4     | 2    | started |                                                |
 | 5     | 3    | planned |                                                |
 
 **Backlog:** claim B-1076 when slice 1 starts and `risa backlog done` it after slice 5; claim B-1079 when slice 2 starts and done it after slice 4.
