@@ -67,4 +67,28 @@ export const TIMELINE_ERRORS = {
     message: "The replacement symptom was itself merged into another",
     statusCode: 409,
   },
+  "entryMemberService:invalid": {
+    message: "The person on the entry is invalid",
+    statusCode: 400,
+  },
+  "entryMemberService:entryNotFound": {
+    message: "That entry is gone. It may have been deleted.",
+    statusCode: 404,
+  },
+  "entryMemberService:wrongRole": {
+    message: "That role doesn't fit this kind of entry",
+    statusCode: 400,
+  },
+  "entryMemberService:notMember": {
+    message: "That person isn't in this care group",
+    statusCode: 400,
+  },
+  "entryMemberService:immutable": {
+    message: "A person's entry must be in its care group, and their row can't change",
+    statusCode: 400,
+  },
+  "timelineEntryMemberModel:lockEntry": {
+    message: "Couldn't lock the entry",
+    statusCode: 500,
+  },
 } as const;

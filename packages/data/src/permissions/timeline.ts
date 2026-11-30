@@ -53,4 +53,16 @@ export const TIMELINE_PERMISSIONS = {
     update: SYSTEM_ONLY_ENTRY,
     delete: SYSTEM_ONLY_ENTRY,
   },
+
+  // The people on an entry, by role. Writers add and remove them (a hard
+  // delete); a row never changes, so update is the system's. Write through
+  // entryMemberService, which checks the entry, the role and the person.
+  timelineEntryMemberSchema: {
+    groupField: "groupId",
+    read: groupEntry(ANY_GROUP_ROLE),
+    list: groupEntry(ANY_GROUP_ROLE),
+    create: groupEntry(WRITERS),
+    update: SYSTEM_ONLY_ENTRY,
+    delete: groupEntry(WRITERS),
+  },
 } as const satisfies PartialPermissions;
