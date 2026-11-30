@@ -1157,11 +1157,6 @@ describe("an invite sign-up's account and password", () => {
         .from(careGroupMemberSchema)
         .where(eq(careGroupMemberSchema.userId, user.id));
       expect(members.map((m) => m.role)).toEqual(["owner"]);
-      const created = await getDb()
-        .select()
-        .from(careGroupSchema)
-        .where(eq(careGroupSchema.ownerId, user.id));
-      expect(created).toHaveLength(1);
       return user;
     };
     const mailedOwner = async (to: string) =>

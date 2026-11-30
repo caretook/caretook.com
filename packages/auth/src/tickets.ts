@@ -276,5 +276,6 @@ const signUpWithAccessCode = async (
     const taken = await accountForInbox(address);
     return isError(taken) || !taken ? result : existingAccount(taken);
   }
-  return "existing" in result ? existingAccount(result.existing) : result;
+  if ("existing" in result && result.existing) return existingAccount(result.existing);
+  return result;
 };
