@@ -194,7 +194,7 @@ test("the older save lands and the newer fails: the older, last saved, is back",
   spanish.resolve();
   (await english()).resolve(refused());
   await expect.element(error()).toBeVisible();
-  (await loads.call(1)).resolve(loaded);
+  // The settings store is back to Spanish, which the frame follows.
   await expectKept("es");
   await expect.element(error()).toBeVisible();
 });
