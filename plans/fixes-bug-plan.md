@@ -22,10 +22,8 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State                                                        | Merge     |
-| ----- | ------ | ------------------------------------------------------------ | --------- |
-| 139   | B-1209 | merged; worktree kept until green                            | 8d9818984 |
-| 140   | B-1214 | merged (tests only; no bug found); worktree kept until green | d10182c1b |
+| Slice | Item | State | Merge |
+| ----- | ---- | ----- | ----- |
 
 **Wave 51 landed** (2026-11-29): PR #477 (dev a2fb88093), Codex out of credits (--no-review), CI components green (run 46339831504, and 46341335788 on the synced tip). Browser checks by name (before the sync): sign-in, first-sync, session-end, invites, marketing, app-shell pass; phase2, roundtrip, live-notes not run. To-test `2026-11-29-2137-fixes-bug.md`. Merged: 130 B-1194 (36876cfc1), 132 B-1198 (ac10a980f), 133 B-1191 (8c79139d2). 131 (B-1195) withdrawn. Docs folded (auth, api, notifications). Slice worktrees removed. Report filed, with the two denials.
 
@@ -33,7 +31,11 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 53 landed** (2026-11-29): PR #483 (dev a8249d0be), Codex out of credits (--no-review), CI components green on c7822703 (run 46347712384; the first, 46346568248, stopped on a hang, noted on B-752); unsynced tip, merge typechecked. Browser checks by name: sign-in, invites, marketing, session-end, first-sync, app-shell, ui pass. To-test `2026-11-29-2240-fixes-bug.md`. Merged: 136 B-1206 (5baa255ac), 137 B-1197 (26b94d709). 138 (B-1208) cancelled. Docs folded (marketing, ui-kit). Report filed with B-1197's values. Slice worktrees removed. B-1195 closed by default (a616).
 
-**Wave 54 running:** 139 (B-1209) and 140 (B-1214: the orchestrator's reading says both callers are already safe, so test first; `useDeletePeriod` is only on prd/fixes-tooling, not dev). Sync needed no merge. `slice/fixes-bug/131` holds only reverted commits: deleting it is the user's word.
+**Wave 54 landed** (2026-11-29): PR #486 (dev 8d0390f19), Codex out of credits (--no-review), CI components green on a9d0acbb (run 46349670495); unsynced tip (9 unrelated dev commits; merge typechecked). Browser checks by name: marketing, sign-in, invites pass; the rest of the lean set not run. Not seen by eye or in Safari. To-test `2026-11-29-2300-fixes-bug.md`. Merged: 139 B-1209 (8d9818984), 140 B-1214 (d10182c1b: not a bug, tests only). Docs folded (marketing). Report filed. Slice worktrees removed.
+
+Idle hand-over after wave 54: no slice in flight.
+
+**Next, wave 55:** B-1215 (medication page: `removedHere` set on Delete's submit is never cleared after a refusal, so another member's later delete goes to the list silently; found by reading, untested). Needs its slice (next number from `risa status-trim fixes-bug --next`); slice 140's `describe("deleting, whichever comes first")` in `medicationForm.browser.test.tsx` has the refused-delete harness. `slice/fixes-bug/131` holds only reverted commits: deleting it is the user's word.
 
 **Held:** B-750, B-752 (ci-flakes); B-1046 open for report 2. A denied agent edit goes to the user, never to another agent or route. `risa browser` takes one check per call; `risa serve fixes-bug --restart` needs the name.
 
