@@ -4,19 +4,19 @@
 
 ## Status
 
-**From the user:** a612 (2026-11-29): drop `todo.event_id` now.
+**From the user:** a612 (2026-11-29): "Drop it now" (the column; answered, not defaulted).
 
 **Landing mode:** run everything through; ask only real questions via `risa ask`.
 
-| Slice | Wave | State | Merge into `prd/contract-migrations-3` (slice commits) |
-| ----- | ---- | ----- | ------------------------------------------------------ |
-| 1     | 1    |       |                                                        |
-| 2     | 1    |       |                                                        |
-| 3     | 2    |       |                                                        |
-| 4     | 1    |       |                                                        |
-| 5     | 1    |       |                                                        |
-| 6     | 2    |       |                                                        |
-| 7     | 3    |       |                                                        |
+| Slice | Wave | State                               | Merge into `prd/contract-migrations-3` (slice commits) |
+| ----- | ---- | ----------------------------------- | ------------------------------------------------------ |
+| 1     | 1    | started (worktree, agent on opus)   |                                                        |
+| 2     | 1    | started (worktree, agent on opus)   |                                                        |
+| 3     | 2    |                                     |                                                        |
+| 4     | 1    | started (worktree, agent on sonnet) |                                                        |
+| 5     | 1    | started (worktree, agent on opus)   |                                                        |
+| 6     | 2    |                                     |                                                        |
+| 7     | 3    |                                     |                                                        |
 
 **Backlog:** claim each item when its first slice starts; `risa backlog done` when its last slice merges.
 
