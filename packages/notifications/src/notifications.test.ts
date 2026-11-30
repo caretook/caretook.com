@@ -365,7 +365,7 @@ describe("email change emails", () => {
       expect(NOTIFICATIONS[name].sensitive).toBe(true);
       expect(SUPPRESSION_EXEMPT).toContain(name);
       for (const token of ["", 'x" onclick="y']) {
-        const out = await renderNotification(name, { ...SAMPLES[name], token } as never, ctx);
+        const out = await renderNotification(name, { ...SAMPLES[name], token }, ctx);
         expect(out).toMatchObject({ code: "notify:invalidData", meta: { issues: [{ path: "token" }] } });
       }
     },
