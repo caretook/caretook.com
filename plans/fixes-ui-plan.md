@@ -23,11 +23,11 @@ Notes for every wave:
 
 **Wave 34 (2026-11-29, eleventh session):** dev synced first (`--force`, for B-1197 and B-53's code). Slices 144 to 146, all on opus, spawned at once. B-1213 waits for fixes-bug wave 54's `MarketingHeader` to land. Landing mode: run everything through.
 
-| Slice | Item   | State                  | Merge |
-| ----- | ------ | ---------------------- | ----- |
-| 144   | B-1210 | started                |       |
-| 145   | B-1211 | handed off (fc8837661) |       |
-| 146   | B-1212 | handed off (c13071b44) |       |
+| Slice | Item   | State  | Merge     |
+| ----- | ------ | ------ | --------- |
+| 144   | B-1210 | merged | de31175ef |
+| 145   | B-1211 | merged | f31daf44b |
+| 146   | B-1212 | merged | 653c7d96b |
 
 **Wave 32 landed 2026-11-29** as dev b7a921acd through PR #470 (`--no-review`: Codex out of credits), CI components green on the synced tip (run 46333074368, 6e47ec744; first run 46331140321 failed sectionAccents, fixed in c76c09cd1). Slices 137 (B-1168 footer-nav tabs with the sliding `[data-tab-pill]`; opus, 5727b11a5), 138 (B-1161 locked two-factor sign-in message; opus, b95f9fae0), 139 (B-1171 Unselect all / Select all in the booklet picker; opus, e6cdf7047), 140 (B-1172 `PrintControls`/`BookletLink` on the three print pages; opus, 9d3bf181f). Browser `--changed`: ui pass (no `--suite`: the user wants it asked first); stack migrated, not reset. Docs folded into ui-kit, booklet. Slice worktrees removed. to-test/2026-11-29-2015-fixes-ui.md; report a600 filed. Wave 31's hand-over is in the history.
 
