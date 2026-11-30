@@ -51,7 +51,7 @@ const failQueries = async (start: string) => {
     const error = Object.assign(new Error(`Key (email)=(${MARKER}) already exists`), { code: "23505" });
     const callback = args.at(-1);
     if (typeof callback !== "function") return Promise.reject(error);
-    process.nextTick(callback as (error: Error) => void, error);
+    process.nextTick(callback, error);
   });
   return failed;
 };
