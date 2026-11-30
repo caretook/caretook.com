@@ -12,10 +12,10 @@ Landing mode: **run everything through** (the user, 2026-11-21: "Run everything 
 
 Wave 1 (slices 1–3) landed in dev (72298bc8). Wave 2 (slices 4–7) landed as a1d501f7 (PR #239). Wave 3 (slice 8, B-931) landed 2026-11-26 as 30315b3 through PR #240: CI `components` green on 87f36114 (run 45916082224), browser `--changed` 2/2, Codex out of credits (`--no-review`); report a292 filed; ui-kit _Tokens_ unchanged (the /80 → `text-muted`, /40 → `text-faint` picks live in the code). Slice worktree removed.
 
-| Slice | Item   | State   | Merge |
-| ----- | ------ | ------- | ----- |
-| 18    | B-1224 | written |       |
-| 19    | B-1226 | written |       |
+| Slice | Item   | State          | Merge |
+| ----- | ------ | -------------- | ----- |
+| 18    | B-1224 | running (opus) |       |
+| 19    | B-1226 | running (opus) |       |
 
 **2026-11-30 (fixes-nit, wave 10):** started run-through by the dispatcher; landing mode unchanged (run everything through). dev merged (ce1dd4537). Slices 18 and 19 on opus, no stack. B-1158 (Share useSubmitOnce) stays held: account-security-4 landed, but the move touches `routes/account/verify-email/`, hot for fixes-bug (B-1222).
 
