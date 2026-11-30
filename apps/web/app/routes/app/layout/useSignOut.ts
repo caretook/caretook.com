@@ -1,13 +1,20 @@
+import type { Words } from "@caretook/data/i18n";
+
+import { frame } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useSubmit } from "react-router";
 import { localCopyFate } from "~/lib/auth/localCopyRules";
+import { activeWords } from "~/lib/i18n/useWords";
 import { useSyncState } from "~/lib/sync";
 
 /** The sign-out dialog's words for `waiting` changes still on this device. */
-export const signOutWarning = (waiting: number) =>
-  waiting === 1
-    ? { title: "1 change hasn't reached the server", message: "Sign out and lose it?" }
-    : { title: `${waiting} changes haven't reached the server`, message: "Sign out and lose them?" };
+export const signOutWarning = (waiting: number, words: Words = activeWords()) => {
+  const t = words.of(frame);
+  return {
+    title: t("signOut.title", { count: waiting }),
+    message: t("signOut.message", { count: waiting }),
+  };
+};
 
 /**
  * The account menu's Sign out (B-290): a POST to `/sign-out` at once, or,

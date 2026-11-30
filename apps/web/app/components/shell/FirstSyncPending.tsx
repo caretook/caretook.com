@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useRevalidator } from "react-router";
 import { PageLoading } from "~/components/ui";
+import { useLanguage } from "~/lib/i18n/useText";
 import { useFirstSyncDone } from "~/lib/sync";
 import { startupDisplay, useStartup } from "~/lib/sync/startup";
 
@@ -14,7 +15,7 @@ import { startupDisplay, useStartup } from "~/lib/sync/startup";
 export function FirstSyncPending() {
   const done = useFirstSyncDone();
   const { revalidate } = useRevalidator();
-  const display = startupDisplay(useStartup("sync"));
+  const display = startupDisplay(useStartup("sync"), useLanguage());
   useEffect(() => {
     if (done) void revalidate();
   }, [done, revalidate]);

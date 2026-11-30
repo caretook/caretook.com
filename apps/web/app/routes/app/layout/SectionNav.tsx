@@ -1,13 +1,15 @@
 // A group's sections (Timeline and Providers now; Medications and Assistant
 // later), from the `GROUP_SECTIONS` registry, rendered twice by the /app frame.
 
-import type { GroupSection } from "~/lib/app-shell/groupSections";
+import type { FrameSection } from "~/lib/app-shell/groupSections";
 
 import { useState } from "react";
+import { frame } from "@caretook/data/i18n";
 import { Link, useNavigation } from "react-router";
 import { ICON, navLinkClass } from "~/components/ui";
 import { GROUP_SECTIONS, isTabBarHidden, sectionCurrent } from "~/lib/app-shell/groupSections";
 import { useKeyboardOpen } from "~/lib/app-shell/keyboard";
+import { useText } from "~/lib/i18n/useText";
 import { JotButton } from "./JotButton";
 
 /**
@@ -27,9 +29,10 @@ function useTargetPathname(pathname: string): string {
  * and the account menu room (B-848).
  */
 export function SectionNav({ groupId, pathname }: { groupId: string; pathname: string }) {
+  const t = useText(frame);
   const target = useTargetPathname(pathname);
   return (
-    <nav aria-label="Group sections">
+    <nav aria-label={t("sections.label")}>
       <ul className="flex items-center gap-1">
         {GROUP_SECTIONS.map((section) => {
           const current = sectionCurrent(section, target, groupId);
@@ -40,11 +43,11 @@ export function SectionNav({ groupId, pathname }: { groupId: string; pathname: s
                 to={section.path(groupId)}
                 prefetch="render"
                 aria-current={current}
-                title={section.label}
+                title={t(`sections.${section.id}`)}
                 className={navLinkClass(!!current)}
               >
                 <Icon className={ICON} aria-hidden="true" />
-                <span className="max-lg:sr-only">{section.label}</span>
+                <span className="max-lg:sr-only">{t(`sections.${section.id}`)}</span>
               </Link>
             </li>
           );
@@ -88,18 +91,19 @@ export function SectionNav({ groupId, pathname }: { groupId: string; pathname: s
  * doesn't jump). Tests select it by `data-tab-bar`.
  */
 export function TabBar({ groupId, pathname, jot }: { groupId: string; pathname: string; jot: boolean }) {
+  const t = useText(frame);
   const target = useTargetPathname(pathname);
   const keyboard = useKeyboardOpen();
   if (isTabBarHidden(pathname, groupId)) return null;
   const split = Math.ceil(GROUP_SECTIONS.length / 2);
-  const half = (sections: readonly GroupSection[]) => (
+  const half = (sections: readonly FrameSection[]) => (
     <TabBarHalf sections={sections} groupId={groupId} target={target} />
   );
   return (
     <>
       <div aria-hidden="true" data-tab-bar-spacer className="h-(--tab-bar-height) sm:hidden print:hidden" />
       <nav
-        aria-label="Group sections"
+        aria-label={t("sections.label")}
         data-tab-bar
         data-keyboard-open={keyboard || undefined}
         aria-hidden={keyboard || undefined}
@@ -129,10 +133,11 @@ function TabBarHalf({
   groupId,
   target,
 }: {
-  sections: readonly GroupSection[];
+  sections: readonly FrameSection[];
   groupId: string;
   target: string;
 }) {
+  const t = useText(frame);
   const currentIndex = sections.findIndex((section) => sectionCurrent(section, target, groupId));
   // Where the pill last stood: it fades out there when the current section leaves this half.
   const [held, setHeld] = useState(Math.max(currentIndex, 0));
@@ -163,8 +168,8 @@ function TabBarHalf({
             to={section.path(groupId)}
             prefetch="render"
             aria-current={current}
-            aria-label={section.label}
-            title={section.label}
+            aria-label={t(`sections.${section.id}`)}
+            title={t(`sections.${section.id}`)}
             className={`relative flex min-w-11 flex-1 items-center justify-center rounded-full focus-visible:-outline-offset-2! focus-visible:outline-(--tab-bar-content)! ${
               current ? "text-(--nav-current-ink)" : "text-(--tab-bar-content)/75"
             }`}

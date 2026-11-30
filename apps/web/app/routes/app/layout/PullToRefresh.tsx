@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
+import { frame } from "@caretook/data/i18n";
 import { RefreshCw } from "lucide-react";
+import { useText } from "~/lib/i18n/useText";
 import { pullRefresh, usePullToRefresh } from "./usePullToRefresh";
 
 /**
@@ -65,6 +67,7 @@ function useFrameFollows(distance: number) {
  * do. Draws nothing while idle.
  */
 export function PullToRefresh() {
+  const t = useText(frame);
   const { distance, armed, refreshing } = usePullToRefresh();
   const pulling = distance > 0;
   useFrameFollows(distance);
@@ -75,7 +78,7 @@ export function PullToRefresh() {
     return () => root.classList.remove(PULL_SURFACE);
   }, [pulling]);
   if (!pulling) return null;
-  const label = refreshing ? "Refreshing" : armed ? "Release to refresh" : "Pull to refresh";
+  const label = t(refreshing ? "pull.refreshing" : armed ? "pull.release" : "pull.pull");
   const turn = Math.min(distance / pullRefresh.threshold, 1) * 270;
   return (
     <div

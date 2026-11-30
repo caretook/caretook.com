@@ -2,6 +2,7 @@ import type { Route } from "./+types/route";
 
 import type { GroupContext } from "~/lib/app-shell/groupContext";
 
+import { common, frame } from "@caretook/data/i18n";
 import { isRouteErrorResponse, Link, Outlet, useLocation, useParams, useRouteLoaderData } from "react-router";
 import { Search } from "lucide-react";
 import { FullLogo } from "~/components/brand";
@@ -12,6 +13,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { startSettings } from "~/lib/app-shell/me";
 import { enterApp } from "~/lib/i18n/language";
 import { useSavedLanguage } from "~/lib/i18n/savedLanguage";
+import { useText } from "~/lib/i18n/useText";
 import { isFirstSyncPending } from "~/lib/sync/firstSync";
 import { requireSession, sessionContext } from "~/lib/auth/session";
 import { Announcement } from "./Announcement";
@@ -83,6 +85,7 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  * menu.
  */
 export default function AppLayout({ loaderData }: Route.ComponentProps) {
+  const t = useText(frame);
   const { user } = loaderData;
   useSavedLanguage(user.id);
   const { groupId } = useParams();
@@ -122,7 +125,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
         </div>
         {groupId && (
           <div data-region="search" className="flex items-center gap-1">
-            <IconButton to={appUrls.search(groupId)} icon={Search} label="Search this care group" hitArea />
+            <IconButton to={appUrls.search(groupId)} icon={Search} label={t("group.search")} hitArea />
           </div>
         )}
         <div data-region="status" className="flex items-center">
@@ -149,18 +152,20 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
 // Errors inside /app (a missing group, a failed load) render here, so the
 // page keeps its frame and a way back.
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
+  const t = useText(frame);
+  const shared = useText(common);
   // A new device that hasn't got the group yet (lib/sync/firstSync.ts).
   if (isFirstSyncPending(error)) return <FirstSyncPending />;
   const notFound = isRouteErrorResponse(error) && error.status === 404;
   if (!notFound) console.error(error);
   return (
     <main className="mx-auto max-w-xl space-y-3 px-4 py-10">
-      <h1 className="text-2xl font-semibold">{notFound ? "Not found" : "Something went wrong"}</h1>
-      <p className="text-muted">
-        {notFound ? "This page doesn't exist, or you don't have access to it." : "Try again in a moment."}
-      </p>
+      <h1 className="text-2xl font-semibold">
+        {notFound ? t("error.notFoundTitle") : shared("errors.generic")}
+      </h1>
+      <p className="text-muted">{t(notFound ? "error.notFound" : "error.tryAgain")}</p>
       <Button to={appUrls.home()} variant="primary">
-        Back to Caretook
+        {t("error.back")}
       </Button>
     </main>
   );
