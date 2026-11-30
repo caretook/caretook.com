@@ -10,7 +10,7 @@ import { readRows, updateEntry } from "./timeline.sync";
 const dialysis = series();
 const at = { occurredAt: hoursAgo(2), createdBy: TEST_USER.id };
 const visit = fx.event({ ...at, seriesId: dialysis.id, seriesDay: "2026-11-18" });
-const detached = fx.event({ ...at, seriesId: dialysis.id, seriesDay: "2026-11-20", seriesDetached: true });
+const detached = fx.event({ ...at, seriesId: dialysis.id, seriesDay: "2026-11-20", seriesDetached: 1 });
 const single = fx.event(at);
 
 const open = async (role: "caretaker" | "easy_helper") => {
