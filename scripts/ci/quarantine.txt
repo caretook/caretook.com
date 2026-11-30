@@ -4,5 +4,3 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
-apps/web/test/device.browser.test.tsx	settle a screen that never stops changing: settle times out, saying why	B-1225
-packages/data/src/services/assistantAction.int.test.ts	assistantActionService.run refuses a deleted condition, another group's and an unknown one, writing nothing	B-1228
