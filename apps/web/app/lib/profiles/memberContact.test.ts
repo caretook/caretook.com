@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   memberContactLines,
   memberShare,
-  parsePhones,
   parseSharedFields,
   sharedSummary,
   sharingFromForm,
   sharingOptions,
 } from "./memberContact";
+import { parsePhones } from "./phones";
 
 const contact = {
   phones: [

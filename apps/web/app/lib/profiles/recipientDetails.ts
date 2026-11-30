@@ -3,7 +3,7 @@ import type { ContactAction } from "../providers/contactActions";
 
 import { INSURANCE_RANKS } from "@caretook/data/schema";
 import { callAction } from "../providers/contactActions";
-import { parsePhones } from "./memberContact";
+import { parsePhones } from "./phones";
 import { insuranceRank } from "@caretook/data/labels/profiles";
 
 // The recipient's writers-only details (profiles): phones, email, address,

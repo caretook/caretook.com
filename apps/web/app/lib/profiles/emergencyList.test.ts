@@ -8,7 +8,6 @@ import {
   droppedNotes,
   emergencyBadges,
   emergencyEntries,
-  emergencyMatches,
   emergencyPhoneLines,
   initialDraft,
   membersWithoutPhone,
@@ -17,6 +16,7 @@ import {
   parseEmergencySave,
   withoutPhoneText,
 } from "./emergencyList";
+import { emergencyMatches } from "./emergencyMatches";
 
 const PHONE = JSON.stringify([{ label: "Mobile", number: "(555) 010-1234" }]);
 
