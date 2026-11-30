@@ -12,12 +12,12 @@ Landing mode: **run everything through** (the user, 2026-11-21: "Run everything 
 
 Wave 1 (slices 1–3) landed in dev (72298bc8). Wave 2 (slices 4–7) landed as a1d501f7 (PR #239). Wave 3 (slice 8, B-931) landed 2026-11-26 as 30315b3 through PR #240: CI `components` green on 87f36114 (run 45916082224), browser `--changed` 2/2, Codex out of credits (`--no-review`); report a292 filed; ui-kit _Tokens_ unchanged (the /80 → `text-muted`, /40 → `text-faint` picks live in the code). Slice worktree removed.
 
-| Slice | Item   | State          | Merge     |
-| ----- | ------ | -------------- | --------- |
-| 18    | B-1224 | merged         | e2a07cba0 |
-| 19    | B-1226 | running (opus) |           |
+| Slice | Item   | State  | Merge     |
+| ----- | ------ | ------ | --------- |
+| 18    | B-1224 | merged | e2a07cba0 |
+| 19    | B-1226 | merged | 2b898a529 |
 
-**2026-11-30 (fixes-nit, wave 10):** started run-through by the dispatcher; landing mode unchanged (run everything through). dev merged (ce1dd4537). Slices 18 and 19 on opus, no stack. B-1158 (Share useSubmitOnce) stays held: account-security-4 landed, but the move touches `routes/account/verify-email/`, hot for fixes-bug (B-1222). Slice 18: quick check green on 7cf26f928 (189 s). **Open gap:** its criterion "fails without the guard" wasn't shown by a run: the permission classifier denied the agent's command that commented the guard out; not retried by another route. The limiter spy shows Better Auth reached the new address's sender. Tell the user in the landing report. At landing: fold a clause into auth.md, _Changing your email_.
+**2026-11-30 (fixes-nit, wave 10):** started run-through by the dispatcher; landing mode unchanged (run everything through). dev merged (ce1dd4537). Slices 18 and 19 on opus, no stack. B-1158 (Share useSubmitOnce) stays held: account-security-4 landed, but the move touches `routes/account/verify-email/`, hot for fixes-bug (B-1222). Slice 18: quick check green on 7cf26f928 (189 s). **Open gap:** its criterion "fails without the guard" wasn't shown by a run: the permission classifier denied the agent's command that commented the guard out; not retried by another route. The limiter spy shows Better Auth reached the new address's sender. Tell the user in the landing report. At landing: fold a clause into auth.md, _Changing your email_. Slice 19: quick check green on cdbf77f25 (210 s); the bug reproduced on three paths before the fix. Wave's CI next.
 
 **2026-11-29 (fixes-nit, wave 9):** landed as aa5163ed0 through PR #454 (slices 16–17, B-1155, B-1163; merges 5a8df5186, a417a7920). CI `components` green on a3f67fba (run 46320078592); Codex out of credits (`--no-review`); browser `--changed`: none needed. Docs folded by slice 17 (components.md); connectors.md already says the rule. to-test 2026-11-29-1758-fixes-nit.md; report filed. Slice worktrees removed. Slice 17's agent wrote and deleted a stray `.git/null` in the main checkout (told the user in the report). Waiting: B-1158 (Share useSubmitOnce) until account-security-4 lands. Next: the next session checks that hold (ingest, list) and writes wave 10 if anything is free.
 
