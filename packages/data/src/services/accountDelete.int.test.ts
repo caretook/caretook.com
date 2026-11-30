@@ -172,6 +172,9 @@ const busyAccount = async () => {
       assigneeId: me.user.id,
     }),
   )!;
+  // The todo queued a push to the group's connections, which locks them: it finishes
+  // before a test holds those locks in a transaction and waits for `settled` inside it.
+  await settled();
   return { ...w, me, solo, entry, todo };
 };
 
