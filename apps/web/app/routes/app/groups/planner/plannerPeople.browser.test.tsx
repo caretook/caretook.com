@@ -86,7 +86,7 @@ describe("rescheduling", () => {
     // In the move's one transaction, the new event first.
     const event = ops.findIndex((o) => o.op === "PUT" && o.type === "timeline_entry");
     expect(event).toBeLessThan(ops.findIndex((o) => o.type === "timeline_entry_member"));
-    expect(new Set([...copies, ops[event]!].map((o) => o.tx)).size).toBe(1);
+    expect(new Set([...copies, ...ops.slice(event, event + 1)].map((o) => o.tx)).size).toBe(1);
   });
 
   test("a blanked name and a role that doesn't fit aren't copied; someone who left is", async () => {
