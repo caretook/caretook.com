@@ -12,18 +12,18 @@
 
 **Landing mode:** run everything through (started run-through; land each green wave, ask only real questions by `risa ask`). Models: slice 6 sonnet, the rest opus.
 
-**Now:** waves 1 and 2 are landed: wave 1 (slice 1) as 7a57d0111 (PR #475), wave 2 (slice 2, the cheat sheet page) as 067aa83 (PR #476, components green on run 46339261979, layout-offline and first-sync browser checks passed). Codex is out of credits: both landed `--no-review` (review exits 4; do the same next time). Docs folded into assistant.md (10 KB, full: trim before adding). Wave 3 (slices 3, 4, 5, 6) is merged; `risa sync` needed no merge. The run was a flake outside our files (period.browser.test.tsx, run 46341332374), browser checks passed, docs folded, PR #478, Codex out of credits. The first land refused on a docs conflict with dev: synced with `--force` (78728e519); landing again with a components run on the synced tip. **Next:** that landing, the report, `risa rm` slices 3 to 6, rotate, then wave 4 (slice 7). `risa anchors` flags only files earlier slices create. The lean browser suite needs the user's word (never run it unasked): browser checks are `risa browser --changed` only.
+**Now:** waves 1 (7a57d0111, PR #475), 2 (067aa83, PR #476) and 3 (a6d7566b9, PR #478; components green on run 46342256667, layout-offline and first-sync passed) are landed; docs folded (assistant.md and app-shell.md are full: trim before adding), report filed (a611), slice worktrees removed. Codex is out of credits: all landed `--no-review` (review exits 4; do the same next time). Dev can conflict in `docs/domain/app-shell.md`: if land refuses, `risa sync --force`, keep dev's wording and add ours. The dev server at :6173 is wave 3's build (the user is looking at it). **Next:** wave 4, slice 7 (opus; B-1184, already claimed): pass it _Open_'s slice 7 notes. Then land, fold the docs, mark B-896 and B-1184 done, `risa rm quick-entry-4`. `risa anchors` flags only files earlier slices create. The lean browser suite needs the user's word (never run it unasked): browser checks are `risa browser --changed` only.
 
-**Open:** slice 1 added two example lines the user hasn't seen (`new med lisinopril 10 mg tablet`, `add provider Dr Kim cardiology 555-0100`) and all titles and `says` texts: name them in the landing report. The six tips-panel lines are in slice 7 (settled 2026-11-29). Also unseen by the user (slices 3, 5): the help example's text, `Go to the cheat sheet` and `Go to the words`, six card headings on the words page (`wordClusters.ts`); "show words" and the new page names after a go verb are now commands. Slice 7: never import `JotHelpHeader` outside jot/ (it pulls the guide's text into the shell); while the tips show, two "What can I say?" links are in the DOM, so scope tests to `[data-quick-tips-panel]`.
+**Open:** slice 1 added two example lines the user hasn't seen (`new med lisinopril 10 mg tablet`, `add provider Dr Kim cardiology 555-0100`) and all titles and `says` texts: named in wave 3's report (a611). The six tips-panel lines are in slice 7 (settled 2026-11-29). The same for the help example and the words page's six card headings (`wordClusters.ts`). Slice 7: never import `JotHelpHeader` outside jot/ (it pulls the guide's text into the shell); while the tips show, two "What can I say?" links are in the DOM, so scope tests to `[data-quick-tips-panel]`.
 
 | Slice | Wave | State   | Merge into `prd/quick-entry-4` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
 | 1     | 1    | landed  | 065c9e004 (2c89f02b8, febc1bbed)               |
 | 2     | 2    | landed  | f81124603 (849585d26)                          |
-| 3     | 3    | merged  | 087530a0b (0757ffd7c)                          |
-| 4     | 3    | merged  | 25471f04e (8cf310206)                          |
-| 5     | 3    | merged  | e0ed2cf46 (16582750e)                          |
-| 6     | 3    | merged  | 5ec3ec22a (31b19f7ce)                          |
+| 3     | 3    | landed  | 087530a0b (0757ffd7c)                          |
+| 4     | 3    | landed  | 25471f04e (8cf310206)                          |
+| 5     | 3    | landed  | e0ed2cf46 (16582750e)                          |
+| 6     | 3    | landed  | 5ec3ec22a (31b19f7ce)                          |
 | 7     | 4    | planned |                                                |
 
 ## Decisions every slice follows
