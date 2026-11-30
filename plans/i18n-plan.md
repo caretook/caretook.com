@@ -10,28 +10,28 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): wave 1 landed in `dev` as 751fd1eb4 (PR #506, tier full; `--no-review`, Codex out of credits; report filed). Docs folded (auth.md is full, so the cookie is in i18n.md). **Wave 2 (2026-11-30): slice 2 merged as 0896cbaf1, over budget and incomplete: the rest is slice 12 (wave 3, before the sweeps). Full CI green on c4e37e20f (run 46378093198); browser checks phase2, roundtrip, app-shell, layout-offline, sign-in, invites and ui all pass; PR #507, Codex out of credits. Landing now with `--no-review`; check with `pnpm log dev`. Not landed yet.** Registry row `alone`. B-209 stays claimed (done only after slice 11); B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 (751fd1eb4, PR #506) and 2 (421dfffbe, PR #507, tier full, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded. No slice in flight.** Registry row `alone`. B-209 stays claimed (done only after slice 11); B-378 goes with slice 11.
 
-**Next steps:** (1) once wave 2 is landed: its report if not filed, `risa rm i18n-2`, rotate. (2) The wave boundary (`ingest`, `doctor`, `list`, `risa sync`), then slice 12 (opus). (3) Before wave 4: the newer areas' owners, the sizes of slices 3 to 7.
+**Next steps:** (1) the wave boundary: `risa backlog ingest`, `doctor`, `list`; `risa sync`. (2) Slice 12 (opus; blocked by nothing left). (3) Before wave 4: the newer areas' owners, the sizes of slices 3 to 7 (each over-budget one goes back to the planner).
 
-**Slice 2's deviations (2026-11-30):** Zod messages stay English and the display finds the Spanish by matching the English (`messageKey.ts`): the PRD says keys. Decided 2026-11-30 (skeptic: decide; filed for the user's veto): kept, on condition of slice 12's schema-message test. The PRD is corrected. Not run by the agent: existing component and integration tests, browser checks. The agent built once on d3fd0a67b: entry/root/app gzip 132,845/143,426/390,373 (app has 2,581 left). Not accepted as done: plurals and concatenation, locales outside the helpers, label maps no screen asks for.
+**Slice 2 (2026-11-30):** validation messages stay English, matched at display (skeptic: decide, a644). Not accepted as done, so slice 12's: plurals and concatenation, locales outside the helpers, label maps no screen asks for. Review list: its medical (code status, Bristol, discontinued, hospice), gendered and consent wording.
 
 **For the sweeps:** only `Field`, `CheckField`, `ChoiceGroup`, `DateTimeField`, error `Message`s (`useMessageText`) and `errorText` translate a message; one shown any other way stays English. `routes/app/groups/timeline/formIssues.ts` writes its own (slice 4).
 
-**Open from wave 1:** not run: `phase2 roundtrip live-notes ui` and the lean suite (never `--suite` without asking; name the checks, one `risa browser <name>` a run). Unchecked: a signed-in `/app` from a service-worker shell cached in the other language. Unwritten tests: the preference at a real sign-in, sign-out, the 4 s wait, `ignoreVary`. Bundle after slice 1 (entry/root/app gzip): 132,141/142,725/385,724; ceilings 139,984/148,730/392,954 (slice 11 compares).
+**Open:** not run: the lean suite, `live-notes` (never `--suite` without asking; one `risa browser <name>` a run). Unchecked: a signed-in `/app` from a service-worker shell cached in the other language. Unwritten tests: the preference at a real sign-in, sign-out, the 4 s wait, `ignoreVary`. Bundle (entry/root/app gzip): 132,845/143,426/390,373, ceilings 139,984/148,730/392,954; before slice 2, 132,141/142,725/385,724.
 
 **Spanish to review:** `signIn.title` (infinitive) and `heading` (imperative), "venció", "aplicación de autenticación", `signInSent`, `passwordChanged`; glossary terms (persona a tu cuidado, cronología, ronda, Planificador, observador, libreta de cuidado).
 
-**Rulings on slice 1 (2026-11-30):** sign-in, its second step and `AuthCard` are slice 1's; the bodies of join, invite, reset and verify go to slice 3. `/sign-in` is client-only, so the server can only send `lang`, the title and the fallback's text in Spanish; the e2e step asserts that, then the hydrated Spanish page (say so in the landing report). `lang` stays `en` on marketing and `/admin` for now. English text ships with its screen (a `useText(namespace)` hook), only `common` in the entry. Spanish chunks stay out of the service worker's install list. `eslint-plugin-i18next` works (`text-guard.mjs`), kept.
+**Rulings on slice 1:** the bodies of join, invite, reset and verify go to slice 3. `lang` stays `en` on marketing and `/admin` for now. Spanish chunks stay out of the service worker's install list.
 
-**For slice 2 (found by slice 1):** a language switch that fails signed out says nothing, and the choice is saved before its text loads; Settings can show a language the page isn't in. Add a message, and save after applying. The settings entry, the title suffix and the save messages for Language are English: slice 3. `AppLoading` needs a hydration plan for cached shells.
+**For slice 3:** the settings entry, the title suffix and the save messages for Language are English. `AppLoading`'s words (`STARTUP_WORDS`) are English in every shell; translating them needs a hydration plan (start from the shell's own `<html lang>`, then switch).
 
 **Plan drift (the plan is from 2026-11-21; 8,821 commits since).** Commands it names: `pnpm prd …` is now `risa …`. "Appointment" is "Event" on screens. Areas newer than the plan, owner to settle before wave 3 (slice 7 takes "any remaining `/app` route" by default): `booklet`, `tags`, `setup` and the getting-started card, `jot`, `care-periods`, account security, the connectors' consent screens. Recheck sizes of slices 3 to 7 before spawning; a slice over budget goes back to the planner. Slice 8's migration is generated on the base then.
 
 | Slice | Wave | State        | Merge into `prd/i18n` (slice commits) |
 | ----- | ---- | ------------ | ------------------------------------- |
 | 1     | 1    | landed       | 2011a9c90 (ae4155442..70e6d4252)      |
-| 2     | 2    | merged, part | 0896cbaf1 (4ead1f67e..d3fd0a67b)      |
+| 2     | 2    | landed, part | 0896cbaf1 (4ead1f67e..d3fd0a67b)      |
 | 3     | 4    | not started  |                                       |
 | 4     | 4    | not started  |                                       |
 | 5     | 4    | not started  |                                       |
