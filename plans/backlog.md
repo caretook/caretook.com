@@ -332,11 +332,11 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1212 | change | landed | fixes-ui | prd/fixes-ui | Marketing copy: home, FAQ and About say you delete your account yourself in Settings, not by writing to us |
 | B-1213 | change | ready | fixes-ui | prd/fixes-ui | Marketing: Join the waitlist (header and hero) scrolls smoothly to the form instead of jumping |
 | B-1214 | bug | landed | fixes-bug | prd/fixes-bug | Medication delete may leave its page open when the live query reports it before the action answers (MedicationStatusActions' onDone) |
-| B-1215 | bug | in-progress | fixes-bug | prd/fixes-bug | Medication page: after a refused Delete, someone else's later delete sends you to the list silently instead of saying it was deleted |
+| B-1215 | bug | ready | fixes-bug | prd/fixes-bug | Medication page: after a refused Delete, someone else's later delete sends you to the list silently instead of saying it was deleted |
 | B-1216 | bug | ready | fixes-ui | prd/fixes-ui | Primary icons on a primary tint or a dark card are under 3:1 in dark |
 | B-1217 | change | ready | fixes-ui | prd/fixes-ui | The checked feeling tile looks quieter than its unchecked neighbours in dark |
-| B-1218 | bug | in-progress | fixes-bug | prd/fixes-bug | Todo page: after a refused Delete or skip, someone else's later delete sends you to the list silently instead of saying it was deleted |
-| B-1219 | bug | ready | fixes-bug | prd/fixes-bug | CI's hang watchdog keeps a stray timer for a file run in two zone projects, failing the shard once it passes 300 s |
+| B-1218 | bug | ready | fixes-bug | prd/fixes-bug | Todo page: after a refused Delete or skip, someone else's later delete sends you to the list silently instead of saying it was deleted |
+| B-1219 | bug | landed | fixes-bug | prd/fixes-bug | CI's hang watchdog keeps a stray timer for a file run in two zone projects, failing the shard once it passes 300 s |
 | B-1220 | bug | triaged | fixes-bug |  | Deleted medication's page still shows Edit and the actions menu, Delete included |
 | B-1221 | bug | triaged | fixes-ui |  | Marketing jump links' hover text (text-primary) is under 4.5:1 in dark |
 
@@ -1923,10 +1923,10 @@ The legal pages (privacy, terms, health-data-privacy) are NOT part of this: B-35
 
 ### B-1215 · bug · Medication page: after a refused Delete, someone else's later delete sends you to the list silently instead of saying it was deleted
 
-- status: in-progress
+- status: ready
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: cfa8cdba0
 
 - 2026-11-29 (prd/fixes-bug): Found reading in fixes-bug slice 140, not tested: medication/route.tsx sets removedHere when Delete is sent and never clears it after a refusal. Clear it when the write is refused.
 - 2026-11-29 (prd/fixes-bug): Left after slice 141, by reading: a refusal is missed (the flag stays set) if the dialog is cancelled mid-write and another opened (fetcher.reset), Restart is sent mid-write, or the person becomes a viewer mid-write. The window is one local write.
@@ -1952,16 +1952,16 @@ The legal pages (privacy, terms, health-data-privacy) are NOT part of this: B-35
 
 ### B-1218 · bug · Todo page: after a refused Delete or skip, someone else's later delete sends you to the list silently instead of saying it was deleted
 
-- status: in-progress
+- status: ready
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: 84a23c32e
 
 - 2026-11-29 (prd/fixes-bug): Found reading for fixes-bug wave 55 (sibling of B-1215, a different screen), not tested: todo/route.tsx sets removedHere from TodoMenu's onDelete before the local write (remove and skip) and never clears it when the write is refused or throws.
 
 ### B-1219 · bug · CI's hang watchdog keeps a stray timer for a file run in two zone projects, failing the shard once it passes 300 s
 
-- status: ready
+- status: landed
 - prd: fixes-bug
 - owner: prd/fixes-bug
 - commit: b6c924f3b
