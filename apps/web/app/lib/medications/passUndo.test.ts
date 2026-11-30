@@ -33,14 +33,10 @@ vi.mock("~/lib/sync", () => ({ getSync: () => "db" }));
 vi.mock("~/lib/assistant/quickEntry.sync", () => ({ removeEntries: writes.removeEntries }));
 vi.mock("~/lib/medications/medications.sync", () => ({
   removeDoses: writes.removeDoses,
-  toMedicationEntry: (row: { id: string }) => ({ id: row.id, details: { note: `note ${row.id}` } }),
-  isDoseEntry: () => true,
+  liveDoses: (_db: unknown, ids: string[]) =>
+    Promise.resolve(ids.map((id) => ({ id, details: { note: `note ${id}` } }))),
 }));
 vi.mock("~/lib/medications/passLogs.sync", () => ({ restorePassLog: writes.restorePassLog }));
-vi.mock("~/lib/timeline/timeline.sync", () => ({
-  readRows: (_db: unknown, query: { params: [string] }) =>
-    Promise.resolve((JSON.parse(query.params[0]) as string[]).map((id) => ({ id }))),
-}));
 vi.mock("~/lib/timeline/entryMemberNames.sync", () => ({
   typedNames: (_db: unknown, ids: string[]) =>
     Promise.resolve(ids.slice(0, 1).map((entryId) => ({ id: "n1", entryId, name: "Rosa" }))),

@@ -15,7 +15,6 @@
 
 import type { Words } from "@caretook/data/i18n";
 import type { RecentAction, UndoResult } from "~/lib/app-shell/recentActions";
-import type { EntryRow } from "~/lib/timeline/timeline.sync";
 
 import { entries, medications } from "@caretook/data/i18n";
 import {
@@ -125,23 +124,14 @@ export async function removeOffered(
  * are left alone.
  */
 export async function removeRestorable(groupId: string, doseIds: readonly string[]): Promise<UndoResult> {
-  const [sync, meds, logs, timeline, members] = await Promise.all([
+  const [sync, meds, logs, members] = await Promise.all([
     import("~/lib/sync"),
     import("~/lib/medications/medications.sync"),
     import("~/lib/medications/passLogs.sync"),
-    import("~/lib/timeline/timeline.sync"),
     import("~/lib/timeline/entryMemberNames.sync"),
   ]);
   const db = sync.getSync();
-  const rows = await timeline.readRows<EntryRow>(db, {
-    sql: `SELECT * FROM timeline_entry
-          WHERE id IN (SELECT value FROM json_each(?)) AND kind = 'dose' AND deleted_at IS NULL`,
-    params: [JSON.stringify(doseIds)],
-  });
-  const doses = rows.flatMap((row) => {
-    const entry = meds.toMedicationEntry(row);
-    return entry && meds.isDoseEntry(entry) ? [entry] : [];
-  });
+  const doses = await meds.liveDoses(db, doseIds);
   if (!doses.length) return { ok: true };
   const ids = doses.map((dose) => dose.id);
   // Kept before the delete: it scrubs a dose's words and the names on it.
