@@ -4,7 +4,7 @@ import type { TabParts } from "./tabLook";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { keepTabInView, TAB_BAR, TabContent, tabClass, tabName } from "./tabLook";
+import { TAB_BAR, TabContent, tabClass, tabName, useTabBar } from "./tabLook";
 
 export type FormTab = TabParts & {
   /** Stable and unique among the tabs (it keys the tab and its panel). */
@@ -49,8 +49,8 @@ const invalidPanels = (root: HTMLElement) =>
 const same = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((id) => b.has(id));
 
 /**
- * A form's tabs: the page tabs' look (`TabNav`'s bar, sections and current
- * fill, `tabLook.tsx`) as an ARIA tablist whose panels switch in place, with
+ * A form's tabs: the page tabs' look (`TabNav`'s bar, tabs and sliding
+ * pill, `tabLook.tsx`) as an ARIA tablist whose panels switch in place, with
  * no navigation. Arrow keys (and Home, End) move between the tabs and select
  * as they go; only the selected tab is in the Tab order.
  *
@@ -65,7 +65,7 @@ const same = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].eve
  * while its panel holds a field that failed native validation (until each is
  * fixed) or one marked `aria-invalid="true"`, or when its `error` says so; its
  * content marker when `hasContent` says so (a caller's own rule, such as "a
- * saved value is on this tab"). `accent` tints the current tab and counts;
+ * saved value is on this tab"). `accent` tints the current pill and the counts;
  * `className` is for the outer element only.
  */
 export function FormTabs({
@@ -98,7 +98,7 @@ export function FormTabs({
   // Panels with a field that failed native validation, and with one marked aria-invalid.
   const [nativeErrors, setNativeErrors] = useState<ReadonlySet<string>>(new Set());
   const [markedErrors, setMarkedErrors] = useState<Set<string>>(new Set());
-  useLayoutEffect(() => keepTabInView(bar.current, index), [index]);
+  useTabBar(bar, index, label);
 
   const tabId = (id: string) => `${base}-tab-${id}`;
   const panelId = (id: string) => `${base}-panel-${id}`;
@@ -198,11 +198,11 @@ export function FormTabs({
               aria-controls={panelId(tab.id)}
               tabIndex={isCurrent ? 0 : -1}
               aria-label={tabName(parts)}
-              className={tabClass(isCurrent, accent)}
+              className={tabClass(isCurrent)}
               onClick={() => setSelectedId(tab.id)}
               onKeyDown={onKeyDown}
             >
-              <TabContent {...parts} accent={accent} />
+              <TabContent {...parts} accent={accent} current={isCurrent} />
             </button>
           );
         })}
