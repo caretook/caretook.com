@@ -18,6 +18,7 @@ import { clearUndo } from "~/lib/medications/passUndo";
 import { forgetRecentLines, recordLine } from "~/lib/assistant/recentLines";
 import * as timeline from "./route";
 import { chooseEasyMode } from "./timelineWorld";
+import { textContrast } from "../../../../../test/contrast";
 import { found, waitUntil } from "../../../../../test/found";
 import { addDays, localDate, dayInZone, timeInZone } from "@caretook/data/domain";
 
@@ -53,12 +54,13 @@ const MEDS = [EVENING, inEvening("Lisinopril"), inEvening("Metformin")];
 const hoursAhead = (h: number) => at(new Date(Date.now() + h * 3_600_000));
 const VISIT = fx.event({ title: "Visit with Dr. Lark", occurredAt: hoursAhead(26) });
 
-const open = (role: GroupRole, fixtures: Fixture[] = [...MEDS, VISIT]) => {
+const open = (role: GroupRole, fixtures: Fixture[] = [...MEDS, VISIT], theme?: "light" | "dark") => {
   chooseEasyMode();
   return renderWithDevice({
     route: ROUTES,
     url: URL,
     role: null,
+    theme,
     fixtures: [fx.member({ userId: TEST_USER.id, role }), ...fixtures],
   });
 };
@@ -283,3 +285,13 @@ describe("the next appointment opens the next five upcoming items", () => {
     await expect.poll(() => list()?.querySelector("[data-easy-upcoming-all]")?.textContent).toBe("See all");
   });
 });
+
+test.each(["light", "dark"] as const)(
+  "the heading's icon reads at 3:1 on what it sits on (%s)",
+  async (theme) => {
+    await open("caretaker", [...MEDS, VISIT], theme);
+    const icon = await found(() => now()?.querySelector("h2 svg"));
+    const contrast = textContrast(icon);
+    expect(contrast).toBeGreaterThanOrEqual(3);
+  },
+);

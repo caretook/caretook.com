@@ -14,7 +14,7 @@ export function MedicationIcon({ muted = false, className = "" }: { muted?: bool
   return (
     <span
       aria-hidden="true"
-      className={`grid size-8 shrink-0 place-items-center rounded-full ${muted ? "bg-base-200 text-faint" : "bg-primary/15 text-primary"} ${className}`.trim()}
+      className={`grid size-8 shrink-0 place-items-center rounded-full ${muted ? "bg-base-200 text-faint" : "bg-primary/15 text-primary-ink"} ${className}`.trim()}
       data-medication-icon=""
     >
       <MEDICATION_GLYPH className="size-4" />

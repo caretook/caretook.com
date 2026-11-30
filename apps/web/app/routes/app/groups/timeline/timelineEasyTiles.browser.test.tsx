@@ -180,7 +180,15 @@ describe("each tile's sheet saves an entry, offline", () => {
       await devtools().send("Emulation.setEmulatedMedia", { features: [] });
     });
 
-    test("a checked face's text clears 4.5:1 at rest, hovered and focused, its edge marking it too", async () => {
+    /** A theme token's colour, as painted. */
+    const token = (name: string) =>
+      rgba(getComputedStyle(document.documentElement).getPropertyValue(`--color-${name}`));
+    const fill = (el: Element) => rgba(getComputedStyle(el).backgroundColor);
+    const ink = (el: Element) => rgba(getComputedStyle(el).color);
+    const edge = (el: Element) => rgba(getComputedStyle(el).borderTopColor);
+
+    /** The sheet open with 4 really checked: its tile and the unchecked 5's. */
+    const openScale = async () => {
       // No fades: a state's colours are read the moment it starts.
       await devtools().send("Emulation.setEmulatedMedia", {
         features: [{ name: "prefers-reduced-motion", value: "reduce" }],
@@ -195,23 +203,50 @@ describe("each tile's sheet saves an entry, offline", () => {
       const tile = radio.element().closest("label");
       const other = sheet.getByRole("radio", { name: "5, unwell" }).element().closest("label");
       if (!tile || !other) throw new Error("no tile");
-
       await userEvent.hover(sheet.getByRole("button", { name: "Add to timeline" }));
       expect(tile.matches(":hover")).toBe(false);
-      const rest = textContrast(tile);
-      const edge = (el: Element) => rgba(getComputedStyle(el).borderTopColor);
+      expect(tile.getAnimations({ subtree: true })).toHaveLength(0);
+      return { radio, tile, other };
+    };
+
+    test("a checked face is filled, its text 4.5:1 on the fill, at rest, focused, hovered and pressed", async () => {
+      const { radio, tile, other } = await openScale();
+      const look = () => ({ fill: fill(tile), ink: ink(tile), contrast: textContrast(tile) });
+
+      const rest = look();
       expect(edge(tile), "the chosen edge differs").not.toEqual(edge(other));
       await userEvent.keyboard("{ArrowRight}{ArrowLeft}");
       await expect.element(radio).toBeChecked();
       expect(tile.matches(":has(:focus-visible)")).toBe(true);
-      const focused = textContrast(tile);
+      const focused = look();
       await userEvent.hover(tile, { force: true });
       expect(tile.matches(":hover")).toBe(true);
-      const hovered = textContrast(tile);
-      for (const [state, contrast] of Object.entries({ rest, focused, hovered })) {
-        expect.soft(contrast, `${state}, ${theme}`).toBeGreaterThanOrEqual(4.5);
+      const hovered = look();
+      const presses: ReturnType<typeof look>[] = [];
+      tile.addEventListener("mousedown", () => {
+        if (tile.matches(":active")) presses.push(look());
+      });
+      await userEvent.click(tile, { force: true });
+      expect(presses).toHaveLength(1);
+
+      expect(rest.fill, `fill at rest, ${theme}`).toEqual(token("primary"));
+      expect(focused.fill, `fill focused, ${theme}`).toEqual(token("primary"));
+      const states = { rest, focused, hovered, pressed: presses[0] };
+      for (const [state, seen] of Object.entries(states)) {
+        expect.soft(seen?.fill[3], `opaque fill ${state}, ${theme}`).toBe(1);
+        expect.soft(seen?.ink, `text ${state}, ${theme}`).toEqual(token("primary-content"));
+        expect.soft(seen?.contrast, `${state}, ${theme}`).toBeGreaterThanOrEqual(4.5);
       }
-      expect.soft(textContrast(other), `unchecked, ${theme}`).toBeGreaterThanOrEqual(4.5);
+      const face = tile.querySelector("svg");
+      expect(face && rgba(getComputedStyle(face).stroke), "the face").toEqual(token("primary-content"));
+    });
+
+    test("an unchecked face stays outlined: no fill, its edge and text the page's text colour", async () => {
+      const { other } = await openScale();
+      expect(fill(other)[3]).toBe(0);
+      expect(edge(other)).toEqual(token("base-content"));
+      expect(ink(other)).toEqual(token("base-content"));
+      expect(textContrast(other), `unchecked, ${theme}`).toBeGreaterThanOrEqual(4.5);
     });
   });
 

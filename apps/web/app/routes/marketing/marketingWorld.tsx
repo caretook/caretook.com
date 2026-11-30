@@ -1,3 +1,6 @@
+import { useEffect } from "react";
+import { ScrollRestoration, useNavigate } from "react-router";
+
 import type { DeviceOptions, RouteModule } from "../../../test/device";
 
 import { renderWithDevice } from "../../../test/device";
@@ -35,15 +38,41 @@ const OUTSIDE: [string, RouteModule][] = [
   [MARKETING_LINKS.join, { default: () => <p>Join stand-in</p> }],
 ];
 
-/** Open a marketing page at `url` (a path, with any search). The device is offline unless `api` answers. */
-export const openMarketing = (url: string, options: Omit<DeviceOptions, "route" | "url" | "element"> = {}) =>
+let navigate: ReturnType<typeof useNavigate> | undefined;
+function BackProbe() {
+  const go = useNavigate();
+  useEffect(() => {
+    navigate = go;
+  }, [go]);
+  return null;
+}
+/** Back, as the browser's button does it (with `scrolls`: the test device's history is in memory). */
+export const goBack = () => navigate?.(-1);
+
+/** The layout with root.tsx's `ScrollRestoration` after it, as there: it does the scroll to a hash. */
+const scrollingLayout: RouteModule = {
+  ...layout,
+  default: () => (
+    <>
+      <BackProbe />
+      <layout.default />
+      <ScrollRestoration />
+    </>
+  ),
+};
+
+/** Open a marketing page at `url` (a path, with any search). The device is offline unless `api` answers; `scrolls` adds the site's scrolling between pages and to hashes. */
+export const openMarketing = (
+  url: string,
+  { scrolls, ...options }: Omit<DeviceOptions, "route" | "url" | "element"> & { scrolls?: boolean } = {},
+) =>
   renderWithDevice({
     ...options,
     route: [
       {
         id: "marketing",
         path: "/",
-        module: layout,
+        module: scrolls ? scrollingLayout : layout,
         loaderData: { siteUrl: SITE_URL },
         children: PAGES.map(([path, module]) => ({ path, module })),
       },

@@ -54,7 +54,7 @@ export function EasyNow({
     >
       {shows && (
         <h2 className={EASY_HEADING}>
-          <CalendarClock aria-hidden="true" className={`text-primary ${ICON_LG}`} />
+          <CalendarClock aria-hidden="true" className={`text-primary-ink ${ICON_LG}`} />
           Upcoming
         </h2>
       )}
