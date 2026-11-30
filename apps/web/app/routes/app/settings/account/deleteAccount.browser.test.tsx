@@ -10,7 +10,7 @@ import * as account from "./route";
 import { BLOCKERS_FAILED, DELETE_UNANSWERED } from "./useDeleteAccount";
 import { apiCalls, refusal } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
-import { found, waitUntil } from "../../../../../test/found";
+import { waitUntil } from "../../../../../test/found";
 import { TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures";
 
 // The Delete my account card: the groups in the way with a way to each one's

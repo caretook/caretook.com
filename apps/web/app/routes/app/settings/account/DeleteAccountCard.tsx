@@ -67,7 +67,7 @@ export function DeleteAccountCard({ userId, email }: { userId: string; email: st
         {online && loadFailed && (
           <>
             <Message tone="warning">{BLOCKERS_FAILED}</Message>
-            <Button onClick={() => void retry()}>Try again</Button>
+            <Button onClick={retry}>Try again</Button>
           </>
         )}
         <Message tone="error">{!blocked && error}</Message>

@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSubmit } from "react-router";
 import { checkSessionNow } from "~/lib/auth/session";
 import { toActionResult } from "~/lib/core/api";
@@ -47,23 +47,25 @@ export function useDeleteAccount(userId: string, online: boolean) {
   const [error, setError] = useState<string | null>(null);
   // An attempt the server never answered may have deleted the account.
   const unsure = useRef(false);
-  // Only the latest load counts, so a slow one never replaces a newer one's answer.
-  const latest = useRef(0);
-
-  const load = useCallback(async () => {
-    const turn = ++latest.current;
-    const found = await rpc.account.deleteBlockers().catch(() => null);
-    if (turn !== latest.current) return;
-    setLoadFailed(found === null);
-    if (found) setBlockers(found);
-  }, []);
+  // Each change checks the groups again.
+  const [turn, setTurn] = useState(0);
+  const reload = () => setTurn((n) => n + 1);
 
   useEffect(() => {
-    if (online) void load();
+    if (!online) return;
+    let current = true;
+    rpc.account.deleteBlockers().then(
+      (found) => {
+        if (!current) return;
+        setBlockers(found);
+        setLoadFailed(false);
+      },
+      () => current && setLoadFailed(true),
+    );
     return () => {
-      latest.current++;
+      current = false;
     };
-  }, [online, load]);
+  }, [online, turn]);
 
   const signOut = () => submit(null, { method: "post", action: "/sign-out" });
 
@@ -79,7 +81,7 @@ export function useDeleteAccount(userId: string, online: boolean) {
       if (gone) return void (await signOut());
       unsure.current ||= unanswered(e);
       setError(refusalMessage(e));
-      if (refusalCode(e) === "accountDeletionService:lastOwner") await load();
+      if (refusalCode(e) === "accountDeletionService:lastOwner") reload();
       // Signed out elsewhere, nothing deleted: unsent changes are kept, as any ended session's are.
       if (signedOut) await checkSessionNow(userId);
       setBusy(false);
@@ -88,5 +90,5 @@ export function useDeleteAccount(userId: string, online: boolean) {
     await signOut();
   };
 
-  return { blockers, loadFailed, retry: load, busy, error, remove };
+  return { blockers, loadFailed, retry: reload, busy, error, remove };
 }
