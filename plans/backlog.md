@@ -318,6 +318,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1198 | bug | in-progress | fixes-bug | prd/fixes-bug | A server render error thrown in a Suspense boundary on the first pass is logged in no mode |
 | B-1199 | bug | triaged | data-rights-3 |  | A very large data export may exceed the hosting platform's response size limit (account.export returns the whole file in one JSON answer) |
 | B-1200 | change | triaged | hosting |  | Native download of the data export: an <a download> on a blob URL may need a native save or share in Capacitor |
+| B-1201 | bug | triaged | fixes-bug |  | Mail being sent when its group is deleted can be sent again after the deletion, and skipped invite mail keeps its body until the purge |
 
 ## Items
 
@@ -1740,3 +1741,12 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 - commit:
 
 - 2026-11-29 (prd/data-rights-2): data-rights-2 slice 4; goes with Capacitor readiness (B-325, B-564).
+
+### B-1201 · bug · Mail being sent when its group is deleted can be sent again after the deletion, and skipped invite mail keeps its body until the purge
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-29 (prd/fixes-bug): From slice fixes-bug/133 (rest of B-1191), by reading: skipGroupMail takes only pending rows, so a sending row with a stale claim, or a failed send going back to pending, can go out after the deletion. Skipping sending rows as well loses the send's record (providerMessageId, bounces) and the blanking deliverDue does for sensitive mail (groupInvite, ownerInvite). Pending ones skipped at deletion keep their body for 30 days too, against ops/data-copies.md; packages/data can't read the registry's sensitive flag. See how data-rights-2's emptyMail does both. Also: the purge's undated statement is unmeasured (no EXPLAIN run; updated_at has no index).
