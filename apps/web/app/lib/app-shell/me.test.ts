@@ -638,11 +638,18 @@ describe("the order of sends", () => {
     expect(pending()).toBeNull();
   });
 
-  it("a lost session still rejects and keeps the change pending", async () => {
-    const lost = new ORPCError("UNAUTHORIZED");
-    api.updatePreferences.mockRejectedValueOnce(lost);
-    await expect(saveSettings(USER, CARDS)).rejects.toBe(lost);
+  it("a lost session keeps the change pending, and says so as offline does", async () => {
+    api.updatePreferences.mockRejectedValueOnce(new ORPCError("UNAUTHORIZED"));
+    expect(await saveSettings(USER, CARDS)).toBe("pending");
     expect(pending()).toEqual(CARDS);
+    expect(cachedSettings(USER).timelineView).toBe("cards");
+
+    // After the next sign-in it's sent.
+    api.updatePreferences.mockResolvedValue({});
+    api.get.mockResolvedValue(serverSettings("cards"));
+    await loadSettings(request, USER);
+    await vi.waitFor(() => expect(pending()).toBeNull());
+    expect(sent()).toEqual([CARDS, CARDS]);
   });
 
   it.each(["before", "after"])("shows the newer value when me.get answers %s its save", async (when) => {
