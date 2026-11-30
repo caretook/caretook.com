@@ -26,7 +26,9 @@ services:
       retries: 15
 
   # PowerSync: replicates Postgres into per-user sync buckets and streams them
-  # to clients (see powersync/). Production uses PowerSync Cloud.
+  # to clients (see powersync/). Production uses PowerSync Cloud. On a new stack
+  # `pnpm datastore:start` starts it after the migrations: one that finds no
+  # publication waits 30 s before it looks again, with nothing to sync until then.
   powersync:
     image: journeyapps/powersync-service:1.28.3
     command: ["start", "-r", "unified"]
