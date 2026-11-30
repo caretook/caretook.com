@@ -19,10 +19,16 @@ Notes for every wave:
 
 - Run checks with `NODE_OPTIONS=--max-old-space-size=6144` until B-576 is confirmed fixed.
 
+**Ninth session (2026-11-29), wave 32:** dev merged in first. Slices 137-140 on opus. B-1157 waits for onboarding-3 (timeline hot files). Landing mode: run everything through.
+
 **Hand-over (2026-11-29, eighth session):** none in flight (slice table below). **Wave 31 landed 2026-11-29** as dev 2a75ebbdb through PR #449 (`--no-review`: Codex out of credits), CI components green on the synced tip (run 46315183818, 67ccdece; pre-sync 46314561121, 3ae991a6). Slices 134 (B-1150 booklet contacts: Call first and Care team as the two columns; opus, 8ad4bd111), 135 (B-1153 Viewers see no Jot tab, corner button or keys, gated on `canLog` in `layout/route.tsx`; opus, c4c7a9687), 136 (B-1154 `:root[data-pull]` moves the frame by `--pull-y`, `app.css`; opus). Browser sign-in, session-end, ui pass; `pnpm datastore:reset` after the sync (migrations 0058, 0059) was refused by the permission classifier, not run. to-test/2026-11-29-1707-fixes-ui.md; report a573 filed. Docs folded into booklet, app-shell (app-shell at budget). Slice worktrees removed. **Next: B-1157 (hide the empty Timeline's 'Add an entry' button from Viewers),** triaged into fixes-ui by this session. Browser checks: one check per `risa browser` call. Landing mode: run everything through.
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+| Slice | Item   | State | Merge |
+| ----- | ------ | ----- | ----- |
+| 137   | B-1168 | ready |       |
+| 138   | B-1161 | ready |       |
+| 139   | B-1171 | ready |       |
+| 140   | B-1172 | ready |       |
 
 **Wave 28 landed 2026-11-29** as dev adfa136 through PR #432. Slices 124 (B-1126 centred `Sheet` inside `useViewportInsets`; opus, fcc309488), 125 (B-1128 `openQuickEntry` `flushSync` + focus in the tap; opus, a446723f5), 126 (B-1136 pull spinner at the top, `html` primary while pulled; opus, 090242e73), 127 (B-1138 fixed header shrinking on scroll, `--app-header-h`; opus, 35680bf84, CI fix 2a6d4f999 for `staff` and `timelineBlank`), 128 (B-1139 toast region placement; opus, 6ba81b705), 129 (B-1140 `useQuickEntryWarm`/`useQuickEntryReads`, ~11 live reads held per group page after idle; opus, 660c44e22). Browser `--changed`: 4/4 pass after `datastore:reset` (no `--suite`). Slice worktrees removed.
 
@@ -2029,3 +2035,62 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain
 - [ ] The spinner sits above the header in the revealed space, not under it.
 - [ ] Off standalone or with no pull, nothing moves; reduced motion behaves as before.
 - [ ] Existing `pullToRefresh`, `headerSticky`, `frame` and `tabBarKeyboard` tests pass.
+
+## Wave 32 (written 2026-11-29 by the orchestrator, from the triaged fixes-ui items)
+
+Slices 137, 138, 139, 140. All four run at once; no migration, no new dependency. B-1157 waits (onboarding-3's hot files). Each slice keeps out of `routes/app/groups/timeline/` and `routes/app/groups/layout/`.
+
+## Slice 137: Tabs match the phone footer nav (B-1168)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/ui-kit.md · Tests: component · Check: apps/web/app/components/ui/TabNav.browser.test.tsx
+
+**Problem.** The user (2026-11-29) asked for the tabs to match the phone footer nav, and approved option A of a mockup ("A is the way"; "Build it as is" on pass 3). Mockup: `/Users/bo/git/caretook/caretook.com/.local/tabs-redesign/pass-1.html` (gitignored; read it by that path, and go by its first section, pass 3). The full approval trail is in `risa backlog show B-1168`.
+
+**Build.** In `components/ui/tabLook.tsx` where possible, with `TabNav` and `FormTabs`, so all the places follow: a 48px, fully rounded bar with a 2px edge, the solid `--tab-bar-surface` (no glass, no blur) and the footer nav's shadow. The current tab is a pill inset 4px that slides (`--motion`; no slide under reduced motion): the accent's soft fill where a section passes one, else `--nav-current-fill` (sign-in, forms, Easy roles). **Selected text and icon are black in light (base-content) and white in dark on every tab bar, accented or not; only the pill carries colour.** This replaces every earlier ink line in the item (no accent ink, no primary, no `--nav-current-ink`). Reuse the footer nav's variables and, where it fits, its pill mechanism (`TabBar` in `routes/app/layout/SectionNav.tsx`). Keep labels, counts, markers, sideways scroll (the pill scrolls with its tab, and `keepTabInView` still finds the tab), the focus ring, 44px targets and print. Full width with equal tabs on phones, fit to its tabs from `sm`. Update the comments this reverses. Docs are folded in by the orchestrator.
+
+**Acceptance criteria.**
+
+- [ ] Component tests: the current tab's pill is inset 4px in the bar, moves to another tab when it becomes current, scrolls with its tab, and has no transition under reduced motion, for `TabNav` and `FormTabs`.
+- [ ] Contrast test in both themes: selected text is base-content in light and white in dark, with and without an accent, and reads on the pill at 4.5:1 or more.
+- [ ] Tabs stay 44px or taller; existing TabNav, FormTabs, gallery, sign-in and section tests pass (update only those that assert the old look).
+- [ ] The mockup was never checked rendered: check the built tabs on `/dev/ui` (the gallery browser test, or a rendered capture) in both themes, and say in the hand-off what you saw.
+
+## Slice 138: The locked sign-in says it's locked (B-1161)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/auth.md · Tests: unit | component · Check: apps/web/app/routes/sign-in.browser.test.tsx
+
+**Problem.** Better Auth's two-factor lock answers 429 with code `ACCOUNT_TEMPORARILY_LOCKED` and lasts 15 minutes, but the sign-in's two-factor step shows `requestFailure`'s generic rate-limit text ("Wait a minute, then try again").
+
+**Build.** A message of its own in `apps/web/app/lib/auth/authMessages.ts` for that code, told before the generic 429, in plain words: too many wrong codes, wait 15 minutes and try again. Confirm the code and the duration in the installed Better Auth and `packages/auth` (read only: don't edit `packages/auth`, fixes-bug's hot area). Don't name the account or say whether it exists. The other callers of `requestFailure` follow if they can meet the code; a plain 429 keeps today's text.
+
+**Acceptance criteria.**
+
+- [ ] Unit test (`authMessages.test.ts`): the code gives the new message, another 429 the old one.
+- [ ] Component test: the sign-in's two-factor step shows the new message when the server answers with the lock.
+
+## Slice 139: One 'Unselect all' / 'Select all' on the booklet's page picker (B-1171)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/booklet.md · Tests: component · Check: apps/web/app/routes/app/groups/booklet/booklet.browser.test.tsx
+
+**Problem.** The user (2026-11-29): 'also need an "unselect all" that tuns into "select all" option on the pages to print selector'.
+
+**Build.** In `routes/app/groups/booklet/route.tsx`, one button in the 'Pages to print' checklist: it reads 'Unselect all' while any page is ticked and 'Select all' only when none is (the user, 2026-11-29). It goes through the same `asked` ref and replace navigation as `tick`, so a quick tick before or after it still counts. Reuse a shared select-all control if there is one, else the shared `Button`.
+
+**Acceptance criteria.**
+
+- [ ] Component test: with all or some ticked it reads 'Unselect all' and a press unticks every page (and `?pages=` says so); with none it reads 'Select all' and a press ticks every page; ticking one page by hand turns it back to 'Unselect all'.
+- [ ] Component test: a tick made right after the button, before its navigation commits, isn't lost.
+- [ ] The button doesn't print.
+
+## Slice 140: Print pages link to the care booklet (B-1172)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/booklet.md, docs/domain/medications.md, docs/domain/profiles.md · Tests: component · Check: apps/web/app/routes/app/groups/medications/print/print.browser.test.tsx
+
+**Problem.** The user (2026-11-29): 'all individual print pages should have a link to the "print care booklet" screen.' Scope (the user): 'Only the three pages'.
+
+**Build.** One shared control, on `medications/print/route.tsx` (list), `medications/print/week/route.tsx` (chart) and `profile/print/route.tsx` (emergency sheet): a link to `appUrls.booklet(groupId)` named 'Print care booklet', beside the page's Print, never printed. Share it with `ProfileHeader`'s `PrintLink` if that fits (that one shows 'Print'; its look doesn't change). It must fit at phone width beside Back and Print without sideways scroll. Entries' own Print, and staff access codes, stay as they are.
+
+**Acceptance criteria.**
+
+- [ ] Component test per route: the link shows with that name and the booklet's URL, and is in a `print:hidden` part.
+- [ ] Component test: no sideways overflow at phone width on the three pages.
