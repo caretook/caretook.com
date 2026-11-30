@@ -1,8 +1,10 @@
+import type { Column, Table } from "drizzle-orm";
 import type { GroupRoleName } from "../constants";
+import type { AppError } from "../errors";
 import type { AccountExport } from "./exportService";
 
 import { randomUUID } from "node:crypto";
-import { getTableColumns, getTableName, isTable, sql } from "drizzle-orm";
+import { getTableColumns, isTable, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createGroup, createUser, newYDoc, ok, system, typeParagraph } from "../../test/fixtures";
 import { getDb } from "../db";
@@ -18,15 +20,16 @@ import { EXPORT_SPEC, forAccount } from "./exportService";
 type Person = Awaited<ReturnType<typeof createUser>>;
 
 const exportOf = async (who: Person): Promise<AccountExport> =>
-  ok(await forAccount(who.ctx)) as AccountExport;
+  ok<AccountExport | AppError>(await forAccount(who.ctx));
 const partFor = (file: AccountExport, groupId: string) => {
   const part = file.groups.find((g) => g.group.id === groupId);
   if (!part) throw new Error("No part for the group");
   return part;
 };
 
+const columnsOf = (value: Table): Record<string, Column> => getTableColumns(value);
 const tables = Object.entries(schema).flatMap(([key, value]) =>
-  isTable(value) ? [{ key, name: getTableName(value), columns: getTableColumns(value) }] : [],
+  isTable(value) ? [{ key, columns: columnsOf(value) }] : [],
 );
 const exported = Object.entries(EXPORT_SPEC.exported);
 const exportedNames = Object.keys(EXPORT_SPEC.exported) as (keyof typeof EXPORT_SPEC.exported)[];
