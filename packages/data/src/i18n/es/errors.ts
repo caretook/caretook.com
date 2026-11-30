@@ -259,6 +259,12 @@ export default {
         replacementNotFound: "El síntoma de reemplazo no está en la lista de este grupo de cuidado",
         replacementMerged: "El síntoma de reemplazo también se combinó con otro",
       },
+      entryMemberService: {
+        invalid: "La persona del registro no es válida",
+        entryNotFound: "Ese registro ya no está. Es posible que se haya eliminado.",
+        wrongRole: "Ese papel no corresponde a este tipo de registro",
+        notMember: "Esa persona no está en este grupo de cuidado",
+      },
     },
     validation: {
       bloodPressureOrder: "El número de abajo debe ser menor que el de arriba.",
