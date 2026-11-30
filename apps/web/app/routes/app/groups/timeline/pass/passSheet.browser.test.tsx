@@ -70,8 +70,6 @@ const rowText = () => row()?.querySelector("[data-pass-log-text]")?.textContent 
 const SHEET = () => document.querySelector<HTMLElement>("[role=dialog]");
 const FORM = () => SHEET()?.querySelector<HTMLFormElement>("[data-pass-log-form]") ?? null;
 const fieldsets = () => FORM()?.querySelectorAll("fieldset[data-pass-dose]").length ?? 0;
-const button = (text: string, root: ParentNode = SHEET()!) =>
-  [...root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === text)!;
 const logRows = (device: { query: <T>(sql: string, p?: unknown[]) => Promise<T[]> }) =>
   device.query<{ medicationId: string; status: string; amount: string | null; live: number }>(
     "SELECT json_extract(details, '$.medicationId') AS medicationId, json_extract(details, '$.status') AS status, json_extract(details, '$.amount') AS amount, deleted_at IS NULL AS live FROM timeline_entry WHERE kind = 'dose' AND json_extract(details, '$.passLogId') = ?",
@@ -132,7 +130,7 @@ describe("a pass log", () => {
     );
   });
 
-  test("Add a medication logs it in the same round at once; Delete this log removes every dose in it, and its URL is then the timeline", async () => {
+  test("Add a medication logs it in the same round at once; Delete this log removes every dose in it with no confirm, and its URL is then the timeline", async () => {
     const device = await open();
     await openSheet(device);
     const select = SHEET()!.querySelector<HTMLSelectElement>("[data-pass-log-add] select")!;
@@ -146,14 +144,12 @@ describe("a pass log", () => {
     );
 
     await userEvent.click(await found(() => SHEET()?.querySelector<HTMLElement>("[data-pass-log-delete]")));
-    await expect.poll(() => document.querySelector("dialog[open]")).toBeTruthy();
-    await expect.poll(() => button("Delete", document.querySelector("dialog[open]")!)?.disabled).toBe(false);
-    await userEvent.click(await found(() => button("Delete", document.querySelector("dialog[open]")!)));
     await expect.poll(() => device.location()).toBe(DOSE_URL);
     await expect.poll(row).toBeNull();
     const gone = await logRows(device);
     expect(gone).toHaveLength(4);
     expect(gone.every((d) => d.live === 0)).toBe(true);
+    expect(document.querySelector("dialog[open]")).toBeNull();
     await device.screen.unmount();
 
     // A log whose doses are all deleted: its sheet's URL is the timeline.
@@ -165,6 +161,40 @@ describe("a pass log", () => {
     });
     await expect.poll(() => again.location()).toBe(TIMELINE_URL);
     expect(SHEET()).toBeNull();
+  });
+
+  test("Delete this log closes the sheet; its toast's Undo brings every dose back with its details", async () => {
+    const device = await open();
+    const details = () =>
+      device.query<{ id: string; details: string; live: number }>(
+        "SELECT id, details, deleted_at IS NULL AS live FROM timeline_entry WHERE kind = 'dose' AND json_extract(details, '$.passLogId') = ? ORDER BY id",
+        [LOG],
+      );
+    const before = await details();
+    expect(before).toHaveLength(3);
+    await openSheet(device);
+    await userEvent.click(await found(() => SHEET()?.querySelector<HTMLElement>("[data-pass-log-delete]")));
+    const toast = await found(REMOVED_TOAST);
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(toast.textContent).toContain("Log log deleted");
+    await expect.poll(() => device.location()).toBe(DOSE_URL);
+    await expect.poll(row).toBeNull();
+    await expect.poll(SHEET).toBeNull();
+    const gone = await details();
+    expect(gone.map((d) => d.id)).toEqual(before.map((d) => d.id));
+    expect(gone.every((d) => d.live === 0)).toBe(true);
+
+    await userEvent.click(
+      await found(() =>
+        [...(REMOVED_TOAST()?.querySelectorAll("button") ?? [])].find(
+          (b) => b.textContent?.trim() === "Undo",
+        ),
+      ),
+    );
+    await expect.poll(rowText).toBe("Log: 2 given, 1 refused");
+    const parsed = (rows: typeof before) =>
+      rows.map((r) => ({ ...r, details: JSON.parse(r.details) as unknown }));
+    expect(parsed(await details())).toEqual(parsed(before));
   });
 
   test("a deleted medication in the round reads Removed medication, in the row and on the sheet", async () => {
