@@ -10,11 +10,11 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 (751fd1eb4), 2 (421dfffbe) and 3 (137c58b3d, PR #508, tier components, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded.** Wave 4: slice 32 handed off and merged (a27e55530) 2026-11-30; CI full green on c6535652 (run 46391051579), PR #509 open, browser checks sign-in, phase2, roundtrip and layout-offline pass; review and landing are next. Its worktree stays until green. B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 (751fd1eb4), 2 (421dfffbe), 3 (137c58b3d) and 4 (91e9621bb, PR #509, tier full green, `--no-review`: Codex out of credits; report filed) are in `dev`, docs folded.** No slice in flight, no CI run or review out. B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
 
 **Plan skeptic (2026-11-30):** send-back (s166), reworked, then **go** (s167); its six minor findings are applied, and the three `assumed` choices need no question. The re-split is final; its draft is deleted.
 
-**Next:** (1) the wave's CI, land wave 4, then 61, 33 and 34, each alone in its wave (B-209 is already claimed). A wave that only moves text needs its CI tier as usual. (2) Recheck the sizes after slice 32, after wave 9 (the first builders) and after wave 12 (the first sweeps): the estimates aren't calibrated on a finished sweep. (3) Docs of slices 32 to 34 as _Fold_ says.
+**Next:** (1) at the boundary, ingest, `risa sync`, and the size recheck owed after slice 32: it took 156k tokens against 65k planned, so judge whether 61, 33 and 34 (read their _Size_ lines) need a split by the planner before starting them. (2) Start slice 61 alone, opus, then 33 and 34, each alone in its wave. `app` needs 2,552 B more to get under 388,500 (slice 61's estimate is about 700 B), so check slice 33's share once 61 is measured. (3) Recheck sizes after wave 9 (the first builders) and wave 12 (the first sweeps). (4) `risa browser` takes one check name; run several one by one.
 
 **From slice 32:** `searchCount` and `repeatUnit` have no reader through `labelWords`; the first to read them needs a counted way. Docs folded (i18n.md, data-layer.md).
 
@@ -27,7 +27,7 @@
 | 1     | 1    | landed       | 2011a9c90 |
 | 2     | 2    | landed, part | 0896cbaf1 |
 | 12    | 3    | landed, part | f7ff6ee79 |
-| 32    | 4    | merged       | a27e55530 |
+| 32    | 4    | landed       | a27e55530 |
 | 61    | 5    | not started  |           |
 | 33    | 6    | not started  |           |
 | 34    | 7    | not started  |           |
