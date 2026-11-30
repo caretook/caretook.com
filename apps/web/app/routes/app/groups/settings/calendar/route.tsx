@@ -1,15 +1,16 @@
 import type { Route } from "./+types/route";
 import type { ActionResult } from "~/lib/core/api";
 
+import { groupSettings } from "@caretook/data/i18n";
 import { SettingsPage } from "~/components/settings";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { loadCalendarSettings, useCalendarSettings } from "~/lib/calendars/calendarSettings";
 import { loadDetailsAllowed, useDetailsAllowed } from "~/lib/calendars/detailsAllowed.sync";
 import { formString } from "~/lib/core/form";
+import { useText } from "~/lib/i18n/useText";
 import { failedSave } from "../api";
 import { CARD_ACTIONS } from "./cardActions";
-import { OFFLINE_CALENDAR } from "./calendarPage";
 import { DetailsCard } from "./DetailsCard";
 import { FeedCard } from "./FeedCard";
 import { GoogleCard } from "./GoogleCard";
@@ -56,13 +57,14 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
 
 export default function CalendarSettingsPage({ loaderData }: Route.ComponentProps) {
   const { userId, allowedRows, online } = loaderData;
+  const t = useText(groupSettings);
   const group = useGroup();
   const settings = useCalendarSettings(userId, group.id, loaderData.settings);
   const allowed = useDetailsAllowed(group.id, allowedRows);
   const card = { groupId: group.id, userId, settings, online };
 
   return (
-    <SettingsPage title="Calendar & reminders" offlineNotice={online ? undefined : OFFLINE_CALENDAR}>
+    <SettingsPage title="Calendar & reminders" offlineNotice={online ? undefined : t("calendar.offline")}>
       <RemindersCard {...card} />
       <FeedCard {...card} />
       {SHOWS_GOOGLE && <GoogleCard {...card} />}

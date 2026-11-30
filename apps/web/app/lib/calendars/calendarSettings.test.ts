@@ -50,6 +50,9 @@ vi.stubGlobal(
   ),
 );
 
+/** The changes sent, in order. */
+const sent = () => api.update.mock.calls.map(([change]) => change as unknown);
+
 const settings = (v: Partial<CalendarSettings> = {}): CalendarSettings => ({
   groupId: GROUP,
   role: "caretaker",
@@ -190,7 +193,7 @@ describe("the consent's version (B-659)", () => {
       online: true,
       settings: { detailsConsent: false, remindersOn: true },
     });
-    expect(api.update.mock.calls).toEqual([[{ groupId: GROUP, remindersOn: true }]]);
+    expect(sent()).toEqual([{ groupId: GROUP, remindersOn: true }]);
     expect(store.has(PENDING_KEY)).toBe(false);
   });
 
@@ -215,7 +218,7 @@ describe("the consent's version (B-659)", () => {
     expect(await loadCalendarSettings(request, USER, GROUP)).toMatchObject({
       settings: { detailsConsent: false, remindersOn: true },
     });
-    expect(api.update).toHaveBeenLastCalledWith({ groupId: GROUP, remindersOn: true });
+    expect(sent().at(-1)).toEqual({ groupId: GROUP, remindersOn: true });
     expect(store.has(PENDING_KEY)).toBe(false);
   });
 
@@ -231,7 +234,7 @@ describe("saving and loading", () => {
   it("saves at once online, and caches the server's copy", async () => {
     api.update.mockResolvedValue(settings({ detailsConsent: true, shareLevel: "details" }));
     expect(await saveCalendarSettings(USER, GROUP, AGREE)).toBe("saved");
-    expect(api.update).toHaveBeenCalledWith({ groupId: GROUP, ...AGREE });
+    expect(sent().at(-1)).toEqual({ groupId: GROUP, ...AGREE });
     expect(knownCalendarSettings(USER, GROUP)?.detailsConsent).toBe(true);
   });
 
@@ -258,7 +261,7 @@ describe("saving and loading", () => {
       online: true,
       settings: { detailsConsent: true, detailsConsentAt: "2026-11-18T18:00:00.000Z" },
     });
-    expect(api.update).toHaveBeenLastCalledWith({ groupId: GROUP, ...AGREE });
+    expect(sent().at(-1)).toEqual({ groupId: GROUP, ...AGREE });
 
     // Nothing left to send.
     api.get.mockResolvedValueOnce(settings({ detailsConsent: true }));
@@ -345,7 +348,7 @@ describe("a lost session", () => {
     api.update.mockResolvedValue(settings());
     api.get.mockResolvedValue(settings({ detailsConsent: true, remindersOn: true }));
     await loadCalendarSettings(request, USER, GROUP);
-    expect(api.update.mock.calls).toEqual([[{ groupId: GROUP, ...AGREE, remindersOn: true }]]);
+    expect(sent()).toEqual([{ groupId: GROUP, ...AGREE, remindersOn: true }]);
     expect(stored()).toBeNull();
   });
 
@@ -356,7 +359,7 @@ describe("a lost session", () => {
     api.update.mockResolvedValue(settings({ remindersOn: true }));
     api.get.mockResolvedValue(settings({ remindersOn: true }));
     const { settings: loaded } = await loadCalendarSettings(request, USER, GROUP);
-    expect(api.update.mock.calls).toEqual([[{ groupId: GROUP, remindersOn: true }]]);
+    expect(sent()).toEqual([{ groupId: GROUP, remindersOn: true }]);
     expect(loaded).toMatchObject({ detailsConsent: false, remindersOn: true });
     expect(stored()).toBeNull();
   });
@@ -366,7 +369,7 @@ describe("a lost session", () => {
     api.update.mockRejectedValueOnce(outdated()).mockResolvedValue(settings({ remindersOn: true }));
     api.get.mockResolvedValue(settings({ remindersOn: true }));
     await loadCalendarSettings(request, USER, GROUP);
-    expect(api.update).toHaveBeenLastCalledWith({ groupId: GROUP, remindersOn: true });
+    expect(sent().at(-1)).toEqual({ groupId: GROUP, remindersOn: true });
     expect(stored()).toBeNull();
   });
 });

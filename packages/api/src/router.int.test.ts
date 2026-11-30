@@ -4,11 +4,12 @@ import {
   DEFAULT_TIMELINE_VIEW,
   DEFAULT_UNITS,
   isError,
+  newError,
   noteDocumentService,
   timelineEntryService,
 } from "@caretook/data";
 import { randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createGroup, createUser, newYDoc, ok, typeParagraph } from "../../data/test/fixtures";
 import { createRpcHandler } from ".";
 import { clientFor, rejection, upload } from "./testing";
@@ -979,6 +980,65 @@ describe("HTTP handler", () => {
     const headers = { "x-csrf-token": "orpc" };
     expect((await handle(call("me/get", { headers }), null)).status).toBe(401);
     expect((await handle(call("nope/nothing", { headers }), null)).status).toBe(404);
+  });
+
+  describe("a call that names its user (x-caretook-user)", () => {
+    const named = (id: string) => ({ "x-csrf-token": "orpc", "x-caretook-user": id });
+    const setAvatar = (headers: Record<string, string>) =>
+      call("me/setAvatar", { headers, body: JSON.stringify({ json: { color: "jade", icon: "bird" } }) });
+    const avatarOf = async (api: Awaited<ReturnType<typeof setup>>["owner"]["api"]) =>
+      (await api.me.get()).avatar;
+
+    it("is answered when the session is theirs", async () => {
+      const { owner } = await setup();
+      const res = await handle(setAvatar(named(owner.user.id)), owner.ctx.authUser);
+      expect(res.status).toBe(200);
+      expect(await avatarOf(owner.api)).toEqual({ color: "jade", icon: "bird" });
+    });
+
+    it("is a lost session when the session is someone else's: nothing is changed or given out", async () => {
+      const { owner, viewer } = await setup();
+      const before = await avatarOf(viewer.api);
+      const write = await handle(setAvatar(named(owner.user.id)), viewer.ctx.authUser);
+      const read = await handle(call("me/get", { headers: named(owner.user.id) }), viewer.ctx.authUser);
+      const lost = await handle(call("me/get", { headers: { "x-csrf-token": "orpc" } }), null);
+      const answer = await lost.text();
+      for (const res of [write, read]) {
+        expect(res.status).toBe(401);
+        expect(await res.text()).toBe(answer);
+      }
+      expect(await avatarOf(viewer.api)).toEqual(before);
+      expect(await avatarOf(owner.api)).toEqual(before);
+    });
+
+    it("is refused by a name that isn't exactly theirs", async () => {
+      const { owner } = await setup();
+      for (const name of ["", `${owner.user.id}, ${owner.user.id}`, owner.user.id.slice(0, 8)])
+        expect((await handle(call("me/get", { headers: named(name) }), owner.ctx.authUser)).status).toBe(401);
+    });
+
+    it("grants nothing without a session, and a lookup error is still a 500", async () => {
+      const { owner } = await setup();
+      const request = () => call("me/get", { headers: named(owner.user.id) });
+      expect((await handle(request(), null)).status).toBe(401);
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      const failed = await rpc(request(), () =>
+        Promise.resolve(newError({ code: "userModel:getAuthFacts" })),
+      );
+      log.mockRestore();
+      expect(failed.status).toBe(500);
+    });
+
+    it("is checked for staff procedures too, and not for public ones", async () => {
+      const { owner } = await setup();
+      const admin = await createUser("rpcnamed", "admin");
+      const list = (id: string) =>
+        handle(call("admin/accessCode/list", { headers: named(id) }), admin.ctx.authUser);
+      expect((await list(admin.user.id)).status).toBe(200);
+      expect((await list(owner.user.id)).status).toBe(401);
+      const open = call("public/announcement", { headers: named(owner.user.id) });
+      expect((await handle(open, admin.ctx.authUser)).status).toBe(200);
+    });
   });
 
   it("allows CORS only for listed origins", async () => {

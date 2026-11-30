@@ -2,11 +2,13 @@ import type { DeviceRoute } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 import type { CalendarSettings } from "~/lib/calendars/calendarSettings";
 
-import { settings } from "@caretook/data/i18n";
+import { groupSettings, settings } from "@caretook/data/i18n";
 import { DETAILS_CONSENT_TEXT, DETAILS_CONSENT_VERSION } from "@caretook/data/schema";
 import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { forgetCalendarSettings } from "~/lib/calendars/calendarSettings";
+import { applyLanguage } from "~/lib/i18n/language";
+import { deviceText } from "~/lib/i18n/text";
 import { detailsExplained } from "./calendar/calendarPage";
 import * as calendar from "./calendar/route";
 import * as details from "./details/route";
@@ -245,6 +247,28 @@ describe("Calendar & reminders", () => {
     expect(document.querySelector("[data-details-consent]")).toBeNull();
   });
 
+  test.each(["en", "es"] as const)(
+    "loaded offline, the note says when a change is sent, beside a save line in other words (%s)",
+    async (language) => {
+      localStorage.setItem(
+        `caretook:calendar:${TEST_USER.id}:${TEST_GROUP.id}`,
+        JSON.stringify(defaults("caretaker")),
+      );
+      expect(await applyLanguage(language)).toBe(true);
+      await open({});
+      const note = page.getByCss("main [data-needs-connection]");
+      const words = deviceText.getFixedT(language, groupSettings.ns)("calendar.offline");
+      await expect.element(note).toHaveTextContent(words);
+
+      await userEvent.click(consent());
+      const saved = deviceText.getFixedT(language, settings.ns)("saved.pendingPage");
+      await expect.element(page.getByText(saved, { exact: true })).toBeVisible();
+      await expect.element(note).toHaveTextContent(words);
+      // No sentence of one is in the other.
+      for (const sentence of saved.split(/(?<=\.) /)) expect(words).not.toContain(sentence);
+    },
+  );
+
   test("a change made offline is kept on the device and sent once the connection is back", async () => {
     const server = calendarServer("caretaker");
     await open({ api: server.api });
@@ -291,7 +315,7 @@ describe("Calendar & reminders", () => {
     await expect.element(consent()).not.toBeChecked();
 
     await userEvent.click(consent());
-    await expect.element(page.getByText(/on this device/)).toBeVisible();
+    await expect.element(page.getByText(settings.text.saved.pendingPage)).toBeVisible();
 
     server.online = true;
     window.dispatchEvent(new Event("online"));
