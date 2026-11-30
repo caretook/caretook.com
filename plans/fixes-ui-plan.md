@@ -19,7 +19,7 @@ Notes for every wave:
 
 - Run checks with `NODE_OPTIONS=--max-old-space-size=6144` until B-576 is confirmed fixed.
 
-**Ninth session (2026-11-29), wave 32:** dev merged in first. Slices 137-140 on opus. B-1157 waits for onboarding-3 (timeline hot files). Landing mode: run everything through.
+**Ninth session (2026-11-29), wave 32:** dev merged in first. Slices 137-140 on opus. B-1157 waits for onboarding-3 (timeline hot files). CI components run 46331140321 on f1b65e268: 2 failures, both sectionAccents' tab fill, slice 137's (blame named 139, 140 by files); sent back to its agent. Landing mode: run everything through.
 
 **Hand-over (2026-11-29, eighth session):** none in flight (slice table below). **Wave 31 landed 2026-11-29** as dev 2a75ebbdb through PR #449 (`--no-review`: Codex out of credits), CI components green on the synced tip (run 46315183818, 67ccdece; pre-sync 46314561121, 3ae991a6). Slices 134 (B-1150 booklet contacts: Call first and Care team as the two columns; opus, 8ad4bd111), 135 (B-1153 Viewers see no Jot tab, corner button or keys, gated on `canLog` in `layout/route.tsx`; opus, c4c7a9687), 136 (B-1154 `:root[data-pull]` moves the frame by `--pull-y`, `app.css`; opus). Browser sign-in, session-end, ui pass; `pnpm datastore:reset` after the sync (migrations 0058, 0059) was refused by the permission classifier, not run. to-test/2026-11-29-1707-fixes-ui.md; report a573 filed. Docs folded into booklet, app-shell (app-shell at budget). Slice worktrees removed. **Next: B-1157 (hide the empty Timeline's 'Add an entry' button from Viewers),** triaged into fixes-ui by this session. Browser checks: one check per `risa browser` call. Landing mode: run everything through.
 
