@@ -1,6 +1,6 @@
-import type { Language } from "@caretook/data/schema";
+import type { Language } from "@caretook/data/language";
 
-import { DEFAULT_LANGUAGE } from "@caretook/data/schema";
+import { DEFAULT_LANGUAGE } from "@caretook/data/language";
 
 /** Routes written in English only: the site's pages and the staff's. */
 const ENGLISH_ONLY = /^(routes\/)?(marketing|admin|dev)(\/|$)/;

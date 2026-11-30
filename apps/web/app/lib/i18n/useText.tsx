@@ -5,7 +5,7 @@ import type { English } from "./text";
 
 import { useContext } from "react";
 import { I18nContext, Trans, useTranslation } from "react-i18next";
-import { DEFAULT_LANGUAGE, parseLanguage, type Language } from "@caretook/data/schema";
+import { DEFAULT_LANGUAGE, parseLanguage, type Language } from "@caretook/data/language";
 import { activeText, register } from "./text";
 
 /** The provider's instance (entry.client.tsx, entry.server.tsx), else the one in use (a component alone in a test). */

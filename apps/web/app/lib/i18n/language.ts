@@ -1,4 +1,6 @@
 // The device's language: what it starts in, and how a choice is kept and applied.
+// @caretook/data/language, not the schema's index: the entry loads this, and the
+// index would bring its whole graph into the startup chunks (scripts/build/chunks.mjs).
 import {
   DEFAULT_LANGUAGE,
   LANGUAGE_COOKIE,
@@ -7,7 +9,7 @@ import {
   parseLanguage,
   resolveLanguage,
   type Language,
-} from "@caretook/data/schema";
+} from "@caretook/data/language";
 import { loadTranslations } from "@caretook/data/i18n";
 import { deviceText } from "./text";
 

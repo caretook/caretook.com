@@ -4,7 +4,7 @@ import type { UnitChoices } from "../timeline/vitals";
 
 import { z } from "zod";
 import { DEFAULT_EASY_MODE_SETTING, EASY_MODE_SETTINGS } from "./easyMode";
-import { languageZSchema, parseLanguage } from "./language";
+import { LANGUAGES, parseLanguage } from "./language";
 import { UNIT_OPTIONS } from "../timeline/vitals";
 
 // Per-user settings, stored as jsonb on `user.preferences`. Every field is
@@ -71,6 +71,8 @@ const groupSetupZSchema = z
   .refine((setup) => Object.keys(setup).length <= MAX_GROUP_SETUP, {
     message: `At most ${MAX_GROUP_SETUP} groups`,
   });
+
+export const languageZSchema = z.enum(LANGUAGES);
 
 export const userPreferencesZSchema = z.strictObject({
   units: unitChoicesZSchema.partial().optional(),

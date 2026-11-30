@@ -1,7 +1,6 @@
-import { z } from "zod";
-
 // The languages Caretook speaks and how one is chosen. Client-safe, and the
-// only list of languages: everything else reads it.
+// only list of languages: everything else reads it. No Zod here: the client's
+// entry loads this file, and Zod would come with it (userPreferences.ts has the schema).
 
 export const LANGUAGES = ["en", "es"] as const;
 export type Language = (typeof LANGUAGES)[number];
@@ -10,8 +9,6 @@ export const DEFAULT_LANGUAGE: Language = "en";
 
 /** Each language's name in itself, so anyone can find their own in a list. */
 export const LANGUAGE_NAMES: Record<Language, string> = { en: "English", es: "Español" };
-
-export const languageZSchema = z.enum(LANGUAGES);
 
 /** The cookie that mirrors the choice: a language code, so the server renders in it. Not HttpOnly. */
 export const LANGUAGE_COOKIE = "caretook:lang";

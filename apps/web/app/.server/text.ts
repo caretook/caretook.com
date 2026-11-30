@@ -4,7 +4,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { i18n } from "i18next";
-import { languageFromCookies, parseAcceptLanguage, resolveLanguage } from "@caretook/data/schema";
+import { languageFromCookies, parseAcceptLanguage, resolveLanguage } from "@caretook/data/language";
 import { serverText } from "@caretook/data/i18n/server";
 import { readRequestText } from "../lib/i18n/text";
 
