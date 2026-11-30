@@ -325,6 +325,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1205 | bug | in-progress | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/app/routes/app/groups/period/period.browser.test.tsx: deleting Delete asks first, saying the period before runs on; then the list, without it, and the delete is queued |
 | B-1206 | change | in-progress | fixes-bug | prd/fixes-bug | Sign-in page in a browser shows the marketing header (not in the installed PWA) |
 | B-1207 | bug | triaged | data-rights-3 |  | Group deletion mail leftovers: a non-sensitive row in sending keeps its body until the purge, a batch already claimed can still send once, and the purge's undated statement was never EXPLAINed |
+| B-1208 | change | triaged | fixes-bug |  | Marketing header on phones shows a visible Log in button, not only in the hamburger menu |
 
 ## Items
 
@@ -1823,3 +1824,12 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 
 - 2026-11-29 (prd/fixes-bug): Rest of B-1201 (ask a610 left these out). Emptying sending rows needs deliverDue to refuse an emptied body, else a clock skew sends a blank email. Batch: up to 100 rows are held in memory, so a row claimed before the deletion commits goes out once; a fix re-reads per send. Clock skew: expires_at is the database's now(), compared with Date.now().
 - 2026-11-29 (Robert Bo Davis): Moved from fixes-bug, 2026-11-29 (retention after a deletion, like B-1192), on prd-fixes-bug's advice. An agent's edit for its sibling B-1201 was denied there and the user's answer to a610 covers only B-1201's files: these edits may need the user's own approval; moving it grants none.
+
+### B-1208 · change · Marketing header on phones shows a visible Log in button, not only in the hamburger menu
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): User, 2026-11-29: 'mobile nav marketing header should have a visible log in button, not bury the action in hamburger. hand that to fixes-bug too'. apps/web/app/routes/marketing/layout/MarketingHeader.tsx. Same component as B-1206 (the header on signed-out account pages).
