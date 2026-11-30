@@ -1,0 +1,460 @@
+import type { SQL } from "drizzle-orm";
+import type { Tx } from "../db";
+import type { World, WorldUser } from "../../test/fixtures";
+
+import { randomUUID } from "node:crypto";
+import { and, eq, sql } from "drizzle-orm";
+import { describe, expect, it, vi } from "vitest";
+import { createGroup, createUser, createWorld, ok, system } from "../../test/fixtures";
+import { getDb, withTransaction } from "../db";
+import {
+  accessCodeSchema,
+  careGroupConsentSchema,
+  careGroupInviteSchema,
+  careGroupJoinRequestSchema,
+  careGroupMemberSchema,
+  careGroupSchema,
+  notificationOutboxSchema,
+  userSchema,
+} from "../db/schema";
+import { isError } from "../errors";
+import { SYSTEM_USER } from "../constants";
+import {
+  accessCodeService,
+  accountDeletionService,
+  careGroupInviteService,
+  careGroupMemberService,
+  careGroupService,
+  joinRequestService,
+} from ".";
+
+// Deleting an account against what starts or changes a membership, two real
+// transactions at once: the second waits for the first and then gets its
+// ordinary answer, and neither is ever a deadlock. Every lock is taken
+// accounts, then groups, then memberships, then invites and join requests.
+
+/** A result's code; a deadlock's is the failing layer's, so it is named by Postgres's own code. */
+const codeOf = (res: unknown) => {
+  if (!isError(res)) return "ok";
+  for (let cause: unknown = res; cause instanceof Error; cause = cause.cause)
+    if ((cause as { code?: unknown }).code === "40P01") return "DEADLOCK";
+  return res.code as string;
+};
+
+// Each test holds two transactions at a step, and a deadlock takes Postgres a second to see.
+vi.setConfig({ testTimeout: 30_000 });
+
+const backendsBlockedBy = async (pid: number) =>
+  (
+    await getDb().execute<{ pid: number }>(
+      sql`SELECT pid FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`,
+    )
+  ).rows.map((row) => row.pid);
+
+const blockedBy = (pid: number) =>
+  vi.waitFor(
+    async () => {
+      const pids = await backendsBlockedBy(pid);
+      expect(pids).toHaveLength(1);
+      return pids[0]!;
+    },
+    { timeout: 10_000, interval: 10 },
+  );
+
+/**
+ * Hold the row `gate` locks, start `first` until it stops there, start
+ * `second` until it waits for `first`, then let go of the row. Both codes.
+ */
+const race = async (gate: SQL, first: () => Promise<unknown>, second: () => Promise<unknown>) => {
+  let results: Promise<[unknown, unknown]> | undefined;
+  await getDb().transaction(async (tx) => {
+    const [me] = (await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`)).rows;
+    expect((await tx.execute(gate)).rows, "the gate's row").toHaveLength(1);
+    const a = first();
+    const firstPid = await blockedBy(me!.pid);
+    const b = second();
+    results = Promise.all([a, b]);
+    await blockedBy(firstPid);
+  });
+  const [a, b] = await results!;
+  return [codeOf(a), codeOf(b)];
+};
+
+const lockGroup = (groupId: string) => sql`SELECT 1 FROM ${careGroupSchema} WHERE id = ${groupId} FOR UPDATE`;
+const lockInvite = (id: string) => sql`SELECT 1 FROM ${careGroupInviteSchema} WHERE id = ${id} FOR UPDATE`;
+const lockMembership = (groupId: string, { user }: WorldUser) =>
+  sql`SELECT 1 FROM ${careGroupMemberSchema} WHERE group_id = ${groupId} AND user_id = ${user.id} FOR UPDATE`;
+/** A waiting mail to `who`, which their deletion empties once it holds its other locks. */
+const lockMail = async ({ user }: WorldUser) => {
+  const [row] = await getDb()
+    .insert(notificationOutboxSchema)
+    .values({
+      name: "testMessage",
+      recipient: user.email,
+      subject: "A message",
+      html: "<p>Hello</p>",
+      text: "Hello",
+      idempotencyKey: `test:${randomUUID()}`,
+      createdBy: SYSTEM_USER.id,
+      updatedBy: SYSTEM_USER.id,
+    })
+    .returning();
+  return sql`SELECT 1 FROM ${notificationOutboxSchema} WHERE id = ${row!.id} FOR UPDATE`;
+};
+
+const remove = (who: WorldUser) => () =>
+  accountDeletionService.remove(who.ctx, { confirmEmail: who.user.email });
+
+/** A group with a maker (admin) and a joiner from outside, who is a caretaker in another one. */
+const setup = async () => {
+  const w = await createWorld({ members: ["admin", "caretaker"], extras: ["outsider"] });
+  const elsewhere = (
+    await createGroup(await createUser("elsewhere"), [{ user: w.u.outsider.user, role: "caretaker" }])
+  ).group.id;
+  return { ...w, owner: w.u.owner, maker: w.u.admin, joiner: w.u.outsider, elsewhere };
+};
+type Setup = Awaited<ReturnType<typeof setup>>;
+
+const newLink = async (s: Setup, by: WorldUser = s.maker) =>
+  ok(
+    await careGroupInviteService.createLink(by.ctx, { groupId: s.groupId, role: "viewer", expiresInDays: 7 }),
+  );
+const newInvite = async (s: Setup) =>
+  ok(
+    await careGroupInviteService.createEmail(s.maker.ctx, {
+      groupId: s.groupId,
+      email: s.joiner.user.email,
+      role: "viewer",
+      attested: true,
+    }),
+  );
+const accept = (s: Setup, token: string) => () =>
+  careGroupInviteService.accept(s.joiner.ctx, { token, consent: true, legal: true });
+const newRequest = async (s: Setup, by?: WorldUser) => {
+  const asked = ok(await accept(s, (await newLink(s, by)).token)());
+  if (asked.status !== "requested" || !asked.requestId) throw new Error("expected a request");
+  return asked.requestId;
+};
+
+const inviteRow = async (id: string) =>
+  (await getDb().select().from(careGroupInviteSchema).where(eq(careGroupInviteSchema.id, id)))[0];
+const requestRow = async (id: string) =>
+  (await getDb().select().from(careGroupJoinRequestSchema).where(eq(careGroupJoinRequestSchema.id, id)))[0];
+const memberRow = async ({ groupId }: Pick<World, "groupId">, { user }: WorldUser) =>
+  (
+    await getDb()
+      .select()
+      .from(careGroupMemberSchema)
+      .where(and(eq(careGroupMemberSchema.groupId, groupId), eq(careGroupMemberSchema.userId, user.id)))
+  )[0];
+const consentsOf = ({ user }: WorldUser) =>
+  getDb().select().from(careGroupConsentSchema).where(eq(careGroupConsentSchema.userId, user.id));
+const expectGone = async ({ user }: WorldUser) => {
+  expect(await getDb().select().from(userSchema).where(eq(userSchema.id, user.id))).toEqual([]);
+  expect(
+    await getDb().select().from(careGroupMemberSchema).where(eq(careGroupMemberSchema.userId, user.id)),
+  ).toEqual([]);
+};
+
+describe("deleting the joiner's account", () => {
+  it("waits for the approval of their request, and takes the membership it made", async () => {
+    const s = await setup();
+    const id = await newRequest(s);
+    const approve = () => joinRequestService.approve(s.owner.ctx, id);
+    expect(await race(lockGroup(s.groupId), approve, remove(s.joiner))).toEqual(["ok", "ok"]);
+    await expectGone(s.joiner);
+  });
+
+  it("first: the approval then finds no request", async () => {
+    const s = await setup();
+    const id = await newRequest(s);
+    const approve = () => joinRequestService.approve(s.owner.ctx, id);
+    expect(await race(lockMembership(s.elsewhere, s.joiner), remove(s.joiner), approve)).toEqual([
+      "ok",
+      "joinRequestService:notFound",
+    ]);
+    await expectGone(s.joiner);
+  });
+
+  it("waits for their email invite's accept, and takes the membership it made", async () => {
+    const s = await setup();
+    const { token } = await newInvite(s);
+    expect(await race(lockGroup(s.groupId), accept(s, token), remove(s.joiner))).toEqual(["ok", "ok"]);
+    await expectGone(s.joiner);
+  });
+
+  it("first: the accept is then nobody's, and records nothing", async () => {
+    const s = await setup();
+    const { token } = await newInvite(s);
+    expect(await race(lockMembership(s.elsewhere, s.joiner), remove(s.joiner), accept(s, token))).toEqual([
+      "ok",
+      "permissions:unauthenticated",
+    ]);
+    await expectGone(s.joiner);
+    expect(await consentsOf(s.joiner)).toEqual([]);
+  });
+
+  it("waits for their ask through a link, and takes the request it made", async () => {
+    const s = await setup();
+    const { token, invite } = await newLink(s);
+    expect(await race(lockGroup(s.groupId), accept(s, token), remove(s.joiner))).toEqual(["ok", "ok"]);
+    await expectGone(s.joiner);
+    expect(await inviteRow(invite.id)).toMatchObject({ status: "pending", useCount: 1 });
+  });
+
+  it("first: the ask through a link is then nobody's, and takes no use", async () => {
+    const s = await setup();
+    const { token, invite } = await newLink(s);
+    expect(await race(lockMembership(s.elsewhere, s.joiner), remove(s.joiner), accept(s, token))).toEqual([
+      "ok",
+      "permissions:unauthenticated",
+    ]);
+    await expectGone(s.joiner);
+    expect(await consentsOf(s.joiner)).toEqual([]);
+    expect(await inviteRow(invite.id)).toMatchObject({ status: "pending", useCount: 0 });
+  });
+});
+
+describe("deleting the account of who made the invite or link", () => {
+  it("waits for an approval, which keeps the membership without them", async () => {
+    const s = await setup();
+    const id = await newRequest(s);
+    const approve = () => joinRequestService.approve(s.owner.ctx, id);
+    expect(await race(lockGroup(s.groupId), approve, remove(s.maker))).toEqual(["ok", "ok"]);
+    await expectGone(s.maker);
+    expect(await memberRow(s, s.joiner)).toMatchObject({ role: "viewer", invitedBy: null });
+  });
+
+  it("first: the approval is then refused as a revoked link's", async () => {
+    const s = await setup();
+    const id = await newRequest(s);
+    const approve = () => joinRequestService.approve(s.owner.ctx, id);
+    expect(await race(lockMembership(s.groupId, s.maker), remove(s.maker), approve)).toEqual([
+      "ok",
+      "careGroupInviteService:unusable",
+    ]);
+    expect(await memberRow(s, s.joiner)).toBeUndefined();
+    expect(await requestRow(id)).toMatchObject({ status: "pending", decidedBy: null });
+  });
+
+  for (const kind of ["email", "link"] as const) {
+    const made = async (s: Setup) => (kind === "email" ? newInvite(s) : newLink(s));
+
+    it(`waits for an accept (${kind})`, async () => {
+      const s = await setup();
+      const { token, invite } = await made(s);
+      expect(await race(lockGroup(s.groupId), accept(s, token), remove(s.maker))).toEqual(["ok", "ok"]);
+      await expectGone(s.maker);
+      const row = await inviteRow(invite.id);
+      if (kind === "link") expect(row).toMatchObject({ status: "revoked", useCount: 1 });
+      else {
+        expect(row).toMatchObject({ status: "accepted", acceptedBy: s.joiner.user.id });
+        expect(await memberRow(s, s.joiner)).toMatchObject({ role: "viewer", invitedBy: null });
+      }
+    });
+
+    it(`first: the accept is then refused and uses nothing up (${kind})`, async () => {
+      const s = await setup();
+      const { token, invite } = await made(s);
+      expect(await race(lockMembership(s.groupId, s.maker), remove(s.maker), accept(s, token))).toEqual([
+        "ok",
+        "careGroupInviteService:unusable",
+      ]);
+      expect(await memberRow(s, s.joiner)).toBeUndefined();
+      expect(await consentsOf(s.joiner)).toEqual([]);
+      expect(await inviteRow(invite.id)).toMatchObject({ status: "revoked", acceptedBy: null, useCount: 0 });
+    });
+  }
+
+  it("first: a sign-up through their link then takes no use", async () => {
+    const s = await setup();
+    const { token, invite } = await newLink(s);
+    const signUp = () =>
+      careGroupInviteService.useLinkForSignUp(token, `new-${randomUUID().slice(0, 8)}@example.com`);
+    expect(await race(await lockMail(s.maker), remove(s.maker), signUp)).toEqual(["ok", "ticket:invalid"]);
+    expect(await inviteRow(invite.id)).toMatchObject({ status: "revoked", useCount: 0 });
+  });
+
+  it("waits for a link being made, and withdraws it", async () => {
+    const s = await setup();
+    const make = () => newLink(s);
+    expect(await race(lockGroup(s.groupId), make, remove(s.maker))).toEqual(["ok", "ok"]);
+    const rows = await getDb()
+      .select()
+      .from(careGroupInviteSchema)
+      .where(eq(careGroupInviteSchema.groupId, s.groupId));
+    expect(rows.map((row) => row.status)).toEqual(["revoked"]);
+  });
+
+  it("waits for an expired invite being replaced, and withdraws the new one", async () => {
+    const s = await setup();
+    const { invite: old } = await newInvite(s);
+    await getDb()
+      .update(careGroupInviteSchema)
+      .set({ expiresAt: new Date(Date.now() - 1000).toISOString() })
+      .where(eq(careGroupInviteSchema.id, old.id));
+    expect(await race(lockGroup(s.groupId), () => newInvite(s), remove(s.maker))).toEqual(["ok", "ok"]);
+    const rows = await getDb()
+      .select()
+      .from(careGroupInviteSchema)
+      .where(eq(careGroupInviteSchema.groupId, s.groupId));
+    expect(rows.map((row) => row.status)).toEqual(["revoked", "revoked"]);
+  });
+
+  it("first: they then make no link and no invite", async () => {
+    for (const kind of ["email", "link"] as const) {
+      const s = await setup();
+      const make = () =>
+        kind === "email"
+          ? careGroupInviteService.createEmail(s.maker.ctx, {
+              groupId: s.groupId,
+              email: s.joiner.user.email,
+              role: "viewer",
+              attested: true,
+            })
+          : careGroupInviteService.createLink(s.maker.ctx, {
+              groupId: s.groupId,
+              role: "viewer",
+              expiresInDays: 7,
+            });
+      expect(await race(lockMembership(s.groupId, s.maker), remove(s.maker), make)).toEqual([
+        "ok",
+        kind === "email" ? "permissions:unauthorized" : "careGroupInviteService:notAllowed",
+      ]);
+      expect(
+        await getDb()
+          .select()
+          .from(careGroupInviteSchema)
+          .where(eq(careGroupInviteSchema.groupId, s.groupId)),
+      ).toEqual([]);
+    }
+  });
+});
+
+describe("deleting the account of who answers the request", () => {
+  for (const answer of ["approve", "decline"] as const) {
+    it(`waits for them to ${answer} it`, async () => {
+      const s = await setup();
+      const id = await newRequest(s, s.owner);
+      const run = () => joinRequestService[answer](s.maker.ctx, id);
+      const gate =
+        answer === "approve"
+          ? lockGroup(s.groupId)
+          : sql`SELECT 1 FROM ${careGroupJoinRequestSchema} WHERE id = ${id} FOR UPDATE`;
+      // A decline takes their account before the request; an approval the group too.
+      expect(await race(gate, run, remove(s.maker))).toEqual(["ok", "ok"]);
+      await expectGone(s.maker);
+      const status = answer === "approve" ? "approved" : "declined";
+      expect(await requestRow(id)).toMatchObject({ status, decidedBy: null });
+    });
+
+    it(`first: they then ${answer} nothing`, async () => {
+      const s = await setup();
+      const id = await newRequest(s, s.owner);
+      const run = () => joinRequestService[answer](s.maker.ctx, id);
+      expect(await race(lockMembership(s.groupId, s.maker), remove(s.maker), run)).toEqual([
+        "ok",
+        "joinRequestService:notFound",
+      ]);
+      expect(await memberRow(s, s.joiner)).toBeUndefined();
+      expect(await requestRow(id)).toMatchObject({ status: "pending", decidedBy: null });
+    });
+  }
+
+  it("finishes when a request in the group that goes with the account is being declined", async () => {
+    const owner = await createUser("solo-owner");
+    const { group } = await createGroup(owner);
+    const joiner = await createUser("solo-joiner");
+    const { token } = ok(
+      await careGroupInviteService.createLink(owner.ctx, {
+        groupId: group.id,
+        role: "viewer",
+        expiresInDays: 7,
+      }),
+    );
+    const asked = ok(await careGroupInviteService.accept(joiner.ctx, { token, consent: true, legal: true }));
+    if (asked.status !== "requested" || !asked.requestId) throw new Error("expected a request");
+    const id = asked.requestId;
+    const decline = () => joinRequestService.decline(owner.ctx, id);
+    expect(await race(lockMembership(group.id, owner), remove(owner), decline)).toEqual([
+      "ok",
+      "joinRequestService:notFound",
+    ]);
+    expect(await careGroupService.getById(system, group.id)).toBeNull();
+  });
+});
+
+describe("deleting an account while its membership changes", () => {
+  // The member's own link is what the change withdraws last, so holding it stops the change there.
+  const changes = {
+    "role change": (s: Setup) => async () =>
+      careGroupMemberService.updateRole(s.owner.ctx, {
+        id: (await s.membershipOf(s.maker)).id,
+        role: "viewer",
+      }),
+    removal: (s: Setup) => async () =>
+      careGroupMemberService.remove(s.owner.ctx, (await s.membershipOf(s.maker)).id),
+  };
+  for (const [name, change] of Object.entries(changes)) {
+    it(`waits for a ${name}`, async () => {
+      const s = await setup();
+      const { invite } = await newLink(s);
+      expect(await race(lockInvite(invite.id), change(s), remove(s.maker))).toEqual(["ok", "ok"]);
+      await expectGone(s.maker);
+      expect(await inviteRow(invite.id)).toMatchObject({ status: "revoked" });
+    });
+
+    it(`first: a ${name} then finds no member`, async () => {
+      const s = await setup();
+      expect(await race(await lockMail(s.maker), remove(s.maker), change(s))).toEqual([
+        "ok",
+        "careGroupMemberService:notFound",
+      ]);
+      await expectGone(s.maker);
+    });
+  }
+});
+
+describe("deleting an account while it uses an access code", () => {
+  const newCode = async (staff: WorldUser) =>
+    ok(await accessCodeService.create(staff.ctx, { label: "Race", expiresInDays: 7, maxUses: 1 }));
+  const codeRow = async (id: string) =>
+    (await getDb().select().from(accessCodeSchema).where(eq(accessCodeSchema.id, id)))[0];
+  const redeem = (tx: Tx, code: string, { user }: WorldUser) =>
+    accessCodeService.redeem(tx, {
+      code,
+      userId: user.id,
+      group: { recipientName: "Pat Example", timeZone: "America/Los_Angeles" },
+    });
+
+  it("first: the code starts no group and keeps its use", async () => {
+    const s = await setup();
+    const code = await newCode(await createUser("staff", "admin"));
+    const use = () => withTransaction((tx) => redeem(tx, code.code, s.joiner));
+    const [deleted, used] = await race(lockMembership(s.elsewhere, s.joiner), remove(s.joiner), use);
+    expect(deleted).toBe("ok");
+    expect(used).not.toBe("ok");
+    expect(used).not.toBe("DEADLOCK");
+    await expectGone(s.joiner);
+    expect(await codeRow(code.id)).toMatchObject({ useCount: 0 });
+  });
+
+  it("waits for it, then takes the group it started", async () => {
+    const s = await setup();
+    const code = await newCode(await createUser("staff", "admin"));
+    // Stopped on an unrelated row once it has done everything but commit.
+    let groupId = "";
+    const use = () =>
+      withTransaction(async (tx) => {
+        const used = await redeem(tx, code.code, s.joiner);
+        if (isError(used)) return used;
+        groupId = used.groupId;
+        await tx.execute(lockGroup(s.groupId));
+        return used;
+      });
+    expect(await race(lockGroup(s.groupId), use, remove(s.joiner))).toEqual(["ok", "ok"]);
+    await expectGone(s.joiner);
+    expect(await careGroupService.getById(system, groupId)).toBeNull();
+    expect(await codeRow(code.id)).toMatchObject({ useCount: 1 });
+  });
+});
