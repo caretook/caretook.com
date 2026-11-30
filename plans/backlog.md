@@ -35,7 +35,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `tags-2` | done | `todo-subtasks` | `packages/data/src/db/schema/tags/`, `packages/data/src/services/tagService.ts`, `packages/data/src/db/seeds/tags`, `packages/api/src/syncRegistry.ts`, `powersync/sync-config.yaml`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/tags/`, `apps/web/app/components/tags/`, `apps/web/app/components/ui/tagLook`, `apps/web/app/routes/app/groups/entry/EntryPageHeader.tsx`, `apps/web/app/routes/app/groups/todo/`, `apps/web/app/routes/app/groups/todos/edit/`, `apps/web/app/routes/app/groups/provider/`, `apps/web/app/routes/app/groups/providers/edit/`, `apps/web/app/routes/app/groups/medication/MedicationHeader.tsx`, `apps/web/app/routes/app/groups/medications/MedicationTags.tsx`, `apps/web/app/routes/app/groups/timeline/TimelineEntry`, `apps/web/app/routes/app/groups/timeline/edit/` | — |
 | `todo-subtasks-3` | done | `todo-subtasks-2` | `packages/data/src/db/schema/todos/`, `packages/data/src/services/todoService.ts`, `packages/data/src/services/calendarFeedService.ts`, `packages/data/src/services/calendarSyncService.ts`, `packages/api/src/connectors/tools/upcoming.ts`, `apps/web/app/lib/todos/`, `apps/web/app/components/todos/`, `apps/web/app/routes/app/groups/todos/`, `apps/web/app/routes/app/groups/todo/`, `apps/web/app/routes/app/groups/planner/` | Subtask rework: nested view on the Todos page and the todo's page, + quick add at any level, due-date rules (B-941, B-942, B-943). Held 2026-11-27: the user approves a summary of its plan before it starts; plan by hand (pnpm prd plan), then release. |
 | `todo-links` | done | `todo-subtasks-3` | `apps/web/app/lib/todos/`, `apps/web/app/components/todos/`, `apps/web/app/routes/app/groups/todos/`, `apps/web/app/routes/app/groups/todo/`, `apps/web/app/routes/app/groups/entry/EntryTodos.tsx`, `apps/web/app/routes/app/groups/entry/route.tsx`, `apps/web/app/routes/app/groups/provider/route.tsx`, `apps/web/app/routes/app/groups/medication/route.tsx`, `apps/web/app/lib/core/recentlyViewed.ts`, `apps/web/app/lib/auth/forgetUserData.ts`, `apps/web/app/lib/search/search.sync.ts`, `apps/web/app/lib/search/searchTables.sync.ts`, `packages/data/src/db/schema/search/searchDocument.ts` | Todo link picker on site search (one box, type chips and typed type, richer matching, smart empty state) and quick add todos/subtasks from linkable pages; reuses B-942's quick add |
-| `fixes-tooling` | standing | `test-gates` | — | plan: plans/fixes-tooling-plan.md, rules: plans/fixes-rules.md. **On hold 2026-11-24: paused by the user after wave 6 so UI fixes can run (only one fixes topic at a time).** Its tool items moved to Risa with B-543 (2026-11-27); it keeps Caretook's own tests, flakes and check rules. |
+| `fixes-tooling` | standing | `test-gates` | `apps/web/test/device`, `packages/data/src/services/assistantAction.int.test.ts` | plan: plans/fixes-tooling-plan.md, rules: plans/fixes-rules.md. **On hold 2026-11-24: paused by the user after wave 6 so UI fixes can run (only one fixes topic at a time).** Its tool items moved to Risa with B-543 (2026-11-27); it keeps Caretook's own tests, flakes and check rules. |
 | `fixes-perf` | standing | — | — | plan: plans/fixes-perf-plan.md, rules: plans/fixes-rules.md |
 | `sync-safety-2` | done | `sync-safety` | `packages/data/src/services/medicationService.ts`, `packages/data/src/services/medicationPassService.ts`, `packages/data/src/services/recipientConditionService.ts`, `packages/data/src/services/timelineEntryService.ts`, `packages/data/src/services/todoService.ts`, `packages/data/src/models/todo`, `packages/data/src/db/schema/medications/medication.ts`, `packages/api/src/syncRegistry.ts`, `apps/web/app/lib/todos/`, `apps/web/app/lib/auth/`, `apps/web/app/routes/sign-in.tsx`, `apps/web/app/lib/sync/index.ts` | planned 2026-11-25 (B-295, B-296, B-383, B-384, B-387, B-730; B-805 answered): change-entry times, repeating-todo races, sign-ins and tabs; held after two skeptic send-backs (the user split B-294 off to sync-safety-3); lift with flags=- once the assumed rows are read |
 | `data-rights` | done | — | `packages/data/src/db/schema/core/scrub`, `packages/data/src/db/migrations/`, `packages/data/src/services/careGroupService`, `packages/data/src/services/careGroupInviteService`, `packages/data/src/services/joinRequestService`, `packages/data/src/services/todoService.ts`, `packages/data/src/db/schema/care-groups/careGroupConsent`, `packages/data/src/db/schema/auth/legalAcceptance`, `packages/data/src/db/schema/admin/adminAudit`, `packages/api/src/care-groups/`, `apps/web/app/lib/providers/`, `apps/web/app/lib/medications/`, `apps/web/app/lib/profiles/`, `apps/web/app/lib/todos/`, `apps/web/app/lib/timeline/entryDisplay`, `apps/web/app/lib/appointments/visitPrep`, `apps/web/app/components/entry/`, `apps/web/app/components/providers/`, `apps/web/app/routes/app/groups/entry/`, `apps/web/app/routes/app/groups/periods/`, `apps/web/app/routes/app/groups/provider/`, `apps/web/app/routes/app/groups/medication/`, `apps/web/app/routes/app/groups/profile/`, `apps/web/app/routes/app/groups/todo/`, `apps/web/app/routes/app/groups/todos/`, `apps/web/app/routes/app/groups/timeline/pass/`, `apps/web/app/routes/app/groups/settings/details/`, `scripts/browser-checks/roundtrip.spec.mjs`, `scripts/browser-checks/app-shell.spec.mjs` | plans/data-rights-prd.md; held after two plan send-backs (s49, s51), user chose the carve-out (a243) |
@@ -342,10 +342,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1222 | bug | ready | fixes-bug | prd/fixes-bug | With two-factor on, opening a verification link says you're signed in, but Continue leads to sign-in without the code step |
 | B-1223 | bug | landed | fixes-bug | prd/fixes-bug | Keyboard focus is lost when a medication's dialog or menu closes because someone else deleted it |
 | B-1224 | bug | ready | fixes-nit | prd/fixes-nit | Changing your email: an account that isn't verified would skip the old inbox's approval (no known way to be signed in unverified) |
-| B-1225 | bug | triaged | fixes-tooling |  | CI flake: apps/web/test/device.browser.test.tsx: settle a screen that never stops changing: settle times out, saying why |
+| B-1225 | bug | in-progress | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/test/device.browser.test.tsx: settle a screen that never stops changing: settle times out, saying why |
 | B-1226 | bug | ready | fixes-nit | prd/fixes-nit | Entry page: deleting it yourself can briefly focus the deleted notice before the page leaves |
 | B-1227 | bug | triaged | fixes-bug |  | Reopening a used verification link while signed out says you're signed in, but Continue leads to sign-in |
-| B-1228 | bug | triaged | fixes-tooling |  | CI flake: packages/data/src/services/assistantAction.int.test.ts: assistantActionService.run refuses a deleted conditio… |
+| B-1228 | bug | in-progress | fixes-tooling | prd/fixes-tooling | CI flake: packages/data/src/services/assistantAction.int.test.ts: assistantActionService.run refuses a deleted conditio… |
 
 ## Items
 
@@ -2027,9 +2027,9 @@ The legal pages (privacy, terms, health-data-privacy) are NOT part of this: B-35
 
 ### B-1225 · bug · CI flake: apps/web/test/device.browser.test.tsx: settle a screen that never stops changing: settle times out, saying why
 
-- status: triaged
+- status: in-progress
 - prd: fixes-tooling
-- owner:
+- owner: prd/fixes-tooling
 - commit:
 
 - 2026-11-30 (Robert Bo Davis): [ci-key 2eb749149e31] Flaked (passed on its rerun); found by prd/account-security-5. First failure: Error: expected [Function] to throw error including 'settle: the screen didn\'t settle wit…' but got 'settle: the screen didn\'t settle wit…' at Assertion.__VITEST_REJECTS__ (http://127.0.0.1:34603/node_modules/.vite/vitest/58cf8ec96f1f9266cf3c45bffb8a3488ce3393e3/deps/index.CZzC1gGg-CNxlpHSe.js?v=82d72fc7:2348:33) at Assertion.propertyGetter (http://127.0.0.1:34603/node_modules/.vite/vitest/58cf8ec96f1f9266cf3c45bffb8a3488ce3393e3/deps/chai-C07JUw21.js?v=82d72fc7:1264:24) at Object…
@@ -2055,9 +2055,9 @@ The legal pages (privacy, terms, health-data-privacy) are NOT part of this: B-35
 
 ### B-1228 · bug · CI flake: packages/data/src/services/assistantAction.int.test.ts: assistantActionService.run refuses a deleted conditio…
 
-- status: triaged
+- status: in-progress
 - prd: fixes-tooling
-- owner:
+- owner: prd/fixes-tooling
 - commit:
 
 - 2026-11-30 (Robert Bo Davis): [ci-key cf358946750e] Flaked (passed on its rerun); found by prd/contract-migrations-3. First failure: AssertionError: expected [ { …(26) }, { …(26) } ] to deeply equal [ { …(26) }, { …(26) } ] at /home/runner/work/caretook.com/caretook.com/packages/data/src/services/assistantAction.int.test.ts:365:31 at process.processTicksAndRejections (node:internal/process/task_queues:104:5) at async file:///home/runner/work/caretook.com/caretook.com/node_modules/.pnpm/vitest@5.1.0_@types+node@24.19.2_@vitest+browser-playwright@5.1.0_@vitest+ui@5.1.0_vite_4ad326831fd8730b7608e0cf2df5ee30/node_mod…
