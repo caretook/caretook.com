@@ -759,6 +759,7 @@ describe("deleting, whichever comes first", () => {
   type Screen = "page" | "sheet";
   const SCREENS: Screen[] = ["page", "sheet"];
   const REFUSED = "Not this one.";
+  const refused: ActionResult = { ok: false, error: REFUSED, issues: [] };
 
   /** The path of every navigation the Medications screens saw, in order. */
   let visits: string[] = [];
@@ -931,7 +932,7 @@ describe("deleting, whichever comes first", () => {
     async (on) => {
       const device = await confirmDelete(
         on,
-        routesWith(() => Promise.resolve({ ok: false, error: REFUSED, issues: [] })),
+        routesWith(() => Promise.resolve(refused)),
       );
       await waitUntil(() => OPEN_DIALOG()?.textContent?.includes(REFUSED), "the message");
       await device.settle();
@@ -941,6 +942,68 @@ describe("deleting, whichever comes first", () => {
       expect(await device.queued()).toEqual([]);
     },
   );
+
+  /** Someone else's delete of it, arriving as a sync would bring it. */
+  const deletedByAnother = () => ({
+    ...LOSARTAN,
+    row: { ...LOSARTAN.row, deleted_at: at(daysAgo(0, 11)) },
+  });
+  const refusalShown = () =>
+    waitUntil(() => OPEN_DIALOG()?.textContent?.includes(REFUSED), "the refusal's message");
+  const closeRefused = async () => {
+    await refusalShown();
+    await userEvent.click(await found(() => dialogButton("Cancel")));
+    await waitUntil(() => !OPEN_DIALOG(), "the dialog to close");
+  };
+  const deletedNotice = () =>
+    [...document.querySelectorAll<HTMLElement>("main a")].find(
+      (a) => a.textContent?.trim() === "Back to medications",
+    );
+
+  test("a refused delete, then someone else's: the page stays and says it was deleted", async () => {
+    const device = await confirmDelete(
+      "page",
+      routesWith(() => Promise.resolve(refused)),
+    );
+    await closeRefused();
+    await device.sync([deletedByAnother()]);
+    await device.settle();
+    await waitUntil(() => !!deletedNotice(), "the deleted page");
+    await device.settle();
+    expect(device.location()).toBe(medicationUrl(LOSARTAN.id));
+    expect(visits).toEqual([]);
+  });
+
+  test("a refused delete tried again and written: the page leaves for the list, once", async () => {
+    let tries = 0;
+    const device = await confirmDelete(
+      "page",
+      routesWith((write) => (++tries === 1 ? Promise.resolve(refused) : write())),
+    );
+    await refusalShown();
+    await waitUntil(() => dialogButton("Delete")?.disabled === false, "Delete to be ready again");
+    await userEvent.click(await found(() => dialogButton("Delete")));
+    await leftForList(device);
+    expect(tries).toBe(2);
+  });
+
+  test("someone else's delete while one is being sent, its refusal after: the page leaves for the list, once", async () => {
+    const answer = gate();
+    const answered = gate();
+    const device = await confirmDelete(
+      "page",
+      routesWith(async () => {
+        await answer.promise;
+        answered.resolve();
+        return refused;
+      }),
+    );
+    await device.sync([deletedByAnother()]);
+    await leftForList(device);
+    answer.resolve();
+    await answered.promise;
+    await leftForList(device);
+  });
 });
 
 describe("a viewer", () => {

@@ -22,23 +22,22 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State                                                    | Merge     |
-| ----- | ------ | -------------------------------------------------------- | --------- |
-| 141   | B-1215 | handed off (295134ff4), reviewed; merges after 143 lands |           |
-| 142   | B-1218 | handed off (ab9475e92); merges after 143 lands           |           |
-| 143   | B-1219 | merged; full CI run requested                            | b6c924f3b |
-
-**Wave 51 landed** (2026-11-29): PR #477 (dev a2fb88093), Codex out of credits (--no-review), CI components green (run 46339831504, and 46341335788 on the synced tip). Browser checks by name (before the sync): sign-in, first-sync, session-end, invites, marketing, app-shell pass; phase2, roundtrip, live-notes not run. To-test `2026-11-29-2137-fixes-bug.md`. Merged: 130 B-1194 (36876cfc1), 132 B-1198 (ac10a980f), 133 B-1191 (8c79139d2). 131 (B-1195) withdrawn. Docs folded (auth, api, notifications). Slice worktrees removed. Report filed, with the two denials.
-
-**Wave 52 landed** (2026-11-29): PR #481 (dev 28f48889f), Codex out of credits (--no-review), CI integration green (run 46344166040); landed on an unsynced tip (3 unrelated dev commits; merge typechecked). Browser checks by name: sign-in, first-sync, session-end, invites, app-shell pass; the rest of the lean set not run. To-test `2026-11-29-2206-fixes-bug.md`. Merged: 134 B-1202 (4f9ab0483), 135 B-1201 (df1957997, edited by the orchestrator on the user's word, a610: the agent's call was denied). B-1201's leftovers are B-1207. Docs folded (auth, notifications, care groups). Slice worktrees removed. Report filed.
+| Slice | Item   | State  | Merge     |
+| ----- | ------ | ------ | --------- |
+| 141   | B-1215 | merged | cfa8cdba0 |
+| 142   | B-1218 | merged | 84a23c32e |
 
 **Wave 53 landed** (2026-11-29): PR #483 (dev a8249d0be), Codex out of credits (--no-review), CI components green on c7822703 (run 46347712384; the first, 46346568248, stopped on a hang, noted on B-752); unsynced tip, merge typechecked. Browser checks by name: sign-in, invites, marketing, session-end, first-sync, app-shell, ui pass. To-test `2026-11-29-2240-fixes-bug.md`. Merged: 136 B-1206 (5baa255ac), 137 B-1197 (26b94d709). 138 (B-1208) cancelled. Docs folded (marketing, ui-kit). Report filed with B-1197's values. Slice worktrees removed. B-1195 closed by default (a616).
 
 **Wave 54 landed** (2026-11-29): PR #486 (dev 8d0390f19), Codex out of credits (--no-review), CI components green on a9d0acbb (run 46349670495); unsynced tip (9 unrelated dev commits; merge typechecked). Browser checks by name: marketing, sign-in, invites pass; the rest of the lean set not run. Not seen by eye or in Safari. To-test `2026-11-29-2300-fixes-bug.md`. Merged: 139 B-1209 (8d9818984), 140 B-1214 (d10182c1b: not a bug, tests only). Docs folded (marketing). Report filed. Slice worktrees removed.
 
-**Wave 55 started** (2026-11-29): slices 141 (B-1215) and 142 (B-1218, the same fault on the todo page, found by reading), one background agent each on opus. `slice/fixes-bug/131` holds only reverted commits: deleting it is the user's word.
+**Slice 143 landed alone** (2026-11-29, B-1219, asked by the backlog session): PR #488 (dev 3f93789bc), Codex out of credits (--no-review), full CI green on 151020a0 (run 46351884250), components recheck green on the synced tip 270daff4 (run 46352824779; docs/domain/marketing.md conflict resolved by hand). No browser checks apply. A real overlap past 300 s not seen in CI. Merged b6c924f3b. To-test `2026-11-29-2327-fixes-bug.md`. Report filed (a624). prd-code-health-7 told; the backlog session's message must go to its current address if not delivered.
 
-**Slice 143 (B-1219) lands first, alone** (asked by the backlog session, not the user: it blocks code-health-7's landing and could stop the 06:01 staging candidate): full tier, no --force; 141 and 142 wait for the landing after. When it lands, message the backlog session and prd-code-health-7; if it can't, tell the backlog session.
+**Next (wave 55, the rest):** 141 and 142 are merged here, reviewed, slice checks green; worktrees fixes-bug-141 and -142 kept until the run is green (their agents are gone after the rotation: a failure gets a fresh fix agent). Run `risa ci run components --wait` on this tip (the proposed tier; none has run on it), then the lean browser set, PR, land. Fold at landing: medications (`onRefused` clears the page's removedHere) and todos (`onDeleteFailed`, counted) if worth a line. 142's agent didn't run todo, todoRepeat or todoRowMenu component tests. B-1215 notes a narrow leftover window.
+
+**Wave 56:** B-1220 (deleted medication's page still shows Edit and the ⋯ menu; by reading, untested).
+
+`slice/fixes-bug/131` holds only reverted commits: deleting it is the user's word.
 
 **Held:** B-750, B-752 (ci-flakes); B-1046 open for report 2. A denied agent edit goes to the user, never to another agent or route. `risa browser` takes one check per call; `risa serve fixes-bug --restart` needs the name.
 

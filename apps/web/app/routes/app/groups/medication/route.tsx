@@ -110,9 +110,14 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
   // Deleted from here: back to the list (the page would only say it's gone).
   // Keyed on the live row, not the write's result: the row can show the
   // delete first, which unmounts the actions before they hear the result.
+  // A refused one wasn't deleted from here: a later delete by someone else
+  // keeps the page, which says so.
   const removedHere = useRef(false);
   const statusSent = useCallback((intent: StatusIntent) => {
     if (intent === "remove") removedHere.current = true;
+  }, []);
+  const statusRefused = useCallback((intent: StatusIntent) => {
+    if (intent === "remove") removedHere.current = false;
   }, []);
   useEffect(() => {
     if (deleted && removedHere.current) void navigate(listUrl, { replace: true });
@@ -149,6 +154,7 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
                   recipientTimeZone={loaderData.recipientTimeZone}
                   layout="menu"
                   onSubmit={statusSent}
+                  onRefused={statusRefused}
                 />
               </>
             )

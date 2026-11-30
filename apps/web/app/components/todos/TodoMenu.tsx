@@ -42,16 +42,19 @@ const recordDelete = (removed: RemovedTodos) =>
  * todo, the choice of skipping this one (no Undo) or stopping the repeat
  * (with Undo) (`RepeatDeleteDialog`). The delete and skip are local writes
  * (`removeTodo`, `skipTodo`): a row leaves its list by its live query;
- * `onDelete` hears one as it's sent (the page then goes back to its list).
+ * `onDelete` hears one as it's sent (the page then goes back to its list),
+ * and `onDeleteFailed` each of those refused or thrown.
  * Readers get nothing.
  */
 export function TodoMenu({
   todo,
   onDelete,
+  onDeleteFailed,
   className = "",
 }: {
   todo: Pick<LocalTodo, "id" | "groupId" | "title" | "doneAt" | "repeatRule">;
   onDelete?: () => void;
+  onDeleteFailed?: () => void;
   /** Outer classes for the trigger (a margin). */
   className?: string;
 }) {
@@ -80,10 +83,21 @@ export function TodoMenu({
     console.error("Couldn't delete the todo", e);
     setError(WRITE_FAILED);
   };
-  const remove = () => {
+  // A delete or skip, told to `onDelete` as it's sent and to `onDeleteFailed` if it doesn't land.
+  const send = async <R extends { ok: boolean }>(write: () => Promise<R>) => {
     setOpen(false);
     onDelete?.();
-    removeTodo(getSync(), todo.id)
+    let landed = false;
+    try {
+      const result = await write();
+      landed = result.ok;
+      return result;
+    } finally {
+      if (!landed) onDeleteFailed?.();
+    }
+  };
+  const remove = () => {
+    send(() => removeTodo(getSync(), todo.id))
       .then((result) => {
         if (!result.ok) return setError(result.error);
         if (result.removed) recordDelete(result.removed);
@@ -91,9 +105,7 @@ export function TodoMenu({
       .catch(failed);
   };
   const skip = () => {
-    setOpen(false);
-    onDelete?.();
-    skipTodo(getSync(), todo.id)
+    send(() => skipTodo(getSync(), todo.id))
       .then((result) => !result.ok && setError(result.error))
       .catch(failed);
   };
