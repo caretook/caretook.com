@@ -1,7 +1,5 @@
-import type { FormEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 
-import { useCallback, useRef } from "react";
-import { useSubmit } from "react-router";
 import { Card, Field, Message, Notice } from "~/components/ui/plain";
 // The site's one header and skip link, used here as they are. They stay in the marketing folder, with the
 // page list, words and look they read; the layout route (which holds the analytics hook) is never imported.
@@ -10,32 +8,6 @@ import { SkipLink } from "../marketing/layout/SkipLink";
 
 // The card every signed-out account page sits in (sign-in, reset password,
 // verify email). Shared by those routes only, so it lives beside them.
-
-/**
- * One press, one request (B-1): an onSubmit for every account form. It
- * submits through the router itself and drops any further submit until that
- * one has finished. The buttons' `disabled` only lands on the next render,
- * which two quick taps can beat.
- */
-export function useSubmitOnce() {
-  const submit = useSubmit();
-  const pending = useRef(false);
-  return useCallback(
-    (event: FormEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      if (pending.current) return;
-      pending.current = true;
-      const form = event.currentTarget;
-      const submitter = (event.nativeEvent as SubmitEvent).submitter;
-      void submit(submitter instanceof HTMLButtonElement ? submitter : form, { method: "post" }).finally(
-        () => {
-          pending.current = false;
-        },
-      );
-    },
-    [submit],
-  );
-}
 
 /**
  * The site's header above the card, so a visitor can get back to the site. Web builds only (native has no
