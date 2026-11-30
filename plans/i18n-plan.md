@@ -10,7 +10,7 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 to 8 are in `dev` (wave 8: 86ce2b71d, PR #514, CI full green, `--no-review`: Codex out of credits; report filed), docs folded.** Wave 9 (35 to 38) in flight: worktrees made, opus agents spawned; no CI run or review out. B-1230 (CI component shards close to their 360 s cutoff) is filed; shards 1 and 5 warned in wave 8 (301 s, 324 s). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 to 8 are in `dev` (wave 8: 86ce2b71d, PR #514, CI full green, `--no-review`: Codex out of credits; report filed), docs folded.** Wave 9 (35 to 38) merged; its CI run is next (then PR, review, land, docs, rotate). B-1230 (CI component shards close to their 360 s cutoff) is filed; shards 1 and 5 warned in wave 8 (301 s, 324 s). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
 
 **Plan skeptic:** **go** (s167); the re-split is final, the `assumed` choices need no question.
 
@@ -26,7 +26,9 @@
 
 **From slice 36:** pass `words` to `formatReading` (`entryDisplay.ts`, `TodayCard.tsx`, `useTodayCard.ts`) and `actionPreview` (`useQuickEntry.ts`: in its `useMemo` dependencies; its assignee "You" and `newItemPreview` are still literal). `visitPrep.ts` and `daySummary.ts` have their own `withUnit` and `en-US` `shown`: use the exported `withUnit` and `vitalNumber` (round an integer field's averages first). Review: "sin medir", "Evac. tipo 4", "Todo dado", "Medicamentos de {{pass}}", bpm and h.
 
-**From slice 38** (84225957b, merges after 37): **trap:** `MemberItem.tsx` compares `badge === "Primary contact"` for tone and `data-badge`: whoever passes `words` uses `member.is_primary_contact`. `SharingForm.tsx` uses `SHARING_HELP` and `NO_CONTACT_YET` (English): use `useText(careText)`, then delete them. Pass `words` in `MemberItem`, `YourSharing`, `SharingForm`, `EmergencySection`, `EmergencyForm` (its "removed from the list." too), `DetailsSections`, `emergencyPrintSheet`, `contactsSheet`; `callAction`/`textAction` (providers) need `words`, then `memberContactLines` and `emergencyPhoneLines`. App-group code imports `emergencyMatches` and `phones`, never `emergencyList` or `memberContact` as values (docs fold). Review: emergency and sharing wording, "Miembro".
+**From slice 38** : **trap:** `MemberItem.tsx` compares `badge === "Primary contact"` for tone and `data-badge`: whoever passes `words` uses `member.is_primary_contact`. `SharingForm.tsx` uses `SHARING_HELP` and `NO_CONTACT_YET` (English): use `useText(careText)`, then delete them. Pass `words` in `MemberItem`, `YourSharing`, `SharingForm`, `EmergencySection`, `EmergencyForm` (its "removed from the list." too), `DetailsSections`, `emergencyPrintSheet`, `contactsSheet`; `callAction`/`textAction` (providers) need `words`, then `memberContactLines` and `emergencyPhoneLines`. App-group code imports `emergencyMatches` and `phones`, never `emergencyList` or `memberContact` as values (docs fold). Review: emergency and sharing wording, "Miembro".
+
+**From slice 37:** pass `words` in `useVisitPrepPreview.ts` (memo dependencies) and the booklet's `visitNotes.tsx` (its aria-label takes `visitText.heading`). `visitPrep.ts`'s `dayText` and `stayTitle` repeat `periodDisplay`'s: merge once those take `words` (slice 48's). A reworded Spanish `heading` also goes in `HEADINGS`, beside the old one. App-group code imports `visitWindow`, not `visitPrep`. Review: "sin registrar", "lectura", "intensidad máxima", "estancias", "síntoma nuevo".
 
 **From slice 33:** `passText` is not in `textIn`: nothing the app group loads may import it. `todoRules.ts` imports `repeatText` (so `planText`): if the app group comes to load it, the budget fails naming the importers.
 
@@ -49,8 +51,8 @@
 | 43    | 8    | landed       | 9a8cef2a5 |
 | 35    | 9    | merged       | 5d7516fde |
 | 36    | 9    | merged       | a16721cbe |
-| 37    | 9    | in flight    |           |
-| 38    | 9    | reviewed, ok |           |
+| 37    | 9    | merged       | 4626a7c84 |
+| 38    | 9    | merged       | 8c324f0c7 |
 | 39    | 10   | not started  |           |
 | 40    | 10   | not started  |           |
 | 41    | 10   | not started  |           |
