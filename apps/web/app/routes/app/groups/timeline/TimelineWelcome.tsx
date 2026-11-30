@@ -4,15 +4,13 @@ import { useSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
 import { useGroup } from "~/lib/app-shell/group";
 import { setsUpGroup } from "~/lib/app-shell/groupSetup";
 import { saveSettings, useCachedSettings } from "~/lib/app-shell/me";
-import { InviteSomeoneCard } from "./InviteSomeoneCard";
 import { WelcomeCard } from "./WelcomeCard";
 
 // The card under the Timeline's header: a member who didn't
-// set the group up gets the welcome, in the invite card's place, 14 days
-// from joining until dismissed (the dismissal follows the account across
-// devices through the settings path, offline included). The setter has the
-// setup pages instead, so no card here. Otherwise a lone manager gets
-// `InviteSomeoneCard`, in the full view only.
+// set the group up gets the welcome, 14 days from joining until dismissed
+// (the dismissal follows the account across devices through the settings
+// path, offline included). The setter has the setup pages instead, so no
+// card here.
 
 /**
  * Where focus goes once the welcome is dismissed, since its button leaves
@@ -34,7 +32,7 @@ export function TimelineWelcome({
   className?: string;
   /** Called on dismiss, before the card goes: moves focus somewhere sensible (`focusAfterWelcome`). */
   onDismissed?: () => void;
-  /** On the easy timeline: its larger type, and no invite card. */
+  /** On the easy timeline: its larger type. */
   easy?: boolean;
 }) {
   const { id, userId, role } = useGroup();
@@ -42,11 +40,10 @@ export function TimelineWelcome({
   const setup = useSetupFacts(id, userId);
   // The window is read once per visit: a card doesn't vanish under someone mid-page.
   const [openedAt] = useState(() => Date.now());
-  // Until the device answers, neither card: the invite card mustn't flash first.
+  // Until the device answers, no card.
   if (!setup) return null;
   const text = timelineWelcome({ role, setsUp: setsUpGroup({ userId, role, facts: setup.setup }) });
-  if (!text || setupDismissed.includes(id) || !inSetupWindow(setup.joinedAt, openedAt))
-    return easy ? null : <InviteSomeoneCard className={className} />;
+  if (!text || setupDismissed.includes(id) || !inSetupWindow(setup.joinedAt, openedAt)) return null;
   const dismiss = () => {
     onDismissed?.();
     void saveSettings(userId, { setupDismissed: [id] }).catch(() => undefined);

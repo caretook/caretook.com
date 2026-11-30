@@ -67,12 +67,6 @@ export const memberLooksQuery = (groupId: string) => ({
   params: [groupId],
 });
 
-/** How many members of `groupId` there are besides `userId` (the invite card). */
-export const otherMembersQuery = (groupId: string, userId: string) => ({
-  sql: `SELECT count(*) AS others FROM care_group_member WHERE group_id = ? AND user_id != ?`,
-  params: [groupId, userId],
-});
-
 /** A member with who invited them and when they joined (the Members page). */
 export type MemberDetailRow = {
   user_id: string;

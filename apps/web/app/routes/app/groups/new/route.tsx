@@ -15,7 +15,7 @@ import { openedNewGroupFromApp } from "~/lib/care-groups/newGroupLink";
 // Shared by web + native. `/app/groups/new`: start another care group. The
 // sheet asks who you care for; the API creates the group, its recipient and
 // you as its owner (online only). Once the new membership has synced to
-// this device, its empty timeline opens (with the Invite someone card).
+// this device, its empty timeline opens.
 
 export function meta() {
   return [{ title: "New care group · Caretook" }];

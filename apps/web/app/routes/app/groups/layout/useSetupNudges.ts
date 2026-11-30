@@ -14,7 +14,9 @@ import {
   onSetupPage,
   SETUP_NUDGE_FOLLOW_UP_MS,
   SETUP_NUDGE_TIMEOUT,
+  wantsConnected,
 } from "~/lib/app-shell/setupNudges";
+import { useConnected } from "./useConnected";
 
 // The setup nudges for the group on screen: the group layout
 // runs this once. It asks the pure scheduler (`lib/app-shell/setupNudges.ts`)
@@ -41,6 +43,7 @@ const OPEN_URLS: Record<OfferedNudge, (groupId: string, facts: SetupNudgeFacts |
   help: (groupId, facts) => appUrls.setup(groupId, (facts && firstUnfinishedStep(facts)) ?? undefined),
   entry: (groupId) => appUrls.newEntry(groupId, "note"),
   invite: (groupId) => appUrls.inviteMember(groupId),
+  connect: (groupId) => appUrls.groupSettings(groupId, "assistants"),
 };
 
 /** Under the settings cache's prefix, so signing out (`forgetSettings`) clears it. */
@@ -100,7 +103,12 @@ export function useSetupNudges() {
   /** The toast of the nudge this group showed, while it may still be on screen. */
   const shownToast = useRef<string | null>(null);
 
-  const facts = useMemo(() => (live ? { ...live.setup, ...live.facts } : null), [live]);
+  const device = live && { ...live.setup, ...live.facts };
+  const connected = useConnected(
+    groupId,
+    wantsConnected({ groupId, userId, role, facts: device, settingsKnown: known, settings }),
+  );
+  const facts = useMemo(() => (live ? { ...live.setup, ...live.facts, connected } : null), [live, connected]);
   const setupPage = onSetupPage(pathname, groupId);
 
   useEffect(() => {
