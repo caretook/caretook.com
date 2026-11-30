@@ -326,7 +326,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1206 | change | landed | fixes-bug | prd/fixes-bug | Sign-in page in a browser shows the marketing header (not in the installed PWA) |
 | B-1207 | bug | triaged | data-rights-3 |  | Group deletion mail leftovers: a non-sensitive row in sending keeps its body until the purge, a batch already claimed can still send once, and the purge's undated statement was never EXPLAINed |
 | B-1208 | change | dropped | fixes-bug | prd/fixes-bug | Marketing header on phones shows a visible Log in button, not only in the hamburger menu |
-| B-1209 | change | in-progress | fixes-bug | prd/fixes-bug | Marketing header's hamburger menu opens and closes with motion |
+| B-1209 | change | ready | fixes-bug | prd/fixes-bug | Marketing header's hamburger menu opens and closes with motion |
 | B-1210 | bug | triaged | fixes-ui |  | Primary used as text in dark is low contrast: the feeling tiles' checked text measures 2.95:1, and link-primary/text-primary text wasn't measured (wants 4.5:1; text-primary-ink is the existing fix) |
 | B-1211 | change | triaged | fixes-ui |  | Home page: a 6th intro card for Jot, the timeline card without its Jot mention, and a new title for the planner card |
 | B-1212 | change | triaged | fixes-ui |  | Marketing copy: home, FAQ and About say you delete your account yourself in Settings, not by writing to us |
@@ -1847,10 +1847,10 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 
 ### B-1209 · change · Marketing header's hamburger menu opens and closes with motion
 
-- status: in-progress
+- status: ready
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: 8c49f963d
 
 - 2026-11-29 (Robert Bo Davis): User, 2026-11-29: 'The hamburger menu DOES need some motion, though'. MarketingHeader.tsx: the panel is toggled by the hidden attribute and the icon swaps Menu to X at once. Reuse the app's existing motion conventions; off under prefers-reduced-motion; keep it quick (they like that the menu is fast); closed links stay out of the tab order; Escape and focus return unchanged.
 - 2026-11-29 (Robert Bo Davis): User, 2026-11-29: 'that is not a blocker to staging deploy'
