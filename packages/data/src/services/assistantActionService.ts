@@ -57,6 +57,7 @@ import {
   timelineEntryModel,
 } from "../models";
 import { rejectError } from "../permissions";
+import { invalid } from "./invalid";
 import * as entryProviderService from "./entryProviderService";
 import * as entryTodoService from "./entryTodoService";
 import * as noteDocumentService from "./noteDocumentService";
@@ -114,18 +115,11 @@ export type RunResult = {
   alreadyLogged: string[];
 };
 
-type Issue = { path: string; message: string };
-
-const issuesOf = (error: z.ZodError): Issue[] =>
-  error.issues.map(({ path, message }) => ({ path: path.join("."), message }));
-
 /** `error`, naming the action it refused (null: the whole batch). */
 const at = (error: AppError, index: number | null): AppError => {
   error.meta = { ...error.meta, index };
   return error;
 };
-
-const invalid = (issues: Issue[]) => newError({ code: "assistantActionService:invalid", meta: { issues } });
 
 type EntryPlan = {
   type: "entry";
@@ -228,7 +222,7 @@ const contentOf = (action: Exclude<AssistantAction, { type: "givePass" | "addTod
 
 const future = (kind: string, occurredAt: string, now: Date) =>
   isTooFarAhead(kind, occurredAt, now, DEVICE_FUTURE_SKEW_MS)
-    ? invalid([{ path: "occurredAt", message: FUTURE_DATE_MESSAGE }])
+    ? invalid("assistantActionService:invalid", [{ path: ["occurredAt"], message: FUTURE_DATE_MESSAGE }])
     : null;
 
 /** Postgres timestamptz text → ISO 8601, so the due-doses core compares like with like. */
@@ -748,7 +742,7 @@ const planAction = async (
   input: unknown,
 ): Promise<(EntryPlan | LoggedDose)[] | TodoPlan | EditPlan | ConditionPlan | AppError> => {
   const parsed = runnableActionZSchema.safeParse(input);
-  if (!parsed.success) return invalid(issuesOf(parsed.error));
+  if (!parsed.success) return invalid("assistantActionService:invalid", parsed.error);
   const action = parsed.data;
   const { groupId, recipientId, timeZone } = setting;
 
@@ -778,7 +772,7 @@ const planAction = async (
   }
 
   const content = timelineEntryContentZSchema.safeParse(contentOf(action, timeZone));
-  if (!content.success) return invalid(issuesOf(content.error));
+  if (!content.success) return invalid("assistantActionService:invalid", content.error);
   const refused = future(content.data.kind, content.data.occurredAt, setting.now);
   if (refused) return refused;
 
@@ -795,7 +789,8 @@ const planAction = async (
   if (action.type === "logDose") {
     const medication = await currentMedication(ctx, tx, groupId, action.medicationId);
     if (isError(medication)) return medication;
-    if (content.data.kind !== "dose") return invalid([{ path: "type", message: "Not a dose." }]);
+    if (content.data.kind !== "dose")
+      return invalid("assistantActionService:invalid", [{ path: ["type"], message: "Not a dose." }]);
     const planned = await scheduledDose(
       ctx,
       tx,
@@ -1046,7 +1041,7 @@ export const logPastDoses = (
     const setting = await openBatch(ctx, tx, groupId, now);
     if (isError(setting)) return setting;
     const parsed = sheetMarksZSchema.safeParse(marks);
-    if (!parsed.success) return at(invalid(issuesOf(parsed.error)), null);
+    if (!parsed.success) return at(invalid("assistantActionService:invalid", parsed.error), null);
     const sheet = parsed.data;
     const { timeZone, recipientId } = setting;
     const today = dayInZone(now, timeZone);
