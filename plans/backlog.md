@@ -326,6 +326,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1188 | bug | triaged | jot-parser |  | Jot reads dictated lines wrong: a comma after to-do, numbers as words, dash variants, to-dos, to-do list, a final period |
 | B-1189 | bug | triaged | jot-parser |  | Jot misreads: an event's end time as its title, 'appointment with', 'after breakfast' and 'since lunch' in a symptom's name, 'no fever', 'remind Sam to' |
 | B-1190 | plan | triaged | jot-parser |  | In-depth planning and testing of Jot before launch |
+| B-1191 | bug | triaged | fixes-bug |  | Mail skipped when a group is deleted is never purged: skipGroupMail sets no sent_at, which purgeSent filters on |
+| B-1192 | change | triaged | data-rights-3 |  | After an account is deleted, its address can stay in email_suppression, dev_mail, contact messages, the waitlist and mail to others that names the person |
+| B-1193 | bug | triaged | data-rights-3 |  | Deleting an account could deadlock with a join approval or invite accept on the same account and group (different lock order) |
 
 ## Items
 
@@ -1826,6 +1829,7 @@ Undecided: with the ? button there, whether slice 4's quiet 'What can I say?' li
 - commit:
 
 - 2026-11-29 (prd/fixes-bug): From slice fixes-bug/125, by reading entry.server.tsx; the document still answers 500, only the log line is missing.
+- 2026-11-29 (slice/fixes-bug/129): Fixed for content that fails after the shell (slice 129). Still unlogged, in every mode and from before: an error thrown in a boundary on the first pass, before onShellReady (500, 0 log lines; probed).
 
 ### B-1188 · bug · Jot reads dictated lines wrong: a comma after to-do, numbers as words, dash variants, to-dos, to-do list, a final period
 
@@ -1857,3 +1861,30 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'Add a task to do some in depth planning/testing of jot before launch.' Scope not set: work it out with the user (candidates: real dictation on phones, the misreadings in B-1188 and B-1189, the held quick-entry-find and jot-search-filter commands). Plan with the user, not an unattended planner; jot-parser is on hold.
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29: the cheat sheet's and tips' examples (B-896) are to be revised 'once we don the final testing of jot an it is feature complete'. Include that revision here.
+
+### B-1191 · bug · Mail skipped when a group is deleted is never purged: skipGroupMail sets no sent_at, which purgeSent filters on
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-29 (prd/data-rights-2): From data-rights-2 slice 2's review, read in code (careGroupService.skipGroupMail, packages/notifications/src/outbox.ts purgeSent), not reproduced: rows skipped as groupDeleted keep recipient and bodies for good. Fix: set sentAt to now(), as accountDeletionService.emptyMail does, plus the rows already skipped. Also check 'sending' rows there.
+
+### B-1192 · change · After an account is deleted, its address can stay in email_suppression, dev_mail, contact messages, the waitlist and mail to others that names the person
+
+- status: triaged
+- prd: data-rights-3
+- owner:
+- commit:
+
+- 2026-11-29 (prd/data-rights-2): data-rights-2 slice 2's list; the retention sweep's planner decides (skeptic s109 left suppression there).
+
+### B-1193 · bug · Deleting an account could deadlock with a join approval or invite accept on the same account and group (different lock order)
+
+- status: triaged
+- prd: data-rights-3
+- owner:
+- commit:
+
+- 2026-11-29 (prd/data-rights-2): data-rights-2 slice 2, from reading, not reproduced: deletion locks account, groups, memberships; a membership insert takes its FK locks group first and an invite accept locks the invite first. Postgres aborts one side whole; nothing retries. Retry on 40P01, or one lock order.
