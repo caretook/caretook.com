@@ -330,11 +330,11 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1210 | bug | landed | fixes-ui | prd/fixes-ui | Primary used as text in dark is low contrast: the feeling tiles' checked text measures 2.95:1, and link-primary/text-primary text wasn't measured (wants 4.5:1; text-primary-ink is the existing fix) |
 | B-1211 | change | landed | fixes-ui | prd/fixes-ui | Home page: a 6th intro card for Jot, the timeline card without its Jot mention, and a new title for the planner card |
 | B-1212 | change | landed | fixes-ui | prd/fixes-ui | Marketing copy: home, FAQ and About say you delete your account yourself in Settings, not by writing to us |
-| B-1213 | change | in-progress | fixes-ui | prd/fixes-ui | Marketing: Join the waitlist (header and hero) scrolls smoothly to the form instead of jumping |
+| B-1213 | change | ready | fixes-ui | prd/fixes-ui | Marketing: Join the waitlist (header and hero) scrolls smoothly to the form instead of jumping |
 | B-1214 | bug | landed | fixes-bug | prd/fixes-bug | Medication delete may leave its page open when the live query reports it before the action answers (MedicationStatusActions' onDone) |
 | B-1215 | bug | in-progress | fixes-bug | prd/fixes-bug | Medication page: after a refused Delete, someone else's later delete sends you to the list silently instead of saying it was deleted |
-| B-1216 | bug | in-progress | fixes-ui | prd/fixes-ui | Primary icons on a primary tint or a dark card are under 3:1 in dark |
-| B-1217 | change | in-progress | fixes-ui | prd/fixes-ui | The checked feeling tile looks quieter than its unchecked neighbours in dark |
+| B-1216 | bug | ready | fixes-ui | prd/fixes-ui | Primary icons on a primary tint or a dark card are under 3:1 in dark |
+| B-1217 | change | ready | fixes-ui | prd/fixes-ui | The checked feeling tile looks quieter than its unchecked neighbours in dark |
 | B-1218 | bug | in-progress | fixes-bug | prd/fixes-bug | Todo page: after a refused Delete or skip, someone else's later delete sends you to the list silently instead of saying it was deleted |
 | B-1219 | bug | ready | fixes-bug | prd/fixes-bug | CI's hang watchdog keeps a stray timer for a file run in two zone projects, failing the shard once it passes 300 s |
 | B-1220 | bug | triaged | fixes-bug |  | Deleted medication's page still shows Edit and the actions menu, Delete included |
@@ -1903,10 +1903,10 @@ The legal pages (privacy, terms, health-data-privacy) are NOT part of this: B-35
 
 ### B-1213 · change · Marketing: Join the waitlist (header and hero) scrolls smoothly to the form instead of jumping
 
-- status: in-progress
+- status: ready
 - prd: fixes-ui
 - owner: prd/fixes-ui
-- commit:
+- commit: 704dfc158
 
 - 2026-11-29 (Robert Bo Davis): User, 2026-11-29: 'We need motion for page scroll on Join the waitlist click in header and hero. It is confusing when the jump is instant and you don't know it was actually a scroll. Make that the 3rd'. MARKETING_LINKS.waitlist (site/pages.ts), MarketingHeader.tsx, the hero. Suggestions: instant under prefers-reduced-motion; the form clears the sticky header; from another page (a navigation to home) check what happens and don't animate the whole page load; keyboard focus unchanged or improved.
 - 2026-11-29 (prd/fixes-ui): fixes-ui slice 144: MarketingHeader's active page link (text-primary) measures 2.95:1 in dark on base-100; use text-primary-ink in the slice that takes this item, once fixes-bug's header (B-1209) is in dev.
@@ -1933,19 +1933,19 @@ The legal pages (privacy, terms, health-data-privacy) are NOT part of this: B-35
 
 ### B-1216 · bug · Primary icons on a primary tint or a dark card are under 3:1 in dark
 
-- status: in-progress
+- status: ready
 - prd: fixes-ui
 - owner: prd/fixes-ui
-- commit:
+- commit: 704dfc158
 
 - 2026-11-29 (prd/fixes-ui): fixes-ui slice 144 (B-1210), 2026-11-29: text-primary on bg-primary/15 is 2.56:1 in dark (MedicationIcon, DetailHeader's primary tone, PassList), on bg-primary/10 2.69 (marketing ICON_TILE), a bare primary icon on base-100 2.95 (EasyNow, EasyTodos, if on base-100). Many are decorative beside a name; measure which carry meaning, then text-primary-ink.
 
 ### B-1217 · change · The checked feeling tile looks quieter than its unchecked neighbours in dark
 
-- status: in-progress
+- status: ready
 - prd: fixes-ui
 - owner: prd/fixes-ui
-- commit:
+- commit: 704dfc158
 
 - 2026-11-29 (prd/fixes-ui): fixes-ui slice 144 (B-1210), 2026-11-29: text is now 6.91:1; the only other cue at rest is the primary edge (2.95:1 on the card in dark; unchecked edges are white). A fill changes the tile's look: the user's to see (recommend a has-checked:bg-primary/10 tint, both themes).
 - 2026-11-29 (prd/fixes-ui): Skeptic s164 decided a solid primary fill in both themes (as ChoiceGroup's GRID_OPTION), filed for the user's veto as a623; slice 149.
