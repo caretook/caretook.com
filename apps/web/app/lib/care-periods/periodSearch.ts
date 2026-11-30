@@ -1,5 +1,8 @@
 import type { PeriodWords } from "./periodDisplay";
 
+import { carePeriods } from "@caretook/data/i18n";
+import { activeLanguage } from "../i18n/text";
+import { activeWords } from "../i18n/useWords";
 import { dateText, periodName, periodTitle } from "./periodDisplay";
 import type { PeriodSpan, TrackPeriod } from "@caretook/data/domain";
 import { periodRange } from "@caretook/data/domain";
@@ -24,24 +27,35 @@ export type PeriodChoice = {
 };
 
 /** A period's name in a choice: its short type at its place ("Hospital at Mercy General"), else its title. */
-export const periodWhere = (period: SearchablePeriod) =>
-  period.placeName ? `${periodName(period)} at ${period.placeName}` : periodTitle(period);
+export const periodWhere = (period: SearchablePeriod, language = activeLanguage()) =>
+  period.placeName
+    ? activeWords(language).of(carePeriods)("search.where", {
+        period: periodName(period, language),
+        place: period.placeName,
+      })
+    : periodTitle(period, language);
 
 /** "Nov 3 – Nov 12", or "Nov 13 – now" while it's current. */
-export const periodDates = (span: PeriodSpan, timeZone: string, now: Date) =>
-  `${dateText(span.startsAt, timeZone, now)} – ${span.endsAt ? dateText(span.endsAt, timeZone, now) : "now"}`;
+export const periodDates = (span: PeriodSpan, timeZone: string, now: Date, language = activeLanguage()) => {
+  const t = activeWords(language).of(carePeriods);
+  const from = dateText(span.startsAt, timeZone, now, language);
+  return span.endsAt
+    ? t("range", { from, to: dateText(span.endsAt, timeZone, now, language) })
+    : t("rangeNow", { from });
+};
 
 /** The group's periods as search choices, newest first. */
 export const periodChoices = (
   spans: readonly PeriodSpan<SearchablePeriod>[],
   timeZone: string,
   now: Date,
+  language = activeLanguage(),
 ): PeriodChoice[] =>
   spans
     .map((span) => ({
       id: span.period.id,
-      name: periodWhere(span.period),
-      dates: periodDates(span, timeZone, now),
+      name: periodWhere(span.period, language),
+      dates: periodDates(span, timeZone, now, language),
       range: periodRange(spans, span.period.id)!,
     }))
     .reverse();
@@ -54,11 +68,12 @@ export const findPeriodChoice = (choices: readonly PeriodChoice[], id: string | 
 export const choiceText = (choice: PeriodChoice) => `${choice.name} · ${choice.dates}`;
 
 /** The timeline's period chip: "During Rehab at Oak Hills". */
-export const duringText = (choice: PeriodChoice) => `During ${choice.name}`;
+export const duringText = (choice: PeriodChoice, language = activeLanguage()) =>
+  activeWords(language).of(carePeriods)("search.during", { period: choice.name });
 
 /** The chip's accessible name, with the dates and what it does. */
-export const duringChipName = (choice: PeriodChoice) =>
-  `During ${choice.name}, ${choice.dates}: search every date`;
+export const duringChipName = (choice: PeriodChoice, language = activeLanguage()) =>
+  activeWords(language).of(carePeriods)("search.chip", { period: choice.name, dates: choice.dates });
 
 /** A range with an end: the current period's runs up to `now`. */
 export const rangeUntilNow = (range: PeriodChoice["range"], now: Date) => ({

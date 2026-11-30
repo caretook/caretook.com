@@ -1,3 +1,9 @@
+import type { Words } from "@caretook/data/i18n";
+
+import { shellPages } from "@caretook/data/i18n";
+import { messageText } from "../i18n/errorText";
+import { activeWords } from "../i18n/useWords";
+
 // "Changes not saved" (Settings): the records the uploader keeps for changes
 // the server refused or set aside (`unsaved_change`, lib/sync/uploader.ts),
 // as lines a caretaker can read. A set-aside line (`outcome` `set_aside`) has
@@ -48,30 +54,31 @@ export type UnsavedLine = {
   label: string | null;
 };
 
-/** What a table's rows are called. */
-const KINDS: Record<string, string> = {
+type Unsaved = (typeof shellPages)["text"]["unsaved"];
+type Kind = keyof Unsaved["changed"];
+type Reason = keyof Unsaved["reason"];
+
+/** What a table's rows are called in the sentences' keys; an unknown table's is "a change". */
+const KINDS: Partial<Record<string, Kind>> = {
   timeline_entry: "entry",
   note_document: "note",
   note_update: "note",
   provider: "provider",
-  timeline_entry_provider: "entry's provider",
+  timeline_entry_provider: "entryProvider",
   medication: "medication",
-  medication_pass: "medication time",
-  medication_condition: "medication's condition",
+  medication_pass: "medicationTime",
+  medication_condition: "medicationCondition",
   recipient_allergy: "allergy",
   recipient_condition: "condition",
-  condition_manager: "condition's provider",
-  care_period: "care period",
+  condition_manager: "conditionProvider",
+  care_period: "carePeriod",
   care_recipient: "profile",
-  todo: "to-do",
-  appointment_series: "repeating event",
-  timeline_entry_todo: "entry's to-do",
+  todo: "todo",
+  appointment_series: "repeatingEvent",
+  timeline_entry_todo: "entryTodo",
   tag: "tag",
-  record_tag: "record's tag",
+  record_tag: "recordTag",
 };
-
-/** The kind of thing a table holds; an unknown table is a "change". */
-export const kindOf = (table: string) => KINDS[table] ?? null;
 
 const parseIssues = (issues: string | null): Issue[] => {
   if (!issues) return [];
@@ -87,36 +94,38 @@ const parseIssues = (issues: string | null): Issue[] => {
   }
 };
 
+/** The ordinary causes whose code is the whole cause. */
+const REASONS: Partial<Record<string, Reason>> = {
+  "sync:failed": "failed",
+  "permissions:unauthorized": "unauthorized",
+  "todoService:completionOnly": "completionOnly",
+  "todoService:badParent": "badParent",
+  "todoService:openSubtasks": "openSubtasks",
+  "todoService:repeatWithSubtasks": "repeatWithSubtasks",
+  "sync:readOnlyTable": "readOnlyTable",
+};
+
 /** Why the server said no, for an ordinary cause; null for a code this page doesn't know. */
-const reasonFor = (code: string, issues: Issue[]): string | null => {
-  if (code === "sync:failed") return "the server couldn't save this";
-  if (code === "permissions:unauthorized") return "you can't edit in this group any more";
-  if (code === "todoService:completionOnly") return "you can only tick or reopen to-dos assigned to you";
-  // Subtasks.
-  if (code === "todoService:badParent")
-    return "the to-do it goes under is gone, repeats, or is already three levels deep";
-  if (code === "todoService:openSubtasks") return "its subtasks aren't all done; tick those first";
-  if (code === "todoService:repeatWithSubtasks") return "a subtask, or a to-do with subtasks, can't repeat";
-  if (code === "sync:readOnlyTable") return "it can't be changed from this device";
-  if (code.endsWith(":notFound")) return "it isn't there any more";
-  if (code.endsWith(":immutable")) return "it can't move to another group or person";
-  if (code.endsWith(":invalid"))
-    return issues.length ? `it wasn't valid (${messages(issues)})` : "it wasn't valid";
+const reasonFor = (code: string, hasIssues: boolean): Reason | null => {
+  const known = REASONS[code];
+  if (known) return known;
+  if (code.endsWith(":notFound")) return "notFound";
+  if (code.endsWith(":immutable")) return "immutable";
+  if (code.endsWith(":invalid")) return hasIssues ? "invalidBecause" : "invalid";
   return null;
 };
 
-const messages = (issues: Issue[]) => issues.map((i) => i.message.replace(/\.$/, "")).join("; ");
+/** The server's messages, in the words' language where the catalog knows them. */
+const messages = (issues: Issue[], words: Words) =>
+  issues.map((i) => messageText(i.message, words.language).replace(/\.$/, "")).join("; ");
 
-/** "the medication “Lisinopril”", or "the medication" without a label. */
-const subject = (table: string, label: string | null) =>
-  label ? `the ${kindOf(table)} “${label}”` : `the ${kindOf(table)}`;
-
-const lead = (table: string, op: string, label: string | null) => {
-  const kind = kindOf(table);
-  if (!kind) return "A change";
-  if (op === "PUT") return `Your new ${kind}${label ? ` “${label}”` : ""}`;
-  if (op === "DELETE") return `Your deletion of ${subject(table, label)}`;
-  return `Your change to ${subject(table, label)}`;
+/** "Your change to the medication “Lisinopril” wasn't saved", or "… the medication …" without a label. */
+const lead = (table: string, op: string, label: string | null, words: Words) => {
+  const t = words.of(shellPages);
+  const kind = KINDS[table];
+  if (!kind) return t("unsaved.unknown");
+  const did = op === "PUT" ? "added" : op === "DELETE" ? "removed" : "changed";
+  return label ? t(`unsaved.named.${did}.${kind}`, { label }) : t(`unsaved.${did}.${kind}`);
 };
 
 /**
@@ -125,17 +134,21 @@ const lead = (table: string, op: string, label: string | null) => {
  * the page doesn't know names only the kind of thing and shows the server's
  * issue messages, if any.
  */
-export const unsavedSentence = (r: {
-  table: string;
-  op: string;
-  code: string;
-  issues: Issue[];
-  label: string | null;
-}): string => {
-  const reason = reasonFor(r.code, r.issues);
-  const head = `${lead(r.table, r.op, r.label)} wasn't saved`;
-  if (reason) return `${head}: ${reason}`;
-  return r.issues.length ? `${head}: ${messages(r.issues)}` : `${head}: the server refused it`;
+export const unsavedSentence = (
+  r: {
+    table: string;
+    op: string;
+    code: string;
+    issues: Issue[];
+    label: string | null;
+  },
+  words: Words = activeWords(),
+): string => {
+  const t = words.of(shellPages);
+  const problems = messages(r.issues, words);
+  const known = reasonFor(r.code, r.issues.length > 0);
+  const reason = known ? t(`unsaved.reason.${known}`, { problems }) : problems || t("unsaved.reason.refused");
+  return t("unsaved.because", { what: lead(r.table, r.op, r.label, words), reason });
 };
 
 /** Whether a line can be sent again: its newest record was set aside (a server fault), not refused. */

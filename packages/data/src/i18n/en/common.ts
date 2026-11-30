@@ -36,6 +36,14 @@ export const common = defineNamespace("common", {
     undo: "Undo",
     via: "via {{name}}",
   },
+  actions: {
+    delete: "Delete",
+    done: "Done",
+    edit: "Edit",
+    loading: "Loading…",
+    save: "Save",
+    saving: "Saving…",
+  },
   time: {
     today: "Today",
     yesterday: "Yesterday",

@@ -4,18 +4,18 @@ import type { PeriodPrefillValues } from "~/lib/care-periods/periodSheets";
 import type { LocalCarePeriod } from "~/lib/care-periods/carePeriods.sync";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { CARE_PERIOD_LIMITS, CARE_PERIOD_TYPES } from "@caretook/data/schema";
 import { CheckField, ChoiceGroup, Field, FormFooter, Message } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
-import { PERIOD_TYPE_META } from "~/lib/care-periods/periodDisplay";
+import { useLanguage, useText } from "~/lib/i18n/useText";
+import { carePeriods, common } from "@caretook/data/i18n";
+import { periodTypeText } from "~/lib/care-periods/periodDisplay";
 import { FIELD, isFieldIssue } from "~/lib/care-periods/periodFormData";
 import { PlacePickerField } from "./PlacePickerField";
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
-
-const TYPE_OPTIONS = CARE_PERIOD_TYPES.map((type) => ({ value: type, label: PERIOD_TYPE_META[type].label }));
 
 /**
  * Start a care period, or add one in the past; with `period`, edit that one
@@ -44,6 +44,13 @@ export function PeriodForm({
   /** Without it there's no Cancel (the setup pages' form stays on its page). */
   onCancel?: () => void;
 }) {
+  const t = useText(carePeriods);
+  const shared = useText(common);
+  const language = useLanguage();
+  const typeOptions = useMemo(
+    () => CARE_PERIOD_TYPES.map((type) => ({ value: type, label: periodTypeText(type, language) })),
+    [language],
+  );
   const fetcher = useFetcher<ActionResult>();
   const formRef = useRef<HTMLFormElement>(null);
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
@@ -93,23 +100,28 @@ export function PeriodForm({
     <fetcher.Form method="post" ref={formRef} className="space-y-1" noValidate data-period-form>
       <ChoiceGroup<CarePeriodType | "">
         name={FIELD.type}
-        label="Where is care now?"
+        label={t("form.type")}
         layout="grid"
-        options={TYPE_OPTIONS}
+        options={typeOptions}
         value={type}
         onChange={setType}
         error={issueFor(issues, FIELD.type)}
         required
       />
 
-      <Field label="Label" kind="input" error={issueFor(issues, FIELD.label)} required={type === "other"}>
+      <Field
+        label={t("form.label")}
+        kind="input"
+        error={issueFor(issues, FIELD.label)}
+        required={type === "other"}
+      >
         {(control) => (
           <input
             {...control}
             name={FIELD.label}
             defaultValue={period?.label ?? undefined}
             maxLength={CARE_PERIOD_LIMITS.label}
-            placeholder={type === "other" ? "e.g. Daughter's house" : "e.g. Cardiac unit"}
+            placeholder={type === "other" ? t("form.labelExampleOther") : t("form.labelExample")}
             autoComplete="off"
           />
         )}
@@ -121,14 +133,14 @@ export function PeriodForm({
         error={issueFor(issues, FIELD.placeProviderId)}
       />
 
-      <Field label="Room or bed" kind="input" error={issueFor(issues, FIELD.placeDetail)}>
+      <Field label={t("form.room")} kind="input" error={issueFor(issues, FIELD.placeDetail)}>
         {(control) => (
           <input
             {...control}
             name={FIELD.placeDetail}
             defaultValue={period?.placeDetail ?? undefined}
             maxLength={CARE_PERIOD_LIMITS.placeDetail}
-            placeholder="e.g. Room 412, bed B"
+            placeholder={t("form.roomExample")}
             autoComplete="off"
           />
         )}
@@ -137,7 +149,7 @@ export function PeriodForm({
       <div data-period-start>
         <DateTimeField
           name={FIELD.startedAt}
-          label={dateOnly ? "Started on" : "Started"}
+          label={dateOnly ? t("form.startedOn") : t("form.started")}
           granularity={dateOnly ? "day" : "minute"}
           defaultValue={start.startedAt ?? undefined}
           max={max}
@@ -148,7 +160,7 @@ export function PeriodForm({
         <CheckField
           className="mt-2"
           name={FIELD.dateOnly}
-          label="Date only (no time)"
+          label={t("form.dateOnly")}
           checked={dateOnly}
           onChange={(e) => setDateOnly(e.target.checked)}
         />
@@ -162,9 +174,9 @@ export function PeriodForm({
       )}
 
       <FormFooter
-        submitLabel={period ? "Save changes" : "Save period"}
+        submitLabel={period ? t("form.saveChanges") : t("form.saveNew")}
         busy={busy}
-        cancel={onCancel ? { label: "Cancel", onCancel } : undefined}
+        cancel={onCancel ? { label: shared("kit.cancel"), onCancel } : undefined}
       />
     </fetcher.Form>
   );

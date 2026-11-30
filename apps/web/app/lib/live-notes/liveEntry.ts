@@ -1,4 +1,7 @@
+import type { TFunction } from "i18next";
 import type { TimelineEntryKind } from "@caretook/data/schema";
+
+import { entryShell } from "@caretook/data/i18n";
 
 // The pure decisions behind a live entry (a note or event whose text is its
 // live document). No database or React here: lib/live-notes/liveEntry.sync.ts writes, and
@@ -49,14 +52,18 @@ export const isUnnamedEvent = (kind: string, title: string | null | undefined) =
  * What the title field shows and asks for. An unnamed event shows an empty
  * field: "Enter a title to save" on a draft (B-692: a title is what saves
  * it), then the gentle "Add a title" once it's saved as "Event". The field's
- * accessible name stays "Title". A note's title is optional.
+ * accessible name stays "Title". A note's title is optional. English without
+ * `t` (the text in use isn't imported here: the app's frame would load it).
  */
 export const titleField = (
   kind: LiveEntryKind,
   title: string | null,
   saved: boolean,
+  t?: TFunction<"entryShell">,
 ): { value: string; placeholder: string } => {
-  if (kind === "note") return { value: title ?? "", placeholder: "Title" };
-  if (!isUnnamedEvent(kind, title)) return { value: title ?? "", placeholder: "Title" };
-  return { value: "", placeholder: saved ? "Add a title" : "Enter a title to save" };
+  const say = (key: keyof typeof entryShell.text.titleField) =>
+    t ? t(`titleField.${key}`) : entryShell.text.titleField[key];
+  if (kind === "note") return { value: title ?? "", placeholder: say("title") };
+  if (!isUnnamedEvent(kind, title)) return { value: title ?? "", placeholder: say("title") };
+  return { value: "", placeholder: say(saved ? "add" : "enterToSave") };
 };

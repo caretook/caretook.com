@@ -1,7 +1,9 @@
 import { Ellipsis, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button, ConfirmDialog, Menu, Message } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { carePeriods, common } from "@caretook/data/i18n";
 import { PERIOD_SHEET_STATE } from "~/lib/care-periods/periodSheets";
 
 /**
@@ -25,6 +27,8 @@ export function PeriodActions({
   /** Why the delete was refused. */
   error: string | null;
 }) {
+  const t = useText(carePeriods);
+  const shared = useText(common);
   const [confirming, setConfirming] = useState(false);
 
   return (
@@ -39,14 +43,14 @@ export function PeriodActions({
         icon={Pencil}
         data-edit-period=""
       >
-        Edit
+        {shared("actions.edit")}
       </Button>
       <Menu
-        label={`Actions for ${title}`}
+        label={t("page.actions", { period: title })}
         items={[
           {
             id: "delete",
-            label: "Delete",
+            label: shared("actions.delete"),
             icon: Trash2,
             tone: "danger",
             onAction: () => setConfirming(true),
@@ -62,9 +66,9 @@ export function PeriodActions({
       {error && <Message tone="error">{error}</Message>}
       <ConfirmDialog
         open={confirming}
-        title="Delete this care period?"
+        title={t("delete.title")}
         message={deleteMessage}
-        confirmLabel="Delete"
+        confirmLabel={shared("actions.delete")}
         onClose={() => setConfirming(false)}
         onConfirm={() => {
           setConfirming(false);

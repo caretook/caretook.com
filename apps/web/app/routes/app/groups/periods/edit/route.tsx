@@ -16,6 +16,9 @@ import { PeriodForm } from "~/components/care-periods";
 import { periodFromForm } from "~/lib/care-periods/periodFormData";
 import { loadPlaceRows, usePlaceChoices } from "~/lib/care-periods/placeChoices";
 import { useClosePeriodSheet } from "../periodSheet";
+import { carePeriods } from "@caretook/data/i18n";
+import { useLanguage, useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { scheduleZoneNote } from "@caretook/data/schema";
 
 // Shared by web + native. `periods/:periodId/edit`: the edit sheet, over the
@@ -57,10 +60,13 @@ export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function EditPeriodSheet({ loaderData, params }: Route.ComponentProps) {
   const close = useClosePeriodSheet();
+  const t = useText(carePeriods);
+  const language = useLanguage();
+  const words = useWords();
   const group = useGroup();
   const providers = usePlaceChoices(params.groupId, loaderData.placeRows);
   const timeZone = group.recipient?.timeZone ?? "UTC";
-  const zoneNote = scheduleZoneNote(timeZone, Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const zoneNote = scheduleZoneNote(timeZone, Intl.DateTimeFormat().resolvedOptions().timeZone, words);
 
   // Deleted while open (on another device): the page it came from is gone too, so the list.
   const query = carePeriodQuery(params.periodId);
@@ -76,7 +82,7 @@ export default function EditPeriodSheet({ loaderData, params }: Route.ComponentP
       guardChanges={!gone}
       isOpen
       onOpenChange={(open) => !open && close()}
-      title={`Edit ${periodTitle(loaderData.period)}`}
+      title={t("form.editTitle", { period: periodTitle(loaderData.period, language) })}
     >
       <PeriodForm
         key={loaderData.period.id}
