@@ -10,13 +10,13 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): waves 1 to 9 are in `dev` (wave 9: b8acff5ee, PR #515, CI components green, `--no-review`: Codex out of credits; report filed), docs folded.** **Wave 10 (39, 40, 41, 42) started 2026-11-30**: worktrees made, one opus agent each; no CI run or review out. CI component shards near their 360 s cutoff are B-1230 (components-4 took 323 s in wave 9). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
+**Now (2026-11-30): waves 1 to 9 are in `dev` (wave 9: b8acff5ee, PR #515, CI components green, `--no-review`: Codex out of credits; report filed), docs folded.** **Wave 10 (39, 40, 41, 42) started 2026-11-30**: all four merged (39 to 42); the wave's CI run next (components). CI component shards near their 360 s cutoff are B-1230 (components-4 took 323 s in wave 9). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
 
 **Plan skeptic:** **go** (s167); the re-split is final, the `assumed` choices need no question.
 
 **Browser checks:** never the suite unasked: when `--changed` names the whole lean set, run the touched ones by name and report the rest as not run.
 
-**Next:** collect wave 10, merge in plan order (39 to 42), CI run, land, rotate. Tell each to commit whole parts and hand back the rest past 150k, and give it _From slice 13_ and _From wave 9's slices_ (_Carried notes_, below the plan). `risa serve i18n --restart` (it needs the name) before browser checks; `risa browser --changed --base dev` runs the touched ones. Recheck sizes after wave 12 (the first sweeps). Spawn prompt: have the agent run `risa prompt slice i18n <n>` itself.
+**Next:** wave 10's CI run, then land, docs fold (carried notes 39 to 42), rotate. Tell each to commit whole parts and hand back the rest past 150k, and give it _From slice 13_ and _From wave 9's slices_ (_Carried notes_, below the plan). `risa serve i18n --restart` (it needs the name) before browser checks; `risa browser --changed --base dev` runs the touched ones. Recheck sizes after wave 12 (the first sweeps). Spawn prompt: have the agent run `risa prompt slice i18n <n>` itself.
 
 **Issues:** `check-plan.mjs` and `risa anchors` take minutes on this plan (`sliceWaves` in Risa has no memo; reported to the backlog session). Long timeout; not a blocker. The anchors listed belong to slices not built yet; no bad `Model:`.
 
@@ -37,10 +37,10 @@
 | 36    | 9    | landed       | a16721cbe |
 | 37    | 9    | landed       | 4626a7c84 |
 | 38    | 9    | landed       | 8c324f0c7 |
-| 39    | 10   | in flight    |           |
-| 40    | 10   | handed off   |           |
-| 41    | 10   | handed off   |           |
-| 42    | 10   | handed off   |           |
+| 39    | 10   | merged       | 235700ffc |
+| 40    | 10   | merged       | 071a1c523 |
+| 41    | 10   | merged       | a58b28569 |
+| 42    | 10   | merged       | affc6ca5e |
 | 44    | 11   | not started  |           |
 | 45    | 11   | not started  |           |
 | 46    | 11   | not started  |           |
@@ -1621,6 +1621,8 @@ From built slices, for the slices and sweeps after them (read before starting on
 **From wave 9:** sizes `app` 388,104, entry 132,938, root 143,497.
 
 **From slice 37:** pass `words` in `useVisitPrepPreview.ts` (memo dependencies) and the booklet's `visitNotes.tsx` (its aria-label takes `visitText.heading`). `visitPrep.ts`'s `dayText` and `stayTitle` repeat `periodDisplay`'s: merge once those take `words` (slice 48's). A reworded Spanish `heading` also goes in `HEADINGS`, beside the old one. App-group code imports `visitWindow`, not `visitPrep`. Review: "sin registrar", "lectura", "intensidad máxima", "estancias", "síntoma nuevo".
+
+**From slice 39** (handed off e0e74767a; `app` 387,898, entry 132,935, root 143,494): `listNames`, `writingLabel`, `liveDotLabel`, `announcementText`, `editingLabel` live in `liveText.ts` (apart from `liveNow.ts`), `chipLabel` and `withText` in `entryProvidersText.ts` (apart from `entryProviders.ts`): app-group code imports only `liveNow` and `entryProviders`; a builder in an `app-helpers` module costs about 750 B (`words.ts` isn't loaded there). `withText`'s `words` is its third argument. **Trap:** never `.map(chipLabel)`. `EditorAvatars` already uses `useWords()`. Pass `words` in `LiveNowBanner`, `useTimelineData.ts`, `LinkedEntries`, `EntryBody` (`withText`, `chipLabel` twice), `EntryWithRow`, `EntryPrintView`, `providerPicker.ts` (`chosenLabel`), `fromGroups.ts`, `ImportList`, `CopyToGroup`; `REMOVED_PROVIDER` becomes `useText(shellText)("removedProvider")` in `ProviderCard`, `ProviderHeader`, `ConditionProviders`; `IMPORT_*`, `ALREADY_HERE`, `COPY_*` become `useText(importText)`. Review: "Profesional de salud eliminado", "está escribiendo aquí ahora", `notesStayIn`, "Importar de/desde", "con … y N más".
 
 **From slice 40** (handed off 38fe65f7e; `app` +4 B): no screen passes `words` yet. Pass it in `useTodoTick.ts` (`todoUndoLabel` twice, `activeWords()`), `TodoMenu.tsx` (`deletedLabel`), `OpenTodosMark.tsx`, `lib/todos/linkOptions.ts` (its own `dayLabel`; `useLinkSearch.ts` passes them), `TodoEntryLinks.tsx`, `TodoLinkFields.tsx`, `TagChips.tsx` (`moreTagsText`), `DeleteTagDialog.tsx` (`deleteTagMessage`). **Trap:** `MergeTagDialog` joins `recordCount` into its sentence: give it one whole counted key, then delete `recordCount` and `tag.noRecords`/`tag.records_*`. `entryLinkOptions` has no screen caller (maybe dead). Docs fold: `tallyText`'s contents; a tick of one todo is `planText.todo.completed`, of several `tallyText.todo.ticked`. Review: "elemento" for a tagged record, "Hecha(s)", "Se eliminó", `tag.deleteUnused`, "todas las personas del grupo".
 
