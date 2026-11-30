@@ -30,7 +30,7 @@ const TEXTAREA_CLASS: Record<QuickEntrySize, string> = {
  * One box to say what happened: type (or dictate with the keyboard's mic)
  * a line, see a card per part, fix any with its chips, Edit or Remove, then
  * Save writes them all at once, on this device (offline too), and offers
- * Undo for the whole line for about 10 s. An empty box offers suggestions
+ * Undo for the whole line for about 20 s (with `onSaved`, as a toast). An empty box offers suggestions
  * behind the Sparkles button inside it, and the cheat sheet's link under it,
  * beside a ? that opens the tips at any time; while typing, matching names float
  * above the field (Tab completes a lone one). Nothing is saved before Save,
@@ -59,6 +59,8 @@ type QuickEntryBoxProps = {
   passChips?: boolean;
   /** The field itself, for a caller that brings it into view and focuses it (the empty Today's "Add an entry"). */
   fieldRef?: RefObject<HTMLTextAreaElement | null>;
+  /** Called once Save has written the line (the sheet closes); its Undo is then a toast, not the box's line. */
+  onSaved?: () => void;
 };
 
 /** The box reading the device itself (the timeline's, easy mode's). */
@@ -73,9 +75,10 @@ function QuickEntryForm({
   size = "md",
   passChips = size === "md",
   fieldRef,
+  onSaved,
   reads,
 }: QuickEntryBoxProps & { reads: QuickEntryReads }) {
-  const q = useQuickEntry({ groupId, units, reads });
+  const q = useQuickEntry({ groupId, units, reads, onSaved });
   const count = q.cards.length;
   const ownField = useRef<HTMLTextAreaElement>(null);
   const field = fieldRef ?? ownField;

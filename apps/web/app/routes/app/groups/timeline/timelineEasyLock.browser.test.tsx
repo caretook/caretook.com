@@ -1,13 +1,15 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as home from "~/routes/app/home/route";
 import * as settingsLayout from "~/routes/app/settings/layout/route";
 import * as timelineSettings from "~/routes/app/settings/timeline/route";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { entryDeletedLabel } from "~/components/entry";
+import { clearRecentActions } from "~/lib/app-shell/recentActions";
 import * as editSheet from "./edit/route";
 import * as newSheet from "./new/route";
 import * as timeline from "./route";
@@ -74,6 +76,8 @@ const open = ({
     fixtures: [membership(role), fixtures],
   });
 };
+
+afterEach(() => clearRecentActions());
 
 const isEasy = () => !!document.querySelector("[data-easy-timeline]");
 const userButton = () => page.getByRole("button", { name: `Account menu for ${TEST_USER.name}` });
@@ -257,7 +261,24 @@ describe("Remove my last entry", () => {
   const mine = (name: string, minutes: number) =>
     fx.symptom({ name, occurredAt: minutesAgo(minutes), createdAt: minutesAgo(minutes) });
 
-  test("removes your latest entry from the last 30 minutes, after a confirm; then nothing older", async () => {
+  const button = () => page.getByRole("button", { name: "Remove my last entry" });
+  const toast = (id: string) => document.querySelector<HTMLElement>(`[data-entry-removed="${id}"]`);
+  const undo = async (id: string) =>
+    userEvent.click(
+      await found(() =>
+        [...(toast(id)?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.trim() === "Undo"),
+      ),
+    );
+  type Device = Awaited<ReturnType<typeof open>>;
+  const liveNames = async (device: Device) =>
+    (
+      await device.query<{ name: string }>(
+        `SELECT json_extract(details, '$.name') AS name FROM timeline_entry
+         WHERE deleted_at IS NULL ORDER BY created_at DESC`,
+      )
+    ).map((e) => e.name);
+
+  test("one tap removes your latest entry with the toast's Undo, which brings it back", async () => {
     const recent = mine("Dizzy", 10);
     const older = mine("Tired", 45);
     const samsNewer = fx.symptom({
@@ -272,26 +293,49 @@ describe("Remove my last entry", () => {
       fixtures: [SAM, recent, older, samsNewer],
     });
     await waitUntil(isEasy, "the easy view");
-    const remove = page.getByRole("button", { name: "Remove my last entry" });
-    await expect.element(remove).toBeVisible();
+    await userEvent.click(button());
 
-    await userEvent.click(remove);
-    const dialogText = () => document.querySelector("dialog[open]")?.textContent ?? "";
-    await expect.poll(dialogText).toContain("Symptom: Dizzy.");
-    await userEvent.click(page.getByRole("button", { name: "Remove", exact: true }));
-
-    await expect
-      .poll(async () => (await device.queued()).map((w) => [w.op, w.id, !!w.data?.deleted_at]))
-      .toEqual([["PATCH", recent.id, true]]);
-    await expect
-      .element(page.getByRole("status").filter({ hasText: "Removed Symptom: Dizzy." }))
-      .toBeVisible();
+    expect((await found(() => toast(recent.id))).textContent).toContain(entryDeletedLabel("symptom"));
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect((await device.queued()).map((w) => [w.op, w.id, !!w.data?.deleted_at])).toEqual([
+      ["PATCH", recent.id, true],
+    ]);
     // The one before it is older than 30 minutes, and Sam's isn't yours.
-    await expect.element(remove).not.toBeInTheDocument();
-    const [left] = await device.query<{ n: number }>(
-      "SELECT count(*) AS n FROM timeline_entry WHERE deleted_at IS NULL",
-    );
-    expect(left?.n).toBe(2);
+    await expect.element(button()).not.toBeInTheDocument();
+    expect(await liveNames(device)).toEqual(["Cough", "Tired"]);
+
+    await undo(recent.id);
+    await expect.poll(() => liveNames(device)).toEqual(["Cough", "Dizzy", "Tired"]);
+    await expect.element(button()).toBeVisible();
+    await expect.poll(() => toast(recent.id)).toBeNull();
+  });
+
+  test("offers the one before it, while that's in the window too", async () => {
+    const last = mine("Dizzy", 5);
+    const before = mine("Tired", 20);
+    const device = await open({
+      role: "caretaker",
+      easyMode: true,
+      fixtures: [last, before, mine("Cough", 45)],
+    });
+    await waitUntil(isEasy, "the easy view");
+    await userEvent.click(button());
+    await found(() => toast(last.id));
+    await device.settle();
+    await userEvent.click(button());
+    await expect.poll(() => liveNames(device)).toEqual(["Cough"]);
+    await expect.element(button()).not.toBeInTheDocument();
+  });
+
+  test("an Easy helper's own entry goes and comes back the same way", async () => {
+    const own = mine("Dizzy", 10);
+    const device = await open({ fixtures: [own] });
+    await waitUntil(isEasy, "the easy view");
+    await userEvent.click(button());
+    expect((await found(() => toast(own.id))).textContent).toContain(entryDeletedLabel("symptom"));
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    await undo(own.id);
+    await expect.poll(() => liveNames(device)).toEqual(["Dizzy"]);
   });
 
   test("offers nothing when your latest is older than 30 minutes", async () => {

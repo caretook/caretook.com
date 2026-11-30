@@ -276,7 +276,7 @@ describe("Calendar & reminders", () => {
 
     server.online = false;
     await userEvent.click(consent());
-    await expect.element(page.getByText(/on this device/)).toBeVisible();
+    await expect.element(page.getByText(settings.text.saved.pendingPage, { exact: true })).toBeVisible();
     await expect.element(consent()).toBeChecked();
     expect(server.settings.detailsConsent).toBe(false);
 

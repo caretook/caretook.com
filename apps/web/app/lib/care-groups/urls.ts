@@ -8,6 +8,7 @@ export const GROUP_SETTINGS_PAGES = [
   "calendar",
   "tags",
   "symptoms",
+  "recent",
 ] as const;
 export type GroupSettingsPage = (typeof GROUP_SETTINGS_PAGES)[number];
 const isGroupSettingsPage = (page: unknown): page is GroupSettingsPage =>
