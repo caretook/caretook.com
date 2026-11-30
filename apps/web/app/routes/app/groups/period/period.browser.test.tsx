@@ -271,14 +271,15 @@ describe("deleting", () => {
 
   test("the list still opens when the page learns of the delete before the action answers", async () => {
     const [list, pageRoute] = PERIOD_ROUTES;
-    const answer = Promise.withResolvers<void>();
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
     const slow: DeviceRoute = {
       ...pageRoute!,
       module: {
         ...pageRoute!.module,
         clientAction: async (args: unknown) => {
           const result = await pageRoute!.module.clientAction?.(args);
-          await answer.promise;
+          await answered;
           return result;
         },
       },
@@ -290,7 +291,7 @@ describe("deleting", () => {
     await userEvent.click(await found(() => document.querySelector("dialog[open] .btn-error")));
     await expect.element(page.getByCss("[data-period-deleted]")).toBeVisible();
     expect(device.location()).toBe(periodUrl(GONE_STAY.id));
-    answer.resolve();
+    answer();
     await expect.poll(device.location).toBe(PERIODS_URL);
     await device.settle();
     expect(listRows().map((r) => r.id)).not.toContain(GONE_STAY.id);
