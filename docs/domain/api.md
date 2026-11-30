@@ -1,6 +1,6 @@
 # API: `packages/api` (oRPC)
 
-The api area's rules and decisions (AGENTS.md's core rules still apply). An orchestrator folds a landing's lasting decisions in here.
+The api area's rules and decisions (AGENTS.md's core rules still apply). Landings fold their decisions in here.
 
 - It mounts in a resource route or server loaders.
 - **Procedures:** `publicProcedure`, `authedProcedure` and `staffProcedure`, with context `{ authUser?, getAuthUser?, clientIp? }`. `/rpc` passes a memoised lookup (`lazyAuthUser`) that only `authedProcedure` and `staffProcedure` resolve, so public procedures never look up a session; a lookup error is a 500. In-process callers pass `authUser`. Procedures never read requests.
@@ -17,7 +17,7 @@ The api area's rules and decisions (AGENTS.md's core rules still apply). An orch
   - GET is refused.
 - **Mounting:** apps/web mounts it at `/rpc/*` through `app/.server/api.ts`. The browser client (`app/lib/core/rpc.ts`) imports the router type only and sends cookies.
 - **Procedures** live in `packages/api/src/<area>/` (with their integration tests); `router.ts` composes the area routers:
-  - `me.get`, `me.updatePreferences`, `me.setName`; `account.export` (`exportService`, the caller's own data);
+  - `me.get`, `me.updatePreferences`, `me.setName`; `account.export`, `deleteBlockers`, `delete` (the caller's own);
   - `careGroup.listMine` and `careGroup.members`;
   - `careGroup.update` (the name; owners and admins), `careGroup.recipient` (the profile with the date of birth, which is also synced; any member) and `careGroup.updateRecipient` (owners, admins and caretakers; fields left out keep their value, and an empty preferred name clears it). A non-member gets a 404, a member without the role a 403 (`updated()` maps `baseModel:update:nothingUpdated`, which has no status code);
   - `invite.listForGroup`, `invite.createEmail`, `invite.resend`, `invite.revoke` (owners and admins), the public `invite.preview`, `invite.signUp` and `invite.decline`, and `invite.accept` (`packages/api/src/care-groups/invites.ts`);
@@ -30,7 +30,7 @@ The api area's rules and decisions (AGENTS.md's core rules still apply). An orch
   - `sync.upload` (per op `applied`, `rejected` or `failed`: [sync](sync.md));
   - `admin.suppressions.list` (`users.read`) and `admin.suppressions.clear` (`users.help`; see [admin](admin.md)).
 
-  No screen calls the timeline or careGroup reads (screens read local data); they stay for API, AI and worker use.
+  No screen calls the timeline or careGroup reads (they read local data); they're for API, AI and workers.
 
 - **Notes' and events' text:** `timelineEntryService.getById`/`list` (and so `timeline.list` and `timeline.update`) fill a note's or event's `body` from its document's **compacted** `text` (`withDocumentText`, one query in the actor's scope). No document or empty text → the stored body (null). Deleted entries never get their text. Pending updates are only in `noteDocumentService.currentText`.
 - **Deploy environment** (hosting PRD):
@@ -44,8 +44,8 @@ The api area's rules and decisions (AGENTS.md's core rules still apply). An orch
 
 From `CALL_LIMITS` (`src/callLimits.ts`). Its tests fail on a procedure or Better Auth endpoint missing, unlimited or gone (`.int`), or on `betterAuth.*` or HTTP entries drifting from the auth config, `routes.ts` or the BA pin. **A new call adds its entry.** Calls: per user · per IP · other. BA: Better Auth's per-IP rule.
 
-- `me` `careGroup` `timeline` `joinRequest` `admin` `search` `connector` `calendars`, the rest of `invite`: 300/min · 6,000/min
-- `account.export`: 10/h · 6,000/min
+- `me` `account.deleteBlockers` `careGroup` `timeline` `joinRequest` `admin` `search` `connector` `calendars`, the rest of `invite`: 300/min · 6,000/min
+- `account.export`, `account.delete` (each): 10/h · 6,000/min
 - `invite.createEmail` `resend` (shared), `accept`: 30/h · 6,000/min; `sync.upload`: 600/min · 6,000/min
 - `invite.preview` `decline`, `accessCode`, `public.announcement`: · 120/min; `public.waitlist` `contact`: · 120/min, 10/min a form; `invite.signUp` `accessCode.signUp`: · 120/min, 10/h · 20/h a domain, 30/h a link
 - `/api/auth/sign-in/magic-link`: · BA 5/min · 5/h an address (`magic-link/verify`: BA 5/min); `sign-in/email-otp`: · BA 3/min · 10/h an address
