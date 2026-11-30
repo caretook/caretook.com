@@ -15,8 +15,12 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item | State | Merge |
-| ----- | ---- | ----- | ----- |
+| Slice | Item   | State   | Merge |
+| ----- | ------ | ------- | ----- |
+| 121   | B-1174 | started |       |
+| 122   | B-1175 | started |       |
+| 123   | B-1176 | started |       |
+| 124   | B-1177 | started |       |
 
 **Wave 41 landed** (2026-11-29): PR #429 (dev 4eb8397), Codex out of credits (--no-review), CI integration green (run 46284269615) + on the synced tip a32a8498 (run 46284752131); no browser checks needed; to-test `2026-11-29-1140-fixes-bug.md`. B-1135 done (slice 112 merged ff0640f11: the wipe skips `APP_APPEND_ONLY_TABLES`; the audit log has no FKs since 0052). Anchors fixed (slice 106's old inbox path reworded). Slice worktree removed.
 
@@ -28,9 +32,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 **Wave 47 landed** (2026-11-29): PR #463 (dev 696ed40e0), Codex out of credits (--no-review), CI full green (run 46327014296); landed on an unsynced tip (one unrelated dev commit; merge typechecked). Browser checks by name on the rebuilt server: sign-in, first-sync, invites pass; the rest of the lean set not run (`--changed` expands to all of it; the user doesn't want that unasked). To-test `2026-11-29-1919-fixes-bug.md`. Merged: 117 B-344 (5b783c764), 118 B-346 (3b68af4b3, edited by the orchestrator on the user's word, a591), 119 B-349 (22748397b), 120 B-345 (ba0413a0a). Docs folded. Slice worktrees removed. Permission denials ("Undermining Oversight"): told in the report.
 
-Idle hand-over after wave 47: no slice in flight.
-
-**Next:** wave 48 candidates filed at landing, for the user's review: B-1173 (seedRefusal trusts the label), B-1174 (logError frames), B-1175 (Better Auth logger), B-1176 (emails in public Action logs), B-1177 (unbatched cron purges); `backlog show` each first. B-1167 waits until med-intervals-2's hot files are free: use `textIds.ts` and empty `IDS_PENDING_B1167`. Held: B-750, B-752 (ci-flakes); B-1046 open for report 2.
+**Wave 48 in flight** (121 to 124, agents on opus). B-1173 waits: a marker row needs a migration (med-intervals-2's hot files) and a live step of the user's. B-1167 waits until med-intervals-2's hot files are free: use `textIds.ts` and empty `IDS_PENDING_B1167`. Held: B-750, B-752 (ci-flakes); B-1046 open for report 2. In wave 47 the auto mode classifier denied agents' edits ("Undermining Oversight"): a denied edit goes to the user, never to another agent or route.
 
 ## Wave 1
 
@@ -1323,3 +1325,47 @@ No timeout is set anywhere (`git grep lock_timeout` is empty), so a migration wa
 - `rolesSql` sets on the app role `lock_timeout` 10s, `statement_timeout` 30s and `idle_in_transaction_session_timeout` 60s, only when they differ (a rerun changes nothing). The migrations role may lack the right to alter the app role on Neon: `insufficient_privilege` there raises a warning naming the statement to run as the owner, and never fails `db:roles` or the deploy. Nothing for the migrations or replication roles.
 - Check that no app-role work runs past those limits (the seed, `resetStaging`, the cron sweeps, search backfill, the replication role is separate); anything that could is named in the hand-off and, where it's one statement in one place, sets its own longer `SET LOCAL`.
 - Out of scope: `NOT VALID` constraints (a new item if you think it's worth one). No change under `db/migrations/`.
+
+## Wave 48
+
+Log leaks and purges found by wave 47's slices. A tool call that's denied is not retried or reached another way: stop and say in the hand-off what was denied. Anything set or run on a live service is the user's step.
+
+### Slice 121: logError keeps no line of a multi-line message (B-1174)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/api.md · Tests: unit · Check: packages/data/src/logging.test.ts
+
+`framesOf` (`packages/data/src/logging.ts`) keeps every stack line matching `^\s+at `, so a message with a line such as `  at 12 Oak Street` reaches the server log (`risa backlog show B-1174`; by reading: confirm with a failing test first).
+
+- A frame is kept only from after the stack's own message (the stack starts with the class name and the message: cut that exact prefix), and only when it has a frame's shape (a path with line and column, or `native`, `<anonymous>`, `index N`). When the prefix isn't there (a message changed after the throw), keep only lines of the strict shape whose text isn't in the message; if that can't be told apart safely, keep none.
+- Unit tests: a marker in a message's second line starting with `at`, one shaped like a real frame (`at x (/a/b.ts:1:2)`), the same in a cause, and a message changed after construction: none is printed. A real error's frames still are.
+
+### Slice 122: Better Auth's own log lines carry no values (B-1175)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/auth.md, docs/domain/api.md · Tests: unit, integration · Check: packages/auth/src/authLogger.test.ts
+
+`betterAuth({…})` in `packages/auth/src/auth.ts` sets no `logger`, so its default prints whatever it's given, a raw `DrizzleQueryError` with its query and params included (`risa backlog show B-1175`).
+
+- A `logger` in its own file (`packages/auth/src/authLogger.ts`) whose `log(level, message, ...args)` prints through `logError`/`formatErrorLog`: a fixed event, the first Error among the arguments as that function describes it, nothing else of `args`. Read Better Auth 1.7.25's source for the option's shape and which messages it builds from values: a message isn't a constant, so print it only if it matches a known fixed text, or print none of it. Levels stay as today (what's silent stays silent).
+- Find what doesn't go through that option (a plugin with its own logger, the oauth-provider's "could not seed resources", `onAPIError`, better-call's router printing a thrown error): cover what config can cover, list the rest in the hand-off.
+- Unit test: an Error whose message, query and params hold a marker, and a message holding one, print none. Integration test: a failing database call through the instance prints no marker.
+
+### Slice 123: the staff access workflows show no email or reason in their logs (B-1176)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/admin.md · Tests: unit · Check: scripts/deploy/workflows.test.mjs, packages/data/src/utils/adminGrantArgs.test.ts, packages/data/src/utils/dbAccessArgs.test.ts
+
+`admin-grant.yml` and `db-access.yml` pass `inputs.email` and `inputs.reason` as a step's `env`, which Actions prints, and the scripts and job summary echo them (`risa backlog show B-1176`).
+
+- Both workflows read the email and the reason inside `run` from `$GITHUB_EVENT_PATH` (`jq -r`), never `env` or `${{ }}` in the script, and mask each non-empty line of them with `::add-mask::` before anything else runs. The job summary names neither.
+- The scripts (`adminGrant.ts`, `dbAccess.ts`) don't name the email in the run's name, success lines or errors, and the two `parse*Args` errors don't echo an argument's value. The audit log keeps recording both exactly as now.
+- **Nothing about access changes:** no trigger, input, `environment`, `permissions`, secret, role, expiry, audit row, or the encrypted connection string's handling. The private database role name printed today stays (it says which role to revoke) unless it's built from the email: then say so in the hand-off.
+- Unit tests in `workflows.test.mjs`: neither workflow has `inputs.email` or `inputs.reason` in any `env` or `run`, and each masks before its `pnpm` line. Args tests: an unknown argument's value isn't in the error. Running a workflow is the user's step.
+
+### Slice 124: the cron purges delete in batches (B-1177)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/notifications.md, docs/domain/data-layer.md · Tests: integration · Check: packages/data/src/services/rateLimit.int.test.ts, packages/notifications/src/outbox.int.test.ts
+
+`purgeSent` (`packages/notifications/src/outbox.ts`) and `rateLimitService.purge` each delete everything old in one statement; under the app role's 30s `statement_timeout` a large backlog would fail every run and never shrink (`risa backlog show B-1177`).
+
+- Each table is purged by a shared helper: delete at most a batch by id (`id IN (SELECT … LIMIT n)`, each batch its own statement and commit), until a batch comes back short or a cap of batches per run is reached; the rest waits for the next run. The sweep's results and the cron's answer keep their shape (counts of what was removed).
+- A purge that fails partway keeps what earlier batches removed. No `RETURNING` of more than ids; no migration, no new index.
+- Integration tests: with a small batch, more rows than a batch are all removed and newer rows stay; with the cap reached, a run removes exactly the cap and the next run the rest. For the outbox and both rate-limit tables.
