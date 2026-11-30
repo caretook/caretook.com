@@ -1,4 +1,5 @@
 import { appointmentUrls } from "../appointments/urls";
+import { assistantUrls } from "../assistant/urls";
 import { bookletUrls } from "../booklet/urls";
 import { calendarUrls } from "../calendars/urls";
 import { carePeriodUrls } from "../care-periods/urls";
@@ -42,4 +43,5 @@ export const appUrls = {
   ...todoUrls,
   ...calendarUrls,
   ...bookletUrls,
+  ...assistantUrls,
 } as const;

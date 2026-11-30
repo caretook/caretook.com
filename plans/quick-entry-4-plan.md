@@ -12,14 +12,14 @@
 
 **Landing mode:** run everything through (started run-through; land each green wave, ask only real questions by `risa ask`). Models: slice 6 sonnet, the rest opus.
 
-**Now:** slice 1 merged; wave 1's CI run (integration) is out on a3db3c3a7; slice 2 started, worktree `.loops/quick-entry-4-2`, opus agent. B-896 is done only after slice 6; B-1184 after slice 7.
+**Now:** wave 1 (slice 1) landed as 7a57d0111 (PR #475, integration green on run 46338360048, Codex out of credits so `--no-review`); its docs are in assistant.md. Slice 2 is merged. **Next:** wave 2's CI run on the synced tip (propose with `risa tier`), then PR, land; `risa rm quick-entry-4-2` when green. Then settle the tips lines (Open) and start wave 3 (slices 3, 4, 5, 6). Landing: use `--no-review` again if review exits 4. `risa anchors` flags only files earlier slices create. Slice 7 (B-1184) was added at wave 1.
 
-**Open:** slice 1 added two example lines the user hasn't seen (`new med lisinopril 10 mg tablet`, `add provider Dr Kim cardiology 555-0100`) and all titles and `says` texts: name them in the landing report. The six tips-panel lines in B-896's notes (approved with the rest) are in no slice yet: settle before wave 3. Slice 3: over 45 word groups, so cluster them (ids are prefixed). Slice 5: a new page key needs `PAGE_TITLES` in the guide.
+**Open:** slice 1 added two example lines the user hasn't seen (`new med lisinopril 10 mg tablet`, `add provider Dr Kim cardiology 555-0100`) and all titles and `says` texts: name them in the landing report. The six tips-panel lines in B-896's notes (approved with the rest) are in no slice yet: settle before wave 3. Slice 3: over 45 word groups, so cluster them (ids are prefixed). Slice 2's hand-off: the guide's text loads only in the jot routes' chunk, so slice 3 should re-check (search the built assets for `ate half of breakfast` and `hallucinating`); `QUICK_ENTRY_WORDS` is in the cheat sheet's chunk too, accepted. `main[data-jot-help]`, one `main` back link and `data-section` counts are what its test relies on. Slice 5: a new page key needs `PAGE_TITLES` in the guide.
 
 | Slice | Wave | State   | Merge into `prd/quick-entry-4` (slice commits) |
 | ----- | ---- | ------- | ---------------------------------------------- |
-| 1     | 1    | merged  | 065c9e004 (2c89f02b8, febc1bbed)               |
-| 2     | 2    | started |                                                |
+| 1     | 1    | landed  | 065c9e004 (2c89f02b8, febc1bbed)               |
+| 2     | 2    | merged  | f81124603 (849585d26)                          |
 | 3     | 3    | planned |                                                |
 | 4     | 3    | planned |                                                |
 | 5     | 3    | planned |                                                |
