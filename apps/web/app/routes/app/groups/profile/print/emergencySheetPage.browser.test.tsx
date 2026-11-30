@@ -1,13 +1,15 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
-import { condition, fx, medicationPass } from "../../../../../../test/fixtures";
+import { condition, fx, medicationPass, TEST_GROUP } from "../../../../../../test/fixtures";
+import { found } from "../../../../../../test/found";
 import { getByCss } from "../../../../../../test/locators";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { juneAge, openProfile, PRINT_URL, SAM } from "../profileWorld";
 
 // The emergency sheet as a page: its own
 // URL (the profile's Print opens the care booklet, which holds it as a page:
 // ../profile.browser.test.tsx), what the sheet shows from the device, the Print
-// button, offline, and how it prints (print media at 420 and 1280, light and
+// button, its link to the care booklet, the controls at phone widths, offline, and how it prints (print media at 420 and 1280, light and
 // dark: no frame or controls, black on white, within one Letter page). The
 // sheet's content rules are unit-tested (emergencyPrintSheet.test.ts), its
 // allergies in emergencyPrintSheet.browser.test.tsx, and a viewer landing on
@@ -143,6 +145,30 @@ describe("the emergency sheet", () => {
     await userEvent.click(page.getByRole("button", { name: "Print" }));
     expect(print).toHaveBeenCalledTimes(1);
   });
+
+  test("links to the care booklet beside Print, never printed", async () => {
+    await openProfile({ url: PRINT_URL, fixtures: WORLD });
+    await expect.poll(sheetSections).toEqual(SECTIONS);
+    const link = await found(() => document.querySelector<HTMLElement>("main [data-print-link]"));
+    await expect.element(page.getByRole("link", { name: "Print care booklet" })).toBeVisible();
+    expect(link.getAttribute("href")).toBe(appUrls.booklet(TEST_GROUP.id));
+    expect(link.closest("[class~='print:hidden']")).not.toBeNull();
+    await commands.printMedia(true);
+    expect(link.getClientRects()).toHaveLength(0);
+  });
+
+  test.each([320, 420])(
+    "at %i wide, Back, the booklet's link and Print fit without sideways scroll",
+    async (width) => {
+      await openProfile({ url: PRINT_URL, fixtures: WORLD, frame: true, width });
+      await expect.poll(sheetSections).toEqual(SECTIONS);
+      const controls = await found(() => document.querySelector<HTMLElement>("main [data-print-controls]"));
+      const ends = [...controls.querySelectorAll("a, button")].map((el) => el.getBoundingClientRect());
+      expect(ends).toHaveLength(3);
+      expect(ends.every((r) => r.width > 0 && r.left >= 0 && r.right <= width)).toBe(true);
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+    },
+  );
 
   test.each([
     [420, "light"],

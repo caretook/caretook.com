@@ -518,6 +518,22 @@ fieldset:disabled :is(.input, .select, .textarea) {
   }
 }
 
+/* The current tab's pill (`ui/tabLook.tsx`) slides from the tab that was
+   current: its edges start at that tab's (`useTabBar` sets how far off they
+   are) and end 4px inside its own. A negative delay carries on a slide begun
+   on another page's bar. */
+@keyframes tab-pill {
+  from {
+    left: calc(0.25rem + var(--tab-pill-start));
+    right: calc(0.25rem + var(--tab-pill-end));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-tab-pill][data-slide] {
+    animation: tab-pill var(--motion) var(--motion-ease) var(--tab-pill-delay) backwards;
+  }
+}
+
 /* Overlay motion (ui-kit-3): menus and popovers (`motion-overlay`), toasts
    (`ToastRegion`'s `[data-toast]`) and every native modal dialog with its dimming
    (`.modal`, daisyUI's own 0.3s fade and grow re-timed) fade in and out on

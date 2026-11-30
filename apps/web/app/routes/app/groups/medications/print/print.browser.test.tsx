@@ -1,17 +1,19 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { commands, userEvent } from "vitest/browser";
+import { commands, page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../../test/found";
 import { getByCss } from "../../../../../../test/locators";
 import { renderWithDevice } from "../../../../../../test/device";
 import { allergy, condition, fx } from "../../../../../../test/fixtures";
-import { LIST, MEDICATION_ROUTES, MEDS, SCHEDULE, world } from "../medicationWorld";
+import { appUrls } from "~/lib/app-shell/appUrls";
+import { GROUP, LIST, MEDICATION_ROUTES, MEDS, SCHEDULE, world } from "../medicationWorld";
 
 // The printable sheets (medications.mjs's print, weekly and their offline
 // steps): the list's Print menu with both sheets; the medication list's
 // recipient, date of birth, group and day, current medications with their
 // prescribers, stopped ones with how and why, and the prescriber's and
 // pharmacy's first phones (their order, groups and wording are
-// printSheet.test.ts's); Print calling window.print(); the weekly chart's
+// printSheet.test.ts's); Print calling window.print(); each page's link to the
+// care booklet, and its controls at phone widths; the weekly chart's
 // days in the recipient's zone, its passes with amounts, times of their own,
 // the "Every few hours" group (times from the due time, blank from when
 // given) and as-needed lines, a G, S and R box in each dose cell with the legend,
@@ -179,6 +181,33 @@ describe("the medication list sheet", () => {
     await userEvent.click(await found(PRINT_MENU));
     expect(print).toHaveBeenCalledTimes(1);
   });
+
+  test("links to the care booklet beside Print, never printed", async () => {
+    await open(`${MEDS}/print`);
+    await waitUntil(() => document.querySelectorAll("main [data-print-medication]").length >= 4, "the sheet");
+    const link = await found(() => document.querySelector<HTMLElement>("main [data-print-link]"));
+    await expect.element(page.getByRole("link", { name: "Print care booklet" })).toBeVisible();
+    expect(link.getAttribute("href")).toBe(appUrls.booklet(GROUP));
+    expect(link.closest("[class~='print:hidden']")).not.toBeNull();
+    await commands.media("print");
+    expect(link.getClientRects()).toHaveLength(0);
+  });
+
+  test.each([320, 420])(
+    "at %i wide, Back, the booklet's link and Print fit without sideways scroll",
+    async (width) => {
+      await open(`${MEDS}/print`, { width });
+      await waitUntil(
+        () => document.querySelectorAll("main [data-print-medication]").length >= 4,
+        "the sheet",
+      );
+      const controls = await found(() => document.querySelector<HTMLElement>("main [data-print-controls]"));
+      const ends = [...controls.querySelectorAll("a, button")].map((el) => el.getBoundingClientRect());
+      expect(ends).toHaveLength(3);
+      expect(ends.every((r) => r.width > 0 && r.left >= 0 && r.right <= width)).toBe(true);
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+    },
+  );
 
   test.each([
     [420, "light"],
@@ -375,6 +404,30 @@ describe("the weekly chart", () => {
     await expect.poll(firstDay).toBe("2026-10-26");
     expect(device.location()).toBe(`${MEDS}/print/week?start=2026-10-26`);
   });
+
+  test("links to the care booklet beside Print, never printed", async () => {
+    await open(`${MEDS}/print/week`);
+    await waitUntil(onWeek, "the weekly chart");
+    const link = await found(() => document.querySelector<HTMLElement>("main [data-print-link]"));
+    await expect.element(page.getByRole("link", { name: "Print care booklet" })).toBeVisible();
+    expect(link.getAttribute("href")).toBe(appUrls.booklet(GROUP));
+    expect(link.closest("[class~='print:hidden']")).not.toBeNull();
+    await commands.media("print");
+    expect(link.getClientRects()).toHaveLength(0);
+  });
+
+  test.each([320, 420])(
+    "at %i wide, Back, the booklet's link and Print fit without sideways scroll",
+    async (width) => {
+      await open(`${MEDS}/print/week`, { width });
+      await waitUntil(onWeek, "the weekly chart");
+      const controls = await found(() => document.querySelector<HTMLElement>("main [data-print-controls]"));
+      const ends = [...controls.querySelectorAll("a, button")].map((el) => el.getBoundingClientRect());
+      expect(ends).toHaveLength(3);
+      expect(ends.every((r) => r.width > 0 && r.left >= 0 && r.right <= width)).toBe(true);
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+    },
+  );
 
   test.each([
     [420, "light"],
