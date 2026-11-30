@@ -77,4 +77,13 @@ export const frame = defineNamespace("frame", {
     back: "Back to Caretook",
   },
   undoFailed: "Couldn't undo that. Try again.",
+  nudge: {
+    help: "Want help onboarding?",
+    entry: "Log a first entry on the timeline?",
+    invite: "Invite someone to help?",
+    connect: "Connect your AI assistant?",
+    contact: "Add your contact details so others in this group can reach you?",
+    open: "Open",
+    never: "Don't ask again",
+  },
 });

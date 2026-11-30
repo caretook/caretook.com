@@ -3,7 +3,10 @@ import type { MyJoinRequest } from "./PendingRequests";
 
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { groupPages } from "@caretook/data/i18n";
 import { renderWithDevice } from "../../../../test/device";
+import { applyLanguage } from "~/lib/i18n/language";
+import { textOf } from "~/lib/i18n/text";
 import * as home from "./route";
 
 // /app home's "Waiting for approval" (invites.mjs test 12's one-device steps):
@@ -76,5 +79,22 @@ describe("a waiting request", () => {
     await userEvent.click(dialog.getByRole("button", { name: "Withdraw" }));
     await expect.poll(row).toBeNull();
     expect(withdrawn).toEqual([{ id: REQUEST.id }]);
+  });
+});
+
+describe("another member's language", () => {
+  afterEach(() => applyLanguage("en"));
+
+  test("the page is in theirs, the group's name as written, and follows a switch back", async () => {
+    const help = () => row()?.textContent;
+    const english = textOf(groupPages)("requests.pendingHelp");
+    await applyLanguage("es");
+    const spanish = textOf(groupPages)("requests.pendingHelp");
+    expect(spanish).not.toBe(english);
+    await open(server().api);
+    await expect.poll(help).toContain(spanish);
+    expect(help()).toContain("Grandpa Lou");
+    await applyLanguage("en");
+    await expect.poll(help).toContain(english);
   });
 });
