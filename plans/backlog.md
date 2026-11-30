@@ -1084,6 +1084,7 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 
 - 2026-11-30 (prd/i18n): Seen on prd/i18n run 46393929014 (tip d792c2f5, 2026-11-30): components-5, 61 files and 649 tests all passed, step 362 s against the 360 s cutoff (aim 300 s); shards 3 and 4 warned at 310 and 339 s. Whole-job shard times over the five CI runs before it (job seconds, not the step's): 226 to 380, varying by runner. Cause not established: runner noise or growth in the suite. Slowest file in that shard: timelineHeader.browser.test.tsx, listed twice at 44 s and 43 s.
 - 2026-11-30 (prd/i18n): prd/i18n run 46412051328 (2026-11-30, tip 1b1a813a): every test passed; components-1 327 s, components-2 341 s, components-4 301 s, all past the 300 s aim.
+- 2026-11-30 (prd/i18n): 2026-11-30, i18n wave 13's full run (46429367771): components-5 took 359 s, one second under the cutoff.
 
 ### B-1231 · bug · Settings saves aren't queued: two quick changes can reach the server out of order and keep the older, and a save refused for a lost session says it couldn't be saved yet is sent after the next sign-in
 
