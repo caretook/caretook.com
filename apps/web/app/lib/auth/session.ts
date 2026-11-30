@@ -1,6 +1,7 @@
 import type { SyncDb } from "../sync";
 
 import { createContext, redirect } from "react-router";
+import { appUrls } from "../app-shell/appUrls";
 import { accountUrls } from "./accountUrls";
 import { authClient } from "./auth-client";
 import { forgetUserData } from "./forgetUserData";
@@ -10,7 +11,7 @@ import { localCopyFate } from "./localCopyRules";
 import { finishPendingSignOut, rememberSessionId, signOutPending } from "./pendingSignOut";
 import { signInUrl } from "../core/redirect";
 import { sessionEpoch } from "./sessionEpoch";
-import { askSession, sessionFreshness, shouldRecheck, withoutAnswer } from "./sessionRules";
+import { askSession, sessionFreshness, shouldRecheck, withoutAnswer, withTimeout } from "./sessionRules";
 import { closeSync, countWaiting, openSync } from "../sync";
 
 // The signed-in user and their local database, for /app clientLoaders.
@@ -225,7 +226,50 @@ const resolveUser = async (): Promise<Resolved> => {
   return withoutAnswer(answer.kind, cached, cached && lastConfirmed(cached.id), Date.now());
 };
 
-let inflight: Promise<Session | Exclude<Resolved, SessionUser>> | null = null;
+/** Whose frame this page shows, while `frames` says the /app layout is up (its error page counts). */
+let shown: string | null = null;
+let frames = 0;
+
+/**
+ * The /app layout says whose it is while it's on screen; its error page, with
+ * no user of its own, stands in for the frame it replaced. Returns the release.
+ */
+export const holdPage = (userId?: string) => {
+  frames++;
+  if (userId !== undefined) shown = userId;
+  return () => {
+    frames--;
+  };
+};
+
+/** The load that replaces this page: a property, so tests can stub it (`window.location`'s can't be). */
+export const pageLoad = { replace: (url: string) => window.location.replace(url) };
+
+/** How long leaving the page waits for the local database to close. */
+const CLOSE_WAIT_MS = 1_000;
+
+/**
+ * This page shows one person and the session is now another's: blank it and
+ * load /app afresh. Nothing of the first person's goes over, unsaved text
+ * least of all. So the page hides at once, its database closes before
+ * anything can write what's typed into a file that may be the second's by
+ * now, and the load is of home with no history state (a quick entry's draft
+ * waits there) instead of the address. Uncleared: the next page's `open`
+ * decides what becomes of the file. The new page starts with nobody shown, so
+ * it can't come here again for the same change.
+ */
+const leavePage = async () => {
+  known = null;
+  document.body.hidden = true;
+  document.title = "Caretook";
+  const closed = closeSync({ keep: true }).catch((e: unknown) =>
+    console.error("Couldn't close local data", e),
+  );
+  await withTimeout(closed, CLOSE_WAIT_MS, () => undefined);
+  pageLoad.replace(appUrls.home());
+};
+
+let inflight: Promise<Session | Exclude<Resolved, SessionUser> | "left"> | null = null;
 
 const check = () =>
   (inflight ??= (async () => {
@@ -242,6 +286,10 @@ const check = () =>
     // is read or sent, even if the database then can't open.
     if (readChangesKept() !== null) dropKeptChanges(user.id);
     cacheUser(user);
+    if (frames > 0 && shown !== null && shown !== user.id) {
+      void leavePage();
+      return "left";
+    }
     const session = { user, db: await openSync(user.id) };
     known = { ...session, epoch };
     return session;
@@ -252,7 +300,7 @@ const check = () =>
 /**
  * A background recheck's answer, from wherever the user is now: signed out
  * (the device is wiped or kept already, by `resolveUser`) is a full navigation to
- * sign-in, unverified to verify-email, and someone else's session a reload.
+ * sign-in, unverified to verify-email, and someone else's session a full load of the app (`leavePage`).
  * A rate limit or no answer does nothing: the next navigation asks again.
  *
  * "Now" is where the navigation that asked (`going`) is headed while it's
@@ -267,7 +315,7 @@ const recheck = (userId: string, going: string) => {
     (session) => {
       if (session === "signedOut") window.location.assign(signInUrl(new Request(here())));
       else if (session === "unverified") window.location.assign(accountUrls.verifyEmail());
-      else if (typeof session !== "string" && session.user.id !== userId) window.location.reload();
+      else if (typeof session !== "string" && session.user.id !== userId) void leavePage();
     },
     (e: unknown) => console.error("Couldn't recheck the session", e),
   );
@@ -288,6 +336,8 @@ export const requireSession = async (request: Request): Promise<Session> => {
   const fresh = freshSession(request);
   if (fresh) return fresh;
   const session = await check();
+  // Never answered: no loader or action goes on as the second person in the first one's page.
+  if (session === "left") return new Promise<never>(() => undefined);
   if (session === "unverified") throw redirect(accountUrls.verifyEmail());
   if (session === "offlineTooLong") throw redirect(signInUrl(request, { reason: "offline" }));
   if (session === "rateLimited") throw redirect(signInUrl(request, { reason: "rate-limited" }));
