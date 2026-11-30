@@ -94,7 +94,8 @@ const open = async ({
 };
 
 const card = () => page.getByRole("region", { name: "Delete my account" });
-const deleteButton = () => card().getByRole("button", { name: "Delete account" });
+/** The card's own button, first: a closing dialog's is still there while it fades. */
+const deleteButton = () => card().getByRole("button", { name: "Delete account" }).first();
 const alert = () => card().getByRole("alert");
 const dialog = () => card().getByRole("dialog");
 const confirmButton = () => dialog().getByRole("button", { name: "Delete account" });

@@ -145,7 +145,7 @@ function ConfirmDelete({
       <div className="space-y-3">
         <p>{DELETE_STAYS}</p>
         {waiting > 0 && <Message tone="warning">{deleteWaiting(waiting)}</Message>}
-        {!online && <Message tone="warning">{DELETE_OFFLINE}</Message>}
+        {open && !online && <Message tone="warning">{DELETE_OFFLINE}</Message>}
         <Field kind="input" label={`Type ${email} to confirm`}>
           {(control) => (
             <input
