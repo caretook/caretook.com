@@ -1,7 +1,10 @@
 import type { TimedEntry } from "./upcoming";
 
 import { CalendarDateTime, toZoned } from "@internationalized/date";
-import { localTimeZone } from "../core/format";
+import { events } from "@caretook/data/i18n";
+import { dayWords, localTimeZone } from "../core/format";
+import { localeFor } from "../i18n/locale";
+import { activeLanguage, textOf } from "../i18n/text";
 import { timeRange } from "./upcomingLabels";
 import {
   DEVICE_FUTURE_SKEW_MS,
@@ -106,8 +109,16 @@ type Where = { locale?: string; timeZone?: string };
  * 16, 2:15 PM", or "Friday, Nov 20 · All day" (an all-day item's day is its
  * own zone's).
  */
-export const scheduleText = (entry: TimedEntry, now: Date, where: Where = {}) => {
-  if (entry.allDay) return `${dayLabel(entry.occurredAt, entry.timeZone, now, where.locale)} · All day`;
-  const day = dayLabel(entry.occurredAt, where.timeZone ?? localTimeZone(), now, where.locale);
-  return `${day}, ${timeRange(entry, where)}`;
+export const scheduleText = (
+  entry: TimedEntry,
+  now: Date,
+  where: Where = {},
+  language = activeLanguage(),
+) => {
+  // An all-day item's day is its own zone's.
+  const zone = entry.allDay ? entry.timeZone : (where.timeZone ?? localTimeZone());
+  const locale = where.locale ?? localeFor(language);
+  const day = dayLabel(entry.occurredAt, zone, now, locale, dayWords(language));
+  const time = timeRange(entry, where, language);
+  return entry.allDay ? `${day} · ${time}` : textOf(events)("at", { day, time, lng: language });
 };

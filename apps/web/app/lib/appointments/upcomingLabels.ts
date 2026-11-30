@@ -4,12 +4,13 @@ import type { TimedEntry } from "./upcoming";
 import { isUnnamedEvent } from "../live-notes/liveEntry";
 import { entryTiming } from "./upcoming";
 import { dayLabel } from "@caretook/data/domain";
+import { events } from "@caretook/data/i18n";
 import { dayWords } from "../core/format";
 import { localeFor } from "../i18n/locale";
-import { activeLanguage } from "../i18n/text";
+import { activeLanguage, textOf } from "../i18n/text";
 
 // The words for appointments: time ranges, "Now · until …",
-// "Cancelled", "Rescheduled to …" and the Next strip. Dates and
+// "Cancelled", "Rescheduled to …" and the Next strip. Words, dates and
 // times are in `language` (the one in use unless given); `locale` and `timeZone`
 // are passed in by tests and print pages (screens leave them to the device).
 // Unit-tested in web:unit.
@@ -25,18 +26,20 @@ const timeOf = (iso: string, { locale, timeZone }: Where, language: Language) =>
 
 /** An entry's time: "10:30 AM", "10:30 AM–11:15 AM" with an end, or "All day". */
 export const timeRange = (entry: TimedEntry, where: Where = {}, language = activeLanguage()) => {
-  if (entry.allDay) return "All day";
+  if (entry.allDay) return textOf(events)("allDay", { lng: language });
   const start = timeOf(entry.occurredAt, where, language);
   return entry.endsAt ? `${start}–${timeOf(entry.endsAt, where, language)}` : start;
 };
 
 /** An item in progress: "Now · until 11:15 AM" (or just "Now" without an end). */
 export const nowLabel = (entry: TimedEntry, where: Where = {}, language = activeLanguage()) =>
-  entry.endsAt ? `Now · until ${timeOf(entry.endsAt, where, language)}` : "Now";
+  entry.endsAt
+    ? textOf(events)("nowUntil", { time: timeOf(entry.endsAt, where, language), lng: language })
+    : textOf(events)("now", { lng: language });
 
 /** "Cancelled" for a cancelled event, else null. */
-export const cancelledLabel = (entry: Pick<TimedEntry, "cancelledAt">) =>
-  entry.cancelledAt ? "Cancelled" : null;
+export const cancelledLabel = (entry: Pick<TimedEntry, "cancelledAt">, language = activeLanguage()) =>
+  entry.cancelledAt ? textOf(events)("cancelled", { lng: language }) : null;
 
 /** Where a cancelled event moved to: "Rescheduled to Tue, Dec 1". */
 export const rescheduledLabel = (
@@ -44,22 +47,34 @@ export const rescheduledLabel = (
   where: Where = {},
   language = activeLanguage(),
 ) =>
-  `Rescheduled to ${new Intl.DateTimeFormat(where.locale ?? localeFor(language), {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    timeZone: where.timeZone,
-  }).format(new Date(to.occurredAt))}`;
+  textOf(events)("rescheduledTo", {
+    day: new Intl.DateTimeFormat(where.locale ?? localeFor(language), {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      timeZone: where.timeZone,
+    }).format(new Date(to.occurredAt)),
+    lng: language,
+  });
 
-/** What an upcoming item is called: its title, else "Event". */
-export const upcomingTitle = (entry: { kind: string; title?: string | null }) =>
-  entry.title?.trim() || "Event";
+/** What an upcoming item is called: its title, else "Event" (an event saved without a name too). */
+export const upcomingTitle = (
+  entry: { kind: string; title?: string | null },
+  language = activeLanguage(),
+) => {
+  const title = isUnnamedEvent(entry.kind, entry.title) ? null : entry.title?.trim();
+  return title || textOf(events)("unnamed", { lng: language });
+};
 
 /** The Today card's next line: an unnamed event still ahead is "Upcoming event". */
-export const nextEventTitle = (entry: TimedEntry & { kind: string; title?: string | null }, now: Date) =>
+export const nextEventTitle = (
+  entry: TimedEntry & { kind: string; title?: string | null },
+  now: Date,
+  language = activeLanguage(),
+) =>
   isUnnamedEvent(entry.kind, entry.title) && entryTiming(entry, now) === "upcoming"
-    ? "Upcoming event"
-    : upcomingTitle(entry);
+    ? textOf(events)("upcomingEvent", { lng: language })
+    : upcomingTitle(entry, language);
 
 /**
  * When an upcoming item is, in a line: "Tomorrow 10:30 AM", "Friday, Nov 20"
@@ -83,7 +98,13 @@ export const upcomingWhen = (
     where.locale ?? localeFor(language),
     dayWords(language),
   );
-  return entry.allDay ? day : `${day} ${timeOf(entry.occurredAt, where, language)}`;
+  return entry.allDay
+    ? day
+    : textOf(events)("atShort", {
+        day,
+        time: timeOf(entry.occurredAt, where, language),
+        lng: language,
+      });
 };
 
 /**
@@ -94,11 +115,13 @@ export const nextStripText = (
   { next, more }: { next: (TimedEntry & { kind: string; title?: string | null }) | null; more: number },
   now: Date,
   where: Where = {},
-  titleOf: (entry: TimedEntry & { kind: string; title?: string | null }) => string = upcomingTitle,
+  titleOf?: (entry: TimedEntry & { kind: string; title?: string | null }) => string,
   language = activeLanguage(),
 ) => {
   if (!next) return null;
-  const parts = [`Next: ${titleOf(next)}`, upcomingWhen(next, now, where, language)];
-  if (more > 0) parts.push(`+${more} more`);
+  const t = textOf(events);
+  const title = titleOf ? titleOf(next) : upcomingTitle(next, language);
+  const parts = [t("next", { title, lng: language }), upcomingWhen(next, now, where, language)];
+  if (more > 0) parts.push(t("more", { count: more, lng: language }));
   return parts.join(" · ");
 };

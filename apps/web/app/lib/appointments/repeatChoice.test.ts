@@ -10,7 +10,9 @@ import {
   toggleWeekday,
   weekdayOf,
 } from "./repeatChoice";
-import { ruleText } from "@caretook/data/domain";
+import { ruleText, repeatText } from "@caretook/data/domain";
+import { ENGLISH, wordsOf } from "@caretook/data/i18n";
+import { serverText } from "@caretook/data/i18n/server";
 
 // The appointments area's clock: Wed 2026-11-18, in Los Angeles.
 const WED = "2026-11-18";
@@ -187,5 +189,48 @@ describe("choiceOfRule", () => {
 
   it("starts from the default for an unreadable rule", () => {
     expect(choiceOfRule("FREQ=YEARLY", "2026-11-20")).toEqual(defaultChoice("2026-11-20"));
+  });
+});
+
+describe("a choice's repeat sentence, in English and Spanish", () => {
+  const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
+  const START = "2026-11-30"; // a Monday, its month's last day and last Monday
+  const sentence = (over: Partial<ReturnType<typeof defaultChoice>>, startTime: string | null = "18:30") => {
+    const rule = ruleText(choiceRule({ ...defaultChoice(START), ...over }, START)!);
+    const input = { rule, startTime, allDay: !startTime, startsOn: START, kind: "event" as const };
+    return [repeatText(input, ENGLISH), repeatText(input, SPANISH)];
+  };
+
+  it("daily, all day, with an end", () => {
+    expect(sentence({ preset: "daily", end: "after", count: 12 }, null)).toEqual([
+      "Every day · 12 visits",
+      "Todos los días · 12 visitas",
+    ]);
+  });
+
+  it("weekly on three days, until a day", () => {
+    expect(
+      sentence({ preset: "weekly", weekdays: ["FR", "MO", "WE"], end: "on", until: "2027-01-31" }),
+    ).toEqual(["Every Mon, Wed, Fri at 18:30 · until 31 Jan", "Cada lun, mié, vie, 18:30 · hasta el 31 ene"]);
+  });
+
+  it("every two weeks on two days", () => {
+    expect(sentence({ preset: "custom", unit: "weekly", interval: 2, weekdays: ["TU", "TH"] }, null)).toEqual(
+      ["Every 2 weeks on Tue, Thu", "Cada 2 semanas: mar, jue"],
+    );
+  });
+
+  it("every three months on a date", () => {
+    expect(sentence({ preset: "custom", unit: "monthly", interval: 3 }, null)).toEqual([
+      "Every 3 months on the 30th",
+      "Cada 3 meses, el día 30",
+    ]);
+  });
+
+  it("monthly on the last weekday, at a time", () => {
+    expect(sentence({ preset: "monthly", monthlyBy: "weekday" })).toEqual([
+      "Monthly on the last Monday at 18:30",
+      "Cada mes, el último lunes, 18:30",
+    ]);
   });
 });

@@ -12,10 +12,23 @@ import { birthdayText } from "../profiles/recipientDisplay";
 import { vitalAverages } from "../profiles/vitalAverages";
 import { resolveUnits } from "@caretook/data/schema";
 import { cancelledByLine } from "./eventCancel";
-import { nextStripText, nowLabel, rescheduledLabel, timeRange, upcomingWhen } from "./upcomingLabels";
+import { placeMapAction } from "./entryPlace";
+import { scheduleText } from "./entrySchedule";
+import { scopeQuestion } from "./seriesScope";
+import { upcomingSections } from "./upcomingDays";
+import {
+  cancelledLabel,
+  nextEventTitle,
+  nextStripText,
+  nowLabel,
+  rescheduledLabel,
+  timeRange,
+  upcomingTitle,
+  upcomingWhen,
+} from "./upcomingLabels";
 
-// The dates, times and numbers of events, care periods and the profile, in each
-// language. Only those: a sentence's own words are English here in both.
+// Events' sentences in each language, and the dates, times and numbers of care
+// periods and the profile (whose own words are English here in both).
 
 const LA = "America/Los_Angeles";
 const where = { timeZone: LA };
@@ -58,18 +71,18 @@ describe("events", () => {
   it("writes until when one in progress lasts", async () => {
     expect(await both((l) => nowLabel(started, where, l))).toEqual([
       "Now · until 11:15 AM",
-      "Now · until 11:15 a.m.",
+      "Ahora · hasta: 11:15 a.m.",
     ]);
   });
   it("writes the day one moved to", async () => {
     expect(await both((l) => rescheduledLabel({ occurredAt: "2026-12-01T18:00:00.000Z" }, where, l))).toEqual(
-      ["Rescheduled to Tue, Dec 1", "Rescheduled to mar, 1 dic"],
+      ["Rescheduled to Tue, Dec 1", "Reprogramado para: mar, 1 dic"],
     );
   });
   it("writes when a near one is", async () => {
     expect(await both((l) => upcomingWhen(timed, now, where, l))).toEqual([
       "Tomorrow 10:30 AM",
-      "Mañana 10:30 a.m.",
+      "Mañana, 10:30 a.m.",
     ]);
   });
   it("writes the day of an all-day one", async () => {
@@ -81,21 +94,80 @@ describe("events", () => {
   it("passes the language on to one in progress", async () => {
     expect(await both((l) => upcomingWhen(started, now, where, l))).toEqual([
       "Now · until 11:15 AM",
-      "Now · until 11:15 a.m.",
+      "Ahora · hasta: 11:15 a.m.",
     ]);
   });
   it("writes the Next strip's day and time", async () => {
     const next = { ...timed, kind: "event", title: "Dr. Alvarez" };
     expect(await both((l) => nextStripText({ next, more: 0 }, now, where, undefined, l))).toEqual([
       "Next: Dr. Alvarez · Tomorrow 10:30 AM",
-      "Next: Dr. Alvarez · Mañana 10:30 a.m.",
+      "Próximo: Dr. Alvarez · Mañana, 10:30 a.m.",
     ]);
   });
   it("writes when one was cancelled", async () => {
     const cancelled = { cancelledAt: "2026-11-18T17:15:00Z", byName: "Maria Lopez" };
     expect(await both((l) => cancelledByLine(cancelled, now, where, l))).toEqual([
       "Cancelled by Maria Lopez · Today, 9:15 AM",
-      "Cancelled by Maria Lopez · Hoy, 9:15 a.m.",
+      "Cancelado por Maria Lopez · Hoy, 9:15 a.m.",
+    ]);
+  });
+});
+
+describe("events' own words", () => {
+  const unnamed = { ...timed, kind: "event", title: "Event" };
+  const section = (entry: typeof timed) => (language?: "en" | "es") =>
+    upcomingSections([entry], now, LA, undefined, language)[0]!.label;
+
+  it("say an event is all day", async () => {
+    expect(await both((l) => timeRange(allDay, where, l))).toEqual(["All day", "Todo el día"]);
+  });
+  it("say an event is cancelled", async () => {
+    expect(await both((l) => cancelledLabel({ cancelledAt: timed.occurredAt }, l))).toEqual([
+      "Cancelled",
+      "Cancelado",
+    ]);
+  });
+  it("name one nobody named", async () => {
+    expect(await both((l) => upcomingTitle(unnamed, l))).toEqual(["Event", "Evento"]);
+  });
+  it("name one nobody named that's still ahead", async () => {
+    expect(await both((l) => nextEventTitle(unnamed, now, l))).toEqual(["Upcoming event", "Próximo evento"]);
+  });
+  it("count the events after the next", async () => {
+    expect(await both((l) => nextStripText({ next: unnamed, more: 3 }, now, where, undefined, l))).toEqual([
+      "Next: Event · Tomorrow 10:30 AM · +3 more",
+      "Próximo: Evento · Mañana, 10:30 a.m. · +3 más",
+    ]);
+  });
+  it("write a schedule line, timed", async () => {
+    expect(await both((l) => scheduleText(timed, now, where, l))).toEqual([
+      "Tomorrow, 10:30 AM–11:15 AM",
+      "Mañana, 10:30 a.m.–11:15 a.m.",
+    ]);
+  });
+  it("write a schedule line, all day", async () => {
+    expect(await both((l) => scheduleText(allDay, now, where, l))).toEqual([
+      "Friday, Nov 20 · All day",
+      "viernes, 20 nov · Todo el día",
+    ]);
+  });
+  it("head the section in progress", async () => {
+    expect(await both(section(started))).toEqual(["Now", "Ahora"]);
+  });
+  it("head a day's section", async () => {
+    expect(await both(section(timed))).toEqual(["Tomorrow", "Mañana"]);
+  });
+  it("name the map action", async () => {
+    const shown = { text: "Lab", from: null };
+    expect(await both((l) => placeMapAction(shown, l)!.label)).toEqual([
+      "Open Lab in maps",
+      "Abrir Lab en mapas",
+    ]);
+  });
+  it("ask about a repeating event's later visits", async () => {
+    expect(await both((l) => scopeQuestion("cancel", l).title)).toEqual([
+      "Cancel a repeating event",
+      "Cancelar un evento que se repite",
     ]);
   });
 });
