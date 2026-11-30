@@ -242,6 +242,28 @@ describe("the group setup record", () => {
   });
 });
 
+describe("the language", () => {
+  it("is cached from the server's copy, and unset again when the account has none", async () => {
+    api.get.mockResolvedValueOnce({ ...serverSettings("rows"), language: "es" });
+    expect((await loadSettings(request, USER)).language).toBe("es");
+    api.get.mockResolvedValueOnce(serverSettings("rows"));
+    await loadSettings(request, USER);
+    await vi.waitFor(() => expect(cachedSettings(USER).language).toBeUndefined());
+  });
+
+  it("chosen again while a save is on its way, stays pending", async () => {
+    let land = (_: unknown) => {};
+    api.updatePreferences.mockImplementationOnce(() => new Promise((resolve) => (land = resolve)));
+    const first = saveSettings(USER, { language: "es" });
+    api.updatePreferences.mockRejectedValueOnce(offline());
+    expect(await saveSettings(USER, { language: "en" })).toBe("pending");
+    land({});
+    await first;
+    expect(pending()).toEqual({ language: "en" });
+    expect(cachedSettings(USER).language).toBe("en");
+  });
+});
+
 describe("settingsKnown", () => {
   it("is unknown with no cache until the server answers, then says so", async () => {
     expect(settingsKnown(USER)).toBe(false);

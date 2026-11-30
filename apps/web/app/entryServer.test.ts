@@ -13,6 +13,10 @@ vi.mock("react-router", async (original) => ({
   ServerRouter: () => tree,
 }));
 
+// After the mock, like entry.server: these read the same modules it does.
+const { auth } = await import("@caretook/data/i18n");
+const { textOf } = await import("./lib/i18n/text");
+const { useLanguage, useText } = await import("./lib/i18n/useText");
 const { default: handleRequest, handleError } = await import("./entry.server");
 
 const requestFor = (signal?: AbortSignal) =>
@@ -367,5 +371,49 @@ describe("handleError", () => {
     const error = leakyError();
     handle(error);
     expect(spy.mock.calls).toEqual([[error]]);
+  });
+});
+
+describe("the language of a document", () => {
+  // A component reads its text from the provider, a route's `meta` from the request: both must agree.
+  const Words = () =>
+    createElement(
+      "p",
+      null,
+      `${useLanguage()} | ${useText(auth)("signIn.heading")} | ${textOf(auth)("signIn.title")}`,
+    );
+  const document = async (headers: Record<string, string>, method = "GET") => {
+    tree = createElement("html", null, createElement("body", null, createElement(Words)));
+    const response = await handleRequest(
+      new Request("https://caretook.test/sign-in", { headers, method }),
+      200,
+      new Headers(),
+      { isSpaMode: false } as EntryContext,
+      new RouterContextProvider(),
+    );
+    return { html: await response.text(), vary: response.headers.get("Vary") };
+  };
+  const SPANISH = "es | Inicia sesión en Caretook | Iniciar sesión · Caretook";
+  const ENGLISH = "en | Sign in to Caretook | Sign in · Caretook";
+
+  it.each([
+    ["a Spanish browser's", { "Accept-Language": "es-MX,es;q=0.9,en;q=0.5" }, SPANISH],
+    ["the cookie's, over the browser's", { "Accept-Language": "en", Cookie: "caretook:lang=es" }, SPANISH],
+    ["English with neither", {}, ENGLISH],
+  ])("is %s", async (_, headers: Record<string, string>, words) => {
+    expect((await document(headers)).html).toContain(words);
+  });
+
+  it("is its own when two are rendered at once", async () => {
+    const [spanish, english] = await Promise.all([
+      document({ "Accept-Language": "es" }),
+      document({ "Accept-Language": "en" }),
+    ]);
+    expect(spanish.html).toContain(SPANISH);
+    expect(english.html).toContain(ENGLISH);
+  });
+
+  it.each(["GET", "HEAD"])("varies by what chose it (%s)", async (method) => {
+    expect((await document({}, method)).vary).toBe("Accept-Language, Cookie");
   });
 });

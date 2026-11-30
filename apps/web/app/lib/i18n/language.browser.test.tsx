@@ -6,7 +6,9 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { cacheSettings, forgetSettings } from "~/lib/app-shell/me";
 import * as signIn from "~/routes/sign-in";
-import { TEST_USER } from "../../../test/fixtures";
+import { renderWithDevice } from "../../../test/device";
+import { TEST_GROUP, TEST_USER } from "../../../test/fixtures";
+import { PROBE } from "../../../test/probe";
 import { labelled } from "../../../test/required";
 import { applyLanguage, LANGUAGE_KEY, readDevice, startLanguage } from "./language";
 import { useSavedLanguage } from "./savedLanguage";
@@ -144,5 +146,12 @@ describe("the account's saved language", () => {
     await render(<Saved />);
     await expect.element(page.getByText("Iniciar sesión")).toBeVisible();
     expect(readDevice().saved).toBe("es");
+  });
+
+  test("shows in the app, whose layout follows it", async () => {
+    cacheSettings(TEST_USER.id, { language: "es" });
+    await renderWithDevice({ route: PROBE, url: `/app/groups/${TEST_GROUP.id}/timeline`, frame: true });
+    await expect.poll(() => deviceText.language).toBe("es");
+    expect(readDevice()).toMatchObject({ saved: "es" });
   });
 });
