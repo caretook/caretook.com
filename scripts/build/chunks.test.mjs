@@ -236,6 +236,23 @@ describe("helper groups (B-965)", () => {
     expect(fresh(a, get)).toBeNull();
   });
 
+  it("keeps text out, and what brings it: the English namespaces, RichText and entryDisplay", () => {
+    const groupLayout = route("routes/app/groups/layout/route.tsx");
+    for (const id of [
+      "/r/packages/data/src/i18n/en/medicationText.ts",
+      "/r/packages/data/src/i18n/en/shell/frame.ts",
+      "/r/packages/data/src/i18n/words.ts",
+      app("lib/i18n/RichText.tsx"),
+      app("lib/timeline/entryDisplay.ts"),
+    ]) {
+      for (const importer of [groupLayout, timeline])
+        expect(helperGroups()(id, graph({ [id]: { importers: [importer] } })), id).toBeNull();
+    }
+    // Their neighbours still join.
+    const kept = app("lib/i18n/useFormat.ts");
+    expect(helperGroups()(kept, graph({ [kept]: { importers: [groupLayout] } }))).toBe("app-helpers");
+  });
+
   it("skips the groups' dependencies, and sets the entry signatures that needs", () => {
     const { plugins, codeSplitting } = clientChunks();
     const helpers = codeSplitting.groups.filter((g) => g.debugName?.endsWith("-helpers"));
@@ -263,7 +280,7 @@ describe("the label maps", () => {
   });
 
   it("keep no helper out of its group: they import nothing, so no cycle runs through them", () => {
-    const display = app("lib/timeline/entryDisplay.ts");
+    const display = app("lib/timeline/kindDisplay.ts");
     const get = graph({
       [display]: { importers: [route("routes/app/groups/timeline/route.tsx")], importedIds: [labels("timeline")] },
     });
