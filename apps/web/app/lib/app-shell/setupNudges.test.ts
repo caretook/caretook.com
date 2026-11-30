@@ -1,7 +1,9 @@
 import type { OfferedNudge, SetupNudgeFacts, SetupNudgeInput } from "./setupNudges";
 
+import { GROUP_ROLE_NAMES } from "@caretook/data/permissions";
 import { describe, expect, it } from "vitest";
 import {
+  memberNudgeOrder,
   nextSetupNudge,
   onSetupPage,
   SETUP_NUDGE_FOLLOW_UP_MS,
@@ -25,6 +27,8 @@ const facts = (over: Partial<SetupNudgeFacts> = {}): SetupNudgeFacts => ({
   hasEntry: false,
   hasOtherMember: false,
   connected: null,
+  hasContact: false,
+  hasOwnEntry: false,
   ...over,
 });
 const FLOW_DONE = { hasProvider: true, hasProfileBasics: true, hasMedication: true, hasCarePeriod: true };
@@ -127,11 +131,87 @@ describe("nextSetupNudge", () => {
     expect(nextSetupNudge(input({ settingsKnown: false }))).toEqual(none);
     expect(nextSetupNudge(input({ facts: null }))).toEqual(none);
   });
+});
 
-  it("shows nothing to anyone who doesn't set the group up", () => {
-    const none = { nudge: null, checkAt: null };
-    expect(nextSetupNudge(input({ role: "caretaker" }))).toEqual(none);
-    expect(nextSetupNudge(input({ facts: facts({ earliestMemberId: OTHER }) }))).toEqual(none);
+describe("an invited member's nudges", () => {
+  const NONE = { nudge: null, checkAt: null };
+  const DISMISSED = { groupSetup: {}, setupDismissed: [GROUP] };
+  const theirs = (over: Partial<SetupNudgeFacts> = {}) => facts({ earliestMemberId: OTHER, ...over });
+  /** A caretaker who dismissed the welcome. */
+  const member = (over: Partial<SetupNudgeInput> = {}) =>
+    input({ role: "caretaker", facts: theirs(), settings: DISMISSED, ...over });
+  const retired = (...ids: OfferedNudge[]) => ({
+    settings: { groupSetup: { [GROUP]: { retired: ids } }, setupDismissed: [GROUP] },
+  });
+  const ORDERS = {
+    owner: ["contact", "entry"],
+    admin: ["contact", "entry"],
+    caretaker: ["contact", "entry"],
+    viewer: ["contact"],
+    easy_helper: ["entry"],
+    easy_viewer: [],
+  } as const satisfies Record<(typeof GROUP_ROLE_NAMES)[number], readonly OfferedNudge[]>;
+
+  it.each(GROUP_ROLE_NAMES)("%s: its own order, each until retired or done", (role) => {
+    const order: readonly OfferedNudge[] = ORDERS[role];
+    expect(memberNudgeOrder(role).map((n) => n.id)).toEqual(order);
+    order.forEach((nudge, i) =>
+      expect(nextSetupNudge(member({ role, ...retired(...order.slice(0, i)) }))).toEqual({ nudge }),
+    );
+    expect(nextSetupNudge(member({ role, ...retired(...order) }))).toEqual(NONE);
+    const done = theirs({ hasContact: true, hasOwnEntry: true });
+    expect(nextSetupNudge(member({ role, facts: done }))).toEqual(NONE);
+  });
+
+  it("none for no role or one this build doesn't know", () => {
+    for (const role of [null, undefined, "helper"]) {
+      expect(memberNudgeOrder(role)).toEqual([]);
+      expect(nextSetupNudge(member({ role }))).toEqual(NONE);
+    }
+  });
+
+  it("the earliest member, no longer an owner, gets the member's order", () => {
+    expect(nextSetupNudge(member({ facts: facts() }))).toEqual({ nudge: "contact" });
+  });
+
+  it("none before the welcome is dismissed, for this group, even with setup pages opened", () => {
+    const settings = [
+      { groupSetup: {}, setupDismissed: [] },
+      { groupSetup: {}, setupDismissed: [OTHER] },
+      { groupSetup: { [GROUP]: { opened: true as const } }, setupDismissed: [] },
+    ];
+    for (const s of settings) expect(nextSetupNudge(member({ settings: s }))).toEqual(NONE);
+  });
+
+  it("someone else's entry doesn't end the member's, their own does", () => {
+    const known = { hasContact: true, hasEntry: true };
+    expect(nextSetupNudge(member({ facts: theirs(known) }))).toEqual({ nudge: "entry" });
+    expect(nextSetupNudge(member({ facts: theirs({ ...known, hasOwnEntry: true }) }))).toEqual(NONE);
+  });
+
+  it("known settings, the setup pages, the hourly slot and the follow-up apply as for the setter", () => {
+    expect(nextSetupNudge(member({ settingsKnown: false }))).toEqual(NONE);
+    expect(nextSetupNudge(member({ onSetupPage: true }))).toEqual(NONE);
+    const shown = { shownThisSession: true, lastShownAt: NOW };
+    const hour = NOW + SETUP_NUDGE_INTERVAL_MS;
+    expect(nextSetupNudge(member(shown))).toEqual({ nudge: null, checkAt: hour });
+    expect(nextSetupNudge(member({ ...shown, now: hour }))).toEqual({ nudge: "contact" });
+    const followUpAt = NOW + SETUP_NUDGE_FOLLOW_UP_MS;
+    const after = { ...shown, ...retired("contact"), followUpAt };
+    expect(nextSetupNudge(member(after))).toEqual({ nudge: null, checkAt: followUpAt });
+    expect(nextSetupNudge(member({ ...after, now: followUpAt }))).toEqual({ nudge: "entry" });
+  });
+
+  it.each(GROUP_ROLE_NAMES)("%s: never asks whether an assistant is connected", (role) => {
+    const done = theirs({
+      ...FLOW_DONE,
+      hasEntry: true,
+      hasOtherMember: true,
+      hasContact: true,
+      hasOwnEntry: true,
+    });
+    expect(wantsConnected(member({ role, facts: done }))).toBe(false);
+    expect(wantsConnected(member({ role, ...retired("help", "entry", "invite", "contact") }))).toBe(false);
   });
 });
 
