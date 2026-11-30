@@ -62,12 +62,16 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
   useEffect(() => {
     if (asked.current && pagesParam(asked.current) === param) asked.current = null;
   }, [param]);
-  const tick = (id: string, on: boolean) => {
-    const before = asked.current ?? ticked.map((s) => s.page.id);
-    const next = selection.map((s) => s.page.id).filter((pid) => (pid === id ? on : before.includes(pid)));
+  const ask = (next: string[]) => {
     asked.current = next;
     void navigate(appUrls.booklet(params.groupId, next), { replace: true, preventScrollReset: true });
   };
+  const ids = selection.map((s) => s.page.id);
+  const tick = (id: string, on: boolean) => {
+    const before = asked.current ?? ticked.map((s) => s.page.id);
+    ask(ids.filter((pid) => (pid === id ? on : before.includes(pid))));
+  };
+  const anyTicked = ticked.length > 0;
 
   return (
     <main
@@ -79,6 +83,9 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
         <h1 className={TITLE_PAGE}>Care booklet</h1>
         <fieldset className="space-y-3" data-booklet-checklist="">
           <legend className={`${TITLE_SECTION} mb-2`}>Pages to print</legend>
+          <Button size="sm" onClick={() => ask(anyTicked ? [] : ids)} data-booklet-pick-all="">
+            {anyTicked ? "Unselect all" : "Select all"}
+          </Button>
           {selection.map(({ page, selected }) => (
             <CheckField
               key={page.id}
@@ -94,13 +101,13 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
           variant="primary"
           size="sm"
           icon={Printer}
-          disabled={!ticked.length}
+          disabled={!anyTicked}
           onClick={() => window.print()}
         >
           Print
         </Button>
       </div>
-      {ticked.length === 0 && <EmptyState>No pages ticked to print.</EmptyState>}
+      {!anyTicked && <EmptyState>No pages ticked to print.</EmptyState>}
       {ticked.map(({ page }, i) => (
         <div
           key={page.id}
