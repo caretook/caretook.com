@@ -1,7 +1,7 @@
 import { ChevronDown, Pin, Plus } from "lucide-react";
 import { useState } from "react";
-import { describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { afterEach, describe, expect, test } from "vitest";
+import { cdp, userEvent } from "vitest/browser";
 
 import { renderInRouter } from "../../../test/device";
 import { buttonClass } from "./buttonClass";
@@ -234,5 +234,85 @@ describe("Button", () => {
     await expect
       .element(screen.getByRole("button", { name: "Pin" }).first())
       .toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+describe("an aria-disabled button", () => {
+  /** Chrome DevTools, for media emulation (Vitest types the session loosely). */
+  const devtools = () => cdp() as unknown as { send: (method: string, params: object) => Promise<unknown> };
+  const motion = (features: object[]) => devtools().send("Emulation.setEmulatedMedia", { features });
+  afterEach(() => motion([]));
+
+  const look = (el: Element) => {
+    const s = getComputedStyle(el);
+    const { color, backgroundColor, backgroundImage, borderColor, borderStyle, boxShadow } = s;
+    const { translate, scale, opacity, cursor, textDecorationLine } = s;
+    return {
+      ...{ color, backgroundColor, backgroundImage, borderColor, borderStyle, boxShadow },
+      ...{ translate, scale, opacity, cursor, textDecorationLine },
+    };
+  };
+
+  // Unlike a plain click, `force` doesn't wait for the button to be enabled, so it's a real press where it stands.
+  const press = (el: Element) => userEvent.click(el, { force: true });
+
+  test.each([
+    ["primary", { variant: "primary" }],
+    ["secondary", {}],
+    ["ghost", { variant: "ghost" }],
+    ["quiet danger", { variant: "dangerQuiet" }],
+    ["toggle on", { pressed: true }],
+    ["toggle off", { pressed: false }],
+  ] as const)("%s: a press on it leaves the focus there, and it looks the same", async (_, props) => {
+    // Without motion, each state's look is read as it ends up.
+    await motion([{ name: "prefers-reduced-motion", value: "reduce" }]);
+    const { screen } = await renderInRouter(
+      <Button {...props} aria-disabled>
+        Done
+      </Button>,
+    );
+    const el = screen.getByRole("button", { name: "Done" }).element() as HTMLButtonElement;
+    el.focus();
+    const rest = look(el);
+    await userEvent.hover(el, { force: true });
+    expect(look(el)).toEqual(rest);
+    let down: object | null = null;
+    el.addEventListener("mousedown", () => (down = el.matches(":hover:active") ? look(el) : null));
+    await press(el);
+    expect(document.activeElement).toBe(el);
+    expect(down, "the look while it's down").toEqual(rest);
+    expect(look(el)).toEqual(rest);
+    expect(rest.cursor).toBe("default");
+  });
+
+  test("a press on it takes the focus", async () => {
+    const { screen } = await renderInRouter(
+      <>
+        <input aria-label="Before" />
+        <Button aria-disabled>Done</Button>
+      </>,
+    );
+    const el = screen.getByRole("button", { name: "Done" }).element();
+    (screen.getByLabelText("Before").element() as HTMLElement).focus();
+    await press(el);
+    expect(document.activeElement).toBe(el);
+  });
+
+  test("as a link, or really disabled, it still takes no pointer", async () => {
+    const { screen } = await renderInRouter(
+      <>
+        <Button href="https://example.test/" aria-disabled>
+          Export
+        </Button>
+        <Button disabled aria-disabled>
+          Save
+        </Button>
+      </>,
+    );
+    for (const el of [
+      screen.getByRole("link", { name: "Export" }),
+      screen.getByRole("button", { name: "Save" }),
+    ])
+      expect(getComputedStyle(el.element()).pointerEvents).toBe("none");
   });
 });

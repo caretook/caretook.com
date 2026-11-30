@@ -1,7 +1,7 @@
 import type { ApiOutputs } from "~/lib/core/rpc";
 import type { LoaderArgs } from "../../../../test/device";
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { openAdmin } from "../adminWorld";
 import * as waitlist from "./route";
@@ -106,5 +106,11 @@ describe("/admin/waitlist", () => {
     await expect
       .element(page.getByRole("link", { name: "Export CSV" }))
       .toHaveAttribute("aria-disabled", "true");
+    const link = page.getByRole("link", { name: "Export CSV" }).element();
+    expect(getComputedStyle(link).pointerEvents).toBe("none");
+    const pressed = vi.fn();
+    link.addEventListener("pointerdown", pressed);
+    await userEvent.click(link, { force: true });
+    expect(pressed).not.toHaveBeenCalled();
   });
 });

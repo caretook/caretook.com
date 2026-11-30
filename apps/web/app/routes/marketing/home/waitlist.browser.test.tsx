@@ -101,4 +101,26 @@ describe("the waitlist band", () => {
     await expect.element(email).toHaveFocus();
     await expect.element(screen.getByRole("alert")).toBeVisible();
   });
+
+  test("a press on the submit while it's sending keeps the focus and sends nothing more", async () => {
+    const calls = apiCalls();
+    let answer = () => {};
+    const answered = new Promise<{ ok: true }>((resolve) => (answer = () => resolve({ ok: true })));
+    const { screen } = await openMarketing("/", { api: calls.record({ [JOIN]: () => answered }) });
+    await userEvent.fill(screen.getByLabelText(labelled(copy.email.label)), "robin+wl@example.com");
+    await userEvent.click(screen.getByRole("button", { name: copy.submit }));
+    const sending = screen.getByRole("button", { name: copy.sending });
+    await expect.element(sending).toHaveAttribute("aria-disabled", "true");
+    const el = sending.element();
+    let presses = 0;
+    el.addEventListener("click", () => presses++);
+    // Real presses, not waiting for the button to be enabled.
+    await userEvent.click(sending, { force: true });
+    await userEvent.click(sending, { force: true });
+    expect(presses).toBe(2);
+    expect(document.activeElement).toBe(el);
+    answer();
+    await expect.element(screen.getByRole("status").getByText(copy.thanks.heading)).toBeVisible();
+    expect(calls.of(JOIN)).toHaveLength(1);
+  });
 });
