@@ -13,7 +13,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | PRD | Flags | After | Hot files | Doc and notes |
 | --- | ----- | ----- | --------- | ------------- |
 | `med-intervals-2` | done | `med-intervals` | `packages/data/src/db/schema/medications/`, `packages/data/src/db/migrations/`, `packages/data/src/domain/sync/scrub.ts`, `packages/api/src/syncRegistry.ts`, `packages/data/src/services/medicationPassService.ts`, `packages/data/src/services/assistantActionService.ts`, `packages/api/src/connectors/tools/todaysDoses.ts`, `packages/api/src/connectors/tools/doseSchedule.ts`, `powersync/sync-config.yaml`, `apps/web/app/lib/sync/schema.ts`, `apps/web/app/lib/medications/` | Interval Med times and as-needed Med times; part 2 of B-938 (B-981) |
-| `onboarding-3` | — | `onboarding-2` | `apps/web/app/lib/app-shell/setupNudges`, `apps/web/app/lib/app-shell/gettingStarted`, `apps/web/app/routes/app/groups/layout/`, `apps/web/app/routes/app/groups/settings/members/InviteSheet.tsx`, `apps/web/app/lib/care-groups/urls.ts`, `apps/web/app/lib/care-groups/members.sync.ts`, `packages/data/src/db/schema/app-shell/userPreferences.ts`, `packages/data/src/db/seeds/setupDismissed`, `apps/web/app/routes/app/groups/timeline/` | — |
+| `onboarding-3` | done | `onboarding-2` | `apps/web/app/lib/app-shell/setupNudges`, `apps/web/app/lib/app-shell/gettingStarted`, `apps/web/app/routes/app/groups/layout/`, `apps/web/app/routes/app/groups/settings/members/InviteSheet.tsx`, `apps/web/app/lib/care-groups/urls.ts`, `apps/web/app/lib/care-groups/members.sync.ts`, `packages/data/src/db/schema/app-shell/userPreferences.ts`, `packages/data/src/db/seeds/setupDismissed`, `apps/web/app/routes/app/groups/timeline/` | — |
 | `fixes-bug` | standing | — | `apps/web/app/entry.server.tsx`, `packages/auth/src/authLogger`, `packages/api/src/connectors/tools/`, `packages/api/src/connectors/readTools.int.test.ts` | plan: plans/fixes-bug-plan.md, rules: plans/fixes-rules.md |
 | `jot` | done | — | `apps/web/app/components/quick-entry/`, `apps/web/app/routes/app/layout/`, `apps/web/app/components/ui/Sheet.tsx`, `apps/web/app/components/ui/ToastView.tsx`, `apps/web/app/lib/app-shell/keyboard.ts`, `apps/web/app/app.css`, `apps/web/app/routes/app/groups/timeline/route.tsx`, `apps/web/app/routes/app/groups/timeline/timelineWithBox`, `apps/web/app/routes/app/groups/timeline/timelineWorld`, `packages/data/src/db/schema/assistant/quickEntry` | — |
 | `fixes-ui` | standing | — | `apps/web/app/components/ui/tabLook`, `apps/web/app/components/ui/TabNav`, `apps/web/app/components/ui/FormTabs`, `apps/web/app/lib/auth/authMessages`, `apps/web/app/routes/sign-in`, `apps/web/app/routes/app/groups/booklet/`, `apps/web/app/routes/app/groups/medications/print/`, `apps/web/app/routes/app/groups/profile/print/`, `apps/web/app/routes/app/groups/profile/ProfileHeader.tsx`, `apps/web/app/components/print/controls/` | plan: plans/fixes-ui-plan.md, rules: plans/fixes-rules.md |
@@ -173,6 +173,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | `onboarding-4` | — | `onboarding-3`, `code-health-10` | — | — |
 | `quick-entry-5` | — | `quick-entry-4` | — | — |
 | `care-booklet-guides` | hold (2026-11-29: needs a guide content source; WAY off (user, 2026-11-26)) | `care-booklet`, `care-booklet-3` | — | Printed medication guide pages (B-919), split from care-booklet-2 on the user's word 2026-11-29: needs a source for guide content (vendor or member-written) and a look at what we may print. WAY off (user, 2026-11-26). |
+| `jot-parser` | hold | — | — | — |
 
 ## Summary
 
@@ -182,7 +183,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | -- | ---- | ------ | --- | ----- | ----- |
 | B-33 | plan | triaged | hosting |  | Production hosting and launch: hosted Postgres, production migrations, PowerSync Cloud, Vercel deploy, staging environment |
 | B-40 | chore | triaged | hosting |  | Real app screenshots for the marketing site before launch |
-| B-52 | feature | triaged | data-rights-2 |  | Ability to download all data from the app to a file for backup or transfer to another device. |
+| B-52 | feature | in-progress | data-rights-2 | prd/data-rights-2 | Ability to download all data from the app to a file for backup or transfer to another device. |
 | B-53 | feature | triaged | data-rights-2 | prd/data-rights | Ability to delete ALL data from the app. |
 | B-54 | feature | triaged | marketing |  | privacy policy and terms of service. |
 | B-56 | feature | triaged | documents |  | ability to upload photos of patient drivers license, insurance card, DNR, etc. |
@@ -213,7 +214,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-561 | feature | triaged | demo-site |  | Shared demo site: demo.caretook.com with a fictional care group, generic logins and a nightly reset, to link from invites |
 | B-562 | change | triaged | data-rights-3 |  | Notice before a material change to the legal pages: the privacy policy promises notice and consent where required, and nothing does this yet |
 | B-564 | change | triaged | hosting |  | App-store prerequisites for the Capacitor apps |
-| B-565 | feature | triaged | data-rights-2 |  | Ownership transfer: a last owner can hand a care group to another member |
+| B-565 | feature | in-progress | data-rights-2 | prd/data-rights-2 | Ownership transfer: a last owner can hand a care group to another member |
 | B-665 | change | landed | onboarding-3 | prd/onboarding-3 | Remove the standalone Invite someone notice from the Timeline; inviting lives in the onboarding setup steps |
 | B-750 | bug | triaged | ci-flakes |  | Second-zone failures past the filing cap: test files that fail in America/New_York beyond the release tier's 10 filings |
 | B-752 | bug | triaged | ci-flakes | prd/fixes-bug | timelineJump.browser.test.tsx can hang a components shard in CI |
@@ -224,7 +225,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-854 | chore | triaged | marketing |  | Confirm Google OAuth verification before the marketing link is shared (Google Calendar connect works only for test users until then) |
 | B-858 | feature | landed | onboarding-3 | prd/onboarding-3 | Connect your AI assistant setup nudge: the last onboarding toast, opening group settings Assistants |
 | B-896 | feature | triaged | quick-entry-4 |  | Quick entry cheat sheet and vocabulary pages, linked from quick entry (and onboarding), so people learn everything it understands without guessing; just before launch |
-| B-901 | plan | ready | onboarding-3 | prd/onboarding-3 | Onboarding plan for invited users, based on their user type (we already have one for care group… |
+| B-901 | plan | landed | onboarding-3 | prd/onboarding-3 | Onboarding plan for invited users, based on their user type (we already have one for care group… |
 | B-919 | feature | triaged | care-booklet-guides |  | Printed medication guide page for each medication, as booklet pages |
 | B-938 | feature | in-progress | med-intervals | prd/med-intervals | Interval schedules for medications and Med times: every N hours, changed often (hospice: PRN, then every 6 h, 4 h, 3 h), each next dose due from the last due time or from when it was given |
 | B-977 | feature | triaged | hosting |  | Human deploy path run from GitHub: a workflow_dispatch 'Deploy to staging' (cut a release candidate from dev, run the candidate tier, promote on green) and 'Deploy to production' (staging to main PR, release gate, merge), today only the local risa ci candidate cut / promote and pnpm prd ci release |
@@ -301,7 +302,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1164 | bug | landed | fixes-bug | prd/fixes-bug | Connector read tools leave record ids (and nextCursor) out of their text, so an assistant that reads only text can't append, update, tag or page |
 | B-1165 | bug | landed | fixes-bug | prd/fixes-bug | Server search: a quoted phrase with a hyphenated word finds nothing when a word comes before it ("dentist follow-up") |
 | B-1166 | change | triaged | quick-entry-5 |  | Jot decides by the text's length whether words go in the title or the body, the same way for notes and events |
-| B-1167 | bug | in-progress | fixes-bug | prd/fixes-bug | Connector dose and overview read tools (todays_doses, dose_schedule, past_doses, latest_vitals, group_overview) leave record ids out of their text (rest of B-1164) |
+| B-1167 | bug | ready | fixes-bug | prd/fixes-bug | Connector dose and overview read tools (todays_doses, dose_schedule, past_doses, latest_vitals, group_overview) leave record ids out of their text (rest of B-1164) |
 | B-1168 | change | ready | fixes-ui | prd/fixes-ui | Tabs redesigned to match the phone footer nav: a floating rounded bar with the active tab as an inset tinted pill, keeping each section's accent colour for the active highlight |
 | B-1169 | change | triaged | care-booklet-2 |  | Medication chart (weekly sheet): room to write the time given on each dose, and each Med time's header row markable once per day (G, S or R, time, initials) when every med in it got the same answer |
 | B-1170 | feature | triaged | care-booklet-2 |  | Connector: log_past_doses takes the time given written on the medication chart, and one Med time mark answers all its doses, instead of logging each at its scheduled time |
@@ -314,12 +315,17 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1177 | bug | landed | fixes-bug | prd/fixes-bug | Unbatched cron purges (purgeSent, rateLimitService.purge) could time out forever on a large backlog under the app role's 30s statement_timeout |
 | B-1178 | bug | triaged | fixes-tooling |  | app-shell.spec's Easy helper step counts and soft-deletes seeded entries when run within a minute of datastore:reset |
 | B-1179 | change | triaged | fixes-ui |  | Condensed provider rows get a second row for their tags, badges and icons, so the name isn't cut off |
-| B-1180 | bug | in-progress | fixes-bug | prd/fixes-bug | entry.server.tsx prints a render error raw (console.error), which can carry values into server logs |
-| B-1181 | bug | in-progress | fixes-bug | prd/fixes-bug | Better Auth's core logger outside an endpoint has no setting, so adapter messages on $context calls (JSON parse errors, staff emails) could print values |
+| B-1180 | bug | ready | fixes-bug | prd/fixes-bug | entry.server.tsx prints a render error raw (console.error), which can carry values into server logs |
+| B-1181 | bug | ready | fixes-bug | prd/fixes-bug | Better Auth's core logger outside an endpoint has no setting, so adapter messages on $context calls (JSON parse errors, staff emails) could print values |
 | B-1182 | bug | triaged | fixes-ui |  | Primary count badge on tabs is 4.13:1 in dark (wants 4.5:1) |
 | B-1183 | change | triaged | onboarding-4 |  | The first-entry setup nudge opens Jot ('Jot down your first entry?'), for setters and invited members |
 | B-1184 | feature | triaged | quick-entry-4 |  | Jot's sheet has a ? icon button that opens the quick tips any time, also after they stop showing by themselves |
-| B-1185 | change | in-progress | fixes-ui |  | Phone footer nav: the Jot circle sits a few px higher |
+| B-1185 | change | landed | fixes-ui |  | Phone footer nav: the Jot circle sits a few px higher |
+| B-1186 | bug | triaged | fixes-bug |  | An invite sign-up whose credential write fails after the user row is made leaves an account with no password and answers as if it already existed |
+| B-1187 | bug | triaged | fixes-bug |  | A server render error inside a Suspense boundary is never logged for bots and the SPA shell (shellRendered is only set at onAllReady) |
+| B-1188 | bug | triaged | jot-parser |  | Jot reads dictated lines wrong: a comma after to-do, numbers as words, dash variants, to-dos, to-do list, a final period |
+| B-1189 | bug | triaged | jot-parser |  | Jot misreads: an event's end time as its title, 'appointment with', 'after breakfast' and 'since lunch' in a symptom's name, 'no fever', 'remind Sam to' |
+| B-1190 | plan | triaged | jot-parser |  | In-depth planning and testing of Jot before launch |
 
 ## Items
 
@@ -357,9 +363,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-52 · feature · Ability to download all data from the app to a file for backup or transfer to another device.
 
-- status: triaged
+- status: in-progress
 - prd: data-rights-2
-- owner:
+- owner: prd/data-rights-2
 - commit:
 
 - 2026-11-18 (Robert Bo Davis): Proposed for a new PRD 'data-rights' (to write): export everything you can see (per group and per account) to a file. Compliance (AGENTS.md) already requires user data deletion; export belongs with it.
@@ -681,9 +687,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-565 · feature · Ownership transfer: a last owner can hand a care group to another member
 
-- status: triaged
+- status: in-progress
 - prd: data-rights-2
-- owner:
+- owner: prd/data-rights-2
 - commit:
 
 - 2026-11-22 (plan/onboarding): Split from B-360's review note (2026-11-22): careGroupMemberService says the last owner must hand over ownership first, and no flow does. Related to the open question on a last owner deleting their account.
@@ -806,10 +812,15 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 - 2026-11-28 (plan/quick-entry-3): 2026-11-28: moved to quick-entry-4's last slice (skeptic: help should list every command, so it lands after them). Keep: linked from the box and onboarding; built from and tested against the parser's tables (kinds, units, vocabulary, pages, commands).
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29: onboarding-3 no longer waits for quick-entry-4; the cheat sheet's slice adds its own link from onboarding.
 - 2026-11-29 (plan/quick-entry-4): Planned in plans/quick-entry-4-prd.md and -plan.md (2026-11-29, six slices): a guide built from the parser's tables, the cheat sheet and words pages, links from the box, tips and setup's last page, and 'help' / 'what can I say'. Covers what the parser reads today; the held commands join through the tables.
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'I want the what can I say, but we'll need to refine the examples a bit'. Slice 1's examples await the user's wording, in discussion with the backlog session.
+- 2026-11-29 (Robert Bo Davis): Examples proposed to the user 2026-11-29, each tried through the parser, AWAITING the user's markup (they said 'refine the examples a bit'; don't take them as approved).
+Tips panel: 'bp 130/85 hr 72' | 'gave metformin at 8am' | 'pain 4 left knee' | 'Dr Lee Friday 2pm' | 'todo call pharmacy tomorrow' | 'gave metformin, bp 130/85, slept well'.
+Cheat sheet. Vitals: bp 130/85 hr 72 | temp 37.4 C | sugar 142 before breakfast | o2 96% | weight 154 lb. Symptoms: pain 4 left knee | headache yesterday 8pm. Medications: gave metformin | gave tylenol at 2pm | skipped metformin | refused metformin | gave evening meds. Notes: slept well | n: slept well, ate half of breakfast. Events: Dr Lee Friday 2pm | e: PT Tuesday 10am. Todos: todo call pharmacy tomorrow | todo water plants every Monday | todo pick up meds for Sam tomorrow. Times: bp 130/85 this morning. Several at once: gave metformin at 8am, bp 130/85, slept well. Commands: go to meds | go to last tuesday | planner in a new tab.
+Asked, unanswered: write to-do rather than todo in the examples; the group's own names on the cheat sheet, or the plan's fixed ones.
 
 ### B-901 · plan · Onboarding plan for invited users, based on their user type (we already have one for care group…
 
-- status: ready
+- status: landed
 - prd: onboarding-3
 - owner: prd/onboarding-3
 - commit: 98fe9a151
@@ -1604,10 +1615,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 
 ### B-1167 · bug · Connector dose and overview read tools (todays_doses, dose_schedule, past_doses, latest_vitals, group_overview) leave record ids out of their text (rest of B-1164)
 
-- status: in-progress
+- status: ready
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: a76022b5a
 
 - 2026-11-29 (prd/fixes-bug): Split from B-1164: todaysDoses.ts and doseSchedule.ts are med-intervals-2's hot files, so this waits until it lands; uses the shared id form slice fixes-bug/115 adds, and empties that slice's test's pending list.
 - 2026-11-29 (prd/fixes-bug): Slice 115 (merged): use tools/textIds.ts; empty IDS_PENDING_B1167 in readTools.int.test.ts.
@@ -1738,19 +1749,19 @@ Proposed, not from the user: the second row at every width, so there is one layo
 
 ### B-1180 · bug · entry.server.tsx prints a render error raw (console.error), which can carry values into server logs
 
-- status: in-progress
+- status: ready
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: a76022b5a
 
 - 2026-11-29 (prd/fixes-bug): From slice 122 (B-1175), by reading, not reproduced: use logError (docs/domain/api.md, Logging).
 
 ### B-1181 · bug · Better Auth's core logger outside an endpoint has no setting, so adapter messages on $context calls (JSON parse errors, staff emails) could print values
 
-- status: in-progress
+- status: ready
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: a76022b5a
 
 - 2026-11-29 (prd/fixes-bug): From slice 122 (B-1175), by reading, no path of ours found that reaches it: check the $context calls first; close it if none does.
 
@@ -1785,13 +1796,62 @@ Reading: 'the first nudge' taken as the first-entry nudge, its place in the orde
 The cheat sheet link is already quick-entry-4 slice 4 (under the empty box, and in QuickEntryTips). New here: the ? button. Build it with slice 4, which edits the same files (QuickEntryTips.tsx, QuickEntryBox.tsx), or as a slice right after it.
 Scope: an IconButton with a question-mark icon (lucide CircleHelp or the version's name for it) in the Jot sheet, label 'Quick tips', aria-expanded, 44px. It toggles the tips panel, on request however many focuses were used and after 'Hide these tips for good'. Opening it never counts as one of TIPS_FOCUSES, and closing it by ? or by its X never un-dismisses or dismisses the automatic showing: only the X of an automatic showing is 'for good', so the X's label must differ (Close) when the panel was asked for. useQuickEntryTips shows only while the box is idle (empty): on request it should show with a line typed too, without hiding the cards (the planner of the slice picks where). Focus stays in the field on a phone (no keyboard drop). The tips' words are aria-hidden today because the box's description says the same: opened by a button, the panel must be readable by screen readers.
 Undecided: with the ? button there, whether slice 4's quiet 'What can I say?' line under the empty box is still wanted; the user was told. Until they say, slice 4 stands as planned. Guests without Jot (Viewers, B-1153) see neither. Tests: component, in quickEntrySheet.browser.test.tsx or quickEntryHelpLink.browser.test.tsx.
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'I want the what can I say, but we'll need to refine the examples a bit'. The 'What can I say?' line under the empty box stays (slice 4 as planned), beside the ? button. Settles the Undecided line above. The examples' wording is being worked out with the user: check B-896's notes before slice 1.
 
 ### B-1185 · change · Phone footer nav: the Jot circle sits a few px higher
 
-- status: in-progress
+- status: landed
 - prd: fixes-ui
 - owner:
-- commit:
+- commit: 9eb35821c
 
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'I also want the jot icon on mobile footer nav to move up a few more px.' Where: --tab-bar-jot-rise in apps/web/app/app.css, 0.875rem (14px). Proposed: 1.125rem (18px, 4px up), the amount not from the user; the 68px circle then overhangs the 48px bar's foot by 2px instead of 6px. The space kept under the page and the toasts' lift derive from the same token: check both follow, and update the comment above it that names 14px. Phone only.
 - 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'set it to .95rem'. Done in the main checkout's working tree on dev, uncommitted until the user asks: --tab-bar-jot-rise 0.95rem (15.2px; the circle overhangs 4.8px), comments, and the pinned numbers in three component tests (pass). Replaces the proposed 18px. fixes-ui: don't build this one.
+
+### B-1186 · bug · An invite sign-up whose credential write fails after the user row is made leaves an account with no password and answers as if it already existed
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-29 (prd/fixes-bug): From slice fixes-bug/126, by reading packages/auth/src/tickets.ts (createUser then linkAccount, not in one transaction; the catch takes the new row for a concurrent sign-up): the person would need the password reset to get in. The access-code path is one transaction and isn't affected.
+
+### B-1187 · bug · A server render error inside a Suspense boundary is never logged for bots and the SPA shell (shellRendered is only set at onAllReady)
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-29 (prd/fixes-bug): From slice fixes-bug/125, by reading entry.server.tsx; the document still answers 500, only the log line is missing.
+
+### B-1188 · bug · Jot reads dictated lines wrong: a comma after to-do, numbers as words, dash variants, to-dos, to-do list, a final period
+
+- status: triaged
+- prd: jot-parser
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'does to-do work for todos as well? voice to text is going to spell it "correctly"'; then 'You can go ahead and file the ones you found in a jot-parser topic on hold'. Typed through parseQuickEntry 2026-11-29 (group: Dr Lee, Metformin, Tylenol, member Sam, pass Evening meds), not real dictation.
+Misread: 'to-do, call pharmacy tomorrow' = an empty, blocked todo plus a second todo; 'Pain four left knee' = a symptom named that, no severity; 'to-do' with U+2011 or U+2013 = a todo titled 'To-do call pharmacy'; 'to-dos call pharmacy' = a note; 'To-do list call pharmacy' = a todo titled 'List call pharmacy'; 'Pain 4 left knee.' = note 'left knee.' (the period kept). First two proposed as the most important.
+Already right: todo, to-do, to do (any case, with a colon, with a final period, after a comma, 'add a to-do ...'), 'Blood pressure 130 over 85, heart rate 72.', 'Temp 99.1°', 'Doctor Lee Friday at 2 PM', 'gave metformin at 8:00 a.m.', 'Gave evening meds.', 'Note: ...'.
+
+### B-1189 · bug · Jot misreads: an event's end time as its title, 'appointment with', 'after breakfast' and 'since lunch' in a symptom's name, 'no fever', 'remind Sam to'
+
+- status: triaged
+- prd: jot-parser
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'You can go ahead and file the ones you found in a jot-parser topic on hold'. Typed through parseQuickEntry 2026-11-29 (group: Dr Lee, Metformin, Tylenol, member Sam, pass Evening meds), not real dictation.
+'event Dr Lee Friday 2pm to 3pm' = an event titled '3pm'; 'appointment with Dr Lee Friday 2pm' = titled 'Event with Dr Lee'; 'dizzy after breakfast' and 'headache since lunch' = symptoms named with the whole phrase; 'nausea, no fever' = also a symptom named 'No fever'; 'remind Sam to call the pharmacy' = a note, not a todo for Sam. Also seen: 'skipped metformin, upset stomach' = a dose and a separate note 'upset stomach'. What each should read as isn't decided.
+
+### B-1190 · plan · In-depth planning and testing of Jot before launch
+
+- status: triaged
+- prd: jot-parser
+- owner:
+- commit:
+
+- 2026-11-29 (Robert Bo Davis): User 2026-11-29: 'Add a task to do some in depth planning/testing of jot before launch.' Scope not set: work it out with the user (candidates: real dictation on phones, the misreadings in B-1188 and B-1189, the held quick-entry-find and jot-search-filter commands). Plan with the user, not an unattended planner; jot-parser is on hold.

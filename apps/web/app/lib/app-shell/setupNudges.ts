@@ -1,11 +1,13 @@
 import type { GroupSetupFacts } from "./groupSetup";
 import type { GroupSetup, SetupNudge } from "@caretook/data/schema";
 
+import { isEasyRole, isGroupRoleName, isLoggerRole } from "@caretook/data/permissions";
 import { groupHome } from "../core/urls";
 import { groupSetupFinished, setsUpGroup, setupOpened } from "./groupSetup";
 
 // The setup nudges' scheduler: which toast nudge, if any, is
-// due now for the person who sets the group up, or when to look again.
+// due now, or when to look again: the setup nudges for the person who sets
+// the group up, and by role for everyone else, once they dismissed the welcome.
 // Pure: the group layout's `useSetupNudges` feeds it the device's facts, the
 // account's setup record and this device's own timing (the last time it
 // showed a nudge, in local storage; whether this browser session has shown
@@ -20,14 +22,23 @@ export const SETUP_NUDGE_TIMEOUT = 15_000;
 
 /**
  * What the nudges need to know about the group: the setup pages' facts,
- * whether anyone logged an entry, whether anyone else is in it, and whether
- * this person has an assistant connected to it (null: unknown).
+ * whether anyone logged an entry, whether anyone else is in it, whether
+ * this person has an assistant connected to it (null: unknown), has given
+ * contact details in it, and has logged an entry of their own.
  */
 export type SetupNudgeFacts = GroupSetupFacts &
-  Readonly<{ hasEntry: boolean; hasOtherMember: boolean; connected: boolean | null }>;
+  Readonly<{
+    hasEntry: boolean;
+    hasOtherMember: boolean;
+    connected: boolean | null;
+    hasContact: boolean;
+    hasOwnEntry: boolean;
+  }>;
+
+type NudgeStep = Readonly<{ id: SetupNudge; done: (facts: SetupNudgeFacts) => boolean }>;
 
 /**
- * The nudges in the order they're offered, each with when its work is done
+ * The setter's nudges in the order they're offered, each with when its work is done
  * (by anyone; connect by this person, and while that's unknown).
  */
 export const SETUP_NUDGE_ORDER = [
@@ -35,10 +46,27 @@ export const SETUP_NUDGE_ORDER = [
   { id: "entry", done: (facts) => facts.hasEntry },
   { id: "invite", done: (facts) => facts.hasOtherMember },
   { id: "connect", done: (facts) => facts.connected !== false },
-] as const satisfies readonly { id: SetupNudge; done: (facts: SetupNudgeFacts) => boolean }[];
+] as const satisfies readonly NudgeStep[];
+
+const MEMBER_CONTACT = { id: "contact", done: (facts) => facts.hasContact } as const satisfies NudgeStep;
+const MEMBER_ENTRY = { id: "entry", done: (facts) => facts.hasOwnEntry } as const satisfies NudgeStep;
 
 /** A nudge the scheduler offers (the stored record may list more). */
-export type OfferedNudge = (typeof SETUP_NUDGE_ORDER)[number]["id"];
+export type OfferedNudge = (
+  typeof SETUP_NUDGE_ORDER | readonly (typeof MEMBER_CONTACT | typeof MEMBER_ENTRY)[]
+)[number]["id"];
+
+/**
+ * The nudges for a member who didn't set the group up, in order: contact for
+ * every regular role, and a first entry of their own for a role that logs. An
+ * Easy viewer, no role and one this build doesn't know get none.
+ */
+export const memberNudgeOrder = (
+  role: string | null | undefined,
+): readonly (typeof MEMBER_CONTACT | typeof MEMBER_ENTRY)[] => [
+  ...(isGroupRoleName(role) && !isEasyRole(role) ? [MEMBER_CONTACT] : []),
+  ...(isLoggerRole(role) ? [MEMBER_ENTRY] : []),
+];
 
 /** Whether `pathname` is one of the group's setup pages (no nudge shows over them). */
 export const onSetupPage = (pathname: string, groupId: string) => {
@@ -77,17 +105,20 @@ type EligibilityInput = Pick<
 >;
 
 /**
- * The next nudge whatever the time and the page, or null: only for the person
- * who sets the group up, with known settings, once the setup pages were
- * opened (or the old setup card dismissed).
+ * The next nudge whatever the time and the page, or null: only with known
+ * settings; for the person who sets the group up, once the setup pages were
+ * opened (or the old setup card dismissed), and for another member, once they
+ * dismissed the welcome.
  */
 const nextInOrder = (input: EligibilityInput): OfferedNudge | null => {
   const { groupId, facts, settings } = input;
   if (!facts || !input.settingsKnown) return null;
-  if (!setsUpGroup({ userId: input.userId, role: input.role, facts })) return null;
-  if (!setupOpened(settings.groupSetup, groupId) && !settings.setupDismissed.includes(groupId)) return null;
+  const setter = setsUpGroup({ userId: input.userId, role: input.role, facts });
+  const dismissed = settings.setupDismissed.includes(groupId);
+  if (!dismissed && !(setter && setupOpened(settings.groupSetup, groupId))) return null;
   const retired = settings.groupSetup[groupId]?.retired ?? [];
-  return SETUP_NUDGE_ORDER.find((n) => !retired.includes(n.id) && !n.done(facts))?.id ?? null;
+  const order = setter ? SETUP_NUDGE_ORDER : memberNudgeOrder(input.role);
+  return order.find((n) => !retired.includes(n.id) && !n.done(facts))?.id ?? null;
 };
 
 /**
@@ -101,10 +132,9 @@ export const wantsConnected = ({
   nextInOrder({ ...input, facts: facts && { ...facts, connected: false } }) === "connect";
 
 /**
- * The nudge due now, the first in `SETUP_NUDGE_ORDER` that's neither done
- * nor retired for this group. Only for the person who sets the group up,
- * with known settings, once the setup pages were opened (or the old setup
- * card dismissed), and never over a setup page. The session's first nudge
+ * The nudge due now, the first in this person's order (`SETUP_NUDGE_ORDER`
+ * or `memberNudgeOrder`) that's neither done nor retired for this group, when
+ * they may get one (`nextInOrder`) and no setup page is open. The session's first nudge
  * shows at once; after that one an hour, or a retirement's follow-up.
  */
 export const nextSetupNudge = (input: SetupNudgeInput): SetupNudgePlan => {
