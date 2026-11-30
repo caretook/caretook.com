@@ -23,7 +23,7 @@ Small tooling fixes: scripts, checks, tests and flakes. There is no PRD: this pl
 | Slice | Item   | State   | Merge     |
 | ----- | ------ | ------- | --------- |
 | 133   | B-1156 | merged  | 12a3c5d39 |
-| 134   | B-1178 | started |           |
+| 134   | B-1178 | merged  | b7c263dcb |
 | 135   | B-1205 | started |           |
 
 ## Wave 1
