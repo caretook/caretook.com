@@ -314,7 +314,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1194 | bug | landed | fixes-bug | prd/fixes-bug | An access code's concurrent sign-up with one inbox errors (500) instead of answering as an existing account |
 | B-1195 | bug | triaged | fixes-bug | prd/fixes-bug | A one-use invite link can't be retried after its sign-up's account write fails |
 | B-1196 | change | landed | fixes-ui |  | Sheet titles sit in the card's left corner, mirroring Close (Jot and every card sheet) |
-| B-1197 | bug | in-progress | fixes-ui | hotfix/signin-contrast | Text on solid primary in dark is about 4.13:1 (wants 4.5:1): check primary buttons and other solid-primary surfaces |
+| B-1197 | bug | triaged | fixes-bug |  | Text on solid primary in dark is about 4.13:1 (wants 4.5:1): check primary buttons and other solid-primary surfaces |
 | B-1198 | bug | landed | fixes-bug | prd/fixes-bug | A server render error thrown in a Suspense boundary on the first pass is logged in no mode |
 | B-1199 | bug | triaged | data-rights-3 |  | A very large data export may exceed the hosting platform's response size limit (account.export returns the whole file in one JSON answer) |
 | B-1200 | change | triaged | hosting |  | Native download of the data export: an <a download> on a blob URL may need a native save or share in Capacitor |
@@ -323,7 +323,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1203 | bug | triaged | data-rights-3 |  | After an account is deleted, another signed-in device with unsent changes may keep its closed local copy with no owner left to reopen it |
 | B-1204 | change | triaged | data-rights-3 |  | No integration test calls account.delete and account.deleteBlockers through the router (only the service and the card are tested) |
 | B-1205 | bug | triaged | fixes-tooling |  | CI flake: apps/web/app/routes/app/groups/period/period.browser.test.tsx: deleting Delete asks first, saying the period before runs on; then the list, without it, and the delete is queued |
-| B-1206 | change | in-progress | fixes-ui | hotfix/signin-contrast | Sign-in page in a browser shows the marketing header (not in the installed PWA) |
+| B-1206 | change | triaged | fixes-bug |  | Sign-in page in a browser shows the marketing header (not in the installed PWA) |
 | B-1207 | bug | triaged | data-rights-3 |  | Group deletion mail leftovers: a non-sensitive row in sending keeps its body until the purge, a batch already claimed can still send once, and the purge's undated statement was never EXPLAINed |
 
 ## Items
@@ -1723,12 +1723,13 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 
 ### B-1197 · bug · Text on solid primary in dark is about 4.13:1 (wants 4.5:1): check primary buttons and other solid-primary surfaces
 
-- status: in-progress
-- prd: fixes-ui
-- owner: hotfix/signin-contrast
+- status: triaged
+- prd: fixes-bug
+- owner:
 - commit:
 
 - 2026-11-29 (prd/fixes-ui): Found by slice 143 (B-1182), which measured the pair only on the tabs' count badge (primary-content on solid primary, dark). Not measured elsewhere: btn-primary, bg-primary and the Jot pen use the same pair. Fixing the token in one place may be better than per surface; a theme colour change is the user's to see.
+- 2026-11-29 (Robert Bo Davis): User, 2026-11-29: 'just move them to fixes-bug and tell it to pick them up' (a hotfix request was withdrawn).
 
 ### B-1198 · bug · A server render error thrown in a Suspense boundary on the first pass is logged in no mode
 
@@ -1804,13 +1805,14 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 
 ### B-1206 · change · Sign-in page in a browser shows the marketing header (not in the installed PWA)
 
-- status: in-progress
-- prd: fixes-ui
-- owner: hotfix/signin-contrast
+- status: triaged
+- prd: fixes-bug
+- owner:
 - commit:
 
 - 2026-11-29 (Robert Bo Davis): User, 2026-11-29: 'In a browser (not installed PWA), the sign in page needs the marketing header.' Starting points: apps/web/app/routes/sign-in.tsx, routes/account/AuthCard.tsx (the shared card, min-h-dvh main), routes/marketing/layout/MarketingHeader.tsx. Reuse that header. /sign-in is a shared route: not in the native build either (marketing routes are web only).
 - 2026-11-29 (Robert Bo Davis): User, 2026-11-29 (asked which pages): 'All signed-out account pages (Recommended)': sign-in, reset password, verify email, invite and join links, in a browser; not in the installed PWA.
+- 2026-11-29 (Robert Bo Davis): User, 2026-11-29: 'just move them to fixes-bug and tell it to pick them up' (a hotfix request was withdrawn).
 
 ### B-1207 · bug · Group deletion mail leftovers: a non-sensitive row in sending keeps its body until the purge, a batch already claimed can still send once, and the purge's undated statement was never EXPLAINed
 
