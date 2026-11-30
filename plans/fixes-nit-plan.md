@@ -12,12 +12,14 @@ Landing mode: **run everything through** (the user, 2026-11-21: "Run everything 
 
 Wave 1 (slices 1–3) landed in dev (72298bc8). Wave 2 (slices 4–7) landed as a1d501f7 (PR #239). Wave 3 (slice 8, B-931) landed 2026-11-26 as 30315b3 through PR #240: CI `components` green on 87f36114 (run 45916082224), browser `--changed` 2/2, Codex out of credits (`--no-review`); report a292 filed; ui-kit _Tokens_ unchanged (the /80 → `text-muted`, /40 → `text-faint` picks live in the code). Slice worktree removed.
 
-| Slice | Item   | State        | Merge     |
-| ----- | ------ | ------------ | --------- |
-| 16    | B-1155 | merged, done | 5a8df5186 |
-| 17    | B-1163 | merged, done | a417a7920 |
+| Slice | Item   | State  | Merge     |
+| ----- | ------ | ------ | --------- |
+| 18    | B-1224 | merged | e2a07cba0 |
+| 19    | B-1226 | merged | 2b898a529 |
 
-**2026-11-29 (fixes-nit, wave 9, in flight):** run-through start again (landing mode unchanged). Synced dev by force (4f43ca2df). Slices 16 and 17 start side by side. B-1158 (Share useSubmitOnce) waits for account-security-4. Both merged; CI `components` requested on the tip. Next: PR, land.
+**2026-11-30 (fixes-nit, wave 10):** started run-through by the dispatcher; landing mode unchanged (run everything through). dev merged (ce1dd4537). Slices 18 and 19 on opus, no stack. B-1158 (Share useSubmitOnce) stays held: account-security-4 landed, but the move touches `routes/account/verify-email/`, hot for fixes-bug (B-1222). Slice 18: quick check green on 7cf26f928 (189 s). **Open gap:** its criterion "fails without the guard" wasn't shown by a run: the permission classifier denied the agent's command that commented the guard out; not retried by another route. The limiter spy shows Better Auth reached the new address's sender. Tell the user in the landing report. At landing: fold a clause into auth.md, _Changing your email_. Slice 19: quick check green on cdbf77f25 (210 s); the bug reproduced on three paths before the fix. CI `components` green on aae0a3e7 (run 46360975698; docs-only commits since); slice worktrees removed; browser `--changed` 5/5; auth.md folded. Next: PR, Codex, land, status-trim, rotate (past the soft context limit).
+
+**2026-11-29 (fixes-nit, wave 9):** landed as aa5163ed0 through PR #454 (slices 16–17, B-1155, B-1163; merges 5a8df5186, a417a7920). CI `components` green on a3f67fba (run 46320078592); Codex out of credits (`--no-review`); browser `--changed`: none needed. Docs folded by slice 17 (components.md); connectors.md already says the rule. to-test 2026-11-29-1758-fixes-nit.md; report filed. Slice worktrees removed. Slice 17's agent wrote and deleted a stray `.git/null` in the main checkout (told the user in the report). Waiting: B-1158 (Share useSubmitOnce) until account-security-4 lands. Next: the next session checks that hold (ingest, list) and writes wave 10 if anything is free.
 
 **2026-11-29 (fixes-nit, wave 8):** landed as 952a21b through PR #430 (slice 15, B-1096; merge 8ce49c7f6), after a forced sync (a stale B-1103 brake notice; dev brought only plans). CI `full` green on f2b8bffc (run 46286820348); Codex out of credits (`--no-review`); browser `--changed`: none needed. Docs folded by the slice (booklet.md, components.md `print/`). to-test 2026-11-29-1205-fixes-nit.md; report filed. Slice worktree removed. No triaged fixes-nit item waits. Next: the next session runs a boundary check (ingest, list) and writes wave 9 if anything is triaged. Lesson: a 3-sheet move ran to 33 files (hook warning); fine for renames.
 
@@ -361,5 +363,49 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md · Tests: no
 - [ ] The comment matches the code; the three wordings carry their old meaning.
 - [ ] `pnpm docs:budget` shows `components.md` at or under 10240 B; no rule or link lost.
 - [ ] `risa check --quick "slice hand-off"` passes (a comment in a test file changed).
+
+**Blocks:** none. **Blocked by:** none.
+
+## Wave 10 (written 2026-11-30 by the orchestrator, from the triaged fixes-nit items)
+
+B-1158 (share `useSubmitOnce`) still waits: every user of the hook changes its import, and `routes/account/verify-email/` is hot for the running fixes-bug (B-1222).
+
+## Slice 18: An unverified account's email change sends nothing to the new address (B-1224)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/auth.md · Tests: integration · Check: packages/auth/src/changeEmail.int.test.ts
+
+**Problem.** Better Auth's `changeEmail` skips the old inbox's approval when the account's `emailVerified` is false, and sends the new address its confirmation link at once. No ordinary session is unverified; this is a guard against the theoretical one.
+
+**Build.** In `sendVerificationEmail` (`packages/auth/src/emails.ts`), send nothing for a `CHANGE_CONFIRMATION` token when the account isn't verified.
+
+- Read Better Auth's `changeEmail` and `/verify-email` in `node_modules` first: say in the hand-off which path sends the unverified account's link, which `requestType` it carries, and which `user` (and `emailVerified`) the callback gets on each path. If that differs from the item's claim, stop and say so before building.
+- The answer stays the one every request gets: the check runs in the background, as the others there do. The verified account's two-step flow is unchanged. Don't guess from the token: decide on the account's own `emailVerified`.
+- Change no other email, and no Better Auth config.
+
+**Acceptance criteria.**
+
+- [ ] Integration test in `changeEmail.int.test.ts`: an unverified account's change queues no email to the new address, and answers as a verified one's does. It fails without the guard.
+- [ ] The existing change-email tests (`changeEmail.int.test.ts`, `emailChangeVerify.int.test.ts`) pass unchanged.
+- [ ] `risa check --quick "slice hand-off"` passes.
+
+**Blocks:** none. **Blocked by:** none.
+
+## Slice 19: Deleting an entry from its own page never focuses the deleted notice (B-1226)
+
+Stack: no · Reads: plans/fixes-rules.md, docs/domain/components.md, docs/domain/timeline.md · Tests: component
+
+**Problem.** `useLostFocus` (`components/ui/Notice.tsx`) waits 3 quiet frames, and only a started navigation or fetcher holds it. On the entry page, Delete is a plain local write (`useEntryRemoval`, called in `EntryPageHeader.tsx`), and the page leaves only after it answers. If the live row drops about 3 frames earlier, focus lands briefly on the deleted notice. Found by reading, not tested.
+
+**Build.** First reproduce it in a component test (a removal held open past a few frames after the row drops); if it can't happen, say so in the hand-off and stop.
+
+- The page's own delete in progress keeps `useLostFocus` from moving focus, until it ends: both the plain delete and, if it has the same gap, the series delete (`useSeriesScope`'s "This and later visits"). Prefer the smallest change in `EntryPageHeader.tsx`, `route.tsx` and, if needed, `useLiveEntry.ts` or `components/entry/useSeriesScope`.
+- Don't change `useLostFocus`'s frames or its other callers (provider, period, todo, medication).
+- A refused delete, then someone else's delete, still moves focus to the notice.
+
+**Acceptance criteria.**
+
+- [ ] Component test beside the entry page: while its own delete runs past the row's drop, focus doesn't move to the notice. It fails without the change.
+- [ ] Component test: after a refused delete, someone else's delete moves focus to the notice.
+- [ ] The existing entry focus tests (B-1223) pass unchanged; `risa check --quick "slice hand-off"` passes.
 
 **Blocks:** none. **Blocked by:** none.
