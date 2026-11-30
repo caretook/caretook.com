@@ -19,6 +19,7 @@ import {
 import { isError, newError } from "../errors";
 import { careRecipientModel, recipientAllergyModel } from "../models";
 import { rejectError } from "../permissions";
+import { invalid } from "./invalid";
 import { createIfAbsent } from "./upserted";
 import { resolveRecipient } from "./medicationService";
 
@@ -27,12 +28,6 @@ import { resolveRecipient } from "./medicationService";
 // (`care_recipient.no_known_allergies_at`) in the same transaction.
 
 export const schemaName = recipientAllergyModel.schemaName;
-
-const invalid = (error: z.ZodError) =>
-  newError({
-    code: "recipientAllergyService:invalid",
-    meta: { issues: error.issues.map(({ path, message }) => ({ path: path.join("."), message })) },
-  });
 
 const notFound = () => newError({ code: "recipientAllergyService:notFound" });
 
@@ -66,7 +61,7 @@ export const list = (ctx: ServiceContext, { groupId, ...opts }: IncludeDeleted &
 export const create = (ctx: ServiceContext, input: RecipientAllergyCreateInput) =>
   withTransaction(async (tx) => {
     const parsed = recipientAllergyCreateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("recipientAllergyService:invalid", parsed.error);
     const { recipientId, ...data } = parsed.data;
 
     const recipient = await resolveRecipient(ctx, tx, data.groupId, recipientId);
@@ -87,7 +82,7 @@ export const create = (ctx: ServiceContext, input: RecipientAllergyCreateInput) 
 export const update = (ctx: ServiceContext, id: string, input: RecipientAllergyUpdateInput) =>
   withTransaction(async (tx) => {
     const parsed = recipientAllergyUpdateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("recipientAllergyService:invalid", parsed.error);
     const patch = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
 
     const existing = await recipientAllergyModel.getById(id, { ...ctx, tx });
@@ -95,7 +90,7 @@ export const update = (ctx: ServiceContext, id: string, input: RecipientAllergyU
     if (!existing) return notFound();
 
     const merged = recipientAllergyContentZSchema.safeParse({ ...existing, ...patch });
-    if (!merged.success) return invalid(merged.error);
+    if (!merged.success) return invalid("recipientAllergyService:invalid", merged.error);
 
     const updated = await recipientAllergyModel.update({
       ...ctx,
@@ -119,7 +114,7 @@ export const update = (ctx: ServiceContext, id: string, input: RecipientAllergyU
 export const upsert = (ctx: ServiceContext, input: RecipientAllergyUpsertInput) =>
   withTransaction(async (tx) => {
     const parsed = recipientAllergyUpsertZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("recipientAllergyService:invalid", parsed.error);
     const { id, groupId, recipientId } = parsed.data;
 
     return createIfAbsent({
