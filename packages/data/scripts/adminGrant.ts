@@ -11,9 +11,10 @@ if ("error" in args) {
   process.exit(1);
 }
 
-await run(`Grant ${args.role} to ${args.email}`, async () => {
+// The output can land in a public Action log, so it never names the account.
+await run(`Grant ${args.role}`, async () => {
   const res = await adminGrantService.grant(args);
   if (!("changed" in res) || res.changed) return res;
-  console.log(`${res.email} already had the ${res.role} role: nothing changed`);
+  console.log(`The account already had the ${res.role} role: nothing changed`);
   return res;
 });

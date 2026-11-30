@@ -70,14 +70,20 @@ jobs:
           APP_ENV: ${{ inputs.environment }}
           MIGRATIONS_DATABASE_URL: ${{ secrets.MIGRATIONS_DATABASE_URL }}
           ACTION: ${{ inputs.action }}
-          EMAIL: ${{ inputs.email }}
           HOURS: ${{ inputs.hours }}
-          REASON: ${{ inputs.reason }}
           PUBLIC_KEY: ${{ inputs.public_key }}
         run: |
+          # Read from the event file and masked, since Actions prints a step's env.
+          # A line under 4 characters isn't masked: it would blank unrelated text.
+          email=$(jq -r '.inputs.email // ""' "$GITHUB_EVENT_PATH")
+          reason=$(jq -r '.inputs.reason // ""' "$GITHUB_EVENT_PATH")
+          printf '%s\n' "$email" "$reason" | tr '\r' '\n' \
+            | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^.\{4,\}/!d' -e 's/%/%25/g' -e 's/^/::add-mask::/'
+
+          # Silent throughout, or pnpm prints the command with its arguments.
           if [ "$ACTION" = revoke ]; then
-            pnpm --silent db:access revoke "$EMAIL" --reason "$REASON"
-            echo "Revoked database access for $EMAIL (the log says whether a role was dropped)." >> "$GITHUB_STEP_SUMMARY"
+            pnpm --silent db:access revoke "$email" --reason "$reason"
+            echo "Revoked database access (the log says whether a role was dropped)." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
@@ -91,7 +97,7 @@ jobs:
 
           # Captured, never echoed: the connection string is masked at once,
           # and only its encrypted form leaves the runner.
-          out=$(pnpm --silent db:access grant "$EMAIL" --hours "$HOURS" --reason "$REASON")
+          out=$(pnpm --silent db:access grant "$email" --hours "$HOURS" --reason "$reason")
           conn=$(printf '%s\n' "$out" | grep -E '^postgres(ql)?://' || true)
           if [ -z "$conn" ]; then
             echo "::error::The grant printed no connection string."
@@ -104,7 +110,7 @@ jobs:
             | base64 -w0)
           unset conn out
           {
-            echo "Granted read-only database access to $EMAIL for $HOURS hour(s)."
+            echo "Granted read-only database access for $HOURS hour(s)."
             echo
             echo "The connection string, encrypted to your key:"
             echo

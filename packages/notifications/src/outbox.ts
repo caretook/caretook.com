@@ -1,4 +1,4 @@
-import type { AppError, Tx } from "@caretook/data";
+import type { AppError, PurgeLimits, Tx } from "@caretook/data";
 import type { NotificationDefinition } from "./define";
 import type { NotificationName } from "./registry";
 import type { NotificationData } from "./render";
@@ -9,6 +9,7 @@ import {
   SUPPRESSED_ERROR,
   SYSTEM_USER,
   dbMayFail,
+  deleteInBatches,
   emailSuppressionService,
   getDb,
   isError,
@@ -395,23 +396,30 @@ export const deliverDue = async ({
   return summary;
 };
 
-/** Delete sent, skipped, bounced and complained rows older than `olderThanDays`. Returns how many. */
-export const purgeSent = async ({ olderThanDays = PURGE_AFTER_DAYS } = {}) => {
-  const removed = await dbMayFail(
+/**
+ * Delete sent, skipped, bounced and complained rows older than
+ * `olderThanDays`, in batches: what's over a run's cap waits for the next
+ * one. Returns how many.
+ */
+export const purgeSent = async ({
+  olderThanDays = PURGE_AFTER_DAYS,
+  ...limits
+}: { olderThanDays?: number } & PurgeLimits = {}) =>
+  dbMayFail(
     () =>
-      getDb()
-        .delete(outbox)
-        .where(
-          and(
-            inArray(outbox.status, ["sent", "skipped", "bounced", "complained"]),
-            lt(outbox.sentAt, sql`now() - make_interval(days => ${olderThanDays})`),
-          ),
-        )
-        .returning({ id: outbox.id }),
+      deleteInBatches(
+        {
+          table: outbox,
+          where: sql`${inArray(outbox.status, ["sent", "skipped", "bounced", "complained"])} AND ${lt(
+            outbox.sentAt,
+            sql`now() - make_interval(days => ${olderThanDays})`,
+          )}`,
+          oldest: outbox.sentAt,
+        },
+        limits,
+      ),
     "notify:deliver",
   );
-  return isError(removed) ? removed : removed.length;
-};
 
 /**
  * One cron run: deliver what's due, then purge old sent rows and old
