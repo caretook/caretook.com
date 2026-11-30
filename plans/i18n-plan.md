@@ -12,7 +12,7 @@
 
 **Now (2026-11-30): waves 1 to 11 are in `dev` (wave 11: af063d641, PR #517, CI full green, `--no-review`: Codex out of credits; report filed), docs folded.** Nothing from wave 11 is out. CI component shards near their 360 s cutoff are B-1230. B-209 stays claimed until slice 11 merges; B-378 goes with slice 11.
 
-**Wave 12 (2026-11-30):** started on 663f01c52 (sync: nothing to merge). Worktrees i18n-14, -15, -16, -17 made, one opus agent spawned on each; none handed off yet.
+**Wave 12 (2026-11-30):** started on 663f01c52 (sync: nothing to merge). Worktrees i18n-14, -15, -16, -17 made, one opus agent spawned on each. Slice 16's first agent handed back partial (`components/tags` only, 0518a699a; its deletions of `recordCount` and `tag.noRecords`/`tag.records_*` reviewed, fine); a fresh `--continue` agent does `lib/tags`, the tags settings, `lib/todos`, `components/todos`. 14, 15, 17 not handed off. Slice 16's notes so far: `planText.todo.done` needs a "done by you" key ("ti", the chip "tú"); `eventWhen` (55), `upcomingTitle`/`timeRange` (15) partly English in the link box; Review: "Combinar con", "elemento", "Se quitó", "Listo", "Busca o agrega una etiqueta".
 
 **Plan skeptic:** **go** (s167); the re-split is final, the `assumed` choices need no question.
 
