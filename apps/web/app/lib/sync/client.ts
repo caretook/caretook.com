@@ -7,7 +7,8 @@ import { forgetUserData } from "../auth/forgetUserData";
 import { clearChangesKept } from "../auth/keptChanges";
 import { writeKept } from "../auth/keptCopy";
 import { localCopyFate } from "../auth/localCopyRules";
-import { rpc } from "../core/rpc";
+import { sessionChanged } from "../auth/sessionEpoch";
+import { isOthersCopy, isTokenOf, OWNER_KEY, readOwner, uploadFor } from "./ownCopy";
 import { releaseSyncLocksWhenCached } from "./pageCache";
 import { dropSearchTables } from "../search/searchTables.sync";
 import { drizzleSchema, powerSyncSchema } from "./schema";
@@ -25,26 +26,35 @@ if (navigator.locks) releaseSyncLocksWhenCached(navigator.locks, window);
 const powersyncUrl = () => import.meta.env.VITE_POWERSYNC_URL as string | undefined;
 
 /**
- * How PowerSync reaches our backend:
+ * How PowerSync reaches our backend for `userId`, whose copy `open` opened
+ * (both calls only ever for them, whoever the cookie's user is by then):
  * - fetchCredentials: a 15-minute Better Auth JWT (EdDSA, `aud` = POWERSYNC_URL).
  * - uploadData: the device's queued writes, through `sync.upload`, which runs
  *   them through the services (./uploader: refused ops are recorded as not
  *   saved, then acknowledged; the next sync restores the server's copy).
  */
-const connector: PowerSyncBackendConnector = {
+const connectorFor = (userId: string): PowerSyncBackendConnector => ({
   async fetchCredentials() {
     const endpoint = powersyncUrl();
     if (!endpoint) return null;
+    // Someone else's file or token counts as no session, and the next check
+    // asks the server. PowerSync asks again after its retry delay.
+    const notTheirs = () => {
+      sessionChanged();
+      return null;
+    };
+    if (isOthersCopy(userId)) return notTheirs();
     const { data, error } = await authClient.$fetch<{ token: string }>("/token", { method: "GET" });
     // No session: stay offline-only until the user signs in again.
     if (error?.status === 401) return null;
     // Anything else (offline, server down) is retried by PowerSync.
     if (error || !data) throw new Error(`Couldn't get a sync token (${error?.status ?? "no response"})`);
+    if (isOthersCopy(userId) || !isTokenOf(userId, data.token)) return notTheirs();
     return { endpoint, token: data.token };
   },
 
-  uploadData: (database) => uploadQueued(database, (input) => rpc.sync.upload(input)),
-};
+  uploadData: (database) => uploadQueued(database, uploadFor(userId)),
+});
 
 const DB_FILENAME = "caretook.sqlite";
 
@@ -74,16 +84,6 @@ export type SyncDb = {
   userId: string;
   powersync: AbstractPowerSyncDatabase;
   drizzle: ReturnType<typeof wrapPowerSyncWithDrizzle<typeof drizzleSchema>>;
-};
-
-const OWNER_KEY = "caretook:sync-owner";
-
-const readOwner = () => {
-  try {
-    return localStorage.getItem(OWNER_KEY);
-  } catch {
-    return null;
-  }
 };
 
 const writeOwner = (userId: string | null) => {
@@ -121,7 +121,7 @@ export const open = async (userId: string): Promise<SyncDb> => {
   // Their own settings changes are theirs again too.
   clearChangesKept();
   if (testDatabase) return syncDb(userId, powersync);
-  if (powersyncUrl()) void powersync.connect(connector);
+  if (powersyncUrl()) void powersync.connect(connectorFor(userId));
   else console.warn("VITE_POWERSYNC_URL is not set: the timeline won't sync.");
   return syncDb(userId, powersync);
 };
