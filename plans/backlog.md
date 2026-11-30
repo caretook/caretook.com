@@ -339,6 +339,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1219 | bug | landed | fixes-bug | prd/fixes-bug | CI's hang watchdog keeps a stray timer for a file run in two zone projects, failing the shard once it passes 300 s |
 | B-1220 | bug | ready | fixes-bug | prd/fixes-bug | Deleted medication's page still shows Edit and the actions menu, Delete included |
 | B-1221 | bug | triaged | fixes-ui |  | Marketing jump links' hover text (text-primary) is under 4.5:1 in dark |
+| B-1222 | bug | triaged | fixes-bug |  | With two-factor on, opening a verification link says you're signed in, but Continue leads to sign-in without the code step |
 
 ## Items
 
@@ -1987,3 +1988,12 @@ The legal pages (privacy, terms, health-data-privacy) are NOT part of this: B-35
 - commit:
 
 - 2026-11-29 (prd/fixes-ui): fixes-ui slice 148 (B-1216), 2026-11-29: PageSections' JumpLinks use hover:text-primary (text, so 4.5:1); text-primary on base-100 in dark is 2.95:1. Use hover:text-primary-ink; grep for other hover:/focus: text-primary.
+
+### B-1222 · bug · With two-factor on, opening a verification link says you're signed in, but Continue leads to sign-in without the code step
+
+- status: triaged
+- prd: fixes-bug
+- owner:
+- commit:
+
+- 2026-11-30 (prd/account-security-5): apps/web/app/routes/account/verify-email/route.tsx: the plain verification's clientLoader checks only the error, never the twoFactorRedirect answer twoFactorGate gives. Fix as sign-in does: go to accountUrls.twoFactor(next). account-security-5's verifyEmail.browser.test.tsx pins today's Continue link; the fix changes that. Found by reading the code, not tried in a browser.
