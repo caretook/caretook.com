@@ -2,6 +2,7 @@ import type { AllergySeverity, RecipientAllergyContentInput } from "@caretook/da
 import type { ActionResult, Refusal } from "../core/api";
 import type { AllergyLike, AllergyState } from "./allergies";
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
 import {
@@ -26,20 +27,12 @@ import { canWrite, forbidden, nowTimestamp, readRows } from "../timeline/timelin
 // care_recipient column a device writes. Adding an allergy clears it in the
 // same local transaction (the server does the same).
 
-export type AllergyRow = {
-  id: string;
-  group_id: string | null;
-  recipient_id: string | null;
-  substance: string | null;
-  reaction: string | null;
-  severity: string | null;
-  deleted_at: string | null;
-};
+export type AllergyRow = DeviceRow<typeof recipientAllergies>;
 
 export type LocalAllergy = AllergyLike & { groupId: string; recipientId: string };
 
 /** The recipient's id and "No known allergies". */
-export type AllergyStatusRow = { id: string; no_known_allergies_at: string | null };
+export type AllergyStatusRow = DeviceRow<typeof careRecipients, "id" | "no_known_allergies_at">;
 
 /** A local row as an allergy, or null for a half-synced or deleted one. */
 export const toAllergy = (row: AllergyRow): LocalAllergy | null => {
