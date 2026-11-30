@@ -14,7 +14,7 @@ import {
   MapPin,
   Activity,
 } from "lucide-react";
-import { labels } from "@caretook/data/i18n";
+import { periodType, periodTypeNow, periodTypeShort } from "@caretook/data/labels/carePeriods";
 
 // Care periods in words: the one home for how a period, the current-period
 // line, a timeline marker and a length read. Pure (no React or database);
@@ -29,8 +29,6 @@ type TypeMeta = {
   now: string;
   icon: LucideIcon;
 };
-
-const { periodType, periodTypeNow, periodTypeShort } = labels.text;
 
 export const PERIOD_TYPE_META: Record<CarePeriodType, TypeMeta> = {
   home: { label: periodType.home, short: periodTypeShort.home, now: periodTypeNow.home, icon: House },

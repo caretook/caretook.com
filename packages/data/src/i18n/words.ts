@@ -4,7 +4,6 @@ import type { Namespace } from "./namespace";
 import type { CatalogName } from "./types";
 
 import { createText } from "./create";
-import { labels } from "./en/labels";
 import { localeOf, SOURCE_LANGUAGE } from "./namespace";
 
 // What a sentence builder writes in. Builders are shared with the connector, the emails and the calendar text,
@@ -16,6 +15,8 @@ export type Words = {
   readonly locale: string | undefined;
   /** A namespace's `t`. Pass the English namespace itself, so its text ships with the builder. */
   readonly of: <N extends CatalogName>(english: Namespace<N>) => TFunction<N>;
+  /** A fixed value's label (`<map>.<value>`), when the language's own labels are loaded (`labelWords`). */
+  readonly label: (key: string) => string | undefined;
 };
 
 /** An instance's words, in `language`. */
@@ -30,6 +31,7 @@ export const wordsOf = (
     if (!text.hasResourceBundle(SOURCE_LANGUAGE, ns)) text.addResourceBundle(SOURCE_LANGUAGE, ns, entries);
     return text.getFixedT(language, ns);
   },
+  label: (key) => text.getResource(language, "labels", key) as string | undefined,
 });
 
 let english: Words | undefined;
@@ -44,6 +46,7 @@ export const ENGLISH: Words = {
       SOURCE_LANGUAGE,
       undefined,
     )).of(ns),
+  label: () => undefined,
 };
 
 const lists = new Map<string, Intl.ListFormat>();
@@ -57,17 +60,3 @@ export const listWords = (items: readonly string[], words: Words = ENGLISH): str
   if (!format) lists.set(locale, (format = new Intl.ListFormat(locale)));
   return format.format(items);
 };
-
-type Labels = (typeof labels)["text"];
-/** A map of `labels`. */
-export type LabelMap = keyof Labels;
-
-/** A fixed value's label: `labelWords("medicationForm", "tablet", words)`. English reads the map itself. */
-export const labelWords = <M extends LabelMap>(
-  map: M,
-  value: keyof Labels[M] & string,
-  words: Words = ENGLISH,
-): string =>
-  words.language === SOURCE_LANGUAGE
-    ? (labels.text[map][value] as string)
-    : (words.of(labels) as unknown as (key: string) => string)(`${map}.${value}`);

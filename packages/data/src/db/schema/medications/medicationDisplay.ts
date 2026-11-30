@@ -17,9 +17,16 @@ import { timeInZone } from "../../../domain/core/zonedDay";
 import { isPassSlot, slotKey } from "./medication";
 import { passLabel, passTimingText, scheduleHasPass, scheduleWithPasses, sortPasses } from "./medicationPass";
 import { intervalText } from "./intervalRule";
-import { labels } from "../../../i18n/en/labels";
+import {
+  doseStatus,
+  medicationField,
+  medicationForm,
+  medicationStatus,
+  stopReason as stopReasons,
+} from "../../../i18n/en/labels/medications";
 import { medicationText } from "../../../i18n/en/medicationText";
-import { ENGLISH, labelWords, listWords, type Words } from "../../../i18n/words";
+import { labelWords } from "../../../i18n/labelWords";
+import { ENGLISH, listWords, type Words } from "../../../i18n/words";
 
 // How medications, their schedules, doses and changes read on screen: the
 // list, the medication page and its history (and later the timeline's rows,
@@ -28,11 +35,11 @@ import { ENGLISH, labelWords, listWords, type Words } from "../../../i18n/words"
 
 const say = (words: Words) => words.of(medicationText);
 
-export const FORM_LABELS: Record<MedicationForm, string> = labels.text.medicationForm;
+export const FORM_LABELS: Record<MedicationForm, string> = medicationForm;
 
-export const STATUS_LABELS: Record<MedicationStatus, string> = labels.text.medicationStatus;
+export const STATUS_LABELS: Record<MedicationStatus, string> = medicationStatus;
 
-export const STOP_REASON_LABELS: Record<MedicationStopReason, string> = labels.text.stopReason;
+export const STOP_REASON_LABELS: Record<MedicationStopReason, string> = stopReasons;
 
 /** A schedule time ("08:00") as it reads: "8:00", "20:00". */
 export const clockTime = (time: string) => time.replace(/^0(\d:)/, "$1");
@@ -151,7 +158,7 @@ export const medicationSummaryLine = (
   words: Words = ENGLISH,
 ) =>
   [
-    form ? labelWords("medicationForm", form, words) : null,
+    form ? labelWords({ medicationForm }, form, words) : null,
     dose?.trim() || null,
     scheduleText(schedule, passes, dose, words),
   ]
@@ -197,9 +204,9 @@ export const stoppedText = (
   if (status === "current") return null;
   const text = stoppedOn
     ? say(words)(`stopped.${status}`, { date: formatDate(stoppedOn, locale ?? words.locale) })
-    : labelWords("medicationStatus", status, words);
+    : labelWords({ medicationStatus }, status, words);
   return status === "discontinued" && stopReason
-    ? `${text} · ${labelWords("stopReason", stopReason, words)}`
+    ? `${text} · ${labelWords({ stopReason: stopReasons }, stopReason, words)}`
     : text;
 };
 
@@ -214,7 +221,7 @@ export const doseText = (
 ): string =>
   status === "given" && amount?.trim()
     ? say(words)("dose.given", { amount: amount.trim() })
-    : labelWords("doseStatus", status, words);
+    : labelWords({ doseStatus }, status, words);
 
 /** The slot a dose answers, when it answers one: "8:00 dose". */
 export const doseSlotText = ({ scheduledFor }: Pick<DoseDetails, "scheduledFor">, words: Words = ENGLISH) =>
@@ -230,7 +237,7 @@ const fieldValue = (
   const value = summary?.[field];
   if (value === null || value === undefined || value === "") return say(words)("change.none");
   if (field === "schedule") return scheduleText(value as MedicationSchedule, passes, null, words);
-  if (field === "form") return labelWords("medicationForm", value as MedicationForm, words).toLowerCase();
+  if (field === "form") return labelWords({ medicationForm }, value as MedicationForm, words).toLowerCase();
   return value as string;
 };
 
@@ -313,7 +320,7 @@ const editsText = (details: MedicationChangeDetails, passes: readonly SchedulePa
       }
     }
     fields.push(
-      `${labelWords("medicationField", field, words)} ${fieldValue(field, details.before, passes, words)} → ${fieldValue(field, details.after, passes, words)}`,
+      `${labelWords({ medicationField }, field, words)} ${fieldValue(field, details.before, passes, words)} → ${fieldValue(field, details.after, passes, words)}`,
     );
   }
   return [
@@ -327,11 +334,11 @@ const stopOrRestart = (details: MedicationChangeDetails, words: Words): string |
   if (details.change === "resumed") return say(words)("change.resumed");
   if (details.change !== "stopped") return null;
   const stopped = details.stopStatus ?? "discontinued";
-  const status = labelWords("medicationStatus", stopped, words);
+  const status = labelWords({ medicationStatus }, stopped, words);
   return stopped === "discontinued" && details.stopReason
     ? say(words)("change.stoppedWhy", {
         status,
-        reason: labelWords("stopReason", details.stopReason, words).toLowerCase(),
+        reason: labelWords({ stopReason: stopReasons }, details.stopReason, words).toLowerCase(),
       })
     : status;
 };
@@ -413,10 +420,10 @@ export const slotStateText = (
     case "given":
       return slot.dose
         ? t("dose.givenAt", { time: clockAt(slot.dose.occurredAt, timeZone) })
-        : labelWords("doseStatus", "given", words);
+        : labelWords({ doseStatus }, "given", words);
     case "skipped":
     case "refused":
-      return labelWords("doseStatus", slot.state, words);
+      return labelWords({ doseStatus }, slot.state, words);
   }
 };
 

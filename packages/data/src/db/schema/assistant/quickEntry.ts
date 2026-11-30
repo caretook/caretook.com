@@ -32,7 +32,7 @@ import {
   isUnusual,
   VITALS,
 } from "../timeline/vitals";
-import { labels } from "../../../i18n/en/labels";
+import { quickEntryKind } from "../../../i18n/en/labels/assistant";
 
 // Quick entry: one line ("bp 130/85 hr 72, gave metformin, pain 4 left
 // knee") read as assistant actions, one part per comma, semicolon or "and",
@@ -135,7 +135,7 @@ export type QuickEntryReading = {
 export type QuickEntryPart = { text: string; readings: QuickEntryReading[] };
 export type QuickEntryResult = { parts: QuickEntryPart[] };
 
-export const KIND_LABELS: Record<QuickEntryKind, string> = labels.text.quickEntryKind;
+export const KIND_LABELS: Record<QuickEntryKind, string> = quickEntryKind;
 
 /** Kind prefixes: `v: …` is always a vital, `t: …` a todo. */
 export const PREFIXES: Record<string, ActionKind> = {
