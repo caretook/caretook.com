@@ -18,8 +18,9 @@ import * as layout from "./route";
 // it was. The real layout, middleware and `requireSession` in a router; the
 // server's answer and the page load are stubbed.
 
-const FIRST = { ...TEST_USER };
-const SECOND = {
+type Person = Record<keyof typeof TEST_USER, string | null> & { id: string; name: string; email: string };
+const FIRST: Person = { ...TEST_USER };
+const SECOND: Person = {
   ...TEST_USER,
   id: "6a1f0c2e-7b3d-4e5f-8a9b-0c1d2e3f4a5b",
   name: "Fictional Relative",
@@ -27,7 +28,7 @@ const SECOND = {
 };
 
 /** What the server says of the cookie: whose session, or no answer. */
-let server: { user: typeof FIRST; session: string } | "offline";
+let server: { user: Person; session: string } | "offline";
 /** The server's answers wait for this. */
 let held: Promise<unknown>;
 /** Who each loader and action under the layout ran as. */
@@ -115,7 +116,7 @@ const open = async () => {
   await render(<Stub initialEntries={[TIMELINE]} />);
 };
 
-const menuOf = (user: typeof FIRST) => page.getByRole("button", { name: `Account menu for ${user.name}` });
+const menuOf = (user: Person) => page.getByRole("button", { name: `Account menu for ${user.name}` });
 const go = (name: string) => userEvent.click(page.getByRole("link", { name }));
 /** The first person's session was last confirmed this many minutes ago. */
 const confirmedAgo = (minutes: number) =>
