@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 import type { ActionResult } from "~/lib/core/api";
 
+import { common, settings } from "@caretook/data/i18n";
 import { WifiOff } from "lucide-react";
 import { useEffect, useId } from "react";
 import { useRevalidator } from "react-router";
 import { Card, FormFooter, Message, Notice, TITLE_PAGE } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 
 // The parts every settings subpage (account and group) is made of: the page
 // with its heading, its cards, read-only details, and a form's Save row.
@@ -78,16 +80,18 @@ export function Details({ children }: { children: ReactNode }) {
 export function Detail({
   label,
   value,
-  empty = "Not set",
+  empty,
 }: {
   label: string;
   value?: string | null;
+  /** Said without a value; "Not set" unless given. */
   empty?: string;
 }) {
+  const t = useText(settings);
   return (
     <div>
       <dt className="text-base-content/70 text-sm">{label}</dt>
-      <dd className={value ? "" : "text-base-content/70"}>{value || empty}</dd>
+      <dd className={value ? "" : "text-base-content/70"}>{value || (empty ?? t("notSet"))}</dd>
     </div>
   );
 }
@@ -96,22 +100,24 @@ export function Detail({
 export function SaveRow({
   busy,
   result,
-  savedText = "Saved.",
+  savedText,
 }: {
   busy: boolean;
   result: ActionResult | undefined;
   savedText?: string;
 }) {
+  const t = useText(settings);
+  const actions = useText(common);
   return (
     <FormFooter
       align="start"
       className="pt-1"
-      submitLabel="Save"
+      submitLabel={actions("actions.save")}
       busy={busy}
-      busyLabel="Saving…"
+      busyLabel={actions("actions.saving")}
       status={
         <>
-          {result?.ok && <Message tone="success">{savedText}</Message>}
+          {result?.ok && <Message tone="success">{savedText ?? t("saved.done")}</Message>}
           {result && !result.ok && <Message tone="error">{result.error}</Message>}
         </>
       }

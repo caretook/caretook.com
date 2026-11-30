@@ -1,5 +1,7 @@
+import { settings } from "@caretook/data/i18n";
 import { useRef, useState } from "react";
 import { Message } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 
 type SaveStatus = "saving" | "saved" | "pending" | "failed";
 
@@ -26,16 +28,13 @@ export function useSavedChoice<T>(value: T, save: (next: T) => Promise<"saved" |
 
 /** How the latest choice's save went. */
 export function SaveStatusLine({ status }: { status: SaveStatus | null }) {
+  const t = useText(settings);
   return (
     <div className="min-h-5">
       <Message tone="success">
-        {status === "saved"
-          ? "Saved."
-          : status === "pending"
-            ? "Saved on this device. It'll sync when you're back online."
-            : null}
+        {status === "saved" ? t("saved.done") : status === "pending" ? t("saved.pending") : null}
       </Message>
-      {status === "failed" && <Message tone="error">Couldn't save that. Try again.</Message>}
+      {status === "failed" && <Message tone="error">{t("saved.failed")}</Message>}
     </div>
   );
 }

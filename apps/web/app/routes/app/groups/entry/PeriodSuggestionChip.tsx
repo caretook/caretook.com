@@ -1,6 +1,7 @@
 import { Button } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { periodTypeMeta, suggestionText } from "~/lib/care-periods/periodDisplay";
+import { periodTypeMeta } from "~/lib/care-periods/periodDisplay";
+import { suggestionText } from "~/lib/care-periods/periodSuggestionText";
 import { PERIOD_SHEET_STATE } from "~/lib/care-periods/periodSheets";
 import { usePeriodSuggestion } from "~/lib/care-periods/periodSuggestions.sync";
 

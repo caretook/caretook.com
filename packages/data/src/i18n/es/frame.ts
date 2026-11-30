@@ -86,5 +86,15 @@ export default {
       back: "Volver a Caretook",
     },
     undoFailed: "No pudimos deshacerlo. Vuelve a intentarlo.",
+    nudge: {
+      help: "¿Quieres ayuda para empezar?",
+      entry: "¿Quieres agregar un primer registro a la cronología?",
+      invite: "¿Quieres invitar a alguien a ayudar?",
+      connect: "¿Quieres conectar tu asistente de IA?",
+      contact:
+        "¿Quieres agregar tus datos de contacto para que otras personas del grupo puedan comunicarse contigo?",
+      open: "Abrir",
+      never: "No volver a preguntar",
+    },
   },
 } satisfies Translation<typeof frame>;

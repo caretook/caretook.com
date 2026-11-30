@@ -4,6 +4,7 @@ import type { ContactAction } from "../providers/contactActions";
 import { INSURANCE_RANKS } from "@caretook/data/schema";
 import { callAction } from "../providers/contactActions";
 import { parsePhones } from "./phones";
+import type { Words } from "@caretook/data/i18n";
 import { insuranceRank } from "@caretook/data/labels/profiles";
 
 // The recipient's writers-only details (profiles): phones, email, address,
@@ -107,6 +108,7 @@ export const toRecipientDetails = (row: RecipientDetailsRow | null | undefined):
       }
     : EMPTY_DETAILS;
 
+/** English: a screen says `labelWords({ insuranceRank }, rank, words)`. */
 export const INSURANCE_RANK_LABELS: Record<InsuranceRank, string> = insuranceRank;
 
 /** Plans in rank order (primary, secondary, then others), keeping their saved order within a rank. */
@@ -117,9 +119,12 @@ export const plansByRank = (plans: readonly InsurancePlan[]): InsurancePlan[] =>
 export const planTitle = (plan: Pick<InsurancePlan, "insurer" | "planName">) =>
   plan.planName ? `${plan.insurer} · ${plan.planName}` : plan.insurer;
 
-/** Call the insurer ("Call Medicare"), or null when the plan has no number to dial. */
-export const insuranceCall = (plan: InsurancePlan): ContactAction | null =>
-  plan.phone ? callAction(plan.insurer, { label: "", number: plan.phone }) : null;
+/**
+ * Call the insurer ("Call Medicare"), or null when the plan has no number to
+ * dial. `words` as in `callAction`: the language in use without it.
+ */
+export const insuranceCall = (plan: InsurancePlan, words?: Words): ContactAction | null =>
+  plan.phone ? callAction(plan.insurer, { label: "", number: plan.phone }, words) : null;
 
 /** What the Contact and Insurance sheets save, compared to what the device has. */
 export type SavedDetails = Partial<Pick<RecipientDetails, "phones" | "email" | "address" | "insurance">>;

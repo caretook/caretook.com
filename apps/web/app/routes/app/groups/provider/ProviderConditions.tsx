@@ -1,10 +1,18 @@
+import { labelWords, providers } from "@caretook/data/i18n";
+import { conditionStatus } from "@caretook/data/labels/conditions";
 import { HeartPulse } from "lucide-react";
 import { Link } from "react-router";
 import { IconChip, List, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useProviderConditions } from "~/lib/profiles/conditionProviders.sync";
 import { sinceText } from "~/lib/profiles/conditions";
 import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
+
+/** What this provider does for it: "Diagnosed", "Manages", or "Diagnosed and Manages" (the words' key). */
+const roleOf = (c: { diagnosed: boolean; manages: boolean }) =>
+  c.diagnosed && c.manages ? "both" : c.diagnosed ? "diagnosed" : c.manages ? "manages" : null;
 
 /**
  * The conditions this provider diagnosed or manages,
@@ -13,14 +21,16 @@ import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
  * closing it comes back here. Nothing shows for a provider with none.
  */
 export function ProviderConditions({ groupId, providerId }: { groupId: string; providerId: string }) {
+  const t = useText(providers);
+  const words = useWords();
   const conditions = useProviderConditions(groupId, providerId);
   if (conditions.length === 0) return null;
 
   return (
-    <Section title="Conditions" id="conditions" data-provider-conditions="">
+    <Section title={t("conditions.title")} id="conditions" data-provider-conditions="">
       <List>
         {conditions.map((c) => {
-          const roles = [c.diagnosed && "Diagnosed", c.manages && "Manages"].filter(Boolean).join(" and ");
+          const role = roleOf(c);
           const since = sinceText(c);
           return (
             <li key={c.id}>
@@ -36,8 +46,8 @@ export function ProviderConditions({ groupId, providerId }: { groupId: string; p
                     {c.name}
                   </span>
                   <span className="text-muted block text-sm">
-                    <span data-condition-role>{roles}</span>
-                    {c.status === "resolved" && " · Resolved"}
+                    <span data-condition-role>{role && t(`conditions.${role}`)}</span>
+                    {c.status === "resolved" && ` · ${labelWords({ conditionStatus }, "resolved", words)}`}
                     {since && ` · ${since}`}
                   </span>
                 </span>

@@ -1,10 +1,13 @@
 import type { MedicationRow } from "~/lib/medications/medications.sync";
 import type { GroupTagRow } from "~/lib/tags/tags.sync";
 
+import { providers } from "@caretook/data/i18n";
 import { useMemo } from "react";
 import { MedicationCard } from "~/components/medications";
 import { QuickTags, useGroupRecordTags } from "~/components/tags";
 import { List, Section } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
 import { useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import { providerMedicationsQuery, toMedications } from "~/lib/medications/medications.sync";
@@ -14,11 +17,11 @@ import { medicationSummaryLine, medicationTitle } from "@caretook/data/schema";
 const NO_ROWS: MedicationRow[] = [];
 const NO_TAGS: readonly GroupTagRow[] = [];
 
-/** What this provider does for it: "Prescribes", "Fills", or "Prescribes and fills". */
-const roleLabel = (m: { prescriberId: string | null; pharmacyId: string | null }, providerId: string) => {
+/** What this provider does for it: "Prescribes", "Fills", or "Prescribes and fills" (the words' key). */
+const roleOf = (m: { prescriberId: string | null; pharmacyId: string | null }, providerId: string) => {
   const prescribes = m.prescriberId === providerId;
   const fills = m.pharmacyId === providerId;
-  return prescribes && fills ? "Prescribes and fills" : prescribes ? "Prescribes" : fills ? "Fills" : "";
+  return prescribes && fills ? "both" : prescribes ? "prescribes" : fills ? "fills" : null;
 };
 
 /**
@@ -30,6 +33,8 @@ const roleLabel = (m: { prescriberId: string | null; pharmacyId: string | null }
  * provider with none.
  */
 export function ProviderMedications({ groupId, providerId }: { groupId: string; providerId: string }) {
+  const t = useText(providers);
+  const words = useWords();
   const query = providerMedicationsQuery(groupId, providerId);
   const rows = useLiveQuery<MedicationRow>(query.sql, query.params, NO_ROWS);
   const medications = useMemo(() => toMedications(rows), [rows]);
@@ -38,30 +43,33 @@ export function ProviderMedications({ groupId, providerId }: { groupId: string; 
   if (medications.length === 0) return null;
 
   return (
-    <Section title="Medications" id="medications" data-provider-medications="">
+    <Section title={t("medications.title")} id="medications" data-provider-medications="">
       <List>
-        {medications.map((m) => (
-          <MedicationCard
-            key={m.id}
-            medication={m}
-            groupId={groupId}
-            label={<span data-medication-role>{roleLabel(m, providerId)}</span>}
-            data-medication-id={m.id}
-          >
-            <p className="text-muted text-sm" data-medication-summary>
-              {medicationSummaryLine(m, passes)}
-            </p>
-            <QuickTags
-              target="medication"
-              recordId={m.id}
-              label={medicationTitle(m)}
-              createdBy={m.createdBy}
-              max={ROW_CHIPS}
-              tags={tags.get(m.id) ?? NO_TAGS}
-              className="mt-1"
-            />
-          </MedicationCard>
-        ))}
+        {medications.map((m) => {
+          const role = roleOf(m, providerId);
+          return (
+            <MedicationCard
+              key={m.id}
+              medication={m}
+              groupId={groupId}
+              label={<span data-medication-role>{role && t(`medications.${role}`)}</span>}
+              data-medication-id={m.id}
+            >
+              <p className="text-muted text-sm" data-medication-summary>
+                {medicationSummaryLine(m, passes, words)}
+              </p>
+              <QuickTags
+                target="medication"
+                recordId={m.id}
+                label={medicationTitle(m)}
+                createdBy={m.createdBy}
+                max={ROW_CHIPS}
+                tags={tags.get(m.id) ?? NO_TAGS}
+                className="mt-1"
+              />
+            </MedicationCard>
+          );
+        })}
       </List>
     </Section>
   );

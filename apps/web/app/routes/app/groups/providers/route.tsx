@@ -5,6 +5,7 @@ import type { GroupRow } from "~/lib/timeline/timeline.sync";
 
 import type { ProvidersOutlet } from "./providerSheet";
 
+import { importText, providers as providersText } from "@caretook/data/i18n";
 import { activeTag } from "@caretook/data/schema";
 import { Import } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -14,9 +15,11 @@ import { useGroupRecordTags, useGroupTags } from "~/components/tags";
 import { Button, Page, PageHeader } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { sectionAccent } from "~/lib/app-shell/sectionAccents";
 import { directoryList, parseDirectoryFilters } from "~/lib/providers/providerDirectory";
-import { IMPORT_ACTION } from "~/lib/providers/importWording";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { PROVIDER_SHEET_STATE } from "~/lib/providers/providerSheetLink";
 import { sessionContext } from "~/lib/auth/session";
 import { useLiveQuery } from "~/lib/sync";
@@ -32,7 +35,7 @@ import { useProvidersView } from "./useProvidersView";
 // changes). Search (`?q=`), the type (`?type=`) and a tag (`?tag=`) live in the URL; the list is
 // filtered and ordered on the device (`lib/providers/providerDirectory.ts`).
 
-export const meta = () => [{ title: "Providers · Caretook" }];
+export const meta = () => [{ title: pageTitle(textOf(providersText)("title")) }];
 
 /**
  * Every provider in the group (not deleted), and the user's groups (for
@@ -70,6 +73,8 @@ export function shouldRevalidate({
 
 export default function Providers({ loaderData, params }: Route.ComponentProps) {
   const { groupId } = params;
+  const t = useText(providersText);
+  const importing = useText(importText);
   const group = useGroup();
   const { search } = useLocation();
   const filters = parseDirectoryFilters(search);
@@ -98,7 +103,7 @@ export default function Providers({ loaderData, params }: Route.ComponentProps) 
   return (
     <Page>
       <PageHeader
-        title="Providers"
+        title={t("title")}
         {...sectionAccent("providers", { easy: group.easyRole })}
         actions={
           <>
@@ -107,7 +112,7 @@ export default function Providers({ loaderData, params }: Route.ComponentProps) 
               <Button
                 size="sm"
                 icon={Import}
-                label={IMPORT_ACTION}
+                label={importing("action")}
                 to={appUrls.importProviders(groupId, search)}
                 state={PROVIDER_SHEET_STATE}
                 prefetch="render"
@@ -119,7 +124,7 @@ export default function Providers({ loaderData, params }: Route.ComponentProps) 
         }
         add={
           group.canWrite && {
-            label: "Add provider",
+            label: t("directory.add"),
             to: appUrls.newProvider(groupId, { search }),
             state: PROVIDER_SHEET_STATE,
             // Loaded ahead, so the sheet opens offline too.
