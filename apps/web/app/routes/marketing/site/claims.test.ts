@@ -111,6 +111,32 @@ describe("claims discipline", () => {
   });
 });
 
+describe("deleting your account", () => {
+  // People do it themselves in the app, so no passage on deleting sends them to us.
+  const toUs =
+    /\b(write|writing|email|message|contact|ask|tell)(ing)?( to)? us\b|contact page|we('ll| will) delete/i;
+  const sendsToUs = (text: string) => /\bdelet/i.test(text) && toUs.test(text);
+
+  it("never sends people to the contact page in home, the FAQ or About", () => {
+    const answers = faqItems.map((item) => [item.question, ...item.answer].join(" "));
+    for (const text of [...strings(homeContent), ...strings(faq), ...answers, ...strings(about)]) {
+      expect(sendsToUs(text), text).toBe(false);
+    }
+  });
+
+  it("catches a passage that does", () => {
+    expect(sendsToUs("Write to us from the contact page and we'll delete your account.")).toBe(true);
+    expect(sendsToUs("Delete your account in Settings.")).toBe(false);
+  });
+
+  it("names Settings in the FAQ's answer and home's promise", () => {
+    const answer = faqItems.find((item) => /\bdelete\b.*\bmy\b/i.test(item.question))?.answer.join(" ");
+    expect(answer).toContain("Settings");
+    const promise = homeContent.promise.items.find((item) => item.icon === "delete");
+    expect(promise?.body).toContain("Settings");
+  });
+});
+
 describe("the price promise", () => {
   it("is one sentence shared by home's price band and the FAQ's cost answer", () => {
     expect(homeContent.price.body).toBe(price.PRICE_PROMISE);

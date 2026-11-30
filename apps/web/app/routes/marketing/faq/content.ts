@@ -134,7 +134,8 @@ export const content = {
         {
           question: "How do I delete my data?",
           answer: [
-            "You can delete your data whenever you want. Write to us from the contact page and we'll delete your account and what's tied to it, and confirm when it's done.",
+            "You can delete your account yourself, any time you're online: open Settings, go to Account, and choose Delete account. Any care group only you are in is deleted with it. This can't be undone.",
+            'In care groups you share, the records you added stay for the other members, shown as added by "Former member". If you\'re the only owner of a shared group, first make someone else an owner or delete the group.',
           ],
         },
         {
