@@ -131,13 +131,15 @@ const messagesOf = (value: unknown, seen: Set<unknown>): string[] => {
 
 const seen = new Set<unknown>();
 /** The schemas of the folders in `ELSEWHERE`: their messages aren't a translated screen's. */
-const elsewhere = [admin, connectors, marketing, notifications].flatMap((module) => Object.values(module));
+const elsewhere = [admin, connectors, marketing, notifications].flatMap((module): unknown[] =>
+  Object.values(module),
+);
 /** Whether a message as it runs is on the list, its numbers filled in. */
 const unseen = (message: string) => message.replace(/[\d,]+/, "${}") in UNSEEN || message in UNSEEN;
 const given = [
   ...new Set(
     Object.values(schema)
-      .filter((value) => !(elsewhere as unknown[]).includes(value))
+      .filter((value) => !elsewhere.includes(value))
       .flatMap((value) => messagesOf(value, seen)),
   ),
 ];
