@@ -3,6 +3,7 @@
 import type { i18n, TFunction } from "i18next";
 import type { CatalogName, Namespace } from "@caretook/data/i18n";
 
+import { DEFAULT_LANGUAGE, parseLanguage, type Language } from "@caretook/data/language";
 import { common, createText, SOURCE_LANGUAGE } from "@caretook/data/i18n";
 
 /**
@@ -27,6 +28,9 @@ export const readRequestText = (read: typeof requestText) => {
 
 /** The instance this code runs under: the request's on the server, else the device's. */
 export const activeText = (): i18n => requestText() ?? deviceText;
+
+/** The language this code's words are in (for a component, `useLanguage`). */
+export const activeLanguage = (): Language => parseLanguage(activeText().language) ?? DEFAULT_LANGUAGE;
 
 /** Adds a namespace's English, once, so it ships with the screen that imports it. */
 export const register = (text: i18n, { ns, text: entries }: Namespace) => {

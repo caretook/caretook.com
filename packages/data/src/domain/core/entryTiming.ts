@@ -42,6 +42,7 @@ export const isTooFarAhead = (kind: string, occurredAt: string, now: Date, skewM
 // Calendar days in a zone (all-day entries)
 // ---------------------------------------------------------------------------
 
+// A machine format: en-CA is YYYY-MM-DD, whatever the language.
 const dateFormats = new Map<string, Intl.DateTimeFormat>();
 const dateFormat = (timeZone: string) => {
   let format = dateFormats.get(timeZone);

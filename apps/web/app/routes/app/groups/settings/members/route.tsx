@@ -27,6 +27,7 @@ import { isLinkIntent, linkAction, loadLinksAndRequests } from "./linkApi";
 import { loadMemberStatuses } from "./memberStatusApi";
 import { Members } from "./MembersList";
 import { PendingInvites } from "./PendingInvites";
+import { errorText } from "~/lib/i18n/errorText";
 
 // `…/settings/members`. Shared by web + native. Members and roles come from
 // the device's local copy (live, so they work offline and follow other
@@ -127,7 +128,7 @@ const memberRefusal = (e: unknown): string | null => {
   const code = (e.data as { code?: unknown } | undefined)?.code;
   if (typeof code !== "string" || !code.startsWith("careGroupMemberService:")) return null;
   if (code === "careGroupMemberService:notFound") return "That person is no longer in this care group.";
-  return e.message;
+  return errorText(e);
 };
 
 export default function GroupMembers({ loaderData }: Route.ComponentProps) {

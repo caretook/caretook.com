@@ -3,6 +3,8 @@ import type { To } from "react-router";
 import { X } from "lucide-react";
 import { Link } from "react-router";
 import { buttonClass } from "./buttonClass";
+import { common } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
 
 /**
  * A chip that stands for something (a linked provider): a link to it, or
@@ -34,6 +36,7 @@ export function ChipList({
   chips: readonly ListChip[];
   className?: string;
 }) {
+  const t = useText(common);
   return (
     <ul aria-label={label} className={`flex flex-wrap items-center gap-1.5 ${className}`}>
       {chips.map((chip) => (
@@ -51,8 +54,8 @@ export function ChipList({
           {chip.onRemove && (
             <button
               type="button"
-              aria-label={chip.removeLabel ?? `Remove ${chip.label}`}
-              title={chip.removeLabel ?? `Remove ${chip.label}`}
+              aria-label={chip.removeLabel ?? t("kit.remove", { label: chip.label })}
+              title={chip.removeLabel ?? t("kit.remove", { label: chip.label })}
               onClick={chip.onRemove}
               className={`${buttonClass({ variant: "ghost", size: "xs", shape: "round" })} mr-1`}
             >

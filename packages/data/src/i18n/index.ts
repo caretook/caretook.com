@@ -10,18 +10,20 @@ import type { AnyTranslation } from "./namespace";
 export { createText } from "./create";
 export { auth } from "./en/auth";
 export { common } from "./en/common";
+export { labels } from "./en/labels";
+export { messageKey } from "./messageKey";
 export { defineNamespace, SOURCE_LANGUAGE } from "./namespace";
 export type { CatalogName, Catalogs } from "./types";
 export type { AnyTranslation, Namespace, Review, Text, Translated, Translation } from "./namespace";
 
 /** The namespaces that load together. */
-export type TextGroup = "public";
+export type TextGroup = "public" | "app";
 
 const LOADERS: Record<
   Exclude<Language, "en">,
   Record<TextGroup, () => Promise<{ default: readonly AnyTranslation[] }>>
 > = {
-  es: { public: () => import("./es/text-es-public") },
+  es: { public: () => import("./es/text-es-public"), app: () => import("./es/text-es-app") },
 };
 
 /** One group's translations, from their chunk. English needs none: it comes with the screens. */

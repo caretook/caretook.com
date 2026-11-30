@@ -5,6 +5,7 @@ import { formString } from "../core/form";
 import { callAction, mailtoHref, mapsHref, textAction } from "../providers/contactActions";
 import type { SharedContact } from "@caretook/data/domain";
 import { SHARED_FIELDS } from "@caretook/data/domain";
+import { labels } from "@caretook/data/i18n";
 
 // Members' contact details on a group's Members page (profiles): what each
 // member shares with the group (the synced `member_contact_share` row) as
@@ -12,11 +13,7 @@ import { SHARED_FIELDS } from "@caretook/data/domain";
 // so web:unit tests it.
 
 /** What each shareable field is called. */
-export const SHARED_FIELD_LABELS: Record<SharedField, string> = {
-  phones: "Phone numbers",
-  email: "Contact email",
-  address: "Address",
-};
+export const SHARED_FIELD_LABELS: Record<SharedField, string> = labels.text.sharedField;
 
 /** Below the choices: where the values come from, and that nothing else is shown. */
 export const SHARING_HELP = "Only what you tick is shown to this group. Your sign-in email is never shown.";

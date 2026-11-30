@@ -1,0 +1,50 @@
+import { ORPCError } from "@orpc/client";
+import { timeZoneZSchema } from "@caretook/data/schema";
+import { beforeAll, describe, expect, it } from "vitest";
+import { errorText, messageText } from "./errorText";
+import { applyLanguage } from "./language";
+
+beforeAll(async () => {
+  await applyLanguage("es");
+  await applyLanguage("en");
+});
+
+const refused = (code: string, message: string) =>
+  new ORPCError("CONFLICT", { status: 409, message, data: { code } });
+
+describe("errorText", () => {
+  it("is a known code's words in Spanish, whatever its message", () => {
+    const e = refused("medicationPassService:nameTaken", "worded otherwise");
+    expect(errorText(e, "es")).toBe("Otra ronda ya tiene ese nombre");
+    expect(errorText(e, "en")).toBe("worded otherwise");
+  });
+
+  it("is the server's message for a code it doesn't know", () => {
+    expect(errorText(refused("newService:newCode", "Not known yet"), "es")).toBe("Not known yet");
+  });
+
+  it("is the generic line for a 500, in the language asked for", () => {
+    const e = new ORPCError("INTERNAL_SERVER_ERROR", { message: "boom" });
+    expect(errorText(e, "es")).toBe("Algo salió mal");
+    expect(errorText(e, "en")).toBe("Something went wrong");
+  });
+});
+
+describe("messageText", () => {
+  const unknownZone = timeZoneZSchema.safeParse("Nowhere").error?.issues[0]?.message ?? "";
+
+  it("is a schema's message in Spanish, and as it is in English", () => {
+    expect(messageText(unknownZone, "es")).toBe("Zona horaria desconocida");
+    expect(messageText(unknownZone, "en")).toBe("Unknown time zone");
+  });
+
+  it("knows a limit's message, with its number", () => {
+    expect(messageText("Too big: expected string to have <=3 characters", "es")).toBe(
+      "3 caracteres como máximo",
+    );
+  });
+
+  it("leaves a message it doesn't know", () => {
+    expect(messageText("Something new", "es")).toBe("Something new");
+  });
+});

@@ -17,44 +17,19 @@ import { timeInZone } from "../../../domain/core/zonedDay";
 import { isPassSlot, slotKey } from "./medication";
 import { passLabel, passTimingText, scheduleHasPass, scheduleWithPasses, sortPasses } from "./medicationPass";
 import { intervalText } from "./intervalRule";
+import { labels } from "../../../i18n/en/labels";
 
 // How medications, their schedules, doses and changes read on screen: the
 // list, the medication page and its history (and later the timeline's rows,
 // Today and the printout). Pure: no React or database here; web:unit tests it.
 
-export const FORM_LABELS: Record<MedicationForm, string> = {
-  tablet: "Tablet",
-  capsule: "Capsule",
-  liquid: "Liquid",
-  injection: "Injection",
-  patch: "Patch",
-  inhaler: "Inhaler",
-  drops: "Drops",
-  cream: "Cream",
-  other: "Other",
-};
+export const FORM_LABELS: Record<MedicationForm, string> = labels.text.medicationForm;
 
-export const STATUS_LABELS: Record<MedicationStatus, string> = {
-  current: "Current",
-  completed: "Completed",
-  discontinued: "Discontinued",
-};
+export const STATUS_LABELS: Record<MedicationStatus, string> = labels.text.medicationStatus;
 
-export const STOP_REASON_LABELS: Record<MedicationStopReason, string> = {
-  sideEffects: "Side effects",
-  ineffective: "Not working",
-  prescriberStopped: "Prescriber stopped it",
-  other: "Other reason",
-};
+export const STOP_REASON_LABELS: Record<MedicationStopReason, string> = labels.text.stopReason;
 
-const FIELD_LABELS: Record<MedicationTrackedField, string> = {
-  name: "name",
-  strength: "strength",
-  form: "form",
-  dose: "dose",
-  directions: "directions",
-  schedule: "schedule",
-};
+const FIELD_LABELS: Record<MedicationTrackedField, string> = labels.text.medicationField;
 
 /** A schedule time ("08:00") as it reads: "8:00", "20:00". */
 export const clockTime = (time: string) => time.replace(/^0(\d:)/, "$1");
@@ -216,11 +191,7 @@ export const stoppedText = (
 // Doses and changes
 // ---------------------------------------------------------------------------
 
-const DOSE_STATUS_LABELS: Record<DoseDetails["status"], string> = {
-  given: "Given",
-  skipped: "Skipped",
-  refused: "Refused",
-};
+const DOSE_STATUS_LABELS: Record<DoseDetails["status"], string> = labels.text.doseStatus;
 
 /** What a dose entry says: "Given 1 tablet", "Skipped", "Refused". */
 export const doseText = ({ status, amount }: Pick<DoseDetails, "status" | "amount">) =>

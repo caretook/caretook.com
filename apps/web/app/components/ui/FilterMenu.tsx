@@ -7,6 +7,8 @@ import { ChipGroup } from "./ChipGroup";
 import { filterButtonName, filterChips, filterCount, filterMenuEntries } from "./filterModel";
 import { Menu } from "./Menu";
 import { CIRCLE, COUNT_BADGE } from "./styles";
+import { common } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
 
 /** What both parts take: the same data, so the button and the chips always agree. */
 export type FilterMenuProps = {
@@ -36,12 +38,15 @@ const X_ICON = <X className="size-3.5" aria-hidden="true" />;
  * beneath by the screen.
  */
 export function FilterMenu({ label, sections, clear, className = "" }: FilterMenuProps) {
+  const t = useText(common);
   const navigate = useNavigate();
   const count = filterCount(sections);
   const name = filterButtonName(count);
   const items = useMemo(
     () => filterMenuEntries(sections, clear, (search) => void navigate({ search }, NAVIGATION)),
-    [sections, clear, navigate],
+    // `t` changes with the language, which the menu's own item is in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sections, clear, navigate, t],
   );
   return (
     <Menu
@@ -73,7 +78,10 @@ export function FilterMenu({ label, sections, clear, className = "" }: FilterMen
  * Nothing on, no row.
  */
 export function FilterMenuChips({ sections, chips: extra, className = "" }: FilterMenuProps) {
+  const t = useText(common);
   const chips = filterChips(sections, extra).map((chip) => ({ ...chip, trailing: X_ICON }));
   if (chips.length === 0) return null;
-  return <ChipGroup label="Filters on" replace preventScrollReset links={chips} className={className} />;
+  return (
+    <ChipGroup label={t("kit.filtersOn")} replace preventScrollReset links={chips} className={className} />
+  );
 }
