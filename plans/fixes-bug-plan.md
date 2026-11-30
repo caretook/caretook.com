@@ -15,12 +15,12 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State                                                 | Merge |
-| ----- | ------ | ----------------------------------------------------- | ----- |
-| 130   | B-1194 | in flight (agent on opus)                             |       |
-| 131   | B-1195 | waits for 130                                         |       |
-| 132   | B-1198 | handed off cf6cea158, waits its turn                  |       |
-| 133   | B-1191 | handed off 4d36b6315, sent back (no `sending` change) |       |
+| Slice | Item   | State                                                 | Merge     |
+| ----- | ------ | ----------------------------------------------------- | --------- |
+| 130   | B-1194 | merged                                                | 36876cfc1 |
+| 131   | B-1195 | in flight (agent on opus)                             |           |
+| 132   | B-1198 | handed off cf6cea158, waits its turn                  |           |
+| 133   | B-1191 | handed off 4d36b6315, sent back (no `sending` change) |           |
 
 **Wave 46 landed** (2026-11-29): PR #461 (dev 5e42cb9bc), Codex out of credits (--no-review), CI integration green (run 46324546446) + on the synced tip 00ec9259 (run 46325077968); no browser checks needed; to-test `2026-11-29-1851-fixes-bug.md`. B-1164 done (slice 115 merged 9e77e1670: `tools/textIds.ts`, nine tools), B-1165 done (slice 116 merged 045a64778: alternatives in `tsTerm`, stop-word guard after a send-back). Search and connectors docs folded. Slice worktrees removed. Slice 116's agent disclosed a stray `tail` of other tasks' output, saved by the harness as a 64 MB file in the old session's `tool-results` (path in the report); left for the user.
 
@@ -35,6 +35,8 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 **Next:** wave 51 is running: 130, 132, 133 on opus; 131 starts when 130 is merged (same file). Synced check at the start: dev needs no merge. Slice 131 stays out of `linkSignUpUses.ts` (data-rights-2 changes it).
 
 **Wave 51, for the report:** slice 133's agent had one Bash call denied ("Undermining Oversight": a sed, a masked print of `packages/data/.env.test.local`, a grep, `risa test-db use` and a direct vitest run in one call). Not retried by anyone; it then ran its instructed `risa check` (green). So its failing-test-first was never run (B-1191 confirmed by reading only) and the purge's index use is unmeasured.
+
+Slice 130's agent ran one bare `vitest --project integration` on its test file (it doesn't know which test database that cleared: its own or the main checkout's on :5435; test databases only), then a combined command that printed env files was blocked by a deny rule (`.loops/fixes-bug/packages/data/.env.test.local`); not retried. For the report, with what `globalSetup.ts` says.
 
 **Held:** B-1173 waits (a marker row needs a migration and a live step of the user's); B-750, B-752 (ci-flakes); B-1046 open for report 2. A denied agent edit goes to the user, never to another agent or route. `risa browser` takes one check per call; `risa serve fixes-bug --restart` needs the name.
 
