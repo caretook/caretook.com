@@ -6,9 +6,12 @@
 
 **From the user**
 
+- 2026-11-30 (relayed by the backlog session): "tell Freeman to hold after slices merge or whenever it makes sense so we can finish risa upgrade to private repo safely."
 - 2026-11-30 (start prompt): "Landing mode: run everything through." "the user asked for the whole plan to run without prompting."
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
+
+**HOLD (from the user, above):** merge wave 14's four slices as they hand off, commit _Status_, then stop: no CI run, PR, landing, rotation or new slice until the backlog session says the hold is lifted. At the hold, message it: the tip, what is in flight, uncommitted work, unsaved plan edits.
 
 **Now (2026-11-30): wave 14 running: slices 19, 20, 21, 59 started, one background agent each (opus).** Boundary done: nothing in the inbox, no new i18n items, tip e8e1978dc equals dev plus its own docs; 882c5d9d3 (Risa v0.5.0) is on local dev, not on origin: `risa pr` pushes it (the backlog session: the normal flow). Waves 1 to 13 are in `dev`. B-1230 (CI's components-5 took 359 s of 360): the backlog session is asking the user (fixes-tooling cannot start while i18n runs alone); a run that fails on time alone with every test passing goes to that session, never raise the cutoff. B-1232: a fresh stack's first browser check fails (PowerSync). Asks are read by Adm Marcus's session (`risa asks --go-between`). B-209 stays claimed until slice 11 merges; B-378 goes with slice 11. Spanish review list for B-378: the carried notes, safety wording first (slice 17's). **Room in `app`:** 59 moves `suggestionText` and its words out of `periodDisplay.ts` and `periodShell` (into `carePeriods`) first, and puts the layout's words at the end of `frame`; the others aim for 0 and at most 250 B.
 
