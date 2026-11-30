@@ -258,9 +258,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1203 | bug | triaged | data-rights-3 |  | After an account is deleted, another signed-in device with unsent changes may keep its closed local copy with no owner left to reopen it |
 | B-1204 | change | triaged | data-rights-3 |  | No integration test calls account.delete and account.deleteBlockers through the router (only the service and the card are tested) |
 | B-1207 | bug | triaged | data-rights-3 |  | Group deletion mail leftovers: a non-sensitive row in sending keeps its body until the purge, a batch already claimed can still send once, and the purge's undated statement was never EXPLAINed |
-| B-1230 | bug | triaged | fixes-tooling |  | CI component shards run close to their 360 s cutoff: a run with every test passing can fail on time |
+| B-1230 | bug | landed | fixes-tooling |  | CI component shards run close to their 360 s cutoff: a run with every test passing can fail on time |
 | B-1231 | bug | triaged | fixes-bug |  | Settings saves aren't queued: two quick changes can reach the server out of order and keep the older, and a save refused for a lost session says it couldn't be saved yet is sent after the next sign-in |
 | B-1232 | bug | triaged | fixes-tooling |  | A fresh slice stack's first browser check fails: PowerSync answers 500 PSYNC_S2302 'No sync config available' |
+| B-1233 | chore | inbox |  |  | ops/data-copies.md is stale: it says soft deletes keep content and that the AI vendors aren't built |
 
 ## Items
 
@@ -1077,10 +1078,10 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 
 ### B-1230 · bug · CI component shards run close to their 360 s cutoff: a run with every test passing can fail on time
 
-- status: triaged
+- status: landed
 - prd: fixes-tooling
 - owner:
-- commit:
+- commit: cc623bc3e
 
 - 2026-11-30 (prd/i18n): Seen on prd/i18n run 46393929014 (tip d792c2f5, 2026-11-30): components-5, 61 files and 649 tests all passed, step 362 s against the 360 s cutoff (aim 300 s); shards 3 and 4 warned at 310 and 339 s. Whole-job shard times over the five CI runs before it (job seconds, not the step's): 226 to 380, varying by runner. Cause not established: runner noise or growth in the suite. Slowest file in that shard: timelineHeader.browser.test.tsx, listed twice at 44 s and 43 s.
 - 2026-11-30 (prd/i18n): prd/i18n run 46412051328 (2026-11-30, tip 1b1a813a): every test passed; components-1 327 s, components-2 341 s, components-4 301 s, all past the 300 s aim.
@@ -1103,3 +1104,12 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 - commit:
 
 - 2026-11-30 (prd/i18n): Seen 2026-11-30 on three fresh stacks in i18n's slices 49 (live-notes, once) and 50 (sign-in, twice; the second stack's PowerSync log ended with PSYNC_S1141 'Publication powersync does not exist'). Only the no-console-errors assertion failed; not confirmed on the base. The same checks pass on the integration stack. Probable: the stack reports up before PowerSync has its sync config and publication; cause not verified.
+
+### B-1233 · chore · ops/data-copies.md is stale: it says soft deletes keep content and that the AI vendors aren't built
+
+- status: inbox
+- prd:
+- owner:
+- commit:
+
+- 2026-11-30 (Robert Bo Davis): From the inbox: From the 2026-11-30 check of plans/security-review.md against the code: the AI vendors row and the S-1 lines (Postgres, devices, 'Deleted when you ask') no longer match what data-rights and the assistant built; the 'to confirm' cells (Neon, PowerSync, Resend, Vercel consoles) are still blank. Reread the code before rewriting a promise. (inbox key 0b0deb2705e7)
