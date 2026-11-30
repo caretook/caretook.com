@@ -193,6 +193,24 @@ describe("the notes", () => {
   });
 });
 
+/** The deleted notice's way out, where focus goes once what had it is gone. */
+const NOTICE_LINK = () => document.querySelector<HTMLElement>('main [role="alert"] a');
+const focusIsOnNotice = () =>
+  expect.poll(() => !!NOTICE_LINK() && document.activeElement === NOTICE_LINK()).toBe(true);
+/** Once the page is still and a restore of focus has had its frames (React Aria's one, the sheet's two). */
+const focusSettles = async (device: { settle: () => Promise<unknown> }) => {
+  await device.settle();
+  for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame);
+};
+/** Whether focus was ever on the deleted notice, from here on. */
+const watchNotice = () => {
+  let was = false;
+  const look = (e: FocusEvent) => (was ||= !!(e.target as Element).closest('main [role="alert"]'));
+  document.addEventListener("focusin", look);
+  onTestFinished(() => document.removeEventListener("focusin", look));
+  return () => was;
+};
+
 describe("deleted by someone else", () => {
   const TITLE = "Lisinopril 10 mg";
   /** Someone else's delete of it, arriving as a sync would bring it. */
@@ -253,6 +271,10 @@ describe("deleted by someone else", () => {
             },
       ),
     });
+    // Nothing had focus, so nothing lost it.
+    await expect.element(page.getByText("This medication was deleted.")).toBeVisible();
+    await focusSettles(device);
+    expect(document.activeElement).toBe(document.body);
     await saysDeleted(device);
   });
 
@@ -274,6 +296,83 @@ describe("deleted by someone else", () => {
       await saysDeleted(device);
     },
   );
+
+  test("with Edit focused: focus goes to the notice's link", async () => {
+    const device = await openAsWriter();
+    (await found(edit)).focus();
+    await device.sync([deletedByAnother]);
+    await focusIsOnNotice();
+    await focusSettles(device);
+    await focusIsOnNotice();
+  });
+
+  test("with the notes editor focused: focus goes to the notice's link", async () => {
+    const device = await openAsWriter();
+    const editor = await found(NOTES);
+    editor.focus();
+    expect(document.activeElement).toBe(editor);
+    await device.sync([deletedByAnother]);
+    await focusIsOnNotice();
+  });
+
+  test("with the ⋯ menu open: focus goes to the notice's link", async () => {
+    const device = await openAsWriter();
+    await userEvent.click(await found(menu));
+    await found(() => menuItem("Delete"));
+    await waitUntil(() => document.activeElement?.closest('[role="menu"]'), "focus in the menu");
+    await device.sync([deletedByAnother]);
+    await focusIsOnNotice();
+    await focusSettles(device);
+    await focusIsOnNotice();
+  });
+
+  test.each(["Delete", "Mark completed", "Discontinue…"])(
+    "with the %s dialog open: focus goes to the notice's link",
+    async (item) => {
+      const device = await openAsWriter();
+      await pageAction(TITLE, item);
+      await waitUntil(() => dialogButton("Cancel"), "the dialog");
+      await waitUntil(() => OPEN_DIALOG()?.contains(document.activeElement), "focus in the dialog");
+      await device.sync([deletedByAnother]);
+      await focusIsOnNotice();
+      await focusSettles(device);
+      await focusIsOnNotice();
+    },
+  );
+
+  test("with a control that stays focused (Back): focus stays on it", async () => {
+    const device = await openAsWriter();
+    (await found(edit)).focus();
+    const stays = await found(() => document.querySelector<HTMLElement>("main a"));
+    stays.focus();
+    await device.sync([deletedByAnother]);
+    await expect.element(page.getByText("This medication was deleted.")).toBeVisible();
+    await focusSettles(device);
+    expect(document.activeElement).toBe(stays);
+  });
+
+  test("with nothing focused since it opened: nothing moves", async () => {
+    const device = await openAsWriter();
+    await device.sync([deletedByAnother]);
+    await expect.element(page.getByText("This medication was deleted.")).toBeVisible();
+    await focusSettles(device);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  test("with a control of the app's frame focused: focus stays on it", async () => {
+    const device = await open(medicationUrl(LISINOPRIL.id), { role: "caretaker", frame: true });
+    await waitUntil(onPage, "the page");
+    (await found(edit)).focus();
+    const nav = await found(() =>
+      [...document.querySelectorAll<HTMLElement>("nav a")].find((a) => a.checkVisibility()),
+    );
+    nav.focus();
+    expect(document.activeElement).toBe(nav);
+    await device.sync([deletedByAnother]);
+    await expect.element(page.getByText("This medication was deleted.")).toBeVisible();
+    await focusSettles(device);
+    expect(document.activeElement).toBe(nav);
+  });
 
   // The actions are gone by the time each of these answers arrives.
   const heldAnswer = async () => {
@@ -339,10 +438,12 @@ describe("deleted by someone else", () => {
 
   test("a delete made here, the row first: the page leaves for the list, and the answer after does nothing", async () => {
     const { device, answer } = await heldAnswer();
+    const noticed = watchNotice();
     await pageAction(TITLE, "Delete");
     await userEvent.click(await found(() => dialogButton("Delete")));
     await expect.poll(device.location).toBe(LIST);
     await answer();
+    expect(noticed()).toBe(false);
     expect(device.location()).toBe(LIST);
     expect(OPEN_DIALOG()).toBeNull();
   });
