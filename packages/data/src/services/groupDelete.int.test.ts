@@ -165,6 +165,14 @@ const mailState = async (id: string) => {
   return row;
 };
 
+const rowOf = async (id: string) => {
+  const [row] = await getDb()
+    .select()
+    .from(notificationOutboxSchema)
+    .where(eq(notificationOutboxSchema.id, id));
+  return row!;
+};
+
 const sentAtOf = async (id: string) => {
   const [row] = await getDb()
     .select({ sentAt: notificationOutboxSchema.sentAt })
@@ -313,6 +321,99 @@ describe("deleting a care group", () => {
     expect(Math.abs(Date.now() - new Date(sentAt!).getTime())).toBeLessThan(5 * 60_000);
     expect(await sentAtOf(other)).toBeNull();
   });
+
+  it("empties skipped mail's body, whatever its kind, and changes nothing else about it", async () => {
+    const { u, groupId, name } = await setup();
+    const reminder = await queueMail(`reminder:${u.owner.user.id}:${groupId}:entry:${randomUUID()}:60:x`);
+    const linked = await queueMail(`joinApproved:${randomUUID()}:x`, `Open /app/groups/${groupId}`);
+    const before = await Promise.all([reminder, linked].map(rowOf));
+
+    ok(await careGroupService.remove(u.owner.ctx, { groupId, confirmName: name }));
+
+    for (const row of before) {
+      const { sentAt, updatedAt, ...after } = await rowOf(row.id);
+      const { sentAt: _sentAt, updatedAt: _updatedAt, ...rest } = row;
+      expect(after).toEqual({ ...rest, status: "skipped", lastError: "groupDeleted", html: "", text: "" });
+      expect(sentAt).not.toBeNull();
+      expect(updatedAt).not.toBeNull();
+    }
+  });
+
+  it("leaves mail being sent as sending and expired, its body whole, and another group's alone", async () => {
+    const { u, groupId, name } = await setup();
+    const other = await setup();
+    const keyFor = (group: string) => `reminder:${u.owner.user.id}:${group}:entry:${randomUUID()}:60:x`;
+    const sending = async (group: string, expiresAt: string | null) => {
+      const id = await queueMail(keyFor(group));
+      await getDb()
+        .update(notificationOutboxSchema)
+        .set({ status: "sending", attempts: 1, claimedAt: sql`now()`, expiresAt })
+        .where(eq(notificationOutboxSchema.id, id));
+      return id;
+    };
+    const past = new Date(Date.now() - 3_600_000).toISOString();
+    const ahead = new Date(Date.now() + 3_600_000).toISOString();
+    const undated = await sending(groupId, null);
+    const later = await sending(groupId, ahead);
+    const earlier = await sending(groupId, past);
+    const theirs = await sending(other.groupId, ahead);
+    const theirsBefore = await rowOf(theirs);
+
+    ok(await careGroupService.remove(u.owner.ctx, { groupId, confirmName: name }));
+
+    for (const id of [undated, later, earlier]) {
+      const row = await rowOf(id);
+      expect(row).toMatchObject({ status: "sending", lastError: null, sentAt: null });
+      expect(row.text).not.toBe("");
+      const [{ over } = { over: false }] = await getDb()
+        .select({ over: sql<boolean>`${notificationOutboxSchema.expiresAt} <= now()` })
+        .from(notificationOutboxSchema)
+        .where(eq(notificationOutboxSchema.id, id));
+      expect(over).toBe(true);
+    }
+    // An expiry already past stays as it was.
+    expect(new Date((await rowOf(earlier)).expiresAt!).toISOString()).toBe(past);
+    expect(await rowOf(theirs)).toEqual(theirsBefore);
+  });
+
+  it("skips what goes back to pending, and expires what is claimed, while the deletion waits for the row", async () => {
+    for (const [from, to] of [
+      ["sending", "pending"],
+      ["pending", "sending"],
+    ] as const) {
+      const { u, groupId, name } = await setup();
+      const id = await queueMail(`reminder:${u.owner.user.id}:${groupId}:entry:${randomUUID()}:60:x`);
+      await getDb()
+        .update(notificationOutboxSchema)
+        .set({ status: from })
+        .where(eq(notificationOutboxSchema.id, id));
+      let removing: Promise<unknown> | undefined;
+      await getDb().transaction(async (tx) => {
+        await tx
+          .update(notificationOutboxSchema)
+          .set({ status: to })
+          .where(eq(notificationOutboxSchema.id, id));
+        const [me] = (await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`)).rows;
+        removing = careGroupService.remove(u.owner.ctx, { groupId, confirmName: name });
+        await expect
+          .poll(
+            async () =>
+              (
+                await getDb().execute(
+                  sql`SELECT 1 FROM pg_stat_activity WHERE ${me!.pid}::int = ANY(pg_blocking_pids(pid))`,
+                )
+              ).rows.length,
+            { timeout: 5_000 },
+          )
+          .toBe(1);
+      });
+      expect(codeOf(await removing)).toBe("ok");
+      const row = await rowOf(id);
+      expect(row.status).toBe(to === "pending" ? "skipped" : "sending");
+      expect(row.text === "").toBe(to === "pending");
+      expect(row.expiresAt === null).toBe(to === "pending");
+    }
+  }, 20_000);
 
   it("skips the group's waiting join mail, a decline included, and leaves another group's alone", async () => {
     const { u, groupId, name } = await setup();
