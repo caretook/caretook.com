@@ -1,10 +1,16 @@
+import type { NewCareGroupInput } from "@caretook/data";
+
 import { hashPassword } from "better-auth/crypto";
 import { eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  accessCodeRedemptionSchema,
   accessCodeSchema,
   accessCodeService,
   accountSchema,
+  appSettingModel,
+  appSettingSchema,
+  appSettingService,
   careGroupInviteSchema,
   careGroupInviteService,
   careGroupMemberSchema,
@@ -13,9 +19,11 @@ import {
   isError,
   notificationOutboxSchema,
   sessionSchema,
+  SYSTEM_USER,
   userSchema,
   userService,
   verificationSchema,
+  withTransaction,
 } from "@caretook/data";
 import { setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
 import { createGroup, createUser, ok, system } from "../../data/test/fixtures";
@@ -935,5 +943,363 @@ describe("sign-up by inbox", () => {
     expect(answers.some((a) => isError(a))).toBe(false);
     expect(await inboxCount(dotted)).toBe(1);
     expect(answers.filter((a) => !isError(a) && a.id !== null)).toHaveLength(1);
+  });
+});
+
+describe("an invite sign-up's account and password", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const NAME = "Robin Example";
+  /** Every statement on a connection goes through `around`, in a transaction or not. */
+  const onQuery = async (around: (sql: string, run: () => unknown, args: unknown[]) => unknown) => {
+    const client = await getDb().$client.connect();
+    const proto = Object.getPrototypeOf(client) as { query: (...args: unknown[]) => unknown };
+    client.release();
+    const real = proto.query;
+    vi.spyOn(proto, "query").mockImplementation(function (this: unknown, ...args: unknown[]) {
+      const [config] = args;
+      const text = typeof config === "string" ? config : (config as { text: string }).text;
+      return around(text, () => real.apply(this, args), args);
+    });
+  };
+
+  /** The next credential write fails as `error`; later ones run. */
+  const failNextCredential = async (error: Error) => {
+    const failed: string[] = [];
+    await onQuery((text, run, args) => {
+      if (failed.length || !text.startsWith('insert into "account"')) return run();
+      failed.push(text);
+      const callback = args.at(-1);
+      if (typeof callback !== "function") return Promise.reject(error);
+      process.nextTick(callback, error);
+    });
+    return failed;
+  };
+
+  /** Two account inserts wait for each other, so both sign-ups are past the lookup. */
+  const meetAtInsert = async () => {
+    let arrived = 0;
+    let open = () => {};
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    await onQuery((text, run) => {
+      if (!text.startsWith('insert into "user"')) return run();
+      if (++arrived === 2) open();
+      return gate.then(run);
+    });
+    return () => arrived;
+  };
+
+  const emailInvite = async (email: string) => {
+    const owner = await createUser("atomic-owner");
+    const { group } = await createGroup(owner);
+    const invite = { groupId: group.id, email, role: "caretaker", attested: true } as const;
+    return ok(await careGroupInviteService.createEmail(owner.ctx, invite)).token;
+  };
+  const linkInvite = async () => {
+    const owner = await createUser("atomic-owner");
+    const { group } = await createGroup(owner);
+    return ok(await careGroupInviteService.createLink(owner.ctx, { groupId: group.id, role: "viewer" }))
+      .token;
+  };
+  const signUp = (token: string, email: string) =>
+    signUpWithTicket(
+      { ticket: { kind: "invite", token, legal: true }, name: ` ${NAME} `, email, password: PASSWORD },
+      { clientIp: randomIp() },
+    );
+  const accounts = async (email: string) =>
+    getDb()
+      .select({ user: userSchema, account: accountSchema })
+      .from(userSchema)
+      .leftJoin(accountSchema, eq(accountSchema.userId, userSchema.id))
+      .where(eq(userSchema.emailKey, emailKey(email)));
+
+  const failures = [
+    ["a lost connection", () => new Error("connection lost")],
+    [
+      "another unique key",
+      () =>
+        Object.assign(new Error("duplicate key"), {
+          code: "23505",
+          constraint: "account_provider_account_unique",
+        }),
+    ],
+  ] as const;
+  const cases = (["email invite", "link"] as const).flatMap((kind) =>
+    failures.map(([what, error]) => ({ kind, what, error })),
+  );
+
+  it.each(cases)(
+    "$kind: a failed password write ($what) leaves no account, and a second try signs up",
+    async ({ kind, error }) => {
+      const email = unknownEmail();
+      const byEmail = kind === "email invite";
+      const token = byEmail ? await emailInvite(email) : await linkInvite();
+      const failed = await failNextCredential(error());
+
+      const answer = await signUp(token, email.toUpperCase());
+      expect(failed).toHaveLength(1);
+      expect(isError(answer) && answer.code).toBe("db:transaction");
+      expect(await accounts(email)).toEqual([]);
+
+      const again = ok(await signUp(token, email.toUpperCase()));
+      expect(again).toEqual({ id: expect.any(String) as string, email, emailVerified: byEmail });
+      const rows = await accounts(email);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.user).toMatchObject({
+        id: again.id,
+        email,
+        name: NAME,
+        emailVerified: byEmail,
+        role: "member",
+        twoFactorEnabled: false,
+        createdBy: SYSTEM_USER.id,
+        updatedBy: SYSTEM_USER.id,
+      });
+      expect(rows[0]!.account).toMatchObject({ providerId: "credential", accountId: again.id });
+
+      if (!byEmail) {
+        // Unconfirmed: the password is right, and sign-in waits for the emailed link.
+        expect((await signIn(email)).status).toBe(403);
+        await getDb().update(userSchema).set({ emailVerified: true }).where(eq(userSchema.email, email));
+      }
+      expect((await signIn(email)).status).toBe(200);
+    },
+  );
+
+  it.each(["email invite", "link"] as const)(
+    "%s: a failure that isn't the unique email key is an error, even if the inbox has an account by then",
+    async (kind) => {
+      const email = unknownEmail();
+      const token = kind === "email invite" ? await emailInvite(email) : await linkInvite();
+      let failed = 0;
+      await onQuery(async (text, run) => {
+        if (failed || !text.startsWith('insert into "user"')) return run();
+        failed++;
+        await getDb()
+          .insert(userSchema)
+          .values({ email, createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id });
+        throw new Error("connection lost");
+      });
+      const answer = await signUp(token, email);
+      expect(failed).toBe(1);
+      expect(isError(answer) && answer.code).toBe("baseModel:create");
+    },
+  );
+
+  it.each(["email invite", "link"] as const)(
+    "%s: two sign-ups at once with one address make one account with a password",
+    async (kind) => {
+      const byEmail = kind === "email invite";
+      const email = unknownEmail();
+      const tokens = byEmail
+        ? [await emailInvite(email), await emailInvite(email)]
+        : [await linkInvite(), await linkInvite()];
+      const arrived = await meetAtInsert();
+      const answers = await Promise.all(tokens.map((token) => signUp(token, email)));
+      expect(arrived()).toBe(2);
+
+      const made = answers.filter((a) => !isError(a) && a.id !== null);
+      const other = answers.filter((a) => isError(a) || a.id === null);
+      expect([made.length, other.length]).toEqual([1, 1]);
+      if (byEmail) expect(other[0]).toMatchObject({ code: "ticket:accountExists" });
+      else expect(other[0]).toEqual({ id: null, email, emailVerified: false });
+
+      const rows = await accounts(email);
+      expect(rows.map((row) => row.account?.providerId)).toEqual(["credential"]);
+      expect((await signIn(email)).status).toBe(byEmail ? 200 : 403);
+    },
+  );
+
+  it("link: two sign-ups at once with two aliases make one account with a password", async () => {
+    const token = await linkInvite();
+    const email = unknownEmail();
+    const alias = email.replace("@", "+care@");
+    const arrived = await meetAtInsert();
+    const answers = (await Promise.all([signUp(token, email), signUp(token, alias)])).map(ok);
+    expect(arrived()).toBe(2);
+    expect(answers.map((a) => a.email)).toEqual([email, alias]);
+    expect(answers.filter((a) => a.id === null)).toHaveLength(1);
+    expect((await accounts(email)).map((row) => row.account?.providerId)).toEqual(["credential"]);
+  });
+
+  describe("through an access code", () => {
+    const group = { recipientName: "Rowan Example", timeZone: "America/Denver" };
+    const createCode = async ({ maxUses }: { maxUses?: number } = {}) => {
+      const staff = await createUser("atomic-staff", "admin");
+      const input = { label: "Atomic test", expiresInDays: 7, maxUses };
+      return { staff, ...ok(await accessCodeService.create(staff.ctx, input)) };
+    };
+    const codeSignUp = (code: string, email: string, ownGroup: NewCareGroupInput = group) =>
+      signUpWithTicket(
+        {
+          ticket: { kind: "accessCode", code, group: ownGroup, legal: true },
+          name: NAME,
+          email,
+          password: PASSWORD,
+        },
+        { clientIp: randomIp() },
+      );
+    const usesOf = async (codeId: string) => {
+      const [row] = await getDb().select().from(accessCodeSchema).where(eq(accessCodeSchema.id, codeId));
+      const redemptions = await getDb()
+        .select()
+        .from(accessCodeRedemptionSchema)
+        .where(eq(accessCodeRedemptionSchema.codeId, codeId));
+      return { useCount: row?.useCount, redemptions: redemptions.length };
+    };
+    /** One account with a password, for the inbox, and the groups it's in. */
+    const expectOne = async (email: string) => {
+      const rows = await accounts(email);
+      expect(rows.map((row) => row.account?.providerId)).toEqual(["credential"]);
+      const { user } = rows[0]!;
+      const members = await getDb()
+        .select()
+        .from(careGroupMemberSchema)
+        .where(eq(careGroupMemberSchema.userId, user.id));
+      expect(members.map((m) => m.role)).toEqual(["owner"]);
+      return user;
+    };
+    const mailedOwner = async (to: string) =>
+      (await mailTo(to)).filter((m) => m.name === "accessCodeExistingAccount").length;
+    /** The next account insert waits for `work`, so its sign-up is past the lookup and loses to it. */
+    const beforeNextInsert = async (work: () => Promise<unknown>) => {
+      let ran = 0;
+      await onQuery(async (text, run) => {
+        if (ran || !text.startsWith('insert into "user"')) return run();
+        ran++;
+        await work();
+        return run();
+      });
+      return () => ran;
+    };
+    const LOOKUP = /^select .*from "user" .*"email_key" = /s;
+
+    it.each([
+      ["one address", (email: string) => email],
+      ["two aliases", (email: string) => email.replace("@", "+care@")],
+    ])("two sign-ups at once with %s make one account, group and use", async (_, aliasOf) => {
+      const code = await createCode();
+      const email = unknownEmail();
+      const alias = aliasOf(email);
+      const arrived = await meetAtInsert();
+      const answers = (await Promise.all([codeSignUp(code.code, email), codeSignUp(code.code, alias)])).map(
+        ok,
+      );
+      expect(arrived()).toBe(2);
+
+      expect(answers.map((a) => a.email)).toEqual([email, alias]);
+      const losers = answers.filter((a) => a.id === null);
+      expect(losers).toEqual([{ id: null, email: losers[0]?.email, emailVerified: false }]);
+      const user = await expectOne(email);
+      expect(await usesOf(code.id)).toEqual({ useCount: 1, redemptions: 1 });
+      expect(await mailedOwner(user.email)).toBe(1);
+    });
+
+    /** Access-code sign-up's switch, as staff would set it. */
+    const switchCodes = async (on: boolean) => {
+      const key = "signup.accessCodes";
+      await getDb().delete(appSettingSchema).where(eq(appSettingSchema.key, key));
+      if (!on) ok(await withTransaction((tx) => appSettingModel.put(tx, key, false, null)));
+      appSettingService.clearSettingsCache();
+    };
+    afterEach(() => switchCodes(true));
+
+    type Code = Awaited<ReturnType<typeof createCode>>;
+    const set = (code: Code, values: Partial<typeof accessCodeSchema.$inferInsert>) =>
+      getDb().update(accessCodeSchema).set(values).where(eq(accessCodeSchema.id, code.id));
+    const nothing = () => Promise.resolve();
+    const unusable = (state: string) => ({ code: "accessCodeService:unusable", meta: { state } });
+    it.each<{
+      what: string;
+      maxUses?: number;
+      after: (code: Code) => Promise<unknown>;
+      typed?: string;
+      ownGroup?: NewCareGroupInput;
+      refusal: object;
+    }>([
+      { what: "a code the winner used up", maxUses: 1, after: nothing, refusal: unusable("usedUp") },
+      {
+        what: "a code revoked by then",
+        after: (code) => accessCodeService.revoke(code.staff.ctx, code.id),
+        refusal: unusable("revoked"),
+      },
+      {
+        what: "a code expired by then",
+        after: (code) => set(code, { expiresAt: new Date(Date.now() - 1000).toISOString() }),
+        refusal: unusable("expired"),
+      },
+      {
+        what: "an unknown code",
+        after: nothing,
+        typed: "CARE-0000-0000",
+        refusal: { code: "accessCodeService:notFound" },
+      },
+      {
+        what: "sign-up by code switched off by then",
+        after: () => switchCodes(false),
+        refusal: { code: "settings:signupClosed" },
+      },
+      {
+        what: "a refused group",
+        after: nothing,
+        ownGroup: { ...group, recipientName: "" },
+        refusal: { code: "accessCodeService:invalid" },
+      },
+    ])(
+      "the losing sign-up is refused as an address with an account is: $what",
+      async ({ maxUses, after, typed, ownGroup, refusal }) => {
+        const code = await createCode({ maxUses });
+        const email = unknownEmail();
+        const ran = await beforeNextInsert(async () => {
+          ok(await codeSignUp(code.code, email));
+          await after(code);
+        });
+        const lost = await codeSignUp(typed ?? code.code, email, ownGroup);
+        expect(ran()).toBe(1);
+        expect(lost).toMatchObject(refusal);
+
+        const known = await codeSignUp(typed ?? code.code, email, ownGroup);
+        if (!isError(lost) || !isError(known)) throw new Error("not refused");
+        expect({ code: lost.code, meta: lost.meta }).toEqual({ code: known.code, meta: known.meta });
+        await expectOne(email);
+        expect(await usesOf(code.id)).toEqual({ useCount: 1, redemptions: 1 });
+        expect(await mailedOwner(email)).toBe(0);
+      },
+    );
+
+    it.each([
+      ["account", 'insert into "user"', "baseModel:create"],
+      ["password", 'insert into "account"', "db:transaction"],
+    ])(
+      "a failed %s write is its own error, with no lookup or email, even if the inbox has an account by then",
+      async (_, write, error) => {
+        const code = await createCode();
+        const email = unknownEmail();
+        let failed = 0;
+        let taken = 0;
+        let lookups = 0;
+        await onQuery(async (text, run) => {
+          if (LOOKUP.test(text)) lookups++;
+          if (!failed && text.startsWith(write)) {
+            failed++;
+            throw new Error("connection lost");
+          }
+          const res = await run();
+          // Once the failed sign-up holds nothing, someone else's account.
+          if (failed && !taken && text === "rollback") {
+            taken++;
+            await getDb()
+              .insert(userSchema)
+              .values({ email, createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id });
+          }
+          return res;
+        });
+        const answer = await codeSignUp(code.code, email);
+        expect({ failed, taken, lookups }).toEqual({ failed: 1, taken: 1, lookups: 1 });
+        expect(isError(answer) && answer.code).toBe(error);
+        expect(await usesOf(code.id)).toEqual({ useCount: 0, redemptions: 0 });
+        expect(await mailedOwner(email)).toBe(0);
+      },
+    );
   });
 });

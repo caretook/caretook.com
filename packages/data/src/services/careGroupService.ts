@@ -145,7 +145,14 @@ const skipGroupMail = (tx: Tx, groupId: string) =>
     );
     await db
       .update(outbox)
-      .set({ status: "skipped", lastError: "groupDeleted", updatedBy: SYSTEM_USER.id, updatedAt: sql`now()` })
+      .set({
+        status: "skipped",
+        lastError: "groupDeleted",
+        // The purge goes by `sent_at`, so a skipped row needs one.
+        sentAt: sql`now()`,
+        updatedBy: SYSTEM_USER.id,
+        updatedAt: sql`now()`,
+      })
       .where(
         and(
           eq(outbox.status, "pending"),

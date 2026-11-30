@@ -453,9 +453,10 @@ const enabledAdminCount = async (tx: Tx) => {
  * A disabled account's pending sign-in links, codes and reset links, so
  * none of them works after it's re-enabled either (Better Auth's
  * `verification` rows: `sign-in-otp-<email>`, `magic-link:<token>` with the
- * address in its value, `reset-password:<token>` with the user id).
+ * address in its value, `reset-password:<token>` with the user id). Deleting
+ * an account voids them the same way (accountDeletionService).
  */
-const voidPendingLinks = (tx: Tx, account: { id: string; email: string }) => {
+export const voidPendingLinks = (tx: Tx, account: { id: string; email: string }) => {
   const email = account.email.toLowerCase();
   return dbMayFail(
     () =>

@@ -555,11 +555,13 @@ describe("careGroupMemberModel: one lock order", () => {
       await withTransaction((tx) => {
         const q = careGroupMemberModel.lockQueries;
         return Promise.resolve(
-          [q.owners(id, tx), q.forChange(id, tx), q.groupMembers(id, tx)].map((b) => b.toSQL().sql),
+          [q.owners(id, tx), q.forChange(id, tx), q.groupMembers(id, tx), q.forAccount(id, [id], tx)].map(
+            (b) => b.toSQL().sql,
+          ),
         );
       }),
     );
-    expect(texts).toHaveLength(3);
+    expect(texts).toHaveLength(4);
     for (const text of texts) expect(text).toMatch(/order by "care_group_member"\."id" for update$/);
   });
 

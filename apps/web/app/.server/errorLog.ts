@@ -31,7 +31,7 @@ const log = (event: string, error: unknown, request: Request) => {
   logError(event, causeOf(error));
 };
 
-/** An error React met while streaming a document, after its shell was sent. */
+/** An error React met inside a boundary while rendering a document whose shell succeeded. */
 export const logRenderError = (error: unknown, request: Request) => log("web: render failed", error, request);
 
 /** An error React Router caught: a loader's, an action's or a document's. */

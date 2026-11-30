@@ -58,6 +58,38 @@ const accountForInbox = (address: string, tx?: Tx) =>
     filter: { emailKey: { type: "eq", value: emailKey(address) } },
   });
 
+/**
+ * The account and its password, in `tx`: both rows, or neither. Written as
+ * the system; a failed password write throws.
+ */
+const createAccount = async (
+  tx: Tx,
+  { email, name, emailVerified, hash }: { email: string; name: string; emailVerified: boolean; hash: string },
+) => {
+  const user = await userModel.create({
+    authUser: SYSTEM_USER,
+    tx,
+    data: { email, name: name.trim(), emailVerified },
+  });
+  if (isError(user)) return user;
+  if (!user) return newError({ code: "baseModel:create:nothingCreated" });
+  await tx
+    .insert(accountSchema)
+    .values({ userId: user.id, providerId: "credential", accountId: user.id, password: hash });
+  return { id: user.id, email: user.email, emailVerified };
+};
+
+/** The unique keys a second account for one inbox breaks: Postgres names whichever it checks first. */
+const INBOX_KEYS = new Set(["user_email_unique", "user_email_key_unique"]);
+
+/** Whether `error`, or a cause of it, is Postgres refusing a second account for one inbox. */
+const isInboxTaken = (error: unknown): boolean => {
+  if (!(error instanceof Error)) return false;
+  const { code, constraint } = error as { code?: unknown; constraint?: unknown };
+  if (code === "23505" && typeof constraint === "string" && INBOX_KEYS.has(constraint)) return true;
+  return isInboxTaken(error.cause);
+};
+
 let defaultLimits: AuthLimits | undefined;
 const limitsOf = (opts: SignUpWithTicketOptions) => opts.limits ?? (defaultLimits ??= createAuthLimits());
 
@@ -97,7 +129,8 @@ const signUpRefusal = async (ticket: SignUpKind, address: string, opts: SignUpWi
  * an account doesn't join the group: the person agrees to what the group
  * shares first, then accepts (careGroupInviteService.accept).
  * Returns the new user's id, email and whether it's verified, or an AppError
- * (`ticket:*`). Through a link, an address that already has an account
+ * (`ticket:*`; a failed write leaves no account and is returned as the
+ * write's own error). Through a link, an address that already has an account
  * creates nothing and returns `id: null`, looking like a new account; every
  * sign-up is limited per client IP and per email domain (`opts`), a link's
  * also per link, and a link's counts a use of the link.
@@ -146,34 +179,18 @@ export const signUpWithTicket = async (
       : { id: null, email: address, emailVerified: false };
   }
 
-  let created: { id: string; email: string; emailVerified: boolean };
-  try {
-    const user = await ctx.internalAdapter.createUser(
-      {
-        email: address,
-        name: name.trim(),
-        emailVerified: byEmail,
-        createdBy: SYSTEM_USER.id,
-        updatedBy: SYSTEM_USER.id,
-      },
-      { method: "email-password" },
-    );
-    await ctx.internalAdapter.linkAccount({
-      userId: user.id,
-      providerId: "credential",
-      accountId: user.id,
-      password: hash,
-    });
-    created = { id: user.id, email: user.email, emailVerified: byEmail };
-  } catch (e) {
+  const created = await withTransaction((tx) =>
+    createAccount(tx, { email: address, name, emailVerified: byEmail, hash }),
+  );
+  if (isError(created)) {
+    if (!isInboxTaken(created)) return created;
     // Two sign-ups with one inbox at once (one address, or two aliases):
     // the unique email key decides.
     const taken = await accountForInbox(address);
-    if (!isError(taken) && taken)
-      return byEmail
-        ? newError({ code: "ticket:accountExists" })
-        : { id: null, email: address, emailVerified: false };
-    throw e;
+    if (isError(taken) || !taken) return created;
+    return byEmail
+      ? newError({ code: "ticket:accountExists" })
+      : { id: null, email: address, emailVerified: false };
   }
   await recordInviteSignUp(created.id);
   return created;
@@ -226,26 +243,20 @@ const signUpWithAccessCode = async (
   const hash = await ctx.password.hash(password);
   // The email goes to the account's own address, which may be another
   // alias of the inbox than the one typed; the answer names the typed one.
-  const existingAccount = (account: { email: string }) => {
+  const existingAccount = async (account: { email: string }) => {
+    const refusal = await accessCodeService.refusal(ticket.code, ticket.group);
+    if (refusal) return refusal;
     sendAccessCodeExistingAccount(account.email, normalizeAccessCode(ticket.code) ?? ticket.code);
     return { id: null, email: address, emailVerified: false };
   };
 
   const result = await withTransaction(async (tx) => {
-    const system = { authUser: SYSTEM_USER, tx };
     const existing = await accountForInbox(address, tx);
     if (isError(existing)) return existing;
-    if (existing) return (await accessCodeService.refusal(ticket.code, ticket.group)) ?? { existing };
+    if (existing) return { existing };
 
-    const user = await userModel.create({
-      ...system,
-      data: { email: address, name: name.trim(), emailVerified: false },
-    });
+    const user = await createAccount(tx, { email: address, name, emailVerified: false, hash });
     if (isError(user)) return user;
-    if (!user) return newError({ code: "baseModel:create:nothingCreated" });
-    await tx
-      .insert(accountSchema)
-      .values({ userId: user.id, providerId: "credential", accountId: user.id, password: hash });
 
     const redeemed = await accessCodeService.redeem(tx, {
       code: ticket.code,
@@ -257,12 +268,14 @@ const signUpWithAccessCode = async (
     if (isError(accepted)) return accepted;
     return { id: user.id, email: user.email, emailVerified: false, groupId: redeemed.groupId };
   });
-  if ("existing" in result && result.existing) return existingAccount(result.existing);
-  // Two sign-ups with one inbox at once (one address, or two aliases): the
-  // unique email key decides.
-  if (isError(result) && result.code === "db:transaction") {
+  if (isError(result)) {
+    if (!isInboxTaken(result)) return result;
+    // Two sign-ups with one inbox at once (one address, or two aliases):
+    // the unique email key decides. The other one has committed, so its use
+    // of the code counts here, as it would for a sign-up that came later.
     const taken = await accountForInbox(address);
-    if (!isError(taken) && taken) return existingAccount(taken);
+    return isError(taken) || !taken ? result : existingAccount(taken);
   }
+  if ("existing" in result && result.existing) return existingAccount(result.existing);
   return result;
 };

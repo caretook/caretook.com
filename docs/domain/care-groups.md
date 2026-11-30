@@ -1,6 +1,6 @@
 # Care groups
 
-A care recipient's caretakers' shared space: "care group", never "care circle".
+A recipient's caretakers' shared space: never "care circle".
 
 - **Tables** (`packages/data/src/db/schema/care-groups/`):
   - `care_group` (`name`); `care_group_member` (`group_id`, `user_id`, `role`, unique per pair; `invited_by` to `user`, set null).
@@ -36,18 +36,18 @@ A care recipient's caretakers' shared space: "care group", never "care circle".
   - Leaving, removal and a demotion below manager revoke the member's waiting invites and links; owner to admin loses owner invites.
   - Removing or leaving runs `leaveSteps` in its transaction: open todos keep their name as free text (`keepName`, off for a deleted account); grants, calendar settings, overrides and feed go; Google disconnects.
   - **Deleting a group:** `careGroupService.remove` (owners, the typed name, `confirmsGroupName`; `careGroup.delete`, online). As `system`, `deleteGroup` (reused by account deletion) revokes grants, disconnects Google, skips waiting mail (`groupDeleted`), audits `group.deleted`, hard-deletes. Details' last card.
-  - **A last owner deleting their account** first hands over (role menu) or deletes each shared group; a solo one goes.
+  - **Deleting an account:** only `accountDeletionService.deleteAccount` (`system`, one transaction; Google after commit). `lastOwner`: each shared group is handed over (role menu) or deleted first; solo ones go, shared ones keep the records. Invites and mail to the inbox are cleared; `user.deleted` audited. Self-service `remove` refuses staff.
   - **Export:** `exportService.forAccount`, as the member (RBAC); new group tables join `EXPORT_SPEC`.
-  - `careGroupInviteService` (pure rules, consent and attestation texts in `inviteRules.ts`):
+  - `careGroupInviteService` (rules, texts in `inviteRules.ts`):
     - `createEmail` needs the inviter's attestation, only owners invite owners; refuses members and a second waiting invite, replaces an expired one (7 days). `resend` rotates token and expiry; `revoke` withdraws it. No procedure returns a token.
     - `preview(token)` (public; closed: no group name), `ticketFor(token)` (sign-up), `accept` (verified email must match; one idempotent `system` transaction: membership with `invitedBy`, consent, email verified), `decline(token)` (anyone holding the link).
     - Accept, link ask, approve, preview and ticket recheck the maker (`inviteMaker.ts`; owner invites need a current owner, others a manager; staff, system exempt); failing reads as revoked.
     - **Links:** `createLink` (managers; caretaker or viewer; 1-90 days, default 7; optional `max_uses`) and `copyLink` (active links; email invites get `notLink`). `accept` with a link goes to `requestWithLink`: a member passes; anyone else gets one pending join request (asking again returns it; declined or withdrawn within 7 days: `requested`, no request, row or email): `{ status: "joined" | "requested" }`. `invite.decline` refuses links (`wrongKind`). Link sign-up takes one use (a `verification` marker, `linkSignUpUses.ts`); its join request none.
-  - `joinRequestService`: `requestWithLink`, `approve` (membership with `invitedBy` = the link's maker), `decline`, `withdraw`; as `system`, row locked; non-members `notFound`, non-managers `notAllowed`. Emails (`JoinMailer`): no health details.
+  - `joinRequestService`: `requestWithLink`, `approve` (membership with `invitedBy` = the link's maker), `decline`, `withdraw`; as `system`, row locked. Emails (`JoinMailer`): no health details.
   - `accessCodeService` (staff `list`, `getById`, `create`, `revoke`; public `preview`; `redeem(tx, …)` as `system`, code locked) and `staffGroupService.createWithOwnerInvite` (a memberless group, then an owner invite via `createEmail`, staff attesting; `ownerInvite` mail). `careGroupModel.createWithoutOwner` is staff and system only.
   - The `groupInvite` email (no health details): an injected `InviteMailer`, in the invite's transaction.
 - **Seeds** (`packages/data/src/db/seeds/`): "Dev Family": member@ owner, caretaker@, viewer@, an Easy helper and viewer; `moreGroups.ts`, `accessCodes.ts` (`CARE-DEMO-0001`), `invites.ts`.
-- **Easy mode:** `care_group.easy_tiles` jsonb (`easyTilesZSchema`, `app-shell/easyMode.ts`: `{ mode: learned | fixed | custom, tiles? }`, custom exactly 4; null: learned), synced, set online by `careGroup.update`. The `simple_*` columns and the `simpleMode` preference key: dropped. Easy roles: no connectors.
+- **Easy mode:** `care_group.easy_tiles` jsonb (`easyTilesZSchema`, `app-shell/easyMode.ts`: `{ mode: learned | fixed | custom, tiles? }`, custom exactly 4; null: learned), synced, set online by `careGroup.update`. Easy roles: no connectors.
 - **Assistants settings** (owners, via `careGroup.update`): `connectors_enabled` (default off, Dev Family on; off revokes all grants, leaving that member's; synced, not uploaded) and `connectors_read_only` (default off; revokes nothing) ([connectors](connectors.md)).
-- **Member looks:** only the pure `lib/care-groups/memberLooks.ts` assigns default colors (never stored): chosen ones reserved, then by join order; past ten, repeats. `MemberAvatar` reads `MemberLooksProvider`.
-- **UI:** the role picker (`settings/members/RoleOptions.tsx`): regular roles, then "Easier to use" (optgroups). `RoleHelp` ("What can each role do?") sits by Role in the invite sheets and Manage members. Member cards (`MemberItem.tsx`): managers see email status and last sign-in (`memberStatuses`, online); your own card's "What this group sees": a closed disclosure. `EasyTilesCard` saves via `parseEasyTilesChoice` (no repeats, unknowns or < 4). **Symptoms** subpage: the catalog with entry counts, then Archived; writers archive, owners delete.
+- **Member looks:** only the pure `lib/care-groups/memberLooks.ts` assigns default colors (never stored): chosen ones reserved, then by join order; past ten, repeats.
+- **UI:** the role picker (`settings/members/RoleOptions.tsx`): regular roles, then "Easier to use" (optgroups). `RoleHelp` ("What can each role do?") sits by Role in the invite sheets and Manage members. Member cards (`MemberItem.tsx`): managers see email status and last sign-in (`memberStatuses`, online); your own card's "What this group sees": a closed disclosure. `EasyTilesCard` saves via `parseEasyTilesChoice` (no repeats or unknowns). **Symptoms** subpage: the catalog with entry counts, then Archived; writers archive, owners delete.
