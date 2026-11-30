@@ -1,4 +1,4 @@
 import { defineNamespace } from "../namespace";
 
-// What care periods, profiles and other shared builders say.
+// What the emergency list and member contacts say.
 export const careText = defineNamespace("careText", {});

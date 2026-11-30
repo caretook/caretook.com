@@ -1,4 +1,4 @@
 import { defineNamespace } from "../namespace";
 
-// What visit prep and reminders say.
+// What visit prep says.
 export const visitText = defineNamespace("visitText", {});

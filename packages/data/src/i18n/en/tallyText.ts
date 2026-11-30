@@ -1,4 +1,4 @@
 import { defineNamespace } from "../namespace";
 
-// What counts and summaries say.
+// What todos and tags, counted, say.
 export const tallyText = defineNamespace("tallyText", {});
