@@ -1,4 +1,3 @@
-import type { z } from "zod";
 import type { EntryTodoLinkInput, Tx } from "../db";
 import type { ServiceContext } from "./types";
 
@@ -8,6 +7,7 @@ import { entryTodoId, entryTodoLinkZSchema } from "../db/schema";
 import { isError, newError } from "../errors";
 import { timelineEntryModel, timelineEntryTodoModel, todoModel } from "../models";
 import { rejectError } from "../permissions";
+import { invalid } from "./invalid";
 
 // Links between a timeline entry and the todos it links, many to
 // many. Write through here: this is where both ends are checked (a live
@@ -21,12 +21,6 @@ import { rejectError } from "../permissions";
 // (`todoService`).
 
 export const schemaName = timelineEntryTodoModel.schemaName;
-
-const invalid = (error: z.ZodError) =>
-  newError({
-    code: "entryTodoService:invalid",
-    meta: { issues: error.issues.map(({ path, message }) => ({ path: path.join("."), message })) },
-  });
 
 const entryNotFound = () => newError({ code: "entryTodoService:entryNotFound" });
 const todoNotFound = () => newError({ code: "entryTodoService:todoNotFound" });
@@ -87,7 +81,7 @@ export const listForTodo = (ctx: ServiceContext, todoId: string) =>
 export const link = (ctx: ServiceContext, input: EntryTodoLinkInput) =>
   withTransaction(async (tx) => {
     const parsed = entryTodoLinkZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("entryTodoService:invalid", parsed.error);
     const { groupId, entryId, todoId } = parsed.data;
     const id = entryTodoId(entryId, todoId);
 
