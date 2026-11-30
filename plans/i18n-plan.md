@@ -10,19 +10,15 @@
 
 **Landing mode:** run everything through: start every ready slice, land each green wave, ask only real questions (`risa ask`, skeptic first).
 
-**Now (2026-11-30): slice 1 merged (2011a9c90); wave 1 green: full CI on 660489808, run 46373390172 (two components jobs warned on time; two quarantined tests passed). `i18n-1` removed, no slice in flight.** Registry: no other topic running; row `alone`. B-209 claimed (done only after slice 11); B-378 (file the follow-ups) goes with slice 11. A fix now goes to a fresh agent in a new worktree.
+**Now (2026-11-30): wave 1 landed in `dev` as 751fd1eb4 (PR #506, tier full; `--no-review`, Codex out of credits; report filed). Docs folded (auth.md is full, so the cookie is in i18n.md). No slice in flight.** Registry row `alone`. B-209 stays claimed (done only after slice 11); B-378 goes with slice 11.
 
-**Next steps:** (1) done. (2) synced (08e5415d4, CI lists only; the green verdict carries), PR #506 open; Codex is out of credits (exit 4): land `--no-review`, say so. Passed: `layout-offline first-sync sign-in invites session-end app-shell marketing` (`risa browser` takes one name a run). Landing now: if cut off, `risa land --resume prd/i18n`. Was: per the handbook's _Landing a wave_: the lean browser suite is the handbook's step but AGENTS/_Landing_ says never `--suite` without asking, so use `risa browser --changed --base dev` and name `layout-offline` and `first-sync` (mapped to the changed settings files, not run yet). By hand or a check: a signed-in `/app` from a service-worker shell cached in the other language, unchecked. (3) `risa pr i18n`, `risa review i18n --wait`, land (run-through). (4) Docs: `docs/domain/i18n.md` is begun; fold the Docs lists below, then `risa status-trim i18n`. (5) Slice 2.
+**Next steps:** (1) the wave boundary: `risa backlog ingest`, `doctor`, `list`; `risa sync`. (2) Start slice 2 (opus; blocked by nothing left), passing it _For slice 2_ below and the plan drift. (3) Before wave 3: settle the newer areas' owners and recheck sizes.
 
-**Slice 1 evidence:** slice check green on 70e6d4252; type proof shown (missing and extra key fail); `sign-in` browser check 7/7 on its last run (its first failed with `PSYNC_S2302` on a seconds-old stack, cause unproven); root, layout, settings, account, auth component files by hand. Not run: the full `pnpm check`, the suite. Sizes (entry/root/app gzip): 113,646/121,480/365,068 before, 132,141/142,725/385,724 after; ceilings 139,984/148,730/392,954 (old plus the libraries' measured cost; accepted). Landing report must say: e2e doesn't assert the server's body text; `/join` (sign-up), invite, reset, verify stay English until slice 3; the lean suite wasn't run.
-
-**Wave 1's docs are folded** (i18n, app-shell, layout, the core's stack line; auth.md is full, so the cookie is in i18n.md).
+**Open from wave 1:** not run: `phase2 roundtrip live-notes ui` and the lean suite (never `--suite` without asking; name the checks, one `risa browser <name>` a run). Unchecked: a signed-in `/app` from a service-worker shell cached in the other language. Unwritten tests: the preference at a real sign-in, sign-out, the 4 s wait, `ignoreVary`. Bundle after slice 1 (entry/root/app gzip): 132,141/142,725/385,724; ceilings 139,984/148,730/392,954 (slice 11 compares).
 
 **Spanish to review:** `signIn.title` (infinitive) and `heading` (imperative), "venció", "aplicación de autenticación", `signInSent`, `passwordChanged`; glossary terms (persona a tu cuidado, cronología, ronda, Planificador, observador, libreta de cuidado).
 
-**Rulings on slice 1 (2026-11-30):** sign-in, its second step and `AuthCard` are slice 1's; the bodies of join, invite, reset and verify go to slice 3. `/sign-in` is client-only, so the server can only send `lang`, the title and the fallback's text in Spanish; the e2e step asserts that, then the hydrated Spanish page (say so in the landing report). `lang` stays `en` on marketing and `/admin` for now. English text ships with its screen (a `useText(namespace)` hook), only `common` in the entry. Spanish chunks stay out of the service worker's install list. `eslint-plugin-i18next` seems dead on ESLint 10: part C proves it or writes the local rule and drops the dependency.
-
-**Part C's rulings (2026-11-30):** ceilings rise by the measured cost of the libraries only, no headroom added (the PRD allows exactly that). A text chunk that fails to load never reloads the page: staleChunk ignores `vite:preloadError` while a text load is in flight. Left unwritten by B2: tests for the preference at a real sign-in, sign-out, the 4 s wait, `ignoreVary`; a signed-in `/app` from a cached shell is unchecked by hand.
+**Rulings on slice 1 (2026-11-30):** sign-in, its second step and `AuthCard` are slice 1's; the bodies of join, invite, reset and verify go to slice 3. `/sign-in` is client-only, so the server can only send `lang`, the title and the fallback's text in Spanish; the e2e step asserts that, then the hydrated Spanish page (say so in the landing report). `lang` stays `en` on marketing and `/admin` for now. English text ships with its screen (a `useText(namespace)` hook), only `common` in the entry. Spanish chunks stay out of the service worker's install list. `eslint-plugin-i18next` works (`text-guard.mjs`), kept.
 
 **For slice 2 (found by slice 1):** a language switch that fails signed out says nothing, and the choice is saved before its text loads; Settings can show a language the page isn't in. Add a message, and save after applying. The settings entry, the title suffix and the save messages for Language are English: slice 3. `AppLoading` needs a hydration plan for cached shells.
 
@@ -30,7 +26,7 @@
 
 | Slice | Wave | State       | Merge into `prd/i18n` (slice commits) |
 | ----- | ---- | ----------- | ------------------------------------- |
-| 1     | 1    | merged      | 2011a9c90 (ae4155442..70e6d4252)      |
+| 1     | 1    | landed      | 2011a9c90 (ae4155442..70e6d4252)      |
 | 2     | 2    | not started |                                       |
 | 3     | 3    | not started |                                       |
 | 4     | 3    | not started |                                       |
