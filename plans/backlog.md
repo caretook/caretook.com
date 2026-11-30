@@ -303,8 +303,8 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1183 | change | triaged | onboarding-4 |  | The first-entry setup nudge opens Jot ('Jot down your first entry?'), for setters and invited members |
 | B-1184 | feature | triaged | quick-entry-4 |  | Jot's sheet has a ? icon button that opens the quick tips any time, also after they stop showing by themselves |
 | B-1185 | change | landed | fixes-ui |  | Phone footer nav: the Jot circle sits a few px higher |
-| B-1186 | bug | ready | fixes-bug | prd/fixes-bug | An invite sign-up whose credential write fails after the user row is made leaves an account with no password and answers as if it already existed |
-| B-1187 | bug | ready | fixes-bug | prd/fixes-bug | A server render error inside a Suspense boundary is never logged for bots and the SPA shell (shellRendered is only set at onAllReady) |
+| B-1186 | bug | landed | fixes-bug | prd/fixes-bug | An invite sign-up whose credential write fails after the user row is made leaves an account with no password and answers as if it already existed |
+| B-1187 | bug | landed | fixes-bug | prd/fixes-bug | A server render error inside a Suspense boundary is never logged for bots and the SPA shell (shellRendered is only set at onAllReady) |
 | B-1188 | bug | triaged | jot-parser |  | Jot reads dictated lines wrong: a comma after to-do, numbers as words, dash variants, to-dos, to-do list, a final period |
 | B-1189 | bug | triaged | jot-parser |  | Jot misreads: an event's end time as its title, 'appointment with', 'after breakfast' and 'since lunch' in a symptom's name, 'no fever', 'remind Sam to' |
 | B-1190 | plan | triaged | jot-parser |  | In-depth planning and testing of Jot before launch |
@@ -1603,7 +1603,7 @@ Undecided: with the ? button there, whether slice 4's quiet 'What can I say?' li
 
 ### B-1186 · bug · An invite sign-up whose credential write fails after the user row is made leaves an account with no password and answers as if it already existed
 
-- status: ready
+- status: landed
 - prd: fixes-bug
 - owner: prd/fixes-bug
 - commit: 07b25b7c8
@@ -1612,7 +1612,7 @@ Undecided: with the ? button there, whether slice 4's quiet 'What can I say?' li
 
 ### B-1187 · bug · A server render error inside a Suspense boundary is never logged for bots and the SPA shell (shellRendered is only set at onAllReady)
 
-- status: ready
+- status: landed
 - prd: fixes-bug
 - owner: prd/fixes-bug
 - commit: 2ff9c97b3
