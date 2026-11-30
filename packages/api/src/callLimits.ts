@@ -170,6 +170,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "me.setName": signedIn,
   "me.contact": signedIn,
   "me.updateContact": signedIn,
+  "account.export": { kind: "signed-in", limits: ["ip.signedInCeiling", "user.export"] },
   "careGroup.listMine": signedIn,
   "careGroup.members": signedIn,
   "careGroup.memberStatuses": signedIn,
