@@ -4,12 +4,18 @@
 
 ## Status
 
+**From the user:**
+
+- 2026-11-29: "Landing mode: run everything through."
+
+**Landing mode:** run everything through (started by the dispatcher). Wave 1's slice agents run on sonnet, as the plan marks.
+
 | Slice | Wave | State   | Merge into `prd/code-health-15` (slice commits) |
 | ----- | ---- | ------- | ----------------------------------------------- |
-| 1     | 1    | planned |                                                 |
-| 2     | 1    | planned |                                                 |
-| 3     | 1    | planned |                                                 |
-| 4     | 1    | planned |                                                 |
+| 1     | 1    | started |                                                 |
+| 2     | 1    | started |                                                 |
+| 3     | 1    | started |                                                 |
+| 4     | 1    | started |                                                 |
 | 5     | 2    | planned |                                                 |
 
 **Backlog:** claim B-1162 when the first slice starts and `risa backlog done` it after slice 5.
