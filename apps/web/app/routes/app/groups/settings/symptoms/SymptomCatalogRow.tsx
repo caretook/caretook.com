@@ -1,19 +1,15 @@
 import type { ActionResult } from "~/lib/core/api";
 import type { SymptomCatalogRow as Row } from "~/lib/timeline/symptomCatalogPage.sync";
 
+import { entryWords } from "@caretook/data/i18n";
 import { Archive, ArchiveRestore, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Link, useFetcher } from "react-router";
 import { IconButton, LINK, ListRow, Message } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import { addSymptom } from "~/lib/timeline/timelineFilters";
 import { timelineUrls } from "~/lib/timeline/urls";
 import { DeleteSymptomDialog } from "./DeleteSymptomDialog";
-
-/** "3 entries", "1 entry", "0 entries". */
-export const entryCount = (n: number) => (n === 1 ? "1 entry" : `${n} entries`);
-
-/** What a row is called: its name, or "Symptom" for a row synced without one. */
-const symptomName = (row: Row) => row.name?.trim() || "Symptom";
 
 /**
  * One symptom on the Symptoms page, laid out like a Tags page row: its name
@@ -40,6 +36,10 @@ export function SymptomCatalogRow({
   /** The group's other active symptoms, A to Z: what Delete offers in its place. */
   others?: readonly Row[];
 }) {
+  const t = useText(entryWords);
+  /** What a row is called: its name, or "Symptom" for a row synced without one. */
+  const symptomName = (r: Row) => r.name?.trim() || t("symptoms.unnamed");
+  const entries = t("symptoms.entries", { count: row.entries });
   const [deleting, setDeleting] = useState(false);
   const deletable = canDelete && others.length > 0;
   const fetcher = useFetcher<ActionResult>();
@@ -61,14 +61,14 @@ export function SymptomCatalogRow({
             <Link
               to={timelineUrls.timeline(groupId, addSymptom("", row.id))}
               className={`${LINK} link-hover text-sm`}
-              aria-label={`${entryCount(row.entries)} of ${name}, on the timeline`}
+              aria-label={t("symptoms.entriesLink", { count: row.entries, name })}
               data-symptom-entries=""
             >
-              {entryCount(row.entries)}
+              {entries}
             </Link>
           ) : (
             <span className="text-muted text-sm" data-symptom-entries="">
-              {entryCount(row.entries)}
+              {entries}
             </span>
           )}
         </div>
@@ -76,7 +76,7 @@ export function SymptomCatalogRow({
           <div className="flex shrink-0 items-center gap-2">
             {!canArchive ? null : archived ? (
               <IconButton
-                label={`Unarchive ${name}`}
+                label={t("symptoms.unarchive", { name })}
                 icon={ArchiveRestore}
                 disabled={busy}
                 onPress={submit}
@@ -84,7 +84,7 @@ export function SymptomCatalogRow({
               />
             ) : (
               <IconButton
-                label={`Archive ${name}`}
+                label={t("symptoms.archive", { name })}
                 icon={Archive}
                 disabled={busy}
                 onPress={submit}
@@ -93,7 +93,7 @@ export function SymptomCatalogRow({
             )}
             {deletable && (
               <IconButton
-                label={`Delete ${name}`}
+                label={t("symptoms.delete", { name })}
                 icon={Trash2}
                 onPress={() => setDeleting(true)}
                 data-symptom-delete={row.id}
@@ -105,7 +105,7 @@ export function SymptomCatalogRow({
       {result && !result.ok && <Message tone="error">{result.error}</Message>}
       {deletable && (
         <DeleteSymptomDialog
-          symptom={{ id: row.id, name, entries: row.entries ? entryCount(row.entries) : null }}
+          symptom={{ id: row.id, name, entries: row.entries }}
           others={others.map((r) => ({ id: r.id, name: symptomName(r) }))}
           open={deleting}
           onClose={() => setDeleting(false)}
