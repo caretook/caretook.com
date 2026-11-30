@@ -19,7 +19,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 | ----- | ------ | ------------------------- | --------- |
 | 121   | B-1174 | merged                    | 9b801c0a0 |
 | 122   | B-1175 | merged                    | c8511d2f8 |
-| 123   | B-1176 | handed off, waits for 122 |           |
+| 123   | B-1176 | merged                    | d70d085d2 |
 | 124   | B-1177 | handed off, waits for 122 |           |
 
 **Wave 41 landed** (2026-11-29): PR #429 (dev 4eb8397), Codex out of credits (--no-review), CI integration green (run 46284269615) + on the synced tip a32a8498 (run 46284752131); no browser checks needed; to-test `2026-11-29-1140-fixes-bug.md`. B-1135 done (slice 112 merged ff0640f11: the wipe skips `APP_APPEND_ONLY_TABLES`; the audit log has no FKs since 0052). Anchors fixed (slice 106's old inbox path reworded). Slice worktree removed.
