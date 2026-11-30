@@ -4,6 +4,8 @@
 
 ## Status
 
+**From the user:** a612 (2026-11-29): drop `todo.event_id` now.
+
 **Landing mode:** run everything through; ask only real questions via `risa ask`.
 
 | Slice | Wave | State | Merge into `prd/contract-migrations-3` (slice commits) |
