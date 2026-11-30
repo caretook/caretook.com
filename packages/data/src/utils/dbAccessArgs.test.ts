@@ -43,6 +43,20 @@ describe("parseDbAccessArgs", () => {
     expect(parseDbAccessArgs(["list", "a@example.com"])).toHaveProperty("error");
     expect(parseDbAccessArgs(["grant", "a@example.com", "--hours", "2", "--force"])).toHaveProperty("error");
   });
+
+  it.each([
+    ["an unknown command", ["marker@example.com"]],
+    ["an unknown option", ["revoke", "a@example.com", "--marker"]],
+    ["an unknown option's value", ["revoke", "a@example.com", "--other=marker"]],
+    ["a second email", ["revoke", "a@example.com", "marker@example.com"]],
+    ["list's argument", ["list", "marker@example.com"]],
+    ["wrong hours", ["grant", "a@example.com", "--hours", "marker"]],
+    ["a long reason", ["revoke", "a@example.com", "--reason", "marker".repeat(100)]],
+  ])("doesn't repeat %s in its error", (_, argv) => {
+    const res = parseDbAccessArgs(argv);
+    expect(res).toHaveProperty("error");
+    expect(JSON.stringify(res)).not.toContain("marker");
+  });
 });
 
 describe("migrationsDatabaseUrl", () => {

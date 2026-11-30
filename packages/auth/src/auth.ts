@@ -18,6 +18,7 @@ import {
   userSchema,
   verificationSchema,
 } from "@caretook/data";
+import { authLogger, withLoggedFailures } from "./authLogger";
 import { getAuthConfig } from "./config";
 import {
   CONNECTOR_DISABLED_PATHS,
@@ -341,6 +342,11 @@ export const createAuth = ({
     },
     // No usage data leaves our servers (see Compliance in AGENTS.md).
     telemetry: { enabled: false },
+    // Log lines carry codes and ids only (authLogger.ts). `throw` hands an
+    // unexpected error to `withLoggedFailures` (below), which logs it and
+    // answers 500; without it the router prints the error raw.
+    logger: authLogger,
+    onAPIError: { throw: true },
     plugins: [
       // Two-factor sign-in with an authenticator app (TOTP) and 10 backup
       // codes, encrypted (the default). Setup takes effect only once a code
@@ -402,7 +408,8 @@ export const createAuth = ({
     ],
   });
   createSignInCode = (email) => instance.api.createVerificationOTP({ body: { email, type: "sign-in" } });
-  return instance;
+  const handler = withLoggedFailures(instance.handler);
+  return { ...instance, handler, fetch: handler };
 };
 
 export type Auth = ReturnType<typeof createAuth>;
