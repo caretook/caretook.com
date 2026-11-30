@@ -2,6 +2,8 @@
 // called, what its dialog says, and what the page says once it's done.
 // Every one takes a reason. Pure, tested.
 
+import { formString } from "../../../lib/core/form";
+
 export const HELP_INTENTS = [
   "resendVerification",
   "sendReset",
@@ -16,10 +18,7 @@ export type HelpRequest = { intent: HelpIntent; reason: string; sessionId?: stri
 
 /** The posted form as a help request, or null when its intent is unknown. */
 export const parseHelpForm = (form: FormData): HelpRequest | null => {
-  const text = (name: string) => {
-    const value = form.get(name);
-    return typeof value === "string" ? value.trim() : "";
-  };
+  const text = (name: string) => formString(form, name).trim();
   const intent = text("intent");
   if (!isHelpIntent(intent)) return null;
   const sessionId = text("sessionId");

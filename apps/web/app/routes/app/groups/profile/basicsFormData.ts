@@ -2,6 +2,7 @@ import type { CareRecipientProfileInput } from "@caretook/data/schema";
 import type { ActionResult } from "~/lib/core/api";
 
 import { careRecipientProfileZSchema, RECIPIENT_LIMITS } from "@caretook/data/schema";
+import { formString } from "../../../../lib/core/form";
 
 // The Basics sheet's form (`profile/basics`): what it posts, turned into a
 // valid change for `careGroup.updateRecipient`, or an error on each field
@@ -87,9 +88,5 @@ export const parseBasics = (values: BasicsValues): ParsedBasics => {
 
 /** The form's values from a posted form (a missing field is empty). */
 export const basicsValues = (form: FormData): BasicsValues => {
-  const read = (name: BasicsField) => {
-    const value = form.get(name);
-    return typeof value === "string" ? value : "";
-  };
-  return Object.fromEntries(BASICS_FIELDS.map((field) => [field, read(field)])) as BasicsValues;
+  return Object.fromEntries(BASICS_FIELDS.map((field) => [field, formString(form, field)])) as BasicsValues;
 };

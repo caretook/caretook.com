@@ -1,5 +1,6 @@
 import type { ContactPhone, ContactValues, SharedField } from "@caretook/data/schema";
 import type { ContactAction } from "../providers/contactActions";
+import { formString } from "../core/form";
 
 import { callAction, mailtoHref, mapsHref, textAction } from "../providers/contactActions";
 import type { SharedContact } from "@caretook/data/domain";
@@ -170,10 +171,9 @@ export const SHARING_FIELD = { share: "share", relationship: "relationship" } as
 
 /** Your choices in a submitted sharing form, as `careGroup.updateMySharing` takes them. */
 export const sharingFromForm = (form: FormData) => {
-  const relationship = form.get(SHARING_FIELD.relationship);
   return {
     sharedFields: SHARED_FIELDS.filter((field) => form.getAll(SHARING_FIELD.share).includes(field)),
-    relationship: typeof relationship === "string" ? relationship : "",
+    relationship: formString(form, SHARING_FIELD.relationship),
   };
 };
 
