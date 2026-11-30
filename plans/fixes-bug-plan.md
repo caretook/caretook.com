@@ -7,6 +7,7 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 **From the user:**
 
 - 2026-11-28 (relayed by the backlog session, ask a471, fixes-bug idle): "Close it out"
+- 2026-11-29 (in this session): "I approve slice 118 (B-346), ask a591: edit apps/web/app/.server/deployEnv.ts, packages/notifications/src/config.ts, their two test files and the comment in routes/web/route.ts, then run prettier and those two test files. Answer a591 with option 1. Make the edits in this session, not in an agent. If one is denied again, stop and show me what was denied."
 
 **Landing mode: run everything through** (started run-through; land each green wave, clean up, ask only real questions via `pnpm prd ask`).
 
@@ -14,12 +15,12 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item  | State                                                                                                                           | Merge     |
-| ----- | ----- | ------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| 117   | B-344 | merged; worktree kept until green                                                                                               | 5b783c764 |
-| 118   | B-346 | blocked: edits denied by the permission classifier; nothing built; ask a591 (waits, s159): no edits by any route until answered | —         |
-| 119   | B-349 | started                                                                                                                         | —         |
-| 120   | B-345 | started                                                                                                                         | —         |
+| Slice | Item  | State                                                                        | Merge     |
+| ----- | ----- | ---------------------------------------------------------------------------- | --------- |
+| 117   | B-344 | merged; worktree kept until green                                            | 5b783c764 |
+| 118   | B-346 | a591 answered (1): the orchestrator makes the edits itself, in fixes-bug-118 | —         |
+| 119   | B-349 | started                                                                      | —         |
+| 120   | B-345 | started                                                                      | —         |
 
 **Wave 41 landed** (2026-11-29): PR #429 (dev 4eb8397), Codex out of credits (--no-review), CI integration green (run 46284269615) + on the synced tip a32a8498 (run 46284752131); no browser checks needed; to-test `2026-11-29-1140-fixes-bug.md`. B-1135 done (slice 112 merged ff0640f11: the wipe skips `APP_APPEND_ONLY_TABLES`; the audit log has no FKs since 0052). Anchors fixed (slice 106's old inbox path reworded). Slice worktree removed.
 
