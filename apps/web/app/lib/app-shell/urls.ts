@@ -9,6 +9,7 @@ export const GROUP_LIST_PARAM = "groups";
 /** The account's settings subpages, in list order (`/app/settings/<page>`). */
 export const ACCOUNT_SETTINGS_PAGES = [
   "units",
+  "language",
   "timeline",
   "account",
   "contact",

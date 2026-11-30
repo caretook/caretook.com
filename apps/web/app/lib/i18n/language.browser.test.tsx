@@ -57,6 +57,24 @@ describe("sign-in in Spanish", () => {
     await expect.element(page.getByRole("link", { name: "¿Olvidaste tu contraseña?" })).toBeVisible();
   });
 
+  test("the picker, outside the form, switches the page in place and keeps the choice on this device", async () => {
+    await open("/sign-in");
+    await userEvent.fill(page.getByLabelText(labelled("Email")), "someone@example.com");
+    const picker = page.getByRole("radiogroup", { name: "Language" });
+    expect(picker.element().closest("form")).toBeNull();
+    await expect.element(picker.getByRole("radio", { name: "English" })).toBeChecked();
+    await userEvent.click(picker.getByRole("radio", { name: "Español" }));
+    await expect.element(heading()).toHaveTextContent(SPANISH);
+    const inSpanish = page.getByRole("radiogroup", { name: "Idioma" });
+    await expect.element(inSpanish.getByRole("radio", { name: "Español" })).toBeChecked();
+    // The same page, not a reload: what was typed is still there.
+    await expect
+      .element(page.getByLabelText(labelled("Correo electrónico")))
+      .toHaveValue("someone@example.com");
+    expect(document.cookie).toContain(`${LANGUAGE_KEY}=es`);
+    expect(readDevice()).toMatchObject({ saved: "es" });
+  });
+
   test("its second step is Spanish too", async () => {
     await applyLanguage("es");
     await open("/sign-in?step=two-factor");

@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
 
 import { auth } from "@caretook/data/i18n";
+import { LanguagePicker } from "~/components/i18n/LanguagePicker";
 import { Card, Field, Message, Notice } from "~/components/ui/plain";
-import { useText } from "~/lib/i18n/useText";
+import { chooseLanguage } from "~/lib/i18n/language";
+import { useLanguage, useText } from "~/lib/i18n/useText";
 // The site's one header and skip link, used here as they are. They stay in the marketing folder, with the
 // page list, words and look they read; the layout route (which holds the analytics hook) is never imported.
 import { MarketingHeader } from "../marketing/layout/MarketingHeader";
@@ -28,6 +30,7 @@ function SiteHeader() {
 }
 
 export function AuthCard({ title, children }: { title: string; children: ReactNode }) {
+  const language = useLanguage();
   return (
     <div className="flex min-h-dvh flex-col">
       <SiteHeader />
@@ -39,6 +42,7 @@ export function AuthCard({ title, children }: { title: string; children: ReactNo
         <Card className="w-full max-w-sm">
           <h1 className="text-2xl font-semibold">{title}</h1>
           {children}
+          <LanguagePicker className="mt-2" value={language} onChange={(next) => void chooseLanguage(next)} />
         </Card>
       </main>
     </div>
