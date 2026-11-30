@@ -42,9 +42,7 @@ let saved: { name: string; blob: Promise<Blob> }[] = [];
 
 beforeEach(() => {
   saved = [];
-  const click = HTMLAnchorElement.prototype.click;
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-    if (!this.download) return click.call(this);
     saved.push({ name: this.download, blob: fetch(this.href).then((r) => r.blob()) });
   });
 });
