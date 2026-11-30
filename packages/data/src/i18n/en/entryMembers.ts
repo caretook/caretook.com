@@ -19,6 +19,12 @@ export const entryMembers = defineNamespace("entryMembers", {
     former: "Former member",
     someone: "Someone",
   },
+  // The timeline's line, a part per role: "Going Mark · Driver Judy". Gave and Measured read as a sentence.
+  line: {
+    role: "{{role}} {{names}}",
+    gave: "Given by {{names}}",
+    measured: "Measured by {{names}}",
+  },
   add: {
     label: "Add a person",
     roles: "Add as",
