@@ -426,12 +426,12 @@ describe("the weekly chart", () => {
     await waitUntil(onWeek, "the weekly chart");
     const start = monday();
     const whileHeld = async (taps: () => Promise<void>) => {
-      const gate = Promise.withResolvers<void>();
-      moving = gate.promise;
+      let release = () => {};
+      moving = new Promise((resolve) => (release = resolve));
       const before = firstDay();
       await taps();
       expect(firstDay()).toBe(before);
-      gate.resolve();
+      release();
     };
 
     await whileHeld(async () => {
