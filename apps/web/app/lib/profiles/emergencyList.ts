@@ -3,7 +3,8 @@ import type { MemberContactLine } from "./memberContact";
 
 import { careText, ENGLISH, listWords, type Words } from "@caretook/data/i18n";
 import { emergencyRefKey } from "@caretook/data/schema";
-import { callAction, textAction } from "../providers/contactActions";
+import { activeWords } from "../i18n/useWords";
+import { callAction, phoneLabelText, textAction } from "../providers/contactActions";
 import { emergencyRefs } from "./emergencyMatches";
 import { parsePhones } from "./phones";
 
@@ -62,7 +63,7 @@ const outsideEntry = (c: OutsideContact): EmergencyEntry => ({
 export const emergencyEntries = (
   members: readonly EmergencyMemberRow[],
   outside: readonly OutsideContact[],
-  words: Words = ENGLISH,
+  words: Words = activeWords(),
 ): EmergencyEntry[] => {
   const byUser = new Map(members.map((m) => [m.user_id, m]));
   const byId = new Map(outside.map((c) => [c.id, c]));
@@ -77,17 +78,20 @@ export const emergencyEntries = (
 };
 
 /** An entry's numbers as call (and text) links. */
-export const emergencyPhoneLines = (entry: EmergencyEntry): MemberContactLine[] =>
+export const emergencyPhoneLines = (
+  entry: EmergencyEntry,
+  words: Words = activeWords(),
+): MemberContactLine[] =>
   entry.phones.flatMap((phone) => {
-    const action = callAction(entry.name, phone);
+    const action = callAction(entry.name, phone, words);
     if (!action) return [];
     return [
       {
         field: "phones" as const,
         action,
         text: phone.number.trim(),
-        caption: phone.label.trim() || null,
-        sms: textAction(entry.name, phone),
+        caption: phoneLabelText(phone.label, words) || null,
+        sms: textAction(entry.name, phone, words),
       },
     ];
   });
@@ -96,12 +100,15 @@ export const emergencyPhoneLines = (entry: EmergencyEntry): MemberContactLine[] 
  * The managers' note: members who fell off the list because they stopped
  * sharing a phone, until a manager saves the list again (or they're back on it).
  */
-export const droppedNotes = (members: readonly EmergencyMemberRow[], words: Words = ENGLISH): string[] =>
+export const droppedNotes = (
+  members: readonly EmergencyMemberRow[],
+  words: Words = activeWords(),
+): string[] =>
   members
     .filter((m) => m.emergency_dropped_at && m.emergency_rank == null)
     .map((m) => words.of(careText)("emergency.dropped", { name: memberName(m.name, words) }));
 
-/** The Members page's badges for one member. */
+/** The Members page's badges for one member: English without `words`, because that page compares them. */
 export const emergencyBadges = (
   m: Pick<EmergencyMemberRow, "emergency_rank" | "is_primary_contact">,
   words: Words = ENGLISH,
@@ -127,7 +134,7 @@ export type EmergencyDraft = { entries: DraftEntry[]; primaryUserId: string | nu
 export const initialDraft = (
   members: readonly EmergencyMemberRow[],
   outside: readonly OutsideContact[],
-  words: Words = ENGLISH,
+  words: Words = activeWords(),
 ): EmergencyDraft => {
   const listed = emergencyEntries(members, outside, words);
   const entries: DraftEntry[] = listed.map((e) =>
@@ -155,7 +162,7 @@ const outsideInput = (c: OutsideContact) => ({
 });
 
 /** A draft row's name, for buttons and announcements. */
-export const draftName = (entry: DraftEntry, words: Words = ENGLISH) =>
+export const draftName = (entry: DraftEntry, words: Words = activeWords()) =>
   entry.kind === "member"
     ? entry.name
     : entry.contact.name.trim() || words.of(careText)("emergency.unnamedContact");
@@ -171,14 +178,14 @@ export const moveEntry = <T>(entries: readonly T[], index: number, delta: -1 | 1
 };
 
 /** What a screen reader hears after a move: "Rosa Example moved to 2 of 3." */
-export const movedText = (name: string, position: number, total: number, words: Words = ENGLISH) =>
+export const movedText = (name: string, position: number, total: number, words: Words = activeWords()) =>
   words.of(careText)("emergency.moved", { name, position, total });
 
 /** Members who can be added: sharing a phone, and not on the draft yet, by name. */
 export const addableMembers = (
   members: readonly EmergencyMemberRow[],
   draft: EmergencyDraft,
-  words: Words = ENGLISH,
+  words: Words = activeWords(),
 ) => {
   const listed = new Set(draft.entries.flatMap((e) => (e.kind === "member" ? [e.userId] : [])));
   return members
@@ -188,14 +195,14 @@ export const addableMembers = (
 };
 
 /** Members who can't be added because they share no phone, by name. */
-export const membersWithoutPhone = (members: readonly EmergencyMemberRow[], words: Words = ENGLISH) =>
+export const membersWithoutPhone = (members: readonly EmergencyMemberRow[], words: Words = activeWords()) =>
   members
     .filter((m) => parsePhones(m.share_phones).length === 0)
     .map((m) => memberName(m.name, words))
     .sort((a, b) => a.localeCompare(b));
 
 /** "Sam and Lee don't share a phone number with the group, so they can't be added." */
-export const withoutPhoneText = (names: readonly string[], words: Words = ENGLISH) =>
+export const withoutPhoneText = (names: readonly string[], words: Words = activeWords()) =>
   names.length === 0
     ? null
     : words.of(careText)("emergency.withoutPhone", { count: names.length, names: listWords(names, words) });
