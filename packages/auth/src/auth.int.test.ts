@@ -1,6 +1,6 @@
 import { hashPassword } from "better-auth/crypto";
 import { eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   accessCodeSchema,
   accessCodeService,
@@ -13,6 +13,7 @@ import {
   isError,
   notificationOutboxSchema,
   sessionSchema,
+  SYSTEM_USER,
   userSchema,
   userService,
   verificationSchema,
@@ -935,5 +936,182 @@ describe("sign-up by inbox", () => {
     expect(answers.some((a) => isError(a))).toBe(false);
     expect(await inboxCount(dotted)).toBe(1);
     expect(answers.filter((a) => !isError(a) && a.id !== null)).toHaveLength(1);
+  });
+});
+
+describe("an invite sign-up's account and password", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const NAME = "Robin Example";
+  /** Every statement on a connection goes through `around`, in a transaction or not. */
+  const onQuery = async (around: (sql: string, run: () => unknown, args: unknown[]) => unknown) => {
+    const client = await getDb().$client.connect();
+    const proto = Object.getPrototypeOf(client) as { query: (...args: unknown[]) => unknown };
+    client.release();
+    const real = proto.query;
+    vi.spyOn(proto, "query").mockImplementation(function (this: unknown, ...args: unknown[]) {
+      const [config] = args;
+      const text = typeof config === "string" ? config : (config as { text: string }).text;
+      return around(text, () => real.apply(this, args), args);
+    });
+  };
+
+  /** The next credential write fails as `error`; later ones run. */
+  const failNextCredential = async (error: Error) => {
+    const failed: string[] = [];
+    await onQuery((text, run, args) => {
+      if (failed.length || !text.startsWith('insert into "account"')) return run();
+      failed.push(text);
+      const callback = args.at(-1);
+      if (typeof callback !== "function") return Promise.reject(error);
+      process.nextTick(callback, error);
+    });
+    return failed;
+  };
+
+  /** Two account inserts wait for each other, so both sign-ups are past the lookup. */
+  const meetAtInsert = async () => {
+    let arrived = 0;
+    let open = () => {};
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    await onQuery((text, run) => {
+      if (!text.startsWith('insert into "user"')) return run();
+      if (++arrived === 2) open();
+      return gate.then(run);
+    });
+    return () => arrived;
+  };
+
+  const emailInvite = async (email: string) => {
+    const owner = await createUser("atomic-owner");
+    const { group } = await createGroup(owner);
+    const invite = { groupId: group.id, email, role: "caretaker", attested: true } as const;
+    return ok(await careGroupInviteService.createEmail(owner.ctx, invite)).token;
+  };
+  const linkInvite = async () => {
+    const owner = await createUser("atomic-owner");
+    const { group } = await createGroup(owner);
+    return ok(await careGroupInviteService.createLink(owner.ctx, { groupId: group.id, role: "viewer" }))
+      .token;
+  };
+  const signUp = (token: string, email: string) =>
+    signUpWithTicket(
+      { ticket: { kind: "invite", token, legal: true }, name: ` ${NAME} `, email, password: PASSWORD },
+      { clientIp: randomIp() },
+    );
+  const accounts = async (email: string) =>
+    getDb()
+      .select({ user: userSchema, account: accountSchema })
+      .from(userSchema)
+      .leftJoin(accountSchema, eq(accountSchema.userId, userSchema.id))
+      .where(eq(userSchema.emailKey, emailKey(email)));
+
+  const failures = [
+    ["a lost connection", () => new Error("connection lost")],
+    [
+      "another unique key",
+      () =>
+        Object.assign(new Error("duplicate key"), {
+          code: "23505",
+          constraint: "account_provider_account_unique",
+        }),
+    ],
+  ] as const;
+  const cases = (["email invite", "link"] as const).flatMap((kind) =>
+    failures.map(([what, error]) => ({ kind, what, error })),
+  );
+
+  it.each(cases)(
+    "$kind: a failed password write ($what) leaves no account, and a second try signs up",
+    async ({ kind, error }) => {
+      const email = unknownEmail();
+      const byEmail = kind === "email invite";
+      const token = byEmail ? await emailInvite(email) : await linkInvite();
+      const failed = await failNextCredential(error());
+
+      const answer = await signUp(token, email.toUpperCase());
+      expect(failed).toHaveLength(1);
+      expect(isError(answer) && answer.code).toBe("db:transaction");
+      expect(await accounts(email)).toEqual([]);
+
+      const again = ok(await signUp(token, email.toUpperCase()));
+      expect(again).toEqual({ id: expect.any(String) as string, email, emailVerified: byEmail });
+      const rows = await accounts(email);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.user).toMatchObject({
+        id: again.id,
+        email,
+        name: NAME,
+        emailVerified: byEmail,
+        role: "member",
+        twoFactorEnabled: false,
+        createdBy: SYSTEM_USER.id,
+        updatedBy: SYSTEM_USER.id,
+      });
+      expect(rows[0]!.account).toMatchObject({ providerId: "credential", accountId: again.id });
+
+      if (!byEmail) {
+        // Unconfirmed: the password is right, and sign-in waits for the emailed link.
+        expect((await signIn(email)).status).toBe(403);
+        await getDb().update(userSchema).set({ emailVerified: true }).where(eq(userSchema.email, email));
+      }
+      expect((await signIn(email)).status).toBe(200);
+    },
+  );
+
+  it.each(["email invite", "link"] as const)(
+    "%s: a failure that isn't the unique email key is an error, even if the inbox has an account by then",
+    async (kind) => {
+      const email = unknownEmail();
+      const token = kind === "email invite" ? await emailInvite(email) : await linkInvite();
+      let failed = 0;
+      await onQuery(async (text, run) => {
+        if (failed || !text.startsWith('insert into "user"')) return run();
+        failed++;
+        await getDb()
+          .insert(userSchema)
+          .values({ email, createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id });
+        throw new Error("connection lost");
+      });
+      const answer = await signUp(token, email);
+      expect(failed).toBe(1);
+      expect(isError(answer) && answer.code).toBe("baseModel:create");
+    },
+  );
+
+  it.each(["email invite", "link"] as const)(
+    "%s: two sign-ups at once with one address make one account with a password",
+    async (kind) => {
+      const byEmail = kind === "email invite";
+      const email = unknownEmail();
+      const tokens = byEmail
+        ? [await emailInvite(email), await emailInvite(email)]
+        : [await linkInvite(), await linkInvite()];
+      const arrived = await meetAtInsert();
+      const answers = await Promise.all(tokens.map((token) => signUp(token, email)));
+      expect(arrived()).toBe(2);
+
+      const made = answers.filter((a) => !isError(a) && a.id !== null);
+      const other = answers.filter((a) => isError(a) || a.id === null);
+      expect([made.length, other.length]).toEqual([1, 1]);
+      if (byEmail) expect(other[0]).toMatchObject({ code: "ticket:accountExists" });
+      else expect(other[0]).toEqual({ id: null, email, emailVerified: false });
+
+      const rows = await accounts(email);
+      expect(rows.map((row) => row.account?.providerId)).toEqual(["credential"]);
+      expect((await signIn(email)).status).toBe(byEmail ? 200 : 403);
+    },
+  );
+
+  it("link: two sign-ups at once with two aliases make one account with a password", async () => {
+    const token = await linkInvite();
+    const email = unknownEmail();
+    const alias = email.replace("@", "+care@");
+    const arrived = await meetAtInsert();
+    const answers = (await Promise.all([signUp(token, email), signUp(token, alias)])).map(ok);
+    expect(arrived()).toBe(2);
+    expect(answers.map((a) => a.email)).toEqual([email, alias]);
+    expect(answers.filter((a) => a.id === null)).toHaveLength(1);
+    expect((await accounts(email)).map((row) => row.account?.providerId)).toEqual(["credential"]);
   });
 });
