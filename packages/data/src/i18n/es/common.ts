@@ -38,6 +38,14 @@ export default {
       undo: "Deshacer",
       via: "mediante {{name}}",
     },
+    actions: {
+      delete: "Eliminar",
+      done: "Listo",
+      edit: "Editar",
+      loading: "Cargando…",
+      save: "Guardar",
+      saving: "Guardando…",
+    },
     time: {
       today: "Hoy",
       yesterday: "Ayer",
