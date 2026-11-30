@@ -3,8 +3,7 @@ import type { ActionResult } from "~/lib/core/api";
 import type { CarePeriodRow } from "~/lib/care-periods/carePeriods.sync";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 
-import { useCallback, useMemo, useState } from "react";
-import { useNavigate } from "react-router";
+import { useMemo, useState } from "react";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
 import { BackLink, Message, Notice, Page, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -17,13 +16,14 @@ import { useNow } from "~/lib/live-notes/editors.sync";
 import { providerQuery, toProvider } from "~/lib/providers/providers.sync";
 import { useMentionProviders } from "~/lib/providers/mentionProviders.sync";
 import { loadPeriod } from "./loadPeriod";
-import { DELETE_INTENT, PeriodActions } from "./PeriodActions";
+import { PeriodActions } from "./PeriodActions";
 import { PeriodDates } from "./PeriodDates";
 import { PeriodHeader } from "./PeriodHeader";
 import { PeriodNeighbours } from "./PeriodNeighbours";
 import { deleteConfirmText } from "./periodPage";
 import { PeriodPlace } from "./PeriodPlace";
 import { useCarePeriodNotes } from "./useCarePeriodNotes";
+import { DELETE_INTENT, useDeletePeriod } from "./useDeletePeriod";
 import { neighbours } from "@caretook/data/domain";
 
 // Shared by web + native. A care period's page: where care was, from when to
@@ -96,9 +96,7 @@ function PeriodPage({ loaderData, params }: Route.ComponentProps) {
   // The group's providers, for mentions in the notes (chips only: nothing links here).
   const mentionProviders = useMentionProviders(groupId);
   const title = periodTitle(period);
-  const navigate = useNavigate();
-  // Deleted from here: back to the list (the page would only say it's gone).
-  const onDeleted = useCallback(() => void navigate(listUrl, { replace: true }), [navigate, listUrl]);
+  const { remove, removeError } = useDeletePeriod(listUrl);
 
   return (
     <Page bands data-period-page={period.id}>
@@ -117,7 +115,8 @@ function PeriodPage({ loaderData, params }: Route.ComponentProps) {
                 periodId={periodId}
                 title={title}
                 deleteMessage={deleteConfirmText({ previous, next }, timeZone, now)}
-                onDeleted={onDeleted}
+                onDelete={remove}
+                error={removeError}
               />
             )
           }
