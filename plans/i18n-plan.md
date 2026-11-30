@@ -22,6 +22,8 @@
 
 **From slice 34:** child loaders run beside the layout's `enterApp()`: text built in a loader can be English, so the sweeps build it where it's shown. A signed-out message with `{{vital}}` or `{{kind}}` keeps the English word: known, accepted.
 
+**From slice 35:** `entryDisplay.ts`'s `conditionChangeRow` should pass `words` (its "Removed condition" and "… changed" are still English: slice 24's); `lib/profiles/conditions.ts` has its own `conditionText` (alias one), `MONTH_NAMES` and `sinceText` in English: slice 20's or 52's. Review: "Se resolvió", "Resuelta", "Diagnóstico de".
+
 **From slice 33:** `passText` is not in `textIn`: nothing the app group loads may import it. `todoRules.ts` imports `repeatText` (so `planText`): if the app group comes to load it, the budget fails naming the importers.
 
 **From slice 32:** `searchCount` and `repeatUnit` have no reader through `labelWords`; the first to read them needs a counted way.
@@ -41,7 +43,7 @@
 | 34    | 7    | landed       | 0ee62a45e |
 | 13    | 8    | landed       | fbf44c35d |
 | 43    | 8    | landed       | 9a8cef2a5 |
-| 35    | 9    | in flight    |           |
+| 35    | 9    | merged       | 5d7516fde |
 | 36    | 9    | in flight    |           |
 | 37    | 9    | in flight    |           |
 | 38    | 9    | in flight    |           |
