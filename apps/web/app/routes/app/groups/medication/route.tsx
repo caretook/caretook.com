@@ -135,7 +135,8 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
             !deleted && <EditorAvatars documentId={medicationId} groupId={groupId} viewerId={db.userId} />
           }
           actions={
-            canWrite && (
+            canWrite &&
+            !deleted && (
               <>
                 <Button
                   to={appUrls.editMedication(groupId, medicationId, "list")}
