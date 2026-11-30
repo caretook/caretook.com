@@ -23,12 +23,12 @@ Notes for every wave:
 
 **Hand-over (2026-11-29, eighth session):** none in flight (slice table below). **Wave 31 landed 2026-11-29** as dev 2a75ebbdb through PR #449 (`--no-review`: Codex out of credits), CI components green on the synced tip (run 46315183818, 67ccdece; pre-sync 46314561121, 3ae991a6). Slices 134 (B-1150 booklet contacts: Call first and Care team as the two columns; opus, 8ad4bd111), 135 (B-1153 Viewers see no Jot tab, corner button or keys, gated on `canLog` in `layout/route.tsx`; opus, c4c7a9687), 136 (B-1154 `:root[data-pull]` moves the frame by `--pull-y`, `app.css`; opus). Browser sign-in, session-end, ui pass; `pnpm datastore:reset` after the sync (migrations 0058, 0059) was refused by the permission classifier, not run. to-test/2026-11-29-1707-fixes-ui.md; report a573 filed. Docs folded into booklet, app-shell (app-shell at budget). Slice worktrees removed. **Next: B-1157 (hide the empty Timeline's 'Add an entry' button from Viewers),** triaged into fixes-ui by this session. Browser checks: one check per `risa browser` call. Landing mode: run everything through.
 
-| Slice | Item   | State                                        | Merge |
-| ----- | ------ | -------------------------------------------- | ----- |
-| 137   | B-1168 | working (opus, worktree made, agent spawned) |       |
-| 138   | B-1161 | handed off 5de137bd7, reviewed (opus)        |       |
-| 139   | B-1171 | handed off c62818e30, reviewed (opus)        |       |
-| 140   | B-1172 | handed off c6bfe3763, reviewed (opus)        |       |
+| Slice | Item   | State         | Merge     |
+| ----- | ------ | ------------- | --------- |
+| 137   | B-1168 | merged (opus) | 5727b11a5 |
+| 138   | B-1161 | merged (opus) | b95f9fae0 |
+| 139   | B-1171 | merged (opus) | e6cdf7047 |
+| 140   | B-1172 | merged (opus) | 9d3bf181f |
 
 **Wave 28 landed 2026-11-29** as dev adfa136 through PR #432. Slices 124 (B-1126 centred `Sheet` inside `useViewportInsets`; opus, fcc309488), 125 (B-1128 `openQuickEntry` `flushSync` + focus in the tap; opus, a446723f5), 126 (B-1136 pull spinner at the top, `html` primary while pulled; opus, 090242e73), 127 (B-1138 fixed header shrinking on scroll, `--app-header-h`; opus, 35680bf84, CI fix 2a6d4f999 for `staff` and `timelineBlank`), 128 (B-1139 toast region placement; opus, 6ba81b705), 129 (B-1140 `useQuickEntryWarm`/`useQuickEntryReads`, ~11 live reads held per group page after idle; opus, 660c44e22). Browser `--changed`: 4/4 pass after `datastore:reset` (no `--suite`). Slice worktrees removed.
 
