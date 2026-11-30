@@ -1,6 +1,6 @@
 import type { SQL } from "drizzle-orm";
 import type { Tx } from "../db";
-import type { World, WorldUser } from "../../test/fixtures";
+import type { WorldUser } from "../../test/fixtures";
 
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
@@ -140,7 +140,7 @@ const inviteRow = async (id: string) =>
   (await getDb().select().from(careGroupInviteSchema).where(eq(careGroupInviteSchema.id, id)))[0];
 const requestRow = async (id: string) =>
   (await getDb().select().from(careGroupJoinRequestSchema).where(eq(careGroupJoinRequestSchema.id, id)))[0];
-const memberRow = async ({ groupId }: Pick<World, "groupId">, { user }: WorldUser) =>
+const memberRow = async ({ groupId }: { groupId: string }, { user }: WorldUser) =>
   (
     await getDb()
       .select()

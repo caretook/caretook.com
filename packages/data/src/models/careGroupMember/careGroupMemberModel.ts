@@ -175,7 +175,7 @@ export const lockForJoin = async (
         .where(eq(careGroupSchema.id, groupId))
         .for("key share");
     return held;
-  }, "careGroupMemberModel:lockForJoin");
+  }, "db:transaction");
 
 /** Every membership of `userId`. Unscoped: for keeping their own shares in step. */
 export const listForUser = async (userId: string, tx: Tx) =>
