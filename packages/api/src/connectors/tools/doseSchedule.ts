@@ -9,6 +9,7 @@ import {
   medicationTitle,
   newError,
   normalizeSchedule,
+  scheduleWithPasses,
 } from "@caretook/data";
 import { z } from "zod";
 import { defineTool, READ_ANNOTATIONS } from "../registry";
@@ -86,7 +87,8 @@ export const doseSchedule = defineTool({
           name: m.name,
           strength: m.strength,
           dose: m.dose,
-          schedule,
+          // Read through its med time: one every few hours makes it an interval.
+          schedule: scheduleWithPasses(schedule, passes.data),
           status: m.status,
           deletedAt: m.deletedAt,
           createdAt: m.createdAt,

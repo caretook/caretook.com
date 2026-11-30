@@ -4,30 +4,30 @@
 
 ## Status
 
-| Slice | Wave | State   | Merge into `prd/med-intervals-2` (slice commits) |
-| ----- | ---- | ------- | ------------------------------------------------ |
-| 1     | 1    | landed  | feb9cb202 (adf7955e8)                            |
-| 2     | 2    | merged  | a61a135d5 (544129737)                            |
-| 4     | 2    | merged  | 221da3f51 (1b466bf99)                            |
-| 3     | 3    | planned |                                                  |
-| 5     | 3    | planned |                                                  |
-| 6     | 3    | planned |                                                  |
+| Slice | Wave | State  | Merge into `prd/med-intervals-2` (slice commits) |
+| ----- | ---- | ------ | ------------------------------------------------ |
+| 1     | 1    | landed | feb9cb202 (adf7955e8)                            |
+| 2     | 2    | landed | a61a135d5 (544129737)                            |
+| 4     | 2    | landed | 221da3f51 (1b466bf99)                            |
+| 3     | 3    | merged | e321e5fab (7eb4017dd)                            |
+| 5     | 3    | merged | 25cfcdc14 (17c26bafa)                            |
+| 6     | 3    | merged | 9cc401e5c (4c7f43124)                            |
 
 **From the user:** (none yet)
 
 **Landing mode:** run everything through (started by the dispatcher, 2026-11-29): start every ready slice, land each green wave, ask only real questions.
 
-**For later slices (slice 1's hand-off):** 3: `medicationPassContentZSchema` has no `timing`, so `update` would drop it; `passMoved` reads `timing: undefined` as unchanged, null as clock. 4: `timedSlots` hands `slotTimes` only id and time; a resolved schedule never goes through `normalizeSchedule` (null). 6 / `med-intervals-3`: device `withoutPass` call (`medications.sync.ts:394`), `toPass`, `PassRow`, `updatePass` carry no timing; booklet `schedule.tsx:123` drops interval Med times (B-1159 note).
+**History:** earlier hand-offs and landed waves' rows are in [`plans/med-intervals-2-history.md`](med-intervals-2-history.md) (`risa status-trim`).
 
-**Plan change:** the `medication_pass` stream column (sync-config.yaml) moved from slice 6 to slice 2 (the roles guard wants column and stream together); slice 6 skips that line. Migration 0061 (slice 2): the local stack needs it and a powersync restart before browser checks. The service still drops `timing` on update (slice 3). Codex out of credits. Docs to fold: data-layer.md's scrub paragraph (function now last defined in 0061).
+**Plan change:** the `medication_pass` stream column (sync-config.yaml) moved from slice 6 to slice 2 (the roles guard wants column and stream together); slice 6 skips that line. The service still drops `timing` on update (slice 3). Codex out of credits.
 
-**Log:** 2026-11-29: wave 1 landed as 31bbed141 (PR 459, integration green, --no-review: Codex out of credits; roundtrip passed). Wave 2: slices 2 and 4 merged, no agent out; not rotated (rotate refuses while the merged slice worktrees are kept; rotate after wave 2 lands). **Next:** `risa sync`, full CI run (migration, sync-config), browser checks (local stack migrated and powersync restarted 2026-11-29; `datastore:reset` was denied by the permission system, so use `datastore:migrate`), PR 460, land wave 2 (Codex out of credits last time: try `risa review` once), fold docs, then wave 3 (slices 3, 5, 6).
+**Log:** 2026-11-29: wave 1 landed as 31bbed141 (PR 459); wave 2 as e0870795c (PR 460: full CI green, 11/11 browser checks; both --no-review, Codex out of credits; docs folded). Rotated after wave 2. Wave 3: `risa sync` found no merge needed (`code-health-9` and `undo-first` already in the base); slices 3, 5 and 6 started on opus, one background agent each. All three merged; their limits are noted on B-1159. CI components on d88d66bae green (46328219222) after two fixes (run 46326667677: a typecheck break between slices 3 and 6, a flaky slice 3 test); browser phase2, roundtrip and live-notes green. Landing as PR 465 `--no-review` (review exit 4), gated on the synced tip's components run. B-981 and B-938 stay in progress for `med-intervals-3` and `-4`. **Next:** land, report, B-981 note, `risa rm med-intervals-2`.
 
 **Slice 4's hand-off, for 5 and 6:** slots' `medication.schedule` is resolved per slot (never store it); callers may pass stored or resolved medications, but must pass `timing` on passes, else all reads as clock (`DoseRecordInput`, `DoseScheduleInput` type passes without it). `lastAnswers` use the Med time's gap (`intervalAnswerGapMinutes`) for every medication in it and include recently stopped ones. `schemaExports.test.ts` is edited by each new export. Known limits are on B-1159.
 
-**Permissions:** slice 2's agent had one combined read command denied (it included the migration journal and drizzle.config.ts); it read the two sources it needed with Read and did not print those files.
+**Also for 3:** `medicationPassContentZSchema` needs `timing`; `passMoved`: `timing: undefined` unchanged, null clock; the `timing` upload (PUT and PATCH) has no test. **For 6:** device `withoutPass` (`medications.sync.ts:394`), `toPass`, `PassRow`, `updatePass` carry no timing (the device's pass writer is B-1159's unless slice 6 needs it).
 
-slice agents on opus. Flagged anchors are names the slices add.
+**Permissions:** slice 2's agent had one combined read command denied (it included the migration journal and drizzle.config.ts); it read the two sources it needed with Read and did not print those files.
 
 ## Architectural decisions
 
