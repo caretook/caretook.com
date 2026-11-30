@@ -1,21 +1,21 @@
 import type { ReminderLead } from "@caretook/data/schema";
 import type { RemindChoice, RemindSettings } from "~/lib/calendars/remindMe";
 
+import { entries } from "@caretook/data/i18n";
+import { MAX_REMINDER_LEADS } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
 import { useEffect, useState } from "react";
 import { CheckField, FormFooter, Loading, Message, Sheet } from "~/components/ui";
-import { REMIND_OFFLINE, remindSummary } from "~/lib/calendars/remindMe";
+import { remindSummary } from "~/lib/calendars/remindMe";
 import { rpc } from "~/lib/core/rpc";
-import { LEADS_CAP_NOTE, leadChoices, withLead } from "~/lib/calendars/reminderChoices";
+import { leadChoices, withLead } from "~/lib/calendars/reminderChoices";
 import { errorText } from "~/lib/i18n/errorText";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 
 type Mode = RemindChoice["mode"];
 
-const MODES: { mode: Mode; label: string }[] = [
-  { mode: "default", label: "Use my settings" },
-  { mode: "mute", label: "No reminders for this one" },
-  { mode: "extra", label: "Also remind me" },
-];
+const MODES: readonly Mode[] = ["default", "mute", "extra"];
 
 type Loaded = { settings: RemindSettings; choice: RemindChoice };
 
@@ -37,6 +37,8 @@ export function RemindMeSheet({
   title: string;
   onClose: () => void;
 }) {
+  const t = useText(entries);
+  const words = useWords();
   const [loaded, setLoaded] = useState<Loaded | "offline" | "loading">(() =>
     typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "loading",
   );
@@ -79,21 +81,26 @@ export function RemindMeSheet({
       setBusy(false);
       setError(
         e instanceof TypeError
-          ? REMIND_OFFLINE
+          ? t("remind.offline")
           : e instanceof ORPCError && e.message
             ? errorText(e)
-            : "Couldn't save that. Try again.",
+            : t("remind.failed"),
       );
     }
   };
 
   const ready = typeof loaded === "object";
   return (
-    <Sheet guardChanges isOpen onOpenChange={(open) => !open && onClose()} title={`Remind me: ${title}`}>
+    <Sheet
+      guardChanges
+      isOpen
+      onOpenChange={(open) => !open && onClose()}
+      title={t("remind.title", { title })}
+    >
       {loaded === "offline" ? (
-        <Message data-remind-offline="">{REMIND_OFFLINE}</Message>
+        <Message data-remind-offline="">{t("remind.offline")}</Message>
       ) : !ready ? (
-        <Loading label="Loading…" />
+        <Loading label={t("remind.loading")} />
       ) : (
         <form
           className="space-y-3"
@@ -104,25 +111,25 @@ export function RemindMeSheet({
           }}
         >
           <fieldset className="space-y-2">
-            <legend className="sr-only">Reminders for this one</legend>
+            <legend className="sr-only">{t("remind.legend")}</legend>
             {MODES.map((m) => (
-              <label key={m.mode} className="flex cursor-pointer items-center gap-3">
+              <label key={m} className="flex cursor-pointer items-center gap-3">
                 <input
                   type="radio"
                   name="remind-mode"
                   className="radio radio-sm"
-                  value={m.mode}
-                  checked={mode === m.mode}
-                  onChange={() => setMode(m.mode)}
+                  value={m}
+                  checked={mode === m}
+                  onChange={() => setMode(m)}
                 />
-                <span>{m.label}</span>
+                <span>{t(`remind.${m}`)}</span>
               </label>
             ))}
           </fieldset>
           {mode === "extra" && (
             <fieldset className="flex flex-col gap-2 pl-8" data-remind-leads="">
-              <legend className="mb-1 text-sm font-medium">When</legend>
-              {leadChoices(leads).map((choice) => (
+              <legend className="mb-1 text-sm font-medium">{t("remind.when")}</legend>
+              {leadChoices(leads, words).map((choice) => (
                 <CheckField
                   key={choice.lead}
                   label={choice.label}
@@ -131,7 +138,7 @@ export function RemindMeSheet({
                   onChange={(e) => setLeads(withLead(leads, choice.lead, e.target.checked))}
                 />
               ))}
-              <p className="text-muted text-sm">{LEADS_CAP_NOTE}</p>
+              <p className="text-muted text-sm">{t("remind.cap", { max: MAX_REMINDER_LEADS })}</p>
             </fieldset>
           )}
           <p className="text-muted text-sm" data-remind-summary="" aria-live="polite">
@@ -139,9 +146,9 @@ export function RemindMeSheet({
           </p>
           {error && <Message tone="error">{error}</Message>}
           <FormFooter
-            submitLabel="Save"
+            submitLabel={t("remind.save")}
             busy={busy}
-            busyLabel="Saving…"
+            busyLabel={t("remind.saving")}
             submitDisabled={mode === "extra" && !leads.length}
           />
         </form>

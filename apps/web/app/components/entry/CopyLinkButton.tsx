@@ -1,6 +1,8 @@
 import { Link2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { entries } from "@caretook/data/i18n";
 import { Badge, Button, Field, IconButton, useShowModal } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 
 /**
  * Copies an absolute link to `path` (an `appUrls` path): `copy` writes it to
@@ -11,6 +13,7 @@ import { Badge, Button, Field, IconButton, useShowModal } from "~/components/ui"
  * `CopyLinkButton` (day headers) and an entry's ⋯ Copy link use it.
  */
 export function useCopyLink(path: string) {
+  const t = useText(entries);
   const [outcome, setOutcome] = useState<"copied" | "failed" | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -41,17 +44,17 @@ export function useCopyLink(path: string) {
   const feedback = (
     <>
       <div role="status" className="pointer-events-none absolute top-full right-0 mt-1">
-        {outcome === "copied" && <Badge className="whitespace-nowrap shadow">Link copied</Badge>}
+        {outcome === "copied" && <Badge className="whitespace-nowrap shadow">{t("copyLink.copied")}</Badge>}
       </div>
       {/* Empty until it fails, so a row's text stays its own. */}
       <dialog ref={dialogRef} className="modal" aria-labelledby={titleId} onClose={() => setOutcome(null)}>
         {outcome === "failed" && (
           <div className="modal-box">
             <h2 id={titleId} className="text-lg font-semibold">
-              Couldn't copy the link
+              {t("copyLink.failed")}
             </h2>
-            <p className="mt-2">Copy it here:</p>
-            <Field label="The link" labelHidden>
+            <p className="mt-2">{t("copyLink.byHand")}</p>
+            <Field label={t("copyLink.link")} labelHidden>
               {(control) => (
                 <input
                   {...control}
@@ -64,7 +67,7 @@ export function useCopyLink(path: string) {
               )}
             </Field>
             <div className="modal-action">
-              <Button onClick={() => setOutcome(null)}>Done</Button>
+              <Button onClick={() => setOutcome(null)}>{t("copyLink.done")}</Button>
             </div>
           </div>
         )}

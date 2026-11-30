@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 import type { EntryViewProps } from "./TimelineEntryRow";
 
+import { entries } from "@caretook/data/i18n";
 import { Link } from "react-router";
 import { Badge, LINK, STATUS_TONE } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { entryTiming } from "~/lib/appointments/upcoming";
 import { cancelledLabel, nowLabel, timeRange, upcomingTitle } from "~/lib/appointments/upcomingLabels";
+import { useLanguage, useText } from "~/lib/i18n/useText";
 import { EntryBody } from "./EntryBody";
 import { AuthorCircle, AuthorFilterLink, KindFilterLink, KindIcon } from "./KindIcon";
 import { RepeatMark } from "./RepeatMark";
@@ -65,10 +67,12 @@ export function UpcomingEntryCard({
   openState,
   footer,
 }: EntryViewProps & UpcomingCardExtras) {
+  const t = useText(entries);
+  const language = useLanguage();
   const cancelled = cancelledLabel(entry);
   // A cancelled item isn't happening, so it's never "Now".
   const inProgress = !cancelled && entryTiming(entry, now) === "now";
-  const when = inProgress ? nowLabel(entry) : timeRange(entry);
+  const when = inProgress ? nowLabel(entry, {}, language) : timeRange(entry, {}, language);
   const title = upcomingTitle(entry);
   const hasFooter = Boolean(footer);
   const hasSide = !readOnly || !hasFooter;
@@ -95,7 +99,7 @@ export function UpcomingEntryCard({
         to={appUrls.entry(entry.groupId, entry.id)}
         state={openState}
         className="hover:bg-base-content/5 focus-visible:outline-primary absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:-outline-offset-2 focus-visible:outline-2"
-        aria-label={`Open ${title}, ${when}${cancelled ? `, ${cancelled.toLowerCase()}` : ""}`}
+        aria-label={t(cancelled ? "card.openCancelled" : "card.open", { title, when })}
       />
       {readOnly ? <KindIcon kind={entry.kind} size="sm" /> : <KindFilterLink kind={entry.kind} size="sm" />}
       <div className="min-w-0">
@@ -118,7 +122,9 @@ export function UpcomingEntryCard({
         {place && (
           <p className="text-muted text-sm break-words" data-place>
             {place.text}
-            {place.from && <span className="text-faint"> · from {place.from}</span>}
+            {place.from && (
+              <span className="text-faint"> · {t("card.placeFrom", { provider: place.from })}</span>
+            )}
           </p>
         )}
         <RowTags entry={entry} tags={tags} readOnly={readOnly} className="mt-0.5" />
@@ -146,7 +152,7 @@ export function UpcomingEntryCard({
           {!readOnly && (
             <EntryMenu
               entry={entry}
-              label={`Actions for ${title}`}
+              label={t("menu.actionsFor", { title })}
               onEdit={onEdit}
               cancel={cancel}
               onPrepare={onPrepare}

@@ -4,10 +4,15 @@ import type { LinkedProviderName } from "~/lib/providers/entryProviders";
 import type { TimelineEntry } from "~/lib/core/rpc";
 import type { NoteBlock } from "~/lib/live-notes/noteRichText";
 
+import { entries, labelWords } from "@caretook/data/i18n";
+import { entryKind } from "@caretook/data/labels/timeline";
 import { isConditionChangeDetails } from "@caretook/data/schema";
 import { useEffect, useRef, useState } from "react";
 import { Highlight } from "~/components/ui";
-import { conditionChangeRow, entrySummary, KIND_META } from "~/lib/timeline/entryDisplay";
+import { conditionChangeRow, entrySummary } from "~/lib/timeline/entryDisplay";
+import { RichText } from "~/lib/i18n/RichText";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { isLiveEntryKind } from "~/lib/live-notes/liveEntry";
 import { withSummary } from "~/lib/providers/entryProviders";
 import { chipLabel, withText } from "~/lib/providers/entryProvidersText";
@@ -58,6 +63,8 @@ export function EntryBody({
   search?: ParsedSearch;
   className?: string;
 }) {
+  const t = useText(entries);
+  const words = useWords();
   const { heading, severity, readings, body } = entrySummary(entry, units);
   const medication = medicationEntryText(entry);
   const condition =
@@ -126,7 +133,9 @@ export function EntryBody({
 
   return (
     <div className={`min-w-0 flex-1 ${className}`}>
-      <span className="sr-only">{KIND_META[entry.kind].label}: </span>
+      <span className="sr-only">
+        {t("row.kind", { kind: labelWords({ entryKind }, entry.kind, words) })}{" "}
+      </span>
       {aside ? (
         <div className="flex items-baseline justify-between gap-2">
           <div className="min-w-0 break-words">{lead}</div>
@@ -162,20 +171,24 @@ function Readings({ readings, marks }: { readings: string[]; marks: Marks }) {
  * target; screen readers get the sentence ("… and 1 more").
  */
 function WithLine({ providers, marks }: { providers: readonly LinkedProviderName[]; marks: Marks }) {
+  const words = useWords();
   const { names, more } = withSummary(providers);
+  const shown = names.map((p, i) => {
+    const label = chipLabel(p, words);
+    return (
+      <span key={p.id}>
+        {i > 0 && ", "}
+        <span data-with-name={p.id} className={p.deletedAt ? "text-faint" : undefined}>
+          <Highlight text={label} ranges={marks(label)} />
+        </span>
+      </span>
+    );
+  });
   return (
     <p className={`text-muted text-sm break-words ${TEXT_CAP}`} data-with>
-      <span className="sr-only">{withText(providers)}</span>
+      <span className="sr-only">{withText(providers, undefined, words)}</span>
       <span aria-hidden="true">
-        with{" "}
-        {names.map((p, i) => (
-          <span key={p.id}>
-            {i > 0 && ", "}
-            <span data-with-name={p.id} className={p.deletedAt ? "text-faint" : undefined}>
-              <Highlight text={chipLabel(p)} ranges={marks(chipLabel(p))} />
-            </span>
-          </span>
-        ))}
+        <RichText of={entries} k="row.with" parts={{ names: <span>{shown}</span> }} />
         {more > 0 && <span data-with-more> +{more}</span>}
       </span>
     </p>
@@ -192,6 +205,7 @@ function FullText({ text, ranges }: { text: string; ranges?: HighlightRange[] })
 
 /** Text clamped to two lines, with a "More" toggle only when it overflows. */
 function ClampedText({ text, ranges }: { text: string; ranges?: HighlightRange[] }) {
+  const t = useText(entries);
   const ref = useRef<HTMLParagraphElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [overflows, setOverflows] = useState(false);
@@ -221,7 +235,7 @@ function ClampedText({ text, ranges }: { text: string; ranges?: HighlightRange[]
           aria-expanded={expanded}
           onClick={() => setExpanded((e) => !e)}
         >
-          {expanded ? "Less" : "More"}
+          {t(expanded ? "row.less" : "row.more")}
         </button>
       )}
     </>
