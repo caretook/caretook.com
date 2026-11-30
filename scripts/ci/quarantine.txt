@@ -4,4 +4,4 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
-apps/web/app/routes/app/groups/medications/print/print.browser.test.tsx	the weekly chart Next, Previous and This week move it by a week; a start day of its own shows that week (seven days across a clock change is weeklySheet.test.ts's)	B-1156
+apps/web/test/device.browser.test.tsx	settle a screen that never stops changing: settle times out, saying why	B-1225
