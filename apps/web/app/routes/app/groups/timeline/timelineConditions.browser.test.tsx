@@ -197,7 +197,7 @@ describe("easy mode", () => {
       (await device.query<{ kind: string }>("SELECT kind FROM timeline_entry WHERE deleted_at IS NULL")).map(
         (e) => e.kind,
       );
-    await expect.poll(live).toEqual(["condition_change"]);
+    await expect.poll(live).toEqual(["conditionChange"]);
     await expect.element(page.getByRole("button", { name: "Remove my last entry" })).not.toBeInTheDocument();
   });
 });
