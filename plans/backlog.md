@@ -342,10 +342,10 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1222 | bug | landed | fixes-bug | prd/fixes-bug | With two-factor on, opening a verification link says you're signed in, but Continue leads to sign-in without the code step |
 | B-1223 | bug | landed | fixes-bug | prd/fixes-bug | Keyboard focus is lost when a medication's dialog or menu closes because someone else deleted it |
 | B-1224 | bug | landed | fixes-nit | prd/fixes-nit | Changing your email: an account that isn't verified would skip the old inbox's approval (no known way to be signed in unverified) |
-| B-1225 | bug | ready | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/test/device.browser.test.tsx: settle a screen that never stops changing: settle times out, saying why |
+| B-1225 | bug | landed | fixes-tooling | prd/fixes-tooling | CI flake: apps/web/test/device.browser.test.tsx: settle a screen that never stops changing: settle times out, saying why |
 | B-1226 | bug | landed | fixes-nit | prd/fixes-nit | Entry page: deleting it yourself can briefly focus the deleted notice before the page leaves |
-| B-1227 | bug | in-progress | fixes-bug | prd/fixes-bug | Reopening a used verification link while signed out says you're signed in, but Continue leads to sign-in |
-| B-1228 | bug | ready | fixes-tooling | prd/fixes-tooling | CI flake: packages/data/src/services/assistantAction.int.test.ts: assistantActionService.run refuses a deleted conditio… |
+| B-1227 | bug | ready | fixes-bug | prd/fixes-bug | Reopening a used verification link while signed out says you're signed in, but Continue leads to sign-in |
+| B-1228 | bug | landed | fixes-tooling | prd/fixes-tooling | CI flake: packages/data/src/services/assistantAction.int.test.ts: assistantActionService.run refuses a deleted conditio… |
 | B-1229 | bug | triaged | fixes-tooling |  | onboardingUser.int.test.ts compares whole unordered reads: othersRows has no ORDER BY |
 
 ## Items
@@ -2030,7 +2030,7 @@ The legal pages (privacy, terms, health-data-privacy) are NOT part of this: B-35
 
 ### B-1225 · bug · CI flake: apps/web/test/device.browser.test.tsx: settle a screen that never stops changing: settle times out, saying why
 
-- status: ready
+- status: landed
 - prd: fixes-tooling
 - owner: prd/fixes-tooling
 - commit: deea4872c
@@ -2049,16 +2049,16 @@ The legal pages (privacy, terms, health-data-privacy) are NOT part of this: B-35
 
 ### B-1227 · bug · Reopening a used verification link while signed out says you're signed in, but Continue leads to sign-in
 
-- status: in-progress
+- status: ready
 - prd: fixes-bug
 - owner: prd/fixes-bug
-- commit:
+- commit: 0d447b2b8
 
 - 2026-11-30 (prd/fixes-bug): Found in slice 146 (B-1222) by reading, not tried: Better Auth answers an already-confirmed address with { status: true, user: null } and makes no session, so verify-email/route.tsx says 'You're signed in' for a link reopened signed out (or Back from the code step, or opened first by a mail scanner). The answer alone can't tell it from a fresh confirm: the page could ask getSession before saying signed in, offering Sign in otherwise.
 
 ### B-1228 · bug · CI flake: packages/data/src/services/assistantAction.int.test.ts: assistantActionService.run refuses a deleted conditio…
 
-- status: ready
+- status: landed
 - prd: fixes-tooling
 - owner: prd/fixes-tooling
 - commit: deea4872c
