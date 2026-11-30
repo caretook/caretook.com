@@ -19,7 +19,7 @@ export type ToastOptions = {
   message: string;
   /** One action button; it runs once and closes the toast. */
   action?: ToastAction;
-  /** A second action, after `action` (a nudge's Don't ask again); it too runs once and closes the toast. */
+  /** A second action, after `action`, drawn quieter (a nudge's Don't ask again); it too runs once and closes the toast. */
   secondAction?: ToastAction;
   /** An Undo button (before `action`): it runs once and closes the toast. */
   undo?: () => void;
@@ -35,7 +35,10 @@ export type ToastOptions = {
   onClose?: () => void;
 };
 
-export type ToastContent = Pick<ToastOptions, "message" | "data"> & { actions: ToastAction[] };
+export type ToastContent = Pick<ToastOptions, "message" | "data"> & {
+  /** In the order shown; `second` marks the `secondAction`. */
+  actions: (ToastAction & { second?: boolean })[];
+};
 
 /** The key of the toast on screen (its component sets it), or null. */
 let shownKey: string | null = null;
@@ -78,7 +81,7 @@ export function toast({
   const actions = [
     ...(undo ? [{ label: textOf(common)("kit.undo"), onAction: undo }] : []),
     ...(action ? [action] : []),
-    ...(secondAction ? [secondAction] : []),
+    ...(secondAction ? [{ ...secondAction, second: true }] : []),
   ];
   return queue.add({ message, data, actions }, { onClose, ...(timeout === null ? {} : { timeout }) });
 }
