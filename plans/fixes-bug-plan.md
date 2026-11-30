@@ -15,12 +15,12 @@ Small bug fixes: wrong behaviour or data. There is no PRD: this plan is the whol
 
 - Gotchas: after a dev sync that changes `powersync/sync-config.yaml`, restart the stack's PowerSync (`docker restart caretook-loop3-powersync-1`) before the browser checks; this Status table's columns must stay exactly Slice | Item | State | Merge (`fixes-plans.test.mjs`); agent shells need `export PATH="$HOME/.nvm/versions/node/v24.22.3/bin:$PATH"`; fresh stacks may need a PowerSync restart before sign-in/first-sync pass.
 
-| Slice | Item   | State                                | Merge     |
-| ----- | ------ | ------------------------------------ | --------- |
-| 130   | B-1194 | merged                               | 36876cfc1 |
-| 131   | B-1195 | in flight (agent on opus)            |           |
-| 132   | B-1198 | handed off cf6cea158, waits its turn |           |
-| 133   | B-1191 | handed off 03370f058, waits its turn |           |
+| Slice | Item   | State                                              | Merge     |
+| ----- | ------ | -------------------------------------------------- | --------- |
+| 130   | B-1194 | merged                                             | 36876cfc1 |
+| 131   | B-1195 | handed off 6ff0b9556, sent back: give the use back |           |
+| 132   | B-1198 | handed off cf6cea158, waits its turn               |           |
+| 133   | B-1191 | handed off 03370f058, waits its turn               |           |
 
 **Wave 46 landed** (2026-11-29): PR #461 (dev 5e42cb9bc), Codex out of credits (--no-review), CI integration green (run 46324546446) + on the synced tip 00ec9259 (run 46325077968); no browser checks needed; to-test `2026-11-29-1851-fixes-bug.md`. B-1164 done (slice 115 merged 9e77e1670: `tools/textIds.ts`, nine tools), B-1165 done (slice 116 merged 045a64778: alternatives in `tsTerm`, stop-word guard after a send-back). Search and connectors docs folded. Slice worktrees removed. Slice 116's agent disclosed a stray `tail` of other tasks' output, saved by the harness as a 64 MB file in the old session's `tool-results` (path in the report); left for the user.
 
@@ -1457,10 +1457,10 @@ Stack: no · Reads: plans/fixes-rules.md, docs/domain/auth.md, docs/domain/care-
 
 Blocked by slice 130 (same file). A link's use is counted before the account is written, and `careGroupInviteService.ticketFor` refuses a used-up link before `useLinkForSignUp` can recognize the address's earlier use, so the person's retry is `ticket:invalid` (`risa backlog show B-1195`; confirm with a failing test first).
 
-- A used-up link is usable for a sign-up by an address whose own sign-up through it already counted, and only then; revoked, expired, closed kinds, and a maker who may no longer invite are refused as now (`linkStateFor` has that rule for the join: share it). Its retry counts no second use.
-- The use stays counted before the lookup and for an address with an account too, and the answers and limits stay alike for both (B-333): no answer, and no order of checks, may tell a holder of the link who has an account. Say in the hand-off what a used-up link answers to an address with no marker, before and after.
+- (Changed at the send-back: letting a counted address retry a used-up link told a holder who had tried.) When this call counted a use and the account write then fails, other than on the taken inbox, the use is given back in one transaction under the link's row lock (marker taken, count less one), and the write's own error is returned. A used-up link answers as before, to every address.
+- The use stays counted before the lookup and for an address with an account too; those and a lost race never get it back, and the answers and limits stay alike (B-333).
 - Every other caller of `ticketFor` behaves as before. Leave `packages/data/src/services/linkSignUpUses.ts` alone (data-rights-2 changes it); if the fix needs it, stop and say so.
-- Integration tests: a one-use link's sign-up whose account write fails, then succeeds on retry, with one use counted; another address is refused; the same for an address with an account; a link revoked or expired between the two tries is refused.
+- Integration tests: a failed write gives the use back and the retry counts one; an address with an account and a lost race keep theirs; a release that fails still returns the write's error.
 
 ### Slice 132: a first-pass render error inside a Suspense boundary is logged (B-1198)
 
