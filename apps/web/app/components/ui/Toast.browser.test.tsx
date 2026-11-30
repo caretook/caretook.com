@@ -2,8 +2,10 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import { Link, Route, Routes } from "react-router";
 
+import { over, ratio, rgba, surfaceContrast, surfaceOf, textContrast, textOf } from "../../../test/contrast";
 import { renderInRouter } from "../../../test/device";
 import { fixClock } from "../../../test/found";
+import { getByCss } from "../../../test/locators";
 import { dismissToast, toast, TOAST_TIMEOUT, ToastRegion } from "./index";
 
 // The shared toasts (B-669): one queue, one region, one toast at a time (the
@@ -253,5 +255,94 @@ describe("toasts and the screen", () => {
     toast({ message: "Note deleted", timeout: null });
     await expect.element(page.getByRole("region", { name: /notification/i })).toBeVisible();
     await expect.element(shown("Note deleted").getByRole("alert")).toHaveTextContent("Note deleted");
+  });
+});
+
+describe.each(["light", "dark"] as const)("the toast's look in %s", (theme) => {
+  /** A toast with two actions, still, with the page and a card to compare it with. */
+  const open = async () => {
+    await reduceMotion();
+    await renderInRouter(
+      <>
+        <div className="bg-base-200" data-surface="page" />
+        <div className="bg-base-100" data-surface="card" />
+        <ToastRegion />
+      </>,
+      { theme },
+    );
+    toast({
+      message: "Want help onboarding?",
+      timeout: null,
+      action: { label: "Open", onAction: () => {} },
+      secondAction: { label: "Don't ask again", onAction: () => {} },
+    });
+    const shownToast = shown("Want help onboarding?");
+    await expect.element(shownToast).toBeVisible();
+    return shownToast;
+  };
+  /** A colour expression's paint, resolved where the toast is. */
+  const paint = (host: Element, color: string) => {
+    const probe = document.createElement("i");
+    probe.style.backgroundColor = color;
+    host.append(probe);
+    const painted = rgba(getComputedStyle(probe).backgroundColor);
+    probe.remove();
+    return painted;
+  };
+
+  test("text, actions and the x read against an opaque fill, in every state", async () => {
+    const shownToast = await open();
+    const box = shownToast.element();
+    const fill = rgba(getComputedStyle(box).backgroundColor);
+    expect(fill[3], "the fill is opaque").toBe(1);
+    expect(getComputedStyle(box).opacity).toBe("1");
+
+    const measured: [name: string, contrast: number, min: number][] = [
+      ["text", textContrast(shownToast.getByText("Want help onboarding?").element()), 4.5],
+    ];
+    for (const name of ["Open", "Don't ask again"]) {
+      const button = shownToast.getByRole("button", { name }).element();
+      const edge = over(paint(box, "var(--toast-ring)"), fill);
+      // The ring is what the token says, and goes all the way round the button.
+      const wrap = button.closest("[data-toast-action]");
+      expect(wrap && getComputedStyle(wrap).boxShadow, name).toContain(`0px 0px 0px 1px`);
+      expect(wrap?.getBoundingClientRect()).toEqual(button.getBoundingClientRect());
+      const read = (state: string) =>
+        measured.push(
+          [`${name}, label, ${state}`, textContrast(button), 4.5],
+          [`${name}, edge or fill, ${state}`, Math.max(surfaceContrast(button, box), ratio(edge, fill)), 3],
+        );
+      console.info(theme, name, "fill alone", surfaceContrast(button, box).toFixed(2));
+      read("rest");
+      await userEvent.hover(button);
+      read("hover");
+      (button as HTMLElement).focus({ focusVisible: true } as FocusOptions);
+      const outline = rgba(getComputedStyle(button).outlineColor);
+      measured.push([`${name}, focus ring`, ratio(outline, fill), 3]);
+    }
+    const x = shownToast.getByRole("button", { name: "Dismiss" }).element();
+    measured.push(["x", ratio(textOf(x), fill), 3]);
+    await userEvent.hover(x);
+    measured.push(["x, hover", textContrast(x), 3]);
+
+    console.info(theme, JSON.stringify(measured.map(([name, n]) => [name, Math.round(n * 100) / 100])));
+    for (const [name, contrast, min] of measured) {
+      expect.soft(contrast, `${name}, ${theme}`).toBeGreaterThanOrEqual(min);
+    }
+  });
+
+  test("it is the nav's tint on the bar's surface, and neither the page's colour nor a card's", async () => {
+    const box = (await open()).element();
+    const fill = rgba(getComputedStyle(box).backgroundColor);
+    for (const surface of ["page", "card"]) {
+      const other = surfaceOf(getByCss(`[data-surface="${surface}"]`).element());
+      console.info(theme, surface, ratio(fill, other).toFixed(2));
+      expect(ratio(fill, other), surface).toBeGreaterThanOrEqual(1.15);
+    }
+    // The share of `primary` is read back from the nav's own fill, so neither can change alone.
+    const share = Math.round(paint(box, "var(--nav-current-fill)")[3] * 100);
+    expect(fill).toEqual(
+      paint(box, `color-mix(in oklab, var(--color-primary) ${share}%, var(--tab-bar-surface))`),
+    );
   });
 });
