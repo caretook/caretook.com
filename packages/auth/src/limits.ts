@@ -17,7 +17,8 @@ import { createHash } from "node:crypto";
 //     a link's also per link (B-333);
 //   - connector client registration (`/oauth2/register`, B-337): per client
 //     IP, as /mcp is (`CONNECTOR_IP_LIMIT`);
-//   - password-reset and verification emails (B-1011): 5 an hour per
+//   - password-reset and verification emails (an address change's count
+//     as verification; B-1011): 5 an hour per
 //     address each, counted after the answer, as the email is queued;
 //   - every Better Auth request carrying a session (cookie or bearer):
 //     300 a minute per session (the token, hashed), past it a 429.

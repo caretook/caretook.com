@@ -295,7 +295,8 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
     kind: "email-sending",
     limits: ["auth.verificationEmail", "betterAuth.email"],
   },
-  "/api/auth/verify-email": authPublic(),
+  // Approving an address change emails the new address its link.
+  "/api/auth/verify-email": { kind: "email-sending", limits: ["auth.verificationEmail"] },
   // Two-factor: setup, new codes and turning off need a session; the
   // sign-in step's verify calls carry the challenge cookie instead (or a
   // session, when setup confirms its first code). /two-factor/send-otp and
@@ -309,7 +310,10 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "/api/auth/get-session": authSession(),
   "/api/auth/sign-out": authSession(),
   "/api/auth/verify-password": authSession(),
-  "/api/auth/change-email": authSession("betterAuth.signIn"),
+  "/api/auth/change-email": {
+    kind: "email-sending",
+    limits: ["auth.session", "auth.verificationEmail", "betterAuth.signIn"],
+  },
   "/api/auth/change-password": authSession("betterAuth.signIn"),
   "/api/auth/update-session": authSession(),
   "/api/auth/delete-user": authSession(),

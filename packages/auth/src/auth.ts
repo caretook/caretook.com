@@ -27,7 +27,13 @@ import {
   connectorTokens,
 } from "./connectors";
 import { isDisabledEmail, isDisabledUser, noSession, wrongCode, wrongPassword } from "./disabled";
-import { sendResetPassword, sendSignInEmail, sendVerificationEmail, sendVerificationOTP } from "./emails";
+import {
+  sendChangeEmailConfirmation,
+  sendResetPassword,
+  sendSignInEmail,
+  sendVerificationEmail,
+  sendVerificationOTP,
+} from "./emails";
 import { allowedOrigins, clientIpHeader, clientIpKey, clientIpOf } from "./host";
 import { addressKey, AUTH_LIMITS, CONNECTOR_IP_LIMIT, createAuthLimits, sessionKey } from "./limits";
 import { readsLiveSession } from "./liveSession";
@@ -332,6 +338,14 @@ export const createAuth = ({
       expiresIn: 60 * 60,
     },
     user: {
+      // The current inbox approves, then the new one confirms; nothing changes
+      // before that. The token lifetime is emailVerification's (an hour). The
+      // alias check is in the sender, after the session check: a before hook
+      // would answer people with no session.
+      changeEmail: {
+        enabled: true,
+        sendChangeEmailConfirmation: (data) => sendChangeEmailConfirmation(data, limits),
+      },
       additionalFields: {
         // `input: false`: never settable from a sign-up or update request.
         role: { type: [...USER_ROLE_NAMES], input: false, defaultValue: "member" },

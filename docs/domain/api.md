@@ -50,7 +50,7 @@ From `CALL_LIMITS` (`src/callLimits.ts`). Its tests fail on a procedure or Bette
 - `invite.preview` `decline`, `accessCode`, `public.announcement`: · 120/min; `public.waitlist` `contact`: · 120/min, 10/min a form; `invite.signUp` `accessCode.signUp`: · 120/min, 10/h · 20/h a domain, 30/h a link
 - `/api/auth/sign-in/magic-link`: · BA 5/min · 5/h an address (`magic-link/verify`: BA 5/min); `sign-in/email-otp`: · BA 3/min · 10/h an address
 - `request-password-reset`, `send-verification-email`: · BA 3/min · 5/h an address; `sign-in/email`: · BA 3/10 s · its verification email's 5/h
-- `sign-in/social`, `sign-up/email`, `change-password`, `change-email`: · BA 3/10 s
+- `sign-in/social`, `sign-up/email`, `change-password`: · BA 3/10 s; `change-email`: · BA 3/10 s · 5/h an address, 300/min a session; `verify-email` (a change's approval emails the new address): · BA 100/10 s · 5/h an address
 - `two-factor/*` (`send-otp`, `verify-otp` off): · BA 3/10 s
 - `oauth2/register`: · 600/min, BA 5/min; `authorize` `token` `introspect` `revoke`: · BA 30, 20, 100, 30/min
 - the rest of `/api/auth/*`: · BA 100/10 s; any request with a session: · · 300/min a session
