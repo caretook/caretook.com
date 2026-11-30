@@ -16,7 +16,7 @@
 import type { Words } from "@caretook/data/i18n";
 import type { RecentAction, UndoResult } from "~/lib/app-shell/recentActions";
 
-import { entries, medications } from "@caretook/data/i18n";
+import { medications } from "@caretook/data/i18n";
 import {
   dropAction,
   RECENT_UNDO_TOAST_MS,
@@ -24,7 +24,6 @@ import {
   recordAction,
   subscribeRecentActions,
 } from "~/lib/app-shell/recentActions";
-import { textOf } from "~/lib/i18n/text";
 import { activeWords } from "~/lib/i18n/useWords";
 
 /** How long Undo is offered: as long as every Undo's toast. */
@@ -118,37 +117,13 @@ export async function removeOffered(
 }
 
 /**
- * Undo an ended offer's doses: they've stood a while, so each one's details
- * are read first, and the delete is a recent action of its own ("Dose
- * deleted") that brings them back (`restorePassLog`). Doses already gone
- * are left alone.
+ * Undo an ended offer's doses: they've stood a while, so the delete is a
+ * recent action of its own ("Dose deleted") that brings them back
+ * (`deleteDoses.ts`, loaded on use).
  */
 export async function removeRestorable(groupId: string, doseIds: readonly string[]): Promise<UndoResult> {
-  const [sync, meds, logs, members] = await Promise.all([
-    import("~/lib/sync"),
-    import("~/lib/medications/medications.sync"),
-    import("~/lib/medications/passLogs.sync"),
-    import("~/lib/timeline/entryMemberNames.sync"),
-  ]);
-  const db = sync.getSync();
-  const doses = await meds.liveDoses(db, doseIds);
-  if (!doses.length) return { ok: true };
-  const ids = doses.map((dose) => dose.id);
-  // Kept before the delete: it scrubs a dose's words and the names on it.
-  const names = await members.typedNames(db, ids);
-  const kept = doses.map(({ id, details }) => ({
-    id,
-    details,
-    names: names.filter((name) => name.entryId === id),
-  }));
-  const result = await meds.removeDoses(db, ids);
-  if (!result.ok) return result;
-  recordAction({
-    groupId,
-    label: textOf(entries)("deleted.dose"),
-    undo: () => logs.restorePassLog(db, kept),
-  });
-  return { ok: true };
+  const { removeRestorable: remove } = await import("~/lib/medications/deleteDoses");
+  return remove(groupId, doseIds);
 }
 
 /** The store's Undo of an offer. A line past its time writes nothing: a failure would be listed again. */

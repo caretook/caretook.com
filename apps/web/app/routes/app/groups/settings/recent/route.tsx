@@ -15,6 +15,10 @@ import {
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { useNow } from "~/lib/live-notes/editors.sync";
+// For the bundle only: every screen that loads the recent-actions store also
+// loads the session, so the two share a chunk of the /app shell. Without this
+// the store would be a chunk of its own, and the shell about 210 B larger.
+import "~/lib/auth/session";
 
 // `…/settings/recent`. Shared by web + native. This group's entries in the
 // recent-actions store, newest first: what this member did on this device in
