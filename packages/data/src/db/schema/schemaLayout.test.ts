@@ -26,6 +26,7 @@ const STAYS = {
   "a schema module's sentences, apart so the app's startup loads none, at the same import path": [
     "medications/intervalText.ts",
     "profiles/conditionChangeText.ts",
+    "timeline/vitalText.ts",
   ],
   "read by path from scripts/": ["connectors/connectorRules.ts", "timeline/symptomCatalog.ts"],
   "the @caretook/data/series entry (rrule, off the schema index)": ["appointments/series.ts"],
