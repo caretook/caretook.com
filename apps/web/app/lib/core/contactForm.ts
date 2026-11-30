@@ -1,5 +1,6 @@
 import type { ContactPhone } from "@caretook/data/schema";
 import type { FieldIssue } from "./api";
+import { formString } from "./form";
 
 // Phone numbers and contact details as forms post them (`PhoneFields`, the
 // account's Contact details page). Pure, so web:unit tests it; validation is
@@ -8,10 +9,6 @@ import type { FieldIssue } from "./api";
 /** The names `PhoneFields` posts each row's label and number under, in order. */
 export const PHONE_FIELD = { label: "phoneLabel", number: "phoneNumber" } as const;
 
-const text = (form: FormData, name: string) => {
-  const value = form.get(name);
-  return typeof value === "string" ? value : "";
-};
 const texts = (form: FormData, name: string) =>
   form.getAll(name).map((value) => (typeof value === "string" ? value : ""));
 
@@ -54,8 +51,8 @@ export const contactFromForm = (form: FormData) => {
   return {
     input: {
       phones,
-      contactEmail: text(form, CONTACT_FIELD.contactEmail),
-      address: text(form, CONTACT_FIELD.address),
+      contactEmail: formString(form, CONTACT_FIELD.contactEmail),
+      address: formString(form, CONTACT_FIELD.address),
     },
     phoneRows,
   };
