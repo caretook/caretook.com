@@ -327,9 +327,9 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1207 | bug | triaged | data-rights-3 |  | Group deletion mail leftovers: a non-sensitive row in sending keeps its body until the purge, a batch already claimed can still send once, and the purge's undated statement was never EXPLAINed |
 | B-1208 | change | dropped | fixes-bug | prd/fixes-bug | Marketing header on phones shows a visible Log in button, not only in the hamburger menu |
 | B-1209 | change | landed | fixes-bug | prd/fixes-bug | Marketing header's hamburger menu opens and closes with motion |
-| B-1210 | bug | ready | fixes-ui | prd/fixes-ui | Primary used as text in dark is low contrast: the feeling tiles' checked text measures 2.95:1, and link-primary/text-primary text wasn't measured (wants 4.5:1; text-primary-ink is the existing fix) |
-| B-1211 | change | ready | fixes-ui | prd/fixes-ui | Home page: a 6th intro card for Jot, the timeline card without its Jot mention, and a new title for the planner card |
-| B-1212 | change | ready | fixes-ui | prd/fixes-ui | Marketing copy: home, FAQ and About say you delete your account yourself in Settings, not by writing to us |
+| B-1210 | bug | landed | fixes-ui | prd/fixes-ui | Primary used as text in dark is low contrast: the feeling tiles' checked text measures 2.95:1, and link-primary/text-primary text wasn't measured (wants 4.5:1; text-primary-ink is the existing fix) |
+| B-1211 | change | landed | fixes-ui | prd/fixes-ui | Home page: a 6th intro card for Jot, the timeline card without its Jot mention, and a new title for the planner card |
+| B-1212 | change | landed | fixes-ui | prd/fixes-ui | Marketing copy: home, FAQ and About say you delete your account yourself in Settings, not by writing to us |
 | B-1213 | change | triaged | fixes-ui |  | Marketing: Join the waitlist (header and hero) scrolls smoothly to the form instead of jumping |
 | B-1214 | bug | landed | fixes-bug | prd/fixes-bug | Medication delete may leave its page open when the live query reports it before the action answers (MedicationStatusActions' onDone) |
 | B-1215 | bug | in-progress | fixes-bug | prd/fixes-bug | Medication page: after a refused Delete, someone else's later delete sends you to the list silently instead of saying it was deleted |
@@ -1866,7 +1866,7 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 
 ### B-1210 · bug · Primary used as text in dark is low contrast: the feeling tiles' checked text measures 2.95:1, and link-primary/text-primary text wasn't measured (wants 4.5:1; text-primary-ink is the existing fix)
 
-- status: ready
+- status: landed
 - prd: fixes-ui
 - owner: prd/fixes-ui
 - commit: 391248331
@@ -1875,7 +1875,7 @@ Already right: todo, to-do, to do (any case, with a colon, with a final period, 
 
 ### B-1211 · change · Home page: a 6th intro card for Jot, the timeline card without its Jot mention, and a new title for the planner card
 
-- status: ready
+- status: landed
 - prd: fixes-ui
 - owner: prd/fixes-ui
 - commit: 391248331
@@ -1890,7 +1890,7 @@ Also, the user, 2026-11-29: '"What\'s coming up" sounds like the feature isn\'t 
 
 ### B-1212 · change · Marketing copy: home, FAQ and About say you delete your account yourself in Settings, not by writing to us
 
-- status: ready
+- status: landed
 - prd: fixes-ui
 - owner: prd/fixes-ui
 - commit: 391248331
