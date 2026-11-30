@@ -1,12 +1,14 @@
 import type { Route } from "./+types/route";
 import type { CreateResult } from "~/lib/core/api";
 
+import { providers as providersText } from "@caretook/data/i18n";
 import { useCallback, useMemo, useState } from "react";
 import { redirect, useLocation, useNavigate } from "react-router";
 import { isPracticeType } from "@caretook/data/schema";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { providerDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
 import { sessionContext } from "~/lib/auth/session";
 import { createProvider } from "~/lib/providers/providers.sync";
 import { Sheet } from "~/components/ui";
@@ -45,6 +47,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
 export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function NewProviderSheet({ loaderData }: Route.ComponentProps) {
+  const t = useText(providersText);
   const { providers } = useProvidersOutlet();
   const close = useCloseProviderSheet();
   const navigate = useNavigate();
@@ -59,7 +62,7 @@ export default function NewProviderSheet({ loaderData }: Route.ComponentProps) {
   );
   const practices = useMemo(() => providers.filter((p) => isPracticeType(p.type)), [providers]);
   return (
-    <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title="Add a provider">
+    <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title={t("sheets.add")}>
       <ProviderForm
         // A new URL is a new form.
         key={search}
