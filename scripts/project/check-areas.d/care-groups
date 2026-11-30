@@ -1,6 +1,6 @@
 # check-areas: starting care groups, invites, join requests and access codes
 # (invites slice 5; check-migration slice 15). /join/:code, the New care group
-# sheet, the Invite someone card and /admin's access codes, new group and
+# sheet and /admin's access codes, new group and
 # waitlist pages are component tests beside them, and the services and
 # procedures integration tests. invites.spec.mjs step 13 keeps /join's sign-up
 # through the emailed confirmation to the new group (and a revoked code);

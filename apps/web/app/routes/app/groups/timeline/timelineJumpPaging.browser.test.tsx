@@ -5,7 +5,20 @@ import { found, stopsMoving, waitUntil } from "../../../../../test/found";
 import { historyQuery, newerEdgeQuery } from "~/lib/timeline/timeline.sync";
 import { jumpBound, jumpNotice } from "~/lib/timeline/timelineJump";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
-import { button, frames, openTimeline, rows, rowWith, tapAt, TIMELINE_URL, world } from "./timelineWorld";
+import {
+  button,
+  dismissWelcomeInSettings,
+  EARLIER_OWNER,
+  frames,
+  invitedHere,
+  openTimeline,
+  rows,
+  rowWith,
+  tapAt,
+  TIMELINE_URL,
+  welcomeCard,
+  world,
+} from "./timelineWorld";
 
 // Paging newer from a jumped-to day: the newer-edge query on a real local
 // database, the scroll held by measurement, reaching today, the oldest day
@@ -118,15 +131,21 @@ describe("scrolling newer from a day", () => {
   });
 
   test("the landing's hold moving the page up as a card above goes loads nothing newer", async () => {
-    await openTimeline({ fixtures: history(40), query: `?day=${key(20)}` });
+    await openTimeline({
+      fixtures: [EARLIER_OWNER, invitedHere(), ...history(40)],
+      role: null,
+      query: `?day=${key(20)}`,
+    });
     const landed = await found(() => document.getElementById(`day-${key(20)}`));
-    const invite = await found(() => document.querySelector<HTMLElement>("[data-invite-card]"));
+    const welcome = await found(welcomeCard);
     await stopsMoving(() => landed);
     expect(Math.round(landed.getBoundingClientRect().top)).toBeLessThan(40);
     const y = scrollY;
-    // The page above the day shrinks (a card going as its query answers): the hold scrolls up after it.
-    invite.style.display = "none";
-    await expect.poll(() => scrollY).toBeLessThan(y - 100);
+    // The page above the day shrinks (the welcome, dismissed in settings): the hold scrolls up after it.
+    const height = welcome.offsetHeight;
+    dismissWelcomeInSettings();
+    await waitUntil(() => !welcomeCard(), "the welcome to go");
+    await expect.poll(() => scrollY).toBeLessThanOrEqual(y - height);
     await frames(3);
     expect(headingIds()[0]).toBe(`day-${key(20)}`);
     expect(document.querySelector("[data-newer-entries] [role=status]")?.textContent).toBe("");

@@ -8,7 +8,6 @@ import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { requiredLabels } from "../../../../../test/required";
 import * as setupLayout from "../setup/layout/route";
 import * as setupProviders from "../setup/providers/route";
-import { InviteSomeoneCard } from "../timeline/InviteSomeoneCard";
 import * as newGroup from "./route";
 
 // The New care group sheet (groups.mjs steps 2 and 7, on the test device):
@@ -51,7 +50,6 @@ const ROUTES: DeviceRoute[] = [
       default: () => (
         <main>
           <h1>Timeline</h1>
-          <InviteSomeoneCard />
         </main>
       ),
     },
@@ -128,7 +126,6 @@ describe("the New care group sheet", () => {
     await expect
       .element(page.getByRole("heading", { name: "Who helps with their care?", level: 1 }))
       .toBeVisible();
-    expect(document.querySelector("[data-invite-card]")).toBeNull();
     // A new group takes the zone of the device creating it, wherever the test runs.
     const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     expect(calls.of("careGroup.create")).toEqual([
@@ -142,39 +139,5 @@ describe("the New care group sheet", () => {
     await userEvent.click(sheet().getByRole("button", { name: "Create care group" }));
     await expect.element(sheet().getByRole("alert").filter({ hasText: "connection" })).toBeVisible();
     expect(device.location()).toBe("/app/groups/new");
-  });
-});
-
-describe("the Invite someone card", () => {
-  const card = () => document.querySelector("[data-invite-card]");
-  const openTimeline = (options: Partial<Parameters<typeof renderWithDevice>[0]> = {}) =>
-    renderWithDevice({ route: ROUTES, url: timelineUrl(TEST_GROUP.id), ...options });
-
-  test("shows while the owner is the only one in the group, and goes when someone joins", async () => {
-    const device = await openTimeline();
-    expect(card()?.textContent).toContain("Grandma June");
-    await device.sync([
-      fx.user({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a07", name: "Sam Moreno" }),
-      fx.member({ userId: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a07", role: "caretaker" }),
-    ]);
-    await device.settle();
-    expect(card()).toBeNull();
-  });
-
-  test("a group with other members shows none", async () => {
-    await openTimeline({
-      fixtures: [
-        fx.user({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a07", name: "Sam Moreno" }),
-        fx.member({ userId: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a07", role: "viewer" }),
-      ],
-    });
-    await expect.element(page.getByRole("heading", { name: "Timeline" })).toBeVisible();
-    expect(card()).toBeNull();
-  });
-
-  test("a caretaker alone in a group sees none (only owners and admins invite)", async () => {
-    await openTimeline({ role: "caretaker" });
-    await expect.element(page.getByRole("heading", { name: "Timeline" })).toBeVisible();
-    expect(card()).toBeNull();
   });
 });
