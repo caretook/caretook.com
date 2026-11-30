@@ -6,13 +6,17 @@
 
 _From the user:_ (none yet)
 
-**Where it stands:** planned, not started.
+**Landing mode:** run everything through (every ready slice, each green wave landed, cleaned up; only real questions asked).
+
+**Models:** every slice on opus (none is marked sonnet).
+
+**Where it stands:** wave 1 (slices 1, 4, 5) starting, 2026-11-29. `risa anchors` lists only things this plan creates.
 
 | Slice | Wave | State   | Merge into `prd/account-security-5` (slice commits) |
 | ----- | ---- | ------- | --------------------------------------------------- |
-| 1     | 1    | planned | —                                                   |
-| 4     | 1    | planned | —                                                   |
-| 5     | 1    | planned | —                                                   |
+| 1     | 1    | started | —                                                   |
+| 4     | 1    | started | —                                                   |
+| 5     | 1    | started | —                                                   |
 | 2     | 2    | planned | —                                                   |
 | 3     | 3    | planned | —                                                   |
 
