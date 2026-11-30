@@ -236,7 +236,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1043 | feature | triaged | quick-entry-find |  | Quick entry find, switch and contact: 'find <text>' opens search, 'switch to <group>', 'call <provider>' opens the dialer |
 | B-1044 | feature | triaged | quick-entry-find |  | Quick entry 'go to <provider or medication>' by name (after moving the parser's name matchers into the assistant domain) |
 | B-1046 | bug | in-progress | fixes-bug | prd/fixes-bug | Timeline sometimes renders blank: only the Today header and vitals summary show, the rest of the… |
-| B-1063 | chore | in-progress | contract-migrations-3 | prd/contract-migrations-3 | Drop the todo.event_id column and take todo off REPLICATION_WHOLE_TABLES |
+| B-1063 | chore | ready | contract-migrations-3 | prd/contract-migrations-3 | Drop the todo.event_id column and take todo off REPLICATION_WHOLE_TABLES |
 | B-1075 | change | triaged | code-health-14 |  | Derive the remaining hand-typed device row types (about 84) from the device schema with code-health-3's DeviceRow helper |
 | B-1076 | change | landed | code-health-7 | prd/code-health-7 | Device writers onto the shared refuse, invalid and canWrite (medications, todos, tags, appointments, assistant, entry todos, conditions, care periods): empties code-health-3's refusals guard |
 | B-1077 | change | triaged | code-health-11 |  | Services onto the one invalid (about 23 left): empties code-health-3's invalid guard in serviceLayout.test.ts |
@@ -261,7 +261,7 @@ The PRD registry: **row order is the priority**. Edit it only with `pnpm backlog
 | B-1139 | bug | staging | fixes-ui | prd/fixes-ui | New version reload prompt sits too high on every screen size |
 | B-1140 | bug | staging | fixes-ui | prd/fixes-ui | Jot first open is still too slow after B-1127's fix |
 | B-1141 | change | triaged | undo-first-2 |  | Act first, Undo after, part 2: the recent actions list, the other deletes act first (medication, pass, provider, care period, allergy, condition, Remove my last entry, a series's This and later, the planner's entry delete), Undo of an edit, quick entry sheet closes on Save with the toast Undo, the parent todo tick (ask a544) |
-| B-1142 | feature | in-progress | account-security-5 | prd/account-security-5 | Account settings: change your email (current inbox approves, new inbox confirms); cut from B-338 |
+| B-1142 | feature | ready | account-security-5 | prd/account-security-5 | Account settings: change your email (current inbox approves, new inbox confirms); cut from B-338 |
 | B-1143 | change | staging | fixes-ui | prd/fixes-ui | The /app header's buttons (search, group menu, account menu) are 32px tall, under the 44px tap target |
 | B-1144 | bug | staging | fixes-ui | prd/fixes-ui | Sign-out browser check (session-end) flaked on the staging candidate: tapping a row's kind filter… |
 | B-1145 | change | staging | fixes-ui | prd/fixes-ui | Timeline rows: the ⋯ menu sits above the author's avatar in both looks (Condensed puts it to the… |
@@ -964,10 +964,10 @@ Asked, unanswered: write to-do rather than todo in the examples; the group's own
 
 ### B-1063 · chore · Drop the todo.event_id column and take todo off REPLICATION_WHOLE_TABLES
 
-- status: in-progress
+- status: ready
 - prd: contract-migrations-3
 - owner: prd/contract-migrations-3
-- commit:
+- commit: 6744324ca
 
 - 2026-11-28 (plan/contract-migrations): B-625 step three. Precondition: contract-migrations-2 on origin/staging. Hand-written custom migration.
 - 2026-11-29 (plan/contract-migrations-2): The drop must come after scrub_todo() stops naming event_id (contract-migrations-2 slice 5 replaces the trigger; check it before the drop).
@@ -1210,10 +1210,10 @@ Asked, unanswered: write to-do rather than todo in the examples; the group's own
 
 ### B-1142 · feature · Account settings: change your email (current inbox approves, new inbox confirms); cut from B-338
 
-- status: in-progress
+- status: ready
 - prd: account-security-5
 - owner: prd/account-security-5
-- commit:
+- commit: 66eeca757
 
 - 2026-11-29 (plan/account-security-3): Cut from B-338 by account-security-3's planner (2026-11-29) to keep that PRD at six slices; B-338 ships name and password. Design and skeptic s141's fixes in plans/account-security-3-prd.md, Notes (for account-security-5's planner).
 - 2026-11-29 (plan/account-security-5): Planned in plans/account-security-5-prd.md (2026-11-29): five slices (two emails, sending, the confirm step's checks, the Email card, the link's results); runs after account-security-4 for its two-factor gate on /verify-email. Skeptic s151 go.
