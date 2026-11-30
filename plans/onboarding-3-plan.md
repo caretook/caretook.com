@@ -8,16 +8,16 @@
 
 **Landing mode:** run everything through (2026-11-29, the run-through start): start every ready slice, land each green wave, ask only real questions.
 
-**Now:** wave 1 (slices 1, 2) landed 2026-11-29 as d8b8fb3ca (PR 462, `--no-review`: Codex out of credits; CI full 46325401424 + integration recheck 46326029935 green; app-shell, layout-offline, first-sync and invites browser checks green); docs folded (app-shell's Invites), report filed. No slice in flight. **Next:** at the boundary `risa backlog ingest` and `risa sync`, then wave 2: slice 3 (opus). B-665, B-858, B-901 stay claimed; done with their last slice (B-665: slice 4, B-858: 5, B-901: 6). Slice 4 waits until `fixes-ui`'s running wave isn't in the Timeline folder.
+**Now:** wave 1 (slices 1, 2) landed 2026-11-29 as d8b8fb3ca (PR 462, `--no-review`: Codex out of credits; CI full 46325401424 + integration recheck 46326029935 green; app-shell, layout-offline, first-sync and invites browser checks green); docs folded (app-shell's Invites), report filed. Wave boundary done 2026-11-29 (resumed session): ingest nothing new, `risa sync` nothing to merge. **Now running:** wave 2, slice 3 (opus): worktree made, agent spawned. B-665, B-858, B-901 stay claimed; done with their last slice (B-665: slice 4, B-858: 5, B-901: 6). Slice 4 waits until `fixes-ui`'s running wave isn't in the Timeline folder.
 
-| Slice | Wave | State  | Merge into `prd/onboarding-3` (slice commits) |
-| ----- | ---- | ------ | --------------------------------------------- |
-| 1     | 1    | landed | 81281ae0f (b010509dc)                         |
-| 2     | 1    | landed | 62ff9d7cb (5018c8a15)                         |
-| 3     | 2    | —      |                                               |
-| 4     | 3    | —      |                                               |
-| 5     | 3    | —      |                                               |
-| 6     | 4    | —      |                                               |
+| Slice | Wave | State   | Merge into `prd/onboarding-3` (slice commits) |
+| ----- | ---- | ------- | --------------------------------------------- |
+| 1     | 1    | landed  | 81281ae0f (b010509dc)                         |
+| 2     | 1    | landed  | 62ff9d7cb (5018c8a15)                         |
+| 3     | 2    | started |                                               |
+| 4     | 3    | —       |                                               |
+| 5     | 3    | —       |                                               |
+| 6     | 4    | —       |                                               |
 
 **Notes for later slices:** `appUrls.inviteMember` carries no `location.state` or hash (the replace drops them), and an arrival that isn't allowed opens nothing later (slice 3); `useSetupNudges.ts` picks Open by a ternary (`help`, else a new note), so slices 3, 5 and 6 must each add their id's branch; `SETUP_NUDGE_ORDER`'s comment goes stale with slices 3 and 5; look at the contact message at phone width in slice 6.
 
