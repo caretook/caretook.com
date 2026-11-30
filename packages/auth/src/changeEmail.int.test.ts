@@ -7,6 +7,7 @@ import { setBackgroundRunner, sharedMemorySender } from "@caretook/notifications
 import { createUser } from "../../data/test/fixtures";
 import { createAuth, createAuthLimits, getAuth } from ".";
 import { changeTokenOf } from "./emailChange";
+import { addressKey } from "./limits";
 
 // `/change-email`, against Better Auth 1.7.25 itself: the current inbox
 // approves, the new one confirms, and no answer says whether an address has
@@ -180,6 +181,30 @@ describe("asking for a new address", () => {
     await changeEmail(a.headers, freeEmail());
 
     expect(await queuedTo(a.email)).toEqual([]);
+  });
+
+  it("answers an unverified account the same, and sends the new address nothing", async () => {
+    const a = await signedIn();
+    const to = freeEmail();
+    // The sender counts each address it's asked to email, before any refusal:
+    // a hit on the new one shows Better Auth skipped the approval.
+    const asked: string[] = [];
+    const auth = createAuth({
+      limits: {
+        hit: (name, key) => {
+          if (name === "verificationEmail") asked.push(key);
+          return Promise.resolve(true);
+        },
+      },
+    });
+    await getDb().update(userSchema).set({ emailVerified: false }).where(eq(userSchema.id, a.id));
+
+    expect(await changeEmail(a.headers, to, auth)).toEqual(ACCEPTED);
+
+    expect(await queuedTo(to)).toEqual([]);
+    expect(await queuedTo(a.email)).toEqual([]);
+    expect(asked).toEqual([addressKey(to)]);
+    expect(await emailOf(a.id)).toBe(a.email);
   });
 });
 
