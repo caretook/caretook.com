@@ -8,7 +8,10 @@
 #   stack.sh up DIR [--slot N] [--base B]
 #                  a worktree with no stack: write its env files for slot N (the
 #                  core leased it) and BASE; then the test env if it has none,
-#                  start Compose, migrate and seed. A stopped stack starts again.
+#                  `pnpm datastore:start`: start Postgres, migrate, seed, start
+#                  PowerSync (it needs the migrations' publication) and wait
+#                  until it can serve sync; not ready in time only warns, so
+#                  the stack is kept. A stopped stack starts again.
 #                  A half-made new stack is taken down again before failing.
 #   stack.sh down DIR [--base B]
 #                  stop the dev server, remove the Compose projects and their
@@ -62,7 +65,7 @@ while (($#)); do
     *) if [[ -z $dir ]]; then dir=$1; else rest+=("$1"); fi; shift ;;
   esac
 done
-usage() { sed -n '2,47p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 1; }
+usage() { sed -n '2,50p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 1; }
 need_dir() { [[ -n $dir && -d $dir ]] || die "stack.sh $cmd: no worktree at ${dir:-(none given)}"; }
 name=$(basename "${dir:-.}")
 # The base a rewritten .env.loop gets: the one given, else its own.
