@@ -529,6 +529,11 @@ describe("assistantActionService.run: dose ids", () => {
       const weekAgo = minutesAgo(7 * 24 * HOUR);
       const morphine = await addMedication("Morphine", weekAgo);
       const lorazepam = await addMedication("Lorazepam", weekAgo);
+      // The rows too: with a later change, a medication's history starts at its row.
+      await getDb()
+        .update(medicationSchema)
+        .set({ createdAt: weekAgo })
+        .where(eq(medicationSchema.groupId, world.group.id));
       const log = async (medicationId: string, occurredAt: string, note?: string) =>
         ok(await run("caretaker", [{ type: "logDose", medicationId, status: "given", occurredAt, note }]))
           .ids[0]!;
