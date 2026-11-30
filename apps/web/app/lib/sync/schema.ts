@@ -701,7 +701,8 @@ export const drizzleSchema = {
  * with per-table options. `todo` tracks metadata, so a write can flag itself
  * for the upload through its `_metadata` column (an Undo's delete of the
  * next occurrence, B-382); so does `medication` (a pass delete's schedule
- * rewrite, B-1006). Drizzle queries keep `drizzleSchema`.
+ * rewrite, B-1006) and `timeline_entry_member` (the people a reschedule
+ * copies). Drizzle queries keep `drizzleSchema`.
  * `unsaved_change` is local only: no stream, no upload, no sync-matrix row
  * (`LOCAL_ONLY_TABLES`, which the agreement tests skip).
  */
@@ -709,6 +710,7 @@ export const powerSyncSchema = {
   ...drizzleSchema,
   todos: { tableDefinition: todos, options: { trackMetadata: true } },
   medications: { tableDefinition: medications, options: { trackMetadata: true } },
+  timelineEntryMembers: { tableDefinition: timelineEntryMembers, options: { trackMetadata: true } },
   unsavedChanges: { tableDefinition: unsavedChanges, options: { localOnly: true } },
 };
 

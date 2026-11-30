@@ -26,7 +26,12 @@ import {
   todoService,
   withTransaction,
 } from "@caretook/data";
-import { ROLLUP_METADATA, TICK_NEXT_METADATA, UNDO_NEXT_METADATA } from "@caretook/data/domain";
+import {
+  ENTRY_MEMBER_COPY_METADATA,
+  ROLLUP_METADATA,
+  TICK_NEXT_METADATA,
+  UNDO_NEXT_METADATA,
+} from "@caretook/data/domain";
 
 // The upload registry: which device tables `sync.upload` writes, and how each
 // op maps onto the services (never the models, so RBAC and validation apply
@@ -672,16 +677,21 @@ const entryMember: UploadEntry = {
     if (op.op === "PATCH") return readOnly("timeline_entry_member", op.op);
     if (op.op === "DELETE") return outcome(await entryMemberService.unlink(ctx, op.id));
     const of = (column: string) => text(op.data?.[column]);
+    const copied = op.metadata === ENTRY_MEMBER_COPY_METADATA;
     return outcome(
-      await entryMemberService.link(ctx, {
-        id: op.id,
-        groupId: of("group_id") ?? "",
-        entryId: of("entry_id") ?? "",
-        // Any text: `link` refuses one that isn't a role (`entryMemberService:invalid`).
-        role: of("role") as EntryMemberRole,
-        userId: of("user_id"),
-        name: of("name"),
-      }),
+      await entryMemberService.link(
+        ctx,
+        {
+          id: op.id,
+          groupId: of("group_id") ?? "",
+          entryId: of("entry_id") ?? "",
+          // Any text: `link` refuses one that isn't a role (`entryMemberService:invalid`).
+          role: of("role") as EntryMemberRole,
+          userId: of("user_id"),
+          name: of("name"),
+        },
+        { copied },
+      ),
     );
   },
 };

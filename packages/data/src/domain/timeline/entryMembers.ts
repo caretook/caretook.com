@@ -18,6 +18,14 @@ const KIND_ROLES: Readonly<Partial<Record<TimelineEntryKind, readonly EntryMembe
 /** The role an entry's logger holds when no row names anyone in it. */
 export const ENTRY_DEFAULT_ROLES: readonly EntryMemberRole[] = ["gave", "measured"];
 
+/**
+ * The upload's flag on a link a reschedule copies to its new event (the
+ * device's `_metadata` on that insert): the server writes nothing for a member
+ * who left since, so the copy never refuses the move. Anyone else's copy, and
+ * every other rule, is as for a fresh link.
+ */
+export const ENTRY_MEMBER_COPY_METADATA = "entryMember:copy";
+
 /** The roles that fit a kind, in display order; a dose that wasn't given has no Gave. */
 export const rolesFor = (
   kind: string,
