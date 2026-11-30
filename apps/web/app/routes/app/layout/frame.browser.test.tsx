@@ -563,9 +563,9 @@ describe("the floating tab bar", () => {
           // Today's 12px gap.
           expect(offset).toBeCloseTo(expected, 0);
         }
-        // The spacer reserves the bar, its offset, the Jot circle's 14px rise and the gap above it.
+        // The spacer reserves the bar, its offset, the Jot circle's 15.2px rise and the gap above it.
         const spacer = document.querySelector("[data-tab-bar-spacer]")!.getBoundingClientRect();
-        expect(spacer.height).toBeCloseTo(innerHeight - b.top + 14 + 12, 0);
+        expect(spacer.height).toBeCloseTo(innerHeight - b.top + 15.2 + 12, 0);
       } finally {
         document.documentElement.style.removeProperty("--tab-bar-inset");
       }

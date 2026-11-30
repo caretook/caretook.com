@@ -198,8 +198,8 @@ fieldset:disabled :is(.input, .select, .textarea) {
    (--tab-bar-inset, the safe area plus 0.25rem; the safe area already clears
    the indicator, so the full gap on top of it floated the bar too high in the
    installed iOS app), else --tab-bar-gap. In its centre gap (--tab-bar-jot-gap)
-   the Jot circle (--tab-bar-jot, 68px) rises --tab-bar-jot-rise (14px) above
-   its top edge and runs about 6px past its bottom. Its height is the bar plus
+   the Jot circle (--tab-bar-jot, 68px) rises --tab-bar-jot-rise (15.2px) above
+   its top edge and runs about 5px past its bottom. Its height is the bar plus
    that rise, that offset below and --tab-bar-gap above: its spacer reserves
    this much at the end of the page, and anything else fixed to the bottom of
    a group screen (the toast region, below) offsets itself by it. Tests
@@ -228,7 +228,7 @@ fieldset:disabled :is(.input, .select, .textarea) {
   --tab-bar-bottom: max(var(--tab-bar-gap), calc(var(--tab-bar-inset) + 0.25rem));
   --tab-bar-bar: 3rem;
   --tab-bar-jot: 4.25rem;
-  --tab-bar-jot-rise: 0.875rem;
+  --tab-bar-jot-rise: 0.95rem;
   --tab-bar-jot-gap: 4.75rem;
   --tab-bar-height: calc(
     var(--tab-bar-bar) + var(--tab-bar-jot-rise) + var(--tab-bar-gap) + var(--tab-bar-bottom)

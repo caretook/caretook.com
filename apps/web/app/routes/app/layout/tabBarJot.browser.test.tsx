@@ -36,7 +36,7 @@ const barOrder = () =>
   [...(bar()?.querySelectorAll("a, button") ?? [])].map((el) => el.getAttribute("aria-label"));
 
 describe("the Jot circle", () => {
-  test("at 420: between Timeline and Planner and Medications and Providers, raised 14px and whole, a 68px button named Jot that opens the Jot sheet", async () => {
+  test("at 420: between Timeline and Planner and Medications and Providers, raised 15.2px and whole, a 68px button named Jot that opens the Jot sheet", async () => {
     await open();
     await expect.element(circle()).toBeVisible();
     expect(barOrder()).toEqual(["Timeline", "Planner", JOT, "Medications", "Providers"]);
@@ -47,10 +47,10 @@ describe("the Jot circle", () => {
     const b = bar()!.getBoundingClientRect();
     expect(c.width).toBeCloseTo(68, 0);
     expect(c.height).toBeCloseTo(68, 0);
-    // Raised 14px above the bar's top edge, and not clipped there: its top is its own.
-    expect(b.top - c.top).toBeCloseTo(14, 0);
-    // So over the 48px bar it runs about 6px past the bottom edge.
-    expect(c.bottom - b.bottom).toBeCloseTo(6, 0);
+    // Raised 15.2px above the bar's top edge, and not clipped there: its top is its own.
+    expect(b.top - c.top).toBeCloseTo(15.2, 0);
+    // So over the 48px bar it runs about 5px past the bottom edge.
+    expect(c.bottom - b.bottom).toBeCloseTo(4.8, 0);
     expect(button.contains(document.elementFromPoint(c.left + c.width / 2, c.top + 6))).toBe(true);
     // Centred between the halves.
     expect(Math.abs(c.left + c.width / 2 - (b.left + b.width / 2))).toBeLessThan(2);
