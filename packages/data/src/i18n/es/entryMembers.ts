@@ -74,6 +74,11 @@ export default {
         save: "Guardar",
         back: "Volver",
       },
+      needs: {
+        title: "Roles necesarios",
+        fill: "Asignar",
+        fillLabel: "Asignar: {{role}}",
+      },
     },
   },
 } satisfies Translation<typeof entryMembers>;
