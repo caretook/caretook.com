@@ -1,5 +1,3 @@
-import type { Words } from "@caretook/data/i18n";
-
 import { frame } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useSubmit } from "react-router";
@@ -8,8 +6,8 @@ import { activeWords } from "~/lib/i18n/useWords";
 import { useSyncState } from "~/lib/sync";
 
 /** The sign-out dialog's words for `waiting` changes still on this device. */
-export const signOutWarning = (waiting: number, words: Words = activeWords()) => {
-  const t = words.of(frame);
+export const signOutWarning = (waiting: number) => {
+  const t = activeWords().of(frame);
   return {
     title: t("signOut.title", { count: waiting }),
     message: t("signOut.message", { count: waiting }),
