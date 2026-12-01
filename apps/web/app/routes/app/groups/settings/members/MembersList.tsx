@@ -10,6 +10,7 @@ import { ConfirmDialog, List } from "~/components/ui";
 import { useLiveQuery } from "~/lib/sync";
 import { memberDetailsQuery } from "~/lib/care-groups/members.sync";
 import { memberAccess, memberName, sortMembers } from "../groupSettings";
+import { FOR_USER_FIELD } from "./forUser";
 import { MemberItem } from "./MemberItem";
 import { RoleHelp } from "./RoleHelp";
 
@@ -62,7 +63,10 @@ export function Members({
     if (!confirming) return;
     setTarget(confirming);
     setConfirming(null);
-    void fetcher.submit({ intent: "removeMember", userId: confirming.userId }, { method: "post" });
+    void fetcher.submit(
+      { intent: "removeMember", userId: confirming.userId, [FOR_USER_FIELD]: userId },
+      { method: "post" },
+    );
   };
 
   return (
@@ -81,6 +85,7 @@ export function Members({
             <MemberItem
               key={member.user_id}
               member={member}
+              userId={userId}
               isSelf={isSelf}
               myContact={isSelf && online ? myContact : null}
               status={online ? statuses[member.user_id] : undefined}

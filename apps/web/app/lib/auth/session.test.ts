@@ -260,6 +260,80 @@ describe("a sign-out names whose it is", () => {
     },
   );
 
+  // A page outside /app shows the cookie's account, whose copy the device may
+  // not have (a link's sign-in), so there the cookie says whose sign-out it is.
+  const INVITE = { userId: USER.id, redirectTo: "/invite/fictional" };
+
+  it.each([
+    ["someone else's", () => Promise.resolve(signedIn(OTHER, "s2"))],
+    ["ended", () => Promise.resolve({ data: null, error: null })],
+    ["unknown (offline)", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])(
+    "from the invite, the copy someone else's and the session %s: nothing is touched, and it's back to the invite",
+    async (_, getSession) => {
+      onDevice(OTHER, OTHER);
+      localStorage.setItem("caretook:settings-pending:u2", "fictional");
+      auth.getSession.mockImplementation(getSession);
+      const epoch = sessionEpoch();
+      expect(await signOut(INVITE)).toBe("/invite/fictional");
+      expect(sessionEpoch()).toBeGreaterThan(epoch);
+      expect(sync.closeSync).not.toHaveBeenCalled();
+      expect(auth.signOut).not.toHaveBeenCalled();
+      expect(localStorage.getItem(OWNER)).toBe(OTHER.id);
+      expect(localStorage.getItem("caretook:settings-pending:u2")).toBe("fictional");
+      expect(localStorage.getItem(PENDING)).toBeNull();
+    },
+  );
+
+  it("from the invite, a person still signed in signs out, whoever's copy was left", async () => {
+    onDevice(OTHER, OTHER);
+    auth.getSession.mockResolvedValue(signedIn(USER, "s1"));
+    expect(await signOut(INVITE)).toBe("/invite/fictional");
+    expect(sync.closeSync).toHaveBeenCalledOnce();
+    expect(named()).toEqual([USER.id]);
+  });
+
+  it.each([
+    ["nobody's copy", null],
+    ["their own", USER],
+  ])("from the invite, with %s here, only the cookie someone else's: the session stays", async (_, user) => {
+    if (user) onDevice(user, user);
+    else for (const key of [OWNER, CACHED]) localStorage.removeItem(key);
+    auth.signOut.mockResolvedValue(OTHERS);
+    expect(await signOut(INVITE)).toBe("/invite/fictional");
+    expect(named()).toEqual([USER.id]);
+    expect(localStorage.getItem(PENDING)).toBeNull();
+  });
+
+  it("from the invite, offline on their own copy, wipes it and is owed, as from /app", async () => {
+    auth.signOut.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    expect(await signOut(INVITE)).toBe("/invite/fictional");
+    expect(sync.closeSync).toHaveBeenCalledOnce();
+    expect(JSON.parse(localStorage.getItem(PENDING)!)).toMatchObject({ user: USER.id });
+  });
+
+  describe("with no copy or cached user, and unsent changes kept", () => {
+    const SETTINGS = "caretook:settings-pending:";
+    const kept = (user: typeof USER) => {
+      for (const key of [OWNER, CACHED]) localStorage.removeItem(key);
+      localStorage.setItem(SETTINGS + user.id, "fictional");
+      localStorage.setItem("caretook:pending-kept", String(Date.now()));
+    };
+
+    it("someone else's: a stale tab's sign-out leaves them", async () => {
+      kept(OTHER);
+      expect(await signOut()).toBe("/app");
+      expect(localStorage.getItem(SETTINGS + OTHER.id)).toBe("fictional");
+      expect(auth.signOut).not.toHaveBeenCalled();
+    });
+
+    it("their own (a lost session): they go", async () => {
+      kept(USER);
+      expect(await signOut()).toBe("/sign-in");
+      expect(localStorage.getItem(SETTINGS + USER.id)).toBeNull();
+    });
+  });
+
   it("only the cookie someone else's: their own copy goes, the session stays and nothing is owed", async () => {
     auth.signOut.mockResolvedValue(OTHERS);
     expect(await signOut()).toBe("/sign-in");

@@ -1,9 +1,7 @@
 import type { Route } from "./+types/route";
-import type { ActionResult } from "~/lib/core/api";
+import type { Answered } from "../account/refusedFor";
 
-import { ORPCError } from "@orpc/client";
 import { settings } from "@caretook/data/i18n";
-import { data } from "react-router";
 import { SettingsCard, SettingsPage } from "~/components/settings";
 import { load, toActionResult } from "~/lib/core/api";
 import { contactFromForm, issuesForRows } from "~/lib/core/contactForm";
@@ -13,8 +11,8 @@ import { sessionContext } from "~/lib/auth/session";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { settingsMeta } from "../settingsTitle";
-import { whoseSession } from "../account/whoseSession";
-import { ContactForm, FOR_USER_FIELD } from "./ContactForm";
+import { FOR_USER_FIELD, refusedFor } from "../account/refusedFor";
+import { ContactForm } from "./ContactForm";
 
 // `/app/settings/contact` (profiles): your phones, a contact email and an
 // address, entered once. Each care group sees only what you choose on its
@@ -36,16 +34,13 @@ export async function clientLoader({ request, context }: Route.ClientLoaderArgs)
   }
 }
 
-/** A save's result; with a 4xx status, one after which nothing loads again. */
-type Saved = ActionResult | ReturnType<typeof data<ActionResult>>;
-
 /**
  * Save as the user the form was shown to, not the session's: its check may
  * have found someone else since. Refused because they've signed in (or
  * perhaps have), nothing loads again, since that would put their details in
  * the place of what was typed.
  */
-export async function clientAction({ request }: Route.ClientActionArgs): Promise<Saved> {
+export async function clientAction({ request }: Route.ClientActionArgs): Promise<Answered> {
   const form = await request.formData();
   const forUser = formString(form, FOR_USER_FIELD);
   const { input, phoneRows } = contactFromForm(form);
@@ -55,11 +50,7 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
   } catch (e) {
     if (e instanceof TypeError) return { ok: false, error: textOf(settings)("contact.offline"), issues: [] };
     const result = toActionResult(e);
-    if (e instanceof ORPCError && e.code === "UNAUTHORIZED") {
-      const whose = await whoseSession(forUser);
-      return whose === "another" || whose === "unknown" ? data(result, { status: 401 }) : result;
-    }
-    if (result.ok || !result.issues.length) return result;
+    if (result.ok || !result.issues.length) return refusedFor(e, forUser, result);
     return {
       ...result,
       error: textOf(settings)("contact.check"),

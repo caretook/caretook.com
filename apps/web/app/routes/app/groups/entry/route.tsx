@@ -15,6 +15,8 @@ import { useRecordView } from "~/lib/core/recentlyViewed";
 import { NEW_ENTRY } from "~/lib/live-notes/liveEntry";
 import { sessionContext } from "~/lib/auth/session";
 import { getSync } from "~/lib/sync";
+import { entryPage } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
 import { eventDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { EntryCancelledBanner } from "./EntryCancelledBanner";
 import { EntryPageHeader } from "./EntryPageHeader";
@@ -86,6 +88,8 @@ function EntryPage({ loaderData: loaded, params }: Route.ComponentProps) {
   // Its own delete leaves the page, however long after the row is gone that is.
   const deletedNotice = useLostFocus(deleted && !live.removing);
   const fieldsLostNotice = useLostFocus(live.fieldsLost);
+  const repeatLostNotice = useLostFocus(live.repeatLost);
+  const t = useText(entryPage);
   const { easyRole, userId } = useGroup();
   // Recently viewed (B-947): a saved, live note or event; the todo link box suggests it.
   const viewable = live.stored && !deleted && canHaveNoteDocument(entry.kind);
@@ -160,6 +164,16 @@ function EntryPage({ loaderData: loaded, params }: Route.ComponentProps) {
             You can’t change this {label.toLowerCase()}’s{" "}
             {entry.kind === "event" ? "title, time or place" : "title or time"} any more. A change you hadn’t
             finished wasn’t saved.
+          </Notice>
+        )}
+        {live.repeatLost && (
+          <Notice
+            ref={repeatLostNotice}
+            tone="warning"
+            action={{ label: t("repeatLost.ok"), onAction: live.dismissRepeatLost }}
+            data-repeat-lost=""
+          >
+            {t("repeatLost.text")}
           </Notice>
         )}
         {(saveError || mentions.error) && <Message tone="error">{saveError || mentions.error}</Message>}

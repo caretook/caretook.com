@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useFetcher } from "react-router";
 import { SettingsCard } from "~/components/settings";
 import { Button, ConfirmDialog, Field, Message } from "~/components/ui";
+import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
 
 export const DELETE_GROUP_EXPLAINED =
   "Deleting the care group removes everything in it for every member: the timeline, medications, providers, todos and settings. Members' assistants and Google Calendar connections stop. This can't be undone.";
@@ -15,9 +16,17 @@ export const DELETE_GROUP_EXPLAINED =
  * for the group's name (`confirmsGroupName`, the server's rule too) before
  * Delete is enabled, then `careGroup.delete` through the page's action,
  * which waits for the group to leave this device and opens `/app`. Online
- * only: offline the page's notice says so and the card has no button.
+ * only, as `userId` (the user the page was loaded for): offline the page's notice says so and the card has no button.
  */
-export function DeleteGroupCard({ name, editable }: { name: string; editable: boolean }) {
+export function DeleteGroupCard({
+  userId,
+  name,
+  editable,
+}: {
+  userId: string;
+  name: string;
+  editable: boolean;
+}) {
   const fetcher = useFetcher<ActionResult>();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
@@ -30,7 +39,10 @@ export function DeleteGroupCard({ name, editable }: { name: string; editable: bo
   };
   const confirm = () => {
     if (!confirmsGroupName(typed, name)) return;
-    void fetcher.submit({ intent: "deleteGroup", confirmName: typed }, { method: "post" });
+    void fetcher.submit(
+      { intent: "deleteGroup", confirmName: typed, [FOR_USER_FIELD]: userId },
+      { method: "post" },
+    );
     close();
   };
 

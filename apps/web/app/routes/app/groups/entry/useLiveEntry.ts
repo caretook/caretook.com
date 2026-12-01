@@ -30,7 +30,7 @@ import { entryOriginFrom, entryOriginState } from "~/lib/timeline/entryOrigin";
 import { entrySql } from "~/lib/timeline/entryPage.sync";
 import { materializeLiveEntry } from "~/lib/live-notes/liveEntry.sync";
 import { linkProvider } from "~/lib/providers/providers.sync";
-import { toTimelineEntry, updateEntry } from "~/lib/timeline/timeline.sync";
+import { forbidden, toTimelineEntry, updateEntry } from "~/lib/timeline/timeline.sync";
 import { canChangeEntry, canLogEntry, noteText } from "@caretook/data/domain";
 
 export type LiveEntry = {
@@ -119,6 +119,13 @@ export type LiveEntry = {
   /** A new entry's repeat, chosen but not saved yet (a draft saves it as a series); null for none. */
   repeat: { choice: RepeatChoice; rule: string } | null;
   /**
+   * A repeat was picked and you can't set one up any more (a writer made an Easy helper): the
+   * draft saves as a single event. The role back before that, so is the repeat.
+   */
+  repeatLost: boolean;
+  /** Puts that notice away. */
+  dismissRepeatLost: () => void;
+  /**
    * Set how a new entry repeats (null: it doesn't). A draft keeps it and is
    * saved as a series; an entry already saved becomes the series' first visit now.
    */
@@ -192,6 +199,14 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
   // A repeat picked on a draft: the draft is saved as a series, and becomes its first visit.
   const [repeat, setRepeat] = useState<LiveEntry["repeat"]>(null);
   const repeatRef = useRef<string | null>(null);
+  // Kept while they can't set it up, for the role coming back before the save.
+  const [couldSetUp, setCouldSetUp] = useState(canSetUp);
+  const [repeatLost, setRepeatLost] = useState<"no" | "said" | "away">("no");
+  if (couldSetUp !== canSetUp) {
+    setCouldSetUp(canSetUp);
+    if (canSetUp) setRepeatLost("no");
+    else if (repeat) setRepeatLost("said");
+  }
 
   /** Make a series from this entry (its first visit keeps the entry's id), with the schedule, title and place given. */
   const startSeries = useCallback(
@@ -239,17 +254,22 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
           title: titleRef.current,
           place: placeRef.current,
         });
-        saving.current = null;
-        if (!made.ok) {
-          setSaveError(made.error);
-          return false;
+        // Refused for the role: saved below as the single event an Easy helper may add (a viewer may not).
+        const notTheirs = made === forbidden;
+        if (!notTheirs) {
+          saving.current = null;
+          if (!made.ok) {
+            setSaveError(made.error);
+            return false;
+          }
+          setSaveError(null);
+          saved.current = true;
+          repeatRef.current = null;
+          setRepeat(null);
+          setRepeatLost("no");
+          if (isNew) savedDraft();
+          return true;
         }
-        setSaveError(null);
-        saved.current = true;
-        repeatRef.current = null;
-        setRepeat(null);
-        if (isNew) savedDraft();
-        return true;
       }
       const input: MaterializeInput = {
         id: draft.id,
@@ -270,6 +290,12 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
       }
       setSaveError(null);
       saved.current = true;
+      if (repeatRef.current) {
+        // The event is single now, whatever the role is next; said even if the role's change isn't on screen yet.
+        repeatRef.current = null;
+        setRepeat(null);
+        setRepeatLost((lost) => (lost === "no" ? "said" : lost));
+      }
       // A new appointment from a provider's page (or quick entry) is with them.
       for (const providerId of providersRef.current) {
         const linked = await linkProvider(getSync(), draft.id, providerId);
@@ -471,6 +497,8 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     pendingProviders: live ? [] : withProviders,
     dropProvider,
     repeat,
+    repeatLost: repeatLost === "said" && canWrite && !canSetUp && !deleted,
+    dismissRepeatLost: () => setRepeatLost("away"),
     applyRepeat,
     scopeAsked: !!scopeAsk,
     chooseScope,

@@ -8,6 +8,7 @@ import { SaveRow } from "~/components/settings";
 import { CheckField, Field } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { NO_CONTACT_YET, SHARING_FIELD, SHARING_HELP, sharingOptions } from "~/lib/profiles/memberContact";
+import { FOR_USER_FIELD } from "./forUser";
 
 /**
  * On your own row: "What this group sees". A checkbox for each contact
@@ -17,11 +18,14 @@ import { NO_CONTACT_YET, SHARING_FIELD, SHARING_HELP, sharingOptions } from "~/l
  * device) refills it.
  */
 export function SharingForm({
+  userId,
   contact,
   sharedFields,
   relationship,
   recipientName,
 }: {
+  /** Whose row it is: the user the page was loaded for. */
+  userId: string;
   contact: ContactValues;
   sharedFields: SharedField[];
   relationship: string | null;
@@ -46,6 +50,7 @@ export function SharingForm({
       data-sharing-form=""
     >
       <input type="hidden" name="intent" value="updateSharing" />
+      <input type="hidden" name={FOR_USER_FIELD} value={userId} />
       <fieldset className="fieldset" aria-describedby={helpId}>
         <legend className="fieldset-legend">What this group sees</legend>
         {options.length === 0 ? (

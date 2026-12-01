@@ -39,6 +39,7 @@ export function YourSharing({
       )}
       <Collapse open={open} id={formId} className="-ml-12">
         <SharingForm
+          userId={member.user_id}
           contact={contact}
           sharedFields={parseSharedFields(member.shared_fields)}
           relationship={member.relationship}
