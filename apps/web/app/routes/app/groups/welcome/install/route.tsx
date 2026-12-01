@@ -1,10 +1,12 @@
 import type { Route } from "./+types/route";
 
+import { setup } from "@caretook/data/i18n";
 import { InstallSteps } from "~/components/install";
-import { INSTALL_TITLE } from "~/components/install/installCopy";
 import { Button, Page, PageHeader } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { requireInvited } from "../requireInvited";
 
 // Shared by web + native; client-only. `/app/groups/:groupId/welcome/install`:
@@ -12,7 +14,7 @@ import { requireInvited } from "../requireInvited";
 // home screen (`useAfterWelcome` comes here only when the device can install
 // it). Next reaches the Timeline.
 
-export const meta = () => [{ title: `${INSTALL_TITLE} · Caretook` }];
+export const meta = () => [{ title: `${textOf(setup)("install.title")} · Caretook` }];
 
 export async function clientLoader({ context }: Route.ClientLoaderArgs) {
   await requireInvited(context);
@@ -22,10 +24,11 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
 export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function WelcomeInstall() {
+  const t = useText(setup);
   const { id } = useGroup();
   return (
     <Page>
-      <PageHeader title={INSTALL_TITLE} />
+      <PageHeader title={t("install.title")} />
       <InstallSteps />
       <div className="flex justify-end pt-2">
         <Button to={appUrls.timeline(id)} variant="primary" data-welcome-next="">

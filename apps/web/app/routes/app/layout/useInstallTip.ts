@@ -1,6 +1,7 @@
-import { frame } from "@caretook/data/i18n";
+import { frame, setup } from "@caretook/data/i18n";
 import { useEffect, useReducer } from "react";
 import { useLocation, useParams } from "react-router";
+import { installSteps } from "~/components/install/installCopy";
 import { dismissToast, toast } from "~/components/ui";
 import { isExiting } from "~/components/ui/toastQueue";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -31,14 +32,15 @@ const keepDismissed = (userId: string) => {
 
 /**
  * The install tip: a toast, with no time limit, that says how to put the app
- * on this device's home screen (the browser's prompt behind Install, or iOS's
- * steps), until it's dismissed for this sign-in or never wanted again. Only
+ * on this device's home screen (the browser's prompt behind Install, or the
+ * browser's steps), until it's dismissed for this sign-in or never wanted again. Only
  * its x dismisses it, and opening the setup or welcome install page, which
- * says the same; closing because it no longer applies, or over a setup page,
+ * says the same, or refusing the prompt its Install opened; closing because it no longer applies, or over a setup page,
  * doesn't. It stays away while the browser's prompt is up, unanswered. Never is the account's (`installTip`).
  */
 export function useInstallTip(userId: string) {
   const t = useText(frame);
+  const tSetup = useText(setup);
   const way = useInstallWay();
   const asked = usePromptAsked();
   const known = useSettingsKnown(userId);
@@ -57,21 +59,24 @@ export function useInstallTip(userId: string) {
   // Read each render: another tab may have dismissed it since.
   const applies =
     known && !never && !(groupId && onSetupPage(pathname, groupId)) && !isDismissed(userId) ? way : null;
-  const shown = applies === "menu" || (applies === "prompt" && asked) ? null : applies;
+  const shown = applies === "prompt" && asked ? null : applies;
 
   useEffect(() => {
     if (!shown) return;
     // A close of ours or by an action: any other one is the x.
     let ours = false;
     const id = toast({
-      message: t(shown === "ios" ? "install.ios" : "install.prompt"),
+      message:
+        shown === "prompt"
+          ? t("install.prompt")
+          : t("install.steps", { steps: installSteps(shown, tSetup).join(" ") }),
       action:
         shown === "prompt"
           ? {
               label: t("install.install"),
               onAction: () => {
                 ours = true;
-                promptInstall();
+                promptInstall(() => keepDismissed(userId));
               },
             }
           : undefined,
@@ -102,7 +107,7 @@ export function useInstallTip(userId: string) {
       ours = true;
       dismissToast(id);
     };
-  }, [shown, userId, t]);
+  }, [shown, userId, t, tSetup]);
 }
 
 /** Runs `useInstallTip`; draws nothing. A component, so the frame can load it off its first load. */

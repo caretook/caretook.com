@@ -3,10 +3,11 @@ import type { DeviceRoute } from "../../../../test/device";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Link } from "react-router";
-import { frame } from "@caretook/data/i18n";
+import { frame, setup } from "@caretook/data/i18n";
+import { installSteps } from "~/components/install/installCopy";
 import { queue } from "~/components/ui/toastQueue";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { resetInstall, watchInstall } from "~/lib/app-shell/install";
+import { currentInstallWay, promptInstall, resetInstall, watchInstall } from "~/lib/app-shell/install";
 import { installListeners } from "~/lib/app-shell/installWatch";
 import { cacheSettings, forgetSettings } from "~/lib/app-shell/me";
 import { textOf } from "~/lib/i18n/text";
@@ -18,8 +19,14 @@ import { getByCss } from "../../../../test/locators";
 // The install tip, in the real frame on a phone: when the device's way and the
 // settings show it, and what each of its buttons does. The pages are stand-ins.
 
-const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)";
+const IPHONE =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+const IOS_CHROME =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0.0.0 Mobile/15E148 Safari/604.1";
 const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8)";
+const ANDROID_CHROME =
+  "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
+const ANDROID_FIREFOX = "Mozilla/5.0 (Android 14; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0";
 const COMPUTER = "Mozilla/5.0 (X11; Linux x86_64)";
 const TIMELINE = appUrls.timeline(TEST_GROUP.id);
 const SETUP = appUrls.setup(TEST_GROUP.id, "profile");
@@ -48,14 +55,21 @@ const PAGES: DeviceRoute = {
 
 /** This device's browser; the pointer is a finger, as on a phone. */
 const device = (userAgent: string) =>
-  Object.defineProperty(navigator, "userAgent", { configurable: true, get: () => userAgent });
+  Object.defineProperties(navigator, {
+    userAgent: { configurable: true, get: () => userAgent },
+    // Not the test browser's own brand.
+    userAgentData: { configurable: true, get: () => undefined },
+  });
 
-/** The browser's install prompt, offered. */
+/** The browser's install prompt, offered: what it was asked, and how to answer it. */
 const offerPrompt = () => {
   const prompt = vi.fn(() => Promise.resolve());
-  const userChoice = new Promise<never>(() => undefined);
+  let answer: (outcome: "accepted" | "dismissed") => void = () => undefined;
+  const userChoice = new Promise<{ outcome: "accepted" | "dismissed" }>((resolve) => {
+    answer = (outcome) => resolve({ outcome });
+  });
   window.dispatchEvent(Object.assign(new Event("beforeinstallprompt"), { prompt, userChoice }));
-  return prompt;
+  return { prompt, answer };
 };
 
 const open = async (url: string = TIMELINE) => {
@@ -65,7 +79,7 @@ const open = async (url: string = TIMELINE) => {
   return opened;
 };
 
-const tip = (way?: "prompt" | "ios") =>
+const tip = (way?: "prompt" | "ios" | "chrome" | "menu") =>
   getByCss(`[role=alertdialog]${way ? `[data-install-tip="${way}"]` : "[data-install-tip]"}`);
 /** Tips queued, shown or not yet drawn: none once the hook has run means none will show. */
 const tips = () => queue.visibleToasts.filter(({ content }) => content.data?.["data-install-tip"]);
@@ -94,6 +108,7 @@ afterEach(() => {
   resetInstall();
   vi.restoreAllMocks();
   Reflect.deleteProperty(navigator, "userAgent");
+  Reflect.deleteProperty(navigator, "userAgentData");
 });
 
 describe("shows", () => {
@@ -113,6 +128,25 @@ describe("shows", () => {
     await expect.element(button("never")).toBeVisible();
     expect(button("install").elements()).toEqual([]);
   });
+
+  test.each([
+    ["Chrome", ANDROID_CHROME, "chrome"],
+    ["Firefox", ANDROID_FIREFOX, "menu"],
+  ] as const)(
+    "on Android with no prompt, %s's steps, then the prompt once offered",
+    async (_, agent, way) => {
+      device(agent);
+      await open();
+      await expect.element(tip(way)).toBeVisible();
+      const steps = installSteps(way, textOf(setup)).join(" ");
+      const words = textOf(frame)("install.steps", { steps });
+      await expect.element(tip(way).getByText(words, { exact: true })).toBeVisible();
+      expect(button("install").elements()).toEqual([]);
+      offerPrompt();
+      await expect.element(tip("prompt")).toBeVisible();
+      await expect.element(button("install")).toBeVisible();
+    },
+  );
 });
 
 // Each shows once what kept it away has changed, so it was that.
@@ -126,12 +160,13 @@ describe("doesn't show", () => {
     await expect.element(tip("ios")).toBeVisible();
   });
 
-  test("for a browser with only its menu", async () => {
-    device(ANDROID);
+  test("in iOS Chrome", async () => {
+    device(IOS_CHROME);
     await open();
     expect(tips()).toEqual([]);
-    offerPrompt();
-    await expect.element(tip("prompt")).toBeVisible();
+    device(IPHONE);
+    resetInstall();
+    await expect.element(tip("ios")).toBeVisible();
   });
 
   test("before the settings are known", async () => {
@@ -197,7 +232,7 @@ describe("goes", () => {
 describe("its buttons", () => {
   test("Install calls the prompt, and isn't a dismissal", async () => {
     device(ANDROID);
-    const prompt = offerPrompt();
+    const { prompt } = offerPrompt();
     await open();
     await userEvent.click(button("install"));
     expect(prompt).toHaveBeenCalledOnce();
@@ -220,6 +255,34 @@ describe("its buttons", () => {
     // A new prompt, not asked yet, shows it: only the unanswered one kept it away.
     offerPrompt();
     await expect.element(tip("prompt")).toBeVisible();
+  });
+
+  test("refusing the prompt Install opened counts as the x: no steps come after it", async () => {
+    device(ANDROID_CHROME);
+    const { answer } = offerPrompt();
+    const opened = await open();
+    await userEvent.click(button("install"));
+    await expect.element(tip()).not.toBeInTheDocument();
+    answer("dismissed");
+    // The prompt is dropped, so the way is the browser's steps now.
+    await expect.poll(currentInstallWay).toBe("chrome");
+    await opened.settle();
+    expect(tips()).toEqual([]);
+    expect(localStorage.getItem(DISMISSED)).not.toBeNull();
+    await opened.screen.unmount();
+    localStorage.removeItem(DISMISSED);
+    await open();
+    await expect.element(tip("chrome")).toBeVisible();
+  });
+
+  test("accepting it isn't a dismissal", async () => {
+    device(ANDROID_CHROME);
+    const { answer } = offerPrompt();
+    await open();
+    await userEvent.click(button("install"));
+    answer("accepted");
+    await expect.poll(currentInstallWay).toBeNull();
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
   });
 
   test("Never is pending in the settings", async () => {
@@ -311,3 +374,17 @@ test.each([appUrls.setupInstall(TEST_GROUP.id), appUrls.welcomeInstall(TEST_GROU
     await expect.element(page.getByRole("link", { name: "To setup" })).toBeVisible();
   },
 );
+
+test("a prompt refused on an install page brings no tip after it", async () => {
+  device(ANDROID_CHROME);
+  const { answer } = offerPrompt();
+  const opened = await open(appUrls.setupInstall(TEST_GROUP.id));
+  // What the page's Install button calls (the page here is a stand-in).
+  promptInstall();
+  answer("dismissed");
+  await expect.poll(currentInstallWay).toBe("chrome");
+  await go("timeline");
+  await expect.poll(opened.location).toBe(TIMELINE);
+  await opened.settle();
+  expect(tips()).toEqual([]);
+});
