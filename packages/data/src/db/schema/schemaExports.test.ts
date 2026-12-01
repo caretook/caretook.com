@@ -361,6 +361,7 @@ const SCHEMA_EXPORTS = [
   "givePassText",
   "givenAllLabel",
   "givenAllWrites",
+  "givenByName",
   "googleCalendarConnectionSchema",
   "googleEndedAccessSchema",
   "googleEventLinkSchema",

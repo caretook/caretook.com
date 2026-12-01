@@ -1,13 +1,14 @@
-import type { DoseSlot, DueDoses } from "./dueDoses";
+import type { DoseSlot, DueDose, DueDoses, DueDosesInput } from "./dueDoses";
 import type { DoseDetails, MedicationSchedule } from "./medication";
-import type { PassLike } from "./medicationPass";
+import type { PassLike, PassTiming } from "./medicationPass";
 
 import { addDays } from "../../../domain/core/entryTiming";
 import { uuidV5 } from "../../../domain/core/uuidV5";
 import { dayInZone, timeInZone, zonedInstant } from "../../../domain/core/zonedDay";
-import { isIntervalPassSlot, isOpen } from "./dueDoses";
-import { intervalWindowMinutes } from "./intervalRule";
+import { dueDoses, isIntervalPassSlot, isOpen } from "./dueDoses";
+import { intervalAnswerGapMinutes, intervalWindowMinutes } from "./intervalRule";
 import { passLabel } from "./medicationPass";
+import { scheduleHistory } from "./scheduleHistory";
 
 // Today's slots rolled up into passes (medication rounds): what Today, the
 // Dose sheet, Upcoming and the timeline's medication strip show, and what
@@ -397,4 +398,175 @@ export function givenAllWrites(
     occurredAt,
     ...slotMomentOf(slot),
   }));
+}
+
+const msOf = (iso: string) => new Date(iso).getTime();
+
+/** The interval of a round of an interval pass (minutes); null for a clock slot. */
+const everyOf = (slot: DoseSlot) => {
+  const { schedule } = slot.medication;
+  // A clock pass's slot keeps its medication's schedule as it is now, which may be an interval.
+  return isIntervalPassSlot(slot) && schedule.type === "interval" ? schedule.everyMinutes : null;
+};
+
+/**
+ * How close (ms) doses under two rules may not be: the smaller of their
+ * intervals (minutes; null for a clock time) less their windows, so a shorter
+ * old rule's dose never blocks a longer new one's on-time dose. 0 for two clock times.
+ */
+const gapBetween = (...everyMinutes: (number | null)[]) => {
+  const gaps = everyMinutes.flatMap((every) => (every ? [intervalAnswerGapMinutes(every)] : []));
+  return gaps.length ? Math.min(...gaps) * MINUTE : 0;
+};
+
+/** The answered slots, each with when its dose was given (ms). */
+const answeredIn = (slots: readonly DoseSlot[]) =>
+  slots.flatMap((slot) => (slot.dose ? [{ slot, doseMs: msOf(slot.dose.occurredAt) }] : []));
+
+/** The round of a pass a dose at `now` is for, by its timing (`givenByName`), or null for none. */
+const roundByName = (
+  due: DueDoses,
+  passes: readonly Pick<PassLike, "id" | "name">[],
+  {
+    pass,
+    current,
+    now,
+    onInterval,
+  }: { pass: { id: string; timing: PassTiming }; current: DuePass | null; now: Date; onInterval: boolean },
+): DuePass | null => {
+  const nowMs = now.getTime();
+  const { timing } = pass;
+  const own = due.matched.filter((s) => s.passId === pass.id);
+  /** Whether a dose of an earlier round leaves the picked one's still to wait for. */
+  const tooSoon = (picked: DuePass, blocks: (doseMs: number, gap: number) => boolean) =>
+    answeredIn(own).some(
+      ({ slot, doseMs }) =>
+        msOf(slot.at) < msOf(picked.at) &&
+        blocks(doseMs, gapBetween(everyOf(slot), everyOf(picked.slots[0]!))),
+    );
+
+  if (timing?.from === "due") {
+    const off = (p: Pick<DuePass, "at">) => Math.abs(msOf(p.at) - nowMs);
+    const inReach = own.filter(
+      (s) =>
+        isIntervalPassSlot(s) &&
+        s.medication.schedule.type === "interval" &&
+        s.medication.schedule.from === "due" &&
+        off(s) <= intervalWindowMinutes(s.medication.schedule.everyMinutes) * MINUTE,
+    );
+    // In time order, so a tie keeps the earlier.
+    const picked = duePasses({ slots: inReach }, passes).reduce<DuePass | null>(
+      (best, p) => (!best || off(p) < off(best) ? p : best),
+      null,
+    );
+    if (!picked) return null;
+    const early = msOf(picked.at) > nowMs;
+    return early && tooSoon(picked, (doseMs, gap) => doseMs <= nowMs && nowMs - doseMs < gap) ? null : picked;
+  }
+
+  if (!current || !canGiveRound(current, now)) return null;
+  const early = current.state === "upcoming" && onInterval;
+  return early && tooSoon(current, (doseMs, gap) => doseMs > nowMs || nowMs - doseMs < gap) ? null : current;
+};
+
+/**
+ * A pass given by name at `input.now` (the moment the doses are given): its
+ * `currentRound` (null for a pass with no medications due) and the doses to write, of
+ * the round that moment is for:
+ *
+ * - At a clock time: the current round's.
+ * - From due: the round nearest the moment within the window, answered or open
+ *   (a tie is the earlier's); one ahead isn't given while an earlier round's dose
+ *   is too close before. With none in reach nothing is written, though a round is overdue.
+ * - From given: the current round's; one ahead isn't given while an earlier
+ *   round's dose is later, or too close before (nor at a clock time that was on
+ *   an interval).
+ *
+ * On an interval (and at a clock time while `input.changes` has the pass on one),
+ * a dose is written only when none of its medication's answering another round
+ * (or naming the pass and answering none, its round gone with a retime) is too
+ * close (`gapBetween`), and the engine, read again with it, makes it its
+ * own slot's answer. If any answered slot would lose its dose, nothing is written. So
+ * giving it again writes nothing, and no round already given moves.
+ */
+export function givenByName(
+  input: DueDosesInput,
+  passes: readonly (Pick<PassLike, "id" | "name"> & { timing: PassTiming })[],
+  passId: string,
+): { round: DuePass | null; writes: GivenAllWrite[] } {
+  const { now } = input;
+  const due = dueDoses(input);
+  const round = currentRound(due, passes, passId);
+  const pass = passes.find((p) => p.id === passId);
+  // On an interval now, or on one as far back as the changes go.
+  const wasOnInterval = (input.changes ?? []).some(({ details }) => {
+    const moved = details as
+      { change?: unknown; passId?: unknown; beforeTiming?: unknown } | null | undefined;
+    return moved?.change === "passMoved" && moved.passId === passId && !!moved.beforeTiming;
+  });
+  const onInterval = !!pass?.timing || wasOnInterval;
+  const picked = pass ? roundByName(due, passes, { pass, current: round, now, onInterval }) : null;
+  if (!picked) return { round, writes: [] };
+  const writes = givenAllWrites(picked, now);
+  if (!onInterval) return { round, writes };
+
+  const nowMs = now.getTime();
+  const answered = answeredIn(due.matched);
+  // Doses at one moment are read in id order, and a written one's isn't known here: both ends.
+  const asDose = (write: GivenAllWrite, i: number, end: string): DueDose => ({
+    id: `${end}by-name:${i}`,
+    occurredAt: write.occurredAt,
+    details: {
+      medicationId: write.medicationId,
+      status: write.status,
+      scheduledFor: write.scheduledFor,
+      passId: write.passId,
+      passLogId: write.passLogId,
+    },
+  });
+  const inPass = answered.filter(({ slot }) => slot.passId === passId);
+  const answers = new Set(inPass.map(({ slot }) => slot.dose!.id));
+  /** When one medication's doses in the pass were given, and the rule each was given under. */
+  const givenIn = (medication: DoseSlot["medication"]) => {
+    const history = scheduleHistory({ ...input, medication });
+    return [
+      ...inPass
+        .filter(({ slot }) => slot.medication.id === medication.id)
+        .map(({ slot, doseMs }) => ({ doseMs, every: everyOf(slot) })),
+      // One naming the pass that answers none of its slots: its round went with a retime since.
+      ...[...input.doses, ...input.lastAnswers].flatMap(({ id, occurredAt, details }) => {
+        if (details.medicationId !== medication.id || details.passId !== passId || answers.has(id)) return [];
+        const doseMs = msOf(occurredAt);
+        const rule = history.intervalsBetween(doseMs, doseMs + 1)[0]?.rule;
+        return [{ doseMs, every: rule?.everyMinutes ?? null }];
+      }),
+    ];
+  };
+  let kept = picked.open
+    .map((slot, i) => ({
+      slot,
+      write: writes[i]!,
+      doses: [" ", "\uffff"].map((e) => asDose(writes[i]!, i, e)),
+    }))
+    .filter(({ slot }) =>
+      givenIn(slot.medication).every(
+        ({ doseMs, every }) => !(Math.abs(doseMs - nowMs) < gapBetween(every, everyOf(slot))),
+      ),
+    );
+  const holds = (after: readonly DoseSlot[], slot: DoseSlot, doseId: string) =>
+    after.some((s) => s.medication.id === slot.medication.id && s.at === slot.at && s.dose?.id === doseId);
+  // Dropping one can take the round from another: read again until each kept one answers its slot.
+  for (let size = -1; kept.length && size !== kept.length;) {
+    size = kept.length;
+    const readings = [0, 1].map(
+      (end) => dueDoses({ ...input, doses: [...input.doses, ...kept.map((k) => k.doses[end]!)] }).matched,
+    );
+    kept = kept.filter((k) => readings.every((after, end) => holds(after, k.slot, k.doses[end]!.id)));
+    if (kept.length !== size) continue;
+    const unmoved = readings.every((after) =>
+      answered.every(({ slot }) => holds(after, slot, slot.dose!.id)),
+    );
+    if (!unmoved) kept = [];
+  }
+  return { round, writes: kept.map((k) => k.write) };
 }
