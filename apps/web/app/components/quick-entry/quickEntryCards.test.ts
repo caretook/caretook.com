@@ -1,4 +1,5 @@
-import type { NewItemDraft, QuickEntryPart, QuickEntryReading } from "@caretook/data/schema";
+import type { DueAt, QuickEntryCard } from "./quickEntryCards";
+import type { AssistantAction, NewItemDraft, QuickEntryPart, QuickEntryReading } from "@caretook/data/schema";
 
 import { describe, expect, test } from "vitest";
 import {
@@ -27,8 +28,10 @@ import {
   openAfterSave,
   partsForRole,
   partKey,
+  passGivesText,
   pruneCardState,
   savedText,
+  withPassNotices,
   withSymptomGates,
 } from "./quickEntryCards";
 
@@ -681,5 +684,88 @@ describe("new medications and providers (B-762)", () => {
     );
     expect(newItemLine(MED_DRAFT)).toBe("Opens Add a medication to finish");
     expect(newItemLine(PROVIDER_DRAFT)).toBe("Opens Add a provider to finish");
+  });
+});
+
+describe("withPassNotices", () => {
+  const PASS = "22222222-2222-4222-8222-222222222222";
+  const now = new Date("2026-11-19T18:00:00.000Z");
+  const pass = { id: PASS, name: "Comfort", time: "16:00", timing: null, deletedAt: null as string | null };
+  const due =
+    (over: Partial<typeof pass> = {}): DueAt =>
+    (when) => ({
+      medications: [
+        {
+          id: MED,
+          name: "Morphine",
+          strength: null,
+          dose: null,
+          schedule: { type: "scheduled", slots: [{ passId: PASS }] },
+          status: "current",
+          deletedAt: null,
+        },
+      ],
+      passes: [{ ...pass, ...over }],
+      doses: [],
+      lastAnswers: [],
+      changes: [],
+      now: when,
+      timeZone: "UTC",
+    });
+  const card = (action: AssistantAction, over: Partial<QuickEntryCard> = {}): QuickEntryCard => ({
+    key: `${action.type}`,
+    text: "",
+    reading: { kind: "dose", label: "Dose", actions: [action], confidence: 1, warnings: [] },
+    index: 0,
+    alternatives: [],
+    kindChoices: [],
+    blocking: [],
+    notices: [],
+    opensDraft: false,
+    ...over,
+  });
+  const give = (occurredAt = at) => card({ type: "givePass", passId: PASS, occurredAt });
+  const log = (occurredAt = at, status: "given" | "skipped" | "refused" = "given") =>
+    card({ type: "logDose", medicationId: MED, status, occurredAt });
+  const noticesOf = (cards: QuickEntryCard[], dueAt: DueAt | null = due()) =>
+    withPassNotices(cards, dueAt, now).map((c) => c.notices);
+  const said = [passGivesText("Comfort")];
+
+  test("is on the dose after its med time, blocking nothing, beside the card's own notices", () => {
+    expect(noticesOf([give(), log()])).toEqual([[], said]);
+    expect(noticesOf([give(), { ...log(), notices: ["Look"] }])).toEqual([[], ["Look", ...said]]);
+    expect(canSaveCards(withPassNotices([give(), log()], due(), now))).toBe(true);
+  });
+
+  test("reads no rows and keeps the same cards without a med time before a given dose", () => {
+    const unread: DueAt = () => {
+      throw new Error("read");
+    };
+    for (const cards of [[], [give()], [log()], [log(), give()], [give(), log(at, "skipped")]])
+      expect(withPassNotices(cards, unread, now)).toBe(cards);
+    expect(noticesOf([give(), log()], null)).toEqual([[], []]);
+  });
+
+  test("a med time gone, deleted or given already plans nothing", () => {
+    const other = "33333333-3333-4333-8333-333333333333";
+    const gone = card({ type: "givePass", passId: other, occurredAt: at });
+    expect(noticesOf([gone, log()])).toEqual([[], []]);
+    expect(noticesOf([give(), log()], due({ deletedAt: at }))).toEqual([[], []]);
+    expect(noticesOf([log(), give(), log()])).toEqual([[], [], []]);
+  });
+
+  test("a blocked card plans nothing", () => {
+    expect(noticesOf([{ ...give(), blocking: ["No"] }, log()])).toEqual([[], []]);
+    expect(noticesOf([give(), { ...log(), blocking: ["No"] }])).toEqual([[], []]);
+  });
+
+  test("a med time before today, or a dose before yesterday, has none", () => {
+    expect(noticesOf([give("2026-11-18T16:00:00.000Z"), log("2026-11-18T16:00:00.000Z")])).toEqual([[], []]);
+    expect(noticesOf([give(), log("2026-11-17T16:00:00.000Z")])).toEqual([[], []]);
+    expect(noticesOf([give(), log("2026-11-18T16:00:00.000Z")])).toEqual([[], []]);
+  });
+
+  test("an unnamed med time still reads as one", () => {
+    expect(passGivesText(" ")).toMatch(/^A med time /);
   });
 });
