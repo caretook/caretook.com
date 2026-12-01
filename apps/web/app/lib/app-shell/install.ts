@@ -39,6 +39,7 @@ export function promptInstall(): void {
   const asking = installState.kept;
   if (!asking || asking.asked) return;
   asking.asked = true;
+  setInstall({ kept: asking });
   const drop = () => {
     if (installState.kept === asking) setInstall({ kept: null });
   };
@@ -65,7 +66,7 @@ export function currentInstallWay(): InstallWay {
   });
 }
 
-/** Calls back when the prompt, an install or the standalone query changes the way. */
+/** Calls back when the prompt (kept, asked or dropped), an install or the standalone query changes the way. */
 export function subscribeInstall(onChange: () => void): () => void {
   const query = window.matchMedia(STANDALONE_QUERY);
   installListeners.add(onChange);
@@ -79,6 +80,12 @@ export function subscribeInstall(onChange: () => void): () => void {
 /** `currentInstallWay()` for a component, live; null on the server and before hydration. */
 export const useInstallWay = (): InstallWay =>
   useSyncExternalStore(subscribeInstall, currentInstallWay, () => null);
+
+/** The kept prompt has been shown and its answer is awaited, so it can't be shown again. */
+export const promptAsked = (): boolean => installState.kept?.asked ?? false;
+
+/** `promptAsked()` for a component, live. */
+export const usePromptAsked = (): boolean => useSyncExternalStore(subscribeInstall, promptAsked, () => false);
 
 /** Tests only: forgets the kept prompt and any install seen. */
 export function resetInstall(): void {

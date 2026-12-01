@@ -3,6 +3,7 @@ import {
   STANDALONE_QUERY,
   currentInstallWay,
   installWay,
+  promptAsked,
   promptInstall,
   resetInstall,
   subscribeInstall,
@@ -119,6 +120,21 @@ describe("the kept prompt", () => {
     expect(currentInstallWay()).toBe("menu");
     promptInstall();
     expect(prompt).toHaveBeenCalledOnce();
+  });
+
+  it("tells subscribers it was asked, and that it was answered, the way unchanged while asked", async () => {
+    const { event, choice } = promptEvent();
+    page.dispatchEvent(event);
+    expect(promptAsked()).toBe(false);
+    told.mockClear();
+    promptInstall();
+    expect(told).toHaveBeenCalledOnce();
+    expect(promptAsked()).toBe(true);
+    expect(currentInstallWay()).toBe("prompt");
+
+    choice.resolve({ outcome: "dismissed" });
+    await vi.waitFor(() => expect(told).toHaveBeenCalledTimes(2));
+    expect(promptAsked()).toBe(false);
   });
 
   it("goes straight from an acceptance to no way, never the menu", async () => {

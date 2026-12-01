@@ -560,6 +560,9 @@ export const useCachedSettings = (userId: string): MySettings =>
     () => cachedSnapshot(userId),
   );
 
+/** Who dismissed the install tip on this page while storage refused to keep that (`useInstallTip`). */
+export const installTipDismissed = new Set<string>();
+
 /** Forget every cached copy of settings, and every pending change, on this device (sign-out). */
 export const forgetSettings = () => {
   forgotten++;
@@ -570,6 +573,7 @@ export const forgetSettings = () => {
   answered.clear();
   published.clear();
   snapshots.clear();
+  installTipDismissed.clear();
   try {
     for (const key of Object.keys(localStorage))
       if (key.startsWith(PREFIX) || key.startsWith(PENDING_PREFIX)) localStorage.removeItem(key);
