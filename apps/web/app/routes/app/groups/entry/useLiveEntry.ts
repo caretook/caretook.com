@@ -267,6 +267,8 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
   // holds it: the router steps forward again, a moment later.
   const historyIdx = useRef<number>(undefined);
   const steppedTo = useRef<{ entry: HistoryEntry; href: string } | null>(null);
+  /** Stops waiting for the browser to be on this page's place again, to rename it. */
+  const forget = useRef<(() => void) | null>(null);
 
   /**
    * Replaces the draft's URL with the entry's own, if this page is the one
@@ -308,14 +310,24 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
           window.history.replaceState(steppedTo.current.entry, "", steppedTo.current.href);
           steppedTo.current = null;
           const renamed = { ...entry, idx: historyIdx.current };
-          window.addEventListener("popstate", () => window.history.replaceState(renamed, "", href), {
-            once: true,
-          });
+          forget.current?.();
+          const onPop = () => {
+            // Another step came first: that entry is another page's.
+            if (historyEntry()?.idx !== renamed.idx) return;
+            forget.current?.();
+            window.history.replaceState(renamed, "", href);
+          };
+          window.addEventListener("popstate", onPop);
+          forget.current = () => {
+            window.removeEventListener("popstate", onPop);
+            forget.current = null;
+          };
         }
         setTimeout(rename);
       }),
     [draft, groupId, router, rename],
   );
+  useEffect(() => () => forget.current?.(), []);
 
   /**
    * A draft's first save (B-693): its URL becomes the entry's own (replaced, so

@@ -920,19 +920,20 @@ describe("a save ending between a step back and its popstate, in the browser's o
   });
 
   /** A new event's save held, as `saving`, in a router on `window.history`; `step` lets a held step back go. */
-  const held = async () => {
+  const held = async (before?: () => Promise<unknown>) => {
     const device = await renderWithDevice({ route: ROUTES, url: HOME, role: null, fixtures: [ME, ALVAREZ] });
     const routes = dataRouter!.router.routes as RouteObject[];
     const context = framework;
     await device.screen.unmount();
     window.history.replaceState(null, "", HOME);
     router = createBrowserRouter(routes, { getContext: () => new RouterContextProvider() });
-    await render(
+    const screen = await render(
       <UNSAFE_FrameworkContext.Provider value={context}>
         <RouterProvider router={router} />
       </UNSAFE_FrameworkContext.Provider>,
     );
     await found(() => document.querySelector("[data-home]"));
+    await before?.();
     const { idx } = window.history.state as { idx: number };
     const opened = plannerReturnState({ from: HOME, added: false, idx });
     await go(NEW_EVENT, { state: opened });
@@ -953,7 +954,7 @@ describe("a save ending between a step back and its popstate, in the browser's o
     const popped = vi.spyOn(window.history, "go").mockImplementation((n) => {
       void step.wait().then(() => realGo(n));
     });
-    return { device, write, step, popped };
+    return { device, write, step, popped, screen };
   };
   const arrived = async (device: Device) => {
     await found(() => document.querySelector("[data-home]"));
@@ -1003,9 +1004,10 @@ describe("a save ending between a step back and its popstate, in the browser's o
     });
   });
 
-  test("a changed sheet's Back while the entry's URL loads: it ends before the step forward again", async () => {
+  /** Back over a changed sheet, the entry's URL shown before the step forward again, which is held. */
+  const overtaken = async (before?: () => Promise<unknown>) => {
     entryLoad = gate();
-    const { device, write, step, popped } = await held();
+    const { device, write, step, popped, screen } = await held(before);
     step.open();
     await userEvent.click(page.getByRole("button", { name: "Open the sheet" }));
     await userEvent.fill(await found(FIELD), "typed");
@@ -1023,10 +1025,50 @@ describe("a save ending between a step back and its popstate, in the browser's o
     await forward.begun();
     expect(window.location.href).not.toBe(href);
     entryLoad.open();
+    await expect.poll(() => router?.state.location.pathname).toMatch(ON_ENTRY);
     await device.settle();
+    return { device, forward, realGo, popped, screen };
+  };
+  /** The next step through history made by `move`: where it landed, once all who listen for it have run. */
+  const lands = async (move: () => void) => {
+    const landed = new Promise((resolve) => window.addEventListener("popstate", resolve, { once: true }));
+    move();
+    await landed;
+    return { path: window.location.pathname, idx: (window.history.state as { idx?: number } | null)?.idx };
+  };
+
+  test("a changed sheet's Back while the entry's URL loads: it ends before the step forward again", async () => {
+    const { device, forward } = await overtaken();
     forward.open();
     await expect.poll(() => window.location.pathname).toMatch(ON_ENTRY);
     await userEvent.click(page.getByRole("button", { name: "Discard" }));
     await arrived(device);
+  });
+
+  test("another Back before that step forward: the page it lands on keeps its own entry", async () => {
+    const { popped, realGo } = await overtaken(async () => {
+      slow.open();
+      await go(SLOW);
+      await found(() => document.querySelector("[data-slow]"));
+      await go(HOME);
+      await found(() => document.querySelector("[data-home]"));
+    });
+    const home = (window.history.state as { idx: number }).idx;
+    expect(window.location.pathname).toBe(HOME);
+    const landed = await lands(() => window.history.back());
+    expect(landed).toEqual({ path: SLOW, idx: home - 1 });
+    // On the event's own entry again, whatever the router makes of it: that one is renamed.
+    popped.mockImplementation(() => {});
+    const own = await lands(() => realGo(2));
+    expect(own).toEqual({ path: expect.stringMatching(ON_ENTRY) as string, idx: home + 1 });
+  });
+
+  test("the page gone before that step forward: its history entry is left alone", async () => {
+    const { popped, realGo, screen } = await overtaken();
+    const { idx } = window.history.state as { idx: number };
+    popped.mockImplementation(() => {});
+    await screen.unmount();
+    const landed = await lands(() => realGo(1));
+    expect(landed).toEqual({ path: new URL(NEW_EVENT, window.location.origin).pathname, idx: idx + 1 });
   });
 });
