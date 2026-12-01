@@ -2,7 +2,7 @@ import type {
   AssistantAction,
   ConditionAction,
   DoseDetails,
-  DoseRecord,
+  DoseRecordInput,
   DoseSlot,
   DueDose,
   DueDoses,
@@ -10,7 +10,7 @@ import type {
   HistoryPass,
   IntervalRule,
   EntryEditAction,
-  SheetDoseOutcome,
+  SheetDosePlanned,
   TimelineEntryCreateInput,
   TimelineEntryUpdateInput,
   Tx,
@@ -48,6 +48,7 @@ import {
   SHEET_DOSE_MARKS_MAX,
   sheetDoseMarkZSchema,
   sheetDoseOutcomes,
+  sheetDosePlan,
   timelineEntryContentZSchema,
 } from "../db/schema";
 import { SYSTEM_USER, isWriterRole } from "../constants";
@@ -1013,7 +1014,7 @@ export const run = (
 const SHEET_REACH_DAYS = 14;
 
 export type PastDoseResult = {
-  outcome: SheetDoseOutcome["outcome"];
+  outcome: SheetDosePlanned["outcome"];
   /** The dose written (`add`), or the one there (`alreadyLogged`, `conflict`). */
   entryId?: string;
   /** A conflict's recorded dose: its answer and who logged it (a user id). */
@@ -1032,12 +1033,12 @@ const daysFrom = (a: string, b: string) =>
 
 /**
  * Log a paper dose sheet's marks in the group as the member in `ctx`, in one
- * transaction: each open scheduled slot a mark names is written as a dose at
- * the slot's moment, with its amount, its pass and time, its round
- * (`passLogId`: one the round already has, else `passRoundId`) and the
- * mark's note, carrying `via`; every other mark is reported, never written
- * (`sheetDoseOutcomes`: already logged, a conflict, no slot, not yet, too
- * old, repeated). The slots come from the dose record (`doseRecord`, the
+ * transaction: each open scheduled slot a mark names is written as a dose
+ * where `sheetDosePlan` puts it (the slot's moment, or a late round's answer),
+ * with its amount, its pass and time, its round (`passLogId`: one the round
+ * already has, else `passRoundId`) and the mark's note, carrying `via`; every
+ * other mark is reported, never written (already logged, a conflict, no slot,
+ * not yet, too old, repeated, can't be placed). The slots come from the dose record (`doseRecord`, the
  * due-dose core), the same `past_doses` reads. Each slot (any answer), then
  * its id (`doseSlotIdFor`, as `log_dose` gives it), is locked in sorted order
  * before the doses are read, so two simultaneous sheets add each slot once. A
@@ -1067,7 +1068,14 @@ export const logPastDoses = (
       .sort();
     const from = days[0];
     const last = days.at(-1);
-    let record: DoseRecord = { days: [] };
+    let recordInput: Omit<DoseRecordInput, "doses"> = {
+      medications: [],
+      from: today,
+      days: 0,
+      now,
+      timeZone,
+    };
+    let doses: readonly DueDose[] = [];
     // An interval dose's id keys by its instance's moment, as log_dose and the device give it.
     const slotIdOf = (slot: DoseSlot, status: DoseDetails["status"], passTime: string | undefined) =>
       doseSlotIdFor(
@@ -1103,21 +1111,24 @@ export const logPastDoses = (
         const schedule = normalizeSchedule(m.schedule);
         return schedule ? [{ ...m, schedule, createdAt: m.createdAt ? toIso(m.createdAt) : null }] : [];
       });
-      const recordOf = (doses: readonly DueDose[]) =>
-        doseRecord({
-          medications: scheduled,
-          passes: passes.data,
-          doses,
-          changes,
-          from,
-          days: daysFrom(from, last) + 1,
-          now,
-          timeZone,
-        });
+      recordInput = {
+        medications: scheduled,
+        passes: passes.data,
+        changes,
+        from,
+        days: daysFrom(from, last) + 1,
+        now,
+        timeZone,
+      };
 
       // The slots the sheet would add, from the schedule alone; locked before the doses are read:
       // each slot whatever its answer (another sheet's refused for it waits), then each id (an upload of it waits).
-      const planned = sheetDoseOutcomes({ record: recordOf([]), marks: sheet, now, earliestDay });
+      const planned = sheetDoseOutcomes({
+        record: doseRecord({ ...recordInput, doses: [] }),
+        marks: sheet,
+        now,
+        earliestDay,
+      });
       const slotKeys = new Set<string>();
       const ids = new Set<string>();
       // An interval medication's marks lock its day, whatever was planned: without its doses a
@@ -1150,12 +1161,13 @@ export const logPastDoses = (
         if (isError(locked)) return locked;
       }
 
-      const doses = await dosesSince(ctx, tx, groupId, startOfDay(addDays(from, -1), timeZone).toISOString());
-      if (isError(doses)) return doses;
-      record = recordOf(doses);
+      const read = await dosesSince(ctx, tx, groupId, startOfDay(addDays(from, -1), timeZone).toISOString());
+      if (isError(read)) return read;
+      doses = read;
     }
 
-    const outcomes = sheetDoseOutcomes({ record, marks: sheet, now, earliestDay });
+    const record = doseRecord({ ...recordInput, doses });
+    const outcomes = sheetDosePlan({ record: recordInput, doses, marks: sheet, earliestDay });
     /**
      * Each round on a day (`passKeyOf`: an interval pass's is at its moment):
      * one a dose in it already has, else the one its key and day derive.
@@ -1214,7 +1226,15 @@ export const logPastDoses = (
         inTx,
         {
           type: "entry",
-          input: { id, groupId, recipientId, kind: "dose", occurredAt: slot.at, timeZone, details },
+          input: {
+            id,
+            groupId,
+            recipientId,
+            kind: "dose",
+            occurredAt: outcome.occurredAt,
+            timeZone,
+            details,
+          },
           providerIds: [],
         },
         via,

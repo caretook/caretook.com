@@ -305,10 +305,20 @@ export function sheetDosePlan({
       scheduleHistory({ medication, passes, changes, timeZone }).intervalsBetween(-Infinity, Infinity),
     ]),
   );
-  const passesOf = (id: string) => (intervals.get(id) ?? []).flatMap((span) => span.rule.passId ?? []);
+  // Passes ever from given: only these share their rounds, so only their doses move one another's slots.
+  const sharing = new Set(
+    [...intervals.values()].flatMap((spans) =>
+      spans.flatMap(({ rule }) => (rule.from === "given" ? (rule.passId ?? []) : [])),
+    ),
+  );
+  const passesOf = (id: string) =>
+    (intervals.get(id) ?? []).flatMap(({ rule: { passId } }) =>
+      passId && sharing.has(passId) ? passId : [],
+    );
   /**
-   * The medications a slot is read with: its own, and any that was ever in an
-   * interval pass with one of them, as a round is read over all its doses.
+   * The medications a slot is read with: its own, and any that was ever in a
+   * pass that shared its rounds with one of them, as such a round is read over
+   * all its doses.
    */
   const readWith = (slot: DoseSlot) => {
     const ids = new Set([slot.medication.id]);
@@ -350,7 +360,8 @@ export function sheetDosePlan({
     if (!intervals.get(slot.medication.id)?.length) return { ...outcome, occurredAt: slot.at };
 
     const meds = readWith(slot);
-    const key = meds.map((m) => m.id).join();
+    const readIds = new Set(meds.map((m) => m.id));
+    const key = [...readIds].join();
     const before = read.get(key) ?? readings(meds, placed);
     read.set(key, before);
     const { schedule } = slot.medication;
@@ -377,8 +388,9 @@ export function sheetDosePlan({
       },
     });
     // Doses at one moment are read in id order, and its id isn't known here: both ends.
-    const tied = placed.some((d) => new Date(d.occurredAt).getTime() === ms);
-    const ids = tied ? [" ", "\uffff"].map((c) => `${c}sheet:${i}`) : [`sheet:${i}`];
+    const tied = placed.filter((d) => new Date(d.occurredAt).getTime() === ms);
+    const last = `${tied.length ? "\uffff" : ""}sheet:${i}`;
+    const ids = tied.some((d) => readIds.has(d.details.medicationId)) ? [` sheet:${i}`, last] : [last];
     let after = before;
     const fits = ids.every((id) => {
       after = readings(meds, [...placed, dose(id)]);
@@ -390,7 +402,7 @@ export function sheetDosePlan({
       );
     });
     if (!fits) return { outcome: "cantPlace", slot };
-    placed.push(dose(ids.at(-1)!));
+    placed.push(dose(last));
     read.set(key, after);
     return { outcome: "add", slot, occurredAt };
   });

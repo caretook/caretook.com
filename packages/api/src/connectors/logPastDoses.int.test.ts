@@ -471,6 +471,130 @@ describe("log_past_doses", { timeout: 60_000 }, () => {
     });
   });
 
+  describe("an interval med time's round answered late (from given)", () => {
+    /** Comfort, every 4 hours from 10:00 three days back, and a sheet's marks for that round. */
+    const comfortWorld = async () => {
+      const w = await world();
+      const pass = ok(
+        await medicationPassService.create(w.owner.ctx, {
+          groupId: w.group.id,
+          name: "Comfort",
+          time: "10:00",
+          timing: { type: "interval", everyMinutes: 240, from: "given", startsAt: at(day(-3), "10:00") },
+        }),
+      )!;
+      const schedule = { type: "scheduled", slots: [{ passId: pass.id }] } as const;
+      const b = await w.addMedication({ name: "Morphine", dose: "5 mg", schedule });
+      const addA = (into: Record<string, unknown> = schedule) =>
+        w.addMedication({ name: "Lorazepam", dose: "1 mg", schedule: into });
+      const changeA = async (id: string, time: string, into: object) =>
+        ok(
+          await medicationService.update(w.owner.ctx, id, { schedule: into } as never, {
+            changedAt: at(day(-3), time),
+          }),
+        );
+      const given = (time: string) =>
+        w.logged(w.owner, at(day(-3), time), {
+          medicationId: b.id,
+          status: "given",
+          scheduledFor: "10:00",
+          passId: pass.id,
+        });
+      const mark = (medicationId: string, time = "10:00"): Mark => ({
+        medicationId,
+        day: day(-3),
+        time,
+        status: "given",
+      });
+      const token = await w.connect(w.caretaker);
+      const sheet = async (marks: Mark[]) => {
+        const result = await callTool(handler, token, "log_past_doses", { marks });
+        const out = result.structuredContent as unknown as Structured;
+        return { text: textOf(result), outcomes: out.results.map((r) => r.outcome), results: out.results };
+      };
+      /** When each dose of a medication was given. */
+      const givenAt = async (medicationId: string) =>
+        (await w.doses())
+          .filter((d) => (d.details as { medicationId: string }).medicationId === medicationId)
+          .map((d) => new Date(d.occurredAt).toISOString());
+      /** Comfort's rounds that day, as past_doses lists them. */
+      const times = async () => {
+        const read = await callTool(handler, token, "past_doses", { from: day(-3), days: 1 });
+        type Round = { time: string; slots: { medicationId: string }[] };
+        const { days } = read.structuredContent as { days: { rounds: Round[] }[] };
+        return days[0]!.rounds.filter((r) => r.slots.some((s) => s.medicationId === b.id)).map((r) => r.time);
+      };
+      return { ...w, pass, schedule, b, addA, changeA, given, mark, sheet, givenAt, times };
+    };
+    const NONE = { type: "asNeeded" };
+
+    it("is written at that answer, the next round unmoved; one never on an interval at its slot's moment", async () => {
+      const w = await comfortWorld();
+      const a = await w.addA();
+      await w.given("10:20");
+      expect(await w.times()).toEqual(["10:00", "14:20"]);
+      const marks = [w.mark(a.id), w.mark(w.b.id), w.mark(w.vitamin.id, "13:00")];
+      const out = await w.sheet(marks);
+      expect(out.outcomes).toEqual(["add", "alreadyLogged", "add"]);
+      expect(await w.givenAt(a.id)).toEqual([at(day(-3), "10:20")]);
+      expect(await w.givenAt(w.vitamin.id)).toEqual([at(day(-3), "13:00")]);
+      // The id, the time named and the round are still the slot's.
+      const written = (await w.doses()).find((d) => d.id === out.results[0]!.entryId)!;
+      const moment = at(day(-3), "10:00");
+      expect(written.details).toMatchObject({
+        scheduledFor: "10:00",
+        passLogId: passRoundId(`pass:${w.pass.id}@${moment}`, day(-3)),
+      });
+      const timing = { type: "interval", everyMinutes: 240, from: "given", startsAt: moment } as const;
+      expect(written.id).toBe(
+        doseSlotIdFor(
+          {
+            medicationId: a.id,
+            status: "given",
+            occurredAt: moment,
+            slotAt: moment,
+            passId: w.pass.id,
+            scheduledFor: "10:00",
+          },
+          { timeZone: LA, passTime: "10:00", ...slotIdReach({ ...timing, passId: w.pass.id }) },
+        ),
+      );
+      expect(await w.times()).toEqual(["10:00", "14:20"]);
+      expect((await w.sheet(marks)).outcomes).toEqual(["alreadyLogged", "alreadyLogged", "alreadyLogged"]);
+      expect(await w.givenAt(a.id)).toHaveLength(1);
+    });
+
+    it("takes one that joined while it was open, at the answer after", async () => {
+      const w = await comfortWorld();
+      const a = await w.addA(NONE);
+      await w.changeA(a.id, "11:00", w.schedule);
+      await w.given("12:30");
+      expect((await w.sheet([w.mark(a.id)])).outcomes).toEqual(["add"]);
+      expect(await w.givenAt(a.id)).toEqual([at(day(-3), "12:30")]);
+      expect((await w.sheet([w.mark(a.id)])).outcomes).toEqual(["alreadyLogged"]);
+      expect(await w.givenAt(a.id)).toHaveLength(1);
+      expect(await w.times()).toEqual(["10:00", "16:30"]);
+    });
+
+    it("writes nothing for one taken out before the answer, and says why, twice", async () => {
+      const w = await comfortWorld();
+      const a = await w.addA();
+      await w.changeA(a.id, "10:10", NONE);
+      await w.given("13:00");
+      for (const _ of [1, 2]) {
+        const out = await w.sheet([w.mark(a.id)]);
+        expect(out.outcomes).toEqual(["cantPlace"]);
+        expect(out.results[0]!.entryId).toBeNull();
+        expect(out.text).toContain("Nothing added, 1 not logged.");
+        expect(out.text).toMatch(
+          /Comfort, Lorazepam.*: not logged, it can't be placed without moving or repeating another dose \(log it in the app\)\./,
+        );
+        expect(await w.givenAt(a.id)).toEqual([]);
+      }
+      expect(await w.times()).toEqual(["10:00", "17:00"]);
+    });
+  });
+
   it("give_pass keeps a clock med time's round and dose ids, and its words", async () => {
     const w = await world();
     const token = await w.connect(w.caretaker);
