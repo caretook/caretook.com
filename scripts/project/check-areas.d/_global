@@ -40,6 +40,7 @@ scripts/browser-checks/playwright.config.mjs sign-in
 scripts/browser-checks/reporter.mjs      sign-in
 scripts/browser-checks/sync-matrix.mjs   roundtrip
 scripts/browser-checks/sync-writers.mjs  roundtrip
+scripts/browser-checks/date-steps.mjs    live-notes
 scripts/browser-checks/                  @self
 
 # Build, config, dependencies, sync rules and migrations touch every screen.
