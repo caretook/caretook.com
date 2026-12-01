@@ -11,7 +11,7 @@
 - **Permissions** (`PERMISSIONS.todo`): read any member; create, delete (soft) writers; update writers, viewers. **The service limits viewers and easy roles** to completing their own todos (`completionOnly`, 403). Free-text assignee: writers only.
 - **`todoService`** (`todoModel`): checks assignee and links are in the group (`todoService:badLink`). `via` is server-only ([connectors](connectors.md)).
   - **Claims**: `todo.claimed` (server-set), the assignee took it. Any member may `claim` an open unassigned todo and `release` their own (not once done); `taken` names the holder, `notClaimed`: assigned. Upload: a PATCH flagged `TODO_CLAIM_METADATA`/`TODO_RELEASE_METADATA`, columns ignored; releasing a deleted todo applies. Read via `isOwnTodoClaim`. A changed assignee clears it. A claimed repeat's next is unassigned; a claimed next is touched. `undoNextMetadata(reopenedId)`: its claimer may undo the next. Device: `todoClaims.sync.ts`; claim, tick, reopen, skip, delete decide in the write (`liveTodoIn`).
-  - **The leaver:** `letGo` names their open todos (`assignee_name`, else "Former member"), unassigns claimed ones; done or deleted: as they reopen (`letGoIfLeft`).
+  - **The leaver:** `letGo` names their open todos (`assignee_name`, else "Former member"), unassigns claimed ones; done or deleted as they reopen (`letGoIfLeft`).
 - **Sync:** [sync](sync.md) (`care_groups`, soft-deleted too; `todoOp`).
 
 ## Entry links
