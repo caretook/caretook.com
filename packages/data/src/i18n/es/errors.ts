@@ -454,6 +454,7 @@ export default {
       tagMerge: "Elige otra etiqueta con la cual combinarla.",
       unnamedEmpty: "Esta ronda no tiene medicamentos.",
       unnamedDone: "Ya no queda nada por dar en esta ronda.",
+      unnamedNotThen: "No se puede dar nada de esta ronda a esa hora.",
       practiceLinkedOne:
         "{{total}} profesional de salud tiene un vínculo con este consultorio. Primero pásalo a otro consultorio o elimínalo.",
       practiceLinkedMany:

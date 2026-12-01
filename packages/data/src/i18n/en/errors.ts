@@ -433,6 +433,7 @@ export const errors = defineNamespace("errors", {
     tagMerge: "Choose another tag to merge into.",
     unnamedEmpty: "This med time has no medications.",
     unnamedDone: "Nothing is left to give in This med time.",
+    unnamedNotThen: "Nothing in This med time can be given at that time.",
     practiceLinkedOne:
       "{{total}} provider is linked to this practice. Move them to another practice, or delete them, first.",
     practiceLinkedMany:
