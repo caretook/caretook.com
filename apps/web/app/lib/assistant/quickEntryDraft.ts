@@ -11,7 +11,7 @@ import { MEDICATION_FORMS, PROVIDER_TYPES } from "@caretook/data/schema";
 import { syncUserId } from "../sync";
 
 // What quick entry's Edit hands the usual sheets: a draft in history state
-// (never in the URL), which the add sheet and the Dose sheet start from.
+// (never in the URL), which the add sheets and the Dose sheet start from.
 // web:unit tests it.
 
 /** A symptom or vital the add sheet starts from (history state, so nothing is in the URL). */
@@ -38,7 +38,7 @@ const DRAFT_OWNER = "quickEntryDraftOwner";
 
 /** The history state that opens a draft, for the person whose copy is open. */
 export const draftState = (
-  draft: EntryDraft | DoseDraft | EventDraft | NewMedicationDraft | NewProviderDraft,
+  draft: EntryDraft | DoseDraft | EventDraft | TodoDraft | NewMedicationDraft | NewProviderDraft,
 ) => ({ [QUICK_ENTRY_DRAFT]: draft, [DRAFT_OWNER]: syncUserId() });
 
 /** The state's draft, if it's the person's whose copy is open. */
@@ -115,6 +115,54 @@ const text = (value: unknown) => (typeof value === "string" ? value : "");
 const textOrNull = (value: unknown) => (typeof value === "string" && value.trim() ? value : null);
 const oneOf = <T extends string>(options: readonly T[], value: unknown): T | null =>
   (options as readonly unknown[]).includes(value) ? (value as T) : null;
+
+/** A todo the add-todo sheet starts from (`todos/new`). */
+export type TodoDraft = {
+  kind: "todo";
+  title: string;
+  assigneeId: string | null;
+  dueOn: string | null;
+  dueTime: string | null;
+  providerId: string | null;
+  medicationId: string | null;
+  eventId: string | null;
+  /** RRULE text; the sheet ignores one that doesn't parse. */
+  repeatRule: string | null;
+};
+
+/** The draft for a quick entry todo (an `addTodo` action). */
+export const todoDraftFor = (action: ActionOf<"addTodo">): TodoDraft => ({
+  kind: "todo",
+  title: action.title,
+  assigneeId: action.assigneeId ?? null,
+  dueOn: action.dueOn ?? null,
+  dueTime: action.dueTime ?? null,
+  providerId: action.providerId ?? null,
+  medicationId: action.medicationId ?? null,
+  eventId: action.eventId ?? null,
+  repeatRule: action.repeatRule ?? null,
+});
+
+const matching = (pattern: RegExp, value: unknown) =>
+  typeof value === "string" && pattern.test(value) ? value : null;
+
+/** The add-todo sheet's draft from its history state, if quick entry opened it (anything malformed is dropped). */
+export const todoDraftFrom = (state: unknown): TodoDraft | null => {
+  const draft = draftOf<Record<string, unknown>>(state);
+  if (!draft || typeof draft !== "object" || draft.kind !== "todo" || typeof draft.title !== "string")
+    return null;
+  return {
+    kind: "todo",
+    title: draft.title,
+    assigneeId: textOrNull(draft.assigneeId),
+    dueOn: matching(/^\d{4}-\d{2}-\d{2}$/, draft.dueOn),
+    dueTime: matching(/^\d{2}:\d{2}$/, draft.dueTime),
+    providerId: textOrNull(draft.providerId),
+    medicationId: textOrNull(draft.medicationId),
+    eventId: textOrNull(draft.eventId),
+    repeatRule: textOrNull(draft.repeatRule),
+  };
+};
 
 /**
  * The Add medication sheet's draft from its history state, if quick entry

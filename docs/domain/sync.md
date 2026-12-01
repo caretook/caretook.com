@@ -21,17 +21,17 @@
   - **One save, one transaction:** every multi-row `*.sync.ts` save, ≤ `SYNC_WRITE_LIMIT` (1000, `@caretook/data/domain`) ops; a series split: 437 (pinned).
   - `schema.ts`: the Drizzle sqlite tables; `LOCAL_ONLY_TABLES` (never synced, cleared with the copy): `unsaved_change`.
   - `uploader.ts` (`uploadQueued`) sends whole writes (`write`: the entry's `transactionId`): ≤ 100 ops, or one write ≤ the limit; one over it goes 100 at a time without `write`. A refused write's ops go in `unsaved_change` (data, code, issues, label, `write_id`, `write_seq`; a multi-op write shares `line_key` `write:<id>`). A `failed` write: acked up to it, tries on its first entry (`uploadTries.ts`); 5 over ≥ 2 min sets it aside whole. A whole-request 400 resends write by write. "Changes not saved": a line per `line_key` (first op's label, the refusing op's reason); Try again resends a write whole (`retryUnsaved`).
-  - **No background upload**: only while the app is open (the service worker caches).
-  - `client.ts`: the database and connector, **loaded lazily** (never a static import).
+  - **No background upload**: only while the app is open.
+  - `client.ts`: the database and connector, **loaded lazily**, never statically.
     - One user's data per device: the owner is in localStorage; another user's open wipes the file.
     - A wipe: `disconnectAndClear`, `VACUUM`, **keeps the IndexedDB file** (a blocked `deleteDatabase` blocks sign-ins); OPFS files go. `closeKept` closes without clearing (`caretook:sync-kept`).
-    - `fetchCredentials` calls `/api/auth/token` (the live session: auth.md); a 401 keeps the device local.
-  - `pageCache.ts` (`releaseSyncLocksWhenCached`): a back/forward-cached page holds PowerSync 2.7's `tab-close-signal-*` and `shared-connection-*` Web Locks; released on `pagehide`, reload on `pageshow` (recheck names on upgrade).
+    - `fetchCredentials` calls `/api/auth/token` (the live session: auth.md). A 401 to it or an upload asks about the session (`askAfterRefusal`): only signed out rechecks.
+  - `pageCache.ts` (`releaseSyncLocksWhenCached`): a back/forward-cached page holds PowerSync 2.7's `tab-close-signal-*` and `shared-connection-*` locks; freed on `pagehide`, reload on `pageshow` (recheck names on upgrade).
   - `index.ts`: `getSync`, `closeSync`, `countWaiting` (`ps_crud`), first-sync helpers, `openSync`, `useLiveQuery` (loader data keeps live rows; one watch per SQL+params; batched per frame), `useSyncState` (`waiting`, `notSaved`, `uploadFailed`).
   - **The first sync:** `waitForFirstSync(db)` waits at most 1 s for `isFirstSyncDone(db)` (PowerSync's `hasSynced`); hook: `useFirstSyncDone()`.
     - A loader whose group isn't on the device throws `notOnDevice(db)`: a 404 after the first sync, else a 503 shown as `FirstSyncPending` (reruns loaders when it lands).
   - **Session:** `lib/auth/session.ts` `requireSession(request)`: the session check and DB open. Every confirmed online check records `caretook:session-confirmed:<userId>`. Sorted by `sessionOutcome` (`sessionRules.ts`):
-    - A session is ok. No session, 401 or 403 is **signed out**: `endSession()`, then sign-in. `wipeDevice()` clears everything.
+    - A session is ok. No session, 401 or 403 is **signed out**: `endSession()`, then sign-in.
     - **Unsent changes are never wiped unasked** (`localCopyFate`): a session ending with changes waiting keeps the copy for its owner (`closeSync({ keep: true })`; another user's open or 30 days wipes it). With none, pending settings stay (`keptChanges.ts`, same terms). Sign-out asks first if any wait. Offline, it wipes, then leaves `caretook:sign-out-pending`, finished before a session check or sign-in: `finishPendingSignOut` ends only the confirmed `session`, else drops the marker.
     - Another person's session, or the owner changing to them, replaces a page with a frame (`leavePage`: closed uncleared, never marked kept once theirs, `/app` loaded); `open`'s owner rule decides the wipe. A superseded check asks again. Uploads and tokens are only its user's (`ownCopy.ts`); a stale tab leaves the sync, writes nothing (`copyHold.ts`). A wipe stops the sync first, the owner `leaving:<previous>`.
     - A 429: `askSession` retries once after `X-Retry-After` (≤ 2 s); still 429, none cached → `/sign-in?reason=rate-limited`.

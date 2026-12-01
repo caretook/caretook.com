@@ -4,7 +4,7 @@ import type { DoseDraft, EntryDraft } from "../../lib/assistant/quickEntryDraft"
 
 import { similarSymptoms, symptomKey, symptomName } from "@caretook/data/schema";
 import { appUrls } from "../../lib/app-shell/appUrls";
-import { draftState } from "../../lib/assistant/quickEntryDraft";
+import { draftState, todoDraftFor } from "../../lib/assistant/quickEntryDraft";
 import { MEDICATION_SHEET_STATE } from "../../lib/medications/medicationSheets";
 import { PROVIDER_SHEET_STATE } from "../../lib/providers/providerSheetLink";
 import { TODO_SHEET_STATE } from "../../lib/todos/todoSheetLink";
@@ -220,7 +220,7 @@ export const cardsAnnouncement = (
  * the Dose sheet on that medication (a pass's Given all to the Dose sheet on
  * the pass), each filled in through history state
  * (and coming back to the timeline on close). A todo opens the add-todo
- * sheet filled in through its URL (closing comes back). Notes and events
+ * sheet, filled in the same way (closing comes back). Notes and events
  * have no sheet: their page is where they're written, so Edit saves the
  * card and opens it.
  */
@@ -271,17 +271,8 @@ export const editTarget = (
       };
     case "addTodo":
       return {
-        to: appUrls.newTodo(groupId, {
-          title: action.title,
-          assigneeId: action.assigneeId ?? undefined,
-          dueOn: action.dueOn ?? undefined,
-          dueTime: action.dueTime ?? undefined,
-          providerId: action.providerId ?? undefined,
-          medicationId: action.medicationId ?? undefined,
-          eventId: action.eventId ?? undefined,
-          repeatRule: action.repeatRule ?? undefined,
-        }),
-        state: { ...TODO_SHEET_STATE },
+        to: appUrls.newTodo(groupId),
+        state: { ...TODO_SHEET_STATE, ...draftState(todoDraftFor(action)) },
       };
     case "addNote":
     case "addEvent":

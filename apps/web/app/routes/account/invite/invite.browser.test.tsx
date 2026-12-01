@@ -668,7 +668,17 @@ describe("Create account on a stale tab, someone signed in since the page was sh
     expect(device.location()).toBe(PATH);
   };
 
-  test("an email invite: no account, the page says who is signed in, and what was typed is there once they're out", async () => {
+  const input = (name: string) => form("signUp")?.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+  const passwords = () => ["password", "confirm"].map((name) => input(name)?.value);
+  const TYPED = "a long fictional passphrase";
+  /** Kept behind someone's view: what was typed, with no password. */
+  const keptWithoutPassword = () => {
+    expect(form("signUp")?.hidden).toBe(true);
+    expect(passwords()).toEqual(["", ""]);
+    expect(input("name")?.value).toBe("Avery Invited");
+  };
+
+  test("an email invite: no account, the page says who is signed in, and what was typed is there once they're out, the password asked for again", async () => {
     const world = await filled(emailInvite);
     world.world.session = sessionOf(OTHER_USER);
     await create();
@@ -676,6 +686,7 @@ describe("Create account on a stale tab, someone signed in since the page was sh
     await expect.element(page.getByRole("button", { name: "Create account" })).not.toBeInTheDocument();
     await expect.element(page.getByRole("button", { name: "Decline invitation" })).not.toBeInTheDocument();
     nothingMade(world);
+    keptWithoutPassword();
 
     // Signed out from the other tab too: the page finds nobody signed in, over the next person's device.
     const owner = localStorage.getItem("caretook:sync-owner");
@@ -687,9 +698,14 @@ describe("Create account on a stale tab, someone signed in since the page was sh
     world.world.session = null;
     await userEvent.click(page.getByRole("button", { name: "Sign out" }));
     await expect.element(field("Your name")).toHaveValue("Avery Invited");
-    await expect.element(field("Password")).toHaveValue("a long fictional passphrase");
+    expect(passwords()).toEqual(["", ""]);
     await expect.element(legalBox()).toBeChecked();
+    await create();
+    expect(input("password")?.validity.valueMissing).toBe(true);
+    expect(document.activeElement).toBe(input("password"));
     nothingMade(world);
+    await userEvent.fill(field("Password"), TYPED);
+    await userEvent.fill(field("Password again"), TYPED);
 
     // A sign-up that goes through takes the form away for good.
     await create();
@@ -705,6 +721,8 @@ describe("Create account on a stale tab, someone signed in since the page was sh
     await expect.element(page.getByText(`You're signed in as ${OTHER_USER.email}.`)).toBeVisible();
     await expect.element(page.getByRole("button", { name: "Ask to join" })).toBeVisible();
     await expect.element(page.getByRole("button", { name: "Create account" })).not.toBeInTheDocument();
+    keptWithoutPassword();
+    expect(input("email")?.value).toBe("joiner@example.com");
     nothingMade(world);
   });
 
@@ -714,7 +732,7 @@ describe("Create account on a stale tab, someone signed in since the page was sh
     await create();
     await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.offline);
     await expect.element(field("Your name")).toHaveValue("Avery Invited");
-    await expect.element(field("Password")).toHaveValue("a long fictional passphrase");
+    expect(passwords()).toEqual([TYPED, TYPED]);
     nothingMade(world);
   });
 });

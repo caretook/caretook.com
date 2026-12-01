@@ -1,5 +1,6 @@
 import type { AbstractPowerSyncDatabase, PowerSyncBackendConnector } from "@powersync/web";
 
+import { ORPCError } from "@orpc/client";
 import { DrizzleAppSchema, wrapPowerSyncWithDrizzle } from "@powersync/drizzle-driver";
 import { PowerSyncDatabase } from "@powersync/web";
 import { authClient } from "../auth/auth-client";
@@ -7,6 +8,7 @@ import { forgetUserData } from "../auth/forgetUserData";
 import { clearChangesKept } from "../auth/keptChanges";
 import { writeKept } from "../auth/keptMark";
 import { localCopyFate } from "../auth/localCopyRules";
+import { askAfterRefusal } from "../auth/session";
 import { sessionChanged } from "../auth/sessionEpoch";
 import { holdCopy, releaseCopy, takeOverSync } from "./copyHold";
 import { isOthersCopy, isTokenOf, leaving, nextOwner, OWNER_KEY, readOwner, uploadFor } from "./ownCopy";
@@ -26,6 +28,11 @@ if (navigator.locks) releaseSyncLocksWhenCached(navigator.locks, window);
 
 const powersyncUrl = () => import.meta.env.VITE_POWERSYNC_URL as string | undefined;
 
+/** Not awaited: ending the session closes the database the refused call came from. */
+const askIfTheirs = (userId: string) => {
+  if (!isOthersCopy(userId)) void askAfterRefusal(userId);
+};
+
 /**
  * How PowerSync reaches our backend for `userId`, whose copy `open` opened
  * (both calls only ever for them, whoever the cookie's user is by then):
@@ -33,6 +40,7 @@ const powersyncUrl = () => import.meta.env.VITE_POWERSYNC_URL as string | undefi
  * - uploadData: the device's queued writes, through `sync.upload`, which runs
  *   them through the services (./uploader: refused ops are recorded as not
  *   saved, then acknowledged; the next sync restores the server's copy).
+ * A 401 to either, while the file is theirs, asks about the session.
  */
 const connectorFor = (userId: string): PowerSyncBackendConnector => ({
   async fetchCredentials() {
@@ -47,14 +55,21 @@ const connectorFor = (userId: string): PowerSyncBackendConnector => ({
     if (isOthersCopy(userId)) return notTheirs();
     const { data, error } = await authClient.$fetch<{ token: string }>("/token", { method: "GET" });
     // No session: stay offline-only until the user signs in again.
-    if (error?.status === 401) return null;
+    if (error?.status === 401) {
+      askIfTheirs(userId);
+      return null;
+    }
     // Anything else (offline, server down) is retried by PowerSync.
     if (error || !data) throw new Error(`Couldn't get a sync token (${error?.status ?? "no response"})`);
     if (isOthersCopy(userId) || !isTokenOf(userId, data.token)) return notTheirs();
     return { endpoint, token: data.token };
   },
 
-  uploadData: (database) => uploadQueued(database, uploadFor(userId)),
+  uploadData: (database) =>
+    uploadQueued(database, uploadFor(userId)).catch((e: unknown) => {
+      if (e instanceof ORPCError && e.status === 401) askIfTheirs(userId);
+      throw e;
+    }),
 });
 
 const DB_FILENAME = "caretook.sqlite";
