@@ -4,11 +4,12 @@ import type { ActionCopy } from "./helpActions";
 
 import { ASSIGNABLE_ROLE_NAMES } from "@caretook/data/schema";
 import { formString } from "../../../lib/core/form";
-import { accountDeletedMessage } from "../accountDeletion";
+import { accountDeletedMessage, recordsDeletedMessage } from "../accountDeletion";
 import { staffRoleLabel } from "../accountDisplay";
 
 // The account actions beyond the help ones: disable,
-// re-enable, a two-factor reset, the staff role and deletion (admins only), and the care group limit
+// re-enable, a two-factor reset, the staff role, deletion, and deleting a deleted
+// account's records (admins only), and the care group limit
 // (admin and support). Each takes a reason, like the help
 // actions, and needs its own capability. Pure, tested.
 
@@ -19,6 +20,7 @@ export const ACCOUNT_ACTION_INTENTS = [
   "setRole",
   "setGroupLimit",
   "delete",
+  "deleteRecords",
 ] as const;
 export type AccountActionIntent = (typeof ACCOUNT_ACTION_INTENTS)[number];
 
@@ -33,6 +35,7 @@ export const ACCOUNT_ACTION_CAPABILITY: Record<AccountActionIntent, StaffCapabil
   setRole: "users.setRole",
   setGroupLimit: "users.limits",
   delete: "users.delete",
+  deleteRecords: "users.delete",
 };
 
 export type AccountActionRequest = {
@@ -45,6 +48,8 @@ export type AccountActionRequest = {
   confirmEmail?: string;
   /** Whether the entries and todos they added go with the account. */
   records?: boolean;
+  /** The word typed to confirm deleting a deleted account's records. */
+  confirmWord?: string;
 };
 
 /** A typed care group limit as the API takes it: blank is null (the default). */
@@ -63,6 +68,7 @@ export const parseAccountActionForm = (form: FormData): AccountActionRequest | n
     ...(intent === "delete"
       ? { confirmEmail: text("confirmEmail"), records: text("records") === "true" }
       : {}),
+    ...(intent === "deleteRecords" ? { confirmWord: text("confirmWord") } : {}),
   };
 };
 
@@ -100,6 +106,8 @@ export const accountActionDoneMessage = (
     }
     case "delete":
       return accountDeletedMessage(result.records ?? null);
+    case "deleteRecords":
+      return recordsDeletedMessage(result.records ?? { entries: 0, todos: 0, emptied: 0 });
   }
 };
 
@@ -133,6 +141,19 @@ export const DELETE_COPY: ActionCopy = {
   confirm: "Delete account",
 };
 
+export const DELETE_RECORDS_COPY: ActionCopy = {
+  button: "Delete their records",
+  title: "Delete their records?",
+  message: "Deleted for good, now. It can't be undone. It can be run again.",
+  confirm: "Delete records",
+};
+
+/** What's typed to delete a deleted account's records: no address is left. */
+export const DELETE_RECORDS_WORD = "DELETE";
+
+/** Whether `typed` is that word, spaces around it aside. */
+export const isDeleteWord = (typed: string) => typed.trim() === DELETE_RECORDS_WORD;
+
 /** The box that takes the person's records too. */
 export const DELETE_RECORDS_LABEL = "Also delete the entries and todos they added";
 
@@ -141,7 +162,7 @@ export type DeletionTerms = { goes: readonly string[]; stays: readonly string[];
 
 /** What deleting someone's records takes: theirs in every group, for every member. */
 export const RECORDS_GO = [
-  "The entries (notes, events, doses, vitals and symptoms) and todos they added in care groups they share or have left, for every member.",
+  "The entries (notes, events, doses, vitals and symptoms) and todos they added in care groups they shared or left, for every member.",
   "The visits Caretook made for the event series they set up, for every member.",
 ] as const;
 
@@ -159,6 +180,13 @@ export const RECORDS_NOTES = [
   "An event series that stays goes on making visits.",
   "Medication and condition changes stay.",
 ] as const;
+
+/** What deleting a deleted account's records takes and leaves. */
+export const DELETE_RECORDS_TERMS: DeletionTerms = {
+  goes: RECORDS_GO,
+  stays: RECORDS_STAY,
+  notes: RECORDS_NOTES,
+};
 
 /** What deleting an account takes and leaves, with its person's records or without. */
 export const accountDeletionTerms = (records: boolean): DeletionTerms => ({
