@@ -3,6 +3,7 @@ import type { IncludeDeleted } from "../models/todo";
 import type { ServiceContext } from "./types";
 
 import { randomUUID } from "node:crypto";
+import { z } from "zod";
 import { SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
 import {
@@ -37,8 +38,10 @@ import { createIfAbsent, WROTE_NOTHING } from "./upserted";
 import { enqueue as enqueueCalendarPush } from "./calendarSyncService";
 import { copyLinks } from "./recordTagService";
 import {
+  assigneeOf,
   canCompleteTodo,
   completionOnly,
+  isOwnTodoClaim,
   isTodoCompleter,
   isTodoWriter,
   repeatColumnsFor,
@@ -455,7 +458,7 @@ const tickTime = (doneAt?: string | null, now: Date = new Date()) => {
 /**
  * Lock the todo (`todoModel.lockById`) and return the locked row when the
  * actor can see it, else null; a deleted one only with `includeDeleted`.
- * The edit, tick, reopen, skip, Undo and restore take it first and decide
+ * The edit, claim, release, tick, reopen, skip, Undo and restore take it first and decide
  * from it, so two at once on one todo run one after the other (B-384).
  */
 const lockVisible = async (ctx: ServiceContext, tx: Tx, id: string, opts: IncludeDeleted = {}) => {
@@ -649,6 +652,65 @@ export const update = (ctx: ServiceContext, id: string, input: TodoUpdateInput) 
     return written;
   }, ctx);
 
+/** Someone has the todo: their name, in the issues' shape, for the one refused. */
+const taken = async (ctx: ServiceContext, tx: Tx, todo: Todo) => {
+  const holder = assigneeOf(todo);
+  let name = holder.type === "name" ? holder.name : null;
+  if (holder.type === "member") {
+    const user = await userModel.getById(holder.userId, { ...ctx, tx });
+    if (isError(user)) return user;
+    name = user?.name ?? null;
+  }
+  const issues = name ? [{ path: "holder", message: name }] : [];
+  return newError({ code: "todoService:taken", meta: { issues } });
+};
+
+/**
+ * Lock the todo for its claim or release: the row and the actor's id. Only a
+ * present member (any role) may, never the system or staff outside the group.
+ */
+const lockForMember = async (ctx: ServiceContext, tx: Tx, id: string) => {
+  const existing = await lockVisible(ctx, tx, id);
+  if (isError(existing)) return existing;
+  if (!existing) return notFound();
+  const userId = ctx.authUser?.id;
+  const role = userId ? await careGroupMemberModel.getRole(existing.groupId, userId, { tx }) : null;
+  if (isError(role)) return role;
+  return userId && role ? { existing, userId } : rejectError(ctx.authUser);
+};
+
+/**
+ * Take an open todo nobody has: any member, whatever their role. It's locked
+ * first, so of two claims at once one holds and the other is refused with the
+ * holder's name (`taken`). One that's already the actor's (a replay, or a
+ * writer's assignment) is returned as it is.
+ */
+export const claim = (ctx: ServiceContext, id: string) =>
+  withTransaction(async (tx) => {
+    const locked = await lockForMember(ctx, tx, id);
+    if (isError(locked)) return locked;
+    const { existing, userId } = locked;
+    if (existing.assigneeId === userId) return existing;
+    if (assigneeOf(existing).type !== "none") return taken(ctx, tx, existing);
+    if (existing.doneAt) return newError({ code: "todoService:claimDone" });
+    return write(ctx, tx, id, { assigneeId: userId, assigneeName: null, claimed: true });
+  }, ctx);
+
+/**
+ * Give back a todo the actor claimed: it's unassigned again. One that isn't
+ * theirs by now, or is done (its claimer still reopens it), is returned as it
+ * is; one they were assigned is refused (`notClaimed`).
+ */
+export const release = (ctx: ServiceContext, id: string) =>
+  withTransaction(async (tx) => {
+    const locked = await lockForMember(ctx, tx, id);
+    if (isError(locked)) return locked;
+    const { existing, userId } = locked;
+    if (existing.assigneeId !== userId || existing.doneAt) return existing;
+    if (!isOwnTodoClaim(existing, userId)) return newError({ code: "todoService:notClaimed" });
+    return write(ctx, tx, id, { assigneeId: null, claimed: false });
+  }, ctx);
+
 /**
  * Tick a todo done. The server records the actor as `done_by`; `doneAt`
  * may come from an offline device (when it was ticked), else now. Writers
@@ -764,8 +826,13 @@ const openBeforeInChain = async (tx: Tx, next: Todo) => {
  * a next another member edited, completed or wrote notes on meanwhile
  * stays. The same people as `reopen` (for this row and the reopened one),
  * checked before anything else. Returns the row when it stays.
+ *
+ * `reopenedId` is the todo the Undo reopened. A live, open claim of the
+ * actor's own in the same group lets them too, as its next is unassigned:
+ * then only the next made from that very todo goes, and otherwise nothing
+ * changes, which is never a refusal (the reopen in the same upload stands).
  */
-export const removeUndoneNext = (ctx: ServiceContext, id: string) =>
+export const removeUndoneNext = (ctx: ServiceContext, id: string, reopenedId?: string | null) =>
   withTransaction(async (tx) => {
     const next = await lockVisible(ctx, tx, id, { includeDeleted: true });
     if (isError(next)) return next;
@@ -774,14 +841,24 @@ export const removeUndoneNext = (ctx: ServiceContext, id: string) =>
     // The role first, so a refused write reads as refused whatever the row's state (B-510).
     const role = await roleIn(ctx, tx, next.groupId);
     if (isError(role)) return role;
-    if (!canCompleteTodo({ role, userId: ctx.authUser?.id, todo: next }))
+    if (!role) return rejectError(ctx.authUser);
+    // The id comes from the upload: anything but a uuid names no todo.
+    const named = z.uuid().safeParse(reopenedId);
+    const reopened = named.success ? await todoModel.getById(named.data, system(tx)) : null;
+    if (isError(reopened)) return reopened;
+    const claimedId =
+      reopened?.groupId === next.groupId && !reopened.doneAt && isOwnTodoClaim(reopened, ctx.authUser?.id)
+        ? reopened.id
+        : null;
+    if (!claimedId && !canCompleteTodo({ role, userId: ctx.authUser?.id, todo: next }))
       return isTodoCompleter(role) ? completionRefused() : rejectError(ctx.authUser);
     if (next.deletedAt) return next;
 
     const before = await openBeforeInChain(tx, next);
     if (isError(before)) return before;
     if (!before?.repeatRule) return next;
-    if (!canCompleteTodo({ role, userId: ctx.authUser?.id, todo: before }))
+    if (claimedId && before.id !== claimedId) return next;
+    if (!claimedId && !canCompleteTodo({ role, userId: ctx.authUser?.id, todo: before }))
       return isTodoCompleter(role) ? completionRefused() : rejectError(ctx.authUser);
 
     const touched = await isTouched(tx, id);

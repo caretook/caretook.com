@@ -252,6 +252,9 @@ export default {
           "Una subtarea debe ser parte de una tarea activa de este grupo de cuidado que no se repita, con 3 niveles como máximo",
         repeatWithSubtasks: "Una subtarea, o una tarea con subtareas, no se puede repetir",
         openSubtasks: "Esta tarea se completa cuando se completan sus subtareas. Márcalas primero.",
+        taken: "Otra persona ya se encarga de esto",
+        claimDone: "Esta tarea ya está completada",
+        notClaimed: "Solo puedes dejar una tarea si tú decidiste encargarte de ella",
       },
       entryTodoService: {
         invalid: "El vínculo de la tarea no es válido",
