@@ -18,6 +18,7 @@ Shared by the five fix topics (`fixes-ui`, `fixes-tooling`, `fixes-perf`, `fixes
 ## Checks
 
 - **Before hand-off:** `pnpm prd check --quick "slice hand-off"`, then `pnpm prd browser --changed` once; its ■ lines and table go in the hand-off. Never the suite.
+- **The bundle budget:** a slice names `pnpm build:budget` alone, which builds first; never `pnpm build` before it.
 - **At landing:** a wave that changes screens or flows runs `pnpm prd browser --suite` once, plus any `e2e no` check `pnpm prd browser --changed --base dev --list` names; any other wave runs only `pnpm prd browser --changed --base dev`. No checks between merges; never rerun a check that passed.
 
 ## The category rule (for triage only)

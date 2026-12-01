@@ -36,6 +36,8 @@ Stack: no · Reads: docs/agents/loop.md, docs/domain/sync.md · Tests: unit, e2e
 
 Acceptance criteria name the tests. Screens get component tests ([components](../domain/components.md#component-tests)), pure modules unit tests, services integration tests. End-to-end steps only for flows across the server and sync, added to the lean check that owns the flow ([the checks](loop.md#browser-checks)), never a new check per feature ([loop](loop.md#tests)).
 
+A bundle criterion names `pnpm build:budget` alone: it builds first, so never `pnpm build` before it (`--no-build` checks the build already there).
+
 ## Landing a plan branch
 
 A `plan/<topic>` branch touches no code, so its agent lands it whenever the PRD or plan is ready, without a go-ahead:
