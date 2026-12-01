@@ -50,7 +50,7 @@ const setup = async () => {
     await need(entry.id);
     return entry;
   };
-  const claim = (who: Who, entryId: string, { role = "driver" as Role, tx }: { role?: Role; tx?: Tx } = {}) =>
+  const claim = (who: Who, entryId: string, { role = "driver", tx }: { role?: Role; tx?: Tx } = {}) =>
     entryMemberService.claim(
       { ...who.ctx, tx },
       { groupId, entryId, role, id: entryMemberId(entryId, role, who.user.id) },
@@ -121,11 +121,11 @@ describe("who may claim", () => {
       expect(await w.rowsOf(entry.id)).toEqual([row]);
       expect(await w.openOn(entry)).toEqual([]);
 
-      expect(ok(await entryMemberService.unlink(who.ctx, row!.id)).ids).toEqual([row!.id]);
+      expect(ok(await entryMemberService.unlink(who.ctx, row.id)).ids).toEqual([row.id]);
       expect(await w.rowsOf(entry.id)).toEqual([]);
       expect(await w.openOn(entry)).toEqual(["driver"]);
       // A replay of the release.
-      expect(ok(await entryMemberService.unlink(who.ctx, row!.id)).ids).toEqual([]);
+      expect(ok(await entryMemberService.unlink(who.ctx, row.id)).ids).toEqual([]);
       expect(codeOf(await w.claim(who, entry.id))).toBe("ok");
     });
 
@@ -140,7 +140,7 @@ describe("who may claim", () => {
   it("refuses a former member: a claim, a repeat and a release", async () => {
     const other = await setup();
     const [held, entry] = [await other.open(), await other.open()];
-    const row = ok(await other.claim(other.u.viewer, held.id))!;
+    const row = ok(await other.claim(other.u.viewer, held.id));
     ok(await careGroupMemberService.leave(other.u.viewer.ctx, other.groupId));
     for (const { id } of [entry, held])
       expect(codeOf(await other.claim(other.u.viewer, id))).toBe(UNAUTHORIZED);
@@ -328,7 +328,7 @@ describe("what a claim doesn't give", () => {
       const given = ok(await w.link(w.u.owner, { entryId: entry.id, role: "going", userId: who.user.id }))!;
       const typed = ok(await w.link(w.u.owner, { entryId: entry.id, role: "with", name: "Aunt May" }))!;
       await w.need(entry.id, "phoneSupport");
-      const theirs = ok(await w.claim(w.u.caretaker, entry.id, { role: "phoneSupport" }))!;
+      const theirs = ok(await w.claim(w.u.caretaker, entry.id, { role: "phoneSupport" }));
       const rows = await w.rowsOf(entry.id);
       for (const { id } of [given, typed, theirs])
         expect(codeOf(await entryMemberService.unlink(who.ctx, id))).toBe(UNAUTHORIZED);
@@ -343,7 +343,7 @@ describe("what stays a writer's", () => {
   it("linking anyone beside a claim, and removing it", async () => {
     for (const role of ["owner", "admin", "caretaker"] as const) {
       const entry = await w.open();
-      const row = ok(await w.claim(w.u.easy_viewer, entry.id))!;
+      const row = ok(await w.claim(w.u.easy_viewer, entry.id));
       const userId = w.u.viewer.user.id;
       const beside = ok(await w.link(w.u[role], { entryId: entry.id, role: "driver", userId }))!;
       expect(beside).toMatchObject({ claimed: false });
