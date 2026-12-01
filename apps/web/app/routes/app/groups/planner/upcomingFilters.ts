@@ -18,15 +18,15 @@ import {
   parseFilters,
   QUERY_PARAM,
 } from "../../../../lib/timeline/timelineFilters";
-import { whoOf } from "../../../../lib/todos/todoList";
+import { DEFAULT_WHO, WHO_PARAM, whoOf } from "../../../../lib/todos/todoList";
 import { whoSection } from "../todos/whoSection";
 
 // Upcoming's and Past's filters: the timeline's `?kind=event` and `?author=`
 // (read and changed through `lib/timeline/timelineFilters`), for todos
-// only, `?show=todos`, and the tag (`?tag=`, events and todos alike; tags
-// PRD: a section on Upcoming, a chip carried to Past), and the todo view
-// (`?subtasks=own`: a section on Upcoming, carried to Past and
-// back like the tag, though Past shows no todos).
+// only, `?show=todos`, and the tag (`?tag=`, events and todos alike: a section
+// on Upcoming, a chip carried to Past), and who it's assigned to (`?who=`,
+// the Todos tab's) and the todo view (`?subtasks=own`): sections on Upcoming,
+// carried to Past and back like the tag, though Past ignores both.
 // Pure, so web:unit tests it.
 
 /** What Upcoming lists: everything (default), events only, or todos only. */
@@ -152,15 +152,16 @@ export const setShow = (search: string, show: UpcomingShow) => {
 
 /**
  * The search a link carries to the Planner tab (Upcoming: what it shows, the
- * author, the tag and the todo view) or to Past (the author, the tag and the
- * view, so going back to Upcoming keeps it), never anything else.
+ * author, who, the tag and the todo view) or to Past (the author, who, the tag
+ * and the view, so going back to Upcoming keeps them), never anything else.
  */
 export const tabSearch = (search: string, tab: "planner" | "past") => {
-  const { show, author } = parseUpcomingFilters(search);
+  const { show, author, who } = parseUpcomingFilters(search);
   return {
     [KIND_PARAM]: tab === "planner" && show === "event" ? "event" : null,
     [SHOW_PARAM]: tab === "planner" && show === "todos" ? "todos" : null,
     [AUTHOR_PARAM]: author,
+    [WHO_PARAM]: who === DEFAULT_WHO ? null : who,
     [TAG_PARAM]: tagFromParams(new URLSearchParams(search)),
     [SUBTASKS_PARAM]: todoViewOf(search) === "own" ? "own" : null,
   };
