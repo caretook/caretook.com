@@ -141,6 +141,15 @@ export const APP_SETTINGS = {
     help: "How many care groups one account may start and still own. Groups they were invited to don't count.",
     defaultText: "3",
   }),
+  "security.twoFactorRequiredFrom": define({
+    // Null: nobody has to have two-factor sign-in.
+    schema: z.iso.datetime({ offset: true, error: "Use a date and time with its offset" }).nullable(),
+    default: null,
+    public: false,
+    label: "Two-factor required from",
+    help: "When staff, owners and admins need two-factor sign-in to manage things. Empty never requires it.",
+    defaultText: "Not required",
+  }),
 } as const;
 
 export type AppSettingKey = keyof typeof APP_SETTINGS;
