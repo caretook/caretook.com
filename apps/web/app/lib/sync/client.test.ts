@@ -250,6 +250,45 @@ describe("closing the copy to keep it for its owner", () => {
   it("marks one whose owner isn't known", async () => expect(await closedWith(null)).not.toBeNull());
   it("leaves the next person's, unsent changes included, without a limit to wipe it at", async () =>
     expect(await closedWith("u2")).toBeNull());
+
+  /** With no database open, for `userId`'s session: through `closeSync`, as a session's end goes. */
+  const closedWithNone = async (userId: string | undefined, owner: string | null | "blocked") => {
+    const written: string[] = [];
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => {
+        if (owner === "blocked") throw new Error("Storage is blocked");
+        return key === "caretook:sync-owner" ? owner : null;
+      },
+      setItem: (key: string) => void written.push(key),
+      removeItem: () => undefined,
+    });
+    expect(await closeSync({ keep: true, userId })).toBe(false);
+    return written.includes(KEPT);
+  };
+
+  it("with none open, leaves another person's without a limit to wipe it at", async () =>
+    expect(await closedWithNone("u1", "u2")).toBe(false));
+  it.each([
+    ["their own", "u1", "u1"],
+    ["theirs, half wiped", "u1", "leaving:u1"],
+    ["one whose owner isn't known", "u1", null],
+    ["one whose owner can't be read", "u1", "blocked"],
+    ["whoever's it is, with nobody known", undefined, "u2"],
+  ])("with none open, marks %s", async (_, userId, owner) =>
+    expect(await closedWithNone(userId, owner)).toBe(true),
+  );
+  it("with one open, goes by whose that is, whoever is named", async () => {
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await closeKept(await open("u1"), "u2");
+    expect(localStorage.getItem(KEPT)).not.toBeNull();
+    localStorage.removeItem(KEPT);
+    const db = await open("u1");
+    localStorage.setItem("caretook:sync-owner", "u2");
+    await closeKept(db, "u2");
+    expect(localStorage.getItem(KEPT)).toBeNull();
+  });
 });
 
 describe("clear: whose file it wipes", () => {
