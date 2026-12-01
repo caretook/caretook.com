@@ -3,10 +3,12 @@ import type { DeviceRoute } from "../../../../../test/device";
 import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { cdp, page, userEvent } from "vitest/browser";
+import { JOT } from "~/components/quick-entry/quickEntryCopy";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { SETUP_WINDOW_DAYS } from "~/lib/app-shell/gettingStarted";
-import { SETUP_NUDGE_FOLLOW_UP_MS } from "~/lib/app-shell/setupNudges";
+import { SETUP_NUDGE_FOLLOW_UP_MS, SETUP_NUDGE_INTERVAL_MS } from "~/lib/app-shell/setupNudges";
+import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
@@ -16,13 +18,17 @@ import { dismissWelcomeInSettings, EARLIER_OWNER, invitedHere } from "../timelin
 import { forgetShownNudges } from "./useSetupNudges";
 
 // The nudges of a member who was invited (the group has an earlier owner):
-// by role, once they dismissed the welcome, done by their own contact details
+// by role, whether or not they dismissed the welcome, done by their own contact details
 // in this group and their own entry. The group's pages are stand-ins; the
 // order and timing rules are `setupNudges.test.ts`'s.
 
+/** A stand-in with a control, so focus has somewhere to come from (and to be put back to). */
+function TimelinePage() {
+  return <button type="button">Timeline page</button>;
+}
+
 const ROUTES: DeviceRoute[] = [
-  { path: "/app/groups/:groupId/timeline", module: { default: () => <p>Timeline page</p> } },
-  { path: "/app/groups/:groupId/entries/:entryId", module: { default: () => <p>Entry page</p> } },
+  { path: "/app/groups/:groupId/timeline", module: { default: TimelinePage } },
   { path: "/app/groups/:groupId/settings/members", module: { default: () => <p>Members page</p> } },
 ];
 const LIST = "connector.listMine";
@@ -74,45 +80,79 @@ const anyNudge = () => document.querySelector("[data-setup-nudge]");
 const dontAskAgain = (which: OfferedNudge) =>
   userEvent.click(nudge(which).getByRole("button", { name: "Don't ask again" }));
 
+const jotSheet = () => page.getByRole("dialog", { name: JOT, exact: true });
+const jotField = () => jotSheet().getByRole("textbox");
+const motion = async (value: "reduce" | "no-preference") => {
+  const session = cdp() as { send: (method: string, params: unknown) => Promise<unknown> };
+  await session.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value }],
+  });
+};
+/** Past every focus move left over from the toast: it has gone, and frames have passed since. */
+const toastGone = async (which: OfferedNudge) => {
+  await expect.element(nudge(which)).not.toBeInTheDocument();
+  for (let i = 0; i < 15; i++) await new Promise(requestAnimationFrame);
+};
+
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   forgetShownNudges();
   settingsKnown();
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(async () => {
+  closeQuickEntry();
+  vi.restoreAllMocks();
+  await motion("no-preference");
+});
 
 describe("an invited member's nudges", () => {
   test("a caretaker gets contact, whatever they share elsewhere; Open reaches Members", async () => {
-    const { device } = await open({ fixtures: otherGroup });
+    const { device } = await open({ fixtures: [otherGroup, fx.note()] });
     await userEvent.click(nudge("contact").getByRole("button", { name: "Open" }));
     await expect.poll(device.location).toBe(appUrls.groupSettings(TEST_GROUP.id, "members"));
     await expect.element(page.getByText("Members page")).toBeVisible();
     await expect.element(nudge("contact")).not.toBeInTheDocument();
   });
 
-  test("after contact's Don't ask again, entry follows, with someone else's entry there; Open starts a note", async () => {
-    fixClock();
+  test("entry comes first, with someone else's entry there: its Open opens Jot, and connections aren't read", async () => {
     const { device, reads } = await open({ fixtures: fx.note({ createdBy: EARLIER_OWNER.id }) });
-    await expect.element(nudge("contact")).toBeVisible();
-    await dontAskAgain("contact");
-    await expect.element(nudge("contact")).not.toBeInTheDocument();
+    await userEvent.click(nudge("entry").getByRole("button", { name: "Open" }));
+    await expect.element(jotSheet()).toBeVisible();
+    expect(device.location()).toBe(appUrls.timeline(TEST_GROUP.id));
+    expect(reads()).toBe(0);
+  });
+
+  test("after entry's Don't ask again, contact follows", async () => {
+    fixClock();
+    const { device } = await open();
+    await expect.element(nudge("entry")).toBeVisible();
+    await dontAskAgain("entry");
+    await expect.element(nudge("entry")).not.toBeInTheDocument();
     await device.settle();
     expect(anyNudge()).toBeNull();
-
     vi.advanceTimersByTime(SETUP_NUDGE_FOLLOW_UP_MS);
-    await userEvent.click(nudge("entry").getByRole("button", { name: "Open" }));
-    await expect.poll(device.location).toBe(appUrls.newEntry(TEST_GROUP.id, "note"));
-    await expect.element(page.getByText("Entry page")).toBeVisible();
-    expect(reads()).toBe(0);
+    await expect.element(nudge("contact")).toBeVisible();
+  });
+
+  test("an hour on, the other one shows rather than the last", async () => {
+    fixClock();
+    await open();
+    for (const which of ["entry", "contact", "entry"] as const) {
+      await expect.element(nudge(which)).toBeVisible();
+      await userEvent.click(nudge(which).getByRole("button", { name: "Dismiss" }));
+      await expect.element(nudge(which)).not.toBeInTheDocument();
+      vi.advanceTimersByTime(SETUP_NUDGE_INTERVAL_MS);
+    }
   });
 
   test.each([
     ["a field shared", { sharedFields: '["phones"]' }],
     ["a relationship given", { sharedFields: "[]", relationship: "Friend" }],
-  ])("with %s, entry comes first", async (_, over) => {
-    await open({ mine: caretakerWith(over) });
-    await expect.element(nudge("entry")).toBeVisible();
+  ])("with %s and an own entry logged, none", async (_, over) => {
+    const { device } = await open({ mine: caretakerWith(over), fixtures: fx.note() });
+    await device.settle();
+    expect(anyNudge()).toBeNull();
   });
 
   test.each([
@@ -120,7 +160,7 @@ describe("an invited member's nudges", () => {
     ["a blank relationship", { sharedFields: "[]", relationship: " " }],
     ["sharing that can't be read", { sharedFields: "[" }],
   ])("with %s, contact still shows", async (_, over) => {
-    await open({ mine: caretakerWith(over) });
+    await open({ mine: caretakerWith(over), fixtures: fx.note() });
     await expect.element(nudge("contact")).toBeVisible();
   });
 
@@ -166,10 +206,42 @@ describe("an invited member's nudges", () => {
     expect(reads()).toBe(0);
   });
 
-  test("an Easy helper's entry Open reaches a new note", async () => {
-    const { device } = await open({ role: "easy_helper" });
-    await userEvent.click(nudge("entry").getByRole("button", { name: "Open" }));
-    await expect.poll(device.location).toBe(appUrls.newEntry(TEST_GROUP.id, "note"));
+  describe.each<GroupRole>(["caretaker", "easy_helper"])("%s's entry Open", (role) => {
+    const mine = role === "caretaker" ? caretakerWith({ relationship: "Friend" }) : invitedHere(role);
+
+    test.each([
+      ["a click", "no-preference"],
+      ["a key", "no-preference"],
+      ["a click", "reduce"],
+      ["a key", "reduce"],
+    ] as const)(
+      "by %s (motion: %s) opens Jot over the page, its field focused and kept once the toast has gone",
+      async (press, reduced) => {
+        await motion(reduced);
+        const { device } = await open({ role, mine });
+        const openButton = nudge("entry").getByRole("button", { name: "Open" });
+        await expect.element(openButton).toBeVisible();
+        await userEvent.click(page.getByRole("button", { name: "Timeline page" }));
+        if (press === "a click") await userEvent.click(openButton);
+        else {
+          (openButton.element() as HTMLElement).focus();
+          await userEvent.keyboard("{Enter}");
+        }
+        await expect.element(jotField()).toHaveFocus();
+        await toastGone("entry");
+        expect(document.activeElement).toBe(jotField().element());
+        expect(device.location()).toBe(appUrls.timeline(TEST_GROUP.id));
+      },
+    );
+
+    test("focuses the field inside the press itself, as a phone's keyboard needs", async () => {
+      await open({ role, mine });
+      const openButton = nudge("entry").getByRole("button", { name: "Open" });
+      await expect.element(openButton).toBeVisible();
+      (openButton.element() as HTMLElement).click();
+      expect(document.activeElement?.closest("[role=dialog]")).not.toBeNull();
+      expect(document.activeElement).toBe(jotField().element());
+    });
   });
 
   test("an Easy viewer gets none", async () => {
@@ -181,20 +253,19 @@ describe("an invited member's nudges", () => {
   test.each([
     ["an hour ago", 1],
     ["before the welcome's window", (SETUP_WINDOW_DAYS + 1) * 24],
-  ])("the welcome not dismissed, joined %s: none", async (_, hours) => {
+  ])("the welcome not dismissed, joined %s: they get them", async (_, hours) => {
     settingsKnown({ dismissed: false });
-    const { device } = await open({ mine: caretakerWith({ createdAt: hoursAgo(hours) }) });
-    await device.settle();
-    expect(anyNudge()).toBeNull();
+    await open({ mine: caretakerWith({ createdAt: hoursAgo(hours) }) });
+    await expect.element(nudge("entry")).toBeVisible();
   });
 
   test("dismissed long ago, before there were nudges: they get them", async () => {
     await open({ mine: caretakerWith({ createdAt: hoursAgo((SETUP_WINDOW_DAYS + 1) * 24) }) });
-    await expect.element(nudge("contact")).toBeVisible();
+    await expect.element(nudge("entry")).toBeVisible();
   });
 
   test.each([320, 420])("the contact nudge fits a %d px phone, its buttons in reach", async (width) => {
-    await open();
+    await open({ fixtures: fx.note() });
     await page.viewport(width, 800);
     await expect.element(nudge("contact")).toBeVisible();
     const box = nudge("contact").element().getBoundingClientRect();

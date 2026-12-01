@@ -490,6 +490,25 @@ describe("the event draft (quick-entry slice 3)", () => {
     expect(rest.map((c) => c.text)).toEqual(["bp 130/85"]);
   });
 
+  test("with stay, a provider event is written too, and a new item still opens", () => {
+    const parts: QuickEntryPart[] = [
+      { text: "Dr. Lee friday 2pm", readings: [event("Dr. Lee", [LEE]), note("Dr. Lee friday 2pm")] },
+    ];
+    const stay = (line: QuickEntryPart[]) =>
+      markDraft(buildCards(line, { chosen: new Map(), removed: new Set() }, titleOf), { stay: true });
+    expect(draftCardOf(stay(parts))).toMatchObject({ draft: null, rest: [{ opensDraft: false }] });
+    const newItem: QuickEntryReading = {
+      kind: "medication",
+      label: "New medication",
+      actions: [],
+      newItem: { kind: "medication", name: "Metoprolol" } as NonNullable<QuickEntryReading["newItem"]>,
+      confidence: 0.95,
+      warnings: [],
+    };
+    const cards = stay([...parts, { text: "new med metoprolol", readings: [newItem] }]);
+    expect(cards.map((c) => c.opensDraft)).toEqual([false, true]);
+  });
+
   test("a second provider event in the line is written directly", () => {
     const parts: QuickEntryPart[] = [
       { text: "Alvarez on the 25th", readings: [event("Dr. Elena Alvarez", [ALV])] },

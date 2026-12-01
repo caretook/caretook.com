@@ -79,7 +79,7 @@ export const frame = defineNamespace("frame", {
   undoFailed: "Couldn't undo that. Try again.",
   nudge: {
     help: "Want help onboarding?",
-    entry: "Log a first entry on the timeline?",
+    entry: "Jot down your first entry?",
     invite: "Invite someone to help?",
     connect: "Connect your AI assistant?",
     contact: "Add your contact details so others in this group can reach you?",

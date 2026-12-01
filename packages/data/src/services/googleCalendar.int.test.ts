@@ -3,9 +3,11 @@ import type { GoogleCalendarConnection } from "../db/schema";
 import type { AppError } from "../errors";
 import type { FakeGoogleCalendar, GoogleCalendarClient } from "../google";
 
-import { and, eq, isNull, ne, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createUser, createWorld, ok, system } from "../../test/fixtures";
+import { createGroup, createUser, createWorld, ok, system } from "../../test/fixtures";
+import { withRerunPlan } from "../../test/rerunPlan";
 import { getDb, withTransaction } from "../db";
 import {
   calendarSyncJobSchema,
@@ -509,6 +511,43 @@ describe("pushing", () => {
     expect(new Date(retry!.nextAttemptAt).getTime()).toBeGreaterThan(Date.now() + 30_000);
     expect(ok(await googleConnectionService.status(owner.ctx, group.id))).toMatchObject({ error: null });
     google.failCalls(false);
+  });
+
+  it("claims no more jobs than its limit, the first due first, whatever the plan", async () => {
+    const groupIds: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      groupIds.push((await createGroup(await createUser(`claim-owner-${i}`))).group.id);
+    }
+    const jobIds = groupIds.map(() => randomUUID()).sort();
+    // Due before any other test's job, by id the second first and the first last.
+    await getDb()
+      .insert(calendarSyncJobSchema)
+      .values(
+        groupIds.map((groupId, i) => ({
+          id: jobIds[i],
+          groupId,
+          reason: "daily" as const,
+          nextAttemptAt: new Date((i || groupIds.length) * 1_000).toISOString(),
+          createdBy: system.authUser.id,
+          updatedBy: system.authUser.id,
+        })),
+      );
+
+    const summary = ok(
+      await withRerunPlan(calendarSyncJobSchema, () => calendarSyncService.runDue({ limit: 2 })),
+    );
+    const mine = inArray(calendarSyncJobSchema.groupId, groupIds);
+    const left = await getDb()
+      .select()
+      .from(calendarSyncJobSchema)
+      .where(mine)
+      .orderBy(asc(calendarSyncJobSchema.nextAttemptAt));
+    await getDb().delete(calendarSyncJobSchema).where(mine);
+    expect(summary.claimed).toBe(2);
+    expect(left.map((j) => [j.groupId, j.attempts, j.claimedAt])).toEqual([
+      [groupIds[3], 0, null],
+      [groupIds[0], 0, null],
+    ]);
   });
 
   it("queues nothing for a group without a connection", async () => {

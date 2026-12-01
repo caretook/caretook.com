@@ -2,4 +2,5 @@
 // together on the device. Used by the timeline, large by easy mode, and in
 // a sheet from any group page (`QuickEntrySheet`).
 export { QuickEntryBox } from "./QuickEntryBox";
+export { TryJot } from "./TryJot";
 export { QuickEntrySheet } from "./QuickEntrySheet";

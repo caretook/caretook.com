@@ -5,11 +5,12 @@ import type { GroupRole } from "../../../../../test/fixtures";
 import { entryMembers as words } from "@caretook/data/i18n";
 import { ENTRY_MEMBER_CLAIM_METADATA } from "@caretook/data/domain";
 import { entryMemberId } from "@caretook/data/schema";
-import { describe, expect, test, vi } from "vitest";
+import { PowerSyncDatabase } from "@powersync/web";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { ClaimControl } from "~/components/members/claim";
 import { claimRole, releaseRole } from "~/lib/timeline/entryClaims.sync";
-import { restoreMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
+import { entryMembersQuery, restoreMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
 import { renderInRouter, renderWithDevice } from "../../../../../test/device";
 import {
   entryMember,
@@ -161,6 +162,116 @@ describe("focus", () => {
     await found(X);
     await device.settle();
     expect(document.activeElement === field).toBe(true);
+  });
+});
+
+type Answer = { rows?: { _array?: { id: string }[] } };
+type Watch = (
+  sql: string,
+  params: unknown[],
+  handler: { onResult: (a: Answer) => void },
+  o: unknown,
+) => unknown;
+
+/**
+ * The people's live rows, held back from the screen from `hold()` on (call it
+ * before the page opens), and told apart by how many are this user's as driver.
+ */
+const holdRows = () => {
+  const { sql: heldSql } = entryMembersQuery(VISIT.id);
+  const proto = PowerSyncDatabase.prototype as unknown as { watch: Watch };
+  const real = proto.watch;
+  let holding = false;
+  const held: { count: number; pass: () => void }[] = [];
+  const spy = vi.spyOn(proto, "watch").mockImplementation(function (this: unknown, sql, params, handler, o) {
+    if (sql !== heldSql) return real.call(this, sql, params, handler, o);
+    const onResult = (answer: Answer) => {
+      const pass = () => handler.onResult(answer);
+      if (holding)
+        held.push({ count: answer.rows?._array?.filter(({ id }) => id === MINE).length ?? 0, pass });
+      else pass();
+    };
+    return real.call(this, sql, params, { ...handler, onResult }, o);
+  });
+  onTestFinished(() => spy.mockRestore());
+  const reached = (count: number) =>
+    waitUntil(() => held.some((a) => a.count === count), `${count} rows held`);
+  return {
+    hold: () => void (holding = true),
+    reached,
+    /** Pass on what's held, up to the first answer of `count` rows. */
+    show: async (count: number) => {
+      await reached(count);
+      for (const { pass } of held.splice(0, held.findIndex((a) => a.count === count) + 1)) pass();
+    },
+    /** Pass on only the last answer, so the screen never has the ones before it. */
+    showLast: async (count: number) => {
+      await waitUntil(() => held.at(-1)?.count === count, `${count} rows held last`);
+      held.splice(0).at(-1)?.pass();
+    },
+  };
+};
+
+const RELEASE = claim.released;
+
+describe("Undo pressed before the write shows", () => {
+  const SETTINGS = [
+    {
+      what: "claim",
+      fixtures: [NEEDS_DRIVER],
+      press: CLAIM,
+      message: claim.claimed,
+      end: CLAIM,
+      rows: [1, 0],
+    },
+    { what: "release", fixtures: [NEEDS_DRIVER, me()], press: X, message: RELEASE, end: X, rows: [0, 1] },
+  ] as const;
+
+  /** The control pressed and Undone, with neither write on screen yet. */
+  const pressAndUndo = async (
+    role: GroupRole,
+    { fixtures, press, message, rows }: (typeof SETTINGS)[number],
+  ) => {
+    const live = holdRows();
+    const device = await open({
+      role,
+      fixtures: [...fixtures, entryMember(VISIT.id, "with", { userId: ROSA.id })],
+    });
+    await found(press);
+    live.hold();
+    await userEvent.click(await found(press));
+    await live.reached(rows[0]);
+    await undo(message);
+    await live.reached(rows[1]);
+    await expect.element(toastOf(message)).not.toBeInTheDocument();
+    return { device, live };
+  };
+
+  describe.each(SETTINGS)("$what", (setting) => {
+    const { end, rows } = setting;
+    const gone = end === CLAIM ? X : CLAIM;
+
+    test.each<GroupRole>(["viewer", "caretaker"])(
+      "%s: focus ends on the control that's back",
+      async (role) => {
+        const { device, live } = await pressAndUndo(role, setting);
+        // Anything else that renders meanwhile settles nothing: here a member's new name, synced in.
+        await device.sync([fx.user({ id: ROSA.id, name: "Rosa Marquez" })]);
+        await found(() => (REGION()?.textContent?.includes("Rosa Marquez") ? REGION() : null));
+        await live.show(rows[0]);
+        await found(gone);
+        await live.show(rows[1]);
+        await found(end);
+        await focused(end);
+      },
+    );
+
+    test("the in-between rows never shown: focus is on the control still there", async () => {
+      const { device, live } = await pressAndUndo("viewer", setting);
+      await live.showLast(rows[1]);
+      await device.settle();
+      await focused(end);
+    });
   });
 });
 
