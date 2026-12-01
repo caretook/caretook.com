@@ -3,9 +3,9 @@
 # pull request, no push to dev, staging or main, no schedule.
 #
 # The tier picks the jobs, each tier including the ones before it
-# (scripts/ci/tiers.mjs): static, unit, integration, components, and full
-# (the build job), candidate (the browser suite on the Docker stack), release (two more
-# suite runs, each its own job since one job's limit holds one suite, and the component
+# (scripts/ci/tiers.mjs): static (with the build job: bundle budget, native build), unit,
+# integration, components, full (no job of its own), candidate (the browser suite on the
+# Docker stack), release (two more suite runs, each its own job since one job's limit holds one suite, and the component
 # tests and suite in the second zone, scripts/ci/zones.mjs). The last job writes the verdict and uploads it as the
 # `verdict` artifact, kept 7 days. A test step that fails reruns its failed files
 # once (scripts/ci/test-job.mjs), and a failed browser check likewise
@@ -557,7 +557,8 @@ jobs:
   build:
     needs:
       - plan
-    if: ${{ needs.plan.outputs.full == 'true' }}
+    # Every whole run; a narrowed run has no static tier.
+    if: ${{ needs.plan.outputs.static == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:

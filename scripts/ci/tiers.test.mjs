@@ -138,6 +138,20 @@ describe("the plan job's outputs", () => {
     );
   });
 
+  it("run the build job on every whole run, and on no narrowed one", () => {
+    const { jobs } = parseYaml(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"));
+    const output = /outputs\.(\w+) == 'true'/.exec(jobs.build.if)?.[1];
+    const file = { unit: "a.test.ts", integration: "a.int.test.ts", components: "a.browser.test.tsx" };
+    const narrowed = [...Object.values(file).map((f) => [f]), Object.values(file)];
+    for (const tier of tiers.TIERS) {
+      expect(tiers.jobsFor(tier).jobs.includes("build"), tier).toBe(true);
+      expect(planOutputs(`ci/${tier}/x`), tier).toContain(`${output}=true`);
+      for (const files of narrowed)
+        expect(planOutputs(`ci/${tier}/x`, files), `${tier} ${files}`).toContain(`${output}=false`);
+    }
+    for (const files of narrowed) expect(tiers.narrowedJobs(files), `${files}`).not.toContain("build");
+  });
+
   // The plan, the workflow's jobs and the verdict's needs name the same shards, each
   // with its place in the same count, so a shard left out anywhere fails here.
   it.each([
