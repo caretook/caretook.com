@@ -1,10 +1,11 @@
 import type { Device } from "../../../../../test/device";
+import type { EventDraft } from "~/lib/assistant/quickEntryDraft";
 import type { GroupRole } from "../../../../../test/fixtures";
 
 import { useNavigate } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
-import { QUICK_ENTRY_DRAFT } from "~/lib/assistant/quickEntryDraft";
+import { draftState } from "~/lib/assistant/quickEntryDraft";
 import { applyLanguage } from "~/lib/i18n/language";
 import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { fx, TEST_USER } from "../../../../../test/fixtures";
@@ -62,7 +63,7 @@ const openDraft = async (role: GroupRole = "caretaker") => {
 /** Stands in for quick entry: opens the new-event page with a draft naming two providers. */
 function Launch() {
   const navigate = useNavigate();
-  const draft = {
+  const draft: EventDraft = {
     kind: "event",
     title: "Checkup",
     occurredAt: fromNow(86_400_000),
@@ -71,7 +72,7 @@ function Launch() {
     providerIds: [TRAN.id, LEE.id],
     timeZone: "America/Los_Angeles",
   };
-  const open = () => void navigate(NEW_EVENT, { state: { [QUICK_ENTRY_DRAFT]: draft } });
+  const open = () => void navigate(NEW_EVENT, { state: draftState(draft) });
   return (
     <button type="button" data-launch="" onClick={open}>
       Open the draft

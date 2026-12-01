@@ -4,7 +4,7 @@ import type { DoseDraft, EntryDraft } from "../../lib/assistant/quickEntryDraft"
 
 import { similarSymptoms, symptomKey, symptomName } from "@caretook/data/schema";
 import { appUrls } from "../../lib/app-shell/appUrls";
-import { QUICK_ENTRY_DRAFT } from "../../lib/assistant/quickEntryDraft";
+import { draftState } from "../../lib/assistant/quickEntryDraft";
 import { MEDICATION_SHEET_STATE } from "../../lib/medications/medicationSheets";
 import { PROVIDER_SHEET_STATE } from "../../lib/providers/providerSheetLink";
 import { TODO_SHEET_STATE } from "../../lib/todos/todoSheetLink";
@@ -231,7 +231,7 @@ export const editTarget = (
   /** The line couldn't tell the amount: the Dose sheet starts empty, not on the usual dose. */
   asksAmount = false,
 ): { to: string; state: Record<string, unknown> } | "saveAndOpen" => {
-  const state = (draft: EntryDraft | DoseDraft) => ({ ...SHEET_LINK_STATE, [QUICK_ENTRY_DRAFT]: draft });
+  const state = (draft: EntryDraft | DoseDraft) => ({ ...SHEET_LINK_STATE, ...draftState(draft) });
   switch (action.type) {
     case "logVital":
       return {
@@ -363,11 +363,11 @@ export const newItemTarget = (
   draft.kind === "medication"
     ? {
         to: appUrls.newMedication(groupId, "list"),
-        state: { ...MEDICATION_SHEET_STATE, [QUICK_ENTRY_DRAFT]: draft },
+        state: { ...MEDICATION_SHEET_STATE, ...draftState(draft) },
       }
     : {
         to: appUrls.newProvider(groupId, draft.type === "clinician" ? {} : { type: draft.type }),
-        state: { ...PROVIDER_SHEET_STATE, [QUICK_ENTRY_DRAFT]: draft },
+        state: { ...PROVIDER_SHEET_STATE, ...draftState(draft) },
       };
 
 /** A new item card's line: "Opens Add a medication to finish". */

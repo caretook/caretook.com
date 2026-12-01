@@ -32,6 +32,20 @@ export const isOthersCopy = (userId: string) => {
   return owner !== null && owner !== userId;
 };
 
+/**
+ * The owner while the file is being wiped for someone else: nobody, so a tab
+ * of `previous` still open uploads, syncs and writes nothing from here on (a
+ * half-wiped file takes no refusal of theirs), and still `previous`'s should
+ * the wipe never finish, unsent changes included.
+ */
+export const leaving = (previous: string) => `leaving:${previous}`;
+
+/** The next person, once the file is wholly theirs and no longer `userId`'s; null until then. */
+export const nextOwner = (userId: string) => {
+  const owner = readOwner();
+  return owner === userId || owner?.startsWith(leaving("")) ? null : owner;
+};
+
 /** Refuse as the server refuses a lost session, so the queue stays and PowerSync retries after its delay. */
 const refuseOthersCopy = (userId: string) => {
   if (!isOthersCopy(userId)) return;

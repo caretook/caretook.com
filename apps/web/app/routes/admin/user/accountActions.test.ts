@@ -5,6 +5,7 @@ import {
   accountActionDoneMessage,
   accountDeletionTerms,
   isAccountEmail,
+  isDeleteWord,
   lastOwnerGroups,
   parseAccountActionForm,
   RECORDS_GO,
@@ -14,7 +15,7 @@ import {
   setGroupLimitCopy,
   setRoleCopy,
 } from "./accountActions";
-import { accountDeletedMessage } from "../accountDeletion";
+import { accountDeletedMessage, recordsDeletedMessage } from "../accountDeletion";
 import { parseHelpForm } from "./helpActions";
 
 const form = (values: Record<string, string>) => {
@@ -74,6 +75,11 @@ describe("parseAccountActionForm", () => {
     });
   });
 
+  it("reads the word typed to delete a deleted account's records", () => {
+    const req = { intent: "deleteRecords", reason: "Wrote in", confirmWord: "DELETE" };
+    expect(parseAccountActionForm(form({ ...req, confirmWord: " DELETE " }))).toEqual(req);
+  });
+
   it("leaves help actions to the help parser, and the other way round", () => {
     expect(parseAccountActionForm(form({ intent: "sendReset", reason: "x" }))).toBeNull();
     expect(parseHelpForm(form({ intent: "enable", reason: "x" }))).toBeNull();
@@ -90,6 +96,7 @@ describe("the admin actions' words", () => {
     }
     expect(ACCOUNT_ACTION_CAPABILITY.setGroupLimit).toBe("users.limits");
     expect(ACCOUNT_ACTION_CAPABILITY.delete).toBe("users.delete");
+    expect(ACCOUNT_ACTION_CAPABILITY.deleteRecords).toBe("users.delete");
     expect(ACCOUNT_ACTION_CAPABILITY.resetTwoFactor).toBe("users.disable");
   });
 
@@ -133,6 +140,7 @@ describe("deleting an account", () => {
   it("says it's done, with what went", () => {
     const records = { entries: 4, todos: 2, emptied: 1 };
     expect(accountActionDoneMessage("delete", { records })).toBe(accountDeletedMessage(records));
+    expect(accountActionDoneMessage("deleteRecords", { records })).toBe(recordsDeletedMessage(records));
     expect(accountActionDoneMessage("delete", { records: null })).toBe(accountDeletedMessage(null));
   });
 
@@ -150,6 +158,11 @@ describe("deleting an account", () => {
     expect(isAccountEmail(" Pat@Example.com ", "pat@example.com")).toBe(true);
     expect(isAccountEmail("pat@example.co", "pat@example.com")).toBe(false);
     expect(isAccountEmail("", "pat@example.com")).toBe(false);
+  });
+
+  it("takes the word DELETE as it is, spaces aside", () => {
+    expect(isDeleteWord(" DELETE ")).toBe(true);
+    for (const typed of ["", "delete", "DELETED"]) expect(isDeleteWord(typed)).toBe(false);
   });
 
   it("finds the groups in a last owner's refusal, and in no other error", () => {
