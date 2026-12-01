@@ -110,6 +110,7 @@ const DOMAIN_EXPORTS = [
   "doneOrder",
   "doneText",
   "dueText",
+  "emptyNoteDoc",
   "encodeNoteDoc",
   "endOfDay",
   "findTime",
