@@ -100,11 +100,11 @@ describe("adding", () => {
 
   test("a typed name, and several in one role; who's there isn't offered again", async () => {
     await open(entryUrl(VISIT.id));
-    await addPerson("with", "Aunt May", typedOption("Aunt May"));
-    await shows({ with: ["Aunt May"] });
-    await addPerson("with", "ivo", "Ivo Marsh");
-    await shows({ with: ["Aunt May", "Ivo Marsh"] });
-    await pickRole("with");
+    await addPerson("going", "Aunt May", typedOption("Aunt May"));
+    await shows({ going: ["Aunt May"] });
+    await addPerson("going", "ivo", "Ivo Marsh");
+    await shows({ going: ["Aunt May", "Ivo Marsh"] });
+    await pickRole("going");
     await expect.element(option("Rosa Delgado")).toBeVisible();
     expect(option("Ivo Marsh").query()).toBeNull();
     await userEvent.keyboard("{Escape}");
@@ -115,7 +115,7 @@ describe("adding", () => {
   test("an event offers its roles and a note only its own", async () => {
     const event = await open(entryUrl(VISIT.id));
     await userEvent.click(await found(ADD));
-    await expect.poll(roleChoices).toEqual([roles.going, roles.driver, roles.with, roles.phoneSupport]);
+    await expect.poll(roleChoices).toEqual([roles.going, roles.driver, roles.phoneSupport]);
     await event.screen.unmount();
     await open(entryUrl(NOTE.id));
     await userEvent.click(await found(ADD));
@@ -150,13 +150,13 @@ describe("removing", () => {
   test("a name typed on two devices is one chip: its × takes off every row, and Undo puts every row back", async () => {
     const twice = ["Aunt May", "aunt may"].map((name) => entryMember(VISIT.id, "with", { name }));
     const device = await open(entryUrl(VISIT.id), { fixtures: [twice] });
-    await expect.poll(() => chips().with?.length).toBe(1);
-    const name = chips().with![0]!;
-    await userEvent.click(removeButton(name, "with"));
+    await expect.poll(() => chips().going?.length).toBe(1);
+    const name = chips().going![0]!;
+    await userEvent.click(removeButton(name, "going"));
     await shows({});
     expect(await linkIds(device, VISIT.id)).toEqual([]);
     await undo(name);
-    await expect.poll(() => chips().with?.length).toBe(1);
+    await expect.poll(() => chips().going?.length).toBe(1);
     expect(await linkIds(device, VISIT.id)).toEqual(twice.map((f) => f.id).sort());
   });
 

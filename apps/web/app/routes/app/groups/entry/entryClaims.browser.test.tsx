@@ -62,6 +62,13 @@ const focused = (el: () => Element | null) =>
   expect.poll(() => el() !== null && document.activeElement === el()).toBe(true);
 const toastOf = (text: string) => page.getByRole("alertdialog", { name: fill(text, { role: roles.driver }) });
 const undo = (text: string) => userEvent.click(toastOf(text).getByRole("button", { name: "Undo" }));
+/** The release's toast is up, and has no Undo. */
+const noUndo = async (role: EntryMemberRole) => {
+  const name = fill(claim.released, { role: roles[role] });
+  const released = page.getByRole("alertdialog", { name });
+  await expect.element(released).toBeVisible();
+  expect(released.getByRole("button", { name: "Undo" }).query()).toBeNull();
+};
 const rowsOf = (device: Device) =>
   device.query<{ id: string; claimed: number }>(
     "SELECT id, claimed FROM timeline_entry_member WHERE entry_id = ? ORDER BY id",
@@ -118,9 +125,9 @@ describe("taking it and giving it back", () => {
 
   test("each open role has its own", async () => {
     const device = await open({ role: "viewer", fixtures: [NEEDS_DRIVER, entryNeed(VISIT.id, "with")] });
-    await userEvent.click(claimButton("with"));
+    await userEvent.click(claimButton("going"));
     const id = entryMemberId(VISIT.id, "with", TEST_USER.id);
-    await found(() => REGION()?.querySelector(`[data-people-role=with] [data-chip="${id}"] button`));
+    await found(() => REGION()?.querySelector(`[data-people-role=going] [data-chip="${id}"] button`));
     await expect.element(claimButton("driver")).toBeVisible();
     expect(await rowsOf(device)).toEqual([{ id, claimed: 1 }]);
   });
@@ -138,12 +145,21 @@ describe("focus", () => {
     await focused(X);
   });
 
-  test("a release that leaves nothing to show keeps focus in the row, and Undo gets its refusal there", async () => {
-    const device = await open({ role: "viewer", fixtures: [me()] });
+  test("a release that leaves nothing to show keeps focus in the row, with no Undo", async () => {
+    await open({ role: "viewer", fixtures: [me()] });
     (await found(X)).focus();
     await userEvent.keyboard("{Enter}");
     await found(() => (CHIP() ? null : REGION()));
     await focused(REGION);
+    await noUndo("driver");
+  });
+
+  test("the need unmarked since, Undo gets its refusal in the row", async () => {
+    const device = await open({ role: "viewer", fixtures: [NEEDS_DRIVER, me()] });
+    (await found(X)).click();
+    await found(CLAIM);
+    await device.unsync([NEEDS_DRIVER]);
+    await waitUntil(() => !CLAIM(), "the need gone");
     await undo(claim.released);
     await found(() => REGION()?.querySelector("[role=alert]"));
     expect(await rowsOf(device)).toEqual([]);
@@ -162,6 +178,96 @@ describe("focus", () => {
     await found(X);
     await device.settle();
     expect(document.activeElement === field).toBe(true);
+  });
+});
+
+describe("With on an event", () => {
+  const NEEDS_WITH = entryNeed(VISIT.id, "with");
+  const my = (role: EntryMemberRole, claimed: 0 | 1) =>
+    entryMember(VISIT.id, role, { userId: TEST_USER.id }, { claimed });
+  const WITH = my("with", 1);
+  const GIVEN = my("going", 0);
+  const chip = () => REGION()?.querySelector<HTMLElement>("[data-people-role=going] [data-chip]") ?? null;
+  const x = () => chip()?.querySelector("button") ?? null;
+  const take = () => REGION()?.querySelector<HTMLElement>("[data-open-need=going] [data-claim]") ?? null;
+  const undoOf = (text: string) =>
+    userEvent.click(
+      page
+        .getByRole("alertdialog", { name: fill(text, { role: roles.going }) })
+        .getByRole("button", { name: "Undo" }),
+    );
+
+  test.each<GroupRole>(["viewer", "caretaker"])(
+    "%s: its need reads Going; taken and given back, focus and Undo go with it",
+    async (role) => {
+      const device = await open({ role, fixtures: [NEEDS_WITH] });
+      (await found(take)).focus();
+      await userEvent.keyboard("{Enter}");
+      await focused(x);
+      expect(await rowsOf(device)).toEqual([{ id: WITH.id, claimed: 1 }]);
+      await undoOf(claim.claimed);
+      await focused(take);
+      expect(await rowsOf(device)).toEqual([]);
+
+      await userEvent.keyboard("{Enter}");
+      await focused(x);
+      await userEvent.keyboard("{Enter}");
+      await focused(take);
+      expect(await rowsOf(device)).toEqual([]);
+      await undoOf(claim.released);
+      await focused(x);
+      expect(await rowsOf(device)).toEqual([{ id: WITH.id, claimed: 1 }]);
+    },
+  );
+
+  test("both needed, one shows, and taking it fills both", async () => {
+    const device = await open({ role: "viewer", fixtures: [NEEDS_WITH, entryNeed(VISIT.id, "going")] });
+    await found(take);
+    expect(document.querySelectorAll("[data-open-need]")).toHaveLength(1);
+    await userEvent.click(claimButton("going"));
+    await found(x);
+    expect(take()).toBeNull();
+    expect(await rowsOf(device)).toEqual([{ id: GIVEN.id, claimed: 1 }]);
+  });
+
+  // Whichever row is the older, the chip's id is that one's.
+  test.each([
+    ["older", 2, 1],
+    ["newer", 1, 2],
+  ])(
+    "a viewer's claim, %s than a writer's row for them: x gives back only theirs",
+    async (_, mine, given) => {
+      const rows = [
+        { ...WITH, row: { ...WITH.row, created_at: hoursAgo(mine) } },
+        { ...GIVEN, row: { ...GIVEN.row, created_at: hoursAgo(given) } },
+      ];
+      const device = await open({ role: "viewer", fixtures: [NEEDS_WITH, rows] });
+      (await found(x)).focus();
+      await userEvent.keyboard("{Enter}");
+      await found(() => (x() ? null : chip()));
+      await focused(REGION);
+      expect(take()).toBeNull();
+      expect(await rowsOf(device)).toEqual([{ id: GIVEN.id, claimed: 0 }]);
+      await noUndo("going");
+    },
+  );
+
+  test("claimed both as With and as Going: one x gives both back, and Undo claims one still needed", async () => {
+    const device = await open({ role: "viewer", fixtures: [NEEDS_WITH, WITH, my("going", 1)] });
+    await userEvent.click(await found(x));
+    await focused(take);
+    expect(await rowsOf(device)).toEqual([]);
+    await undoOf(claim.released);
+    await focused(x);
+    expect(await rowsOf(device)).toEqual([{ id: WITH.id, claimed: 1 }]);
+  });
+
+  test("someone else Going too: given back, there's no Undo", async () => {
+    const hers = entryMember(VISIT.id, "going", { userId: ROSA.id });
+    const device = await open({ role: "viewer", fixtures: [NEEDS_WITH, WITH, hers] });
+    await userEvent.click(await found(() => REGION()?.querySelector(`[data-chip="${WITH.id}"] button`)));
+    await noUndo("going");
+    expect(await rowsOf(device)).toEqual([{ id: hers.id, claimed: 0 }]);
   });
 });
 

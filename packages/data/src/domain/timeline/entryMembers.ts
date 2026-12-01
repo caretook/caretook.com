@@ -83,9 +83,10 @@ const keyOf = ({ userId, name }: Pick<EntryMemberLink, "userId" | "name">) =>
   userId ? `user:${userId.toLowerCase()}` : `name:${(name ?? "").trim().toLowerCase()}`;
 
 /**
- * An entry's people by role, in display order; roles nobody holds are left
- * out, and so is a row whose role doesn't fit the entry (a Gave on a dose no
- * longer given). Gave and Measured are the logger's until a row names someone.
+ * An entry's people by the role their rows read as (`readRole`), in display
+ * order, each once with every row of theirs. Roles nobody holds are left out,
+ * and so is a row whose role doesn't fit the entry (a Gave on a dose no longer
+ * given). Gave and Measured are the logger's until a row names someone.
  * `memberIds` are the group's current members; leave it out until they're
  * known, and no one reads as a former member.
  */
@@ -102,10 +103,10 @@ export const peopleOf = (
     const typed = name?.trim();
     return typed ? { type: "name" as const, name: typed, linkIds } : { type: "someone" as const, linkIds };
   };
-  return rolesForEntry(entry).flatMap((role) => {
+  return offeredRoles(entry).flatMap((role) => {
     const people = new Map<string, EntryPerson>();
     for (const link of links) {
-      if (link.role !== role) continue;
+      if (readRole(entry.kind, link.role) !== role) continue;
       const key = keyOf(link);
       const seen = people.get(key);
       if (seen) seen.linkIds.push(link.id);
@@ -135,7 +136,7 @@ export const openRoles = (
   const filled = new Set(
     peopleOf(entry, links, memberIds)
       .filter(({ people }) => people.some(({ type }) => type === "member" || type === "name"))
-      .map(({ role }) => readRole(entry.kind, role)),
+      .map(({ role }) => role),
   );
   return rolesForEntry(entry).filter(
     (role) => needs.some((need) => need.role === role) && !filled.has(readRole(entry.kind, role)),

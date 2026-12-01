@@ -24,7 +24,7 @@ const VITAL = fx.vital({ occurredAt: hoursAgo(1) });
 const ME = fx.member({ userId: TEST_USER.id, role: "caretaker" });
 const me = (role: GroupRole) => ({ ...ME, row: { ...ME.row, role } });
 const WITH_MAY = entryMember(VISIT.id, "with", { name: "Aunt May" });
-const FORMER = entryMember(VISIT.id, "going", { userId: newId() });
+const FORMER = entryMember(VISIT.id, "phoneSupport", { userId: newId() });
 
 const { roles, person, add, remove } = words.text;
 const fill = (text: string, values: Record<string, string>) =>
@@ -38,7 +38,7 @@ const CHANGE = () => REGION()?.querySelector<HTMLButtonElement>("[data-change-pe
 const DIALOG = () => REGION()?.querySelector<HTMLDialogElement>("dialog[open]") ?? null;
 const REMOVE = () =>
   REGION()?.querySelector<HTMLButtonElement>(
-    `button[aria-label="${fill(remove.label, { name: person.former, role: roles.going })}"]`,
+    `button[aria-label="${fill(remove.label, { name: person.former, role: roles.phoneSupport })}"]`,
   ) ?? null;
 const people = () =>
   [...(REGION()?.querySelectorAll<HTMLElement>("[data-people-role]") ?? [])].map(
@@ -58,7 +58,7 @@ const open = async () => {
     fixtures: [me("caretaker"), ROSA, fx.member({ userId: ROSA.id }), DR, VISIT, fx.link(VISIT.id, DR.id)],
   });
   await device.sync([WITH_MAY, FORMER]);
-  await expect.poll(people).toEqual(["going", "with"]);
+  await expect.poll(people).toEqual(["going", "phoneSupport"]);
   return device;
 };
 const openChoice = async () => {
@@ -105,7 +105,7 @@ describe("a stored entry's people, open as the role changes", () => {
       await become(device, "caretaker");
       await found(ADD);
       isClosed();
-      expect(people()).toEqual(["going", "with"]);
+      expect(people()).toEqual(["going", "phoneSupport"]);
 
       await openPicker();
       expect(PICKER()?.value).toBe("");
@@ -140,7 +140,7 @@ describe("a stored entry's people, open as the role changes", () => {
 
       await askRemove();
       await userEvent.click(page.getByRole("dialog").getByRole("button", { name: remove.confirm }));
-      await expect.poll(people).toEqual(["with"]);
+      await expect.poll(people).toEqual(["going"]);
     });
   }
 

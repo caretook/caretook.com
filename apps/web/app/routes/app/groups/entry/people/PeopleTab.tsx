@@ -1,16 +1,17 @@
 import type { ReactNode } from "react";
-import type { EntryOfPeople } from "~/components/members/people/useEntryPeople";
+import type { EntryOfPeople, useEntryPeople } from "~/components/members/people/useEntryPeople";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 import type { PendingProviderRow } from "~/lib/timeline/entryPage.sync";
+import type { Someone } from "./peopleList";
 import type { PendingProviders } from "./useSheetRemovals";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { X } from "lucide-react";
 import { useMemo } from "react";
 import { MemberAvatar } from "~/components/members";
-import { useEntryPeople } from "~/components/members/people/useEntryPeople";
+import { isLost } from "~/components/members/people/isLost";
 import { ProviderTypeIcon } from "~/components/providers";
-import { ConfirmDialog, IconButton, List, ListRow, Message } from "~/components/ui";
+import { Button, ConfirmDialog, IconButton, List, ListRow, Message } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -64,13 +65,23 @@ function RowText({
 /**
  * Who is on an entry, as the People sheet lists them: a row per provider
  * (linked, or a draft's), then one per person with everything they do. Each
- * row's × takes them off (`useSheetRemovals`). Above the list is the search's
+ * row's × takes them off (`useSheetRemovals`), and Role, on a member or a typed
+ * name, opens what they do (`onRoles`). Above the list is the search's
  * place, where focus goes once nobody is left.
  */
-export function PeopleTab({ entry, pending }: { entry: EntryOfPeople; pending: PendingProviders }) {
+export function PeopleTab({
+  entry,
+  people: { rows, roles, members, nameOf },
+  pending,
+  onRoles,
+}: {
+  entry: EntryOfPeople;
+  people: ReturnType<typeof useEntryPeople>;
+  pending: PendingProviders;
+  onRoles: (who: Someone) => void;
+}) {
   const t = useText(entryMembersText);
   const words = useWords();
-  const { rows, roles, members, nameOf } = useEntryPeople(entry);
   const providers = useSheetProviders(entry.id, pending.ids);
   const people = personRows(roles);
   const providerRows = providers.map((provider) => ({ key: `provider:${provider.id}`, provider }));
@@ -129,8 +140,26 @@ export function PeopleTab({ entry, pending }: { entry: EntryOfPeople; pending: P
                 key={key}
                 data-sheet-row={key}
                 trailing={
-                  person.linkIds.length > 0 &&
-                  removeButton(name, () => removals.removePerson(key, name, person))
+                  person.linkIds.length > 0 && (
+                    <>
+                      {person.type !== "someone" && !isLost(person) && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={t("sheet.roles.buttonLabel", { name })}
+                          onClick={() =>
+                            onRoles(
+                              person.type === "name" ? { name: person.name } : { userId: person.userId },
+                            )
+                          }
+                          data-person-role=""
+                        >
+                          {t("sheet.roles.button")}
+                        </Button>
+                      )}
+                      {removeButton(name, () => removals.removePerson(key, name, person))}
+                    </>
+                  )
                 }
               >
                 <RowText
