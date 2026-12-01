@@ -16,6 +16,11 @@ import { useText } from "~/lib/i18n/useText";
  * - Escape closes only the dialog, never a sheet it's in.
  * - `message` explains, and `confirmDisabled` holds back the confirm button
  *   (when the action can't go ahead yet; Cancel still closes).
+ * - `busy` (the action is running) keeps it open, so a refusal has somewhere
+ *   to show: Cancel is disabled, and Escape and the back gesture do nothing
+ *   (`closedby`, which holds for a repeated Escape too, unlike a prevented
+ *   `cancel`). If it closes anyway (a browser without `closedby`), it shows
+ *   again.
  * - `children` (a field, such as a reason) go between the message and the
  *   buttons; `cancelLabel` renames the closing button ("Keep it" when the
  *   action itself is a cancel).
@@ -25,7 +30,8 @@ export function ConfirmDialog({
   title,
   confirmLabel,
   message,
-  confirmDisabled = false,
+  confirmDisabled,
+  busy,
   cancelLabel,
   confirmVariant = "danger",
   children,
@@ -37,6 +43,7 @@ export function ConfirmDialog({
   confirmLabel: string;
   message?: string | null;
   confirmDisabled?: boolean;
+  busy?: boolean;
   cancelLabel?: string;
   /** The confirm button's look: solid red by default, for deletes; "primary" for a plain action. */
   confirmVariant?: "danger" | "primary";
@@ -55,7 +62,8 @@ export function ConfirmDialog({
     <dialog
       ref={ref}
       className="modal"
-      onClose={onClose}
+      closedby={busy ? "none" : undefined}
+      onClose={busy && open ? (e) => e.currentTarget.showModal() : onClose}
       onKeyDown={(e) => e.key === "Escape" && e.stopPropagation()}
       aria-labelledby={titleId}
       aria-describedby={message ? messageId : undefined}
@@ -71,7 +79,9 @@ export function ConfirmDialog({
         )}
         {children && <div className="mt-3">{children}</div>}
         <div className="modal-action">
-          <Button onClick={onClose}>{cancelLabel ?? t("kit.cancel")}</Button>
+          <Button disabled={busy} onClick={onClose}>
+            {cancelLabel ?? t("kit.cancel")}
+          </Button>
           <Button variant={confirmVariant} disabled={confirmDisabled} onClick={onConfirm} data-form-cancel="">
             {confirmLabel}
           </Button>
