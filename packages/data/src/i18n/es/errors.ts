@@ -381,6 +381,7 @@ export default {
       numberSmall: "{{min}} como mínimo",
       otherSlotsOne: "{{name}} también se da a otras horas. Primero quita esas horas.",
       otherSlotsMany: "{{names}} también se dan a otras horas. Primero quita esas horas.",
+      intervalPassMix: "{{name}} es cada ciertas horas, así que no puede tener también otras horas.",
       repeatUnsupported: "No se puede usar esta repetición",
       repeatFreq: "Elige cada día, cada semana o cada mes",
       repeatEvery: "Repite cada 1 a {{max}}",
@@ -408,6 +409,7 @@ export default {
       noMedications: "{{name}} no tiene medicamentos.",
       nothingLeftToday: "Hoy ya no queda nada por dar en {{name}}.",
       nothingLeft: "Ya no queda nada por dar en {{name}}.",
+      nothingAtThatTime: "No se puede dar nada de {{name}} a esa hora.",
       vitalWhole: "{{vital}}: escribe un número entero de {{min}} a {{max}}.",
       vitalNumber: "{{vital}}: escribe un número de {{min}} a {{max}}.",
       vitalUnusual: "{{vital}}: es un valor poco común. Revísalo antes de guardar.",
@@ -453,6 +455,7 @@ export default {
       tagMerge: "Elige otra etiqueta con la cual combinarla.",
       unnamedEmpty: "Esta ronda no tiene medicamentos.",
       unnamedDone: "Ya no queda nada por dar en esta ronda.",
+      unnamedNotThen: "No se puede dar nada de esta ronda a esa hora.",
       practiceLinkedOne:
         "{{total}} profesional de salud tiene un vínculo con este consultorio. Primero pásalo a otro consultorio o elimínalo.",
       practiceLinkedMany:

@@ -455,7 +455,7 @@ describe("log_past_doses", { timeout: 60_000 }, () => {
       expect(again.structuredContent).toMatchObject({
         error: {
           code: "assistantActionService:nothingLeft",
-          message: "Nothing is left to give in Comfort.",
+          message: "Nothing in Comfort can be given at that time.",
         },
       });
       expect(await w.doses()).toHaveLength(2);

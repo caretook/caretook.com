@@ -361,6 +361,7 @@ export const errors = defineNamespace("errors", {
     numberSmall: "Too small: expected number to be >={{min}}",
     otherSlotsOne: "{{name}} is also given at other times. Take out those times first.",
     otherSlotsMany: "{{names}} are also given at other times. Take out those times first.",
+    intervalPassMix: "{{name}} is every few hours, so it can't have other times too.",
     repeatUnsupported: "This repeat isn't supported",
     repeatFreq: "Choose daily, weekly or monthly",
     repeatEvery: "Repeat every 1 to {{max}}",
@@ -387,6 +388,7 @@ export const errors = defineNamespace("errors", {
     noMedications: "{{name}} has no medications.",
     nothingLeftToday: "Nothing is left to give in {{name}} today.",
     nothingLeft: "Nothing is left to give in {{name}}.",
+    nothingAtThatTime: "Nothing in {{name}} can be given at that time.",
     vitalWhole: "{{vital}}: enter a whole number from {{min}} to {{max}}.",
     vitalNumber: "{{vital}}: enter a number from {{min}} to {{max}}.",
     vitalUnusual: "{{vital}}: that's unusual. Double-check it before saving.",
@@ -432,6 +434,7 @@ export const errors = defineNamespace("errors", {
     tagMerge: "Choose another tag to merge into.",
     unnamedEmpty: "This med time has no medications.",
     unnamedDone: "Nothing is left to give in This med time.",
+    unnamedNotThen: "Nothing in This med time can be given at that time.",
     practiceLinkedOne:
       "{{total}} provider is linked to this practice. Move them to another practice, or delete them, first.",
     practiceLinkedMany:

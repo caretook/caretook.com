@@ -71,6 +71,28 @@ export const passOtherSlotsIssue = (
   };
 };
 
+/**
+ * Why a medication can't take this schedule: it names a live interval pass
+ * beside another slot (one medication can't be on two rhythms). A pass the
+ * `stored` schedule already had beside another slot is let through, whatever
+ * the order or amounts of either's slots, so such a medication can still be
+ * edited. Null when there's nothing to refuse.
+ */
+export const intervalPassMixIssue = (
+  schedule: MedicationSchedule,
+  passes: readonly Pick<PassLike, "id" | "name" | "timing" | "deletedAt">[],
+  stored: MedicationSchedule | null = null,
+) => {
+  const mixes = (s: MedicationSchedule | null, passId: string) =>
+    s?.type === "scheduled" && s.slots.length > 1 && scheduleHasPass(s, passId);
+  const mixed = passes.find((p) => p.timing && !p.deletedAt && mixes(schedule, p.id) && !mixes(stored, p.id));
+  if (!mixed) return null;
+  return {
+    path: "schedule.passes",
+    message: `${mixed.name} is every few hours, so it can't have other times too.`,
+  };
+};
+
 /** What schedule wording needs of a pass (deleted ones too, so old schedules keep their slots: `REMOVED_PASS`). */
 export type SchedulePass = Pick<PassLike, "id" | "name" | "time" | "timing" | "sortOrder">;
 

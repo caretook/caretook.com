@@ -20,6 +20,7 @@ import {
   BAD_PRESCRIBER_ISSUE,
   doseDetailsZSchema,
   doseSlotIdFor,
+  intervalPassMixIssue,
   isPharmacyType,
   isPrescriberType,
   MEDICATION_FORMS,
@@ -352,23 +353,36 @@ const badPass = refuse("Choose med times in this care group", [
 /**
  * The schedule's passes must be the group's (see `medicationService`'s
  * `checkPasses`). One deleted since this form opened becomes a time of its
- * own, as the pass's deletion made every other medication's.
+ * own (an interval one's, the medication's own rule), as the pass's deletion
+ * made every other medication's. A live interval one can't be beside another
+ * slot, unless it already was in `stored`, the schedule being replaced.
  */
 const checkPasses = async (
   db: SyncDb,
   groupId: string,
   schedule: MedicationSchedule,
+  stored: MedicationSchedule | null = null,
 ): Promise<MedicationSchedule | Refusal> => {
-  let checked = schedule;
+  const passes: Omit<PassLike, "sortOrder">[] = [];
   for (const passId of schedulePassIds(schedule)) {
-    const [row] = await readRows<DeviceRow<typeof medicationPasses, "group_id" | "time" | "deleted_at">>(db, {
-      sql: "SELECT group_id, time, deleted_at FROM medication_pass WHERE id = ?",
+    const [row] = await readRows<
+      DeviceRow<typeof medicationPasses, "group_id" | "name" | "time" | "timing" | "deleted_at">
+    >(db, {
+      sql: "SELECT group_id, name, time, timing, deleted_at FROM medication_pass WHERE id = ?",
       params: [passId],
     });
     if (!row?.time || row.group_id !== groupId) return badPass;
-    if (row.deleted_at) checked = withoutPass(checked, { id: passId, time: row.time });
+    passes.push({
+      id: passId,
+      name: row.name ?? "",
+      time: row.time,
+      timing: toPassTiming(row.timing),
+      deletedAt: row.deleted_at,
+    });
   }
-  return checked;
+  const mix = intervalPassMixIssue(schedule, passes, stored);
+  if (mix) return refuse(mix.message, [mix]);
+  return passes.filter((p) => p.deletedAt).reduce<MedicationSchedule>(withoutPass, schedule);
 };
 
 /**
@@ -589,7 +603,7 @@ export const updateMedication = async (
     added.added,
   );
   if (badProviders) return badProviders;
-  const schedule = await checkPasses(db, existing.groupId, merged.data.schedule);
+  const schedule = await checkPasses(db, existing.groupId, merged.data.schedule, before.schedule);
   if ("ok" in schedule) return schedule;
   const after = { ...merged.data, schedule };
 

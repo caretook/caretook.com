@@ -158,6 +158,18 @@ const medication = (name: string) => ({
 });
 const otherSlots = (...names: string[]) =>
   schema.passOtherSlotsIssue(names.map(medication), "00000000-0000-4000-8000-000000000001")?.message ?? "";
+const passMix = (name: string) => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  const timing = {
+    type: "interval",
+    everyMinutes: 240,
+    from: "given",
+    startsAt: "2026-11-19T16:00:00Z",
+  } as const;
+  return (
+    schema.intervalPassMixIssue(medication("Lisinopril").schedule, [{ id, name, timing }])?.message ?? ""
+  );
+};
 const planRanks = (rank: "primary" | "secondary") => {
   const plan = { rank, insurer: "Example Health", memberId: "1" };
   return schema.insurancePlansZSchema.safeParse([plan, plan]).error?.issues[0]?.message ?? "";
@@ -209,6 +221,12 @@ describe("the messages put together from words", () => {
     // A name with "and" in it is still one medication.
     expect(inSpanish(otherSlots("Salt and pepper"))).toBe(
       "Salt and pepper también se da a otras horas. Primero quita esas horas.",
+    );
+  });
+
+  it("names the every-few-hours med time that can't have other times", () => {
+    expect(inSpanish(passMix("Comfort"))).toBe(
+      "Comfort es cada ciertas horas, así que no puede tener también otras horas.",
     );
   });
 
