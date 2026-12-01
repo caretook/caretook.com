@@ -59,6 +59,9 @@ export const authMessages = {
   get passwordTooShort() {
     return said("passwordTooShort");
   },
+  get passwordBreached() {
+    return said("passwordBreached");
+  },
   verifySent: (email: string) => saidTo("verifySent", email),
   get verifyExpired() {
     return said("verifyExpired");
@@ -100,6 +103,7 @@ const isTwoFactorLocked = (error: AuthError) => error?.code === "ACCOUNT_TEMPORA
 /** The message for a failure that isn't about the account itself, by its key. */
 export const requestFailureKey = (error: AuthError): PlainAuthMessage | null => {
   if (!error) return null;
+  if (error.code === "PASSWORD_COMPROMISED") return "passwordBreached";
   // A 429 too, but a minute's wait won't lift it.
   if (isTwoFactorLocked(error)) return "twoFactorLocked";
   if (error.status === 429) return "tooManyTries";
