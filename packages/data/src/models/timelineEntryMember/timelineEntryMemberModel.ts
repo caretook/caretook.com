@@ -1,6 +1,6 @@
 import type { TimelineEntryMember, TimelineEntryMemberInsert, Tx } from "../../db";
 
-import { and, eq, exists, sql } from "drizzle-orm";
+import { and, eq, exists, isNotNull, or, sql } from "drizzle-orm";
 import { dbMayFail } from "../../db";
 import { careGroupMemberSchema, timelineEntryMemberSchema, timelineEntrySchema } from "../../db/schema";
 import { isError, newError } from "../../errors";
@@ -112,19 +112,22 @@ export const restoreName = async (id: string, name: string, actorId: string, tx:
 };
 
 /**
- * Take the names a delete blanked off an entry: nobody can put them back once
- * the dose is another member's. No permission scope: the caller has checked
- * the actor may log the dose (an Easy helper, too, who changes no one's people).
+ * Take off a deleted dose, as it is logged again, what was the deleted one's
+ * alone: the names its delete blanked (nobody can put them back once the dose
+ * is the uploader's), and the members recorded as having given it (it is the
+ * uploader's, unless they name someone). Members in its other roles stay. No
+ * permission scope: the caller has checked the actor may log the dose (an Easy
+ * helper, too, who changes no one's people).
  */
-export const removeBlankNames = async (entryId: string, tx: Tx) => {
+export const removeForRelog = async (entryId: string, tx: Tx) => {
   const t = timelineEntryMemberSchema;
   const rows = await dbMayFail(
     () =>
       tx
         .delete(t)
-        .where(and(eq(t.entryId, entryId), eq(t.name, "")))
+        .where(and(eq(t.entryId, entryId), or(eq(t.name, ""), and(eq(t.role, "gave"), isNotNull(t.userId)))))
         .returning({ id: t.id }),
-    "timelineEntryMemberModel:removeBlankNames",
+    "timelineEntryMemberModel:removeForRelog",
   );
   return isError(rows) ? rows : { ids: rows.map((r) => r.id) };
 };

@@ -13,9 +13,11 @@ import { found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import * as entryRoute from "./route";
 
-// The people on an entry, in the entry page's With row (`EntryPeople`): chips
-// by role, adding a member or a typed name, removing with Undo, and who may.
-// The device is offline throughout. Every name is made up.
+// The people on an entry (`EntryPeople`): the entry page's summary, by role,
+// with nothing to change them by (a role taken and given back is
+// entryClaims'), and the inline control the dose and vital sheets keep (chips
+// by role, adding a member or a typed name, removing with Undo, Gave and
+// Measured, who may). The device is offline throughout. Every name is made up.
 
 const ENTRY = "/app/groups/:groupId/entries/:entryId";
 const entryUrl = (id: string) => `/app/groups/${TEST_GROUP.id}/entries/${id}`;
@@ -86,25 +88,83 @@ const linkIds = async (device: Device, entryId: string) =>
     )
   ).map((r) => r.id);
 
-describe("adding", () => {
-  test("a member as Driver: their chip, the derived row queued, focus back on Add", async () => {
-    const device = await open(entryUrl(VISIT.id));
-    await addPerson("driver", "rosa", "Rosa Delgado");
-    await shows({ driver: ["Rosa Delgado"] });
-    const id = entryMemberId(VISIT.id, "driver", ROSA.id);
-    expect(await linkIds(device, VISIT.id)).toEqual([id]);
-    expect((await device.queued()).filter((w) => w.id === id).map((w) => w.op)).toEqual(["PUT"]);
-    expect(REGION()?.querySelector("[data-people-role=driver] [data-avatar-color]")).not.toBeNull();
+const VITAL = fx.vital({ occurredAt: hoursAgo(1) });
+const ENTRY_OF = { id: VITAL.id, kind: "vital", details: null, createdBy: TEST_USER.id };
+const you = fill(person.you, { name: TEST_USER.name });
+const openVital = (fixtures: unknown[] = [], role?: GroupRole) =>
+  renderWithDevice({
+    route: {
+      path: "/app/groups/:groupId/timeline/vital",
+      module: { default: () => <EntryPeople entry={ENTRY_OF} /> },
+    },
+    url: `/app/groups/${TEST_GROUP.id}/timeline/vital`,
+    role,
+    fixtures: [MEMBERS, VITAL, ...fixtures] as never,
+  });
+
+describe("the page's summary", () => {
+  const goingSince = (userId: string, hours: number) =>
+    entryMember(VISIT.id, "going", { userId }, { createdAt: hoursAgo(hours) });
+  const IVO_GOING = goingSince(IVO.id, 1);
+  const ROSA_GOING = goingSince(ROSA.id, 2);
+  const ROSA_DRIVER = entryMember(VISIT.id, "driver", { userId: ROSA.id });
+
+  test.each(["caretaker", "viewer", "easy_helper", "easy_viewer"] as const)(
+    "%s: names by role, a person in two under both, with no × and no Add",
+    async (role) => {
+      await open(entryUrl(VISIT.id), { role, fixtures: [ROSA_GOING, IVO_GOING, ROSA_DRIVER] });
+      await shows({ going: ["Rosa Delgado", "Ivo Marsh"], driver: ["Rosa Delgado"] });
+      expect(REGION()?.querySelector("button, input")).toBeNull();
+      expect(REGION()?.tabIndex).toBe(-1);
+      expect(REGION()?.querySelector("[data-people-role=driver] [data-avatar-color]")).not.toBeNull();
+      expect(document.querySelectorAll("[data-people-button]")).toHaveLength(role === "caretaker" ? 1 : 0);
+    },
+  );
+
+  test("a note's With is With", async () => {
+    await open(entryUrl(NOTE.id), { fixtures: [entryMember(NOTE.id, "with", { name: "Aunt May" })] });
+    await shows({ with: ["Aunt May"] });
+  });
+
+  test("a name typed on two devices is one chip", async () => {
+    const twice = ["Aunt May", "aunt may"].map((name) => entryMember(VISIT.id, "with", { name }));
+    await open(entryUrl(VISIT.id), { fixtures: twice });
+    await expect.poll(() => chips().going?.length).toBe(1);
+  });
+
+  test("a former member reads so, greyed", async () => {
+    await open(entryUrl(VISIT.id), { fixtures: [entryMember(VISIT.id, "going", { userId: newId() })] });
+    await shows({ going: [person.former] });
+    expect(REGION()?.querySelector("[data-chip].text-faint")).not.toBeNull();
+    expect(REGION()?.querySelector("button")).toBeNull();
+  });
+
+  test.each(["caretaker", "viewer"] as const)("%s: nothing with no one on it", async (role) => {
+    const device = await open(entryUrl(VISIT.id), { role });
+    await expect.element(getByCss("main header [data-region=title]")).toBeVisible();
+    await device.settle();
+    expect(REGION()).toBeNull();
+  });
+});
+
+describe("the inline control (the edit sheets)", () => {
+  test("a member added: their chip, the derived row queued, focus back on Add", async () => {
+    const device = await openVital();
+    await addPerson("assisted", "rosa", "Rosa Delgado");
+    await shows({ measured: [you], assisted: ["Rosa Delgado"] });
+    const id = entryMemberId(VITAL.id, "assisted", ROSA.id);
+    expect(await linkIds(device, VITAL.id)).toEqual([id]);
+    expect((await device.queued()).map((w) => `${w.op} ${w.id}`)).toEqual([`PUT ${id}`]);
     await expect.poll(() => document.activeElement === ADD()).toBe(true);
   });
 
   test("a typed name, and several in one role; who's there isn't offered again", async () => {
-    await open(entryUrl(VISIT.id));
-    await addPerson("going", "Aunt May", typedOption("Aunt May"));
-    await shows({ going: ["Aunt May"] });
-    await addPerson("going", "ivo", "Ivo Marsh");
-    await shows({ going: ["Aunt May", "Ivo Marsh"] });
-    await pickRole("going");
+    await openVital();
+    await addPerson("with", "Aunt May", typedOption("Aunt May"));
+    await shows({ measured: [you], with: ["Aunt May"] });
+    await addPerson("with", "ivo", "Ivo Marsh");
+    await shows({ measured: [you], with: ["Aunt May", "Ivo Marsh"] });
+    await pickRole("with");
     await expect.element(option("Rosa Delgado")).toBeVisible();
     expect(option("Ivo Marsh").query()).toBeNull();
     await userEvent.keyboard("{Escape}");
@@ -112,102 +172,47 @@ describe("adding", () => {
     await expect.poll(() => document.activeElement === ADD()).toBe(true);
   });
 
-  test("an event offers its roles and a note only its own", async () => {
-    const event = await open(entryUrl(VISIT.id));
-    await userEvent.click(await found(ADD));
-    await expect.poll(roleChoices).toEqual([roles.going, roles.driver, roles.phoneSupport]);
-    await event.screen.unmount();
-    await open(entryUrl(NOTE.id));
-    await userEvent.click(await found(ADD));
-    await expect.poll(roleChoices).toEqual([roles.with, roles.phoneSupport]);
-  });
-
-  test("on a draft: the note is saved first, then the person is put on it", async () => {
-    const device = await open(`/app/groups/${TEST_GROUP.id}/entries/new?kind=note`);
-    await addPerson("phoneSupport", "rosa", "Rosa Delgado");
-    await expect.poll(() => device.location()).toMatch(/\/entries\/[0-9a-f-]{36}$/);
-    await shows({ phoneSupport: ["Rosa Delgado"] });
-    const id = device.location().split("/").at(-1)!;
-    expect(await linkIds(device, id)).toEqual([entryMemberId(id, "phoneSupport", ROSA.id)]);
-    const order = (await device.queued()).map((w) => w.type);
-    expect(order.indexOf("timeline_entry")).toBeLessThan(order.indexOf("timeline_entry_member"));
-  });
-});
-
-describe("removing", () => {
   test("a member goes at once, and Undo puts them back", async () => {
-    const link = entryMember(VISIT.id, "driver", { userId: ROSA.id });
-    const device = await open(entryUrl(VISIT.id), { fixtures: [link] });
-    await shows({ driver: ["Rosa Delgado"] });
-    await userEvent.click(removeButton("Rosa Delgado", "driver"));
-    await shows({});
-    expect(await linkIds(device, VISIT.id)).toEqual([]);
+    const link = entryMember(VITAL.id, "assisted", { userId: ROSA.id });
+    const device = await openVital([link]);
+    await shows({ measured: [you], assisted: ["Rosa Delgado"] });
+    await userEvent.click(removeButton("Rosa Delgado", "assisted"));
+    await shows({ measured: [you] });
+    expect(await linkIds(device, VITAL.id)).toEqual([]);
     await undo("Rosa Delgado");
-    await shows({ driver: ["Rosa Delgado"] });
-    expect(await linkIds(device, VISIT.id)).toEqual([link.id]);
+    await shows({ measured: [you], assisted: ["Rosa Delgado"] });
+    expect(await linkIds(device, VITAL.id)).toEqual([link.id]);
   });
 
   test("a name typed on two devices is one chip: its × takes off every row, and Undo puts every row back", async () => {
-    const twice = ["Aunt May", "aunt may"].map((name) => entryMember(VISIT.id, "with", { name }));
-    const device = await open(entryUrl(VISIT.id), { fixtures: [twice] });
-    await expect.poll(() => chips().going?.length).toBe(1);
-    const name = chips().going![0]!;
-    await userEvent.click(removeButton(name, "going"));
-    await shows({});
-    expect(await linkIds(device, VISIT.id)).toEqual([]);
+    const twice = ["Aunt May", "aunt may"].map((name) => entryMember(VITAL.id, "with", { name }));
+    const device = await openVital(twice);
+    await expect.poll(() => chips().with?.length).toBe(1);
+    const name = chips().with?.[0] ?? "";
+    await userEvent.click(removeButton(name, "with"));
+    await shows({ measured: [you] });
+    expect(await linkIds(device, VITAL.id)).toEqual([]);
     await undo(name);
-    await expect.poll(() => chips().going?.length).toBe(1);
-    expect(await linkIds(device, VISIT.id)).toEqual(twice.map((f) => f.id).sort());
+    await expect.poll(() => chips().with?.length).toBe(1);
+    expect(await linkIds(device, VITAL.id)).toEqual(twice.map((f) => f.id).sort());
   });
 
   test("a former member reads so, and removing them asks first, as it can't be undone", async () => {
-    const link = entryMember(VISIT.id, "going", { userId: newId() });
-    const device = await open(entryUrl(VISIT.id), { fixtures: [link] });
-    await shows({ going: [person.former] });
-    await userEvent.click(removeButton(person.former, "going"));
-    expect(await linkIds(device, VISIT.id)).toEqual([link.id]);
+    const link = entryMember(VITAL.id, "with", { userId: newId() });
+    const device = await openVital([link]);
+    await shows({ measured: [you], with: [person.former] });
+    await userEvent.click(removeButton(person.former, "with"));
+    expect(await linkIds(device, VITAL.id)).toEqual([link.id]);
     await userEvent.click(page.getByRole("dialog").getByRole("button", { name: remove.confirm }));
-    await shows({});
-    expect(await linkIds(device, VISIT.id)).toEqual([]);
+    await shows({ measured: [you] });
+    expect(await linkIds(device, VITAL.id)).toEqual([]);
     const toast = page.getByRole("alertdialog", { name: fill(remove.removed, { name: person.former }) });
     await expect.element(toast).toBeVisible();
     expect(toast.getByRole("button", { name: "Undo" }).query()).toBeNull();
   });
 });
 
-describe("who may", () => {
-  test.each(["viewer", "easy_helper", "easy_viewer"] as const)("%s: the chips, no controls", async (role) => {
-    const device = await open(entryUrl(VISIT.id), {
-      role,
-      fixtures: [entryMember(VISIT.id, "driver", { userId: ROSA.id })],
-    });
-    await shows({ driver: ["Rosa Delgado"] });
-    expect(REGION()?.querySelector("button, input")).toBeNull();
-    await device.screen.unmount();
-  });
-
-  test("a viewer of an entry with no one on it sees nothing", async () => {
-    await open(entryUrl(VISIT.id), { role: "viewer" });
-    await expect.element(getByCss("main header [data-region=title]")).toBeVisible();
-    expect(REGION()).toBeNull();
-  });
-});
-
 describe("Gave and Measured (the edit sheets')", () => {
-  const VITAL = fx.vital({ occurredAt: hoursAgo(1) });
-  const ENTRY_OF = { id: VITAL.id, kind: "vital", details: null, createdBy: TEST_USER.id };
-  const you = fill(person.you, { name: TEST_USER.name });
-  const openVital = (fixtures: unknown[] = [], role?: GroupRole) =>
-    renderWithDevice({
-      route: {
-        path: "/app/groups/:groupId/timeline/vital",
-        module: { default: () => <EntryPeople entry={ENTRY_OF} /> },
-      },
-      url: `/app/groups/${TEST_GROUP.id}/timeline/vital`,
-      role,
-      fixtures: [MEMBERS, VITAL, ...fixtures] as never,
-    });
-
   const CHANGE = () => REGION()?.querySelector<HTMLButtonElement>("[data-change-person]") ?? null;
   const RESET = () => REGION()?.querySelector<HTMLButtonElement>("[data-reset-person]") ?? null;
   const PICKER = () => REGION()?.querySelector("[data-person-picker=measured]") ?? null;

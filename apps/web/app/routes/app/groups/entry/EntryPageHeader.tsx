@@ -206,7 +206,7 @@ export function EntryPageHeader({
                 onDrop: live.dropProvider,
                 onRestore: live.restoreProvider,
               }}
-              people={<EntryPeople {...people} />}
+              people={<EntryPeople summary entry={people.entry} needs={people.needs} />}
             />
           )
         }

@@ -17,7 +17,7 @@ import { useClaimMoves } from "../claim";
  * Taking an open role on an entry, and giving it back: each acts at once, with
  * a toast whose Undo does the other. Focus goes to what takes the pressed
  * control's place (`useClaimMoves`): the chip's ×, or "I'll take it", else
- * Add, else the `region` itself (a need unmarked meanwhile).
+ * the `region` itself (a need unmarked meanwhile).
  *
  * What's on screen (the holder, the words, focus) goes by the role read, and
  * each write by a stored one. Giving back a role read releases every row this
@@ -57,7 +57,6 @@ export function useClaims({
     targets: (role) => [
       ...(mine(role)?.linkIds.map((id) => `[data-people-role=${role}] [data-chip="${id}"] button`) ?? []),
       `[data-open-need=${role}] [data-claim]`,
-      "[data-add-person]",
     ],
   });
 

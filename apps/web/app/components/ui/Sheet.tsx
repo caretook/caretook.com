@@ -77,8 +77,8 @@ const CENTER_PANEL =
  *
  * A centred card shares two measures with its content: `--sheet-inset`, its
  * side padding (`SHEET_BLEED` spans past it), and `--sheet-height`, the most
- * height it can take. `titleAction` is a small control right after the title
- * (Jot's ?).
+ * height it can take. `titleButton` shows in the title's place, for a title
+ * that is itself a button (Jot's, with its ?); the heading is then read only.
  *
  * Sheets are routes, so they usually close by unmounting. React Aria then
  * returns focus only when its own bookkeeping allows; as a backstop, if focus
@@ -99,7 +99,7 @@ export function Sheet({
   isOpen,
   onOpenChange,
   title,
-  titleAction,
+  titleButton,
   guardChanges = false,
   placement = "full",
   children,
@@ -107,8 +107,8 @@ export function Sheet({
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  /** A control right after the title, in its row (an `IconButton` with `hitArea`). */
-  titleAction?: ReactNode;
+  /** A button that shows the title itself, in the heading's place (a small ghost `Button` with `HIT_AREA`). */
+  titleButton?: ReactNode;
   /** `true` watches the whole sheet; a selector watches just that form (a sheet that also lists and saves). */
   guardChanges?: boolean | string;
   placement?: "full" | "center";
@@ -147,13 +147,11 @@ export function Sheet({
       {({ close }) => (
         <>
           <div className={center ? CENTER_HEADER : FULL_HEADER}>
-            <Heading slot="title" className="min-w-0 text-lg font-semibold">
+            <Heading slot="title" className={titleButton ? "sr-only" : "min-w-0 text-lg font-semibold"}>
               {title}
             </Heading>
-            {titleAction && (
-              <div className={`mr-auto -ml-0.5 shrink-0 empty:hidden ${center ? "my-1.5" : "sm:my-1.5"}`}>
-                {titleAction}
-              </div>
+            {titleButton && (
+              <div className={`mr-auto min-w-0 ${center ? "my-1.5" : "sm:my-1.5"}`}>{titleButton}</div>
             )}
             <IconButton
               label={t("kit.close")}
