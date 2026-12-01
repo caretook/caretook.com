@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { STANDALONE_QUERY } from "~/lib/app-shell/install";
+import { STANDALONE_QUERY } from "~/lib/app-shell/installWatch";
 import { LayoutChunk, layoutChunk, startChunk } from "./layoutChunk";
 
 export { STANDALONE_QUERY };

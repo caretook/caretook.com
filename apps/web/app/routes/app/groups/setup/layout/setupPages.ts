@@ -53,6 +53,10 @@ export const setupPageAt = (pathname: string): SetupPage | null => {
 export const onTryJot = (pathname: string, groupId: string) =>
   pathname.replace(/\/+$/, "") === appUrls.setupJot(groupId);
 
+/** Whether a setup path is the install page's, after Try Jot. */
+export const onInstall = (pathname: string, groupId: string) =>
+  pathname.replace(/\/+$/, "") === appUrls.setupInstall(groupId);
+
 /** The page after this one, or null when it's the last (Next then goes to Try Jot). */
 export const nextSetupPage = (page: SetupPage): SetupPage | null => {
   const i = SETUP_PAGES.indexOf(page);
