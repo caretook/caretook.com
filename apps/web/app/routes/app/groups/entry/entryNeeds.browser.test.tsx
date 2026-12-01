@@ -82,13 +82,27 @@ describe("marking", () => {
     expect(await needIds(device)).toEqual([DRIVER_ID]);
     expect(await queued(device)).toEqual([`PUT ${DRIVER_ID}`]);
 
-    await userEvent.click(toggle("with"));
-    await shows("driver", "with");
+    await userEvent.click(toggle("going"));
+    await shows("going", "driver");
     await userEvent.click(toggle("driver"));
-    await shows("with");
+    await shows("going");
     await pressed("driver", false);
-    expect(await needIds(device)).toEqual([entryNeedId(VISIT.id, "with")]);
+    expect(await needIds(device)).toEqual([entryNeedId(VISIT.id, "going")]);
     expect((await queued(device)).at(-1)).toBe(`DELETE ${DRIVER_ID}`);
+  });
+
+  test("a need for With shows as Going, once beside Going's own, and unmarking Going takes both away", async () => {
+    const device = await open({ fixtures: [entryNeed(VISIT.id, "with")] });
+    await shows("going");
+    await device.sync([entryNeed(VISIT.id, "going")]);
+    await device.settle();
+    await shows("going");
+    await userEvent.click(await found(ADD));
+    await pressed("going", true);
+    await userEvent.click(toggle("going"));
+    await pressed("going", false);
+    await shows();
+    expect(await needIds(device)).toEqual([]);
   });
 
   test("by keyboard, focus stays on the toggle", async () => {
@@ -134,7 +148,7 @@ describe("what fills a need", () => {
   ])("%s in the role: nothing shows, and it stays marked", async (_, person) => {
     const device = await open({ fixtures: [NEEDS_DRIVER, entryNeed(VISIT.id, "with"), person] });
     // The other need has been read, so the filled one isn't just late.
-    await shows("with");
+    await shows("going");
     expect(await needIds(device)).toContain(DRIVER_ID);
     await userEvent.click(await found(ADD));
     await pressed("driver", true);

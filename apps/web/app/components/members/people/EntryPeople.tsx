@@ -3,7 +3,7 @@ import type { EntryMemberRole } from "@caretook/data/schema";
 import type { ListChip } from "~/components/ui";
 import type { EntryOfPeople } from "./useEntryPeople";
 
-import { ENTRY_DEFAULT_ROLES, rolesForEntry } from "@caretook/data/domain";
+import { ENTRY_DEFAULT_ROLES, offeredRoles, readRole, rolesForEntry } from "@caretook/data/domain";
 import { entryMembers as entryMembersText, listWords } from "@caretook/data/i18n";
 import { UserPlus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -49,7 +49,8 @@ const STORED = () => Promise.resolve(true);
  * With `needs`, every role also sees "<Role> needed" for each needed role that
  * nobody fills (`openRoles`), with "I'll take it" beside it (`ClaimControl`),
  * and writers mark and unmark them in the role choice. Whoever took a role has
- * an × on their own chip whatever their role, which gives it back.
+ * an × on their own chip whatever their role, which gives it back. Every role
+ * here is the role read (`readRole`): an event's With shows as Going.
  *
  * Taking off a former member or a blank name (by ×, Change or Reset) asks
  * first, the exception to "undone, not confirmed": the server only takes
@@ -69,7 +70,10 @@ export function EntryPeople({
   const { canWrite } = useGroup();
   const t = useText(entryMembersText);
   const words = useWords();
-  const { rows, roles, needed, open, members, meId, nameOf, nameOfMember } = useEntryPeople(entry, needs);
+  const { rows, roles, needed, open, openWithout, members, meId, nameOf, nameOfMember } = useEntryPeople(
+    entry,
+    needs,
+  );
   const [adding, setAdding] = useState<Adding>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Confirming | null>(null);
@@ -78,7 +82,7 @@ export function EntryPeople({
   if (!canWrite && adding) setAdding(null);
   if (!canWrite && confirmOpen) setConfirmOpen(false);
   const report = (res: { ok: boolean; error?: string }) => setError(res.ok ? null : (res.error ?? null));
-  const { region, claim, release } = useClaims({ entryId: entry.id, roles, meId, report });
+  const { region, claim, release } = useClaims({ entryId: entry.id, roles, rows, openWithout, meId, report });
   const [released, setReleased] = useState(false);
   const choiceId = useId();
   const addButton = useRef<HTMLButtonElement>(null);
@@ -90,7 +94,7 @@ export function EntryPeople({
     addButton.current?.focus();
   }, [adding]);
 
-  const fitting = rolesForEntry(entry);
+  const fitting = offeredRoles(entry);
   const addable = fitting.filter((role) => !isSole(role));
   const [first] = addable;
   // After a release it stays though empty, to hold focus and an error.
@@ -107,7 +111,13 @@ export function EntryPeople({
   };
   const mark = async (role: EntryMemberRole, on: boolean) => {
     if (!(await ensureStored())) return setError(t("need.notSaved"));
-    report(await (on ? addNeed : removeNeed)(getSync(), entry.id, role));
+    const db = getSync();
+    if (on) return report(await addNeed(db, entry.id, role));
+    for (const stored of rolesForEntry(entry).filter((one) => readRole(entry.kind, one) === role)) {
+      const res = await removeNeed(db, entry.id, stored);
+      report(res);
+      if (!res.ok) return;
+    }
   };
   const namesOf = (people: readonly EntryPerson[]) => listWords(people.map(nameOf), words);
   const remove = async (people: readonly EntryPerson[], undoable: boolean) => {
@@ -141,24 +151,24 @@ export function EntryPeople({
     ask({ role, people: lost, onConfirm: () => void add(role, person) });
   };
 
-  /** Whether they're this member, by rows they claimed themselves. */
-  const isOwnClaim = (person: EntryPerson) =>
-    person.type === "member" &&
-    person.userId === meId &&
-    rows.filter((row) => person.linkIds.includes(row.id)).every((row) => row.claimed === 1);
+  /** Their rows, if they're this member, that they claimed themselves. */
+  const ownClaims = (person: EntryPerson) =>
+    person.type === "member" && person.userId === meId
+      ? rows.filter((row) => person.linkIds.includes(row.id) && row.claimed === 1)
+      : [];
   /** A writer's own × removes as any other where Undo couldn't claim it again. */
-  const releases = (role: EntryMemberRole, person: EntryPerson) =>
-    isOwnClaim(person) && (!canWrite || needed.has(role));
+  const releases = (person: EntryPerson) =>
+    ownClaims(person).some(({ role }) => !canWrite || needed.stored.has(role ?? ""));
   const chipOf = (role: EntryMemberRole, person: EntryPerson): ListChip => {
     const label = nameOf(person);
     const onRemove = () => {
-      if (!releases(role, person)) return askRemove(role, [person]);
+      if (!releases(person)) return askRemove(role, [person]);
       setReleased(true);
       release(role);
     };
     return {
       ...personChip(person, label, members),
-      ...((canWrite || isOwnClaim(person)) &&
+      ...((canWrite || ownClaims(person).length > 0) &&
         person.linkIds.length > 0 && {
           removeLabel: t("remove.label", { name: label, role: t(`roles.${role}`) }),
           onRemove,
@@ -196,14 +206,14 @@ export function EntryPeople({
           </div>
         ),
       )}
-      {open.map((role) => (
+      {open.map(({ role, stored }) => (
         <div key={role} className="flex flex-wrap items-center gap-1.5" data-open-need={role}>
           <Badge tone="info">{t("need.open", { role: t(`roles.${role}`) })}</Badge>
           <ClaimControl
             label={t(`roles.${role}`)}
             open
             mine={null}
-            onClaim={() => claim(role)}
+            onClaim={() => claim({ role, stored })}
             onRelease={() => release(role)}
           />
         </div>
@@ -227,7 +237,7 @@ export function EntryPeople({
           id={choiceId}
           roles={addable}
           onPick={setAdding}
-          needed={needed}
+          needed={needed.read}
           onNeeded={needs ? (role, on) => void mark(role, on) : undefined}
         />
       )}
