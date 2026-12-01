@@ -1,5 +1,7 @@
 import type { UnsavedRecord } from "./unsavedChanges";
 import type { SyncDb } from "~/lib/sync";
+import type { DeviceRow, unsavedChanges } from "~/lib/sync/schema";
+import type { Filled } from "~/lib/sync/deviceRow";
 import type { UploadCall, UploadOp } from "~/lib/sync/uploader";
 
 import { SYNC_WRITE_LIMIT } from "@caretook/data/domain";
@@ -101,7 +103,10 @@ const toOp = (r: SetAside): UploadOp => ({
   ...(r.writeId === null ? {} : { write: r.writeId }),
 });
 
-type Restamped = Pick<SetAside, "id" | "recordedAt" | "writeId" | "writeSeq">;
+type LineRow = Filled<
+  DeviceRow<typeof unsavedChanges, "id" | "recorded_at" | "write_id" | "write_seq">,
+  "id" | "recorded_at"
+>;
 
 /**
  * Move what's still set aside on these lines to a failed try's time, in the
@@ -115,11 +120,17 @@ const restamp = async (
   lineKeys: readonly string[],
   now: number,
 ) => {
-  const left = await tx.getAll<Restamped>(
-    `SELECT id, recorded_at AS recordedAt, write_id AS writeId, write_seq AS writeSeq
+  const rows = await tx.getAll<LineRow>(
+    `SELECT id, recorded_at, write_id, write_seq
      FROM unsaved_change WHERE outcome = 'set_aside' AND line_key IN (SELECT value FROM json_each(?))`,
     [JSON.stringify(lineKeys)],
   );
+  const left = rows.map((r) => ({
+    id: r.id,
+    recordedAt: r.recorded_at,
+    writeId: r.write_id,
+    writeSeq: r.write_seq,
+  }));
   // From a millisecond on: a write refused in the same answer (at `now`) is the older one.
   for (const [i, write] of writesOf(inWriteOrder(left)).entries())
     await tx.execute(
