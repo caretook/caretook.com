@@ -1,4 +1,4 @@
-import type { Announcement } from "./appSettings";
+import type { Announcement } from "../../db/schema/admin/appSettings";
 
 // What the /app banner reads of the announcement, apart from the settings
 // registry (appSettings.ts, which re-exports it): the app shell loads only this.

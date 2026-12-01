@@ -1,8 +1,12 @@
 import { z } from "zod";
-import { ANNOUNCEMENT_TONES } from "./announcementRules";
+import { ANNOUNCEMENT_TONES } from "../../../domain/admin/announcementRules";
 import { LINK_MAX_USES_LIMIT, LINK_TTL_DEFAULT_DAYS, LINK_TTL_MAX_DAYS } from "../care-groups/inviteRules";
 
-export { activeAnnouncement, ANNOUNCEMENT_TONES, type AnnouncementTone } from "./announcementRules";
+export {
+  activeAnnouncement,
+  ANNOUNCEMENT_TONES,
+  type AnnouncementTone,
+} from "../../../domain/admin/announcementRules";
 
 // The app settings registry: everything staff can change without
 // a deploy. Pure and client-safe: the settings service validates with it,
