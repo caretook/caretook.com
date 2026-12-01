@@ -253,7 +253,13 @@ describe("the rounds of a Med time", () => {
   };
   const clock: MedicationSchedule = { type: "scheduled", slots: [{ passId: MORNING }] };
   /** A fictional slot at a UTC hour of the day (the recipient's zone is UTC here). */
-  const slot = (id: string, passId: string, hour: number, state: DoseSlot["state"], schedule = interval) => {
+  const slot = (
+    id: string,
+    passId: string,
+    hour: number,
+    state: DoseSlot["state"],
+    schedule: MedicationSchedule = interval,
+  ) => {
     const time = `${String(hour).padStart(2, "0")}:00`;
     const name = id === A ? "Fictional A" : "Fictional B";
     const at = `2026-11-18T${time}:00.000Z`;
