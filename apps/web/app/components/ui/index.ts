@@ -110,3 +110,5 @@ export type { FormTab } from "./FormTabs";
 export { tagColorClass } from "./tagLook";
 // The round swatch choice (the avatar card's colors and icons, the Tags page's colors).
 export { Swatch, SwatchGroup } from "./Swatch";
+/** A panel as wide as its centred sheet allows (Jot's tips). */
+export { SHEET_BLEED } from "./styles";

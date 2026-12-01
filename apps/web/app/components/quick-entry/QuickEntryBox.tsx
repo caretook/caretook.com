@@ -1,16 +1,18 @@
 import type { UnitChoices } from "@caretook/data/schema";
 import type { RefObject } from "react";
+import type { QuickEntryAsk } from "./QuickEntryTips";
 import type { QuickEntryReads } from "./useQuickEntryReads";
 
 import { useId, useMemo, useRef } from "react";
 import { PassUndoStatus } from "~/components/medications";
 import { Button, ChipGroup, Field, Message } from "~/components/ui";
+import { useCanDictate } from "~/lib/assistant/canDictate";
 import { QuickEntryCard } from "./QuickEntryCard";
 import { QuickEntryCommandCard } from "./QuickEntryCommandCard";
 import { QuickEntryCompletions, useCompletionsOverlay } from "./QuickEntryCompletions";
 import { QuickEntryHelpRow } from "./QuickEntryHelpRow";
 import { QuickEntrySuggestButton, SUGGEST_ROOM } from "./QuickEntrySuggestButton";
-import { QuickEntryTips, useQuickEntryTips } from "./QuickEntryTips";
+import { QuickEntryTips, useQuickEntryAsk, useQuickEntryTips } from "./QuickEntryTips";
 import { QUICK_ENTRY_UNDO, useQuickEntry } from "./useQuickEntry";
 import { useQuickEntryReads } from "./useQuickEntryReads";
 import { useQuickEntrySuggestions } from "./useQuickEntrySuggestions";
@@ -22,7 +24,7 @@ import {
   TRY_LINES_CAPTION,
 } from "./quickEntryCopy";
 
-/** Easy mode's hint under its large box: talking is the easy way in. */
+/** Easy mode's hint by its box, and the tips' microphone line: talking is the easy way in. */
 export const DICTATION_HINT = "Tap the microphone on your keyboard to say it instead of typing.";
 
 /** The box's look: the timeline's (`md`), or easy mode's large one (`lg`, its label and a dictation hint shown). */
@@ -37,8 +39,8 @@ const TEXTAREA_CLASS: Record<QuickEntrySize, string> = {
  * a line, see a card per part, fix any with its chips, Edit or Remove, then
  * Save writes them all at once, on this device (offline too), and offers
  * Undo for the whole line for about 20 s (with `onSaved`, as a toast). An empty box offers suggestions
- * behind the Sparkles button inside it, and the cheat sheet's link under it,
- * beside a ? that opens the tips at any time; while typing, matching names float
+ * behind the Sparkles button inside it, and a ? under it (in the quick entry
+ * sheet, in its header) opens the tips at any time; while typing, matching names float
  * above the field (Tab completes a lone one). Nothing is saved before Save,
  * except a due pass's chip, which is Given all in one tap (with the same
  * Undo). On a user's first few
@@ -71,6 +73,10 @@ type QuickEntryBoxProps = {
   tryLines?: readonly string[];
   /** Save never opens what it saved, except a new medication's or provider's Add sheet (`useQuickEntry`). */
   stay?: boolean;
+  /** The sheet's: its header has the ? (`QuickEntryHelpButton`), so the box has no help row. */
+  ask?: QuickEntryAsk;
+  /** The caller shows `DICTATION_HINT` by the box, so the tips don't. */
+  hintShown?: boolean;
 };
 
 /** The box reading the device itself (the timeline's, easy mode's). */
@@ -88,6 +94,8 @@ function QuickEntryForm({
   onSaved,
   tryLines,
   stay,
+  ask: sheetAsk,
+  hintShown = size === "lg",
   reads,
 }: QuickEntryBoxProps & { reads: QuickEntryReads }) {
   const ownField = useRef<HTMLTextAreaElement>(null);
@@ -101,8 +109,11 @@ function QuickEntryForm({
   const due = passChips ? q.dueNow : [];
   const suggest = empty && (due.length > 0 || usual.length > 0 || recent.length > 0);
   const showNames = !empty && completions.length > 0 && names.open;
-  const tipsButton = useRef<HTMLButtonElement>(null);
-  const tips = useQuickEntryTips(field, tipsButton, count === 0 && !q.command && !showNames);
+  const ownAsk = useQuickEntryAsk();
+  const ask = sheetAsk ?? ownAsk;
+  const inSheet = !!sheetAsk;
+  const tips = useQuickEntryTips(field, ask.asked, count === 0 && !q.command && !showNames, inSheet);
+  const hint = useCanDictate() && !hintShown ? DICTATION_HINT : undefined;
   const examples = useMemo(
     () => quickEntryExamples({ providers: q.providers, medications: q.medications }),
     [q.providers, q.medications],
@@ -202,22 +213,29 @@ function QuickEntryForm({
                   overlayRef={names.overlayRef}
                 />
               )}
-              {tips.visible && <QuickEntryTips examples={examples} onClose={tips.dismiss} />}
+              {tips.visible && !inSheet && (
+                <QuickEntryTips examples={examples} hint={hint} onClose={tips.dismiss} />
+              )}
             </div>
           )}
         </Field>
         <p id={rulesId} className="sr-only">
-          {quickEntryRules(examples)}
+          {[quickEntryRules(examples), hint].filter(Boolean).join(" ")}
         </p>
-        <QuickEntryHelpRow
-          empty={empty}
-          asked={tips.asked}
-          askedId={tips.askedId}
-          onAsk={tips.ask}
-          button={tipsButton}
-        />
-        {tips.asked && (
-          <QuickEntryTips asked id={tips.askedId} typed={!empty} examples={examples} onClose={tips.close} />
+        {!inSheet && <QuickEntryHelpRow ask={ask} />}
+        {/* In the sheet it's in the flow: floating, the card would clip it. */}
+        {tips.visible && inSheet && (
+          <QuickEntryTips inFlow typed={!empty} examples={examples} hint={hint} onClose={tips.dismiss} />
+        )}
+        {ask.asked && (
+          <QuickEntryTips
+            asked
+            id={ask.id}
+            typed={!empty}
+            examples={examples}
+            hint={hint}
+            onClose={ask.close}
+          />
         )}
         {q.command && <QuickEntryCommandCard command={q.command} />}
         {count > 0 && (
