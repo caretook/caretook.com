@@ -153,6 +153,7 @@ export function TodoForm({
               ? { assigneeId: prefill.assigneeId, assigneeName: null }
               : undefined),
         )}
+        onlyChanged={!!todo}
         error={assigneeError}
       />
 

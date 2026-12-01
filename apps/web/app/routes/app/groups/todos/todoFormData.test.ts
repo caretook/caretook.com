@@ -36,13 +36,25 @@ describe("todoFromForm", () => {
     });
     expect(todoFromForm(form({}))).toEqual({
       title: "",
-      assigneeId: null,
-      assigneeName: null,
       dueOn: null,
       dueTime: null,
       providerId: null,
       medicationId: null,
       repeatRule: null,
+    });
+  });
+
+  it("leaves an unsent assignee out; a sent one is both fields, empty ones none", () => {
+    const unsent = todoFromForm(form({ title: "Call" }));
+    expect(unsent).not.toHaveProperty("assigneeId");
+    expect(unsent).not.toHaveProperty("assigneeName");
+    expect(todoFromForm(form({ title: "Call", assigneeId: "", assigneeName: "" }))).toMatchObject({
+      assigneeId: null,
+      assigneeName: null,
+    });
+    expect(todoFromForm(form({ title: "Call", assigneeId: "u1", assigneeName: "" }))).toMatchObject({
+      assigneeId: "u1",
+      assigneeName: null,
     });
   });
 
