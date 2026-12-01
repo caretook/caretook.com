@@ -42,10 +42,12 @@ export const PERSONAL_ACCESS_EXCLUDED = [
   "oauth_client.client_secret",
   // A member's calendar feed URL holds its token; only the hash is stored.
   "member_calendar_setting.feed_token_hash",
-  // Google Calendar: the sealed refresh token, the sync token, and a Connect's state and PKCE verifier.
+  // Google Calendar: the sealed refresh token, the sync token, a Connect's state and PKCE
+  // verifier, and an ended connection's sealed token with whose it was.
   "google_calendar_connection.refresh_token_sealed",
   "google_calendar_connection.sync_token",
   "google_oauth_state",
+  "google_ended_access",
 ] as const;
 
 /** A table or column name that looks like it holds a secret. */

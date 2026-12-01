@@ -15,6 +15,7 @@ import { setupRoutes } from "./routes/app/groups/setup/routes";
 import { groupSettingsRoutes } from "./routes/app/groups/settings/routes";
 import { todoRoutes } from "./routes/app/groups/todos/routes";
 import { timelineRoutes } from "./routes/app/groups/timeline/routes";
+import { welcomeRoutes } from "./routes/app/groups/welcome/routes";
 import { plannerRoutes } from "./routes/app/groups/planner/routes";
 import { googleCalendarRoutes } from "./routes/api/google/routes";
 import { accountSettingsRoutes } from "./routes/app/settings/routes";
@@ -51,6 +52,7 @@ const appRoutes = [
         ...setupRoutes,
         ...bookletRoutes,
         ...jotRoutes,
+        ...welcomeRoutes,
       ]),
       ...newGroupRoutes,
     ]),

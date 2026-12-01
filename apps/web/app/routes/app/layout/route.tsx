@@ -26,6 +26,7 @@ import { SectionNav, TabBar } from "./SectionNav";
 import { SyncIndicator } from "./SyncIndicator";
 import { useSeveralGroups, useEasyFrame } from "./useEasyFrame";
 import { useUpdateNotice } from "./useUpdateNotice";
+import { TwoFactorNotice } from "./TwoFactorNotice";
 import { UserMenu } from "./UserMenu";
 import { useScrolledDown } from "./useScrolledDown";
 
@@ -73,7 +74,8 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  * - header `search`: the magnifier that opens the group's search, on group routes;
  * - header `status`: `SyncIndicator`;
  * - header `user`: `UserMenu`;
- * - `announcement`: staff's banner (`Announcement`), when there is one;
+ * - `announcement`: staff's banner (`Announcement`), when there is one, then
+ *   `TwoFactorNotice`, for someone who must turn on two-factor sign-in;
  * - the outlet;
  * - `TabBar` (phones) under the outlet, on group routes, with the Jot circle;
  * - from `sm`, the Jot button fixed lower right (`JotButton place="corner"`:
@@ -153,6 +155,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
       </header>
       <div data-region="announcement" className="print:hidden">
         <Announcement pathname={pathname} />
+        <TwoFactorNotice key={user.id} user={user} pathname={pathname} />
       </div>
       <OfflineBanner />
       <Outlet />

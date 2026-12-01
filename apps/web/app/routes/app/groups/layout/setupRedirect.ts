@@ -1,37 +1,46 @@
 import type { GroupContext } from "~/lib/app-shell/group";
 import type { SyncDb } from "~/lib/sync";
 
-import { isOwnerRole } from "@caretook/data/permissions";
+import { isGroupRoleName, isOwnerRole } from "@caretook/data/permissions";
 
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { inSetupWindow, welcomeRedirect } from "~/lib/app-shell/gettingStarted";
 import { readSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
 import { firstUnfinishedStep, setsUpGroup, setupOpened, setupRedirectStep } from "~/lib/app-shell/groupSetup";
 import { cachedSettings, loadSettings, settingsKnown } from "~/lib/app-shell/me";
 import { onSetupPage } from "~/lib/app-shell/setupNudges";
 
-// A creator's first open of a group goes to its setup pages
-// (B-670): the group layout's middleware asks this on every page load under
-// the group. The rules are `setupRedirectStep`'s (pure); this reads what
-// they need from the device: the group's synced facts, and the account's
-// cached settings. The setup pages store `opened` on open, so the redirect
-// happens once per group, on whichever device.
+// A member's first open of a group: its setup pages for the person who sets
+// it up (B-670), the welcome page for anyone else who joined within the
+// window (B-1292). The group layout's middleware asks this on every page load
+// under the group. The rules are `setupRedirectStep`'s and `welcomeRedirect`'s
+// (pure); this reads what they need from the device: the group's synced
+// facts, and the account's cached settings. Both destinations store `opened`
+// on open, so the redirect happens once per group, on whichever device.
 //
-// Cheap for everyone else: only an owner who hasn't opened or dismissed the
-// group's setup reads the facts, and only the person who sets it up, with
-// the flow unfinished, waits for settings this device doesn't know yet
-// (`loadSettings`: a new device's first answer, at most `NETWORK_ANSWER_MS`;
-// offline it gives up at once and opens the page as asked). Unknown settings
-// never redirect (`settingsKnown`: the server's copy is in the cache).
+// Cheap for everyone else: nothing is read once the account has opened or
+// dismissed the group's, and a member past the window is asked about once per
+// page (an owner each time: they may come to set the group up). Only the
+// person who sets it up, with the flow unfinished, and a member within the
+// window wait for settings this device doesn't know yet (`loadSettings`: a
+// new device's first answer, at most `NETWORK_ANSWER_MS`; offline it gives up
+// at once and opens the page as asked). Unknown settings never redirect
+// (`settingsKnown`: the server's copy is in the cache).
 
 /**
- * The groups this page has already sent to setup, per user: when storage
- * refuses writes, `opened` never reaches the cache, and Later would bring the
- * redirect back on every navigation.
+ * The groups this page has already redirected for, per user: when storage
+ * refuses writes, `opened` never reaches the cache, and Later or Next would
+ * bring the redirect back on every navigation.
  */
 const redirected = new Set<string>();
+/** The groups whose welcome this page knows is past its window, per user. */
+const notDue = new Set<string>();
 
 /** Forget this page's redirects (tests, which start each one afresh). */
-export const forgetSetupRedirects = () => redirected.clear();
+export const forgetSetupRedirects = () => {
+  redirected.clear();
+  notDue.clear();
+};
 
 /** Where this page load should go instead, or null to open it as asked. */
 export const setupRedirect = async ({
@@ -45,28 +54,29 @@ export const setupRedirect = async ({
 }): Promise<string | null> => {
   const { id: groupId, userId, role } = group;
   const key = `${userId}:${groupId}`;
-  if (request.method !== "GET" || !isOwnerRole(role) || redirected.has(key)) return null;
+  if (request.method !== "GET" || !isGroupRoleName(role) || redirected.has(key)) return null;
+  if (notDue.has(key) && !isOwnerRole(role)) return null;
   if (onSetupPage(new URL(request.url).pathname, groupId)) return null;
   const cached = cachedSettings(userId);
   if (setupOpened(cached.groupSetup, groupId) || cached.setupDismissed.includes(groupId)) return null;
 
-  const { setup: facts } = await readSetupFacts(db, groupId, userId);
-  if (!setsUpGroup({ userId, role, facts }) || firstUnfinishedStep(facts) === null) return null;
+  const { setup: facts, joinedAt } = await readSetupFacts(db, groupId, userId);
+  const setsUp = setsUpGroup({ userId, role, facts });
+  if (setsUp && firstUnfinishedStep(facts) === null) return null;
+  if (!setsUp && !inSetupWindow(joinedAt, Date.now())) {
+    if (joinedAt) notDue.add(key);
+    return null;
+  }
   // Known settings are the cached copy (pending changes on top), read again:
   // the /app middleware's early fetch may have landed during the read above
   // (B-1010). Otherwise the loaders' path, which sends what's pending first: a
   // new device waits for the server's first answer, which may say the group
   // was opened elsewhere.
   const settings = settingsKnown(userId) ? cachedSettings(userId) : await loadSettings(request, userId);
-  const step = setupRedirectStep({
-    groupId,
-    userId,
-    role,
-    facts,
-    settingsKnown: settingsKnown(userId),
-    settings,
-  });
-  if (!step) return null;
+  const account = { settingsKnown: settingsKnown(userId), settings };
+  const step = setupRedirectStep({ groupId, userId, role, facts, ...account });
+  const welcome = welcomeRedirect({ groupId, role, setsUp, joinedAt, now: Date.now(), ...account });
+  if (!step && !welcome) return null;
   redirected.add(key);
-  return appUrls.setup(groupId, step);
+  return step ? appUrls.setup(groupId, step) : appUrls.welcome(groupId);
 };

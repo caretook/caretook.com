@@ -202,6 +202,7 @@ const DOMAIN_EXPORTS = [
   "todoRepeatLine",
   "todoRepeatText",
   "todoState",
+  "twoFactorRequirement",
   "upcomingListsSubtask",
   "uuidV5",
   "visibleSharedFields",

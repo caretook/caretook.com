@@ -1,7 +1,7 @@
 import type { Route } from "./+types/route";
 
 import { Link, Outlet, redirect, useLocation } from "react-router";
-import { JOT } from "~/components/quick-entry/quickEntryCopy";
+import { JOT, TRY_JOT_TITLE } from "~/components/quick-entry/quickEntryCopy";
 import { Button, LINK, Page, PageHeader } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { readSetupFacts, useSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
@@ -9,7 +9,7 @@ import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { setsUpGroup, setupOpened } from "~/lib/app-shell/groupSetup";
 import { cachedSettings, saveSettings } from "~/lib/app-shell/me";
 import { sessionContext } from "~/lib/auth/session";
-import { nextSetupPage, SETUP_STEP_META, setupPageAt } from "./setupPages";
+import { nextSetupPage, onTryJot, SETUP_STEP_META, setupPageAt } from "./setupPages";
 import { SetupProgress } from "./SetupProgress";
 
 // Shared by web + native; client-only. `/app/groups/:groupId/setup/<step>`:
@@ -19,7 +19,8 @@ import { SetupProgress } from "./SetupProgress";
 // `opened` for the group on the account (offline, it's pending), so the
 // first-open redirect never comes back and leaving any way counts as Later.
 // The frame: the step's heading, progress, the step's page, then Later and
-// Next (the last page's Next finishes on the Timeline).
+// Next. The last step's Next goes to Try Jot, which is no step (no progress of
+// its own), and whose Next and Later both reach the Timeline.
 
 export const meta = () => [{ title: "Set up · Caretook" }];
 
@@ -41,16 +42,20 @@ export default function SetupLayout({ loaderData }: Route.ComponentProps) {
   const { id: groupId, userId } = useGroup();
   const live = useSetupFacts(groupId, userId);
   const facts = live?.setup ?? loaderData.facts;
-  const current = setupPageAt(useLocation().pathname);
+  const { pathname } = useLocation();
+  const current = setupPageAt(pathname);
+  const tryJot = onTryJot(pathname, groupId);
   const next = current && nextSetupPage(current);
-  const heading = current ? SETUP_STEP_META[current] : null;
+  const step = current && SETUP_STEP_META[current];
+  const title = tryJot ? TRY_JOT_TITLE : step?.title;
   const timeline = appUrls.timeline(groupId);
+  const afterSteps = current ? appUrls.setupJot(groupId) : timeline;
   return (
     <Page data-setup-page={current ?? ""}>
-      {heading && <PageHeader title={heading.title} description={heading.description} />}
+      {title && <PageHeader title={title} description={step?.description} />}
       <SetupProgress groupId={groupId} facts={facts} current={current} />
       <Outlet />
-      {!next && (
+      {tryJot && (
         <p>
           <Link to={appUrls.jotHelp(groupId)} className={LINK} data-setup-jot="">
             See what you can tell {JOT}
@@ -61,7 +66,7 @@ export default function SetupLayout({ loaderData }: Route.ComponentProps) {
         <Button to={timeline} variant="ghost" data-setup-later="">
           Later, take me to Caretook!
         </Button>
-        <Button to={next ? appUrls.setup(groupId, next) : timeline} variant="primary" data-setup-next="">
+        <Button to={next ? appUrls.setup(groupId, next) : afterSteps} variant="primary" data-setup-next="">
           Next
         </Button>
       </div>

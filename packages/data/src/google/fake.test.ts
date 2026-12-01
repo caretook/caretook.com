@@ -1,4 +1,5 @@
 import type { GoogleCalendarSession } from "./client";
+import type { FakeGoogleCalendar } from "./fake";
 
 import { describe, expect, it } from "vitest";
 import { isError } from "../errors";
@@ -142,5 +143,91 @@ describe("fakeGoogleCalendar", () => {
     google.failCalls(true);
     const down = await session.upsertEvent(calendarId, event("ctabc2", "entry:2"));
     expect(isError(down) && down.code).toBe("googleCalendar:failed");
+  });
+
+  describe("an account", () => {
+    /** A session on a new token of `account` (a new account with none). */
+    const sessionOn = async (
+      google: FakeGoogleCalendar,
+      opts: { account?: string; refreshToken: string },
+    ): Promise<GoogleCalendarSession> => {
+      await google.exchangeCode({ code: google.grant(opts), codeVerifier: "v" });
+      return (await google.refresh(opts.refreshToken)) as GoogleCalendarSession;
+    };
+    const codeOf = (result: unknown) => (isError(result) ? result.code : result);
+
+    it("deletes a calendar with its events, and again is done", async () => {
+      const { google, session, calendarId } = await connected();
+      await session.upsertEvent(calendarId, event("ctabc1", "entry:1"));
+      expect(await session.deleteCalendar(calendarId)).toBe(true);
+      expect(google.calendars()).toEqual([]);
+      expect(google.event(calendarId, "ctabc1")).toBeNull();
+      expect(codeOf(await session.listChanges(calendarId, null))).toBe("googleCalendar:notFound");
+      expect(await session.deleteCalendar(calendarId)).toBe(true);
+      expect(google.calls.deleteCalendar).toBe(2);
+    });
+
+    it("answers a delete of another account's calendar as done, and leaves it there", async () => {
+      const { google, session, calendarId } = await connected();
+      await session.upsertEvent(calendarId, event("ctabc1", "entry:1"));
+      const other = await sessionOn(google, { refreshToken: "1//fake-other" });
+      expect(await other.deleteCalendar(calendarId)).toBe(true);
+      expect(google.calendars().map((c) => c.id)).toEqual([calendarId]);
+      expect(google.events(calendarId)).toHaveLength(1);
+    });
+
+    it("deletes nothing on a refused token, or while that call fails", async () => {
+      const { google, session, calendarId, refreshToken } = await connected();
+      google.failCalls(true, "deleteCalendar");
+      expect(codeOf(await session.deleteCalendar(calendarId))).toBe("googleCalendar:failed");
+      expect(isError(await session.listChanges(calendarId, null))).toBe(false);
+      google.failCalls(false, "deleteCalendar");
+      google.failCalls(true);
+      expect(codeOf(await session.deleteCalendar(calendarId))).toBe("googleCalendar:failed");
+      google.failCalls(false);
+      google.revokeAccess(refreshToken);
+      expect(codeOf(await session.deleteCalendar(calendarId))).toBe("googleCalendar:revoked");
+      expect(google.calendars()).toHaveLength(1);
+      expect(google.calls.deleteCalendar).toBe(3);
+    });
+
+    it("shows its calendars to each of its tokens, and one revoke ends them all", async () => {
+      const google = fakeGoogleCalendar();
+      const one = await sessionOn(google, { account: "pat", refreshToken: "1//fake-one" });
+      const two = await sessionOn(google, { account: "pat", refreshToken: "1//fake-two" });
+      const other = await sessionOn(google, { refreshToken: "1//fake-other" });
+      const { id } = (await one.createCalendar({ summary: "Caretook: Pat", timeZone: "UTC" })) as {
+        id: string;
+      };
+      await one.upsertEvent(id, event("ctabc1", "entry:1"));
+      expect(await two.deleteEvent(id, "ctabc1")).toBe(true);
+      expect(google.events(id)).toEqual([]);
+
+      google.failCalls(true, "revoke");
+      expect(codeOf(await google.revoke("1//fake-two"))).toBe("googleCalendar:failed");
+      expect(isError(await one.listChanges(id, null))).toBe(false);
+      google.failCalls(false, "revoke");
+      expect(await google.revoke("1//fake-two")).toBe(true);
+      expect(google.revoked()).toEqual(["1//fake-two"]);
+      for (const session of [one, two])
+        expect(codeOf(await session.listChanges(id, null))).toBe("googleCalendar:revoked");
+      expect(codeOf(await google.refresh("1//fake-one"))).toBe("googleCalendar:revoked");
+      expect(codeOf(await other.listChanges(id, null))).toBe("googleCalendar:notFound");
+    });
+
+    it("keeps its calendars when it connects again, with a new token or the same one", async () => {
+      const google = fakeGoogleCalendar();
+      const one = await sessionOn(google, { refreshToken: "1//fake-one", account: "pat" });
+      const { id } = (await one.createCalendar({ summary: "Caretook: Pat", timeZone: "UTC" })) as {
+        id: string;
+      };
+      google.revokeAccess("1//fake-one");
+      const two = await sessionOn(google, { refreshToken: "1//fake-two", account: "pat" });
+      expect(isError(await two.listChanges(id, null))).toBe(false);
+      expect(codeOf(await google.refresh("1//fake-one"))).toBe("googleCalendar:revoked");
+      const again = await sessionOn(google, { refreshToken: "1//fake-one" });
+      expect(await again.deleteCalendar(id)).toBe(true);
+      expect(google.calendars()).toEqual([]);
+    });
   });
 });

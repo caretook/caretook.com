@@ -183,43 +183,18 @@ const rowFailures = (files: Files, exceptions: Record<string, string>): string[]
 };
 
 /** A device row still to be derived from its table. */
-const LATER = "code-health-16";
+const LATER = "code-health-17";
 const NOT_A_TABLE = "not a device-schema table";
 const CONVERTED = "converted values, not a device row";
 
 /** Rows still typed by hand, by declaring file and type name or reading file and `inline`, with why. */
 const EXCEPTIONS: Record<string, string> = {
-  "components/todos/useQuickAddChains.ts ParentLinkRow": LATER,
   "lib/app-shell/gettingStarted.sync.ts FactsRow": LATER,
   "lib/app-shell/unsavedChanges.sync.ts inline": CONVERTED,
   "lib/app-shell/unsavedChanges.ts UnsavedRecord": CONVERTED,
-  "lib/appointments/appointments.sync.ts inline": LATER,
-  "lib/appointments/series.sync.ts FullSeriesRow": LATER,
-  "lib/appointments/series.sync.ts SeriesRow": LATER,
-  "lib/appointments/series.sync.ts inline": LATER,
-  "lib/appointments/visitPrep.sync.ts inline": LATER,
-  "lib/assistant/easyMode.sync.ts EasySetupRow": LATER,
-  "lib/assistant/quickEntry.sync.ts inline": LATER,
-  "lib/assistant/quickEntrySuggestions.sync.ts PredictionRow": LATER,
-  "lib/calendars/detailsAllowed.sync.ts DetailsAllowedRow": LATER,
-  "lib/care-groups/assistantsSwitch.sync.ts AssistantsSwitchRow": LATER,
-  "lib/care-groups/assistantsSwitch.sync.ts MyAssistantsGroupRow": LATER,
-  "lib/care-groups/members.sync.ts MemberDetailRow": LATER,
-  "lib/care-groups/members.sync.ts inline": LATER,
-  "lib/live-notes/editors.sync.ts EditorsRow": LATER,
-  "lib/live-notes/editors.sync.ts LiveEditorsRow": LATER,
   "lib/live-notes/liveEntry.sync.ts ExistingRow": LATER,
   "lib/live-notes/liveEntry.sync.ts inline": LATER,
-  "lib/live-notes/notes.sync.ts NoteDocRow": LATER,
-  "lib/live-notes/notes.sync.ts inline": LATER,
   "lib/live-notes/titleSuggestions.ts TitleUse": CONVERTED,
-  "lib/profiles/recipientDetails.ts RecipientDetailsRow": LATER,
-  "lib/providers/entryProviders.ts EntryProviderLinkRow": LATER,
-  "lib/providers/otherGroupProviders.sync.ts OtherGroupRow": LATER,
-  "lib/providers/providers.sync.ts EntryRow": LATER,
-  "lib/providers/providers.sync.ts LinkHistoryRow": LATER,
-  "lib/providers/providers.sync.ts ProviderRow": LATER,
-  "lib/providers/providers.sync.ts inline": LATER,
   "lib/search/search.sync.ts ConditionSourceRow": LATER,
   "lib/search/search.sync.ts EntrySourceRow": LATER,
   "lib/search/search.sync.ts HitRow": NOT_A_TABLE,
@@ -230,9 +205,6 @@ const EXCEPTIONS: Record<string, string> = {
   "lib/search/searchTables.sync.ts inline": NOT_A_TABLE,
   "lib/sync/client.ts inline": NOT_A_TABLE,
   "lib/sync/uploader.ts inline": LATER,
-  "lib/timeline/entryMemberNames.sync.ts inline": LATER,
-  "lib/timeline/entryMembers.sync.ts inline": LATER,
-  "routes/app/groups/booklet/pages/timeline.tsx SymptomRow": LATER,
 };
 
 const app = new URL("../../", import.meta.url);

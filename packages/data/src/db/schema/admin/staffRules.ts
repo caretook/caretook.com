@@ -1,3 +1,5 @@
+import type { StaffRoleName } from "../../../constants/roles";
+
 import { z } from "zod";
 
 // What Caretook staff may do in /admin. Pure and client-safe: the
@@ -6,9 +8,10 @@ import { z } from "zod";
 // staff roles (`admin`, `support`) are allowed. Neither grants any care data:
 // group data is still decided by group membership alone (see PERMISSIONS).
 
-/** The global roles that count as staff. */
-export const STAFF_ROLE_NAMES = ["admin", "support"] as const;
-export type StaffRoleName = (typeof STAFF_ROLE_NAMES)[number];
+// Defined with the role names, where the pure domain can import them too
+// (it imports no value from this folder).
+export { STAFF_ROLE_NAMES, isStaff } from "../../../constants/roles";
+export type { StaffRoleName } from "../../../constants/roles";
 
 /** Roles staff can give an account through /admin and `pnpm admin:grant` (`member` removes staff access). */
 export const ASSIGNABLE_ROLE_NAMES = ["admin", "support", "member"] as const;
@@ -51,12 +54,6 @@ export const STAFF_CAPABILITIES = {
 
 export type StaffCapability = keyof typeof STAFF_CAPABILITIES;
 export const STAFF_CAPABILITY_NAMES = Object.keys(STAFF_CAPABILITIES) as StaffCapability[];
-
-const isStaffRoleName = (role: string): role is StaffRoleName => STAFF_ROLE_NAMES.some((r) => r === role);
-
-/** Whether any of `roleNames` (an AuthUser's, or a session user's role) is a staff role. */
-export const isStaff = (roleNames: readonly string[] | null | undefined) =>
-  !!roleNames?.some(isStaffRoleName);
 
 /** Whether `roleNames` grant `capability`. */
 export const staffCan = (roleNames: readonly string[] | null | undefined, capability: StaffCapability) => {

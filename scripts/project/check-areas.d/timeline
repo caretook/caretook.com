@@ -22,8 +22,6 @@ apps/web/app/routes/app/groups/timeline/new/  roundtrip
 apps/web/app/routes/app/groups/timeline/edit/  roundtrip
 apps/web/app/routes/app/groups/timeline/EntryForm.tsx roundtrip
 apps/web/app/routes/app/groups/timeline/EntryKindPicker.tsx roundtrip
-# The welcome.
-apps/web/app/routes/app/groups/timeline/TimelineWelcome.tsx first-sync invites
 apps/web/app/routes/app/groups/timeline/SymptomFields.tsx roundtrip
 apps/web/app/routes/app/groups/timeline/Vital* roundtrip
 apps/web/app/routes/app/groups/timeline/useEntryFormSave.ts roundtrip

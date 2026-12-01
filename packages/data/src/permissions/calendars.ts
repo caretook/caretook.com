@@ -50,4 +50,5 @@ export const CALENDARS_PERMISSIONS = {
   googleEventLinkSchema: SYSTEM_ONLY_SCHEMA,
   calendarSyncJobSchema: SYSTEM_ONLY_SCHEMA,
   googleOauthStateSchema: SYSTEM_ONLY_SCHEMA,
+  googleEndedAccessSchema: SYSTEM_ONLY_SCHEMA,
 } as const satisfies PartialPermissions;

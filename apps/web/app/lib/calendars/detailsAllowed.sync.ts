@@ -1,4 +1,5 @@
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow, careGroups } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
 import { useLiveQuery } from "../sync/index";
@@ -10,7 +11,7 @@ import { readRows } from "../timeline/timeline.sync";
 // follow another owner's change. Only owners change it, online, through
 // `calendars.group.setDetailsAllowed`.
 
-export type DetailsAllowedRow = { details_outside_allowed: number | null };
+export type DetailsAllowedRow = DeviceRow<typeof careGroups, "details_outside_allowed">;
 
 export const detailsAllowedQuery = (groupId: string): LocalQuery => ({
   sql: `SELECT details_outside_allowed FROM care_group WHERE id = ? LIMIT 1`,

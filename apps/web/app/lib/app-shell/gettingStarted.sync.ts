@@ -6,7 +6,7 @@ import { useMemo } from "react";
 import { useLiveQuery } from "../sync";
 import { fromLocalTimestamp } from "../timeline/timeline.sync";
 
-// The setup facts (the setup pages', the nudges' and the Timeline welcome's),
+// The setup facts (the setup pages', the nudges' and the welcome's),
 // from the device's synced copy, so steps tick themselves off offline and
 // when another member does the work: live for screens (`useSetupFacts`),
 // once for loaders (`readSetupFacts`).
@@ -63,7 +63,7 @@ const FACTS_SQL = `
     ) AS own_entry`;
 
 export type SetupFactsResult = {
-  /** When you joined (the Timeline welcome's window). */
+  /** When you joined (the welcome's window). */
   joinedAt: string | null;
   facts: Readonly<{
     /** An entry someone logged (not one written automatically with a medication or condition). */
@@ -98,13 +98,14 @@ const toResult = (row: FactsRow): SetupFactsResult => ({
 
 const factsParams = (groupId: string, userId: string) => [groupId, userId, ...SYSTEM_WRITTEN_KINDS];
 
-/** Until the query reports. Stable (useLiveQuery compares it). */
-const UNKNOWN: FactsRow[] = [];
-
 /** When you joined and what the group has set up; null until the device has answered. */
 export const useSetupFacts = (groupId: string, userId: string): SetupFactsResult | null => {
-  const params = useMemo(() => factsParams(groupId, userId), [groupId, userId]);
-  const [row] = useLiveQuery<FactsRow>(FACTS_SQL, params, UNKNOWN);
+  // `unknown` stands until the query reports: one array per group and person, so another group's facts never stay up.
+  const { params, unknown } = useMemo(
+    () => ({ params: factsParams(groupId, userId), unknown: [] as FactsRow[] }),
+    [groupId, userId],
+  );
+  const [row] = useLiveQuery<FactsRow>(FACTS_SQL, params, unknown);
   return useMemo(() => (row ? toResult(row) : null), [row]);
 };
 

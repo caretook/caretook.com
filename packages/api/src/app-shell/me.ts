@@ -1,5 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import {
+  appSettingService,
   avatarChoiceZSchema,
   readAvatarChoice,
   resolveDaySummaryMode,
@@ -14,6 +15,7 @@ import {
   userPreferencesZSchema,
   userService,
 } from "@caretook/data";
+import { twoFactorRequirement } from "@caretook/data/domain";
 import { z } from "zod";
 import { unwrap } from "../errors";
 import { authedProcedure } from "../procedures";
@@ -83,6 +85,16 @@ export const me = {
       if (name === null) throw new ORPCError("UNAUTHORIZED");
       return { name };
     }),
+
+  /**
+   * What two-factor sign-in asks of you (`none`, `grace` or `required`), and
+   * the date staff set, as it's stored (null: not required). Never refused
+   * for two-factor itself: it's how someone who must turn it on finds out.
+   */
+  twoFactor: authedProcedure.handler(async ({ context }) => {
+    const requiredFrom = (await appSettingService.getSetting("security.twoFactorRequiredFrom")) ?? null;
+    return { requirement: twoFactorRequirement(context.authUser, requiredFrom, new Date()), requiredFrom };
+  }),
 
   /** Your own contact details (profiles/profiles.ts). */
   ...profileMe,
