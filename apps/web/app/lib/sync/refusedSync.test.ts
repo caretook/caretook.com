@@ -16,7 +16,15 @@ const USER_KEY = "caretook:session-user";
 const OWNER_KEY = "caretook:sync-owner";
 const MINUTE = 60_000;
 
-const s = vi.hoisted(() => ({
+/** The stand-ins' state. */
+type State = {
+  getSession: ReturnType<typeof vi.fn>;
+  tokenStatus: number | "offline";
+  connector: unknown;
+  waiting: number;
+  disconnectAndClear: ReturnType<typeof vi.fn<() => Promise<void>>>;
+};
+const s = vi.hoisted((): State => ({
   getSession: vi.fn(),
   tokenStatus: 401,
   connector: null,
