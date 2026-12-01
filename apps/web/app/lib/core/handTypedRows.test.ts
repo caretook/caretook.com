@@ -169,16 +169,16 @@ const handTyped = (files: Files): string[] => {
   return [...found].sort();
 };
 
-/** What's wrong: rows typed by hand that no exception names, and exceptions that name none. */
+/** What's wrong: rows typed by hand that no exception names, and exceptions (but `LATER`) that name none. */
 const rowFailures = (files: Files, exceptions: Record<string, string>): string[] => {
   const found = handTyped(files);
   return [
     ...found
       .filter((name) => !Object.hasOwn(exceptions, name))
       .map((name) => `${name}: derive it from the device schema`),
-    ...Object.keys(exceptions)
-      .filter((name) => !found.includes(name))
-      .map((name) => `${name}: no longer typed by hand, so take it off EXCEPTIONS`),
+    ...Object.entries(exceptions)
+      .filter(([name, reason]) => reason !== LATER && !found.includes(name))
+      .map(([name]) => `${name}: no longer typed by hand, so take it off EXCEPTIONS`),
   ];
 };
 
@@ -366,5 +366,11 @@ describe("a raw query's row", () => {
     expect(reading(`readRows<DeviceRow<typeof todos, "id">>(db, q);`, {}, exceptions)).toEqual(
       Object.keys(exceptions),
     );
+  });
+
+  it("may be derived before its exception goes, only when the exception says it's to be", () => {
+    const derived = `type Row = DeviceRow<typeof todos, "id">;\nreadRows<Row>(db, q);`;
+    expect(reading(derived, {}, { [`${READING} Row`]: LATER })).toEqual([]);
+    expect(reading(derived, {}, { [`${READING} Row`]: CONVERTED })).toEqual([`${READING} Row`]);
   });
 });
