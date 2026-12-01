@@ -113,11 +113,11 @@ export function sectionCurrent(
 }
 
 /**
- * Whether the phone tab bar is hidden: outside the group, and on an entry's
- * page (`/entries/:id`, `/entries/new`), so the editor and the keyboard get
- * the whole screen.
+ * Whether the phone tab bar is hidden: on an entry's page (`/entries/:id`,
+ * `/entries/new`), so the editor and the keyboard get the whole screen. Which
+ * pages outside the group have a bar is the frame's (`useFrameGroup`).
  */
 export function isTabBarHidden(pathname: string, groupId: string): boolean {
   const subpath = groupSubpath(pathname, groupId);
-  return subpath === null || under(subpath, "/entries");
+  return subpath !== null && under(subpath, "/entries");
 }
