@@ -1,4 +1,4 @@
-import type { AssistantAction, DueDose, TimelineEntryContent } from "@caretook/data/schema";
+import type { AssistantAction, DoseDetails, BatchDose, TimelineEntryContent } from "@caretook/data/schema";
 import type { ActionResult, FieldIssue } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow } from "../sync/schema";
@@ -179,8 +179,8 @@ export const runActions = async (
   const now = nowTimestamp();
   const audit = { createdAt: now, updatedAt: now, createdBy: db.userId, updatedBy: db.userId };
   const planned: Rows[] = [];
-  // What the batch's passes have planned: a later one is planned with it.
-  const plannedDoses: DueDose[] = [];
+  // The doses the batch has planned, logged or a pass's: a later pass is planned with them.
+  const plannedDoses: BatchDose[] = [];
   for (const [index, input] of actions.entries()) {
     const parsed = assistantActionZSchema.safeParse(input);
     if (!parsed.success) {
@@ -218,6 +218,10 @@ export const runActions = async (
       const medication = row ? toMedication(row) : null;
       if (!medication || medication.deletedAt || medication.groupId !== groupId)
         return refuseAt("That medication is gone. It may have been deleted.", index);
+      plannedDoses.push({
+        occurredAt: content.data.occurredAt,
+        details: content.data.details as DoseDetails,
+      });
     }
     const providerIds =
       action.type === "addEvent" || action.type === "addNote" ? [...new Set(action.providerIds)] : [];
@@ -335,7 +339,7 @@ const passDoses = async (
   groupId: string,
   action: Extract<AssistantAction, { type: "givePass" }>,
   timeZone: string,
-  plannedDoses: DueDose[],
+  plannedDoses: BatchDose[],
 ): Promise<{ ok: true; rows: EntryInsert[] } | { ok: false; error: string; issues: FieldIssue[] }> => {
   const at = new Date(action.occurredAt);
   const future = futureRefusal("dose", action.occurredAt);
