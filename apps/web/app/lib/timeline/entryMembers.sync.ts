@@ -92,6 +92,12 @@ export const toEntryMemberLink = (row: EntryMemberRow): EntryMemberLink & { clai
   claimed: row.claimed === 1,
 });
 
+/** The row of a link, as `restoreMember` takes it. */
+export const fromEntryMemberLink = (
+  entryId: string,
+  { id, role, userId, name, claimed }: ReturnType<typeof toEntryMemberLink>,
+): EntryMemberRow => ({ id, entry_id: entryId, role, user_id: userId, name, claimed: claimed ? 1 : 0 });
+
 // ---------------------------------------------------------------------------
 // Writes
 // ---------------------------------------------------------------------------

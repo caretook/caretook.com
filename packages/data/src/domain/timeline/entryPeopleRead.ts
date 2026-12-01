@@ -11,7 +11,8 @@ export type OpenNeed = { role: EntryMemberRole; stored: EntryMemberRole };
  * `needed` are the roles marked, by the role read (to show) and as stored
  * (what a claim may name). `open` are those nobody fills, one per role read.
  * `holds` says whether a current member is in any role. The `links` come back
- * as given, and so do the `needs`. Without `canNeed` (an event past or
+ * as given, and so do the `needs`. `openWithout` are the stored needs nobody
+ * would fill less some rows (those a give-back deletes). Without `canNeed` (an event past or
  * cancelled, or needs not read yet) nothing is needed: no needs, none open.
  * Pass `memberIds` once the members are known; without them every account's
  * row reads as a member's (`peopleOf`), so don't show or `holds` before.
@@ -47,7 +48,17 @@ export const readEntryPeople = <Link extends EntryMemberLink & { claimed: boolea
       roles.some(({ people }) =>
         people.some((person) => person.type === "member" && person.userId === userId),
       ),
+    openWithout: (linkIds: readonly string[]) =>
+      openRoles(
+        entry,
+        given,
+        links.filter(({ id }) => !linkIds.includes(id)),
+        memberIds,
+      ),
     links,
     needs: given,
   };
 };
+
+/** The people on an entry and the roles it still needs, as `readEntryPeople` reads them. */
+export type EntryPeopleRead = ReturnType<typeof readEntryPeople>;

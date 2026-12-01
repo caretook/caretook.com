@@ -1,12 +1,11 @@
-import type { EntryPeople } from "@caretook/data/domain";
+import type { EntryPeopleRead, OpenNeed } from "@caretook/data/domain";
 import type { EntryMemberRole } from "@caretook/data/schema";
 import type { ActionResult } from "~/lib/core/api";
 import type { SyncDb } from "~/lib/sync";
-import type { EntryMemberRow } from "~/lib/timeline/entryMembers.sync";
-import type { OpenNeed } from "./useEntryPeople";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { ENTRY_MEMBER_ROLES } from "@caretook/data/schema";
+import { useState } from "react";
 import { toast } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
@@ -23,24 +22,22 @@ import { useClaimMoves } from "../claim";
  * each write by a stored one. Giving back a role read releases every row this
  * user claimed in it; a row a writer put them on with stays, and so do they.
  * It has Undo only when that leaves a stored role they released open again.
+ *
+ * `attempt` runs a write here: what it refuses, or a throw, is the `error`.
+ * `acted` once either was pressed (or `act` called).
  */
 export function useClaims({
   entryId,
-  roles,
-  rows,
-  openWithout,
+  read: { roles, links, openWithout },
   meId,
-  report,
 }: {
   entryId: string;
-  roles: readonly EntryPeople[];
-  rows: readonly EntryMemberRow[];
-  /** The stored needs nobody would fill, less these rows. */
-  openWithout: (linkIds: readonly string[]) => readonly EntryMemberRole[];
+  read: Pick<EntryPeopleRead, "roles" | "links" | "openWithout">;
   meId: string;
-  report: (res: { ok: boolean; error?: string }) => void;
 }) {
   const t = useText(entryMembersText);
+  const [acted, setActed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   /** This user in the role read, as rendered. */
   const mine = (role: EntryMemberRole) =>
@@ -50,7 +47,7 @@ export function useClaims({
   /** Their rows in it that they claimed themselves. */
   const claimedRows = (role: EntryMemberRole) => {
     const linkIds = mine(role)?.linkIds ?? [];
-    return rows.filter((row) => row.claimed === 1 && linkIds.includes(row.id));
+    return links.filter(({ id, claimed }) => claimed && linkIds.includes(id));
   };
   const { region, move } = useClaimMoves<EntryMemberRole>({
     shows: (role, claimed) => (claimed ? !!mine(role) : !claimedRows(role).length),
@@ -60,19 +57,36 @@ export function useClaims({
     ],
   });
 
+  /** A refusal shows in the region. An Undo may outlive it (a list dropped the row): then in a toast. */
+  const report = (refusal: string | null) => {
+    setError(refusal);
+    if (refusal && !region.current) toast({ message: refusal });
+  };
+  const attempt = async (run: () => Promise<ActionResult>): Promise<{ ok: boolean }> => {
+    try {
+      const res = await run();
+      report(res.ok ? null : res.error);
+      return res;
+    } catch (e) {
+      console.error("Couldn't save the change of who's on the entry", e);
+      report(t("claim.failed"));
+      return { ok: false };
+    }
+  };
   /** Claim `stored` (one) or release them, as one move of the role they read as. */
   const write = (db: SyncDb, role: EntryMemberRole, stored: readonly EntryMemberRole[], claimed: boolean) =>
-    move(role, claimed, async () => {
-      let res: ActionResult = { ok: true };
-      for (const one of stored) {
-        res = await (claimed ? claimRole : releaseRole)(db, entryId, one);
-        if (!res.ok) break;
-      }
-      report(res);
-      return res;
-    });
+    move(role, claimed, () =>
+      attempt(async () => {
+        for (const one of stored) {
+          const res = await (claimed ? claimRole : releaseRole)(db, entryId, one);
+          if (!res.ok) return res;
+        }
+        return { ok: true };
+      }),
+    );
   const claim = async ({ role, stored }: OpenNeed) => {
     const db = getSync();
+    setActed(true);
     if (!(await write(db, role, [stored], true))) return;
     toast({
       message: t("claim.claimed", { role: t(`roles.${role}`) }),
@@ -82,6 +96,7 @@ export function useClaims({
   };
   const release = async (role: EntryMemberRole) => {
     const db = getSync();
+    setActed(true);
     const theirs = claimedRows(role);
     const released = ENTRY_MEMBER_ROLES.filter((one) => theirs.some((row) => row.role === one));
     // Worked out from these rows: the rendered ones lag the write.
@@ -95,6 +110,10 @@ export function useClaims({
   };
   return {
     region,
+    acted,
+    error,
+    act: () => setActed(true),
+    attempt,
     claim: (need: OpenNeed) => void claim(need),
     release: (role: EntryMemberRole) => void release(role),
   };
