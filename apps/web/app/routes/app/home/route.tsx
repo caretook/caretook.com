@@ -19,6 +19,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useLiveQuery, waitForFirstSync } from "~/lib/sync";
 import { myGroupsQuery, readRows, toMyGroup } from "~/lib/timeline/timeline.sync";
 import { loadMyRequests, PendingRequests, WITHDRAW_INTENT, withdrawRequest } from "./PendingRequests";
+import { FOR_USER_FIELD } from "../settings/account/refusedFor";
 import { NewGroupLink } from "./NewGroupLink";
 
 export function meta({}: Route.MetaArgs) {
@@ -33,13 +34,13 @@ export function meta({}: Route.MetaArgs) {
 // `?groups=1` (`appUrls.groupList`) always shows the list: easy mode has no
 // group menu, so it's how a member there reaches their other groups.
 export async function clientLoader({ request, context }: Route.ClientLoaderArgs) {
-  const { db } = context.get(sessionContext);
+  const { db, user } = context.get(sessionContext);
   const synced = await waitForFirstSync(db);
   const rows = await readRows<GroupRow>(db, myGroupsQuery(db.userId));
   const listed = new URL(request.url).searchParams.has(GROUP_LIST_PARAM);
   const home = listed ? null : resolveHomeGroup({ groups: rows, remembered: rememberedGroup(db.userId) });
   if (home) throw redirect(appUrls.timeline(home));
-  return { userId: db.userId, rows, synced, requests: await loadMyRequests() };
+  return { userId: db.userId, rows, synced, forUser: user.id, requests: await loadMyRequests(user.id) };
 }
 
 // The only write here: withdrawing a waiting request (online, through the
@@ -49,7 +50,7 @@ export async function clientAction({ request }: Route.ClientActionArgs) {
   const requestId = formString(form, "requestId");
   if (form.get("intent") !== WITHDRAW_INTENT || !requestId)
     return { ok: false as const, error: textOf(groupPages)("home.failed"), issues: [] };
-  return withdrawRequest(requestId);
+  return withdrawRequest(requestId, formString(form, FOR_USER_FIELD));
 }
 
 /**
@@ -84,7 +85,13 @@ export default function AppHome({ loaderData }: Route.ComponentProps) {
           {t("home.lostGroup")}
         </Notice>
       )}
-      <PendingRequests requests={loaderData.requests} groupIds={groups.map((g) => g.id)} />
+      {/* Another user's requests are another list: no confirm for the last one's is left open. */}
+      <PendingRequests
+        key={loaderData.forUser}
+        userId={loaderData.forUser}
+        requests={loaderData.requests}
+        groupIds={groups.map((g) => g.id)}
+      />
       {groups.length === 0 ? (
         <EmptyState>{t("home.empty")}</EmptyState>
       ) : (

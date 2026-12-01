@@ -82,8 +82,8 @@ export const signOutOnServer = async (
   setPending((await tellServer(userId)) === "unreached" ? { sessionId, userId } : false);
 };
 
-/** Whose session the cookie holds now: `{ id }` (`null` for none), or `unknown` with no answer. */
-const cookieSession = async (): Promise<{ id: string | null } | "unknown"> => {
+/** Whose session the cookie holds now: `{ id, userId }` (`null` for none), or `unknown` with no answer. */
+export const cookieSession = async (): Promise<{ id: string | null; userId: string | null } | "unknown"> => {
   const answer = await withTimeout(
     authClient.getSession({ query: { disableCookieCache: true } }).catch(() => null),
     NETWORK_ANSWER_MS,
@@ -91,8 +91,8 @@ const cookieSession = async (): Promise<{ id: string | null } | "unknown"> => {
   );
   if (!answer) return "unknown";
   const outcome = sessionOutcome(answer);
-  if (outcome.kind === "ok") return { id: outcome.data.session.id };
-  return outcome.kind === "signedOut" ? { id: null } : "unknown";
+  if (outcome.kind === "ok") return { id: outcome.data.session.id, userId: outcome.data.user.id };
+  return outcome.kind === "signedOut" ? { id: null, userId: null } : "unknown";
 };
 
 /**

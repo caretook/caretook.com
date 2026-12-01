@@ -1,7 +1,7 @@
 import type { DeviceRoute } from "../../../../test/device";
 
 import { ATTESTATION_TEXT, CONSENT_TEXT, SHARED_WITH_MEMBERS } from "@caretook/data/schema";
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { apiCalls, refusal } from "../../../../test/api";
 import { renderWithDevice } from "../../../../test/device";
@@ -9,6 +9,7 @@ import { found } from "../../../../test/found";
 import { authMessages } from "~/lib/auth/authMessages";
 import { inviteTitle, inviteView, invitedLine, LINK_APPROVAL_NOTE, roleMeaning } from "./invitePage";
 import * as invite from "./route";
+import * as signOutRoute from "../../sign-out";
 import { labelled } from "../../../../test/required";
 import { LEGAL_REQUIRED_MESSAGE } from "@caretook/data/domain";
 
@@ -35,6 +36,7 @@ const ROUTES: DeviceRoute[] = [
   { path: "/invite/:token", module: invite },
   { path: "/verify-email", module: stubPage("Confirm your email") },
   { path: "/sign-in", module: stubPage("Sign in") },
+  { path: "/sign-out", module: signOutRoute },
   { path: "/app", id: "home", module: stubPage("Your care groups") },
 ];
 
@@ -51,7 +53,7 @@ const linkInvite = { ...emailInvite, kind: "link", role: "viewer", email: null }
 
 type Api = Record<string, (input: unknown) => unknown>;
 const signedIn = (email: string): Api => ({
-  "/api/auth/get-session": () => ({ user: { email, name: "Someone" }, session: {} }),
+  "/api/auth/get-session": () => ({ user: { id: `id of ${email}`, email, name: "Someone" }, session: {} }),
 });
 
 const open = (api: Api) => renderWithDevice({ route: ROUTES, url: PATH, role: null, api });
@@ -419,6 +421,55 @@ describe("an email invite, signed in as someone else", () => {
     const signOut = page.getByRole("button", { name: "Sign out" }).element().closest("form")!;
     expect(signOut.getAttribute("action")).toBe("/sign-out");
     expect(signOut.querySelector<HTMLInputElement>('input[name="redirectTo"]')?.value).toBe(PATH);
+    expect(signOut.querySelector<HTMLInputElement>('input[name="userId"]')?.value).toBe(
+      "id of existing@example.com",
+    );
+  });
+
+  describe("on a stale tab, someone else signed in since", () => {
+    const FIRST = "first@example.com";
+    /** The stale page with the real /sign-out: `second`'s session and copy are the device's now. */
+    const pressed = async (second: string) => {
+      const calls = apiCalls();
+      let email = FIRST;
+      const device = await open(
+        calls.record({
+          "invite.preview": () => emailInvite,
+          "/api/auth/get-session": () => signedIn(email)["/api/auth/get-session"]!(null),
+          "/api/auth/sign-out": () => ({ success: true }),
+        }),
+      );
+      const owner = localStorage.getItem("caretook:sync-owner");
+      onTestFinished(() => {
+        if (owner === null) localStorage.removeItem("caretook:sync-owner");
+        else localStorage.setItem("caretook:sync-owner", owner);
+      });
+      const button = page.getByRole("button", { name: "Sign out" });
+      await expect.element(button).toBeVisible();
+      email = second;
+      localStorage.setItem("caretook:sync-owner", `id of ${second}`);
+      await userEvent.click(button);
+      return { calls, device };
+    };
+    const untouched = async ({ calls, device }: Awaited<ReturnType<typeof pressed>>, second: string) => {
+      await expect.poll(device.location).toBe(PATH);
+      expect(calls.of("/api/auth/sign-out")).toEqual([]);
+      expect(localStorage.getItem("caretook:sync-owner")).toBe(`id of ${second}`);
+    };
+
+    test("the page stays on the invite, says who is signed in now, and their session stays", async () => {
+      const world = await pressed("second@example.com");
+      await expect.element(page.getByText("second@example.com")).toBeVisible();
+      await expect.element(page.getByText(FIRST)).not.toBeInTheDocument();
+      await untouched(world, "second@example.com");
+    });
+
+    test("the invite theirs, joining says whose account it would be", async () => {
+      const world = await pressed(emailInvite.email);
+      await expect.element(page.getByText(`You're signed in as ${emailInvite.email}.`)).toBeVisible();
+      expect(form("accept")).not.toBeNull();
+      await untouched(world, emailInvite.email);
+    });
   });
 
   test("a link is for anyone: no wrong-account view", async () => {
