@@ -1267,18 +1267,26 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
       errors.slice(0, 5).join(" | ").slice(0, 800),
     );
   } finally {
+    // A refused statement (psql prints its error) mustn't skip the ones after it.
+    const tidy = (sql) => {
+      try {
+        psql(sql);
+      } catch {
+        // Best effort.
+      }
+    };
     try {
-      if (viewerTodo) psql(reopenViewerTodoSql);
-      if (viewerStep) psql(reopenStepSql);
-      psql(`UPDATE "user" SET avatar_color = NULL, avatar_icon = NULL WHERE id = '${memberId}'`);
-      psql(
+      if (viewerTodo) tidy(reopenViewerTodoSql);
+      if (viewerStep) tidy(reopenStepSql);
+      tidy(`UPDATE "user" SET avatar_color = NULL, avatar_icon = NULL WHERE id = '${memberId}'`);
+      tidy(
         `UPDATE timeline_entry SET deleted_at = now() WHERE details->>'name' LIKE '${tag}%' AND deleted_at IS NULL`,
       );
-      psql(
+      tidy(
         `UPDATE timeline_entry SET deleted_at = now() WHERE title LIKE '${tag} via%' AND deleted_at IS NULL`,
       );
-      psql(`DELETE FROM oauth_client WHERE name = 'Claude ${tag}'`);
-      psql(`DELETE FROM "user" WHERE email = '${removedEmail}'`);
+      tidy(`DELETE FROM oauth_client WHERE name = 'Claude ${tag}'`);
+      tidy(`DELETE FROM "user" WHERE email = '${removedEmail}'`);
       // A run that died with device A's uploads queued: let them land first,
       // so no matrix row reaches the server after its cleanup (B-862).
       // (A page with no database open has nothing to wait for.)
@@ -1290,9 +1298,9 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
           ),
         10_000,
       );
-      psql(cleanupSql(matrix, recordedAt));
+      tidy(cleanupSql(matrix, recordedAt));
       // And by the run's tag, for a row whose writer died before giving its id.
-      psql(
+      tidy(
         [
           ["provider", "name"],
           ["medication", "name"],
@@ -1312,27 +1320,29 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
           )
           .join(";\n"),
       );
-      // The run's symptom names in the catalog (rows are never soft-deleted), any case.
-      psql(
-        `UPDATE timeline_entry SET deleted_at = coalesce(deleted_at, now()), symptom_type_id = NULL WHERE group_id = '${DEV_FAMILY}' AND details->>'name' ILIKE '${tag}%';
-         DELETE FROM symptom_type WHERE group_id = '${DEV_FAMILY}' AND name ILIKE '${tag}%'`,
+      // The run's symptom names in the catalog (rows are never soft-deleted), any case. Entries are
+      // found by the type too: a deleted one keeps its type but has lost its name (details are scrubbed).
+      const tagTypes = `symptom_type WHERE group_id = '${DEV_FAMILY}' AND name ILIKE '${tag}%'`;
+      tidy(
+        `UPDATE timeline_entry SET deleted_at = coalesce(deleted_at, now()), symptom_type_id = NULL WHERE group_id = '${DEV_FAMILY}' AND (details->>'name' ILIKE '${tag}%' OR symptom_type_id IN (SELECT id FROM ${tagTypes}));
+         DELETE FROM ${tagTypes}`,
       );
       // 3a''s tag and its link (tags are never soft-deleted).
-      psql(
+      tidy(
         `DELETE FROM record_tag WHERE tag_id IN (SELECT id FROM tag WHERE group_id = '${DEV_FAMILY}' AND name ILIKE '${tag} same tag');
          DELETE FROM tag WHERE group_id = '${DEV_FAMILY}' AND name ILIKE '${tag} same tag'`,
       );
-      psql(writerCleanupSql({ timeline_entry: matrix.ids.entry }));
-      psql(
+      tidy(writerCleanupSql({ timeline_entry: matrix.ids.entry }));
+      tidy(
         `UPDATE timeline_entry SET deleted_at = now() WHERE title LIKE '${tag} resched%' AND deleted_at IS NULL`,
       );
       // The series and its visits (both halves of the split).
-      psql(
+      tidy(
         `UPDATE timeline_entry SET deleted_at = now() WHERE title LIKE '${tag} series%' AND deleted_at IS NULL;
          UPDATE appointment_series SET deleted_at = now() WHERE title LIKE '${tag} series%' AND deleted_at IS NULL`,
       );
-      psql(`UPDATE todo SET deleted_at = now() WHERE title LIKE '${tag}%' AND deleted_at IS NULL`);
-      psql(
+      tidy(`UPDATE todo SET deleted_at = now() WHERE title LIKE '${tag}%' AND deleted_at IS NULL`);
+      tidy(
         `UPDATE care_group_member SET role = 'caretaker' WHERE group_id = '${DEV_FAMILY}' AND user_id = '${caretakerId}' AND role <> 'caretaker'`,
       );
     } catch {
