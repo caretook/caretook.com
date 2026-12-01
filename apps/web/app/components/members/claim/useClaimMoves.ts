@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 /** A write of this device's user taking what `key` names (`claimed`) or giving it back. */
 type Move<Key extends string> = { key: Key; claimed: boolean };
@@ -17,11 +17,18 @@ type Move<Key extends string> = { key: Key; claimed: boolean };
 export function useClaimMoves<Key extends string>({
   shows,
   targets,
+  onGone,
 }: {
   /** Whether the rendered rows look as this write leaves them. */
   shows: (key: Key, claimed: boolean) => boolean;
   /** Where focus goes after a write, by selector in the region, the first choice first. */
   targets: (key: Key) => readonly string[];
+  /**
+   * The region is about to go (still in the page) before its rows showed a
+   * write, and focus goes with it: a list whose filter drops the row moves
+   * focus on from here.
+   */
+  onGone?: (region: HTMLElement) => void;
 }) {
   const region = useRef<HTMLDivElement>(null);
   const moves = useRef<Move<Key>[]>([]);
@@ -74,6 +81,17 @@ export function useClaimMoves<Key extends string>({
     };
     look.current();
   });
+
+  const gone = useRef<() => void>(() => undefined);
+  useLayoutEffect(() => {
+    gone.current = () => {
+      const within = region.current;
+      const at = document.activeElement;
+      const free = !at || at === document.body || within?.contains(at);
+      if (within && free && moves.current.length) onGone?.(within);
+    };
+  });
+  useLayoutEffect(() => () => gone.current(), []);
 
   /** Run `write`, a claim or a release of `key`, and see to focus; whether it was stored. */
   const move = async (key: Key, claimed: boolean, write: () => Promise<{ ok: boolean }>) => {

@@ -96,7 +96,8 @@ describe("todos on the Planner tab", () => {
     expect(late.dataset.todoState).toBe("overdue");
     expect(late.querySelector("[data-when]")?.textContent).toBe("Overdue");
     expect(late.querySelector("[data-todo-due]")?.textContent).toBe("Overdue · 2 days");
-    expect(late.querySelector("[data-todo-assignee]")?.textContent).toBe("Unassigned");
+    expect(late.querySelector("[data-todo-assignee]")).toBeNull();
+    expect(late.querySelector("[data-claim]")).not.toBeNull();
     expect(rowOf(MINE)?.querySelector("[data-when]")?.textContent).toBe("All day");
     expect(rowOf(MINE)?.querySelector("[data-todo-assignee]")?.textContent).toBe("you");
     expect(rowOf(SAMS)?.querySelector("[data-todo-assignee]")?.textContent).toBe("Sam Okafor");

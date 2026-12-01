@@ -6,6 +6,7 @@ import { todos as todoText } from "@caretook/data/i18n";
 import { ListTodo, UserRound } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { QuickTags } from "~/components/tags";
+import { TodoClaim } from "./TodoClaim";
 import { TodoMenu } from "./TodoMenu";
 import { TodoRepeatMark } from "./TodoRepeatMark";
 import { TodoTick } from "./TodoTick";
@@ -47,7 +48,9 @@ import {
  * Edit, Reopen, Delete; B-1022), right of the add-subtask button with the
  * row's gap between them. Not on a `context` row (it only places a branch),
  * nor the `card` and `easy` looks: a card is the Planner's Upcoming, whose
- * events open their own pages to change, and easy roles don't edit.
+ * events open their own pages to change, and easy roles don't edit. Where
+ * rows have ticks (`onTick`), the `list` and `card` looks show `TodoClaim` in
+ * the assignee chip's place, for any role.
  */
 /**
  * How a row looks per place: `list` (the Todos and todo pages), `card` (a
@@ -170,6 +173,14 @@ export function TodoRow({
       {label}
     </Badge>
   );
+  const withClaim = (badge: ReactNode) =>
+    onTick && !context ? (
+      <TodoClaim todo={todo} nameOf={nameOf} compact>
+        {badge}
+      </TodoClaim>
+    ) : (
+      badge
+    );
 
   if (look === "card") {
     const overdue = state === "overdue";
@@ -177,7 +188,7 @@ export function TodoRow({
     const chips = tags("mt-0.5");
     // A long name wraps inside the side column rather than squeezing the title.
     const sideBadge = assigneeBadge(
-      "mt-auto h-auto max-w-full py-0.5 [&>svg]:shrink-0",
+      "h-auto max-w-full py-0.5 [&>svg]:shrink-0",
       <span className="min-w-0 break-words">{assignee.label}</span>,
     );
     return (
@@ -235,8 +246,12 @@ export function TodoRow({
               </p>
             )}
           </div>
-          <div className="flex max-w-[8rem] flex-col items-end" data-todo-side>
-            {sideBadge}
+          {/* Above the card's link for the claim's buttons alone: the rest of the column opens the card. */}
+          <div
+            className="pointer-events-none relative z-10 flex max-w-[8rem] flex-col items-end justify-end [&_button]:pointer-events-auto"
+            data-todo-side
+          >
+            {withClaim(sideBadge)}
           </div>
         </div>
         {children}
@@ -307,7 +322,7 @@ export function TodoRow({
               {titleText}
             </Link>,
           )}
-          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
             {line && (
               <span className={state === "overdue" ? "text-error-ink" : "text-muted"} data-todo-due>
                 {line}
@@ -315,9 +330,9 @@ export function TodoRow({
             )}
             <TodoRepeatMark todo={todo} className="text-muted" />
             <TodoProgressMark progress={progress} className="text-muted" />
-            {badge}
+            {withClaim(badge)}
             <ViaTag via={todo.via} />
-          </p>
+          </div>
           {footer}
           <TodoPartOf groupId={group.id} parent={parent} className="text-muted mt-0.5 block text-sm" />
           {chips}
