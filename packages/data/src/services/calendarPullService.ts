@@ -510,11 +510,14 @@ const claimDue = (now: Date, limit: number) => {
     .orderBy(sql`${connection.lastPulledAt} NULLS FIRST`)
     .limit(limit)
     .for("update", { skipLocked: true });
-  return db
-    .update(connection)
-    .set({ lastPulledAt: now.toISOString(), updatedBy: SYSTEM })
-    .where(inArray(connection.id, candidates))
-    .returning();
+  return (
+    db
+      .update(connection)
+      .set({ lastPulledAt: now.toISOString(), updatedBy: SYSTEM })
+      // An array, not IN: a plan that reruns an IN subquery locks past the limit.
+      .where(sql`${connection.id} = ANY(ARRAY(${candidates}))`)
+      .returning()
+  );
 };
 
 /**
