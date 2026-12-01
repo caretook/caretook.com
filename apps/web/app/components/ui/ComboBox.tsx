@@ -3,7 +3,7 @@ import type { FieldControl } from "./fieldIds";
 
 import type { RefObject } from "react";
 
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   ComboBox as AriaComboBox,
   ComboBoxStateContext,
@@ -105,9 +105,14 @@ export function ComboBox({
   const t = useText(common);
   const open = useRef(false);
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (focusOnMount) input.current?.focus();
-  }, [focusOnMount]);
+  // Focused by the combo box itself (as it appears, or on `reopenOn`): it opens the list,
+  // once the focus's own scroll is past (`OpenAfterScroll`), so focus alone doesn't meanwhile.
+  const [placing, setPlacing] = useState(focusOnMount ? { opens: opensOn === "focus" } : null);
+  const [lastReopen, setLastReopen] = useState(() => reopenOn);
+  if (!Object.is(lastReopen, reopenOn)) {
+    setLastReopen(() => reopenOn);
+    setPlacing({ opens: true });
+  }
   const typed = inputValue.trim();
   const create = onCreate && typed ? { id: CREATE, label: createLabel ? createLabel(typed) : typed } : null;
   // Typing mode: an empty field has no list, so React Aria closes it (and
@@ -158,7 +163,7 @@ export function ComboBox({
       onOpenChange={(isOpen) => {
         open.current = isOpen;
       }}
-      menuTrigger={opensOn === "focus" ? "focus" : "input"}
+      menuTrigger={opensOn === "focus" && !placing ? "focus" : "input"}
       allowsCustomValue
       allowsEmptyCollection={listed}
       className="w-full"
@@ -173,13 +178,14 @@ export function ComboBox({
         }}
         onPointerDown={wake}
         onKeyDown={(e) => {
+          if (e.key === "Escape") setPlacing(null);
           if (e.key === "Escape" && !open.current) onClose?.("escape");
           if (e.key === "ArrowDown" || e.key === "ArrowUp") wake();
         }}
         className="input input-sm w-full"
         {...control}
       />
-      <Reopen on={reopenOn} input={input} listed={listed} />
+      <OpenAfterScroll placing={placing} input={input} listed={listed} onDone={() => setPlacing(null)} />
       <Reopen on={woken} input={input} listed={listed} />
       <CloseWhen quiet={quiet} />
       <AriaPopover
@@ -209,6 +215,37 @@ export function ComboBox({
       </AriaPopover>
     </AriaComboBox>
   );
+}
+
+/**
+ * Inside the combo box: focus the field when `placing`, and open its list on
+ * the next frame, if it still has focus. Focus scrolls the field into view at
+ * once, but that scroll's event comes with the next frame, just before its
+ * animation callbacks, and React Aria closes an open list on it.
+ */
+function OpenAfterScroll({
+  placing,
+  input,
+  listed,
+  onDone,
+}: {
+  placing: { opens: boolean } | null;
+  input: RefObject<HTMLInputElement | null>;
+  listed: boolean;
+  onDone: () => void;
+}) {
+  const state = useContext(ComboBoxStateContext);
+  const show = useEffectEvent(() => {
+    if (placing?.opens && listed && document.activeElement === input.current) state?.open(null, "manual");
+    onDone();
+  });
+  useEffect(() => {
+    if (!placing) return;
+    input.current?.focus();
+    const frame = requestAnimationFrame(() => show());
+    return () => cancelAnimationFrame(frame);
+  }, [placing, input]);
+  return null;
 }
 
 /** Inside the combo box, so it can reach its state: focus the field and open the list when `on` changes. */

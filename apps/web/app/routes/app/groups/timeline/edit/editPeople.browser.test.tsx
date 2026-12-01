@@ -155,6 +155,29 @@ test("a vital does the same with Measured", async () => {
   expect((await device.queued()).some((w) => w.type === "timeline_entry")).toBe(false);
 });
 
+test("Change at the sheet's bottom edge shows every choice, though its field scrolls the sheet", async () => {
+  // Enough readings and people that the sheet is taller than the phone, above Change and below it.
+  const names = Array.from({ length: 16 }, (_, i) => `Cousin Marigold Fennimore ${i + 1}`);
+  const readings = [
+    { type: "bloodPressure", systolic: 128, diastolic: 82 },
+    ...["heartRate", "oxygenSaturation", "temperature", "weight"].map((type) => ({ type, value: 60 })),
+    ...["respiratoryRate", "bloodGlucose"].map((type) => ({ type, value: 20 })),
+  ];
+  const vital = fx.vital({ occurredAt: hoursAgo(2), readings } as never);
+  await open(vital, {
+    fixtures: [vital, ...names.map((name) => entryMember(vital.id, "with", { name }))],
+  });
+  await expect.poll(() => chips().with?.length).toBe(names.length);
+  const button = await found(CHANGE);
+  button.scrollIntoView({ block: "end" });
+  const before = SHEET()?.scrollTop ?? 0;
+  expect(before).toBeGreaterThan(0);
+  await userEvent.click(button);
+  await focused();
+  await expect.element(page.getByRole("option", { name: "Sam Okafor", exact: true })).toBeVisible();
+  expect(SHEET()?.scrollTop).toBeGreaterThan(before);
+});
+
 describe("the sheet's own changes", () => {
   test("people changes alone close without asking", async () => {
     await open(DOSE);
