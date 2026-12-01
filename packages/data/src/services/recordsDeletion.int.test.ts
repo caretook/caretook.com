@@ -160,23 +160,25 @@ describe("deleteEntriesOf", () => {
     const { group: second } = await createGroup(await createUser("rd-owner"), [
       { user: me.user, role: "caretaker" },
     ]);
-    const made: Record<string, { id: string }>[] = [];
+    const made: (Awaited<ReturnType<typeof logEach>> & { medicationId: string })[] = [];
     for (const groupId of [w.groupId, second.id]) {
       const medication = await addMedication(me, groupId, "Metformin");
-      made.push(await logEach(me, groupId, medication.id));
+      made.push({ ...(await logEach(me, groupId, medication.id)), medicationId: medication.id });
     }
     await leave(me, second.id);
 
     expect(await deleteEntriesOf(me)).toBe(10);
 
-    for (const { note, event, dose, vital, symptom } of made) {
-      for (const entry of [note!, event!, dose!, vital!, symptom!])
+    for (const { note, event, dose, vital, symptom, medicationId } of made) {
+      for (const entry of [note, event, dose, vital, symptom])
         expect(await rowOf(entry.id)).toMatchObject({ ...GONE, updatedBy: SYSTEM_USER.id });
-      for (const entry of [vital!, symptom!, dose!])
-        expect(JSON.stringify((await rowOf(entry.id)).details)).not.toMatch(/72|Knee|tablet/);
-      const document = await documentOf(note!.id);
+      // Compared whole: a pattern could match a random id. A dose keeps what a schedule's history needs.
+      expect((await rowOf(vital.id)).details).toBeNull();
+      expect((await rowOf(symptom.id)).details).toBeNull();
+      expect((await rowOf(dose.id)).details).toEqual({ medicationId, status: "given" });
+      const document = await documentOf(note.id);
       expect(document).toMatchObject({ text: "", snapshot: null });
-      expect(await getDb().$count(noteUpdateSchema, eq(noteUpdateSchema.documentId, note!.id))).toBe(0);
+      expect(await getDb().$count(noteUpdateSchema, eq(noteUpdateSchema.documentId, note.id))).toBe(0);
     }
     // Nothing is left to delete.
     expect(await deleteEntriesOf(me)).toBe(0);
