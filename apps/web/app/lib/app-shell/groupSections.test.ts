@@ -135,8 +135,8 @@ describe("isTabBarHidden", () => {
     expect(isTabBarHidden(`${base}/entries/new`, G)).toBe(true);
     expect(isTabBarHidden(`${base}/entries`, G)).toBe(true);
   });
-  it("hides it outside the group", () => {
-    expect(isTabBarHidden(appUrls.home(), G)).toBe(true);
-    expect(isTabBarHidden(appUrls.settings(), G)).toBe(true);
+  it("shows it on the settings pages, outside the group", () => {
+    expect(isTabBarHidden(appUrls.settings(), G)).toBe(false);
+    expect(isTabBarHidden(appUrls.settings("units"), G)).toBe(false);
   });
 });

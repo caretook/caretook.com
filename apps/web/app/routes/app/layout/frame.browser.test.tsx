@@ -139,18 +139,15 @@ describe("the user menu", () => {
     await expect.poll(active).toBe(userButton().element());
   });
 
-  test("a tap on Settings opens /app/settings, which keeps the header and has no group menu", async () => {
+  // The rest of the settings pages' frame: settingsFrame.browser.test.tsx.
+  test("a tap on Settings opens /app/settings, which keeps the header and its group menu", async () => {
     const device = await open();
     await userEvent.click(userButton());
     await userEvent.click(page.getByRole("menuitem", { name: "Settings" }));
     await expect.poll(device.location).toBe("/app/settings");
     await expect.element(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
     await expect.element(userButton()).toBeVisible();
-    expect(groupButton().query()).toBeNull();
-    const group = header().querySelector('[data-region="group"]');
-    expect(group?.querySelector('[data-logo-part="name"]')?.textContent).toBe("Caretook");
-    expect(group?.querySelector('[data-logo-part="tagline"]')?.textContent).not.toBe("");
-    expect(document.querySelector(TAB_BAR)).toBeNull();
+    await expect.element(groupButton()).toHaveTextContent("Grandma June");
   });
 });
 
