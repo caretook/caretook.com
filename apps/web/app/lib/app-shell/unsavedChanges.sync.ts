@@ -1,5 +1,7 @@
 import type { UnsavedRecord } from "./unsavedChanges";
 import type { SyncDb } from "~/lib/sync";
+import type { DeviceRow, unsavedChanges } from "~/lib/sync/schema";
+import type { Filled } from "~/lib/sync/deviceRow";
 import type { UploadCall, UploadOp } from "~/lib/sync/uploader";
 
 import { SYNC_WRITE_LIMIT } from "@caretook/data/domain";
@@ -38,6 +40,7 @@ type SetAside = {
   rowId: string;
   op: UploadOp["op"];
   data: string | null;
+  lineKey: string;
   writeId: number | null;
   writeSeq: number | null;
   metadata: string | null;
@@ -59,17 +62,25 @@ const parseData = (data: string | null): Record<string, unknown> | null => {
 };
 
 /**
- * The records as requests, the uploader's way: whole writes (a run sharing a
- * write id; none: its own) up to UPLOAD_BATCH ops, or one write alone up to
- * SYNC_WRITE_LIMIT.
+ * Records in write order, as writes: a run sharing a write id (none: its own),
+ * in its op order even where a write's records were given different times.
  */
-const requestsOf = (records: SetAside[]) => {
-  const writes: SetAside[][] = [];
+const writesOf = <R extends Pick<SetAside, "writeId" | "writeSeq">>(records: readonly R[]): R[][] => {
+  const writes: R[][] = [];
   for (const record of records) {
     const last = writes.at(-1);
     if (last && record.writeId !== null && last[0]!.writeId === record.writeId) last.push(record);
     else writes.push([record]);
   }
+  for (const write of writes) write.sort((a, b) => (a.writeSeq ?? 0) - (b.writeSeq ?? 0));
+  return writes;
+};
+
+/**
+ * The writes as requests, the uploader's way: whole writes up to UPLOAD_BATCH
+ * ops, or one write alone up to SYNC_WRITE_LIMIT.
+ */
+const requestsOf = (writes: SetAside[][]) => {
   const requests: SetAside[][] = [];
   for (const write of writes) {
     const last = requests.at(-1);
@@ -92,45 +103,92 @@ const toOp = (r: SetAside): UploadOp => ({
   ...(r.writeId === null ? {} : { write: r.writeId }),
 });
 
+type LineRow = Filled<
+  DeviceRow<typeof unsavedChanges, "id" | "recorded_at" | "write_id" | "write_seq">,
+  "id" | "recorded_at"
+>;
+
+/**
+ * Move what's still set aside on these lines to a failed try's time, in the
+ * order it was in: a write's records share one time, and each write's is a
+ * millisecond after the write before it. Every write on the line moves, the
+ * unanswered ones and any set aside while the request was out too, so one
+ * that was tried never sorts after a newer one (B-1324).
+ */
+const restamp = async (
+  tx: Pick<SyncDb["powersync"], "getAll" | "execute">,
+  lineKeys: readonly string[],
+  now: number,
+) => {
+  const rows = await tx.getAll<LineRow>(
+    `SELECT id, recorded_at, write_id, write_seq
+     FROM unsaved_change WHERE outcome = 'set_aside' AND line_key IN (SELECT value FROM json_each(?))`,
+    [JSON.stringify(lineKeys)],
+  );
+  const left = rows.map((r) => ({
+    id: r.id,
+    recordedAt: r.recorded_at,
+    writeId: r.write_id,
+    writeSeq: r.write_seq,
+  }));
+  // From a millisecond on: a write refused in the same answer (at `now`) is the older one.
+  for (const [i, write] of writesOf(inWriteOrder(left)).entries())
+    await tx.execute(
+      "UPDATE unsaved_change SET recorded_at = ? WHERE id IN (SELECT value FROM json_each(?))",
+      [new Date(now + 1 + i).toISOString(), JSON.stringify(write.map((r) => r.id))],
+    );
+};
+
 /**
  * "Try again" (B-286): send a line's set-aside changes, oldest first, to
  * `sync.upload` directly (they already left the upload queue), each with the
  * write it was sent in, so a set-aside write goes whole again (B-294), and the
  * flag (`metadata`, B-1278) it was sent with. Each
  * one the server applies is removed from the list; a refusal stays listed
- * with its new reason (and no Try again), a failure stays set aside. A
- * request that fails as a whole (offline, a 5xx) throws and changes nothing
+ * with its new reason (and no Try again), a failure stays set aside, its line's
+ * order kept (`restamp`), and the line's later requests wait for the next try.
+ * A request that fails as a whole (offline, a 5xx) throws and changes nothing
  * it sent.
  */
 export const retryUnsaved = async (db: SyncDb, ids: readonly string[], upload: UploadCall) => {
   const records = await db.powersync.getAll<Omit<SetAside, "op"> & { op: string }>(
     `SELECT id, recorded_at AS recordedAt, table_name AS "table", row_id AS rowId, op, data,
-       write_id AS writeId, write_seq AS writeSeq, metadata
+       line_key AS lineKey, write_id AS writeId, write_seq AS writeSeq, metadata
      FROM unsaved_change WHERE outcome = 'set_aside' AND id IN (SELECT value FROM json_each(?))`,
     [JSON.stringify(ids)],
   );
   const sendable = inWriteOrder(records).filter((r): r is SetAside => isOp(r.op));
-  for (const request of requestsOf(sendable)) {
+  const lineKeys = [...new Set(sendable.map((r) => r.lineKey))];
+  for (const request of requestsOf(writesOf(sendable))) {
     const { results } = await upload({ ops: request.map(toOp) });
-    const now = new Date().toISOString();
+    const now = Date.now();
+    let failed = false;
     await db.powersync.writeTransaction(async (tx) => {
       for (const [i, record] of request.entries()) {
         const result = results[i];
         if (!result || result.id !== record.rowId) break;
         if (result.status === "applied")
           await tx.execute("DELETE FROM unsaved_change WHERE id = ?", [record.id]);
-        else
+        else if (result.status === "rejected")
           await tx.execute(
-            "UPDATE unsaved_change SET recorded_at = ?, code = ?, issues = ?, outcome = ? WHERE id = ?",
+            "UPDATE unsaved_change SET recorded_at = ?, code = ?, issues = ?, outcome = 'refused' WHERE id = ?",
             [
-              now,
+              new Date(now).toISOString(),
               result.code,
-              result.status === "rejected" && result.issues?.length ? JSON.stringify(result.issues) : null,
-              result.status === "rejected" ? "refused" : "set_aside",
+              result.issues?.length ? JSON.stringify(result.issues) : null,
               record.id,
             ],
           );
+        else {
+          failed = true;
+          await tx.execute("UPDATE unsaved_change SET code = ?, issues = NULL WHERE id = ?", [
+            result.code,
+            record.id,
+          ]);
+        }
       }
+      if (failed) await restamp(tx, lineKeys, now);
     });
+    if (failed) break;
   }
 };
