@@ -4,7 +4,7 @@ import type { AppError } from "../errors";
 import type { GoogleCalendarClient, GoogleCalendarSession } from "../google";
 
 import { randomUUID } from "node:crypto";
-import { and, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { SYSTEM_USER } from "../constants";
 import { dbMayFail, getDb } from "../db";
 import {
@@ -200,11 +200,14 @@ const claim = (now: Date, userId?: string) => {
     .orderBy(ended.nextAttemptAt)
     .limit(CLEANUP_BATCH_LIMIT)
     .for("update", { skipLocked: true });
-  return db
-    .update(ended)
-    .set({ claimedAt: now.toISOString(), attempts: sql`${ended.attempts} + 1`, updatedBy: SYSTEM })
-    .where(inArray(ended.id, candidates))
-    .returning();
+  return (
+    db
+      .update(ended)
+      .set({ claimedAt: now.toISOString(), attempts: sql`${ended.attempts} + 1`, updatedBy: SYSTEM })
+      // An array, not IN: a plan that reruns an IN subquery locks past the limit.
+      .where(sql`${ended.id} = ANY(ARRAY(${candidates}))`)
+      .returning()
+  );
 };
 
 /** Record how a claimed row's work went: it goes, or waits for its next try. */

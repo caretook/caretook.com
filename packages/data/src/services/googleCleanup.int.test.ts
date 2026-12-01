@@ -81,7 +81,7 @@ const hooked = (method: "listWindow" | "deleteCalendar", before: () => Promise<u
         await before();
         return (session[method] as (...args: [string, Date, Date]) => Promise<unknown>)(...args);
       },
-    } as typeof session;
+    };
   },
 });
 
