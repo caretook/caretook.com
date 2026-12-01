@@ -284,7 +284,7 @@ export const replaceMember = async (
 
 /**
  * Put back someone just taken off (`unlinkMember`'s Undo; writers): every row
- * of theirs, under its own id, in one transaction. Rows already back are left
+ * of theirs, under its own id and as claimed as it was, in one transaction. Rows already back are left
  * alone, and so is a Gave or Measured someone else was given meanwhile. A
  * former member or a blank name can't come back (the server would refuse it).
  */
@@ -296,13 +296,13 @@ export const restoreMember = async (
   const entry = await writableEntry(db, entryId);
   if ("ok" in entry) return entry;
   const { groupId } = entry;
-  const links: (EntryMemberLink & { role: EntryMemberRole })[] = [];
-  for (const { id, role, userId, name } of rows.map(toEntryMemberLink)) {
+  const links: (EntryMemberLink & { role: EntryMemberRole; claimed: number })[] = [];
+  for (const { id, role, userId, name, claimed } of rows.map(toEntryMemberLink)) {
     const parsed = entryMemberLinkZSchema.safeParse({ id, groupId, entryId, role, userId, name });
     if (!parsed.success) return invalid("The person on the entry is invalid", parsed.error);
     if (!rolesForEntry(entry).includes(parsed.data.role)) return wrongRole;
     if (userId && !(await isMember(db, groupId, userId))) return notMember;
-    links.push({ id, role: parsed.data.role, userId, name });
+    links.push({ id, role: parsed.data.role, userId, name, claimed: claimed ? 1 : 0 });
   }
   const now = nowTimestamp();
   const audit = { createdAt: now, updatedAt: now, createdBy: db.userId, updatedBy: db.userId };
