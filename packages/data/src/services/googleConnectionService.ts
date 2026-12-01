@@ -2,6 +2,7 @@ import type { Tx } from "../db";
 import type { GoogleCalendarConnection, GoogleCalendarStatus, GoogleOauthState } from "../db/schema";
 import type { AppError } from "../errors";
 import type { GoogleCalendarClient, GoogleCalendarSession } from "../google";
+import type { EndedAccess } from "./googleCleanupService";
 import type { ServiceContext } from "./types";
 
 import { randomUUID } from "node:crypto";
@@ -24,10 +25,10 @@ import {
   newOauthSecrets,
   oauthStateUsable,
 } from "../google";
-import { logError } from "../logging";
 import { careGroupMemberModel } from "../models";
 import { googleTokenKeyConfigured, openGoogleToken, sealGoogleToken } from "../utils/googleToken";
 import * as calendarSyncService from "./calendarSyncService";
+import { dropToken, endAccess, grantUse } from "./googleCleanupService";
 import { lockLive, lockMember } from "./googleRun";
 
 // A member's Google Calendar connection for one care group.
@@ -139,69 +140,9 @@ export const stateGroup = async (state: string) => {
   return isError(rows) ? null : (rows[0]?.groupId ?? null);
 };
 
-/**
- * Whether the grant of the token whose session `open` gives is also that of a
- * live connection of `userId`'s, in any group: one whose calendar the session
- * can see is of the same Google account, so of the same grant. "unknown" when
- * none is seen to share it and it can't be told of them all. Opens no session
- * when there's none to ask about, and uses no other connection's token.
- */
-const grantUse = async (
-  userId: string,
-  open: () => Promise<GoogleCalendarSession | AppError>,
-  now: Date,
-): Promise<"shared" | "unshared" | "unknown"> => {
-  const live = await dbFails(() =>
-    getDb()
-      .select({ calendarId: connection.calendarId })
-      .from(connection)
-      .where(
-        // One Google already refuses has no access left to lose.
-        and(eq(connection.userId, userId), isNull(connection.disconnectedAt), isNull(connection.lastError)),
-      ),
-  );
-  if (isError(live)) return "unknown";
-  if (!live.length) return "unshared";
-  const session = await open();
-  if (isError(session)) return "unknown";
-  let use: "unshared" | "unknown" = "unshared";
-  for (const { calendarId } of live) {
-    const seen = await session.listWindow(calendarId, now, new Date(now.getTime() + 60_000));
-    if (!isError(seen)) return "shared";
-    if (seen.code !== "googleCalendar:notFound") use = "unknown";
-  }
-  return use;
-};
-
 /** Whether revoking `session`'s token could stop a live connection of `userId`'s. Also true when it can't be told. */
 const sharesGrant = async (userId: string, session: GoogleCalendarSession | AppError, now: Date) =>
   (await grantUse(userId, () => Promise.resolve(session), now)) !== "unshared";
-
-/** Revoke a token nothing here holds any more. A failure is logged, without the token. */
-const dropToken = async (client: GoogleCalendarClient, refreshToken: string, recordId?: string) => {
-  const revoked = await client.revoke(refreshToken);
-  if (isError(revoked)) logError("calendars: Google revoke failed", revoked, recordId ? { recordId } : {});
-};
-
-/** A connection's access that ended here, to end at Google too. */
-type EndedAccess = { userId: string; refreshToken: string; recordId?: string };
-
-/**
- * Revoke the token of access that has ended, unless another live connection
- * of that member's is seen to share its grant. Call it once the end has
- * committed, with no transaction open: of two that end at once the later to
- * commit sees neither live, so they never both leave the grant standing.
- */
-const endAccess = async (
-  client: GoogleCalendarClient,
-  { userId, refreshToken, recordId }: EndedAccess,
-  now: Date,
-  open = () => client.refresh(refreshToken),
-) => {
-  // A throw is no answer. It isn't logged: it could hold the request, token included.
-  const use = await grantUse(userId, open, now).catch(() => "unknown" as const);
-  if (use !== "shared") await dropToken(client, refreshToken, recordId);
-};
 
 /**
  * Keep the connect's token, in one transaction that decides under the lock:
