@@ -15,7 +15,7 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { iso } from "../dto";
 import { unwrap } from "../errors";
-import { authedProcedure } from "../procedures";
+import { authedProcedure, managerProcedure } from "../procedures";
 
 // `joinRequest.*`: requests to join made through an invite
 // link. A group's owners and admins list them (with the requester's name and
@@ -172,14 +172,14 @@ export const joinRequest = {
   }),
 
   /** Let them in, with the request's role (owners and admins). They're emailed. */
-  approve: authedProcedure
+  approve: managerProcedure
     .input(z.object({ id }))
     .handler(async ({ context, input }) =>
       decided(unwrap(await joinRequestService.approve(context, input.id, { mail: joinMailer() }))),
     ),
 
   /** Say no (owners and admins). They're emailed. */
-  decline: authedProcedure
+  decline: managerProcedure
     .input(z.object({ id }))
     .handler(async ({ context, input }) =>
       decided(unwrap(await joinRequestService.decline(context, input.id, { mail: joinMailer() }))),
