@@ -29,7 +29,7 @@ const REPEAT = () => document.querySelector<HTMLButtonElement>("main [data-repea
 const PRESET = () => document.querySelector<HTMLSelectElement>('[data-repeat-field] select[name="repeat"]');
 const ERROR = () => document.querySelector<HTMLElement>('main p[role="alert"]:not(:empty)');
 const CHIP_REMOVE = () =>
-  document.querySelector<HTMLElement>(`main header button[aria-label="Remove ${TRAN.row.name}"]`);
+  document.querySelector<HTMLElement>(`main header button[aria-label="Remove ${String(TRAN.row.name)}"]`);
 const DONE = () =>
   [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find(
     (b) => b.textContent?.trim() === "Done",
