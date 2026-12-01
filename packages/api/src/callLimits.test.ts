@@ -1,3 +1,4 @@
+import type * as Data from "@caretook/data";
 import type { CallEntry, LimitDef } from "./callLimits";
 
 import { readFileSync } from "node:fs";
@@ -13,6 +14,16 @@ import { BETTER_AUTH_COPIED_FROM, CALL_LIMITS, LIMITS, surfaceOf } from "./callL
 // rules, which no config exposes, by the version they were copied from), and
 // the HTTP routes against apps/web's routes.ts. callLimits.int.test.ts
 // sweeps the oRPC procedures and the Better Auth endpoints served.
+
+// Building the instance starts its OAuth provider, which looks up its resource
+// and creates it if missing. Auth's database here answers that one lookup with
+// a row (already seeded, so nothing is written) and has no other query.
+vi.mock("@caretook/data", async (importOriginal) => ({
+  ...(await importOriginal<typeof Data>()),
+  getDb: () => ({
+    select: () => ({ from: () => ({ where: () => Promise.resolve([{ id: "seeded-resource" }]) }) }),
+  }),
+}));
 
 /** One Better Auth rate-limit rule: `max` requests per `window` seconds on the paths it matches. */
 type Rule = { pathMatcher: (path: string) => boolean; window: number; max: number };
@@ -148,12 +159,12 @@ const PIN_FILES = ["packages/auth/package.json", "packages/data/package.json"];
 
 describe("the limits manifest against Better Auth", () => {
   let auth: ReturnType<typeof createAuth>;
-  beforeAll(() => {
-    // Building the instance opens no connection: the pool connects on a first query.
+  beforeAll(async () => {
     vi.stubEnv("BETTER_AUTH_SECRET", "unit-test-secret-not-used-for-anything");
-    vi.stubEnv("DATABASE_URL", "postgres://unit@127.0.0.1:9/none");
     vi.stubEnv("BETTER_AUTH_URL", "http://localhost:5173");
     auth = createAuth();
+    // Its plugins' startup is over before the environment is restored.
+    await auth.$context;
   });
   afterAll(() => vi.unstubAllEnvs());
 
