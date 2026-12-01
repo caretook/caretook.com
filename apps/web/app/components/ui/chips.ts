@@ -17,4 +17,11 @@ export type LinkChip = {
   name?: string;
 };
 /** A chip that's a button (a suggestion, or a toggle when `pressed` is set). */
-export type ActionChip = { id: string; label: string; onPress: () => void; pressed?: boolean };
+export type ActionChip = {
+  id: string;
+  label: string;
+  onPress: () => void;
+  pressed?: boolean;
+  /** Data hooks for the button itself. */
+  data?: Record<`data-${string}`, string>;
+};

@@ -13,6 +13,8 @@ type Props = { label: string; className?: string } & (
   | {
       /** Buttons: a list named `label`. */
       actions: readonly ActionChip[];
+      /** Whole lines: a long one wraps inside its chip, and each is a full-height tap target. */
+      wrap?: boolean;
     }
 );
 
@@ -50,7 +52,8 @@ export function ChipGroup(props: Props) {
         <li key={chip.id}>
           <button
             type="button"
-            className={chipClass(!!chip.pressed)}
+            className={`${chipClass(!!chip.pressed)} ${props.wrap ? "h-auto min-h-11 py-1.5 text-start wrap-anywhere" : ""}`}
+            {...chip.data}
             aria-pressed={chip.pressed}
             onClick={chip.onPress}
           >
