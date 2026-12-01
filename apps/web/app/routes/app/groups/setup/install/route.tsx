@@ -1,4 +1,4 @@
-import { InstallSteps } from "./InstallSteps";
+import { InstallSteps } from "~/components/install";
 
 // Shared by web + native. `setup/install`: after Try Jot, how to put Caretook on
 // this device's home screen. Not a step: the layout shows its heading

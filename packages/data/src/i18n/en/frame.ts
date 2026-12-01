@@ -61,6 +61,12 @@ export const frame = defineNamespace("frame", {
     ready: "A new version is ready",
     reload: "Reload",
   },
+  install: {
+    prompt: "Put Caretook on your home screen?",
+    ios: "Put Caretook on your home screen: tap Share, then Add to Home Screen.",
+    install: "Install",
+    never: "Never show me again",
+  },
   pull: {
     pull: "Pull to refresh",
     release: "Release to refresh",
