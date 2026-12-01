@@ -68,6 +68,7 @@ describe("auth", () => {
       daySummary: "highlights",
       setupDismissed: [],
       groupSetup: {},
+      hasContactDetails: false,
     });
   });
 });

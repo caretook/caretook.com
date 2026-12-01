@@ -13,10 +13,11 @@ import {
   resolveTagsView,
   resolveTimelineView,
   resolveUnits,
+  userContactService,
   userPreferencesZSchema,
   userService,
 } from "@caretook/data";
-import { twoFactorRequirement } from "@caretook/data/domain";
+import { hasContactDetails, twoFactorRequirement } from "@caretook/data/domain";
 import { z } from "zod";
 import { unwrap } from "../errors";
 import { authedProcedure } from "../procedures";
@@ -51,6 +52,8 @@ export const me = {
       setupDismissed: resolveSetupDismissed(user.preferences),
       /** Each care group's setup record, per group id; none is `{}`. */
       groupSetup: resolveGroupSetup(user.preferences),
+      /** Whether your own contact details hold anything; never what they are, and not a preference. */
+      hasContactDetails: hasContactDetails(unwrap(await userContactService.get(context))),
     };
   }),
 

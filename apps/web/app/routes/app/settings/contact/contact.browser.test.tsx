@@ -1,4 +1,5 @@
 import type { DeviceRoute } from "../../../../../test/device";
+import type { GroupRole } from "../../../../../test/fixtures";
 
 import { common, settings } from "@caretook/data/i18n";
 import { ORPCError } from "@orpc/client";
@@ -9,7 +10,10 @@ import * as contact from "./route";
 import { sessionOf, switchableUser, switchSession } from "../account/sessionWorld";
 import { apiCalls, refusal } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
-import { TEST_USER } from "../../../../../test/fixtures";
+import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { appUrls } from "~/lib/app-shell/appUrls";
+import { rememberGroup } from "~/lib/app-shell/lastGroup";
+import { textOf } from "~/lib/i18n/text";
 
 // Account > Contact details (profiles-contacts.mjs's steps on the page): its
 // own subpage, the privacy line, a refused email shown on its field, what a
@@ -99,6 +103,88 @@ describe("saving", () => {
     await expect.element(page.getByText("Enter an email address")).toBeVisible();
     await expect.element(page.getByRole("alert")).toBeVisible();
     expect(page.getByRole("status").elements()).toHaveLength(0);
+  });
+});
+
+describe("what the device remembers", () => {
+  const KEY = `caretook:settings:${TEST_USER.id}`;
+  const PENDING = `caretook:settings-pending:${TEST_USER.id}`;
+  const stored = () => JSON.parse(localStorage.getItem(KEY) ?? "{}") as { hasContactDetails?: boolean };
+
+  test.each([
+    ["a phone", false, true, { ...EMPTY, phones: [{ label: "Mobile", number: PHONE }] }],
+    ["an email", false, true, { ...EMPTY, contactEmail: "alex@example.org" }],
+    ["an address", false, true, { ...EMPTY, address: ADDRESS }],
+    ["nothing", true, false, EMPTY],
+  ])("a save leaving %s sets only whether you have any (from %s to %s)", async (_, before, after, saved) => {
+    localStorage.setItem(KEY, JSON.stringify({ hasContactDetails: before }));
+    await open({
+      "me.contact": () => EMPTY,
+      "me.updateContact": () => ({ ...saved, hasContactDetails: after }),
+    });
+    await userEvent.click(save());
+    await expect.poll(() => stored().hasContactDetails).toBe(after);
+    expect(localStorage.getItem(PENDING)).toBeNull();
+    for (const value of [PHONE, "alex@example.org", ADDRESS])
+      expect(JSON.stringify(localStorage)).not.toContain(value);
+  });
+
+  test("an older server's answer, which doesn't say, changes nothing", async () => {
+    localStorage.setItem(KEY, JSON.stringify({ hasContactDetails: false }));
+    await open({ "me.contact": () => EMPTY, "me.updateContact": () => EMPTY });
+    await userEvent.click(save());
+    await expect.element(page.getByRole("status")).toBeVisible();
+    expect(stored().hasContactDetails).toBe(false);
+  });
+
+  test("a refused save changes nothing", async () => {
+    localStorage.setItem(KEY, JSON.stringify({ hasContactDetails: false }));
+    await open({
+      "me.contact": () => EMPTY,
+      "me.updateContact": () => {
+        throw new ORPCError("BAD_REQUEST", { message: "Check the details" });
+      },
+    });
+    await userEvent.click(save());
+    await expect.element(page.getByRole("alert")).toBeVisible();
+    expect(stored().hasContactDetails).toBe(false);
+  });
+});
+
+describe("the way on to the group's Members page", () => {
+  const link = () =>
+    page.getByRole("link", { name: textOf(settings)("contact.sharing", { group: TEST_GROUP.name }) });
+  const api = { "me.contact": () => EMPTY };
+  const MEMBERSHIP = "2b0c4d6e-1a3f-4c5b-9d7e-00000000c0de";
+  const mine = (role: GroupRole = "caretaker") => fx.member({ id: MEMBERSHIP, userId: TEST_USER.id, role });
+  const openFrom = async (remembered: string | null, role: GroupRole = "caretaker") => {
+    if (remembered) rememberGroup(TEST_USER.id, remembered);
+    const device = await renderWithDevice({
+      route: ROUTES,
+      url: URL,
+      api,
+      role: null,
+      fixtures: [mine(role)],
+    });
+    await expect.element(phoneNumber()).toBeVisible();
+    return device;
+  };
+
+  test("links to the remembered group's, and goes when it's no longer yours", async () => {
+    const device = await openFrom(TEST_GROUP.id);
+    await expect.element(link()).toHaveAttribute("href", appUrls.groupSettings(TEST_GROUP.id, "members"));
+    await device.unsync([mine()]);
+    await expect.element(link()).not.toBeInTheDocument();
+  });
+
+  test.each([
+    ["none remembered", null, "caretaker"],
+    ["a group that isn't yours remembered", "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1b02", "caretaker"],
+    ["an easy role, which can't open Members", TEST_GROUP.id, "easy_helper"],
+  ] as const)("isn't there with %s", async (_, remembered, role) => {
+    const device = await openFrom(remembered, role);
+    await device.settle();
+    expect(document.querySelector("[data-contact-sharing]")).toBeNull();
   });
 });
 
