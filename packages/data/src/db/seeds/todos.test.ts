@@ -38,7 +38,7 @@ describe("todo seeds", () => {
     expect(chained.length).toBeGreaterThan(0);
     for (const r of chained) expect(ids.has(r.repeatId!)).toBe(true);
     for (const done of chained.filter((r) => r.doneAt)) {
-      const next = nextOccurrence({ ...done, assigneeId: null }, "2026-11-17");
+      const next = nextOccurrence({ ...done, assigneeId: null, claimed: false }, "2026-11-17");
       expect(rows.find((r) => r.id === next?.id)?.dueOn).toBe(next?.dueOn);
     }
   });

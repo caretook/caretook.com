@@ -152,6 +152,15 @@ export const canCompleteTodo = ({
   return isTodoCompleter(role) && !!userId && todo.assigneeId === userId;
 };
 
+/**
+ * Whether a todo's assignee is `userId` by their own claim (what they may
+ * release), not because a writer assigned it to them.
+ */
+export const isOwnTodoClaim = (
+  todo: Pick<TodoRuleFields, "assigneeId"> & { claimed: boolean },
+  userId: string | null | undefined,
+) => !!userId && todo.claimed && todo.assigneeId === userId;
+
 /** Every column a todo has besides its done fields and bookkeeping. */
 const NON_DONE_FIELDS = [
   "groupId",
