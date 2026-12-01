@@ -73,6 +73,16 @@ export const timelineMembersQuery = (
   };
 };
 
+/** The people on a round's live doses (`passLogId`), oldest first on each. */
+export const roundMembersQuery = (groupId: string, passLogId: string): LocalQuery => ({
+  sql: `SELECT ${COLUMNS} FROM timeline_entry_member l
+        JOIN timeline_entry e ON e.id = l.entry_id AND e.group_id = l.group_id
+        WHERE e.group_id = ? AND e.kind = 'dose' AND json_extract(e.details, '$.passLogId') = ?
+          AND e.deleted_at IS NULL AND ${NAMED}
+        ORDER BY l.entry_id, l.created_at, l.id`,
+  params: [groupId, passLogId],
+});
+
 /** A row as `peopleOf` reads it. */
 export const toEntryMemberLink = (row: EntryMemberRow): EntryMemberLink => ({
   id: row.id,
@@ -210,52 +220,62 @@ const holders = (tx: MemberDb, entryId: string, role: EntryMemberRole) =>
     .where(and(eq(timelineEntryMembers.entryId, entryId), eq(timelineEntryMembers.role, role)));
 
 /**
- * Make someone the only one in a role (writers; Gave and Measured hold one
- * person on screen): everyone else in it is taken off and they are put in, in
- * one transaction, so no one is ever lost halfway. Checked as `linkMember`
- * is. Already the only one: nothing changes. Returns the row's id.
+ * Make someone the only one in a role on several entries (writers; a round's
+ * Gave): on each, everyone else in it is taken off and they are put in.
+ * Everything is checked first, as `linkMember` checks it, and one refusal
+ * writes nothing; then it's one transaction, so no one is ever lost halfway.
+ * Entries the role doesn't fit (a dose not given) are skipped; none fitting is
+ * refused. Already the only one: nothing changes. Returns the rows' ids.
  */
+export const replaceMembers = async (
+  db: SyncDb,
+  entryIds: readonly string[],
+  role: EntryMemberRole,
+  person: { userId: string } | { name: string },
+): Promise<{ ok: true; ids: string[] } | Refusal> => {
+  const checked: { entry: { id: string; groupId: string }; userId: string | null; name: string | null }[] =
+    [];
+  for (const entryId of entryIds) {
+    const entry = await writableEntry(db, entryId);
+    if ("ok" in entry) return entry;
+    const { groupId } = entry;
+    const parsed = entryMemberLinkZSchema.safeParse({ groupId, entryId, role, ...person });
+    if (!parsed.success) return invalid("The person on the entry is invalid", parsed.error);
+    if (!rolesForEntry(entry).includes(role)) continue;
+    const userId = parsed.data.userId?.toLowerCase() ?? null;
+    if (userId && !(await isMember(db, groupId, userId))) return notMember;
+    checked.push({ entry: { id: entryId, groupId }, userId, name: parsed.data.name ?? null });
+  }
+  if (!checked.length) return wrongRole;
+
+  const ids = await db.drizzle.transaction(async (tx) => {
+    const made: string[] = [];
+    for (const { entry, userId, name } of checked) {
+      const there = await holders(tx, entry.id, role);
+      const same = there.find((l) =>
+        userId ? l.userId === userId : !l.userId && folded(l.name) === folded(name),
+      );
+      const others = there.filter((l) => l !== same).map((l) => l.id);
+      if (others.length)
+        await tx.delete(timelineEntryMembers).where(inArray(timelineEntryMembers.id, others));
+      const row = entryMemberRow(db, { groupId: entry.groupId, entryId: entry.id, role, userId, name });
+      if (!same) await tx.insert(timelineEntryMembers).values(row);
+      made.push((same ?? row).id);
+    }
+    return made;
+  });
+  return { ok: true, ids };
+};
+
+/** Make someone the only one in a role on one entry (`replaceMembers`). Returns the row's id. */
 export const replaceMember = async (
   db: SyncDb,
   entryId: string,
   role: EntryMemberRole,
   person: { userId: string } | { name: string },
 ): Promise<CreateResult> => {
-  const entry = await writableEntry(db, entryId);
-  if ("ok" in entry) return entry;
-  const { groupId } = entry;
-  const parsed = entryMemberLinkZSchema.safeParse({ groupId, entryId, role, ...person });
-  if (!parsed.success) return invalid("The person on the entry is invalid", parsed.error);
-  const userId = parsed.data.userId?.toLowerCase() ?? null;
-  const name = parsed.data.name ?? null;
-  if (!rolesForEntry(entry).includes(role)) return wrongRole;
-  if (userId && !(await isMember(db, groupId, userId))) return notMember;
-
-  const now = nowTimestamp();
-  const id = await db.drizzle.transaction(async (tx) => {
-    const there = await holders(tx, entryId, role);
-    const same = there.find((l) =>
-      userId ? l.userId === userId : !l.userId && folded(l.name) === folded(name),
-    );
-    const others = there.filter((l) => l !== same).map((l) => l.id);
-    if (others.length) await tx.delete(timelineEntryMembers).where(inArray(timelineEntryMembers.id, others));
-    if (same) return same.id;
-    const made = userId ? entryMemberId(entryId, role, userId) : crypto.randomUUID();
-    await tx.insert(timelineEntryMembers).values({
-      id: made,
-      groupId,
-      entryId,
-      role,
-      userId,
-      name,
-      createdAt: now,
-      updatedAt: now,
-      createdBy: db.userId,
-      updatedBy: db.userId,
-    });
-    return made;
-  });
-  return { ok: true, id };
+  const res = await replaceMembers(db, [entryId], role, person);
+  return res.ok ? { ok: true, id: res.ids[0] ?? "" } : res;
 };
 
 /**

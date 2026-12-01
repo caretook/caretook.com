@@ -19,28 +19,33 @@ const NO_MEMBERS: MemberRow[] = [];
 export type EntryOfPeople = Omit<PeopledEntry, "createdBy"> & { id: string; createdBy: string | null };
 
 /**
- * The people on an entry, live, by role, with the group's members and each
- * person's name on screen. No one shows until the members are known, so a
- * member never flashes as "Former member".
+ * The group's members, live, and each person's name on screen. `fresh` once
+ * the members are known: show no one before, so a member never flashes as
+ * "Former member".
  */
-export function useEntryPeople({ id, kind, details, createdBy }: EntryOfPeople) {
+export function useGroupPeople() {
   const { id: groupId, userId: meId } = useGroup();
   const words = useWords();
-  const query = entryMembersQuery(id);
-  const rows = useLiveQuery<EntryMemberRow>(query.sql, query.params, NO_ROWS);
   const mq = membersQuery(groupId);
   const { rows: members, fresh } = useLiveRows<MemberRow>(mq.sql, mq.params, NO_MEMBERS);
-  const roles = useMemo(() => {
-    if (!fresh) return [];
-    const ids = new Set(members.map((m) => m.user_id));
-    return peopleOf({ kind, details, createdBy: createdBy ?? meId }, rows.map(toEntryMemberLink), ids);
-  }, [rows, members, fresh, kind, details, createdBy, meId]);
-
   const reader = useMemo(
     () => ({ members: new Map(members.map((m) => [m.user_id, m.name])), meId }),
     [members, meId],
   );
   const nameOfMember = useCallback((userId: string) => memberText(userId, reader, words), [reader, words]);
   const nameOf = (person: EntryPerson) => personText(person, reader, words);
+  return { members, fresh, meId, nameOf, nameOfMember };
+}
+
+/** The people on an entry, live, by role, with the group's members and each person's name on screen. */
+export function useEntryPeople({ id, kind, details, createdBy }: EntryOfPeople) {
+  const { members, fresh, meId, nameOf, nameOfMember } = useGroupPeople();
+  const query = entryMembersQuery(id);
+  const rows = useLiveQuery<EntryMemberRow>(query.sql, query.params, NO_ROWS);
+  const roles = useMemo(() => {
+    if (!fresh) return [];
+    const ids = new Set(members.map((m) => m.user_id));
+    return peopleOf({ kind, details, createdBy: createdBy ?? meId }, rows.map(toEntryMemberLink), ids);
+  }, [rows, members, fresh, kind, details, createdBy, meId]);
   return { rows, roles, members, meId, nameOf, nameOfMember };
 }

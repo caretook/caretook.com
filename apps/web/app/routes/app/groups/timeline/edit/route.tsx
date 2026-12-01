@@ -5,6 +5,7 @@ import type { EntryRow } from "~/lib/timeline/timeline.sync";
 
 import { useEffect, useMemo } from "react";
 import { redirect } from "react-router";
+import { EntryPeople } from "~/components/members/people";
 import { QuickTags } from "~/components/tags";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { formString } from "~/lib/core/form";
@@ -33,8 +34,9 @@ import { canChangeEntry } from "@caretook/data/domain";
 // Shared by web + native. `timeline/:entryId/edit`: a symptom's, vital's or
 // dose's edit sheet, over the timeline. A note or event goes to its page; a
 // medication change, a missing, deleted or other group's entry, or a viewer,
-// lands on the timeline. Its tags (`QuickTags`) sit under the form:
-// each tap is its own local write, never part of Save.
+// lands on the timeline. A dose's or vital's people (`EntryPeople`) and the
+// tags (`QuickTags`) sit under the form: each tap is its own local write,
+// never part of Save.
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
@@ -95,6 +97,8 @@ export default function EditEntrySheet({ loaderData, params }: Route.ComponentPr
   const liveQuery = liveEntryQuery(entry.id, params.groupId);
   const live = useLiveQuery<EntryRow>(liveQuery.sql, liveQuery.params, initial);
   const gone = live.length === 0;
+  // As it is now: whether a dose is given decides its roles. The loaded entry until the query answers.
+  const now = useMemo(() => (live[0] && toTimelineEntry(live[0])) ?? entry, [live, entry]);
   useEffect(() => {
     if (gone) close();
   }, [gone, close]);
@@ -117,6 +121,15 @@ export default function EditEntrySheet({ loaderData, params }: Route.ComponentPr
         />
       ) : (
         <EntryForm key={entry.id} entry={entry} units={units} onDone={close} onCancel={close} />
+      )}
+      {!gone && (entry.kind === "dose" || entry.kind === "vital") && (
+        <div
+          className="border-base-300 mt-4 border-t pt-4 empty:hidden"
+          data-sheet-aside=""
+          data-entry-edit-people=""
+        >
+          <EntryPeople key={entry.id} entry={now} />
+        </div>
       )}
       {!gone && (
         <div className="border-base-300 mt-4 border-t pt-4" data-entry-edit-tags="">
