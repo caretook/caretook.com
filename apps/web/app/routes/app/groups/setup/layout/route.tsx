@@ -7,10 +7,12 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { readSetupFacts, useSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { setsUpGroup, setupOpened } from "~/lib/app-shell/groupSetup";
+import { useInstallWay } from "~/lib/app-shell/install";
 import { cachedSettings, saveSettings } from "~/lib/app-shell/me";
 import { sessionContext } from "~/lib/auth/session";
-import { nextSetupPage, onTryJot, SETUP_STEP_META, setupPageAt } from "./setupPages";
+import { nextSetupPage, onInstall, onTryJot, SETUP_STEP_META, setupPageAt } from "./setupPages";
 import { SetupProgress } from "./SetupProgress";
+import { INSTALL_TITLE } from "../install/installCopy";
 
 // Shared by web + native; client-only. `/app/groups/:groupId/setup/<step>`:
 // the setup pages of a group, for the person who sets it up (its earliest
@@ -20,7 +22,9 @@ import { SetupProgress } from "./SetupProgress";
 // first-open redirect never comes back and leaving any way counts as Later.
 // The frame: the step's heading, progress, the step's page, then Later and
 // Next. The last step's Next goes to Try Jot, which is no step (no progress of
-// its own), and whose Next and Later both reach the Timeline.
+// its own); its Next goes to the install page when this device can install the
+// app, else the Timeline. The install page is no step either: its Next, as
+// every Later, reaches the Timeline.
 
 export const meta = () => [{ title: "Set up · Caretook" }];
 
@@ -45,11 +49,13 @@ export default function SetupLayout({ loaderData }: Route.ComponentProps) {
   const { pathname } = useLocation();
   const current = setupPageAt(pathname);
   const tryJot = onTryJot(pathname, groupId);
+  const canInstall = useInstallWay() !== null;
   const next = current && nextSetupPage(current);
   const step = current && SETUP_STEP_META[current];
-  const title = tryJot ? TRY_JOT_TITLE : step?.title;
+  const title = tryJot ? TRY_JOT_TITLE : onInstall(pathname, groupId) ? INSTALL_TITLE : step?.title;
   const timeline = appUrls.timeline(groupId);
-  const afterSteps = current ? appUrls.setupJot(groupId) : timeline;
+  const afterJot = tryJot && canInstall ? appUrls.setupInstall(groupId) : timeline;
+  const afterSteps = current ? appUrls.setupJot(groupId) : afterJot;
   return (
     <Page data-setup-page={current ?? ""}>
       {title && <PageHeader title={title} description={step?.description} />}

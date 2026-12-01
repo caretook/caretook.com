@@ -287,6 +287,31 @@ describe("the language", () => {
   });
 });
 
+describe("never showing the install tip", () => {
+  it("saved offline, is pending and read back at once", async () => {
+    expect(cachedSettings(USER).installTip).toBeUndefined();
+    api.updatePreferences.mockRejectedValue(offline());
+    expect(await saveSettings(USER, { installTip: "never" })).toBe("pending");
+    expect(pending()).toEqual({ installTip: "never" });
+    expect(cachedSettings(USER).installTip).toBe("never");
+  });
+
+  it("once sent, is no longer pending, and still read back", async () => {
+    api.updatePreferences.mockResolvedValue({});
+    expect(await saveSettings(USER, { installTip: "never" })).toBe("saved");
+    expect(sent()).toEqual([{ installTip: "never" }]);
+    expect(pending()).toBeNull();
+    expect(cachedSettings(USER).installTip).toBe("never");
+  });
+
+  it("said on another device, reaches this one's cache with the server's answer", async () => {
+    api.get.mockResolvedValue({ ...serverSettings("rows"), installTip: "never" });
+    expect((await loadSettings(request, USER)).installTip).toBe("never");
+    expect(cached()).toMatchObject({ installTip: "never" });
+    expect(pending()).toBeNull();
+  });
+});
+
 describe("settingsKnown", () => {
   it("is unknown with no cache until the server answers, then says so", async () => {
     expect(settingsKnown(USER)).toBe(false);

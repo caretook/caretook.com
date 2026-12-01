@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GROUP_SETUP_STEPS } from "../../../../../lib/app-shell/groupSetup";
-import { nextSetupPage, onTryJot, SETUP_PAGES, setupPageAt } from "./setupPages";
+import { nextSetupPage, onInstall, onTryJot, SETUP_PAGES, setupPageAt } from "./setupPages";
 
 const groupId = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1b01";
 
@@ -27,6 +27,15 @@ describe("onTryJot", () => {
     expect(onTryJot(`/app/groups/${groupId}/setup/jot/`, groupId)).toBe(true);
     expect(onTryJot(`/app/groups/${groupId}/setup/period`, groupId)).toBe(false);
     expect(onTryJot(`/app/groups/${groupId}/jot`, groupId)).toBe(false);
+  });
+});
+
+describe("onInstall", () => {
+  it("is the page after Try Jot, and no other", () => {
+    expect(onInstall(`/app/groups/${groupId}/setup/install`, groupId)).toBe(true);
+    expect(onInstall(`/app/groups/${groupId}/setup/install/`, groupId)).toBe(true);
+    expect(onInstall(`/app/groups/${groupId}/setup/jot`, groupId)).toBe(false);
+    expect(setupPageAt(`/app/groups/${groupId}/setup/install`)).toBeNull();
   });
 });
 
