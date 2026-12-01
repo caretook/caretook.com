@@ -2,7 +2,9 @@ import { DrizzleAppSchema } from "@powersync/drizzle-driver";
 import { PowerSyncDatabase } from "@powersync/web";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { sessionEpoch } from "../auth/sessionEpoch";
-import { holdCopy, OthersCopyError, releaseCopy, takeOverSync } from "./copyHold";
+import { holdPage, pageLoad } from "../auth/session";
+import { holdCopy, OthersCopyError, releaseCopy, startWipe, takeOverSync } from "./copyHold";
+import { isTaken } from "./ownCopy";
 import { powerSyncSchema } from "./schema";
 
 // A stale tab and the device's file, on real PowerSync with its shared
@@ -220,5 +222,53 @@ describe("taking the running sync over, before a wipe", () => {
     expect(console.error).not.toHaveBeenCalled();
     const warned = vi.mocked(console.warn).mock.calls.map(([text]) => String(text));
     expect(warned.filter((text) => !text.includes("Sync aborted"))).toEqual([]);
+  });
+});
+
+describe("a wipe under way", () => {
+  const startWipeOf = (tab: Tab) => {
+    localStorage.setItem(OWNER_KEY, `leaving:${FIRST}`);
+    startWipe(tab.db, () => isTaken([FIRST]));
+  };
+
+  test.for([SECOND, FIRST])("that only closes its handle leaves the sync of %s running", async (next) => {
+    const wiping = await hold(FIRST, null);
+    startWipeOf(wiping);
+    localStorage.setItem(OWNER_KEY, next);
+    const other = await hold(next, null);
+    await wiping.db.disconnect();
+    await wiping.db.close();
+    await asksAgain(other);
+  });
+
+  test("writes until the file is someone else's, then nothing more", async () => {
+    const wiping = await hold(FIRST, null);
+    startWipeOf(wiping);
+    await write(wiping);
+    localStorage.setItem(OWNER_KEY, SECOND);
+    await expect(write(wiping)).rejects.toBeInstanceOf(OthersCopyError);
+  });
+
+  test("once let go, stops every tab's sync as it clears", async () => {
+    const wiping = await hold(FIRST, null);
+    startWipeOf(wiping);
+    releaseCopy(wiping.db);
+    await wiping.db.disconnectAndClear();
+    const before = wiping.asked();
+    // Nothing to wait on: several retry delays in which it would have asked.
+    // eslint-disable-next-line caretook/no-fixed-sleep -- proves nothing happens
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(wiping.asked()).toBe(before);
+  });
+
+  test("doesn't leave the page for the next person: what wipes does that", async () => {
+    const replace = vi.spyOn(pageLoad, "replace").mockImplementation(() => undefined);
+    const wiping = await hold(FIRST, null);
+    const release = holdPage(FIRST);
+    startWipeOf(wiping);
+    setOwner(SECOND);
+    expect(document.body.hidden).toBe(false);
+    expect(replace).not.toHaveBeenCalled();
+    release();
   });
 });

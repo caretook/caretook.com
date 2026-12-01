@@ -157,12 +157,14 @@ export const syncUserId = (): string | null => ready?.userId ?? null;
  * remembered answers (`remembered.ts`). Safe to call when nothing is open.
  * With `keep` (a session the server ended with changes waiting, B-290) the
  * database is closed but not cleared, kept for its owner's next sign-in.
+ * Resolves whether it wiped: not a copy that's someone else's by then.
  */
-export const closeSync = async ({ keep = false }: { keep?: boolean } = {}) => {
+export const closeSync = async ({ keep = false }: { keep?: boolean } = {}): Promise<boolean> => {
   const db = await forgetOpen();
   const m = await import("./client");
-  if (keep) await m.closeKept(db);
-  else await m.clear(db);
+  if (!keep) return m.clear(db);
+  await m.closeKept(db);
+  return false;
 };
 
 /**

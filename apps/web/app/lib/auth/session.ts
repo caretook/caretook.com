@@ -108,11 +108,17 @@ const forgetSessionUser = (next?: string | null) => {
  */
 export const signedInSince = (userId: string | null) => {
   const before = confirmedSessionId();
-  return () => {
+  const since = () => {
     const next = cachedUser()?.id ?? null;
     return userId && next !== userId && confirmedSessionId() !== before ? next : null;
   };
+  return Object.assign(since, { whose: [userId, readItem(OWNER_KEY)] });
 };
+
+type Since = ReturnType<typeof signedInSince>;
+
+/** Whose copy the wipe under way is of (`clear` in sync/client.ts asks): the person, and the owner as it was decided. */
+export const wiping: { whose?: Since["whose"] } = {};
 
 /** Forget all the device keeps under `userId`'s name: whoever is here now isn't them, so no wipe comes. */
 export const forgetOnly = (userId: string) => {
@@ -141,14 +147,17 @@ const closeLocal = (...how: Parameters<typeof closeSync>) =>
  * Wipe the device, sparing the unsent settings changes of the one person (`spare`, none for null) they're kept for.
  * `signedInSince`, asked once the copy is closed, says who else signed in meanwhile: what's theirs stays.
  */
-const wipe = async (spare: string | null, signedInSince?: () => string | null) => {
+const wipe = async (spare: string | null, signedInSince?: Since) => {
   known = null;
-  await closeLocal();
+  wiping.whose = signedInSince?.whose;
+  const wiped = await closeLocal();
+  delete wiping.whose;
   const next = signedInSince?.();
   // Marked before the user goes, so another tab never finds the changes with neither.
   const of = next ?? (spare !== null && markChangesKept(spare) && spare);
   forgetSessionUser(next);
   forgetUserData(of ? { keepPending: { of } } : {});
+  return wiped;
 };
 
 /**
@@ -158,19 +167,19 @@ const wipe = async (spare: string | null, signedInSince?: () => string | null) =
  * deletion's too) goes through here, in the device's turn. Changes not uploaded yet,
  * and unsent settings changes, are lost.
  */
-export const wipeDevice = (signedInSince?: () => string | null) => wipe(null, signedInSince);
+export const wipeDevice = (signedInSince?: Since) => wipe(null, signedInSince);
 
 /**
  * A kept copy's limit: the same wipe, in the device's turn, if it's still
- * `expired` by then and nobody but its owner has signed in. Resolves whether it wiped.
+ * `expired` by then and nobody but its owner has signed in. Resolves whether
+ * it wiped: not a copy someone else opened meanwhile.
  */
 export const wipeKept = (expired: () => boolean): Promise<boolean> => {
   // An owner unknown isn't whoever signs in.
   const since = signedInSince(readItem(OWNER_KEY) ?? "unknown");
   return inTurn(async () => {
     const wipes = expired() && since() === null;
-    if (wipes) await wipe(null, since);
-    return wipes;
+    return wipes && (await wipe(null, since)) !== false;
   });
 };
 
