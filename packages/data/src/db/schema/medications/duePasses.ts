@@ -4,7 +4,7 @@ import type { PassLike, PassTiming } from "./medicationPass";
 
 import { addDays } from "../../../domain/core/entryTiming";
 import { uuidV5 } from "../../../domain/core/uuidV5";
-import { dayInZone, timeInZone, zonedInstant } from "../../../domain/core/zonedDay";
+import { dayInZone, startOfDay, timeInZone, zonedInstant } from "../../../domain/core/zonedDay";
 import { dueDoses, isIntervalPassSlot, isOpen } from "./dueDoses";
 import { intervalAnswerGapMinutes, intervalWindowMinutes } from "./intervalRule";
 import { passLabel } from "./medicationPass";
@@ -569,4 +569,35 @@ export function givenByName(
     if (!unmoved) kept = [];
   }
   return { round, writes: kept.map((k) => k.write) };
+}
+
+/**
+ * `givenByName` for a batch that gives passes in order: planned with the doses
+ * the batch has planned so far, as if they were logged (split as the reads
+ * split them, at yesterday's start), then its own added to `planned`. So a
+ * round named twice in one batch has nothing left the second time. With
+ * nothing planned yet, it's `givenByName`.
+ */
+export function givenInBatch(
+  input: DueDosesInput,
+  passes: Parameters<typeof givenByName>[1],
+  passId: string,
+  planned: DueDose[],
+): ReturnType<typeof givenByName> {
+  const from = startOfDay(addDays(dayInZone(input.now, input.timeZone), -1), input.timeZone).getTime();
+  const given = givenByName(
+    planned.length
+      ? {
+          ...input,
+          doses: [...input.doses, ...planned.filter((d) => msOf(d.occurredAt) >= from)],
+          lastAnswers: [...input.lastAnswers, ...planned.filter((d) => msOf(d.occurredAt) < from)],
+        }
+      : input,
+    passes,
+    passId,
+  );
+  // Ids no stored dose has: its row's isn't known yet.
+  for (const write of given.writes)
+    planned.push({ id: `planned:${planned.length}`, occurredAt: write.occurredAt, details: write });
+  return given;
 }
