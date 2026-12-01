@@ -5,6 +5,8 @@ import { describe, expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { apiCalls, refusal } from "../../../../test/api";
 import { renderWithDevice } from "../../../../test/device";
+import { OTHER_USER, sessionOf, switchSession } from "../../app/settings/account/sessionWorld";
+import { TEST_USER } from "../../../../test/fixtures";
 import { found } from "../../../../test/found";
 import { authMessages } from "~/lib/auth/authMessages";
 import { inviteTitle, inviteView, invitedLine, LINK_APPROVAL_NOTE, roleMeaning } from "./invitePage";
@@ -52,11 +54,17 @@ const emailInvite = {
 const linkInvite = { ...emailInvite, kind: "link", role: "viewer", email: null } as const;
 
 type Api = Record<string, (input: unknown) => unknown>;
-const signedIn = (email: string): Api => ({
-  "/api/auth/get-session": () => ({ user: { id: `id of ${email}`, email, name: "Someone" }, session: {} }),
+const sessionFor = (email: string) => ({
+  user: { id: `id of ${email}`, email, name: "Someone" },
+  session: {},
 });
+const signedIn = (email: string): Api => ({ "/api/auth/get-session": () => sessionFor(email) });
 
-const open = (api: Api) => renderWithDevice({ route: ROUTES, url: PATH, role: null, api });
+const signedOut: Api = { "/api/auth/get-session": () => null };
+
+/** The page; signed out unless `api` answers who is signed in. */
+const open = (api: Api) =>
+  renderWithDevice({ route: ROUTES, url: PATH, role: null, api: { ...signedOut, ...api } });
 const heading = () => page.getByRole("heading", { level: 1 });
 const field = (label: string) => page.getByLabelText(labelled(label));
 const legalBox = () => page.getByRole("checkbox", { name: /18 or older/ });
@@ -111,6 +119,20 @@ describe("an invite that can't be used", () => {
     await open({});
     await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.offline);
     await expect.element(page.getByRole("link", { name: "Try again" })).toHaveAttribute("href", PATH);
+  });
+
+  test("who is signed in unknown, a usable invite offers Try again, never the signed-out form", async () => {
+    let failing = true;
+    await open({
+      "invite.preview": () => emailInvite,
+      "/api/auth/get-session": () =>
+        failing ? Response.json({}, { status: 503 }) : sessionFor(emailInvite.email),
+    });
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.offline);
+    expect(document.querySelector("[data-invite-form]")).toBeNull();
+    failing = false;
+    await userEvent.click(page.getByRole("link", { name: "Try again" }));
+    await found(() => form("accept"));
   });
 });
 
@@ -475,5 +497,128 @@ describe("an email invite, signed in as someone else", () => {
   test("a link is for anyone: no wrong-account view", async () => {
     await open({ "invite.preview": () => linkInvite, ...signedIn("existing@example.com") });
     expect(form("accept")).not.toBeNull();
+  });
+});
+
+describe("Join and Decline on a stale tab, the session not the shown person's any more", () => {
+  const consentBox = () => page.getByLabelText(labelled(CONSENT_TEXT));
+  const legalTick = () => document.querySelector<HTMLInputElement>("[data-legal-box]");
+  const ours = { ...emailInvite, email: TEST_USER.email };
+  const JOIN = "Join the care group";
+  const ASK = "Ask to join";
+  const DECLINE = "Decline invitation";
+  const press = (name: string) => userEvent.click(page.getByRole("button", { name }));
+
+  /** The invite as the test user sees it; `session` is the cookie's from then on. */
+  const opened = async (preview: typeof emailInvite | typeof linkInvite | typeof ours, api: Api = {}) => {
+    const calls = apiCalls();
+    const world = { session: sessionOf(TEST_USER) as ReturnType<typeof sessionOf> | null };
+    const device = await open(
+      calls.record({
+        "invite.preview": () => preview,
+        "invite.legalNeeded": () => ({ needed: false }),
+        "invite.accept": () => ({ groupId: "g", status: "requested" }),
+        "invite.decline": () => ({ ok: true }),
+        "/api/auth/get-session": () => world.session,
+        ...api,
+      }),
+    );
+    await found(() => form("accept"));
+    return { calls, device, world };
+  };
+  const untouched = ({ calls, device }: Awaited<ReturnType<typeof opened>>) => {
+    expect(calls.of("invite.accept")).toEqual([]);
+    expect(calls.of("invite.decline")).toEqual([]);
+    expect(device.location()).toBe(PATH);
+  };
+
+  test("Join on an email invite names the shown person: refused, the page says whose account it is", async () => {
+    const world = await opened(ours);
+    await userEvent.click(consentBox());
+    const { refused } = switchSession();
+    await press(JOIN);
+    await expect.element(page.getByText(OTHER_USER.email)).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+    expect(document.querySelector("[data-invite-form]")).toBeNull();
+    expect(refused).toContain("invite.accept");
+    untouched(world);
+  });
+
+  test("a link's consent is never the next person's: their form is their own, with nothing ticked", async () => {
+    const world = await opened(linkInvite, { "invite.legalNeeded": () => ({ needed: true }) });
+    await userEvent.click(consentBox());
+    await userEvent.click(legalBox());
+    const { refused } = switchSession();
+    await press(ASK);
+    await expect.element(page.getByText(`You're signed in as ${OTHER_USER.email}.`)).toBeVisible();
+    await expect.element(consentBox()).not.toBeChecked();
+    expect(legalTick()?.checked).toBe(false);
+    expect(refused).toContain("invite.accept");
+    untouched(world);
+
+    // Theirs to give: now it names them.
+    await userEvent.click(consentBox());
+    await userEvent.click(legalBox());
+    await press(ASK);
+    await expect.poll(world.device.location).toBe("/app");
+    expect(world.calls.of("invite.accept")).toEqual([{ token: TOKEN, consent: true, legal: true }]);
+  });
+
+  test("Join refused with no word of who is signed in says so, keeps the form and joins nobody", async () => {
+    const world = await opened(linkInvite);
+    await userEvent.click(consentBox());
+    switchSession({ answered: 0 });
+    await press(ASK);
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.offline);
+    await expect.element(consentBox()).toBeChecked();
+    untouched(world);
+  });
+
+  test("Decline keeps the invite, and the page says whose account it is", async () => {
+    const world = await opened(ours);
+    const { refused } = switchSession();
+    await press(DECLINE);
+    await expect.element(page.getByText(OTHER_USER.email)).toBeVisible();
+    expect(document.querySelector("[data-invite-form]")).toBeNull();
+    // Not sent at all: the server takes a decline from anyone with the link.
+    expect(refused).not.toContain("invite.decline");
+    untouched(world);
+  });
+
+  test("Decline with no word of who is signed in says so, and keeps the invite", async () => {
+    const world = await opened(ours);
+    switchSession({ answered: 0 });
+    await press(DECLINE);
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.offline);
+    expect(form("decline")).not.toBeNull();
+    untouched(world);
+  });
+
+  test("signed out since, Decline shows the signed-out page, where it still works", async () => {
+    const world = await opened(ours);
+    world.world.session = null;
+    await press(DECLINE);
+    await found(() => form("signUp"));
+    untouched(world);
+    await press(DECLINE);
+    await expect.element(page.getByRole("status")).toBeVisible();
+    expect(world.calls.of("invite.decline")).toEqual([{ token: TOKEN }]);
+  });
+
+  test("someone signed in since the signed-out page: Decline keeps the invite and says who", async () => {
+    const calls = apiCalls();
+    let session: ReturnType<typeof sessionOf> | null = null;
+    await open(
+      calls.record({
+        "invite.preview": () => emailInvite,
+        "invite.decline": () => ({ ok: true }),
+        "/api/auth/get-session": () => session,
+      }),
+    );
+    await found(() => form("signUp"));
+    session = sessionOf(OTHER_USER);
+    await press(DECLINE);
+    await expect.element(page.getByText(OTHER_USER.email)).toBeVisible();
+    expect(calls.of("invite.decline")).toEqual([]);
   });
 });
