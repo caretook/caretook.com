@@ -390,7 +390,10 @@ describe("a first connect whose commit's answer is lost", () => {
       expect(google.calendars().map(({ id }) => id)).toEqual([row!.calendarId]);
       expect(google.revoked()).toEqual([]);
       expect(await works(NEW)).toBe(true);
-      expect(await statesOf(who)).toEqual([]);
+      // Its state stays taken: it counts as in progress.
+      const [state, ...more] = await statesOf(who);
+      expect(state!.takenAt).not.toBeNull();
+      expect(more).toEqual([]);
     },
   );
 
@@ -402,6 +405,72 @@ describe("a first connect whose commit's answer is lost", () => {
     expect(await liveOf(who, groupId)).toEqual([]);
     expect(google.calendars()).toHaveLength(1);
     expect(google.revoked()).toEqual([]);
+  });
+
+  describe("and that can't be reread", () => {
+    /** The member's other connection, live on the same account, then this connect ended in doubt. */
+    const doubt = async (commit: "done" | "underway" | "never") => {
+      const { who, groupId, otherGroupId } = await setup();
+      await connect(who, otherGroupId, OLD);
+      const back = await consent(who, groupId);
+      const { client, land } = losingCommit("createCalendar", commit, { rereadFails: true });
+      expect(codeOf(await complete(who, back, client))).toBe("db:transaction");
+      return { who, groupId, otherGroupId, back, land };
+    };
+    /** The cleanup of the member's ended connections, run once the connect in doubt has lapsed. */
+    const cleanUpLapsed = async (who: Who) => {
+      const now = new Date(Date.now() + (googleCleanupService.CONNECT_IN_PROGRESS_MINUTES + 1) * 60_000);
+      return ok(await googleCleanupService.runFor(who.user.id, { now }));
+    };
+
+    it("holds the cleanup of another connection until its commit lands, and then shares its grant", async () => {
+      const { who, groupId, otherGroupId, land } = await doubt("underway");
+      ok(await googleConnectionService.disconnect(who.ctx, otherGroupId));
+      const revoked = google.revoked();
+      await land();
+      expect(revoked).toEqual([]);
+      expect(await queuedOf(who)).toHaveLength(1);
+      expect(await liveOf(who, groupId)).toHaveLength(1);
+      expect(await cleanUpLapsed(who)).toMatchObject({ claimed: 1, finished: 1 });
+      expect(google.revoked()).toEqual([]);
+      expect(await works(NEW)).toBe(true);
+      expect(await queuedOf(who)).toEqual([]);
+    });
+
+    it("holds that cleanup only until it lapses, when it never commits", async () => {
+      const { who, otherGroupId } = await doubt("never");
+      ok(await googleConnectionService.disconnect(who.ctx, otherGroupId));
+      expect(google.revoked()).toEqual([]);
+      expect(await queuedOf(who)).toHaveLength(1);
+      expect(await cleanUpLapsed(who)).toMatchObject({ claimed: 1, finished: 1 });
+      expect(google.revoked()).toEqual([OLD]);
+      expect(await queuedOf(who)).toEqual([]);
+    });
+
+    it("leaves a state that can't be used again, and that a purge drops once it's expired", async () => {
+      const { who, back } = await doubt("never");
+      const again = await complete(who, { ...back, code: google.grant({ refreshToken: OTHER }) });
+      expect(codeOf(again)).toBe("googleConnectionService:badState");
+      // The refused try doesn't end the one in doubt.
+      const [state] = await statesOf(who);
+      expect(state!.takenAt).not.toBeNull();
+      const { expiresAt } = state!;
+      await googleCleanupService.purgeStates(new Date(new Date(expiresAt).getTime() + 1));
+      expect(await statesOf(who)).toEqual([]);
+    });
+
+    it("lets a new connect start and finish meanwhile, and keeps its own state taken", async () => {
+      const { who, groupId, otherGroupId } = await doubt("never");
+      const before = await statesOf(who);
+      expect(before).toHaveLength(1);
+      vi.mocked(pg.Client.prototype.query).mockRestore();
+      const made = await connect(who, groupId, OTHER);
+      expect(made).toMatchObject({ disconnectedAt: null, lastError: null });
+      expect(await statesOf(who)).toEqual(before);
+      ok(await googleConnectionService.disconnect(who.ctx, otherGroupId));
+      expect(google.revoked()).toEqual([]);
+      expect(await queuedOf(who)).toHaveLength(1);
+    });
   });
 
   it("isn't asked about after a refusal, which can't have committed", async () => {
