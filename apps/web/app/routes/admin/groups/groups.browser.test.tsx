@@ -202,7 +202,7 @@ describe("a group's staff page", () => {
     await userEvent.fill(email, "support@example.com");
     await userEvent.fill(device.screen.getByRole("textbox", { name: /^Reason/ }), "Asked by phone");
     await userEvent.click(device.screen.getByRole("button", { name: "Send owner invite" }));
-    await expect.element(email).toHaveAccessibleDescription(expect.stringContaining(message));
+    await expect.element(email).toHaveAccessibleDescription(new RegExp(message));
     await expect.element(email).toBeInvalid();
     await expect.element(email).toHaveValue("support@example.com");
   });
