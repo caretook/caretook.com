@@ -262,7 +262,7 @@ describe("an email invite, signed out", () => {
     await open(calls.record({ "invite.preview": () => emailInvite, "invite.decline": () => ({}) }));
     await userEvent.click(page.getByRole("button", { name: "Decline invitation" }));
     await expect.element(page.getByRole("status")).toBeVisible();
-    expect(calls.of("invite.decline")).toEqual([{ token: TOKEN }]);
+    expect(calls.of("invite.decline")).toEqual([{ token: TOKEN, forNobody: true }]);
     expect(document.querySelector("[data-invite-form]")).toBeNull();
   });
 });
@@ -580,7 +580,7 @@ describe("Join and Decline on a stale tab, the session not the shown person's an
     await press(DECLINE);
     await expect.element(page.getByText(OTHER_USER.email)).toBeVisible();
     expect(document.querySelector("[data-invite-form]")).toBeNull();
-    // Not sent at all: the server takes a decline from anyone with the link.
+    // Not sent at all: the page asks whose session it is first.
     expect(refused).not.toContain("invite.decline");
     untouched(world);
   });
@@ -602,7 +602,7 @@ describe("Join and Decline on a stale tab, the session not the shown person's an
     untouched(world);
     await press(DECLINE);
     await expect.element(page.getByRole("status")).toBeVisible();
-    expect(world.calls.of("invite.decline")).toEqual([{ token: TOKEN }]);
+    expect(world.calls.of("invite.decline")).toEqual([{ token: TOKEN, forNobody: true }]);
   });
 
   test("someone signed in since the signed-out page: Decline keeps the invite and says who", async () => {
@@ -634,6 +634,64 @@ describe("Join and Decline on a stale tab, the session not the shown person's an
     expect(world.calls.of("invite.decline")).toEqual([{ token: TOKEN, forUser: TEST_USER.id }]);
     expect(document.querySelector("[data-invite-form]")).toBeNull();
     await expect.element(page.getByRole("status")).not.toBeInTheDocument();
+  });
+
+  describe("a sign-in between the signed-out page's check and the server's", () => {
+    /** Decline pressed; by the time the call reaches the server, someone is signed in, and it answers as it would. */
+    const declined = async (onCall: (world: { session: unknown }) => void) => {
+      const calls = apiCalls();
+      const world = { session: null as unknown };
+      const done = { declined: false };
+      const device = await open(
+        calls.record({
+          "invite.preview": () => emailInvite,
+          "invite.decline": (input) => {
+            onCall(world);
+            if ((input as { forNobody?: true }).forNobody) return refusal("permissions:unauthenticated");
+            done.declined = true;
+            return { ok: true };
+          },
+          "/api/auth/get-session": () => world.session,
+        }),
+      );
+      await found(() => form("signUp"));
+      const asked = calls.of("/api/auth/get-session").length;
+      await press(DECLINE);
+      return { calls, device, done, asked };
+    };
+    const kept = async ({ calls, device, done }: Awaited<ReturnType<typeof declined>>) => {
+      expect(calls.of("invite.decline")).toEqual([{ token: TOKEN, forNobody: true }]);
+      expect(done.declined).toBe(false);
+      expect(device.location()).toBe(PATH);
+      await expect.element(page.getByRole("status")).not.toBeInTheDocument();
+    };
+
+    test("the refused Decline keeps the invite and says who is signed in", async () => {
+      const world = await declined((now) => (now.session = sessionOf(OTHER_USER)));
+      await expect.element(page.getByText(OTHER_USER.email)).toBeVisible();
+      expect(document.querySelector("[data-invite-form]")).toBeNull();
+      await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+      await kept(world);
+    });
+
+    test("with no word of who is signed in, it says so and keeps the invite", async () => {
+      const world = await declined(() => void switchSession({ answered: 0 }));
+      await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.offline);
+      expect(form("decline")).not.toBeNull();
+      await kept(world);
+    });
+
+    test("signed out again by the next question: the page loads again, with no error", async () => {
+      const world = await declined(() => undefined);
+      // Before the call, after it, and the page's own.
+      await expect
+        .poll(() => world.calls.of("/api/auth/get-session").length)
+        .toBeGreaterThanOrEqual(world.asked + 3);
+      await expect.element(page.getByRole("button", { name: DECLINE })).toBeEnabled();
+      expect(form("signUp")).not.toBeNull();
+      await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+      await kept(world);
+    });
   });
 });
 

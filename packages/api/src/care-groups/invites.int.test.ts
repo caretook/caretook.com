@@ -278,6 +278,63 @@ describe("the invitee", () => {
     });
   });
 
+  describe("a decline from a page shown to nobody", () => {
+    const invited = async () => {
+      const s = await setup();
+      const email = newAddress("nobody");
+      await s.owner.api.invite.createEmail({ groupId: s.groupId, email, role: "viewer", attested: true });
+      const { token } = await tokenFrom(email);
+      const state = async () => (await anonymous.invite.preview({ token })).state;
+      return { ...s, token, state };
+    };
+
+    it("is refused under any session and declines nothing; with none it declines", async () => {
+      const { token, state, outsider, owner } = await invited();
+      const input = { token, forNobody: true as const };
+      expect(await codeOf(outsider.api.invite.decline(input))).toBe("UNAUTHORIZED");
+      expect(await codeOf(owner.api.invite.decline(input))).toBe("UNAUTHORIZED");
+      expect(await state()).toBe("usable");
+      expect(await anonymous.invite.decline(input)).toEqual({ ok: true });
+      expect(await state()).toBe("declined");
+    });
+
+    it("that also names someone is invalid, whoever calls", async () => {
+      const { token, state, outsider } = await invited();
+      const both = { token, forUser: outsider.user.id, forNobody: true as const };
+      expect(await codeOf(outsider.api.invite.decline(both))).toBe("BAD_REQUEST");
+      expect(await codeOf(anonymous.invite.decline(both))).toBe("BAD_REQUEST");
+      const not = { token, forNobody: false as unknown as true };
+      expect(await codeOf(anonymous.invite.decline(not))).toBe("BAD_REQUEST");
+      expect(await state()).toBe("usable");
+    });
+
+    it("through /rpc, asks the session once, and a lookup that fails declines nothing", async () => {
+      const { token, state, viewer } = await invited();
+      const rpc = createRpcHandler({ prefix: "/rpc" });
+      const decline = async (caller: typeof viewer.ctx.authUser | null | "fails") => {
+        const lookup = vi.fn(() =>
+          Promise.resolve(
+            caller === "fails" ? newError({ code: "baseModel:create:nothingCreated" }) : caller,
+          ),
+        );
+        const { status } = await rpc(
+          new Request("http://localhost/rpc/invite/decline", {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-csrf-token": "orpc" },
+            body: JSON.stringify({ json: { token, forNobody: true } }),
+          }),
+          lookup,
+        );
+        return { status, lookups: lookup.mock.calls.length };
+      };
+      expect(await decline(viewer.ctx.authUser)).toEqual({ status: 401, lookups: 1 });
+      expect(await decline("fails")).toEqual({ status: 500, lookups: 1 });
+      expect(await state()).toBe("usable");
+      expect(await decline(null)).toEqual({ status: 200, lookups: 1 });
+      expect(await state()).toBe("declined");
+    });
+  });
+
   it("revoke stops the link at once, and is for managers", async () => {
     const s = await setup();
     const email = newAddress("revoke");
