@@ -8,6 +8,8 @@ apps/web/app/lib/auth/sessionRules.ts    sign-in session-end
 # The forget list, run at sign-out and when a different user opens the local database (B-317).
 apps/web/app/lib/auth/forgetUserData.ts  session-end sign-in
 apps/web/app/lib/core/redirect.ts        sign-in session-end
+# QR codes (component tests: the access code print page, two-factor setup).
+apps/web/app/lib/core/qrSvg.ts           -
 apps/web/app/lib/auth/auth-client.ts     sign-in session-end
 # Trusted origins and the client IP (hosting slice 8): Better Auth's sign-in
 # and limits, and the public forms' limit on /rpc.

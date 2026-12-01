@@ -6,7 +6,7 @@ import { joinUrl, qrSvg, requireStaff } from "~/.server/admin";
 import { adminUrls } from "../adminUrls";
 
 // /admin/access-codes/:id/print: one code for a flyer, with its QR code
-// (an SVG made on the server by `qrcode`, so it never reaches a client
+// (an SVG made on the server, so `qrcode` isn't in this page's
 // bundle), the link it opens and the code in large type. Outside the admin
 // frame, so it prints on its own.
 
