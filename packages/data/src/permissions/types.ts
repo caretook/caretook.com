@@ -25,6 +25,8 @@ export type AuthUser = {
    * layer never trusts it: SQL checks membership itself.
    */
   groupRoles?: Readonly<Record<string, GroupRoleName>>;
+  /** Whether the account has two-factor sign-in on. Optional: absent reads as off. */
+  twoFactorEnabled?: boolean;
 };
 
 /**

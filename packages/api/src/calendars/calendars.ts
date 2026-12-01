@@ -4,7 +4,7 @@ import { calendarSettingService, calendarSettingsChangeZSchema } from "@caretook
 import { z } from "zod";
 import { iso } from "../dto";
 import { unwrap } from "../errors";
-import { authedProcedure } from "../procedures";
+import { authedProcedure, managerProcedure } from "../procedures";
 import { feed } from "./feedProcedures";
 import { google } from "./google";
 import { overrides } from "./overrideProcedures";
@@ -45,7 +45,7 @@ export const calendars = {
   },
   group: {
     /** The owners' switch: whether members may let details leave Caretook. */
-    setDetailsAllowed: authedProcedure
+    setDetailsAllowed: managerProcedure
       .input(z.object({ groupId, allowed: z.boolean() }))
       .handler(async ({ context, input }) =>
         unwrap(await calendarSettingService.setDetailsAllowed(context, input.groupId, input.allowed)),

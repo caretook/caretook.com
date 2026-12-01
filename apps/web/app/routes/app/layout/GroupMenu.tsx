@@ -3,13 +3,16 @@ import type { MyGroup } from "~/lib/core/rpc";
 import type { clientLoader as layoutLoader } from "./route";
 import type { GroupRow } from "~/lib/timeline/timeline.sync";
 
-import { ChevronDown, MapPin, Plus, Settings, UserRound } from "lucide-react";
+import { ChevronDown, ListChecks, MapPin, Plus, Settings, UserRound } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { useLocation, useNavigate, useNavigation, useRouteLoaderData } from "react-router";
 import { frame } from "@caretook/data/i18n";
 import { Menu, SEPARATOR } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
+import { firstUnfinishedStep, setsUpGroup } from "~/lib/app-shell/groupSetup";
 import { rememberGroup } from "~/lib/app-shell/lastGroup";
+import { onSetupPage } from "~/lib/app-shell/setupNudges";
 import { useText } from "~/lib/i18n/useText";
 import { useLiveQuery } from "~/lib/sync";
 import { myGroupsQuery, toMyGroup } from "~/lib/timeline/timeline.sync";
@@ -28,8 +31,10 @@ const NO_ROWS: GroupRow[] = [];
  * group's display name as a menu listing every group on this device (live,
  * so it works offline), the current one checked. Choosing one opens its
  * timeline; "New care group" opens the New care group sheet (closing it
- * comes back); then, after a separator, "<Name>'s profile", "Care periods"
- * and "Group settings" (last). Loading a group route also remembers it for
+ * comes back); then, after a separator, "Finish setting up" (for the person
+ * who sets the group up, while a setup step is left: it opens the first
+ * unfinished one, whatever nudge they turned off), "<Name>'s profile", "Care
+ * periods" and "Group settings" (last). Loading a group route also remembers it for
  * `/app`.
  *
  * With a care period, the button shows the current period's type icon after
@@ -70,6 +75,8 @@ export function GroupMenu({ groupId }: { groupId: string }) {
   const timeZone = rows.find((row) => row.id === groupId)?.recipient_time_zone || null;
   const period = useCurrentCarePeriod(groupId, timeZone);
 
+  const setup = useSetupFacts(groupId, userId)?.setup;
+
   // Only a group you're in is remembered (a stale link to another one isn't).
   const isMember = !!current;
   useEffect(() => {
@@ -80,12 +87,16 @@ export function GroupMenu({ groupId }: { groupId: string }) {
   const name = displayName(current);
   const periodLabel = period ? periodName(period.span.period) : null;
   const PeriodIcon = period ? periodTypeMeta(period.span.period.type).icon : null;
+  const step =
+    setup && setsUpGroup({ userId, role: current.role, facts: setup }) ? firstUnfinishedStep(setup) : null;
   const destinations = [
     ...groups.filter((g) => g.id !== groupId).map((g) => appUrls.timeline(g.id)),
     appUrls.newGroup(),
     appUrls.profile(groupId),
     appUrls.periods(groupId),
     appUrls.groupSettings(groupId),
+    // Moves between the setup pages are theirs to show.
+    ...(step && !onSetupPage(pathname, groupId) ? [appUrls.setup(groupId, step)] : []),
   ];
   const under = (path: string, to: string) => path === to || path.startsWith(`${to}/`);
   // A move within a destination (between settings subpages) is that page's own to show.
@@ -121,6 +132,16 @@ export function GroupMenu({ groupId }: { groupId: string }) {
           state: NEW_GROUP_LINK_STATE,
         },
         SEPARATOR,
+        ...(step
+          ? [
+              {
+                id: "finish-setup",
+                label: t("group.finishSetup"),
+                icon: ListChecks,
+                href: appUrls.setup(groupId, step),
+              },
+            ]
+          : []),
         ...(current.recipient
           ? [
               {

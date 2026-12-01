@@ -73,7 +73,26 @@ describe("signing in", () => {
       id: login.user.id,
       roleNames: ["member"],
       groupRoles: { [login.group.id]: "owner" },
+      twoFactorEnabled: false,
     });
+  });
+
+  it("reads two-factor live from the account, even for a session already in use", async () => {
+    const login = await createLogin();
+    const headers = cookieHeaders(await signIn(login.email));
+    const setTwoFactor = (twoFactorEnabled: boolean) =>
+      getDb().update(userSchema).set({ twoFactorEnabled }).where(eq(userSchema.id, login.user.id));
+
+    await setTwoFactor(true);
+    expect(await getAuthUser(headers)).toEqual({
+      id: login.user.id,
+      roleNames: ["member"],
+      groupRoles: { [login.group.id]: "owner" },
+      twoFactorEnabled: true,
+    });
+
+    await setTwoFactor(false);
+    expect(await getAuthUser(headers)).toMatchObject({ twoFactorEnabled: false });
   });
 
   it("accepts a bearer token, for the native app", async () => {

@@ -328,10 +328,12 @@ export const ONE_NEW_ITEM =
  * Marks the card that opens to finish (`buildCards` leaves it to this): the
  * first new medication or provider (its Add sheet), else the first event
  * with a provider and no text (the new-event page). Any later new item is blocked (`ONE_NEW_ITEM`).
+ * With `stay`, Save leaves the page only for a new item: a provider event is written with the rest.
  */
-export const markDraft = (cards: QuickEntryCard[]): QuickEntryCard[] => {
+export const markDraft = (cards: QuickEntryCard[], { stay = false } = {}): QuickEntryCard[] => {
   const newItem = cards.findIndex((c) => !!c.reading.newItem);
-  const first = newItem >= 0 ? newItem : cards.findIndex((c) => isDraftReading(c.reading));
+  const event = stay ? -1 : cards.findIndex((c) => isDraftReading(c.reading));
+  const first = newItem >= 0 ? newItem : event;
   if (first < 0) return cards;
   return cards.map((c, i) =>
     i === first

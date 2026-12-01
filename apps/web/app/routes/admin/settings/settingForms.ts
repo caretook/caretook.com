@@ -7,7 +7,7 @@ import { APP_SETTINGS } from "@caretook/data/schema";
 // server checks the value against the registry again; this only turns form
 // strings into the value's shape. Unit-tested in web:unit.
 
-export type SettingForm = "switch" | "number" | "list" | "announcement";
+export type SettingForm = "switch" | "number" | "list" | "time" | "announcement";
 
 /** The form each setting gets. Typed per key, so a new key needs a form here. */
 export const SETTING_FORMS: Record<AppSettingKey, SettingForm> = {
@@ -21,6 +21,7 @@ export const SETTING_FORMS: Record<AppSettingKey, SettingForm> = {
   "invites.linkMaxUses": "number",
   "publicForms.perMinute": "number",
   "limits.groupsStarted": "number",
+  "security.twoFactorRequiredFrom": "time",
 };
 
 export type Parsed =
@@ -40,12 +41,16 @@ export const utcFromLocalInput = (value: string): string | null | undefined => {
   return Number.isNaN(at) ? undefined : new Date(at).toISOString();
 };
 
+/** An ISO time, whatever its offset, as the same moment in UTC ("2026-11-20T18:30:00.000Z"). */
+const inUtc = (iso: string) => new Date(iso).toISOString();
+
 /** An ISO time as a `datetime-local` value in UTC ("2026-11-20T18:30"). */
-export const localInputFromUtc = (iso: string | null | undefined) => (iso ? iso.slice(0, 16) : "");
+export const localInputFromUtc = (iso: string | null | undefined) => (iso ? inUtc(iso).slice(0, 16) : "");
 
 /**
  * The posted form as `key`'s value. Fields: `value` (switch: "on" | "off";
- * number; list: one entry per line or comma, empty for the environment's),
+ * number; list: one entry per line or comma, empty for the environment's;
+ * time: a `datetime-local` read as UTC, empty clears it),
  * and for the announcement `text` (empty clears it), `tone` and `endsAt`
  * (UTC, optional).
  */
@@ -70,6 +75,12 @@ export const settingFromForm = (key: AppSettingKey, field: (name: string) => str
       .filter(Boolean);
     return { ok: true, value: entries.length ? entries : null };
   }
+  if (form === "time") {
+    const value = utcFromLocalInput(field("value"));
+    if (value === undefined)
+      return { ok: false, issues: [{ path: "value", message: "Use a date and time." }] };
+    return { ok: true, value };
+  }
   const text = field("text").trim();
   if (!text) return { ok: true, value: null };
   const endsAt = utcFromLocalInput(field("endsAt"));
@@ -87,7 +98,10 @@ export const formIssuePath = (key: AppSettingKey, path: string) => {
   return path === "reason" ? "reason" : "value";
 };
 
-const utcText = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
+const utcText = (iso: string) => {
+  const utc = inUtc(iso);
+  return `${utc.slice(0, 10)} ${utc.slice(11, 16)} UTC`;
+};
 
 /** How a value reads on the page ("On", "7", "dev@example.com, @team.example", "None"). */
 export const settingValueText = (key: AppSettingKey, value: unknown): string => {
@@ -99,6 +113,7 @@ export const settingValueText = (key: AppSettingKey, value: unknown): string => 
     const list = value as string[];
     return list.length ? list.join(", ") : "Nobody";
   }
+  if (form === "time") return value ? utcText(value as string) : APP_SETTINGS[key].defaultText;
   const announcement = value as Announcement | null;
   if (!announcement) return "None";
   const ends = announcement.endsAt ? ` · until ${utcText(announcement.endsAt)}` : "";

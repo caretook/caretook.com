@@ -15,7 +15,7 @@ export const DELETE_OFFLINE = "Needs a connection to delete your account.";
 
 /** What goes with the account. */
 export const DELETE_GOES =
-  "Your account and everything in it are deleted, and so is any care group only you are in, with all its records. This can't be undone.";
+  "Your account and everything in it are deleted, and so is any care group only you are in, with all its records. Caretook's calendars, anything typed into them included, are removed from your Google account where it is still connected. This can't be undone.";
 
 /** What stays after it. */
 export const DELETE_STAYS =

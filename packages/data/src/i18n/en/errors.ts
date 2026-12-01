@@ -34,6 +34,7 @@ export const errors = defineNamespace("errors", {
       weakPassword: "Use at least 12 characters",
       breachedPassword: "This password has appeared in a data breach. Choose a different one.",
     },
+    twoFactor: { required: "Turn on two-factor sign-in in your account settings to do this" },
     calendarSettingService: {
       notMember: "Care group not found",
       invalid: "These calendar settings can't be saved as they are",
@@ -52,6 +53,8 @@ export const errors = defineNamespace("errors", {
       badState: "That Google sign-in has expired or isn't yours. Try Connect again.",
       notConnected: "Google Calendar isn't connected for this group",
       noRefreshToken: "Google didn't give Caretook lasting access. Try Connect again.",
+      otherAccount:
+        "That Google account isn't the one connected here, or its calendar is gone. Disconnect, then connect again.",
     },
     careGroupService: {
       notFound: "Care group not found",

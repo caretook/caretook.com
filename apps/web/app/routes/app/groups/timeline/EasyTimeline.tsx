@@ -5,7 +5,6 @@ import type { TimelineData } from "./useTimelineData";
 import type { TimelineEntryListFilters } from "./TimelineEntryList";
 
 import { isManagerRole } from "@caretook/data/permissions";
-import { useRef } from "react";
 import { QuickEntryBox } from "~/components/quick-entry";
 import { Page, TITLE_PAGE } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
@@ -17,7 +16,6 @@ import { EasyTodos } from "./EasyTodos";
 import { COLUMN_CAP, TimelineEntryList } from "./TimelineEntryList";
 import { EasyModeToggle } from "./EasyModeToggle";
 import { EasyTiles, EasyTilesSkeleton } from "./EasyTiles";
-import { focusAfterWelcome, TimelineWelcome } from "./TimelineWelcome";
 import { DICTATION_HINT } from "~/components/quick-entry/QuickEntryBox";
 import { useCanDictate } from "~/lib/assistant/canDictate";
 import { useEasyTiles } from "./useEasyTiles";
@@ -61,24 +59,17 @@ export function EasyTimeline({
 }) {
   const group = useGroup();
   const dictate = useCanDictate();
-  const quickField = useRef<HTMLTextAreaElement>(null);
-  // A dismissed welcome's focus: the quick-entry box, else the name heading.
-  const heading = useRef<HTMLHeadingElement>(null);
-  const afterWelcome = () => focusAfterWelcome(quickField.current, heading.current);
   return (
     <Page data-easy-timeline="">
       <header className={`flex items-start justify-between gap-3 ${COLUMN_CAP}`}>
         <div className="min-w-0">
-          <h1 ref={heading} tabIndex={-1} className={`${TITLE_PAGE} break-words`}>
-            {group.displayName}
-          </h1>
+          <h1 className={`${TITLE_PAGE} break-words`}>{group.displayName}</h1>
           <p className="text-muted text-base">
             Today · <span data-easy-today>{easyTodayText(new Date())}</span>
           </p>
         </div>
         <EasyModeToggle mode={mode} />
       </header>
-      <TimelineWelcome className={COLUMN_CAP} onDismissed={afterWelcome} easy />
       <EasyNow
         groupId={group.id}
         canWrite={mode.inputs}
@@ -98,7 +89,7 @@ export function EasyTimeline({
       )}
       {mode.inputs && (
         <div className={`space-y-2 ${EASY_BLOCK} ${COLUMN_CAP}`}>
-          <QuickEntryBox groupId={group.id} units={units} size="md" passChips={false} fieldRef={quickField} />
+          <QuickEntryBox groupId={group.id} units={units} size="md" passChips={false} />
           {dictate && (
             <p className="text-muted text-sm" data-dictation-hint="">
               {DICTATION_HINT}

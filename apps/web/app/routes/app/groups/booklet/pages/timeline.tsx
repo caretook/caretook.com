@@ -1,5 +1,7 @@
 import type { BookletPage, BookletSheetProps } from "~/lib/booklet/booklet";
 import type { UnitChoices } from "@caretook/data/schema";
+import type { Filled } from "~/lib/sync/deviceRow";
+import type { DeviceRow, symptomTypes } from "~/lib/sync/schema";
 
 import { UNIT_LABEL } from "@caretook/data/schema";
 import { useId, useMemo } from "react";
@@ -43,7 +45,7 @@ export const HANDOFF_FIELDS = [
 ] as const;
 
 /** A catalog row as SQLite returns it: `archived` is 0 or 1. */
-type SymptomRow = { id: string; name: string; archived: number };
+type SymptomRow = Filled<DeviceRow<typeof symptomTypes, "id" | "name">, "name"> & { archived: number };
 
 type TimelineRows = { symptomRows: SymptomRow[]; temperature: UnitChoices["temperature"] };
 

@@ -17,7 +17,14 @@ import { limitSignedInRoute } from "../rateLimit";
 // call: per IP before the state or session is read, then per user.
 
 /** What the settings page is told, in `?google=`. */
-export const GOOGLE_OUTCOMES = ["connected", "expired", "denied", "unavailable", "failed"] as const;
+export const GOOGLE_OUTCOMES = [
+  "connected",
+  "expired",
+  "denied",
+  "unavailable",
+  "otherAccount",
+  "failed",
+] as const;
 export type GoogleOutcome = (typeof GOOGLE_OUTCOMES)[number];
 
 type Deps = {
@@ -114,6 +121,7 @@ export const handleGoogleCallback = async (request: Request, deps: Deps) => {
   if (!isError(done)) return back(done.groupId, "connected");
   if (done.code === "googleConnectionService:badState" || done.code === "googleConnectionService:notMember")
     return back(groupId, "expired");
+  if (done.code === "googleConnectionService:otherAccount") return back(groupId, "otherAccount");
   logError("calendars: Google callback failed", done, { groupId: groupId ?? undefined });
   return back(groupId, done.code === "googleConnectionService:notConfigured" ? "unavailable" : "failed");
 };

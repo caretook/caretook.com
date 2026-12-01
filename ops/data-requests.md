@@ -43,7 +43,7 @@ Admins only: `/admin/users/<id>`, the id from the case (or from the audit log: f
 - **Evidence stays**, by bare id: consent, acceptance of the legal pages, and the audit log.
 - **Their other devices** keep an unsent copy for up to 30 days; a device with nothing unsent clears its copy when it's next online. Tell the person to sign out, or clear the site's data, on devices they share.
 - **Backups and sync storage** keep what was deleted until they roll over ([`data-copies.md`](data-copies.md); the times are **to confirm**).
-- **Elsewhere:** Google calendars, calendar subscriptions, downloads, email already sent and what an assistant read aren't reached. A waitlist entry, contact message or bounced address for the same email isn't removed.
+- **Elsewhere:** deleting the account or a group removes Caretook's calendar, anything typed into it included, from each Google account still connected, retried for up to 7 days. Not reached: one whose connection was already disconnected, left or ended by removal, or whose token Google refuses, and the calendar of a connect that failed. Two members sharing one Google account: a delete for one can end the other's access before its calendar is removed, which then stays. Disconnecting, leaving and removal leave the calendar there. Calendar subscriptions, downloads, email already sent and what an assistant read aren't reached. A waitlist entry, contact message or bounced address for the same email isn't removed.
 
 ## A copy
 
