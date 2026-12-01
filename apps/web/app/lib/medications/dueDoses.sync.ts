@@ -12,7 +12,7 @@ import { intervalAnchors } from "./medicationFormData";
 import { passesQuery, toPasses } from "./medicationPasses.sync";
 import { isDoseEntry, recipientQuery, toMedicationEntries, toMedications } from "./medications.sync";
 import { readRows, toLocalTimestamp, toTimelineEntries } from "../timeline/timeline.sync";
-import type { DueDoses } from "@caretook/data/schema";
+import type { DueDoses, DueDosesInput } from "@caretook/data/schema";
 import { dueDoses } from "@caretook/data/schema";
 import { addDays, dayInZone, startOfDay } from "@caretook/data/domain";
 
@@ -171,9 +171,9 @@ export async function loadDueDoses(db: SyncDb, groupId: string, now = new Date()
   return { medications, passes, doses, lastAnswers, changes, recipient };
 }
 
-/** The pure part: rows in, `dueDoses` out. */
-export const toDueDoses = (rows: DueDosesRows, now: Date): DueDoses =>
-  dueDoses({
+/** The rows as the engine reads them (`dueDoses`, `givenByName`). */
+export const toDueDosesInput = (rows: DueDosesRows, now: Date) =>
+  ({
     medications: toMedications(rows.medications),
     passes: toPasses(rows.passes),
     doses: toMedicationEntries(rows.doses).filter(isDoseEntry),
@@ -181,7 +181,10 @@ export const toDueDoses = (rows: DueDosesRows, now: Date): DueDoses =>
     changes: toTimelineEntries(rows.changes),
     now,
     timeZone: rows.recipient[0]?.time_zone || FALLBACK_ZONE,
-  });
+  }) satisfies DueDosesInput;
+
+/** The pure part: rows in, `dueDoses` out. */
+export const toDueDoses = (rows: DueDosesRows, now: Date): DueDoses => dueDoses(toDueDosesInput(rows, now));
 
 /**
  * A medication's last due time, last answer and next interval dose, as

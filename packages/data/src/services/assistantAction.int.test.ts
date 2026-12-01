@@ -727,6 +727,110 @@ describe("assistantActionService.run: dose ids", () => {
     });
   });
 
+  describe("a med time given by name", () => {
+    const LA = "America/Los_Angeles";
+    const day = addDays(dayInZone(new Date(), LA), -2);
+    const at = (time: string) => zonedInstant(day, time, LA).toISOString();
+    const REFUSED = "Nothing in Comfort can be given at that time.";
+    /** Comfort (Morphine, Senna) every `hours` from 10:00 two days ago, at the clock when null. */
+    const comfortWorld = async (hours: number | null, from: "due" | "given" = "due") => {
+      const w = await createWorld();
+      const pass = ok(
+        await medicationPassService.create(w.u.owner.ctx, {
+          groupId: w.group.id,
+          name: "Comfort",
+          time: "10:00",
+        }),
+      )!;
+      if (hours !== null)
+        await getDb()
+          .update(medicationPassSchema)
+          .set({ timing: { type: "interval", everyMinutes: hours * 60, from, startsAt: at("10:00") } })
+          .where(eq(medicationPassSchema.id, pass.id));
+      const added = zonedInstant(addDays(day, -10), "09:00", LA).toISOString();
+      const add = async (name: string) =>
+        ok(
+          await medicationService.create(
+            w.u.caretaker.ctx,
+            { groupId: w.group.id, name, schedule: { type: "scheduled", slots: [{ passId: pass.id }] } },
+            { changedAt: added },
+          ),
+        )!;
+      const morphine = await add("Morphine");
+      const senna = await add("Senna");
+      // The rows too: a medication's slots start at its row.
+      await getDb()
+        .update(medicationSchema)
+        .set({ createdAt: added })
+        .where(eq(medicationSchema.groupId, w.group.id));
+      /** Runs one action on `day` at `time`, the clock then too. */
+      const run = (time: string, action: Record<string, unknown>) =>
+        assistantActionService.run(w.u.caretaker.ctx, w.group.id, [{ ...action, occurredAt: at(time) }], {
+          via: VIA,
+          now: new Date(at(time)),
+        });
+      const give = (time: string) => run(time, { type: "givePass", passId: pass.id });
+      const log = (medicationId: string, time: string) =>
+        run(time, { type: "logDose", medicationId, status: "given" });
+      /** Each live dose as "medication round", and its time given. */
+      const doses = async () => {
+        const rows = await getDb()
+          .select()
+          .from(timelineEntrySchema)
+          .where(eq(timelineEntrySchema.groupId, w.group.id));
+        return rows
+          .filter((e) => e.kind === "dose" && !e.deletedAt)
+          .map((e) => {
+            const d = e.details as { medicationId: string; scheduledFor: string };
+            const name = d.medicationId === morphine.id ? "Morphine" : "Senna";
+            return `${name} ${d.scheduledFor} at ${timeInZone(new Date(e.occurredAt), LA)}`;
+          })
+          .sort();
+      };
+      return { morphine, senna, pass, give, log, doses };
+    };
+    const refusedWith = (res: unknown, message: string) => {
+      expect(refusal(res).code).toBe("assistantActionService:nothingLeft");
+      expect(res).toMatchObject({ message });
+    };
+
+    it("from due with none near is refused, though a round is overdue, writing nothing", async () => {
+      const w = await comfortWorld(8);
+      refusedWith(await w.give("12:30"), REFUSED);
+      refusedWith(await w.give("12:30"), REFUSED);
+      expect(await w.doses()).toEqual([]);
+    });
+
+    it("from due gives the round the time falls in, once", async () => {
+      const w = await comfortWorld(4);
+      ok(await w.give("13:30"));
+      const given = ["Morphine 14:00 at 13:30", "Senna 14:00 at 13:30"];
+      expect(await w.doses()).toEqual(given);
+      refusedWith(await w.give("13:30"), REFUSED);
+      expect(await w.doses()).toEqual(given);
+    });
+
+    it("from given, half answered, gives the rest, and a repeat adds nothing", async () => {
+      const w = await comfortWorld(4, "given");
+      ok(await w.log(w.morphine.id, "10:20"));
+      ok(await w.give("12:30"));
+      const given = ["Morphine 10:00 at 10:20", "Senna 10:00 at 12:30"];
+      expect(await w.doses()).toEqual(given);
+      refusedWith(await w.give("12:30"), REFUSED);
+      refusedWith(await w.give("12:31"), REFUSED);
+      expect(await w.doses()).toEqual(given);
+    });
+
+    it("at a clock time gives the overdue round, then says nothing is left today", async () => {
+      const w = await comfortWorld(null);
+      ok(await w.give("13:30"));
+      const given = ["Morphine 10:00 at 13:30", "Senna 10:00 at 13:30"];
+      expect(await w.doses()).toEqual(given);
+      refusedWith(await w.give("13:30"), "Nothing is left to give in Comfort today.");
+      expect(await w.doses()).toEqual(given);
+    });
+  });
+
   it("leaves a dose naming no slot on a random id", async () => {
     const { u, group, run, entriesOf, recipient } = await setup();
     const asNeeded = ok(

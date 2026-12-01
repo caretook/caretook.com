@@ -273,7 +273,7 @@ export const givePass = defineTool({
   name: "give_pass",
   title: "Give a med time",
   description:
-    "Mark a med time (a named time of day for medications, such as Morning or Evening, or medications given together every few hours) given: the round due now, else the next one, one dose for each medication in it that nothing has answered yet, as the app's Given all does. An every-few-hours round still well ahead is refused. Doses already logged are left alone. Use a med time's id from today's doses. Ask the member before calling.",
+    "Mark a med time (a named time of day for medications, such as Morning or Evening, or medications given together every few hours) given, one dose for each medication in its round that nothing has answered yet, as the app's Given all does: at a time of day, the round due now, else the next one. An every-few-hours med time gives the round the time falls in, and is refused when none is near. Doses already logged are left alone. Use a med time's id from today's doses. Ask the member before calling.",
   scope: "readWrite",
   input: z.object({
     ...shapeOf(givePassActionZSchema),
