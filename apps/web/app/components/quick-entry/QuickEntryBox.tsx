@@ -4,7 +4,7 @@ import type { QuickEntryReads } from "./useQuickEntryReads";
 
 import { useId, useMemo, useRef } from "react";
 import { PassUndoStatus } from "~/components/medications";
-import { Button, Field, Message } from "~/components/ui";
+import { Button, ChipGroup, Field, Message } from "~/components/ui";
 import { QuickEntryCard } from "./QuickEntryCard";
 import { QuickEntryCommandCard } from "./QuickEntryCommandCard";
 import { QuickEntryCompletions, useCompletionsOverlay } from "./QuickEntryCompletions";
@@ -14,7 +14,13 @@ import { QuickEntryTips, useQuickEntryTips } from "./QuickEntryTips";
 import { QUICK_ENTRY_UNDO, useQuickEntry } from "./useQuickEntry";
 import { useQuickEntryReads } from "./useQuickEntryReads";
 import { useQuickEntrySuggestions } from "./useQuickEntrySuggestions";
-import { JOT, QUICK_ENTRY_PLACEHOLDER, quickEntryExamples, quickEntryRules } from "./quickEntryCopy";
+import {
+  JOT,
+  QUICK_ENTRY_PLACEHOLDER,
+  quickEntryExamples,
+  quickEntryRules,
+  TRY_LINES_CAPTION,
+} from "./quickEntryCopy";
 
 /** Easy mode's hint under its large box: talking is the easy way in. */
 export const DICTATION_HINT = "Tap the microphone on your keyboard to say it instead of typing.";
@@ -61,6 +67,10 @@ type QuickEntryBoxProps = {
   fieldRef?: RefObject<HTMLTextAreaElement | null>;
   /** Called once Save has written the line (the sheet closes); its Undo is then a toast, not the box's line. */
   onSaved?: () => void;
+  /** Lines shown above the field: a tap puts one in the box, where it waits for Save (Try Jot). */
+  tryLines?: readonly string[];
+  /** Save never opens what it saved, except a new medication's or provider's Add sheet (`useQuickEntry`). */
+  stay?: boolean;
 };
 
 /** The box reading the device itself (the timeline's, easy mode's). */
@@ -76,11 +86,13 @@ function QuickEntryForm({
   passChips = size === "md",
   fieldRef,
   onSaved,
+  tryLines,
+  stay,
   reads,
 }: QuickEntryBoxProps & { reads: QuickEntryReads }) {
   const ownField = useRef<HTMLTextAreaElement>(null);
   const field = fieldRef ?? ownField;
-  const q = useQuickEntry({ groupId, units, reads, field, onSaved });
+  const q = useQuickEntry({ groupId, units, reads, field, onSaved, stay });
   const count = q.cards.length;
   const rulesId = useId();
   const { usual, recent, completions } = useQuickEntrySuggestions({ groupId, text: q.text, reads });
@@ -117,6 +129,21 @@ function QuickEntryForm({
           void q.save();
         }}
       >
+        {tryLines && tryLines.length > 0 && (
+          <div className="space-y-2">
+            <p aria-hidden="true">{TRY_LINES_CAPTION}</p>
+            <ChipGroup
+              label={TRY_LINES_CAPTION}
+              wrap
+              actions={tryLines.map((line) => ({
+                id: line,
+                label: line,
+                onPress: () => fill(line),
+                data: { "data-try-line": "" },
+              }))}
+            />
+          </div>
+        )}
         <Field
           label="What happened?"
           kind="textarea"
