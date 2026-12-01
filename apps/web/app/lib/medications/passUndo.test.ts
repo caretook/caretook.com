@@ -15,6 +15,7 @@ import {
   offerUndo,
   subscribeUndo,
   UNDO_MS,
+  UNDO_TOAST_PLACE,
   undoFor,
   undoSnapshot,
 } from "./passUndo";
@@ -72,6 +73,34 @@ describe("passUndo", () => {
     expect(undoFor("g", { now: 2000 })?.label).toBe("Evening logged");
     clearUndo();
     expect(undoSnapshot()).toBeNull();
+  });
+
+  it("toasts' offers each stand beside the others and a line's, and each undo is its own", async () => {
+    writes.removeDoses.mockResolvedValue({ ok: true });
+    writes.removeEntries.mockResolvedValue({ ok: true });
+    const line = offerUndo(round, 1000);
+    const a = offerUndo({ groupId: "g", label: "A", doseIds: ["x"], place: UNDO_TOAST_PLACE }, 1000);
+    const b = offerUndo({ groupId: "g", label: "B", doseIds: ["y"], place: UNDO_TOAST_PLACE }, 1000);
+    const entry = { groupId: "g", label: "C", doseIds: [], place: UNDO_TOAST_PLACE };
+    const c = offerUndo({ ...entry, entryIds: ["n"] }, 1000);
+    const d = offerUndo({ ...entry, entryIds: ["m"] }, 1000);
+    const offered = () => [line, a, b, c, d].map((offer) => isOffered(offer.key));
+    expect(offered()).toEqual([true, true, true, true, true]);
+    expect(undoFor("g", { now: 1000 })).toBe(line);
+
+    const idOf = (offer: unknown) => recentActions("g", 1000).find((x) => x.data === offer)!.id;
+    setRecentActionsDeps({ toast, dismissToast: () => {}, now: () => 1000 });
+    vi.spyOn(Date, "now").mockReturnValue(1000);
+    try {
+      await undoAction(idOf(a));
+      expect(offered()).toEqual([true, false, true, true, true]);
+      await undoAction(idOf(c));
+      expect(offered()).toEqual([true, false, true, false, true]);
+    } finally {
+      vi.mocked(Date.now).mockRestore();
+    }
+    expect(writes.removeDoses.mock.calls).toEqual([["db", ["x"]]]);
+    expect(writes.removeEntries.mock.calls).toEqual([["db", ["n"]]]);
   });
 
   it("one dose is a round of its own, and the offer comes back to its caller", () => {
@@ -213,6 +242,14 @@ describe("passUndo", () => {
       expect(recentActions("g")).toHaveLength(1);
       vi.advanceTimersByTime(1);
       expect(recentActions("g")).toEqual([]);
+    });
+
+    it("one shown as a toast stays until it's ended (its toast gone)", () => {
+      const { key } = offerUndo({ ...round, entryIds: ["n"], place: UNDO_TOAST_PLACE });
+      vi.advanceTimersByTime(UNDO_MS * 3);
+      expect(isOffered(key)).toBe(true);
+      endUndo(key);
+      expect(isOffered(key)).toBe(false);
     });
 
     it("before the end, undo removes the doses, or the whole line, and records nothing", async () => {

@@ -152,6 +152,15 @@ export const canCompleteTodo = ({
   return isTodoCompleter(role) && !!userId && todo.assigneeId === userId;
 };
 
+/**
+ * Whether a todo's assignee is `userId` by their own claim (what they may
+ * release), not because a writer assigned it to them.
+ */
+export const isOwnTodoClaim = (
+  todo: Pick<TodoRuleFields, "assigneeId"> & { claimed: boolean },
+  userId: string | null | undefined,
+) => !!userId && todo.claimed && todo.assigneeId === userId;
+
 /** Every column a todo has besides its done fields and bookkeeping. */
 const NON_DONE_FIELDS = [
   "groupId",
@@ -238,6 +247,31 @@ export const todoRepeatText = (
  * explicit delete.
  */
 export const UNDO_NEXT_METADATA = "todo:undoNext";
+
+/**
+ * `UNDO_NEXT_METADATA` naming the todo the Undo reopened, which lets whoever
+ * claimed that todo take its next away. Older clients send the bare flag.
+ */
+export const undoNextMetadata = (reopenedId: string) => `${UNDO_NEXT_METADATA}:${reopenedId}`;
+
+/**
+ * Reads an upload's undo-next flag: null when `metadata` isn't one, else the
+ * id it names (`undoNextMetadata`), unchecked, or null in the bare one.
+ */
+export const undoNextOf = (metadata: string | null | undefined): { reopenedId: string | null } | null => {
+  if (metadata === UNDO_NEXT_METADATA) return { reopenedId: null };
+  const named = undoNextMetadata("");
+  return metadata?.startsWith(named) ? { reopenedId: metadata.slice(named.length) } : null;
+};
+
+/**
+ * The upload's flags on a member taking an open todo themselves, and giving
+ * it back (the device's `_metadata` on that update): the server claims or
+ * releases it for the uploader and reads none of the columns, so any role may
+ * and nothing else of the todo changes (`todoService.claim`, `release`).
+ */
+export const TODO_CLAIM_METADATA = "todo:claim";
+export const TODO_RELEASE_METADATA = "todo:release";
 
 /**
  * The upload's flag on a tick's next occurrence (the device's `_metadata` on

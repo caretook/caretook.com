@@ -14,6 +14,7 @@ const todo = (over: Partial<RepeatingTodoFields> = {}): RepeatingTodoFields => (
   title: "Put the bins out",
   assigneeId: "2d9c3e4f-5a6b-4c7d-8e9f-a0b1c2d3e4f5",
   assigneeName: null,
+  claimed: false,
   dueOn: "2026-11-16",
   dueTime: "19:00",
   providerId: "3e0d4f5a-6b7c-4d8e-9f0a-b1c2d3e4f5a6",
@@ -175,6 +176,13 @@ describe("nextOccurrence", () => {
     });
   });
 
+  it("a claimed todo's next has no assignee", () => {
+    expect(nextOccurrence(todo({ claimed: true }), "2026-11-16")).toMatchObject({
+      assigneeId: null,
+      assigneeName: null,
+    });
+  });
+
   it("is null for a todo that doesn't repeat, has no due day, or whose rule has ended", () => {
     expect(
       nextOccurrence(todo({ repeatRule: null, repeatStartsOn: null, repeatId: null }), "2026-11-16"),
@@ -216,7 +224,7 @@ describe("nextOccurrence", () => {
 
 describe("isUntouchedNext", () => {
   const ticked = todo();
-  const next = (): ChainRow => ({ ...occurrenceOn(ticked, "2026-11-23")! });
+  const next = (): ChainRow => ({ ...occurrenceOn(ticked, "2026-11-23")!, claimed: false });
 
   it("is true for the occurrence just as ticking made it", () => {
     expect(isUntouchedNext(ticked, next())).toBe(true);
@@ -229,6 +237,16 @@ describe("isUntouchedNext", () => {
     expect(isUntouchedNext(ticked, { ...next(), repeatRule: "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO" })).toBe(false);
     expect(isUntouchedNext(ticked, { ...next(), doneAt: "2026-11-23T20:00:00Z" })).toBe(false);
     expect(isUntouchedNext(ticked, { ...next(), deletedAt: "2026-11-23T20:00:00Z" })).toBe(false);
+  });
+
+  it("is true for a claimed todo's unassigned next, false once that or an assigned one's next is claimed", () => {
+    const claimedTodo = todo({ claimed: true });
+    const unassigned = { ...next(), assigneeId: null };
+    expect(isUntouchedNext(claimedTodo, unassigned)).toBe(true);
+    expect(isUntouchedNext(claimedTodo, { ...next(), claimed: true })).toBe(false);
+    expect(isUntouchedNext(ticked, { ...next(), claimed: true })).toBe(false);
+    // Left over from a deleted account: nobody holds it.
+    expect(isUntouchedNext(claimedTodo, { ...unassigned, claimed: true })).toBe(true);
   });
 
   it("leaves links to its callers: the old event column isn't read (link rows are, by the caller)", () => {

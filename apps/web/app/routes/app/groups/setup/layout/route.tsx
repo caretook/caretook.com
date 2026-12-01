@@ -12,7 +12,8 @@ import { cachedSettings, saveSettings } from "~/lib/app-shell/me";
 import { sessionContext } from "~/lib/auth/session";
 import { nextSetupPage, onInstall, onTryJot, SETUP_STEP_META, setupPageAt } from "./setupPages";
 import { SetupProgress } from "./SetupProgress";
-import { INSTALL_TITLE } from "~/components/install/installCopy";
+import { setup } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
 
 // Shared by web + native; client-only. `/app/groups/:groupId/setup/<step>`:
 // the setup pages of a group, for the person who sets it up (its earliest
@@ -46,13 +47,14 @@ export default function SetupLayout({ loaderData }: Route.ComponentProps) {
   const { id: groupId, userId } = useGroup();
   const live = useSetupFacts(groupId, userId);
   const facts = live?.setup ?? loaderData.facts;
+  const t = useText(setup);
   const { pathname } = useLocation();
   const current = setupPageAt(pathname);
   const tryJot = onTryJot(pathname, groupId);
   const canInstall = useInstallWay() !== null;
   const next = current && nextSetupPage(current);
   const step = current && SETUP_STEP_META[current];
-  const title = tryJot ? TRY_JOT_TITLE : onInstall(pathname, groupId) ? INSTALL_TITLE : step?.title;
+  const title = tryJot ? TRY_JOT_TITLE : onInstall(pathname, groupId) ? t("install.title") : step?.title;
   const timeline = appUrls.timeline(groupId);
   const afterJot = tryJot && canInstall ? appUrls.setupInstall(groupId) : timeline;
   const afterSteps = current ? appUrls.setupJot(groupId) : afterJot;

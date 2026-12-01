@@ -58,4 +58,14 @@ export const entryMembers = defineNamespace("entryMembers", {
     confirmMessage: "This can't be undone.",
     confirm: "Remove",
   },
+  // The sheet that lists everyone on a note or event.
+  sheet: {
+    list: {
+      title: "People",
+      label: "Who's on it",
+      provider: "Provider",
+      remove: "Remove {{name}}",
+      confirmTitle: "Remove “{{name}}”?",
+    },
+  },
 });

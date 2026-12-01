@@ -1,19 +1,18 @@
 import { DEFAULT_UNITS } from "@caretook/data/schema";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { QuickEntryBox } from "~/components/quick-entry";
 import { savedText } from "~/components/quick-entry/quickEntryCards";
-import { dismissToast, queue } from "~/components/ui/toastQueue";
+import { dismissToast, toast } from "~/components/ui";
 import { clearRecentActions, recentActions, recordAction } from "~/lib/app-shell/recentActions";
-import { endUndo, isOffered, offerUndo, undoSnapshot } from "~/lib/medications/passUndo";
+import { endUndo, isOffered, offerUndo, UNDO_MS, undoSnapshot } from "~/lib/medications/passUndo";
 import { renderWithDevice } from "../../../test/device";
-import { waitUntil } from "../../../test/found";
+import { fixClock, waitUntil } from "../../../test/found";
 import { fx, TEST_GROUP } from "../../../test/fixtures";
 import { offerUndoToast } from ".";
 
-// A dose's Undo toast beside the offers made after it: a newer offer shown
-// elsewhere (the quick entry box's line, a Given all's) takes it down, the
-// dose still recorded; without one it stays and its Undo works.
+// A dose's Undo toast beside the offers made after it, shown as toasts or
+// lines: each keeps its own Undo, which takes back only its own rows.
 
 const MEDICATION = fx.medication({ name: "Donepezil" });
 const DOSE = fx.dose({ medicationId: MEDICATION.id });
@@ -22,7 +21,9 @@ const LABEL = "Donepezil logged";
 type Device = Awaited<ReturnType<typeof renderWithDevice>>;
 
 const toasts = () => [...document.querySelectorAll<HTMLElement>("[data-undo-toast]")];
-const undoButton = () => page.getByRole("alertdialog", { name: LABEL }).getByRole("button", { name: "Undo" });
+const undoIn = (message: string) =>
+  page.getByRole("alertdialog", { name: message }).getByRole("button", { name: "Undo" });
+const undoButton = () => undoIn(LABEL);
 const deleted = async (device: Device, kind: string) =>
   (
     await device.query<{ deleted_at: string | null }>(
@@ -46,32 +47,32 @@ const open = async () => {
 afterEach(() => clearRecentActions());
 
 describe("a dose's Undo toast", () => {
-  test("goes when a quick entry line is saved; the dose stays, and the line has its own Undo", async () => {
-    const { device, key } = await open();
+  test("stays when a quick entry line is saved, and each Undo takes back only its own", async () => {
+    const { device } = await open();
     await userEvent.fill(page.getByRole("textbox", { name: "What happened?" }), "bp 120/80");
     await waitUntil(() => !!document.querySelector("[data-quick-card=vital]"), "the card");
     await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
 
-    await expect.poll(() => toasts()).toEqual([]);
     await expect.poll(() => document.querySelector("[data-pass-undo-label]")?.textContent).toBe(savedText(1));
-    expect(await deleted(device, "dose")).toEqual([false]);
-    // Still a recent action.
-    expect(isOffered(key)).toBe(true);
+    await expect.element(undoButton()).toBeVisible();
 
-    await userEvent.click(page.getByRole("button", { name: "Undo", exact: true }));
+    await userEvent.click(page.getByCss("[data-pass-undo-button]"));
     await expect.poll(() => deleted(device, "vital")).toEqual([true]);
     expect(await deleted(device, "dose")).toEqual([false]);
+    await userEvent.click(undoButton());
+    await expect.poll(() => deleted(device, "dose")).toEqual([true]);
   });
 
-  test("can't be undone from the moment a newer offer is made", async () => {
+  test("an offer shown as a line, and it, each stay beside the other", async () => {
     const { device } = await open();
-    const button = undoButton().element() as HTMLElement;
-    offerUndo({ groupId: TEST_GROUP.id, label: "Morning logged", doseIds: ["x"] });
-    // The same tick: still fading, or gone.
-    button.click();
-    await expect.poll(() => toasts()).toEqual([]);
-    await device.settle();
-    expect(await deleted(device, "dose")).toEqual([false]);
+    offerUndo({ groupId: TEST_GROUP.id, label: "Morning logged", doseIds: ["x"], place: "quickEntry" });
+    await expect.element(page.getByText("Morning logged")).toBeVisible();
+    offerUndoToast(TEST_GROUP.id, "Second", ["y"]);
+    await expect.element(page.getByRole("alertdialog", { name: "Second" })).toBeVisible();
+    await expect.element(page.getByText("Morning logged")).toBeVisible();
+    await userEvent.click(undoButton());
+    await expect.poll(() => deleted(device, "dose")).toEqual([true]);
+    await expect.element(page.getByText("Morning logged")).toBeVisible();
   });
 
   test("its time up and no newer offer (hover held it), it stays and its Undo works", async () => {
@@ -83,40 +84,74 @@ describe("a dose's Undo toast", () => {
     await expect.poll(() => deleted(device, "dose")).toEqual([true]);
   });
 
-  test("its time up, a newer offer then takes it down", async () => {
-    const { key } = await open();
-    endUndo(key);
-    offerUndo({ groupId: TEST_GROUP.id, label: "Morning logged", doseIds: ["x"] });
-    await expect.poll(() => toasts()).toEqual([]);
+  test("two doses' toasts show together; each Undo takes back only its own", async () => {
+    const { device } = await open();
+    const second = fx.dose({ medicationId: MEDICATION.id });
+    await device.sync(second);
+    offerUndoToast(TEST_GROUP.id, "Second", [second.id]);
+    await expect.element(undoIn("Second")).toBeVisible();
+    await expect.element(undoButton()).toBeVisible();
+    const gone = async () =>
+      (
+        await device.query<{ id: string }>(
+          "SELECT id FROM timeline_entry WHERE kind = 'dose' AND deleted_at IS NOT NULL",
+        )
+      ).map(({ id }) => id);
+    await userEvent.click(undoButton());
+    await expect.poll(gone).toEqual([DOSE.id]);
+    await expect.poll(() => toasts().length).toBe(1);
+    await userEvent.click(undoIn("Second"));
+    await expect.poll(async () => (await gone()).sort()).toEqual([DOSE.id, second.id].sort());
   });
 
-  test("another kind of action leaves it: it comes back once that one's toast goes", async () => {
+  test("a dose's, then a quick entry line's: each Undo takes back only its own rows", async () => {
     const { device } = await open();
-    recordAction({ groupId: TEST_GROUP.id, label: "Other", undo: () => Promise.resolve({ ok: true }) });
-    await expect.poll(() => toasts()).toEqual([]);
-    expect(recentActions(TEST_GROUP.id).map((a) => a.label)).toEqual(["Other", LABEL]);
-    dismissToast(queue.visibleToasts[0]?.key ?? "");
+    const note = fx.note({ text: "Slept well" });
+    await device.sync(note);
+    offerUndoToast(TEST_GROUP.id, "Saved", [], [note.id]);
+    await expect.element(undoIn("Saved")).toBeVisible();
+    await expect.element(undoButton()).toBeVisible();
+    await userEvent.click(undoIn("Saved"));
+    await expect.poll(() => deleted(device, "note")).toEqual([true]);
+    expect(await deleted(device, "dose")).toEqual([false]);
     await userEvent.click(undoButton());
     await expect.poll(() => deleted(device, "dose")).toEqual([true]);
   });
 
-  test("waiting behind another toast, a newer offer takes it down there", async () => {
-    await open();
-    recordAction({ groupId: TEST_GROUP.id, label: "Other", undo: () => Promise.resolve({ ok: true }) });
-    await expect.poll(() => toasts()).toEqual([]);
-    offerUndo({ groupId: TEST_GROUP.id, label: "Morning logged", doseIds: ["x"] });
-    dismissToast(queue.visibleToasts[0]?.key ?? "");
-    await expect.poll(() => queue.visibleToasts).toEqual([]);
+  test("a line's toast that waited behind newer ones still undoes it past its first 20 s", async () => {
+    const { device } = await open();
+    const note = fx.note({ text: "Slept well" });
+    await device.sync(note);
+    fixClock();
+    offerUndoToast(TEST_GROUP.id, "Saved", [], [note.id]);
+    const newer = ["One", "Two", "Three"].map((message) => toast({ message, timeout: null }));
+    await expect.element(page.getByRole("alertdialog", { name: "Three" })).toBeVisible();
+    expect(undoIn("Saved").query()).toBeNull();
+    await vi.advanceTimersByTimeAsync(UNDO_MS + 1000);
+    for (const id of newer) dismissToast(id);
+    await expect.element(undoIn("Saved")).toBeVisible();
+    await userEvent.click(undoIn("Saved"));
+    await expect.poll(() => deleted(device, "note")).toEqual([true]);
   });
 
-  test("a newer toast replaces it, and it doesn't come back", async () => {
+  test("a line's offer ends when its toast goes; a dose's stays a recent action", async () => {
+    const { key } = await open();
+    offerUndoToast(TEST_GROUP.id, "Saved", [], ["n"]);
+    const line = undoSnapshot()?.key ?? "";
+    for (const name of ["Saved", LABEL])
+      await userEvent.click(page.getByRole("alertdialog", { name }).getByRole("button", { name: "Dismiss" }));
+    await expect.poll(() => toasts()).toEqual([]);
+    expect([isOffered(line), isOffered(key)]).toEqual([false, true]);
+  });
+
+  test("another kind of action's toast shows beside it", async () => {
     const { device } = await open();
-    offerUndoToast(TEST_GROUP.id, "Second", ["x"]);
-    await expect.poll(() => toasts().map((el) => el.getAttribute("data-exiting"))).toEqual([null]);
-    await expect.element(page.getByRole("alertdialog", { name: "Second" })).toBeVisible();
-    dismissToast(queue.visibleToasts[0]?.key ?? "");
-    await expect.poll(() => queue.visibleToasts).toEqual([]);
-    expect(await deleted(device, "dose")).toEqual([false]);
+    recordAction({ groupId: TEST_GROUP.id, label: "Other", undo: () => Promise.resolve({ ok: true }) });
+    await expect.element(undoIn("Other")).toBeVisible();
+    expect(recentActions(TEST_GROUP.id).map((a) => a.label)).toEqual(["Other", LABEL]);
+    await userEvent.click(undoButton());
+    await expect.poll(() => deleted(device, "dose")).toEqual([true]);
+    await expect.element(undoIn("Other")).toBeVisible();
   });
 
   test("goes when the recent actions are cleared (sign-out)", async () => {

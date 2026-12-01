@@ -1,6 +1,5 @@
 import type { Language } from "@caretook/data/language";
 
-import { getLocalTimeZone } from "@internationalized/date";
 import { dayLabel } from "@caretook/data/domain";
 import { common } from "@caretook/data/i18n";
 import { localeFor } from "../i18n/locale";
@@ -11,7 +10,14 @@ import { activeLanguage, textOf } from "../i18n/text";
 // viewer's time zone, with the entry's own zone noted when it differs ("8:00
 // AM, 11:00 AM in New York").
 
-export const localTimeZone = () => getLocalTimeZone();
+let deviceTimeZone: string | null = null;
+
+/**
+ * The device's time zone, asked once, as `@internationalized/date`'s
+ * `getLocalTimeZone` does: that package is 5.7 KB gz, and every /app page
+ * loads this file (the bundle budget keeps it out of the shell).
+ */
+export const localTimeZone = () => (deviceTimeZone ??= new Intl.DateTimeFormat().resolvedOptions().timeZone);
 
 // One formatter per locale and options, made once: building one is far slower
 // than using it, and the timeline formats every row's time on each render (B-793).

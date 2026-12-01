@@ -2,7 +2,18 @@ import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
 import type { ProtectedField } from "../core/columns";
 
 import { sql } from "drizzle-orm";
-import { check, date, foreignKey, index, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  check,
+  date,
+  foreignKey,
+  index,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { careGroupSchema } from "../care-groups/careGroup";
 import { careRecipientSchema } from "../profiles/careRecipient";
@@ -40,6 +51,10 @@ export const todoSchema = pgTable(
     // Someone outside the group ("Aunt May"), or a member who left. Never
     // together with `assignee_id`.
     assigneeName: text("assignee_name"),
+    // The assignee took it themselves. Only the server sets it, and any other
+    // change of assignee clears it. Read it only with `assignee_id`
+    // (`isOwnTodoClaim`): deleting the account empties that column alone.
+    claimed: boolean("claimed").notNull().default(false),
     // The due day, and an optional "HH:MM" on it, both wall-clock in the
     // recipient's zone (like medication slots): never an instant.
     dueOn: date("due_on", { mode: "string" }),

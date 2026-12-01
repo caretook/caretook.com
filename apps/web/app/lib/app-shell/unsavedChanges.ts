@@ -104,6 +104,8 @@ const REASONS: Partial<Record<string, Reason>> = {
   "todoService:badParent": "badParent",
   "todoService:openSubtasks": "openSubtasks",
   "todoService:repeatWithSubtasks": "repeatWithSubtasks",
+  "todoService:claimDone": "claimDone",
+  "todoService:notClaimed": "notClaimed",
   "sync:readOnlyTable": "readOnlyTable",
 };
 

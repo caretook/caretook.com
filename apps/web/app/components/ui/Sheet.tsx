@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -54,10 +54,11 @@ const FULL_PANEL =
 // the whole screen, with no card edge to even out and every pixel of width
 // needed for its forms, so it keeps its narrow insets and the row above the
 // content.
-const CENTER_HEADER = "-mx-11 flex min-h-11 items-center justify-between gap-2 pl-3.5";
+const CENTER_HEADER = "-mx-(--sheet-inset) flex min-h-11 items-center justify-between gap-2 pl-3.5";
 const FULL_HEADER = "mb-1.5 flex items-center justify-between gap-2 sm:-mx-11 sm:mb-0 sm:min-h-11 sm:pl-3.5";
+// The card's side padding is `--sheet-inset`, shared with its content: see `SHEET_BLEED`.
 const CENTER_PANEL =
-  "bg-base-100 rounded-box max-h-full w-full max-w-lg overflow-y-auto overscroll-contain shadow-xl motion-safe:transition-[height] motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease)";
+  "[--sheet-inset:2.75rem] bg-base-100 rounded-box max-h-full w-full max-w-lg overflow-y-auto overscroll-contain shadow-xl motion-safe:transition-[height] motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease)";
 
 /**
  * `placement="full"` (the default): the full screen on phones (below `sm`: the whole viewport, no gap above for
@@ -73,6 +74,11 @@ const CENTER_PANEL =
  * (`useViewportInsets`), and it is centred in that space, scrolling inside
  * past it (it shrinks, never sliding above the top). As the content grows or shrinks the height
  * follows on `--motion` (at once under "reduce motion").
+ *
+ * A centred card shares two measures with its content: `--sheet-inset`, its
+ * side padding (`SHEET_BLEED` spans past it), and `--sheet-height`, the most
+ * height it can take. `titleButton` shows in the title's place, for a title
+ * that is itself a button (Jot's, with its ?); the heading is then read only.
  *
  * Sheets are routes, so they usually close by unmounting. React Aria then
  * returns focus only when its own bookkeeping allows; as a backstop, if focus
@@ -93,6 +99,7 @@ export function Sheet({
   isOpen,
   onOpenChange,
   title,
+  titleButton,
   guardChanges = false,
   placement = "full",
   children,
@@ -100,6 +107,8 @@ export function Sheet({
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  /** A button that shows the title itself, in the heading's place (a small ghost `Button` with `HIT_AREA`). */
+  titleButton?: ReactNode;
   /** `true` watches the whole sheet; a selector watches just that form (a sheet that also lists and saves). */
   guardChanges?: boolean | string;
   placement?: "full" | "center";
@@ -138,9 +147,12 @@ export function Sheet({
       {({ close }) => (
         <>
           <div className={center ? CENTER_HEADER : FULL_HEADER}>
-            <Heading slot="title" className="min-w-0 text-lg font-semibold">
+            <Heading slot="title" className={titleButton ? "sr-only" : "min-w-0 text-lg font-semibold"}>
               {title}
             </Heading>
+            {titleButton && (
+              <div className={`mr-auto min-w-0 ${center ? "my-1.5" : "sm:my-1.5"}`}>{titleButton}</div>
+            )}
             <IconButton
               label={t("kit.close")}
               icon={X}
@@ -182,10 +194,11 @@ export function Sheet({
       // let the installed app's scroll carry the card's top under the status bar.
       style={
         center
-          ? {
+          ? ({
+              "--sheet-height": `calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom) - ${visible.top + visible.bottom}px)`,
               paddingTop: `calc(max(1rem, env(safe-area-inset-top)) + ${visible.top}px)`,
               paddingBottom: `calc(max(1rem, env(safe-area-inset-bottom)) + ${visible.bottom}px)`,
-            }
+            } as CSSProperties)
           : undefined
       }
     >
@@ -198,7 +211,7 @@ export function Sheet({
         style={center && contentHeight !== null ? { height: contentHeight } : undefined}
       >
         {center ? (
-          <div ref={contentRef} className="px-11 pb-11">
+          <div ref={contentRef} className="px-(--sheet-inset) pb-11">
             {body}
           </div>
         ) : (

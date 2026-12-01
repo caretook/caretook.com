@@ -63,13 +63,19 @@ export type MySettings = Pick<
   language?: Language;
   /** Set once the person says never to show the install tip again. */
   installTip?: "never";
+  /** Whether your own contact details hold anything; unset while unknown (an older cache or server). */
+  hasContactDetails?: boolean;
 };
 /**
  * A change to some settings. `units` may name only some measures;
  * `setupDismissed` adds to the list, and `groupSetup` names only the groups
  * it changes and adds to each (`mergeGroupSetup`).
  */
-export type SettingsChange = Partial<Omit<MySettings, "units">> & { units?: Partial<MySettings["units"]> };
+export type SettingsChange = Partial<Omit<MySettings, "units" | "hasContactDetails">> & {
+  units?: Partial<MySettings["units"]>;
+};
+/** What this device keeps of the server's copy: the settings, and what only the server decides (never pending). */
+type SettingsCopy = SettingsChange & Pick<MySettings, "hasContactDetails">;
 
 const DEFAULTS: MySettings = {
   units: DEFAULT_UNITS,
@@ -253,7 +259,7 @@ export const useSettingsKnown = (userId: string): boolean =>
   );
 
 /** Remember settings on this device (after loading them, or after a change). */
-export const cacheSettings = (userId: string, settings: SettingsChange) => {
+export const cacheSettings = (userId: string, settings: SettingsCopy) => {
   writeJson(cacheKey(userId), merge(readCache(userId) ?? DEFAULTS, settings));
   publish(userId);
 };
@@ -274,7 +280,24 @@ const queues = new Map<string, Queued[]>();
 const turns = new Map<string, Promise<unknown>>();
 
 /** The saves the server has taken while a refresh reads its copy, which may not have them. */
-const reading = new Map<string, { landed: SettingsChange }>();
+const reading = new Map<string, { landed: SettingsCopy }>();
+
+/**
+ * For a save of the user's contact details, called before it's sent: what it
+ * returns keeps, with the server's answer, whether they hold anything now. A
+ * refresh reading meanwhile doesn't undo it. Nothing is kept once forgotten,
+ * nor with no cache (the next refresh brings it).
+ */
+export const contactDetailsSaver = (userId: string) => {
+  const since = forgotten;
+  return (hasContactDetails: boolean | undefined) => {
+    // An older server doesn't say.
+    if (since !== forgotten || hasContactDetails === undefined) return;
+    const read = reading.get(userId);
+    if (read) read.landed = { ...read.landed, hasContactDetails };
+    if (readCache(userId)) cacheSettings(userId, { hasContactDetails });
+  };
+};
 
 /** Run a queued change's sends once those before it are done: at once with none, and `null` if forgotten meanwhile. */
 const inOrder = <T>(userId: string, queued: Queued, send: () => Promise<T>): Promise<T | null> => {
@@ -432,13 +455,13 @@ const refresh = async (request: Request, userId: string, sends: boolean) => {
     const outcome = await inOrder(userId, queued, () => sendPending(request, userId, queued));
     if (outcome !== "sent" || since !== forgotten) return "offline";
   }
-  const read: { landed: SettingsChange } = { landed: {} };
+  const read: { landed: SettingsCopy } = { landed: {} };
   reading.set(userId, read);
   try {
     const me = await load(request, rpc.me.get(undefined, { context: { forUser: userId } }));
     // Signed out meanwhile: the device has forgotten this user's settings.
     if (since !== forgotten) return "offline";
-    const copy: SettingsChange = {
+    const copy: SettingsCopy = {
       units: me.units,
       timelineView: me.timelineView,
       providersView: me.providersView,
@@ -449,6 +472,8 @@ const refresh = async (request: Request, userId: string, sends: boolean) => {
       groupSetup: me.groupSetup,
       language: me.language,
       installTip: me.installTip,
+      // An older server doesn't say: what's known stays.
+      ...("hasContactDetails" in me && { hasContactDetails: me.hasContactDetails }),
     };
     cacheSettings(userId, merge(copy, read.landed));
     markKnown(userId);
@@ -560,6 +585,9 @@ export const useCachedSettings = (userId: string): MySettings =>
     () => cachedSnapshot(userId),
   );
 
+/** Who dismissed the install tip on this page while storage refused to keep that (`useInstallTip`). */
+export const installTipDismissed = new Set<string>();
+
 /** Forget every cached copy of settings, and every pending change, on this device (sign-out). */
 export const forgetSettings = () => {
   forgotten++;
@@ -570,6 +598,7 @@ export const forgetSettings = () => {
   answered.clear();
   published.clear();
   snapshots.clear();
+  installTipDismissed.clear();
   try {
     for (const key of Object.keys(localStorage))
       if (key.startsWith(PREFIX) || key.startsWith(PENDING_PREFIX)) localStorage.removeItem(key);

@@ -3,4 +3,5 @@
 export default [
   "apps/web/app/components/members/claim/**/*.{ts,tsx}",
   "apps/web/app/components/members/people/**/*.{ts,tsx}",
+  "apps/web/app/routes/app/groups/entry/people/**/*.{ts,tsx}",
 ];

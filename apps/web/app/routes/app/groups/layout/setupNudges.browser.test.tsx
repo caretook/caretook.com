@@ -12,6 +12,7 @@ import {
   type OfferedNudge,
 } from "~/lib/app-shell/setupNudges";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
+import { cacheSettings } from "~/lib/app-shell/me";
 import { textOf } from "~/lib/i18n/text";
 import { renderWithDevice } from "../../../../../test/device";
 import { forgetShownNudges } from "./useSetupNudges";
@@ -384,6 +385,46 @@ describe("the setup nudges", () => {
     knownSettings("help", "entry", "invite", "connect");
     await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true, fixtures: [...fixtures] });
     await expect.element(nudge("contact").getByText(words(key), { exact: true })).toBeVisible();
+  });
+
+  test("contact's Open goes to your own contact details, outside the group", async () => {
+    knownSettings("help", "entry", "invite", "connect");
+    const device = await renderWithDevice({
+      route: [
+        ...ROUTES,
+        { path: MEMBERS_PATH, module: { default: () => <p>Members page</p> } },
+        { path: "/app/settings/contact", module: { default: () => <p>Contact page</p> } },
+      ],
+      url: TIMELINE,
+      noSetupRecord: true,
+    });
+    await userEvent.click(nudge("contact").getByRole("button", { name: "Open" }));
+    await expect.poll(device.location).toBe("/app/settings/contact");
+    await expect.element(page.getByText("Contact page")).toBeVisible();
+    await expect.element(nudge("contact")).not.toBeInTheDocument();
+  });
+
+  test.each([true, false, undefined])(
+    "offline, with the settings saying you have contact details: %s, contact shows only if not",
+    async (hasContactDetails) => {
+      knownSettings("help", "entry", "invite", "connect");
+      const key = `caretook:settings:${TEST_USER.id}`;
+      const kept = JSON.parse(localStorage.getItem(key) ?? "{}") as object;
+      localStorage.setItem(key, JSON.stringify({ ...kept, hasContactDetails }));
+      const device = await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
+      await expect.element(page.getByText("Timeline page")).toBeVisible();
+      if (!hasContactDetails) return expect.element(nudge("contact")).toBeVisible();
+      await device.settle();
+      expect(anyNudge()).toBeNull();
+    },
+  );
+
+  test("one showing goes once the settings say you have contact details", async () => {
+    knownSettings("help", "entry", "invite", "connect");
+    await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
+    await expect.element(nudge("contact")).toBeVisible();
+    cacheSettings(TEST_USER.id, { hasContactDetails: true });
+    await expect.element(nudge("contact")).not.toBeInTheDocument();
   });
 
   test("still up at the next hour's slot (the device slept), a nudge is replaced, not doubled", async () => {

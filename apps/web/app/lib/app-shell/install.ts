@@ -5,13 +5,22 @@ import { installListeners, installState, markInstalled, setInstall, STANDALONE_Q
 export { STANDALONE_QUERY, watchInstall, type InstallPromptEvent } from "./installWatch";
 
 /**
- * How this device can install the app: the browser's own `prompt`, the `ios`
- * Share sheet, the browser's `menu`; null when it can't, or needn't.
+ * How this device can install the app: the browser's own `prompt`, or the steps
+ * of Safari on iOS (`ios`), of Chrome on Android (`chrome`) or of any other
+ * Android browser (`menu`, which names no label: the browsers' differ, and
+ * change); null when it can't, or needn't.
  */
-export type InstallWay = "prompt" | "ios" | "menu" | null;
+export type InstallWay = "prompt" | "ios" | "chrome" | "menu" | null;
 
-/** The parts of `navigator` the rule reads; `standalone` is Safari's own. */
-export type InstallNav = DictationNav & { standalone?: boolean };
+/**
+ * The parts of `navigator` the rule reads; `standalone` is Safari's own,
+ * `brave` Brave's (its user agent is Safari's or Chrome's), `userAgentData` Chromium's.
+ */
+export type InstallNav = DictationNav & {
+  standalone?: boolean;
+  brave?: unknown;
+  userAgentData?: { brands?: readonly { brand: string }[] };
+};
 
 export type InstallDevice = {
   nav: InstallNav;
@@ -21,32 +30,52 @@ export type InstallDevice = {
   hasPrompt: boolean;
 };
 
+/** Safari's whole tail: other iOS browsers add their own name to it, and an in-app browser lacks `Version` or `Safari`. */
+const SAFARI = /\(KHTML, like Gecko\) Version\/[\d.]+ (Mobile\/\w+ )?Safari\/[\d.]+$/;
+/** Chrome's whole tail: Samsung Internet, Edge, Opera and the rest add their own name to it. */
+const CHROME = /\(KHTML, like Gecko\) Chrome\/[\d.]+ (Mobile )?Safari\/[\d.]+$/;
+/** An Android web view (`; wv`), or an app that names itself. */
+const WEB_VIEW =
+  /; wv\)|\b(FB_IAB|FBAN|FBAV|Instagram|MicroMessenger|Snapchat|Pinterest|LinkedInApp|BytedanceWebview|GSA)\b|\bLine\//;
+
+const isChrome = ({ userAgent, brave, userAgentData }: InstallNav): boolean =>
+  CHROME.test(userAgent) &&
+  !brave &&
+  (userAgentData?.brands?.some(({ brand }) => brand === "Google Chrome") ?? true);
+
 /** The way for a device as described; a Mac that passes the mobile rule is an iPad in desktop mode. */
 export function installWay({ nav, coarsePointer, standalone, target, hasPrompt }: InstallDevice): InstallWay {
   if (target === "native" || standalone || nav.standalone) return null;
   if (!canDictate(nav, coarsePointer)) return null;
+  if (/iPhone|iPad|iPod|Macintosh/i.test(nav.userAgent))
+    return SAFARI.test(nav.userAgent) && !nav.brave ? "ios" : null;
+  if (WEB_VIEW.test(nav.userAgent)) return null;
   if (hasPrompt) return "prompt";
-  return /iPhone|iPad|iPod|Macintosh/i.test(nav.userAgent) ? "ios" : "menu";
+  return isChrome(nav) ? "chrome" : "menu";
 }
 
 /**
  * Shows the kept prompt. Call it in the press itself: the browser wants a user
  * gesture. Each prompt shows once, and is dropped when it is answered. Once
  * accepted the app counts as installed, so the menu steps never show while the
- * browser is still installing it.
+ * browser is still installing it. `onRefused` runs when the person refuses it,
+ * before the way changes; not when the browser fails to show it.
  */
-export function promptInstall(): void {
+export function promptInstall(onRefused?: () => void): void {
   const asking = installState.kept;
   if (!asking || asking.asked) return;
   asking.asked = true;
+  setInstall({ kept: asking });
   const drop = () => {
     if (installState.kept === asking) setInstall({ kept: null });
   };
   try {
     asking.event.prompt().catch(drop);
     asking.event.userChoice.then(({ outcome }) => {
-      if (outcome !== "accepted") drop();
-      else if (installState.kept === asking) markInstalled();
+      if (outcome !== "accepted") {
+        onRefused?.();
+        drop();
+      } else if (installState.kept === asking) markInstalled();
     }, drop);
   } catch {
     drop();
@@ -65,7 +94,7 @@ export function currentInstallWay(): InstallWay {
   });
 }
 
-/** Calls back when the prompt, an install or the standalone query changes the way. */
+/** Calls back when the prompt (kept, asked or dropped), an install or the standalone query changes the way. */
 export function subscribeInstall(onChange: () => void): () => void {
   const query = window.matchMedia(STANDALONE_QUERY);
   installListeners.add(onChange);
@@ -79,6 +108,12 @@ export function subscribeInstall(onChange: () => void): () => void {
 /** `currentInstallWay()` for a component, live; null on the server and before hydration. */
 export const useInstallWay = (): InstallWay =>
   useSyncExternalStore(subscribeInstall, currentInstallWay, () => null);
+
+/** The kept prompt has been shown and its answer is awaited, so it can't be shown again. */
+export const promptAsked = (): boolean => installState.kept?.asked ?? false;
+
+/** `promptAsked()` for a component, live. */
+export const usePromptAsked = (): boolean => useSyncExternalStore(subscribeInstall, promptAsked, () => false);
 
 /** Tests only: forgets the kept prompt and any install seen. */
 export function resetInstall(): void {

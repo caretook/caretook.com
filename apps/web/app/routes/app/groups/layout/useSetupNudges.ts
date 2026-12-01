@@ -44,7 +44,7 @@ const OPEN_URLS: Record<Exclude<OfferedNudge, "entry">, (groupId: string, step: 
   help: (groupId, step) => appUrls.setup(groupId, step),
   invite: (groupId) => appUrls.inviteMember(groupId),
   connect: (groupId) => appUrls.groupSettings(groupId, "assistants"),
-  contact: (groupId) => appUrls.groupSettings(groupId, "members"),
+  contact: () => appUrls.settings("contact"),
 };
 
 /** What a nudge says; `step` is help's, `name` whose care it is. */
@@ -227,6 +227,7 @@ export function useSetupNudges() {
       const id = toast({
         message: messageOf(nudge, { step, name: displayName, hasOtherMember: facts.hasOtherMember }),
         timeout: SETUP_NUDGE_TIMEOUT,
+        nudge: true,
         data: { "data-setup-nudge": nudge },
         onClose: () => setConnectToast((up) => (up === id ? null : up)),
         action: {

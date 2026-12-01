@@ -177,6 +177,28 @@ export const lockForJoin = async (
     return held;
   }, "db:transaction");
 
+/**
+ * Hold `userId`'s membership of `groupId` `FOR KEY SHARE`, the weakest lock a
+ * removal waits for, with the account and the group before it as a join does
+ * (`lockForJoin`): what gives them something in the group takes their account's
+ * and the group's locks after this, for its foreign keys. Nothing is held of a
+ * membership that isn't there: the caller reads the role after.
+ */
+export const holdMember = async (groupId: string, userId: string, tx: Tx) => {
+  const held = await lockForJoin({ userIds: [userId], groupId }, tx);
+  if (isError(held)) return held;
+  const res = await dbMayFail(
+    () =>
+      tx
+        .select({ id: m.id })
+        .from(m)
+        .where(and(eq(m.groupId, groupId), eq(m.userId, userId)))
+        .for("key share"),
+    "careGroupMemberModel:holdMember",
+  );
+  return isError(res) ? res : null;
+};
+
 /** Every membership of `userId`. Unscoped: for keeping their own shares in step. */
 export const listForUser = async (userId: string, tx: Tx) =>
   dbMayFail(

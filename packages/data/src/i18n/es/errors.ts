@@ -84,6 +84,7 @@ export default {
         notAttested: "Primero confirma que la persona a tu cuidado aceptó compartir con esta persona",
         alreadyMember: "Esa persona ya está en este grupo de cuidado",
         alreadyInvited: "Esa dirección ya tiene una invitación pendiente. Mejor vuelve a enviarla.",
+        staffOwner: "No se puede invitar como propietaria a una cuenta del personal",
         unusable: "Esta invitación ya no se puede usar",
         wrongEmail: "Esta invitación es para otro correo",
         noConsent: "Antes de unirte, acepta lo que comparte el grupo de cuidado",
@@ -251,6 +252,9 @@ export default {
           "Una subtarea debe ser parte de una tarea activa de este grupo de cuidado que no se repita, con 3 niveles como máximo",
         repeatWithSubtasks: "Una subtarea, o una tarea con subtareas, no se puede repetir",
         openSubtasks: "Esta tarea se completa cuando se completan sus subtareas. Márcalas primero.",
+        taken: "Otra persona ya se encarga de esto",
+        claimDone: "Esta tarea ya está completada",
+        notClaimed: "Solo puedes dejar una tarea si tú decidiste encargarte de ella",
       },
       entryTodoService: {
         invalid: "El vínculo de la tarea no es válido",
