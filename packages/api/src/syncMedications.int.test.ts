@@ -1,14 +1,16 @@
-import type { MedicationChangeDetails } from "@caretook/data";
+import type { DueDosesInput, IntervalAnchor, MedicationChangeDetails } from "@caretook/data";
 
 import {
   doseSlotIdFor,
   dueDoses,
   medicationChangeId,
+  medicationPassService,
   medicationService,
   noteDocumentService,
   OWN_DOSE_COPY_METADATA,
   providerService,
   recordTagService,
+  scheduleWithPasses,
   tagService,
   timelineEntryService,
 } from "@caretook/data";
@@ -1002,5 +1004,156 @@ describe("sync.upload: two members' doses for one slot", () => {
       createdBy: caretaker.user.id,
       details: { note: "from the first phone" },
     });
+  });
+});
+
+describe("the last answers of an interval Med time", () => {
+  const NOW = new Date("2026-03-12T12:00:00Z");
+  // The start of the day before `NOW`: `dueDoses` takes the doses from here on apart.
+  const BEFORE = "2026-03-11T00:00:00.000Z";
+  type Dose = [name: string, time: string];
+
+  /**
+   * Medications A and B every 4 hours in one Med time (B on an interval of its
+   * own with `bAlone`), and these doses of them.
+   */
+  const world = async (
+    given: Dose[],
+    { from = "given", bAlone = false }: { from?: IntervalAnchor; bAlone?: boolean } = {},
+  ) => {
+    const owner = await createUser("owner");
+    const { group } = await createGroup(owner, []);
+    const timing = {
+      type: "interval" as const,
+      everyMinutes: 240,
+      from,
+      startsAt: "2026-03-01T08:00:00.000Z",
+    };
+    const pass = ok(
+      await medicationPassService.create(owner.ctx, {
+        groupId: group.id,
+        name: "Comfort",
+        time: "08:00",
+        timing,
+      }),
+    )!;
+    const add = async (name: string, alone = false) => {
+      const row = ok(
+        await medicationService.create(owner.ctx, {
+          groupId: group.id,
+          name,
+          schedule: alone ? timing : { type: "scheduled", slots: [{ passId: pass.id }] },
+        }),
+      )!;
+      return { ...row, createdAt: "2026-01-01T00:00:00.000Z", startedOn: null };
+    };
+    const a = await add("A");
+    const b = await add("B", bAlone);
+    const names = new Map([
+      [a.id, "A"],
+      [b.id, "B"],
+    ]);
+    for (const [name, time] of given)
+      ok(
+        await timelineEntryService.create(owner.ctx, {
+          groupId: group.id,
+          kind: "dose",
+          occurredAt: `2026-03-${time}:00.000Z`,
+          timeZone: "UTC",
+          details: { medicationId: name === "A" ? a.id : b.id, status: "given" },
+        }),
+      );
+
+    const passes = ok(await medicationPassService.list(owner.ctx, { groupId: group.id })).data;
+    const medications = [a, b];
+    const answers = ok(
+      await timelineEntryService.lastAnswers(owner.ctx, {
+        groupId: group.id,
+        medications: medications.map((m) => ({ ...m, schedule: scheduleWithPasses(m.schedule, passes) })),
+        before: BEFORE,
+      }),
+    );
+    const list = ok(
+      await timelineEntryService.list(owner.ctx, { groupId: group.id, kinds: ["dose"], limit: 50 }),
+    );
+    const all = list.data.map((row) => ({
+      id: row.id,
+      occurredAt: new Date(row.occurredAt).toISOString(),
+      details: row.details as DueDosesInput["doses"][number]["details"],
+      createdBy: row.createdBy,
+    }));
+    const roundsFrom = (
+      lastAnswers: DueDosesInput["lastAnswers"],
+      changes: DueDosesInput["changes"] = [],
+    ) => {
+      const doses = all.filter((d) => d.occurredAt >= BEFORE);
+      const due = dueDoses({ medications, passes, doses, lastAnswers, changes, now: NOW, timeZone: "UTC" });
+      return due.matched.map((s) => [s.medication.name, s.at, s.state, s.dose?.id ?? null]);
+    };
+    return {
+      a,
+      b,
+      pass,
+      /** The answers, as "A 10 20:00". */
+      rows: answers.map(
+        (d) => `${names.get(d.details.medicationId)} ${d.occurredAt.slice(8, 16).replace("T", " ")}`,
+      ),
+      /** The rounds read from those answers, and from every earlier dose. */
+      rounds: (changes?: DueDosesInput["changes"]) => roundsFrom(answers, changes),
+      fullRounds: (changes?: DueDosesInput["changes"]) =>
+        roundsFrom(
+          all.filter((d) => d.occurredAt < BEFORE),
+          changes,
+        ),
+    };
+  };
+
+  // Read alone, A would go on from 20:00 and B from 23:00, and the 19:00 that answered would be lost.
+  const DOSES: Dose[] = [
+    ["B", "10T10:00"],
+    ["B", "10T19:00"],
+    ["A", "10T20:00"],
+    ["A", "10T21:30"],
+    ["B", "10T23:00"],
+  ];
+
+  it("gives the rounds the full history does, from the shared sure answer", async () => {
+    const w = await world(DOSES);
+    expect(w.rows).toEqual(["B 10 19:00", "A 10 20:00", "A 10 21:30", "B 10 23:00"]);
+    expect(w.rounds()).toEqual(w.fullRounds());
+    expect(w.rounds()).toContainEqual(["A", "2026-03-11T01:30:00.000Z", "overdue", null]);
+  });
+
+  it("goes on through a dose since, as the full history does", async () => {
+    const w = await world([...DOSES, ["A", "11T00:30"], ["B", "11T02:00"]]);
+    expect(w.rounds()).toEqual(w.fullRounds());
+    expect(w.rounds()).toContainEqual(["A", "2026-03-11T04:30:00.000Z", "overdue", null]);
+  });
+
+  it("keeps the others' last answer before a lone dose of one that joined yesterday", async () => {
+    const w = await world([
+      ["A", "10T10:00"],
+      ["A", "10T18:00"],
+      ["B", "10T22:00"],
+    ]);
+    const joined = {
+      id: randomUUID(),
+      occurredAt: "2026-03-11T10:00:00.000Z",
+      details: {
+        medicationId: w.b.id,
+        change: "changed",
+        before: { schedule: { type: "asNeeded" } },
+        after: { schedule: { type: "scheduled", slots: [{ passId: w.pass.id }] } },
+      },
+    };
+    expect(w.rows).toEqual(["A 10 18:00", "B 10 22:00"]);
+    expect(w.rounds([joined])).toEqual(w.fullRounds([joined]));
+    expect(w.rounds([joined])).toContainEqual(["A", "2026-03-10T22:00:00.000Z", "overdue", null]);
+  });
+
+  it("reads each alone from due, and one with an interval of its own", async () => {
+    const alone = ["A 10 20:00", "A 10 21:30", "B 10 23:00"];
+    expect((await world(DOSES, { from: "due" })).rows).toEqual(alone);
+    expect((await world(DOSES, { bAlone: true })).rows).toEqual(alone);
   });
 });
