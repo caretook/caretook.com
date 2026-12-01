@@ -31,6 +31,16 @@ export const accountHelpZSchema = z.object({
 });
 export type AccountHelpInput = z.input<typeof accountHelpZSchema>;
 
+/**
+ * Deleting an account: who, why, their email typed to confirm, and whether
+ * the records they added go too.
+ */
+export const staffDeleteAccountZSchema = accountHelpZSchema.extend({
+  confirmEmail: z.string().trim().min(1, "Type the account's email").max(254),
+  records: z.boolean(),
+});
+export type StaffDeleteAccountInput = z.input<typeof staffDeleteAccountZSchema>;
+
 /** Signing out one of an account's sessions. */
 export const revokeSessionZSchema = accountHelpZSchema.extend({ sessionId: z.uuid() });
 export type RevokeSessionInput = z.input<typeof revokeSessionZSchema>;

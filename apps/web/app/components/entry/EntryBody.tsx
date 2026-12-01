@@ -25,13 +25,22 @@ import { highlightRanges, snippetIfHidden } from "@caretook/data/domain";
 /** Readable lines on wide screens: the heading, the "with …" line and the text stop at about 75 characters. */
 const TEXT_CAP = "max-w-[75ch]";
 
+/** The people line (`peopleLine`, `passPeopleLine`), the same on an entry and on a round. */
+export function PeopleLine({ text, ranges }: { text: string; ranges?: readonly HighlightRange[] }) {
+  return (
+    <p className={`text-muted text-sm break-words ${TEXT_CAP}`} data-people>
+      <Highlight text={text} ranges={ranges} />
+    </p>
+  );
+}
+
 /**
  * What an entry says, the same in rows and cards: the kind (for screen
  * readers), then its heading (title or symptom name, with severity; a dose's
  * or change's medication and what happened; a condition change's "Added
  * Type 2 diabetes" and its before → after lines; a deleted one's "Removed
  * medication changed" or "Removed condition changed"), its vital readings, who it was
- * with (linked providers), a dose's or stop's note, and its text, in that order. The first of those can share a line
+ * with (linked providers), its people (the timeline's line), a dose's or stop's note, and its text, in that order. The first of those can share a line
  * with `aside` (the card's live dot and time); `footer` comes last. Rows clamp
  * the text to two lines (`clamp`, with "More"); cards show all of it, a
  * note's or event's with its formatting when given its `richText`.
@@ -45,6 +54,7 @@ export function EntryBody({
   units,
   clamp = false,
   providers,
+  people,
   richText,
   aside,
   footer,
@@ -55,6 +65,8 @@ export function EntryBody({
   units: UnitChoices;
   clamp?: boolean;
   providers?: readonly LinkedProviderName[];
+  /** The people on it, as one line (`peopleLine`): a string, so their words load only where they show. */
+  people?: string;
   /** A note's or event's document blocks (`noteRichText`): shown formatted unless clamped. */
   richText?: readonly NoteBlock[] | null;
   aside?: ReactNode;
@@ -111,6 +123,7 @@ export function EntryBody({
     ),
     readings.length > 0 && <Readings key="readings" readings={readings} marks={marks} />,
     providers && providers.length > 0 && <WithLine key="with" providers={providers} marks={marks} />,
+    people && <PeopleLine key="people" text={people} ranges={marks(people)} />,
     medication?.note && (
       <p key="note" className={`text-muted break-words ${TEXT_CAP}`} data-medication-note>
         <Highlight text={medication.note} ranges={marks(medication.note)} />

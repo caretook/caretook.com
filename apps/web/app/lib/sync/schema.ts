@@ -611,6 +611,51 @@ export const recordTags = sqliteTable(
 );
 
 /**
+ * Who an entry was with, and as what: a member (`user_id`) or a typed name,
+ * never both. A member's id comes from the entry, role and user
+ * (`entryMemberId`), a typed name's is random; removing someone deletes the
+ * row. A deleted entry's typed names are ''. Readers join live entries.
+ */
+export const timelineEntryMembers = sqliteTable(
+  "timeline_entry_member",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    entryId: text("entry_id"),
+    role: text("role"),
+    userId: text("user_id"),
+    name: text("name"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+    // 1: the member took the role themselves.
+    claimed: integer("claimed"),
+  },
+  (t) => [index("timeline_entry_member_entry").on(t.entryId)],
+);
+
+/**
+ * The roles an event needs someone in. The id comes from the entry and role
+ * (`entryNeedId`); unmarking deletes the row. Whether one is still open is
+ * worked out (`openRoles`). Readers join live entries.
+ */
+export const timelineEntryNeeds = sqliteTable(
+  "timeline_entry_need",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    entryId: text("entry_id"),
+    role: text("role"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [index("timeline_entry_need_entry").on(t.entryId)],
+);
+
+/**
  * Local only (never synced, never uploaded; cleared with the local copy): one
  * row per change the server didn't save (B-285). `outcome` is
  * `refused` (a 4xx: the server's `code` and `issues`, JSON text) or
@@ -621,8 +666,8 @@ export const recordTags = sqliteTable(
  * `write_id` the write it was sent in (its local transaction id), null when it
  * went without one; `write_seq` its place among the records written with it
  * (one recording shares one `recorded_at`, so this keeps a write's op order
- * for the page's first op and Try again). Written by
- * `lib/sync/uploader.ts`.
+ * for the page's first op and Try again); `metadata` the flag the op was sent
+ * with, so Try again sends it too. Written by `lib/sync/uploader.ts`.
  */
 export const unsavedChanges = sqliteTable(
   "unsaved_change",
@@ -640,6 +685,7 @@ export const unsavedChanges = sqliteTable(
     lineKey: text("line_key"),
     writeId: integer("write_id"),
     writeSeq: integer("write_seq"),
+    metadata: text("metadata"),
   },
   (t) => [index("unsaved_change_line").on(t.lineKey)],
 );
@@ -669,6 +715,8 @@ export const drizzleSchema = {
   timelineEntryTodos,
   tags,
   recordTags,
+  timelineEntryMembers,
+  timelineEntryNeeds,
   unsavedChanges,
 };
 
@@ -677,7 +725,8 @@ export const drizzleSchema = {
  * with per-table options. `todo` tracks metadata, so a write can flag itself
  * for the upload through its `_metadata` column (an Undo's delete of the
  * next occurrence, B-382); so does `medication` (a pass delete's schedule
- * rewrite, B-1006). Drizzle queries keep `drizzleSchema`.
+ * rewrite, B-1006) and `timeline_entry_member` (the people a reschedule
+ * copies, and a claim). Drizzle queries keep `drizzleSchema`.
  * `unsaved_change` is local only: no stream, no upload, no sync-matrix row
  * (`LOCAL_ONLY_TABLES`, which the agreement tests skip).
  */
@@ -685,6 +734,7 @@ export const powerSyncSchema = {
   ...drizzleSchema,
   todos: { tableDefinition: todos, options: { trackMetadata: true } },
   medications: { tableDefinition: medications, options: { trackMetadata: true } },
+  timelineEntryMembers: { tableDefinition: timelineEntryMembers, options: { trackMetadata: true } },
   unsavedChanges: { tableDefinition: unsavedChanges, options: { localOnly: true } },
 };
 

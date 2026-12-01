@@ -4,7 +4,8 @@ import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { SettingsCard } from "~/components/settings";
-import { Button, ConfirmDialog, Field, LINK, Message } from "~/components/ui";
+import { Button, LINK, Message } from "~/components/ui";
+import { TypedConfirmDialog } from "~/components/ui/typed";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useSyncState } from "~/lib/sync";
 import { BLOCKERS_FAILED, useDeleteAccount } from "./useDeleteAccount";
@@ -14,7 +15,7 @@ export const DELETE_OFFLINE = "Needs a connection to delete your account.";
 
 /** What goes with the account. */
 export const DELETE_GOES =
-  "Your account and everything in it are deleted, and so is any care group only you are in, with all its records. This can't be undone.";
+  "Your account and everything in it are deleted, and so is any care group only you are in, with all its records. Caretook's calendars, anything typed into them included, are removed from your Google account where it is still connected. This can't be undone.";
 
 /** What stays after it. */
 export const DELETE_STAYS =
@@ -79,8 +80,12 @@ export function DeleteAccountCard({ userId, email }: { userId: string; email: st
           open={open}
           email={email}
           online={online}
+          busy={busy}
           waiting={sync?.waiting ?? 0}
-          onConfirm={(typed) => void remove(typed)}
+          onConfirm={(typed) => {
+            setOpen(false);
+            void remove(typed);
+          }}
           onClose={() => setOpen(false)}
         />
       )}
@@ -114,6 +119,7 @@ function ConfirmDelete({
   open,
   email,
   online,
+  busy,
   waiting,
   onConfirm,
   onClose,
@@ -121,56 +127,32 @@ function ConfirmDelete({
   open: boolean;
   email: string;
   online: boolean;
+  busy: boolean;
   waiting: number;
   onConfirm: (typed: string) => void;
   onClose: () => void;
 }) {
-  const [typed, setTyped] = useState("");
-  const ready = online && sameEmail(typed, email);
-  const close = () => {
-    setTyped("");
-    onClose();
-  };
-  const confirm = () => {
-    if (!ready) return;
-    close();
-    onConfirm(typed);
-  };
   return (
-    <ConfirmDialog
+    <TypedConfirmDialog
       open={open}
       title="Delete your account?"
       message={DELETE_GOES}
       confirmLabel="Delete account"
-      confirmDisabled={!ready}
-      onConfirm={confirm}
-      onClose={close}
+      confirmDisabled={!online || busy}
+      typed={{
+        label: `Type ${email} to confirm`,
+        matches: (text) => sameEmail(text, email),
+        inputMode: "email",
+        name: "confirmEmail",
+      }}
+      onConfirm={onConfirm}
+      onClose={onClose}
     >
       <div className="space-y-3">
         <p>{DELETE_STAYS}</p>
         {waiting > 0 && <Message tone="warning">{deleteWaiting(waiting)}</Message>}
         {open && !online && <Message tone="warning">{DELETE_OFFLINE}</Message>}
-        <Field kind="input" label={`Type ${email} to confirm`}>
-          {(control) => (
-            <input
-              {...control}
-              name="confirmEmail"
-              inputMode="email"
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              value={typed}
-              onChange={(event) => setTyped(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  confirm();
-                }
-              }}
-            />
-          )}
-        </Field>
       </div>
-    </ConfirmDialog>
+    </TypedConfirmDialog>
   );
 }

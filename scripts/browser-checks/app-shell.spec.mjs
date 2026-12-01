@@ -322,13 +322,13 @@ test("easy role: the owner's choice reaches the member's device", async ({ devic
   test.setTimeout(210_000);
   const TAG = `ESY${Date.now().toString(36)}`;
   /**
-   * The entries this test wrote: caretaker@'s live ones whose note holds TAG. A
-   * note's words are in its pending Yjs update until the server compacts it into
-   * the document's text, so both are searched.
+   * The entries this test wrote: caretaker@'s live ones whose title or note holds
+   * TAG (a short note is its title). A note's words are in its pending Yjs update
+   * until the server compacts it into the document's text, so both are searched.
    */
-  const OWN = `created_by = (SELECT id FROM "user" WHERE email = 'caretaker@example.com') AND deleted_at IS NULL AND id IN (
+  const OWN = `created_by = (SELECT id FROM "user" WHERE email = 'caretaker@example.com') AND deleted_at IS NULL AND (title LIKE '%${TAG}%' OR id IN (
     SELECT d.entry_id FROM note_document d LEFT JOIN note_update u ON u.document_id = d.id
-    WHERE d.text LIKE '%${TAG}%' OR position(convert_to('${TAG}', 'UTF8') IN decode(u.data, 'base64')) > 0)`;
+    WHERE d.text LIKE '%${TAG}%' OR position(convert_to('${TAG}', 'UTF8') IN decode(u.data, 'base64')) > 0))`;
   const mine = () => psql(`SELECT count(*) FROM timeline_entry WHERE ${OWN}`);
   const dM = await device("settings-owner");
   const dS = await device("easy-member");

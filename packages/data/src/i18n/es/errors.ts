@@ -31,6 +31,10 @@ export default {
         emailMismatch: "Usa el correo al que se envió la invitación",
         accountExists: "Ya existe una cuenta con este correo. Inicia sesión.",
         weakPassword: "Usa al menos 12 caracteres",
+        breachedPassword: "Esta contraseña apareció en una filtración de datos. Elige otra.",
+      },
+      twoFactor: {
+        required: "Activa la verificación en dos pasos en la configuración de tu cuenta para hacer esto",
       },
       calendarSettingService: {
         notMember: "No encontramos el grupo de cuidado",
@@ -55,6 +59,8 @@ export default {
         badState: "Ese inicio de sesión de Google venció o no es tuyo. Intenta conectar de nuevo.",
         notConnected: "Google Calendar no está conectado para este grupo",
         noRefreshToken: "Google no le dio a Caretook acceso permanente. Intenta conectar de nuevo.",
+        otherAccount:
+          "Esa cuenta de Google no es la que está conectada aquí, o su calendario ya no existe. Desconecta y vuelve a conectar.",
       },
       careGroupService: {
         notFound: "No encontramos el grupo de cuidado",
@@ -264,6 +270,13 @@ export default {
         entryNotFound: "Ese registro ya no está. Es posible que se haya eliminado.",
         wrongRole: "Ese papel no corresponde a este tipo de registro",
         notMember: "Esa persona no está en este grupo de cuidado",
+        taken: "Otra persona ya se encarga de esto",
+        notNeeded: "Ya no se necesita a nadie para esto",
+      },
+      entryNeedService: {
+        invalid: "Lo que se necesita en el evento no es válido",
+        entryNotFound: "Ese evento ya no está. Es posible que se haya eliminado.",
+        wrongRole: "Ese papel no se puede pedir en este tipo de registro",
       },
     },
     validation: {

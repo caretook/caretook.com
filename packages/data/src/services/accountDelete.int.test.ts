@@ -15,6 +15,7 @@ import {
   careGroupMemberSchema,
   connectorGrantSchema,
   googleCalendarConnectionSchema,
+  googleEndedAccessSchema,
   legalAcceptanceSchema,
   notificationOutboxSchema,
   oauthClientSchema,
@@ -34,6 +35,7 @@ import {
   careGroupMemberService,
   careGroupService,
   connectorGrantService,
+  googleCleanupService,
   googleConnectionService,
   timelineEntryService,
   todoService,
@@ -49,7 +51,7 @@ import { markSignUpUse } from "./linkSignUpUses";
 
 let google: FakeGoogleCalendar;
 let pending: Promise<unknown>[] = [];
-/** Wait for the work started after a commit (Google's revoke). */
+/** Wait for the work started after a commit (Google's cleanup). */
 const settled = async () => {
   while (pending.length) await Promise.all(pending.splice(0));
 };
@@ -59,7 +61,9 @@ afterAll(() => {
   setCalendarBackgroundRunner(null);
   setGoogleCalendarClient(undefined);
 });
-beforeEach(() => {
+beforeEach(async () => {
+  // Another test's cleanups hold tokens of its own fake.
+  await getDb().delete(googleEndedAccessSchema);
   google = fakeGoogleCalendar();
   setGoogleCalendarClient(google);
   pending = [];
@@ -80,6 +84,30 @@ const membersOf = async (groupId: string) =>
   )
     .map((row) => row.userId)
     .sort();
+const calendarIds = () =>
+  google
+    .calendars()
+    .map((calendar) => calendar.id)
+    .sort();
+/** Their Google calendar for the group, by its id. */
+const calendarOf = async ({ user }: WorldUser, groupId: string) => {
+  const [row] = await getDb()
+    .select({ calendarId: googleCalendarConnectionSchema.calendarId })
+    .from(googleCalendarConnectionSchema)
+    .where(
+      and(
+        eq(googleCalendarConnectionSchema.userId, user.id),
+        eq(googleCalendarConnectionSchema.groupId, groupId),
+        isNull(googleCalendarConnectionSchema.disconnectedAt),
+      ),
+    );
+  return row!.calendarId;
+};
+/** What's still to end at Google, for anyone. */
+const cleanups = () =>
+  getDb()
+    .select({ userId: googleEndedAccessSchema.userId, calendarId: googleEndedAccessSchema.calendarId })
+    .from(googleEndedAccessSchema);
 const auditOf = (userId: string) =>
   getDb()
     .select()
@@ -120,7 +148,10 @@ const mailRow = async (id: string) =>
       .where(eq(notificationOutboxSchema.id, id))
   )[0];
 
-/** An account with a group of their own and, as a caretaker, a shared one, with what hangs off both. */
+/**
+ * An account with a group of their own and, as a caretaker, a shared one, with
+ * what hangs off both. Both groups sync to one Google account.
+ */
 const busyAccount = async () => {
   const w = await createWorld({ members: ["admin", "caretaker"] });
   const { groupId } = w;
@@ -153,7 +184,12 @@ const busyAccount = async () => {
   ] as const) {
     const started = ok(await googleConnectionService.start(who.ctx, inGroup));
     const state = new URL(started.url).searchParams.get("state")!;
-    ok(await googleConnectionService.complete(who.ctx, { code: google.grant({ refreshToken }), state }));
+    ok(
+      await googleConnectionService.complete(who.ctx, {
+        code: google.grant({ refreshToken, account: who.user.id }),
+        state,
+      }),
+    );
     await settled();
   }
   const entry = ok(
@@ -172,6 +208,9 @@ const busyAccount = async () => {
       assigneeId: me.user.id,
     }),
   )!;
+  // The todo queued a push to the group's connections, which locks them: it finishes
+  // before a test holds those locks in a transaction and waits for `settled` inside it.
+  await settled();
   return { ...w, me, solo, entry, todo };
 };
 
@@ -220,13 +259,115 @@ describe("deleting an account", () => {
     ).toBe(0);
   });
 
-  it("still deletes the account when Google fails", async () => {
-    const { me } = await busyAccount();
+  it("removes their calendars from Google, shared and solo, and no other member's", async () => {
+    const w = await busyAccount();
+    const mine = [await calendarOf(w.me, w.groupId), await calendarOf(w.me, w.solo.id)];
+    const owners = await calendarOf(w.u.owner, w.groupId);
+    expect(calendarIds()).toEqual([...mine, owners].sort());
+
+    ok(await remove(w.me));
+    await settled();
+    // Either token's revoke ends the grant of both, so both calendars went before it.
+    expect(calendarIds()).toEqual([owners]);
+    expect(await calendarOf(w.u.owner, w.groupId)).toBe(owners);
+    expect(await cleanups()).toEqual([]);
+  });
+
+  it("queues every calendar in the deletion's transaction, before any token is revoked", async () => {
+    const w = await busyAccount();
+    const before = calendarIds();
+    const mine = [await calendarOf(w.me, w.groupId), await calendarOf(w.me, w.solo.id)].sort();
+    await withTransaction(async (tx) => {
+      ok(await accountDeletionService.deleteAccount(tx, { userId: w.me.user.id, actorId: w.me.user.id }));
+      await settled();
+      const queued = await tx.select().from(googleEndedAccessSchema);
+      expect(queued.map((row) => row.calendarId).sort()).toEqual(mine);
+      expect(calendarIds()).toEqual(before);
+      expect(google.revoked()).toEqual([]);
+      return null;
+    });
+    await settled();
+    expect(calendarIds()).toEqual(before.filter((id) => !mine.includes(id)));
+  });
+
+  it("holds every revoke while one calendar can't be deleted, then finishes", async () => {
+    const w = await busyAccount();
+    const owners = await calendarOf(w.u.owner, w.groupId);
+    const stuck = await calendarOf(w.me, w.solo.id);
+    setGoogleCalendarClient({
+      ...google,
+      refresh: async (token) => {
+        const session = await google.refresh(token);
+        if (isError(session)) return session;
+        return {
+          ...session,
+          deleteCalendar: (id) =>
+            id === stuck
+              ? Promise.resolve(newError({ code: "googleCalendar:failed" }))
+              : session.deleteCalendar(id),
+        };
+      },
+    });
+    ok(await remove(w.me));
+    await settled();
+    expect(calendarIds()).toEqual([stuck, owners].sort());
+    expect(google.revoked()).toEqual([]);
+    setGoogleCalendarClient(google);
+    ok(await googleCleanupService.sweep({ now: new Date(Date.now() + 3_600_000) }));
+    expect(calendarIds()).toEqual([owners]);
+    expect(google.revoked()).not.toContain("1//fake-refresh-owner");
+    expect(await cleanups()).toEqual([]);
+  });
+
+  it("still deletes the account when Google is down, and the sweep finishes without it", async () => {
+    const w = await busyAccount();
+    const { me, groupId } = w;
+    const shared = await calendarOf(me, groupId);
+    const solo = await calendarOf(me, w.solo.id);
+    const owners = await calendarOf(w.u.owner, groupId);
     google.failCalls(true);
     expect(codeOf(await remove(me))).toBe("ok");
     await settled();
     expect(google.revoked()).toEqual([]);
+    expect(calendarIds()).toEqual([shared, solo, owners].sort());
+    // The account row is gone; what's left to do at Google isn't.
     expect(await accountOf(me)).toBeUndefined();
+    const waiting = await cleanups();
+    expect(waiting.map((row) => row.calendarId).sort()).toEqual([shared, solo].sort());
+    expect(waiting.map((row) => row.userId)).toEqual([me.user.id, me.user.id]);
+
+    google.failCalls(false);
+    ok(await googleCleanupService.sweep({ now: new Date(Date.now() + 3_600_000) }));
+    expect(calendarIds()).toEqual([owners]);
+    expect(google.revoked().sort()).toEqual(["1//fake-refresh-shared", "1//fake-refresh-solo"]);
+    expect(await cleanups()).toEqual([]);
+  });
+
+  it("keeps the calendar of a member who only leaves a group, or is removed from it", async () => {
+    const w = await createWorld({ members: ["admin", "caretaker"] });
+    for (const who of [w.u.admin, w.u.caretaker]) {
+      const started = ok(await googleConnectionService.start(who.ctx, w.groupId));
+      const state = new URL(started.url).searchParams.get("state")!;
+      ok(await googleConnectionService.complete(who.ctx, { code: google.grant(), state }));
+      await settled();
+    }
+    const before = calendarIds();
+    expect(before).toHaveLength(2);
+    ok(await careGroupMemberService.leave(w.u.admin.ctx, w.groupId));
+    const [membership] = await getDb()
+      .select({ id: careGroupMemberSchema.id })
+      .from(careGroupMemberSchema)
+      .where(
+        and(
+          eq(careGroupMemberSchema.groupId, w.groupId),
+          eq(careGroupMemberSchema.userId, w.u.caretaker.user.id),
+        ),
+      );
+    ok(await careGroupMemberService.remove(w.u.owner.ctx, membership!.id));
+    await settled();
+    expect(google.revoked()).toHaveLength(2);
+    expect(calendarIds()).toEqual(before);
+    expect(google.calls.deleteCalendar).toBe(0);
   });
 
   it("revokes the invites they made and deletes those to their inbox, aliases included", async () => {
@@ -443,6 +584,8 @@ describe("what refuses it", () => {
     expect(codeOf(res)).toBe("accountDeletionService:db");
     await settled();
     expect(google.revoked()).toEqual([]);
+    expect(google.calls.deleteCalendar).toBe(0);
+    expect(await cleanups()).toEqual([]);
     expect(await accountOf(w.me)).toBeDefined();
     expect(await membersOf(w.groupId)).toContain(w.me.user.id);
     expect(await membersOf(w.solo.id)).toEqual([w.me.user.id]);

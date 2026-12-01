@@ -16,7 +16,22 @@ const KIND_ROLES: Readonly<Partial<Record<TimelineEntryKind, readonly EntryMembe
 };
 
 /** The role an entry's logger holds when no row names anyone in it. */
-const DEFAULT_ROLES: readonly EntryMemberRole[] = ["gave", "measured"];
+export const ENTRY_DEFAULT_ROLES: readonly EntryMemberRole[] = ["gave", "measured"];
+
+/**
+ * The upload's flag on a link a reschedule copies to its new event (the
+ * device's `_metadata` on that insert): the server writes nothing for a member
+ * who left since, so the copy never refuses the move. Anyone else's copy, and
+ * every other rule, is as for a fresh link.
+ */
+export const ENTRY_MEMBER_COPY_METADATA = "entryMember:copy";
+
+/**
+ * The upload's flag on a link by which a member takes an open role themselves
+ * (the device's `_metadata` on that insert): any role of member may, and the
+ * server refuses it once someone else holds the role.
+ */
+export const ENTRY_MEMBER_CLAIM_METADATA = "entryMember:claim";
 
 /** The roles that fit a kind, in display order; a dose that wasn't given has no Gave. */
 export const rolesFor = (
@@ -85,8 +100,30 @@ export const peopleOf = (
       if (seen) seen.linkIds.push(link.id);
       else people.set(key, personOf(link, [link.id]));
     }
-    if (!people.size && DEFAULT_ROLES.includes(role))
+    if (!people.size && ENTRY_DEFAULT_ROLES.includes(role))
       people.set("logger", personOf({ userId: entry.createdBy, name: null }, []));
     return people.size ? [{ role, people: [...people.values()] }] : [];
   });
+};
+
+/** A role an event needs someone in, as these rules read it. */
+export type EntryNeed = { role: string };
+
+/**
+ * The needed roles nobody holds yet, in display order. A current member or a
+ * typed name fills one; a former member and a name blanked by a delete don't.
+ * Until the members are known (`memberIds`), any member's row fills one.
+ */
+export const openRoles = (
+  entry: PeopledEntry,
+  needs: readonly EntryNeed[],
+  links: readonly EntryMemberLink[],
+  memberIds?: ReadonlySet<string>,
+): EntryMemberRole[] => {
+  const filled = new Set(
+    peopleOf(entry, links, memberIds)
+      .filter(({ people }) => people.some(({ type }) => type === "member" || type === "name"))
+      .map(({ role }) => role),
+  );
+  return rolesForEntry(entry).filter((role) => needs.some((need) => need.role === role) && !filled.has(role));
 };

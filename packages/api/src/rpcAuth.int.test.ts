@@ -157,6 +157,7 @@ describe("the one-query lookup", () => {
       id: member.user.id,
       roleNames: ["member"],
       groupRoles: { [own.id]: "owner", [theirs.id]: "viewer" },
+      twoFactorEnabled: false,
     };
     expect(await getAuthUser(cookies.headers())).toEqual(expected);
     expect(await getAuthUser(cookies.headers(), { live: true })).toEqual(expected);
@@ -169,6 +170,7 @@ describe("the one-query lookup", () => {
       id: login.user.id,
       roleNames: ["member"],
       groupRoles: {},
+      twoFactorEnabled: false,
     });
 
     // Read live even while the session is in the cookie cache.

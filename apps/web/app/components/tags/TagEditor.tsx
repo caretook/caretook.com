@@ -1,3 +1,4 @@
+import type { Computed } from "~/lib/sync/deviceRow";
 import type { TagRow } from "~/lib/tags/tags.sync";
 
 import { common, tags as tagText } from "@caretook/data/i18n";
@@ -9,7 +10,10 @@ import { getSync, useLiveQuery } from "~/lib/sync";
 import { renameTag, tagUsesQuery } from "~/lib/tags/tags.sync";
 import { DeleteTagDialog } from "./DeleteTagDialog";
 
-const NO_USES: { uses: number }[] = [];
+/** `tagUsesQuery`'s row. */
+type UsesRow = Computed<{ uses: number }>;
+
+const NO_USES: UsesRow[] = [];
 
 /**
  * One tag's rename in the picker: the name in a box, saved as a
@@ -37,7 +41,7 @@ export function TagEditor({
   useEffect(() => input.current?.focus(), []);
   const q = tagUsesQuery(tag.id);
   // The count is a row once the query answers; until then it's unknown, not 0.
-  const usesRow = useLiveQuery<{ uses: number }>(q.sql, q.params, NO_USES)[0];
+  const usesRow = useLiveQuery<UsesRow>(q.sql, q.params, NO_USES)[0];
   const uses = usesRow ? Number(usesRow.uses) : null;
 
   const save = async () => {

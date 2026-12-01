@@ -33,6 +33,7 @@ import { medicationPages } from "./en/medicationPages";
 import { jot } from "./en/jot";
 import { timeline } from "./en/timeline";
 import { entryPage } from "./en/entryPage";
+import { entryMembers } from "./en/entryMembers";
 import { timelineForms } from "./en/timelineForms";
 import { planner } from "./en/planner";
 import { members } from "./en/members";
@@ -96,6 +97,7 @@ export const ENGLISH: readonly Namespace[] = [
   jot,
   timeline,
   entryPage,
+  entryMembers,
   timelineForms,
   planner,
   members,

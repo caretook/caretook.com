@@ -1,16 +1,21 @@
+import type { SQL, SQLWrapper } from "drizzle-orm";
 import type { Tx } from "../db";
 import type { ServiceContext } from "./types";
 
-import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import { and, eq, inArray, isNull, ne, not, notInArray, or, sql } from "drizzle-orm";
+import { alias, union } from "drizzle-orm/pg-core";
 import { OWNER_ROLES, SYSTEM_USER } from "../constants";
 import { dbMayFail, txOrDb, withTransaction } from "../db";
 import {
+  appointmentSeriesSchema as series,
   careGroupInviteSchema,
+  careGroupJoinRequestSchema,
   careGroupMemberSchema,
   careGroupSchema,
   isStaff,
   notificationOutboxSchema as outbox,
+  timelineEntrySchema as entry,
+  todoSchema as todo,
   userSchema,
   verificationSchema,
 } from "../db/schema";
@@ -97,39 +102,169 @@ const lockAccount = async (userId: string, tx: Tx) => {
   return rows[0] ?? newError({ code: "accountDeletionService:notFound" });
 };
 
+const invite = careGroupInviteSchema;
+const request = careGroupJoinRequestSchema;
+
+const toInbox = (emailKey: string) => eq(EMAIL_KEY_SQL(outbox.recipient), emailKey);
+const invitesTo = (emailKey: string) => eq(EMAIL_KEY_SQL(invite.email), emailKey);
+const waitingMail = inArray(outbox.status, ["pending", "sending"]);
+
+const UUID_SQL = sql.raw("'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'");
+
+/**
+ * The groups an outbox row may be about, from every id its key and text
+ * carry: a group's own, an invite's or a join request's. At least what
+ * deleting a group takes as its mail (`skipGroupMail`), as a lateral `about`.
+ */
+const aboutGroups = sql`(
+  SELECT named.group_id
+  FROM regexp_matches(${outbox.idempotencyKey} || ' ' || ${outbox.text}, ${UUID_SQL}, 'g') AS ref(id)
+  CROSS JOIN LATERAL (
+    SELECT g.id AS group_id FROM ${careGroupSchema} g WHERE g.id = ref.id[1]::uuid
+    UNION ALL SELECT i.group_id FROM ${invite} i WHERE i.id = ref.id[1]::uuid
+    UNION ALL SELECT r.group_id FROM ${request} r WHERE r.id = ref.id[1]::uuid
+  ) named
+) about`;
+
+/**
+ * The groups the deletion writes in: theirs, those with an invite or a join
+ * request that names them, and those their waiting mail is about.
+ */
+const touchedGroups = ({ id, emailKey }: { id: string; emailKey: string }, tx: Tx) =>
+  union(
+    tx.select({ id: m.groupId }).from(m).where(eq(m.userId, id)),
+    tx
+      .select({ id: invite.groupId })
+      .from(invite)
+      .where(or(invitesTo(emailKey), eq(invite.acceptedBy, id), eq(invite.consentAttestedBy, id))),
+    tx
+      .select({ id: request.groupId })
+      .from(request)
+      .where(or(eq(request.userId, id), eq(request.decidedBy, id))),
+    tx
+      .select({ id: sql<string>`about.group_id` })
+      .from(outbox)
+      .crossJoinLateral(aboutGroups)
+      .where(and(toInbox(emailKey), waitingMail)),
+  );
+
+type Account = { id: string; email: string; emailKey: string };
+
+const ownGroups = (userId: string, tx: Tx) =>
+  tx.select({ id: m.groupId }).from(m).where(eq(m.userId, userId));
+
+/**
+ * The groups `userId` is in or has records in, those they left too. A deleted
+ * series counts: visits of it that the system wrote can still be there.
+ */
+const recordGroups = (userId: string, tx: Tx) =>
+  union(
+    ownGroups(userId, tx),
+    tx
+      .select({ id: entry.groupId })
+      .from(entry)
+      .where(and(eq(entry.createdBy, userId), isNull(entry.deletedAt))),
+    tx
+      .select({ id: todo.groupId })
+      .from(todo)
+      .where(and(eq(todo.createdBy, userId), isNull(todo.deletedAt))),
+    tx.select({ id: series.groupId }).from(series).where(eq(series.createdBy, userId)),
+  );
+
+const inGroups = (ids: SQLWrapper) => inArray(careGroupSchema.id, ids);
+
+/**
+ * Lock the groups `which`, in id order, one at a time so each gets its own
+ * strength: `FOR UPDATE` when it's one of `whole`, else `FOR NO KEY UPDATE`.
+ */
+const holdGroups = ({ which, whole }: { which: SQL; whole: SQL }, tx: Tx) =>
+  dbFails(async () => {
+    const groups = await tx
+      .select({ id: careGroupSchema.id, whole: sql<boolean>`${whole}` })
+      .from(careGroupSchema)
+      .where(which)
+      .orderBy(careGroupSchema.id);
+    for (const group of groups)
+      await tx
+        .select({ id: careGroupSchema.id })
+        .from(careGroupSchema)
+        .where(eq(careGroupSchema.id, group.id))
+        .for(group.whole ? "update" : "no key update");
+    return groups;
+  });
+
 /**
  * Lock what the deletion reads and changes, in one order for every caller:
- * the account (no membership of theirs can start while it's held), their
- * groups by id (none gains a member), then the memberships by id.
+ * the account (the caller has it; no membership of theirs can start while it's
+ * held), the groups it writes in by id, then the memberships by id. Invites, join requests and
+ * mail come after these, so whatever joins someone to a group holds the
+ * accounts, then the group, before those (`lockForJoin`).
+ *
+ * Two deletions that meet on an invite, a request or its mail meet on the
+ * group first, and so does a deletion of that group: one waits for the other.
+ * Their own groups are held `FOR UPDATE` (none gains a member), another's only
+ * `FOR NO KEY UPDATE`, which its members' writes and joins pass. One at a
+ * time, so each gets its own strength in the one id order. Returns the ids of
+ * all it holds: a row of a group outside them is never waited for.
  */
-const lockAll = async (userId: string, tx: Tx) => {
-  const account = await lockAccount(userId, tx);
-  if (isError(account)) return account;
-  const groups = await dbFails(() =>
-    tx
-      .select({ id: careGroupSchema.id })
-      .from(careGroupSchema)
-      .where(inArray(careGroupSchema.id, tx.select({ id: m.groupId }).from(m).where(eq(m.userId, userId))))
-      .orderBy(careGroupSchema.id)
-      .for("update"),
-  );
+const lockGroups = async (account: Account, tx: Tx) => {
+  const own = inGroups(ownGroups(account.id, tx));
+  const groups = await holdGroups({ which: inGroups(touchedGroups(account, tx)), whole: own }, tx);
   if (isError(groups)) return groups;
   const members = await careGroupMemberModel.lockForAccount(
-    userId,
-    groups.map((group) => group.id),
+    account.id,
+    groups.filter((group) => group.whole).map((group) => group.id),
     tx,
   );
   if (isError(members)) return members;
-  return account;
+  return groups.map((group) => group.id);
+};
+
+/**
+ * Lock what deleting `userId`'s records and then their account reads and
+ * changes, before either reads anything, in the deletion's order: the
+ * account, then in one pass by id every group either writes in, then the
+ * memberships. The groups they're in or have records in are held `FOR
+ * UPDATE`, so nothing is added to them meanwhile; the rest as `lockGroups`
+ * does. `deleteAccount` then takes locks it already has. Returns the account.
+ */
+export const lockForDeletion = async (userId: string, tx: Tx) => {
+  const account = await lockAccount(userId, tx);
+  if (isError(account)) return account;
+  const whole = inGroups(recordGroups(userId, tx));
+  const which = or(whole, inGroups(touchedGroups(account, tx)))!;
+  const groups = await holdGroups({ which, whole }, tx);
+  if (isError(groups)) return groups;
+  const own = await dbFails(() => ownGroups(userId, tx));
+  if (isError(own)) return own;
+  const members = await careGroupMemberModel.lockForAccount(
+    userId,
+    own.map((group) => group.id),
+    tx,
+  );
+  return isError(members) ? members : account;
+};
+
+/**
+ * Lock, `FOR UPDATE` by id, the groups `userId` is in or has records in, so
+ * nothing is added to them while the records are deleted. Needs no account.
+ * Null when done.
+ */
+export const lockRecordGroups = async (userId: string, tx: Tx) => {
+  const whole = inGroups(recordGroups(userId, tx));
+  const groups = await holdGroups({ which: whole, whole }, tx);
+  return isError(groups) ? groups : null;
 };
 
 /**
  * The mail to the account's inbox, emptied of the address and what it said;
  * what was still to go (or being sent, which a failed send would retry) is
- * skipped. An error text that names an address goes too.
+ * skipped. An error text that names an address goes too. Waiting mail about
+ * a group outside `held` is left.
  */
-const emptyMail = (emailKey: string, tx: Tx) => {
-  const waiting = inArray(outbox.status, ["pending", "sending"]);
+const emptyMail = (emailKey: string, held: string[], tx: Tx) => {
+  const elsewhere = sql`EXISTS (SELECT 1 FROM ${aboutGroups}
+    WHERE ${notInArray(sql`about.group_id`, held)})`;
   return dbFails(() =>
     tx
       .update(outbox)
@@ -138,25 +273,38 @@ const emptyMail = (emailKey: string, tx: Tx) => {
         subject: "",
         html: "",
         text: "",
-        lastError: sql`CASE WHEN ${waiting} THEN 'accountDeleted'
+        lastError: sql`CASE WHEN ${waitingMail} THEN 'accountDeleted'
           WHEN position('@' IN ${outbox.lastError}) > 0 THEN NULL ELSE ${outbox.lastError} END`,
         // The purge goes by `sent_at`, so a skipped row needs one.
-        sentAt: sql`CASE WHEN ${waiting} THEN now() ELSE ${outbox.sentAt} END`,
-        status: sql`CASE WHEN ${waiting} THEN 'skipped' ELSE ${outbox.status} END`,
+        sentAt: sql`CASE WHEN ${waitingMail} THEN now() ELSE ${outbox.sentAt} END`,
+        status: sql`CASE WHEN ${waitingMail} THEN 'skipped' ELSE ${outbox.status} END`,
         updatedBy: SYSTEM_USER.id,
         updatedAt: sql`now()`,
       })
-      .where(eq(EMAIL_KEY_SQL(outbox.recipient), emailKey)),
+      .where(and(toInbox(emailKey), or(not(waitingMail), not(elsewhere)))),
   );
 };
 
-/** What's kept by the account's address rather than its id, so nothing cascades it: invites, mail, pending links and codes. */
-const clearAddress = async (account: { id: string; email: string; emailKey: string }, tx: Tx) => {
+/** Whether an invite or mail to the account's inbox is left. Waits for nothing. */
+const addressLeft = ({ emailKey }: Account, tx: Tx) =>
+  dbFails(async () => {
+    const [invites] = await tx.select({ id: invite.id }).from(invite).where(invitesTo(emailKey)).limit(1);
+    if (invites) return true;
+    const [mail] = await tx.select({ id: outbox.id }).from(outbox).where(toInbox(emailKey)).limit(1);
+    return !!mail;
+  });
+
+/**
+ * What's kept by the account's address rather than its id, so nothing cascades
+ * it: invites, mail, pending links and codes. Invites and waiting mail only of
+ * the groups `held`.
+ */
+const clearAddress = async (account: Account, held: string[], tx: Tx) => {
   const invites = await dbFails(() =>
-    tx.delete(careGroupInviteSchema).where(eq(EMAIL_KEY_SQL(careGroupInviteSchema.email), account.emailKey)),
+    tx.delete(invite).where(and(invitesTo(account.emailKey), inArray(invite.groupId, held))),
   );
   if (isError(invites)) return invites;
-  const mail = await emptyMail(account.emailKey, tx);
+  const mail = await emptyMail(account.emailKey, held, tx);
   if (isError(mail)) return mail;
   const links = await voidPendingLinks(tx, account);
   if (isError(links)) return links;
@@ -178,48 +326,81 @@ const clearAddress = async (account: { id: string; email: string; emailKey: stri
 };
 
 /**
+ * Lock the account's groups, read the blockers again, leave or delete its
+ * groups and clear its address, in a savepoint of `tx`. Null when done.
+ *
+ * An invite or mail to the address can be written in a group that isn't held,
+ * before its groups are or after. Waiting for that row, with rows of other
+ * groups held, could deadlock with whoever has it and wants those; so it's
+ * left, and "again" undoes everything (its locks too, but the account's):
+ * the next go holds that group with the others, in order.
+ */
+const leaveAndClear = async (account: Account, actorId: string | null, outer: Tx) => {
+  let again = false;
+  const res = await withTransaction(
+    async (tx) => {
+      const held = await lockGroups(account, tx);
+      if (isError(held)) return held;
+      const userId = account.id;
+      const groups = await standings(userId, tx);
+      if (isError(groups)) return groups;
+      const blocking = await blockersAmong(groups, tx);
+      if (isError(blocking)) return blocking;
+      if (blocking.length)
+        return newError({ code: "accountDeletionService:lastOwner", meta: { groups: blocking } });
+
+      for (const { groupId, shared } of groups) {
+        if (!shared) {
+          const deleted = await deleteGroup(tx, { groupId, actorId });
+          if (isError(deleted)) return deleted;
+          continue;
+        }
+        const removed = await careGroupMemberModel.remove({
+          authUser: SYSTEM_USER,
+          tx,
+          filter: { groupId: { type: "eq", value: groupId }, userId: { type: "eq", value: userId } },
+        });
+        if (isError(removed)) return removed;
+        // Before the account row goes: its cascade would take the Google connection, and the token to revoke.
+        const left = await leaveSteps(tx, { groupId, userId, keepName: false, removeCalendar: true });
+        if (left) return left;
+      }
+
+      const cleared = await clearAddress(account, held, tx);
+      if (cleared) return cleared;
+      const left = await addressLeft(account, tx);
+      if (isError(left)) return left;
+      again = left;
+      return left ? newError({ code: "accountDeletionService:db" }) : null;
+    },
+    { tx: outer },
+  );
+  return again ? "again" : res;
+};
+
+/**
  * Delete `userId`'s account inside `tx` (from `withTransaction`; an error
  * means the caller rolls it back). Everything is locked, then the blockers
  * are read again: a group they're the only owner of, with others in it, is
  * `lastOwner` (`meta.groups`). A group only they are in goes whole; a shared
  * one they leave, its records staying without them and their open todos
- * unassigned. Then the invites and mail to their address, the audit entry
- * (the actor, the bare id, staff's reason), and the account row, which takes
- * its sessions, sign-in methods, contacts and preferences with it. The
- * caller has checked who may.
+ * unassigned. Then the invites and mail to their address (all of it
+ * `leaveAndClear`), the audit entry (the actor, the bare id, staff's reason),
+ * and the account row, which takes its sessions, sign-in methods, contacts
+ * and preferences with it. Their Google calendars, of every group, go after
+ * commit; what's queued for that outlives the account. The caller has checked
+ * who may.
  */
 export const deleteAccount = async (
   tx: Tx,
   { userId, actorId, reason }: { userId: string; actorId: string | null; reason?: string | null },
 ) => {
-  const account = await lockAll(userId, tx);
+  const account = await lockAccount(userId, tx);
   if (isError(account)) return account;
-  const groups = await standings(userId, tx);
-  if (isError(groups)) return groups;
-  const blocking = await blockersAmong(groups, tx);
-  if (isError(blocking)) return blocking;
-  if (blocking.length)
-    return newError({ code: "accountDeletionService:lastOwner", meta: { groups: blocking } });
+  let left = await leaveAndClear(account, actorId, tx);
+  while (left === "again") left = await leaveAndClear(account, actorId, tx);
+  if (left) return left;
 
-  for (const { groupId, shared } of groups) {
-    if (!shared) {
-      const deleted = await deleteGroup(tx, { groupId, actorId });
-      if (isError(deleted)) return deleted;
-      continue;
-    }
-    const removed = await careGroupMemberModel.remove({
-      authUser: SYSTEM_USER,
-      tx,
-      filter: { groupId: { type: "eq", value: groupId }, userId: { type: "eq", value: userId } },
-    });
-    if (isError(removed)) return removed;
-    // Before the account row goes: its cascade would take the Google connection, and the token to revoke.
-    const left = await leaveSteps(tx, { groupId, userId, keepName: false });
-    if (left) return left;
-  }
-
-  const cleared = await clearAddress(account, tx);
-  if (cleared) return cleared;
   const audited = await adminAuditService.record(tx, {
     actorId,
     action: "user.deleted",

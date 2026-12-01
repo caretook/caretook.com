@@ -212,8 +212,8 @@ importers:
         specifier: 3.10.1
         version: 3.10.1
       risa:
-        specifier: github:interrobangc/risa#d34684d877e2cd822d09bad6981574a67ada2f95
-        version: https://codeload.github.com/interrobangc/risa/tar.gz/d34684d877e2cd822d09bad6981574a67ada2f95
+        specifier: github:interrobangc/risa#e62c30bf33ede72226e642cd3bef206f43cc20c7
+        version: https://codeload.github.com/interrobangc/risa/tar.gz/e62c30bf33ede72226e642cd3bef206f43cc20c7
       typescript:
         specifier: 5.9.3
         version: 5.9.3
@@ -4089,11 +4089,16 @@ packages:
     resolution: {integrity: sha512-g6QUff04oZpHs0eG5p83rFLhHeV00ug/Yf9nZM6fLeUrPguBTkTQOdpAWWspMh55TZfVQDPaN3NQJfbVRAxdIw==}
     engines: {iojs: '>=1.0.0', node: '>=0.10.0'}
 
-  risa@https://codeload.github.com/interrobangc/risa/tar.gz/d34684d877e2cd822d09bad6981574a67ada2f95:
-    resolution: {gitHosted: true, integrity: sha512-sV0qyxlu9B5N32+61foG0AxnTjYuUh2sQVJVSx/KhkykjxADKeEVHZ91hWf0jTA9p6ItRvjsubLgFsDa0BY3sQ==, tarball: https://codeload.github.com/interrobangc/risa/tar.gz/d34684d877e2cd822d09bad6981574a67ada2f95}
-    version: 0.5.3
+  risa@https://codeload.github.com/interrobangc/risa/tar.gz/e62c30bf33ede72226e642cd3bef206f43cc20c7:
+    resolution: {gitHosted: true, integrity: sha512-pptOMBwuDVjcA3Kx5Mlc/1hhp3PUd9yW6NPODcl16NRKB9JwGd+HD4KCW5PKsRxkq05NjHP4TFW21lkeOcONRA==, tarball: https://codeload.github.com/interrobangc/risa/tar.gz/e62c30bf33ede72226e642cd3bef206f43cc20c7}
+    version: 0.6.3
     engines: {node: '>=24'}
     hasBin: true
+    peerDependencies:
+      postgres: 4.1.1
+    peerDependenciesMeta:
+      postgres:
+        optional: true
 
   rolldown@1.2.19:
     resolution: {integrity: sha512-QIiV1J9d0pzN4jeeTH4sjPy0AZ6cAy2cG0ExeoE1+U8Rvj+hR3gYkokx0YbeUNGlZqiQJJ2utcETe0oKXwzsuA==}
@@ -8104,7 +8109,7 @@ snapshots:
 
   reusify@1.1.0: {}
 
-  risa@https://codeload.github.com/interrobangc/risa/tar.gz/d34684d877e2cd822d09bad6981574a67ada2f95: {}
+  risa@https://codeload.github.com/interrobangc/risa/tar.gz/e62c30bf33ede72226e642cd3bef206f43cc20c7: {}
 
   rolldown@1.2.19:
     dependencies:

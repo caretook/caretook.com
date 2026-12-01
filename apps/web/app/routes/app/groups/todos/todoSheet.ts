@@ -1,4 +1,4 @@
-import type { AssigneeMember } from "./assigneeOptions";
+import type { AssigneeMember } from "~/lib/care-groups/memberOptions";
 import type { SyncDb } from "~/lib/sync";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
 import type { ProviderRow } from "~/lib/providers/providers.sync";

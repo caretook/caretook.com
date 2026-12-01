@@ -55,6 +55,22 @@ export const buildNoteDoc = (snapshot: string | null | undefined, updates: reado
 /** The document's whole state as one update, for a compacted snapshot. Deleted content is dropped. */
 export const encodeNoteDoc = (doc: Y.Doc) => toBase64(Y.encodeStateAsUpdate(doc));
 
+/**
+ * Delete everything in the document, whatever shared type holds it, as one
+ * Yjs transaction: a device that merges the result loses its copy too.
+ * What waits for an update that never came goes with it, as an encode would
+ * otherwise carry it along.
+ */
+export const emptyNoteDoc = (doc: Y.Doc) => {
+  doc.transact((transaction) => {
+    for (const structs of doc.store.clients.values())
+      for (const struct of [...structs])
+        if (struct instanceof Y.Item && !struct.deleted) struct.delete(transaction);
+  });
+  doc.store.pendingStructs = null;
+  doc.store.pendingDs = null;
+};
+
 // Tiptap's text blocks. Each becomes one line of plain text; everything
 // else (lists, quotes) is a container whose blocks are walked in order.
 const TEXT_BLOCKS = new Set(["paragraph", "heading", "codeBlock"]);

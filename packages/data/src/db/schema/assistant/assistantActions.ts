@@ -1,3 +1,5 @@
+import type { NoteMention } from "../../../domain/live-notes/noteYjs";
+
 import { z } from "zod";
 import {
   recipientConditionContentZSchema,
@@ -65,26 +67,30 @@ export const givePassActionZSchema = z.strictObject({
 });
 
 /**
- * A note: its text becomes the note's live document. Each of its providers
- * is mentioned in it (where the text says "@<their name>", else at the end)
- * and linked to it, as a mention typed in the editor would be.
+ * A note: a title, a text or both. Its text becomes the note's live document
+ * (`actionDocument`); each of its providers is mentioned in the text (where
+ * it says "@<their name>", else at the end) and linked to the note, as a
+ * mention typed in the editor would be. With a title alone they are only linked.
  */
-export const addNoteActionZSchema = z.strictObject({
-  type: z.literal("addNote"),
-  title: optionalText(TIMELINE_LIMITS.title),
-  text: z.string().trim().min(1).max(TIMELINE_LIMITS.body),
-  occurredAt,
-  providerIds: z.array(z.uuid()).max(20).default([]),
-});
+export const addNoteActionZSchema = z
+  .strictObject({
+    type: z.literal("addNote"),
+    title: optionalText(TIMELINE_LIMITS.title),
+    text: z.string().trim().max(TIMELINE_LIMITS.body),
+    occurredAt,
+    providerIds: z.array(z.uuid()).max(20).default([]),
+  })
+  .refine((a) => !!a.title || !!a.text, { path: ["text"], message: "Give a title or a text" });
 
 /**
  * An event: something that happened, or (in the future) an appointment, with
- * its providers. An all-day event starts at the start of its day in
- * `timeZone`, as the content rules require.
+ * its providers and optionally a text (its live document). An all-day event
+ * starts at the start of its day in `timeZone`, as the content rules require.
  */
 export const addEventActionZSchema = z.strictObject({
   type: z.literal("addEvent"),
   title: z.string().trim().min(1).max(TIMELINE_LIMITS.title),
+  text: optionalText(TIMELINE_LIMITS.body),
   occurredAt,
   endsAt: occurredAt.nullish(),
   allDay: z.boolean().optional(),
@@ -144,6 +150,25 @@ export type AssistantAction = z.output<typeof assistantActionZSchema>;
 export type AssistantActionInput = z.input<typeof assistantActionZSchema>;
 export type AssistantActionType = AssistantAction["type"];
 export type ActionOf<T extends AssistantActionType> = Extract<AssistantAction, { type: T }>;
+
+/**
+ * What a note's or event's live document starts with: its text, and the
+ * providers mentioned in it (`mentions`: all of the action's). With no text
+ * it's empty and mentions none, since a mention would give it text. An event
+ * mentions only those its text names as "@<label>"; a note, all of them.
+ */
+export const actionDocument = (
+  action: ActionOf<"addNote" | "addEvent">,
+  mentions: readonly NoteMention[],
+): { text: string | null; mentions: NoteMention[] } => {
+  const text = action.text?.trim();
+  if (!text) return { text: null, mentions: [] };
+  return {
+    text,
+    mentions:
+      action.type === "addNote" ? [...mentions] : mentions.filter((m) => text.includes(`@${m.label}`)),
+  };
+};
 
 /** The kind each action writes: a timeline kind, or `todo` (not an entry). */
 export const ACTION_KINDS = {

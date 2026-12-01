@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import type { TitleState } from "./entryPage";
 import type { LiveEntry } from "./useLiveEntry";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import {
   CancelEventDialog,
   EntryActions,
@@ -12,12 +12,15 @@ import {
   useRemindMe,
   useSeriesScope,
 } from "~/components/entry";
+import { EntryPeople } from "~/components/members/people";
 import { QuickTags } from "~/components/tags";
 import { Message, ViaTag } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { isUpcoming } from "~/lib/appointments/upcoming";
 import { canRemind } from "~/lib/calendars/remindMe";
 import { canReschedule } from "~/lib/appointments/eventReschedule";
 import { asksScope } from "~/lib/appointments/seriesScope";
+import { useNow } from "~/lib/live-notes/editors.sync";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { EntryHeader, EntryTime } from "./EntryHeader";
 import { EntryPlaceRow } from "./EntryPlaceRow";
@@ -28,13 +31,17 @@ import { EntryWithRow } from "./EntryWithRow";
 import { PeriodSuggestionChip } from "./PeriodSuggestionChip";
 import { ShareButton } from "./ShareButton";
 
+/** Re-check every minute whether the event has ended. */
+const TICK_MS = 60_000;
+
 /**
  * The entry page's header, filled from its live entry: the title, when it
- * happened (a chip for writers), who's writing, and, once there's an entry to
+ * happened (a chip for who may change it), who's writing, and, once there's an entry to
  * link to, Share and the ⋯ menu (for writers, an event's Reschedule, its
  * Cancel or Undo cancel, then Print and Delete (at once, back to where it
  * was opened from, with the toast's Undo: `useEntryRemoval`); for viewers, Print);
- * its tags (`QuickTags`); who it was with (providers); for writers on an event that says the
+ * its tags (`QuickTags`); who it was with (providers) and the people on it (with the
+ * roles an event still to come needs); for writers on an event that says the
  * recipient moved, a care period to start; and, for events, where it is.
  * On an upcoming series visit, the ⋯ menu's Edit, Reschedule, Cancel and
  * Delete, and a title, time or place typed here, ask Only this visit or
@@ -45,6 +52,7 @@ export function EntryPageHeader({
   groupId,
   heading,
   title,
+  titleInput,
   pickDay,
   onPickTitle,
   editors,
@@ -53,13 +61,16 @@ export function EntryPageHeader({
   groupId: string;
   heading: string;
   title: TitleState;
+  /** The title input, for the page to focus too. */
+  titleInput: RefObject<HTMLInputElement | null>;
   /** Open the time chip first (`?when=pick`). */
   pickDay: boolean;
   /** A suggested title was chosen. */
   onPickTitle: (title: string) => void;
   editors: ReactNode;
 }) {
-  const { entry, canWrite, canSetUp, deleted, stored } = live;
+  const { entry, canWrite, canEditFields, canSetUp, deleted, stored } = live;
+  const now = useNow(TICK_MS);
   const noun = KIND_META[entry.kind].label.toLowerCase();
   const removal = useEntryRemoval();
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -71,7 +82,9 @@ export function EntryPageHeader({
   const currentTitle = typed && typed.over === entry.title ? typed.text : entry.title;
   const schedule = { occurredAt: entry.occurredAt, endsAt: entry.endsAt, allDay: entry.allDay };
   const liveKind = entry.kind === "event" || entry.kind === "note" ? entry.kind : null;
-  const titleInput = useRef<HTMLInputElement>(null);
+  // Off the page once (the role changed), the time chip has had its arrival: it comes back closed.
+  const [asksDay, setAsksDay] = useState(pickDay);
+  if (asksDay && !canEditFields) setAsksDay(false);
 
   return (
     <>
@@ -92,13 +105,14 @@ export function EntryPageHeader({
           />
         }
         time={
-          canWrite && !deleted && liveKind ? (
+          canEditFields && !deleted && liveKind ? (
             <EntryTimeChip
               key={live.editRevision}
               kind={liveKind}
               schedule={schedule}
               timeZone={entry.timeZone}
-              pickDay={pickDay}
+              // Once saved it's had its day: a chip that comes back doesn't open by itself.
+              pickDay={asksDay && !stored}
               // A new event's day picked first: a title is what saves it (B-692).
               onFirstDayPick={() => titleInput.current?.focus()}
               onChange={live.changeSchedule}
@@ -184,6 +198,13 @@ export function EntryPageHeader({
               ensureStored={live.ensureStored}
               pending={live.pendingProviders}
               onDropPending={live.dropProvider}
+              people={
+                <EntryPeople
+                  entry={{ id: entry.id, kind: entry.kind, createdBy: entry.createdBy }}
+                  ensureStored={live.ensureStored}
+                  needs={entry.kind === "event" && !entry.cancelledAt && isUpcoming(entry, new Date(now))}
+                />
+              }
             />
           )
         }
@@ -209,7 +230,7 @@ export function EntryPageHeader({
               key={live.editRevision}
               entryId={entry.id}
               place={entry.place}
-              canWrite={canWrite}
+              canWrite={canEditFields}
               onCommit={live.commitPlace}
             />
           )

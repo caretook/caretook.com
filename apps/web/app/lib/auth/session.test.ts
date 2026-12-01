@@ -1,5 +1,14 @@
+import type * as ForgetUserData from "./forgetUserData";
+
+import { ORPCError } from "@orpc/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { confirmedSessionId, signOutOnServer } from "./pendingSignOut";
+import { saveSettings } from "../app-shell/me";
+import { saveMyAvatar } from "../app-shell/myAvatar";
+import { clientAction as signOutAction } from "../../routes/sign-out";
+import { expireKeptCopy } from "./keptCopy";
+import { KEPT_COPY_LIMIT_MS } from "./localCopyRules";
+import { sessionChanged, sessionEpoch } from "./sessionEpoch";
 import { endSession, requireSession, updateSessionUser, wipeDevice } from "./session";
 
 // The session check's two new duties (B-290), with the
@@ -10,7 +19,8 @@ import { endSession, requireSession, updateSessionUser, wipeDevice } from "./ses
 // - a marker naming its session (B-730) asks first whose session the cookie
 //   holds: the same is signed out, a newer one kept, none drops the marker;
 // - a session the server ended keeps the local copy for its owner when
-//   changes wait to upload, else wipes it.
+//   changes wait to upload, else wipes it, all but that person's own unsent
+//   settings, avatar and calendar changes (the real forget list, spied on).
 
 const auth = vi.hoisted(() => ({
   getSession: vi.fn(),
@@ -20,12 +30,25 @@ const sync = vi.hoisted(() => ({
   closeSync: vi.fn((_options?: { keep?: boolean }) => Promise.resolve()),
   countWaiting: vi.fn(() => Promise.resolve(0)),
   openSync: vi.fn((userId: string) => Promise.resolve({ userId })),
+  syncUserId: vi.fn((): string | null => null),
 }));
-const forget = vi.hoisted(() => vi.fn((_options?: { keepPending?: boolean }) => undefined));
+const forget = vi.hoisted(() => vi.fn((_options?: { keepPending?: true | { of: string } }) => undefined));
 
 vi.mock("./auth-client", () => ({ authClient: auth }));
 vi.mock("../sync", () => sync);
-vi.mock("./forgetUserData", () => ({ forgetUserData: forget }));
+vi.mock("./forgetUserData", async (original) => {
+  const real = await original<typeof ForgetUserData>();
+  return {
+    forgetUserData: (...args: Parameters<typeof real.forgetUserData>) => {
+      forget(...args);
+      real.forgetUserData(...args);
+    },
+  };
+});
+const me = vi.hoisted(() => ({ updatePreferences: vi.fn(), setAvatar: vi.fn(), get: vi.fn() }));
+vi.mock("../core/rpc", () => ({ rpc: { me } }));
+// The forget list clears the recent actions, whose toasts' React Aria queue can't load here.
+vi.mock("../../components/ui/toastQueue", () => ({ toast: () => "", dismissToast: () => undefined }));
 
 const memoryStorage = () => {
   const items: Record<string, string> = {};
@@ -166,6 +189,173 @@ describe("a pending sign-out names its session (B-730)", () => {
   });
 });
 
+describe("a sign-out names whose it is", () => {
+  const OWNER = "caretook:sync-owner";
+  const CACHED = "caretook:session-user";
+  /** The real /sign-out action's redirect, for a form's fields. */
+  const signOut = (fields: Record<string, string> = {}) => {
+    const form = new FormData();
+    for (const [name, value] of Object.entries(fields)) form.set(name, value);
+    const post = new Request("https://caretook.invalid/sign-out", { method: "POST", body: form });
+    return redirectOf(signOutAction({ request: post } as Parameters<typeof signOutAction>[0]));
+  };
+  /** The users the server was told to sign out (undefined: whoever the cookie is). */
+  const named = () =>
+    auth.signOut.mock.calls.map(
+      ([options]) =>
+        (options as { fetchOptions?: { headers: Record<string, string> } } | undefined)?.fetchOptions
+          ?.headers["x-caretook-user"],
+    );
+  const onDevice = (owner: typeof USER, cached: typeof USER) => {
+    localStorage.setItem(OWNER, owner.id);
+    localStorage.setItem(CACHED, JSON.stringify(cached));
+  };
+  const OTHERS = { data: null, error: { status: 401, code: "UNAUTHORIZED" } };
+
+  beforeEach(() => {
+    auth.signOut.mockReset();
+    auth.signOut.mockResolvedValue({ data: { success: true }, error: null });
+    sync.syncUserId.mockReturnValue(USER.id);
+    onDevice(USER, USER);
+  });
+  afterEach(() => void sync.syncUserId.mockReturnValue(null));
+
+  it("wipes the device and signs its user out", async () => {
+    expect(await signOut({ userId: USER.id })).toBe("/sign-in");
+    expect(sync.closeSync).toHaveBeenCalledWith();
+    expect(named()).toEqual([USER.id]);
+  });
+
+  it("from the account menu, which names nobody, it's whose copy the tab has open", async () => {
+    await signOut();
+    expect(named()).toEqual([USER.id]);
+  });
+
+  it("from a page outside /app, it's whoever the cookie is", async () => {
+    onDevice(OTHER, OTHER);
+    expect(await signOut({ redirectTo: "/invite/fictional" })).toBe("/invite/fictional");
+    expect(named()).toEqual([undefined]);
+    expect(sync.closeSync).toHaveBeenCalledOnce();
+  });
+
+  it.each<[string, Record<string, string>, typeof USER, typeof USER]>([
+    ["the copy and cached user", { userId: USER.id }, OTHER, OTHER],
+    ["the copy (from the menu)", {}, OTHER, OTHER],
+    ["the copy alone", {}, OTHER, USER],
+    ["the cached user alone", {}, USER, OTHER],
+  ])(
+    "%s someone else's now: nothing is wiped or ended, and home loads afresh",
+    async (_, form, owner, cached) => {
+      onDevice(owner, cached);
+      localStorage.setItem("caretook:settings-pending:u2", "fictional");
+      const epoch = sessionEpoch();
+      expect(await signOut(form)).toBe("/app");
+      expect(sessionEpoch()).toBeGreaterThan(epoch);
+      expect(sync.closeSync).not.toHaveBeenCalled();
+      expect(auth.signOut).not.toHaveBeenCalled();
+      expect(localStorage.getItem(OWNER)).toBe(owner.id);
+      expect(localStorage.getItem(CACHED)).toBe(JSON.stringify(cached));
+      expect(localStorage.getItem("caretook:settings-pending:u2")).toBe("fictional");
+      expect(localStorage.getItem(PENDING)).toBeNull();
+    },
+  );
+
+  // A page outside /app shows the cookie's account, whose copy the device may
+  // not have (a link's sign-in), so there the cookie says whose sign-out it is.
+  const INVITE = { userId: USER.id, redirectTo: "/invite/fictional" };
+
+  it.each([
+    ["someone else's", () => Promise.resolve(signedIn(OTHER, "s2"))],
+    ["ended", () => Promise.resolve({ data: null, error: null })],
+    ["unknown (offline)", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])(
+    "from the invite, the copy someone else's and the session %s: nothing is touched, and it's back to the invite",
+    async (_, getSession) => {
+      onDevice(OTHER, OTHER);
+      localStorage.setItem("caretook:settings-pending:u2", "fictional");
+      auth.getSession.mockImplementation(getSession);
+      const epoch = sessionEpoch();
+      expect(await signOut(INVITE)).toBe("/invite/fictional");
+      expect(sessionEpoch()).toBeGreaterThan(epoch);
+      expect(sync.closeSync).not.toHaveBeenCalled();
+      expect(auth.signOut).not.toHaveBeenCalled();
+      expect(localStorage.getItem(OWNER)).toBe(OTHER.id);
+      expect(localStorage.getItem("caretook:settings-pending:u2")).toBe("fictional");
+      expect(localStorage.getItem(PENDING)).toBeNull();
+    },
+  );
+
+  it("from the invite, a person still signed in signs out, whoever's copy was left", async () => {
+    onDevice(OTHER, OTHER);
+    auth.getSession.mockResolvedValue(signedIn(USER, "s1"));
+    expect(await signOut(INVITE)).toBe("/invite/fictional");
+    expect(sync.closeSync).toHaveBeenCalledOnce();
+    expect(named()).toEqual([USER.id]);
+  });
+
+  it.each([
+    ["nobody's copy", null],
+    ["their own", USER],
+  ])("from the invite, with %s here, only the cookie someone else's: the session stays", async (_, user) => {
+    if (user) onDevice(user, user);
+    else for (const key of [OWNER, CACHED]) localStorage.removeItem(key);
+    auth.signOut.mockResolvedValue(OTHERS);
+    expect(await signOut(INVITE)).toBe("/invite/fictional");
+    expect(named()).toEqual([USER.id]);
+    expect(localStorage.getItem(PENDING)).toBeNull();
+  });
+
+  it("from the invite, offline on their own copy, wipes it and is owed, as from /app", async () => {
+    auth.signOut.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    expect(await signOut(INVITE)).toBe("/invite/fictional");
+    expect(sync.closeSync).toHaveBeenCalledOnce();
+    expect(JSON.parse(localStorage.getItem(PENDING)!)).toMatchObject({ user: USER.id });
+  });
+
+  describe("with no copy or cached user, and unsent changes kept", () => {
+    const SETTINGS = "caretook:settings-pending:";
+    const kept = (user: typeof USER) => {
+      for (const key of [OWNER, CACHED]) localStorage.removeItem(key);
+      localStorage.setItem(SETTINGS + user.id, "fictional");
+      localStorage.setItem("caretook:pending-kept", String(Date.now()));
+    };
+
+    it("someone else's: a stale tab's sign-out leaves them", async () => {
+      kept(OTHER);
+      expect(await signOut()).toBe("/app");
+      expect(localStorage.getItem(SETTINGS + OTHER.id)).toBe("fictional");
+      expect(auth.signOut).not.toHaveBeenCalled();
+    });
+
+    it("their own (a lost session): they go", async () => {
+      kept(USER);
+      expect(await signOut()).toBe("/sign-in");
+      expect(localStorage.getItem(SETTINGS + USER.id)).toBeNull();
+    });
+  });
+
+  it("only the cookie someone else's: their own copy goes, the session stays and nothing is owed", async () => {
+    auth.signOut.mockResolvedValue(OTHERS);
+    expect(await signOut()).toBe("/sign-in");
+    expect(sync.closeSync).toHaveBeenCalledWith();
+    expect(named()).toEqual([USER.id]);
+    expect(localStorage.getItem(PENDING)).toBeNull();
+  });
+
+  it("offline, the marker names the user; one naming no session never ends someone else's", async () => {
+    auth.signOut.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await signOut();
+    expect(JSON.parse(localStorage.getItem(PENDING)!)).toMatchObject({ session: null, user: USER.id });
+
+    auth.signOut.mockResolvedValue(OTHERS);
+    auth.getSession.mockResolvedValue(signedIn(OTHER, "s2"));
+    const session = await requireSession(request());
+    expect(session.user.id).toBe(OTHER.id);
+    expect(named()).toEqual([USER.id, USER.id]);
+    expect(localStorage.getItem(PENDING)).toBeNull();
+  });
+});
+
 describe("endSession: the server ended the session", () => {
   beforeEach(() => localStorage.setItem("caretook:session-user", JSON.stringify(USER)));
 
@@ -181,7 +371,7 @@ describe("endSession: the server ended the session", () => {
     sync.countWaiting.mockResolvedValue(0);
     expect(await endSession()).toBe("wipe");
     expect(sync.closeSync).toHaveBeenCalledWith();
-    expect(forget).toHaveBeenCalledWith();
+    expect(forget).toHaveBeenCalledWith({});
   });
 
   it("is what a signed-out answer does for a cached user", async () => {
@@ -248,4 +438,332 @@ describe("updateSessionUser: a name the server took", () => {
       name: "Fictional Renamed",
     });
   });
+});
+
+describe("unsent settings changes outlive a session the server ended", () => {
+  const MARK = "caretook:pending-kept";
+  const KEYS = [
+    "caretook:settings-pending:u1",
+    "caretook:avatar-pending:u1",
+    "caretook:calendar-pending:u1:g1",
+  ];
+  const left = () => [...KEYS, MARK].filter((key) => localStorage.getItem(key) !== null);
+  const signedInAs = (user: typeof USER) =>
+    localStorage.setItem("caretook:session-user", JSON.stringify(user));
+  const leaveChanges = () => {
+    for (const key of KEYS) localStorage.setItem(key, "fictional");
+  };
+
+  beforeEach(async () => {
+    sync.countWaiting.mockResolvedValue(0);
+    // Another test's session isn't still known to this page.
+    await wipeDevice();
+    signedInAs(USER);
+    leaveChanges();
+  });
+  afterEach(() => void sync.openSync.mockImplementation((userId: string) => Promise.resolve({ userId })));
+
+  it("a signed-out answer keeps them, marked", async () => {
+    expect(await redirectOf(requireSession(request()))).toBe("/sign-in");
+    expect(left()).toEqual([...KEYS, MARK]);
+    expect(localStorage.getItem("caretook:session-user")).toBeNull();
+  });
+
+  it("the same person's session check leaves them for the open", async () => {
+    await endSession();
+    auth.getSession.mockResolvedValue(signedIn(USER, "s2"));
+    await requireSession(request());
+    expect(left()).toEqual([...KEYS, MARK]);
+  });
+
+  it("someone else's session check deletes them before the database opens", async () => {
+    await endSession();
+    let atOpen: string[] | null = null;
+    sync.openSync.mockImplementation((userId: string) => {
+      atOpen = left();
+      return Promise.resolve({ userId });
+    });
+    auth.getSession.mockResolvedValue(signedIn(OTHER, "s2"));
+    await requireSession(request());
+    expect(atOpen).toEqual([]);
+  });
+
+  it("someone else's session check deletes them even when the database can't open", async () => {
+    await endSession();
+    sync.openSync.mockImplementation(() => Promise.reject(new Error("no database")));
+    auth.getSession.mockResolvedValue(signedIn(OTHER, "s2"));
+    await expect(requireSession(request())).rejects.toThrow("no database");
+    expect(left()).toEqual([]);
+  });
+
+  it("someone else's check leaves a kept copy's changes to the open", async () => {
+    sync.countWaiting.mockResolvedValue(1);
+    await endSession();
+    // The faked close leaves no mark of its own.
+    localStorage.setItem("caretook:sync-kept", String(Date.now()));
+    sync.openSync.mockImplementation(() => Promise.reject(new Error("no database")));
+    auth.getSession.mockResolvedValue(signedIn(OTHER, "s2"));
+    await expect(requireSession(request())).rejects.toThrow("no database");
+    expect(left()).toEqual(KEYS);
+  });
+
+  it("a second ended session doesn't restart the clock", async () => {
+    await endSession();
+    localStorage.setItem(MARK, "12345");
+    signedInAs(USER);
+    await endSession();
+    expect(localStorage.getItem(MARK)).toBe("12345");
+    expect(left()).toEqual([...KEYS, MARK]);
+  });
+
+  it("at the limit they stay, past it they go", async () => {
+    await endSession();
+    localStorage.setItem(MARK, "1000");
+    await expireKeptCopy(1000 + KEPT_COPY_LIMIT_MS);
+    expect(left()).toEqual([...KEYS, MARK]);
+    await expireKeptCopy(1001 + KEPT_COPY_LIMIT_MS);
+    expect(left()).toEqual([]);
+  });
+
+  it("the app's start expires them, before asking who is signed in", async () => {
+    await endSession();
+    localStorage.setItem(MARK, "1000");
+    auth.getSession.mockRejectedValue(new TypeError("Failed to fetch"));
+    await requireSession(request()).catch(() => undefined);
+    expect(left()).toEqual([]);
+  });
+
+  it("an unreadable mark counts as past the limit", async () => {
+    await endSession();
+    localStorage.setItem(MARK, "fictional");
+    await expireKeptCopy();
+    expect(left()).toEqual([]);
+  });
+
+  it("expiry never touches a signed-in user's choice, but does anyone else's", async () => {
+    await endSession();
+    localStorage.setItem(MARK, "1000");
+    signedInAs(USER);
+    await expireKeptCopy();
+    expect(left().filter((key) => key !== MARK)).toEqual(KEYS);
+    signedInAs(OTHER);
+    await expireKeptCopy();
+    expect(left()).toEqual([]);
+  });
+
+  it("with no mark and nobody's data on the device, they go at the next start", async () => {
+    localStorage.removeItem("caretook:session-user");
+    await expireKeptCopy();
+    expect(left()).toEqual([]);
+  });
+
+  it.each(["caretook:session-user", "caretook:sync-kept", "caretook:sync-owner"])(
+    "with no mark but a %s, they stay",
+    async (key) => {
+      localStorage.removeItem("caretook:session-user");
+      localStorage.setItem(key, key.endsWith("kept") ? String(Date.now()) : "u1");
+      await expireKeptCopy();
+      expect(left()).toEqual(KEYS);
+    },
+  );
+
+  const signOut = () =>
+    signOutAction({
+      request: new Request("https://caretook.invalid/sign-out", { method: "POST" }),
+    } as Parameters<typeof signOutAction>[0]).catch(() => undefined);
+
+  it("an explicit sign-out (an account deletion's too) deletes them and the mark", async () => {
+    await endSession();
+    auth.signOut.mockResolvedValue({ data: { success: true }, error: null });
+    await signOut();
+    expect(left()).toEqual([]);
+  });
+
+  it("an offline sign-out finished later leaves none, nor any written since", async () => {
+    await endSession();
+    auth.signOut.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await signOut();
+    expect(left()).toEqual([]);
+    // A page still open writes one more before the server hears of it.
+    leaveChanges();
+    auth.signOut.mockResolvedValue({ data: { success: true }, error: null });
+    expect(await redirectOf(requireSession(request()))).toBe("/sign-in");
+    expect(localStorage.getItem(PENDING)).toBeNull();
+    expect(left()).toEqual([]);
+  });
+
+  it.each(["answer", "refusal"])("a settings save's late %s clears nothing kept", async (late) => {
+    localStorage.removeItem(KEYS[0]!);
+    let settle = () => undefined as void;
+    me.updatePreferences.mockReturnValue(
+      new Promise((resolve, reject) => {
+        settle = () => (late === "answer" ? resolve({}) : reject(new ORPCError("BAD_REQUEST")));
+      }),
+    );
+    const saving = saveSettings("u1", { easyMode: "easy" });
+    await endSession();
+    settle();
+    await saving.catch(() => undefined);
+    expect(localStorage.getItem(KEYS[0]!)).toBe(JSON.stringify({ easyMode: "easy" }));
+  });
+
+  it.each(["answer", "refusal"])("an avatar save's late %s clears nothing kept", async (late) => {
+    const choice = { color: "teal", icon: null } as unknown as Parameters<typeof saveMyAvatar>[1];
+    let settle = () => undefined as void;
+    me.setAvatar.mockReturnValue(
+      new Promise((resolve, reject) => {
+        settle = () =>
+          late === "answer" ? resolve({ avatar: choice }) : reject(new ORPCError("BAD_REQUEST"));
+      }),
+    );
+    const saving = saveMyAvatar("u1", choice);
+    await endSession();
+    settle();
+    await saving.catch(() => undefined);
+    expect(localStorage.getItem(KEYS[1]!)).toBe(JSON.stringify(choice));
+  });
+
+  it.each(["the mark", "a change"])(
+    "storage that refuses %s keeps nothing, and the wipe completes",
+    async (which) => {
+      const storage = localStorage;
+      const refuses = which === "the mark" ? MARK : KEYS[1]!;
+      vi.stubGlobal(
+        "localStorage",
+        new Proxy(storage, {
+          get: (target, name) =>
+            name === "setItem"
+              ? (key: string, value: string) => {
+                  if (key === refuses) throw new DOMException("full", "QuotaExceededError");
+                  target.setItem(key, value);
+                }
+              : (Reflect.get(target, name) as unknown),
+        }),
+      );
+      expect(await endSession()).toBe("wipe");
+      expect(left()).toEqual([]);
+      expect(localStorage.getItem("caretook:session-user")).toBeNull();
+      expect(sync.closeSync).toHaveBeenCalledWith();
+    },
+  );
+
+  it("storage that throws at everything still lets the wipe complete", async () => {
+    const throws = () => {
+      throw new DOMException("denied", "SecurityError");
+    };
+    vi.stubGlobal("localStorage", { getItem: throws, setItem: throws, removeItem: throws, key: throws });
+    expect(await endSession()).toBe("wipe");
+    expect(sync.closeSync).toHaveBeenCalledWith();
+  });
+});
+
+describe("an answer that is no longer the newest", () => {
+  const USER_KEY = "caretook:session-user";
+  const SESSION = "caretook:session-id";
+  const asked = () => auth.getSession.mock.calls.length;
+
+  /** This page's check, its answer held; what's answered after it is `next`. */
+  const heldCheck = async (next: unknown) => {
+    // Each test is a page of its own.
+    sessionChanged();
+    let answer = (_: unknown) => undefined as void;
+    auth.getSession.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const session = requireSession(request());
+    session.catch(() => undefined);
+    await vi.waitFor(() => expect(asked()).toBe(1));
+    if (next instanceof Error) auth.getSession.mockRejectedValue(next);
+    else auth.getSession.mockResolvedValue(next);
+    return { session, answer };
+  };
+  /** Another tab signs `user` in: what its check leaves on the device. */
+  const otherTab = (user: typeof USER, sessionId: string) => {
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
+    localStorage.setItem(`caretook:session-confirmed:${user.id}`, String(Date.now()));
+    localStorage.setItem(SESSION, sessionId);
+  };
+  const cached = () => (JSON.parse(localStorage.getItem(USER_KEY) ?? "null") as { id: string } | null)?.id;
+
+  for (const before of [USER, null])
+    it(`never replaces the next person another tab signed in (${before ? "with" : "with no"} user cached)`, async () => {
+      if (before) otherTab(before, "s1");
+      const check = await heldCheck(signedIn(OTHER, "s2"));
+      otherTab(OTHER, "s2");
+      localStorage.setItem(`caretook:settings-pending:${OTHER.id}`, "fictional");
+      localStorage.setItem("caretook:pending-kept", String(Date.now()));
+      check.answer(signedIn(USER, "s1"));
+      expect((await check.session).user.id).toBe(OTHER.id);
+      expect(sync.openSync.mock.calls).toEqual([[OTHER.id]]);
+      expect(cached()).toBe(OTHER.id);
+      expect(localStorage.getItem(SESSION)).toBe("s2");
+      // Nor does it delete what's kept for them.
+      expect(localStorage.getItem(`caretook:settings-pending:${OTHER.id}`)).toBe("fictional");
+    });
+
+  it("with no network after it, the device stays the next person's", async () => {
+    otherTab(USER, "s1");
+    const check = await heldCheck(new TypeError("Failed to fetch"));
+    otherTab(OTHER, "s2");
+    check.answer(signedIn(USER, "s1"));
+    expect((await check.session).user.id).toBe(OTHER.id);
+    expect(cached()).toBe(OTHER.id);
+    // The check that used to switch back once.
+    sessionChanged();
+    expect((await requireSession(request())).user.id).toBe(OTHER.id);
+    expect(sync.openSync).not.toHaveBeenCalledWith(USER.id);
+  });
+
+  it("saying the first session ended never ends the next person's", async () => {
+    otherTab(USER, "s1");
+    const check = await heldCheck(signedIn(OTHER, "s2"));
+    otherTab(OTHER, "s2");
+    check.answer({ data: null, error: null });
+    expect((await check.session).user.id).toBe(OTHER.id);
+    expect(sync.closeSync).not.toHaveBeenCalled();
+    expect(forget).not.toHaveBeenCalled();
+  });
+
+  it("a sign-in on this page meanwhile: the check answers with who signed in", async () => {
+    otherTab(USER, "s1");
+    const check = await heldCheck(signedIn(OTHER, "s2"));
+    sessionChanged();
+    check.answer(signedIn(USER, "s1"));
+    expect((await check.session).user.id).toBe(OTHER.id);
+    expect(sync.openSync.mock.calls).toEqual([[OTHER.id]]);
+  });
+
+  it("a sign-out in another tab meanwhile: the person isn't cached again", async () => {
+    otherTab(USER, "s1");
+    const check = await heldCheck({ data: null, error: null });
+    localStorage.removeItem(USER_KEY);
+    check.answer(signedIn(USER, "s1"));
+    expect(await redirectOf(check.session)).toBe("/sign-in");
+    expect(cached()).toBeUndefined();
+    expect(sync.openSync).not.toHaveBeenCalled();
+  });
+
+  it("the same person signing in again in another tab: one answer is enough", async () => {
+    otherTab(USER, "s1");
+    const check = await heldCheck(signedIn(OTHER, "s2"));
+    otherTab({ ...USER, name: "Fictional New Name" }, "s1b");
+    check.answer(signedIn(USER, "s1b"));
+    expect((await check.session).user.id).toBe(USER.id);
+    expect(asked()).toBe(1);
+  });
+
+  for (const [days, where] of [
+    [2, "in"],
+    [4, "/sign-in"],
+  ] as const)
+    it(`offline, ${days} days after the last confirmed check: ${where}, asking once`, async () => {
+      otherTab(USER, "s1");
+      localStorage.setItem(
+        `caretook:session-confirmed:${USER.id}`,
+        String(Date.now() - days * 24 * 60 * 60 * 1000),
+      );
+      sessionChanged();
+      auth.getSession.mockRejectedValue(new TypeError("Failed to fetch"));
+      const went = requireSession(request()).then(() => "in");
+      expect(await (where === "in" ? went : redirectOf(went))).toBe(where);
+      expect(asked()).toBe(1);
+    });
 });

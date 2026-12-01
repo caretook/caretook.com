@@ -1,9 +1,10 @@
 import type { AppError, AuthUser, StaffCapability } from "@caretook/data";
 import type { IpLimitName, IpLimits, UserLimitName, UserLimits } from "./rateLimit";
 
-import { isError, logError, staffCan } from "@caretook/data";
+import { appSettingService, isError, logError, newError, staffCan } from "@caretook/data";
+import { twoFactorRequirement } from "@caretook/data/domain";
 import { ORPCError, os } from "@orpc/server";
-import { unwrap } from "./errors";
+import { toORPCError, unwrap } from "./errors";
 import { processIpLimitsOf, processUserLimitsOf } from "./rateLimit";
 
 /**
@@ -21,7 +22,11 @@ export type LazyAuthUser = {
 
 /**
  * Memoise `lookup` for one request (B-140). Public procedures don't call
- * it (but `invite.preview` for a used-up link: `optionalAuthUser`); authed ones resolve it once, staff ones once with `live`. A live
+ * it (but four through `optionalAuthUser`: `invite.preview` for a used-up link;
+ * `invite.decline` naming whom the page was shown to (`forUser`) or that it was
+ * shown to nobody (`forNobody`); and `invite.signUp` and `accessCode.signUp`
+ * with `forNobody`); authed ones resolve it
+ * once, staff ones once with `live`. A live
  * answer also stands for a cached one.
  */
 export const lazyAuthUser = (lookup: AuthUserLookup): LazyAuthUser => {
@@ -71,7 +76,8 @@ const resolveAuthUser = async (context: ApiContext, live: boolean) =>
 
 /**
  * The caller if signed in, else null, for a public procedure whose answer
- * differs for one person (`invite.preview`). Call it only when needed.
+ * differs by who asks (`invite.preview`, `invite.decline`, `invite.signUp`,
+ * `accessCode.signUp`). Call it only when needed.
  */
 export const optionalAuthUser = (context: ApiContext) => resolveAuthUser(context, false);
 
@@ -176,12 +182,56 @@ export const authedProcedure = signedIn.use(perUser("default"));
  */
 export const limitedProcedure = (name: Exclude<UserLimitName, "default">) => signedIn.use(perUser(name));
 
+/** `authUser` as the manager of a group they may not have yet (only for the two-factor rule). */
+const asManagerOf = (authUser: AuthUser): AuthUser => ({ ...authUser, groupRoles: { new: "owner" } });
+
+/**
+ * Whether `authUser`'s manager or staff work waits for two-factor sign-in:
+ * the date staff set has come and it's off. `asManager` asks as if they
+ * managed a group (starting one, when they may manage nothing yet). A
+ * settings read that fails refuses nothing (`getSettings`).
+ */
+export const needsTwoFactor = async (
+  authUser: AuthUser,
+  { asManager = false }: { asManager?: boolean } = {},
+) => {
+  const requiredFrom = await appSettingService.getSetting("security.twoFactorRequiredFrom");
+  const who = asManager ? asManagerOf(authUser) : authUser;
+  return twoFactorRequirement(who, requiredFrom, new Date()) === "required";
+};
+
+/** Throws `twoFactor:required` (a 403) when `needsTwoFactor`. */
+export const ensureTwoFactor = async (authUser: AuthUser, opts: { asManager?: boolean } = {}) => {
+  if (await needsTwoFactor(authUser, opts)) throw toORPCError(newError({ code: "twoFactor:required" }));
+};
+
+/** Refuses a caller whose two-factor sign-in is required and off. */
+const twoFactorOn = os
+  .$context<ApiContext & { authUser: AuthUser }>()
+  .middleware(async ({ context, next }) => {
+    await ensureTwoFactor(context.authUser);
+    return next();
+  });
+
+/**
+ * What a group's owners and admins do to manage it: an `authedProcedure`
+ * that refuses a manager whose two-factor sign-in is required and off (after
+ * the per-user limit). The role itself is still the service's to check.
+ */
+export const managerProcedure = authedProcedure.use(twoFactorOn);
+
+/** A `managerProcedure` under its own per-user limit instead of the default. */
+export const limitedManagerProcedure = (name: Exclude<UserLimitName, "default">) =>
+  limitedProcedure(name).use(twoFactorOn);
+
 /**
  * Caretook staff with `capability` (db/schema/staffRules.ts: admin and
  * support, each with their own powers). Group roles count for nothing here:
  * a group's owner is refused like anyone else (a 403), and so is support on
  * an admin-only capability. The session is read live, never from the
  * cookie cache (B-140), so a revoked staff session is refused at once.
+ * Once two-factor sign-in is required, staff without it are refused
+ * (`twoFactor:required`); anyone without the capability still gets the plain 403.
  * Within the per-IP ceiling and the per-user default limit, like every
  * signed-in procedure.
  */
@@ -191,6 +241,7 @@ export const staffProcedure = (capability: StaffCapability) =>
       const authUser = await resolveAuthUser(context, true);
       if (!authUser) throw new ORPCError("UNAUTHORIZED");
       if (!staffCan(authUser.roleNames, capability)) throw new ORPCError("FORBIDDEN");
+      await ensureTwoFactor(authUser);
       return next({ context: { authUser } });
     })
     .use(perUser("default"));

@@ -56,6 +56,15 @@ const issuePath = (path: unknown): string => {
     .join(".");
 };
 
+/**
+ * What a call refused for want of two-factor sign-in says: the server's words,
+ * which tell the person how to go on. Null for every other error.
+ */
+export const twoFactorRefusal = (e: unknown): string | null =>
+  e instanceof ORPCError && (e.data as { code?: unknown } | undefined)?.code === "twoFactor:required"
+    ? errorText(e)
+    : null;
+
 /** An API error as something a form can show. Anything unexpected still throws. */
 export const toActionResult = (e: unknown): ActionResult => {
   if (!(e instanceof ORPCError)) throw e;
@@ -66,7 +75,7 @@ export const toActionResult = (e: unknown): ActionResult => {
   }));
   const message =
     e.code === "FORBIDDEN"
-      ? textOf(common)("errors.forbidden")
+      ? (twoFactorRefusal(e) ?? textOf(common)("errors.forbidden"))
       : e.code === "UNAUTHORIZED"
         ? textOf(common)("errors.signedOut")
         : errorText(e);

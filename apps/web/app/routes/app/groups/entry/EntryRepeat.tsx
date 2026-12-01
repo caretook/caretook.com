@@ -28,6 +28,8 @@ export function EntryRepeat({ live }: { live: LiveEntry }) {
   const { entry, canSetUp, isNew, deleted, repeat } = live;
   const { recipient } = useGroup();
   const [open, setOpen] = useState(false);
+  // Closed with the button as the role changes: the role back doesn't open it again.
+  if (open && !canSetUp) setOpen(false);
   const query = seriesQuery(entry.seriesId);
   const rows = useLiveQuery<SeriesRow>(query.sql, query.params, NO_ROWS);
   if (deleted || (entry.kind !== "event" && entry.kind !== "note")) return null;

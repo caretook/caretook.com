@@ -43,6 +43,7 @@ export const auth = defineNamespace("auth", {
       "Your password is changed, and you're signed out everywhere else. Sign in with the new one.",
     passwordsDiffer: "The two passwords don't match.",
     passwordTooShort: "Use at least 12 characters.",
+    passwordBreached: "This password has appeared in a data breach. Choose a different one.",
     verifySent: "If {{email}} still needs confirming, we've sent it a new link. It works for an hour.",
     verifyExpired: "This link has expired or was already used. Send yourself a new one.",
     emailChangeApproved:

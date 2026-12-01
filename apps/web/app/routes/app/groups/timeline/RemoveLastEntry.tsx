@@ -1,61 +1,72 @@
 import type { LastEntryRow } from "~/lib/timeline/easyEntries.sync";
 
 import { Undo2 } from "lucide-react";
-import { useMemo, useState } from "react";
-import { useFetcher } from "react-router";
-import { Button, ConfirmDialog, ICON_LG } from "~/components/ui";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useEntryRemoval } from "~/components/entry";
+import { Button, ICON_LG, Message } from "~/components/ui";
 import { useLiveQuery } from "~/lib/sync";
-import { lastEntryName, removableEntry } from "./removeLast";
 import { lastOwnEntryQuery } from "~/lib/timeline/easyEntries.sync";
+import { isEntryKind } from "~/lib/timeline/entryDisplay";
+import { removableEntry } from "./removeLast";
 
 // One array for every render: `useLiveQuery` treats a new `initial` as new loader data.
 const NO_ROWS: LastEntryRow[] = [];
 
+/** How long after a tap another does nothing, so a double tap takes one entry. */
+const PAUSE_MS = 1000;
+
 /**
- * Easy mode's "Remove my last entry" (writers): the latest entry you added
- * in the last 30 minutes, behind a confirm, deleted the normal way (the
- * timeline's `remove`, a soft delete that syncs). Then the one before it,
- * while it's in the window too. Nothing shows when there's none.
+ * Easy mode's "Remove my last entry" (loggers): the latest entry you added
+ * in the last 30 minutes, deleted at once with the toast's Undo, as a row's
+ * ⋯ Delete is (`useEntryRemoval`). Then the one before it, while it's in the
+ * window too. No button shows when there's none.
+ * A tap starts a pause (`PAUSE_MS`, or the write if that's longer) in which another does nothing; a
+ * refusal ends it. A held Enter's repeats never click, so one hold takes one entry too. The button is
+ * `aria-disabled` during the pause, to keep its focus.
  */
 export function RemoveLastEntry({ groupId, userId, now }: { groupId: string; userId: string; now: Date }) {
   const query = useMemo(() => lastOwnEntryQuery(groupId, userId), [groupId, userId]);
   const [latest] = useLiveQuery<LastEntryRow>(query.sql, query.params, NO_ROWS);
   const entry = removableEntry(latest, now);
-  const [asking, setAsking] = useState<LastEntryRow | null>(null);
-  const remover = useFetcher();
-  const [removed, setRemoved] = useState<string | null>(null);
+  const { remove, error } = useEntryRemoval();
+  const id = entry?.id;
+  const kind = entry?.kind ?? null;
+  // The ref holds from the tap itself; the state only draws it.
+  const held = useRef(false);
+  const timer = useRef(0);
+  const [isPaused, setIsPaused] = useState(false);
+  useEffect(() => () => clearTimeout(timer.current), []);
 
-  const confirm = () => {
-    if (!asking) return;
-    void remover.submit({ intent: "remove", id: asking.id }, { method: "post" });
-    setRemoved(lastEntryName(asking));
-    setAsking(null);
+  const pause = (on: boolean) => setIsPaused((held.current = on));
+  const removeOnce = async (last: Parameters<typeof remove>[0]) => {
+    if (held.current) return;
+    pause(true);
+    const over = new Promise((resolve) => (timer.current = window.setTimeout(resolve, PAUSE_MS)));
+    try {
+      if (await remove(last)) await over;
+    } finally {
+      clearTimeout(timer.current);
+      pause(false);
+    }
   };
 
   return (
     <div className="space-y-1" data-remove-last="">
-      {entry && (
+      {id && isEntryKind(kind) && (
         <Button
           variant="ghost"
           className="text-base"
-          disabled={remover.state !== "idle"}
-          onClick={() => setAsking(entry)}
+          aria-disabled={isPaused || undefined}
+          onKeyDown={(e) => {
+            if (e.repeat && e.key === "Enter") e.preventDefault();
+          }}
+          onClick={() => void removeOnce({ id, kind })}
         >
           <Undo2 aria-hidden="true" className={ICON_LG} />
           Remove my last entry
         </Button>
       )}
-      <p role="status" className="text-muted text-base">
-        {removed && remover.state === "idle" ? `Removed ${removed}.` : ""}
-      </p>
-      <ConfirmDialog
-        open={!!asking}
-        title="Remove your last entry?"
-        message={asking ? `${lastEntryName(asking)}. It goes for everyone in the group.` : null}
-        confirmLabel="Remove"
-        onConfirm={confirm}
-        onClose={() => setAsking(null)}
-      />
+      <Message tone="error">{error}</Message>
     </div>
   );
 }

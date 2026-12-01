@@ -3,7 +3,11 @@ import type { MyJoinRequest } from "./PendingRequests";
 
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { groupPages } from "@caretook/data/i18n";
+import { common, groupPages } from "@caretook/data/i18n";
+import { Link } from "react-router";
+import { apiCalls, refusal } from "../../../../test/api";
+import { TEST_USER } from "../../../../test/fixtures";
+import { sessionOf, switchableUser, switchSession } from "../settings/account/sessionWorld";
 import { renderWithDevice } from "../../../../test/device";
 import { applyLanguage } from "~/lib/i18n/language";
 import { textOf } from "~/lib/i18n/text";
@@ -96,5 +100,94 @@ describe("another member's language", () => {
     expect(help()).toContain("Grandpa Lou");
     await applyLanguage("en");
     await expect.poll(help).toContain(english);
+  });
+});
+
+// The cookie is someone else's and this tab still shows the first person.
+describe("under someone else's session", () => {
+  const THEIRS = { ...REQUEST, id: "5a0e2f4c-8d3b-4c71-9e26-1b7f3a9d0c42", groupName: "Aunt Bea" };
+  const openAs = async (more: Record<string, (input: unknown) => unknown> = {}) => {
+    const calls = apiCalls();
+    const { user, learn } = switchableUser();
+    const device = await renderWithDevice({
+      route: [
+        ...ROUTES,
+        { path: "/app/groups/new", module: { default: () => <Link to="/app">Back home</Link> } },
+      ],
+      url: "/app",
+      bareDevice: true,
+      user,
+      api: calls.record({
+        "me.get": () => ({ id: TEST_USER.id, avatar: { color: null, icon: null } }),
+        ...server().api,
+        ...more,
+      }),
+    });
+    await expect.element(withdraw()).toBeEnabled();
+    return { device, calls, learn };
+  };
+  const dialog = () => page.getByRole("dialog", { name: "Withdraw your request to join Grandpa Lou?" });
+  const ask = () => userEvent.click(withdraw());
+  const confirm = () => userEvent.click(dialog().getByRole("button", { name: "Withdraw" }));
+  /** Another page, then home again: a load of it. */
+  const openAgain = async () => {
+    await userEvent.click(page.getByCss('a[href="/app/groups/new"]'));
+    await userEvent.click(page.getByRole("link", { name: "Back home" }));
+  };
+
+  test.each([
+    { learned: false, answered: Infinity },
+    { learned: true, answered: Infinity },
+    { learned: true, answered: 0 },
+  ])("Withdraw is never made as them, says so, and loads nothing (%o)", async ({ learned, answered }) => {
+    const { device, calls, learn } = await openAs();
+    await ask();
+    const { refused } = switchSession({ answered });
+    if (learned) learn();
+    await confirm();
+    await expect.element(page.getByRole("alert")).toHaveTextContent(common.text.errors.signedOut);
+    await device.settle();
+    expect(refused).toContain("joinRequest.withdraw");
+    expect(calls.of("joinRequest.withdraw")).toEqual([]);
+    expect(calls.of("joinRequest.mine")).toHaveLength(1);
+    expect(row()).not.toBeNull();
+  });
+
+  test.each([
+    ["nobody's", () => null],
+    ["theirs still", () => sessionOf(TEST_USER)],
+  ])("refused with the session %s, home loads again as after any refusal", async (_, session) => {
+    const { calls } = await openAs({
+      "joinRequest.withdraw": () => refusal("permissions:unauthenticated"),
+      "/api/auth/get-session": session,
+    });
+    await ask();
+    await confirm();
+    await expect.poll(() => calls.of("joinRequest.mine")).toHaveLength(2);
+  });
+
+  test("home's load reads no requests as them, and still shows home", async () => {
+    let requests = [REQUEST];
+    const { device, calls } = await openAs({ "joinRequest.mine": () => requests });
+    requests = [THEIRS];
+    const { refused } = switchSession();
+    await openAgain();
+    await expect.poll(() => refused).toContain("joinRequest.mine");
+    await device.settle();
+    expect(calls.of("joinRequest.mine")).toHaveLength(1);
+    expect(device.location()).toBe("/app");
+    expect(document.body.textContent).not.toContain("Aunt Bea");
+  });
+
+  test("once a load learns of them, their withdrawal is made as them", async () => {
+    const { calls, learn } = await openAs();
+    const { refused } = switchSession();
+    learn();
+    await openAgain();
+    await expect.poll(() => calls.of("joinRequest.mine")).toHaveLength(2);
+    await ask();
+    await confirm();
+    await expect.poll(() => calls.of("joinRequest.withdraw")).toHaveLength(1);
+    expect(refused).not.toContain("joinRequest.withdraw");
   });
 });

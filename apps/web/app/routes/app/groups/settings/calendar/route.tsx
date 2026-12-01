@@ -1,15 +1,17 @@
 import type { Route } from "./+types/route";
-import type { ActionResult } from "~/lib/core/api";
+import type { Answered } from "../../../settings/account/refusedFor";
 
+import { groupSettings } from "@caretook/data/i18n";
 import { SettingsPage } from "~/components/settings";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { loadCalendarSettings, useCalendarSettings } from "~/lib/calendars/calendarSettings";
 import { loadDetailsAllowed, useDetailsAllowed } from "~/lib/calendars/detailsAllowed.sync";
 import { formString } from "~/lib/core/form";
-import { failedSave } from "../api";
+import { useText } from "~/lib/i18n/useText";
+import { failedSaveFor } from "../api";
+import { FOR_USER_FIELD } from "../members/forUser";
 import { CARD_ACTIONS } from "./cardActions";
-import { OFFLINE_CALENDAR } from "./calendarPage";
 import { DetailsCard } from "./DetailsCard";
 import { FeedCard } from "./FeedCard";
 import { GoogleCard } from "./GoogleCard";
@@ -43,29 +45,31 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   return { userId: user.id, allowedRows, online, settings };
 }
 
-export async function clientAction({ request, params }: Route.ClientActionArgs): Promise<ActionResult> {
+export async function clientAction({ request, params }: Route.ClientActionArgs): Promise<Answered> {
   const form = await request.formData();
   const action = CARD_ACTIONS[formString(form, "intent")];
   if (!action) return { ok: false, error: "Unknown action.", issues: [] };
   try {
     return await action({ groupId: params.groupId, form });
   } catch (e) {
-    return failedSave(e);
+    return failedSaveFor(e, formString(form, FOR_USER_FIELD));
   }
 }
 
 export default function CalendarSettingsPage({ loaderData }: Route.ComponentProps) {
   const { userId, allowedRows, online } = loaderData;
+  const t = useText(groupSettings);
   const group = useGroup();
   const settings = useCalendarSettings(userId, group.id, loaderData.settings);
   const allowed = useDetailsAllowed(group.id, allowedRows);
   const card = { groupId: group.id, userId, settings, online };
 
   return (
-    <SettingsPage title="Calendar & reminders" offlineNotice={online ? undefined : OFFLINE_CALENDAR}>
+    <SettingsPage title="Calendar & reminders" offlineNotice={online ? undefined : t("calendar.offline")}>
       <RemindersCard {...card} />
-      <FeedCard {...card} />
-      {SHOWS_GOOGLE && <GoogleCard {...card} />}
+      {/* Keyed by user: one's new feed link is never shown to another. */}
+      <FeedCard key={`feed-${userId}`} {...card} />
+      {SHOWS_GOOGLE && <GoogleCard key={`google-${userId}`} {...card} />}
       <DetailsCard
         {...card}
         allowed={allowed}

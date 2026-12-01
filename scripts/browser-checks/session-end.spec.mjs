@@ -199,6 +199,18 @@ test("the device copy ends with the session", { tag: "@smoke" }, async ({ device
   });
   await other.call("sign-out", {});
 
+  // The refused upload below asks about the session too, and would leave the
+  // page before the navigation: every answer is held from here on.
+  const GET_SESSION = (url) => url.pathname === "/api/auth/get-session";
+  let release;
+  const released = new Promise((resolve) => (release = resolve));
+  let held = 0;
+  await page.route(GET_SESSION, async (route) => {
+    held++;
+    await released;
+    await route.continue();
+  });
+
   // A change written now can't upload: the server checks the session's row
   // on every call (B-339), so the cache cookie (B-140) it still carries
   // doesn't help, and the upload is refused.
@@ -227,15 +239,6 @@ test("the device copy ends with the session", { tag: "@smoke" }, async ({ device
   // navigation's loaders and a local round trip (B-869). An answer that does
   // come first, mid-navigation, is a unit test (lib/auth/session.test.ts).
   await page.evaluate(setConfirmed, 5 * 60 * 1000);
-  const GET_SESSION = (url) => url.pathname === "/api/auth/get-session";
-  let release;
-  const released = new Promise((resolve) => (release = resolve));
-  let held = 0;
-  await page.route(GET_SESSION, async (route) => {
-    held++;
-    await released;
-    await route.continue();
-  });
   // The unsent note is the newest row, so it becomes the first row's filter
   // once the list shows it. Wait for it, then tap a link to the kind just read
   // (`.first()` alone resolves again on the click, and a row arriving between
@@ -246,6 +249,7 @@ test("the device copy ends with the session", { tag: "@smoke" }, async ({ device
   await expect(kindFilter).toBeVisible({ timeout: 5000 });
   const href = await kindFilter.getAttribute("href");
   const kind = new URL(href, BASE).searchParams.get("kind");
+  held = 0;
   try {
     await page.locator(`main a[href="${href}"]`).first().click();
     await test.step("fresh session: the navigation went ahead without waiting for the server", async () => {

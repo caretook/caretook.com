@@ -17,8 +17,7 @@ import { addDays, localDate } from "@caretook/data/domain";
 // (offline): the item's line "bins out every monday" previews as "Todo · Due
 // Mon · Repeats weekly on Monday", Save writes one repeating todo, Undo takes
 // it back, and Edit opens the add-todo sheet with the repeat filled in,
-// writing nothing until its own Save. A repeat that doesn't parse opens the
-// sheet with none. And a todo naming an event writes a link row (B-245).
+// writing nothing until its own Save. And a todo naming an event writes a link row (B-245).
 // The parser's phrases are rows in quickEntry.test.ts.
 
 const ROUTES: DeviceRoute[] = [
@@ -119,18 +118,6 @@ describe("quick entry makes a repeating todo", () => {
       repeat_starts_on: monday,
       repeat_id: saved?.id,
     });
-  });
-
-  test("a repeatRule that doesn't parse opens the form with no repeat", async () => {
-    const url = `/app/groups/${TEST_GROUP.id}/todos/new?${new URLSearchParams({
-      title: "Bins out",
-      dueOn: addDays(today, 5),
-      repeatRule: "FREQ=YEARLY;BYMONTH=13",
-    })}`;
-    await open({ url });
-    const dialog = page.getByRole("dialog", { name: "Add a todo" });
-    await expect.element(dialog.getByRole("textbox", { name: "Todo" })).toHaveValue("Bins out");
-    await expect.element(dialog.getByRole("button", { name: "Repeat: Doesn't repeat" })).toBeEnabled();
   });
 });
 

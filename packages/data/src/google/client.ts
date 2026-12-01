@@ -9,10 +9,10 @@ import type { AppError } from "../errors";
 
 /**
  * The narrowest scope that covers what we do: make our own secondary
- * calendar, and create, change, delete and list (with a sync token) events
- * in it. Google's reference lists `calendar.app.created` for
- * calendars.insert and events.insert, update, delete and list (checked
- * 2026-11-20); it never sees the member's other calendars.
+ * calendar, delete it, and create, change, delete and list (with a sync
+ * token) events in it. Google's reference lists `calendar.app.created` for
+ * calendars.insert and delete and events.insert, update, delete and list
+ * (checked 2026-12-01); it never sees the member's other calendars.
  */
 export const GOOGLE_CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.app.created";
 
@@ -59,6 +59,8 @@ export type GoogleChanges =
 /** Calls made with one member's access (a refreshed token). */
 export type GoogleCalendarSession = {
   createCalendar: (args: { summary: string; timeZone: string }) => Promise<{ id: string } | AppError>;
+  /** Delete a calendar we made, with its events; one already gone, or not this account's, counts as deleted. */
+  deleteCalendar: (calendarId: string) => Promise<true | AppError>;
   /** Create or replace the event with `event.id` (a deleted one comes back). */
   upsertEvent: (
     calendarId: string,

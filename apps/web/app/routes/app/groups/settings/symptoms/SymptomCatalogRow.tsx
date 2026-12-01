@@ -9,6 +9,7 @@ import { IconButton, LINK, ListRow, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { addSymptom } from "~/lib/timeline/timelineFilters";
 import { timelineUrls } from "~/lib/timeline/urls";
+import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
 import { DeleteSymptomDialog } from "./DeleteSymptomDialog";
 
 /**
@@ -23,12 +24,15 @@ import { DeleteSymptomDialog } from "./DeleteSymptomDialog";
  * Anyone else sees the row only.
  */
 export function SymptomCatalogRow({
+  userId,
   groupId,
   row,
   canArchive,
   canDelete = false,
   others = [],
 }: {
+  /** The user the page was loaded for, whom a change names. */
+  userId: string;
   groupId: string;
   row: Row;
   canArchive: boolean;
@@ -48,7 +52,10 @@ export function SymptomCatalogRow({
   const name = symptomName(row);
   const archived = !!row.archived_at;
   const submit = () =>
-    void fetcher.submit({ intent: archived ? "unarchive" : "archive", id: row.id }, { method: "post" });
+    void fetcher.submit(
+      { intent: archived ? "unarchive" : "archive", id: row.id, [FOR_USER_FIELD]: userId },
+      { method: "post" },
+    );
 
   return (
     <ListRow className="space-y-2" data-symptom-row={row.id}>
@@ -105,6 +112,7 @@ export function SymptomCatalogRow({
       {result && !result.ok && <Message tone="error">{result.error}</Message>}
       {deletable && (
         <DeleteSymptomDialog
+          userId={userId}
           symptom={{ id: row.id, name, entries: row.entries }}
           others={others.map((r) => ({ id: r.id, name: symptomName(r) }))}
           open={deleting}

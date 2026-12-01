@@ -2,7 +2,7 @@ import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
 import type { ProtectedField } from "../core/columns";
 
 import { sql } from "drizzle-orm";
-import { check, foreignKey, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, foreignKey, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { uuidV5 } from "../../../domain/core/uuidV5";
 import { audits, enumCheck, timestamps } from "../core/columns";
@@ -51,6 +51,8 @@ export const timelineEntryMemberSchema = pgTable(
     userId: uuid("user_id"),
     // '' once its entry was deleted.
     name: text("name"),
+    // Whether the member took the role themselves.
+    claimed: boolean("claimed").notNull().default(false),
     ...timestamps,
     ...audits,
   },
@@ -75,7 +77,8 @@ export type TimelineEntryMember = TimelineEntryMemberSelect;
 
 /**
  * Put a person on an entry: a member or a typed name, exactly one. `id`, when
- * given (a device's upload), must be the derived one for a member.
+ * given (a device's upload), must be the derived one for a member. `claimed`
+ * (a member's only) keeps on a copy that they took the role themselves.
  */
 export const entryMemberLinkZSchema = z
   .strictObject({
@@ -85,10 +88,15 @@ export const entryMemberLinkZSchema = z
     role: z.enum(ENTRY_MEMBER_ROLES),
     userId: z.uuid().nullish(),
     name: z.string().trim().min(1).max(ENTRY_MEMBER_LIMITS.name).nullish(),
+    claimed: z.boolean().optional(),
   })
   .refine((v) => (v.userId == null) !== (v.name == null), {
     path: ["person"],
     error: "A link has a member or a name",
+  })
+  .refine((v) => !v.claimed || v.userId != null, {
+    path: ["claimed"],
+    error: "Only a member can have claimed a role",
   })
   .refine((v) => !v.id || !v.userId || v.id.toLowerCase() === entryMemberId(v.entryId, v.role, v.userId), {
     path: ["id"],

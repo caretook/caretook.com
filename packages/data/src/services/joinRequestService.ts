@@ -227,6 +227,25 @@ export const requestWithLink = async (
 // ---------------------------------------------------------------------------
 
 /**
+ * Hold what answering request `id` writes, before the request itself
+ * (`lockForJoin`): the decider's account, and when approving, the
+ * requester's, the link's maker's and the group. Read unlocked: none of
+ * these changes while the request lives (a deletion only empties them).
+ */
+const holdForAnswer = async (ctx: ServiceContext, id: string, { joins }: { joins: boolean }, tx: Tx) => {
+  const decider = deciderOf(ctx);
+  const request = joins ? await careGroupJoinRequestModel.getById(id, system(tx)) : null;
+  if (isError(request)) return request;
+  const inviter = request ? await inviterOf(request, decider, tx) : null;
+  if (isError(inviter)) return inviter;
+  const held = await careGroupMemberModel.lockForJoin(
+    { userIds: [request?.userId ?? null, inviter, decider], groupId: request?.groupId },
+    tx,
+  );
+  return isError(held) ? held : null;
+};
+
+/**
  * Lock a pending request and check the actor manages its group. A request
  * in a group the actor isn't in is "not found" (nothing leaks); a member
  * who doesn't manage it is refused.
@@ -311,6 +330,8 @@ const requesterNotice = async (
  */
 export const approve = (ctx: ServiceContext, id: string, opts: { mail?: JoinMailer } = {}) =>
   withTransaction(async (tx) => {
+    const unheld = await holdForAnswer(ctx, id, { joins: true }, tx);
+    if (unheld) return unheld;
     const request = await lockForManager(ctx, id, tx);
     if (isError(request)) return request;
     if (!linkRoleAllowed(request.role)) return newError({ code: "careGroupInviteService:linkRole" });
@@ -342,6 +363,8 @@ export const approve = (ctx: ServiceContext, id: string, opts: { mail?: JoinMail
 /** Decline a waiting request (the group's owners and admins). The requester is emailed. */
 export const decline = (ctx: ServiceContext, id: string, opts: { mail?: JoinMailer } = {}) =>
   withTransaction(async (tx) => {
+    const unheld = await holdForAnswer(ctx, id, { joins: false }, tx);
+    if (unheld) return unheld;
     const request = await lockForManager(ctx, id, tx);
     if (isError(request)) return request;
     const declined = await decide(request, "declined", deciderOf(ctx), tx);

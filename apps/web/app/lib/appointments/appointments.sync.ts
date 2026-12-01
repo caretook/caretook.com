@@ -1,21 +1,31 @@
 import type { ActionResult } from "../core/api";
 import type { Schedule } from "./entrySchedule";
+import type { Filled } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow } from "../sync/schema";
+import type { EntryMemberRow } from "../timeline/entryMembers.sync";
 import type { EntryRow } from "../timeline/timeline.sync";
 
-import { entryProviderId, entryTodoId, timelineEntryContentZSchema } from "@caretook/data/schema";
-import { eq } from "drizzle-orm";
+import {
+  entryNeedId,
+  entryProviderId,
+  entryTodoId,
+  timelineEntryContentZSchema,
+} from "@caretook/data/schema";
+import { eq, sql } from "drizzle-orm";
 import { refuse } from "../core/api";
 import { cancelPatch, UNCANCEL_PATCH } from "./eventCancel";
 import {
   noteDocuments,
   noteUpdates,
   timelineEntries,
+  timelineEntryNeeds,
   timelineEntryProviders,
   timelineEntryTodos,
   recordTags,
 } from "../sync/schema";
 import { recordTagRow } from "../tags/tags.sync";
+import { entryMemberRow, entryMembersQuery } from "../timeline/entryMembers.sync";
 import {
   contentColumns,
   forbidden,
@@ -28,7 +38,12 @@ import {
   updateEntry,
   WRITER_ROLES,
 } from "../timeline/timeline.sync";
-import { buildNoteDoc, encodeNoteDoc } from "@caretook/data/domain";
+import {
+  buildNoteDoc,
+  ENTRY_MEMBER_COPY_METADATA,
+  encodeNoteDoc,
+  rolesForEntry,
+} from "@caretook/data/domain";
 
 // Local writes for appointments (events), beside timeline.ts: cancel, undo
 // cancel and reschedule. Cancel and undo are ordinary updates of the cancel
@@ -66,6 +81,9 @@ export type RescheduleResult = { ok: true; id: string } | Extract<ActionResult, 
  * its live todos' links moved over, open and done (the old
  * event's link rows deleted, `entryTodoId(newId, todoId)` ones made);
  * copies of its tags (`recordTagRow`, derived ids; the old event keeps its own);
+ * copies of the roles it needs (`entryNeedId`) and of its people
+ * (`entryMemberRow`; not a blanked name; a claim stays one), flagged so one
+ * who left since doesn't refuse the move (`ENTRY_MEMBER_COPY_METADATA`);
  * then the old event cancelled (now, unless it already was, keeping its
  * reason) with `rescheduled_to` the new one. The old document is left as it
  * was. Writers only, events only, and not one already rescheduled.
@@ -133,11 +151,11 @@ export const rescheduleEvent = async (
   if (!cancelled.success) return invalid(cancelled.error) as RescheduleResult;
 
   // The old notes: its snapshot and every update not yet folded into it.
-  const [document] = await readRows<{ snapshot: string | null }>(db, {
+  const [document] = await readRows<DeviceRow<typeof noteDocuments, "snapshot">>(db, {
     sql: "SELECT snapshot FROM note_document WHERE id = ?",
     params: [id],
   });
-  const updates = await readRows<{ data: string | null }>(db, {
+  const updates = await readRows<DeviceRow<typeof noteUpdates, "data">>(db, {
     sql: "SELECT data FROM note_update WHERE document_id = ? ORDER BY created_at, id",
     params: [id],
   });
@@ -148,21 +166,50 @@ export const rescheduleEvent = async (
     notes = encodeNoteDoc(doc);
     doc.destroy();
   }
-  const links = await readRows<{ provider_id: string }>(db, {
+  const links = await readRows<
+    Filled<DeviceRow<typeof timelineEntryProviders, "provider_id">, "provider_id">
+  >(db, {
     sql: `SELECT l.provider_id FROM timeline_entry_provider l
           JOIN provider p ON p.id = l.provider_id AND p.deleted_at IS NULL
           WHERE l.entry_id = ? ORDER BY l.created_at, l.id`,
     params: [id],
   });
-  const todoLinks = await readRows<{ id: string; todo_id: string }>(db, {
-    sql: `SELECT l.id, l.todo_id FROM timeline_entry_todo l
+  const todoLinks = await readRows<Filled<DeviceRow<typeof timelineEntryTodos, "id" | "todo_id">, "todo_id">>(
+    db,
+    {
+      sql: `SELECT l.id, l.todo_id FROM timeline_entry_todo l
           JOIN todo t ON t.id = l.todo_id AND t.deleted_at IS NULL
           WHERE l.entry_id = ? ORDER BY l.created_at, l.id`,
-    params: [id],
-  });
-  const tagLinks = await readRows<{ tag_id: string }>(db, {
+      params: [id],
+    },
+  );
+  const tagLinks = await readRows<Filled<DeviceRow<typeof recordTags, "tag_id">, "tag_id">>(db, {
     sql: "SELECT tag_id FROM record_tag WHERE entry_id = ? ORDER BY created_at, id",
     params: [id],
+  });
+  // As with people below, a need whose role doesn't fit would refuse the move.
+  const needs = (
+    await readRows<DeviceRow<typeof timelineEntryNeeds, "role">>(db, {
+      sql: "SELECT role FROM timeline_entry_need WHERE entry_id = ? ORDER BY created_at, id",
+      params: [id],
+    })
+  ).flatMap((need) => rolesForEntry(old).find((r) => r === need.role) ?? []);
+  // Reads no blank names. A row whose role doesn't fit would refuse the move.
+  const people = (await readRows<EntryMemberRow>(db, entryMembersQuery(id))).flatMap((link) => {
+    const role = rolesForEntry(old).find((r) => r === link.role);
+    return role
+      ? [
+          entryMemberRow(db, {
+            groupId: old.groupId,
+            entryId: newId,
+            role,
+            userId: link.user_id,
+            name: link.name,
+            // The server refuses it on a typed name.
+            claimed: !!link.user_id && link.claimed === 1,
+          }),
+        ]
+      : [];
   });
 
   const now = nowTimestamp();
@@ -219,6 +266,25 @@ export const rescheduleEvent = async (
     }
     for (const { tag_id: tagId } of tagLinks) {
       await tx.insert(recordTags).values(recordTagRow(db, old.groupId, tagId, "entry", newId));
+    }
+    for (const role of needs) {
+      await tx.insert(timelineEntryNeeds).values({
+        id: entryNeedId(newId, role),
+        groupId: old.groupId,
+        entryId: newId,
+        role,
+        ...audit,
+      });
+    }
+    for (const p of people) {
+      // `_metadata` is PowerSync's, outside the Drizzle table (as a todo's flags).
+      await tx.run(
+        sql`INSERT INTO timeline_entry_member
+              (id, group_id, entry_id, role, user_id, name, claimed, created_at, updated_at, created_by, updated_by,
+               _metadata)
+            VALUES (${p.id}, ${p.groupId}, ${p.entryId}, ${p.role}, ${p.userId}, ${p.name}, ${p.claimed},
+              ${p.createdAt}, ${p.updatedAt}, ${p.createdBy}, ${p.updatedBy}, ${ENTRY_MEMBER_COPY_METADATA})`,
+      );
     }
     await tx
       .update(timelineEntries)

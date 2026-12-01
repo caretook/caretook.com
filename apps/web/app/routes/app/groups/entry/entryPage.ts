@@ -46,6 +46,7 @@ export const titleState = ({
   title: string | null;
   /** Whether the entry is stored (not a draft). */
   saved: boolean;
+  /** Whether you may change its title (`LiveEntry.canEditFields`). */
   canWrite: boolean;
   deleted: boolean;
 }): TitleState => {
@@ -71,8 +72,27 @@ export const showTitleChips = ({
 }): boolean => editable && isUnnamedEvent(kind, title) && typed.trim() === "";
 
 /**
+ * The field a page opened by quick entry's save puts the cursor in: the one
+ * with nothing in it, the title first. An unnamed event's title field is
+ * empty ("Event" isn't shown in it). Null when both are filled.
+ */
+export const landingField = ({
+  kind,
+  title,
+  hasText,
+}: {
+  kind: TimelineEntryKind;
+  title: string | null;
+  /** Whether its document has text. */
+  hasText: boolean;
+}): "title" | "text" | null => {
+  if (!title?.trim() || isUnnamedEvent(kind, title)) return "title";
+  return hasText ? null : "text";
+};
+
+/**
  * A new event's page opened from quick entry (its draft in history state):
- * the draft's title, time, all day, place and providers, on top of
+ * the draft's id, title, time, all day, place and providers, on top of
  * `?provider=`'s. Anything else (a stored entry, a note, no draft) is the
  * page's data as it was. Nothing is written here.
  */
@@ -84,6 +104,7 @@ export const withEventDraft = (data: EntryPageData, draft: EventDraft | null): E
         withProviders: [...new Set([...data.withProviders, ...draft.providerIds])],
         entry: {
           ...data.entry,
+          id: draft.id ?? data.entry.id,
           title: draft.title,
           occurredAt: draft.occurredAt,
           timeZone: draft.timeZone,

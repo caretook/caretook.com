@@ -8,9 +8,13 @@ import type { GoogleCalendarStatus } from "@caretook/data/schema";
 /** Google connects through web-only routes: no card on the native target. */
 export const showsGoogleCard = (target: string | undefined) => target !== "native";
 
-/** Where Connect (and Reconnect) goes: a plain link, a full page load (it ends at Google). */
-export const googleConnectHref = (groupId: string) =>
-  `/api/google/connect?groupId=${encodeURIComponent(groupId)}`;
+/**
+ * Where Connect (and Reconnect) goes: a plain link, a full page load (it ends
+ * at Google). It names the user the card was shown to: the route refuses it
+ * once someone else is signed in.
+ */
+export const googleConnectHref = (groupId: string, userId: string) =>
+  `/api/google/connect?groupId=${encodeURIComponent(groupId)}&forUser=${encodeURIComponent(userId)}`;
 
 export const GOOGLE_EXPLAINED =
   "Caretook makes a calendar of its own in your Google account and keeps it current. Your other calendars are never read or changed.";
@@ -28,6 +32,10 @@ export const GOOGLE_OUTCOME_TEXT: Record<string, { tone: "success" | "error"; te
   expired: { tone: "error", text: "That Google sign-in expired. Try Connect again." },
   denied: { tone: "error", text: "Google Calendar wasn't connected: access wasn't given." },
   unavailable: { tone: "error", text: GOOGLE_UNAVAILABLE },
+  otherAccount: {
+    tone: "error",
+    text: "That Google account isn't the one connected here, or its calendar is gone. Disconnect, then connect again.",
+  },
   failed: { tone: "error", text: "Couldn't connect Google Calendar. Try again." },
 };
 

@@ -1,5 +1,7 @@
+import type { BreachCheck } from "./breachedPassword";
 import type { CreateSignInCode } from "./emails";
 import type { AuthLimits } from "./limits";
+import type { LiveUser } from "./namedUser";
 
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -19,6 +21,7 @@ import {
   verificationSchema,
 } from "@caretook/data";
 import { authLogger, withLoggedFailures } from "./authLogger";
+import { defaultBreachCheck, refuseBreachedPassword } from "./breachedPassword";
 import { getAuthConfig } from "./config";
 import {
   CONNECTOR_DISABLED_PATHS,
@@ -38,8 +41,10 @@ import {
 import { allowedOrigins, clientIpHeader, clientIpKey, clientIpOf } from "./host";
 import { addressKey, AUTH_LIMITS, CONNECTOR_IP_LIMIT, createAuthLimits, sessionKey } from "./limits";
 import { readsLiveSession } from "./liveSession";
+import { refuseOtherUser } from "./namedUser";
 import { disconnectAssistants, endAssistantsAfter } from "./sessionsEnded";
 import { twoFactorGate } from "./twoFactorGate";
+import { twoFactorNotice } from "./twoFactorNotice";
 
 // The email-OTP plugin's endpoints we don't use: a code only signs in.
 // Resets go through the emailed link, and verification through its own link.
@@ -189,19 +194,23 @@ const refuseTrustedDevice = (path: string, body: unknown) =>
 
 /**
  * Before every endpoint. Requests carrying a session count toward its limit
- * first (above). PowerSync's token (`/token`, the jwt plugin)
+ * first (above), then one naming its user is refused under anyone else's
+ * (namedUser.ts). PowerSync's token (`/token`, the jwt plugin)
  * always reads the live session, never the cookie cache, whatever the
  * request's query says (B-140): a revoked session can't open a new sync
- * connection. The path is matched exactly (liveSession.ts). A password
+ * connection. The path is matched exactly (liveSession.ts). A new password
+ * known from a breach is refused (breachedPassword.ts). A password
  * change ends the other sessions, and a second factor never trusts the device
  * (above). An address change's link whose new address was taken meanwhile is
  * an expired one (emailChange.ts). Sign-in counts toward our limits
  * and refuses a disabled account (above).
  */
-const beforeHooks = (limits: AuthLimits) =>
+const beforeHooks = (limits: AuthLimits, liveUser: LiveUser, breachCheck: BreachCheck) =>
   createAuthMiddleware(async (ctx) => {
     await limitSession(limits, ctx.request, ctx.headers, ctx.context.authCookies.sessionToken.name);
+    await refuseOtherUser(ctx, liveUser);
     if (readsLiveSession(ctx.path)) return { context: { query: { ...ctx.query, disableCookieCache: true } } };
+    await refuseBreachedPassword(breachCheck, ctx.path, ctx.body, ctx.context.password.config);
     const changePassword = forceRevokeOtherSessions(ctx.path, ctx.body);
     if (changePassword) return { context: { body: changePassword } };
     const verify = refuseTrustedDevice(ctx.path, ctx.body);
@@ -216,13 +225,15 @@ const beforeHooks = (limits: AuthLimits) =>
 
 /**
  * After every endpoint: ending other or all sessions ends the account's
- * assistants too (sessionsEnded.ts), and a session made by a way in the
+ * assistants too (sessionsEnded.ts), turning two-factor on or off emails the
+ * account (twoFactorNotice.ts), and a session made by a way in the
  * two-factor plugin doesn't gate becomes a two-factor challenge
  * (twoFactorGate.ts). Before the plugins' after hooks, so the bearer plugin
  * never sees a gated session's cookie.
  */
 const afterHooks = createAuthMiddleware(async (ctx) => {
   await endAssistantsAfter(ctx);
+  twoFactorNotice(ctx);
   return twoFactorGate(ctx);
 });
 
@@ -233,12 +244,19 @@ const afterHooks = createAuthMiddleware(async (ctx) => {
  * and our per-address ones (limits.ts). `originCheck`
  * turns on the Origin check Better Auth skips under `NODE_ENV=test`.
  * `limits` replaces our limits alone (a test's, on, with lower counts).
+ * `breachCheck` replaces the environment's breached-password check.
  */
 export const createAuth = ({
   rateLimitEnabled,
   originCheck,
   limits: ourLimits,
-}: { rateLimitEnabled?: boolean; originCheck?: boolean; limits?: AuthLimits } = {}) => {
+  breachCheck = defaultBreachCheck(),
+}: {
+  rateLimitEnabled?: boolean;
+  originCheck?: boolean;
+  limits?: AuthLimits;
+  breachCheck?: BreachCheck;
+} = {}) => {
   const { secret, secrets, baseURL, powersyncURL } = getAuthConfig();
   const ipHeader = clientIpHeader();
   if (!secret && !secrets) throw new Error("BETTER_AUTH_SECRET is not set");
@@ -246,8 +264,11 @@ export const createAuth = ({
     ourLimits ?? createAuthLimits(rateLimitEnabled === undefined ? {} : { enabled: rateLimitEnabled });
 
   // Set once the instance exists: the email's code comes from its own
-  // email-OTP plugin (typed here, so the instance's type doesn't loop).
+  // email-OTP plugin, a named call's session from its own live read, never
+  // the cookie cache (typed here, so the instance's type doesn't loop).
   let createSignInCode: CreateSignInCode = () => Promise.reject(new Error("auth isn't ready"));
+
+  let liveUser: LiveUser = () => Promise.reject(new Error("auth isn't ready"));
 
   const instance = betterAuth({
     appName: "Caretook",
@@ -297,7 +318,7 @@ export const createAuth = ({
       ...UNUSED_TWO_FACTOR_PATHS,
       ...CONNECTOR_DISABLED_PATHS,
     ],
-    hooks: { before: beforeHooks(limits), after: afterHooks },
+    hooks: { before: beforeHooks(limits, (headers) => liveUser(headers), breachCheck), after: afterHooks },
     // A disabled account never gets a session, by any path (password, link,
     // code, verification's auto sign-in): the answer is a wrong password's.
     databaseHooks: {
@@ -426,6 +447,10 @@ export const createAuth = ({
     ],
   });
   createSignInCode = (email) => instance.api.createVerificationOTP({ body: { email, type: "sign-in" } });
+  liveUser = async (headers) => {
+    const query = { disableCookieCache: true, disableRefresh: true };
+    return (await instance.api.getSession({ headers, query }))?.user ?? null;
+  };
   const handler = withLoggedFailures(instance.handler);
   return { ...instance, handler, fetch: handler };
 };

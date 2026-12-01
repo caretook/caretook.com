@@ -1,12 +1,17 @@
 import type { AbstractPowerSyncDatabase, PowerSyncBackendConnector } from "@powersync/web";
 
+import { ORPCError } from "@orpc/client";
 import { DrizzleAppSchema, wrapPowerSyncWithDrizzle } from "@powersync/drizzle-driver";
 import { PowerSyncDatabase } from "@powersync/web";
 import { authClient } from "../auth/auth-client";
 import { forgetUserData } from "../auth/forgetUserData";
-import { writeKept } from "../auth/keptCopy";
+import { clearChangesKept } from "../auth/keptChanges";
+import { writeKept } from "../auth/keptMark";
 import { localCopyFate } from "../auth/localCopyRules";
-import { rpc } from "../core/rpc";
+import { askAfterRefusal } from "../auth/session";
+import { sessionChanged } from "../auth/sessionEpoch";
+import { holdCopy, releaseCopy, takeOverSync } from "./copyHold";
+import { isOthersCopy, isTokenOf, leaving, nextOwner, OWNER_KEY, readOwner, uploadFor } from "./ownCopy";
 import { releaseSyncLocksWhenCached } from "./pageCache";
 import { dropSearchTables } from "../search/searchTables.sync";
 import { drizzleSchema, powerSyncSchema } from "./schema";
@@ -23,27 +28,49 @@ if (navigator.locks) releaseSyncLocksWhenCached(navigator.locks, window);
 
 const powersyncUrl = () => import.meta.env.VITE_POWERSYNC_URL as string | undefined;
 
+/** Not awaited: ending the session closes the database the refused call came from. */
+const askIfTheirs = (userId: string) => {
+  if (!isOthersCopy(userId)) void askAfterRefusal(userId);
+};
+
 /**
- * How PowerSync reaches our backend:
+ * How PowerSync reaches our backend for `userId`, whose copy `open` opened
+ * (both calls only ever for them, whoever the cookie's user is by then):
  * - fetchCredentials: a 15-minute Better Auth JWT (EdDSA, `aud` = POWERSYNC_URL).
  * - uploadData: the device's queued writes, through `sync.upload`, which runs
  *   them through the services (./uploader: refused ops are recorded as not
  *   saved, then acknowledged; the next sync restores the server's copy).
+ * A 401 to either, while the file is theirs, asks about the session.
  */
-const connector: PowerSyncBackendConnector = {
+const connectorFor = (userId: string): PowerSyncBackendConnector => ({
   async fetchCredentials() {
     const endpoint = powersyncUrl();
     if (!endpoint) return null;
+    // Someone else's file or token counts as no session, and the next check
+    // asks the server. PowerSync asks again after its retry delay.
+    const notTheirs = () => {
+      sessionChanged();
+      return null;
+    };
+    if (isOthersCopy(userId)) return notTheirs();
     const { data, error } = await authClient.$fetch<{ token: string }>("/token", { method: "GET" });
     // No session: stay offline-only until the user signs in again.
-    if (error?.status === 401) return null;
+    if (error?.status === 401) {
+      askIfTheirs(userId);
+      return null;
+    }
     // Anything else (offline, server down) is retried by PowerSync.
     if (error || !data) throw new Error(`Couldn't get a sync token (${error?.status ?? "no response"})`);
+    if (isOthersCopy(userId) || !isTokenOf(userId, data.token)) return notTheirs();
     return { endpoint, token: data.token };
   },
 
-  uploadData: (database) => uploadQueued(database, (input) => rpc.sync.upload(input)),
-};
+  uploadData: (database) =>
+    uploadQueued(database, uploadFor(userId)).catch((e: unknown) => {
+      if (e instanceof ORPCError && e.status === 401) askIfTheirs(userId);
+      throw e;
+    }),
+});
 
 const DB_FILENAME = "caretook.sqlite";
 
@@ -75,19 +102,9 @@ export type SyncDb = {
   drizzle: ReturnType<typeof wrapPowerSyncWithDrizzle<typeof drizzleSchema>>;
 };
 
-const OWNER_KEY = "caretook:sync-owner";
-
-const readOwner = () => {
-  try {
-    return localStorage.getItem(OWNER_KEY);
-  } catch {
-    return null;
-  }
-};
-
 const writeOwner = (userId: string | null) => {
   try {
-    if (userId) localStorage.setItem(OWNER_KEY, userId);
+    if (userId !== null) localStorage.setItem(OWNER_KEY, userId);
     else localStorage.removeItem(OWNER_KEY);
   } catch {
     // Without storage the owner is unknown, so the next open clears the data.
@@ -100,14 +117,20 @@ const writeOwner = (userId: string | null) => {
  * previous user's localStorage keys (`forgetUserData`): a shared device never
  * shows one person another's care data. That includes a copy kept for its
  * owner after their session ended (`closeKept`); the owner's own sign-in
- * reopens it, and its waiting changes upload.
+ * reopens it, and its waiting changes upload. The opener's own unsent settings
+ * changes are spared: a session that ended with nothing waiting wiped the owner
+ * but kept those for them (auth/keptChanges.ts).
  */
 export const open = async (userId: string): Promise<SyncDb> => {
   const powersync = createDatabase();
   await powersync.init();
-  if (readOwner() !== userId && localCopyFate({ reason: "otherUser", waiting: 0 }) === "wipe") {
+  const owner = readOwner();
+  if (owner === leaving(userId)) writeOwner(userId);
+  else if (owner !== userId && localCopyFate({ reason: "otherUser", waiting: 0 }) === "wipe") {
+    writeOwner(owner?.startsWith(leaving("")) ? owner : leaving(owner ?? ""));
+    if (!testDatabase && powersyncUrl()) await takeOverSync(powersync);
     // The previous user's settings, recent searches and lines go too (B-317).
-    forgetUserData();
+    forgetUserData({ keepPending: { of: userId } });
     // The search index holds the same text, outside PowerSync's tables.
     await dropSearchTables(powersync);
     await powersync.disconnectAndClear();
@@ -115,9 +138,13 @@ export const open = async (userId: string): Promise<SyncDb> => {
   }
   // Open for its owner again: no longer a kept copy.
   writeKept(null);
-  if (testDatabase) return syncDb(userId, powersync);
-  if (powersyncUrl()) void powersync.connect(connector);
-  else console.warn("VITE_POWERSYNC_URL is not set: the timeline won't sync.");
+  // Their own settings changes are theirs again too.
+  clearChangesKept();
+  const syncs = !testDatabase && powersyncUrl();
+  if (!testDatabase && !syncs) console.warn("VITE_POWERSYNC_URL is not set: the timeline won't sync.");
+  holdCopy(powersync, userId, async () => {
+    if (syncs) await powersync.connect(connectorFor(userId));
+  });
   return syncDb(userId, powersync);
 };
 
@@ -141,11 +168,13 @@ export const countWaiting = async (db: SyncDb | null): Promise<number> => {
 /**
  * A session the server ended with changes still waiting: stop syncing and
  * close the database without clearing it, keeping its owner, and mark it
- * kept (`writeKept`) so it expires if nobody comes back for it.
+ * kept (`writeKept`) so it expires if nobody comes back for it. A stale tab
+ * doesn't mark the next person's: they're using it, and it would be wiped at
+ * the limit with their unsent changes.
  */
 export const closeKept = async (db: SyncDb | null) => {
   await closeHandle(db);
-  writeKept(Date.now());
+  if (!db || nextOwner(db.userId) === null) writeKept(Date.now());
 };
 
 /**
@@ -156,6 +185,7 @@ export const closeHandle = async (db: SyncDb | null) => {
   if (!db) return;
   await db.powersync.disconnect();
   await db.powersync.close();
+  releaseCopy(db.powersync);
 };
 
 /**
@@ -179,6 +209,8 @@ const deleteOpfsFile = () =>
 /** Stop syncing and delete everything stored locally (sign-out). */
 export const clear = async (db: SyncDb | null) => {
   const powersync = db?.powersync ?? createDatabase();
+  // The file goes whoever's it is by now, and with it every connection.
+  releaseCopy(powersync);
   await dropSearchTables(powersync).catch((e: unknown) => console.warn("Couldn't drop the search index", e));
   await powersync.disconnectAndClear();
   await purgeFreedPages(powersync);

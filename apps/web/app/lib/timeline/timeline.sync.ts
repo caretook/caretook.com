@@ -7,7 +7,10 @@ import type {
 } from "@caretook/data/schema";
 import type { ActionResult, Refusal, SchemaFailure } from "../core/api";
 import type { GroupMember, LatestVital, MyGroup, TimelineEntry } from "../core/rpc";
+import type { Filled, Loose } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
+import type { careGroupMembers, careGroups, DeviceRow, medications, users } from "../sync/schema";
+import type { KeptName } from "./entryMemberNames.sync";
 
 import { WRITERS, isLoggerRole } from "@caretook/data/permissions";
 import {
@@ -19,6 +22,7 @@ import {
 import { and, eq, isNull } from "drizzle-orm";
 import { invalid as invalidAs } from "../core/api";
 import { changedColumns } from "../core/changedColumns";
+import { blankNames, restoreNames, typedNames } from "./entryMemberNames.sync";
 import { addSymptomTypeIn } from "./symptomTypes.sync";
 import { isTimelineKind, TIMELINE_KINDS } from "./timelineFilters";
 import { noteUpdates, timelineEntries } from "../sync/schema";
@@ -82,38 +86,26 @@ const parseJson = (value: string | null): unknown => {
 // Rows
 // ---------------------------------------------------------------------------
 
-export type EntryRow = {
-  id: string;
-  group_id: string | null;
-  recipient_id: string | null;
-  kind: string | null;
-  occurred_at: string | null;
-  time_zone: string | null;
-  title: string | null;
-  body: string | null;
-  details: string | null;
-  deleted_at: string | null;
-  created_at: string | null;
-  updated_at: string | null;
-  created_by: string | null;
-  updated_by: string | null;
-  // Appointments and reminders (optional: rows from before they synced).
-  ends_at?: string | null;
-  all_day?: number | null;
-  place?: string | null;
-  cancelled_at?: string | null;
-  cancelled_by?: string | null;
-  cancel_reason?: string | null;
-  rescheduled_to?: string | null;
-  // Written through a member's AI assistant (connectors; optional until the device schema has it).
-  via?: string | null;
-  // A repeating series' visit (optional: rows from before they synced).
-  series_id?: string | null;
-  series_day?: string | null;
-  series_detached?: number | null;
-  // A symptom's catalog row (optional: rows from before it synced).
-  symptom_type_id?: string | null;
-};
+/** A whole timeline entry row. The optional columns are missing in rows from before they synced. */
+export type EntryRow = Loose<
+  DeviceRow<typeof timelineEntries>,
+  // Appointments and reminders.
+  | "ends_at"
+  | "all_day"
+  | "place"
+  | "cancelled_at"
+  | "cancelled_by"
+  | "cancel_reason"
+  | "rescheduled_to"
+  // Written through a member's AI assistant (connectors).
+  | "via"
+  // A repeating series' visit.
+  | "series_id"
+  | "series_day"
+  | "series_detached"
+  // A symptom's catalog row.
+  | "symptom_type_id"
+>;
 
 /**
  * A local row in the API's TimelineEntry shape, or null for a row this
@@ -409,15 +401,13 @@ export const liveEntryQuery = (id: string, groupId: string): LocalQuery => ({
   params: [id, groupId],
 });
 
-export type GroupRow = {
-  id: string;
-  name: string | null;
-  role: string | null;
-  recipient_id: string | null;
-  recipient_name: string | null;
-  recipient_preferred_name: string | null;
-  recipient_time_zone: string | null;
-};
+export type GroupRow = DeviceRow<typeof careGroups, "id" | "name"> &
+  DeviceRow<typeof careGroupMembers, "role"> & {
+    recipient_id: string | null;
+    recipient_name: string | null;
+    recipient_preferred_name: string | null;
+    recipient_time_zone: string | null;
+  };
 
 /** The groups `userId` belongs to, with their role and the recipient. */
 export const myGroupsQuery = (userId: string): LocalQuery => ({
@@ -450,7 +440,8 @@ export const toMyGroup = (row: GroupRow): MyGroup => ({
     : null,
 });
 
-export type MemberRow = { user_id: string; role: string | null; name: string | null; image: string | null };
+export type MemberRow = Filled<DeviceRow<typeof careGroupMembers, "user_id" | "role">, "user_id"> &
+  DeviceRow<typeof users, "name" | "image">;
 
 export const membersQuery = (groupId: string): LocalQuery => ({
   sql: `SELECT m.user_id, m.role, u.name, u.image
@@ -466,7 +457,10 @@ export const toMember = (row: MemberRow): GroupMember => ({
   image: row.image,
 });
 
-export type ReadingRow = { entry_id: string; occurred_at: string; reading: string };
+export type ReadingRow = Filled<DeviceRow<typeof timelineEntries, "occurred_at">, "occurred_at"> & {
+  entry_id: string;
+  reading: string;
+};
 
 /**
  * The group's newest vital reading of each type, newest first (`toLatestVitals`
@@ -672,11 +666,11 @@ export const updateEntry = async (
   const group = await groupFor(db, entry.groupId);
   // Writers change any entry; an Easy helper only one they made.
   if (!canChangeEntry({ role: group?.role, userId: db.userId, entry })) return forbidden;
-  // Nor may an Easy helper set, or clear, an appointment's setup.
-  if (!canLogEntry(group?.role, entry.kind, patch, entry)) return forbidden;
-
   const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
   if (detach && entry.seriesId) defined.seriesDetached = true;
+  // Nor may an Easy helper set, or clear, an appointment's setup, or take a
+  // visit off its series: saved undetached, the next series edit would undo it.
+  if (!canLogEntry(group?.role, entry.kind, defined, entry)) return forbidden;
   const stored = {
     kind: entry.kind,
     title: entry.title,
@@ -753,6 +747,8 @@ export type KeptEntry = {
   rescheduled: string[];
   /** The document's whole state (base64), or null. */
   document: string | null;
+  /** The typed names of the people on it. */
+  names: KeptName[];
 };
 
 export type RemoveEntryResult = { ok: true; kept: KeptEntry | null } | Refusal;
@@ -761,7 +757,7 @@ export type RemoveEntryResult = { ok: true; kept: KeptEntry | null } | Refusal;
 const medicationLive = async (db: SyncDb, details: unknown) => {
   const id = (details as { medicationId?: unknown } | null)?.medicationId;
   if (typeof id !== "string") return false;
-  const rows = await readRows<{ id: string }>(db, {
+  const rows = await readRows<DeviceRow<typeof medications, "id">>(db, {
     sql: "SELECT id FROM medication WHERE id = ? AND deleted_at IS NULL",
     params: [id],
   });
@@ -796,7 +792,7 @@ export const removeEntry = async (db: SyncDb, id: string): Promise<RemoveEntryRe
 
   const rescheduled =
     entry.kind === "event"
-      ? await readRows<{ id: string }>(db, {
+      ? await readRows<DeviceRow<typeof timelineEntries, "id">>(db, {
           sql: "SELECT id FROM timeline_entry WHERE group_id = ? AND rescheduled_to = ? AND deleted_at IS NULL",
           params: [entry.groupId, id],
         })
@@ -816,6 +812,7 @@ export const removeEntry = async (db: SyncDb, id: string): Promise<RemoveEntryRe
     rescheduled: rescheduled.map((r) => r.id),
     // Loaded here, not with this module: yjs stays out of the /app shell.
     document: await (await import("../live-notes/notes.sync")).documentState(db, id),
+    names: await typedNames(db, [id]),
   };
   const details = scrubEntryDetails(entry.kind, entry.details, {
     medicationLive: await medicationLive(db, entry.details),
@@ -833,6 +830,7 @@ export const removeEntry = async (db: SyncDb, id: string): Promise<RemoveEntryRe
         updatedBy: db.userId,
       })
       .where(eq(timelineEntries.id, id));
+    await blankNames(tx, [id]);
     if (entry.kind === "event") {
       await tx
         .update(timelineEntries)
@@ -855,8 +853,8 @@ export const removeEntry = async (db: SyncDb, id: string): Promise<RemoveEntryRe
  * Undo a delete on this device (`removeEntry`'s `kept`), in one local
  * transaction: the same row live again with the words it had (they upload
  * with it: the server's `restoreOwn` takes them back, for the member who
- * deleted it), the "rescheduled to" links on visits still live and unlinked,
- * then the document as an ordinary `note_update` (after the row, so the
+ * deleted it), the typed names of the people on it, the "rescheduled to"
+ * links on visits still live and unlinked, then the document as an ordinary `note_update` (after the row, so the
  * server has a live owner for it). Refused as `removeEntry` refuses; an entry
  * live again, or deleted since by someone else, is left alone.
  */
@@ -886,6 +884,7 @@ export const restoreEntry = async (db: SyncDb, kept: KeptEntry): Promise<ActionR
         updatedBy: db.userId,
       })
       .where(eq(timelineEntries.id, kept.id));
+    await restoreNames(tx, kept.names);
     for (const visit of kept.rescheduled)
       await tx
         .update(timelineEntries)

@@ -2,6 +2,7 @@ import type { DeviceRoute } from "../../../../../test/device";
 
 import type { GroupRole } from "../../../../../test/fixtures";
 
+import { settings } from "@caretook/data/i18n";
 import { CONNECTOR_READ_ONLY_BY_OWNER_LABEL } from "@caretook/data/schema";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -13,6 +14,7 @@ import { found } from "../../../../../test/found";
 import { applyLanguage } from "~/lib/i18n/language";
 import { COPIED, mcpUrl, OFF_NOTE, VIEWER_NOTE } from "../../../../lib/connectors/connectGuide";
 import { OFFLINE_DEVICES } from "./devices";
+import { switchSession } from "../account/sessionWorld";
 
 // Account settings → Devices (devices.mjs's screen steps, B-124): the list,
 // Sign out on one device and everywhere else, and the offline notice, against
@@ -28,6 +30,7 @@ const ROUTES: DeviceRoute[] = [
     module: settingsLayout,
     children: [{ path: URL, module: devices }],
   },
+  { path: "/sign-in", module: { default: () => <p>Sign in</p> } },
 ];
 
 const MAC =
@@ -232,6 +235,36 @@ describe("the Devices page", () => {
     expect(status()).toBe("");
   });
 
+  test("the cookie someone else's now: their devices aren't listed", async () => {
+    const server = authServer([THIS, PHONE], THIS.id);
+    server.online = false;
+    const device = await open(server);
+    await expect.element(page.getByText(OFFLINE_DEVICES)).toBeVisible();
+    server.online = true;
+    const { refused } = switchSession();
+    window.dispatchEvent(new Event("online"));
+    await expect.poll(() => device.location()).toMatch(/^\/sign-in/);
+    expect(refused.sort()).toEqual(["/api/auth/list-sessions", "connector.listMine"]);
+    expect(document.body.textContent).not.toContain("Safari on iPhone");
+  });
+
+  test.each([
+    ["one device", /^Sign out Safari on iPhone/, "/api/auth/list-sessions"],
+    ["everywhere else", "Sign out everywhere else", "/api/auth/revoke-other-sessions"],
+  ])("the cookie someone else's now: signing out %s ends none of theirs", async (_, name, path) => {
+    const server = authServer([THIS, PHONE], THIS.id);
+    const device = await open(server);
+    await expect.poll(() => rowOf(PHONE.id)).not.toBeNull();
+    const { refused } = switchSession();
+    await userEvent.click(page.getByRole("button", { name }));
+    await expect.poll(() => dialog()?.open).toBe(true);
+    await userEvent.click(dialogButton("Sign out"));
+    await expect.poll(() => device.location()).toMatch(/^\/sign-in/);
+    expect(refused).toContain(path);
+    expect([server.revoked, server.othersRevoked]).toEqual([[], 0]);
+    expect(document.body.textContent).not.toMatch(/Signed out/);
+  });
+
   test("offline: a notice and no list; back online, the list returns", async () => {
     const server = authServer([THIS, PHONE], THIS.id);
     server.online = false;
@@ -336,6 +369,48 @@ describe("the Devices page's connected assistants", () => {
     await expect.poll(connectionRows).toHaveLength(1);
     expect(connectionRows()[0]).toMatch(/^ChatGPT/);
   });
+
+  test("the cookie someone else's now, after the sessions were read: their assistants aren't listed", async () => {
+    const server = authServer([THIS], THIS.id, [CLAUDE]);
+    server.online = false;
+    const device = await open(server);
+    await expect.element(page.getByText(OFFLINE_DEVICES)).toBeVisible();
+    server.online = true;
+    const { refused } = switchSession();
+    // The sessions' own read got through before they signed in.
+    const switched = window.fetch.bind(window);
+    window.fetch = (input, init) =>
+      new Request(input, init).url.endsWith("/api/auth/list-sessions")
+        ? Promise.resolve(Response.json([THIS]))
+        : switched(input, init);
+    window.dispatchEvent(new Event("online"));
+    await expect.poll(() => device.location()).toMatch(/^\/sign-in/);
+    expect(refused).toEqual(["connector.listMine"]);
+    expect(document.body.textContent).not.toContain("Claude");
+  });
+
+  // Whether its answer to whose session it is comes or not, the list isn't read again.
+  test.each([Infinity, 0])(
+    "the cookie someone else's now: Disconnect ends nothing as them (answers: %s)",
+    async (answered) => {
+      const server = authServer([THIS], THIS.id, [CLAUDE, CHATGPT]);
+      const device = await open(server);
+      await expect.poll(connectionRows).toHaveLength(2);
+      const { refused } = switchSession({ answered });
+      await userEvent.click(page.getByRole("button", { name: "Disconnect Claude from Grandma June" }));
+      await expect.poll(() => aDialog()?.open).toBe(true);
+      await userEvent.click(aDialogButton("Disconnect"));
+      await expect
+        .element(assistants().getByRole("alert"))
+        .toHaveTextContent(settings.text.assistants.disconnectFailed);
+      await device.settle();
+      expect(server.disconnected).toEqual([]);
+      expect(refused).toEqual(["connector.revoke"]);
+      expect(device.location()).toBe(URL);
+      expect(connectionRows()).toHaveLength(2);
+      expect(assistantsStatus()).toBe("");
+    },
+  );
 
   test("offline: neither list, only the notice", async () => {
     const server = authServer([THIS], THIS.id, [CLAUDE]);

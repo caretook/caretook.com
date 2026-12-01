@@ -181,6 +181,22 @@ describe("me.updatePreferences, the setup record", () => {
   });
 });
 
+describe("me.updatePreferences, the install tip", () => {
+  it("returns a saved never from me.get, through later saves, and only to its own account", async () => {
+    const mine = await createUser("install-tip");
+    const other = await createUser("install-tip-other");
+    const api = clientFor(mine.ctx.authUser);
+    expect((await api.me.get()).installTip).toBeUndefined();
+
+    expect((await api.me.updatePreferences({ installTip: "never" })).installTip).toBe("never");
+    expect((await api.me.get()).installTip).toBe("never");
+
+    expect((await api.me.updatePreferences({ timelineView: "cards" })).installTip).toBe("never");
+    expect((await api.me.get()).installTip).toBe("never");
+    expect((await clientFor(other.ctx.authUser).me.get()).installTip).toBeUndefined();
+  });
+});
+
 describe("me.updatePreferences at the same moment", () => {
   it("keeps every change on a first save", async () => {
     const { ctx } = await createUser("first-save");

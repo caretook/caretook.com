@@ -4,7 +4,7 @@ import type { RankedHit } from "~/lib/search/searchResults";
 import type { SyncDb } from "~/lib/sync";
 import type { NoteDocRow } from "~/lib/live-notes/notes.sync";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
-import type { ProviderRow } from "~/lib/providers/providers.sync";
+import type { DeviceRow, providers, timelineEntries } from "~/lib/sync/schema";
 import type { TagRow } from "~/lib/tags/tags.sync";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";
 import type { LinkCandidate, LinkPick, LinkType } from "./linkOptions";
@@ -32,7 +32,7 @@ const inIds = (column: string) => `${column} IN (SELECT value FROM json_each(?))
 
 const idsOf = (hits: readonly RankedHit[]) => JSON.stringify(hits.map((h) => h.id));
 
-type ProviderLinkRow = ProviderRow & { practice_name: string | null };
+type ProviderLinkRow = DeviceRow<typeof providers> & { practice_name: string | null };
 
 const readProviders = async (db: SyncDb, groupId: string, ids: string) => {
   const rows = await db.powersync.getAll<ProviderLinkRow>(
@@ -90,7 +90,7 @@ const linkableEntryHits = async (
 ) => {
   if (!hits.length || limit <= 0) return [];
   const kinds = type === "note" || type === "event" ? [type] : ["note", "event"];
-  const rows = await db.powersync.getAll<{ id: string }>(
+  const rows = await db.powersync.getAll<DeviceRow<typeof timelineEntries, "id">>(
     `SELECT id FROM timeline_entry
      WHERE group_id = ? AND deleted_at IS NULL AND cancelled_at IS NULL
        AND kind IN (SELECT value FROM json_each(?)) AND ${inIds("id")}`,

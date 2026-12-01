@@ -168,6 +168,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "me.updatePreferences": signedIn,
   "me.setAvatar": signedIn,
   "me.setName": signedIn,
+  "me.twoFactor": signedIn,
   "me.contact": signedIn,
   "me.updateContact": signedIn,
   "account.export": { kind: "signed-in", limits: ["ip.signedInCeiling", "user.export"] },
@@ -236,9 +237,12 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "admin.users.disable": staff,
   "admin.users.enable": staff,
   "admin.users.setRole": staff,
-  "admin.users.resetTwoFactor": staff,
+  "admin.users.resetTwoFactor": { ...staff, kind: "email-sending" },
   "admin.users.groupLimit": staff,
   "admin.users.setGroupLimit": staff,
+  "admin.users.delete": staff,
+  "admin.users.deleteRecords": staff,
+  "admin.users.deletedAt": staff,
   "admin.groups.search": staff,
   "admin.groups.get": staff,
   "admin.groups.promoteOwner": staff,
@@ -303,12 +307,13 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   // Two-factor: setup, new codes and turning off need a session; the
   // sign-in step's verify calls carry the challenge cookie instead (or a
   // session, when setup confirms its first code). /two-factor/send-otp and
-  // /two-factor/verify-otp are off (disabledPaths).
+  // /two-factor/verify-otp are off (disabledPaths). Turning it on (that
+  // first code) or off emails the account.
   "/api/auth/two-factor/enable": authSession("betterAuth.twoFactor"),
-  "/api/auth/two-factor/disable": authSession("betterAuth.twoFactor"),
+  "/api/auth/two-factor/disable": { ...authSession("betterAuth.twoFactor"), kind: "email-sending" },
   "/api/auth/two-factor/get-totp-uri": authSession("betterAuth.twoFactor"),
   "/api/auth/two-factor/generate-backup-codes": authSession("betterAuth.twoFactor"),
-  "/api/auth/two-factor/verify-totp": authPublic("betterAuth.twoFactor"),
+  "/api/auth/two-factor/verify-totp": { ...authPublic("betterAuth.twoFactor"), kind: "email-sending" },
   "/api/auth/two-factor/verify-backup-code": authPublic("betterAuth.twoFactor"),
   "/api/auth/get-session": authSession(),
   "/api/auth/sign-out": authSession(),

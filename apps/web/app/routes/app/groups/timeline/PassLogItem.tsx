@@ -3,7 +3,7 @@ import type { TimelineEntry } from "~/lib/core/rpc";
 
 import { useId, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { EntryAside, KindFilterLink, MedicationHeading } from "~/components/entry";
+import { EntryAside, KindFilterLink, MedicationHeading, PeopleLine } from "~/components/entry";
 import { Chevron, Collapse } from "~/components/ui";
 import { formatTime } from "~/lib/core/format";
 import { medicationEntryText } from "~/lib/medications/medicationEntries";
@@ -14,8 +14,8 @@ import { passLogText } from "@caretook/data/schema";
 /**
  * A pass log on the timeline: the doses logged in one round as one row or
  * card ("Morning: 3 given, 1 refused") at its earliest dose's time (beside
- * the text, the author's avatar at the end, as on the entries), with a
- * toggle that lists each medication and what happened. Writers' taps open
+ * the text, the author's avatar at the end, as on the entries), its people's
+ * line under it, with a toggle that lists each medication and what happened. Writers' taps open
  * the pass sheet (`sheetTo`); viewers get the toggle only. The right column
  * is the entries' (`EntryAside`): the shared ⋯ menu above the author, in
  * both views, with Edit (the pass sheet, writers), Copy link (its day, every role) and
@@ -26,6 +26,7 @@ export function PassLogItem({
   passLogId,
   passName,
   doses,
+  people,
   occurredAt,
   authorName,
   authorImage,
@@ -37,6 +38,8 @@ export function PassLogItem({
   passName: string | null;
   /** Its doses, earliest first (`groupPassLogs`), each with its medication. */
   doses: TimelineEntry[];
+  /** The people on its doses, as one line (`passPeopleLine`). */
+  people?: string;
   occurredAt: string;
   authorName: string;
   authorImage?: string | null;
@@ -113,6 +116,7 @@ export function PassLogItem({
             {time}
           </time>
         </div>
+        {people && <PeopleLine text={people} />}
         {toggle}
         {list}
       </div>

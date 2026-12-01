@@ -1,5 +1,5 @@
 // The page's side of the service worker (B-144): registration, and the waiting
-// worker the update notice shows (routes/app/layout/UpdateNotice.tsx).
+// worker the update notice shows (routes/app/layout/useUpdateNotice.ts).
 import { languageMessage, SKIP_WAITING } from "./serviceWorkerRoutes";
 
 /** The parts of `ServiceWorkerContainer` used here (a parameter, so tests pass a fake). */

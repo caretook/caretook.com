@@ -192,7 +192,12 @@ describe("easy mode", () => {
     await device.settle();
 
     await userEvent.click(page.getByRole("button", { name: "Remove my last entry" }));
-    const dialogText = () => document.querySelector("dialog[open]")?.textContent ?? "";
-    await expect.poll(dialogText).toContain("Symptom: Dizzy.");
+    // The symptom goes, not the newer condition change, and then nothing is offered.
+    const live = async () =>
+      (await device.query<{ kind: string }>("SELECT kind FROM timeline_entry WHERE deleted_at IS NULL")).map(
+        (e) => e.kind,
+      );
+    await expect.poll(live).toEqual(["conditionChange"]);
+    await expect.element(page.getByRole("button", { name: "Remove my last entry" })).not.toBeInTheDocument();
   });
 });

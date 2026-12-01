@@ -1,5 +1,5 @@
 import type { AssigneeChoice } from "./AssigneeField";
-import type { AssigneeMember } from "./assigneeOptions";
+import type { AssigneeMember } from "~/lib/care-groups/memberOptions";
 import type { LinkChoices } from "./todoSheet";
 import type { ActionResult, FieldIssue } from "~/lib/core/api";
 import type { LinkPick } from "~/lib/todos/linkOptions";

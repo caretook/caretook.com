@@ -1,4 +1,3 @@
-import type { Column, Table } from "drizzle-orm";
 import type { GroupRoleName } from "../constants";
 import type { AppError } from "../errors";
 import type { AccountExport } from "./exportService";
@@ -13,9 +12,9 @@ import { isError } from "../errors";
 import { careGroupMemberService, noteDocumentService, providerService, todoService } from ".";
 import { EXPORT_SPEC, forAccount } from "./exportService";
 
-// The "Download my data" file, at the service: the spec's cover of the
-// schema, and what a member's file holds and leaves out. Names, contacts
-// and tokens are made up.
+// The "Download my data" file, at the service: what a member's file holds and
+// leaves out. The spec's cover of the schema is exportSpec.test.ts's. Names,
+// contacts and tokens are made up.
 
 type Person = Awaited<ReturnType<typeof createUser>>;
 
@@ -27,11 +26,6 @@ const partFor = (file: AccountExport, groupId: string) => {
   return part;
 };
 
-const columnsOf = (value: Table): Record<string, Column> => getTableColumns(value);
-const tables = Object.entries(schema).flatMap(([key, value]) =>
-  isTable(value) ? [{ key, columns: columnsOf(value) }] : [],
-);
-const exported = Object.entries(EXPORT_SPEC.exported);
 const exportedNames = Object.keys(EXPORT_SPEC.exported) as (keyof typeof EXPORT_SPEC.exported)[];
 
 /** Rows written straight to a table, so a test can put one in every one. */
@@ -108,6 +102,9 @@ const fill = async (owner: Person, group: { id: string }, recipient: { id: strin
     .insert(schema.timelineEntryMemberSchema)
     .values({ id: randomUUID(), groupId, entryId: ids.entry, role: "with", name: `Aunt ${marker}`, ...by });
   await db
+    .insert(schema.timelineEntryNeedSchema)
+    .values({ id: randomUUID(), groupId, entryId: ids.entry, role: "driver", ...by });
+  await db
     .insert(schema.medicationConditionSchema)
     .values({ id: randomUUID(), groupId, medicationId: ids.medication, conditionId: ids.condition, ...by });
   await db
@@ -138,33 +135,6 @@ const ownRows = async (who: Person, groupId: string, entryId: string) => {
     .values({ ...mine, email: `share-${who.user.id}@example.com` });
   return feedTokenHash;
 };
-
-describe("EXPORT_SPEC", () => {
-  it("has every table with a group id, in the file or never, and no other", () => {
-    const grouped = tables
-      .filter(({ columns }) => Object.values(columns).some((column) => column.name === "group_id"))
-      .map(({ key }) => key);
-    const listed = [...exportedNames, ...Object.keys(EXPORT_SPEC.never)];
-    expect([...new Set(listed)].sort()).toEqual([...listed].sort());
-    expect(listed.sort()).toEqual(grouped.sort());
-  });
-
-  it("lists only columns that exist", () => {
-    for (const [key, { omit, parents }] of exported) {
-      const columns = Object.keys(tables.find((t) => t.key === key)!.columns);
-      expect(columns, key).toEqual(expect.arrayContaining([...omit, ...Object.keys(parents)]));
-    }
-  });
-
-  it("leaves out every column of an exported table named for a secret", () => {
-    for (const [key, { omit }] of exported) {
-      const secrets = Object.keys(tables.find((t) => t.key === key)!.columns).filter((column) =>
-        /token|hash|secret|cipher|sealed|password/i.test(column),
-      );
-      expect(omit, key).toEqual(expect.arrayContaining(secrets));
-    }
-  });
-});
 
 describe("exportService.forAccount", () => {
   let me: Person;

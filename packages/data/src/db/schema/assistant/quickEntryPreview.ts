@@ -157,7 +157,7 @@ export const actionPreview = (
     case "addEvent":
       return {
         title: action.title,
-        detail: joined(action.place, withText(action.providerIds, context, words)),
+        detail: joined(action.text, action.place, withText(action.providerIds, context, words)),
         when,
       };
   }

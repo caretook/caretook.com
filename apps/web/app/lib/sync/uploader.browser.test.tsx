@@ -199,6 +199,32 @@ describe("uploadQueued", () => {
     expect(await recorded(d)).toEqual([]);
   });
 
+  test("a 401 (no session, or another person's) keeps the queue and records nothing", async () => {
+    const d = await open();
+    await d.powersync.execute(
+      `INSERT INTO timeline_entry (id, group_id, recipient_id, kind, occurred_at, title)
+       VALUES (?, ?, ?, 'note', '2027-06-09T12:00:00.000000Z', 'Walk')`,
+      [ENTRY, TEST_GROUP.id, TEST_RECIPIENT.id],
+    );
+    const before = await queuedWrites(d);
+    const refused = new ORPCError("UNAUTHORIZED");
+    let calls = 0;
+    const call: UploadCall = () => {
+      calls++;
+      return Promise.reject(refused);
+    };
+    await expect(uploadQueued(d.powersync, call)).rejects.toBe(refused);
+    expect(calls).toBe(1);
+    expect(await queuedWrites(d)).toEqual(before);
+    expect(await recorded(d)).toEqual([]);
+
+    // The session is theirs again: the same queue goes out.
+    const back = server((op) => ({ id: op.id, status: "applied" }));
+    await uploadQueued(d.powersync, back.call);
+    expect(back.sent[0]?.ops.map((op) => op.id)).toEqual([ENTRY]);
+    expect(await queuedWrites(d)).toEqual([]);
+  });
+
   test("the records are gone after the device is wiped (sign-out's clear)", async () => {
     const d = await open();
     await d.powersync.execute(
@@ -343,6 +369,76 @@ describe("uploadQueued: an op the server couldn't process (B-286)", () => {
   });
 });
 
+describe("uploadQueued: the file became the next person's while an upload was out (B-1285)", () => {
+  const id = (n: number) => `0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c200${n}`;
+  const addNote = (d: SyncDb, n: number) =>
+    d.powersync.execute(
+      `INSERT INTO timeline_entry (id, group_id, recipient_id, kind, occurred_at, title)
+       VALUES (?, ?, ?, 'note', '2027-06-09T12:00:00.000000Z', 'Fictional')`,
+      [id(n), TEST_GROUP.id, TEST_RECIPIENT.id],
+    );
+  /** Another tab wipes the file, and its person writes there. */
+  const handOver = async (d: SyncDb, waiting: number[]) => {
+    await d.powersync.disconnectAndClear();
+    for (const n of waiting) await addNote(d, n);
+  };
+  const refused: UploadResult = { id: id(1), status: "rejected", code: "permissions:unauthorized" };
+  const applied: UploadResult = { id: id(1), status: "applied" };
+
+  for (const waiting of [[], [5], [5, 6, 7]])
+    for (const [name, result] of [
+      ["refused", refused],
+      ["applied", applied],
+    ] as const)
+      test(`${name}: nothing of theirs is recorded or acknowledged with ${waiting.length} changes waiting`, async () => {
+        const d = await open();
+        await addNote(d, 1);
+        const call: UploadCall = async () => {
+          await handOver(d, waiting);
+          return { results: [result] };
+        };
+        await expect(uploadQueued(d.powersync, call)).rejects.toThrow("queue changed");
+        expect((await queuedWrites(d)).map((w) => w.id)).toEqual(waiting.map(id));
+        expect(await recorded(d)).toEqual([]);
+      });
+
+  test("a 401 partway through a resend settles nothing of theirs there", async () => {
+    const d = await open();
+    for (const n of [1, 2]) await addNote(d, n);
+    let calls = 0;
+    const call: UploadCall = async () => {
+      if (++calls === 1) throw new ORPCError("BAD_REQUEST");
+      if (calls === 2) return { results: [refused] };
+      await handOver(d, [5, 6]);
+      throw new ORPCError("UNAUTHORIZED");
+    };
+    await expect(uploadQueued(d.powersync, call)).rejects.toThrow("queue changed");
+    expect((await queuedWrites(d)).map((w) => w.id)).toEqual([id(5), id(6)]);
+    expect(await recorded(d)).toEqual([]);
+  });
+
+  test("an acknowledgement after a wipe takes none of the next person's changes: numbers aren't reused", async () => {
+    const d = await open();
+    await addNote(d, 1);
+    const batch = await d.powersync.getCrudBatch(1);
+    await handOver(d, [5]);
+    await batch!.complete();
+    expect((await queuedWrites(d)).map((w) => w.id)).toEqual([id(5)]);
+  });
+
+  test("a change saved meanwhile by the same person stops nothing", async () => {
+    const d = await open();
+    await addNote(d, 1);
+    const call: UploadCall = async () => {
+      await addNote(d, 2);
+      return { results: [refused] };
+    };
+    await uploadQueued(d.powersync, call);
+    expect((await queuedWrites(d)).map((w) => w.id)).toEqual([id(2)]);
+    expect(await recorded(d)).toHaveLength(1);
+  });
+});
+
 describe("uploadQueued: a request refused as a whole with a 400 (B-374)", () => {
   const NOTES = ["One", "Two", "Three"].map((title, i) => ({
     id: `0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c1f0${i}`,
@@ -440,6 +536,17 @@ describe("uploadQueued: a request refused as a whole with a 400 (B-374)", () => 
     const outage = new ORPCError("INTERNAL_SERVER_ERROR");
     const { call, sent } = strictServer((n) => (n === 2 ? Promise.reject(outage) : null));
     await expect(uploadQueued(d.powersync, call)).rejects.toBe(outage);
+    expect(sent).toHaveLength(3);
+    expect(await queuedIds(d)).toEqual([NOTES[1]!.id, NOTES[2]!.id]);
+    expect(await recorded(d)).toEqual([]);
+  });
+
+  test("a 401 on the second single-op resend keeps it and what follows queued, and records nothing", async () => {
+    const d = await open();
+    await queueNotes(d, ["One", MALFORMED, "Three"]);
+    const refused = new ORPCError("UNAUTHORIZED");
+    const { call, sent } = strictServer((n) => (n === 2 ? Promise.reject(refused) : null));
+    await expect(uploadQueued(d.powersync, call)).rejects.toBe(refused);
     expect(sent).toHaveLength(3);
     expect(await queuedIds(d)).toEqual([NOTES[1]!.id, NOTES[2]!.id]);
     expect(await recorded(d)).toEqual([]);

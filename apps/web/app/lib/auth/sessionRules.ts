@@ -11,7 +11,7 @@ export const OFFLINE_LIMIT_MS = 3 * 24 * 60 * 60 * 1000;
  * A clock that moved back counts as no time passed.
  */
 export const offlineAllowed = (lastConfirmed: number | null, now: number): boolean =>
-  lastConfirmed !== null && Number.isFinite(lastConfirmed) && now - lastConfirmed <= OFFLINE_LIMIT_MS;
+  Number.isFinite(lastConfirmed) && now - lastConfirmed! <= OFFLINE_LIMIT_MS;
 
 /** `authClient.getSession()`'s answer, as far as these rules need it. */
 export type SessionAnswer<T> = { data: T | null; error: { status?: number } | null };
@@ -29,9 +29,8 @@ export type SessionOutcome<T> =
 
 export const sessionOutcome = <T>({ data, error }: SessionAnswer<T>): SessionOutcome<T> => {
   if (data) return { kind: "ok", data };
-  if (!error) return { kind: "signedOut" };
-  if (error.status === 429) return { kind: "rateLimited" };
-  return error.status === 401 || error.status === 403 ? { kind: "signedOut" } : { kind: "unknown" };
+  if (error?.status === 429) return { kind: "rateLimited" };
+  return { kind: !error || error.status === 401 || error.status === 403 ? "signedOut" : "unknown" };
 };
 
 /** The longest a session check waits before asking again after a 429. */
@@ -42,7 +41,7 @@ export const RETRY_CAP_MS = 2000;
  * Auth sends `X-Retry-After`): capped at `RETRY_CAP_MS`, a second without one.
  */
 export const retryDelay = (header: string | null | undefined): number => {
-  const seconds = header == null || header.trim() === "" ? NaN : Number(header);
+  const seconds = header?.trim() ? Number(header) : NaN;
   if (!Number.isFinite(seconds) || seconds < 0) return 1000;
   return Math.min(seconds * 1000, RETRY_CAP_MS);
 };
@@ -67,13 +66,13 @@ export const RECHECK_MS = 60 * 1000;
 export type SessionFreshness = "fresh" | "stale" | "none";
 
 export const sessionFreshness = (lastConfirmed: number | null, now: number): SessionFreshness => {
-  if (lastConfirmed === null || !Number.isFinite(lastConfirmed)) return "none";
-  return Math.max(0, now - lastConfirmed) <= FRESH_MS ? "fresh" : "stale";
+  if (!Number.isFinite(lastConfirmed)) return "none";
+  return now - lastConfirmed! <= FRESH_MS ? "fresh" : "stale";
 };
 
 /** Whether a fresh session is due a background recheck: confirmed over `RECHECK_MS` ago (or never). */
 export const shouldRecheck = (lastConfirmed: number | null, now: number): boolean =>
-  lastConfirmed === null || !Number.isFinite(lastConfirmed) || now - lastConfirmed > RECHECK_MS;
+  !Number.isFinite(lastConfirmed) || now - lastConfirmed! > RECHECK_MS;
 
 /**
  * `promise`'s answer, or `onTimeout()`'s once `ms` pass without one. A late

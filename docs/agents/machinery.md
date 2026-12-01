@@ -55,7 +55,7 @@
 - **The log:** `.check-times.log`, 18 fields, last: failed step, files, flaky ones, stopping limit, time verdict, step times.
 - **Time gate** (`time-gate.mjs`): a passed quick or slice check, quiet (load ≤ cores) at both ends, else `unjudged` (start only: RISA-1065); armed `fail` exits 125. Armed (`tiers.json` gates): `unit`, `quick`. `--times` and `metrics` count tests, budget, silence, time apart.
 - **The limits** (`check-budget.mjs`): budget max(2× median, slowest + 20%) of the last 20 passes (mode, branch kind), load-scaled ×1–3, from 10 minutes to the limit (20, full 40, `RISA_CHECK_LIMIT`; alone under 5 runs). Silence: `RISA_CHECK_SILENCE` (480 s), scaled alike. A clock gap over `RISA_CHECK_SLEEP_GAP` (30 s) is sleep. A breach: TERM, KILL after 10 s, the step and last 30 lines, exit 124.
-- **The rerun:** a failed test step reruns its failures once, one at a time; a pass there is logged flaky. None after an unhandled error (Vitest's report line only) or past `CARETOOK_CHECK_RERUN_MAX` (20) files.
+- **The rerun:** a failed test step reruns its failures once, alone; a pass is logged flaky. None after an unhandled error (Vitest's report line), past `CARETOOK_CHECK_RERUN_MAX` (20) files, or of a component file whose 3+ tests all failed alike (no timeout).
 - **The run log** (`run-log.mjs`, silent on failure): `.loops/.run-log.jsonl` (`RISA_RUN_LOG`): slice and landing spans, browser and Codex results.
 
 ## The asks queue
@@ -63,7 +63,7 @@
 - `.loops/.asks/<id>.json` (main checkout).
 - `risa ask --topic <t> --question <text> --option <a>… --recommend <a> --skeptic <id>` or `--report <text>` prints the id (a question: a PushNotification line), notifies macOS.
 - `risa ask --wait <id> [--timeout <s>]` prints the answer (exit 0; 75 at the timeout, 1 if dismissed). `asks [--json]` lists; `answer <id> <n|text>`; `asks --done <id>` dismisses.
-- **Defaults** (`asks.mjs`): a question with `--recommend` must say `--defaults` or `--waits` (neither: nothing filed; [never list](preferences.md#planning-and-slices)). A defaulting one takes its recommendation after `RISA_ASK_DEFAULT_MIN` (30) minutes, settled only by `--wait` and the dispatcher's tick (a shared lock).
+- **Defaults** (`asks.mjs`): a question with `--recommend` must say `--defaults` or `--waits` (neither: nothing filed; never list (`risa backlog prefs show`, _Planning and slices_)). A defaulting one takes its recommendation after `RISA_ASK_DEFAULT_MIN` (30) minutes, settled only by `--wait` and the dispatcher's tick (a shared lock).
 
 ## The skeptic
 

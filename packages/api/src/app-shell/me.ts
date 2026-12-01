@@ -1,10 +1,12 @@
 import { ORPCError } from "@orpc/server";
 import {
+  appSettingService,
   avatarChoiceZSchema,
   readAvatarChoice,
   resolveDaySummaryMode,
   resolveEasyModeSetting,
   resolveGroupSetup,
+  resolveInstallTip,
   resolveLanguagePreference,
   resolveProvidersView,
   resolveSetupDismissed,
@@ -14,6 +16,7 @@ import {
   userPreferencesZSchema,
   userService,
 } from "@caretook/data";
+import { twoFactorRequirement } from "@caretook/data/domain";
 import { z } from "zod";
 import { unwrap } from "../errors";
 import { authedProcedure } from "../procedures";
@@ -43,6 +46,8 @@ export const me = {
       daySummary: resolveDaySummaryMode(user.preferences),
       /** The language you chose; left out until you choose one. */
       language: resolveLanguagePreference(user.preferences),
+      /** "never" once you said not to show the install tip again; left out until then. */
+      installTip: resolveInstallTip(user.preferences),
       setupDismissed: resolveSetupDismissed(user.preferences),
       /** Each care group's setup record, per group id; none is `{}`. */
       groupSetup: resolveGroupSetup(user.preferences),
@@ -65,6 +70,7 @@ export const me = {
       easyMode: resolveEasyModeSetting(preferences),
       daySummary: resolveDaySummaryMode(preferences),
       language: resolveLanguagePreference(preferences),
+      installTip: resolveInstallTip(preferences),
     };
   }),
 
@@ -83,6 +89,16 @@ export const me = {
       if (name === null) throw new ORPCError("UNAUTHORIZED");
       return { name };
     }),
+
+  /**
+   * What two-factor sign-in asks of you (`none`, `grace` or `required`), and
+   * the date staff set, as it's stored (null: not required). Never refused
+   * for two-factor itself: it's how someone who must turn it on finds out.
+   */
+  twoFactor: authedProcedure.handler(async ({ context }) => {
+    const requiredFrom = (await appSettingService.getSetting("security.twoFactorRequiredFrom")) ?? null;
+    return { requirement: twoFactorRequirement(context.authUser, requiredFrom, new Date()), requiredFrom };
+  }),
 
   /** Your own contact details (profiles/profiles.ts). */
   ...profileMe,

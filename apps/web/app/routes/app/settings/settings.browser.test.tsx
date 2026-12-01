@@ -1,5 +1,6 @@
 import type { DeviceRoute } from "../../../../test/device";
 
+import { settings as settingsText } from "@caretook/data/i18n";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { legalLinks } from "~/lib/auth/legalLinks";
@@ -10,6 +11,7 @@ import * as language from "./language/route";
 import * as settingsLayout from "./layout/route";
 import * as timelineLayout from "./timeline/route";
 import * as units from "./units/route";
+import { refusal } from "../../../../test/api";
 import { renderWithDevice } from "../../../../test/device";
 import { found } from "../../../../test/found";
 import { TEST_USER } from "../../../../test/fixtures";
@@ -90,7 +92,7 @@ describe.each([420, 1280])("at %i", (width) => {
     await expect.element(page.getByRole("textbox", { name: /Your name/ })).toHaveValue(TEST_USER.name);
     expect(document.querySelector('main [data-field="email"]')?.textContent?.trim()).toBe(TEST_USER.email);
     // Beside the Avatar card's radios, the Password card's two fields and the Email card's one, the name is the page's only input.
-    const inputs = [...document.querySelectorAll('main input:not([type="radio"])')];
+    const inputs = [...document.querySelectorAll('main input:not([type="radio"], [type="hidden"])')];
     expect(
       inputs.filter((i) => !i.closest('[data-section="password"], [data-section="email"]')),
     ).toHaveLength(1);
@@ -322,5 +324,31 @@ describe("offline: a change is pending on the device and applies at once", () =>
     await renderWithDevice({ route: TIMELINE_ROUTES, url: TIMELINE_URL, fixtures: world() });
     await expect.poll(view).toBe("cards");
     expect(pending()?.timelineView).toBe("cards");
+  });
+});
+
+// The session gone: the server answers 401, and the change is kept as offline.
+describe("with the session gone: a change is pending on the device, with no error", () => {
+  const signedOut = () => refusal("permissions:unauthenticated");
+  const api = { "me.updatePreferences": signedOut };
+  const pending = () =>
+    JSON.parse(localStorage.getItem(`caretook:settings-pending:${TEST_USER.id}`) ?? "null") as unknown;
+  const pendingLine = () => page.getByRole("status").filter({ hasText: settingsText.text.saved.pending });
+
+  test("Units", async () => {
+    await renderWithDevice({ route: ROUTES, url: "/app/settings/units", api });
+    await userEvent.click(getByCss('input[name="temperature"][value="c"]'));
+    await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
+    await expect.element(pendingLine()).toBeVisible();
+    expect(page.getByRole("alert").elements()).toHaveLength(0);
+    expect(pending()).toMatchObject({ units: { temperature: "c" } });
+  });
+
+  test("Timeline layout", async () => {
+    await renderWithDevice({ route: ROUTES, url: "/app/settings/timeline", api });
+    await userEvent.click(getByCss('input[name="timelineView"][value="cards"]'));
+    await expect.element(pendingLine()).toBeVisible();
+    expect(page.getByRole("alert").elements()).toHaveLength(0);
+    expect(pending()).toEqual({ timelineView: "cards" });
   });
 });

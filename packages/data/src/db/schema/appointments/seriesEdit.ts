@@ -63,7 +63,7 @@ export type PlanVisit = {
   cancelledAt: string | null;
   detached: boolean;
   deleted: boolean;
-  /** It has notes (text in its document) or linked todos. */
+  /** It has notes (text in its document), linked todos or people. */
   touched: boolean;
 };
 

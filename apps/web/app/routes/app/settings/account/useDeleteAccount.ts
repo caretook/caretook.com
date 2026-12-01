@@ -5,6 +5,7 @@ import { checkSessionNow } from "~/lib/auth/session";
 import { toActionResult } from "~/lib/core/api";
 import { rpc } from "~/lib/core/rpc";
 import { errorText } from "~/lib/i18n/errorText";
+import { whoseSession } from "./whoseSession";
 
 /** The check for groups in the way failed. */
 export const BLOCKERS_FAILED = "Couldn't check your care groups. Check your connection and try again.";
@@ -39,6 +40,8 @@ const refusalMessage = (e: unknown) => {
  * (`blockers`: null until known). `remove` deletes the account, then signs out as Sign
  * out does: a POST to `/sign-out`, which wipes the device before telling the
  * server (no session is left there, and that's fine) and opens `/sign-in`.
+ * All three name the user, so they're refused once the session is someone
+ * else's, whose account, session and device copy are then left alone.
  */
 export function useDeleteAccount(userId: string, online: boolean) {
   const submit = useSubmit();
@@ -55,7 +58,7 @@ export function useDeleteAccount(userId: string, online: boolean) {
   useEffect(() => {
     if (!online) return;
     let current = true;
-    rpc.account.deleteBlockers().then(
+    rpc.account.deleteBlockers(undefined, { context: { forUser: userId } }).then(
       (found) => {
         if (!current) return;
         setBlockers(found);
@@ -66,19 +69,22 @@ export function useDeleteAccount(userId: string, online: boolean) {
     return () => {
       current = false;
     };
-  }, [online, turn]);
+  }, [userId, online, turn]);
 
-  const signOut = () => submit(null, { method: "post", action: "/sign-out" });
+  const signOut = () => submit({ userId }, { method: "post", action: "/sign-out" });
 
   const remove = async (confirmEmail: string) => {
     setError(null);
     setBusy(true);
     try {
-      await rpc.account.delete({ confirmEmail });
+      await rpc.account.delete({ confirmEmail }, { context: { forUser: userId } });
     } catch (e) {
       const signedOut = e instanceof ORPCError && e.code === "UNAUTHORIZED";
-      // Gone already: an earlier attempt went through after all.
-      const gone = refusalCode(e) === "accountDeletionService:notFound" || (signedOut && unsure.current);
+      // Gone already: an earlier attempt went through after all. A call refused as signed out says
+      // so only when the session isn't someone else's: signing out would end theirs and wipe their copy.
+      const gone =
+        refusalCode(e) === "accountDeletionService:notFound" ||
+        (signedOut && unsure.current && ["theirs", "nobody"].includes(await whoseSession(userId)));
       if (gone) return void (await signOut());
       unsure.current ||= unanswered(e);
       setError(refusalMessage(e));

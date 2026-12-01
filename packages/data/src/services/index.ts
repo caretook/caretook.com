@@ -175,6 +175,9 @@ export type { ReminderGroupInputs } from "./calendarReminderService";
 // Google Calendar: no model (system-only tables).
 import * as googleConnectionService from "./googleConnectionService";
 export { googleConnectionService };
+import * as googleCleanupService from "./googleCleanupService";
+export { googleCleanupService };
+export type { CleanupSummary } from "./googleCleanupService";
 import * as calendarSyncService from "./calendarSyncService";
 export { calendarSyncService };
 export type { PushResult, SyncRunSummary, SyncTarget } from "./calendarSyncService";
@@ -205,6 +208,11 @@ export type { AccountExport } from "./exportService";
 // Not in `services`: it works across several tables and has no model of its own.
 import * as accountDeletionService from "./accountDeletionService";
 export { accountDeletionService };
+export * as recordsDeletionService from "./recordsDeletionService";
+export * as staffDeletionService from "./staffDeletionService";
 
 import * as entryMemberService from "./entryMemberService";
 export { entryMemberService };
+
+import * as entryNeedService from "./entryNeedService";
+export { entryNeedService };

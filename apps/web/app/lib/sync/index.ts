@@ -83,6 +83,8 @@ export const openSync = async (userId: string): Promise<SyncDb> => {
           notes: await import("../live-notes/notes.sync"),
           entryTodos: await import("../todos/entryTodos.sync"),
           tags: await import("../tags/tags.sync"),
+          entryMembers: await import("../timeline/entryMembers.sync"),
+          entryNeeds: await import("../timeline/entryNeeds.sync"),
         });
       }
       // The search index follows the database (built in the background).

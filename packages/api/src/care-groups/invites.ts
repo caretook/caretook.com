@@ -22,7 +22,14 @@ import { z } from "zod";
 import { iso } from "../dto";
 import { unwrap } from "../errors";
 import { joinMailer } from "./joinRequests";
-import { authedProcedure, limitedProcedure, optionalAuthUser, publicProcedure } from "../procedures";
+import {
+  authedProcedure,
+  limitedManagerProcedure,
+  limitedProcedure,
+  managerProcedure,
+  optionalAuthUser,
+  publicProcedure,
+} from "../procedures";
 
 // `invite.*`: care group invites by email and by link.
 // Managers (owners and admins) list, send, resend and revoke
@@ -140,7 +147,7 @@ export const invite = {
    * Invite someone by email (owners and admins; only owners invite owners).
    * `attested`: the inviter confirms the care recipient agreed to share.
    */
-  createEmail: limitedProcedure("inviteEmail")
+  createEmail: limitedManagerProcedure("inviteEmail")
     .input(
       z.object({
         groupId: id,
@@ -159,7 +166,7 @@ export const invite = {
     }),
 
   /** Send a waiting email invite again, with a new link (the old one stops working). */
-  resend: limitedProcedure("inviteEmail")
+  resend: limitedManagerProcedure("inviteEmail")
     .input(z.object({ id }))
     .handler(async ({ context, input }) => {
       const sent = unwrap(
@@ -170,7 +177,7 @@ export const invite = {
     }),
 
   /** Withdraw a waiting invite: its link stops working at once. */
-  revoke: authedProcedure.input(z.object({ id })).handler(async ({ context, input }) => {
+  revoke: managerProcedure.input(z.object({ id })).handler(async ({ context, input }) => {
     const revoked = unwrap(await careGroupInviteService.revoke(context, input.id));
     return one(revoked);
   }),
@@ -202,7 +209,7 @@ export const invite = {
    * given), and an optional maximum number of uses. Returns the link's
    * token, to share at once.
    */
-  createLink: authedProcedure
+  createLink: managerProcedure
     .input(linkInviteOptionsZ.extend({ groupId: id }))
     .handler(async ({ context, input }) => {
       await requireManager(context, input.groupId);
@@ -211,7 +218,7 @@ export const invite = {
     }),
 
   /** An active link's token again (owners and admins), to copy or share. Never an email invite's. */
-  copyLink: authedProcedure.input(z.object({ id })).handler(async ({ context, input }) => {
+  copyLink: managerProcedure.input(z.object({ id })).handler(async ({ context, input }) => {
     const found = unwrap(await careGroupInviteService.copyLink(context, input.id));
     return { id: found.invite.id, token: found.token };
   }),
@@ -245,6 +252,10 @@ export const invite = {
    * starts unverified (`verified: false`): the client sends the
    * confirmation email, and the person asks to join once confirmed. Through
    * a link, an address that already has an account gets the same answer.
+   * `forNobody`: the page was shown to nobody signed in, so any session
+   * refuses it, before anything is looked at, made or counted; a session that
+   * has ended is nobody's. Without it (a page loaded before it was sent), no
+   * session is looked up.
    */
   signUp: publicProcedure
     .input(
@@ -254,9 +265,11 @@ export const invite = {
         email: z.email().max(254),
         password: z.string().min(1).max(256),
         legal: z.literal(true),
+        forNobody: z.literal(true).optional(),
       }),
     )
     .handler(async ({ context, input }) => {
+      if (input.forNobody && (await optionalAuthUser(context))) throw new ORPCError("UNAUTHORIZED");
       const user = unwrap(
         await signUpWithTicket(
           {
@@ -308,10 +321,27 @@ export const invite = {
     };
   }),
 
-  /** Say no. Anyone with the link may, signed in or not. */
-  decline: publicProcedure.input(z.object({ token })).handler(async ({ input }) => {
-    const declined = await careGroupInviteService.decline(input.token);
-    if (isError(declined)) unwrap(declined);
-    return { ok: true as const };
-  }),
+  /**
+   * Say no. Anyone with the link may, signed in or not. `forUser`: whom the
+   * page was shown to; `forNobody`: it was shown to nobody signed in. Each
+   * only refuses: the first under anyone else's session or none, the second
+   * under any (inputs: the procedure can't see the call's header). A decline
+   * with neither looks up no session.
+   */
+  decline: publicProcedure
+    .input(
+      z
+        .object({ token, forUser: id.optional(), forNobody: z.literal(true).optional() })
+        .refine((input) => input.forUser === undefined || !input.forNobody),
+    )
+    .handler(async ({ context, input }) => {
+      if (input.forUser !== undefined || input.forNobody) {
+        const caller = await optionalAuthUser(context);
+        // `forNobody` has no `forUser`: anyone signed in is refused.
+        if (caller?.id !== input.forUser) throw new ORPCError("UNAUTHORIZED");
+      }
+      const declined = await careGroupInviteService.decline(input.token);
+      if (isError(declined)) unwrap(declined);
+      return { ok: true as const };
+    }),
 };

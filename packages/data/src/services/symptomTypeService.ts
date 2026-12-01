@@ -21,6 +21,7 @@ import {
 import { isError, newError } from "../errors";
 import { careGroupMemberModel, symptomTypeModel } from "../models";
 import { isSystemUser, rejectError } from "../permissions";
+import { invalid } from "./invalid";
 
 // A care group's symptom catalog. Write through here:
 // the id and the key are derived from the group and the name
@@ -33,9 +34,6 @@ import { isSystemUser, rejectError } from "../permissions";
 // for groups and entries from before the catalog.
 
 export const schemaName = symptomTypeModel.schemaName;
-
-const invalid = (issues: { path: string; message: string }[]) =>
-  newError({ code: "symptomTypeService:invalid", meta: { issues } });
 
 const audits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
 
@@ -110,7 +108,10 @@ export const ensure = (ctx: ServiceContext, groupId: string, name: string) =>
   withTransaction(async (tx) => {
     const parsed = symptomTypeNameZSchema.safeParse(name);
     if (!parsed.success)
-      return invalid(parsed.error.issues.map(({ message }) => ({ path: "name", message })));
+      return invalid(
+        "symptomTypeService:invalid",
+        parsed.error.issues.map(({ message }) => ({ path: ["name"], message })),
+      );
     const row = symptomTypeRow(groupId, parsed.data);
 
     const catalog = await lockCatalog(tx, groupId, "shared");
@@ -137,8 +138,7 @@ export const ensure = (ctx: ServiceContext, groupId: string, name: string) =>
 export const add = (ctx: ServiceContext, input: SymptomTypeAddInput) =>
   withTransaction(async (tx) => {
     const parsed = symptomTypeAddZSchema.safeParse(input);
-    if (!parsed.success)
-      return invalid(parsed.error.issues.map(({ path, message }) => ({ path: path.join("."), message })));
+    if (!parsed.success) return invalid("symptomTypeService:invalid", parsed.error);
     const { groupId, name } = parsed.data;
     if (!ctx.authUser) return rejectError(null);
     if (!isSystemUser(ctx.authUser)) {
@@ -284,19 +284,30 @@ export const replace = (
     return { moved: moved.rowCount ?? 0 };
   }, ctx);
 
+/**
+ * Catalog rows per insert. A statement takes at most 65,535 parameters and a
+ * row binds six, so a batch of groups' defaults (`BATCH` groups, one row per
+ * default each) doesn't fit in one.
+ */
+const INSERT_ROWS = 1000;
+
 /** Insert catalog rows as the system, leaving any the group already has. Returns how many were added. */
 const insertRows = async (tx: Tx | undefined, rows: ReturnType<typeof symptomTypeRow>[]) => {
-  if (!rows.length) return 0;
-  const added = await dbMayFail(
-    () =>
-      txOrDb(tx)
-        .insert(symptomTypeSchema)
-        .values(rows.map((r) => ({ ...r, ...audits })))
-        .onConflictDoNothing()
-        .returning({ id: symptomTypeSchema.id }),
-    "symptomTypeService:backfill",
-  );
-  return isError(added) ? added : added.length;
+  let count = 0;
+  for (let at = 0; at < rows.length; at += INSERT_ROWS) {
+    const added = await dbMayFail(
+      () =>
+        txOrDb(tx)
+          .insert(symptomTypeSchema)
+          .values(rows.slice(at, at + INSERT_ROWS).map((r) => ({ ...r, ...audits })))
+          .onConflictDoNothing()
+          .returning({ id: symptomTypeSchema.id }),
+      "symptomTypeService:backfill",
+    );
+    if (isError(added)) return added;
+    count += added.length;
+  }
+  return count;
 };
 
 /**
@@ -313,15 +324,62 @@ export const addDefaults = async (tx: Tx, groupId: string) => {
 };
 
 /**
- * Point entries at their types, only where the pointer is still null: at a
+ * Run `fn` on the `rows` whose group is still there, those groups held `FOR
+ * KEY SHARE` (what a foreign key takes) to its end: a deletion that came
+ * first is waited for, and one that comes after waits. Locked in id order, as
+ * an account's deletion locks its groups, and before the types and entries, as
+ * every deletion does, so the two never deadlock.
+ */
+const onLiveGroups = <R extends { groupId: string }, T>(
+  rows: R[],
+  fn: (tx: Tx, live: R[]) => Promise<T | AppError>,
+) =>
+  withTransaction(async (tx) => {
+    const groups = await dbMayFail(
+      () =>
+        tx
+          .select({ id: careGroupSchema.id })
+          .from(careGroupSchema)
+          .where(inArray(careGroupSchema.id, [...new Set(rows.map((row) => row.groupId))]))
+          .orderBy(asc(careGroupSchema.id))
+          .for("key share"),
+      "symptomTypeService:backfill",
+    );
+    if (isError(groups)) return groups;
+    const ids = new Set(groups.map(({ id }) => id));
+    return fn(
+      tx,
+      rows.filter((row) => ids.has(row.groupId)),
+    );
+  });
+
+/** `insertRows` on the groups still there, a statement per transaction. Returns how many were added. */
+const insertLiveRows = async (rows: ReturnType<typeof symptomTypeRow>[]) => {
+  let count = 0;
+  for (let at = 0; at < rows.length; at += INSERT_ROWS) {
+    const added = await onLiveGroups(rows.slice(at, at + INSERT_ROWS), insertRows);
+    if (isError(added)) return added;
+    count += added;
+  }
+  return count;
+};
+
+/** An entry with no pointer yet, and the type its name derives. */
+type Pointer = { entryId: string; groupId: string; typeId: string };
+
+/**
+ * Point entries of the groups still there at their types, only where the pointer is still null: at a
  * deleted name's replacement (`resolveSymptom`) when its row is a tombstone. Raw
  * SQL, so Drizzle's `$onUpdate` doesn't bump `updated_at`, and `updated_by`
  * is never named: an edit made on a device since still wins, and
  * `details.name` is left as written. Returns how many were filled.
  */
-const fillPointers = async (pointers: { entryId: string; typeId: string }[]) => {
+const fillPointers = async (pointers: Pointer[]) =>
+  pointers.length ? onLiveGroups(pointers, fillLivePointers) : 0;
+
+const fillLivePointers = async (tx: Tx, pointers: Pointer[]) => {
   if (!pointers.length) return 0;
-  const resolved = await resolvedIds([...new Set(pointers.map((p) => p.typeId))]);
+  const resolved = await resolvedIds(tx, [...new Set(pointers.map((p) => p.typeId))]);
   if (isError(resolved)) return resolved;
   const values = sql.join(
     pointers.map((p) => sql`(${p.entryId}::uuid, ${resolved.get(p.typeId) ?? p.typeId}::uuid)`),
@@ -329,7 +387,7 @@ const fillPointers = async (pointers: { entryId: string; typeId: string }[]) => 
   );
   const filled = await dbMayFail(
     () =>
-      getDb().execute(sql`
+      tx.execute(sql`
         UPDATE timeline_entry AS e SET symptom_type_id = v.type_id
         FROM (VALUES ${values}) AS v(id, type_id)
         WHERE e.id = v.id AND e.symptom_type_id IS NULL`),
@@ -343,18 +401,18 @@ const fillPointers = async (pointers: { entryId: string; typeId: string }[]) => 
  * itself, or a tombstone's replacement. Reads the rows and their
  * replacements, then lets `resolveSymptom` decide.
  */
-const resolvedIds = async (ids: string[]) => {
+const resolvedIds = async (tx: Tx, ids: string[]) => {
   const t = symptomTypeSchema;
   const cols = { id: t.id, groupId: t.groupId, name: t.name, replacedById: t.replacedById };
   const rows = await dbMayFail(
-    () => getDb().select(cols).from(t).where(inArray(t.id, ids)),
+    () => tx.select(cols).from(t).where(inArray(t.id, ids)),
     "symptomTypeService:backfill",
   );
   if (isError(rows)) return rows;
   const targets = [...new Set(rows.flatMap((r) => (r.replacedById ? [r.replacedById] : [])))];
   const replacements = targets.length
     ? await dbMayFail(
-        () => getDb().select(cols).from(t).where(inArray(t.id, targets)),
+        () => tx.select(cols).from(t).where(inArray(t.id, targets)),
         "symptomTypeService:backfill",
       )
     : [];
@@ -395,7 +453,8 @@ export type BackfillSummary = {
  * SQL migrations, and as the seed's last step. Each of those entries whose
  * `symptom_type_id` is null then points at its type, with its wording,
  * `updated_at` and `updated_by` as they were. Idempotent: a rerun changes
- * nothing. Writes as the system, in batches.
+ * nothing. A group deleted while it runs is skipped (`onLiveGroups`). Writes as
+ * the system, in batches.
  */
 export const backfill = async () => {
   const db = getDb();
@@ -416,8 +475,7 @@ export const backfill = async () => {
     );
     if (isError(groups)) return groups;
     if (!groups.length) break;
-    const added = await insertRows(
-      undefined,
+    const added = await insertLiveRows(
       groups.flatMap((g) => DEFAULT_SYMPTOMS.map((name) => symptomTypeRow(g.id, name))),
     );
     if (isError(added)) return added;
@@ -464,7 +522,7 @@ export const backfill = async () => {
     if (!entries.length) break;
 
     const rows = new Map<string, ReturnType<typeof symptomTypeRow>>();
-    const pointers: { entryId: string; typeId: string }[] = [];
+    const pointers: Pointer[] = [];
     for (const entry of entries) {
       const name = typeof entry.name === "string" ? symptomName(entry.name) : "";
       if (!name || name.length > SYMPTOM_NAME_MAX) {
@@ -473,9 +531,9 @@ export const backfill = async () => {
       }
       const row = symptomTypeRow(entry.groupId, name);
       if (!rows.has(row.id)) rows.set(row.id, row);
-      if (!entry.symptomTypeId) pointers.push({ entryId: entry.id, typeId: row.id });
+      if (!entry.symptomTypeId) pointers.push({ entryId: entry.id, groupId: entry.groupId, typeId: row.id });
     }
-    const added = await insertRows(undefined, [...rows.values()]);
+    const added = await insertLiveRows([...rows.values()]);
     if (isError(added)) return added;
     summary.history += added;
     const pointed = await fillPointers(pointers);

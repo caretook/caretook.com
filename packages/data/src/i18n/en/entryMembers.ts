@@ -1,0 +1,61 @@
+import { defineNamespace } from "../namespace";
+
+// The people on an entry.
+export const entryMembers = defineNamespace("entryMembers", {
+  // A role's name, on its chips and in the role choice.
+  roles: {
+    going: "Going",
+    driver: "Driver",
+    with: "With",
+    phoneSupport: "Phone support",
+    gave: "Gave",
+    assisted: "Assisted",
+    measured: "Measured",
+  },
+  // Who someone is, when they aren't simply a member by name.
+  person: {
+    you: "{{name}} (you)",
+    unnamed: "Member",
+    former: "Former member",
+    someone: "Someone",
+  },
+  // The timeline's line, a part per role: "Going Mark · Driver Judy". Gave and Measured read as a sentence.
+  line: {
+    role: "{{role}} {{names}}",
+    gave: "Given by {{names}}",
+    measured: "Measured by {{names}}",
+  },
+  add: {
+    label: "Add a person",
+    roles: "Add as",
+    find: "Find a person: {{role}}",
+    placeholder: "Search members or type a name",
+    noMatch: "No members match",
+    none: "No members to add: type a name",
+    typed: "Add “{{name}}” (not in the group)",
+    notSaved: "Couldn't save this entry, so no one was added.",
+  },
+  // A role an event needs someone in: its badge, and the toggles that mark one.
+  need: {
+    open: "{{role}} needed",
+    label: "Needed",
+    notSaved: "Couldn't save this event, so nothing was marked as needed.",
+  },
+  // Taking a role an event needs someone in, and giving it back (each with Undo).
+  claim: {
+    button: "I'll take it",
+    label: "I'll take it: {{role}}",
+    claimed: "You've got it: {{role}}",
+    released: "You gave it up: {{role}}",
+  },
+  // A role that one person holds (Gave, Measured).
+  change: { button: "Change", label: "Change who: {{role}}" },
+  reset: { button: "Reset", label: "Reset who: {{role}}" },
+  remove: {
+    label: "Remove {{name}} ({{role}})",
+    removed: "Removed {{name}}",
+    confirmTitle: "Remove “{{name}}” ({{role}})?",
+    confirmMessage: "This can't be undone.",
+    confirm: "Remove",
+  },
+});

@@ -56,7 +56,7 @@ export type UnsavedLine = {
 
 type Unsaved = (typeof shellPages)["text"]["unsaved"];
 type Kind = keyof Unsaved["changed"];
-type Reason = keyof Unsaved["reason"];
+type Reason = Exclude<keyof Unsaved["reason"], "taken" | "takenBySomeone">;
 
 /** What a table's rows are called in the sentences' keys; an unknown table's is "a change". */
 const KINDS: Partial<Record<string, Kind>> = {
@@ -78,6 +78,8 @@ const KINDS: Partial<Record<string, Kind>> = {
   timeline_entry_todo: "entryTodo",
   tag: "tag",
   record_tag: "recordTag",
+  timeline_entry_member: "entryMember",
+  timeline_entry_need: "entryNeed",
 };
 
 const parseIssues = (issues: string | null): Issue[] => {
@@ -119,6 +121,16 @@ const reasonFor = (code: string, hasIssues: boolean): Reason | null => {
 const messages = (issues: Issue[], words: Words) =>
   issues.map((i) => messageText(i.message, words.language).replace(/\.$/, "")).join("; ");
 
+/** Whether someone else already holds what a change asked for (`entryMemberService:taken`). */
+const isTaken = (code: string) => code.endsWith(":taken");
+
+/** "Alex Doe already has this": the holder is the server's issue with path `holder`, "Someone" without one. */
+export const takenReason = (issues: readonly Issue[], words: Words = activeWords()) => {
+  const t = words.of(shellPages);
+  const holder = issues.find((i) => i.path === "holder")?.message.trim();
+  return holder ? t("unsaved.reason.taken", { holder }) : t("unsaved.reason.takenBySomeone");
+};
+
 /** "Your change to the medication “Lisinopril” wasn't saved", or "… the medication …" without a label. */
 const lead = (table: string, op: string, label: string | null, words: Words) => {
   const t = words.of(shellPages);
@@ -145,10 +157,12 @@ export const unsavedSentence = (
   words: Words = activeWords(),
 ): string => {
   const t = words.of(shellPages);
+  const what = lead(r.table, r.op, r.label, words);
+  if (isTaken(r.code)) return t("unsaved.because", { what, reason: takenReason(r.issues, words) });
   const problems = messages(r.issues, words);
   const known = reasonFor(r.code, r.issues.length > 0);
   const reason = known ? t(`unsaved.reason.${known}`, { problems }) : problems || t("unsaved.reason.refused");
-  return t("unsaved.because", { what: lead(r.table, r.op, r.label, words), reason });
+  return t("unsaved.because", { what, reason });
 };
 
 /** Whether a line can be sent again: its newest record was set aside (a server fault), not refused. */

@@ -56,6 +56,7 @@ type AccountPageData = {
   canHelp: boolean;
   canDisable: boolean;
   canSetRole: boolean;
+  canDelete: boolean;
   canSetLimit: boolean;
   isSelf: boolean;
   history: { count: number; entries: ReturnType<typeof adminFx.auditEntry>[] } | null;
@@ -75,6 +76,7 @@ export const accountPageData = (
   canHelp: true,
   canDisable: true,
   canSetRole: true,
+  canDelete: true,
   canSetLimit: true,
   isSelf: false,
   history: null,

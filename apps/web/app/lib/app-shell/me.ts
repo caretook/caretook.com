@@ -61,6 +61,8 @@ export type MySettings = Pick<
 > & {
   /** Unset until the person chooses one: the device's own choice stands. */
   language?: Language;
+  /** Set once the person says never to show the install tip again. */
+  installTip?: "never";
 };
 /**
  * A change to some settings. `units` may name only some measures;
@@ -150,6 +152,7 @@ const without = (pending: SettingsChange, sent: SettingsChange): SettingsChange 
   if ("tagsView" in sent && same(left.tagsView, sent.tagsView)) delete left.tagsView;
   if ("easyMode" in sent && same(left.easyMode, sent.easyMode)) delete left.easyMode;
   if ("language" in sent && same(left.language, sent.language)) delete left.language;
+  if ("installTip" in sent && same(left.installTip, sent.installTip)) delete left.installTip;
   if ("daySummary" in sent && same(left.daySummary, sent.daySummary)) delete left.daySummary;
   if (left.setupDismissed && sent.setupDismissed) {
     const sentIds = new Set(sent.setupDismissed);
@@ -345,7 +348,8 @@ const send = async (
   const since = forgotten;
   const abort = new AbortController();
   const answer = async () => {
-    await rpc.me.updatePreferences(queued.change, { signal: abort.signal });
+    const context = { forUser: userId };
+    await rpc.me.updatePreferences(queued.change, { signal: abort.signal, context });
     return "sent" as const;
   };
   try {
@@ -363,18 +367,23 @@ const send = async (
 /**
  * Change some settings: cached and marked pending at once, then sent, after
  * any change made before it. Resolves `"saved"` when the server has them, or
- * `"pending"` when offline or unanswered (the next online `loadSettings` sends
- * them), and at a sign-out that comes before its turn (it's never sent from
- * here). Any other failure rejects with the API's error (use `toActionResult`
- * for a form); a refused change is no longer pending, though the cache keeps
- * it until the next load.
+ * `"pending"` when offline or unanswered, or when the session is lost (the next
+ * online, signed-in `loadSettings` sends them), and at a sign-out that comes
+ * before its turn (it's never sent from here). Any other failure rejects with
+ * the API's error (use `toActionResult` for a form); a refused change is no
+ * longer pending, though the cache keeps it until the next load.
  */
 export const saveSettings = async (userId: string, change: SettingsChange): Promise<"saved" | "pending"> => {
   const queued: Queued = { change, under: readPending(userId) ?? {} };
   writeJson(pendingKey(userId), merge(queued.under, change));
   cacheSettings(userId, change);
-  const outcome = await inOrder(userId, queued, () => send(userId, queued));
-  return outcome === "sent" ? "saved" : "pending";
+  try {
+    const outcome = await inOrder(userId, queued, () => send(userId, queued));
+    return outcome === "sent" ? "saved" : "pending";
+  } catch (e) {
+    if (isSignedOut(e)) return "pending";
+    throw e;
+  }
 };
 
 /**
@@ -426,7 +435,7 @@ const refresh = async (request: Request, userId: string, sends: boolean) => {
   const read: { landed: SettingsChange } = { landed: {} };
   reading.set(userId, read);
   try {
-    const me = await load(request, rpc.me.get());
+    const me = await load(request, rpc.me.get(undefined, { context: { forUser: userId } }));
     // Signed out meanwhile: the device has forgotten this user's settings.
     if (since !== forgotten) return "offline";
     const copy: SettingsChange = {
@@ -439,6 +448,7 @@ const refresh = async (request: Request, userId: string, sends: boolean) => {
       setupDismissed: me.setupDismissed,
       groupSetup: me.groupSetup,
       language: me.language,
+      installTip: me.installTip,
     };
     cacheSettings(userId, merge(copy, read.landed));
     markKnown(userId);

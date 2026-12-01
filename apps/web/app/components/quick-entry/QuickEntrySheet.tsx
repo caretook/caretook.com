@@ -1,7 +1,7 @@
 import type { RefObject } from "react";
 
 import { useEffect, useRef } from "react";
-import { useLocation } from "react-router";
+import { useLocation, useNavigationType } from "react-router";
 import { Sheet } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useCachedSettings } from "~/lib/app-shell/me";
@@ -15,6 +15,7 @@ import {
 import { QuickEntryBox } from "./QuickEntryBox";
 import { JOT } from "./quickEntryCopy";
 import { focusWhenThere, useQuickEntryShortcut } from "./useQuickEntryShortcut";
+import { isSamePage } from "~/lib/core/samePage";
 import { useQuickEntryReads } from "./useQuickEntryReads";
 import { useQuickEntryWarm } from "./useQuickEntryWarm";
 
@@ -26,9 +27,11 @@ import { useQuickEntryWarm } from "./useQuickEntryWarm";
 // (`useOfferQuickEntry`): the shortcut works only where the button shows.
 
 /**
- * The quick entry sheet: the same `QuickEntryBox` as the timeline's, with
- * its own Undo, so it stays open after Save; Escape, Close or a tap outside
- * close it, and so does going to another page (the box's Edit, a draft).
+ * The quick entry sheet: the same `QuickEntryBox` as the timeline's. Save
+ * closes it, with Undo for the line as a toast (a due pass's one tap doesn't:
+ * its Undo is the box's); Escape, Close or a tap outside close it too, and so
+ * does going to another page (the box's Edit, a draft), but not the page under
+ * it being renamed (`isSamePage`: a new entry's first save).
  * Readers get it too: their lines show no Save (the box's role rule).
  * `/` and Cmd/Ctrl+K open it (`useQuickEntryShortcut`); from any opener it
  * opens with the box focused, in the opener's own handler (`openQuickEntry`),
@@ -48,12 +51,14 @@ export function QuickEntrySheet() {
   const keys = useQuickEntryOffered();
   const field = useRef<HTMLTextAreaElement>(null);
   const warm = useQuickEntryWarm(shown);
-  const { pathname } = useLocation();
-  const opened = useRef(pathname);
+  const location = useLocation();
+  const action = useNavigationType();
+  const opened = useRef(location.pathname);
   useEffect(() => {
-    if (pathname !== opened.current) closeQuickEntry();
-    opened.current = pathname;
-  }, [pathname]);
+    if (location.pathname !== opened.current && !isSamePage(opened.current, location, action))
+      closeQuickEntry();
+    opened.current = location.pathname;
+  }, [location, action]);
   // Every opener focuses the box in its own handler (`openQuickEntry`); this
   // catches focus a layer moved after it (React Aria's dialog, on a
   // screen reader's press).
@@ -74,7 +79,13 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
   const reads = useQuickEntryReads(group.id);
   return (
     <Sheet isOpen={shown} onOpenChange={(next) => !next && closeQuickEntry()} title={JOT} placement="center">
-      <QuickEntryBox groupId={group.id} units={units} fieldRef={field} reads={reads} />
+      <QuickEntryBox
+        groupId={group.id}
+        units={units}
+        fieldRef={field}
+        reads={reads}
+        onSaved={closeQuickEntry}
+      />
     </Sheet>
   );
 }

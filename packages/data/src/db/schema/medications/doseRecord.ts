@@ -39,7 +39,7 @@ export type DoseRecordInput = {
   /** Current and stopped medications (not deleted): a stopped one counts up to its stop day. */
   medications: readonly DueMedication[];
   /** The group's passes, deleted ones too. */
-  passes?: readonly Pick<PassLike, "id" | "name" | "time">[];
+  passes?: readonly Pick<PassLike, "id" | "name" | "time" | "timing">[];
   /** Live doses from the day before `from` through `now`, any order. */
   doses: readonly DueDose[];
   /** The group's `medicationChange` entries from two days before `from` on, deleted ones too. */

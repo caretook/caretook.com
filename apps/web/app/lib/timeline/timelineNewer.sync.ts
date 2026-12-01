@@ -1,4 +1,6 @@
 import type { SyncDb } from "~/lib/sync";
+import type { Filled } from "../sync/deviceRow";
+import type { DeviceRow, timelineEntries } from "../sync/schema";
 import type { EntryFilters } from "./timeline.sync";
 import type { NewerWindow } from "./timelineNewer";
 
@@ -7,7 +9,7 @@ import { rowPassLogId } from "~/lib/medications/passLogs";
 import { fromLocalTimestamp, newerEdgeQuery, readRows } from "./timeline.sync";
 import { nextNewerWindow } from "./timelineNewer";
 
-type EdgeRow = { occurred_at: string; kind: string | null; details: string | null };
+type EdgeRow = Filled<DeviceRow<typeof timelineEntries, "occurred_at" | "kind" | "details">, "occurred_at">;
 
 /**
  * Where a jump's window moves next: reads the rows above `before`, a little

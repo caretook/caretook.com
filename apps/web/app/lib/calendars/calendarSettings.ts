@@ -17,7 +17,10 @@ import { rpc } from "../core/rpc";
 // account's settings: `saveCalendarSettings` tries at once, and
 // `loadCalendarSettings` (the page's loader, which reruns when the
 // connection is back) sends what's left before reading the server's copy.
-// Sign-out forgets both (`forgetCalendarSettings`).
+// Sign-out forgets both (`forgetCalendarSettings`); when the server ended the
+// session, what's pending is put back for its owner (lib/auth/keptChanges.ts).
+// What outlives a forgetting leaves that alone: a change the server did take
+// may then be sent again (the last write wins).
 
 export type CalendarSettings = ApiOutputs["calendars"]["settings"]["get"];
 
@@ -205,29 +208,38 @@ const cache = (userId: string, groupId: string, settings: CalendarSettings) => {
   return publish(userId, groupId);
 };
 
+/** How many times `forgetCalendarSettings` has run: what outlives one neither sends, stores nor reads anything more. */
+let forgotten = 0;
+
 /**
  * Change some settings: marked pending at once (and shown, when there's a
  * cached copy), then sent. Resolves `"saved"` when the server has them, or
- * `"pending"` offline (the page's next online load sends them). A refused
- * change (details the owners forbid, say) is dropped and rejects with the
- * API's error.
+ * `"pending"` offline or when the session is lost (the page's next online,
+ * signed-in load sends them). A refused change (details the owners
+ * forbid, say) is dropped and rejects with the API's error.
  */
 export const saveCalendarSettings = async (
   userId: string,
   groupId: string,
   change: CalendarChange,
 ): Promise<"saved" | "pending"> => {
+  const since = forgotten;
   const key = keyOf(userId, groupId);
   writeJson(PENDING_PREFIX + key, mergedChange(readPending(key), change));
   publish(userId, groupId);
   try {
-    const saved = await rpc.calendars.settings.update({ groupId, ...change });
-    clearPending(key, change);
-    cache(userId, groupId, saved);
+    const saved = await rpc.calendars.settings.update(
+      { groupId, ...change },
+      { context: { forUser: userId } },
+    );
+    if (since === forgotten) {
+      clearPending(key, change);
+      cache(userId, groupId, saved);
+    }
     return "saved";
   } catch (e) {
-    if (isNetworkError(e)) return "pending";
-    if (!isSignedOut(e)) {
+    if (isNetworkError(e) || isSignedOut(e)) return "pending";
+    if (since === forgotten) {
       clearPending(key, change);
       publish(userId, groupId);
     }
@@ -237,20 +249,24 @@ export const saveCalendarSettings = async (
 
 /**
  * Send what's pending. A consent to a wording the server has moved past is
- * dropped, and the rest of the change is still sent.
+ * dropped, and the rest of the change is still sent. Forgotten meanwhile, it
+ * changes nothing more.
  */
-const sendPending = async (key: string, groupId: string, pending: CalendarChange): Promise<void> => {
+const sendPending = async (userId: string, groupId: string, pending: CalendarChange): Promise<void> => {
+  const key = keyOf(userId, groupId);
+  const since = forgotten;
   try {
-    await rpc.calendars.settings.update({ groupId, ...pending });
-    clearPending(key, pending);
+    await rpc.calendars.settings.update({ groupId, ...pending }, { context: { forUser: userId } });
+    if (since === forgotten) clearPending(key, pending);
   } catch (e) {
+    if (since !== forgotten && e instanceof ORPCError && !isSignedOut(e)) return;
     if (!isConsentOutdated(e)) throw e;
     clearPending(key, {
       detailsConsent: pending.detailsConsent,
       detailsConsentVersion: pending.detailsConsentVersion,
     });
     const rest = withoutConsent(pending);
-    if (rest) await sendPending(key, groupId, rest);
+    if (rest) await sendPending(userId, groupId, rest);
   }
 };
 
@@ -260,7 +276,8 @@ export type LoadedCalendarSettings = { online: boolean; settings: CalendarSettin
  * The page's settings: what's pending is sent first, then the server's copy
  * is read and cached. Without a connection, the device's copy (cached with
  * pending on top), or null when it has none. A lost session goes to sign-in,
- * and a group the member isn't in is a 404 (`load`).
+ * and a group the member isn't in is a 404 (`load`). Forgotten
+ * meanwhile, it answers with nothing.
  */
 export const loadCalendarSettings = async (
   request: Request,
@@ -268,11 +285,15 @@ export const loadCalendarSettings = async (
   groupId: string,
 ): Promise<LoadedCalendarSettings> => {
   const key = keyOf(userId, groupId);
-  const offline = () => ({ online: false, settings: publish(userId, groupId) });
+  const since = forgotten;
+  const offline = () => ({
+    online: false,
+    settings: since === forgotten ? publish(userId, groupId) : null,
+  });
   const pending = readPending(key);
   if (pending) {
     try {
-      await sendPending(key, groupId, pending);
+      await sendPending(userId, groupId, pending);
     } catch (e) {
       if (isNetworkError(e)) return offline();
       if (isSignedOut(e)) throw redirect(signInUrl(request));
@@ -280,9 +301,14 @@ export const loadCalendarSettings = async (
       // Refused (details forbidden since, say): drop it and use the server's copy.
       clearPending(key, pending);
     }
+    if (since !== forgotten) return offline();
   }
   try {
-    const settings = await load(request, rpc.calendars.settings.get({ groupId }));
+    const settings = await load(
+      request,
+      rpc.calendars.settings.get({ groupId }, { context: { forUser: userId } }),
+    );
+    if (since !== forgotten) return offline();
     return { online: true, settings: cache(userId, groupId, settings) };
   } catch (e) {
     if (isNetworkError(e)) return offline();
@@ -292,6 +318,7 @@ export const loadCalendarSettings = async (
 
 /** Forget every cached copy and pending change on this device (sign-out). */
 export const forgetCalendarSettings = () => {
+  forgotten++;
   published.clear();
   try {
     for (const key of Object.keys(localStorage))

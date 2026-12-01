@@ -8,6 +8,14 @@ export const USER_ROLE_NAMES = ["admin", "support", "member"] as const;
 
 export type UserRoleName = (typeof USER_ROLE_NAMES)[number];
 
+/** The global roles that count as staff (what each may do: db/schema/admin/staffRules.ts). */
+export const STAFF_ROLE_NAMES = ["admin", "support"] as const satisfies readonly UserRoleName[];
+export type StaffRoleName = (typeof STAFF_ROLE_NAMES)[number];
+
+/** Whether any of `roleNames` (an AuthUser's, or a session user's role) is a staff role. */
+export const isStaff = (roleNames: readonly string[] | null | undefined) =>
+  !!roleNames?.some((role) => STAFF_ROLE_NAMES.some((staff) => staff === role));
+
 export const ROLES = [
   {
     name: "admin",

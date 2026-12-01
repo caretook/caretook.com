@@ -8,9 +8,14 @@ import { useText } from "~/lib/i18n/useText";
 import { rpc } from "~/lib/core/rpc";
 import { failedSave } from "../api";
 
-/** `timeline.symptomTypes.replace`, as a result: offline it says it needs a connection. */
-const replaceSymptom = (groupId: string, id: string, replacementId: string): Promise<ActionResult> =>
-  rpc.timeline.symptomTypes.replace({ groupId, id, replacementId }).then(
+/** `timeline.symptomTypes.replace` as `forUser`, as a result: offline it says it needs a connection. */
+const replaceSymptom = (
+  forUser: string,
+  groupId: string,
+  id: string,
+  replacementId: string,
+): Promise<ActionResult> =>
+  rpc.timeline.symptomTypes.replace({ groupId, id, replacementId }, { context: { forUser } }).then(
     () => ({ ok: true }),
     (e: unknown) => failedSave(e),
   );
@@ -26,11 +31,14 @@ const replaceSymptom = (groupId: string, id: string, replacementId: string): Pro
  * syncs back.
  */
 export function DeleteSymptomDialog({
+  userId,
   symptom,
   others,
   open,
   onClose,
 }: {
+  /** The user the page was loaded for, whom a change names. */
+  userId: string;
   /** The symptom, its name as shown, and how many live entries use it. */
   symptom: { id: string; name: string; entries: number };
   /** The group's other active symptoms, A to Z, by their shown names: what takes its place. */
@@ -56,7 +64,7 @@ export function DeleteSymptomDialog({
     if (!into || busy) return;
     setError(null);
     setBusy(true);
-    const res = await replaceSymptom(group.id, symptom.id, into.id);
+    const res = await replaceSymptom(userId, group.id, symptom.id, into.id);
     setBusy(false);
     if (res.ok) close();
     else setError(res.error);

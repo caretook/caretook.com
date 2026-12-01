@@ -5,6 +5,7 @@ import { page, userEvent } from "vitest/browser";
 import * as settingsLayout from "../layout/route";
 import { NAME_REQUIRED } from "./NameCard";
 import * as account from "./route";
+import { OTHER_USER, switchableUser, switchSession } from "./sessionWorld";
 import { apiCalls, refusal } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { TEST_USER } from "../../../../../test/fixtures";
@@ -82,5 +83,35 @@ describe("the Name card", () => {
     await save();
     await expect.element(card().getByRole("alert")).toBeVisible();
     await expect.element(field()).toHaveValue("Casey Example");
+  });
+});
+
+describe("the cookie someone else's now, in a tab that hasn't checked", () => {
+  test("saving changes nobody's name, and keeps the text", async () => {
+    const { calls, api } = server();
+    const framed = { route: ROUTES, url: "/app/settings/account", api, connected: true, frame: true };
+    await renderWithDevice(framed);
+    await userEvent.fill(field(), "Casey Example");
+    const { refused } = switchSession();
+    await save();
+    await expect.element(card().getByRole("alert")).toBeVisible();
+    expect(refused).toContain("me.setName");
+    expect(calls.of("me.setName")).toEqual([]);
+    expect(card().getByRole("status").elements()).toHaveLength(0);
+    await expect.element(field()).toHaveValue("Casey Example");
+    await expect.element(accountMenu(TEST_USER.name)).toBeVisible();
+  });
+
+  test("once a load learns of them, the text typed before isn't in their field", async () => {
+    const { calls, api } = server();
+    const { user, learn } = switchableUser();
+    const wide = { route: ROUTES, url: "/app/settings/account", api, connected: true, width: 1024 };
+    await renderWithDevice({ ...wide, user });
+    await userEvent.fill(field(), "Casey Example");
+    switchSession();
+    learn();
+    await userEvent.click(page.getByCss("nav[data-settings-nav] a[href$='/account']"));
+    await expect.element(field()).toHaveValue(OTHER_USER.name);
+    expect(calls.of("me.setName")).toEqual([]);
   });
 });

@@ -32,7 +32,9 @@ export const errors = defineNamespace("errors", {
       emailMismatch: "Use the email address the invitation was sent to",
       accountExists: "An account with this email already exists. Sign in instead.",
       weakPassword: "Use at least 12 characters",
+      breachedPassword: "This password has appeared in a data breach. Choose a different one.",
     },
+    twoFactor: { required: "Turn on two-factor sign-in in your account settings to do this" },
     calendarSettingService: {
       notMember: "Care group not found",
       invalid: "These calendar settings can't be saved as they are",
@@ -51,6 +53,8 @@ export const errors = defineNamespace("errors", {
       badState: "That Google sign-in has expired or isn't yours. Try Connect again.",
       notConnected: "Google Calendar isn't connected for this group",
       noRefreshToken: "Google didn't give Caretook lasting access. Try Connect again.",
+      otherAccount:
+        "That Google account isn't the one connected here, or its calendar is gone. Disconnect, then connect again.",
     },
     careGroupService: {
       notFound: "Care group not found",
@@ -246,6 +250,13 @@ export const errors = defineNamespace("errors", {
       entryNotFound: "That entry is gone. It may have been deleted.",
       wrongRole: "That role doesn't fit this kind of entry",
       notMember: "That person isn't in this care group",
+      taken: "Someone else already has this",
+      notNeeded: "Nobody is needed for this anymore",
+    },
+    entryNeedService: {
+      invalid: "The need on the event is invalid",
+      entryNotFound: "That event is gone. It may have been deleted.",
+      wrongRole: "That role can't be needed on this kind of entry",
     },
   },
   validation: {

@@ -1,12 +1,14 @@
 import type { DeviceRoute } from "../../../../../test/device";
 
 import { ERRORS } from "@caretook/data/errors";
+import { common } from "@caretook/data/i18n";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import * as settingsLayout from "../layout/route";
 import { DELETE_OFFLINE, deleteWaiting } from "./DeleteAccountCard";
 import * as account from "./route";
+import { sessionOf, switchSession } from "./sessionWorld";
 import { BLOCKERS_FAILED, DELETE_UNANSWERED } from "./useDeleteAccount";
 import { apiCalls, refusal } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
@@ -24,20 +26,22 @@ const URL_PATH = "/app/settings/account";
 /** The page, and a /sign-out that records its posts. */
 const routes = () => {
   const posts: string[] = [];
+  const named: unknown[] = [];
   const list: DeviceRoute[] = [
     { path: "/app/settings", module: settingsLayout, children: [{ path: URL_PATH, module: account }] },
     {
       path: "/sign-out",
       module: {
-        clientAction: ({ request }: { request: Request }) => {
+        clientAction: async ({ request }: { request: Request }) => {
           posts.push(request.method);
+          named.push((await request.formData()).get("userId"));
           return null;
         },
         default: () => <p>Signed out</p>,
       },
     },
   ];
-  return { list, posts };
+  return { list, posts, named };
 };
 
 const LOST = () => {
@@ -64,23 +68,22 @@ const open = async ({
   remove = () => ({ userId: TEST_USER.id }),
   connected = true,
   waiting = 0,
+  session = () => sessionOf(TEST_USER),
 }: {
   blockers?: () => unknown;
   remove?: () => unknown;
   connected?: boolean;
   waiting?: number;
+  session?: () => unknown;
 } = {}) => {
   const calls = apiCalls();
-  const { list, posts } = routes();
+  const { list, posts, named } = routes();
   const api = calls.record({
     "me.get": () => ({ id: TEST_USER.id, avatar: { color: null, icon: null } }),
     "account.deleteBlockers": blockers,
     "account.delete": remove,
     // A check of the session finds it still there.
-    "/api/auth/get-session": () => ({
-      session: { id: "session-fictional", userId: TEST_USER.id },
-      user: { ...TEST_USER, emailVerified: true },
-    }),
+    "/api/auth/get-session": session,
   });
   const device = await renderWithDevice({ route: list, url: URL_PATH, api, connected });
   for (let i = 0; i < waiting; i++)
@@ -90,7 +93,7 @@ const open = async ({
       [crypto.randomUUID(), TEST_GROUP.id, TEST_RECIPIENT.id, `Fictional note ${i}`],
     );
   await device.settle();
-  return { device, calls, posts };
+  return { device, calls, posts, named };
 };
 
 const card = () => page.getByRole("region", { name: "Delete my account" });
@@ -150,13 +153,14 @@ describe("the Delete my account card", () => {
   });
 
   test("the right email, whatever its capitals, deletes the account once and then signs out", async () => {
-    const { calls, posts, device } = await open();
+    const { calls, posts, named, device } = await open();
     await ask();
     const typed = ` ${TEST_USER.email.toUpperCase()} `;
     await typeEmail(typed);
     await userEvent.click(confirmButton());
     await expect.poll(() => posts).toEqual(["POST"]);
     expect(calls.of("account.delete")).toEqual([{ confirmEmail: typed }]);
+    await expect.poll(() => named).toEqual([TEST_USER.id]);
     await expect.poll(() => device.location()).toBe("/sign-out");
   });
 
@@ -167,6 +171,13 @@ describe("the Delete my account card", () => {
     await typeEmail(TEST_USER.email);
     await userEvent.click(confirmButton());
     await expect.poll(() => posts).toEqual(["POST"]);
+  });
+
+  test("the page's Sign out names the user it was loaded for", async () => {
+    const { posts, named } = await open();
+    await userEvent.click(page.getByRole("button", { name: "Sign out" }));
+    await expect.poll(() => named).toEqual([TEST_USER.id]);
+    expect(posts).toEqual(["POST"]);
   });
 
   test("a staff account's refusal shows its message and signs nobody out", async () => {
@@ -209,6 +220,20 @@ describe("the Delete my account card", () => {
     expect(posts).toEqual([]);
   });
 
+  test("a retry with nobody signed in signs out; one that can't tell doesn't", async () => {
+    const { posts } = await open({
+      remove: inTurn(LOST, SIGNED_OUT),
+      session: inTurn(LOST, LOST, () => null),
+    });
+    await confirmDelete();
+    await expect.element(alert()).toHaveTextContent(DELETE_UNANSWERED);
+    await confirmDelete();
+    await expect.element(alert()).toHaveTextContent(common.text.errors.signedOut);
+    expect(posts).toEqual([]);
+    await confirmDelete();
+    await expect.poll(() => posts).toEqual(["POST"]);
+  });
+
   test("a failed check of the groups offers another try", async () => {
     await open({ blockers: inTurn(LOST, () => []) });
     await expect.element(card().getByText(BLOCKERS_FAILED)).toBeVisible();
@@ -235,5 +260,45 @@ describe("the Delete my account card", () => {
     device.connect(true);
     await expect.element(deleteButton()).toBeEnabled();
     await expect.element(card().getByText(DELETE_OFFLINE)).not.toBeInTheDocument();
+  });
+});
+
+describe("the cookie someone else's now, in a tab that hasn't checked", () => {
+  test("deleting is refused: their account is never deleted, nobody's signed out or wiped", async () => {
+    const { calls, posts } = await open();
+    await expect.element(deleteButton()).toBeVisible();
+    const { refused, asked } = switchSession({ answered: 0 });
+    await confirmDelete();
+    await expect.element(alert()).toHaveTextContent(common.text.errors.signedOut);
+    await expect.element(deleteButton()).toBeEnabled();
+    expect(refused).toContain("account.delete");
+    expect(calls.of("account.delete")).toEqual([]);
+    expect(posts).toEqual([]);
+    expect(asked()).toBe(1);
+  });
+
+  test("a retry after a lost answer doesn't sign them out or wipe their copy", async () => {
+    const { calls, posts } = await open({ remove: LOST });
+    await confirmDelete();
+    await expect.element(alert()).toHaveTextContent(DELETE_UNANSWERED);
+    const { refused, asked } = switchSession({ answered: 1 });
+    await confirmDelete();
+    await expect.element(alert()).toHaveTextContent(common.text.errors.signedOut);
+    await expect.element(deleteButton()).toBeEnabled();
+    expect(refused).toContain("account.delete");
+    expect(calls.of("account.delete")).toHaveLength(1);
+    expect(posts).toEqual([]);
+    // Asked before deciding, then by the check that shows whose session it is.
+    expect(asked()).toBe(2);
+  });
+
+  test("the groups in their way aren't read or shown", async () => {
+    const { device, calls } = await open({ blockers: () => BLOCKERS, connected: false });
+    const { refused } = switchSession();
+    device.connect(true);
+    await expect.element(card().getByText(BLOCKERS_FAILED)).toBeVisible();
+    expect(refused).toContain("account.deleteBlockers");
+    expect(calls.of("account.deleteBlockers")).toEqual([]);
+    expect(card().getByRole("link").elements()).toHaveLength(0);
   });
 });

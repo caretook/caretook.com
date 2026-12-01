@@ -18,6 +18,7 @@ export default {
       menu: "Grupos de cuidado",
       choose: "Cambiar de grupo de cuidado",
       new: "Nuevo grupo de cuidado",
+      finishSetup: "Terminar la configuración",
       profile: "Perfil de {{name}}",
       periods: "Períodos de cuidado",
       settings: "Configuración del grupo",
@@ -69,6 +70,12 @@ export default {
       ready: "Hay una nueva versión lista",
       reload: "Recargar",
     },
+    install: {
+      prompt: "¿Quieres poner Caretook en tu pantalla de inicio?",
+      ios: "Pon Caretook en tu pantalla de inicio: toca Compartir y luego Agregar a inicio.",
+      install: "Instalar",
+      never: "No volver a mostrar",
+    },
     pull: {
       pull: "Desliza hacia abajo para actualizar",
       release: "Suelta para actualizar",
@@ -87,12 +94,17 @@ export default {
     },
     undoFailed: "No pudimos deshacerlo. Vuelve a intentarlo.",
     nudge: {
-      help: "¿Quieres ayuda para empezar?",
-      entry: "¿Quieres agregar un primer registro a la cronología?",
-      invite: "¿Quieres invitar a alguien a ayudar?",
+      help: {
+        providers: "¿Quieres agregar a los profesionales que ayudan con el cuidado de {{name}}?",
+        profile: "¿Quieres agregar las alergias y afecciones de {{name}}?",
+        medications: "¿Quieres agregar los medicamentos de {{name}}?",
+        period: "¿Quieres indicar dónde se está cuidando a {{name}}?",
+      },
+      entry: "¿Quieres anotar tu primer registro con Jot?",
+      invite: "¿Quieres invitar a alguien a ayudar con el cuidado de {{name}}?",
       connect: "¿Quieres conectar tu asistente de IA?",
-      contact:
-        "¿Quieres agregar tus datos de contacto para que otras personas del grupo puedan comunicarse contigo?",
+      contact: "¿Cómo pueden comunicarse contigo las demás personas?",
+      contactAlone: "¿Quieres agregar cómo pueden comunicarse contigo?",
       open: "Abrir",
       never: "No volver a preguntar",
     },

@@ -4,18 +4,28 @@ import { useState } from "react";
 import { useFetcher } from "react-router";
 import { SettingsCard } from "~/components/settings";
 import { Message, ToggleField } from "~/components/ui";
+import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
 
 export const DETAILS_OUTSIDE_EXPLAINED =
   "Members can choose to include titles, places and providers in their own reminder emails, calendar feeds and Google Calendar. Turn this off to keep what leaves Caretook generic for everyone.";
 
 /**
  * The owners' "Details outside Caretook" switch (calendars):
- * online, through `calendars.group.setDetailsAllowed`. `allowed` is the
+ * online, through `calendars.group.setDetailsAllowed`, as `userId` (the user
+ * the page was loaded for). `allowed` is the
  * device's copy (live); the choice shows while it saves and until the
  * group's row syncs back, and a refused change shows what's saved with the
  * reason. Offline it's a status line.
  */
-export function DetailsOutsideCard({ allowed, editable }: { allowed: boolean; editable: boolean }) {
+export function DetailsOutsideCard({
+  userId,
+  allowed,
+  editable,
+}: {
+  userId: string;
+  allowed: boolean;
+  editable: boolean;
+}) {
   const fetcher = useFetcher<ActionResult>();
   const busy = fetcher.state !== "idle";
   const failed = !busy && fetcher.data?.ok === false ? fetcher.data.error : null;
@@ -26,7 +36,10 @@ export function DetailsOutsideCard({ allowed, editable }: { allowed: boolean; ed
 
   const send = (on: boolean) => {
     setWanted(on);
-    void fetcher.submit({ intent: "detailsOutside", allowed: on ? "on" : "off" }, { method: "post" });
+    void fetcher.submit(
+      { intent: "detailsOutside", allowed: on ? "on" : "off", [FOR_USER_FIELD]: userId },
+      { method: "post" },
+    );
   };
 
   return (

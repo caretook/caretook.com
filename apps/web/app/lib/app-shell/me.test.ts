@@ -287,6 +287,31 @@ describe("the language", () => {
   });
 });
 
+describe("never showing the install tip", () => {
+  it("saved offline, is pending and read back at once", async () => {
+    expect(cachedSettings(USER).installTip).toBeUndefined();
+    api.updatePreferences.mockRejectedValue(offline());
+    expect(await saveSettings(USER, { installTip: "never" })).toBe("pending");
+    expect(pending()).toEqual({ installTip: "never" });
+    expect(cachedSettings(USER).installTip).toBe("never");
+  });
+
+  it("once sent, is no longer pending, and still read back", async () => {
+    api.updatePreferences.mockResolvedValue({});
+    expect(await saveSettings(USER, { installTip: "never" })).toBe("saved");
+    expect(sent()).toEqual([{ installTip: "never" }]);
+    expect(pending()).toBeNull();
+    expect(cachedSettings(USER).installTip).toBe("never");
+  });
+
+  it("said on another device, reaches this one's cache with the server's answer", async () => {
+    api.get.mockResolvedValue({ ...serverSettings("rows"), installTip: "never" });
+    expect((await loadSettings(request, USER)).installTip).toBe("never");
+    expect(cached()).toMatchObject({ installTip: "never" });
+    expect(pending()).toBeNull();
+  });
+});
+
 describe("settingsKnown", () => {
   it("is unknown with no cache until the server answers, then says so", async () => {
     expect(settingsKnown(USER)).toBe(false);
@@ -638,11 +663,18 @@ describe("the order of sends", () => {
     expect(pending()).toBeNull();
   });
 
-  it("a lost session still rejects and keeps the change pending", async () => {
-    const lost = new ORPCError("UNAUTHORIZED");
-    api.updatePreferences.mockRejectedValueOnce(lost);
-    await expect(saveSettings(USER, CARDS)).rejects.toBe(lost);
+  it("a lost session keeps the change pending, and says so as offline does", async () => {
+    api.updatePreferences.mockRejectedValueOnce(new ORPCError("UNAUTHORIZED"));
+    expect(await saveSettings(USER, CARDS)).toBe("pending");
     expect(pending()).toEqual(CARDS);
+    expect(cachedSettings(USER).timelineView).toBe("cards");
+
+    // After the next sign-in it's sent.
+    api.updatePreferences.mockResolvedValue({});
+    api.get.mockResolvedValue(serverSettings("cards"));
+    await loadSettings(request, USER);
+    await vi.waitFor(() => expect(pending()).toBeNull());
+    expect(sent()).toEqual([CARDS, CARDS]);
   });
 
   it.each(["before", "after"])("shows the newer value when me.get answers %s its save", async (when) => {

@@ -8,10 +8,11 @@ import type {
 } from "@caretook/data/schema";
 
 import { MEDICATION_FORMS, PROVIDER_TYPES } from "@caretook/data/schema";
+import { syncUserId } from "../sync";
 
 // What quick entry's Edit hands the usual sheets: a draft in history state
-// (never in the URL), which the add sheet and the Dose sheet start from.
-// Pure; web:unit tests it.
+// (never in the URL), which the add sheets and the Dose sheet start from.
+// web:unit tests it.
 
 /** A symptom or vital the add sheet starts from (history state, so nothing is in the URL). */
 export type EntryDraft = {
@@ -32,8 +33,20 @@ export type DoseDraft = {
 /** The history state key both sheets read their draft from. */
 export const QUICK_ENTRY_DRAFT = "quickEntryDraft";
 
+/** Whose draft it is: history outlives a session, and the next person's Back reaches it. */
+const DRAFT_OWNER = "quickEntryDraftOwner";
+
+/** The history state that opens a draft, for the person whose copy is open. */
+export const draftState = (
+  draft: EntryDraft | DoseDraft | EventDraft | TodoDraft | NewMedicationDraft | NewProviderDraft,
+) => ({ [QUICK_ENTRY_DRAFT]: draft, [DRAFT_OWNER]: syncUserId() });
+
+/** The state's draft, if it's the person's whose copy is open. */
 const draftOf = <T>(state: unknown): T | null =>
-  typeof state === "object" && state !== null && QUICK_ENTRY_DRAFT in state
+  typeof state === "object" &&
+  state !== null &&
+  QUICK_ENTRY_DRAFT in state &&
+  ((state as Record<string, unknown>)[DRAFT_OWNER] ?? null) === syncUserId()
     ? ((state as Record<string, unknown>)[QUICK_ENTRY_DRAFT] as T)
     : null;
 
@@ -56,6 +69,8 @@ export const doseDraftFrom = (state: unknown) => {
  */
 export type EventDraft = {
   kind: "event";
+  /** The event's id once saved, made here: another draft at the same URL is another page. None: the page's own. */
+  id?: string;
   title: string;
   occurredAt: string;
   allDay: boolean;
@@ -68,6 +83,7 @@ export type EventDraft = {
 /** The draft for a quick entry event (an `addEvent` action). */
 export const eventDraftFor = (action: ActionOf<"addEvent">): EventDraft => ({
   kind: "event",
+  id: crypto.randomUUID(),
   title: action.title,
   occurredAt: action.occurredAt,
   allDay: !!action.allDay,
@@ -76,6 +92,7 @@ export const eventDraftFor = (action: ActionOf<"addEvent">): EventDraft => ({
   timeZone: action.timeZone,
 });
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const isStrings = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((v) => typeof v === "string");
 
@@ -83,12 +100,13 @@ const isStrings = (value: unknown): value is string[] =>
 export const eventDraftFrom = (state: unknown): EventDraft | null => {
   const draft = draftOf<Partial<Record<keyof EventDraft, unknown>>>(state);
   if (!draft || typeof draft !== "object" || draft.kind !== "event") return null;
-  const { title, occurredAt, allDay, place, providerIds, timeZone } = draft;
+  const { id, title, occurredAt, allDay, place, providerIds, timeZone } = draft;
   if (typeof title !== "string" || typeof occurredAt !== "string" || Number.isNaN(Date.parse(occurredAt)))
     return null;
   if (typeof timeZone !== "string" || !isStrings(providerIds)) return null;
   return {
     kind: "event",
+    ...(typeof id === "string" && UUID.test(id) && { id }),
     title,
     occurredAt,
     allDay: allDay === true,
@@ -102,6 +120,54 @@ const text = (value: unknown) => (typeof value === "string" ? value : "");
 const textOrNull = (value: unknown) => (typeof value === "string" && value.trim() ? value : null);
 const oneOf = <T extends string>(options: readonly T[], value: unknown): T | null =>
   (options as readonly unknown[]).includes(value) ? (value as T) : null;
+
+/** A todo the add-todo sheet starts from (`todos/new`). */
+export type TodoDraft = {
+  kind: "todo";
+  title: string;
+  assigneeId: string | null;
+  dueOn: string | null;
+  dueTime: string | null;
+  providerId: string | null;
+  medicationId: string | null;
+  eventId: string | null;
+  /** RRULE text; the sheet ignores one that doesn't parse. */
+  repeatRule: string | null;
+};
+
+/** The draft for a quick entry todo (an `addTodo` action). */
+export const todoDraftFor = (action: ActionOf<"addTodo">): TodoDraft => ({
+  kind: "todo",
+  title: action.title,
+  assigneeId: action.assigneeId ?? null,
+  dueOn: action.dueOn ?? null,
+  dueTime: action.dueTime ?? null,
+  providerId: action.providerId ?? null,
+  medicationId: action.medicationId ?? null,
+  eventId: action.eventId ?? null,
+  repeatRule: action.repeatRule ?? null,
+});
+
+const matching = (pattern: RegExp, value: unknown) =>
+  typeof value === "string" && pattern.test(value) ? value : null;
+
+/** The add-todo sheet's draft from its history state, if quick entry opened it (anything malformed is dropped). */
+export const todoDraftFrom = (state: unknown): TodoDraft | null => {
+  const draft = draftOf<Record<string, unknown>>(state);
+  if (!draft || typeof draft !== "object" || draft.kind !== "todo" || typeof draft.title !== "string")
+    return null;
+  return {
+    kind: "todo",
+    title: draft.title,
+    assigneeId: textOrNull(draft.assigneeId),
+    dueOn: matching(/^\d{4}-\d{2}-\d{2}$/, draft.dueOn),
+    dueTime: matching(/^\d{2}:\d{2}$/, draft.dueTime),
+    providerId: textOrNull(draft.providerId),
+    medicationId: textOrNull(draft.medicationId),
+    eventId: textOrNull(draft.eventId),
+    repeatRule: textOrNull(draft.repeatRule),
+  };
+};
 
 /**
  * The Add medication sheet's draft from its history state, if quick entry

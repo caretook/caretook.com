@@ -1,4 +1,5 @@
 import type { EntryMedication } from "./medicationEntries";
+import type { DeviceRow, medications } from "../sync/schema";
 import type { EntryFilters, LocalQuery } from "../timeline/timeline.sync";
 
 import { useMemo } from "react";
@@ -9,12 +10,7 @@ import { entryWindow, fromLocalTimestamp, historyWindow } from "../timeline/time
 // changes, and the Dose sheet's choices. Local reads for `useLiveQuery` and
 // loaders; the writes are `medications.ts`'s (`logDose`, `updateDose`).
 
-export type EntryMedicationRow = {
-  id: string;
-  name: string | null;
-  strength: string | null;
-  deleted_at: string | null;
-};
+export type EntryMedicationRow = DeviceRow<typeof medications, "id" | "name" | "strength" | "deleted_at">;
 
 /**
  * The medications the timeline's doses and changes name, deleted ones too (a
@@ -71,11 +67,7 @@ export function useTimelineMedications(
   return { medicationOf, rows };
 }
 
-export type DoseChoiceRow = {
-  id: string;
-  name: string | null;
-  strength: string | null;
-  dose: string | null;
+export type DoseChoiceRow = DeviceRow<typeof medications, "id" | "name" | "strength" | "dose"> & {
   last_given: string | null;
 };
 

@@ -1,5 +1,5 @@
 import type { Route } from "./+types/route";
-import type { ActionResult } from "~/lib/core/api";
+import type { Answered } from "../../../settings/account/refusedFor";
 import type { MemberDetailRow } from "~/lib/care-groups/members.sync";
 import type { InviteActionResult } from "./inviteApi";
 import type { LinkActionResult } from "./linkApi";
@@ -16,8 +16,9 @@ import { sessionContext } from "~/lib/auth/session";
 import { sharingFromForm } from "~/lib/profiles/memberContact";
 import { memberDetailsQuery, waitForMembershipGone } from "~/lib/care-groups/members.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
-import { failedSave, loadRecipientProfile } from "../api";
+import { failedSaveFor, loadRecipientProfile } from "../api";
 import { MEMBER_ROLES, NEEDS_CONNECTION } from "../groupSettings";
+import { asShownTo, FOR_USER_FIELD } from "./forUser";
 import { inviteAction, isInviteIntent, loadInvites } from "./inviteApi";
 import { emailInviteRoles } from "./invites";
 import { InviteButton } from "./InviteSheet";
@@ -51,17 +52,19 @@ export { shouldRevalidate } from "../api";
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   const { groupId } = params;
   const group = getGroup(context);
-  const { db } = context.get(sessionContext);
+  const { db, user } = context.get(sessionContext);
   const members = await readRows<MemberDetailRow>(db, memberDetailsQuery(groupId));
-  const { online } = await loadRecipientProfile(request, groupId);
+  const { online } = await loadRecipientProfile(request, groupId, user.id);
   const [invites, { links, requests, inviteOptions }, myContact, statuses] = await Promise.all([
-    loadInvites(groupId, group.role, online),
-    loadLinksAndRequests(groupId, group.role, online),
-    online ? load(request, rpc.me.contact()).catch(offlineIsNull) : null,
-    loadMemberStatuses(groupId, group.role, online),
+    loadInvites(request, user.id, groupId, group.role, online),
+    loadLinksAndRequests(request, user.id, groupId, group.role, online),
+    online
+      ? load(request, rpc.me.contact(undefined, { context: { forUser: user.id } })).catch(offlineIsNull)
+      : null,
+    loadMemberStatuses(request, user.id, groupId, group.role, online),
   ]);
   return {
-    userId: db.userId,
+    userId: user.id,
     groupId,
     members,
     online,
@@ -80,33 +83,39 @@ const offlineIsNull = (e: unknown) => {
   throw e;
 };
 
+/**
+ * Every change is made as the user the page was shown to, not the session's:
+ * its check may have found someone else since.
+ */
 export async function clientAction({
   request,
   params,
   context,
-}: Route.ClientActionArgs): Promise<ActionResult | InviteActionResult | LinkActionResult> {
+}: Route.ClientActionArgs): Promise<Answered | InviteActionResult | LinkActionResult> {
   const { groupId } = params;
   const form = await request.formData();
   const intent = formString(form, "intent");
   if (isInviteIntent(intent)) return inviteAction(intent, form, groupId, getGroup(context).role);
   if (isLinkIntent(intent)) return linkAction(intent, form, groupId, getGroup(context).role);
+  const forUser = formString(form, FOR_USER_FIELD);
+  const named = asShownTo(form);
   try {
     if (intent === "changeRole") {
       const chosen = formString(form, "role");
       const role = MEMBER_ROLES.find((known) => known === chosen);
       if (!role) return { ok: false, error: "Choose a role.", issues: [] };
-      await rpc.careGroup.changeRole({ groupId, userId: formString(form, "userId"), role });
+      await rpc.careGroup.changeRole({ groupId, userId: formString(form, "userId"), role }, named);
       return { ok: true };
     }
     if (intent === "updateSharing") {
-      await rpc.careGroup.updateMySharing({ groupId, ...sharingFromForm(form) });
+      await rpc.careGroup.updateMySharing({ groupId, ...sharingFromForm(form) }, named);
       return { ok: true };
     }
     if (intent === "removeMember") {
       const userId = formString(form, "userId");
       const { db } = context.get(sessionContext);
-      await rpc.careGroup.removeMember({ groupId, userId });
-      if (userId !== db.userId) return { ok: true };
+      await rpc.careGroup.removeMember({ groupId, userId }, named);
+      if (userId !== forUser) return { ok: true };
       // You left. `/app` reads the local copy, so wait for the group to go
       // from it first (otherwise `/app` would send you straight back here).
       await waitForMembershipGone(db, { groupId, userId });
@@ -114,7 +123,7 @@ export async function clientAction({
     }
     return { ok: false, error: "Unknown action.", issues: [] };
   } catch (e) {
-    return failedSave(e, memberRefusal);
+    return failedSaveFor(e, forUser, memberRefusal);
   }
 }
 
@@ -136,10 +145,26 @@ export default function GroupMembers({ loaderData }: Route.ComponentProps) {
   // Live from the device: a changed role shows without a reload.
   const group = useGroup();
   return (
-    <SettingsPage id="members" title="Members" offlineNotice={online ? undefined : NEEDS_CONNECTION}>
-      <InviteButton myRole={group.role} online={online} enabled={loaderData.inviteOptions.emailInvites} />
-      <CreateLinkButton myRole={group.role} online={online} options={loaderData.inviteOptions} />
-      {online && <JoinRequests requests={loaderData.requests} />}
+    // Another user is another page: nothing typed or loaded for the last one is left in it.
+    <SettingsPage
+      key={userId}
+      id="members"
+      title="Members"
+      offlineNotice={online ? undefined : NEEDS_CONNECTION}
+    >
+      <InviteButton
+        userId={userId}
+        myRole={group.role}
+        online={online}
+        enabled={loaderData.inviteOptions.emailInvites}
+      />
+      <CreateLinkButton
+        userId={userId}
+        myRole={group.role}
+        online={online}
+        options={loaderData.inviteOptions}
+      />
+      {online && <JoinRequests userId={userId} requests={loaderData.requests} />}
       <SettingsCard>
         <Members
           groupId={groupId}
@@ -153,10 +178,10 @@ export default function GroupMembers({ loaderData }: Route.ComponentProps) {
         />
       </SettingsCard>
       {online && emailInviteRoles(group.role).length > 0 && (
-        <PendingInvites invites={loaderData.invites} myRole={group.role} />
+        <PendingInvites userId={userId} invites={loaderData.invites} myRole={group.role} />
       )}
       {online && emailInviteRoles(group.role).length > 0 && (
-        <InviteLinks links={loaderData.links} groupName={group.displayName} />
+        <InviteLinks userId={userId} links={loaderData.links} groupName={group.displayName} />
       )}
     </SettingsPage>
   );

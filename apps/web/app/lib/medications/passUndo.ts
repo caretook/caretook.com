@@ -3,8 +3,10 @@
 // the timeline's medication strip). Quick entry's Save offers the same Undo
 // for a whole line ("Saved 3 entries · Undo"), shown only where it was saved
 // (its `place`). The Schedule tab shows its offers as a toast instead, one
-// dose's too ("Tylenol logged", `doseUndoLabel`). One at a time: a newer
-// offer replaces it.
+// dose's too ("Tylenol logged", `doseUndoLabel`). One is shown at a time: an
+// offer ends at 20 s, or when a newer one comes (`endUndo`). One with other
+// entries (quick entry's line) then leaves the store; one of doses alone is
+// only hidden, and stays a recent action until undone, expired or cleared.
 // A view over the recent-actions store (`lib/app-shell/recentActions.ts`):
 // each offer is a quiet action there (no toast of the store's; its screens
 // show it), its data the offer, so a sheet that closes doesn't take the Undo
@@ -54,8 +56,53 @@ const offerOf = (action: RecentAction): PassUndo | null => {
   return data && offers.has(data) ? data : null;
 };
 
-/** The store's newest offer's action; there is at most one. */
-const currentAction = () => recentActionsSnapshot().find((a) => offerOf(a)) ?? null;
+/** The offers that ended: no line shows them again, though the store may still hold their action. */
+const ended = new WeakSet<PassUndo>();
+/** The newest offer, until it ends. */
+let latest: PassUndo | null = null;
+/** The newest offer, ended or not. */
+let newest: PassUndo | null = null;
+/** Told when an offer is hidden, which the store doesn't see. */
+const endListeners = new Set<() => void>();
+
+/** The action holding this key's offer, or with no key the newest offer's. */
+const offerAction = (key?: string) =>
+  recentActionsSnapshot().find((action) => {
+    const offer = offerOf(action);
+    return offer && (key === undefined || offer.key === key);
+  }) ?? null;
+
+const isLine = (offer: PassUndo) => Boolean(offer.entryIds?.length);
+
+function end(offer: PassUndo) {
+  if (latest === offer) latest = null;
+  if (ended.has(offer)) return;
+  ended.add(offer);
+  const action = offerAction(offer.key);
+  if (!action) return;
+  if (isLine(offer)) {
+    dropAction(action.id);
+    return;
+  }
+  // The snapshot changes though the store didn't.
+  seen = null;
+  endListeners.forEach((listener) => listener());
+}
+
+/**
+ * End an offer (its time up, a newer one made): no line shows it again. With
+ * other entries it leaves the store; of doses alone, its action stays there.
+ */
+export function endUndo(key: string) {
+  const action = offerAction(key);
+  if (action) end(offerOf(action)!);
+}
+
+/** The offer is still in the store: not undone, cleared or forgotten anywhere. */
+export const isOffered = (key: string) => offerAction(key) !== null;
+
+/** No newer offer was made since, and it's still in the store: its toast may stay, even past its time (hovered). */
+export const isStanding = (offer: PassUndo) => offer === newest && isOffered(offer.key);
 
 /**
  * Soft-delete exactly an offer's doses (and quick entry's other entries).
@@ -74,19 +121,40 @@ export async function removeOffered(
   return removeDoses(getSync(), doseIds);
 }
 
+/**
+ * Undo an ended offer's doses: they've stood a while, so the delete is a
+ * recent action of its own ("Dose deleted") that brings them back
+ * (`deleteDoses.ts`, loaded on use).
+ */
+export async function removeRestorable(groupId: string, doseIds: readonly string[]): Promise<UndoResult> {
+  const { removeRestorable: remove } = await import("~/lib/medications/deleteDoses");
+  return remove(groupId, doseIds);
+}
+
+/** The store's Undo of an offer. A line past its time writes nothing: a failure would be listed again. */
+function undoOffer(offer: PassUndo): Promise<UndoResult> {
+  const over = ended.has(offer) || offer.expiresAt <= Date.now();
+  if (!over) return removeOffered(offer.doseIds, offer.entryIds);
+  return isLine(offer) ? Promise.resolve({ ok: true }) : removeRestorable(offer.groupId, offer.doseIds);
+}
+
 /** Offer Undo for a round (or one dose) just logged; returns the offer. */
 export function offerUndo(round: Omit<PassUndo, "key" | "expiresAt">, now = Date.now()): PassUndo {
   const offer: PassUndo = { ...round, key: `${now}-${round.doseIds.join(",")}`, expiresAt: now + UNDO_MS };
-  const previous = currentAction();
-  if (previous) dropAction(previous.id);
+  // First, so the older offer's toast is told it no longer stands (`isStanding`).
+  newest = offer;
+  if (latest) end(latest);
+  latest = offer;
   offers.add(offer);
   recordAction<PassUndo>({
     groupId: offer.groupId,
     label: offer.label,
     data: offer,
     quiet: true,
-    undo: () => removeOffered(offer.doseIds, offer.entryIds),
+    undo: () => undoOffer(offer),
   });
+  // Ends by itself, whether or not a line or toast shows it.
+  setTimeout(() => end(offer), UNDO_MS);
   return offer;
 }
 
@@ -111,25 +179,31 @@ export function undoFor(
     : null;
 }
 
-/** Stop offering Undo (after it's used, or once it expires), dropping it from the store. Only `key`'s, when given. */
+/** Drop an offer from the store (its Undo used): `key`'s, ended or not; with none, the newest. */
 export function clearUndo(key?: string) {
-  const action = currentAction();
-  if (!action || (key && offerOf(action)!.key !== key)) return;
-  dropAction(action.id);
+  const action = offerAction(key);
+  if (action) dropAction(action.id);
 }
 
-export const subscribeUndo = subscribeRecentActions;
+/** Told when the store changes, or an offer in it is hidden. */
+export const subscribeUndo = (listener: () => void) => {
+  const stop = subscribeRecentActions(listener);
+  endListeners.add(listener);
+  return () => {
+    stop();
+    endListeners.delete(listener);
+  };
+};
 
 let seen: readonly RecentAction[] | null = null;
 let snapshot: PassUndo | null = null;
 
-/** The current offer, for `useSyncExternalStore` (the same object until the store changes). */
+/** The offer shown now, none once it ended, for `useSyncExternalStore` (the same object until that changes). */
 export const undoSnapshot = (): PassUndo | null => {
   const all = recentActionsSnapshot();
   if (all !== seen) {
     seen = all;
-    const action = all.find((a) => offerOf(a));
-    snapshot = action ? offerOf(action) : null;
+    snapshot = all.map(offerOf).find((offer) => offer && !ended.has(offer)) ?? null;
   }
   return snapshot;
 };

@@ -227,8 +227,9 @@ fieldset:disabled :is(.input, .select, .textarea) {
    floats over content (in dark that surface, `base-300`, stands out more than
    `base-100`). Its text is `base-content`, stronger on it than the nav's ink.
    In dark a solid `primary` button is under 3:1 on it, so the toast rings
-   each action (--toast-ring, the nav's ink; none in light, where the fills
-   keep 3:1), and focus inside it takes the same ink in dark.
+   each primary action (--toast-ring, the nav's ink; none in light, where the
+   fills keep 3:1, and never on a second action, a ghost button), and focus
+   inside it takes the same ink in dark.
 
    Jot's mark (`JotIcon`, on `JotButton` in the bar and in the corner from
    `sm`): a `primary` disc (--jot-disc), a pale `primary` squiggle
@@ -345,6 +346,44 @@ fieldset:disabled :is(.input, .select, .textarea) {
 @media (width >= 40rem) {
   [data-toast-region] {
     max-width: calc(100vw - 2 * (1.5rem + 3.5rem + 0.5rem + env(safe-area-inset-right, 0px)));
+  }
+}
+
+/* Over an open sheet (`z-50`), the toast rises above it; a menu opened there
+   (React Aria's own, far higher) stays above the toast (B-1325). */
+body:has([data-sheet="overlay"]) [data-toast-region] {
+  z-index: 60;
+}
+
+/* The room a toast takes at a page's end (B-1266): on phones, while one
+   shows, the body gets enough padding for the page's last control to scroll
+   0.5rem above it, and the same is kept clear when focus or a script scrolls
+   something into view. --toast-height is the region's (ToastView measures
+   it); the rest is its offset from the bottom, above, without the keyboard
+   (the visual viewport pans past that), less what the tab bar's spacer
+   already reserves (--tab-bar-height: the same but for its --tab-bar-gap).
+   At the end of the page, so nothing on screen moves as it comes. */
+@media screen and (width < 40rem) {
+  :root:has([data-toast-region]) {
+    --toast-room: calc(var(--toast-height, 0px) + 1.5rem + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: var(--toast-room);
+  }
+  :root:has([data-toast-region]):has([data-tab-bar]) {
+    --toast-room: calc(var(--toast-height, 0px) + 1rem - var(--tab-bar-gap));
+    scroll-padding-bottom: calc(var(--toast-room) + var(--tab-bar-height));
+  }
+  body:has([data-toast-region]) {
+    padding-bottom: var(--toast-room);
+    /* A full sheet fills the screen and scrolls itself; with the tab bar under
+       it, the toast still sits above the bar's place. */
+    --sheet-toast-room: var(--toast-room);
+  }
+  body:has([data-toast-region]):has([data-tab-bar]) {
+    --sheet-toast-room: calc(var(--toast-room) + var(--tab-bar-height));
+  }
+  body:has([data-toast-region]) [data-placement="full"] > [data-sheet="panel"] {
+    padding-bottom: var(--sheet-toast-room);
+    scroll-padding-bottom: var(--sheet-toast-room);
   }
 }
 
@@ -511,6 +550,20 @@ fieldset:disabled :is(.input, .select, .textarea) {
     transition-property: rotate, transform;
     transition-duration: var(--motion);
     transition-timing-function: var(--motion-ease);
+  }
+}
+
+/* daisyUI takes the pointer from an `aria-disabled` button, so a press landed
+   on what's behind it and could move the focus off it. A `<button>` takes the
+   press (its handler ignores it) and shows no hover or press: daisyUI's layers
+   keep its colours, and these are what they leave (a toggle's `OUTLINED` fill
+   is a utility). A link would still go, so links stay as daisyUI has them. */
+button.btn[aria-disabled="true"]:not(:disabled) {
+  pointer-events: auto;
+  cursor: default;
+  translate: none;
+  &.bg-base-100 {
+    background-color: var(--color-base-100);
   }
 }
 

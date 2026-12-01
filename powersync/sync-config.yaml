@@ -164,6 +164,15 @@ streams:
       - >-
         SELECT id, group_id, tag_id, entry_id, todo_id, provider_id, medication_id, created_at, updated_at, created_by, updated_by
         FROM record_tag WHERE group_id IN my_groups
+      # Who each entry was with, and as what: a member or a typed name ('' once
+      # the entry was deleted). Hard deletes.
+      - >-
+        SELECT id, group_id, entry_id, role, user_id, name, created_at, updated_at, created_by, updated_by, claimed
+        FROM timeline_entry_member WHERE group_id IN my_groups
+      # The roles each event needs someone in. Hard deletes.
+      - >-
+        SELECT id, group_id, entry_id, role, created_at, updated_at, created_by, updated_by
+        FROM timeline_entry_need WHERE group_id IN my_groups
 
   # The recipient's sensitive details (phones, email, address, insurance,
   # outside contacts) for owners, admins and caretakers only (WRITER_ROLES in

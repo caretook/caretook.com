@@ -9,13 +9,23 @@ import { SaveRow } from "~/components/settings";
 import { Field } from "~/components/ui";
 import { CONTACT_FIELD } from "~/lib/core/contactForm";
 import { useText } from "~/lib/i18n/useText";
+import { FOR_USER_FIELD } from "../account/refusedFor";
 
 /**
  * Your contact details: phone numbers, a contact email (your sign-in email
  * stays private unless you type it here) and an address. Keyed on the saved
- * values, so a save (or a change on another device) refills the form.
+ * values, so a save (or a change on another device) refills the form, and on
+ * the user, whom a save names: never someone who has signed in since.
  */
-export function ContactForm({ contact, signInEmail }: { contact: ContactValues; signInEmail: string }) {
+export function ContactForm({
+  userId,
+  contact,
+  signInEmail,
+}: {
+  userId: string;
+  contact: ContactValues;
+  signInEmail: string;
+}) {
   const t = useText(settings);
   const fetcher = useFetcher<ActionResult>();
   const busy = fetcher.state !== "idle";
@@ -27,12 +37,13 @@ export function ContactForm({ contact, signInEmail }: { contact: ContactValues; 
 
   return (
     <fetcher.Form
-      key={JSON.stringify(contact)}
+      key={JSON.stringify([userId, contact])}
       method="post"
       noValidate
       className="space-y-3"
       data-contact-form=""
     >
+      <input type="hidden" name={FOR_USER_FIELD} value={userId} />
       <PhoneFields
         initial={contact.phones.length ? contact.phones : undefined}
         issues={issues}

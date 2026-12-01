@@ -3,6 +3,7 @@ import type { Route } from "./+types/route";
 import type { GroupContext } from "~/lib/app-shell/groupContext";
 
 import { common, frame } from "@caretook/data/i18n";
+import { useLayoutEffect } from "react";
 import { isRouteErrorResponse, Link, Outlet, useLocation, useParams, useRouteLoaderData } from "react-router";
 import { Search } from "lucide-react";
 import { FullLogo } from "~/components/brand";
@@ -15,32 +16,49 @@ import { enterApp } from "~/lib/i18n/language";
 import { useSavedLanguage } from "~/lib/i18n/savedLanguage";
 import { useText } from "~/lib/i18n/useText";
 import { isFirstSyncPending } from "~/lib/sync/firstSync";
-import { requireSession, sessionContext } from "~/lib/auth/session";
+import { holdPage, requireSession, sessionContext } from "~/lib/auth/session";
 import { Announcement } from "./Announcement";
 import { GroupMenu } from "./GroupMenu";
+import { LayoutChunk, layoutChunk } from "./layoutChunk";
 import { JotButton } from "./JotButton";
 import { OfflineBanner } from "./OfflineBanner";
 import { PullToRefresh } from "./PullToRefresh";
 import { SectionNav, TabBar } from "./SectionNav";
 import { SyncIndicator } from "./SyncIndicator";
-import { UpdateNotice } from "./UpdateNotice";
 import { useSeveralGroups, useEasyFrame } from "./useEasyFrame";
+import { useUpdateNotice } from "./useUpdateNotice";
+import { TwoFactorNotice } from "./TwoFactorNotice";
 import { UserMenu } from "./UserMenu";
 import { useScrolledDown } from "./useScrolledDown";
 
 // Shared by web + native. Do not export a server `loader` or `action` from /app routes.
 
+/** The install tip's hook (`useInstallTip`), off the first load. */
+const loadInstallTip = layoutChunk((chunks) => chunks.installTip());
+
+/** The run of a save refused because someone else has signed in: its context, which the run after it shares. */
+let refused: unknown;
+
 /**
  * Every /app screen needs a session and the local database: checked once per
  * navigation (or sign-in), then read by every loader, action and middleware
  * below as `context.get(sessionContext)`.
+ *
+ * After a save answered with a 401 (`refusedFor`) the router loads nothing
+ * again, but still runs the middleware for the page, where the session check,
+ * the settings and the setup redirect would replace it and what was typed. So
+ * that run ends at once, loading nothing. Only for the page's own address: a
+ * navigation under way is checked as usual.
  */
 export const clientMiddleware: Route.ClientMiddlewareFunction[] = [
-  async ({ request, context }) => {
+  async ({ request, context }, next) => {
+    if (context === refused && request.url === document.URL) return {};
     const session = await requireSession(request);
     context.set(sessionContext, session);
     // On a new device, the settings fetch runs while the screen's routes load (B-958).
     startSettings(request, session.user.id);
+    const results = Object.values(await next()) as { result?: { init?: ResponseInit } | null }[];
+    if (results.some(({ result }) => result?.init?.status === 401)) refused = context;
   },
 ];
 
@@ -60,7 +78,8 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  * - header `search`: the magnifier that opens the group's search, on group routes;
  * - header `status`: `SyncIndicator`;
  * - header `user`: `UserMenu`;
- * - `announcement`: staff's banner (`Announcement`), when there is one;
+ * - `announcement`: staff's banner (`Announcement`), when there is one, then
+ *   `TwoFactorNotice`, for someone who must turn on two-factor sign-in;
  * - the outlet;
  * - `TabBar` (phones) under the outlet, on group routes, with the Jot circle;
  * - from `sm`, the Jot button fixed lower right (`JotButton place="corner"`:
@@ -68,8 +87,9 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  *   easy frame, where its shortcut works too (`useOfferQuickEntry`, phones
  *   included). Only for a member who can log (`canLog`): a Viewer has no
  *   Jot circle, button or keys;
- * - the toast region (`ToastRegion`, every screen's toasts), and `UpdateNotice`,
+ * - the toast region (`ToastRegion`, every screen's toasts), and `useUpdateNotice`,
  *   which toasts "A new version is ready" when a new service worker waits;
+ * - `InstallTip` (lazy): `useInstallTip`, a toast on how to install the app, on a phone;
  * - `PullToRefresh`: in the installed app, a pull down from the top reloads.
  *
  * The header stays at the top of the screen (fixed, over an in-flow spacer of
@@ -87,7 +107,10 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
 export default function AppLayout({ loaderData }: Route.ComponentProps) {
   const t = useText(frame);
   const { user } = loaderData;
+  // Another person's session, whichever check finds it, replaces this page.
+  useLayoutEffect(() => holdPage(user.id), [user.id]);
   useSavedLanguage(user.id);
+  useUpdateNotice();
   const { groupId } = useParams();
   const { pathname } = useLocation();
   // Easy mode's timeline: only the mark, the sync status and a reduced user menu.
@@ -137,12 +160,13 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
       </header>
       <div data-region="announcement" className="print:hidden">
         <Announcement pathname={pathname} />
+        <TwoFactorNotice key={user.id} user={user} pathname={pathname} />
       </div>
       <OfflineBanner />
       <Outlet />
       {groupFrame && <TabBar groupId={groupFrame} pathname={pathname} jot={quickEntry} />}
       {quickEntry && <JotButton place="corner" />}
-      <UpdateNotice />
+      <LayoutChunk on load={loadInstallTip} props={{ userId: user.id }} />
       <PullToRefresh />
       <ToastRegion />
     </>
@@ -154,6 +178,8 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   const t = useText(frame);
   const shared = useText(common);
+  // In the frame's place: the loader's user is still the first person's behind it.
+  useLayoutEffect(() => holdPage(), []);
   // A new device that hasn't got the group yet (lib/sync/firstSync.ts).
   if (isFirstSyncPending(error)) return <FirstSyncPending />;
   const notFound = isRouteErrorResponse(error) && error.status === 404;

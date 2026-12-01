@@ -1,4 +1,5 @@
-import type { ActionResult } from "~/lib/core/api";
+import type { FieldIssue } from "~/lib/core/api";
+import type { Answered } from "../../settings/account/refusedFor";
 
 import { useCallback, useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -7,6 +8,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { openedFromProfile } from "~/lib/profiles/profileSheetLink";
 import { PROFILE_NEEDS_CONNECTION } from "~/lib/profiles/recipientDisplay";
 import { useSyncState } from "~/lib/sync";
+import { refusedFor } from "../../settings/account/refusedFor";
 
 // The profile's edit sheets are child routes (`profile/basics`, and later
 // slices' `profile/contact`, …): the profile stays mounted underneath. Every
@@ -43,8 +45,24 @@ export function useOnline() {
 /** fetch fails with a TypeError when there's no connection. */
 const isNetworkError = (e: unknown) => e instanceof TypeError;
 
-/** What a save that threw says: "Needs a connection" without one, else the API's error. */
-export const failedProfileSave = (e: unknown): ActionResult => {
+/** The field that names the user the sheet was shown to (`SheetButtons`), whom its save names. */
+export { FOR_USER_FIELD } from "../../settings/account/refusedFor";
+
+/** A save's result; with a 4xx status, one after which nothing loads again. */
+export type ProfileSaved = Answered;
+
+/**
+ * What a save made for `forUser` that threw says: "Needs a connection" without
+ * one, else the API's error (`mapIssues` moves its field issues onto the
+ * form's rows). Refused because someone else has signed in (or perhaps has),
+ * nothing loads again, since that would put theirs in the place of what was typed.
+ */
+export const failedProfileSave = async (
+  e: unknown,
+  forUser: string,
+  mapIssues: (issues: FieldIssue[]) => FieldIssue[] = (issues) => issues,
+): Promise<ProfileSaved> => {
   if (isNetworkError(e)) return { ok: false, error: PROFILE_NEEDS_CONNECTION, issues: [] };
-  return toActionResult(e);
+  const result = toActionResult(e);
+  return refusedFor(e, forUser, result.ok ? result : { ...result, issues: mapIssues(result.issues) });
 };

@@ -1,4 +1,3 @@
-import type { z } from "zod";
 import type {
   AppointmentSeries,
   AppointmentSeriesCreateInput,
@@ -32,6 +31,7 @@ import {
   timelineEntryModel,
 } from "../models";
 import { isSystemUser, rejectError } from "../permissions";
+import { invalid } from "./invalid";
 import { createIfAbsent } from "./upserted";
 import * as entryProviderService from "./entryProviderService";
 import * as noteDocumentService from "./noteDocumentService";
@@ -57,12 +57,6 @@ import { SERIES_AHEAD_DAYS, seriesVisitFallbackId, seriesVisitId } from "../doma
 // visits from today (or its first day) through today + 90.
 
 export const schemaName = appointmentSeriesModel.schemaName;
-
-const issuesOf = (error: z.ZodError) =>
-  error.issues.map(({ path, message }) => ({ path: path.join("."), message }));
-
-const invalid = (error: z.ZodError) =>
-  newError({ code: "appointmentSeriesService:invalid", meta: { issues: issuesOf(error) } });
 
 const notFound = () => newError({ code: "appointmentSeriesService:notFound" });
 const immutable = () => newError({ code: "appointmentSeriesService:immutable" });
@@ -265,7 +259,7 @@ export const create = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = appointmentSeriesCreateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("appointmentSeriesService:invalid", parsed.error);
     const { recipientId, ...data } = parsed.data;
 
     const recipient = await resolveRecipient(ctx, tx, data.groupId, recipientId);
@@ -304,7 +298,7 @@ export const create = (
 export const update = (ctx: ServiceContext, id: string, input: AppointmentSeriesUpdateInput) =>
   withTransaction(async (tx) => {
     const parsed = appointmentSeriesUpdateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("appointmentSeriesService:invalid", parsed.error);
     const patch = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
 
     const existing = await appointmentSeriesModel.getById(id, { ...ctx, tx });
@@ -315,7 +309,7 @@ export const update = (ctx: ServiceContext, id: string, input: AppointmentSeries
       ...appointmentSeriesContentOf(existing),
       ...patch,
     });
-    if (!merged.success) return invalid(merged.error);
+    if (!merged.success) return invalid("appointmentSeriesService:invalid", merged.error);
     const { kind: _kind, toppedUpThrough: _through, ...content } = merged.data;
 
     if (JSON.stringify(content.providerIds) !== JSON.stringify(existing.providerIds)) {
@@ -350,7 +344,7 @@ export const upsert = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = appointmentSeriesUpsertZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("appointmentSeriesService:invalid", parsed.error);
     const { id, groupId, recipientId, kind } = parsed.data;
 
     return createIfAbsent({

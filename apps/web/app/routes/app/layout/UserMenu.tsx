@@ -12,7 +12,6 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { useMyAvatar } from "~/lib/app-shell/myAvatar";
 import { readTheme, setTheme } from "~/lib/app-shell/theme";
 import { useText } from "~/lib/i18n/useText";
-import { useWords } from "~/lib/i18n/useWords";
 import { signOutWarning, useSignOut } from "./useSignOut";
 
 const THEME_ITEMS = [
@@ -41,7 +40,6 @@ export function UserMenu({
   severalGroups?: boolean;
 }) {
   const t = useText(frame);
-  const words = useWords();
   const signOutFlow = useSignOut();
   const look = useMyAvatar(user.id);
   const who = user.name || user.email;
@@ -52,7 +50,7 @@ export function UserMenu({
   );
 
   const signOut = { id: "sign-out", label: t("account.signOut"), icon: LogOut, onAction: signOutFlow.start };
-  const warning = signOutWarning(signOutFlow.waiting, words);
+  const warning = signOutWarning(signOutFlow.waiting);
   const dialog = (
     <ConfirmDialog
       open={signOutFlow.asking}

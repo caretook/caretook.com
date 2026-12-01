@@ -87,8 +87,48 @@ export const TIMELINE_ERRORS = {
     message: "A person's entry must be in its care group, and their row can't change",
     statusCode: 400,
   },
+  "entryMemberService:taken": {
+    message: "Someone else already has this",
+    statusCode: 409,
+  },
+  "entryMemberService:notNeeded": {
+    message: "Nobody is needed for this anymore",
+    statusCode: 409,
+  },
   "timelineEntryMemberModel:lockEntry": {
     message: "Couldn't lock the entry",
     statusCode: 500,
+  },
+  "timelineEntryMemberModel:restoreName": {
+    message: "Couldn't put the name back",
+    statusCode: 500,
+  },
+  "timelineEntryMemberModel:claimRow": {
+    message: "Couldn't put the member on the event",
+    statusCode: 500,
+  },
+  "timelineEntryMemberModel:removeOwnClaim": {
+    message: "Couldn't take the member off the event",
+    statusCode: 500,
+  },
+  "timelineEntryMemberModel:removeBlankNames": {
+    message: "Couldn't remove the blank names",
+    statusCode: 500,
+  },
+  "entryNeedService:invalid": {
+    message: "The need on the event is invalid",
+    statusCode: 400,
+  },
+  "entryNeedService:entryNotFound": {
+    message: "That event is gone. It may have been deleted.",
+    statusCode: 404,
+  },
+  "entryNeedService:wrongRole": {
+    message: "That role can't be needed on this kind of entry",
+    statusCode: 400,
+  },
+  "entryNeedService:immutable": {
+    message: "A need's event must be in its care group",
+    statusCode: 400,
   },
 } as const;

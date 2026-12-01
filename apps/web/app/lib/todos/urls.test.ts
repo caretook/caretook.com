@@ -9,15 +9,5 @@ describe("appUrls: todos", () => {
       `/app/groups/${G}/todos/new?who=mine&providerId=p1&eventId=e1&dueOn=2026-11-20`,
     );
     expect(appUrls.newTodo(G, { entryId: "n1" })).toBe(`/app/groups/${G}/todos/new?entryId=n1`);
-    expect(
-      appUrls.newTodo(G, {
-        title: "Call pharmacy & fax",
-        assigneeId: "u1",
-        dueOn: "2026-11-20",
-        dueTime: "17:00",
-      }),
-    ).toBe(
-      `/app/groups/${G}/todos/new?dueOn=2026-11-20&title=Call+pharmacy+%26+fax&assigneeId=u1&dueTime=17%3A00`,
-    );
   });
 });

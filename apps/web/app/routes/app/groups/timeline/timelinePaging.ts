@@ -1,3 +1,5 @@
+import type { EntryMemberRow } from "../../../../lib/timeline/entryMembers.sync";
+
 import { PAGE_SIZE } from "../../../../lib/core/paging";
 import { recall, remember } from "../../../../lib/sync/remembered";
 
@@ -19,6 +21,8 @@ export const RESTORE_CAP = 5 * PAGE_SIZE;
 export type PagingRows<E, L, S, M, D> = {
   entryRows: E[];
   linkRows: L[];
+  /** The people on the window's entries. */
+  peopleRows: EntryMemberRow[];
   summaryRows: S[];
   medicationRows: M[];
   /** The window's entries' documents (their previews). */

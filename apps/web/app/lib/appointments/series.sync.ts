@@ -2,7 +2,9 @@ import type { SeriesKind, TimelineEntryContent } from "@caretook/data/schema";
 import type { PlanSeries, PlanVisit, SeriesEditChange, SeriesScope } from "@caretook/data/series";
 import type { TimelineEntry } from "../core/rpc";
 import type { ActionResult } from "../core/api";
+import type { Filled } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow } from "../sync/schema";
 import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
 
 import {
@@ -87,12 +89,15 @@ export const createSeries = async (
     return missing as CreateSeriesResult;
   if (stored && (stored.kind !== input.kind || stored.seriesId)) return refuse("This entry can't repeat");
   const links = firstVisit
-    ? await readRows<{ id: string; provider_id: string }>(db, {
-        sql: `SELECT l.id, l.provider_id FROM timeline_entry_provider l
+    ? await readRows<Filled<DeviceRow<typeof timelineEntryProviders, "id" | "provider_id">, "provider_id">>(
+        db,
+        {
+          sql: `SELECT l.id, l.provider_id FROM timeline_entry_provider l
               JOIN provider p ON p.id = l.provider_id AND p.deleted_at IS NULL
               WHERE l.entry_id = ? ORDER BY l.created_at, l.id`,
-        params: [firstVisit],
-      })
+          params: [firstVisit],
+        },
+      )
     : [];
   const providerIds = [...new Set([...input.providerIds, ...links.map((l) => l.provider_id)])];
 
@@ -137,7 +142,7 @@ export const createSeries = async (
 
   const hasDocument = firstVisit
     ? (
-        await readRows<{ id: string }>(db, {
+        await readRows<DeviceRow<typeof noteDocuments, "id">>(db, {
           sql: "SELECT id FROM note_document WHERE id = ?",
           params: [firstVisit],
         })
@@ -217,23 +222,7 @@ export const createSeries = async (
 // Editing a series
 // ---------------------------------------------------------------------------
 
-export type FullSeriesRow = {
-  id: string;
-  group_id: string | null;
-  recipient_id: string | null;
-  kind: string | null;
-  rule: string | null;
-  starts_on: string | null;
-  start_time: string | null;
-  all_day: number | null;
-  time_zone: string | null;
-  title: string | null;
-  duration_minutes: number | null;
-  place: string | null;
-  provider_ids: string | null;
-  topped_up_through: string | null;
-  deleted_at: string | null;
-};
+export type FullSeriesRow = DeviceRow<typeof appointmentSeries>;
 
 export const toPlanSeries = (row: FullSeriesRow): PlanSeries | null => {
   if (!row.group_id || !row.recipient_id || !row.rule || !row.starts_on || !row.time_zone) return null;
@@ -264,12 +253,15 @@ export const toPlanSeries = (row: FullSeriesRow): PlanSeries | null => {
 
 type VisitRow = EntryRow & { touched: number };
 
-/** A series' visits (deleted ones too), each with whether it has notes or linked todos. */
+/** A series' visits (deleted ones too), each with whether it has notes, linked todos, people or a role it needs. */
 const visitsSql = `SELECT e.*,
     (EXISTS (SELECT 1 FROM note_document d WHERE d.id = e.id AND d.text IS NOT NULL AND d.text != '')
       OR EXISTS (SELECT 1 FROM note_update u WHERE u.document_id = e.id)
       OR EXISTS (SELECT 1 FROM timeline_entry_todo l JOIN todo t ON t.id = l.todo_id
-        WHERE l.entry_id = e.id AND t.deleted_at IS NULL)) AS touched
+        WHERE l.entry_id = e.id AND t.deleted_at IS NULL)
+      OR EXISTS (SELECT 1 FROM timeline_entry_member m WHERE m.entry_id = e.id
+        AND (m.user_id IS NOT NULL OR trim(COALESCE(m.name, '')) != ''))
+      OR EXISTS (SELECT 1 FROM timeline_entry_need n WHERE n.entry_id = e.id)) AS touched
   FROM timeline_entry e WHERE e.series_id = ? ORDER BY e.series_day`;
 
 const toPlanVisit = (row: VisitRow): PlanVisit | null => {
@@ -509,17 +501,10 @@ export const applySeriesEdit = async (
 // Reads
 // ---------------------------------------------------------------------------
 
-export type SeriesRow = {
-  id: string;
-  group_id: string | null;
-  kind: string | null;
-  rule: string | null;
-  starts_on: string | null;
-  start_time: string | null;
-  all_day: number | null;
-  time_zone: string | null;
-  deleted_at: string | null;
-};
+export type SeriesRow = DeviceRow<
+  typeof appointmentSeries,
+  "id" | "group_id" | "kind" | "rule" | "starts_on" | "start_time" | "all_day" | "time_zone" | "deleted_at"
+>;
 
 /** One series (deleted ones too: a visit still shows what it repeated). */
 export const seriesQuery = (seriesId: string | null): LocalQuery => ({

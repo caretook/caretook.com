@@ -1,10 +1,12 @@
 import type { AppError, AuthUser, ErrorCode, Tx, Upserted } from "@caretook/data";
-import type { TagColor } from "@caretook/data/schema";
+import type { EntryMemberRole, TagColor } from "@caretook/data/schema";
 import type { CrudOp } from "./sync";
 
 import {
   appointmentSeriesService,
   carePeriodService,
+  entryMemberService,
+  entryNeedService,
   entryProviderService,
   entryTodoService,
   isError,
@@ -25,7 +27,13 @@ import {
   todoService,
   withTransaction,
 } from "@caretook/data";
-import { ROLLUP_METADATA, TICK_NEXT_METADATA, UNDO_NEXT_METADATA } from "@caretook/data/domain";
+import {
+  ENTRY_MEMBER_CLAIM_METADATA,
+  ENTRY_MEMBER_COPY_METADATA,
+  ROLLUP_METADATA,
+  TICK_NEXT_METADATA,
+  UNDO_NEXT_METADATA,
+} from "@caretook/data/domain";
 
 // The upload registry: which device tables `sync.upload` writes, and how each
 // op maps onto the services (never the models, so RBAC and validation apply
@@ -540,6 +548,11 @@ const medicationCondition = linkTable(
 );
 // Which todos a note or event links.
 const entryTodo = linkTable("timeline_entry_todo", "entry_id todo_id", entryTodoService);
+// The roles an event needs someone in: PUT marks one, DELETE unmarks it.
+const entryNeed = linkTable("timeline_entry_need", "entry_id role", {
+  link: entryNeedService.need,
+  unlink: entryNeedService.unneed,
+});
 
 // Live documents. Devices create a document (its id is the entry's) and
 // append Yjs updates; nothing else. Snapshots and text are the server's.
@@ -662,6 +675,51 @@ const recordTag: UploadEntry = {
   },
 };
 
+// timeline_entry_member: who an entry was with, and as what. Like `linkTable`,
+// but a person is a member or a typed name: a null or missing one passes as
+// null, so the service refuses none or both. A PATCH of `name` is a delete's
+// blanking or its Undo (`restoreName`), always applied, so neither is refused
+// whole; a PATCH of anything else is.
+// `claimed` is set on a PUT only (a writer's copy of a claim). A PUT flagged
+// as a claim is the uploader taking an open role, whoever its row names.
+const NAME_PATCH_COLUMNS = new Set(["name", "updated_at", "updated_by"]);
+
+const entryMember: UploadEntry = {
+  columns: columnsOf({ fixed: words("group_id entry_id role user_id"), content: ["name", "claimed"] }),
+  handle: async (ctx, op) => {
+    if (op.op === "PATCH") {
+      const columns = Object.keys(op.data ?? {});
+      if (!columns.includes("name") || !columns.every((c) => NAME_PATCH_COLUMNS.has(c)))
+        return readOnly("timeline_entry_member", op.op);
+      return outcome(await entryMemberService.restoreName(ctx, op.id, text(op.data?.name)));
+    }
+    if (op.op === "DELETE") return outcome(await entryMemberService.unlink(ctx, op.id));
+    const of = (column: string) => text(op.data?.[column]);
+    const place = {
+      id: op.id,
+      groupId: of("group_id") ?? "",
+      entryId: of("entry_id") ?? "",
+      // Any text: the service refuses one that isn't a role (`entryMemberService:invalid`).
+      role: of("role") as EntryMemberRole,
+    };
+    if (op.metadata === ENTRY_MEMBER_CLAIM_METADATA)
+      return outcome(await entryMemberService.claim(ctx, place));
+    const copied = op.metadata === ENTRY_MEMBER_COPY_METADATA;
+    return outcome(
+      await entryMemberService.link(
+        ctx,
+        {
+          ...place,
+          userId: of("user_id"),
+          name: of("name"),
+          claimed: flag(op.data?.claimed) as boolean,
+        },
+        { copied },
+      ),
+    );
+  },
+};
+
 // care_recipient: read-only, except "No known allergies" and "No known
 // conditions": a PATCH of only one of them sets or clears it.
 const NO_KNOWN = {
@@ -744,6 +802,8 @@ export const UPLOAD_REGISTRY: ReadonlyMap<string, UploadEntry> = new Map([
   ["timeline_entry_todo", entryTodo],
   ["tag", tag],
   ["record_tag", recordTag],
+  ["timeline_entry_member", entryMember],
+  ["timeline_entry_need", entryNeed],
 ]);
 
 /** One op through its table's handler; any other table is read-only. */

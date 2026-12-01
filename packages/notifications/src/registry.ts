@@ -10,6 +10,7 @@ import { resetPassword } from "./templates/resetPassword";
 import { signInEmail } from "./templates/signInEmail";
 import { staffGroupChange } from "./templates/staffGroupChange";
 import { testMessage } from "./templates/testMessage";
+import { twoFactorChanged } from "./templates/twoFactorChanged";
 import { verifyEmail } from "./templates/verifyEmail";
 
 // Every notification Caretook sends, by name. Append new ones at the end.
@@ -33,6 +34,7 @@ export const NOTIFICATIONS = {
   staffGroupChange,
   approveEmailChange,
   confirmNewEmail,
+  twoFactorChanged,
 } as const;
 
 export type Notifications = typeof NOTIFICATIONS;

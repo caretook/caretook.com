@@ -150,6 +150,10 @@ export const createEmail = (
       if (closed) return closed;
     }
     if (!data.attested) return newError({ code: "careGroupInviteService:notAttested" });
+    const inviterId = isSystemUser(ctx.authUser) ? null : (ctx.authUser?.id ?? null);
+    // Before any invite row: an expired one may be withdrawn below.
+    const held = await careGroupMemberModel.lockForJoin({ userIds: [inviterId], groupId: data.groupId }, tx);
+    if (isError(held)) return held;
     const refused = await ensureMayInviteRole(ctx, data.groupId, data.role, tx);
     if (refused) return refused;
 
@@ -175,7 +179,6 @@ export const createEmail = (
     if (isError(waiting)) return waiting;
 
     const token = newToken();
-    const inviterId = isSystemUser(ctx.authUser) ? null : (ctx.authUser?.id ?? null);
     const fields = {
       tokenHash: careGroupInviteModel.hashInviteToken(token),
       expiresAt: expiryFromNow(),
@@ -256,6 +259,13 @@ export const createLink = (ctx: ServiceContext, data: { groupId: string } & Link
     const closed = await signupRefusal("linkInvites");
     if (closed) return closed;
     if (!linkRoleAllowed(data.role)) return newError({ code: "careGroupInviteService:linkRole" });
+    // Read before the locks: a cold settings cache has its own connection.
+    const limits = await getLinkLimits();
+    const held = await careGroupMemberModel.lockForJoin(
+      { userIds: [isSystemUser(ctx.authUser) ? null : (ctx.authUser?.id ?? null)], groupId: data.groupId },
+      tx,
+    );
+    if (isError(held)) return held;
     const mine = await actorRole(ctx, data.groupId, tx);
     if (isError(mine)) return mine;
     if (!isManagerRole(mine)) return newError({ code: "careGroupInviteService:notAllowed" });
@@ -264,7 +274,6 @@ export const createLink = (ctx: ServiceContext, data: { groupId: string } & Link
     const token = newToken();
     const sealed = sealLinkToken(token, id);
     if (!sealed) return newError({ code: "careGroupInviteService:linkKeyMissing" });
-    const limits = await getLinkLimits();
     const days = data.expiresInDays ?? limits.defaultDays;
     if (days > limits.maxDays) {
       const message = `At most ${limits.maxDays} days`;
@@ -509,7 +518,8 @@ const requested = (invite: CareGroupInviteModel, request: { id: string } | null)
  * consent row, the email marked verified (accepting proves the address), and
  * the invite accepted. Accepting again returns the same result. For a link,
  * it asks to join instead (`askWithLink`), emailing owners and admins
- * through `joinMail`. An account without a current legal acceptance must
+ * through `joinMail`. The accounts and the group are held before the invite
+ * (`lockForJoin`). An account without a current legal acceptance must
  * give `legal`, recorded in the same transaction (`legalRequired` otherwise).
  */
 export const accept = (
@@ -521,6 +531,19 @@ export const accept = (
     const userId = ctx.authUser?.id;
     if (!userId || isSystemUser(ctx.authUser)) return newError({ code: "permissions:unauthenticated" });
     if (!consent) return newError({ code: "careGroupInviteService:noConsent" });
+
+    // Read for whom to lock (an invite's group and maker don't change), then
+    // locked and read again once they are. A link's ask writes nothing of its maker's.
+    const found = await careGroupInviteModel.getByToken(token, { tx });
+    if (isError(found)) return found;
+    if (!found) return newError({ code: "careGroupInviteService:notFound" });
+    const maker = found.kind === "link" ? null : found.consentAttestedBy;
+    const held = await careGroupMemberModel.lockForJoin(
+      { userIds: [userId, maker], groupId: found.groupId },
+      tx,
+    );
+    if (isError(held)) return held;
+    if (!held.includes(userId)) return newError({ code: "permissions:unauthenticated" });
 
     const invite = await careGroupInviteModel.getByToken(token, { tx, lock: true });
     if (isError(invite)) return invite;

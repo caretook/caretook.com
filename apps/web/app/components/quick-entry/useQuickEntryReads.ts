@@ -47,13 +47,13 @@ function useUsualAtHour(groupId: string) {
  * closed and hand them to its box (`QuickEntryBox`'s `reads`).
  */
 export function useQuickEntryReads(groupId: string) {
-  const { medications, providers, members } = useQuickEntryData(groupId);
+  const { medications, providers, members, loaded } = useQuickEntryData(groupId);
   const { passes, dueNow } = useQuickEntryPasses(groupId);
   const symptoms = useSymptomTypes(groupId);
   const usual = useUsualAtHour(groupId);
   return useMemo(
-    () => ({ medications, providers, members, passes, dueNow, symptoms, usual }),
-    [medications, providers, members, passes, dueNow, symptoms, usual],
+    () => ({ medications, providers, members, loaded, passes, dueNow, symptoms, usual }),
+    [medications, providers, members, loaded, passes, dueNow, symptoms, usual],
   );
 }
 

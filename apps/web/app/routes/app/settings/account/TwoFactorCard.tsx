@@ -1,10 +1,13 @@
 import type { FormEvent, ReactNode } from "react";
 import type { PasswordAction, TwoFactorStep } from "./useTwoFactor";
 
+import { accountSettings } from "@caretook/data/i18n";
 import { KeyRound, ShieldCheck, ShieldOff } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { SettingsCard } from "~/components/settings";
 import { Button, Field, FormFooter, LINK, Message } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
+import { optionalChunk } from "~/lib/app-shell/optionalChunk";
 import { useTwoFactor } from "./useTwoFactor";
 
 /** What the card says while two-factor sign-in is off. */
@@ -18,6 +21,9 @@ export const TWO_FACTOR_ON = "On. Signing in asks for the 6-digit code from your
 export const BACKUP_CODES_HELP =
   "Keep these backup codes somewhere safe. Each one signs you in once if you lose your phone. They won't be shown again.";
 
+/** The setup sentence's other way to add the key, only while there's a QR code to scan. */
+export const SCAN_QR = "scan the QR code or ";
+
 /** Each password step's submit button. */
 const PASSWORD_SUBMIT: Record<PasswordAction, string> = {
   enable: "Continue",
@@ -27,8 +33,8 @@ const PASSWORD_SUBMIT: Record<PasswordAction, string> = {
 
 /**
  * Two-factor sign-in: an authenticator app's code after the password or the
- * email. Off, "Turn on" asks for the password, then shows the setup key, a
- * link that opens the app and a code box; a right code turns it on and shows
+ * email. Off, "Turn on" asks for the password, then shows a QR code,
+ * a link that opens the app, the setup key and a code box; a right code turns it on and shows
  * the 10 backup codes once, as selectable text. On, new backup codes and
  * turning it off each ask for the password. Needs a connection.
  */
@@ -142,7 +148,43 @@ function PasswordStep({
   );
 }
 
-/** The setup key, the link that opens the app, and the code box that turns it on. */
+/**
+ * `text` as a QR code's SVG: undefined while its maker loads, null if it can't
+ * (`optionalChunk`: without reloading the page, which would lose the setup).
+ */
+function useQrSvg(text: string) {
+  const [svg, setSvg] = useState<string | null>();
+  useEffect(() => {
+    let current = true;
+    const show = (made: string | null) => {
+      if (current) setSvg(made);
+    };
+    optionalChunk(() => import("~/lib/core/qrSvg"))
+      .then(({ qrSvg }) => qrSvg(text))
+      .then(show, () => show(null));
+    return () => {
+      current = false;
+    };
+  }, [text]);
+  return svg;
+}
+
+/** The QR code's image: its place is kept while it loads, and nothing shows if it can't. */
+function QrCode({ svg }: { svg: string | null | undefined }) {
+  const t = useText(accountSettings);
+  if (svg === null) return null;
+  if (svg === undefined) return <div className="size-48" />;
+  return (
+    <img
+      data-two-factor-qr=""
+      src={`data:image/svg+xml,${encodeURIComponent(svg)}`}
+      alt={t("twoFactor.qrCode")}
+      className="rounded-box size-48"
+    />
+  );
+}
+
+/** The QR code, the setup key, the link that opens the app, and the code box that turns it on. */
 function SetupStep({
   step,
   busy,
@@ -157,18 +199,20 @@ function SetupStep({
   onSubmit: (code: string) => void;
 }) {
   const [code, setCode] = useState("");
+  const svg = useQrSvg(step.uri);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     onSubmit(code);
   };
   return (
     <form onSubmit={submit} noValidate className="space-y-3">
+      <QrCode svg={svg} />
       <p>
         Add Caretook to your authenticator app: on this phone,{" "}
         <a href={step.uri} data-otpauth="" className={LINK}>
           open it in your authenticator app
         </a>
-        ; on another device, type this setup key.
+        ; on another device, {svg !== null && SCAN_QR}type this setup key.
       </p>
       <p data-setup-key="" className="bg-base-200 rounded-box px-3 py-2 font-mono break-all select-all">
         {step.key}

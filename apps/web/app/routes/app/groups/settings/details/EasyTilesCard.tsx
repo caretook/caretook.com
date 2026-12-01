@@ -9,6 +9,7 @@ import { Detail, Details, SaveRow, SettingsCard } from "~/components/settings";
 import { ChoiceGroup, Field } from "~/components/ui";
 import { FIXED_TILES, recipientWords, TILE_CHOICES, tileKey, tileLabel } from "~/lib/assistant/easyTiles";
 import { useEasySetup } from "~/lib/assistant/easyMode.sync";
+import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
 import { tileFieldName } from "../groupSettings";
 
 const MODE_OPTIONS: { value: EasyTileMode; label: string }[] = [
@@ -33,10 +34,13 @@ const labels = (tiles: readonly EasyTile[], words: RecipientWords) =>
  * owners and admins (`careGroup.update`'s `easyTiles`), read-only otherwise.
  */
 export function EasyTilesCard({
+  userId,
   groupId,
   displayName,
   editable,
 }: {
+  /** The user the page was loaded for, whom a save names. */
+  userId: string;
   groupId: string;
   displayName: string;
   /** Online, with the role to change the group. */
@@ -50,7 +54,7 @@ export function EasyTilesCard({
       <p className="text-muted text-sm">Easy mode shows four big buttons that each open one short form.</p>
       {editable ? (
         // Keyed on the saved choice: a synced change resets the form.
-        <EasyTilesForm key={JSON.stringify(setting)} setting={setting} words={words} />
+        <EasyTilesForm key={JSON.stringify(setting)} userId={userId} setting={setting} words={words} />
       ) : (
         <Details>
           <Detail label="Tiles" value={MODE_OPTIONS.find((o) => o.value === mode)?.label ?? null} />
@@ -62,7 +66,15 @@ export function EasyTilesCard({
   );
 }
 
-function EasyTilesForm({ setting, words }: { setting: EasyTiles | null; words: RecipientWords }) {
+function EasyTilesForm({
+  userId,
+  setting,
+  words,
+}: {
+  userId: string;
+  setting: EasyTiles | null;
+  words: RecipientWords;
+}) {
   const fetcher = useFetcher<ActionResult>();
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
   const [mode, setMode] = useState<EasyTileMode>(setting?.mode ?? "learned");
@@ -70,6 +82,7 @@ function EasyTilesForm({ setting, words }: { setting: EasyTiles | null; words: R
   return (
     <fetcher.Form method="post" noValidate className="space-y-3" data-easy-tiles-form="">
       <input type="hidden" name="intent" value="easyTiles" />
+      <input type="hidden" name={FOR_USER_FIELD} value={userId} />
       <ChoiceGroup name="mode" label="Tiles" options={MODE_OPTIONS} value={mode} onChange={setMode} />
       <p className="text-muted text-sm">
         {MODE_HELP[mode]}

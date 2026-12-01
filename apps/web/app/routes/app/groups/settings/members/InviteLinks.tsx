@@ -3,7 +3,8 @@ import type { LinkActionResult } from "./linkApi";
 import type { InviteOptions, LinkRow, ShareOutcome } from "./linkRules";
 
 import { Copy, Link2, Share2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ORPCError } from "@orpc/client";
+import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import {
   Button,
@@ -18,13 +19,17 @@ import {
   Sheet,
 } from "~/components/ui";
 import { accountUrls } from "~/lib/auth/accountUrls";
+import { checkSessionNow } from "~/lib/auth/session";
+import { twoFactorRefusal } from "~/lib/core/api";
 import { rpc } from "~/lib/core/rpc";
 import { roleDescription, roleLabel } from "../groupSettings";
+import { FOR_USER_FIELD } from "./forUser";
 import {
   copyLinkText,
   DEFAULT_INVITE_OPTIONS,
   inviteLinkUrl,
   INVITES_UNAVAILABLE,
+  LINK_NOT_LOADED,
   LINK_TTL_MIN_DAYS,
   linkActive,
   linkRoles,
@@ -41,10 +46,13 @@ import { RoleOptions } from "./RoleOptions";
 // approves each request (JoinRequests).
 
 export function CreateLinkButton({
+  userId,
   myRole,
   online,
   options = DEFAULT_INVITE_OPTIONS,
 }: {
+  /** Whom the page was loaded for: each call names them. */
+  userId: string;
   myRole: string | null;
   online: boolean;
   /** Whether links are switched on, and the limits a new one follows (admin settings). */
@@ -102,6 +110,7 @@ export function CreateLinkButton({
         >
           <fetcher.Form method="post" className="space-y-2" data-link-sheet="">
             <input type="hidden" name="intent" value="createLink" />
+            <input type="hidden" name={FOR_USER_FIELD} value={userId} />
             <p className="text-muted text-sm">
               Anyone with the link can ask to join. You or another owner or admin approves each request, and
               they see nothing until then.
@@ -171,12 +180,23 @@ export function CreateLinkButton({
 }
 
 /** The group's links that haven't been revoked: active ones to copy or share, and closed ones to clear away. */
-export function InviteLinks({ links, groupName }: { links: LinkRow[]; groupName: string }) {
+export function InviteLinks({
+  userId,
+  links,
+  groupName,
+}: {
+  userId: string;
+  links: LinkRow[];
+  groupName: string;
+}) {
   const [revoking, setRevoking] = useState<LinkRow | null>(null);
   const revokeFetcher = useFetcher<InviteActionResult>();
   const confirmRevoke = () => {
     if (!revoking) return;
-    void revokeFetcher.submit({ intent: "revokeInvite", inviteId: revoking.id }, { method: "post" });
+    void revokeFetcher.submit(
+      { intent: "revokeInvite", inviteId: revoking.id, [FOR_USER_FIELD]: userId },
+      { method: "post" },
+    );
     setRevoking(null);
   };
   const revokeResult = revokeFetcher.state === "idle" ? revokeFetcher.data : undefined;
@@ -188,6 +208,7 @@ export function InviteLinks({ links, groupName }: { links: LinkRow[]; groupName:
           {links.map((link) => (
             <InviteLink
               key={link.id}
+              userId={userId}
               link={link}
               groupName={groupName}
               revoking={revokeFetcher.state !== "idle" && revokeFetcher.formData?.get("inviteId") === link.id}
@@ -213,44 +234,55 @@ export function InviteLinks({ links, groupName }: { links: LinkRow[]; groupName:
 /**
  * An active link's URL, fetched once it's on screen (`invite.copyLink`), so
  * Copy and Share run straight from the tap: browsers allow the share sheet
- * and the clipboard only within a tap.
+ * and the clipboard only within a tap. The call names the user; refused as
+ * signed out, it asks who is signed in (once, not each time), and someone
+ * else's session replaces the page. `failed` is what to say when it can't be fetched.
  */
-const useLinkUrl = (link: LinkRow) => {
+const useLinkUrl = (userId: string, link: LinkRow) => {
   const active = linkActive(link);
   const [url, setUrl] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const asked = useRef(false);
   useEffect(() => {
     if (!active) return;
     let live = true;
-    rpc.invite.copyLink({ id: link.id }).then(
+    rpc.invite.copyLink({ id: link.id }, { context: { forUser: userId } }).then(
       ({ token }) => {
         if (!live) return;
         // Native apps share the web link, not `capacitor://localhost`.
         const origin = import.meta.env.VITE_API_ORIGIN || window.location.origin;
         setUrl(inviteLinkUrl(origin, accountUrls.invite(token)));
       },
-      () => live && setFailed(true),
+      (e: unknown) => {
+        if (!live) return;
+        setFailed(twoFactorRefusal(e) ?? LINK_NOT_LOADED);
+        if (asked.current || !(e instanceof ORPCError) || e.code !== "UNAUTHORIZED") return;
+        asked.current = true;
+        void checkSessionNow(userId);
+      },
     );
     return () => {
       live = false;
     };
-  }, [active, link.id]);
+  }, [active, link.id, userId]);
   return { url, failed };
 };
 
 function InviteLink({
+  userId,
   link,
   groupName,
   revoking,
   onRevoke,
 }: {
+  userId: string;
   link: LinkRow;
   groupName: string;
   revoking: boolean;
   onRevoke: () => void;
 }) {
   const active = linkActive(link);
-  const { url, failed } = useLinkUrl(link);
+  const { url, failed } = useLinkUrl(userId, link);
   const [outcome, setOutcome] = useState<ShareOutcome | null>(null);
   const label = `${roleLabel(link.role)} link`;
 
@@ -336,7 +368,7 @@ function InviteLink({
           />
         </div>
       )}
-      {failed && <Message tone="error">Couldn't load this link. Reload the page to try again.</Message>}
+      {failed && <Message tone="error">{failed}</Message>}
     </ListRow>
   );
 }

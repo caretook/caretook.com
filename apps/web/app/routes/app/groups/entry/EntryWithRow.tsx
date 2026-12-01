@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { ListChip } from "~/components/ui";
 import type { FromGroupOption } from "~/lib/providers/fromGroups";
 import type { ImportSource } from "~/lib/providers/providerImport";
@@ -46,7 +47,8 @@ const NOT_READ_YET: ProviderRow[] = [];
  * nothing is linked, writers also get up to 5 suggested providers (named in
  * the title or text, linked to entries with this title before, or linked
  * recently), each linked in one tap the same way. Viewers see the chips
- * only, and nothing when there are none.
+ * only, and nothing when there are none. The members and other people on
+ * the entry (`people`, `EntryPeople`) share the row.
  */
 export function EntryWithRow({
   entryId,
@@ -56,6 +58,7 @@ export function EntryWithRow({
   ensureStored,
   pending = NO_IDS,
   onDropPending,
+  people,
 }: {
   entryId: string;
   groupId: string;
@@ -68,6 +71,8 @@ export function EntryWithRow({
   pending?: readonly string[];
   /** Drops one of the draft's providers. */
   onDropPending?: (providerId: string) => void;
+  /** The people on the entry, after the providers (nothing when there are none to show). */
+  people?: ReactNode;
 }) {
   const query = entryProvidersQuery(entryId);
   const rows = useLiveQuery<ProviderRow>(query.sql, query.params, NOT_READ_YET);
@@ -79,6 +84,8 @@ export function EntryWithRow({
   // The easy roles can't open a provider's page: their chips are names.
   const { easyRole } = useGroup();
   const [picking, setPicking] = useState(false);
+  // Closed with the row's Add as the role changes: the role back doesn't open it again.
+  if (picking && !canWrite) setPicking(false);
   const [error, setError] = useState<string | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   // Picking or Escape puts focus back on Add once the picker has gone.
@@ -89,7 +96,7 @@ export function EntryWithRow({
     addButton.current?.focus();
   }, [picking]);
 
-  if (!canWrite && linked.length === 0) return null;
+  if (!canWrite && linked.length === 0) return people;
 
   const report = (res: { ok: boolean; error?: string }) => setError(res.ok ? null : (res.error ?? null));
 
@@ -161,6 +168,7 @@ export function EntryWithRow({
               {linked.length ? "Add" : "Add a provider"}
             </Button>
           ))}
+        {people}
       </div>
       {canWrite && !picking && rows !== NOT_READ_YET && linked.length === 0 && (
         <ProviderSuggestions

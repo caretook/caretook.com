@@ -15,6 +15,7 @@ import {
   googleCardView,
   googleConnectHref,
 } from "./googleCardView";
+import { FOR_USER_FIELD } from "../members/forUser";
 import { useGoogleStatus } from "./useGoogleStatus";
 
 /**
@@ -24,8 +25,8 @@ import { useGoogleStatus } from "./useGoogleStatus";
  * and Disconnect, after a confirm. Online only: the status comes from
  * `calendars.google.status`.
  */
-export function GoogleCard({ groupId, online }: CalendarCardProps) {
-  const { status, failed, reload } = useGoogleStatus(groupId, online);
+export function GoogleCard({ groupId, userId, online }: CalendarCardProps) {
+  const { status, failed, reload } = useGoogleStatus(userId, groupId, online);
   const view = googleCardView({ online, status, failed });
   const [params] = useSearchParams();
   const outcome = GOOGLE_OUTCOME_TEXT[params.get("google") ?? ""];
@@ -45,7 +46,7 @@ export function GoogleCard({ groupId, online }: CalendarCardProps) {
 
   const disconnect = () => {
     setConfirming(false);
-    void fetcher.submit({ intent: "googleDisconnect" }, { method: "post" });
+    void fetcher.submit({ intent: "googleDisconnect", [FOR_USER_FIELD]: userId }, { method: "post" });
   };
 
   return (
@@ -63,7 +64,12 @@ export function GoogleCard({ groupId, online }: CalendarCardProps) {
         {view.kind === "unavailable" && <p className="text-sm">{GOOGLE_UNAVAILABLE}</p>}
         {view.kind === "connect" && (
           <div>
-            <Button variant="primary" size="sm" href={googleConnectHref(groupId)} data-google-connect="">
+            <Button
+              variant="primary"
+              size="sm"
+              href={googleConnectHref(groupId, userId)}
+              data-google-connect=""
+            >
               Connect Google Calendar
             </Button>
           </div>
@@ -83,7 +89,7 @@ export function GoogleCard({ groupId, online }: CalendarCardProps) {
             )}
             <div className="flex flex-wrap gap-2">
               {view.reconnect && (
-                <Button variant="primary" size="sm" href={googleConnectHref(groupId)}>
+                <Button variant="primary" size="sm" href={googleConnectHref(groupId, userId)}>
                   Reconnect Google
                 </Button>
               )}
