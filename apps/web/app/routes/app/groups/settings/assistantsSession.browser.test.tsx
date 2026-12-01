@@ -183,7 +183,11 @@ const open = async ({ url, role = "owner", enabled = true }: Open, api: Api = {}
     frame: true,
     width: 1024,
   });
-  await expect.element(getByCss(url === SYMPTOMS ? '[data-symptom-list="active"]' : '[data-section="assistants-switch"]')).toBeVisible();
+  await expect
+    .element(
+      getByCss(url === SYMPTOMS ? '[data-symptom-list="active"]' : '[data-section="assistants-switch"]'),
+    )
+    .toBeVisible();
   return { device, calls, learn };
 };
 const again = (subpage: string) =>
