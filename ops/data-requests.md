@@ -1,0 +1,55 @@
+# Data requests: deletion and copies
+
+What staff do when someone writes in and asks Caretook to delete their account or records, or for a copy of their data. Each request goes the same way. What is promised to people is in the privacy policy and the consumer health data notice, never here. Where data lives, and what a delete clears: [`data-copies.md`](data-copies.md).
+
+## When a request comes in
+
+1. **Write down the day it arrived** and open a case: the answer is due within **45 days** of it. Needing longer, declining and appeals go by the health data notice.
+2. **Check who asks.** The request comes from the account's own email address, or we write to that address and wait for its yes before doing anything. A name, a phone number or details of someone's care prove nothing. Never ask for health details or an identity document.
+   - **Someone asking for the person** (an agent, a relative): the person answers from the account's address.
+   - **An account already deleted:** no address is left to compare with. Go by the earlier case, which holds the account's id. If nothing ties the person to that id, delete nothing and ask the founder.
+   - **The care recipient, or someone for them, asking about a group's records:** not this procedure. Ask the founder.
+3. **Ask what they want**, in writing, if they didn't say: the account alone, or also the entries and todos they added in care groups they share or have left. The records go only when the person asked for that.
+4. **Offer the download first** (_A copy_, below): nothing can be brought back afterwards.
+5. **Reasons name the case, nothing else.** They stay in the audit log: no names, addresses or health details.
+
+People can also delete their own account in the app (Settings, Account). Offer it to someone who can sign in.
+
+## Deleting an account
+
+Admins only, on the account's page (`/admin/users`).
+
+1. **Write the account's id in the case** (it's in the page's address). The address is gone afterwards, and the id is the only way back to its page.
+2. **Not a staff account, never your own.** Remove a staff role first.
+3. **The only owner of a shared care group is refused**, with the groups named. Ask the person who should take over, make that member an owner on each group's page, and try again. Staff don't delete a care group: its owner does.
+4. **With records: warn the family first.** Doses the person logged go, so a dose that was given can show as due again. Write to the owners of their groups that doses they logged are going and to check with each other before giving one. Say nothing else about the request, and wait until they've had time to read it, within the 45 days. If telling them could put the person at risk, ask the founder first.
+5. **Delete account**: read what goes and what stays, tick the box only if they asked for their records, give the reason, type the account's email.
+6. **After a deletion with records, run Delete their records once more** (below): a change already on its way can land just after the deletion.
+7. **Write to the person that it's done**, what went and what stays, from the lists below. Their address is in the case, no longer in the app.
+
+## Deleting a deleted account's records
+
+Admins only: `/admin/users/<id>`, the id from the case (or from the audit log: filter by "Deleted an account", and the target link's address holds it). The page shows when the account was deleted.
+
+1. Warn the family first, as above, if it wasn't done.
+2. **Delete their records**: the reason, and the word DELETE. It can be run again and leaves alone what an earlier run emptied. "Nothing was deleted. Run it again." means someone was changing the same records.
+
+## What goes, and what stays
+
+- **With the account:** the account and sign-in, and care groups only they were in, with all their records.
+- **With the records:** the notes, events, doses, vitals and symptoms, and the todos, that they added in any group, for every member; the visits Caretook made for the event series they set up; and what other people typed in those notes and todos.
+- **Stays for the other members:** medications, dose times, providers, conditions, allergies, care periods and event series (a series goes on making visits), and medication and condition changes. Without the records, also their entries and todos. What stays shows as added by "Former member".
+- **Todos that stay:** one with another member's subtask under it, as "Deleted todo" with its words gone. **Later occurrences of a repeating todo stay**, words and all, also the ones this person made.
+- **Evidence stays**, by bare id: consent, acceptance of the legal pages, and the audit log.
+- **Their other devices** keep an unsent copy for up to 30 days; a device with nothing unsent clears its copy when it's next online. Tell the person to sign out, or clear the site's data, on devices they share.
+- **Backups and sync storage** keep what was deleted until they roll over ([`data-copies.md`](data-copies.md); the times are **to confirm**).
+- **Elsewhere:** Google calendars, calendar subscriptions, downloads, email already sent and what an assistant read aren't reached. A waitlist entry, contact message or bounced address for the same email isn't removed.
+
+## A copy
+
+**Staff never make, open or see an export**: they never see care data.
+
+1. **Help the person back in** from the account's page: resend the confirmation, send a password reset, re-enable the account, reset two-factor.
+2. **The person downloads it themselves**: Settings, Account, Download my data.
+3. **An agent** (someone asking for them): asks the person, who downloads it and passes it on. We send nothing to an agent.
+4. **Someone who can't get in** whatever we try: [break-glass](break-glass.md), decided case by case, with the founder. Its rules hold, so promise no copy before that.

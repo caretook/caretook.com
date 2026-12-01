@@ -212,6 +212,7 @@ const SCHEMA_EXPORTS = [
   "accountHelpZSchema",
   "accountSchema",
   "accountSearchZSchema",
+  "actionDocument",
   "actionPreview",
   "activeAnnouncement",
   "activeTag",

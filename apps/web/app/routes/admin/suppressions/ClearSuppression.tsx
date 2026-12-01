@@ -41,6 +41,7 @@ export function ClearSuppression({ address }: { address: string }) {
         message={`Email to ${address} is sent again. Another hard bounce or complaint suppresses it again.`}
         confirmLabel={busy ? "Working…" : "Clear it"}
         confirmDisabled={busy || !reason.trim()}
+        busy={busy}
         onConfirm={() => void fetcher.submit({ intent: "clear", address, reason }, { method: "post" })}
         onClose={() => setOpened(null)}
       >

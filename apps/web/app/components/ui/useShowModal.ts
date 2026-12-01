@@ -13,10 +13,8 @@ export function useShowModal(ref: RefObject<HTMLDialogElement | null>, open: boo
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (!open) {
-      if (dialog.open) dialog.close();
-      return;
-    }
+    // On a dialog that's already closed, close() does nothing.
+    if (!open) return dialog.close();
     // A closing menu leaves the DOM after its exit, then React Aria restores
     // its button's focus in the next frame.
     let frames = 0;

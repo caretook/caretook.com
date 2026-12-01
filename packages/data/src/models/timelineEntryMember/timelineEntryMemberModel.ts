@@ -48,3 +48,21 @@ export const restoreName = async (id: string, name: string, actorId: string, tx:
   );
   return isError(rows) ? rows : (rows[0] ?? null);
 };
+
+/**
+ * Take the names a delete blanked off an entry: nobody can put them back once
+ * the dose is another member's. No permission scope: the caller has checked
+ * the actor may log the dose (an Easy helper, too, who changes no one's people).
+ */
+export const removeBlankNames = async (entryId: string, tx: Tx) => {
+  const t = timelineEntryMemberSchema;
+  const rows = await dbMayFail(
+    () =>
+      tx
+        .delete(t)
+        .where(and(eq(t.entryId, entryId), eq(t.name, "")))
+        .returning({ id: t.id }),
+    "timelineEntryMemberModel:removeBlankNames",
+  );
+  return isError(rows) ? rows : { ids: rows.map((r) => r.id) };
+};

@@ -3,11 +3,19 @@ import {
   ACCOUNT_ACTION_CAPABILITY,
   ACCOUNT_ACTION_INTENTS,
   accountActionDoneMessage,
+  accountDeletionTerms,
+  isAccountEmail,
+  isDeleteWord,
+  lastOwnerGroups,
   parseAccountActionForm,
+  RECORDS_GO,
+  RECORDS_NOTES,
+  RECORDS_STAY,
   ROLE_OPTIONS,
   setGroupLimitCopy,
   setRoleCopy,
 } from "./accountActions";
+import { accountDeletedMessage, recordsDeletedMessage } from "../accountDeletion";
 import { parseHelpForm } from "./helpActions";
 
 const form = (values: Record<string, string>) => {
@@ -50,6 +58,28 @@ describe("parseAccountActionForm", () => {
     });
   });
 
+  it("reads a deletion's typed email, and whether the records go too: only when told so", () => {
+    const deletion = { intent: "delete", reason: " Wrote in ", confirmEmail: " pat@example.com " };
+    const parsed = { intent: "delete", reason: "Wrote in", confirmEmail: "pat@example.com" };
+    expect(parseAccountActionForm(form({ ...deletion, records: "true" }))).toEqual({
+      ...parsed,
+      records: true,
+    });
+    for (const records of ["false", "", "on"])
+      expect(parseAccountActionForm(form({ ...deletion, records }))).toEqual({ ...parsed, records: false });
+    expect(parseAccountActionForm(form({ intent: "delete", reason: "x" }))).toEqual({
+      intent: "delete",
+      reason: "x",
+      confirmEmail: "",
+      records: false,
+    });
+  });
+
+  it("reads the word typed to delete a deleted account's records", () => {
+    const req = { intent: "deleteRecords", reason: "Wrote in", confirmWord: "DELETE" };
+    expect(parseAccountActionForm(form({ ...req, confirmWord: " DELETE " }))).toEqual(req);
+  });
+
   it("leaves help actions to the help parser, and the other way round", () => {
     expect(parseAccountActionForm(form({ intent: "sendReset", reason: "x" }))).toBeNull();
     expect(parseHelpForm(form({ intent: "enable", reason: "x" }))).toBeNull();
@@ -60,9 +90,13 @@ describe("parseAccountActionForm", () => {
 describe("the admin actions' words", () => {
   it("need their own capability each: admins' for access, users.limits for the group limit", () => {
     for (const intent of ACCOUNT_ACTION_INTENTS) {
-      expect(["users.disable", "users.setRole", "users.limits"]).toContain(ACCOUNT_ACTION_CAPABILITY[intent]);
+      expect(["users.disable", "users.setRole", "users.limits", "users.delete"]).toContain(
+        ACCOUNT_ACTION_CAPABILITY[intent],
+      );
     }
     expect(ACCOUNT_ACTION_CAPABILITY.setGroupLimit).toBe("users.limits");
+    expect(ACCOUNT_ACTION_CAPABILITY.delete).toBe("users.delete");
+    expect(ACCOUNT_ACTION_CAPABILITY.deleteRecords).toBe("users.delete");
     expect(ACCOUNT_ACTION_CAPABILITY.resetTwoFactor).toBe("users.disable");
   });
 
@@ -99,5 +133,43 @@ describe("the admin actions' words", () => {
       title: "Use the default limit?",
       confirm: "Use default",
     });
+  });
+});
+
+describe("deleting an account", () => {
+  it("says it's done, with what went", () => {
+    const records = { entries: 4, todos: 2, emptied: 1 };
+    expect(accountActionDoneMessage("delete", { records })).toBe(accountDeletedMessage(records));
+    expect(accountActionDoneMessage("deleteRecords", { records })).toBe(recordsDeletedMessage(records));
+    expect(accountActionDoneMessage("delete", { records: null })).toBe(accountDeletedMessage(null));
+  });
+
+  it("takes and leaves more with the records, and only then has the notes about them", () => {
+    const alone = accountDeletionTerms(false);
+    const both = accountDeletionTerms(true);
+    expect(both.goes).toEqual([...alone.goes, ...RECORDS_GO]);
+    expect(both.stays).toEqual(RECORDS_STAY);
+    expect(both.notes).toEqual(RECORDS_NOTES);
+    expect(alone.notes).toEqual([]);
+    expect(alone.stays).not.toEqual(both.stays);
+  });
+
+  it("takes the email with spaces or capitals, and nothing else", () => {
+    expect(isAccountEmail(" Pat@Example.com ", "pat@example.com")).toBe(true);
+    expect(isAccountEmail("pat@example.co", "pat@example.com")).toBe(false);
+    expect(isAccountEmail("", "pat@example.com")).toBe(false);
+  });
+
+  it("takes the word DELETE as it is, spaces aside", () => {
+    expect(isDeleteWord(" DELETE ")).toBe(true);
+    for (const typed of ["", "delete", "DELETED"]) expect(isDeleteWord(typed)).toBe(false);
+  });
+
+  it("finds the groups in a last owner's refusal, and in no other error", () => {
+    const groups = [{ id: "5a7d0c00-0000-4000-8000-000000000009", name: "Grandma June" }];
+    expect(lastOwnerGroups({ data: { code: "accountDeletionService:lastOwner", groups } })).toEqual(groups);
+    expect(lastOwnerGroups({ data: { code: "accountAdmin:self", groups } })).toBeUndefined();
+    expect(lastOwnerGroups(new Error("down"))).toBeUndefined();
+    expect(lastOwnerGroups(null)).toBeUndefined();
   });
 });

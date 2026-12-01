@@ -133,6 +133,7 @@ export function TimelineEntryList({
     | "nameOf"
     | "providersOf"
     | "peopleLineOf"
+    | "passPeopleLineOf"
     | "richTextOf"
     | "imageOf"
     | "passNameOf"
@@ -413,6 +414,7 @@ export function TimelineEntryList({
                       passLogId={it.id}
                       passName={data.passNameOf(it.passId)}
                       doses={it.entries}
+                      people={data.passPeopleLineOf(it.entries)}
                       occurredAt={it.occurredAt}
                       authorName={data.nameOf(it.entries[0]!.createdBy)}
                       authorImage={data.imageOf(it.entries[0]!.createdBy)}

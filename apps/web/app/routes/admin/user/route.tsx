@@ -3,7 +3,6 @@ import { AdminCard } from "../AdminCard";
 import type { Route } from "./+types/route";
 import type { AdminActionResult } from "../adminForms";
 
-import { ORPCError } from "@orpc/server";
 import { Link } from "react-router";
 import { requireStaff } from "~/.server/admin";
 import { adminFailure } from "../adminForms";
@@ -12,12 +11,11 @@ import { AuditEntryList } from "../AuditEntryList";
 import { auditSearch } from "../auditFilters";
 import { AccountAdminActions } from "./AccountAdminActions";
 import { AccountSection, GroupsSection, MailSection, SessionsSection } from "./AccountSections";
-import {
-  ACCOUNT_ACTION_CAPABILITY,
-  accountActionDoneMessage,
-  parseAccountActionForm,
-} from "./accountActions";
+import { ACCOUNT_ACTION_CAPABILITY, parseAccountActionForm } from "./accountActions";
+import { loadAccountPage } from "./accountPage";
+import { DeletedAccount } from "./DeletedAccount";
 import { helpDoneMessage, parseHelpForm } from "./helpActions";
+import { runAccountAction } from "./runAccountAction";
 
 // /admin/users/:userId: one account for staff: how it
 // signs in, its sessions, its groups (each linking to the staff group
@@ -25,51 +23,32 @@ import { helpDoneMessage, parseHelpForm } from "./helpActions";
 // Opening it records `user.view`. Staff with `users.help` (admin and
 // support) can resend the confirmation email, send a password reset and
 // sign sessions out, each with a reason. Admins can also disable
-// and re-enable it, reset its two-factor and change its staff role, never
-// their own. The Groups
+// and re-enable it, reset its two-factor, change its staff role and delete
+// it (not a staff account), never their own. The Groups
 // section shows how many groups it started against its limit;
 // staff with `users.limits` (admin and support) can change that limit,
-// with a reason. Never a group's care data.
+// with a reason. A deleted account's id shows admins when it went and
+// Delete their records. Never a group's care data.
+
+const pageTitle = (loaded: Route.MetaArgs["loaderData"]) =>
+  !loaded ? "Account" : "deletedAt" in loaded ? "Deleted account" : loaded.page.account.email;
 
 export const meta = ({ loaderData }: Route.MetaArgs) => [
-  { title: `${loaderData?.page.account.email ?? "Account"} · Caretook admin` },
+  { title: `${pageTitle(loaderData)} · Caretook admin` },
   { name: "robots", content: "noindex" },
 ];
 
-/** How many of the account's audit entries the page shows. */
-const RECENT_ENTRIES = 10;
-
-const notFound = () => new Response("Not found", { status: 404 });
-
 export async function loader({ request, params }: Route.LoaderArgs) {
-  const { api, authUser, capabilities } = await requireStaff(request, "users.read");
-  try {
-    const page = await api.admin.users.get({ userId: params.userId });
-    const groupLimit = await api.admin.users.groupLimit({ userId: page.account.id });
-    const history = capabilities.includes("audit.read")
-      ? await api.admin.audit.list({ target: page.account.id })
-      : null;
-    return {
-      page,
-      groupLimit,
-      canHelp: capabilities.includes("users.help"),
-      canDisable: capabilities.includes("users.disable"),
-      canSetRole: capabilities.includes("users.setRole"),
-      canSetLimit: capabilities.includes("users.limits"),
-      isSelf: authUser.id === page.account.id,
-      history: history ? { count: history.count, entries: history.entries.slice(0, RECENT_ENTRIES) } : null,
-    };
-  } catch (e) {
-    // An unknown id, or one that isn't an id at all.
-    if (e instanceof ORPCError && (e.code === "NOT_FOUND" || e.code === "BAD_REQUEST")) throw notFound();
-    throw e;
-  }
+  return loadAccountPage(await requireStaff(request, "users.read"), params.userId);
 }
 
-export async function action({ request, params }: Route.ActionArgs): Promise<AdminActionResult> {
+export async function action({ request, params }: Route.ActionArgs): Promise<AdminActionResult | Response> {
   const form = await request.formData();
   const admin = parseAccountActionForm(form);
-  if (admin) return accountAction(request, params.userId, admin);
+  if (admin) {
+    const { api } = await requireStaff(request, ACCOUNT_ACTION_CAPABILITY[admin.intent]);
+    return runAccountAction(api.admin.users, params.userId, admin);
+  }
   const { api } = await requireStaff(request, "users.help");
   const help = parseHelpForm(form);
   if (!help) return { ok: false, error: "Something went wrong. Reload and try again.", issues: [] };
@@ -87,49 +66,35 @@ export async function action({ request, params }: Route.ActionArgs): Promise<Adm
   }
 }
 
-/** Disable, re-enable, a two-factor reset or a staff role (admins only), or the care group limit (`users.limits`). */
-async function accountAction(
-  request: Request,
-  userId: string,
-  req: NonNullable<ReturnType<typeof parseAccountActionForm>>,
-): Promise<AdminActionResult> {
-  const { api } = await requireStaff(request, ACCOUNT_ACTION_CAPABILITY[req.intent]);
-  const target = { userId, reason: req.reason };
-  try {
-    if (req.intent === "disable") {
-      const { revoked } = await api.admin.users.disable(target);
-      return { ok: true, message: accountActionDoneMessage("disable", { revoked }) };
-    }
-    if (req.intent === "enable") {
-      await api.admin.users.enable(target);
-      return { ok: true, message: accountActionDoneMessage("enable") };
-    }
-    if (req.intent === "resetTwoFactor") {
-      const { revoked } = await api.admin.users.resetTwoFactor(target);
-      return { ok: true, message: accountActionDoneMessage("resetTwoFactor", { revoked }) };
-    }
-    if (req.intent === "setGroupLimit") {
-      const result = await api.admin.users.setGroupLimit({ ...target, limit: req.limit ?? null });
-      return { ok: true, message: accountActionDoneMessage("setGroupLimit", result) };
-    }
-    const { role } = await api.admin.users.setRole({ ...target, role: req.role ?? "" });
-    return { ok: true, message: accountActionDoneMessage("setRole", { role }) };
-  } catch (e) {
-    return adminFailure(e);
-  }
-}
-
 export default function UserPage({ loaderData }: Route.ComponentProps) {
-  const { page, groupLimit, canHelp, canDisable, canSetRole, canSetLimit, isSelf, history } = loaderData;
   return (
     <>
       <BackLink to={adminUrls.users()} label="All users" />
+      {"deletedAt" in loaderData ? <DeletedAccount {...loaderData} /> : <LiveAccount {...loaderData} />}
+    </>
+  );
+}
+
+function LiveAccount({
+  page,
+  groupLimit,
+  canHelp,
+  canDisable,
+  canSetRole,
+  canDelete,
+  canSetLimit,
+  isSelf,
+  history,
+}: Exclude<Route.ComponentProps["loaderData"], { deletedAt: string }>) {
+  return (
+    <>
       <AccountSection page={page} canHelp={canHelp} />
       <AccountAdminActions
         account={page.account}
         twoFactor={page.signIn.twoFactor}
         canDisable={canDisable}
         canSetRole={canSetRole}
+        canDelete={canDelete}
         isSelf={isSelf}
       />
       <SessionsSection page={page} canHelp={canHelp} />

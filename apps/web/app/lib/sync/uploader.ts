@@ -230,8 +230,13 @@ const stillQueued = async (tx: Pick<AbstractPowerSyncDatabase, "getAll">, entrie
   return entries.every(({ clientId, id }, i) => head[i]?.id === clientId && head[i].row_id === id);
 };
 
-/** Record refused and set-aside ops in `unsaved_change`, one row each, in one transaction, in queue order (`write_seq`); nothing once the file's queue is another. */
-const recordUnsaved = async (db: AbstractPowerSyncDatabase, batch: Batch, unsaved: Unsaved[]) => {
+/** Record refused and set-aside ops in `unsaved_change`, one row each, in one transaction, in queue order (`write_seq`), each with the flag its op was sent with (`metadata`, so Try again sends it too); nothing once the file's queue is another. */
+const recordUnsaved = async (
+  db: AbstractPowerSyncDatabase,
+  batch: Batch,
+  ops: UploadOp[],
+  unsaved: Unsaved[],
+) => {
   if (!unsaved.length) return;
   const now = new Date().toISOString();
   const rows = await Promise.all(
@@ -249,6 +254,7 @@ const recordUnsaved = async (db: AbstractPowerSyncDatabase, batch: Batch, unsave
       lineKeyOf(batch, entry),
       writeIdOf(batch, entry),
       seq,
+      ops[batch.entries.indexOf(entry)]?.metadata ?? null,
     ]),
   );
   await db.writeTransaction(async (tx) => {
@@ -256,8 +262,8 @@ const recordUnsaved = async (db: AbstractPowerSyncDatabase, batch: Batch, unsave
     for (const row of rows)
       await tx.execute(
         `INSERT INTO unsaved_change
-           (id, recorded_at, table_name, row_id, op, data, code, issues, outcome, label, line_key, write_id, write_seq)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (id, recorded_at, table_name, row_id, op, data, code, issues, outcome, label, line_key, write_id, write_seq, metadata)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         row,
       );
   });
@@ -381,7 +387,7 @@ const uploadWriteByWrite = async (
   const unsaved: Unsaved[] = [];
   /** Stop after the first `done` ops: record, acknowledge them, and let PowerSync retry the rest. */
   const stopAt = async (done: number) => {
-    await recordUnsaved(db, batch, unsaved);
+    await recordUnsaved(db, batch, ops, unsaved);
     await acknowledgeFirst(db, done, entries[done - 1]);
     tries.acknowledged(entries.slice(0, done).map(tryKey));
   };
@@ -454,7 +460,7 @@ export const uploadQueued = async (
   warnRefusals(unsaved);
 
   if (!failure) {
-    await recordUnsaved(db, batch, unsaved);
+    await recordUnsaved(db, batch, ops, unsaved);
     await acknowledgeFirst(db, entries.length, entries.at(-1));
     tries.acknowledged(entries.map(tryKey));
     return;
@@ -465,7 +471,7 @@ export const uploadQueued = async (
     console.warn("Sync: setting aside a change the server couldn't save", { table: write[0]!.table });
     unsaved.push(...setAsideAll(write, failure.result));
   }
-  await recordUnsaved(db, batch, unsaved);
+  await recordUnsaved(db, batch, ops, unsaved);
   const done = setAside ? failedAt + write.length : failedAt;
   await acknowledgeFirst(db, done, entries[done - 1]);
   tries.acknowledged(entries.slice(0, done).map(tryKey));

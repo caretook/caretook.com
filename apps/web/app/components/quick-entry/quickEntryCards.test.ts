@@ -445,11 +445,19 @@ describe("openAfterSave", () => {
 describe("the event draft (quick-entry slice 3)", () => {
   const ALV = "33333333-3333-4333-8333-333333333333";
   const LEE = "44444444-4444-4444-8444-444444444444";
-  const event = (title: string, providerIds: string[]): QuickEntryReading => ({
+  const event = (title: string, providerIds: string[], text?: string | null): QuickEntryReading => ({
     kind: "event",
     label: "Event",
     actions: [
-      { type: "addEvent", title, occurredAt: at, allDay: true, providerIds, timeZone: "America/Los_Angeles" },
+      {
+        type: "addEvent",
+        title,
+        ...(text !== undefined && { text }),
+        occurredAt: at,
+        allDay: true,
+        providerIds,
+        timeZone: "America/Los_Angeles",
+      },
     ],
     confidence: 0.8,
     warnings: [],
@@ -502,6 +510,29 @@ describe("the event draft (quick-entry slice 3)", () => {
     expect(draftCardOf(switched)).toEqual({ draft: null, rest: switched });
     expect(draftCardOf(cardsOf([parts[0]!])).draft).toBeNull();
     expect(draftCardOf([]).draft).toBeNull();
+  });
+
+  test("a provider event with a text isn't a draft: it's written, and opens as a lone event", () => {
+    const written = event("Dr. Lee", [LEE], "Saw @Dr. Lee, who changed the dose.");
+    const parts: QuickEntryPart[] = [{ text: "e: Dr. Lee. Saw Dr. Lee", readings: [written] }];
+    expect(isDraftReading(written)).toBe(false);
+    const cards = cardsOf(parts);
+    expect(cards[0]!.opensDraft).toBe(false);
+    expect(draftCardOf(cards)).toEqual({ draft: null, rest: cards });
+    expect(openAfterSave([{ type: cards[0]!.reading.actions[0]!.type, ids: ["e1"] }])).toBe("e1");
+
+    // The draft is the first provider event without one.
+    const both = cardsOf([...parts, { text: "Alvarez friday", readings: [event("Dr. Alvarez", [ALV])] }]);
+    expect(both.map((c) => c.opensDraft)).toEqual([false, true]);
+  });
+
+  test("an empty or null text is none: the provider event still opens as the draft", () => {
+    for (const text of [undefined, null, ""]) {
+      const reading = event("Dr. Lee", [LEE], text);
+      expect(isDraftReading(reading)).toBe(true);
+      const cards = cardsOf([{ text: "Dr. Lee friday", readings: [reading] }]);
+      expect(draftCardOf(cards).draft).toBe(cards[0]);
+    }
   });
 
   test("buildCards alone marks nothing; the draft card's line", () => {

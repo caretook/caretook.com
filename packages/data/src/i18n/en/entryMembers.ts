@@ -35,6 +35,9 @@ export const entryMembers = defineNamespace("entryMembers", {
     typed: "Add “{{name}}” (not in the group)",
     notSaved: "Couldn't save this entry, so no one was added.",
   },
+  // A role that one person holds (Gave, Measured).
+  change: { button: "Change", label: "Change who: {{role}}" },
+  reset: { button: "Reset", label: "Reset who: {{role}}" },
   remove: {
     label: "Remove {{name}} ({{role}})",
     removed: "Removed {{name}}",

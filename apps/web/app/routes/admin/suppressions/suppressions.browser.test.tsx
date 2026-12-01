@@ -154,6 +154,31 @@ describe("/admin/suppressions", () => {
     await expect.element(screen.getByText("sam@example.org")).toBeVisible();
   });
 
+  it("stays open on Escape and Cancel while it runs, and shows the refusal that arrives", async () => {
+    let refuse: (value: unknown) => void = () => undefined;
+    const answer = new Promise((_, reject) => (refuse = reject));
+    const { screen } = await renderPage({ onClear: () => answer });
+    await userEvent.click(screen.getByRole("button", { name: "Clear sam@example.org" }));
+    const dialog = screen.getByRole("dialog", { name: "Clear this suppression?" });
+    const reason = dialog.getByRole("textbox", { name: "Reason" });
+    await userEvent.fill(reason, "They fixed their mailbox");
+    await userEvent.click(dialog.getByRole("button", { name: "Clear it" }));
+    await expect.element(dialog.getByRole("button", { name: "Working…" })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
+
+    refuse(
+      new ORPCError("BAD_REQUEST", {
+        message: "Check the suppression's details",
+        data: { issues: [{ path: "reason", message: "Say why" }] },
+      }),
+    );
+    await expect.element(dialog.getByText("Say why")).toBeVisible();
+    await expect.element(reason).toHaveValue("They fixed their mailbox");
+    await expect.element(dialog.getByRole("button", { name: "Cancel" })).toBeEnabled();
+  });
+
   it("has no Clear without users.help", async () => {
     const { screen } = await renderPage({ capabilities: ["users.read"] });
     await expect.element(screen.getByText("pat@example.com")).toBeVisible();

@@ -31,13 +31,18 @@ export const actionLabel = (action: AuditAction) => AUDIT_ACTION_LABELS[action] 
 const valueText = (value: AuditValue) =>
   value === null || value === "" ? "none" : typeof value === "object" ? JSON.stringify(value) : String(value);
 
-/** One line per changed field: "role: member → support" (a field with one value, "code: ABCD-…"). */
+// What the log keeps for a later run and no one needs to read: the ids of emptied todos.
+const UNSHOWN_FIELDS = ["emptied"];
+
+/** One line per changed field, but those left out: "role: member → support" (a field with one value, "code: ABCD-…"). */
 export const changeLines = (changes: AuditChanges) =>
-  Object.entries(changes).map(([field, [before, after]]) =>
-    JSON.stringify(before) === JSON.stringify(after)
-      ? `${field}: ${valueText(after)}`
-      : `${field}: ${valueText(before)} → ${valueText(after)}`,
-  );
+  Object.entries(changes)
+    .filter(([field]) => !UNSHOWN_FIELDS.includes(field))
+    .map(([field, [before, after]]) =>
+      JSON.stringify(before) === JSON.stringify(after)
+        ? `${field}: ${valueText(after)}`
+        : `${field}: ${valueText(before)} → ${valueText(after)}`,
+    );
 
 /** When, in UTC (staff work across zones). */
 export const auditTime = (iso: string) =>
