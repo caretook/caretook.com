@@ -6,7 +6,7 @@ import { keepPaging, RESTORE_CAP, startPaging } from "./timelinePaging";
 const ROWS = {
   entryRows: [{ id: "e1" }],
   linkRows: [{ entry_id: "e1" }],
-  peopleRows: [{ id: "m1", entry_id: "e1", role: "driver", user_id: null, name: "Judy Lark" }],
+  peopleRows: [{ id: "m1", entry_id: "e1", role: "driver", user_id: null, name: "Judy Lark", claimed: 0 }],
   summaryRows: [],
   medicationRows: [],
   documentRows: [],

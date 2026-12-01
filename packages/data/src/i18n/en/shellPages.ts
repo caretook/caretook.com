@@ -36,6 +36,7 @@ export const shellPages = defineNamespace("shellPages", {
       tag: "Your new tag wasn't saved",
       recordTag: "Your new record's tag wasn't saved",
       entryMember: "Your new person on an entry wasn't saved",
+      entryNeed: "Your new role needed on an event wasn't saved",
     },
     removed: {
       entry: "Your deletion of the entry wasn't saved",
@@ -56,6 +57,7 @@ export const shellPages = defineNamespace("shellPages", {
       tag: "Your deletion of the tag wasn't saved",
       recordTag: "Your deletion of the record's tag wasn't saved",
       entryMember: "Your removal of a person from an entry wasn't saved",
+      entryNeed: "Your removal of a role needed on an event wasn't saved",
     },
     changed: {
       entry: "Your change to the entry wasn't saved",
@@ -76,6 +78,7 @@ export const shellPages = defineNamespace("shellPages", {
       tag: "Your change to the tag wasn't saved",
       recordTag: "Your change to the record's tag wasn't saved",
       entryMember: "Your change to a person on an entry wasn't saved",
+      entryNeed: "Your change to a role needed on an event wasn't saved",
     },
     named: {
       added: {
@@ -97,6 +100,7 @@ export const shellPages = defineNamespace("shellPages", {
         tag: "Your new tag “{{label}}” wasn't saved",
         recordTag: "Your new record's tag “{{label}}” wasn't saved",
         entryMember: "Your new person on an entry “{{label}}” wasn't saved",
+        entryNeed: "Your new role needed on an event “{{label}}” wasn't saved",
       },
       removed: {
         entry: "Your deletion of the entry “{{label}}” wasn't saved",
@@ -117,6 +121,7 @@ export const shellPages = defineNamespace("shellPages", {
         tag: "Your deletion of the tag “{{label}}” wasn't saved",
         recordTag: "Your deletion of the record's tag “{{label}}” wasn't saved",
         entryMember: "Your removal of a person from an entry “{{label}}” wasn't saved",
+        entryNeed: "Your removal of a role needed on an event “{{label}}” wasn't saved",
       },
       changed: {
         entry: "Your change to the entry “{{label}}” wasn't saved",
@@ -137,6 +142,7 @@ export const shellPages = defineNamespace("shellPages", {
         tag: "Your change to the tag “{{label}}” wasn't saved",
         recordTag: "Your change to the record's tag “{{label}}” wasn't saved",
         entryMember: "Your change to a person on an entry “{{label}}” wasn't saved",
+        entryNeed: "Your change to a role needed on an event “{{label}}” wasn't saved",
       },
     },
     reason: {
@@ -152,6 +158,8 @@ export const shellPages = defineNamespace("shellPages", {
       invalid: "it wasn't valid",
       invalidBecause: "it wasn't valid ({{problems}})",
       refused: "the server refused it",
+      taken: "{{holder}} already has this",
+      takenBySomeone: "Someone already has this",
     },
   },
 });

@@ -40,6 +40,7 @@ export default {
         tag: "Tu nueva etiqueta no se guardó",
         recordTag: "Tu nueva etiqueta del elemento no se guardó",
         entryMember: "La persona que agregaste al registro no se guardó",
+        entryNeed: "Tu nuevo papel necesario en un evento no se guardó",
       },
       removed: {
         entry: "La eliminación del registro no se guardó",
@@ -60,6 +61,7 @@ export default {
         tag: "La eliminación de la etiqueta no se guardó",
         recordTag: "La eliminación de la etiqueta del elemento no se guardó",
         entryMember: "Tu eliminación de una persona del registro no se guardó",
+        entryNeed: "Tu eliminación de un papel necesario en un evento no se guardó",
       },
       changed: {
         entry: "Tu cambio en el registro no se guardó",
@@ -80,6 +82,7 @@ export default {
         tag: "Tu cambio en la etiqueta no se guardó",
         recordTag: "Tu cambio en la etiqueta del elemento no se guardó",
         entryMember: "Tu cambio en una persona del registro no se guardó",
+        entryNeed: "Tu cambio en un papel necesario en un evento no se guardó",
       },
       named: {
         added: {
@@ -101,6 +104,7 @@ export default {
           tag: "Tu nueva etiqueta “{{label}}” no se guardó",
           recordTag: "Tu nueva etiqueta del elemento “{{label}}” no se guardó",
           entryMember: "La persona que agregaste al registro “{{label}}” no se guardó",
+          entryNeed: "Tu nuevo papel necesario en un evento “{{label}}” no se guardó",
         },
         removed: {
           entry: "La eliminación del registro “{{label}}” no se guardó",
@@ -122,6 +126,7 @@ export default {
           tag: "La eliminación de la etiqueta “{{label}}” no se guardó",
           recordTag: "La eliminación de la etiqueta del elemento “{{label}}” no se guardó",
           entryMember: "Tu eliminación de una persona del registro “{{label}}” no se guardó",
+          entryNeed: "Tu eliminación de un papel necesario en un evento “{{label}}” no se guardó",
         },
         changed: {
           entry: "Tu cambio en el registro “{{label}}” no se guardó",
@@ -142,6 +147,7 @@ export default {
           tag: "Tu cambio en la etiqueta “{{label}}” no se guardó",
           recordTag: "Tu cambio en la etiqueta del elemento “{{label}}” no se guardó",
           entryMember: "Tu cambio en una persona del registro “{{label}}” no se guardó",
+          entryNeed: "Tu cambio en un papel necesario en un evento “{{label}}” no se guardó",
         },
       },
       reason: {
@@ -157,6 +163,8 @@ export default {
         invalid: "no era válido",
         invalidBecause: "no era válido ({{problems}})",
         refused: "el servidor lo rechazó",
+        taken: "{{holder}} ya se encarga de esto",
+        takenBySomeone: "Alguien ya se encarga de esto",
       },
     },
   },
