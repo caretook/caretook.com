@@ -1,6 +1,9 @@
 // An entry's linked providers, the same on the entry page's With row and the
 // timeline's "with …" line (their words are `entryProvidersText`). Pure; unit-tested in web:unit.
 
+import type { Filled } from "../sync/deviceRow";
+import type { DeviceRow, providers, timelineEntryProviders } from "../sync/schema";
+
 /** A linked provider as an entry shows it. */
 export type LinkedProviderName = { id: string; name: string; deletedAt: string | null };
 
@@ -26,12 +29,11 @@ export const withSummary = <P extends LinkedProviderName>(
   more: Math.max(0, providers.length - shown),
 });
 
-export type EntryProviderLinkRow = {
-  entry_id: string;
-  provider_id: string;
-  name: string | null;
-  deleted_at: string | null;
-};
+export type EntryProviderLinkRow = Filled<
+  DeviceRow<typeof timelineEntryProviders, "entry_id" | "provider_id">,
+  "entry_id" | "provider_id"
+> &
+  DeviceRow<typeof providers, "name" | "deleted_at">;
 
 /**
  * Link rows (already in link order) grouped by entry. A live row without a
