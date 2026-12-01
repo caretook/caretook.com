@@ -368,7 +368,7 @@ describe("the file's turn", () => {
   });
 
   /** The turns held now. */
-  const held = async () => ((await navigator.locks.query()).held ?? []).map(({ name }) => name);
+  const held = async () => ((await navigator.locks.query()).held ?? []).map(({ name }) => name ?? "");
   /** A turn let go of is gone some turns later. */
   const noneHeld = () => vi.waitFor(async () => expect(await held()).toEqual([]));
   /** Someone holds the file's turn until the returned function is called. */
