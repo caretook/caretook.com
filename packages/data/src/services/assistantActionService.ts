@@ -818,7 +818,7 @@ const planAction = async (
     );
     if (isError(planned)) return planned;
     if (planned && "logged" in planned) return [{ type: "logged", id: planned.logged }];
-    const details = { ...(content.data.details as DoseDetails), ...planned?.named };
+    const details = { ...content.data.details, ...planned?.named };
     setting.plannedDoses.push({ occurredAt: content.data.occurredAt, details });
     if (planned)
       return [

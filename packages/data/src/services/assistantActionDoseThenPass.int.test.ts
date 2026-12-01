@@ -139,7 +139,7 @@ const world = async (rule: Rule) => {
     await begin();
     const res = await run(...steps);
     expect(await doses()).toEqual(refused ? started : apart);
-    expect(isError(res) ? { code: res.code, index: res.meta.index as unknown } : null).toEqual(refused);
+    expect(isError(res) ? { code: res.code, index: res.meta.index } : null).toEqual(refused);
     return res;
   };
   return { run, sameAsApart, medicationsGiven };
