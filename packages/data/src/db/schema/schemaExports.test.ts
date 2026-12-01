@@ -572,6 +572,7 @@ const SCHEMA_EXPORTS = [
   "shareLevel",
   "sheetDoseMarkZSchema",
   "sheetDoseOutcomes",
+  "sheetDosePlan",
   "similarSymptoms",
   "slotAmount",
   "slotDose",
