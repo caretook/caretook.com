@@ -1,5 +1,5 @@
 - **Waiting on another PRD:** ask its orchestrator (ListAgents, SendMessage) to message you when the work lands in `dev`; set a background check on `pnpm log dev` or `risa backlog list`; then `risa sync --force`. **Unsure, or a choice past your topic:** ask the backlog session (SendMessage).
-- **Run-through sessions never ask in the terminal:** `risa ask` (a question, or a report at each landing). A fresh Opus [skeptic](machinery.md#the-skeptic) reads each question first. A recommended one takes `--defaults` (the tool takes it after 30 minutes) or `--waits` ([never list](preferences.md#planning-and-slices)). Then a PushNotification with its line and `risa ask --wait <id>` in the background; carry on. **Only a question's line is pushed.**
+- **Run-through sessions never ask in the terminal:** `risa ask` (a question, or a report at each landing). A fresh Opus [skeptic](machinery.md#the-skeptic) reads each question first. A recommended one takes `--defaults` (the tool takes it after 30 minutes) or `--waits` (never list (`risa backlog prefs show`, _Planning and slices_)). Then a PushNotification with its line and `risa ask --wait <id>` in the background; carry on. **Only a question's line is pushed.**
 
 ## Branches and protection
 
