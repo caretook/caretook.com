@@ -4,7 +4,7 @@ import { sessionChanged } from "./sessionEpoch";
 import { expireKeptCopy } from "./keptCopy";
 import { endSession, requireSession } from "./session";
 import { clientAction } from "../../routes/sign-out";
-import { closeHandle, open, setTestDatabaseFile } from "../sync/client";
+import { clear, closeHandle, open, setTestDatabaseFile } from "../sync/client";
 import { closeSync, getSync, openSync } from "../sync/index";
 import { TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../test/fixtures";
 
@@ -151,3 +151,99 @@ test("as a kept copy past its limit is wiped, the next person's keeps their unse
   await next.signedIn;
   await expectNextKept();
 });
+
+// The same without the device's turn: the wipe is held before it clears, and the
+// next person's open doesn't wait for it.
+
+/** No turn comes: each wait for one is refused, and goes on without it. */
+const refuseTurns = () => {
+  const request = navigator.locks.request.bind(navigator.locks) as (...args: unknown[]) => Promise<unknown>;
+  vi.spyOn(navigator.locks, "request").mockImplementation(((name: string, ...rest: unknown[]) =>
+    name === "caretook:device"
+      ? Promise.reject(new DOMException("Refused", "InvalidStateError"))
+      : request(name, ...rest)) as typeof navigator.locks.request);
+};
+
+/** Runs `during` as `first`'s wipe drops the last search table, the step before it clears. */
+const holdBeforeClear = (first: PowerSyncDatabase, during: () => Promise<unknown>) => {
+  const held = { times: 0 };
+  const execute = first.execute.bind(first);
+  first.execute = async (sql, ...rest) => {
+    if (sql === "DROP TABLE IF EXISTS search_dirty" && held.times++ === 0) await during();
+    return execute(sql, ...rest);
+  };
+  return held;
+};
+
+const insertNote = (powersync: Awaited<ReturnType<typeof open>>["powersync"], title: string) =>
+  powersync.execute(
+    `INSERT INTO timeline_entry (id, group_id, recipient_id, kind, occurred_at, title)
+     VALUES (uuid(), ?, ?, 'note', '2027-06-09T12:00:00.000000Z', ?)`,
+    [TEST_GROUP.id, TEST_RECIPIENT.id, title],
+  );
+
+/** The next person's sign-in and copy on another tab, with a note not uploaded and a kept mark. */
+const nextTab = () => {
+  const tab = {
+    open: async () => {
+      localStorage.setItem("caretook:session-id", "s2");
+      localStorage.setItem("caretook:session-user", JSON.stringify(NEXT));
+      const db = await open(NEXT.id);
+      await insertNote(db.powersync, "Fictional lunch");
+      localStorage.setItem("caretook:sync-kept", "1000");
+      localStorage.setItem(`caretook:settings-pending:${NEXT.id}`, "fictional");
+      tab.close = () => closeHandle(db);
+    },
+    close: () => Promise.resolve(),
+  };
+  return tab;
+};
+
+test.for(["clear", "a sign-out", "an ended session", "a kept copy's limit"] as const)(
+  "without the turn, %s leaves the copy another person opened meanwhile",
+  async (path) => {
+    localStorage.setItem("caretook:session-user", JSON.stringify(TEST_USER));
+    const next = nextTab();
+    let held = { times: 0 };
+    if (path === "clear") {
+      const first = await open(TEST_USER.id);
+      held = holdBeforeClear(first.powersync as PowerSyncDatabase, next.open);
+      await clear(first, [TEST_USER.id]);
+    } else {
+      refuseTurns();
+      await openSync(TEST_USER.id);
+      localStorage.setItem("caretook:session-id", "s1");
+      held = holdBeforeClear(getSync().powersync as PowerSyncDatabase, next.open);
+      if (path === "an ended session") expect(await endSession()).toBe("wipe");
+      else if (path === "a kept copy's limit") {
+        localStorage.setItem("caretook:sync-kept", "1");
+        expect(await expireKeptCopy()).toBe(false);
+      } else {
+        const fetch = window.fetch.bind(window);
+        vi.spyOn(window, "fetch").mockImplementation((input, init) => {
+          const { pathname } = new URL(input instanceof Request ? input.url : input, location.href);
+          return pathname.startsWith("/api/auth/")
+            ? Promise.resolve(new Response("{}", { status: 401 }))
+            : fetch(input, init);
+        });
+        const request = new Request(new URL("/sign-out", location.href), {
+          method: "POST",
+          body: new FormData(),
+        });
+        await clientAction({ request } as Parameters<typeof clientAction>[0]).catch(() => undefined);
+      }
+    }
+    expect(held.times).toBe(1);
+    expect(localStorage.getItem("caretook:sync-kept")).toBe("1000");
+    await next.close();
+    expect(localStorage.getItem("caretook:sync-owner")).toBe(NEXT.id);
+    expect(localStorage.getItem("caretook:session-user")).toContain(NEXT.id);
+    expect(localStorage.getItem(`caretook:settings-pending:${NEXT.id}`)).toBe("fictional");
+    const again = await open(NEXT.id);
+    expect(await again.powersync.getAll("SELECT title FROM timeline_entry")).toEqual([
+      { title: "Fictional lunch" },
+    ]);
+    expect(await again.powersync.getAll("SELECT count(*) AS n FROM ps_crud")).toEqual([{ n: 1 }]);
+    await closeHandle(again);
+  },
+);

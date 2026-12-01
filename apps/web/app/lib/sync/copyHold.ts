@@ -36,12 +36,28 @@ type Internals = {
   };
 };
 
-const releases = new WeakMap<AbstractPowerSyncDatabase, () => void>();
+type Hold = { unfollow: () => void; release: () => void };
+const holds = new WeakMap<AbstractPowerSyncDatabase, Hold>();
+/** The handles that are wiping their file, and whether it's someone else's by now. */
+const wipes = new WeakMap<AbstractPowerSyncDatabase, () => boolean>();
+
+/**
+ * The handle is about to wipe its file: it follows no change of owner any more
+ * (a page that left would close it a second time), and writes unless the file
+ * is `taken`, but its disconnect stops nobody's sync until `releaseCopy`.
+ */
+export const startWipe = (powersync: AbstractPowerSyncDatabase, taken: () => boolean) => {
+  wipes.set(powersync, taken);
+  holds.get(powersync)?.unfollow();
+};
 
 /** Let go: the handle writes and disconnects as any other again (before it's cleared, or once it's closing). */
 export const releaseCopy = (powersync: AbstractPowerSyncDatabase) => {
-  releases.get(powersync)?.();
-  releases.delete(powersync);
+  const hold = holds.get(powersync);
+  hold?.unfollow();
+  hold?.release();
+  holds.delete(powersync);
+  wipes.delete(powersync);
 };
 
 /**
@@ -56,7 +72,8 @@ export const holdCopy = (
   connect: () => Promise<void>,
 ) => {
   const refuseOthers = () => {
-    if (!isOthersCopy(userId)) return;
+    const taken = wipes.get(powersync) ?? (() => isOthersCopy(userId));
+    if (!taken()) return;
     sessionChanged();
     throw new OthersCopyError();
   };
@@ -90,7 +107,9 @@ export const holdCopy = (
       if (!connection.syncManager) return;
       const disconnect = connection.disconnect.bind(connection);
       connection.disconnect = () =>
-        releases.has(powersync) && isOthersCopy(userId) ? Promise.resolve() : disconnect();
+        wipes.has(powersync) || (holds.has(powersync) && isOthersCopy(userId))
+          ? Promise.resolve()
+          : disconnect();
     },
   });
 
@@ -122,13 +141,17 @@ export const holdCopy = (
     if (wasTheirs) follow();
   };
   frameUp.check = onFrame;
-  releases.set(powersync, () => {
-    window.removeEventListener?.("storage", onStorage);
-    if (frameUp.check === onFrame) frameUp.check = () => undefined;
-    stopListening?.();
-    const own = powersync as Partial<AbstractPowerSyncDatabase>;
-    delete own.writeLock;
-    delete own.writeTransaction;
+  holds.set(powersync, {
+    unfollow: () => {
+      window.removeEventListener?.("storage", onStorage);
+      if (frameUp.check === onFrame) frameUp.check = () => undefined;
+    },
+    release: () => {
+      stopListening?.();
+      const own = powersync as Partial<AbstractPowerSyncDatabase>;
+      delete own.writeLock;
+      delete own.writeTransaction;
+    },
   });
   if (!isOthersCopy(userId)) join();
 };

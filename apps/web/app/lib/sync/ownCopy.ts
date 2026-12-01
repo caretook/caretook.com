@@ -46,6 +46,23 @@ export const nextOwner = (userId: string) => {
   return owner === userId || owner?.startsWith(leaving("")) ? null : owner;
 };
 
+/**
+ * Whether the file, being wiped for `whose` (its owner as the wipe was decided,
+ * and the person it's for), is someone else's by now. Never with neither known:
+ * that wipe is nobody's in particular. Nor is an unknown owner someone else,
+ * or a file still `leaving`, which is nobody's yet.
+ */
+export const isTaken = (whose: (string | null)[]) => {
+  const owner = readOwner();
+  const known = whose.filter((id) => id && id !== leaving(""));
+  return (
+    known.length > 0 &&
+    owner !== null &&
+    !owner.startsWith(leaving("")) &&
+    !known.some((id) => id === owner || id === leaving(owner))
+  );
+};
+
 /** Refuse as the server refuses a lost session, so the queue stays and PowerSync retries after its delay. */
 const refuseOthersCopy = (userId: string) => {
   if (!isOthersCopy(userId)) return;
