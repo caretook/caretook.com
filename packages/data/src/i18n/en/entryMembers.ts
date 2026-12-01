@@ -67,5 +67,17 @@ export const entryMembers = defineNamespace("entryMembers", {
       remove: "Remove {{name}}",
       confirmTitle: "Remove “{{name}}”?",
     },
+    // What one person does there: the button on their row, and the step it opens.
+    roles: {
+      button: "Role",
+      buttonLabel: "Role: {{name}}",
+      addTitle: "Add {{name}}",
+      title: "{{name}}'s roles",
+      pick: "Roles (pick any)",
+      fills: "{{role}} is needed: {{name}} fills it.",
+      add: "Add",
+      save: "Save",
+      back: "Back",
+    },
   },
 });

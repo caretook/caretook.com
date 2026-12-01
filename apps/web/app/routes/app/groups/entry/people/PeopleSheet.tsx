@@ -1,22 +1,33 @@
 import type { EntryOfPeople } from "~/components/members/people/useEntryPeople";
+import type { Someone } from "./peopleList";
 import type { PendingProviders } from "./useSheetRemovals";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEntryPeople } from "~/components/members/people/useEntryPeople";
 import { Sheet } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
+import { personKey } from "./peopleList";
 import { PeopleTab } from "./PeopleTab";
+import { heldRoles } from "./roleChanges";
+import { RoleStep } from "./RoleStep";
+import { focusRow } from "./sheetFocus";
 
 type PeopleSheetProps = {
   entry: EntryOfPeople;
   /** A draft's providers, listed as linked until it's saved (then they are). */
   pending: PendingProviders;
+  /** Saves a draft; resolves true once the entry is stored. */
+  ensureStored: () => Promise<boolean>;
+  /** The roles it needs someone in show (an event still to come). */
+  needs?: boolean;
   onClose: () => void;
 };
 
-/** What the sheet shows, each under its own title. */
-type Step = "list";
+/** What the sheet shows, each under its own title: everyone, or one person's roles. */
+type Step = { show: "list" } | { show: "roles"; who: Someone };
+const LIST: Step = { show: "list" };
 
 /**
  * Everyone on a note or event, providers and people, in one sheet. Writers
@@ -35,12 +46,53 @@ export function PeopleSheet({ isOpen, ...props }: PeopleSheetProps & { isOpen: b
   return isOpen && canWrite ? <OpenSheet {...props} /> : null;
 }
 
-function OpenSheet({ entry, pending, onClose }: PeopleSheetProps) {
+function OpenSheet({ entry, pending, ensureStored, needs = false, onClose }: PeopleSheetProps) {
   const t = useText(entryMembersText);
-  const [step] = useState<Step>("list");
+  const people = useEntryPeople(entry, needs);
+  const { members, roles } = people;
+  const [step, setStep] = useState<Step>(LIST);
+  const who = step.show === "roles" ? step.who : null;
+  const member = who && "userId" in who ? members.find((m) => m.user_id === who.userId) : undefined;
+  // They left the group meanwhile: they have an × alone.
+  if (who && "userId" in who && !member) setStep(LIST);
+
+  // Back on the list, focus goes to the row whose roles these were.
+  const list = useRef<HTMLDivElement>(null);
+  const key = who && personKey(who);
+  const lastKey = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const from = lastKey.current;
+    lastKey.current = key;
+    if (from && !key && list.current) focusRow(list.current, from, "[data-person-role]");
+  }, [key]);
+
+  const name = who && ("name" in who ? who.name : member?.name || t("person.unnamed"));
+  const title = () => {
+    if (!who || !name) return t("sheet.list.title");
+    return t(heldRoles(roles, who).size ? "sheet.roles.title" : "sheet.roles.addTitle", { name });
+  };
   return (
-    <Sheet isOpen onOpenChange={(open) => !open && onClose()} title={t(`sheet.${step}.title`)}>
-      <PeopleTab entry={entry} pending={pending} />
+    <Sheet isOpen onOpenChange={(open) => !open && onClose()} title={title()}>
+      {/* Kept under the step, so going back shows it as it was. */}
+      <div ref={list} hidden={!!who}>
+        <PeopleTab
+          entry={entry}
+          people={people}
+          pending={pending}
+          onRoles={(someone) => setStep({ show: "roles", who: someone })}
+        />
+      </div>
+      {who && name && (
+        <RoleStep
+          key={key}
+          entry={entry}
+          who={who}
+          name={name}
+          people={people}
+          ensureStored={ensureStored}
+          onDone={() => setStep(LIST)}
+        />
+      )}
     </Sheet>
   );
 }
