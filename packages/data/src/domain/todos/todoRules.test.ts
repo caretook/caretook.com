@@ -16,6 +16,9 @@ import {
   todoOrder,
   todoRepeatText,
   todoState,
+  UNDO_NEXT_METADATA,
+  undoNextMetadata,
+  undoNextOf,
 } from "./todoRules";
 
 const LA = "America/Los_Angeles";
@@ -333,5 +336,18 @@ describe("isOwnTodoClaim", () => {
     ["nobody signed in", { assigneeId: null, claimed: true }, null],
   ])("is false for %s", (_what, row, userId) => {
     expect(isOwnTodoClaim(row, userId)).toBe(false);
+  });
+});
+
+describe("the undo-next flag", () => {
+  it("names the reopened todo, or nothing in an older client's", () => {
+    expect(undoNextOf(undoNextMetadata(USER))).toEqual({ reopenedId: USER });
+    expect(undoNextOf(UNDO_NEXT_METADATA)).toEqual({ reopenedId: null });
+    for (const other of [null, undefined, "", "todo:tickNext", `${UNDO_NEXT_METADATA}Else`])
+      expect(undoNextOf(other)).toBeNull();
+  });
+
+  it("fits the upload's metadata limit", () => {
+    expect(undoNextMetadata(USER).length).toBeLessThanOrEqual(64);
   });
 });

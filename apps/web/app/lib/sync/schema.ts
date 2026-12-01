@@ -409,6 +409,8 @@ export const todos = sqliteTable(
     repeatId: text("repeat_id"),
     // A subtask's parent todo; set on create only.
     parentId: text("parent_id"),
+    // 1: the assignee took it themselves.
+    claimed: integer("claimed"),
   },
   (t) => [index("todo_group").on(t.groupId), index("todo_parent").on(t.parentId)],
 );
