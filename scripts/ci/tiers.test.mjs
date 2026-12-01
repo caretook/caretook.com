@@ -126,9 +126,9 @@ describe("the plan job's outputs", () => {
       "components-7",
       "components-8",
     ];
-    expect(tiers.TIER_JOBS.components).toEqual([...shards, "build"]);
+    expect(tiers.TIER_JOBS.components).toEqual(shards);
     expect(tiers.jobsFor("components").jobs).toEqual(expect.arrayContaining(shards));
-    // The first shard has its own switch; the other seven and the build share components2.
+    // The first shard has its own switch; the other seven share components2.
     expect(planOutputs("ci/components/x")).toEqual(
       expect.arrayContaining(["components=true", "components2=true"]),
     );
@@ -138,17 +138,18 @@ describe("the plan job's outputs", () => {
     );
   });
 
-  it("run the build job on every whole run from components up, and on no narrowed one", () => {
+  it("run the build job on every whole run, and on no narrowed one", () => {
     const { jobs } = parseYaml(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"));
     const output = /outputs\.(\w+) == 'true'/.exec(jobs.build.if)?.[1];
-    const files = ["a.test.ts", "a.int.test.ts", "apps/web/app/x.browser.test.tsx"];
+    const file = { unit: "a.test.ts", integration: "a.int.test.ts", components: "a.browser.test.tsx" };
+    const narrowed = [...Object.values(file).map((f) => [f]), Object.values(file)];
     for (const tier of tiers.TIERS) {
-      const on = tiers.TIERS.indexOf(tier) >= tiers.TIERS.indexOf("components");
-      expect(tiers.jobsFor(tier).jobs.includes("build"), tier).toBe(on);
-      expect(planOutputs(`ci/${tier}/x`), tier).toContain(`${output}=${on}`);
-      expect(planOutputs(`ci/${tier}/x`, files), tier).toContain(`${output}=false`);
+      expect(tiers.jobsFor(tier).jobs.includes("build"), tier).toBe(true);
+      expect(planOutputs(`ci/${tier}/x`), tier).toContain(`${output}=true`);
+      for (const files of narrowed)
+        expect(planOutputs(`ci/${tier}/x`, files), `${tier} ${files}`).toContain(`${output}=false`);
     }
-    expect(tiers.narrowedJobs(files)).not.toContain("build");
+    for (const files of narrowed) expect(tiers.narrowedJobs(files), `${files}`).not.toContain("build");
   });
 
   // The plan, the workflow's jobs and the verdict's needs name the same shards, each
@@ -158,9 +159,8 @@ describe("the plan job's outputs", () => {
     ["components", "components2"],
   ])("every %s shard is in the workflow, at its place, and in the verdict's needs", (tier, rest) => {
     const { jobs } = parseYaml(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"));
+    const shards = tiers.TIER_JOBS[tier];
     const isShard = (/** @type {string} */ name) => new RegExp(`^${tier}-\\d+$`).test(name);
-    const shards = (tiers.TIER_JOBS[tier] ?? []).filter(isShard);
-    expect(shards.length).toBeGreaterThan(1);
     expect(Object.keys(jobs).filter(isShard)).toEqual(shards);
     expect(jobs.verdict.needs.filter(isShard)).toEqual(shards);
     shards.forEach((name, i) => {

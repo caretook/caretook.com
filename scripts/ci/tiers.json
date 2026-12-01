@@ -1,7 +1,7 @@
 {
   "tiers": ["static", "unit", "integration", "components", "full", "candidate", "release"],
   "jobs": {
-    "static": ["static"],
+    "static": ["static", "build"],
     "unit": ["unit-1", "unit-2"],
     "integration": ["integration"],
     "components": [
@@ -12,8 +12,7 @@
       "components-5",
       "components-6",
       "components-7",
-      "components-8",
-      "build"
+      "components-8"
     ],
     "full": ["build"],
     "candidate": ["browser"],
