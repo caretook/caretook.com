@@ -1,6 +1,8 @@
 import type { UnitChoices, VitalReading } from "@caretook/data/schema";
 import type { DatedReading } from "./vitalAverages";
+import type { Filled } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow, timelineEntries } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
 import { isKnownReading } from "@caretook/data/schema";
@@ -21,7 +23,10 @@ export const AVERAGES_TICK_MS = 60_000;
 
 const FALLBACK_ZONE = "UTC";
 
-export type RecentReadingRow = { occurred_at: string; deleted_at: string | null; reading: string };
+export type RecentReadingRow = Filled<
+  DeviceRow<typeof timelineEntries, "occurred_at" | "deleted_at">,
+  "occurred_at"
+> & { reading: string };
 
 /** The group's vital readings (not deleted) taken from `from` on. */
 export const recentReadingsQuery = (groupId: string, from: Date): LocalQuery => ({
