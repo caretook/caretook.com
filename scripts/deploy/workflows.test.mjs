@@ -214,7 +214,7 @@ describe("the deploy workflows", () => {
     expect(name > "zz-retries").toBe(true);
     const conf = code.slice(at + 1, code.indexOf("CONF"));
     expect(conf).toEqual([
-      'Acquire::Retries "0";',
+      'Acquire::Retries "1";',
       'Acquire::http::Timeout "5";',
       'Acquire::https::Timeout "5";',
     ]);
