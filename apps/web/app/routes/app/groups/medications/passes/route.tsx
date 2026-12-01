@@ -2,6 +2,7 @@ import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
+import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 
 import { useState } from "react";
 import { Outlet } from "react-router";
@@ -15,7 +16,7 @@ import { createPass, removePass, updatePass } from "~/lib/medications/medication
 import { passActionFromForm } from "./passActions";
 import { PassForm } from "./PassForm";
 import { PassList } from "./PassList";
-import { loadPasses, usePasses, usePassZoneNote, useTodayPasses } from "./usePasses";
+import { byRound, loadPasses, usePasses, usePassZoneNote, useTodayPasses } from "./usePasses";
 
 // Shared by web + native. `medications/passes`, the Medications page's
 // Passes tab (the header above it is the layout's): the group's medication
@@ -44,7 +45,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
     case "create":
       return createPass(db, group.id, { name: action.name, time: action.time, timing: action.timing });
     case "update":
-      return updatePass(db, action.passId, { name: action.name, time: action.time });
+      return updatePass(db, action.passId, { name: action.name, time: action.time, timing: action.timing });
     case "remove":
       return removePass(db, action.passId);
   }
@@ -67,34 +68,50 @@ export function shouldRevalidate({
 export default function MedicationPasses({ loaderData, params }: Route.ComponentProps) {
   const group = useGroup();
   const passes = usePasses(params.groupId, loaderData);
-  const { today, timeZone } = useTodayPasses(params.groupId, loaderData.due);
+  const { today, timeZone, anchorsOf } = useTodayPasses(params.groupId, loaderData.due);
   const nameOf = useMemberNames(params.groupId, group.userId);
-  // The edit sheet's pass (adding is the `new` route's sheet).
-  const [editing, setEditing] = useState<LocalPass | null>(null);
+  // The edit sheet's pass (adding is the `new` route's sheet), with its anchors
+  // as of when it opened, so a tick changes no default under the user's hands.
+  const [editing, setEditing] = useState<{ pass: LocalPass; anchors: IntervalAnchors } | null>(null);
+  const edit = (pass: LocalPass) => {
+    const memberIds = passes.find((row) => row.pass.id === pass.id)?.memberIds ?? [];
+    setEditing({ pass, anchors: anchorsOf(pass, memberIds) });
+  };
   const zoneNote = usePassZoneNote();
   const close = () => setEditing(null);
 
   return (
     <div className="space-y-4" data-passes-page>
       <p className="text-muted text-sm" data-passes-description>
-        The times medications are given, each day.
+        When medications are given.
         {zoneNote && ` ${zoneNote}.`}
         {!group.canWrite && " You can view the med times."}
       </p>
 
       <PassList
         groupId={params.groupId}
-        passes={passes}
+        passes={byRound(passes, today)}
         today={today}
         timeZone={timeZone}
         canWrite={group.canWrite}
         nameOf={nameOf}
-        onEdit={setEditing}
+        onEdit={edit}
       />
 
       {editing && (
-        <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title={`Edit ${editing.name}`}>
-          <PassForm pass={editing} zoneNote={zoneNote} onDone={close} onCancel={close} />
+        <Sheet
+          guardChanges
+          isOpen
+          onOpenChange={(open) => !open && close()}
+          title={`Edit ${editing.pass.name}`}
+        >
+          <PassForm
+            pass={editing.pass}
+            anchors={editing.anchors}
+            zoneNote={zoneNote}
+            onDone={close}
+            onCancel={close}
+          />
         </Sheet>
       )}
 

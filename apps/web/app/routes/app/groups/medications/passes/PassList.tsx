@@ -39,7 +39,7 @@ export type PassWithMedications = { pass: LocalPass; medications: LocalMedicatio
 export const PASSES_UNDO = "passes";
 
 /**
- * The passes in the day's order (by time, then name), each a card in the
+ * The passes as given (by each one's round, then name: `byRound`), each a card in the
  * medication card's style (`MedicationCard`): its name and time (an interval
  * pass's timing), today's state (`today`, by pass id: its current round),
  * who logged it so far, and the current medications in it (links to their pages). The card itself

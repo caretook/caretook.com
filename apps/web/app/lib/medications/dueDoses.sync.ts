@@ -277,9 +277,10 @@ export function useDueDoses(groupId: string, initial?: DueDosesRows) {
       ),
     [medicationValue, passValue, doseValue, lastAnswerValue, changeValue, recipientValue, now],
   );
+  const answers = useMemo(() => toMedicationEntries(lastAnswerValue).filter(isDoseEntry), [lastAnswerValue]);
   // Nothing is known until every query has an answer: before then, every
   // slot would read as unanswered.
   const ready = rows.every((r) => r.value !== undefined);
   const fresh = rows.every((r) => r.fresh);
-  return { due, ready, fresh, timeZone: zone, now, passes };
+  return { due, ready, fresh, timeZone: zone, now, passes, lastAnswers: answers };
 }
