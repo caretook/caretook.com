@@ -8,7 +8,7 @@ import { saveMyAvatar } from "../app-shell/myAvatar";
 import { clientAction as signOutAction } from "../../routes/sign-out";
 import { expireKeptCopy } from "./keptCopy";
 import { KEPT_COPY_LIMIT_MS } from "./localCopyRules";
-import { sessionEpoch } from "./sessionEpoch";
+import { sessionChanged, sessionEpoch } from "./sessionEpoch";
 import { endSession, requireSession, updateSessionUser, wipeDevice } from "./session";
 
 // The session check's two new duties (B-290), with the
@@ -655,4 +655,115 @@ describe("unsent settings changes outlive a session the server ended", () => {
     expect(await endSession()).toBe("wipe");
     expect(sync.closeSync).toHaveBeenCalledWith();
   });
+});
+
+describe("an answer that is no longer the newest", () => {
+  const USER_KEY = "caretook:session-user";
+  const SESSION = "caretook:session-id";
+  const asked = () => auth.getSession.mock.calls.length;
+
+  /** This page's check, its answer held; what's answered after it is `next`. */
+  const heldCheck = async (next: unknown) => {
+    // Each test is a page of its own.
+    sessionChanged();
+    let answer = (_: unknown) => undefined as void;
+    auth.getSession.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const session = requireSession(request());
+    session.catch(() => undefined);
+    await vi.waitFor(() => expect(asked()).toBe(1));
+    if (next instanceof Error) auth.getSession.mockRejectedValue(next);
+    else auth.getSession.mockResolvedValue(next);
+    return { session, answer };
+  };
+  /** Another tab signs `user` in: what its check leaves on the device. */
+  const otherTab = (user: typeof USER, sessionId: string) => {
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
+    localStorage.setItem(`caretook:session-confirmed:${user.id}`, String(Date.now()));
+    localStorage.setItem(SESSION, sessionId);
+  };
+  const cached = () => (JSON.parse(localStorage.getItem(USER_KEY) ?? "null") as { id: string } | null)?.id;
+
+  for (const before of [USER, null])
+    it(`never replaces the next person another tab signed in (${before ? "with" : "with no"} user cached)`, async () => {
+      if (before) otherTab(before, "s1");
+      const check = await heldCheck(signedIn(OTHER, "s2"));
+      otherTab(OTHER, "s2");
+      localStorage.setItem(`caretook:settings-pending:${OTHER.id}`, "fictional");
+      localStorage.setItem("caretook:pending-kept", String(Date.now()));
+      check.answer(signedIn(USER, "s1"));
+      expect((await check.session).user.id).toBe(OTHER.id);
+      expect(sync.openSync.mock.calls).toEqual([[OTHER.id]]);
+      expect(cached()).toBe(OTHER.id);
+      expect(localStorage.getItem(SESSION)).toBe("s2");
+      // Nor does it delete what's kept for them.
+      expect(localStorage.getItem(`caretook:settings-pending:${OTHER.id}`)).toBe("fictional");
+    });
+
+  it("with no network after it, the device stays the next person's", async () => {
+    otherTab(USER, "s1");
+    const check = await heldCheck(new TypeError("Failed to fetch"));
+    otherTab(OTHER, "s2");
+    check.answer(signedIn(USER, "s1"));
+    expect((await check.session).user.id).toBe(OTHER.id);
+    expect(cached()).toBe(OTHER.id);
+    // The check that used to switch back once.
+    sessionChanged();
+    expect((await requireSession(request())).user.id).toBe(OTHER.id);
+    expect(sync.openSync).not.toHaveBeenCalledWith(USER.id);
+  });
+
+  it("saying the first session ended never ends the next person's", async () => {
+    otherTab(USER, "s1");
+    const check = await heldCheck(signedIn(OTHER, "s2"));
+    otherTab(OTHER, "s2");
+    check.answer({ data: null, error: null });
+    expect((await check.session).user.id).toBe(OTHER.id);
+    expect(sync.closeSync).not.toHaveBeenCalled();
+    expect(forget).not.toHaveBeenCalled();
+  });
+
+  it("a sign-in on this page meanwhile: the check answers with who signed in", async () => {
+    otherTab(USER, "s1");
+    const check = await heldCheck(signedIn(OTHER, "s2"));
+    sessionChanged();
+    check.answer(signedIn(USER, "s1"));
+    expect((await check.session).user.id).toBe(OTHER.id);
+    expect(sync.openSync.mock.calls).toEqual([[OTHER.id]]);
+  });
+
+  it("a sign-out in another tab meanwhile: the person isn't cached again", async () => {
+    otherTab(USER, "s1");
+    const check = await heldCheck({ data: null, error: null });
+    localStorage.removeItem(USER_KEY);
+    check.answer(signedIn(USER, "s1"));
+    expect(await redirectOf(check.session)).toBe("/sign-in");
+    expect(cached()).toBeUndefined();
+    expect(sync.openSync).not.toHaveBeenCalled();
+  });
+
+  it("the same person signing in again in another tab: one answer is enough", async () => {
+    otherTab(USER, "s1");
+    const check = await heldCheck(signedIn(OTHER, "s2"));
+    otherTab({ ...USER, name: "Fictional New Name" }, "s1b");
+    check.answer(signedIn(USER, "s1b"));
+    expect((await check.session).user.id).toBe(USER.id);
+    expect(asked()).toBe(1);
+  });
+
+  for (const [days, where] of [
+    [2, "in"],
+    [4, "/sign-in"],
+  ] as const)
+    it(`offline, ${days} days after the last confirmed check: ${where}, asking once`, async () => {
+      otherTab(USER, "s1");
+      localStorage.setItem(
+        `caretook:session-confirmed:${USER.id}`,
+        String(Date.now() - days * 24 * 60 * 60 * 1000),
+      );
+      sessionChanged();
+      auth.getSession.mockRejectedValue(new TypeError("Failed to fetch"));
+      const went = requireSession(request()).then(() => "in");
+      expect(await (where === "in" ? went : redirectOf(went))).toBe(where);
+      expect(asked()).toBe(1);
+    });
 });

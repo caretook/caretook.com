@@ -5,12 +5,5 @@ import { useAnnouncement } from "./useAnnouncement";
 export function Announcement({ pathname }: { pathname: string }) {
   const { announcement, dismiss } = useAnnouncement(pathname);
   if (!announcement) return null;
-  return (
-    <AnnouncementBanner
-      id={announcement.id}
-      text={announcement.text}
-      tone={announcement.tone}
-      onDismiss={dismiss}
-    />
-  );
+  return <AnnouncementBanner {...announcement} onDismiss={dismiss} />;
 }

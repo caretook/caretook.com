@@ -7,6 +7,7 @@ import {
   medicationDraftFrom,
   providerDraftFrom,
   QUICK_ENTRY_DRAFT,
+  draftState,
 } from "../../lib/assistant/quickEntryDraft";
 import {
   buildCards,
@@ -325,12 +326,12 @@ describe("editTarget", () => {
       to: `/app/groups/${GROUP}/timeline/new/vital?kind=vital&type=heartRate`,
       state: {
         sheetOverTimeline: true,
-        [QUICK_ENTRY_DRAFT]: {
+        ...draftState({
           kind: "vital",
           details: { readings: [{ type: "heartRate", value: 72 }] },
           body: "after lunch",
           occurredAt: at,
-        },
+        }),
       },
     });
     expect(entryDraftFrom(target !== "saveAndOpen" && target.state)).toMatchObject({ kind: "vital" });

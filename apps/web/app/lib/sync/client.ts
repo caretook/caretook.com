@@ -9,7 +9,7 @@ import { writeKept } from "../auth/keptMark";
 import { localCopyFate } from "../auth/localCopyRules";
 import { sessionChanged } from "../auth/sessionEpoch";
 import { holdCopy, releaseCopy, takeOverSync } from "./copyHold";
-import { isOthersCopy, isTokenOf, OWNER_KEY, readOwner, uploadFor } from "./ownCopy";
+import { isOthersCopy, isTokenOf, leaving, nextOwner, OWNER_KEY, readOwner, uploadFor } from "./ownCopy";
 import { releaseSyncLocksWhenCached } from "./pageCache";
 import { dropSearchTables } from "../search/searchTables.sync";
 import { drizzleSchema, powerSyncSchema } from "./schema";
@@ -97,14 +97,6 @@ const writeOwner = (userId: string | null) => {
 };
 
 /**
- * The owner while the file is being wiped for someone else: nobody, so a tab
- * of `previous` still open uploads, syncs and writes nothing from here on (a
- * half-wiped file takes no refusal of theirs), and still `previous`'s should
- * the wipe never finish, unsent changes included.
- */
-const leaving = (previous: string) => `leaving:${previous}`;
-
-/**
  * Open the local database for `userId` and start syncing. If the file holds
  * someone else's data (or we can't tell whose), it's wiped first, with the
  * previous user's localStorage keys (`forgetUserData`): a shared device never
@@ -161,11 +153,13 @@ export const countWaiting = async (db: SyncDb | null): Promise<number> => {
 /**
  * A session the server ended with changes still waiting: stop syncing and
  * close the database without clearing it, keeping its owner, and mark it
- * kept (`writeKept`) so it expires if nobody comes back for it.
+ * kept (`writeKept`) so it expires if nobody comes back for it. A stale tab
+ * doesn't mark the next person's: they're using it, and it would be wiped at
+ * the limit with their unsent changes.
  */
 export const closeKept = async (db: SyncDb | null) => {
   await closeHandle(db);
-  writeKept(Date.now());
+  if (!db || nextOwner(db.userId) === null) writeKept(Date.now());
 };
 
 /**

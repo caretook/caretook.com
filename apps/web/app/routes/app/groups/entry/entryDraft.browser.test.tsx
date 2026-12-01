@@ -7,7 +7,7 @@ import { userEvent } from "vitest/browser";
 import { found } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP } from "../../../../../test/fixtures";
-import { QUICK_ENTRY_DRAFT } from "~/lib/assistant/quickEntryDraft";
+import { draftState } from "~/lib/assistant/quickEntryDraft";
 import * as entryRoute from "./route";
 import { dayInZone, startOfDay } from "@caretook/data/domain";
 
@@ -51,10 +51,7 @@ const launcher = (state: EventDraft) =>
   function Launch() {
     const navigate = useNavigate();
     return (
-      <button
-        type="button"
-        onClick={() => void navigate(NEW_EVENT, { state: { [QUICK_ENTRY_DRAFT]: state } })}
-      >
+      <button type="button" onClick={() => void navigate(NEW_EVENT, { state: draftState(state) })}>
         Open the draft
       </button>
     );
@@ -157,4 +154,30 @@ describe("the new-event page with a quick entry draft", () => {
     expect(event?.title).toBe("Event");
     await expect.poll(() => links(device, event!.id)).toEqual([LEE.id]);
   });
+});
+
+test("a draft another person left in history opens an empty event, with nothing of theirs", async () => {
+  const left = { ...draftState(draft()), quickEntryDraftOwner: "6a1f0c2e-7b3d-4e5f-8a9b-0c1d2e3f4a5b" };
+  const Back = () => {
+    const navigate = useNavigate();
+    return (
+      <button type="button" onClick={() => void navigate(NEW_EVENT, { state: left })}>
+        Open the draft
+      </button>
+    );
+  };
+  const device = await renderWithDevice({
+    route: [
+      { path: "/app/groups/:groupId/launch", module: { default: Back } },
+      { path: "/app/groups/:groupId/entries/:entryId", module: entryRoute },
+    ],
+    url: LAUNCH,
+    fixtures: [ALVAREZ],
+  });
+  await userEvent.click(await found(() => buttonNamed("Open the draft")));
+  await found(EDITOR);
+  expect(TITLE()?.value).toBe("");
+  expect(PLACE()?.value).toBe("");
+  expect(chipNames()).toEqual([]);
+  expect(await events(device)).toEqual([]);
 });

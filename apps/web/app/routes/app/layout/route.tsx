@@ -24,24 +24,36 @@ import { OfflineBanner } from "./OfflineBanner";
 import { PullToRefresh } from "./PullToRefresh";
 import { SectionNav, TabBar } from "./SectionNav";
 import { SyncIndicator } from "./SyncIndicator";
-import { UpdateNotice } from "./UpdateNotice";
 import { useSeveralGroups, useEasyFrame } from "./useEasyFrame";
+import { useUpdateNotice } from "./useUpdateNotice";
 import { UserMenu } from "./UserMenu";
 import { useScrolledDown } from "./useScrolledDown";
 
 // Shared by web + native. Do not export a server `loader` or `action` from /app routes.
 
+/** The run of a save refused because someone else has signed in: its context, which the run after it shares. */
+let refused: unknown;
+
 /**
  * Every /app screen needs a session and the local database: checked once per
  * navigation (or sign-in), then read by every loader, action and middleware
  * below as `context.get(sessionContext)`.
+ *
+ * After a save answered with a 401 (`refusedFor`) the router loads nothing
+ * again, but still runs the middleware for the page, where the session check,
+ * the settings and the setup redirect would replace it and what was typed. So
+ * that run ends at once, loading nothing. Only for the page's own address: a
+ * navigation under way is checked as usual.
  */
 export const clientMiddleware: Route.ClientMiddlewareFunction[] = [
-  async ({ request, context }) => {
+  async ({ request, context }, next) => {
+    if (context === refused && request.url === document.URL) return {};
     const session = await requireSession(request);
     context.set(sessionContext, session);
     // On a new device, the settings fetch runs while the screen's routes load (B-958).
     startSettings(request, session.user.id);
+    const results = Object.values(await next()) as { result?: { init?: ResponseInit } | null }[];
+    if (results.some(({ result }) => result?.init?.status === 401)) refused = context;
   },
 ];
 
@@ -69,7 +81,7 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  *   easy frame, where its shortcut works too (`useOfferQuickEntry`, phones
  *   included). Only for a member who can log (`canLog`): a Viewer has no
  *   Jot circle, button or keys;
- * - the toast region (`ToastRegion`, every screen's toasts), and `UpdateNotice`,
+ * - the toast region (`ToastRegion`, every screen's toasts), and `useUpdateNotice`,
  *   which toasts "A new version is ready" when a new service worker waits;
  * - `PullToRefresh`: in the installed app, a pull down from the top reloads.
  *
@@ -91,6 +103,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
   // Another person's session, whichever check finds it, replaces this page.
   useLayoutEffect(() => holdPage(user.id), [user.id]);
   useSavedLanguage(user.id);
+  useUpdateNotice();
   const { groupId } = useParams();
   const { pathname } = useLocation();
   // Easy mode's timeline: only the mark, the sync status and a reduced user menu.
@@ -145,7 +158,6 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
       <Outlet />
       {groupFrame && <TabBar groupId={groupFrame} pathname={pathname} jot={quickEntry} />}
       {quickEntry && <JotButton place="corner" />}
-      <UpdateNotice />
       <PullToRefresh />
       <ToastRegion />
     </>

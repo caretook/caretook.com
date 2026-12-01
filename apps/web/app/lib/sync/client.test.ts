@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { open } from "./client";
+import { closeKept, open } from "./client";
 import { closeSync, openSync } from "./index";
 
 // The module registers its back/forward cache handler on `window` as it loads.
@@ -223,4 +223,29 @@ describe("openSync: a stale tab hands over to the session's new user (B-296)", (
     expect(localStorage.getItem("caretook:sync-owner")).toBe("u2");
     expect(localStorage.getItem("caretook:settings:u1")).toBeNull();
   });
+});
+
+describe("closing the copy to keep it for its owner", () => {
+  const KEPT = "caretook:sync-kept";
+  const closedWith = async (owner: string | null) => {
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const db = await open("u1");
+    if (owner === null) localStorage.removeItem("caretook:sync-owner");
+    else localStorage.setItem("caretook:sync-owner", owner);
+    await closeKept(db);
+    return localStorage.getItem(KEPT);
+  };
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("marks their own", async () => expect(await closedWith("u1")).not.toBeNull());
+  it("marks it half wiped: it's theirs again if that never finishes", async () =>
+    expect(await closedWith("leaving:u1")).not.toBeNull());
+  it("marks one whose owner isn't known", async () => expect(await closedWith(null)).not.toBeNull());
+  it("leaves the next person's, unsent changes included, without a limit to wipe it at", async () =>
+    expect(await closedWith("u2")).toBeNull());
 });
