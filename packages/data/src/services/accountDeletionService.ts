@@ -362,7 +362,7 @@ const leaveAndClear = async (account: Account, actorId: string | null, outer: Tx
         });
         if (isError(removed)) return removed;
         // Before the account row goes: its cascade would take the Google connection, and the token to revoke.
-        const left = await leaveSteps(tx, { groupId, userId, keepName: false });
+        const left = await leaveSteps(tx, { groupId, userId, keepName: false, removeCalendar: true });
         if (left) return left;
       }
 
@@ -387,7 +387,9 @@ const leaveAndClear = async (account: Account, actorId: string | null, outer: Tx
  * unassigned. Then the invites and mail to their address (all of it
  * `leaveAndClear`), the audit entry (the actor, the bare id, staff's reason),
  * and the account row, which takes its sessions, sign-in methods, contacts
- * and preferences with it. The caller has checked who may.
+ * and preferences with it. Their Google calendars, of every group, go after
+ * commit; what's queued for that outlives the account. The caller has checked
+ * who may.
  */
 export const deleteAccount = async (
   tx: Tx,
