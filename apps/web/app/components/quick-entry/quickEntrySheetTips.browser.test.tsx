@@ -96,11 +96,13 @@ describe("the ? in the sheet's header", () => {
     await openSheet();
     const title = dialog().getByRole("heading", { name: "Jot", exact: true, level: 2 }).first();
     const close = dialog().getByRole("button", { name: "Close", exact: true });
-    const [t, q, c] = [title, ask(), close].map((l) => rect(l.element()));
-    expect(q!.left - t!.right).toBeGreaterThanOrEqual(0);
-    expect(q!.left - t!.right).toBeLessThanOrEqual(16);
-    expect(Math.abs((q!.top + q!.bottom) / 2 - (c!.top + c!.bottom) / 2)).toBeLessThanOrEqual(1);
-    expect(q!.bottom).toBeLessThanOrEqual(rect(box().element()).top);
+    const t = rect(title.element());
+    const q = rect(ask().element());
+    const c = rect(close.element());
+    expect(q.left - t.right).toBeGreaterThanOrEqual(0);
+    expect(q.left - t.right).toBeLessThanOrEqual(16);
+    expect(Math.abs((q.top + q.bottom) / 2 - (c.top + c.bottom) / 2)).toBeLessThanOrEqual(1);
+    expect(q.bottom).toBeLessThanOrEqual(rect(box().element()).top);
     expect(page.getByRole("button", { name: QUICK_TIPS }).elements()).toHaveLength(1);
     expect(document.querySelector("[data-quick-help]")).toBeNull();
 
@@ -155,14 +157,16 @@ describe("the tips in the sheet", () => {
       await device.settle();
       await stopsMoving(() => document.querySelector("[data-sheet=panel]"));
       const panel = await sheet();
-      const [inner, outer, field] = [el, panel, box().element()].map(rect);
-      expect(inner!.width).toBeGreaterThan(field!.width + 40);
-      const [left, right] = [inner!.left - outer!.left, outer!.right - inner!.right];
+      const inner = rect(el);
+      const outer = rect(panel);
+      const field = rect(box().element());
+      expect(inner.width).toBeGreaterThan(field.width + 40);
+      const [left, right] = [inner.left - outer.left, outer.right - inner.right];
       expect(left).toBeGreaterThanOrEqual(4);
       expect(left).toBeLessThanOrEqual(16);
       expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
       // All of it is in view: nothing is cut off, or left for the sheet to scroll to.
-      expect(inner!.bottom).toBeLessThanOrEqual(outer!.bottom);
+      expect(inner.bottom).toBeLessThanOrEqual(outer.bottom);
       for (const e of [el, panel]) expect(e.scrollWidth).toBeLessThanOrEqual(e.clientWidth);
       expect(panel.scrollHeight).toBeLessThanOrEqual(panel.clientHeight + 1);
     },

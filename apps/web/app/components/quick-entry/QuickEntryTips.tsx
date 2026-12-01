@@ -11,7 +11,7 @@ import { QuickEntryHelpLink } from "./QuickEntryHelpLink";
 const GESTURE_MS = 1000;
 
 /**
- * Opening the tips on request (the ? button, `button` its ref): whether they
+ * Opening the tips on request (the ? button): whether they
  * were asked for, in the panel with this `id`. Whoever shows the ? holds it:
  * the quick entry sheet for its header, else the box. None for a reader.
  */
@@ -20,16 +20,16 @@ export function useQuickEntryAsk() {
   const [asking, setAsking] = useState(false);
   const asked = asking && canLog;
   const id = useId();
-  const button = useRef<HTMLButtonElement>(null);
   return {
     asked,
     id,
-    button,
     /** The ? button: open it, or close it. */
     toggle: () => setAsking(!asked),
     /** The panel's X. Focus stays where it is, or goes back to ? if it was in the panel. */
     close: () => {
-      if (document.getElementById(id)?.contains(document.activeElement)) button.current?.focus();
+      // The ? is the button that names the open panel.
+      if (document.getElementById(id)?.contains(document.activeElement))
+        document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(id)}"]`)?.focus();
       setAsking(false);
     },
     /** Not asked for, as the sheet opens anew. */

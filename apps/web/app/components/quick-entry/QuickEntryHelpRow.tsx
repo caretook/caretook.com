@@ -23,7 +23,6 @@ export function QuickEntryHelpButton({ ask }: { ask: QuickEntryAsk }) {
         onPress={ask.toggle}
         expanded={ask.asked}
         controls={ask.asked ? ask.id : undefined}
-        ref={ask.button}
         hitArea
       />
     </div>
