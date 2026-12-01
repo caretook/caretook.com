@@ -28,8 +28,13 @@ import { labelled } from "../../../../test/required";
 const CODE = "CARE-DEMO-0001";
 /** Loads the page's data again, as anything in the app may. */
 let reload: () => Promise<void>;
-function ReloadProbe() {
+/** The loaded data the page last showed: a new object for each load. */
+let onScreen: unknown;
+function ReloadProbe({ loaded }: { loaded: unknown }) {
   const { revalidate } = useRevalidator();
+  useEffect(() => {
+    onScreen = loaded;
+  }, [loaded]);
   useEffect(() => {
     reload = revalidate;
   }, [revalidate]);
@@ -40,7 +45,7 @@ const joinWithReload = {
   default: (props: Parameters<typeof join.default>[0]) => (
     <>
       <join.default {...props} />
-      <ReloadProbe />
+      <ReloadProbe loaded={props.loaderData} />
     </>
   ),
 };
@@ -424,7 +429,9 @@ describe("Create care group on a stale tab, someone signed in since the page was
   const backHeard = async ({ calls, device }: Awaited<ReturnType<typeof filled>>) => {
     const asked = () => calls.of("accessCode.preview").length;
     const before = asked();
+    const shownBefore = onScreen;
     await reload();
+    await expect.poll(() => onScreen !== shownBefore).toBe(true);
     expect(asked()).toBe(before + 1);
     expect(device.location()).toBe(`/join/${CODE}`);
   };
@@ -506,7 +513,11 @@ describe("Create care group on a stale tab, someone signed in since the page was
       await expect.element(heading()).toHaveTextContent(CLOSED_CODE[state].title);
       expect(shownStep()).toBeUndefined();
 
+      // Usable again, still no word of the session: no less covered.
       opened.world.preview = usable["accessCode.preview"];
+      await backHeard(opened);
+      await asOther();
+
       opened.world.session = () => null;
       comeBack();
       await askedAgain();
