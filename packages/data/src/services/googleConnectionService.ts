@@ -2,7 +2,6 @@ import type { Tx } from "../db";
 import type { GoogleCalendarConnection, GoogleCalendarStatus, GoogleOauthState } from "../db/schema";
 import type { AppError } from "../errors";
 import type { GoogleCalendarClient, GoogleCalendarSession } from "../google";
-import type { EndedAccess } from "./googleCleanupService";
 import type { ServiceContext } from "./types";
 
 import { randomUUID } from "node:crypto";
@@ -25,10 +24,11 @@ import {
   newOauthSecrets,
   oauthStateUsable,
 } from "../google";
+import { logError } from "../logging";
 import { careGroupMemberModel } from "../models";
 import { googleTokenKeyConfigured, openGoogleToken, sealGoogleToken } from "../utils/googleToken";
 import * as calendarSyncService from "./calendarSyncService";
-import { dropToken, endAccess, grantUse } from "./googleCleanupService";
+import { dropToken, endAccess, enqueue, grantUse, runFor } from "./googleCleanupService";
 import { lockLive, lockMember } from "./googleRun";
 
 // A member's Google Calendar connection for one care group.
@@ -36,12 +36,15 @@ import { lockLive, lockMember } from "./googleRun";
 // (sealed) for 10 minutes and gives Google's consent URL; the callback's
 // `complete` checks that state is the member's and fresh, seals the refresh
 // token (GOOGLE_TOKEN_KEY, the connection id as associated data), makes the
-// "Caretook: <recipient>" calendar and queues a full push. `disconnect`
-// forgets the token, revokes it at Google and stops syncing, and leaves the
-// calendar in Google as it was. Leaving or being removed from the group
-// disconnects in the removal's transaction. One live connection per member
-// and group; viewers connect too (their calendar is kept current). No
-// procedure ever returns a token.
+// "Caretook: <recipient>" calendar and queues a full push. `disconnect` stops
+// syncing, empties the connection's row of the token, the calendar's id and its
+// name, and queues the token to be revoked at Google in the same transaction
+// (`googleCleanupService`, worked once that commits and retried by the cron).
+// Leaving or being removed from the group disconnects in the removal's
+// transaction. The calendar stays in Google as it was, unless the caller asks
+// for it to go (`removeCalendar`). One live connection per member and group;
+// viewers connect too (their calendar is kept current). No procedure ever
+// returns a token.
 //
 // Connecting, disconnecting and leaving can overlap: each decides with the
 // connection's row locked (`googleRun.ts` has the order), and no lock is held
@@ -51,7 +54,9 @@ import { lockLive, lockMember } from "./googleRun";
 // - a token a connect can't keep is revoked unless that could stop a live
 //   connection (`sharesGrant`: true in doubt);
 // - the token of a connection that ended (disconnected, left, removed) is
-//   revoked unless another live connection is seen to share its grant
+//   revoked unless another live connection is seen to share its grant; in
+//   doubt the cleanup tries again, and revokes on its last try;
+// - so is the token of a connect whose member has gone meanwhile, but at once
 //   (`endAccess`: revoked in doubt).
 
 type Opts = { client?: GoogleCalendarClient | null; now?: Date };
@@ -314,73 +319,98 @@ export const status = async (ctx: ServiceContext, groupId: string, opts: Opts = 
 };
 
 /**
- * Stop syncing `conn`, read with its row locked, inside `tx`: forget its tokens, its links and waiting
- * jobs, and mark it disconnected; the calendar stays in Google. Returns the
- * refresh token to revoke once this commits (or null).
+ * Stop syncing `conn`, read with its row locked, inside `tx`: empty it of its
+ * tokens and its calendar's id and name, drop its links and waiting jobs, and
+ * mark it disconnected. Given a client and a token that opens, queue what's
+ * left to do at Google (with `removeCalendar`, deleting the calendar first) as
+ * the last write; whether it did, for a `cleanUp` once this commits.
  */
-const forget = async (tx: Tx, conn: GoogleCalendarConnection, by: string) => {
-  const db = txOrDb(tx);
-  const token = conn.refreshTokenSealed ? openGoogleToken(conn.refreshTokenSealed, conn.id) : null;
+const forget = async (
+  tx: Tx,
+  conn: GoogleCalendarConnection,
+  {
+    by,
+    client,
+    now,
+    removeCalendar = false,
+  }: { by: string; client: GoogleCalendarClient | null; now: Date; removeCalendar?: boolean },
+): Promise<{ queued: boolean } | AppError> => {
   const done = await dbFails(async () => {
-    await db
+    await tx
       .update(connection)
-      .set({ refreshTokenSealed: null, syncToken: null, disconnectedAt: sql`now()`, updatedBy: by })
+      .set({
+        refreshTokenSealed: null,
+        syncToken: null,
+        calendarId: "",
+        calendarName: "",
+        disconnectedAt: sql`now()`,
+        updatedBy: by,
+      })
       .where(eq(connection.id, conn.id));
-    await db.delete(googleEventLinkSchema).where(eq(googleEventLinkSchema.connectionId, conn.id));
-    await db.delete(calendarSyncJobSchema).where(eq(calendarSyncJobSchema.connectionId, conn.id));
+    await tx.delete(googleEventLinkSchema).where(eq(googleEventLinkSchema.connectionId, conn.id));
+    await tx.delete(calendarSyncJobSchema).where(eq(calendarSyncJobSchema.connectionId, conn.id));
   });
-  return isError(done) ? done : token;
+  if (isError(done)) return done;
+  const refreshToken = conn.refreshTokenSealed ? openGoogleToken(conn.refreshTokenSealed, conn.id) : null;
+  if (!client || !refreshToken) return { queued: false };
+  const calendarId = removeCalendar ? conn.calendarId : null;
+  const queued = await enqueue(tx, { userId: conn.userId, refreshToken, calendarId }, { now });
+  return isError(queued) ? queued : { queued: true };
 };
 
-/** `endAccess` in the background once `tx` commits (the token is forgotten either way). */
-const endAccessAfter = (tx: Tx, client: GoogleCalendarClient, access: EndedAccess, now: Date) =>
-  afterCommit(tx, () => inCalendarBackground(() => endAccess(client, access, now)));
+/** Work what `forget` queued, once that has committed. A failure is only logged: the cron tries again. */
+const cleanUp = async (client: GoogleCalendarClient, userId: string, now: Date) => {
+  const ran = await runFor(userId, { client, now });
+  if (isError(ran)) logError("calendars: a Google cleanup didn't start", ran);
+};
+
+/** `cleanUp` in the background once `tx` commits. */
+const cleanUpAfter = (tx: Tx, client: GoogleCalendarClient, userId: string, now: Date) =>
+  afterCommit(tx, () => inCalendarBackground(() => cleanUp(client, userId, now)));
 
 /**
- * The actor disconnects Google for `groupId`: the token is forgotten
- * and revoked at Google (`endAccess`), syncing stops, and the calendar stays
+ * The actor disconnects Google for `groupId`: syncing stops, the token is
+ * forgotten here and queued to be revoked at Google, and the calendar stays
  * in Google.
  */
 export const disconnect = async (ctx: ServiceContext, groupId: string, opts: Opts = {}) => {
   const client = opts.client === undefined ? getGoogleCalendarClient() : opts.client;
+  const now = opts.now ?? new Date();
   const userId = await memberOf(ctx, groupId);
   if (isError(userId)) return userId;
   const ended = await withTransaction(async (tx) => {
     const row = await liveConnection(userId, groupId, tx, { locked: true });
     if (isError(row)) return row;
     if (!row) return newError({ code: "googleConnectionService:notConnected" });
-    const token = await forget(tx, row, userId);
-    return isError(token) ? token : { id: row.id, token };
+    return forget(tx, row, { by: userId, client, now });
   }, ctx);
   if (isError(ended)) return ended;
-  if (ended.token && client) {
-    const access = { userId, refreshToken: ended.token, recordId: ended.id };
-    const now = opts.now ?? new Date();
+  if (ended.queued && client) {
     // Awaited here (the member asked), unlike a removal's, unless the caller's transaction is still open.
-    if (ctx.tx) endAccessAfter(ctx.tx, client, access, now);
-    else await endAccess(client, access, now);
+    if (ctx.tx) cleanUpAfter(ctx.tx, client, userId, now);
+    else await cleanUp(client, userId, now);
   }
   return { groupId, connected: false as const };
 };
 
 /**
  * A member leaving or removed: their Google connection in `groupId` is
- * disconnected in the removal's transaction, and its token revoked
- * (`endAccess`) once that commits.
+ * disconnected in the removal's transaction, and its token revoked once that
+ * commits. With `removeCalendar` its calendar is deleted at Google too.
  */
 export const disconnectForMember = async (
   tx: Tx,
   groupId: string,
   userId: string,
-  opts: Pick<Opts, "client"> = {},
+  { removeCalendar = false, ...opts }: Pick<Opts, "client"> & { removeCalendar?: boolean } = {},
 ) => {
+  const client = opts.client === undefined ? getGoogleCalendarClient() : opts.client;
+  const now = new Date();
   const row = await liveConnection(userId, groupId, tx, { locked: true });
   if (isError(row)) return row;
   if (!row) return null;
-  const token = await forget(tx, row, SYSTEM);
-  if (isError(token)) return token;
-  const client = opts.client === undefined ? getGoogleCalendarClient() : opts.client;
-  if (token && client)
-    endAccessAfter(tx, client, { userId, refreshToken: token, recordId: row.id }, new Date());
+  const ended = await forget(tx, row, { by: SYSTEM, client, now, removeCalendar });
+  if (isError(ended)) return ended;
+  if (ended.queued && client) cleanUpAfter(tx, client, userId, now);
   return null;
 };

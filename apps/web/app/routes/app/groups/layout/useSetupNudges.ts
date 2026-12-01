@@ -17,6 +17,7 @@ import {
   SETUP_NUDGE_TIMEOUT,
   wantsConnected,
 } from "~/lib/app-shell/setupNudges";
+import { openQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { textOf } from "~/lib/i18n/text";
 import { useConnected } from "./useConnected";
 
@@ -31,12 +32,16 @@ import { useConnected } from "./useConnected";
 // one (session storage). A shown nudge goes with its group (the layout
 // unmounts on a switch), when a setup page opens and once it no longer applies
 // (its step done, or retired elsewhere), so its Open never points at the old
-// group's setup or new note, or at work already done.
+// group's setup or Jot, or at work already done. The entry nudge's Open opens
+// Jot over the page it's on, in the press itself (a phone's keyboard comes up
+// only then); every other Open goes to a page.
 
-/** Where each nudge's Open goes. */
-const OPEN_URLS: Record<OfferedNudge, (groupId: string, facts: SetupNudgeFacts | null) => string> = {
+/** Where each nudge's Open goes (`entry`'s opens Jot instead). */
+const OPEN_URLS: Record<
+  Exclude<OfferedNudge, "entry">,
+  (groupId: string, facts: SetupNudgeFacts | null) => string
+> = {
   help: (groupId, facts) => appUrls.setup(groupId, (facts && firstUnfinishedStep(facts)) ?? undefined),
-  entry: (groupId) => appUrls.newEntry(groupId, "note"),
   invite: (groupId) => appUrls.inviteMember(groupId),
   connect: (groupId) => appUrls.groupSettings(groupId, "assistants"),
   contact: (groupId) => appUrls.groupSettings(groupId, "members"),
@@ -178,7 +183,8 @@ export function useSetupNudges() {
           label: t("nudge.open"),
           onAction: () => {
             shownToast.current = null;
-            void navigate(OPEN_URLS[nudge](groupId, latestFacts.current));
+            if (nudge === "entry") openQuickEntry();
+            else void navigate(OPEN_URLS[nudge](groupId, latestFacts.current));
           },
         },
         secondAction: {
