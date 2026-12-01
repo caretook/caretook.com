@@ -42,6 +42,7 @@ import {
   medicationModel,
   noteDocumentModel,
   noteUpdateModel,
+  timelineEntryMemberModel,
   timelineEntryModel,
 } from "../models";
 import { isSystemUser, rejectError } from "../permissions";
@@ -933,8 +934,9 @@ export const anotherMembersDose = (ctx: ServiceContext, id: string) =>
  * - A dose shares its id with the same answer for the same slot, so for
  *   anyone who may log one: onto a live row another member created, the first
  *   upload stands, nothing changes and the duplicate is recorded; onto a row
- *   another member deleted, it comes back as the uploader's, unless this is
- *   their own dose replayed or a retry of a recorded upload (B-627). Every
+ *   another member deleted, it comes back as the uploader's, without the
+ *   names its delete blanked (B-1277), unless this is their own dose replayed
+ *   or a retry of a recorded upload (B-627). Every
  *   accepted dose upload is recorded (B-726), and a restore also records the
  *   upload it displaced (B-719).
  *   Two first uploads of one id take turns, so the second is that duplicate.
@@ -1041,6 +1043,8 @@ export const upsert = (ctx: ServiceContext, input: TimelineEntryUpsertInput) =>
           if (restored) {
             const noted = await recordRestoredDose(tx, visible, uploader, occurredAt);
             if (isError(noted)) return noted;
+            const removed = await timelineEntryMemberModel.removeBlankNames(id, tx);
+            if (isError(removed)) return removed;
           }
           const queued = await enqueueCalendarPush(tx, { entryId: id }, "entry");
           // Made live again by this upload: as good as a create.
