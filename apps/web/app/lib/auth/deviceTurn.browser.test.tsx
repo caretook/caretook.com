@@ -1,11 +1,11 @@
 import { DrizzleAppSchema } from "@powersync/drizzle-driver";
 import { PowerSyncDatabase } from "@powersync/web";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
-import { clear, closeHandle, open, setTestDatabaseFile, type SyncDb } from "./client";
-import { holdCopy, releaseCopy, takeOverSync } from "./copyHold";
-import { powerSyncSchema } from "./schema";
-import { inTurn } from "../auth/deviceTurn";
-import { NETWORK_ANSWER_MS } from "../auth/sessionRules";
+import { clear, closeHandle, open, setTestDatabaseFile, type SyncDb } from "../sync/client";
+import { holdCopy, releaseCopy, takeOverSync } from "../sync/copyHold";
+import { powerSyncSchema } from "../sync/schema";
+import { inTurn } from "./deviceTurn";
+import { NETWORK_ANSWER_MS } from "./sessionRules";
 import { TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../test/fixtures";
 
 // Another person's open on another handle while a wipe is held between its
@@ -118,7 +118,7 @@ test("a page frozen mid-wipe keeps the file, so nothing opens until it's let go 
   const first = await open(TEST_USER.id);
   let next: Promise<SyncDb> | undefined;
   holdWipe(first, async () => {
-    // Into the back/forward cache (./pageCache lets go of PowerSync's locks).
+    // Into the back/forward cache (sync/pageCache lets go of PowerSync's locks).
     window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
     next = (await opensNext(Promise.resolve(), 1)).done;
     const { held = [] } = await navigator.locks.query();
