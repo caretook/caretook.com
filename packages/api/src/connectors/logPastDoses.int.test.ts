@@ -356,6 +356,147 @@ describe("log_past_doses", { timeout: 60_000 }, () => {
     expect((await w.doses()).length).toBe(marks.length);
   });
 
+  describe.each(["due", "given"] as const)("an interval med time, from %s", (from) => {
+    /** Comfort, every 4 hours from 10:00 three days back, with two medications in it. */
+    const comfortWorld = async () => {
+      const w = await world();
+      const pass = ok(
+        await medicationPassService.create(w.owner.ctx, {
+          groupId: w.group.id,
+          name: "Comfort",
+          time: "10:00",
+          timing: { type: "interval", everyMinutes: 240, from, startsAt: at(day(-3), "10:00") },
+        }),
+      )!;
+      const schedule = { type: "scheduled", slots: [{ passId: pass.id }] };
+      const morphine = await w.addMedication({ name: "Morphine", dose: "5 mg", schedule });
+      const lorazepam = await w.addMedication({ name: "Lorazepam", dose: "1 mg", schedule });
+      const roundId = (time: string) => passRoundId(`pass:${pass.id}@${at(day(-3), time)}`, day(-3));
+      /** Morphine given in the app, in no round unless one is named. */
+      const given = (time: string, passLogId?: string) =>
+        w.logged(w.owner, at(day(-3), time), {
+          medicationId: morphine.id,
+          status: "given",
+          scheduledFor: time,
+          passId: pass.id,
+          ...(passLogId && { passLogId }),
+        });
+      const mark = (time: string, status = "given"): Mark => ({
+        medicationId: lorazepam.id,
+        day: day(-3),
+        time,
+        status,
+      });
+      const token = await w.connect(w.caretaker);
+      const sheet = async (marks: Mark[]) =>
+        (await callTool(handler, token, "log_past_doses", { marks }))
+          .structuredContent as unknown as Structured;
+      const givePass = (d: string, time: string) =>
+        callTool(handler, token, "give_pass", { passId: pass.id, occurredAt: at(d, time) });
+      const detailsOf = async (id: string | null) => (await w.doses()).find((d) => d.id === id)?.details;
+      return { ...w, pass, lorazepam, roundId, given, mark, sheet, givePass, detailsOf };
+    };
+
+    it("keeps two rounds of a day apart, each by its own moment", async () => {
+      const w = await comfortWorld();
+      await w.given("10:00");
+      await w.given("14:00");
+      const out = await w.sheet([w.mark("10:00"), w.mark("14:00")]);
+      expect(out.results.map((r) => r.outcome)).toEqual(["add", "add"]);
+      for (const [i, time] of ["10:00", "14:00"].entries())
+        expect(await w.detailsOf(out.results[i]!.entryId)).toMatchObject({
+          passId: w.pass.id,
+          scheduledFor: time,
+          passLogId: w.roundId(time),
+        });
+    });
+
+    it("joins the round already started at a mark's moment, and no other", async () => {
+      const w = await comfortWorld();
+      const started = crypto.randomUUID();
+      await w.given("10:00", started);
+      await w.given("14:00");
+      const out = await w.sheet([w.mark("14:00"), w.mark("10:00")]);
+      expect(out.results.map((r) => r.outcome)).toEqual(["add", "add"]);
+      expect(await w.detailsOf(out.results[0]!.entryId)).toMatchObject({ passLogId: w.roundId("14:00") });
+      expect(await w.detailsOf(out.results[1]!.entryId)).toMatchObject({ passLogId: started });
+    });
+
+    it("two sheets at once, given and refused for a later round: one dose, the other a conflict", async () => {
+      const w = await comfortWorld();
+      await w.given("10:00");
+      await w.given("14:00");
+      const outs = (
+        await Promise.all(["given", "refused"].map((status) => w.sheet([w.mark("14:00", status)])))
+      ).map((o) => o.results[0]!);
+      const added = outs.find((o) => o.outcome === "add")!;
+      expect(outs.find((o) => o !== added)).toMatchObject({ outcome: "conflict", entryId: added.entryId });
+      // Morphine's two, and the one added.
+      expect(await w.doses()).toHaveLength(3);
+    });
+
+    it("give_pass gives the round due now, not an earlier one", async () => {
+      const w = await comfortWorld();
+      await w.given("10:00");
+      const result = await w.givePass(day(-3), "14:05");
+      expect(result.isError).toBeUndefined();
+      const ids = (result.structuredContent as { entryIds: string[] }).entryIds;
+      expect(ids).toHaveLength(2);
+      for (const id of ids)
+        expect(await w.detailsOf(id)).toMatchObject({ scheduledFor: "14:00", passLogId: w.roundId("14:00") });
+    });
+
+    it("give_pass just after a round is given on time refuses, writing nothing", async () => {
+      const w = await comfortWorld();
+      expect((await w.givePass(day(-3), "10:00")).isError).toBeUndefined();
+      expect(await w.doses()).toHaveLength(2);
+      const again = await w.givePass(day(-3), "10:05");
+      expect(again.isError).toBe(true);
+      expect(again.structuredContent).toMatchObject({
+        error: {
+          code: "assistantActionService:nothingLeft",
+          message: "Nothing is left to give in Comfort.",
+        },
+      });
+      expect(await w.doses()).toHaveLength(2);
+    });
+
+    it("give_pass before any round says nothing is left, not that it has no medications", async () => {
+      const w = await comfortWorld();
+      const result = await w.givePass(day(-6), "12:00");
+      expect(result.structuredContent).toMatchObject({
+        error: { code: "assistantActionService:nothingLeft" },
+      });
+      expect(await w.doses()).toEqual([]);
+    });
+  });
+
+  it("give_pass keeps a clock med time's round and dose ids, and its words", async () => {
+    const w = await world();
+    const token = await w.connect(w.caretaker);
+    const occurredAt = at(day(-3), "08:05");
+    const give = () => callTool(handler, token, "give_pass", { passId: w.morning.id, occurredAt });
+    expect((await give()).isError).toBeUndefined();
+    const doses = await w.doses();
+    expect(doses).toHaveLength(2);
+    for (const dose of doses) {
+      const { medicationId } = dose.details as { medicationId: string };
+      expect(dose.details).toMatchObject({ passLogId: passRoundId(`pass:${w.morning.id}`, day(-3)) });
+      expect(dose.id).toBe(
+        doseSlotIdFor(
+          { medicationId, status: "given", occurredAt, passId: w.morning.id, scheduledFor: "08:00" },
+          { timeZone: LA, passTime: "08:00" },
+        ),
+      );
+    }
+    expect((await give()).structuredContent).toMatchObject({
+      error: {
+        code: "assistantActionService:nothingLeft",
+        message: "Nothing is left to give in Morning today.",
+      },
+    });
+  });
+
   // B-984: one slot answered two ways at once. Each pair must end as one of its two calls ran first.
   describe("one slot, two answers at once (B-984)", () => {
     const sheetMark = (w: World, status: string) => ({
