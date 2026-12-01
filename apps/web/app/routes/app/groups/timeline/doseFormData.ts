@@ -14,6 +14,7 @@ import {
   dueSlotLabel,
   isDueNow,
   isNamedPass,
+  isOpen,
   isPassDueNow,
   passKeyOf,
   slotMomentOf,
@@ -42,7 +43,7 @@ export const DOSE_STATUS_OPTIONS = DOSE_STATUSES.map((value) => ({
  * "" when unreadable).
  */
 export const doseFromForm = (form: FormData): DoseInput & { occurredAt: string } => {
-  // The choice is a medication, or a medication's slot ("<id>@08:00").
+  // The choice is a medication, or a medication's slot ("<id>@08:00", an interval's with its moment).
   const choice = parseDoseOption(formString(form, "medicationId"));
   const slotAt = choice.slot ? optional(formString(form, "slotAt")) : null;
   return {
@@ -122,10 +123,11 @@ const NEW_MEDICATION_CHOICE: DoseOption = {
   dose: null,
 };
 
-const optionValue = (medicationId: string, slot: string | null) =>
-  slot ? `${medicationId}@${slot}` : medicationId;
+/** A choice's value. An interval slot's has its moment too, so two at one clock time are two choices. */
+const optionValue = (medicationId: string, slot: string | null, slotAt: string | null = null) =>
+  [medicationId, slot, slot && slotAt].filter(Boolean).join("@");
 
-/** A choice's value back as its medication and slot. */
+/** A choice's value back as its medication and slot (its moment is the option's `slotAt`). */
 export const parseDoseOption = (value: string) => {
   const [medicationId = "", slot = null] = value.split("@");
   return { medicationId, slot };
@@ -152,9 +154,12 @@ export function doseSheetRounds(
 /**
  * The Dose sheet's choices: the slots due now first (overdue ones say so),
  * with the slot the sheet was opened for at the top when it isn't one of
- * them; then every current medication without a slot, as `choices` orders
- * them (most recently given first); last, "+ New medication". `initial` is
- * the choice to start on (the first; with no medications, the new one).
+ * them (every open one of that medication at that clock time, each an
+ * interval's own moment); then every current medication without a slot, as
+ * `choices` orders them (most recently given first); last, "+ New
+ * medication". `initial` is the choice to start on: what the sheet was opened
+ * for (of several slots, the one due now, else the first), else the first
+ * choice (with no medications, the new one).
  * Slots of `shownRounds` (the keys, `DuePass.key`, of the rounds the sheet
  * shows above, with Given all and each medication) aren't repeated here,
  * unless asked for.
@@ -173,7 +178,7 @@ export function doseSheetOptions(
       Partial<Pick<DoseSlot, "passId" | "amount">> & { medicationId: string; slotAt?: string },
   ) => {
     const choice = byId.get(slot.medicationId);
-    const value = optionValue(slot.medicationId, slot.time);
+    const value = optionValue(slot.medicationId, slot.time, slot.slotAt);
     if (!choice || seen.has(value)) return;
     seen.add(value);
     slotOptions.push({
@@ -186,20 +191,21 @@ export function doseSheetOptions(
       dose: slot.amount !== undefined ? slot.amount : choice.dose,
     });
   };
-  if (requested.medicationId && requested.slot) {
-    const today = due.slots.find(
-      (s) => s.medication.id === requested.medicationId && s.time === requested.slot,
-    );
-    add({
-      medicationId: requested.medicationId,
-      time: requested.slot,
-      state: today?.state ?? "upcoming",
-      ...(today && { passId: today.passId, amount: today.amount, ...slotMomentOf(today) }),
-    });
+  const addSlot = (slot: DoseSlot) =>
+    add({ ...slot, medicationId: slot.medication.id, ...slotMomentOf(slot) });
+  const { medicationId, slot: time } = requested;
+  let wanted = medicationId && byId.has(medicationId) ? optionValue(medicationId, time) : null;
+  if (medicationId && time) {
+    const asked = due.slots.filter((s) => s.medication.id === medicationId && s.time === time);
+    const open = asked.filter(isOpen);
+    // None open: the answered one, or a slot that isn't today's.
+    const offered = open.length ? open : asked.slice(0, 1);
+    offered.forEach(addSlot);
+    if (!offered.length) add({ medicationId, time, state: "upcoming" });
+    const start = offered.find(isDueNow) ?? offered[0];
+    if (wanted && start) wanted = optionValue(medicationId, time, slotMomentOf(start).slotAt);
   }
-  for (const slot of due.slots.filter(isDueNow))
-    if (!shownRounds.has(passKeyOf(slot)))
-      add({ ...slot, medicationId: slot.medication.id, ...slotMomentOf(slot) });
+  for (const slot of due.slots.filter(isDueNow)) if (!shownRounds.has(passKeyOf(slot))) addSlot(slot);
 
   const options = [
     ...slotOptions,
@@ -214,9 +220,5 @@ export function doseSheetOptions(
     })),
     NEW_MEDICATION_CHOICE,
   ];
-  const wanted =
-    requested.medicationId && byId.has(requested.medicationId)
-      ? optionValue(requested.medicationId, requested.slot)
-      : null;
   return { options, initial: wanted ?? options[0]?.value ?? null };
 }
