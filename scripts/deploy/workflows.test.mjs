@@ -4,11 +4,13 @@
 // pinned-versions file, and inputs never reach a shell unquoted. Parsed with
 // the sync config's YAML reader (no YAML dependency), which refuses what it
 // doesn't know, so the workflows stay plain.
-import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { DEPLOY_ENV_VARIABLES } from "../../apps/web/app/.server/deployEnv.ts";
 import { parseYaml } from "../../packages/data/src/db/roles/syncConfig.ts";
@@ -21,7 +23,7 @@ const WORKFLOWS = readdirSync(`${root}.github/workflows`)
   .map((f) => `.github/workflows/${f}`);
 const ACTIONS = [".github/actions/setup/action.yml"];
 
-/** Every Chromium install's command: the script bounds apt's stalls, then installs. */
+/** Every Chromium install's command: the script bounds apt's stalls, then installs (again, unbounded, if that fails). */
 const INSTALL_CHROMIUM = "bash scripts/ci/install-chromium.sh";
 
 /** Secrets only the Actions hold: never a Vercel or server variable. */
@@ -203,25 +205,113 @@ describe("the deploy workflows", () => {
       expect(jobs[name].steps.filter((s) => s.id === "chromium")).toHaveLength(1);
   });
 
-  it("bounds apt's stalls before the Chromium install, which still fails its job", () => {
-    const code = read("scripts/ci/install-chromium.sh")
-      .split("\n")
-      .filter((line) => line && !line.startsWith("#"));
-    expect(code[0]).toBe("set -euo pipefail");
-    const at = code.findIndex((line) => line.startsWith("sudo tee "));
-    const name = code[at].match(/\/etc\/apt\/apt\.conf\.d\/([\w-]+) /)[1];
-    // apt reads the folder in C order and the last setting wins, so ours sorts after the image's.
-    expect(name > "zz-retries").toBe(true);
-    const conf = code.slice(at + 1, code.indexOf("CONF"));
-    expect(conf).toEqual([
-      'Acquire::Retries "1";',
-      'Acquire::http::Timeout "5";',
-      'Acquire::https::Timeout "5";',
-    ]);
-    // The last command, run once: its exit code is the step's.
-    expect(code.at(-1)).toBe("exec pnpm exec playwright install --with-deps chromium");
-    expect(code.filter((line) => line.includes("playwright install"))).toHaveLength(1);
-    expect(code.join("\n")).not.toMatch(/\|\|/);
+  describe("the Chromium install script", () => {
+    const SCRIPT = "scripts/ci/install-chromium.sh";
+    const INSTALL = "exec playwright install --with-deps chromium";
+    const BOUND = 'Acquire::Retries "1";\nAcquire::http::Timeout "5";\nAcquire::https::Timeout "5";\n';
+
+    let dir;
+    beforeEach(() => {
+      dir = mkdtempSync(join(tmpdir(), "install-chromium-"));
+    });
+    afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+    const stub = (name, body) =>
+      writeFileSync(join(dir, "bin", name), "#!/bin/bash\nset -euo pipefail\n" + body, { mode: 0o755 });
+
+    /**
+     * Runs the real script with each install exiting by the next of "codes". Its apt folder is
+     * a temp one: the stub sudo only writes or removes one file of apt.conf.d, there. Each
+     * pnpm and apt-config call records the drop-ins it ran under.
+     */
+    const run = (...codes) => {
+      for (const folder of ["bin", "etc", "calls"]) mkdirSync(join(dir, folder));
+      stub(
+        "sudo",
+        [
+          'if [ $# -ne 2 ]; then echo "unexpected: sudo $*" >&2; exit 97; fi',
+          'case "$2" in /etc/apt/apt.conf.d/*) ;; *) echo "unexpected: sudo $*" >&2; exit 97 ;; esac',
+          'file="$STUB_DIR/etc/$(basename "$2")"',
+          'case "$1" in',
+          '  tee) tee "$file" ;;',
+          '  rm) rm "$file" ;;',
+          '  *) echo "unexpected: sudo $*" >&2; exit 97 ;;',
+          "esac",
+        ].join("\n"),
+      );
+      const record = [
+        'n=$(ls "$STUB_DIR/calls" | wc -l | tr -d " ")',
+        'call="$STUB_DIR/calls/$n"',
+        'echo "$(basename "$0") $*" > "$call"',
+        'for f in "$STUB_DIR"/etc/*; do if [ -f "$f" ]; then cat "$f" >> "$call"; fi; done',
+      ];
+      stub("apt-config", record.join("\n"));
+      stub(
+        "pnpm",
+        [
+          ...record,
+          'i=$(grep -l "^pnpm " "$STUB_DIR"/calls/* | wc -l | tr -d " ")',
+          "codes=($STUB_CODES)",
+          "exit $" + "{codes[$((i - 1))]:-98}",
+        ].join("\n"),
+      );
+      const { status, stdout, stderr } = spawnSync("/bin/bash", [SCRIPT], {
+        cwd: root,
+        encoding: "utf8",
+        env: { PATH: join(dir, "bin") + ":/usr/bin:/bin", STUB_DIR: dir, STUB_CODES: codes.join(" ") },
+        timeout: 15_000,
+      });
+      const calls = readdirSync(join(dir, "calls"))
+        .sort((a, b) => Number(a) - Number(b))
+        .map((n) => {
+          const [command, ...conf] = readFileSync(join(dir, "calls", n), "utf8").split("\n");
+          return { command, conf: conf.join("\n") };
+        });
+      expect(stderr).toBe("");
+      const warnings = stdout.split("\n").filter((line) => line.startsWith("::warning::"));
+      return { status, warnings, calls };
+    };
+
+    const DUMP = "apt-config dump Acquire::Retries Acquire::http::Timeout Acquire::https::Timeout";
+    const attempt = (conf) => [
+      { command: DUMP, conf },
+      { command: "pnpm " + INSTALL, conf },
+    ];
+
+    it("stops at a failed setup command", () => {
+      expect(
+        read(SCRIPT)
+          .split("\n")
+          .find((line) => line && !line.startsWith("#")),
+      ).toBe("set -euo pipefail");
+    });
+
+    it("names its drop-in so that it wins over the image's", () => {
+      // apt reads the folder in C order and the last setting wins, so ours sorts after the image's.
+      const [, name] = read(SCRIPT).match(/^bound=\/etc\/apt\/apt\.conf\.d\/([\w-]+)$/m);
+      expect(name > "zz-retries").toBe(true);
+    });
+
+    it("installs once under the bound when that passes", () => {
+      const { status, warnings, calls } = run(0);
+      expect(calls).toEqual(attempt(BOUND));
+      expect(warnings).toEqual([]);
+      expect(status).toBe(0);
+    });
+
+    it("installs once more without the bound, with one warning, when the first install fails", () => {
+      const { status, warnings, calls } = run(100, 0);
+      expect(calls).toEqual([...attempt(BOUND), ...attempt("")]);
+      expect(warnings).toHaveLength(1);
+      expect(status).toBe(0);
+    });
+
+    it("fails with the second install's exit code, and tries no third", () => {
+      const { status, warnings, calls } = run(100, 7);
+      expect(calls).toEqual([...attempt(BOUND), ...attempt("")]);
+      expect(warnings).toHaveLength(1);
+      expect(status).toBe(7);
+    });
   });
 
   it("reruns through the test job, with quarantine steps that can't fail the run", () => {
