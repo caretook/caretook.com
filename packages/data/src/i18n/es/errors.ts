@@ -33,6 +33,9 @@ export default {
         weakPassword: "Usa al menos 12 caracteres",
         breachedPassword: "Esta contraseña apareció en una filtración de datos. Elige otra.",
       },
+      twoFactor: {
+        required: "Activa la verificación en dos pasos en la configuración de tu cuenta para hacer esto",
+      },
       calendarSettingService: {
         notMember: "No encontramos el grupo de cuidado",
         invalid: "Esta configuración del calendario no se puede guardar así",
