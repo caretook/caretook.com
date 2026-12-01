@@ -6,6 +6,7 @@ import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { countText, resultCountText } from "~/lib/search/searchResults";
 import { STATUS_LABELS } from "@caretook/data/schema";
 import { renderWithDevice } from "../../../../../test/device";
@@ -165,7 +166,7 @@ describe("the header's magnifier", () => {
   });
 
   test.each([420, 1280])(
-    "at %i it shows on every group screen, in a one-row header, and never outside a group",
+    "at %i it shows on every group screen, in a one-row header, on the settings pages too, and never elsewhere outside a group",
     async (width) => {
       const paths = ["timeline", "providers", "medications", "upcoming", "settings", `entries/${visit.id}`];
       for (const path of width === 420 ? paths : paths.slice(0, 2)) {
@@ -181,13 +182,30 @@ describe("the header's magnifier", () => {
         expect(document.querySelector("header")?.getBoundingClientRect().height).toBeLessThanOrEqual(64);
         await device.screen.unmount();
       }
-      const device = await renderWithDevice({
+      // The settings pages keep the remembered group's: the one just opened.
+      const settings = await renderWithDevice({
         element: <main>settings</main>,
         url: "/app/settings",
         frame: true,
+        width,
       });
-      await expect.element(device.screen.getByRole("button", { name: /Account menu for/ })).toBeVisible();
-      expect(document.querySelector('header [data-region="search"]')).toBeNull();
+      const link = settings.screen.getByRole("link", { name: "Search this care group" });
+      await expect.element(link, { message: "settings" }).toBeVisible();
+      expect(link.element().getAttribute("href")).toBe(searchUrl());
+      expect(document.querySelector("header")?.getBoundingClientRect().height).toBeLessThanOrEqual(64);
+      await settings.screen.unmount();
+      for (const url of [appUrls.home(), appUrls.newGroup()]) {
+        const device = await renderWithDevice({
+          route: { path: url, module: { default: () => <main>outside</main> } },
+          url,
+          frame: true,
+          width,
+        });
+        await expect.element(device.screen.getByRole("button", { name: /Account menu for/ })).toBeVisible();
+        await expect.element(device.screen.getByText("outside", { exact: true })).toBeVisible();
+        expect(document.querySelector('header [data-region="search"]'), url).toBeNull();
+        await device.screen.unmount();
+      }
     },
   );
 });
