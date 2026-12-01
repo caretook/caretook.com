@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -271,5 +273,23 @@ describe("formatTable", () => {
   it("prints group, chunks, size and limit", () => {
     expect(formatTable(listing(), budget)).toContain("entry");
     expect(formatTable(listing(), budget)).toMatch(/app\s+3\s+150 B\s+300 B/);
+  });
+});
+
+describe("the app's own budget (budget.json)", () => {
+  const real = JSON.parse(readFileSync(new URL("./budget.json", import.meta.url), "utf8"));
+  const DATE = "/r/node_modules/.pnpm/d/node_modules/@internationalized/date/dist/private/queries.mjs";
+
+  // Every /app page loads lib/core/format.ts: an import of it there brings 5.7 KB gz into the shell.
+  it("keeps @internationalized/date out of the entry and the /app shell (B-1372)", () => {
+    for (const [chunk, group] of [
+      ["entry.js", "entry"],
+      ["app.js", "app"],
+    ]) {
+      const found = checkBudget(listing({ [chunk]: { gzip: 50, modules: [DATE] } }), real);
+      expect(found, chunk).toContainEqual(
+        expect.objectContaining({ kind: "forbidden", group, module: DATE, pattern: "@internationalized/date" }),
+      );
+    }
   });
 });
