@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
+import { buildNoteDoc, NOTE_FRAGMENT, noteText } from "@caretook/data/domain";
 import { symptomTypeId } from "@caretook/data/schema";
 import { at, fx, symptomType, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { GO_TO_AHEAD } from "~/components/quick-entry/quickEntryCopy";
@@ -460,7 +461,7 @@ describe("Edit", () => {
     await userEvent.click(page.getByRole("button", { name: /^Edit / }));
     await expect.element(page.getByRole("heading", { name: "Entry page" })).toBeVisible();
     const [note] = await device.query<{ id: string }>(
-      "SELECT e.id FROM timeline_entry e JOIN note_update u ON u.document_id = e.id WHERE e.kind = 'note'",
+      "SELECT id FROM timeline_entry WHERE kind = 'note' AND title = 'Called the pharmacy about the refill'",
     );
     expect(device.location()).toBe(`/app/groups/${TEST_GROUP.id}/entries/${note!.id}`);
   });
@@ -556,6 +557,77 @@ describe("the runner", () => {
   });
 });
 
+describe("the runner writes a title, a text or both", () => {
+  const MORGAN = fx.provider({ name: "Dr. Robin Morgan" });
+  const write = async (device: Awaited<ReturnType<typeof open>>, action: unknown) => {
+    const result = await runActions(device.db, TEST_GROUP.id, [action]);
+    if (!result.ok) throw new Error(result.error);
+    const id = result.ids[0]!;
+    const [entry] = await device.query<{ title: string | null }>(
+      "SELECT title FROM timeline_entry WHERE id = ?",
+      [id],
+    );
+    const links = await device.query<{ provider_id: string }>(
+      "SELECT provider_id FROM timeline_entry_provider WHERE entry_id = ?",
+      [id],
+    );
+    const updates = await device.query<{ data: string }>(
+      "SELECT data FROM note_update WHERE document_id = ?",
+      [id],
+    );
+    const doc = buildNoteDoc(
+      null,
+      updates.map((u) => u.data),
+    );
+    return {
+      title: entry?.title,
+      documents: (await device.query("SELECT id FROM note_document WHERE id = ?", [id])).length,
+      updates: updates.length,
+      text: noteText(doc),
+      // Each mention node carries its provider's id.
+      mentions: [LEE, MORGAN]
+        .map((p) => p.id)
+        .filter((providerId) => doc.getXmlFragment(NOTE_FRAGMENT).toString().includes(providerId)),
+      links: links.map((l) => l.provider_id).sort(),
+    };
+  };
+  const occurredAt = () => new Date().toISOString();
+
+  test("a note with only a title has an empty document, its provider linked and not mentioned", async () => {
+    const device = await open();
+    expect(
+      await write(device, {
+        type: "addNote",
+        title: "Called dr lee",
+        text: "",
+        occurredAt: occurredAt(),
+        providerIds: [LEE.id],
+      }),
+    ).toEqual({ title: "Called dr lee", documents: 1, updates: 0, text: "", mentions: [], links: [LEE.id] });
+  });
+
+  test("an event's text is its document, mentioning only the providers it names", async () => {
+    const device = await open({ fixtures: [LEE, MORGAN] });
+    expect(
+      await write(device, {
+        type: "addEvent",
+        title: "Event",
+        text: "Saw @Dr. Sandra Lee about the pills",
+        occurredAt: occurredAt(),
+        timeZone: "America/Los_Angeles",
+        providerIds: [LEE.id, MORGAN.id],
+      }),
+    ).toEqual({
+      title: "Event",
+      documents: 1,
+      updates: 1,
+      text: "Saw @Dr. Sandra Lee about the pills",
+      mentions: [LEE.id],
+      links: [LEE.id, MORGAN.id].sort(),
+    });
+  });
+});
+
 describe("a note that mentions a provider (quick-entry slice 2)", () => {
   /** The timeline and the real entry page, so the note's mention and With row show. */
   const WITH_ENTRY: DeviceRoute[] = [
@@ -568,18 +640,25 @@ describe("a note that mentions a provider (quick-entry slice 2)", () => {
       text: m.textContent.trim(),
     }));
 
-  test("'called dr lee about refill' saves a note mentioning Dr. Lee, linked in its With row", async () => {
+  /** Makes a line too long for a title. */
+  const MORE = " so we wrote down what she said for the rest of the family";
+
+  test("a long note naming Dr. Lee mentions her, linked in its With row", async () => {
     const device = await open({ route: WITH_ENTRY });
-    await type("called dr lee about refill", ["note"]);
+    await type(`called dr lee about refill${MORE}`, ["note"]);
     // The mention reads once the group's providers have loaded.
-    await waitUntil(() => !!cardWith("called @Dr. Sandra Lee about refill"), "the mention");
-    expect(cardWith("called @Dr. Sandra Lee about refill").textContent).toContain("with Dr. Sandra Lee");
+    await waitUntil(() => !!cardWith(`called @Dr. Sandra Lee about refill${MORE}`), "the mention");
+    expect(cardWith(`called @Dr. Sandra Lee about refill${MORE}`).textContent).toContain(
+      "with Dr. Sandra Lee",
+    );
 
     await userEvent.click(await found(saveButton));
     // One note: its entry page opens.
     await waitUntil(() => mentionChips().length === 1, "the mention chip");
     expect(mentionChips()).toEqual([{ id: LEE.id, text: "Dr. Sandra Lee" }]);
-    expect(document.querySelector(".ProseMirror")?.textContent).toBe("called Dr. Sandra Lee about refill");
+    expect(document.querySelector(".ProseMirror")?.textContent).toBe(
+      `called Dr. Sandra Lee about refill${MORE}`,
+    );
     await waitUntil(() => withChips().length === 1, "the With chip");
     expect(withChips()[0]).toMatchObject({ id: LEE.id, text: "Dr. Sandra Lee" });
 
@@ -592,6 +671,26 @@ describe("a note that mentions a provider (quick-entry slice 2)", () => {
       [note!.id],
     );
     expect(links.map((l) => l.provider_id)).toEqual([LEE.id]);
+  });
+
+  test("'called dr lee about refill' is the note's title as typed, with Dr. Lee only linked", async () => {
+    const device = await open({ route: WITH_ENTRY });
+    await type("called dr lee about refill", ["note"]);
+    // The provider reads once the group's have loaded.
+    await waitUntil(
+      () => !!cardWith("called dr lee about refill")?.textContent?.includes("with Dr. Sandra Lee"),
+      "the provider",
+    );
+    await userEvent.click(await found(saveButton));
+    await waitUntil(() => withChips().length === 1, "the With chip");
+    expect(withChips()[0]).toMatchObject({ id: LEE.id, text: "Dr. Sandra Lee" });
+    expect(mentionChips()).toEqual([]);
+    expect(
+      await device.query(
+        `SELECT e.title, p.provider_id FROM timeline_entry e
+           JOIN timeline_entry_provider p ON p.entry_id = e.id WHERE e.kind = 'note'`,
+      ),
+    ).toEqual([{ title: "called dr lee about refill", provider_id: LEE.id }]);
   });
 
   test("a provider that's gone refuses the note whole", async () => {
