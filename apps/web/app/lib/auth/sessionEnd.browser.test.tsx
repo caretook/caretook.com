@@ -1,10 +1,10 @@
 import type { SyncDb } from "~/lib/sync";
 
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { KEPT_COPY_LIMIT_MS } from "./localCopyRules";
 import { expireKeptCopy } from "./keptCopy";
-import { endSession, wipeDevice } from "./session";
-import { countWaiting, open, setTestDatabaseFile } from "../sync/client";
+import { endSession, holdPage, leaveFor, pageLoad, wipeDevice } from "./session";
+import { closeHandle, countWaiting, open, setTestDatabaseFile } from "../sync/client";
 import { getSync, installTestDatabase } from "../sync/index";
 import { TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../test/fixtures";
 
@@ -110,6 +110,81 @@ describe("a session the server ended", () => {
     expect(await endSession()).toBe("wipe");
     expect(caretookKeys()).toEqual([]);
   });
+});
+
+describe("a tab with no database open", () => {
+  const KEPT = "caretook:sync-kept";
+  const OWNER = "caretook:sync-owner";
+  /** The file is `userId`'s, with a change waiting; this tab has nothing open and TEST_USER cached. */
+  const fileOf = async (userId: string) => {
+    const db = await open(userId);
+    await writeNote(db);
+    await closeHandle(db);
+    leaveUserKeys();
+  };
+
+  test("its session ended: another person's copy isn't marked kept, and outlasts the limit", async () => {
+    await fileOf(OTHER_USER);
+    expect(await endSession()).toBe("keep");
+    expect(localStorage.getItem(KEPT)).toBeNull();
+    expect(await expireKeptCopy(Date.now() + KEPT_COPY_LIMIT_MS + 60_000)).toBe(false);
+    expect(localStorage.getItem(OWNER)).toBe(OTHER_USER);
+    expect(await countWaiting(null)).toBe(1);
+  });
+
+  test.for(["theirs", "unknown"])("its session ended: a copy that's %s is marked", async (whose) => {
+    await fileOf(TEST_USER.id);
+    if (whose === "unknown") localStorage.removeItem(OWNER);
+    expect(await endSession()).toBe("keep");
+    expect(localStorage.getItem(KEPT)).not.toBeNull();
+    expect(await countWaiting(null)).toBe(1);
+  });
+});
+
+describe("a page left for another person", () => {
+  const KEPT = "caretook:sync-kept";
+  const realReplace = pageLoad.replace;
+  afterEach(() => {
+    pageLoad.replace = realReplace;
+    document.body.hidden = false;
+  });
+  /** TEST_USER's page, left for the next person: what the device's storage holds before and after. */
+  const left = async (opened: boolean, owner: string | null) => {
+    const db = await open(TEST_USER.id);
+    open_.push(db);
+    await writeNote(db);
+    if (opened) await installTestDatabase(db);
+    else await closeHandle(db);
+    leaveUserKeys();
+    if (owner === null) localStorage.removeItem("caretook:sync-owner");
+    else localStorage.setItem("caretook:sync-owner", owner);
+    const before = caretookKeys();
+    const title = document.title;
+    const loaded = new Promise<string>((resolve) => (pageLoad.replace = resolve));
+    const release = holdPage(TEST_USER.id);
+    expect(leaveFor(OTHER_USER)).toBe(true);
+    expect(await loaded).toBe("/app");
+    release();
+    document.title = title;
+    await vi.waitFor(() => expect(() => getSync()).toThrow());
+    expect(await countWaiting(null)).toBe(1);
+    return { added: caretookKeys().filter((key) => !before.includes(key)), before };
+  };
+
+  for (const opened of [true, false])
+    test.for([
+      [OTHER_USER, []],
+      [TEST_USER.id, [KEPT]],
+      [`leaving:${TEST_USER.id}`, [KEPT]],
+      [null, [KEPT]],
+    ] as const)(
+      `with ${opened ? "its database" : "none"} open and the owner %s, adds only %s`,
+      async ([owner, adds]) => {
+        const { added, before } = await left(opened, owner);
+        expect(added).toEqual(adds);
+        expect(caretookKeys()).toEqual([...before, ...adds].sort());
+      },
+    );
 });
 
 describe("an unsent settings change when the server ended the session with nothing waiting", () => {

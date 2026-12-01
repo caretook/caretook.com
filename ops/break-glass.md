@@ -11,7 +11,7 @@ When a person at Caretook may look at a care group's data below the app, how the
 | -------- | ---------- | ---------------------- | ----------- |
 | `<name>` | admin      | yes                    | yes         |
 
-- Staging holds only fictional data, so its access needs a reason but none of the notice below.
+- Staging holds only fictional data, so its access needs a reason and a case id but none of the notice below.
 
 ## When
 
@@ -24,7 +24,7 @@ Never for curiosity, testing, product research or anything the app's own `/admin
 
 ## How
 
-1. **Write the reason** in one line: the case or incident, the group, what you need to see. It goes in the audit log as is, so it names ids, not care details.
+1. **Write the reason** in one line: the group, and what you need to see. **Have the case id** ready: the id of the support case or incident (1 to 100 characters, one line, no control characters). It is an input of its own. Both go in the audit log as they are, so they name ids, not care details, and a grant without either is refused, on staging and production alike.
 2. **Make a key pair** on your own machine (the commands are at the top of `.github/workflows/db-access.yml`):
 
    ```sh
@@ -32,10 +32,10 @@ Never for curiosity, testing, product research or anything the app's own `/admin
    openssl pkey -in access.key -pubout -outform DER | base64 | tr -d '\n'
    ```
 
-3. **Run `Database access`** (GitHub → Actions → Database access → Run workflow): the environment, action `grant`, your staff email, hours (**the fewest that will do**, 1 to 24), the reason, and the public key from step 2.
-   - It runs `pnpm db:access grant <email> --hours N --reason "…"` as the migrations role. That makes a personal role `staff_<your email as an identifier>`: `LOGIN`, read-only (`default_transaction_read_only`), `SELECT` only, `VALID UNTIL` now plus the hours. A second grant resets its password and expiry (and narrows a role granted before the list below).
+3. **Run `Database access`** (GitHub → Actions → Database access → Run workflow): the environment, action `grant`, your staff email, hours (**the fewest that will do**, 1 to 24), the reason, the case id (`case`), and the public key from step 2.
+   - It runs `pnpm db:access grant <email> --hours N --reason "…" --case "…"` as the migrations role. That makes a personal role `staff_<your email as an identifier>`: `LOGIN`, read-only (`default_transaction_read_only`), `SELECT` only, `VALID UNTIL` now plus the hours. A second grant resets its password and expiry (and narrows a role granted before the list below).
    - It can't read the secrets (`PERSONAL_ACCESS_EXCLUDED`, `packages/data/src/db/roles/personalAccess.ts`): Better Auth's `account`, `session`, `verification` and `jwks`, the rate-limit tables, the invites' `token_hash` and `token_ciphertext`, `access_code.code`, and the emails' `html` and `text` (`notification_outbox`, `dev_mail`). On a table with excluded columns, name the columns you need (`SELECT *` is refused).
-   - The audit log records **`db.accessGranted`**: the system as actor, you as the target, the reason, the role, the hours and the expiry. GitHub records who dispatched the run.
+   - The audit log records **`db.accessGranted`**: the system as actor, you as the target, the reason, the case id, the role, the hours and the expiry. GitHub records who dispatched the run.
    - The job summary holds only the connection string **encrypted to your key**. Decrypt it locally:
 
      ```sh
