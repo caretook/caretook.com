@@ -2,6 +2,7 @@ import type { FocusEvent, RefObject } from "react";
 
 import { X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { IconButton, SHEET_BLEED, SURFACE } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { dismissTips, takeTipsFocus } from "~/lib/assistant/quickEntryTips";
@@ -14,8 +15,9 @@ const GESTURE_MS = 1000;
  * Opening the tips on request (the ? button): whether they
  * were asked for, in the panel with this `id`. Whoever shows the ? holds it:
  * the quick entry sheet for its header, else the box. None for a reader.
+ * Opening them focuses `field`, ready to type.
  */
-export function useQuickEntryAsk() {
+export function useQuickEntryAsk(field: RefObject<HTMLTextAreaElement | null>) {
   const { canLog } = useGroup();
   const [asking, setAsking] = useState(false);
   const asked = asking && canLog;
@@ -23,8 +25,15 @@ export function useQuickEntryAsk() {
   return {
     asked,
     id,
-    /** The ? button: open it, or close it. */
-    toggle: () => setAsking(!asked),
+    /**
+     * The ? button: open it, the field focused, or close it. The focus is in
+     * the tap's own handler, for iOS's keyboard (`openQuickEntry`), and after
+     * the render, so it never counts as one of the automatic tips' focuses.
+     */
+    toggle: () => {
+      flushSync(() => setAsking(!asked));
+      if (!asked) field.current?.focus();
+    },
     /** The panel's X. Focus stays where it is, or goes back to ? if it was in the panel. */
     close: () => {
       // The ? is the button that names the open panel.
@@ -110,7 +119,7 @@ export function useQuickEntryTips(
  */
 const PLACE = {
   over: "absolute top-full right-0 left-0 z-20 mt-1 max-h-[50dvh]",
-  flow: `relative max-h-[max(5rem,min(50dvh,calc(var(--sheet-height,100dvh)-11rem)))] ${SHEET_BLEED}`,
+  flow: `relative max-h-[max(5rem,min(50dvh,calc(var(--sheet-height,100dvh)-11.5rem)))] ${SHEET_BLEED}`,
   flowTyped: `relative max-h-40 ${SHEET_BLEED}`,
 };
 

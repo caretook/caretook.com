@@ -73,7 +73,7 @@ type QuickEntryBoxProps = {
   tryLines?: readonly string[];
   /** Save never opens what it saved, except a new medication's or provider's Add sheet (`useQuickEntry`). */
   stay?: boolean;
-  /** The sheet's: its header has the ? (`QuickEntryHelpButton`), so the box has no help row. */
+  /** The sheet's: its title is the ? button (`QuickEntryTitleButton`), so the box has no help row. */
   ask?: QuickEntryAsk;
   /** The caller shows `DICTATION_HINT` by the box, so the tips don't. */
   hintShown?: boolean;
@@ -109,7 +109,7 @@ function QuickEntryForm({
   const due = passChips ? q.dueNow : [];
   const suggest = empty && (due.length > 0 || usual.length > 0 || recent.length > 0);
   const showNames = !empty && completions.length > 0 && names.open;
-  const ownAsk = useQuickEntryAsk();
+  const ownAsk = useQuickEntryAsk(field);
   const ask = sheetAsk ?? ownAsk;
   const inSheet = !!sheetAsk;
   const tips = useQuickEntryTips(field, ask.asked, count === 0 && !q.command && !showNames, inSheet);
@@ -129,7 +129,11 @@ function QuickEntryForm({
     });
   };
   return (
-    <section aria-labelledby="quick-entry-heading" className="space-y-2" data-quick-entry>
+    <section
+      aria-labelledby="quick-entry-heading"
+      className={`space-y-2 ${inSheet ? "pt-2" : ""}`}
+      data-quick-entry
+    >
       <h2 id="quick-entry-heading" className="sr-only">
         {JOT}
       </h2>
@@ -259,7 +263,11 @@ function QuickEntryForm({
           </ul>
         )}
         {!empty && (
-          <div className="flex items-center gap-2">
+          // As `FormFooter`: at the right, the submit last, in a thumb's reach.
+          <div className="flex items-center justify-end gap-2">
+            <Button variant="ghost" size={size} onClick={q.clear}>
+              Clear
+            </Button>
             {q.command && (
               <Button
                 type="submit"
@@ -275,9 +283,6 @@ function QuickEntryForm({
                 {q.busy ? "Saving…" : count === 1 ? "Save" : `Save all ${count}`}
               </Button>
             )}
-            <Button variant="ghost" size={size} onClick={q.clear}>
-              Clear
-            </Button>
           </div>
         )}
       </form>

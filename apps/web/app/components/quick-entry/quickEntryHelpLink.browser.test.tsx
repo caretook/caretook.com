@@ -33,7 +33,7 @@ const open = (options: Partial<DeviceOptions> = {}) =>
 const box = () => page.getByRole("textbox", { name: "What happened?" });
 const sheetOpen = () => !!document.querySelector("[role=dialog]");
 const panel = () => document.querySelector<HTMLElement>("[data-quick-tips-panel]");
-const ask = () => page.getByRole("button", { name: QUICK_TIPS, exact: true });
+const ask = () => page.getByRole("button", { name: QUICK_TIPS, exact: false });
 const link = () => getByCss("[data-quick-tips-panel] [data-quick-help]");
 const links = () => document.querySelectorAll("[data-quick-help]").length;
 const onCheatSheet = () => found(() => document.querySelector("main[data-jot-help]"));
