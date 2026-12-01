@@ -32,7 +32,9 @@ import {
   ENTRY_MEMBER_COPY_METADATA,
   ROLLUP_METADATA,
   TICK_NEXT_METADATA,
-  UNDO_NEXT_METADATA,
+  TODO_CLAIM_METADATA,
+  TODO_RELEASE_METADATA,
+  undoNextOf,
 } from "@caretook/data/domain";
 
 // The upload registry: which device tables `sync.upload` writes, and how each
@@ -452,7 +454,19 @@ const setTodoDone = async (ctx: Ctx, id: string, doneAt: unknown): Promise<Outco
   );
 };
 
-const todo = softDelete({
+/**
+ * A device's release. A todo deleted meanwhile is nobody's to hold, so giving
+ * it back is done already: applied, as a delete of a deleted row is.
+ */
+const releaseTodo = async (ctx: Ctx, id: string): Promise<Outcome> => {
+  const res = await todoService.release(ctx, id);
+  if (!isError(res) || res.code !== "todoService:notFound") return outcome(res);
+  const row = await todoService.getById(ctx, id, { includeDeleted: true });
+  if (isError(row)) return row;
+  return row?.deletedAt ? applied : res;
+};
+
+const todoRow = softDelete({
   service: todoService,
   errors: "todoService",
   fixed: GROUP_RECIPIENT,
@@ -460,7 +474,7 @@ const todo = softDelete({
   // A subtask's parent: on create only; the service checks it.
   createOnly: { parent_id: text },
   handled: ["done_at", "repeat_id", "repeat_starts_on"],
-  serverSet: ["done_by", "via", "event_id"],
+  serverSet: ["done_by", "via", "event_id", "claimed"],
   // A repeating todo's later occurrence (its chain is another todo's): the
   // twin of the row the server makes on the tick (flagged: it never creates,
   // B-387), or a device's skip.
@@ -480,13 +494,16 @@ const todo = softDelete({
     if (op.metadata === ROLLUP_METADATA)
       return outcome(await todoService.rollUpUploaded(ctx, op.id, { doneAt: timestamp(data.done_at) }));
     // An Undo's soft delete of the next occurrence: only an untouched one goes (B-382).
-    if (data.deleted_at && op.metadata === UNDO_NEXT_METADATA)
-      return outcome(await todoService.removeUndoneNext(ctx, op.id));
+    const undoNext = undoNextOf(op.metadata);
+    if (data.deleted_at && undoNext)
+      return outcome(await todoService.removeUndoneNext(ctx, op.id, undoNext.reopenedId));
     if (data.deleted_at) return remove(ctx, op.id);
     // A repeating todo's later occurrence brought back (a tick or skip remade
     // one an Undo took away), with its content: the delete scrubbed it
-    // of its content. A tick's (flagged) never restores a chain stopped
-    // since: nothing is written, and the op is applied so the queue drains (B-1003).
+    // of its content. A tick's (flagged) ends there: the server's own tick
+    // brought the next back, and the device's copy has nothing newer. It never
+    // restores a chain stopped since: nothing is written, and the op is
+    // applied so the queue drains (B-1003).
     const content = mapped(TODO_CONTENT, data);
     if ("deleted_at" in data) {
       const fromTick = op.metadata === TICK_NEXT_METADATA;
@@ -501,7 +518,7 @@ const todo = softDelete({
       }
       const res = await todoService.restoreOccurrence(ctx, op.id, { fromTick, content });
       if (isError(res)) return res;
-      if (res === null) return applied;
+      if (res === null || fromTick) return applied;
     }
     // A tick or reopen decides the repeat on the server (a reopen whose next
     // was edited stops repeating there too), so a device's copy of it is ignored.
@@ -514,6 +531,18 @@ const todo = softDelete({
     return "done_at" in data ? setTodoDone(ctx, op.id, data.done_at) : applied;
   },
 });
+
+// A flagged claim or release comes before the column checks: whatever
+// the PATCH carries, it only takes or gives back the todo for the uploader.
+const todo: UploadEntry = {
+  columns: todoRow.columns,
+  handle: async (ctx, op) => {
+    if (op.op === "PATCH" && op.metadata === TODO_CLAIM_METADATA)
+      return outcome(await todoService.claim(ctx, op.id));
+    if (op.op === "PATCH" && op.metadata === TODO_RELEASE_METADATA) return releaseTodo(ctx, op.id);
+    return todoRow.handle(ctx, op);
+  },
+};
 
 // ---------------------------------------------------------------------------
 // Small handlers
