@@ -97,15 +97,22 @@ const setUp = async (auth: Auth) => {
     expiresAt: new Date(Date.now() + 60 * 60 * 1000),
   });
 
+  // Over HTTP: called in process, Better Auth throws a before hook's refusal
+  // rather than answering with it.
+  const post = (path: string, body: object, headers = new Headers()) => {
+    headers.set("content-type", "application/json");
+    return auth.handler(
+      new Request(`http://localhost:5173/api/auth${path}`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+      }),
+    );
+  };
   const ways = {
     change: (newPassword: string) =>
-      auth.api.changePassword({
-        headers: caller,
-        body: { currentPassword: PASSWORD, newPassword },
-        asResponse: true,
-      }),
-    reset: (newPassword: string) =>
-      auth.api.resetPassword({ body: { newPassword, token }, asResponse: true }),
+      post("/change-password", { currentPassword: PASSWORD, newPassword }, new Headers(caller)),
+    reset: (newPassword: string) => post("/reset-password", { newPassword, token }),
   };
   return {
     ...ways,
