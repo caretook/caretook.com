@@ -41,6 +41,7 @@ const MOVE: LocalTodo = {
   repeatStartsOn: null,
   repeatId: null,
   parentId: null,
+  claimed: false,
 };
 
 const show = (look: TodoRowLook, addSubtask?: ReactNode, todo: LocalTodo = MOVE) =>
