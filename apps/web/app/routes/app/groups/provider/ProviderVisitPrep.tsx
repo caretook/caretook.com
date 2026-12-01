@@ -1,4 +1,4 @@
-import type { EntryRow } from "~/lib/timeline/timeline.sync";
+import type { ProviderEventRow } from "~/lib/appointments/visitPrep.sync";
 
 import { providers } from "@caretook/data/i18n";
 import { ClipboardList } from "lucide-react";
@@ -15,7 +15,7 @@ import { providerEventsQuery, toVisitEvents } from "~/lib/appointments/visitPrep
 import { nextUp } from "~/lib/appointments/upcoming";
 import { upcomingTitle, upcomingWhen } from "~/lib/appointments/upcomingLabels";
 
-const NO_ROWS: (EntryRow & { link_provider_id: string })[] = [];
+const NO_ROWS: ProviderEventRow[] = [];
 const TICK_MS = 60_000;
 
 /**
@@ -38,7 +38,7 @@ export function ProviderVisitPrep({
   const language = useLanguage();
   const navigate = useNavigate();
   const query = providerEventsQuery([providerId]);
-  const rows = useLiveQuery(query.sql, query.params, NO_ROWS);
+  const rows = useLiveQuery<ProviderEventRow>(query.sql, query.params, NO_ROWS);
   const now = useNow(TICK_MS);
   const next = useMemo(() => nextUp(toVisitEvents(rows), new Date(now)).next, [rows, now]);
   const opener = useEntryOpenerState();

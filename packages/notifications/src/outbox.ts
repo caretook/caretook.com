@@ -272,16 +272,19 @@ const claim = (limit: number, ids?: readonly string[]) => {
     .limit(limit)
     .for("update", { skipLocked: true });
 
-  return db
-    .update(outbox)
-    .set({
-      status: "sending",
-      attempts: sql`${outbox.attempts} + 1`,
-      claimedAt: sql`now()`,
-      updatedBy: SYSTEM_USER.id,
-    })
-    .where(inArray(outbox.id, candidates))
-    .returning();
+  return (
+    db
+      .update(outbox)
+      .set({
+        status: "sending",
+        attempts: sql`${outbox.attempts} + 1`,
+        claimedAt: sql`now()`,
+        updatedBy: SYSTEM_USER.id,
+      })
+      // An array, not IN: a plan that reruns an IN subquery locks past the limit.
+      .where(sql`${outbox.id} = ANY(ARRAY(${candidates}))`)
+      .returning()
+  );
 };
 
 /**

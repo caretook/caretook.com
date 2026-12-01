@@ -459,8 +459,10 @@ export const scheduleChanges = async (
 
 /**
  * The interval ones of `medications`' live doses (given, skipped or refused)
- * before `before`, from each one's latest sure answer on, as the due-doses
- * core reads them (`dueDoses`' `lastAnswers`). No read when none is an interval.
+ * before `before`, from each one's latest sure answer on (its own or its
+ * chain's, the earlier), as the due-doses core reads them (`dueDoses`'
+ * `lastAnswers`). Those of one from-given interval pass share its chain; any
+ * other is its own. No read when none is an interval.
  */
 export const lastAnswers = async (
   ctx: ServiceContext,
@@ -470,11 +472,11 @@ export const lastAnswers = async (
     before,
   }: { groupId: string; medications: readonly Pick<DueMedication, "id" | "schedule">[]; before: string },
 ): Promise<(DueDose & { details: DoseDetails })[] | AppError> => {
-  const intervals = medications.flatMap((m) =>
-    m.schedule.type === "interval"
-      ? [{ medicationId: m.id, gapMinutes: intervalAnswerGapMinutes(m.schedule.everyMinutes) }]
-      : [],
-  );
+  const intervals = medications.flatMap(({ id, schedule }) => {
+    if (schedule.type !== "interval") return [];
+    const chainId = (schedule.from === "given" && schedule.passId) || id;
+    return [{ medicationId: id, chainId, gapMinutes: intervalAnswerGapMinutes(schedule.everyMinutes) }];
+  });
   if (!intervals.length) return [];
   const rows = await timelineEntryModel.answerRuns({
     ...ctx,

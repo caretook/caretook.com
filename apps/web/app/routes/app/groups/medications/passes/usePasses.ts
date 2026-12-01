@@ -11,7 +11,7 @@ import { passesQuery, passesWithMedications, toPasses } from "~/lib/medications/
 import { medicationsQuery, toMedications } from "~/lib/medications/medications.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import type { DuePass } from "@caretook/data/schema";
-import { scheduleZoneNote, duePasses } from "@caretook/data/schema";
+import { currentRound, scheduleZoneNote } from "@caretook/data/schema";
 
 // The Passes screen's data: the group's live passes in the day's order, each
 // with the current medications in it, read locally (so it works offline) and
@@ -53,7 +53,7 @@ export function usePassZoneNote() {
 }
 
 /**
- * Today's state of each named pass (Schedule's `DuePass`), by pass id, live,
+ * Today's round of each named pass (its `currentRound`), by pass id, live,
  * and the recipient's zone it's read in (the cards' double-dose times);
  * `initial` is the loader's `loadDueDoses`.
  */
@@ -63,7 +63,14 @@ export function useTodayPasses(
 ): { today: ReadonlyMap<string, DuePass>; timeZone: string } {
   const { due, passes, timeZone } = useDueDoses(groupId, initial);
   const today = useMemo(
-    () => new Map(duePasses(due, passes).flatMap((p) => (p.passId ? [[p.passId, p] as const] : []))),
+    () =>
+      new Map(
+        passes.flatMap(({ id }) => {
+          // Today's rounds only: Given all here never answers tomorrow's.
+          const round = currentRound({ slots: due.slots, tomorrow: [] }, passes, id);
+          return round ? [[id, round] as const] : [];
+        }),
+      ),
     [due, passes],
   );
   return { today, timeZone };

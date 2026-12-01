@@ -1,4 +1,5 @@
 import type { ContactPhone, InsurancePlan, InsuranceRank, OutsideContact } from "@caretook/data/schema";
+import type { careRecipientDetails, DeviceRow } from "../sync/schema";
 import type { ContactAction } from "../providers/contactActions";
 
 import { INSURANCE_RANKS } from "@caretook/data/schema";
@@ -13,16 +14,10 @@ import { insuranceRank } from "@caretook/data/labels/profiles";
 // Pure, so web:unit tests it.
 
 /** The row's columns, as the device has them. */
-export type RecipientDetailsRow = {
-  id: string;
-  group_id: string | null;
-  phones: string | null;
-  email: string | null;
-  address: string | null;
-  insurance: string | null;
-  outside_contacts: string | null;
-  updated_at: string | null;
-};
+export type RecipientDetailsRow = DeviceRow<
+  typeof careRecipientDetails,
+  "id" | "group_id" | "phones" | "email" | "address" | "insurance" | "outside_contacts" | "updated_at"
+>;
 
 export type RecipientDetails = {
   phones: ContactPhone[];

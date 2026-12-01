@@ -883,12 +883,15 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     // 6b''. A removed member's device (B-373): a fictional
     // caretaker joins, syncs the group (the matrix's rows included), and the
     // owner removes them through careGroup.removeMember; every row of the
-    // group, and the co-members' profiles, must leave their device.
+    // group, and the co-members' profiles, must leave their device. Their
+    // welcome is already opened, so signing in lands on the timeline.
     const tRemoved = Date.now();
     psql(`
       WITH u AS (
-        INSERT INTO "user" (email, name, email_verified, created_by, updated_by)
-        VALUES ('${removedEmail}', 'RT Removed Tester', true, '${SYSTEM_USER}', '${SYSTEM_USER}')
+        INSERT INTO "user" (email, name, email_verified, preferences, created_by, updated_by)
+        VALUES ('${removedEmail}', 'RT Removed Tester', true,
+          '${JSON.stringify({ groupSetup: { [DEV_FAMILY]: { opened: true } } })}',
+          '${SYSTEM_USER}', '${SYSTEM_USER}')
         RETURNING id
       ), a AS (
         INSERT INTO account (user_id, provider_id, account_id, password)

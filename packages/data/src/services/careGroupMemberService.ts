@@ -146,11 +146,17 @@ export const updateRole = (ctx: ServiceContext, { id, role }: { id: string; role
  * the system in `tx`; the membership row is the caller's to remove. With
  * `keepName` their open todos keep their name as a typed-in assignee; without
  * it (their account is being deleted) todos are left alone, and
- * `assignee_id` empties when the account row goes.
+ * `assignee_id` empties when the account row goes. With `removeCalendar` their
+ * Google calendar for the group is deleted too, after commit.
  */
 export const leaveSteps = async (
   tx: Tx,
-  { groupId, userId, keepName }: { groupId: string; userId: string; keepName: boolean },
+  {
+    groupId,
+    userId,
+    keepName,
+    removeCalendar = false,
+  }: { groupId: string; userId: string; keepName: boolean; removeCalendar?: boolean },
 ) => {
   if (keepName) {
     const released = await releaseAssignee(tx, groupId, userId);
@@ -162,8 +168,8 @@ export const leaveSteps = async (
   // Their reminders, feed and details consent end with it too.
   const forgotten = await removeCalendarSettings(tx, groupId, userId);
   if (forgotten) return forgotten;
-  // And their Google calendar stops updating (revoked after commit; the calendar stays in Google).
-  const unsynced = await disconnectGoogle(tx, groupId, userId);
+  // And their Google calendar stops updating (revoked after commit; the calendar stays unless it's to go).
+  const unsynced = await disconnectGoogle(tx, groupId, userId, { removeCalendar });
   if (unsynced) return unsynced;
   // The invites and links they made stop working.
   return revokeInvitesOf(groupId, userId, tx);

@@ -6,6 +6,7 @@ import type { FakeGoogleCalendar, GoogleCalendarClient, GoogleEvent } from "../g
 import { and, eq, notInArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWorld, ok, system } from "../../test/fixtures";
+import { withRerunPlan } from "../../test/rerunPlan";
 import { getDb, withTransaction } from "../db";
 import {
   calendarSyncJobSchema,
@@ -113,11 +114,12 @@ const setup = async () => {
 
 type Member = { ctx: { authUser: { id: string } } };
 
-/** Connect `who` (start, consent at the fake, complete) and let the first push finish. */
-const connect = async (who: Member, groupId: string) => {
+/** Connect `who` (start, consent at the fake, complete) and let the first push finish. A reconnect names its `account`. */
+const connect = async (who: Member, groupId: string, account?: string) => {
   const started = ok(await googleConnectionService.start(who.ctx as never, groupId));
   const state = new URL(started.url).searchParams.get("state")!;
-  const done = ok(await googleConnectionService.complete(who.ctx as never, { code: google.grant(), state }));
+  const code = google.grant({ account });
+  const done = ok(await googleConnectionService.complete(who.ctx as never, { code, state }));
   await settled();
   return connectionRow(done.connectionId);
 };
@@ -918,6 +920,42 @@ describe("the sync token and the schedule", () => {
     expect(await pulledAt(later)).toEqual({ pulled: 2, at: [later.getTime(), later.getTime()] });
   });
 
+  it("claims no more connections than its limit, the longest waiting first, whatever the plan", async () => {
+    const { owner, caretaker, viewer, group } = await setup();
+    const conns: GoogleCalendarConnection[] = [];
+    for (const member of [owner, caretaker, viewer]) conns.push(await connect(member, group.id));
+    conns.sort((a, b) => (a.id < b.id ? -1 : 1));
+    const now = new Date(Date.now() + 60 * DAY);
+    // Other tests' connections share the database: keep them out of this sweep.
+    await getDb()
+      .update(googleCalendarConnectionSchema)
+      .set({ lastPulledAt: new Date(now.getTime() + 365 * DAY).toISOString() })
+      .where(
+        notInArray(
+          googleCalendarConnectionSchema.id,
+          conns.map((c) => c.id),
+        ),
+      );
+    // All due, by id: the second has waited longest, then the third, then the first.
+    const waiting = [1, 3, 2].map((hours) => now.getTime() - hours * HOUR);
+    for (const [i, conn] of conns.entries()) {
+      await getDb()
+        .update(googleCalendarConnectionSchema)
+        .set({ lastPulledAt: new Date(waiting[i]!).toISOString() })
+        .where(eq(googleCalendarConnectionSchema.id, conn.id));
+    }
+
+    const summary = ok(
+      await withRerunPlan(googleCalendarConnectionSchema, () =>
+        calendarPullService.pullDue({ client: google, now, limit: 1 }),
+      ),
+    );
+    await settled();
+    const rows = await Promise.all(conns.map((c) => connectionRow(c.id)));
+    expect(rows.map((c) => ms(c.lastPulledAt))).toEqual([waiting[0], now.getTime(), waiting[2]]);
+    expect(summary).toMatchObject({ pulled: 1, stopped: 0, failed: 0 });
+  });
+
   it("stops a connection whose token Google refuses, and skips it after", async () => {
     const { caretaker, group } = await setup();
     const conn = await connect(caretaker, group.id);
@@ -1020,7 +1058,7 @@ describe("a pull under way", () => {
   const toPull = async () => {
     const world = await setup();
     const { caretaker, owner, group, appointment } = world;
-    const { id } = await connect(caretaker, group.id);
+    const { id } = await connect(caretaker, group.id, "pat");
     const conn = await connectionRow(id);
     await pull(conn);
     const start = plusHours(appointment.occurredAt, 2);
@@ -1173,7 +1211,7 @@ describe("a pull under way", () => {
     const client = during(
       "listChanges",
       conn.calendarId,
-      () => connect(caretaker, group.id),
+      () => connect(caretaker, group.id, "pat"),
       () => newError({ code: "googleCalendar:revoked" }),
     );
     const result = await run(conn, client);

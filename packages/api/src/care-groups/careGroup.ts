@@ -12,7 +12,7 @@ import {
   userService,
 } from "@caretook/data";
 import { unwrap } from "../errors";
-import { authedProcedure } from "../procedures";
+import { authedProcedure, ensureTwoFactor, managerProcedure } from "../procedures";
 import { profileCareGroup } from "../profiles/profiles";
 import { createCareGroup } from "./groups";
 
@@ -134,7 +134,7 @@ export const careGroup = {
    * reconnects none. Read only (`connectorsReadOnly`) is owners' only too
    * and disconnects no one.
    */
-  update: authedProcedure
+  update: managerProcedure
     .input(
       careGroupInsertZSchema.pick({ name: true }).partial().extend({
         groupId: id,
@@ -191,7 +191,7 @@ export const careGroup = {
    * get a 403, non-members and unknown members a 404. Returns the member as
    * a public profile, like `members`.
    */
-  changeRole: authedProcedure
+  changeRole: managerProcedure
     .input(z.object({ groupId: id, userId: id, role: z.enum(GROUP_ROLE_NAMES) }))
     .handler(async ({ context, input }) => {
       const membership = unwrap(
@@ -210,7 +210,8 @@ export const careGroup = {
   /**
    * Remove a member (owners and admins; only owners remove owners). Removing
    * yourself is leaving, which any member may do, except the last owner (a
-   * 409). Other members get a 403, non-members and unknown members a 404.
+   * 409) and never waits for two-factor sign-in, as removing someone else does.
+   * Other members get a 403, non-members and unknown members a 404.
    */
   removeMember: authedProcedure
     .input(z.object({ groupId: id, userId: id }))
@@ -221,6 +222,7 @@ export const careGroup = {
         }),
       );
       if (!membership) throw new ORPCError("NOT_FOUND");
+      if (membership.userId !== context.authUser.id) await ensureTwoFactor(context.authUser);
       removed(await careGroupMemberService.remove(context, membership.id));
       return { groupId: input.groupId, userId: input.userId };
     }),
@@ -230,7 +232,7 @@ export const careGroup = {
    * owner typing its name to confirm. A wrong name is a 400, any other
    * member a 403, a non-member a 404. Devices lose it on their next sync.
    */
-  delete: authedProcedure
+  delete: managerProcedure
     .input(z.object({ groupId: id, confirmName: z.string().max(200) }))
     .handler(async ({ context, input }) => unwrap(await careGroupService.remove(context, input))),
 

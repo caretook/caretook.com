@@ -43,5 +43,10 @@ export const getAuthUser = async (
   if (isError(facts)) return facts;
   if (!facts || facts.disabledAt) return null;
 
-  return { id: facts.id, roleNames: facts.roleNames, groupRoles: facts.groupRoles };
+  return {
+    id: facts.id,
+    roleNames: facts.roleNames,
+    groupRoles: facts.groupRoles,
+    twoFactorEnabled: facts.twoFactorEnabled,
+  };
 };

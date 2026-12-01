@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 import { eq, inArray, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../data/test/fixtures";
+import { withRerunPlan } from "../../data/test/rerunPlan";
 import { handleOutboxCron } from "./cron";
 import { MAX_ATTEMPTS, REDACTED_BODY, deliverDue, notify, purgeSent } from "./outbox";
 import { createMemorySender } from "./senders";
@@ -202,6 +203,34 @@ describe("deliverDue", () => {
     const rows = await getDb().select().from(outbox).where(inArray(outbox.id, ids));
     expect(rows.every((r) => r.status === "sent" && r.attempts === 1)).toBe(true);
   });
+
+  it.each(["every due row", "the ids it was given"])(
+    "claims no more than its limit of %s, the first due first, whatever the plan",
+    async (which) => {
+      // By id, the second is due first, the first last.
+      const ids: string[] = [];
+      for (let i = 0; i < 6; i++) ids.push(await queue());
+      ids.sort();
+      for (const [i, id] of ids.entries()) {
+        await getDb()
+          .update(outbox)
+          .set({ nextAttemptAt: fromNow(((i || ids.length) - 10) * 60_000) })
+          .where(eq(outbox.id, id));
+      }
+      // Given ids leave out the row due first.
+      const given = which === "every due row" ? undefined : ids.filter((_, i) => i !== 1);
+      const taken = given ? [2, 3] : [1, 2];
+
+      const sender = createMemorySender();
+      const summary = await withRerunPlan(outbox, () => deliverDue({ limit: 2, ids: given, sender }));
+      const rows = await Promise.all(ids.map(rowOf));
+      expect(rows.map((row) => [row?.status, row?.attempts])).toEqual(
+        ids.map((_, i) => (taken.includes(i) ? ["sent", 1] : ["pending", 0])),
+      );
+      expect(summary).toMatchObject({ claimed: 2, sent: 2 });
+      expect(sender.sent).toHaveLength(2);
+    },
+  );
 
   it("takes back a row a crashed sweep left sending", async () => {
     const id = await queue();

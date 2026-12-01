@@ -193,8 +193,8 @@ const googleMembers = (tx: Tx, groupId: string) =>
 /**
  * Delete `groupId` inside `tx`, as the system (account
  * deletion reuses it): every assistant grant revoked, every member's Google
- * connection disconnected (revoked at Google after commit, logged, never
- * blocking), the group's waiting mail skipped, `group.deleted` in the audit
+ * connection disconnected (its calendar deleted and its access revoked at
+ * Google after commit, retried by the cron, never blocking), the group's waiting mail skipped, `group.deleted` in the audit
  * log (`actorId`, the bare group id, no content), then the group itself:
  * everything in it cascades except the evidence (consent, legal acceptance,
  * the audit log). The caller has locked the group and checked who may.
@@ -208,7 +208,7 @@ export const deleteGroup = async (
   const connected = await googleMembers(tx, groupId);
   if (isError(connected)) return connected;
   for (const userId of connected) {
-    const unsynced = await disconnectGoogle(tx, groupId, userId);
+    const unsynced = await disconnectGoogle(tx, groupId, userId, { removeCalendar: true });
     if (unsynced) return unsynced;
   }
   const skipped = await skipGroupMail(tx, groupId);

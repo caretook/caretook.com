@@ -1,13 +1,14 @@
+import type { GroupSetupStep } from "~/lib/app-shell/groupSetup";
 import type { OfferedNudge, SetupNudgeFacts } from "~/lib/app-shell/setupNudges";
 
 import { frame } from "@caretook/data/i18n";
-import { useEffect, useMemo, useReducer, useRef } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { dismissToast, toast } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
 import { useGroup } from "~/lib/app-shell/group";
-import { firstUnfinishedStep } from "~/lib/app-shell/groupSetup";
+import { firstUnfinishedStep, GROUP_SETUP_STEPS, groupSetupSteps } from "~/lib/app-shell/groupSetup";
 import { saveSettings, useCachedSettings, useSettingsKnown } from "~/lib/app-shell/me";
 import {
   nextSetupNudge,
@@ -17,6 +18,7 @@ import {
   SETUP_NUDGE_TIMEOUT,
   wantsConnected,
 } from "~/lib/app-shell/setupNudges";
+import { openQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { textOf } from "~/lib/i18n/text";
 import { useConnected } from "./useConnected";
 
@@ -28,22 +30,43 @@ import { useConnected } from "./useConnected";
 // group through the settings path (pending offline), the next nudge following
 // `SETUP_NUDGE_FOLLOW_UP_MS` later. The device's own timing: the last time it
 // showed a nudge (local storage) and whether this browser session has shown
-// one (session storage). A shown nudge goes with its group (the layout
+// one (session storage). The nudge last shown is kept per group (local
+// storage), for the rotation. A shown nudge goes with its group (the layout
 // unmounts on a switch), when a setup page opens and once it no longer applies
 // (its step done, or retired elsewhere), so its Open never points at the old
-// group's setup or new note, or at work already done.
+// group's setup or Jot, or at work already done. The help nudge names one
+// setup step, the first unfinished as it shows; that one is its step. The entry nudge's Open opens
+// Jot over the page it's on, in the press itself (a phone's keyboard comes up
+// only then); every other Open goes to a page.
 
-/** Where each nudge's Open goes. */
-const OPEN_URLS: Record<OfferedNudge, (groupId: string, facts: SetupNudgeFacts | null) => string> = {
-  help: (groupId, facts) => appUrls.setup(groupId, (facts && firstUnfinishedStep(facts)) ?? undefined),
-  entry: (groupId) => appUrls.newEntry(groupId, "note"),
+/** Where each nudge's Open goes (`entry`'s opens Jot instead); `step` is help's. */
+const OPEN_URLS: Record<Exclude<OfferedNudge, "entry">, (groupId: string, step: GroupSetupStep) => string> = {
+  help: (groupId, step) => appUrls.setup(groupId, step),
   invite: (groupId) => appUrls.inviteMember(groupId),
   connect: (groupId) => appUrls.groupSettings(groupId, "assistants"),
   contact: (groupId) => appUrls.groupSettings(groupId, "members"),
 };
 
+/** What a nudge says; `step` is help's, `name` whose care it is. */
+const messageOf = (
+  nudge: OfferedNudge,
+  {
+    step,
+    name,
+    hasOtherMember,
+  }: { step: GroupSetupStep; name: string } & Pick<SetupNudgeFacts, "hasOtherMember">,
+) => {
+  const t = textOf(frame);
+  if (nudge === "help") return t(`nudge.help.${step}`, { name });
+  if (nudge === "invite") return t("nudge.invite", { name });
+  if (nudge === "contact") return t(hasOtherMember ? "nudge.contact" : "nudge.contactAlone");
+  return t(`nudge.${nudge}`);
+};
+
 /** Under the settings cache's prefix, so signing out (`forgetSettings`) clears it. */
 const lastShownKey = (userId: string) => `caretook:settings:${userId}:nudge-shown`;
+/** The nudge last shown for the group, under the same prefix. */
+const lastNudgeKey = (userId: string, groupId: string) => `caretook:settings:${userId}:nudge-last:${groupId}`;
 const sessionKey = (userId: string) => `caretook:setup-nudge-session:${userId}`;
 
 /**
@@ -73,6 +96,29 @@ const readSessionShown = (userId: string) => {
   }
 };
 
+/** This page's own copy of a group's last nudge, only while storage refuses it. */
+const lastNudgeHere = new Map<string, string>();
+
+const readLastNudge = (userId: string, groupId: string): string | null => {
+  const key = lastNudgeKey(userId, groupId);
+  const here = lastNudgeHere.get(key) ?? null;
+  try {
+    return here ?? localStorage.getItem(key);
+  } catch {
+    return here;
+  }
+};
+
+const keepLastNudge = (userId: string, groupId: string, nudge: OfferedNudge) => {
+  const key = lastNudgeKey(userId, groupId);
+  try {
+    localStorage.setItem(key, nudge);
+    lastNudgeHere.delete(key);
+  } catch {
+    lastNudgeHere.set(key, nudge);
+  }
+};
+
 /** Remember a nudge shown now: on this page first, then on this device and in this session. */
 const markShown = (userId: string, now: number) => {
   shownHere.set(userId, now);
@@ -84,11 +130,14 @@ const markShown = (userId: string, now: number) => {
   }
 };
 
-/** Forget this page's copy (tests, which start each one afresh). */
-export const forgetShownNudges = () => shownHere.clear();
+/** Forget this page's copies (tests, which start each one afresh). */
+export const forgetShownNudges = () => {
+  shownHere.clear();
+  lastNudgeHere.clear();
+};
 
 export function useSetupNudges() {
-  const { id: groupId, userId, role } = useGroup();
+  const { id: groupId, userId, role, displayName } = useGroup();
   const live = useSetupFacts(groupId, userId);
   const settings = useCachedSettings(userId);
   const known = useSettingsKnown(userId);
@@ -96,21 +145,22 @@ export function useSetupNudges() {
   const navigate = useNavigate();
   const [wake, bump] = useReducer((n: number) => n + 1, 0);
   const followUpAt = useRef<number | null>(null);
-  /** The nudge this group showed and its toast, while it may still be on screen. */
-  const shownToast = useRef<{ id: string; nudge: OfferedNudge } | null>(null);
+  /** The nudge this group showed, its step (help's) and its toast, while it may still be on screen. */
+  const shownToast = useRef<{ id: string; nudge: OfferedNudge; step: GroupSetupStep | null } | null>(null);
 
+  /** The connect nudge on screen (its toast's id): its answer is still read, so it goes once connected. */
+  const [connectToast, setConnectToast] = useState<string | null>(null);
+
+  // Read each render: another tab may have shown one since, and every wake renders.
+  const lastNudge = readLastNudge(userId, groupId);
   const device = live && { ...live.setup, ...live.facts };
   const connected = useConnected(
     groupId,
-    wantsConnected({ groupId, userId, role, facts: device, settingsKnown: known, settings }),
+    connectToast !== null ||
+      wantsConnected({ groupId, userId, role, facts: device, settingsKnown: known, settings, lastNudge }),
   );
   const facts = useMemo(() => (live ? { ...live.setup, ...live.facts, connected } : null), [live, connected]);
   const setupPage = onSetupPage(pathname, groupId);
-  /** The facts now, for a shown nudge's Open: they can change while it's up. */
-  const latestFacts = useRef(facts);
-  useEffect(() => {
-    latestFacts.current = facts;
-  }, [facts]);
 
   useEffect(() => {
     document.addEventListener("visibilitychange", bump);
@@ -141,8 +191,9 @@ export function useSetupNudges() {
   useEffect(() => {
     const shown = shownToast.current;
     if (!shown) return;
-    if (nudgeStillApplies(shown.nudge, { groupId, userId, role, facts, settingsKnown: known, settings }))
-      return;
+    const stepDone = !!facts && groupSetupSteps(facts).some(({ id, done }) => done && id === shown.step);
+    const input = { groupId, userId, role, facts, settingsKnown: known, settings };
+    if (!stepDone && nudgeStillApplies(shown.nudge, input)) return;
     dismissToast(shown.id);
     shownToast.current = null;
   }, [groupId, userId, role, facts, known, settings]);
@@ -157,28 +208,33 @@ export function useSetupNudges() {
       facts,
       settingsKnown: known,
       settings,
+      lastNudge,
       onSetupPage: setupPage,
       now,
       lastShownAt: readLastShown(userId),
       shownThisSession: readSessionShown(userId),
       followUpAt: followUpAt.current,
     });
-    if (plan.nudge) {
+    if (plan.nudge && facts) {
       const nudge = plan.nudge;
       markShown(userId, now);
+      keepLastNudge(userId, groupId, nudge);
       followUpAt.current = null;
       const t = textOf(frame);
+      const step = firstUnfinishedStep(facts) ?? GROUP_SETUP_STEPS[0];
       // The last one can still be up (held by hover, a newer toast or the device asleep): this one replaces it.
       if (shownToast.current) dismissToast(shownToast.current.id);
       const id = toast({
-        message: t(`nudge.${nudge}`),
+        message: messageOf(nudge, { step, name: displayName, hasOtherMember: facts.hasOtherMember }),
         timeout: SETUP_NUDGE_TIMEOUT,
         data: { "data-setup-nudge": nudge },
+        onClose: () => setConnectToast((up) => (up === id ? null : up)),
         action: {
           label: t("nudge.open"),
           onAction: () => {
             shownToast.current = null;
-            void navigate(OPEN_URLS[nudge](groupId, latestFacts.current));
+            if (nudge === "entry") openQuickEntry();
+            else void navigate(OPEN_URLS[nudge](groupId, step));
           },
         },
         secondAction: {
@@ -193,13 +249,14 @@ export function useSetupNudges() {
           },
         },
       });
-      shownToast.current = { id, nudge };
+      shownToast.current = { id, nudge, step: nudge === "help" ? step : null };
+      if (nudge === "connect") setConnectToast(id);
       // Look again, to set the next slot's timer.
       bump();
       return;
     }
-    if (plan.checkAt === null) return;
+    if (plan.nudge || plan.checkAt === null) return;
     const timer = setTimeout(bump, Math.max(0, plan.checkAt - now));
     return () => clearTimeout(timer);
-  }, [groupId, userId, role, facts, known, settings, setupPage, navigate, wake]);
+  }, [groupId, userId, role, displayName, facts, known, settings, setupPage, lastNudge, navigate, wake]);
 }

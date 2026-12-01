@@ -33,6 +33,9 @@ export default {
         weakPassword: "Usa al menos 12 caracteres",
         breachedPassword: "Esta contraseña apareció en una filtración de datos. Elige otra.",
       },
+      twoFactor: {
+        required: "Activa la verificación en dos pasos en la configuración de tu cuenta para hacer esto",
+      },
       calendarSettingService: {
         notMember: "No encontramos el grupo de cuidado",
         invalid: "Esta configuración del calendario no se puede guardar así",
@@ -56,6 +59,8 @@ export default {
         badState: "Ese inicio de sesión de Google venció o no es tuyo. Intenta conectar de nuevo.",
         notConnected: "Google Calendar no está conectado para este grupo",
         noRefreshToken: "Google no le dio a Caretook acceso permanente. Intenta conectar de nuevo.",
+        otherAccount:
+          "Esa cuenta de Google no es la que está conectada aquí, o su calendario ya no existe. Desconecta y vuelve a conectar.",
       },
       careGroupService: {
         notFound: "No encontramos el grupo de cuidado",

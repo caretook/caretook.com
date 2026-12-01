@@ -1,5 +1,6 @@
+import type { Computed, Filled } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
-import type { DeviceRow, careGroupMembers, users } from "../sync/schema";
+import type { DeviceRow, careGroupMembers, memberContactShares, users } from "../sync/schema";
 
 import type { EmergencySave } from "../profiles/emergencyList";
 import type { OutsideContact } from "@caretook/data/schema";
@@ -27,7 +28,7 @@ export const waitForMembershipGone = async (
   };
   const end = Date.now() + ms;
   for (;;) {
-    if ((await readRows<{ here: number }>(db, query)).length === 0) return true;
+    if ((await readRows<Computed<{ here: number }>>(db, query)).length === 0) return true;
     if (Date.now() >= end) return false;
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   }
@@ -49,7 +50,7 @@ export const waitForMembership = async (
   };
   const end = Date.now() + ms;
   for (;;) {
-    if ((await readRows<{ here: number }>(db, query)).length > 0) return true;
+    if ((await readRows<Computed<{ here: number }>>(db, query)).length > 0) return true;
     if (Date.now() >= end) return false;
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   }
@@ -68,28 +69,32 @@ export const memberLooksQuery = (groupId: string) => ({
 });
 
 /** A member with who invited them and when they joined (the Members page). */
-export type MemberDetailRow = {
-  user_id: string;
-  role: string | null;
-  name: string | null;
-  image: string | null;
-  /** When the membership was made; null until the row's new columns have synced. */
-  created_at: string | null;
-  invited_by: string | null;
-  /** The inviter's name, while they're still a co-member (their profile syncs only then). */
-  invited_by_name: string | null;
-  /** How they're related to the recipient, and what they share (`shared_fields`, JSON text). */
-  relationship: string | null;
-  shared_fields: string | null;
-  /** What they share with the group (`member_contact_share`; `phones` is JSON text); null when nothing. */
-  share_phones: string | null;
-  share_email: string | null;
-  share_address: string | null;
-  /** The emergency list: their place (null: not on it), whether they're the primary contact (1 or 0), and when they fell off it by unsharing. */
-  emergency_rank: number | null;
-  is_primary_contact: number | null;
-  emergency_dropped_at: string | null;
-};
+export type MemberDetailRow = Filled<
+  DeviceRow<
+    typeof careGroupMembers,
+    | "user_id"
+    | "role"
+    /** When the membership was made; null until the row's new columns have synced. */
+    | "created_at"
+    | "invited_by"
+    /** How they're related to the recipient, and what they share (`shared_fields`, JSON text). */
+    | "relationship"
+    | "shared_fields"
+    /** The emergency list: their place (null: not on it), whether they're the primary contact (1 or 0), and when they fell off it by unsharing. */
+    | "emergency_rank"
+    | "is_primary_contact"
+    | "emergency_dropped_at"
+  >,
+  "user_id"
+> &
+  DeviceRow<typeof users, "name" | "image"> & {
+    /** The inviter's name, while they're still a co-member (their profile syncs only then). */
+    invited_by_name: DeviceRow<typeof users>["name"];
+    /** What they share with the group (`member_contact_share`; `phones` is JSON text); null when nothing. */
+    share_phones: DeviceRow<typeof memberContactShares>["phones"];
+    share_email: DeviceRow<typeof memberContactShares>["email"];
+    share_address: DeviceRow<typeof memberContactShares>["address"];
+  };
 
 export const memberDetailsQuery = (groupId: string) => ({
   sql: `SELECT m.user_id, m.role, u.name, u.image, m.created_at, m.invited_by, i.name AS invited_by_name,

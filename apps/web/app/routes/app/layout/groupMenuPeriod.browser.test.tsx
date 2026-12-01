@@ -2,10 +2,13 @@ import type { DeviceRoute } from "../../../../test/device";
 
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { frame } from "@caretook/data/i18n";
+import { appUrls } from "~/lib/app-shell/appUrls";
+import { textOf } from "~/lib/i18n/text";
 import { found, waitUntil } from "../../../../test/found";
 import { renderWithDevice } from "../../../../test/device";
 import { PROBE } from "../../../../test/probe";
-import { at, fx, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
+import { allergy, at, fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
 import { HOSPITAL, PERIOD_ROUTES, PERIODS_URL, track } from "../groups/periods/periodWorld";
 
 // The group menu's care period (care-periods.mjs's group menu steps): the
@@ -75,6 +78,55 @@ const items = () =>
     (el) => el.textContent?.trim() ?? "",
   );
 
+const finishSetup = () => textOf(frame)("group.finishSetup");
+const finishItem = () => page.getByRole("menuitem", { name: finishSetup(), exact: true });
+const SETUP_ROUTE: DeviceRoute = {
+  path: "/app/groups/:groupId/setup/:step",
+  module: { default: () => <p>Setup page</p> },
+};
+
+describe("the group menu's Finish setting up", () => {
+  test.each([
+    ["nothing done", [], "providers"],
+    ["a provider added", [fx.provider()], "profile"],
+  ] as const)("with %s, the setter's opens the first unfinished step", async (_, fixtures, step) => {
+    const device = await open({ route: [...ROUTES, SETUP_ROUTE], fixtures: [...fixtures] });
+    await openMenu();
+    await userEvent.click(finishItem());
+    await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, step));
+    await expect.element(page.getByText("Setup page")).toBeVisible();
+  });
+
+  test("goes once the last step is done", async () => {
+    const device = await open({ fixtures: [fx.provider(), allergy(), fx.medication()] });
+    await openMenu();
+    await expect.element(finishItem()).toBeVisible();
+    await closeMenu();
+    await device.sync(fx.period());
+    await device.settle();
+    await openMenu();
+    expect(items()).not.toContain(finishSetup());
+  });
+
+  test("is never a second owner's, nor after a switch from a group they set up", async () => {
+    const earlier = fx.user({ name: "Sam Okafor" });
+    const second = [
+      louGroup,
+      earlier,
+      fx.member({ userId: earlier.id, groupId: LOU.id, role: "owner", createdAt: hoursAgo(24 * 60) }),
+    ];
+    const device = await open({ fixtures: second });
+    await openMenu();
+    await expect.element(finishItem()).toBeVisible();
+    await userEvent.click(page.getByRole("menuitemradio", { name: /Grandpa Lou/ }));
+    await expect.poll(device.location).toBe(timelineUrl(LOU.id));
+    await device.settle();
+    await openMenu();
+    expect(items()).toContain("Care periods");
+    expect(items()).not.toContain(finishSetup());
+  });
+});
+
 describe("the group menu's care period", () => {
   test.each([420, 1280])(
     "at %i: the current period's icon on the timeline, the periods page and a period's page, named in the button's label and as its hint",
@@ -97,7 +149,7 @@ describe("the group menu's care period", () => {
     },
   );
 
-  test("the open menu lists the groups, New care group, then the profile, Care periods and Group settings last, with no Now item", async () => {
+  test("the open menu lists the groups, New care group, then Finish setting up, the profile, Care periods and Group settings last, with no Now item", async () => {
     await open();
     await waitUntil(() => menuState().type !== null, "the icon");
     await openMenu();
@@ -105,6 +157,7 @@ describe("the group menu's care period", () => {
       "Grandma JuneMoreno Family",
       "Grandpa LouMoreno Family 2",
       "New care group",
+      finishSetup(),
       "Grandma June's profile",
       "Care periods",
       "Group settings",
