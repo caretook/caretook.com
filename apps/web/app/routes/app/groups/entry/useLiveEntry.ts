@@ -124,6 +124,8 @@ export type LiveEntry = {
   dismissProvidersLost: () => void;
   /** Drops one of a draft's providers before it's saved. */
   dropProvider: (providerId: string) => void;
+  /** Puts a dropped one back: with the draft, or linked when the draft was saved meanwhile. */
+  restoreProvider: (providerId: string) => Promise<ActionResult>;
   /** A new entry's repeat, chosen but not saved yet (a draft saves it as a series); null for none. */
   repeat: { choice: RepeatChoice; rule: string } | null;
   /**
@@ -618,6 +620,24 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     droppedRef.current.push(providerId);
   };
 
+  const restoreProvider = async (providerId: string): Promise<ActionResult> => {
+    const undrop = () => {
+      droppedRef.current = droppedRef.current.filter((id) => id !== providerId);
+    };
+    undrop();
+    if (!providersRef.current.includes(providerId)) {
+      providersRef.current = [...providersRef.current, providerId];
+      setWithProviders(providersRef.current);
+    }
+    // A save under way may have passed it by, or unlink it, or refused, put back what it was to drop.
+    while (saving.current) await saving.current.catch(() => false);
+    // Dropped again meanwhile.
+    if (!providersRef.current.includes(providerId)) return { ok: true };
+    undrop();
+    const isStored = saved.current || (await readEntryRows(getSync(), draft.id, groupId)).length > 0;
+    return isStored ? linkProvider(getSync(), draft.id, providerId) : { ok: true };
+  };
+
   const entry: LiveEntry["entry"] = {
     id: draft.id,
     kind,
@@ -692,6 +712,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     providersLost: providersLost === "said" && canWrite && !canSetUp && !deleted,
     dismissProvidersLost: () => setProvidersLost("away"),
     dropProvider,
+    restoreProvider,
     repeat,
     repeatLost: repeatLost === "said" && canWrite && !canSetUp && !deleted,
     dismissRepeatLost: () => setRepeatLost("away"),
