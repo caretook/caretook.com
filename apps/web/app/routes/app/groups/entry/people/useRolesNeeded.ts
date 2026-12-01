@@ -10,6 +10,7 @@ import { useClaimMoves } from "~/components/members/claim";
 import { isLost } from "~/components/members/people/isLost";
 import { useEntryPeople } from "~/components/members/people/useEntryPeople";
 import { toast } from "~/components/ui";
+import { refuse } from "~/lib/core/api";
 import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
 import { linkMember, restoreMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
@@ -74,7 +75,7 @@ export function useRolesNeeded(entry: EntryOfPeople, ensureStored: () => Promise
   };
   const fill = (role: EntryMemberRole, person: { userId: string } | { name: string }) =>
     void move(`${role}:`, true, async () => {
-      if (!(await ensureStored())) return report({ ok: false, error: t("add.notSaved") });
+      if (!(await ensureStored())) return report(refuse(t("add.notSaved")));
       const res = await linkMember(getSync(), entry.id, role, person);
       return report(res.ok ? { ok: true } : res);
     });
