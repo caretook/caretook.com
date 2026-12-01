@@ -1,6 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { clear, closeKept, open } from "./client";
 import { closeSync, openSync } from "./index";
+import { inTurn } from "../auth/deviceTurn";
+import { NETWORK_ANSWER_MS } from "../auth/sessionRules";
 
 // The module registers its back/forward cache handler on `window` as it loads.
 vi.hoisted(() => vi.stubGlobal("window", {}));
@@ -342,6 +344,121 @@ describe("clear: whose file it wipes", () => {
     disconnectAndClear.mockImplementationOnce(() => Promise.resolve(void during.push(owner())));
     expect(await clear(null)).toBe(true);
     expect(during).toEqual(["leaving:u1"]);
+    expect(owner()).toBeNull();
+  });
+});
+
+describe("the file's turn", () => {
+  const FILE = "caretook:file";
+  const OWNER = "caretook:sync-owner";
+  const owner = () => localStorage.getItem(OWNER);
+  beforeEach(() => {
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    for (const f of [disconnectAndClear, closed, vacuumed]) f.mockReset().mockResolvedValue(undefined);
+    connected.mockReset().mockResolvedValue(undefined);
+    localStorage.setItem(OWNER, "u1");
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  /** The turns held now. */
+  const held = async () => ((await navigator.locks.query()).held ?? []).map(({ name }) => name ?? "");
+  /** A turn let go of is gone some turns later. */
+  const noneHeld = () => vi.waitFor(async () => expect(await held()).toEqual([]));
+  /** Someone holds the file's turn until the returned function is called. */
+  const holdFile = async () => {
+    let free = () => undefined as void;
+    await new Promise<void>((got) => {
+      void navigator.locks.request(FILE, () => {
+        got();
+        return new Promise<void>((resolve) => (free = resolve));
+      });
+    });
+    onTestFinished(() => free());
+    return () => free();
+  };
+  const waits = () =>
+    vi.waitFor(async () => expect((await navigator.locks.query()).pending).toMatchObject([{ name: FILE }]));
+
+  it("is held by an open's wipe, and let go of before it connects", async () => {
+    const during: string[][] = [];
+    disconnectAndClear.mockImplementationOnce(async () => void during.push(await held()));
+    await open("u2");
+    expect(during).toEqual([[FILE]]);
+    await noneHeld();
+  });
+
+  it("is held by a wipe inside the device's turn, to its end", async () => {
+    const db = await open("u1");
+    const during: string[][] = [];
+    const note = async () => void during.push((await held()).sort());
+    disconnectAndClear.mockImplementationOnce(note);
+    closed.mockImplementationOnce(note);
+    expect(await inTurn(() => clear(db, ["u1"]))).toBe(true);
+    expect(during).toEqual([
+      ["caretook:device", FILE],
+      ["caretook:device", FILE],
+    ]);
+    await noneHeld();
+  });
+
+  it("is let go of by one that failed", async () => {
+    const db = await open("u1");
+    disconnectAndClear.mockRejectedValue(new Error("The page went away"));
+    await expect(clear(db, ["u1"])).rejects.toThrow("went away");
+    await noneHeld();
+    await expect(open("u2")).rejects.toThrow("went away");
+    await noneHeld();
+  });
+
+  it("an open waits for it before reading whose the file is", async () => {
+    const free = await holdFile();
+    const opening = open("u2");
+    await waits();
+    localStorage.setItem(OWNER, "u2");
+    free();
+    await opening;
+    expect(disconnectAndClear).not.toHaveBeenCalled();
+  });
+
+  it("a wipe waits for it before its last check", async () => {
+    const db = await open("u1");
+    const free = await holdFile();
+    const wiping = clear(db, ["u1"]);
+    await waits();
+    localStorage.setItem(OWNER, "u2");
+    free();
+    expect(await wiping).toBe(false);
+    expect(disconnectAndClear).not.toHaveBeenCalled();
+    expect(owner()).toBe("u2");
+  });
+
+  it.each(["open", "clear"] as const)("%s goes on without it once its wait runs out", async (which) => {
+    const db = await open("u1");
+    await holdFile();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const going = which === "open" ? open("u2") : clear(db, ["u1"]);
+    // Its timer is set some turns later than its call.
+    for (let i = 0; vi.getTimerCount() === 0 && i < 1_000; i++) await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(NETWORK_ANSWER_MS - 1);
+    expect(disconnectAndClear).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await going;
+    expect(disconnectAndClear).toHaveBeenCalledOnce();
+    expect(owner()).toBe(which === "open" ? "u2" : null);
+  });
+
+  it("without Web Locks, an open and a wipe go on at once", async () => {
+    vi.stubGlobal("navigator", {});
+    const db = await open("u2");
+    expect(owner()).toBe("u2");
+    expect(await clear(db, ["u2"])).toBe(true);
     expect(owner()).toBeNull();
   });
 });

@@ -55,6 +55,11 @@ export const CARE_GROUPS_ERRORS = {
     message: "That address already has an invitation waiting. Send it again instead.",
     statusCode: 409,
   },
+  // 409, not 403: the page shows the message as it is.
+  "careGroupInviteService:staffOwner": {
+    message: "Staff accounts can't be invited as owners",
+    statusCode: 409,
+  },
   "careGroupInviteService:unusable": {
     message: "This invitation can't be used any more",
     statusCode: 409,

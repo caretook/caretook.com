@@ -72,7 +72,10 @@ export const createWithOwnerInvite = (
       { groupId: group.id, email: input.ownerEmail, role: "owner", attested: true },
       { ...opts, staffInvite: true },
     );
-    if (isError(sent)) return sent;
+    if (isError(sent)) {
+      if (sent.code !== "careGroupInviteService:staffOwner") return sent;
+      return newError({ code: sent.code, meta: { issues: [{ path: "ownerEmail", message: sent.message }] } });
+    }
 
     const attested = await careGroupInviteModel.update({
       ...system,

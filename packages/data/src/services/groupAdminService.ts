@@ -300,7 +300,7 @@ export const removeMember = (
  * into a group with no owner (`groupAdminService:hasOwner`, checked on the
  * locked owner rows): staff recover an ownerless group, never add an owner
  * beside the family's. The invite rules apply: not a current member, not a
- * second waiting invite. The group's owners hear of it through
+ * second waiting invite, never a staff account's address. The group's owners hear of it through
  * `opts.ownersMail` (none, as it stands). Returns the outbox rows to deliver
  * after commit.
  */
@@ -329,7 +329,10 @@ export const inviteOwner = (
       { groupId: input.groupId, email: email.data, role: "owner", attested: true },
       { ...opts, staffInvite: true },
     );
-    if (isError(sent)) return sent;
+    if (isError(sent)) {
+      if (sent.code !== "careGroupInviteService:staffOwner") return sent;
+      return newError({ code: sent.code, meta: { issues: [{ path: "email", message: sent.message }] } });
+    }
 
     const actorId = auditActorId(ctx);
     if (actorId) {
