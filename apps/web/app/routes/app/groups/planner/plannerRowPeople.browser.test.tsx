@@ -260,14 +260,15 @@ test.each([
   const visits = Array.from({ length: count }, (_, i) =>
     fx.event({ title: `Visit ${i}`, occurredAt: laTime(4 + i, 9) }),
   );
-  const reads = [PEOPLE, NEEDS].map((table) => recordReads(table.trim()));
+  const reads = recordReads("FROM timeline_entry_");
   await openPlanner({
     role: "viewer",
     extra: visits.flatMap((visit) => [visit, entryNeed(visit.id, "driver"), sams(visit.id, "going")]),
   });
   await waitUntil(() => document.querySelectorAll("[data-claim]").length === count, "every row's claim");
   // The loader's read and the live answers are all of one statement, which has every row.
-  for (const ofTable of reads) {
+  for (const table of [PEOPLE, NEEDS]) {
+    const ofTable = reads.filter(({ sql }) => sql.includes(table));
     expect(new Set(ofTable.map(({ sql, params }) => JSON.stringify([sql, params]))).size).toBe(1);
     expect(ofTable.every(({ ids }) => ids.length === count)).toBe(true);
   }
