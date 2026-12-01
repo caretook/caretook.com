@@ -295,6 +295,18 @@ export const openAfterSave = (
   return only.type === "addNote" || only.type === "addEvent" ? only.ids[0]! : null;
 };
 
+/**
+ * Whether Save will open an entry's page: the line has a provider event that
+ * opens as the draft, or writes one note or event and nothing else. Known
+ * before the write, so the landing can begin in the tap. Not a new
+ * medication or provider (its Add sheet isn't an entry's page). Pure.
+ */
+export const opensEntryPage = (cards: readonly QuickEntryCard[]) => {
+  const { draft, rest } = draftCardOf(cards);
+  if (draft) return !draft.reading.newItem;
+  return openAfterSave(cardActions(rest).map(({ action }) => ({ type: action.type, ids: [""] }))) !== null;
+};
+
 // ---------------------------------------------------------------------------
 // The event draft: a provider event opens on the new-event page to finish
 // ---------------------------------------------------------------------------
