@@ -71,7 +71,7 @@ describe("on a provider's page", () => {
     for (const part of read) {
       const r = part.readings[0]!;
       expect(r.kind).toBe("note");
-      expect(action(r)).toMatchObject({ type: "addNote", providerIds: [LEE], text: part.text });
+      expect(action(r)).toMatchObject({ type: "addNote", providerIds: [LEE], title: part.text, text: "" });
     }
   });
 
