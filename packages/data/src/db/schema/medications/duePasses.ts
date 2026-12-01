@@ -571,33 +571,42 @@ export function givenByName(
   return { round, writes: kept.map((k) => k.write) };
 }
 
+/** A dose a batch has planned and not yet written, as its row will have it. */
+export type BatchDose = Pick<DueDose, "occurredAt" | "details">;
+
 /**
- * `givenByName` for a batch that gives passes in order: planned with the doses
- * the batch has planned so far, as if they were logged (split as the reads
- * split them, at yesterday's start), then its own added to `planned`. So a
- * round named twice in one batch has nothing left the second time. With
- * nothing planned yet, it's `givenByName`.
+ * `givenByName` for a batch that logs doses and gives passes in order: planned
+ * with the doses the batch has planned so far (its runner adds each logged
+ * one), as if they were logged (split as the reads split them, at yesterday's
+ * start), then its own added to `planned`. So a dose logged before its pass is
+ * given, or a round named twice, isn't written again. With nothing planned
+ * yet, it's `givenByName`.
  */
 export function givenInBatch(
   input: DueDosesInput,
   passes: Parameters<typeof givenByName>[1],
   passId: string,
-  planned: DueDose[],
+  planned: BatchDose[],
 ): ReturnType<typeof givenByName> {
   const from = startOfDay(addDays(dayInZone(input.now, input.timeZone), -1), input.timeZone).getTime();
+  // Ids no stored dose has: its row's isn't known yet. In UTC, as the reads give
+  // them: the engine orders doses by this text, and a logged one's may have an offset.
+  const doses = planned.map((d, i): DueDose => ({
+    id: `planned:${i}`,
+    occurredAt: new Date(d.occurredAt).toISOString(),
+    details: d.details,
+  }));
   const given = givenByName(
-    planned.length
+    doses.length
       ? {
           ...input,
-          doses: [...input.doses, ...planned.filter((d) => msOf(d.occurredAt) >= from)],
-          lastAnswers: [...input.lastAnswers, ...planned.filter((d) => msOf(d.occurredAt) < from)],
+          doses: [...input.doses, ...doses.filter((d) => msOf(d.occurredAt) >= from)],
+          lastAnswers: [...input.lastAnswers, ...doses.filter((d) => msOf(d.occurredAt) < from)],
         }
       : input,
     passes,
     passId,
   );
-  // Ids no stored dose has: its row's isn't known yet.
-  for (const write of given.writes)
-    planned.push({ id: `planned:${planned.length}`, occurredAt: write.occurredAt, details: write });
+  for (const write of given.writes) planned.push({ occurredAt: write.occurredAt, details: write });
   return given;
 }

@@ -111,38 +111,48 @@ describe("assistantActionService.run", () => {
   });
 
   it("writes each action as quick entry would, carrying via", async () => {
-    const { u, group, recipient, evening, addMedication, provider, run, entriesOf, todosOf } = await setup();
+    const { u, group, recipient, evening, addMedication, provider, entriesOf, todosOf } = await setup();
     const metformin = await addMedication("Metformin");
     const lisinopril = await addMedication("Lisinopril");
     const before = (await entriesOf()).length;
+    // Yesterday, five minutes into the evening round: the dose logged first is for it.
+    const zone = recipient.timeZone ?? "UTC";
+    const now = zonedInstant(addDays(dayInZone(new Date(), zone), -1), "20:05", zone);
+    await getDb()
+      .update(medicationSchema)
+      .set({ createdAt: minutesAgo(3 * 24 * 60) })
+      .where(eq(medicationSchema.groupId, group.id));
+    const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
+    const run = (actions: unknown[]) =>
+      assistantActionService.run(u.caretaker.ctx, group.id, actions, { via: VIA, now });
 
     const res = ok(
-      await run("caretaker", [
+      await run([
         {
           type: "logVital",
           readings: [{ type: "bloodPressure", systolic: 130, diastolic: 85 }],
-          occurredAt: minutesAgo(5),
+          occurredAt: ago(5),
         },
         {
           type: "logSymptom",
           name: "Headache",
           severity: 4,
           note: "After lunch",
-          occurredAt: minutesAgo(10),
+          occurredAt: ago(10),
         },
         {
           type: "logDose",
           medicationId: metformin.id,
           status: "given",
           amount: "1 tablet",
-          occurredAt: minutesAgo(1),
+          occurredAt: ago(1),
         },
-        { type: "givePass", passId: evening.id, occurredAt: minutesAgo(0) },
+        { type: "givePass", passId: evening.id, occurredAt: ago(0) },
         {
           type: "addNote",
           title: "Walk",
           text: "A short walk around the block.",
-          occurredAt: minutesAgo(30),
+          occurredAt: ago(30),
         },
         {
           type: "addEvent",
@@ -160,11 +170,11 @@ describe("assistantActionService.run", () => {
         },
       ]),
     );
-    expect(res.byAction.map((ids) => ids.length)).toEqual([1, 1, 1, 2, 1, 1, 1]);
+    expect(res.byAction.map((ids) => ids.length)).toEqual([1, 1, 1, 1, 1, 1, 1]);
     expect(res.ids).toEqual(res.byAction.flat());
 
     const entries = await entriesOf();
-    expect(entries.length - before).toBe(7);
+    expect(entries.length - before).toBe(6);
     const byId = new Map(entries.map((e) => [e.id, e]));
     const [[vital], [symptom], [dose], passDoses, [note], [event], [todoId]] = res.byAction as [
       [string],
@@ -198,11 +208,9 @@ describe("assistantActionService.run", () => {
       details: { medicationId: metformin.id, status: "given", amount: "1 tablet" },
     });
 
-    // Given all: one dose per open slot of the pass, in one round.
+    // Given all: one dose per open slot of the pass, so not the one just logged.
     const given = passDoses.map((id) => byId.get(id)!);
-    expect(given.map((d) => (d.details as { medicationId: string }).medicationId).sort()).toEqual(
-      [metformin.id, lisinopril.id].sort(),
-    );
+    expect(given.map((d) => (d.details as { medicationId: string }).medicationId)).toEqual([lisinopril.id]);
     const rounds = new Set(given.map((d) => (d.details as { passLogId: string }).passLogId));
     expect(rounds.size).toBe(1);
     for (const d of given)
