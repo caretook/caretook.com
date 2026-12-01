@@ -4,17 +4,20 @@ import type { Route } from "./+types/route";
 import type { AdminActionResult } from "../adminForms";
 
 import { ORPCError } from "@orpc/server";
-import { Link } from "react-router";
+import { Link, redirect } from "react-router";
 import { requireStaff } from "~/.server/admin";
 import { adminFailure } from "../adminForms";
 import { adminUrls } from "../adminUrls";
 import { AuditEntryList } from "../AuditEntryList";
+import { deletedSearch } from "../accountDeletion";
 import { auditSearch } from "../auditFilters";
 import { AccountAdminActions } from "./AccountAdminActions";
 import { AccountSection, GroupsSection, MailSection, SessionsSection } from "./AccountSections";
 import {
   ACCOUNT_ACTION_CAPABILITY,
   accountActionDoneMessage,
+  LAST_OWNER_MESSAGE,
+  lastOwnerGroups,
   parseAccountActionForm,
 } from "./accountActions";
 import { helpDoneMessage, parseHelpForm } from "./helpActions";
@@ -25,8 +28,8 @@ import { helpDoneMessage, parseHelpForm } from "./helpActions";
 // Opening it records `user.view`. Staff with `users.help` (admin and
 // support) can resend the confirmation email, send a password reset and
 // sign sessions out, each with a reason. Admins can also disable
-// and re-enable it, reset its two-factor and change its staff role, never
-// their own. The Groups
+// and re-enable it, reset its two-factor, change its staff role and delete
+// it (not a staff account), never their own. The Groups
 // section shows how many groups it started against its limit;
 // staff with `users.limits` (admin and support) can change that limit,
 // with a reason. Never a group's care data.
@@ -55,6 +58,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
       canHelp: capabilities.includes("users.help"),
       canDisable: capabilities.includes("users.disable"),
       canSetRole: capabilities.includes("users.setRole"),
+      canDelete: capabilities.includes("users.delete"),
       canSetLimit: capabilities.includes("users.limits"),
       isSelf: authUser.id === page.account.id,
       history: history ? { count: history.count, entries: history.entries.slice(0, RECENT_ENTRIES) } : null,
@@ -66,7 +70,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   }
 }
 
-export async function action({ request, params }: Route.ActionArgs): Promise<AdminActionResult> {
+export async function action({ request, params }: Route.ActionArgs): Promise<AdminActionResult | Response> {
   const form = await request.formData();
   const admin = parseAccountActionForm(form);
   if (admin) return accountAction(request, params.userId, admin);
@@ -87,12 +91,12 @@ export async function action({ request, params }: Route.ActionArgs): Promise<Adm
   }
 }
 
-/** Disable, re-enable, a two-factor reset or a staff role (admins only), or the care group limit (`users.limits`). */
+/** Disable, re-enable, a two-factor reset or a staff role, or deletion (admins only), or the care group limit (`users.limits`). */
 async function accountAction(
   request: Request,
   userId: string,
   req: NonNullable<ReturnType<typeof parseAccountActionForm>>,
-): Promise<AdminActionResult> {
+): Promise<AdminActionResult | Response> {
   const { api } = await requireStaff(request, ACCOUNT_ACTION_CAPABILITY[req.intent]);
   const target = { userId, reason: req.reason };
   try {
@@ -112,15 +116,24 @@ async function accountAction(
       const result = await api.admin.users.setGroupLimit({ ...target, limit: req.limit ?? null });
       return { ok: true, message: accountActionDoneMessage("setGroupLimit", result) };
     }
+    if (req.intent === "delete") {
+      const { confirmEmail = "", records = false } = req;
+      const deleted = await api.admin.users.delete({ ...target, confirmEmail, records });
+      // The page is gone with the account.
+      return redirect(adminUrls.users(deletedSearch(deleted.records)));
+    }
     const { role } = await api.admin.users.setRole({ ...target, role: req.role ?? "" });
     return { ok: true, message: accountActionDoneMessage("setRole", { role }) };
   } catch (e) {
+    const groups = lastOwnerGroups(e);
+    if (groups) return { ok: false, error: LAST_OWNER_MESSAGE, issues: [], groups };
     return adminFailure(e);
   }
 }
 
 export default function UserPage({ loaderData }: Route.ComponentProps) {
-  const { page, groupLimit, canHelp, canDisable, canSetRole, canSetLimit, isSelf, history } = loaderData;
+  const { page, groupLimit, canHelp, canDisable, canSetRole, canDelete, canSetLimit, isSelf, history } =
+    loaderData;
   return (
     <>
       <BackLink to={adminUrls.users()} label="All users" />
@@ -130,6 +143,7 @@ export default function UserPage({ loaderData }: Route.ComponentProps) {
         twoFactor={page.signIn.twoFactor}
         canDisable={canDisable}
         canSetRole={canSetRole}
+        canDelete={canDelete}
         isSelf={isSelf}
       />
       <SessionsSection page={page} canHelp={canHelp} />
