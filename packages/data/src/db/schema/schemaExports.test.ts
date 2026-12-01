@@ -543,6 +543,7 @@ const SCHEMA_EXPORTS = [
   "resolveDaySummaryMode",
   "resolveEasyModeSetting",
   "resolveGroupSetup",
+  "resolveInstallTip",
   "resolveLanguage",
   "resolveLanguagePreference",
   "resolveNewCareGroup",
