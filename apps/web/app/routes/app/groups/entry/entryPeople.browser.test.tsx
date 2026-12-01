@@ -338,7 +338,14 @@ describe("Gave and Measured (the edit sheets')", () => {
 
   test("the writers refuse what the server would, and leave a newer choice alone", async () => {
     const { db } = await openVital();
-    const row = { id: newId(), entry_id: VITAL.id, role: "measured", user_id: null, name: "Judy Lark" };
+    const row = {
+      id: newId(),
+      entry_id: VITAL.id,
+      role: "measured",
+      user_id: null,
+      name: "Judy Lark",
+      claimed: 0,
+    };
     expect(await replaceMember(db, VITAL.id, "gave", { name: "Judy Lark" })).toMatchObject({ ok: false });
     expect(await replaceMember(db, VITAL.id, "measured", { userId: newId() })).toMatchObject({ ok: false });
     expect(await restoreMember(db, VITAL.id, [{ ...row, name: "" }])).toMatchObject({ ok: false });
