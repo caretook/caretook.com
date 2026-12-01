@@ -2,7 +2,7 @@ import type { EventDraft } from "../../../../lib/assistant/quickEntryDraft";
 import type { EntryPageData } from "./loadEntry";
 
 import { describe, expect, it } from "vitest";
-import { entryHeading, showTitleChips, titleState, withEventDraft } from "./entryPage";
+import { entryHeading, landingField, showTitleChips, titleState, withEventDraft } from "./entryPage";
 
 describe("entryHeading", () => {
   it("says when a saved, unnamed event is, and keeps a name, a draft and an event in progress", () => {
@@ -90,6 +90,20 @@ describe("showTitleChips", () => {
 
   it("never shows for notes", () => {
     expect(showTitleChips({ ...unnamed, kind: "note", title: null })).toBe(false);
+  });
+});
+
+describe("landingField", () => {
+  it("is the empty field, the title first, and neither when both are filled", () => {
+    expect(landingField({ kind: "note", title: "Walk", hasText: false })).toBe("text");
+    expect(landingField({ kind: "note", title: null, hasText: true })).toBe("title");
+    expect(landingField({ kind: "note", title: " ", hasText: false })).toBe("title");
+    expect(landingField({ kind: "note", title: "Walk", hasText: true })).toBeNull();
+  });
+
+  it("takes an unnamed event's title as empty, but not a note called Event", () => {
+    expect(landingField({ kind: "event", title: "Event", hasText: true })).toBe("title");
+    expect(landingField({ kind: "note", title: "Event", hasText: true })).toBeNull();
   });
 });
 

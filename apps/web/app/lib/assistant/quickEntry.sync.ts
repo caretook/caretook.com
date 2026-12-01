@@ -7,6 +7,7 @@ import type { ProviderRow } from "../providers/providers.sync";
 import { isLoggerRole, isWriterRole } from "@caretook/data/permissions";
 import { eq } from "drizzle-orm";
 import {
+  actionDocument,
   assistantActionZSchema,
   entryProviderId,
   isSymptomDetails,
@@ -79,7 +80,7 @@ type EntryRows = {
   entry: EntryInsert;
   /** More entries the action writes with it (a pass's other doses). */
   more?: EntryInsert[];
-  /** A note's or event's live document: a note's text, with its providers mentioned. */
+  /** A note's or event's live document: its text, with the providers it mentions (`actionDocument`). */
   document?: { text: string | null; mentions: NoteMention[] };
   providerIds?: string[];
   /** A symptom's content: its name is resolved over the catalog in the write (`addSymptomTypeIn`). */
@@ -235,9 +236,9 @@ export const runActions = async (
         ...audit,
       },
       // A note's or event's text is its live document, written with it.
-      // A note mentions its providers in it; both link them.
-      ...(action.type === "addNote" && { document: { text: action.text, mentions } }),
-      ...(action.type === "addEvent" && { document: { text: null, mentions: [] } }),
+      ...((action.type === "addNote" || action.type === "addEvent") && {
+        document: actionDocument(action, mentions),
+      }),
       // An Easy helper's note keeps its mentions in the text, unlinked.
       providerIds: writer ? providerIds : [],
       ...(content.data.kind === "symptom" &&
