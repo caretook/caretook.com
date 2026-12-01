@@ -1,3 +1,4 @@
+import type * as SearchModule from "../search/search.sync";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeSync, openSync, sameRows, syncUserId, watchLiveQuery } from "./index";
 import { recall, remember } from "./remembered";
@@ -15,6 +16,18 @@ vi.mock("./client", () => ({
 }));
 const cleared = vi.fn(() => Promise.resolve());
 const closedHandle = vi.fn((_userId?: string) => Promise.resolve());
+
+// The search index is faked too: the real one needs a whole database.
+const startedSearch = vi.fn<typeof SearchModule.startSearchIndex>(() => Promise.resolve());
+const stoppedSearch = vi.fn<typeof SearchModule.stopSearchIndex>(() => Promise.resolve());
+vi.mock(
+  "../search/search.sync",
+  () =>
+    ({
+      startSearchIndex: (db) => startedSearch(db),
+      stopSearchIndex: () => stoppedSearch(),
+    }) satisfies Partial<typeof SearchModule>,
+);
 
 const KEY = JSON.stringify(["SELECT * FROM provider WHERE group_id = ?", ["g1"]]);
 const OTHER = JSON.stringify(["SELECT * FROM medication WHERE group_id = ?", ["g1"]]);
@@ -371,6 +384,45 @@ describe("sign-out", () => {
     expect(syncUserId()).toBe("u2");
     stop();
     await closeSync();
+  });
+});
+
+describe("the search index", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", {});
+    for (const mock of [startedSearch, stoppedSearch, cleared, closedHandle]) mock.mockClear();
+  });
+  afterEach(async () => {
+    await closeSync();
+    vi.unstubAllGlobals();
+  });
+
+  /** Whether `first`'s only call came before `second`'s. */
+  const expectOrder = (first: { mock: { invocationCallOrder: number[] } }, second: typeof first) =>
+    expect(first.mock.invocationCallOrder[0]).toBeLessThan(second.mock.invocationCallOrder[0]!);
+
+  it("starts once on the opened database, and stops at close before the copy is cleared", async () => {
+    const db = await openSync("u1");
+    await openSync("u1");
+    await vi.waitFor(() => expect(startedSearch).toHaveBeenCalledOnce());
+    expect(startedSearch.mock.calls[0]![0]).toBe(db);
+    expect(stoppedSearch).not.toHaveBeenCalled();
+    await closeSync();
+    expect(stoppedSearch).toHaveBeenCalledOnce();
+    expect(cleared).toHaveBeenCalledOnce();
+    expectOrder(stoppedSearch, cleared);
+    expect(startedSearch).toHaveBeenCalledOnce();
+  });
+
+  it("moves to another user's database: stops before the first one's handle closes, then starts on theirs", async () => {
+    await openSync("u1");
+    await vi.waitFor(() => expect(startedSearch).toHaveBeenCalledOnce());
+    const db = await openSync("u2");
+    await vi.waitFor(() => expect(startedSearch).toHaveBeenCalledTimes(2));
+    expect(stoppedSearch).toHaveBeenCalledOnce();
+    expect(closedHandle).toHaveBeenCalledOnce();
+    expectOrder(stoppedSearch, closedHandle);
+    expect(startedSearch.mock.calls[1]![0]).toBe(db);
   });
 });
 
