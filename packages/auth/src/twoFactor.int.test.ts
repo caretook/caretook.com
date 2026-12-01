@@ -478,7 +478,7 @@ describe("the email when two-factor changes", () => {
   };
 
   /** A context as `/two-factor/verify-totp` leaves it when setup is confirmed. */
-  const confirmed = (user: { id: string; email: string; name?: string }, returned: unknown = {}) => {
+  const confirmed = (user: { id: string; email: string; name?: string | null }, returned: unknown = {}) => {
     const with2fa = (twoFactorEnabled: boolean) => ({
       session: { id: randomUUID() },
       user: { name: "Robin Example", ...user, twoFactorEnabled },
@@ -586,9 +586,12 @@ describe("the email when two-factor changes", () => {
     expect(await notices(login.email)).toEqual([]);
   });
 
-  it("still sends to an account whose name is longer than the email takes", async () => {
+  it.each([
+    ["longer than the email takes", `  ${"Robin ".repeat(30)}`],
+    ["missing", null],
+  ])("still sends when the account's name is %s", async (_, name) => {
     const login = await createLogin();
-    twoFactorNotice(confirmed({ ...login, name: `  ${"Robin ".repeat(30)}` }));
+    twoFactorNotice(confirmed({ ...login, name }));
     expect(await notices(login.email)).toEqual(["on"]);
   });
 

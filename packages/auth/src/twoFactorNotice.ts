@@ -44,7 +44,8 @@ export const twoFactorNotice = (ctx: HookContext) => {
   const change = changeOf(ctx);
   const created = ctx.context.newSession;
   if (!change || !created) return;
-  const { id, email, name } = created.user;
+  // The column is nullable, though Better Auth types it as a string.
+  const { id, email, name }: { id: string; email: string; name: string | null } = created.user;
   const idempotencyKey = keyFor("twoFactorChanged", created.session.id);
   inBackground(async () => {
     if (await isDisabledUser(id)) return;
@@ -52,7 +53,7 @@ export const twoFactorNotice = (ctx: HookContext) => {
       await notify("twoFactorChanged", {
         to: email,
         data: {
-          name: name.trim().slice(0, NAME_MAX),
+          name: name?.trim().slice(0, NAME_MAX),
           change,
           supportEmail: getSupportEmail(),
         },
