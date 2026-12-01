@@ -121,10 +121,12 @@ export function TodayRow({
           aria-hidden="true"
           data-status-icon={look ? status : undefined}
         />
+        {/* `relative`: an sr-only text inside is absolute, so without it the line's overflow doesn't clip it; past a
+            long title it then widened the whole page (a sideways scroll on phones), collapsed or not. */}
         <div
           ref={line}
           id={lineId}
-          className={`min-w-0 flex-1 py-1 ${expanded ? "break-words" : "truncate"}`}
+          className={`relative min-w-0 flex-1 py-1 ${expanded ? "break-words" : "truncate"}`}
           data-today-line
         >
           {look && (
