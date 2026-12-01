@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { applyLanguage } from "../i18n/language";
 import {
   authMessages,
   isBadToken,
@@ -19,6 +20,19 @@ describe("requestFailure", () => {
     expect(requestFailure({ status: 429 })).toBe(authMessages.tooManyTries);
     expect(requestFailure({})).toBe(authMessages.offline);
     expect(requestFailure({ status: 400, code: "USER_NOT_FOUND" })).toBeNull();
+  });
+});
+
+describe("requestFailure, breached password", () => {
+  afterEach(() => applyLanguage("en"));
+
+  it("says the password has appeared in a breach, in English and Spanish", async () => {
+    const error = { status: 400, code: "PASSWORD_COMPROMISED" };
+    expect(requestFailure(error)).toBe(
+      "This password has appeared in a data breach. Choose a different one.",
+    );
+    await applyLanguage("es");
+    expect(requestFailure(error)).toBe("Esta contraseña apareció en una filtración de datos. Elige otra.");
   });
 });
 
