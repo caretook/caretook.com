@@ -378,7 +378,7 @@ describe("the Devices page's connected assistants", () => {
     server.online = true;
     const { refused } = switchSession();
     // The sessions' own read got through before they signed in.
-    const switched = window.fetch;
+    const switched = window.fetch.bind(window);
     window.fetch = (input, init) =>
       new Request(input, init).url.endsWith("/api/auth/list-sessions")
         ? Promise.resolve(Response.json([THIS]))
