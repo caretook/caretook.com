@@ -8,6 +8,7 @@ import { cachedSessionUser } from "~/lib/auth/session";
 import { qrSvg } from "~/lib/core/qrSvg";
 import { textOf } from "~/lib/i18n/text";
 import * as settingsLayout from "../layout/route";
+import { optionalChunk } from "./optionalChunk";
 import * as account from "./route";
 import { switchSession } from "./sessionWorld";
 import { BACKUP_CODES_HELP } from "./TwoFactorCard";
@@ -218,6 +219,25 @@ describe("the two-factor card", () => {
     await press("Turn on");
     await expect.element(card().getByText(BACKUP_CODES_HELP)).toBeVisible();
     expect(shownCodes()).toEqual(SETUP_CODES);
+  });
+
+  test("a QR code's chunk that fails to load never reaches the listener that reloads the page", async () => {
+    const reload = vi.fn();
+    const failed = () => window.dispatchEvent(new Event("vite:preloadError", { cancelable: true }));
+    window.addEventListener("vite:preloadError", reload);
+    try {
+      await expect(
+        optionalChunk(() => {
+          failed();
+          return Promise.reject(new Error("didn't load"));
+        }),
+      ).rejects.toThrow("didn't load");
+      expect(reload).not.toHaveBeenCalled();
+      failed();
+      expect(reload).toHaveBeenCalledOnce();
+    } finally {
+      window.removeEventListener("vite:preloadError", reload);
+    }
   });
 
   test("on: new backup codes and turning off each need the password; off returns to off", async () => {

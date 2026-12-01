@@ -6,8 +6,8 @@ import { KeyRound, ShieldCheck, ShieldOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { SettingsCard } from "~/components/settings";
 import { Button, Field, FormFooter, LINK, Message } from "~/components/ui";
-import { loadingText } from "~/lib/i18n/textLoading";
 import { useText } from "~/lib/i18n/useText";
+import { optionalChunk } from "./optionalChunk";
 import { useTwoFactor } from "./useTwoFactor";
 
 /** What the card says while two-factor sign-in is off. */
@@ -147,8 +147,7 @@ function PasswordStep({
 
 /**
  * The image of `text` as a QR code, once its maker has loaded; nothing if it
- * can't. `loadingText` keeps a chunk that fails to load from reloading the
- * page, which would lose the setup.
+ * can't (`optionalChunk`: without reloading the page, which would lose the setup).
  */
 function QrCode({ text }: { text: string }) {
   const t = useText(accountSettings);
@@ -159,7 +158,7 @@ function QrCode({ text }: { text: string }) {
     const show = (made: string | null) => {
       if (current) setSvg(made);
     };
-    loadingText(() => import("~/lib/core/qrSvg"))
+    optionalChunk(() => import("~/lib/core/qrSvg"))
       .then(({ qrSvg }) => qrSvg(text))
       .then(show, () => show(null));
     return () => {
