@@ -40,6 +40,7 @@ type SetAside = {
   data: string | null;
   writeId: number | null;
   writeSeq: number | null;
+  metadata: string | null;
 };
 
 const OPS = ["PUT", "PATCH", "DELETE"] as const;
@@ -87,13 +88,15 @@ const toOp = (r: SetAside): UploadOp => ({
   table: r.table,
   id: r.rowId,
   data: parseData(r.data),
+  ...(r.metadata ? { metadata: r.metadata } : {}),
   ...(r.writeId === null ? {} : { write: r.writeId }),
 });
 
 /**
  * "Try again" (B-286): send a line's set-aside changes, oldest first, to
  * `sync.upload` directly (they already left the upload queue), each with the
- * write it was sent in, so a set-aside write goes whole again (B-294). Each
+ * write it was sent in, so a set-aside write goes whole again (B-294), and the
+ * flag (`metadata`, B-1278) it was sent with. Each
  * one the server applies is removed from the list; a refusal stays listed
  * with its new reason (and no Try again), a failure stays set aside. A
  * request that fails as a whole (offline, a 5xx) throws and changes nothing
@@ -102,7 +105,7 @@ const toOp = (r: SetAside): UploadOp => ({
 export const retryUnsaved = async (db: SyncDb, ids: readonly string[], upload: UploadCall) => {
   const records = await db.powersync.getAll<Omit<SetAside, "op"> & { op: string }>(
     `SELECT id, recorded_at AS recordedAt, table_name AS "table", row_id AS rowId, op, data,
-       write_id AS writeId, write_seq AS writeSeq
+       write_id AS writeId, write_seq AS writeSeq, metadata
      FROM unsaved_change WHERE outcome = 'set_aside' AND id IN (SELECT value FROM json_each(?))`,
     [JSON.stringify(ids)],
   );
