@@ -3,10 +3,12 @@ import type { DeviceRoute } from "../../../../../test/device";
 import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { cdp, page, userEvent } from "vitest/browser";
+import { JOT } from "~/components/quick-entry/quickEntryCopy";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { SETUP_WINDOW_DAYS } from "~/lib/app-shell/gettingStarted";
 import { SETUP_NUDGE_FOLLOW_UP_MS } from "~/lib/app-shell/setupNudges";
+import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
@@ -20,9 +22,13 @@ import { forgetShownNudges } from "./useSetupNudges";
 // in this group and their own entry. The group's pages are stand-ins; the
 // order and timing rules are `setupNudges.test.ts`'s.
 
+/** A stand-in with a control, so focus has somewhere to come from (and to be put back to). */
+function TimelinePage() {
+  return <button type="button">Timeline page</button>;
+}
+
 const ROUTES: DeviceRoute[] = [
-  { path: "/app/groups/:groupId/timeline", module: { default: () => <p>Timeline page</p> } },
-  { path: "/app/groups/:groupId/entries/:entryId", module: { default: () => <p>Entry page</p> } },
+  { path: "/app/groups/:groupId/timeline", module: { default: TimelinePage } },
   { path: "/app/groups/:groupId/settings/members", module: { default: () => <p>Members page</p> } },
 ];
 const LIST = "connector.listMine";
@@ -74,13 +80,31 @@ const anyNudge = () => document.querySelector("[data-setup-nudge]");
 const dontAskAgain = (which: OfferedNudge) =>
   userEvent.click(nudge(which).getByRole("button", { name: "Don't ask again" }));
 
+const jotSheet = () => page.getByRole("dialog", { name: JOT, exact: true });
+const jotField = () => jotSheet().getByRole("textbox");
+const motion = async (value: "reduce" | "no-preference") => {
+  const session = cdp() as { send: (method: string, params: unknown) => Promise<unknown> };
+  await session.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value }],
+  });
+};
+/** Past every focus move left over from the toast: it has gone, and frames have passed since. */
+const toastGone = async (which: OfferedNudge) => {
+  await expect.element(nudge(which)).not.toBeInTheDocument();
+  for (let i = 0; i < 15; i++) await new Promise(requestAnimationFrame);
+};
+
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   forgetShownNudges();
   settingsKnown();
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(async () => {
+  closeQuickEntry();
+  vi.restoreAllMocks();
+  await motion("no-preference");
+});
 
 describe("an invited member's nudges", () => {
   test("a caretaker gets contact, whatever they share elsewhere; Open reaches Members", async () => {
@@ -91,7 +115,7 @@ describe("an invited member's nudges", () => {
     await expect.element(nudge("contact")).not.toBeInTheDocument();
   });
 
-  test("after contact's Don't ask again, entry follows, with someone else's entry there; Open starts a note", async () => {
+  test("after contact's Don't ask again, entry follows, with someone else's entry there; Open opens Jot", async () => {
     fixClock();
     const { device, reads } = await open({ fixtures: fx.note({ createdBy: EARLIER_OWNER.id }) });
     await expect.element(nudge("contact")).toBeVisible();
@@ -102,8 +126,8 @@ describe("an invited member's nudges", () => {
 
     vi.advanceTimersByTime(SETUP_NUDGE_FOLLOW_UP_MS);
     await userEvent.click(nudge("entry").getByRole("button", { name: "Open" }));
-    await expect.poll(device.location).toBe(appUrls.newEntry(TEST_GROUP.id, "note"));
-    await expect.element(page.getByText("Entry page")).toBeVisible();
+    await expect.element(jotSheet()).toBeVisible();
+    expect(device.location()).toBe(appUrls.timeline(TEST_GROUP.id));
     expect(reads()).toBe(0);
   });
 
@@ -166,10 +190,42 @@ describe("an invited member's nudges", () => {
     expect(reads()).toBe(0);
   });
 
-  test("an Easy helper's entry Open reaches a new note", async () => {
-    const { device } = await open({ role: "easy_helper" });
-    await userEvent.click(nudge("entry").getByRole("button", { name: "Open" }));
-    await expect.poll(device.location).toBe(appUrls.newEntry(TEST_GROUP.id, "note"));
+  describe.each<GroupRole>(["caretaker", "easy_helper"])("%s's entry Open", (role) => {
+    const mine = role === "caretaker" ? caretakerWith({ relationship: "Friend" }) : invitedHere(role);
+
+    test.each([
+      ["a click", "no-preference"],
+      ["a key", "no-preference"],
+      ["a click", "reduce"],
+      ["a key", "reduce"],
+    ] as const)(
+      "by %s (motion: %s) opens Jot over the page, its field focused and kept once the toast has gone",
+      async (press, reduced) => {
+        await motion(reduced);
+        const { device } = await open({ role, mine });
+        const openButton = nudge("entry").getByRole("button", { name: "Open" });
+        await expect.element(openButton).toBeVisible();
+        await userEvent.click(page.getByRole("button", { name: "Timeline page" }));
+        if (press === "a click") await userEvent.click(openButton);
+        else {
+          (openButton.element() as HTMLElement).focus();
+          await userEvent.keyboard("{Enter}");
+        }
+        await expect.element(jotField()).toHaveFocus();
+        await toastGone("entry");
+        expect(document.activeElement).toBe(jotField().element());
+        expect(device.location()).toBe(appUrls.timeline(TEST_GROUP.id));
+      },
+    );
+
+    test("focuses the field inside the press itself, as a phone's keyboard needs", async () => {
+      await open({ role, mine });
+      const openButton = nudge("entry").getByRole("button", { name: "Open" });
+      await expect.element(openButton).toBeVisible();
+      (openButton.element() as HTMLElement).click();
+      expect(document.activeElement?.closest("[role=dialog]")).not.toBeNull();
+      expect(document.activeElement).toBe(jotField().element());
+    });
   });
 
   test("an Easy viewer gets none", async () => {
