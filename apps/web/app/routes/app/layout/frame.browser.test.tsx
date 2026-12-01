@@ -2,8 +2,10 @@ import type { DeviceRoute } from "../../../../test/device";
 
 import { afterEach, describe, expect, test } from "vitest";
 import { cdp, commands, page, userEvent } from "vitest/browser";
+import { frame } from "@caretook/data/i18n";
 import { toast } from "~/components/ui";
 import { THEME_KEY } from "~/lib/app-shell/theme";
+import { textOf } from "~/lib/i18n/text";
 import * as groupSettingsIndex from "~/routes/app/groups/settings/index/route";
 import * as groupSettingsLayout from "~/routes/app/groups/settings/layout/route";
 import * as home from "~/routes/app/home/route";
@@ -295,17 +297,18 @@ describe("the group menu and the last group", () => {
     await expect.element(groupButton()).toHaveTextContent("Grandpa Lou");
   });
 
-  test("has New care group after the groups, then a separator, the recipient's profile, Care periods and Group settings last; Group settings opens the group's settings", async () => {
+  test("has New care group after the groups, then a separator, Finish setting up, the recipient's profile, Care periods and Group settings last; Group settings opens the group's settings", async () => {
     const device = await open();
     await userEvent.click(groupButton());
     await expect.element(page.getByRole("menu")).toBeVisible();
     const menu = page.getByRole("menu").element();
     const tail = [...menu.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="separator"]')]
-      .slice(-5)
+      .slice(-6)
       .map((el) => `${el.getAttribute("role")}:${el.textContent?.trim()}`);
     expect(tail).toEqual([
       "menuitem:New care group",
       "separator:",
+      `menuitem:${textOf(frame)("group.finishSetup")}`,
       "menuitem:Grandma June's profile",
       "menuitem:Care periods",
       "menuitem:Group settings",
