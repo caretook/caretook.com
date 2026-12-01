@@ -1,3 +1,4 @@
+import type { BreachCheck } from "./breachedPassword";
 import type { CreateSignInCode } from "./emails";
 import type { AuthLimits } from "./limits";
 import type { LiveUser } from "./namedUser";
@@ -20,6 +21,7 @@ import {
   verificationSchema,
 } from "@caretook/data";
 import { authLogger, withLoggedFailures } from "./authLogger";
+import { defaultBreachCheck, refuseBreachedPassword } from "./breachedPassword";
 import { getAuthConfig } from "./config";
 import {
   CONNECTOR_DISABLED_PATHS,
@@ -195,17 +197,19 @@ const refuseTrustedDevice = (path: string, body: unknown) =>
  * (namedUser.ts). PowerSync's token (`/token`, the jwt plugin)
  * always reads the live session, never the cookie cache, whatever the
  * request's query says (B-140): a revoked session can't open a new sync
- * connection. The path is matched exactly (liveSession.ts). A password
+ * connection. The path is matched exactly (liveSession.ts). A new password
+ * known from a breach is refused (breachedPassword.ts). A password
  * change ends the other sessions, and a second factor never trusts the device
  * (above). An address change's link whose new address was taken meanwhile is
  * an expired one (emailChange.ts). Sign-in counts toward our limits
  * and refuses a disabled account (above).
  */
-const beforeHooks = (limits: AuthLimits, liveUser: LiveUser) =>
+const beforeHooks = (limits: AuthLimits, liveUser: LiveUser, breachCheck: BreachCheck) =>
   createAuthMiddleware(async (ctx) => {
     await limitSession(limits, ctx.request, ctx.headers, ctx.context.authCookies.sessionToken.name);
     await refuseOtherUser(ctx, liveUser);
     if (readsLiveSession(ctx.path)) return { context: { query: { ...ctx.query, disableCookieCache: true } } };
+    await refuseBreachedPassword(breachCheck, ctx.path, ctx.body, ctx.context.password.config);
     const changePassword = forceRevokeOtherSessions(ctx.path, ctx.body);
     if (changePassword) return { context: { body: changePassword } };
     const verify = refuseTrustedDevice(ctx.path, ctx.body);
@@ -237,12 +241,19 @@ const afterHooks = createAuthMiddleware(async (ctx) => {
  * and our per-address ones (limits.ts). `originCheck`
  * turns on the Origin check Better Auth skips under `NODE_ENV=test`.
  * `limits` replaces our limits alone (a test's, on, with lower counts).
+ * `breachCheck` replaces the environment's breached-password check.
  */
 export const createAuth = ({
   rateLimitEnabled,
   originCheck,
   limits: ourLimits,
-}: { rateLimitEnabled?: boolean; originCheck?: boolean; limits?: AuthLimits } = {}) => {
+  breachCheck = defaultBreachCheck(),
+}: {
+  rateLimitEnabled?: boolean;
+  originCheck?: boolean;
+  limits?: AuthLimits;
+  breachCheck?: BreachCheck;
+} = {}) => {
   const { secret, secrets, baseURL, powersyncURL } = getAuthConfig();
   const ipHeader = clientIpHeader();
   if (!secret && !secrets) throw new Error("BETTER_AUTH_SECRET is not set");
@@ -304,7 +315,7 @@ export const createAuth = ({
       ...UNUSED_TWO_FACTOR_PATHS,
       ...CONNECTOR_DISABLED_PATHS,
     ],
-    hooks: { before: beforeHooks(limits, (headers) => liveUser(headers)), after: afterHooks },
+    hooks: { before: beforeHooks(limits, (headers) => liveUser(headers), breachCheck), after: afterHooks },
     // A disabled account never gets a session, by any path (password, link,
     // code, verification's auto sign-in): the answer is a wrong password's.
     databaseHooks: {
