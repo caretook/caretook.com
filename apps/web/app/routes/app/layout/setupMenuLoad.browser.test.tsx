@@ -23,7 +23,7 @@ const open = () =>
     route: [PROBE, SETUP_ROUTE],
     url: appUrls.timeline(TEST_GROUP.id),
     frame: true,
-    role: "caregiver",
+    role: "caretaker",
     fixtures: [],
   });
 type Device = Awaited<ReturnType<typeof open>>;

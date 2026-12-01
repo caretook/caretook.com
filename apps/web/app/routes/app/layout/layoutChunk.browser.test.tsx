@@ -9,13 +9,14 @@ import { LayoutChunk, layoutChunk } from "./layoutChunk";
 const Part = ({ name }: { name: string }) => <p>{name}</p>;
 
 test("a slow part shows once it has loaded, and only while it's on", async () => {
-  const slow = Promise.withResolvers<typeof Part>();
-  const load = vi.fn(() => slow.promise);
+  let arrive: (part: typeof Part) => void = () => {};
+  const slow = new Promise<typeof Part>((resolve) => (arrive = resolve));
+  const load = vi.fn(() => slow);
   const shown = await render(<LayoutChunk on={false} load={load} props={{ name: "The part" }} />);
   expect(load).not.toHaveBeenCalled();
   await shown.rerender(<LayoutChunk on load={load} props={{ name: "The part" }} />);
   expect(shown.container.textContent).toBe("");
-  slow.resolve(Part);
+  arrive(Part);
   await expect.element(page.getByText("The part")).toBeVisible();
   await shown.rerender(<LayoutChunk on={false} load={load} props={{ name: "The part" }} />);
   expect(shown.container.textContent).toBe("");
