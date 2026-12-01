@@ -332,12 +332,6 @@ const entries = (device: Awaited<ReturnType<typeof open>>) =>
 describe("every few hours", () => {
   const startsAt = zonedInstant("2027-06-09", "14:00", TEST_TIME_ZONE).toISOString();
   const every4 = { type: "interval" as const, everyMinutes: 240, from: "given" as const, startsAt };
-  const COMFORT = medicationPass({
-    name: "Comfort",
-    time: "14:00",
-    timing: JSON.stringify(every4),
-    sortOrder: 2,
-  });
 
   test("adds one every 4 hours from when given, its first dose at 14:00, and the tab reads so", async () => {
     const device = await open({ url: NEW_PASS });
