@@ -8,13 +8,12 @@ import { queue } from "~/components/ui/toastQueue";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { resetInstall, watchInstall } from "~/lib/app-shell/install";
 import { installListeners } from "~/lib/app-shell/installWatch";
-import { cacheSettings } from "~/lib/app-shell/me";
+import { cacheSettings, forgetSettings } from "~/lib/app-shell/me";
 import { textOf } from "~/lib/i18n/text";
 import { renderWithDevice } from "../../../../test/device";
 import { TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
 import { found } from "../../../../test/found";
 import { getByCss } from "../../../../test/locators";
-import { forgetInstallTip } from "./useInstallTip";
 
 // The install tip, in the real frame on a phone: when the device's way and the
 // settings show it, and what each of its buttons does. The pages are stand-ins.
@@ -81,7 +80,7 @@ let stopWatching = () => {};
 
 beforeEach(() => {
   localStorage.clear();
-  forgetInstallTip();
+  forgetSettings();
   localStorage.setItem(CACHE, "{}");
   localStorage.setItem(KNOWN, "true");
   const media = window.matchMedia.bind(window);
@@ -206,6 +205,23 @@ describe("its buttons", () => {
     expect(localStorage.getItem(DISMISSED)).toBeNull();
   });
 
+  test("Install keeps it away while the prompt is unanswered", async () => {
+    device(ANDROID);
+    offerPrompt();
+    const opened = await open();
+    await userEvent.click(button("install"));
+    await expect.element(tip()).not.toBeInTheDocument();
+    await go("setup");
+    await expect.poll(opened.location).toBe(SETUP);
+    await go("timeline");
+    await expect.poll(opened.location).toBe(TIMELINE);
+    await opened.settle();
+    expect(tips()).toEqual([]);
+    // A new prompt, not asked yet, shows it: only the unanswered one kept it away.
+    offerPrompt();
+    await expect.element(tip("prompt")).toBeVisible();
+  });
+
   test("Never is pending in the settings", async () => {
     device(IPHONE);
     await open();
@@ -241,7 +257,25 @@ describe("its buttons", () => {
     await expect.poll(() => localStorage.getItem(DISMISSED)).not.toBeNull();
   });
 
-  test("the x holds on this page when storage refuses it", async () => {
+  test("an x pressed just before the page goes still counts", async () => {
+    device(IPHONE);
+    await open();
+    const x = await found(() => tip().getByRole("button", { name: "Dismiss", exact: true }).element());
+    (x as HTMLElement).click();
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
+    window.dispatchEvent(new PageTransitionEvent("pagehide"));
+    expect(localStorage.getItem(DISMISSED)).not.toBeNull();
+  });
+
+  test("a page going without an x isn't a dismissal", async () => {
+    device(IPHONE);
+    await open();
+    await expect.element(tip()).toBeVisible();
+    window.dispatchEvent(new PageTransitionEvent("pagehide"));
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
+  });
+
+  test("the x holds on this page when storage refuses it, until sign-out", async () => {
     device(IPHONE);
     const set = localStorage.setItem.bind(localStorage);
     vi.spyOn(Storage.prototype, "setItem").mockImplementation((key, value) => {
@@ -252,8 +286,14 @@ describe("its buttons", () => {
     await pressX();
     await expect.element(tip()).not.toBeInTheDocument();
     await first.screen.unmount();
-    await open();
+    const second = await open();
     expect(tips()).toEqual([]);
+    await second.screen.unmount();
+    forgetSettings();
+    localStorage.setItem(CACHE, "{}");
+    localStorage.setItem(KNOWN, "true");
+    await open();
+    await expect.element(tip()).toBeVisible();
   });
 });
 
