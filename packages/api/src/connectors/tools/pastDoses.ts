@@ -170,7 +170,9 @@ export const pastDoses = defineTool({
     const doses = entries.flatMap((e): DueDose[] => {
       const details = e.details as DueDose["details"] | null;
       if (!details?.medicationId) return [];
-      return [{ id: e.id, occurredAt: e.occurredAt, details, createdBy: e.createdBy }];
+      // ISO, as the last answers are: the core orders doses by the text.
+      const occurredAt = new Date(e.occurredAt).toISOString();
+      return [{ id: e.id, occurredAt, details, createdBy: e.createdBy }];
     });
 
     // Each interval medication's answers before then, as log_past_doses reads them: one chain in both.
