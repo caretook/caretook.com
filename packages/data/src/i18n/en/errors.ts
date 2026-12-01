@@ -361,6 +361,7 @@ export const errors = defineNamespace("errors", {
     numberSmall: "Too small: expected number to be >={{min}}",
     otherSlotsOne: "{{name}} is also given at other times. Take out those times first.",
     otherSlotsMany: "{{names}} are also given at other times. Take out those times first.",
+    intervalPassMix: "{{name}} is every few hours, so it can't have other times too.",
     repeatUnsupported: "This repeat isn't supported",
     repeatFreq: "Choose daily, weekly or monthly",
     repeatEvery: "Repeat every 1 to {{max}}",

@@ -381,6 +381,7 @@ export default {
       numberSmall: "{{min}} como mínimo",
       otherSlotsOne: "{{name}} también se da a otras horas. Primero quita esas horas.",
       otherSlotsMany: "{{names}} también se dan a otras horas. Primero quita esas horas.",
+      intervalPassMix: "{{name}} es cada ciertas horas, así que no puede tener también otras horas.",
       repeatUnsupported: "No se puede usar esta repetición",
       repeatFreq: "Elige cada día, cada semana o cada mes",
       repeatEvery: "Repite cada 1 a {{max}}",
