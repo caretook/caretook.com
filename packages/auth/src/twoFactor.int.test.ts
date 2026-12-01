@@ -1,9 +1,14 @@
+import type { HookContext } from "./twoFactorGate";
+
+import { randomUUID } from "node:crypto";
+import { APIError } from "better-auth/api";
 import { hashPassword } from "better-auth/crypto";
 import { and, eq, like } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   accountSchema,
   getDb,
+  notificationOutboxSchema,
   sessionSchema,
   twoFactorSchema,
   userSchema,
@@ -13,12 +18,13 @@ import { setBackgroundRunner, sharedMemorySender } from "@caretook/notifications
 import { createUser } from "../../data/test/fixtures";
 import { getAuth } from ".";
 import { TWO_FACTOR_ANSWER, twoFactorPlugin, twoFactorStepUrl } from "./twoFactorGate";
+import { twoFactorNotice } from "./twoFactorNotice";
 
 // Two-factor sign-in against Better Auth 1.7.25 itself, every request through
 // the handler as a browser sends it: enrolment, then each way in (password,
 // the email code, the email link, verification's sign-in) asking for the
-// authenticator's code, and the same ways in unchanged without it. Each test
-// makes its own account.
+// authenticator's code, and the same ways in unchanged without it, and the
+// email when it's turned on or off. Each test makes its own account.
 
 const ORIGIN = "http://localhost:5173";
 const PASSWORD = "correct horse battery staple";
@@ -404,5 +410,193 @@ describe("signing in without two-factor", () => {
 describe("the email second factor", () => {
   it.each(["/two-factor/send-otp", "/two-factor/verify-otp"])("is not served (%s)", async (path) => {
     expect((await new Device().post(path, { code: "123456" })).status).toBe(404);
+  });
+});
+
+describe("the email when two-factor changes", () => {
+  /** The notices queued to `to`, oldest first, as the change each subject names. */
+  const notices = async (to: string) => {
+    while (pending.length) await Promise.allSettled(pending.splice(0));
+    const rows = await getDb()
+      .select()
+      .from(notificationOutboxSchema)
+      .where(
+        and(
+          eq(notificationOutboxSchema.recipient, to),
+          eq(notificationOutboxSchema.name, "twoFactorChanged"),
+        ),
+      )
+      .orderBy(notificationOutboxSchema.createdAt);
+    return rows.map(({ subject }) => subject.match(/\b(on|off)\b/)?.[1]);
+  };
+
+  const signedIn = async () => {
+    const login = await createLogin();
+    const device = new Device();
+    expect((await signIn(device, login.email)).status).toBe(200);
+    return { ...login, device };
+  };
+
+  /** Starts setup on `device`: the secret the codes come from, and the backup codes. */
+  const startSetup = async (device: Device) => {
+    const res = await device.post("/two-factor/enable", { password: PASSWORD });
+    expect(res.status).toBe(200);
+    const { totpURI, backupCodes } = (await res.json()) as { totpURI: string; backupCodes: string[] };
+    return { secret: fromBase32(new URL(totpURI).searchParams.get("secret") ?? ""), backupCodes };
+  };
+
+  const verify = async (device: Device, secret: string) =>
+    (await device.post("/two-factor/verify-totp", { code: await codeFor(secret) })).status;
+
+  const turnOff = async (device: Device, password = PASSWORD) =>
+    (await device.post("/two-factor/disable", { password })).status;
+
+  /** An account with two-factor on, still signed in; its one notice so far is `on`. */
+  const turnedOn = async () => {
+    const account = await signedIn();
+    const { secret, backupCodes } = await startSetup(account.device);
+    expect(await verify(account.device, secret)).toBe(200);
+    expect(await notices(account.email)).toEqual(["on"]);
+    return { ...account, secret, backupCodes };
+  };
+
+  /** Moves the account's sessions past Better Auth's refresh age, and says when they now expire. */
+  const age = async (userId: string) => {
+    const day = 24 * 60 * 60 * 1000;
+    const expiresAt = new Date(Date.now() + 5 * day);
+    await getDb()
+      .update(sessionSchema)
+      .set({ expiresAt, updatedAt: new Date(Date.now() - 2 * day) })
+      .where(eq(sessionSchema.userId, userId));
+    return expiresAt;
+  };
+
+  const expiryOf = async (userId: string) => {
+    const rows = await getDb().select().from(sessionSchema).where(eq(sessionSchema.userId, userId));
+    expect(rows).toHaveLength(1);
+    return rows[0]?.expiresAt.getTime() ?? 0;
+  };
+
+  /** A context as `/two-factor/verify-totp` leaves it when setup is confirmed. */
+  const confirmed = (user: { id: string; email: string; name?: string }, returned: unknown = {}) => {
+    const with2fa = (twoFactorEnabled: boolean) => ({
+      session: { id: randomUUID() },
+      user: { name: "Robin Example", ...user, twoFactorEnabled },
+    });
+    return {
+      path: "/two-factor/verify-totp",
+      context: { session: with2fa(false), newSession: with2fa(true), returned },
+    } as unknown as HookContext;
+  };
+
+  it("sends one when a code confirms setup, not at its start or for a wrong password or code", async () => {
+    const { device, email } = await signedIn();
+    expect((await device.post("/two-factor/enable", { password: "not the password at all" })).status).toBe(
+      400,
+    );
+    const { secret } = await startSetup(device);
+    expect(await notices(email)).toEqual([]);
+    const wrong = not(await codeFor(secret));
+    expect((await device.post("/two-factor/verify-totp", { code: wrong })).status).toBe(401);
+    expect(await notices(email)).toEqual([]);
+
+    expect(await verify(device, secret)).toBe(200);
+    expect(await notices(email)).toEqual(["on"]);
+  });
+
+  it("sends one when it's turned off, none when it already was, and another when it's on again", async () => {
+    const { device, email } = await turnedOn();
+    expect(await turnOff(device, "not the password at all")).toBe(400);
+    expect(await notices(email)).toEqual(["on"]);
+
+    expect(await turnOff(device)).toBe(200);
+    expect(await notices(email)).toEqual(["on", "off"]);
+    expect(await turnOff(device)).toBe(200);
+    expect(await notices(email)).toEqual(["on", "off"]);
+
+    const { secret } = await startSetup(device);
+    expect(await verify(device, secret)).toBe(200);
+    expect(await notices(email)).toEqual(["on", "off", "on"]);
+  });
+
+  it("sends none for a sign-in, by the authenticator's code or a backup code", async () => {
+    const account = await turnedOn();
+    const first = new Device();
+    await signIn(first, account.email);
+    await finish(first, account);
+
+    const second = new Device();
+    await signIn(second, account.email);
+    const [code = ""] = account.backupCodes;
+    expect((await second.post("/two-factor/verify-backup-code", { code })).status).toBe(200);
+    expect(await second.user()).toBe(account.id);
+    expect(await notices(account.email)).toEqual(["on"]);
+  });
+
+  it("sends none for a code typed while signed in with it on, in a fresh session or a refreshed one", async () => {
+    const { device, email, id, secret } = await turnedOn();
+    expect(await verify(device, secret)).toBe(200);
+    expect(await notices(email)).toEqual(["on"]);
+
+    const aged = await age(id);
+    expect(await verify(device, secret)).toBe(200);
+    // The request did refresh the session: the case the ids tell apart.
+    expect(await expiryOf(id)).toBeGreaterThan(aged.getTime());
+    expect(await notices(email)).toEqual(["on"]);
+  });
+
+  it("sends none for a wrong password that refreshed the session", async () => {
+    const { device, email, id } = await turnedOn();
+    const aged = await age(id);
+    expect(await turnOff(device, "not the password at all")).toBe(400);
+    expect(await expiryOf(id)).toBeGreaterThan(aged.getTime());
+    expect(await notices(email)).toEqual(["on"]);
+  });
+
+  it("sends the off from a device whose cached session says it was never on", async () => {
+    const { device, email } = await signedIn();
+    const other = new Device();
+    expect((await signIn(other, email)).status).toBe(200);
+    const { secret } = await startSetup(device);
+    expect(await verify(device, secret)).toBe(200);
+
+    const cached = await getAuth().api.getSession({ headers: other.headers() });
+    expect(cached?.user.twoFactorEnabled).toBe(false);
+    expect(await turnOff(other)).toBe(200);
+    expect(await notices(email)).toEqual(["on", "off"]);
+  });
+
+  it("sends none to a disabled account", async () => {
+    const login = await createLogin();
+    const set = (disabledAt: string | null) =>
+      getDb().update(userSchema).set({ disabledAt }).where(eq(userSchema.id, login.id));
+    await set(new Date().toISOString());
+    twoFactorNotice(confirmed(login));
+    expect(await notices(login.email)).toEqual([]);
+
+    // The same context does send for the account enabled.
+    await set(null);
+    twoFactorNotice(confirmed(login));
+    expect(await notices(login.email)).toEqual(["on"]);
+  });
+
+  it("sends none for a refused answer", async () => {
+    const login = await createLogin();
+    twoFactorNotice(confirmed(login, new APIError("UNAUTHORIZED")));
+    expect(await notices(login.email)).toEqual([]);
+  });
+
+  it("still sends to an account whose name is longer than the email takes", async () => {
+    const login = await createLogin();
+    twoFactorNotice(confirmed({ ...login, name: `  ${"Robin ".repeat(30)}` }));
+    expect(await notices(login.email)).toEqual(["on"]);
+  });
+
+  it("reads the context before the work runs in the background", async () => {
+    const login = await createLogin();
+    const ctx = confirmed(login);
+    twoFactorNotice(ctx);
+    ctx.context.newSession = null;
+    expect(await notices(login.email)).toEqual(["on"]);
   });
 });
