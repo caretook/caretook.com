@@ -17,7 +17,7 @@ The api area's rules and decisions. Landings fold theirs in here.
   - GET is refused.
 - **Mounting:** apps/web mounts it at `/rpc/*` through `app/.server/api.ts`. The client (`app/lib/core/rpc.ts`) imports only the router's type.
 - **Procedures** live in `packages/api/src/<area>/` (with their integration tests); `router.ts` composes the area routers:
-  - `me.get`, `me.updatePreferences`, `me.setName`; `account.export`, `deleteBlockers`, `delete` (the caller's own);
+  - `me.get`, `updatePreferences`, `setName`, `twoFactor`; `account.export`, `deleteBlockers`, `delete` (the caller's own);
   - `careGroup.listMine` and `careGroup.members`;
   - `careGroup.update` (the name; owners and admins), `careGroup.recipient` (the profile with the date of birth, which is also synced; any member) and `careGroup.updateRecipient` (owners, admins and caretakers; fields left out keep their value, and an empty preferred name clears it). A non-member gets a 404, a member without the role a 403 (`updated()` maps `baseModel:update:nothingUpdated`, which has no status code);
   - `invite.listForGroup`, `invite.createEmail`, `invite.resend`, `invite.revoke` (owners and admins), the public `invite.preview`, `invite.signUp` and `invite.decline`, and `invite.accept` (`packages/api/src/care-groups/invites.ts`);
