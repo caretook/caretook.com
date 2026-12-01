@@ -1,4 +1,6 @@
+import type { Filled } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow } from "../sync/schema";
 
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { timelineEntryMembers } from "../sync/schema";
@@ -17,7 +19,9 @@ export type KeptName = { id: string; entryId: string; name: string };
 
 /** These entries' typed names, read before a delete. */
 export const typedNames = async (db: SyncDb, entryIds: readonly string[]): Promise<KeptName[]> => {
-  const rows = await db.powersync.getAll<{ id: string; entry_id: string; name: string }>(
+  const rows = await db.powersync.getAll<
+    Filled<DeviceRow<typeof timelineEntryMembers, "id" | "entry_id" | "name">, "entry_id" | "name">
+  >(
     `SELECT id, entry_id, name FROM timeline_entry_member
      WHERE entry_id IN (SELECT value FROM json_each(?)) AND trim(COALESCE(name, '')) != ''
      ORDER BY created_at, id`,
