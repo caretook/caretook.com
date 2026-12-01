@@ -587,7 +587,7 @@ describe("the runner writes a title, a text or both", () => {
       // Each mention node carries its provider's id.
       mentions: [LEE, MORGAN]
         .map((p) => p.id)
-        .filter((providerId) => doc.getXmlFragment(NOTE_FRAGMENT).toString().includes(providerId)),
+        .filter((providerId) => doc.getXmlFragment(NOTE_FRAGMENT).toJSON().includes(providerId)),
       links: links.map((l) => l.provider_id).sort(),
     };
   };
