@@ -46,6 +46,9 @@ const openSheet = async (options: Partial<DeviceOptions> = {}) => {
   openQuickEntry();
   await expect.element(dialog()).toBeVisible();
   await waitUntil(focused, "the box to have focus");
+  // The sheet focuses the box again a frame after it opens (`focusWhenThere`, asked for before this frame):
+  // until then, focus a test puts elsewhere is brought back to the box.
+  await new Promise((resolve) => requestAnimationFrame(resolve));
   return device;
 };
 
