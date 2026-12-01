@@ -74,6 +74,11 @@ export const CALENDARS_ERRORS = {
     message: "Google didn't give Caretook lasting access. Try Connect again.",
     statusCode: 400,
   },
+  "googleConnectionService:otherAccount": {
+    message:
+      "That Google account isn't the one connected here, or its calendar is gone. Disconnect, then connect again.",
+    statusCode: 409,
+  },
   "googleConnectionService:db": {
     message: "Failed to read or write the Google connection",
   },

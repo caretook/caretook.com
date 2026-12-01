@@ -52,6 +52,8 @@ export const errors = defineNamespace("errors", {
       badState: "That Google sign-in has expired or isn't yours. Try Connect again.",
       notConnected: "Google Calendar isn't connected for this group",
       noRefreshToken: "Google didn't give Caretook lasting access. Try Connect again.",
+      otherAccount:
+        "That Google account isn't the one connected here, or its calendar is gone. Disconnect, then connect again.",
     },
     careGroupService: {
       notFound: "Care group not found",
