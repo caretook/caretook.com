@@ -2,6 +2,7 @@ import type { Device } from "../../../../../test/device";
 import type { EventDraft } from "~/lib/assistant/quickEntryDraft";
 import type { GroupRole } from "../../../../../test/fixtures";
 
+import { entryMembers } from "@caretook/data/i18n";
 import { useNavigate } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -29,8 +30,17 @@ const REPEAT_LOST = () => document.querySelector<HTMLElement>("main [data-repeat
 const REPEAT = () => document.querySelector<HTMLButtonElement>("main [data-repeat-button]");
 const PRESET = () => document.querySelector<HTMLSelectElement>('[data-repeat-field] select[name="repeat"]');
 const ERROR = () => document.querySelector<HTMLElement>('main p[role="alert"]:not(:empty)');
-const CHIP_REMOVE = () =>
-  document.querySelector<HTMLElement>(`main header button[aria-label="Remove ${String(TRAN.row.name)}"]`);
+const CHIP = () =>
+  document.querySelector<HTMLElement>(`main header [data-region="with"] li[data-chip="${TRAN.id}"]`);
+const PEOPLE = () => document.querySelector<HTMLElement>("main header [data-people-button]");
+const SHEET = () => document.querySelector<HTMLElement>('[data-sheet="panel"]');
+const SEARCH = () => SHEET()?.querySelector<HTMLElement>("[data-people-search] input") ?? null;
+const REMOVE_LABEL = entryMembers.text.sheet.list.remove.replace("{{name}}", String(TRAN.row.name));
+const REMOVE = () => SHEET()?.querySelector<HTMLElement>(`button[aria-label="${REMOVE_LABEL}"]`) ?? null;
+const openSheet = async () => {
+  await userEvent.click(await found(PEOPLE));
+  await found(SEARCH);
+};
 const DONE = () =>
   [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find(
     (b) => b.textContent?.trim() === "Done",
@@ -56,7 +66,7 @@ const openDraft = async (role: GroupRole = "caretaker") => {
     role: null,
     fixtures: [me(role), TRAN, LEE],
   });
-  if (role === "caretaker") await found(CHIP_REMOVE);
+  if (role === "caretaker") await found(CHIP);
   return device;
 };
 
@@ -134,9 +144,9 @@ describe("made an Easy helper with a provider on the draft", () => {
     await expect.poll(LOST).toBeNull();
   });
 
-  test("focus on the chip's × goes to the notice; put away before the save, it stays away", async () => {
+  test("focus on the People button goes to the notice; put away before the save, it stays away", async () => {
     const device = await openDraft();
-    (await found(CHIP_REMOVE)).focus();
+    (await found(PEOPLE)).focus();
     await become(device, "easy_helper");
     const ok = await found(() => LOST()?.querySelector("button"));
     await expect.poll(() => document.activeElement === ok).toBe(true);
@@ -146,6 +156,20 @@ describe("made an Easy helper with a provider on the draft", () => {
     await savedUnlinked(device, { title: "Checkup" });
     expect(LOST()).toBeNull();
   });
+
+  for (const { what, el } of [
+    { what: "its search", el: SEARCH },
+    { what: "a provider's ×", el: REMOVE },
+  ])
+    test(`focus in the sheet, on ${what}, goes to the notice as the sheet closes`, async () => {
+      const device = await openDraft();
+      await openSheet();
+      (await found(el)).focus();
+      await become(device, "easy_helper");
+      await expect.poll(SHEET).toBeNull();
+      const ok = await found(() => LOST()?.querySelector("button"));
+      await expect.poll(() => document.activeElement === ok).toBe(true);
+    });
 
   test("text typed after saves the event, its text kept", async () => {
     const device = await openDraft();
@@ -233,7 +257,11 @@ test("the draft opened by an Easy helper says so at once, and saves the event", 
 
 test("a provider taken off first: nothing is said of one", async () => {
   const device = await openDraft();
-  await userEvent.click(await found(CHIP_REMOVE));
+  await openSheet();
+  await userEvent.click(await found(REMOVE));
+  await expect.poll(chips).toEqual([]);
+  await userEvent.click(await found(() => SHEET()?.querySelector('button[aria-label="Close"]')));
+  await expect.poll(SHEET).toBeNull();
   await become(device, "easy_helper");
   expect(LOST()).toBeNull();
   await typeIn(TITLE, "Checkup{Enter}");

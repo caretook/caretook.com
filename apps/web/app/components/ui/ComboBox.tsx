@@ -179,7 +179,11 @@ export function ComboBox({
         onPointerDown={wake}
         onKeyDown={(e) => {
           if (e.key === "Escape") setPlacing(null);
-          if (e.key === "Escape" && !open.current) onClose?.("escape");
+          if (e.key === "Escape" && !open.current && onClose) {
+            // It closed the field: a sheet around it stays.
+            e.stopPropagation();
+            onClose("escape");
+          }
           if (e.key === "ArrowDown" || e.key === "ArrowUp") wake();
         }}
         className="input input-sm w-full"
