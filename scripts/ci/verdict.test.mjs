@@ -23,7 +23,13 @@ const { VERDICT_VERSION: READER_VERSION } = await import(new URL("./ci-runs.mjs"
 const ok = { result: "success" };
 const base = { commit: "c".repeat(40), runId: "1" };
 const brakes = ["packages/api/src/sync*.test.ts"];
-const unitNeeds = (/** @type {object} */ unit) => ({ plan: ok, static: ok, "unit-1": unit, "unit-2": ok });
+const unitNeeds = (/** @type {object} */ unit) => ({
+  plan: ok,
+  static: ok,
+  build: ok,
+  "unit-1": unit,
+  "unit-2": ok,
+});
 const failing = (/** @type {object} */ summary) => ({
   result: "failure",
   outputs: {
@@ -60,14 +66,15 @@ describe("the verdict's kinds", () => {
       build: ok,
       [job]: { result: "failure", outputs: { started: "true" } },
     };
-    expect(buildVerdict({ ...base, tier: "full", needs })).toMatchObject({
-      kind: "brake",
-      brake: { jobs: [job] },
-    });
+    for (const tier of ["static", "unit", "integration", "components", "full"])
+      expect(buildVerdict({ ...base, tier, needs }), tier).toMatchObject({
+        kind: "brake",
+        brake: { jobs: [job] },
+      });
   });
 
   it("a static job that died in its setup is infra", () => {
-    const needs = { plan: ok, static: { result: "failure" } };
+    const needs = { plan: ok, build: ok, static: { result: "failure" } };
     expect(buildVerdict({ ...base, tier: "static", needs })).toMatchObject({
       kind: "infra",
       infra: { jobs: ["static"] },
@@ -100,6 +107,7 @@ describe("the verdict's kinds", () => {
   it("a brake outranks infra, and infra outranks file: the run is partial", () => {
     const needs = {
       plan: ok,
+      build: ok,
       static: { result: "failure", outputs: { started: "true" } },
       "unit-2": ok,
       "unit-1": { result: "failure" },
@@ -107,6 +115,7 @@ describe("the verdict's kinds", () => {
     expect(buildVerdict({ ...base, tier: "unit", needs }).kind).toBe("brake");
     const partial = {
       plan: ok,
+      build: ok,
       static: ok,
       "unit-2": ok,
       "unit-1": failing({ files: ["a.test.ts"], tests: [test("a.test.ts")] }),
@@ -207,7 +216,14 @@ describe("the verdict's kinds", () => {
     const v = buildVerdict({
       ...base,
       tier: "unit",
-      needs: { plan: ok, static: ok, "unit-2": ok, "unit-1": ok, integration: { result: "skipped" } },
+      needs: {
+        plan: ok,
+        build: ok,
+        static: ok,
+        "unit-2": ok,
+        "unit-1": ok,
+        integration: { result: "skipped" },
+      },
     });
     expect(v).toMatchObject({ kind: "green", tier: "unit", ranTier: "unit" });
   });
@@ -386,7 +402,14 @@ describe("the verdict", () => {
     const v = buildVerdict({
       ...base,
       tier: "unit",
-      needs: { plan: ok, static: ok, "unit-2": ok, "unit-1": ok, integration: { result: "skipped" } },
+      needs: {
+        plan: ok,
+        build: ok,
+        static: ok,
+        "unit-2": ok,
+        "unit-1": ok,
+        integration: { result: "skipped" },
+      },
     });
     expect(v).toMatchObject({ version: 1, kind: "green", tier: "unit", ranTier: "unit", narrowed: false });
   });
@@ -400,7 +423,13 @@ describe("the verdict", () => {
     const v = buildVerdict({
       ...base,
       tier: "unit",
-      needs: { plan: ok, static: ok, "unit-2": ok, "unit-1": { result: "failure", outputs: { failures } } },
+      needs: {
+        plan: ok,
+        build: ok,
+        static: ok,
+        "unit-2": ok,
+        "unit-1": { result: "failure", outputs: { failures } },
+      },
     });
     expect(v.kind).toBe("file");
     expect(v.failed).toEqual({
@@ -414,12 +443,12 @@ describe("the verdict", () => {
       buildVerdict({
         ...base,
         tier: "unit",
-        needs: { plan: ok, static: ok, "unit-2": ok, "unit-1": { result: "skipped" } },
+        needs: { plan: ok, build: ok, static: ok, "unit-2": ok, "unit-1": { result: "skipped" } },
       }).kind,
     ).toBe("infra");
     expect(
       buildVerdict({ ...base, tier: "static", needs: { plan: { result: "failure" } } }).failed.jobs,
-    ).toEqual(["plan", "static"]);
+    ).toEqual(["plan", "static", "build"]);
   });
 
   it("waits for every job the tier ran: a full run needs its components and build", () => {
@@ -456,7 +485,15 @@ describe("the verdict", () => {
       failed: { jobs: ["components-2"] },
     });
     const skipped = { ...needs, build: { result: "skipped" } };
-    expect(buildVerdict({ ...base, tier: "components", needs: skipped }).kind).toBe("green");
+    for (const tier of ["static", "unit", "integration", "components", "full"])
+      expect(buildVerdict({ ...base, tier, needs: skipped }), tier).toMatchObject({
+        kind: "infra",
+        infra: { jobs: ["build"] },
+      });
+    // A narrowed run starts no build and waits for none.
+    const narrowed = { target: base.commit, files: ["apps/web/app/x.browser.test.tsx"] };
+    const one = { plan: ok, "components-1": ok, build: { result: "skipped" } };
+    expect(buildVerdict({ ...base, tier: "components", needs: one, narrowed }).kind).toBe("green");
   });
 
   it("read a browser suite that failed as file, and one that never started as infra", () => {
@@ -553,6 +590,74 @@ describe("a failed test's message", () => {
     );
     expect(passed.tests).toEqual([]);
     expect(JSON.stringify(unitVerdict(ok))).not.toContain("message");
+  });
+
+  const A = "a.test.ts";
+  const STACK = "Error: STACK_TRACE_ERROR\n    at new m (locators.js:1:1748)";
+  const failed = (fullName = "taps", stack = STACK) =>
+    report([{ status: "failed", fullName, failureMessages: [stack] }]);
+  const detail = (message = "locator.click: Timeout", stack = STACK, name = "taps") => ({
+    file: A,
+    name,
+    message,
+    stack,
+  });
+
+  it("is the detail's message, then its stack, ANSI stripped", () => {
+    const failureDetails = [detail("\x1b[2mlocator.click: Timeout 300ms exceeded.\x1b[22m\n")];
+    expect(summarizeVitest(failed(), "/w", { failureDetails }).tests).toEqual([
+      { file: A, name: "taps", message: `locator.click: Timeout 300ms exceeded.\n${STACK}` },
+    ]);
+  });
+
+  it("says a message its stack opens with once, keeping the error's name", () => {
+    const stack = "AssertionError: \x1b[31mexpected 1 to be 2\x1b[39m\n    at x.ts:1:1";
+    expect(failureMessage([stack], detail("expected 1 to be 2", stack))).toBe(
+      "expected 1 to be 2\nAssertionError\n    at x.ts:1:1",
+    );
+    // A frame that happens to hold the message isn't its opening.
+    expect(failureMessage([STACK], detail("locators.js"))).toBe(`locators.js\n${STACK}`);
+    expect(failureMessage(["thrown"], detail("thrown", ""))).toBe("thrown");
+  });
+
+  it("caps the message and stack together, cutting the stack first", () => {
+    const message = "m".repeat(MAX_MESSAGE - 20);
+    const both = failureMessage([STACK], detail(message, STACK.repeat(20)));
+    expect(both).toHaveLength(MAX_MESSAGE);
+    expect(both?.startsWith(`${message}\nError: `)).toBe(true);
+    const full = "m".repeat(MAX_MESSAGE);
+    expect(failureMessage([], detail(full, `TimeoutError: ${full}\n at x`))).toBe(full);
+    expect(failureMessage([], detail(`${full}m`))).toBe(`${"m".repeat(MAX_MESSAGE - 1)}…`);
+  });
+
+  it("without a detail of the test's, or of a message, is Vitest's", () => {
+    const of = (/** @type {any} */ progress) => summarizeVitest(failed(), "/w", progress).tests[0]?.message;
+    const others = [detail("no", STACK, "other"), { ...detail("no"), file: "b.test.ts" }];
+    for (const progress of [undefined, null, {}, { failureDetails: "x" }, { failureDetails: others }])
+      expect(of(progress)).toBe(STACK);
+    expect(of({ failureDetails: [detail("  ")] })).toBe(STACK);
+  });
+
+  it("is its own project's, where two projects ran the file", () => {
+    const failureDetails = [detail("ours", "Error: one"), detail("theirs", "Error: two")];
+    const message = (/** @type {string} */ stack) =>
+      summarizeVitest(failed("taps", stack), "/w", { failureDetails }).tests[0]?.message;
+    expect(message("Error: two")).toBe("theirs\nError: two");
+    expect(message("Error: one")).toBe("ours\nError: one");
+    expect(message("Error: neither")).toBe("ours\nError: one");
+  });
+
+  it("comes from the progress file beside the report, before and after the rerun", () => {
+    /** @type {Record<string, unknown>} */ const files = {
+      "r/c.json": failed(),
+      "r/c.progress.json": { failureDetails: [detail("first")] },
+      "r/c.rerun.json": failed(),
+      "r/c.rerun.progress.json": { failureDetails: [detail("again")] },
+    };
+    const s = summarizeJob(["r/c.json"], "/w", (p) => files[p] ?? null);
+    const test = { file: A, name: "taps", message: `first\n${STACK}` };
+    expect(s.tests).toEqual([test]);
+    expect(s.rerun?.tests).toEqual([test]);
   });
 
   it("reaches the verdict's failures, what still failed after the rerun, and its flakes", () => {
