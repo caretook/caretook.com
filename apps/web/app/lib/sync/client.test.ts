@@ -9,12 +9,13 @@ vi.hoisted(() => vi.stubGlobal("window", {}));
 // `close`, `disconnect` and `execute` (the wipe's VACUUM) for `openSync` and `closeSync`.
 const disconnectAndClear = vi.fn(() => Promise.resolve());
 const closed = vi.fn(() => Promise.resolve());
+const connected = vi.fn((_connector: unknown) => Promise.resolve());
 const vacuumed = vi.fn((_sql: string) => Promise.resolve());
 vi.mock("@powersync/web", () => ({
   PowerSyncDatabase: class {
     init = () => Promise.resolve();
     disconnectAndClear = disconnectAndClear;
-    connect = () => Promise.resolve();
+    connect = connected;
     disconnect = () => Promise.resolve();
     close = closed;
     execute = vacuumed;
@@ -73,6 +74,7 @@ const storedKeys = () => Object.keys(localStorage);
 
 describe("open: the device's owner", () => {
   beforeEach(() => {
+    vi.stubGlobal("window", {});
     vi.stubGlobal("localStorage", memoryStorage());
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     disconnectAndClear.mockClear();
@@ -122,6 +124,63 @@ describe("open: the device's owner", () => {
   it("keeps everything when the same user opens it again", async () => {
     await open("u1");
     expect(storedKeys()).toEqual(expect.arrayContaining(PREVIOUS_USER_KEYS));
+    expect(disconnectAndClear).not.toHaveBeenCalled();
+  });
+});
+
+describe("open: wiping the previous person's copy", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.stubEnv("VITE_POWERSYNC_URL", "https://sync.example.com");
+    localStorage.setItem("caretook:sync-owner", "u1");
+    for (const f of [connected, disconnectAndClear]) f.mockClear();
+  });
+  afterEach(() => {
+    disconnectAndClear.mockImplementation(() => Promise.resolve());
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("takes the running sync over first, with the file nobody's meanwhile", async () => {
+    const during: unknown[] = [];
+    disconnectAndClear.mockImplementation(() => {
+      during.push(localStorage.getItem("caretook:sync-owner"), connected.mock.calls.length);
+      return Promise.resolve();
+    });
+    await open("u2");
+    expect(during).toEqual(["leaving:u1", 1]);
+    expect(localStorage.getItem("caretook:sync-owner")).toBe("u2");
+    expect(connected).toHaveBeenCalledTimes(2);
+  });
+
+  it("goes on after a second when the running sync doesn't stop", async () => {
+    vi.useFakeTimers();
+    try {
+      connected.mockImplementationOnce(() => new Promise<void>(() => undefined));
+      const opening = open("u2");
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect((await opening).userId).toBe("u2");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("that never finished leaves the copy to its owner, unsent changes included", async () => {
+    disconnectAndClear.mockImplementation(() => Promise.reject(new Error("The page went away")));
+    await expect(open("u2")).rejects.toThrow("went away");
+    await expect(open("u3")).rejects.toThrow("went away");
+    disconnectAndClear.mockClear();
+    await open("u1");
+    expect(disconnectAndClear).not.toHaveBeenCalled();
+    expect(localStorage.getItem("caretook:sync-owner")).toBe("u1");
+  });
+
+  it("the same person's open takes nothing over", async () => {
+    await open("u1");
+    expect(connected).toHaveBeenCalledOnce();
     expect(disconnectAndClear).not.toHaveBeenCalled();
   });
 });

@@ -18,6 +18,7 @@ vi.mock("@powersync/web", () => ({
   PowerSyncDatabase: class {
     init = () => Promise.resolve();
     disconnectAndClear = () => Promise.resolve();
+    disconnect = () => Promise.resolve();
     connect = (connector: unknown) => Promise.resolve(void seen.connectors.push(connector));
   },
 }));

@@ -8,6 +8,7 @@ import { clearChangesKept } from "../auth/keptChanges";
 import { writeKept } from "../auth/keptMark";
 import { localCopyFate } from "../auth/localCopyRules";
 import { sessionChanged } from "../auth/sessionEpoch";
+import { holdCopy, releaseCopy, takeOverSync } from "./copyHold";
 import { isOthersCopy, isTokenOf, OWNER_KEY, readOwner, uploadFor } from "./ownCopy";
 import { releaseSyncLocksWhenCached } from "./pageCache";
 import { dropSearchTables } from "../search/searchTables.sync";
@@ -88,12 +89,20 @@ export type SyncDb = {
 
 const writeOwner = (userId: string | null) => {
   try {
-    if (userId) localStorage.setItem(OWNER_KEY, userId);
+    if (userId !== null) localStorage.setItem(OWNER_KEY, userId);
     else localStorage.removeItem(OWNER_KEY);
   } catch {
     // Without storage the owner is unknown, so the next open clears the data.
   }
 };
+
+/**
+ * The owner while the file is being wiped for someone else: nobody, so a tab
+ * of `previous` still open uploads, syncs and writes nothing from here on (a
+ * half-wiped file takes no refusal of theirs), and still `previous`'s should
+ * the wipe never finish, unsent changes included.
+ */
+const leaving = (previous: string) => `leaving:${previous}`;
 
 /**
  * Open the local database for `userId` and start syncing. If the file holds
@@ -108,7 +117,11 @@ const writeOwner = (userId: string | null) => {
 export const open = async (userId: string): Promise<SyncDb> => {
   const powersync = createDatabase();
   await powersync.init();
-  if (readOwner() !== userId && localCopyFate({ reason: "otherUser", waiting: 0 }) === "wipe") {
+  const owner = readOwner();
+  if (owner === leaving(userId)) writeOwner(userId);
+  else if (owner !== userId && localCopyFate({ reason: "otherUser", waiting: 0 }) === "wipe") {
+    writeOwner(owner?.startsWith(leaving("")) ? owner : leaving(owner ?? ""));
+    if (!testDatabase && powersyncUrl()) await takeOverSync(powersync);
     // The previous user's settings, recent searches and lines go too (B-317).
     forgetUserData({ keepPending: { of: userId } });
     // The search index holds the same text, outside PowerSync's tables.
@@ -120,9 +133,11 @@ export const open = async (userId: string): Promise<SyncDb> => {
   writeKept(null);
   // Their own settings changes are theirs again too.
   clearChangesKept();
-  if (testDatabase) return syncDb(userId, powersync);
-  if (powersyncUrl()) void powersync.connect(connectorFor(userId));
-  else console.warn("VITE_POWERSYNC_URL is not set: the timeline won't sync.");
+  const syncs = !testDatabase && powersyncUrl();
+  if (!testDatabase && !syncs) console.warn("VITE_POWERSYNC_URL is not set: the timeline won't sync.");
+  holdCopy(powersync, userId, async () => {
+    if (syncs) await powersync.connect(connectorFor(userId));
+  });
   return syncDb(userId, powersync);
 };
 
@@ -161,6 +176,7 @@ export const closeHandle = async (db: SyncDb | null) => {
   if (!db) return;
   await db.powersync.disconnect();
   await db.powersync.close();
+  releaseCopy(db.powersync);
 };
 
 /**
@@ -184,6 +200,8 @@ const deleteOpfsFile = () =>
 /** Stop syncing and delete everything stored locally (sign-out). */
 export const clear = async (db: SyncDb | null) => {
   const powersync = db?.powersync ?? createDatabase();
+  // The file goes whoever's it is by now, and with it every connection.
+  releaseCopy(powersync);
   await dropSearchTables(powersync).catch((e: unknown) => console.warn("Couldn't drop the search index", e));
   await powersync.disconnectAndClear();
   await purgeFreedPages(powersync);

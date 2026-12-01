@@ -72,6 +72,9 @@ export function EntryPageHeader({
   const currentTitle = typed && typed.over === entry.title ? typed.text : entry.title;
   const schedule = { occurredAt: entry.occurredAt, endsAt: entry.endsAt, allDay: entry.allDay };
   const liveKind = entry.kind === "event" || entry.kind === "note" ? entry.kind : null;
+  // Off the page once (the role changed), the time chip has had its arrival: it comes back closed.
+  const [asksDay, setAsksDay] = useState(pickDay);
+  if (asksDay && !canEditFields) setAsksDay(false);
   const titleInput = useRef<HTMLInputElement>(null);
 
   return (
@@ -100,7 +103,7 @@ export function EntryPageHeader({
               schedule={schedule}
               timeZone={entry.timeZone}
               // Once saved it's had its day: a chip that comes back doesn't open by itself.
-              pickDay={pickDay && !stored}
+              pickDay={asksDay && !stored}
               // A new event's day picked first: a title is what saves it (B-692).
               onFirstDayPick={() => titleInput.current?.focus()}
               onChange={live.changeSchedule}

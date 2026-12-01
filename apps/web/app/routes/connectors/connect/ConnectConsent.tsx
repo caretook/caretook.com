@@ -63,9 +63,18 @@ const groupLabel = (group: { name: string; recipientName: string | null }) =>
  * off, where a member who isn't an owner asks its owners and
  * an owner gets a link to turn it on.
  */
-export function NoEligibleGroups({ offGroups }: { offGroups: OffGroup[] }) {
+export function NoEligibleGroups({
+  userId,
+  offGroups,
+  error,
+}: {
+  userId: string;
+  offGroups: OffGroup[];
+  error?: string;
+}) {
   return (
     <Form method="post" className="space-y-4" data-no-groups="">
+      {error && <Message tone="error">{error}</Message>}
       <Notice>
         None of your care groups allow assistants yet. Ask a group’s owner to turn on Assistants in the
         group’s settings, then connect again.
@@ -84,7 +93,7 @@ export function NoEligibleGroups({ offGroups }: { offGroups: OffGroup[] }) {
                   , then connect again.
                 </p>
               ) : (
-                <AskOwners groupId={group.id} askedAt={group.askedAt} />
+                <AskOwners groupId={group.id} askedAt={group.askedAt} userId={userId} />
               )}
             </li>
           ))}
@@ -156,9 +165,18 @@ function GroupTick({
 /**
  * Tick the groups to connect (a lone group comes ticked), what the
  * assistant may do in each, and agree; Connect stays disabled until a group
- * and the consent are ticked.
+ * and the consent are ticked. The form names `userId`, the user the page was
+ * loaded for: the server connects nothing once someone else is signed in.
  */
-export function ConnectConsent({ groups, error }: { groups: ConnectGroup[]; error?: string }) {
+export function ConnectConsent({
+  userId,
+  groups,
+  error,
+}: {
+  userId: string;
+  groups: ConnectGroup[];
+  error?: string;
+}) {
   const [ticked, setTicked] = useState<ReadonlySet<string>>(
     () => new Set(groups.length === 1 ? [groups[0]!.id] : []),
   );
@@ -177,6 +195,7 @@ export function ConnectConsent({ groups, error }: { groups: ConnectGroup[]; erro
 
   return (
     <Form method="post" className="space-y-4" data-connect-form="">
+      <input type="hidden" name="forUser" value={userId} />
       <div role="group" aria-labelledby={groupsLabel}>
         <span id={groupsLabel} className="text-sm font-medium">
           Care groups

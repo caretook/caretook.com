@@ -10,7 +10,7 @@ import {
   withConnectorAuthorizePage,
 } from "@caretook/auth";
 import { assistantRequestService, careGroupService, connectorGrantService, isError } from "@caretook/data";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
 import { loadConnectPage, submitConnectPage } from "./connect";
 import { protectedResourceMetadata } from "./discovery";
@@ -119,6 +119,7 @@ describe("the OAuth dance", () => {
     const page = ok(await loadConnectPage(at.authUser, at.search));
     expect(page).toEqual({
       state: "consent",
+      userId: m.user.id,
       client: { name: "Test Claude", redirectHost: "assistant.example.com" },
       groups: [
         {
@@ -216,6 +217,53 @@ describe("the OAuth dance", () => {
     );
     expect(cancelled).not.toHaveProperty("connected");
     expect(ok(await connectorGrantService.listMine(m.ctx))).toEqual([]);
+  });
+
+  it("a page shown to someone else connects nothing, makes no code and keeps the request", async () => {
+    const first = await member("connect-first");
+    const next = await createUser("connect-next");
+    await enablePasswordSignIn(next.user.id);
+    const { group } = await createGroup(first, [{ user: next.user, role: "caretaker" }]);
+    ok(
+      await careGroupService.update(first.ctx, {
+        filter: { id: { type: "eq", value: group.id } },
+        data: { connectorsEnabled: true },
+      }),
+    );
+    const at = await atConsent(first.user.email);
+    expect(ok(await loadConnectPage(at.authUser, at.search))).toMatchObject({ userId: first.user.id });
+
+    // The next person signs in from another tab; this one still shows the first.
+    const cookies = await signInCookies(next.user.email);
+    const now = { ...at, cookies, authUser: (await getAuthUser(cookies)) as AuthUser };
+    const ticked = {
+      ...groupFields([{ groupId: group.id, scope: "read" }]),
+      consent: "on",
+      intent: "connect",
+    };
+    const consent = vi.spyOn(getAuth().api, "oauth2Consent");
+    const refused = await consentTo(now, { ...ticked, forUser: first.user.id });
+    expect(refused).not.toHaveProperty("redirect");
+    expect(errorOf(refused)).toContain(`signed in as ${next.user.name}`);
+    expect(errorOf(refused)).not.toContain(first.user.id);
+    expect(consent).not.toHaveBeenCalled();
+    consent.mockRestore();
+    for (const who of [first, next]) expect(ok(await connectorGrantService.listMine(who.ctx))).toEqual([]);
+
+    // A named user loosens nothing: a tampered request is still refused.
+    const tampered = { ...now, search: now.search.replace(/state=[^&]+/, "state=other") };
+    expect(errorOf(await consentTo(tampered, { ...ticked, forUser: next.user.id }))).toMatch(/expired/);
+    // Cancel acts for no one, whoever is signed in.
+    const cancelled = await consentTo(now, { intent: "cancel", forUser: first.user.id });
+    expect("redirect" in cancelled && new URL(cancelled.redirect).searchParams.get("error")).toBe(
+      "access_denied",
+    );
+
+    // The same request, as the page now shows it: theirs to grant, and their id stays here.
+    expect(ok(await loadConnectPage(now.authUser, now.search))).toMatchObject({ userId: next.user.id });
+    const outcome = await consentTo(now, { ...ticked, forUser: next.user.id });
+    expect(codeFrom(outcome)).toBeTruthy();
+    expect(JSON.stringify(outcome)).not.toContain(next.user.id);
   });
 
   it("says what was connected where, for the success step, beside the client's redirect", async () => {
