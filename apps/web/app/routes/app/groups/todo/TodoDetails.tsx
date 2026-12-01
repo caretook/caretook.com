@@ -1,12 +1,13 @@
 import type { LocalTodo } from "~/lib/todos/todos.sync";
 
 import { Repeat } from "lucide-react";
+import { TodoClaim } from "~/components/todos/TodoClaim";
 import { Section } from "~/components/ui";
 import { assigneeText, doneByLine, dueLines } from "./todoPage";
 import { todoState, todoRepeatLine } from "@caretook/data/domain";
 
 /**
- * Who the todo is for, when it's due (with the overdue or due line while
+ * Who the todo is for (taken and given back here: `TodoClaim`), when it's due (with the overdue or due line while
  * open, and the zone note when the device is elsewhere), how it repeats
  * ("Repeats weekly on Monday"), and who finished it.
  */
@@ -31,7 +32,11 @@ export function TodoDetails({
     <Section title="Details" id="details">
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
         <dt className="text-muted">Assigned to</dt>
-        <dd data-todo-assignee>{assigneeText(todo, nameOf)}</dd>
+        <dd data-todo-assignee>
+          <TodoClaim todo={todo} nameOf={nameOf}>
+            {assigneeText(todo, nameOf)}
+          </TodoClaim>
+        </dd>
         <dt className="text-muted">Due</dt>
         <dd data-todo-due>
           <span>{due.day}</span>
