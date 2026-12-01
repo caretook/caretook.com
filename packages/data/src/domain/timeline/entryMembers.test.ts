@@ -101,15 +101,41 @@ describe("peopleOf", () => {
 
   it("hides a role that doesn't fit the kind, and orders the rest", () => {
     const links = [member("with", SAM), member("gave", SAM), member("driver", SAM), member("going", SAM)];
-    expect(peopleOf(event, links).map((p) => p.role)).toEqual(["going", "driver", "with"]);
+    expect(peopleOf(event, links).map((p) => p.role)).toEqual(["going", "driver"]);
   });
 
   it("shows a name repeated in one role once, with both rows", () => {
     const [a, b, c] = [typed("with", "Aunt May"), typed("with", " aunt may "), typed("driver", "Aunt May")];
     expect(peopleOf(event, [a, b, c])).toEqual([
+      { role: "going", people: [{ type: "name", name: "Aunt May", linkIds: [a.id, b.id] }] },
       { role: "driver", people: [{ type: "name", name: "Aunt May", linkIds: [c.id] }] },
-      { role: "with", people: [{ type: "name", name: "Aunt May", linkIds: [a.id, b.id] }] },
     ]);
+  });
+
+  it("puts an event's With in Going: someone in both is one, with both rows", () => {
+    const [sam, may] = [member("with", SAM), typed("with", "Aunt May")];
+    expect(peopleOf(event, [sam, may])).toEqual([
+      {
+        role: "going",
+        people: [
+          { type: "member", userId: SAM, linkIds: [sam.id] },
+          { type: "name", name: "Aunt May", linkIds: [may.id] },
+        ],
+      },
+    ]);
+    const [going, name] = [member("going", SAM), typed("going", "aunt may")];
+    expect(inRole(peopleOf(event, [sam, going, name, may]), "going")).toEqual([
+      { type: "member", userId: SAM, linkIds: [sam.id, going.id] },
+      { type: "name", name: "aunt may", linkIds: [name.id, may.id] },
+    ]);
+  });
+
+  it("keeps With on every other kind", () => {
+    const row = member("with", SAM);
+    for (const entry of [dose("given"), vital, { ...event, kind: "note" }, { ...event, kind: "symptom" }])
+      expect(inRole(peopleOf(entry, [row]), "with"), entry.kind).toEqual([
+        { type: "member", userId: SAM, linkIds: [row.id] },
+      ]);
   });
 
   it("reads a blank Gave as someone, never the logger", () => {
