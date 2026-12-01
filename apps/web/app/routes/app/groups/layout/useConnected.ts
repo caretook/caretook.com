@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useGroup } from "~/lib/app-shell/group";
 import { rpc } from "~/lib/core/rpc";
 
 /**
@@ -8,9 +9,11 @@ import { rpc } from "~/lib/core/rpc";
  * `connector.listMine`, on enabling and each time the window is focused.
  * Coming back makes the last answer unknown until the new one, since a
  * connection may have been made in another tab; only the latest read counts,
- * and only for the group it was made for.
+ * and only for the group it was made for. It's read as this member only: under
+ * anyone else's session it's an error.
  */
 export function useConnected(groupId: string, enabled: boolean): boolean | null {
+  const { userId } = useGroup();
   const [answer, setAnswer] = useState<{ groupId: string; connected: boolean } | null>(null);
 
   useEffect(() => {
@@ -22,7 +25,7 @@ export function useConnected(groupId: string, enabled: boolean): boolean | null 
     };
     const read = async () => {
       const mine = ++latest;
-      const connected = await rpc.connector.listMine().then(
+      const connected = await rpc.connector.listMine(undefined, { context: { forUser: userId } }).then(
         (grants) => grants.some((g) => g.groupId === groupId),
         () => null,
       );
@@ -47,7 +50,7 @@ export function useConnected(groupId: string, enabled: boolean): boolean | null 
       document.removeEventListener("visibilitychange", onVisibility, true);
       forget();
     };
-  }, [groupId, enabled]);
+  }, [userId, groupId, enabled]);
 
   return enabled && answer?.groupId === groupId ? answer.connected : null;
 }

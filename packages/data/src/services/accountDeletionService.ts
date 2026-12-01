@@ -1,17 +1,21 @@
+import type { SQL, SQLWrapper } from "drizzle-orm";
 import type { Tx } from "../db";
 import type { ServiceContext } from "./types";
 
-import { and, eq, inArray, ne, not, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, not, notInArray, or, sql } from "drizzle-orm";
 import { alias, union } from "drizzle-orm/pg-core";
 import { OWNER_ROLES, SYSTEM_USER } from "../constants";
 import { dbMayFail, txOrDb, withTransaction } from "../db";
 import {
+  appointmentSeriesSchema as series,
   careGroupInviteSchema,
   careGroupJoinRequestSchema,
   careGroupMemberSchema,
   careGroupSchema,
   isStaff,
   notificationOutboxSchema as outbox,
+  timelineEntrySchema as entry,
+  todoSchema as todo,
   userSchema,
   verificationSchema,
 } from "../db/schema";
@@ -146,6 +150,49 @@ const touchedGroups = ({ id, emailKey }: { id: string; emailKey: string }, tx: T
 
 type Account = { id: string; email: string; emailKey: string };
 
+const ownGroups = (userId: string, tx: Tx) =>
+  tx.select({ id: m.groupId }).from(m).where(eq(m.userId, userId));
+
+/**
+ * The groups `userId` is in or has records in, those they left too. A deleted
+ * series counts: visits of it that the system wrote can still be there.
+ */
+const recordGroups = (userId: string, tx: Tx) =>
+  union(
+    ownGroups(userId, tx),
+    tx
+      .select({ id: entry.groupId })
+      .from(entry)
+      .where(and(eq(entry.createdBy, userId), isNull(entry.deletedAt))),
+    tx
+      .select({ id: todo.groupId })
+      .from(todo)
+      .where(and(eq(todo.createdBy, userId), isNull(todo.deletedAt))),
+    tx.select({ id: series.groupId }).from(series).where(eq(series.createdBy, userId)),
+  );
+
+const inGroups = (ids: SQLWrapper) => inArray(careGroupSchema.id, ids);
+
+/**
+ * Lock the groups `which`, in id order, one at a time so each gets its own
+ * strength: `FOR UPDATE` when it's one of `whole`, else `FOR NO KEY UPDATE`.
+ */
+const holdGroups = ({ which, whole }: { which: SQL; whole: SQL }, tx: Tx) =>
+  dbFails(async () => {
+    const groups = await tx
+      .select({ id: careGroupSchema.id, whole: sql<boolean>`${whole}` })
+      .from(careGroupSchema)
+      .where(which)
+      .orderBy(careGroupSchema.id);
+    for (const group of groups)
+      await tx
+        .select({ id: careGroupSchema.id })
+        .from(careGroupSchema)
+        .where(eq(careGroupSchema.id, group.id))
+        .for(group.whole ? "update" : "no key update");
+    return groups;
+  });
+
 /**
  * Lock what the deletion reads and changes, in one order for every caller:
  * the account (the caller has it; no membership of theirs can start while it's
@@ -161,30 +208,52 @@ type Account = { id: string; email: string; emailKey: string };
  * all it holds: a row of a group outside them is never waited for.
  */
 const lockGroups = async (account: Account, tx: Tx) => {
-  const userId = account.id;
-  const own = inArray(careGroupSchema.id, tx.select({ id: m.groupId }).from(m).where(eq(m.userId, userId)));
-  const groups = await dbFails(async () => {
-    const touched = await tx
-      .select({ id: careGroupSchema.id, own: sql<boolean>`${own}` })
-      .from(careGroupSchema)
-      .where(inArray(careGroupSchema.id, touchedGroups(account, tx)))
-      .orderBy(careGroupSchema.id);
-    for (const group of touched)
-      await tx
-        .select({ id: careGroupSchema.id })
-        .from(careGroupSchema)
-        .where(eq(careGroupSchema.id, group.id))
-        .for(group.own ? "update" : "no key update");
-    return touched;
-  });
+  const own = inGroups(ownGroups(account.id, tx));
+  const groups = await holdGroups({ which: inGroups(touchedGroups(account, tx)), whole: own }, tx);
   if (isError(groups)) return groups;
   const members = await careGroupMemberModel.lockForAccount(
-    userId,
-    groups.filter((group) => group.own).map((group) => group.id),
+    account.id,
+    groups.filter((group) => group.whole).map((group) => group.id),
     tx,
   );
   if (isError(members)) return members;
   return groups.map((group) => group.id);
+};
+
+/**
+ * Lock what deleting `userId`'s records and then their account reads and
+ * changes, before either reads anything, in the deletion's order: the
+ * account, then in one pass by id every group either writes in, then the
+ * memberships. The groups they're in or have records in are held `FOR
+ * UPDATE`, so nothing is added to them meanwhile; the rest as `lockGroups`
+ * does. `deleteAccount` then takes locks it already has. Returns the account.
+ */
+export const lockForDeletion = async (userId: string, tx: Tx) => {
+  const account = await lockAccount(userId, tx);
+  if (isError(account)) return account;
+  const whole = inGroups(recordGroups(userId, tx));
+  const which = or(whole, inGroups(touchedGroups(account, tx)))!;
+  const groups = await holdGroups({ which, whole }, tx);
+  if (isError(groups)) return groups;
+  const own = await dbFails(() => ownGroups(userId, tx));
+  if (isError(own)) return own;
+  const members = await careGroupMemberModel.lockForAccount(
+    userId,
+    own.map((group) => group.id),
+    tx,
+  );
+  return isError(members) ? members : account;
+};
+
+/**
+ * Lock, `FOR UPDATE` by id, the groups `userId` is in or has records in, so
+ * nothing is added to them while the records are deleted. Needs no account.
+ * Null when done.
+ */
+export const lockRecordGroups = async (userId: string, tx: Tx) => {
+  const whole = inGroups(recordGroups(userId, tx));
+  const groups = await holdGroups({ which: whole, whole }, tx);
+  return isError(groups) ? groups : null;
 };
 
 /**

@@ -60,6 +60,8 @@ const offerOf = (action: RecentAction): PassUndo | null => {
 const ended = new WeakSet<PassUndo>();
 /** The newest offer, until it ends. */
 let latest: PassUndo | null = null;
+/** The newest offer, ended or not. */
+let newest: PassUndo | null = null;
 /** Told when an offer is hidden, which the store doesn't see. */
 const endListeners = new Set<() => void>();
 
@@ -99,6 +101,9 @@ export function endUndo(key: string) {
 /** The offer is still in the store: not undone, cleared or forgotten anywhere. */
 export const isOffered = (key: string) => offerAction(key) !== null;
 
+/** No newer offer was made since, and it's still in the store: its toast may stay, even past its time (hovered). */
+export const isStanding = (offer: PassUndo) => offer === newest && isOffered(offer.key);
+
 /**
  * Soft-delete exactly an offer's doses (and quick entry's other entries).
  * The sync modules load on use, so this module stays pure for its tests.
@@ -136,6 +141,8 @@ function undoOffer(offer: PassUndo): Promise<UndoResult> {
 /** Offer Undo for a round (or one dose) just logged; returns the offer. */
 export function offerUndo(round: Omit<PassUndo, "key" | "expiresAt">, now = Date.now()): PassUndo {
   const offer: PassUndo = { ...round, key: `${now}-${round.doseIds.join(",")}`, expiresAt: now + UNDO_MS };
+  // First, so the older offer's toast is told it no longer stands (`isStanding`).
+  newest = offer;
   if (latest) end(latest);
   latest = offer;
   offers.add(offer);

@@ -30,7 +30,7 @@ import { entryOriginFrom, entryOriginState } from "~/lib/timeline/entryOrigin";
 import { entrySql } from "~/lib/timeline/entryPage.sync";
 import { materializeLiveEntry } from "~/lib/live-notes/liveEntry.sync";
 import { linkProvider } from "~/lib/providers/providers.sync";
-import { forbidden, toTimelineEntry, updateEntry } from "~/lib/timeline/timeline.sync";
+import { canWrite as writesIn, forbidden, toTimelineEntry, updateEntry } from "~/lib/timeline/timeline.sync";
 import { canChangeEntry, canLogEntry, noteText } from "@caretook/data/domain";
 
 export type LiveEntry = {
@@ -112,8 +112,15 @@ export type LiveEntry = {
   ensureStored: () => Promise<boolean>;
   /** The last failed write's message, cleared by the next one that works. */
   saveError: string | null;
-  /** A draft's providers, linked once it's saved (empty once it is). */
+  /** A draft's providers, linked once it's saved (empty once it is, and while you can't link them). */
   pendingProviders: readonly string[];
+  /**
+   * The draft has providers and you can't link them (a writer made an Easy helper): it saves
+   * without them. The role back before that, so are they.
+   */
+  providersLost: boolean;
+  /** Puts that notice away. */
+  dismissProvidersLost: () => void;
   /** Drops one of a draft's providers before it's saved. */
   dropProvider: (providerId: string) => void;
   /** A new entry's repeat, chosen but not saved yet (a draft saves it as a series); null for none. */
@@ -202,10 +209,19 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
   // Kept while they can't set it up, for the role coming back before the save.
   const [couldSetUp, setCouldSetUp] = useState(canSetUp);
   const [repeatLost, setRepeatLost] = useState<"no" | "said" | "away">("no");
+  // The draft's providers, the same; said at once on a draft opened by someone who can't link them.
+  const [providersLost, setProvidersLost] = useState<"no" | "said" | "away">(
+    !canSetUp && withProviders.length ? "said" : "no",
+  );
   if (couldSetUp !== canSetUp) {
     setCouldSetUp(canSetUp);
-    if (canSetUp) setRepeatLost("no");
-    else if (repeat) setRepeatLost("said");
+    if (canSetUp) {
+      setRepeatLost("no");
+      setProvidersLost("no");
+    } else {
+      if (repeat) setRepeatLost("said");
+      if (!live && withProviders.length) setProvidersLost("said");
+    }
   }
 
   /** Make a series from this entry (its first visit keeps the entry's id), with the schedule, title and place given. */
@@ -298,7 +314,16 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
       }
       // A new appointment from a provider's page (or quick entry) is with them.
       for (const providerId of providersRef.current) {
-        const linked = await linkProvider(getSync(), draft.id, providerId);
+        // The role first: a provider deleted meanwhile is nothing to tell someone who can't link one.
+        const mayLink = await writesIn(getSync(), groupId);
+        const linked = mayLink ? await linkProvider(getSync(), draft.id, providerId) : forbidden;
+        if (linked === forbidden) {
+          // The event has no providers now, whatever the role is next; said even if its change isn't on screen yet.
+          providersRef.current = [];
+          setWithProviders([]);
+          setProvidersLost((lost) => (lost === "no" ? "said" : lost));
+          break;
+        }
         if (!linked.ok) setSaveError(linked.error);
       }
       if (isNew) savedDraft();
@@ -494,7 +519,9 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     removing,
     ensureStored: save,
     saveError,
-    pendingProviders: live ? [] : withProviders,
+    pendingProviders: live || !canSetUp ? [] : withProviders,
+    providersLost: providersLost === "said" && canWrite && !canSetUp && !deleted,
+    dismissProvidersLost: () => setProvidersLost("away"),
     dropProvider,
     repeat,
     repeatLost: repeatLost === "said" && canWrite && !canSetUp && !deleted,
