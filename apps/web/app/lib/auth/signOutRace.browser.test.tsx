@@ -102,8 +102,9 @@ const signInDuringClear = () => {
     return pathname === "/api/auth/get-session" ? Promise.resolve(Response.json(answer)) : fetch(input, init);
   });
   const held = { signedIn: Promise.resolve() };
-  const spy = vi.spyOn(PowerSyncDatabase.prototype, "disconnectAndClear");
-  spy.mockImplementationOnce(async function (this: PowerSyncDatabase, ...args) {
+  const database = PowerSyncDatabase.prototype as PowerSyncDatabase;
+  const spy = vi.spyOn(database, "disconnectAndClear");
+  spy.mockImplementationOnce(async function (this: typeof database) {
     sessionChanged();
     let wrote = false;
     held.signedIn = requireSession(new Request(new URL("/app", location.href))).then(async () => {
@@ -112,7 +113,7 @@ const signInDuringClear = () => {
       wrote = true;
     });
     await expect.poll(async () => wrote || (await waits())).toBe(true);
-    return this.disconnectAndClear(...args);
+    return this.disconnectAndClear();
   });
   return held;
 };
