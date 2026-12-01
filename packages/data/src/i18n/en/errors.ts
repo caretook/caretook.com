@@ -32,6 +32,7 @@ export const errors = defineNamespace("errors", {
       emailMismatch: "Use the email address the invitation was sent to",
       accountExists: "An account with this email already exists. Sign in instead.",
       weakPassword: "Use at least 12 characters",
+      breachedPassword: "This password has appeared in a data breach. Choose a different one.",
     },
     calendarSettingService: {
       notMember: "Care group not found",
