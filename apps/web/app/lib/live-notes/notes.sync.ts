@@ -1,4 +1,5 @@
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow, noteDocuments } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 import type { NoteBlock } from "./noteRichText";
 import type { NoteDocParts } from "./noteStart.sync";
@@ -23,7 +24,7 @@ export { readNoteStart, type NoteDocParts } from "./noteStart.sync";
 // Queries
 // ---------------------------------------------------------------------------
 
-export type NoteDocRow = { id: string; snapshot: string | null; text: string | null; updates: string };
+export type NoteDocRow = DeviceRow<typeof noteDocuments, "id" | "snapshot" | "text"> & { updates: string };
 
 /**
  * The live documents of the entries a list shows, with their pending updates
@@ -289,13 +290,16 @@ export const bindNoteDoc = (
       },
       { signal: controller.signal, throttleMs: 0 },
     );
-  void watch<{ snapshot: string | null }>("SELECT snapshot FROM note_document WHERE id = ?", (rows) => {
-    const snapshot = rows[0]?.snapshot ?? null;
-    if (!snapshot || snapshot === lastSnapshot) return;
-    lastSnapshot = snapshot;
-    applyPart(doc, snapshot);
-  });
-  void watch<{ id: string; data: string | null }>(
+  void watch<DeviceRow<typeof noteDocuments, "snapshot">>(
+    "SELECT snapshot FROM note_document WHERE id = ?",
+    (rows) => {
+      const snapshot = rows[0]?.snapshot ?? null;
+      if (!snapshot || snapshot === lastSnapshot) return;
+      lastSnapshot = snapshot;
+      applyPart(doc, snapshot);
+    },
+  );
+  void watch<DeviceRow<typeof noteUpdates, "id" | "data">>(
     "SELECT id, data FROM note_update WHERE document_id = ?",
     (rows) => {
       for (const row of rows) {

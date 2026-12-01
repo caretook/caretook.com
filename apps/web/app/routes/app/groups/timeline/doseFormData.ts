@@ -1,4 +1,4 @@
-import type { DoseStatus, DoseSlot, DueDoses } from "@caretook/data/schema";
+import type { DoseStatus, DoseSlot, DueDoses, DuePass, PassLike } from "@caretook/data/schema";
 import type { DoseChoice } from "../../../../lib/medications/medicationTimeline.sync";
 import type {
   DoseInput,
@@ -7,7 +7,17 @@ import type {
   QuickAddMedication,
 } from "../../../../lib/medications/medications.sync";
 
-import { DOSE_STATUSES, isDueNow, dueSlotLabel, slotMomentOf } from "@caretook/data/schema";
+import {
+  currentRound,
+  DOSE_STATUSES,
+  duePasses,
+  dueSlotLabel,
+  isDueNow,
+  isNamedPass,
+  isPassDueNow,
+  passKeyOf,
+  slotMomentOf,
+} from "@caretook/data/schema";
 import { formString } from "../../../../lib/core/form";
 import { medicationLabel } from "../../../../lib/medications/medicationEntries";
 import { parseOccurredAt } from "./entryFormData";
@@ -122,19 +132,38 @@ export const parseDoseOption = (value: string) => {
 };
 
 /**
+ * The rounds the Dose sheet shows above its form: today's round of the Med
+ * time it was opened for that matters now (`currentRound`, any state; never
+ * tomorrow's), then the other named rounds due now, in the day's order.
+ */
+export function doseSheetRounds(
+  due: Pick<DueDoses, "slots">,
+  passes: readonly Pick<PassLike, "id" | "name">[],
+  passId: string | null,
+): DuePass[] {
+  const round = passId ? currentRound({ slots: due.slots, tomorrow: [] }, passes, passId) : null;
+  const asked = round && isNamedPass(round) ? [round] : [];
+  const others = duePasses(due, passes).filter(
+    (p) => isNamedPass(p) && isPassDueNow(p) && p.key !== asked[0]?.key,
+  );
+  return [...asked, ...others];
+}
+
+/**
  * The Dose sheet's choices: the slots due now first (overdue ones say so),
  * with the slot the sheet was opened for at the top when it isn't one of
  * them; then every current medication without a slot, as `choices` orders
  * them (most recently given first); last, "+ New medication". `initial` is
  * the choice to start on (the first; with no medications, the new one).
- * Slots in `shownPasses` (the passes the sheet shows above, with Given all
- * and each medication) aren't repeated here, unless asked for.
+ * Slots of `shownRounds` (the keys, `DuePass.key`, of the rounds the sheet
+ * shows above, with Given all and each medication) aren't repeated here,
+ * unless asked for.
  */
 export function doseSheetOptions(
   choices: readonly DoseChoice[],
   due: Pick<DueDoses, "slots">,
   requested: { medicationId: string | null; slot: string | null },
-  shownPasses: ReadonlySet<string> = new Set(),
+  shownRounds: ReadonlySet<string> = new Set(),
 ): { options: DoseOption[]; initial: string | null } {
   const byId = new Map(choices.map((c) => [c.id, c]));
   const slotOptions: DoseOption[] = [];
@@ -169,7 +198,7 @@ export function doseSheetOptions(
     });
   }
   for (const slot of due.slots.filter(isDueNow))
-    if (!slot.passId || !shownPasses.has(slot.passId))
+    if (!shownRounds.has(passKeyOf(slot)))
       add({ ...slot, medicationId: slot.medication.id, ...slotMomentOf(slot) });
 
   const options = [
