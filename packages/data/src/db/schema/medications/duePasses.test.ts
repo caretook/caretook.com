@@ -598,7 +598,7 @@ describe("the current round", () => {
       expect(canGive(at("08:10"), [], MORNING)).toBe(true);
       const round = roundAt(at("00:05"), [], MORNING)!;
       // Its medication's own schedule, as it is now, is an interval.
-      const schedule = { type: "interval", ...FOUR.timing } as DueMedication["schedule"];
+      const schedule = FOUR.timing as DueMedication["schedule"];
       const open = round.open.map((s) => ({ ...s, medication: { ...s.medication, schedule } }));
       expect(canGiveRound({ ...round, open }, at("00:05"))).toBe(true);
     });
