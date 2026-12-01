@@ -295,8 +295,8 @@ describe("a provider event, from the new-event page", () => {
     void go(to);
     release();
     await expect.poll(() => entries(device)).toMatchObject([{ title: "Haircut" }]);
-    await device.db.powersync.getAll("SELECT 1");
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await expect.element(page.getByText("Event saved")).toBeInTheDocument();
+    await device.settle();
     load();
     await expect.poll(() => device.location()).toBe(to);
   });
