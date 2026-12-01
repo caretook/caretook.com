@@ -21,7 +21,8 @@ const PAUSE_MS = 1000;
  * ⋯ Delete is (`useEntryRemoval`). Then the one before it, while it's in the
  * window too. No button shows when there's none.
  * A tap starts a pause (`PAUSE_MS`, or the write if that's longer) in which another does nothing; a
- * refusal ends it. The button is `aria-disabled` meanwhile, to keep its focus.
+ * refusal ends it. A held Enter's repeats never click, so one hold takes one entry too. The button is
+ * `aria-disabled` during the pause, to keep its focus.
  */
 export function RemoveLastEntry({ groupId, userId, now }: { groupId: string; userId: string; now: Date }) {
   const query = useMemo(() => lastOwnEntryQuery(groupId, userId), [groupId, userId]);
@@ -56,6 +57,9 @@ export function RemoveLastEntry({ groupId, userId, now }: { groupId: string; use
           variant="ghost"
           className="text-base"
           aria-disabled={isPaused || undefined}
+          onKeyDown={(e) => {
+            if (e.repeat && e.key === "Enter") e.preventDefault();
+          }}
           onClick={() => void removeOnce({ id, kind })}
         >
           <Undo2 aria-hidden="true" className={ICON_LG} />

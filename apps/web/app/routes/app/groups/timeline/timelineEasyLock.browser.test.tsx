@@ -2,7 +2,7 @@ import type { DeviceRoute } from "../../../../../test/device";
 import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { cdp, page, userEvent } from "vitest/browser";
 import * as home from "~/routes/app/home/route";
 import * as settingsLayout from "~/routes/app/settings/layout/route";
 import * as timelineSettings from "~/routes/app/settings/timeline/route";
@@ -452,6 +452,50 @@ describe("Remove my last entry", () => {
       tap();
       await expect.poll(() => liveNames(device)).toEqual([]);
       expect(await removedIds(device)).toEqual(entries.map((e) => e.id));
+    });
+
+    describe("with Enter held", () => {
+      const devtools = () =>
+        cdp() as unknown as { send: (method: string, params: object) => Promise<unknown> };
+      const key = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
+      /** A real key press (only one clicks the button); `autoRepeat` is what holding it sends. */
+      const press = (autoRepeat = false) =>
+        devtools().send("Input.dispatchKeyEvent", { type: "keyDown", text: "\r", ...key, autoRepeat });
+      const letGo = () => devtools().send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+      afterEach(letGo);
+
+      /** Enter is down, its repeats have outlasted the pause, and the button is ready again. */
+      const holdPastPause = async () => {
+        const endPause = holdPause();
+        const { device, entries } = await openTwo();
+        el().focus();
+        await press();
+        await press(true);
+        await movedOn(device, entries[0].id);
+        await press(true);
+        await isPaused();
+        endPause();
+        await isReady();
+        await press(true);
+        await press(true);
+        return { device, entries };
+      };
+
+      test("past the pause removes only the latest", async () => {
+        const { device, entries } = await holdPastPause();
+        expect(await removedIds(device)).toEqual([entries[0].id]);
+        expect(await liveNames(device)).toEqual(["Tired"]);
+        expect(document.activeElement).toBe(el());
+      });
+
+      test("then let go, pressing it again removes the one before it", async () => {
+        const { device, entries } = await holdPastPause();
+        await letGo();
+        expect(await removedIds(device)).toEqual([entries[0].id]);
+        await press();
+        await expect.poll(() => liveNames(device)).toEqual([]);
+        expect(await removedIds(device)).toEqual(entries.map((e) => e.id));
+      });
     });
 
     test("waits for a write slower than the pause", async () => {
