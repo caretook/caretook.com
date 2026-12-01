@@ -57,6 +57,7 @@ export const settings = defineNamespace("settings", {
     offline: "Needs a connection to show and edit your contact details.",
     check: "Check the highlighted fields.",
     help: "Each care group sees only what you choose on its Members page. Nothing is shared until you do.",
+    sharing: "Choose what {{group}} sees",
     phoneLabelExample: "Mobile",
     email: "Contact email",
     emailHelp: "Your sign-in email ({{email}}) stays private unless you enter it here.",

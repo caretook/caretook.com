@@ -3,6 +3,7 @@ import type { Answered } from "../account/refusedFor";
 
 import { settings } from "@caretook/data/i18n";
 import { SettingsCard, SettingsPage } from "~/components/settings";
+import { contactDetailsSaver } from "~/lib/app-shell/me";
 import { load, toActionResult } from "~/lib/core/api";
 import { contactFromForm, issuesForRows } from "~/lib/core/contactForm";
 import { formString } from "~/lib/core/form";
@@ -13,23 +14,26 @@ import { useText } from "~/lib/i18n/useText";
 import { settingsMeta } from "../settingsTitle";
 import { FOR_USER_FIELD, refusedFor } from "../account/refusedFor";
 import { ContactForm } from "./ContactForm";
+import { loadSharingGroup, SharingLink } from "./SharingLink";
 
 // `/app/settings/contact` (profiles): your phones, a contact email and an
 // address, entered once. Each care group sees only what you choose on its
 // Members page. Shared by web + native. They aren't synced (only what you
-// share is), so the page reads and saves through the API: online only.
+// share is), so the page reads and saves through the API: online only. A save also
+// keeps on this device whether there are any (it ends the contact nudge).
 
 export const meta = () => settingsMeta("contact");
 
 export async function clientLoader({ request, context }: Route.ClientLoaderArgs) {
-  const { user } = context.get(sessionContext);
+  const { db, user } = context.get(sessionContext);
+  const sharing = await loadSharingGroup(db, user.id);
   try {
     const contact = await load(request, rpc.me.contact(undefined, { context: { forUser: user.id } }));
-    return { online: true as const, userId: user.id, contact, signInEmail: user.email };
+    return { online: true as const, userId: user.id, contact, signInEmail: user.email, sharing };
   } catch (e) {
     // fetch fails with a TypeError when there's no connection.
     if (e instanceof TypeError)
-      return { online: false as const, userId: user.id, contact: null, signInEmail: user.email };
+      return { online: false as const, userId: user.id, contact: null, signInEmail: user.email, sharing };
     throw e;
   }
 }
@@ -40,12 +44,15 @@ export async function clientLoader({ request, context }: Route.ClientLoaderArgs)
  * perhaps have), nothing loads again, since that would put their details in
  * the place of what was typed.
  */
-export async function clientAction({ request }: Route.ClientActionArgs): Promise<Answered> {
+export async function clientAction({ request, context }: Route.ClientActionArgs): Promise<Answered> {
   const form = await request.formData();
   const forUser = formString(form, FOR_USER_FIELD);
   const { input, phoneRows } = contactFromForm(form);
+  const saved = contactDetailsSaver(forUser);
   try {
-    await rpc.me.updateContact(input, { context: { forUser } });
+    const contact = await rpc.me.updateContact(input, { context: { forUser } });
+    // Only for whoever this device is signed in as.
+    if (context.get(sessionContext).user.id === forUser) saved(contact.hasContactDetails);
     return { ok: true };
   } catch (e) {
     if (e instanceof TypeError) return { ok: false, error: textOf(settings)("contact.offline"), issues: [] };
@@ -61,7 +68,7 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
 
 export default function ContactSettings({ loaderData }: Route.ComponentProps) {
   const t = useText(settings);
-  const { online, userId, contact, signInEmail } = loaderData;
+  const { online, userId, contact, signInEmail, sharing } = loaderData;
   return (
     <SettingsPage
       id="contact"
@@ -70,6 +77,7 @@ export default function ContactSettings({ loaderData }: Route.ComponentProps) {
     >
       <SettingsCard>
         <p className="text-muted text-sm">{t("contact.help")}</p>
+        <SharingLink userId={userId} {...sharing} />
         {contact && <ContactForm userId={userId} contact={contact} signInEmail={signInEmail} />}
       </SettingsCard>
     </SettingsPage>
