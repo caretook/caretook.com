@@ -8,10 +8,11 @@ import type {
 } from "@caretook/data/schema";
 
 import { MEDICATION_FORMS, PROVIDER_TYPES } from "@caretook/data/schema";
+import { syncUserId } from "../sync";
 
 // What quick entry's Edit hands the usual sheets: a draft in history state
 // (never in the URL), which the add sheet and the Dose sheet start from.
-// Pure; web:unit tests it.
+// web:unit tests it.
 
 /** A symptom or vital the add sheet starts from (history state, so nothing is in the URL). */
 export type EntryDraft = {
@@ -32,8 +33,20 @@ export type DoseDraft = {
 /** The history state key both sheets read their draft from. */
 export const QUICK_ENTRY_DRAFT = "quickEntryDraft";
 
+/** Whose draft it is: history outlives a session, and the next person's Back reaches it. */
+const DRAFT_OWNER = "quickEntryDraftOwner";
+
+/** The history state that opens a draft, for the person whose copy is open. */
+export const draftState = (
+  draft: EntryDraft | DoseDraft | EventDraft | NewMedicationDraft | NewProviderDraft,
+) => ({ [QUICK_ENTRY_DRAFT]: draft, [DRAFT_OWNER]: syncUserId() });
+
+/** The state's draft, if it's the person's whose copy is open. */
 const draftOf = <T>(state: unknown): T | null =>
-  typeof state === "object" && state !== null && QUICK_ENTRY_DRAFT in state
+  typeof state === "object" &&
+  state !== null &&
+  QUICK_ENTRY_DRAFT in state &&
+  ((state as Record<string, unknown>)[DRAFT_OWNER] ?? null) === syncUserId()
     ? ((state as Record<string, unknown>)[QUICK_ENTRY_DRAFT] as T)
     : null;
 

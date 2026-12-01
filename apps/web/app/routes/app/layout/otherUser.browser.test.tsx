@@ -9,6 +9,7 @@ import { cachedSessionUser, cacheSessionUser, pageLoad, sessionContext } from "~
 import { sessionChanged } from "~/lib/auth/sessionEpoch";
 import { installTestDatabase } from "~/lib/sync";
 import { setTestDatabaseFile } from "~/lib/sync/client";
+import { holdCopy, OthersCopyError, releaseCopy } from "~/lib/sync/copyHold";
 import { openTestDatabase, syncDown } from "../../../../test/database";
 import { fx, flattenFixtures, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
 import * as layout from "./route";
@@ -54,6 +55,8 @@ const run =
     return null;
   };
 
+const OWNER_KEY = "caretook:sync-owner";
+const KEPT_KEY = "caretook:sync-kept";
 const TIMELINE = `/app/groups/${TEST_GROUP.id}/timeline`;
 
 function Page() {
@@ -178,6 +181,9 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.restoreAllMocks();
   await cleanup();
+  releaseCopy(db.powersync);
+  localStorage.removeItem(OWNER_KEY);
+  localStorage.removeItem(KEPT_KEY);
   await installTestDatabase(null);
   await db.powersync.close().catch(() => undefined);
   setTestDatabaseFile(null);
@@ -301,4 +307,97 @@ test("a page that shows nobody opens for whoever signs in, with no load", async 
   expect(ranAs).toEqual(["timeline:second"]);
   expect(load).not.toHaveBeenCalled();
   expect(document.body.hidden).toBe(false);
+});
+
+describe("another tab makes the device's file someone else's, with nothing done here", () => {
+  /** As another tab's change of the file's owner, which this one hears of. */
+  const setOwner = (owner: string) => {
+    localStorage.setItem(OWNER_KEY, owner);
+    window.dispatchEvent(new StorageEvent("storage", { key: OWNER_KEY, newValue: owner }));
+  };
+  const queued = async () => (await db.powersync.get<{ n: number }>("SELECT count(*) AS n FROM ps_crud")).n;
+  /** What a check asking the server would show: the page is still the first person's. */
+  const expectStayed = async () => {
+    await go("Go planner");
+    await expect.poll(() => ranAs).toEqual(["planner:first"]);
+    expect(load).not.toHaveBeenCalled();
+    expect(document.body.hidden).toBe(false);
+    expect(db.powersync.closed).toBe(false);
+  };
+
+  beforeEach(() => {
+    localStorage.setItem(OWNER_KEY, FIRST.id);
+    holdCopy(db.powersync, FIRST.id, () => Promise.resolve());
+  });
+
+  for (const online of [true, false])
+    test(`${online ? "online" : "offline"}: the page goes at once, asking nobody`, async () => {
+      await userEvent.fill(page.getByLabelText("Draft"), "Fictional unsaved text");
+      otherTabSignsIn();
+      if (!online) server = "offline";
+      held = new Promise(() => undefined);
+      setOwner(SECOND.id);
+      expect(document.body.hidden).toBe(true);
+      await expectLeft();
+      // Nothing of the first person's went over, nor does the file become a kept one.
+      expect(localStorage.getItem(OWNER_KEY)).toBe(SECOND.id);
+      expect(localStorage.getItem(KEPT_KEY)).toBeNull();
+      expect(ranAs).toEqual([]);
+    });
+
+  test("a write under way as it changes is refused, not queued in the second person's file", async () => {
+    otherTabSignsIn();
+    const before = await queued();
+    const close = vi.spyOn(db.powersync, "close").mockResolvedValue();
+    localStorage.setItem(OWNER_KEY, SECOND.id);
+    const write = db.powersync.execute("INSERT INTO todo (id, title) VALUES (uuid(), 'Fictional')");
+    setOwner(SECOND.id);
+    await expect(write).rejects.toBeInstanceOf(OthersCopyError);
+    await expect.poll(() => load.mock.calls).toEqual([["/app"]]);
+    expect(await queued()).toBe(before);
+    close.mockRestore();
+  });
+
+  test("from the error page, which has the frame's place", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await go("Go broken");
+    await expect.element(menuOf(FIRST)).not.toBeInTheDocument();
+    otherTabSignsIn();
+    setOwner(SECOND.id);
+    await expectLeft();
+  });
+
+  test("while it's being wiped for them the page stays: a load now could wipe it twice", async () => {
+    otherTabSignsIn();
+    setOwner(`leaving:${FIRST.id}`);
+    expect(load).not.toHaveBeenCalled();
+    expect(document.body.hidden).toBe(false);
+    setOwner(SECOND.id);
+    await expectLeft();
+  });
+
+  test("a page that shows nobody does nothing", async () => {
+    await go("Go sign-in");
+    await expect.element(page.getByRole("link", { name: "Open the app" })).toBeVisible();
+    otherTabSignsIn();
+    setOwner(SECOND.id);
+    await go("Open the app");
+    await expect.element(menuOf(SECOND)).toBeVisible();
+    expect(load).not.toHaveBeenCalled();
+    expect(document.body.hidden).toBe(false);
+  });
+
+  test("the same person signing in there: the page stays, and so does what's typed", async () => {
+    await userEvent.fill(page.getByLabelText("Draft"), "Fictional unsaved text");
+    server = { user: FIRST, session: "s2" };
+    setOwner(FIRST.id);
+    await expect.element(page.getByLabelText("Draft")).toHaveValue("Fictional unsaved text");
+    await expectStayed();
+  });
+
+  test("a sign-out there, or a single tab: the page stays until its next check", async () => {
+    localStorage.removeItem(OWNER_KEY);
+    window.dispatchEvent(new StorageEvent("storage", { key: OWNER_KEY, newValue: null }));
+    await expectStayed();
+  });
 });
