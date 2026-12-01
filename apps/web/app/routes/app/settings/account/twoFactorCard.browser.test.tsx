@@ -1,9 +1,12 @@
 import type { DeviceRoute } from "../../../../../test/device";
 
-import { describe, expect, test } from "vitest";
+import { accountSettings } from "@caretook/data/i18n";
+import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { authMessages } from "~/lib/auth/authMessages";
 import { cachedSessionUser } from "~/lib/auth/session";
+import { qrSvg } from "~/lib/core/qrSvg";
+import { textOf } from "~/lib/i18n/text";
 import * as settingsLayout from "../layout/route";
 import * as account from "./route";
 import { switchSession } from "./sessionWorld";
@@ -12,7 +15,10 @@ import { CODE_REQUIRED, TURNED_OFF, WRONG_CODE, WRONG_PASSWORD } from "./useTwoF
 import { renderWithDevice } from "../../../../../test/device";
 import { TEST_USER } from "../../../../../test/fixtures";
 
-// The two-factor card: turning it on behind the password, setup's key, link
+// The real QR maker, as a spy a test can make fail.
+vi.mock("~/lib/core/qrSvg", { spy: true });
+
+// The two-factor card: turning it on behind the password, setup's QR code, key, link
 // and code, the backup codes from the enable answer shown once, and new codes
 // and turning it off behind the password. That the server keeps setup pending
 // until a code verifies, and replaces the session, is Better Auth's.
@@ -94,6 +100,7 @@ const state = () => card().getByCss("[data-two-factor]");
 const press = (name: string) => userEvent.click(card().getByRole("button", { name, exact: true }));
 const typePassword = (password: string) => userEvent.fill(card().getByLabelText(/Your password/), password);
 const typeCode = (code: string) => userEvent.fill(card().getByLabelText(/6-digit code/), code);
+const qrCode = () => document.querySelector("[data-two-factor-qr]");
 const shownCodes = () =>
   Array.from(document.querySelectorAll("[data-backup-codes] li"), (li) => li.textContent);
 
@@ -162,6 +169,56 @@ describe("the two-factor card", () => {
     await press("Done");
     await expect.element(state()).toHaveAttribute("data-two-factor", "on");
     expect(document.querySelector("[data-backup-codes]")).toBeNull();
+  });
+
+  test("setup shows its link as a QR code, and no other step shows one", async () => {
+    const server = authServer();
+    await open(server);
+    await expect.element(state()).toHaveAttribute("data-two-factor", "off");
+    expect(qrCode()).toBeNull();
+    await press("Turn on");
+    await expect.element(state()).toHaveAttribute("data-two-factor", "password");
+    expect(qrCode()).toBeNull();
+    await typePassword(PASSWORD);
+    await press("Continue");
+
+    const image = card().getByRole("img", { name: textOf(accountSettings)("twoFactor.qrCode") });
+    await expect.element(image).toBeVisible();
+    const src = image.element().getAttribute("src") ?? "";
+    expect(decodeURIComponent(src)).toBe(`data:image/svg+xml,${await qrSvg(TOTP_URI)}`);
+    // It's drawn: the browser took the SVG as an image.
+    await expect.poll(() => (image.element() as HTMLImageElement).naturalWidth).toBeGreaterThan(0);
+    await expect.element(card().getByCss("[data-setup-key]")).toHaveTextContent(SECRET);
+    await expect.element(card().getByCss("[data-otpauth]")).toHaveAttribute("href", TOTP_URI);
+
+    await typeCode(RIGHT_CODE);
+    await press("Turn on");
+    await expect.element(state()).toHaveAttribute("data-two-factor", "codes");
+    expect(qrCode()).toBeNull();
+    await press("Done");
+    await expect.element(state()).toHaveAttribute("data-two-factor", "on");
+    expect(qrCode()).toBeNull();
+  });
+
+  test("a QR code that can't load leaves the link, the key and the code box", async () => {
+    vi.mocked(qrSvg).mockClear().mockRejectedValueOnce(new Error("didn't load"));
+    await open(authServer());
+    await press("Turn on");
+    await typePassword(PASSWORD);
+    await press("Continue");
+    await expect.element(card().getByCss("[data-setup-key]")).toHaveTextContent(SECRET);
+    await expect.poll(() => vi.mocked(qrSvg).mock.calls.length).toBe(1);
+    // The space kept for the image goes too: the form starts with its words.
+    await expect
+      .poll(() => document.querySelector("[data-otpauth]")?.closest("form")?.firstElementChild?.tagName)
+      .toBe("P");
+    expect(qrCode()).toBeNull();
+    expect(window.optionalChunks).toBe(0);
+    await expect.element(card().getByCss("[data-otpauth]")).toHaveAttribute("href", TOTP_URI);
+    await typeCode(RIGHT_CODE);
+    await press("Turn on");
+    await expect.element(card().getByText(BACKUP_CODES_HELP)).toBeVisible();
+    expect(shownCodes()).toEqual(SETUP_CODES);
   });
 
   test("on: new backup codes and turning off each need the password; off returns to off", async () => {

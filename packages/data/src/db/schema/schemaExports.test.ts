@@ -575,6 +575,7 @@ const SCHEMA_EXPORTS = [
   "splitQuickEntry",
   "staffCan",
   "staffCapabilities",
+  "staffDeleteAccountZSchema",
   "staffReasonZSchema",
   "stoppedText",
   "storedOrDefault",

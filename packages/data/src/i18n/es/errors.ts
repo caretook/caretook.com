@@ -31,6 +31,7 @@ export default {
         emailMismatch: "Usa el correo al que se envió la invitación",
         accountExists: "Ya existe una cuenta con este correo. Inicia sesión.",
         weakPassword: "Usa al menos 12 caracteres",
+        breachedPassword: "Esta contraseña apareció en una filtración de datos. Elige otra.",
       },
       calendarSettingService: {
         notMember: "No encontramos el grupo de cuidado",

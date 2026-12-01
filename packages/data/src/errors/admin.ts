@@ -68,6 +68,25 @@ export const ADMIN_ERRORS = {
     message: "That account is disabled. Re-enable it first.",
     statusCode: 409,
   },
+  "staffDeletionService:staffAccount": {
+    message: "That's a staff account. Remove its staff role first.",
+    statusCode: 409,
+  },
+  "staffDeletionService:wrongEmail": {
+    message: "Type the account's email to delete it",
+    statusCode: 400,
+  },
+  "staffDeletionService:notDeleted": {
+    message: "That account hasn't been deleted",
+    statusCode: 409,
+  },
+  "staffDeletionService:tryAgain": {
+    message: "Someone was changing the same records, so nothing was deleted. Run it again.",
+    statusCode: 409,
+  },
+  "staffDeletionService:db": {
+    message: "Failed to read whether the account was deleted",
+  },
   "groupAdminService:notFound": {
     message: "Care group not found",
     statusCode: 404,
