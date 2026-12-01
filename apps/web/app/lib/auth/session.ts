@@ -67,7 +67,18 @@ const cachedUser = (): SessionUser | null => {
 };
 
 /** Storage unavailable: offline starts go to sign-in instead (so too for `confirmNow`). */
-const cacheUser = (user: SessionUser) => writeItem(USER_KEY, JSON.stringify(user));
+const cacheUser = (user: SessionUser) => {
+  writeItem(USER_KEY, JSON.stringify(user));
+  for (const listener of userListeners) listener();
+};
+
+const userListeners = new Set<() => void>();
+
+/** Call `listener` each time this page caches the signed-in user; returns the unsubscribe. */
+export const onSessionUser = (listener: () => void) => {
+  userListeners.add(listener);
+  return () => void userListeners.delete(listener);
+};
 
 const CONFIRMED_PREFIX = "caretook:session-confirmed:";
 
