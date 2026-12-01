@@ -2,7 +2,7 @@ import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
 import type { ProtectedField } from "../core/columns";
 
 import { sql } from "drizzle-orm";
-import { check, foreignKey, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, foreignKey, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { uuidV5 } from "../../../domain/core/uuidV5";
 import { audits, enumCheck, timestamps } from "../core/columns";
@@ -51,6 +51,8 @@ export const timelineEntryMemberSchema = pgTable(
     userId: uuid("user_id"),
     // '' once its entry was deleted.
     name: text("name"),
+    // Whether the member took the role themselves.
+    claimed: boolean("claimed").notNull().default(false),
     ...timestamps,
     ...audits,
   },

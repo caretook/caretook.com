@@ -99,4 +99,20 @@ export const TIMELINE_ERRORS = {
     message: "Couldn't remove the blank names",
     statusCode: 500,
   },
+  "entryNeedService:invalid": {
+    message: "The need on the event is invalid",
+    statusCode: 400,
+  },
+  "entryNeedService:entryNotFound": {
+    message: "That event is gone. It may have been deleted.",
+    statusCode: 404,
+  },
+  "entryNeedService:wrongRole": {
+    message: "That role can't be needed on this kind of entry",
+    statusCode: 400,
+  },
+  "entryNeedService:immutable": {
+    message: "A need's event must be in its care group",
+    statusCode: 400,
+  },
 } as const;
