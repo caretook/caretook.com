@@ -15,12 +15,16 @@ import {
   passMoved,
   passMovedId,
   passNameTaken,
+  passOtherSlotsIssue,
   PASS_REWRITE_METADATA,
+  passTimingZSchema,
+  sameSchedule,
   scheduleHasPass,
   sortPasses,
   TOO_MANY_PASSES_MESSAGE,
   withoutPass,
 } from "@caretook/data/schema";
+import { timeInZone } from "@caretook/data/domain";
 import { eq, sql } from "drizzle-orm";
 import { useMemo } from "react";
 import { useLiveQuery } from "../sync/index";
@@ -28,6 +32,7 @@ import { recipientQuery, toMedications } from "./medications.sync";
 import { toPassTiming } from "./passTiming";
 import { medicationPasses, medications, timelineEntries } from "../sync/schema";
 import { refuse, invalid } from "../core/api";
+import { changedColumns } from "../core/changedColumns";
 import { canWrite, forbidden, fromLocalTimestamp, nowTimestamp, readRows } from "../timeline/timeline.sync";
 
 // The group's medication passes (Morning, Evening…) on this device: local
@@ -35,7 +40,7 @@ import { canWrite, forbidden, fromLocalTimestamp, nowTimestamp, readRows } from 
 // role and the pass rules (medicationPass.ts), like medications.ts. Each
 // write is one local transaction, uploaded in order, where
 // medicationPassService repeats it idempotently:
-// - a retime writes its `passMoved` timeline entry (same id as the server's);
+// - a retime or a timing change writes its `passMoved` timeline entry (same id as the server's);
 // - a delete turns the pass into a time of its own in every schedule naming
 //   it (no change entries), each rewrite flagged (`PASS_REWRITE_METADATA`) so
 //   the server keeps its own rewrite over this device's possibly stale copy.
@@ -133,20 +138,44 @@ const groupPasses = async (db: SyncDb, groupId: string) =>
 const livePass = async (db: SyncDb, id: string) => {
   const [row] = await readRows<PassRow>(db, passQuery(id));
   const pass = row ? toPass(row) : null;
-  return pass && !pass.deletedAt ? pass : null;
+  return row && pass && !pass.deletedAt ? { row, pass } : null;
 };
 
-/** Add a pass (a name and a time) at the end of the list. Writers only; the name must be free. */
+/** A timing as its column holds it: JSON text, or null at a clock time. */
+const timingText = (timing: PassTiming | undefined) => (timing ? JSON.stringify(timing) : null);
+
+const sameTiming = (a: PassTiming, b: PassTiming) => (a && b ? sameSchedule(a, b) : !a && !b);
+
+/** What a new pass is made of: a name, and a time or an interval (whose `time` is its first dose's). */
+export type NewPassInput = Pick<MedicationPassContentInput, "name" | "timing"> &
+  Partial<Pick<MedicationPassContentInput, "time">>;
+
+/**
+ * An interval's clock time: its first dose's, in the recipient's zone. Any
+ * time does for a timing that can't be read, which the save refuses anyway:
+ * its own issues are then the only ones.
+ */
+const firstDoseTime = (timing: unknown, timeZone: string) => {
+  const read = passTimingZSchema.safeParse(timing);
+  return read.data ? timeInZone(new Date(read.data.startsAt), timeZone) : "00:00";
+};
+
+/** Add a pass (a name, and a time or an interval) at the end of the list. Writers only; the name must be free. */
 export const createPass = async (
   db: SyncDb,
   groupId: string,
-  input: Pick<MedicationPassContentInput, "name" | "time">,
+  input: NewPassInput,
 ): Promise<PassWriteResult> => {
   if (!(await canWrite(db, groupId))) return forbidden as Refusal;
   const [recipient] = await readRows<RecipientRow>(db, recipientQuery(groupId));
   if (!recipient) return refuse("This care group has no care recipient yet");
   const passes = await groupPasses(db, groupId);
-  const parsed = medicationPassContentZSchema.safeParse({ ...input, sortOrder: nextSortOrder(passes) });
+  const time = input.timing ? firstDoseTime(input.timing, recipient.time_zone ?? "UTC") : input.time;
+  const parsed = medicationPassContentZSchema.safeParse({
+    ...input,
+    time,
+    sortOrder: nextSortOrder(passes),
+  });
   if (!parsed.success) return invalid("The med time is invalid", parsed.error);
   if (passNameTaken(passes, parsed.data.name)) return nameTaken;
   if (!canAddPass(passes)) return refuse(TOO_MANY_PASSES_MESSAGE);
@@ -158,7 +187,7 @@ export const createPass = async (
     groupId,
     recipientId: recipient.id,
     ...parsed.data,
-    timing: parsed.data.timing ? JSON.stringify(parsed.data.timing) : null,
+    timing: timingText(parsed.data.timing),
     deletedAt: null,
     createdAt: now,
     updatedAt: now,
@@ -169,17 +198,21 @@ export const createPass = async (
 };
 
 /**
- * Rename or retime a pass. A new time moves every medication in it (they
- * name the pass) and writes one `passMoved` entry on the timeline, in the
- * same transaction, with the id the server derives for the same save.
+ * Rename or retime a pass: its time, or its timing (null: at a clock time). A
+ * new time or timing moves every medication in it (they name the pass) and
+ * writes one `passMoved` entry on the timeline, in the same transaction, with
+ * the id the server derives for the same save. A change to an interval is
+ * refused while a medication in the pass, of any status, has another slot.
+ * Only what changed is written; a save that changes nothing writes nothing.
  */
 export const updatePass = async (
   db: SyncDb,
   id: string,
-  patch: Partial<Pick<MedicationPassContentInput, "name" | "time">>,
+  patch: Partial<Pick<MedicationPassContentInput, "name" | "time" | "timing">>,
 ): Promise<PassWriteResult> => {
-  const existing = await livePass(db, id);
-  if (!existing) return passMissing;
+  const live = await livePass(db, id);
+  if (!live) return passMissing;
+  const { row, pass: existing } = live;
   if (!(await canWrite(db, existing.groupId))) return forbidden as Refusal;
   const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
   const merged = medicationPassContentZSchema.safeParse({ ...existing, ...defined });
@@ -187,8 +220,21 @@ export const updatePass = async (
   const passes = await groupPasses(db, existing.groupId);
   if (passNameTaken(passes, merged.data.name, id)) return nameTaken;
 
-  const now = nowTimestamp();
   const meds = toMedications(await readRows<MedicationRow>(db, groupMedicationsQuery(existing.groupId)));
+  const timing = merged.data.timing ?? null;
+  const retimed = !sameTiming(existing.timing, timing);
+  const mixed = retimed && timing ? passOtherSlotsIssue(meds, id) : null;
+  if (mixed) return refuse(mixed.message, [mixed]);
+
+  // An unchanged timing keeps its stored text, one this build can't read too.
+  const changed = changedColumns(
+    row,
+    { name: merged.data.name, time: merged.data.time, timing: retimed ? timingText(timing) : row.timing },
+    ["timing"],
+  );
+  if (!Object.keys(changed).length) return { ok: true, id };
+
+  const now = nowTimestamp();
   const moved = passMoved(
     existing,
     { ...merged.data, id },
@@ -198,7 +244,7 @@ export const updatePass = async (
   await db.drizzle.transaction(async (tx) => {
     await tx
       .update(medicationPasses)
-      .set({ name: merged.data.name, time: merged.data.time, updatedAt: now, updatedBy: db.userId })
+      .set({ ...changed, updatedAt: now, updatedBy: db.userId })
       .where(eq(medicationPasses.id, id));
     if (moved)
       await tx.insert(timelineEntries).values({
@@ -229,7 +275,7 @@ export const updatePass = async (
  * (its delete rewrites the schedules it holds, B-1006).
  */
 export const removePass = async (db: SyncDb, id: string): Promise<ActionResult> => {
-  const existing = await livePass(db, id);
+  const existing = (await livePass(db, id))?.pass;
   if (!existing) return { ok: true };
   if (!(await canWrite(db, existing.groupId))) return forbidden;
   const meds = toMedications(await readRows<MedicationRow>(db, groupMedicationsQuery(existing.groupId)));

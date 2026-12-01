@@ -204,11 +204,59 @@ describe("an interval slot's moment", () => {
         slot: "08:00",
       },
     );
-    expect(options[0]).toMatchObject({ value: `${A}@08:00`, slotAt: AT });
+    expect(options[0]).toMatchObject({ value: `${A}@08:00@${AT}`, slotAt: AT });
     expect(options[1]).toMatchObject({ value: A, slotAt: null });
-    expect(doseFromForm(form({ medicationId: `${A}@08:00`, status: "given", slotAt: AT })).slotAt).toBe(AT);
+    expect(parseDoseOption(options[0]!.value)).toEqual({ medicationId: A, slot: "08:00" });
+    const posted = form({ medicationId: options[0]!.value, status: "given", slotAt: AT });
+    expect(doseFromForm(posted)).toMatchObject({ medicationId: A, scheduledFor: "08:00", slotAt: AT });
     // Without a slot, no moment.
     expect(doseFromForm(form({ medicationId: A, status: "given", slotAt: AT }))).not.toHaveProperty("slotAt");
+  });
+
+  // Every 24 hours from due: at 9:00, yesterday's 10:00 is overdue and today's is still to come.
+  const daily = { type: "interval", everyMinutes: 1440, from: "due", startsAt: "2026-11-16T10:00:00.000Z" };
+  const at10 = (day: string, state: DoseSlot["state"]) =>
+    ({
+      medication: { id: A, schedule: daily },
+      time: "10:00",
+      passId: null,
+      amount: null,
+      state,
+      at: `2026-11-${day}T10:00:00.000Z`,
+    }) as unknown as DoseSlot;
+  const asked = (slots: DoseSlot[], shown?: ReadonlySet<string>) => {
+    const { options, initial } = doseSheetOptions(
+      choices,
+      { slots },
+      { medicationId: A, slot: "10:00" },
+      shown,
+    );
+    return { values: options.filter((o) => o.slot).map((o) => [o.value, o.slotAt]), initial };
+  };
+  const option = (day: string) => {
+    const at = `2026-11-${day}T10:00:00.000Z`;
+    return [`${A}@10:00@${at}`, at];
+  };
+
+  it("makes two open slots at one clock time two choices, starting on the overdue one", () => {
+    const both = [at10("17", "overdue"), at10("18", "upcoming")];
+    expect(asked(both)).toEqual({ values: [option("17"), option("18")], initial: option("17")[0] });
+    // Whichever comes first, and though its round is shown above.
+    const swapped = [...both].reverse();
+    expect(asked(swapped, new Set(both.map((s) => passKeyOf(s))))).toEqual({
+      values: [option("18"), option("17")],
+      initial: option("17")[0],
+    });
+  });
+
+  it("starts on the first when none is due, and offers the answered one only when none is open", () => {
+    const given = at10("17", "given");
+    expect(asked([given, at10("18", "upcoming")])).toEqual({
+      values: [option("18")],
+      initial: option("18")[0],
+    });
+    expect(asked([given])).toEqual({ values: [option("17")], initial: option("17")[0] });
+    expect(asked([])).toEqual({ values: [[`${A}@10:00`, null]], initial: `${A}@10:00` });
   });
 
   it("is left out for a clock slot", () => {
@@ -339,8 +387,8 @@ describe("the rounds of a Med time", () => {
     it("leaves out a shown round's due slots and keeps another round's of the same Med time", () => {
       const slots = [...comfort(6, "overdue"), ...comfort(10, "due")];
       expect(dueOptions(slots, [key(6)])).toMatchObject([
-        { value: `${A}@10:00`, passId: COMFORT, slotAt: "2026-11-18T10:00:00.000Z" },
-        { value: `${B}@10:00`, passId: COMFORT, slotAt: "2026-11-18T10:00:00.000Z" },
+        { value: `${A}@10:00@2026-11-18T10:00:00.000Z`, passId: COMFORT, slotAt: "2026-11-18T10:00:00.000Z" },
+        { value: `${B}@10:00@2026-11-18T10:00:00.000Z`, passId: COMFORT, slotAt: "2026-11-18T10:00:00.000Z" },
       ]);
       expect(dueOptions(slots, [key(6), key(10)])).toEqual([]);
     });

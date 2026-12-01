@@ -1,4 +1,4 @@
-import type { DueDose, DueMedication } from "@caretook/data/schema";
+import type { DueDose, DueMedication, MedicationSchedule, PassLike } from "@caretook/data/schema";
 
 import { dueDoses, medicationContentZSchema } from "@caretook/data/schema";
 import { zonedInstant } from "@caretook/data/domain";
@@ -11,6 +11,7 @@ import {
   medicationFromForm,
   nextDoseDefault,
   passAmountField,
+  passIntervalAnchors,
   zonedInputValue,
 } from "./medicationFormData";
 
@@ -426,6 +427,175 @@ describe("every few hours", () => {
         lastAnswerAt: null,
         nextAt: null,
       });
+    });
+  });
+
+  describe("a Med time's Next dose at default", () => {
+    const DAY = "2027-06-09";
+    const COMFORT = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b9d1003";
+    const LOG = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b9d2001";
+    const IDS = ["a", "b", "c"];
+    const iso = (time: string, day = DAY) => at(day, time).toISOString();
+    const every4 = (from: "due" | "given", startsAt = iso("06:00")): PassLike => ({
+      id: COMFORT,
+      name: "Comfort",
+      time: "06:00",
+      timing: { type: "interval", everyMinutes: 240, from, startsAt },
+      sortOrder: 0,
+    });
+    const CLOCK: PassLike = { id: COMFORT, name: "Comfort", time: "08:00", timing: null, sortOrder: 0 };
+    const IN: MedicationSchedule = { type: "scheduled", slots: [{ passId: COMFORT }] };
+    const med = (id: string): DueMedication => ({
+      id,
+      name: id,
+      strength: null,
+      dose: "1 tablet",
+      status: "current",
+      deletedAt: null,
+      schedule: IN,
+    });
+    const dose = (
+      medicationId: string,
+      occurredAt: string,
+      details: Partial<DueDose["details"]> = {},
+    ): DueDose => ({
+      id: `${medicationId} ${occurredAt}`,
+      occurredAt,
+      details: { medicationId, status: "given", ...details },
+    });
+    const named = (medicationId: string, time: string, scheduledFor: string, day = DAY) =>
+      dose(medicationId, iso(time, day), { passId: COMFORT, scheduledFor });
+    const anchorsOf = ({
+      pass,
+      doses = [],
+      lastAnswers = [],
+      now = at(DAY, "11:00"),
+      ids = IDS,
+    }: {
+      pass: PassLike;
+      doses?: DueDose[];
+      lastAnswers?: DueDose[];
+      now?: Date;
+      ids?: string[];
+    }) =>
+      passIntervalAnchors({
+        due: dueDoses({ medications: ids.map(med), passes: [pass], doses, lastAnswers, now, timeZone: LA }),
+        lastAnswers,
+        passId: COMFORT,
+        medicationIds: ids,
+        passes: [pass],
+        now,
+      });
+
+    it("reads the last due time over two medications' slots, and the round due now", () => {
+      const doses = [named("a", "06:05", "06:00"), named("b", "06:10", "06:00")];
+      expect(anchorsOf({ pass: every4("due"), doses, ids: ["a", "b"] })).toEqual({
+        lastDueAt: iso("10:00"),
+        lastAnswerAt: iso("06:05"),
+        nextAt: iso("10:00"),
+      });
+    });
+
+    it("a round of three doses counts from its earliest", () => {
+      const doses = [
+        named("c", "06:40", "06:00"),
+        named("a", "06:05", "06:00"),
+        named("b", "06:20", "06:00"),
+      ];
+      const anchors = anchorsOf({ pass: every4("given"), doses });
+      expect(anchors.lastAnswerAt).toBe(iso("06:05"));
+      expect(anchors.nextAt).toBe(iso("10:05"));
+    });
+
+    it("an earlier round's late dose doesn't win over the latest round", () => {
+      const doses = [
+        named("a", "06:00", "06:00"),
+        named("a", "08:30", "10:00"),
+        // Named for the 06:00 round, after the 10:00 one was given early.
+        named("b", "09:00", "06:00"),
+      ];
+      const pass = every4("given");
+      const due = dueDoses({
+        medications: ["a", "b"].map(med),
+        passes: [pass],
+        doses,
+        lastAnswers: [],
+        now: at(DAY, "11:00"),
+        timeZone: LA,
+      });
+      expect(
+        due.matched.find((s) => s.medication.id === "b" && s.at === iso("06:00"))?.dose?.occurredAt,
+      ).toBe(iso("09:00"));
+      expect(anchorsOf({ pass, doses, ids: ["a", "b"] }).lastAnswerAt).toBe(iso("08:30"));
+    });
+
+    const OLD = "2027-06-01";
+
+    it("with only a last answer from before yesterday, its round's earliest dose by passLogId", () => {
+      const inLog = (medicationId: string, time: string) =>
+        dose(medicationId, iso(time, OLD), { passId: COMFORT, scheduledFor: "06:00", passLogId: LOG });
+      const lastAnswers = [
+        named("a", "06:01", "06:00", OLD),
+        inLog("a", "06:05"),
+        inLog("b", "06:20"),
+        inLog("c", "06:30"),
+      ];
+      const pass = every4("due");
+      expect(anchorsOf({ pass, lastAnswers }).lastAnswerAt).toBe(iso("06:05", OLD));
+      // Another Med time's medication isn't read.
+      expect(anchorsOf({ pass, lastAnswers, ids: ["b", "c"] }).lastAnswerAt).toBe(iso("06:20", OLD));
+    });
+
+    it("and without one, by its Med time and time, within the interval's window", () => {
+      const lastAnswers = [
+        // The day before's round at the same time, and the earlier round of the same day.
+        named("a", "10:00", "10:00", "2027-05-31"),
+        named("b", "08:50", "06:00", OLD),
+        named("a", "10:05", "10:00", OLD),
+        named("b", "10:20", "10:00", OLD),
+      ];
+      expect(anchorsOf({ pass: every4("due"), lastAnswers }).lastAnswerAt).toBe(iso("10:05", OLD));
+      // For a clock Med time the round is the day's, however far apart.
+      const days = [
+        named("a", "09:30", "08:00", "2027-05-31"),
+        named("a", "07:30", "08:00", OLD),
+        named("b", "12:30", "08:00", OLD),
+      ];
+      expect(anchorsOf({ pass: CLOCK, lastAnswers: days }).lastAnswerAt).toBe(iso("07:30", OLD));
+    });
+
+    it("a clock Med time's last due time and last answer, for a first change", () => {
+      const doses = [named("a", "08:10", "08:00"), named("b", "08:30", "08:00")];
+      expect(anchorsOf({ pass: CLOCK, doses })).toEqual({
+        lastDueAt: iso("08:00"),
+        lastAnswerAt: iso("08:10"),
+        nextAt: null,
+      });
+      // Before today's, yesterday's are the last.
+      const yesterday = [named("a", "08:20", "08:00", "2027-06-08")];
+      expect(anchorsOf({ pass: CLOCK, doses: yesterday, now: at(DAY, "07:00") })).toEqual({
+        lastDueAt: iso("08:00", "2027-06-08"),
+        lastAnswerAt: iso("08:20", "2027-06-08"),
+        nextAt: null,
+      });
+    });
+
+    it("nothing given or due gives nulls, so Next dose at is now", () => {
+      const now = at(DAY, "11:00");
+      const anchors = anchorsOf({ pass: every4("given"), ids: [], now });
+      expect(anchors).toEqual({ lastDueAt: null, lastAnswerAt: null, nextAt: null });
+      for (const from of ["due", "given"] as const)
+        expect(nextDoseDefault({ from, everyMinutes: 240, anchors, now })).toBe(now.toISOString());
+    });
+
+    it("tomorrow's round is the next one once today's are done", () => {
+      const doses = IDS.map((id) => named(id, "22:00", "22:00"));
+      const anchors = anchorsOf({
+        pass: every4("due", iso("22:00")),
+        doses,
+        now: at(DAY, "22:10"),
+      });
+      expect(anchors.nextAt).toBe(iso("02:00", "2027-06-10"));
     });
   });
 });

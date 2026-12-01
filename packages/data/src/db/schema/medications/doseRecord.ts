@@ -4,10 +4,11 @@ import type { ScheduleChange } from "./scheduleHistory";
 
 import { z } from "zod";
 import { addDays } from "../../../domain/core/entryTiming";
-import { startOfDay } from "../../../domain/core/zonedDay";
-import { doseSlotsBetween } from "./dueDoses";
-import { duePasses } from "./duePasses";
+import { dayInZone, startOfDay } from "../../../domain/core/zonedDay";
+import { doseSlotsBetween, dueDoses, isIntervalPassSlot } from "./dueDoses";
+import { duePasses, passKeyOf } from "./duePasses";
 import { DOSE_STATUSES, MEDICATION_LIMITS, scheduleTimeZSchema } from "./medication";
+import { scheduleHistory } from "./scheduleHistory";
 
 // The dose record (the connector's `past_doses`): each past day's rounds with
 // every slot's state and the dose that answered it, the shape of the printed
@@ -193,5 +194,216 @@ export function sheetDoseOutcomes({
       };
     if (new Date(slot.at).getTime() > now.getTime()) return { outcome: "notYet", slot };
     return { outcome: "add", slot };
+  });
+}
+
+/** A mark's outcome with where its dose goes: `sheetDosePlan`. */
+export type SheetDosePlanned =
+  | Exclude<SheetDoseOutcome, { outcome: "add" }>
+  /** The dose is recorded at `occurredAt` (ISO 8601). */
+  | { outcome: "add"; slot: DoseSlot; occurredAt: string }
+  /** No dose for the slot would answer it without moving or repeating another: nothing to write. */
+  | { outcome: "cantPlace"; slot: DoseSlot };
+
+const DAY = 86_400_000;
+
+/** Whole days from `a` to `b`, both "YYYY-MM-DD". */
+const daysBetween = (a: string, b: string) =>
+  Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY);
+
+const slotsOf = (record: DoseRecord) => record.days.flatMap((d) => d.rounds.flatMap((r) => r.slots));
+
+/** A slot's round: a clock pass's key is every day's, so with its day. */
+const roundKey = (slot: DoseSlot) => `${passKeyOf(slot)}|${slot.day}`;
+
+/** A slot's medication and moment. */
+const momentKey = (slot: DoseSlot) => `${slot.medication.id}|${slot.at}`;
+
+/** The slots as the record reads them, and as `dueDoses` does. */
+type Readings = { wide: DoseSlot[]; due: DoseSlot[] };
+
+/** Each medication and moment with the dose ids of the slots there ("" for none): an interval rejoined has two. */
+const dosesAt = (slots: readonly DoseSlot[]) => {
+  const byKey = new Map<string, string[]>();
+  for (const slot of slots) {
+    const key = momentKey(slot);
+    byKey.set(key, [...(byKey.get(key) ?? []), slot.dose?.id ?? ""]);
+  }
+  return byKey;
+};
+
+/** Whether `dose` answers `slot`, with no other slot of its medication at that minute left for a mark to name. */
+const answers = (slot: DoseSlot, dose: DueDose, after: readonly DoseSlot[]) => {
+  const same = after.filter(
+    (s) => s.medication.id === slot.medication.id && minuteOf(s.at) === minuteOf(slot.at),
+  );
+  return same.some((s) => s.at === slot.at && s.dose?.id === dose.id) && same.every((s) => s.dose);
+};
+
+/** The slots of `slots` that `others` has none for (the same medication, moment and dose, or none). */
+const without = (slots: readonly DoseSlot[], others: readonly DoseSlot[]) => {
+  const left = dosesAt(others);
+  return slots.filter((s) => {
+    const there = left.get(momentKey(s)) ?? [];
+    const i = there.indexOf(s.dose?.id ?? "");
+    if (i >= 0) there.splice(i, 1);
+    return i < 0;
+  });
+};
+
+/** Whether every slot is still there with the dose it had (or still none), but the undosed ones of `slot`'s round. */
+const unmoved = (slot: DoseSlot, before: readonly DoseSlot[], after: readonly DoseSlot[]) =>
+  without(before, after).every((s) => !s.dose && roundKey(s) === roundKey(slot));
+
+/**
+ * Whether a new open slot takes an answered one's name (the same day and time,
+ * at its minute or earlier): a mark for the answered one, sent again, would find it.
+ */
+const takesName = (before: readonly DoseSlot[], after: readonly DoseSlot[]) => {
+  const nameOf = (s: DoseSlot) => markKey(s.medication.id, s.day, s.time);
+  return without(after, before).some(
+    (open) =>
+      !open.dose &&
+      after.some((s) => s.dose && nameOf(s) === nameOf(open) && minuteOf(open.at) <= minuteOf(s.at)),
+  );
+};
+
+/**
+ * `sheetDoseOutcomes` with where each dose to add goes, so a past dose never
+ * moves the next round and a repeat of the sheet never adds it twice. A
+ * medication that was ever on an interval has its dose added only when the
+ * record, read again with it (and the doses added by the marks before it),
+ * makes it that slot's answer and leaves every other slot as it was: through
+ * the day after `now`'s, so past the marks' days too, and as `dueDoses` reads
+ * it. Nor may a round it opens take the name of a slot already answered. Else
+ * it's `cantPlace`.
+ *
+ * Its time is the slot's, but in a from-given interval pass's round someone
+ * answered later, that earliest answer's. A medication never on an interval
+ * keeps its slot's time, unchecked.
+ */
+export function sheetDosePlan({
+  record: input,
+  doses,
+  marks,
+  earliestDay,
+}: {
+  /** The record the marks are read against (the marks' days), its doses apart. */
+  record: Omit<DoseRecordInput, "doses">;
+  /** Live doses, as `doseRecord`'s. */
+  doses: readonly DueDose[];
+  marks: readonly Pick<SheetDoseMark, "medicationId" | "day" | "time" | "at" | "status">[];
+  /** The first day a mark may name, "YYYY-MM-DD". */
+  earliestDay: string;
+}): SheetDosePlanned[] {
+  const { medications, passes, changes, now, timeZone, from } = input;
+  const outcomes = sheetDoseOutcomes({ record: doseRecord({ ...input, doses }), marks, now, earliestDay });
+
+  const intervals = new Map(
+    medications.map((medication) => [
+      medication.id,
+      scheduleHistory({ medication, passes, changes, timeZone }).intervalsBetween(-Infinity, Infinity),
+    ]),
+  );
+  // Passes ever from given: only these share their rounds, so only their doses move one another's slots.
+  const sharing = new Set(
+    [...intervals.values()].flatMap((spans) =>
+      spans.flatMap(({ rule }) => (rule.from === "given" ? (rule.passId ?? []) : [])),
+    ),
+  );
+  const passesOf = (id: string) =>
+    (intervals.get(id) ?? []).flatMap(({ rule: { passId } }) =>
+      passId && sharing.has(passId) ? passId : [],
+    );
+  /**
+   * The medications a slot is read with: its own, and any that was ever in a
+   * pass that shared its rounds with one of them, as such a round is read over
+   * all its doses.
+   */
+  const readWith = (slot: DoseSlot) => {
+    const ids = new Set([slot.medication.id]);
+    const shared = new Set(passesOf(slot.medication.id));
+    for (let size = 0; size < ids.size;) {
+      size = ids.size;
+      for (const { id } of medications) {
+        const own = passesOf(id);
+        if (!own.some((p) => shared.has(p))) continue;
+        ids.add(id);
+        own.forEach((p) => shared.add(p));
+      }
+    }
+    return medications.filter((m) => ids.has(m.id));
+  };
+  const today = dayInZone(now, timeZone);
+  const wideDays = daysBetween(from, today) + 2;
+  const yesterdayMs = startOfDay(addDays(today, -1), timeZone).getTime();
+  const isBefore = (d: DueDose) => new Date(d.occurredAt).getTime() < yesterdayMs;
+  const readings = (read: readonly DueMedication[], given: readonly DueDose[]): Readings => ({
+    wide: slotsOf(doseRecord({ ...input, medications: read, doses: given, days: wideDays })),
+    due: dueDoses({
+      medications: read,
+      passes,
+      changes,
+      doses: given.filter((d) => !isBefore(d)),
+      lastAnswers: given.filter(isBefore),
+      now,
+      timeZone,
+    }).matched,
+  });
+
+  const placed: DueDose[] = [...doses];
+  // Each set of medications (no two overlap) as read with the doses so far.
+  const read = new Map<string, Readings>();
+  return outcomes.map((outcome, i): SheetDosePlanned => {
+    if (outcome.outcome !== "add") return outcome;
+    const { slot } = outcome;
+    if (!intervals.get(slot.medication.id)?.length) return { ...outcome, occurredAt: slot.at };
+
+    const meds = readWith(slot);
+    const readIds = new Set(meds.map((m) => m.id));
+    const key = [...readIds].join();
+    const before = read.get(key) ?? readings(meds, placed);
+    read.set(key, before);
+    const { schedule } = slot.medication;
+    const followsRound =
+      isIntervalPassSlot(slot) && schedule.type === "interval" && schedule.from === "given";
+    const answered = followsRound
+      ? before.wide.flatMap((s) =>
+          s.dose && roundKey(s) === roundKey(slot) ? [new Date(s.dose.occurredAt).getTime()] : [],
+        )
+      : [];
+    const slotMs = new Date(slot.at).getTime();
+    const ms = answered.length ? Math.max(slotMs, Math.min(...answered)) : slotMs;
+    if (ms > now.getTime()) return { outcome: "cantPlace", slot };
+
+    const occurredAt = new Date(ms).toISOString();
+    const dose = (id: string): DueDose => ({
+      id,
+      occurredAt,
+      details: {
+        medicationId: slot.medication.id,
+        status: marks[i]!.status,
+        scheduledFor: slot.time,
+        passId: slot.passId,
+      },
+    });
+    // Doses at one moment are read in id order, and its id isn't known here: both ends.
+    const tied = placed.filter((d) => new Date(d.occurredAt).getTime() === ms);
+    const last = `${tied.length ? "\uffff" : ""}sheet:${i}`;
+    const ids = tied.some((d) => readIds.has(d.details.medicationId)) ? [` sheet:${i}`, last] : [last];
+    let after = before;
+    const fits = ids.every((id) => {
+      after = readings(meds, [...placed, dose(id)]);
+      return (
+        answers(slot, dose(id), after.wide) &&
+        unmoved(slot, before.wide, after.wide) &&
+        unmoved(slot, before.due, after.due) &&
+        !takesName(before.wide, after.wide)
+      );
+    });
+    if (!fits) return { outcome: "cantPlace", slot };
+    placed.push(dose(last));
+    read.set(key, after);
+    return { outcome: "add", slot, occurredAt };
   });
 }

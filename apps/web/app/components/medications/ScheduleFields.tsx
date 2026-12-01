@@ -183,7 +183,8 @@ export function ScheduleFields({
         </>
       ) : type === "interval" ? (
         <IntervalFields
-          initial={initial}
+          initial={initial?.type === "interval" ? initial : null}
+          issuePath="schedule"
           anchors={intervalAnchors}
           zone={zone}
           zoneNote={zoneNote}
