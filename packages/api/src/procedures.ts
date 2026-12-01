@@ -21,7 +21,9 @@ export type LazyAuthUser = {
 
 /**
  * Memoise `lookup` for one request (B-140). Public procedures don't call
- * it (but `invite.preview` for a used-up link: `optionalAuthUser`); authed ones resolve it once, staff ones once with `live`. A live
+ * it (but two through `optionalAuthUser`: `invite.preview` for a used-up link, and
+ * `invite.decline` naming whom the page was shown to); authed ones resolve it
+ * once, staff ones once with `live`. A live
  * answer also stands for a cached one.
  */
 export const lazyAuthUser = (lookup: AuthUserLookup): LazyAuthUser => {
@@ -71,7 +73,7 @@ const resolveAuthUser = async (context: ApiContext, live: boolean) =>
 
 /**
  * The caller if signed in, else null, for a public procedure whose answer
- * differs for one person (`invite.preview`). Call it only when needed.
+ * differs for one person (`invite.preview`, `invite.decline`). Call it only when needed.
  */
 export const optionalAuthUser = (context: ApiContext) => resolveAuthUser(context, false);
 

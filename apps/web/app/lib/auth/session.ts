@@ -183,7 +183,8 @@ const getSession = async () => {
  * (`pendingSignOut.ts`) is finished first, and the answer is signed out
  * without asking, unless the cookie holds a newer session than the one
  * being signed out (a magic-link or invite sign-in, B-730): that one is asked
- * about as usual.
+ * about as usual. An answer that is no longer the newest is dropped and asked
+ * for again: it would put the previous person back, or end the next one's session.
  */
 const resolveUser = async (): Promise<Resolved> => {
   if (signOutPending()) {
@@ -195,7 +196,11 @@ const resolveUser = async (): Promise<Resolved> => {
     const finished = loaded ? await loaded.finishPendingSignOut() : "pending";
     if (finished === "pending" || finished === "signedOut") return "signedOut";
   }
+  const epoch = sessionEpoch();
+  const before = cachedUser()?.id;
   const answer = await askSession(getSession);
+  // Someone signed in, on this page or another, while the server answered for whoever was before.
+  if (epoch !== sessionEpoch() || before !== cachedUser()?.id) return resolveUser();
   if (answer.kind === "ok") {
     const { user, session } = answer.data;
     // Better Auth doesn't sign in an unconfirmed address; this guards the rest.
@@ -260,6 +265,13 @@ const leavePage = async () => {
   pageLoad.replace(appUrls.home());
 };
 
+/** Leave the page if it shows someone other than `userId`, whose the session is now; with no frame up, nothing. */
+export const leaveFor = (userId: string) => {
+  const leaves = frames > 0 && shown !== null && shown !== userId;
+  if (leaves) void leavePage();
+  return leaves;
+};
+
 let inflight: Promise<Session | Exclude<Resolved, SessionUser> | "left"> | null = null;
 
 const check = () =>
@@ -277,10 +289,7 @@ const check = () =>
     // is read or sent, even if the database then can't open.
     if (readChangesKept() !== null) dropKeptChanges(user.id);
     cacheUser(user);
-    if (frames > 0 && shown !== null && shown !== user.id) {
-      void leavePage();
-      return "left";
-    }
+    if (leaveFor(user.id)) return "left";
     const session = { user, db: await openSync(user.id) };
     known = { ...session, epoch };
     return session;
