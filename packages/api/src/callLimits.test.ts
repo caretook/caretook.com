@@ -163,7 +163,7 @@ describe("the limits manifest against Better Auth", () => {
     vi.stubEnv("BETTER_AUTH_SECRET", "unit-test-secret-not-used-for-anything");
     vi.stubEnv("BETTER_AUTH_URL", "http://localhost:5173");
     auth = createAuth();
-    // Its plugins' startup is over (and worked) before the environment is restored.
+    // Its plugins' startup is over before the environment is restored.
     await auth.$context;
   });
   afterAll(() => vi.unstubAllEnvs());
