@@ -2,6 +2,7 @@ import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { LiveNotesEditorHandle } from "~/components/notes";
 
+import { noteText } from "@caretook/data/domain";
 import { canHaveNoteDocument } from "@caretook/data/schema";
 import { useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
@@ -13,6 +14,7 @@ import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { useRecordView } from "~/lib/core/recentlyViewed";
 import { NEW_ENTRY } from "~/lib/live-notes/liveEntry";
+import { createNoteDoc } from "~/lib/live-notes/notes.sync";
 import { sessionContext } from "~/lib/auth/session";
 import { getSync } from "~/lib/sync";
 import { entryPage } from "@caretook/data/i18n";
@@ -24,10 +26,11 @@ import { EntryPrintView } from "./EntryPrintView";
 import { EntryTodos } from "./EntryTodos";
 import { EntryVisitPrep } from "./EntryVisitPrep";
 import { entryTiming } from "~/lib/appointments/upcoming";
-import { entryHeading, titleState, withEventDraft } from "./entryPage";
+import { entryHeading, landingField, titleState, withEventDraft } from "./entryPage";
 import { loadEntry } from "./loadEntry";
 import { useEntryMentions } from "./useEntryMentions";
 import { useEntryPrint, usePrintOnOpen } from "./useEntryPrint";
+import { useLanding } from "./useLanding";
 import { useLiveEntry } from "./useLiveEntry";
 
 // Shared by web + native. A note (or event) is its live document: this page
@@ -115,6 +118,14 @@ function EntryPage({ loaderData: loaded, params }: Route.ComponentProps) {
     canWrite: canEditFields,
     deleted,
   });
+  // Opened by quick entry's save: the empty field has the cursor, if they may write it.
+  const titleInput = useRef<HTMLInputElement>(null);
+  const canWriteText = canWrite && !deleted && !entry.rescheduledTo;
+  const landing = useLanding(titleInput, () => {
+    const hasText = !!noteText(createNoteDoc(loaderData.initial)).trim();
+    const field = landingField({ kind: entry.kind, title: entry.title, hasText });
+    return (field === "title" ? title.editable : canWriteText) ? field : null;
+  });
 
   return (
     <Page className="print:p-0">
@@ -137,6 +148,7 @@ function EntryPage({ loaderData: loaded, params }: Route.ComponentProps) {
           groupId={groupId}
           heading={heading}
           title={title}
+          titleInput={titleInput}
           pickDay={loaderData.pickDay}
           onPickTitle={(next) => {
             live.commitTitle(next);
@@ -215,9 +227,9 @@ function EntryPage({ loaderData: loaded, params }: Route.ComponentProps) {
               documentId={entry.id}
               groupId={groupId}
               // A rescheduled event's notes carried on in the new one: these stay as they were.
-              canWrite={canWrite && !entry.rescheduledTo}
+              canWrite={canWriteText}
               initial={loaderData.initial}
-              autofocus={live.isNew && !loaderData.pickDay}
+              autofocus={live.isNew && !loaderData.pickDay && landing !== "title"}
               ensureSaved={live.ensureSaved}
               // Mentions link providers, which only writers do: an Easy helper types plain text.
               providers={canWrite && !live.canSetUp ? undefined : mentions.providers}
