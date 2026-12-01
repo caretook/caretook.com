@@ -251,8 +251,8 @@ describe("closing the copy to keep it for its owner", () => {
   it("leaves the next person's, unsent changes included, without a limit to wipe it at", async () =>
     expect(await closedWith("u2")).toBeNull());
 
-  /** With no database open, for `userId`'s session: through `closeSync`, as a session's end goes. */
-  const closedWithNone = async (userId: string | undefined, owner: string | null | "blocked") => {
+  /** Whether it marks with no database open, for `userId`'s session; the owner `blocked` is storage that refuses reads. */
+  const closedWithNone = async (userId: string | undefined, owner: string | null) => {
     const written: string[] = [];
     vi.stubGlobal("localStorage", {
       getItem: (key: string) => {
