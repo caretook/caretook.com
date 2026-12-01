@@ -111,7 +111,7 @@ describe("tryJotLines", () => {
       "gave Lisinopril at 8am",
       "Dr. Maya Okafor Friday 2pm",
       "note: Asthma was worse this morning",
-      "gave Lisinopril, bp 130/85, slept well",
+      "gave Lisinopril at 8am, bp 130/85, slept well",
     ]);
     expect(kinds(lines, all)).toEqual([["dose"], ["event"], ["note"], ["dose", "vital", "note"]]);
   });

@@ -96,7 +96,7 @@ export const tryJotLines = ({
     medication && `gave ${medication} at 8am`,
     provider && `${provider} Friday 2pm`,
     condition && `note: ${condition} was worse this morning`,
-    medication && `gave ${medication}, bp 130/85, slept well`,
+    medication && `gave ${medication} at 8am, bp 130/85, slept well`,
   ].filter((line): line is string => !!line);
   return lines.length ? lines : [TRY_LINE_WITHOUT_RECORDS];
 };
