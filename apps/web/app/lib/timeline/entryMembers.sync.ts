@@ -53,6 +53,15 @@ export const entryMembersQuery = (entryId: string): LocalQuery => ({
   params: [entryId],
 });
 
+/** The people on the entries in `window` (a `… FROM timeline_entry WHERE …` tail of live ones), oldest first. */
+export const windowMembersQuery = (window: LocalQuery): LocalQuery => ({
+  sql: `SELECT ${COLUMNS} FROM timeline_entry_member l
+        JOIN timeline_entry e ON e.id = l.entry_id AND e.group_id = l.group_id
+        WHERE l.entry_id IN (SELECT id ${window.sql}) AND ${NAMED}
+        ORDER BY l.created_at, l.id`,
+  params: window.params,
+});
+
 /**
  * The people on the timeline's loaded entries: `historyQuery`'s window (as
  * `timelineLinksQuery`), so paging, the filters and the clock change it too.
