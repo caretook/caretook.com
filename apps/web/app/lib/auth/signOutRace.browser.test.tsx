@@ -52,7 +52,7 @@ test("the next person's copy, opened while the wipe is under way, keeps their un
     user: { ...NEXT, email: "relative@example.com", emailVerified: true },
     session: { id: "s2" },
   };
-  const { fetch } = window;
+  const fetch = window.fetch.bind(window);
   vi.spyOn(window, "fetch").mockImplementation((input, init) => {
     const { pathname } = new URL(input instanceof Request ? input.url : input, location.href);
     if (pathname === "/api/auth/get-session") return Promise.resolve(Response.json(answer));
