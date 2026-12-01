@@ -6,7 +6,7 @@ import { useMemo } from "react";
 import { useLiveQuery } from "../sync";
 import { fromLocalTimestamp } from "../timeline/timeline.sync";
 
-// The setup facts (the setup pages', the nudges' and the Timeline welcome's),
+// The setup facts (the setup pages', the nudges' and the welcome's),
 // from the device's synced copy, so steps tick themselves off offline and
 // when another member does the work: live for screens (`useSetupFacts`),
 // once for loaders (`readSetupFacts`).
@@ -63,7 +63,7 @@ const FACTS_SQL = `
     ) AS own_entry`;
 
 export type SetupFactsResult = {
-  /** When you joined (the Timeline welcome's window). */
+  /** When you joined (the welcome's window). */
   joinedAt: string | null;
   facts: Readonly<{
     /** An entry someone logged (not one written automatically with a medication or condition). */

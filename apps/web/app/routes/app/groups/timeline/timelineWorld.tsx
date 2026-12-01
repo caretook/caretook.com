@@ -94,15 +94,13 @@ export const TODAY_COUNT = 5;
 /** An owner of a month, so they set the group up. */
 export const EARLIER_OWNER = fx.person({ name: "Robin Vale", role: "owner" });
 /**
- * Your membership of an hour: invited, with `EARLIER_OWNER` in the fixtures, so
- * the timeline shows the welcome, until `setupDismissed` has the group. Open
+ * Your membership of an hour: invited, with `EARLIER_OWNER` in the fixtures. Open
  * the device with `role: null`, so there is no other membership of yours.
  */
 export const invitedHere = (role: GroupRole = "caretaker") =>
   fx.member({ userId: TEST_USER.id, role, createdAt: new Date(Date.now() - 3_600_000).toISOString() });
-export const welcomeCard = () => document.querySelector<HTMLElement>("[data-welcome-card]");
 
-/** The account dismissed the welcome (here or on another device): the settings this device knows say so. */
+/** The account once dismissed the old welcome card: the settings this device knows still say so (`setupDismissed`). */
 export const dismissWelcomeInSettings = () =>
   cacheSettings(TEST_USER.id, { setupDismissed: [TEST_GROUP.id] });
 
