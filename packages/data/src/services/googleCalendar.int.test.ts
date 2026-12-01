@@ -61,7 +61,9 @@ afterAll(() => {
   setCalendarBackgroundRunner(null);
   setGoogleCalendarClient(undefined);
 });
-beforeEach(() => {
+beforeEach(async () => {
+  // The sweep takes every member's rows, so each test starts with none.
+  await getDb().delete(googleEndedAccessSchema);
   google = fakeGoogleCalendar();
   setGoogleCalendarClient(google);
   pending = [];
