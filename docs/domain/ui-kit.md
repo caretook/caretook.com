@@ -40,7 +40,7 @@ Rules, tests: [components](components.md).
 - `Message` (`{ tone, children }`): `error` `role="alert"`, others `role="status"`; empty, it stays mounted.
 - `Notice` (`{ tone, icon?, action? }`): a soft alert, the tone's icon (or `icon`) and role (`role` overrides; `"none"` in a live region); `action`: `to` or `onAction`. `ref` from `useLostFocus(gone)`: lost focus goes there.
 - `EmptyState`: optional action; `icon`, `accent` add a soft circle (main lists).
-- `toast({ message, action?, secondAction?, undo?, timeout? })` → id, `dismissToast(id)`: one shown, newest; actions run once; 6 s (`null` stays); fill `--toast-fill`; actions primary (dark: ringed), `secondAction` ghost; x top right, actions wrap under. Phones: room at the page's end (`--toast-height`), kept through swaps.
+- `toast({ message, action?, secondAction?, undo?, timeout? })` → id, `dismissToast(id)`: one shown, newest; actions run once; 6 s (`null` stays); `--toast-fill`; actions primary, `secondAction` ghost, wrapping. Phones: room at the page's (or full sheet's) end (`--toast-height`). Over a sheet: on top, F6 reaches it, focus goes back.
 - `Loading` (`{ label, lines? }`): a spinner, or with `lines` a `Skeleton` (`aria-hidden`, `data-skeleton`).
 - `PageLoading` (`{ message, back? }`): `LoadingMark`, Go back, a slow prompt at 10 s.
 - `Badge` (`{ tone, icon? }`): one size, soft (`badgeClass`); `neutral`, `primary`, `success`, `warning`, `danger`, `info`. **Status tones** (`STATUS_TONE`): current, now `primary`; past, stopped `neutral`; overdue `danger`; due soon `warning`; done `success`.
