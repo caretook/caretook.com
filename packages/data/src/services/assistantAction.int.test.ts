@@ -241,6 +241,96 @@ describe("assistantActionService.run", () => {
     });
   });
 
+  describe("a note's or event's title and text", () => {
+    /** Run one action and read back its entry, its document's text and its linked providers. */
+    const write = async (w: Awaited<ReturnType<typeof setup>>, action: unknown) => {
+      const id = ok(await w.run("caretaker", [action])).ids[0]!;
+      const entry = (await w.entriesOf()).find((e) => e.id === id);
+      const [doc] = await getDb().select().from(noteDocumentSchema).where(eq(noteDocumentSchema.id, id));
+      const fragment = buildNoteDoc(doc!.snapshot).getXmlFragment("default").toJSON();
+      const links = await getDb()
+        .select()
+        .from(timelineEntryProviderSchema)
+        .where(eq(timelineEntryProviderSchema.entryId, id));
+      return { entry, text: doc!.text, fragment, providers: links.map((l) => l.providerId) };
+    };
+    const event = (extra: object) => ({
+      type: "addEvent",
+      title: "Dialysis",
+      occurredAt: inHours(48),
+      timeZone: "America/Los_Angeles",
+      ...extra,
+    });
+
+    it("an event's text is its document; without one, or with a blank one, it's empty", async () => {
+      const w = await setup();
+      const text = "Bring the pill box.\nAsk about the new hours.";
+      const withText = await write(w, event({ text }));
+      expect(withText.entry).toMatchObject({ kind: "event", title: "Dialysis", via: VIA });
+      expect(withText.text).toBe(text);
+      for (const none of [{}, { text: null }, { text: "  " }]) {
+        const empty = await write(w, event({ ...none, providerIds: [w.provider.id] }));
+        expect(empty).toMatchObject({ text: "", fragment: "", providers: [w.provider.id] });
+      }
+    });
+
+    it("an event mentions only a provider its text names, and links every one", async () => {
+      const w = await setup();
+      const unnamed = await write(w, event({ text: "Bring the list.", providerIds: [w.provider.id] }));
+      expect(unnamed).toMatchObject({ text: "Bring the list.", providers: [w.provider.id] });
+      expect(unnamed.fragment).not.toContain("<mention");
+
+      const other = ok(
+        await providerService.create(w.u.caretaker.ctx, {
+          groupId: w.group.id,
+          type: "clinician",
+          name: "Dr. Sample",
+        }),
+      )!;
+      const text = "Ask @Dr. Example about the list.";
+      const named = await write(w, event({ text, providerIds: [w.provider.id, other.id] }));
+      expect(named.text).toBe(text);
+      expect(named.fragment.match(/<mention/g)).toHaveLength(1);
+      expect(named.fragment).toContain(w.provider.id);
+      expect(named.providers.sort()).toEqual([w.provider.id, other.id].sort());
+    });
+
+    it("a note with a title alone has an empty document and its provider linked", async () => {
+      const w = await setup();
+      const note = { type: "addNote", occurredAt: minutesAgo(1), providerIds: [w.provider.id] };
+      const titled = await write(w, { ...note, title: "Called Dr. Example", text: "" });
+      expect(titled.entry).toMatchObject({ kind: "note", title: "Called Dr. Example" });
+      expect(titled).toMatchObject({ text: "", fragment: "", providers: [w.provider.id] });
+      // With a text, it's mentioned there, at the end.
+      const full = await write(w, { ...note, title: "Call", text: "Refill sorted." });
+      expect(full).toMatchObject({ text: "Refill sorted. @Dr. Example", providers: [w.provider.id] });
+    });
+
+    it("a note with neither, or an unknown key, is refused and writes nothing", async () => {
+      const { group, run, entriesOf } = await setup();
+      const before = await entriesOf();
+      const good = { type: "addNote", title: "Fine", text: "", occurredAt: minutesAgo(1) };
+      for (const [bad, path] of [
+        [{ ...good, title: undefined }, "text"],
+        [{ ...good, title: "  ", text: " " }, "text"],
+        [{ ...good, title: null }, "text"],
+        [{ ...good, id: randomUUID() }, ""],
+      ] as const) {
+        expect(refusal(await run("caretaker", [good, bad]))).toMatchObject({
+          code: "assistantActionService:invalid",
+          index: 1,
+          issues: [expect.objectContaining({ path })],
+        });
+      }
+      expect(await entriesOf()).toEqual(before);
+      const docs = await getDb()
+        .select()
+        .from(noteDocumentSchema)
+        .where(eq(noteDocumentSchema.groupId, group.id));
+      expect(docs).toEqual([]);
+    });
+  });
+
   it("refuses a batch with one bad action, writing nothing and naming it", async () => {
     const { u, group, evening, addMedication, run, entriesOf, todosOf } = await setup();
     const metformin = await addMedication("Metformin");

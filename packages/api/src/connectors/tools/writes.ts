@@ -301,6 +301,8 @@ export const addNote = defineTool({
   scope: "readWrite",
   input: z.object({
     ...shapeOf(addNoteActionZSchema),
+    // The action allows a title alone; a connector's note always has text.
+    text: addNoteActionZSchema.shape.text.min(1),
     occurredAt: when,
   }),
   annotations: WRITE_ANNOTATIONS,
@@ -318,7 +320,7 @@ export const addEvent = defineTool({
   name: "add_event",
   title: "Add an event",
   description:
-    "Add an event to the timeline: something that happened, or an event ahead such as an appointment (a future time is fine). Optionally all day, an end time, a place and providers (ids from the provider directory). Ask the member before calling.",
+    "Add an event to the timeline: something that happened, or an event ahead such as an appointment (a future time is fine). Optionally all day, an end time, a place, a text (its notes: plain text, new lines for paragraphs) and providers (ids from the provider directory). Ask the member before calling.",
   scope: "readWrite",
   input: z.object({
     ...shapeOf(addEventActionZSchema),

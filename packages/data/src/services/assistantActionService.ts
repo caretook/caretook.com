@@ -21,6 +21,7 @@ import type { ServiceContext } from "./types";
 import { z } from "zod";
 import { withTransaction } from "../db";
 import {
+  actionDocument,
   assistantActionZSchema,
   BAD_TODO_LINK_ISSUES,
   conditionActionZSchema,
@@ -830,9 +831,10 @@ const planAction = async (
       type: "entry",
       input: { groupId, recipientId, ...content.data },
       // A note's or event's text is its live document, written with it.
-      // A note mentions its providers in it; both link them.
-      ...(action.type === "addNote" && { document: { text: action.text, mentions } }),
-      ...(action.type === "addEvent" && { document: { text: null, mentions: [] } }),
+      // Both link their providers, mentioned in the text or not.
+      ...((action.type === "addNote" || action.type === "addEvent") && {
+        document: actionDocument(action, mentions),
+      }),
       providerIds,
     },
   ];
