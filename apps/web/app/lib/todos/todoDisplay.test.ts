@@ -15,6 +15,7 @@ describe("where the next occurrence sorts", () => {
     title: "Put the bins out",
     assigneeId: null,
     assigneeName: null,
+    claimed: false,
     // Monday this week: overdue on Friday.
     dueOn: "2026-11-16",
     dueTime: "19:00",

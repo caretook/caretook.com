@@ -10,6 +10,7 @@ import {
   canCompleteTodo,
   completionOnly,
   doneOrder,
+  isOwnTodoClaim,
   localTime,
   repeatColumnsFor,
   todoOrder,
@@ -317,5 +318,20 @@ describe("repeats", () => {
     const before = { title: "Bins", repeatRule: WEEKLY, repeatStartsOn: "2026-11-16", repeatId: USER };
     expect(completionOnly(before, { repeatRule: null })).toBe(false);
     expect(completionOnly(before, { repeatRule: WEEKLY, doneAt: "x" })).toBe(true);
+  });
+});
+
+describe("isOwnTodoClaim", () => {
+  it("is true only for the member on it, who took it themselves", () => {
+    expect(isOwnTodoClaim({ assigneeId: USER, claimed: true }, USER)).toBe(true);
+  });
+
+  it.each([
+    ["another member's claim", { assigneeId: OTHER, claimed: true }, USER],
+    ["no assignee (their account is gone)", { assigneeId: null, claimed: true }, USER],
+    ["a todo assigned to me", { assigneeId: USER, claimed: false }, USER],
+    ["nobody signed in", { assigneeId: null, claimed: true }, null],
+  ])("is false for %s", (_what, row, userId) => {
+    expect(isOwnTodoClaim(row, userId)).toBe(false);
   });
 });
