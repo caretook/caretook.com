@@ -32,7 +32,8 @@ import { addressKey } from "./limits";
 export const keyFor = (name: string, secret: string) =>
   `${name}:${createHash("sha256").update(secret).digest("base64url")}`;
 
-const logFailure = (name: string) => (queued: Queued | AppError) => {
+/** Logs a `notify` that returned an error. */
+export const logFailure = (name: string) => (queued: Queued | AppError) => {
   if (isError(queued)) logError("auth: couldn't queue an email", queued, { notification: name });
 };
 

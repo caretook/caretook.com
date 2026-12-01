@@ -71,6 +71,8 @@ export type AccountMailUser = { id: string; email: string; name: string | null }
 export type AccountMailer = {
   verification: (user: AccountMailUser, tx: Tx) => Promise<{ id: string } | AppError>;
   reset: (user: AccountMailUser, tx: Tx) => Promise<{ id: string } | AppError>;
+  /** Tells the account's owner that staff turned their two-factor off. */
+  twoFactorReset: (user: AccountMailUser, tx: Tx) => Promise<{ id: string } | AppError>;
 };
 
 const containsPattern = (value: string) => `%${value.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -620,11 +622,13 @@ export const setRole = (ctx: ServiceContext, input: SetRoleInput) =>
  * Admins (`users.disable`): turn off an account's two-factor sign-in, with a
  * reason, for someone who lost both the app and the backup codes. One
  * transaction removes the enrolment, clears the flag, signs every session
- * out, disconnects every assistant and records the audit entry. Never your
- * own account (`accountAdmin:self`; turn it off in settings), and only when
- * it's on (`accountAdmin:unchanged`). Returns how many sessions there were.
+ * out, disconnects every assistant, queues the notice to the account (none
+ * when it's disabled) and records the audit entry. Never your own account
+ * (`accountAdmin:self`; turn it off in settings), and only when it's on
+ * (`accountAdmin:unchanged`). Returns how many sessions there were and the
+ * queued email's id (deliver it after commit), null when there's none.
  */
-export const resetTwoFactor = (ctx: ServiceContext, input: AccountHelpInput) =>
+export const resetTwoFactor = (ctx: ServiceContext, input: AccountHelpInput, opts: { mail: AccountMailer }) =>
   withTransaction(async (tx) => {
     const target = await adminTarget(ctx, "users.disable", accountHelpZSchema, input, tx);
     if (isError(target)) return target;
@@ -660,6 +664,8 @@ export const resetTwoFactor = (ctx: ServiceContext, input: AccountHelpInput) =>
     const disconnected = await revokeAllForUser(account.id, tx);
     if (isError(disconnected)) return disconnected;
 
+    const queued = account.disabledAt ? null : await opts.mail.twoFactorReset(mailUser(account), tx);
+    if (isError(queued)) return queued;
     const recorded = await adminAuditService.record(tx, {
       actorId,
       action: "user.twoFactorReset",
@@ -668,5 +674,5 @@ export const resetTwoFactor = (ctx: ServiceContext, input: AccountHelpInput) =>
       changes: { twoFactor: [true, false], sessions: [removed.length, 0] },
     });
     if (isError(recorded)) return recorded;
-    return { revoked: removed.length };
+    return { revoked: removed.length, queued: queued?.id ?? null };
   }, ctx);

@@ -184,6 +184,7 @@ describe("accountAdminService.disable and enable", () => {
     const mail = {
       verification: () => (sent.push("verification"), Promise.resolve({ id: randomUUID() })),
       reset: () => (sent.push("reset"), Promise.resolve({ id: randomUUID() })),
+      twoFactorReset: () => (sent.push("twoFactorReset"), Promise.resolve({ id: randomUUID() })),
     };
     const input = { userId: target.user.id, reason: "Asked by phone" };
     expect(codeOf(await accountAdminService.resendVerification(admin.ctx, input, { mail }))).toBe(
@@ -315,6 +316,10 @@ const liveGrants = (userId: string) =>
     .where(and(eq(connectorGrantSchema.userId, userId), isNull(connectorGrantSchema.revokedAt)));
 
 describe("resetTwoFactor", () => {
+  const queued = randomUUID();
+  const answer = () => Promise.resolve({ id: queued });
+  const mail = { verification: answer, reset: answer, twoFactorReset: answer };
+
   it("removes the enrolment, turns it off, signs every session out, ends the assistants, and audits", async () => {
     const admin = await createUser("2fa-admin", "admin");
     const target = await createUser("2fa-target");
@@ -326,12 +331,13 @@ describe("resetTwoFactor", () => {
 
     expect(
       ok(
-        await accountAdminService.resetTwoFactor(admin.ctx, {
-          userId: target.user.id,
-          reason: " Lost the phone and the codes ",
-        }),
+        await accountAdminService.resetTwoFactor(
+          admin.ctx,
+          { userId: target.user.id, reason: " Lost the phone and the codes " },
+          { mail },
+        ),
       ),
-    ).toEqual({ revoked: 2 });
+    ).toEqual({ revoked: 2, queued });
     expect(await twoFactorRows(target.user.id)).toEqual([]);
     expect((await userRow(target.user.id)).twoFactorEnabled).toBe(false);
     expect(await sessionsOf(target.user.id)).toEqual([]);
@@ -358,7 +364,7 @@ describe("resetTwoFactor", () => {
       ctx: Parameters<typeof accountAdminService.resetTwoFactor>[0],
       userId: string,
       reason = "Asked",
-    ) => accountAdminService.resetTwoFactor(ctx, { userId, reason });
+    ) => accountAdminService.resetTwoFactor(ctx, { userId, reason }, { mail });
 
     expect(codeOf(await reset(support.ctx, target.user.id))).toBe("staff:notAllowed");
     expect(codeOf(await reset(admin.ctx, admin.user.id))).toBe("accountAdmin:self");
