@@ -1,12 +1,15 @@
 import type { ActionResult, FieldIssue } from "~/lib/core/api";
 import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
+import type { SyntheticEvent } from "react";
 
 import { MEDICATION_PASS_LIMITS } from "@caretook/data/schema";
 import { useEffect, useRef } from "react";
 import { useFetcher } from "react-router";
 import { Field, FormFooter, Message } from "~/components/ui";
-import { PASS_FIELD } from "./passActions";
+import { useGroup } from "~/lib/app-shell/group";
+import { localTimeZone } from "~/lib/core/format";
+import { changedForm, PASS_FIELD, shownInForm } from "./passActions";
 import { PassWhen, WHEN_PATHS } from "./PassWhen";
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
@@ -17,7 +20,9 @@ const SHOWN = ["name", ...WHEN_PATHS];
  * Add a pass, or edit one: a name, and when it's given (`PassWhen`). A save
  * closes the sheet; a refusal (a taken name, a bad time, a medication with
  * other times) shows on its field, else as the form's message, and takes focus
- * there. The write is local, so it works offline.
+ * there. The write is local, so it works offline. An edit posts only what the
+ * person changed from what the sheet opened with (`changedForm`), so one
+ * opened before another device's change never writes the old value back.
  */
 export function PassForm({
   pass,
@@ -42,6 +47,19 @@ export function PassForm({
   const issues = result && !result.ok ? result.issues : [];
   const busy = fetcher.state !== "idle";
 
+  const timeZone = useGroup().recipient?.timeZone ?? localTimeZone();
+  const opened = useRef<ReturnType<typeof shownInForm>>(undefined);
+  useEffect(() => {
+    if (formRef.current) opened.current ??= shownInForm(new FormData(formRef.current), timeZone);
+  }, [timeZone]);
+  const submitChanged = (event: SyntheticEvent<HTMLFormElement>) => {
+    // Adding posts the whole form, as the form itself does.
+    if (!pass || !opened.current) return;
+    event.preventDefault();
+    const form = changedForm(new FormData(event.currentTarget), opened.current, timeZone);
+    void fetcher.submit(form, { method: "post" });
+  };
+
   const handled = useRef<ActionResult | undefined>(undefined);
   useEffect(() => {
     if (fetcher.state !== "idle" || !fetcher.data || handled.current === fetcher.data) return;
@@ -58,7 +76,14 @@ export function PassForm({
       : undefined;
 
   return (
-    <fetcher.Form method="post" ref={formRef} className="space-y-1" noValidate data-pass-form>
+    <fetcher.Form
+      method="post"
+      ref={formRef}
+      onSubmit={submitChanged}
+      className="space-y-1"
+      noValidate
+      data-pass-form
+    >
       <input type="hidden" name={PASS_FIELD.intent} value={pass ? "update" : "create"} />
       {pass && <input type="hidden" name={PASS_FIELD.passId} value={pass.id} />}
       <Field label="Name" error={issueFor(issues, "name")} kind="input" required>
