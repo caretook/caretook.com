@@ -157,7 +157,7 @@ describe("the booklet's schedule sheet", () => {
   });
 
   test("an interval Med time's medications are in the every-few-hours list with its words, deleted or not, and in no clock group", async () => {
-    const timing = { everyMinutes: 240, from: "given", startsAt: "2027-06-01T15:00:00.000Z" } as const;
+    const timing = JSON.stringify({ everyMinutes: 240, from: "given", startsAt: "2027-06-01T15:00:00.000Z" });
     const comfort = medicationPass({ name: "Comfort", time: "09:00", timing });
     const gone = medicationPass({ name: "", time: "10:00", timing, deletedAt: june(8, 9) });
     const inPass = (name: string, slots: ScheduleSlot[]) =>
