@@ -35,17 +35,20 @@ export function PeopleSummary({
   read,
   members,
   compact = false,
+  onGone,
 }: {
   entryId: string;
   read: EntryPeopleRead;
   members: readonly MemberRow[];
   /** A list row's size. */
   compact?: boolean;
+  /** It goes with the focus in it, after a claim or giving one back: a list whose filter drops the row moves focus on. */
+  onGone?: (region: HTMLElement) => void;
 }) {
   const { canWrite } = useGroup();
   const t = useText(entryMembersText);
   const { meId, nameOf } = usePeopleNames(members);
-  const { region, acted, error, act, attempt, claim, release } = useClaims({ entryId, read, meId });
+  const { region, acted, error, act, write, claim, release } = useClaims({ entryId, read, meId, onGone });
   const { roles, open, links, needed } = read;
   // Once used, it stays though empty, to hold focus and an error.
   if (!roles.length && !open.length && !acted && !error) return null;
@@ -56,15 +59,14 @@ export function PeopleSummary({
       ? links.filter(({ id, claimed }) => claimed && person.linkIds.includes(id))
       : [];
   /** Taken off, not released: Undo puts the rows back. */
-  const remove = async (person: EntryPerson, own: EntryPeopleRead["links"]) => {
+  const remove = async (role: EntryMemberRole, person: EntryPerson, own: EntryPeopleRead["links"]) => {
     const db = getSync();
     const linkIds = own.map(({ id }) => id);
-    const { ok } = await attempt(() => unlinkMember(db, linkIds));
-    if (!ok) return;
+    if (!(await write(role, false, () => unlinkMember(db, linkIds)))) return;
     const rows = own.map((link) => fromEntryMemberLink(entryId, link));
     toast({
       message: t("remove.removed", { name: nameOf(person) }),
-      undo: () => void attempt(() => restoreMember(db, entryId, rows)),
+      undo: () => void write(role, true, () => restoreMember(db, entryId, rows)),
       data: { "data-person-removed": "" },
     });
   };
@@ -75,7 +77,7 @@ export function PeopleSummary({
     act();
     // The × pressed goes with the chip, and nothing takes its place.
     region.current?.focus({ preventScroll: true });
-    void remove(person, own);
+    void remove(role, person, own);
   };
   const chipOf = (role: EntryMemberRole, person: EntryPerson): ListChip => {
     const label = nameOf(person);

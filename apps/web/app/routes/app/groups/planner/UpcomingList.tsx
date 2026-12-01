@@ -14,7 +14,7 @@ import {
   useSeriesScope,
 } from "~/components/entry";
 import { PeopleSummary } from "~/components/members/people/PeopleSummary";
-import { TodoTree, useTodoTick } from "~/components/todos";
+import { focusNearRow, TodoTree, useTodoTick } from "~/components/todos";
 import { EmptyState, Message, TITLE_SECTION } from "~/components/ui";
 import { useVisitPrep } from "~/components/visitPrep";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -140,7 +140,15 @@ export function UpcomingList({
         providers={contacts}
         place={place && { text: placeLine(place.text), from: place.from }}
         people={
-          people && <PeopleSummary entryId={entry.id} read={people} members={data.memberRows} compact />
+          people && (
+            <PeopleSummary
+              entryId={entry.id}
+              read={people}
+              members={data.memberRows}
+              compact
+              onGone={(region) => focusNearRow(region, entry.id)}
+            />
+          )
         }
         rescheduledTo={rescheduled && { id: rescheduled.id, label: rescheduledLabel(rescheduled) }}
         tags={data.tagsOf("entry", entry.id)}
