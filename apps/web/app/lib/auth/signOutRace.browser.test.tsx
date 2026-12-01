@@ -158,10 +158,11 @@ test("as a kept copy past its limit is wiped, the next person's keeps their unse
 /** No turn comes: each wait for one is refused, and goes on without it. */
 const refuseTurns = () => {
   const request = navigator.locks.request.bind(navigator.locks) as (...args: unknown[]) => Promise<unknown>;
-  vi.spyOn(navigator.locks, "request").mockImplementation(((name: string, ...rest: unknown[]) =>
+  vi.spyOn(navigator.locks, "request").mockImplementation((name: string, ...rest: unknown[]) =>
     name === "caretook:device"
       ? Promise.reject(new DOMException("Refused", "InvalidStateError"))
-      : request(name, ...rest)) as typeof navigator.locks.request);
+      : request(name, ...rest),
+  );
 };
 
 /** Runs `during` as `first`'s wipe drops the last search table, the step before it clears. */
@@ -204,16 +205,16 @@ test.for(["clear", "a sign-out", "an ended session", "a kept copy's limit"] as c
   async (path) => {
     localStorage.setItem("caretook:session-user", JSON.stringify(TEST_USER));
     const next = nextTab();
-    let held = { times: 0 };
+    let held: { times: number };
     if (path === "clear") {
       const first = await open(TEST_USER.id);
-      held = holdBeforeClear(first.powersync as PowerSyncDatabase, next.open);
+      held = holdBeforeClear(first.powersync, next.open);
       await clear(first, [TEST_USER.id]);
     } else {
       refuseTurns();
       await openSync(TEST_USER.id);
       localStorage.setItem("caretook:session-id", "s1");
-      held = holdBeforeClear(getSync().powersync as PowerSyncDatabase, next.open);
+      held = holdBeforeClear(getSync().powersync, next.open);
       if (path === "an ended session") expect(await endSession()).toBe("wipe");
       else if (path === "a kept copy's limit") {
         localStorage.setItem("caretook:sync-kept", "1");
