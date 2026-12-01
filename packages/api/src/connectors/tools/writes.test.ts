@@ -70,7 +70,7 @@ describe("the write tools", () => {
       required: ["text"],
     });
     expect(propertiesOf(addEvent)).toEqual({
-      names: ["title", "occurredAt", "endsAt", "allDay", "place", "providerIds", "timeZone"],
+      names: ["title", "text", "occurredAt", "endsAt", "allDay", "place", "providerIds", "timeZone"],
       required: ["title", "occurredAt"],
     });
     // A todo's assignee is a member's name (the overview lists names, not ids).
@@ -255,5 +255,25 @@ describe("todoRepeatInput", () => {
       TUESDAY,
     );
     expect(worked).toMatchObject({ issue: { path: "repeat" } });
+  });
+});
+
+describe("a note's and an event's text", () => {
+  it("add_note needs one, though its action takes a title alone", () => {
+    expect(addNote.input.safeParse({ title: "Walk", text: "A short walk." }).success).toBe(true);
+    for (const bad of [{ title: "Walk" }, { title: "Walk", text: "" }, { title: "Walk", text: "  " }])
+      expect(addNote.input.safeParse(bad).error?.issues.map((i) => i.path)).toEqual([["text"]]);
+    expect(describeTool(addNote).inputSchema).toMatchObject({
+      properties: { text: { minLength: 1 } },
+      required: ["text"],
+    });
+  });
+
+  it("add_event takes an optional one", () => {
+    const event = { title: "Dialysis", occurredAt: "2026-11-24T22:00:00.000Z" };
+    expect(addEvent.input.safeParse(event).success).toBe(true);
+    expect(addEvent.input.parse({ ...event, text: "Bring the list." })).toMatchObject({
+      text: "Bring the list.",
+    });
   });
 });

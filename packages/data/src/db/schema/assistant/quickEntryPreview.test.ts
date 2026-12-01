@@ -114,6 +114,28 @@ describe("actionPreview", () => {
     });
   });
 
+  test("an event's text comes before its place and providers", () => {
+    const event = {
+      type: "addEvent",
+      title: "Dialysis",
+      occurredAt: at,
+      place: "12 River Rd",
+      timeZone: "America/Los_Angeles",
+    } as const;
+    expect(actionPreview({ ...event, text: "Bring the list", providerIds: [LEE] }, context).detail).toBe(
+      "Bring the list · 12 River Rd · with Dr. Sandra Lee",
+    );
+  });
+
+  test("a note with a title alone is its title", () => {
+    const note = { type: "addNote", title: "Good day", text: "", occurredAt: at } as const;
+    expect(actionPreview({ ...note, providerIds: [] }, context)).toMatchObject({
+      title: "Good day",
+      detail: null,
+    });
+    expect(actionPreview({ ...note, providerIds: [LEE] }, context).detail).toBe("with Dr. Sandra Lee");
+  });
+
   test("a note is its text", () => {
     expect(
       actionPreview({ type: "addNote", text: "Good day", occurredAt: at, providerIds: [] }, context),
