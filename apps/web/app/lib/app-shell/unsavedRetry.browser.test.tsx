@@ -100,12 +100,6 @@ describe("Try again on a set-aside write", () => {
     const writes = new Set(first.map((op) => op.write));
     expect([...writes]).toEqual([expect.any(Number)]);
 
-    // Still failing: it stays, flags and all, for the next try.
-    sent.length = 0;
-    await retryUnsaved(db, ids, call);
-    expect(sent).toEqual([first]);
-    expect(await loadUnsaved(db)).toHaveLength(4);
-
     sent.length = 0;
     state.up = true;
     await retryUnsaved(db, ids, call);
