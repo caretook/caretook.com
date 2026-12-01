@@ -5,8 +5,8 @@ import type { ProtectedField } from "../core/columns";
 import { foreignKey, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { uuidV5 } from "../../../domain/core/uuidV5";
-import { audits, enumCheck, timestamps } from "../core/columns";
-import { ENTRY_MEMBER_ROLES } from "./entryMember";
+import { audits, timestamps } from "../core/columns";
+import { entryRoleCheck, entryRoleZSchema } from "./entryMember";
 import { timelineEntrySchema } from "./timelineEntry";
 
 // The roles an event needs someone in: one row per (entry, role), with a
@@ -28,7 +28,7 @@ export const timelineEntryNeedSchema = pgTable(
     id: uuid("id").primaryKey(),
     groupId: uuid("group_id").notNull(),
     entryId: uuid("entry_id").notNull(),
-    role: text("role", { enum: ENTRY_MEMBER_ROLES }).notNull(),
+    role: text("role").$type<EntryRole>().notNull(),
     ...timestamps,
     ...audits,
   },
@@ -39,7 +39,7 @@ export const timelineEntryNeedSchema = pgTable(
       columns: [t.groupId, t.entryId],
       foreignColumns: [timelineEntrySchema.groupId, timelineEntrySchema.id],
     }).onDelete("cascade"),
-    enumCheck("timeline_entry_need_role_check", t.role, ENTRY_MEMBER_ROLES),
+    entryRoleCheck("timeline_entry_need_role_check", t.role),
     // Also an entry's rows, and the FK's cascade.
     unique("timeline_entry_need_entry_role_unique").on(t.entryId, t.role),
   ],
@@ -56,7 +56,7 @@ export const entryNeedZSchema = z
     id: z.uuid().optional(),
     groupId: z.uuid(),
     entryId: z.uuid(),
-    role: z.enum(ENTRY_MEMBER_ROLES),
+    role: entryRoleZSchema,
   })
   .refine((v) => !v.id || v.id.toLowerCase() === entryNeedId(v.entryId, v.role), {
     path: ["id"],

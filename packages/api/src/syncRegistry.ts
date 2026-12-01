@@ -1,5 +1,6 @@
 import type { AppError, AuthUser, ErrorCode, Tx, Upserted } from "@caretook/data";
-import type { EntryMemberRole, TagColor } from "@caretook/data/schema";
+import type { EntryRole } from "@caretook/data/domain";
+import type { TagColor } from "@caretook/data/schema";
 import type { CrudOp } from "./sync";
 
 import {
@@ -729,7 +730,7 @@ const entryMember: UploadEntry = {
       groupId: of("group_id") ?? "",
       entryId: of("entry_id") ?? "",
       // Any text: the service refuses one that isn't a role (`entryMemberService:invalid`).
-      role: of("role") as EntryMemberRole,
+      role: of("role") as EntryRole,
     };
     if (op.metadata === ENTRY_MEMBER_CLAIM_METADATA)
       return outcome(await entryMemberService.claim(ctx, place));
