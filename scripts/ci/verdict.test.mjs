@@ -448,7 +448,7 @@ describe("the verdict", () => {
     ).toBe("infra");
     expect(
       buildVerdict({ ...base, tier: "static", needs: { plan: { result: "failure" } } }).failed.jobs,
-    ).toEqual(["plan", "static"]);
+    ).toEqual(["plan", "static", "build"]);
   });
 
   it("waits for every job the tier ran: a full run needs its components and build", () => {
