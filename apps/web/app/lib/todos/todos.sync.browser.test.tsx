@@ -26,7 +26,7 @@ import {
   toTodo,
   updateTodo,
 } from "./todos.sync";
-import { addDays, localDate, TICK_NEXT_METADATA, UNDO_NEXT_METADATA } from "@caretook/data/domain";
+import { addDays, localDate, TICK_NEXT_METADATA, undoNextMetadata } from "@caretook/data/domain";
 
 // Repeating todos on the device: a tick writes the todo done and
 // its next occurrence (the server's twin: the same id, `nextTodoId`) in one
@@ -195,7 +195,7 @@ describe("Undo", () => {
     expect(oneTransaction(undo)).toBe(true);
     // The next's delete is flagged as the Undo's, so the server keeps one
     // another member touched meanwhile (B-382); the reopen isn't.
-    expect(undo.map((o) => o.metadata)).toEqual([null, UNDO_NEXT_METADATA]);
+    expect(undo.map((o) => o.metadata)).toEqual([null, undoNextMetadata(BINS_ID)]);
     expect(undo[1]?.data).toMatchObject({ deleted_at: expect.any(String) as unknown });
 
     ok(await completeTodo(db, BINS_ID));

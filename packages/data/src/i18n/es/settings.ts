@@ -63,6 +63,7 @@ export default {
       offline: "Se necesita conexión para ver y editar tus datos de contacto.",
       check: "Revisa los campos marcados.",
       help: "Cada grupo de cuidado solo ve lo que eliges en su página Miembros. No se comparte nada hasta que lo elijas.",
+      sharing: "Elige lo que ve {{group}}",
       phoneLabelExample: "Celular",
       email: "Correo de contacto",
       emailHelp: "El correo con el que inicias sesión ({{email}}) es privado, a menos que lo escribas aquí.",

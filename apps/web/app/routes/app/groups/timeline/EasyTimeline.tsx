@@ -89,7 +89,7 @@ export function EasyTimeline({
       )}
       {mode.inputs && (
         <div className={`space-y-2 ${EASY_BLOCK} ${COLUMN_CAP}`}>
-          <QuickEntryBox groupId={group.id} units={units} size="md" passChips={false} />
+          <QuickEntryBox groupId={group.id} units={units} size="md" passChips={false} hintShown={dictate} />
           {dictate && (
             <p className="text-muted text-sm" data-dictation-hint="">
               {DICTATION_HINT}

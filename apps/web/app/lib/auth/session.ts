@@ -4,11 +4,12 @@ import { createContext, redirect } from "react-router";
 import { appUrls } from "../app-shell/appUrls";
 import { accountUrls } from "./accountUrls";
 import { authClient } from "./auth-client";
+import { inTurn } from "./deviceTurn";
 import { forgetUserData } from "./forgetUserData";
 import { dropKeptChanges, markChangesKept, readChangesKept } from "./keptChanges";
-import { expireKept, USER_KEY } from "./keptMark";
+import { expireKept, OWNER_KEY, USER_KEY } from "./keptMark";
 import { localCopyFate } from "./localCopyRules";
-import { rememberSessionId, signOutPending } from "./signOutMarks";
+import { confirmedSessionId, rememberSessionId, signOutPending } from "./signOutMarks";
 import { signInUrl } from "../core/redirect";
 import { sessionEpoch } from "./sessionEpoch";
 import {
@@ -67,7 +68,18 @@ const cachedUser = (): SessionUser | null => {
 };
 
 /** Storage unavailable: offline starts go to sign-in instead (so too for `confirmNow`). */
-const cacheUser = (user: SessionUser) => writeItem(USER_KEY, JSON.stringify(user));
+const cacheUser = (user: SessionUser) => {
+  writeItem(USER_KEY, JSON.stringify(user));
+  for (const listener of userListeners) listener();
+};
+
+const userListeners = new Set<() => void>();
+
+/** Call `listener` each time this page caches the signed-in user; returns the unsubscribe. */
+export const onSessionUser = (listener: () => void) => {
+  userListeners.add(listener);
+  return () => void userListeners.delete(listener);
+};
 
 const CONFIRMED_PREFIX = "caretook:session-confirmed:";
 
@@ -88,6 +100,36 @@ const forgetSessionUser = (next?: string | null) => {
   if (!next) rememberSessionId(null);
 };
 
+/**
+ * Who has signed in on this device, another tab's check says, since this was
+ * called: someone other than `userId`. Null for nobody, or for a wipe
+ * that's nobody's in particular. Told by the session too: the device may
+ * have held a copy of theirs all along.
+ */
+export const signedInSince = (userId: string | null) => {
+  const before = confirmedSessionId();
+  const since = () => {
+    const next = cachedUser()?.id ?? null;
+    return userId && next !== userId && confirmedSessionId() !== before ? next : null;
+  };
+  return Object.assign(since, { whose: [userId, readItem(OWNER_KEY)] });
+};
+
+type Since = ReturnType<typeof signedInSince>;
+
+/** Whose copy the wipe under way is of (`clear` in sync/client.ts asks): the person, and the owner as it was decided. */
+export const wiping: { whose?: Since["whose"] } = {};
+
+/** Forget all the device keeps under `userId`'s name: whoever is here now isn't them, so no wipe comes. */
+export const forgetOnly = (userId: string) => {
+  try {
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith("caretook:") && key.split(":").includes(userId)) localStorage.removeItem(key);
+  } catch {
+    // Storage unavailable: nothing is kept.
+  }
+};
+
 /** The user's global role: an additional field the client's types don't know about. */
 const roleOf = (user: object) => {
   const role = (user as { role?: unknown }).role;
@@ -105,35 +147,52 @@ const closeLocal = (...how: Parameters<typeof closeSync>) =>
  * Wipe the device, sparing the unsent settings changes of the one person (`spare`, none for null) they're kept for.
  * `signedInSince`, asked once the copy is closed, says who else signed in meanwhile: what's theirs stays.
  */
-const wipe = async (spare: string | null, signedInSince?: () => string | null) => {
+const wipe = async (spare: string | null, signedInSince?: Since) => {
   known = null;
-  await closeLocal();
+  wiping.whose = signedInSince?.whose;
+  const wiped = await closeLocal();
+  delete wiping.whose;
   const next = signedInSince?.();
   // Marked before the user goes, so another tab never finds the changes with neither.
   const of = next ?? (spare !== null && markChangesKept(spare) && spare);
   forgetSessionUser(next);
   forgetUserData(of ? { keepPending: { of } } : {});
+  return wiped;
 };
 
 /**
  * Wipe this device's copy: stop syncing, empty the local database (vacuumed,
  * so no freed page keeps a deleted row) and drop its search index, and forget
- * the cached user and the forget list (`forgetUserData`). Sign-out, an account
- * deletion and a kept copy's limit go through here. Changes not uploaded yet,
+ * the cached user and the forget list (`forgetUserData`). Sign-out (an account
+ * deletion's too) goes through here, in the device's turn. Changes not uploaded yet,
  * and unsent settings changes, are lost.
  */
-export const wipeDevice = (signedInSince?: () => string | null) => wipe(null, signedInSince);
+export const wipeDevice = (signedInSince?: Since) => wipe(null, signedInSince);
 
 /**
- * Keep the local copy for its owner (B-290): close the database without
+ * A kept copy's limit: the same wipe, in the device's turn, if it's still
+ * `expired` by then and nobody but its owner has signed in. Resolves whether
+ * it wiped: not a copy someone else opened meanwhile.
+ */
+export const wipeKept = (expired: () => boolean): Promise<boolean> => {
+  // An owner unknown isn't whoever signs in.
+  const since = signedInSince(readItem(OWNER_KEY) ?? "unknown");
+  return inTurn(async () => {
+    const wipes = expired() && since() === null;
+    return wipes && (await wipe(null, since)) !== false;
+  });
+};
+
+/**
+ * Keep the local copy for its owner (B-290), `userId` the one whose session ended: close the database without
  * clearing it, keeping its owner and when it was kept, and forget everything
  * else cached (the user, settings, groups, searches) except their unsent
  * settings changes. Nothing shows until someone signs in: the owner's
  * sign-in reopens it and uploads, anyone else's wipes it first.
  */
-const keepForOwner = async () => {
+const keepForOwner = async (userId: string | null) => {
   known = null;
-  await closeLocal({ keep: true });
+  await closeLocal({ keep: true, userId });
   forgetSessionUser();
   forgetUserData({ keepPending: true });
 };
@@ -142,18 +201,27 @@ const keepForOwner = async () => {
  * The server says this device's session has ended (signed out elsewhere,
  * expired, revoked): with changes waiting to upload the copy is kept for its
  * owner, else wiped (`localCopyFate`), all but that person's own unsent
- * settings changes (keptChanges.ts). Resolves which.
+ * settings changes (keptChanges.ts). In the device's turn: `taken`, with their
+ * own leftovers alone forgotten, if someone else has signed in before it came.
+ * Resolves which.
  */
-export const endSession = async (): Promise<"keep" | "wipe"> => {
+export const endSession = (): Promise<"keep" | "wipe" | "taken"> => {
   // Read first: another tab ending the same session may forget the user meanwhile.
   const userId = cachedUser()?.id ?? null;
-  const waiting = await countWaiting().catch((e: unknown) => {
-    console.error("Couldn't count the changes waiting to upload", e);
-    return 0;
+  const since = signedInSince(userId);
+  return inTurn(async () => {
+    if (userId && since() !== null) {
+      forgetOnly(userId);
+      return "taken";
+    }
+    const waiting = await countWaiting().catch((e: unknown) => {
+      console.error("Couldn't count the changes waiting to upload", e);
+      return 0;
+    });
+    const fate = localCopyFate({ reason: "sessionEnded", waiting }) === "keep" ? "keep" : "wipe";
+    await (fate === "keep" ? keepForOwner(userId) : wipe(userId, since));
+    return fate;
   });
-  const fate = localCopyFate({ reason: "sessionEnded", waiting }) === "keep" ? "keep" : "wipe";
-  await (fate === "keep" ? keepForOwner() : wipe(userId));
-  return fate;
 };
 
 type Resolved = SessionUser | "signedOut" | "offlineTooLong" | "rateLimited" | "unverified";
@@ -189,7 +257,8 @@ const getSession = async () => {
  * without asking, unless the cookie holds a newer session than the one
  * being signed out (a magic-link or invite sign-in, B-730): that one is asked
  * about as usual. An answer that is no longer the newest is dropped and asked
- * for again: it would put the previous person back, or end the next one's session.
+ * for again: it would put the previous person back, or end the next one's
+ * session (so too when the next one signs in before `endSession`'s turn comes).
  */
 const resolveUser = async (): Promise<Resolved> => {
   if (signOutPending()) {
@@ -223,7 +292,7 @@ const resolveUser = async (): Promise<Resolved> => {
     };
   }
   if (answer.kind === "signedOut") {
-    if (cachedUser()) await endSession();
+    if (cachedUser() && (await endSession()) === "taken") return resolveUser();
     return "signedOut";
   }
   const cached = cachedUser();
@@ -259,7 +328,7 @@ export const pageLoad = { replace: (url: string) => window.location.replace(url)
 const CLOSE_WAIT_MS = 1_000;
 
 /**
- * This page shows one person and the session is now another's: blank it and
+ * This page shows one person (`userId`) and the session is now another's: blank it and
  * load /app afresh. Nothing of the first person's goes over, unsaved text
  * least of all. So the page hides at once, its database closes before
  * anything can write what's typed into a file that may be the second's by
@@ -268,19 +337,19 @@ const CLOSE_WAIT_MS = 1_000;
  * decides what becomes of the file. The new page starts with nobody shown, so
  * it can't come here again for the same change.
  */
-const leavePage = async () => {
+const leavePage = async (userId: string | null) => {
   if (document.body.hidden) return;
   known = null;
   document.body.hidden = true;
   document.title = "Caretook";
-  await withTimeout(closeLocal({ keep: true }), CLOSE_WAIT_MS, () => undefined);
+  await withTimeout(closeLocal({ keep: true, userId }), CLOSE_WAIT_MS, () => undefined);
   pageLoad.replace(appUrls.home());
 };
 
 /** Leave the page if it shows someone other than `userId`, whose the session is now; with no frame up, nothing. */
 export const leaveFor = (userId: string) => {
   const leaves = frames > 0 && shown !== null && shown !== userId;
-  if (leaves) void leavePage();
+  if (leaves) void leavePage(shown);
   return leaves;
 };
 
@@ -288,23 +357,12 @@ type Checked = Session | Exclude<Resolved, SessionUser> | "left";
 
 let inflight: Promise<Checked> | null = null;
 
-/** The Web Lock a sign-out holds from its check of whose the device is to its end (routes/sign-out.tsx). */
-export const DEVICE_TURN = "caretook:device";
-
-/** Until no other tab's sign-out is under way: with no Web Locks, or none free within a few seconds, at once. */
-const signOutOver = () =>
-  withTimeout(
-    Promise.resolve(navigator.locks?.request(DEVICE_TURN, () => undefined)),
-    NETWORK_ANSWER_MS,
-    () => undefined,
-  ).catch(() => undefined);
-
 const check = () =>
   (inflight ??= (async function ask(): Promise<Checked> {
     // Taken before asking, so a sign-in during the request isn't credited to it.
     const epoch = sessionEpoch();
     // A copy kept past its limit goes before anything else (B-290).
-    await expireKept(wipeDevice).catch((e: unknown) => console.error("Couldn't expire the kept copy", e));
+    await expireKept(wipeKept).catch((e: unknown) => console.error("Couldn't expire the kept copy", e));
     const user = await resolveUser();
     if (typeof user === "string") {
       known = null;
@@ -315,11 +373,11 @@ const check = () =>
     if (readChangesKept() !== null) dropKeptChanges(user.id);
     cacheUser(user);
     if (leaveFor(user.id)) return "left";
-    // Cached first, then the wait, which needn't keep the turn: a sign-out that
+    // Cached first, then the wait, which needn't keep the turn: a wipe that
     // begins later sees whose the device is, and one under way is over before
     // the file opens. It may have signed this very person out: ask again.
     const cached = readItem(USER_KEY);
-    await signOutOver();
+    await inTurn(() => undefined);
     if (readItem(USER_KEY) !== cached) return ask();
     const session = { user, db: await openSync(user.id) };
     known = { ...session, epoch };
@@ -347,7 +405,7 @@ const recheck = (userId: string, going: string) => {
     (session) => {
       if (session === "signedOut") window.location.assign(signInUrl(new Request(here())));
       else if (session === "unverified") window.location.assign(accountUrls.verifyEmail());
-      else if (typeof session !== "string" && session.user.id !== userId) void leavePage();
+      else if (typeof session !== "string" && session.user.id !== userId) void leavePage(userId);
     },
     (e: unknown) => console.error("Couldn't recheck the session", e),
   );

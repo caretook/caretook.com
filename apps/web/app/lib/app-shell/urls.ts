@@ -1,7 +1,7 @@
-import type { GroupSetupStep } from "./groupSetup";
+import type { GroupSetupStep } from "./groupSetupSteps";
 
 import { groupHome, HOME, searchString } from "../core/urls";
-import { GROUP_SETUP_STEPS, isGroupSetupStep } from "./groupSetup";
+import { GROUP_SETUP_STEPS, isGroupSetupStep } from "./groupSetupSteps";
 
 /** `/app?groups=1`: show the list of groups rather than going on to one. */
 export const GROUP_LIST_PARAM = "groups";
@@ -36,8 +36,12 @@ export const appShellUrls = {
     `${groupHome(groupId)}/setup/${isGroupSetupStep(step) ? step : GROUP_SETUP_STEPS[0]}`,
   /** The setup pages' last page, after the steps: Jot to try. Not a step. */
   setupJot: (groupId: string) => `${groupHome(groupId)}/setup/jot`,
+  /** After Jot, on a device that can install the app: how to. Not a step. */
+  setupInstall: (groupId: string) => `${groupHome(groupId)}/setup/install`,
   /** An invited member's welcome. */
   welcome: (groupId: string) => `${groupHome(groupId)}/welcome`,
   /** After the welcome, for a role that logs: Jot to try. */
   welcomeJot: (groupId: string) => `${groupHome(groupId)}/welcome/jot`,
+  /** The welcome's last page, on a device that can install the app: how to. */
+  welcomeInstall: (groupId: string) => `${groupHome(groupId)}/welcome/install`,
 } as const;

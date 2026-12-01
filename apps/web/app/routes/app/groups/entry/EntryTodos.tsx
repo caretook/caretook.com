@@ -6,6 +6,7 @@ import { Link2, UserRound, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { TodoQuickAdd, TodoRepeatMark, TodoTick, useQuickAddChains, useTodoTick } from "~/components/todos";
+import { TodoClaim } from "~/components/todos/TodoClaim";
 import { Badge, Button, ComboBox, IconButton, Message, TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
@@ -174,7 +175,7 @@ export function EntryTodos({ entryId, kind }: { entryId: string; kind: "note" | 
   );
 }
 
-/** One linked todo: tick, title (opening its page), due or done line, repeat mark, assignee, an open one's quick add, and a writer's Remove. */
+/** One linked todo: tick, title (opening its page), due or done line, repeat mark, assignee (or the control to take it), an open one's quick add, and a writer's Remove. */
 function EntryTodoRow({
   todo,
   quickAdd,
@@ -221,21 +222,23 @@ function EntryTodoRow({
         >
           {todo.title}
         </Link>
-        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
           {line && (
             <span className={state === "overdue" ? "text-error-ink" : "text-muted"} data-todo-due>
               {line}
             </span>
           )}
           <TodoRepeatMark todo={todo} className="text-muted" />
-          <Badge
-            icon={assignee.type === "name" ? UserRound : undefined}
-            className="whitespace-nowrap"
-            data-todo-assignee={assignee.type}
-          >
-            {assignee.label}
-          </Badge>
-        </p>
+          <TodoClaim todo={todo} nameOf={nameOf} compact>
+            <Badge
+              icon={assignee.type === "name" ? UserRound : undefined}
+              className="whitespace-nowrap"
+              data-todo-assignee={assignee.type}
+            >
+              {assignee.label}
+            </Badge>
+          </TodoClaim>
+        </div>
         {quickAdd}
       </div>
       {onRemove && (

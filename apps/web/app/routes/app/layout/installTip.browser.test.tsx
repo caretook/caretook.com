@@ -1,0 +1,390 @@
+import type { DeviceRoute } from "../../../../test/device";
+
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { Link } from "react-router";
+import { frame, setup } from "@caretook/data/i18n";
+import { installSteps } from "~/components/install/installCopy";
+import { queue } from "~/components/ui/toastQueue";
+import { appUrls } from "~/lib/app-shell/appUrls";
+import { currentInstallWay, promptInstall, resetInstall, watchInstall } from "~/lib/app-shell/install";
+import { installListeners } from "~/lib/app-shell/installWatch";
+import { cacheSettings, forgetSettings } from "~/lib/app-shell/me";
+import { textOf } from "~/lib/i18n/text";
+import { renderWithDevice } from "../../../../test/device";
+import { TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
+import { found } from "../../../../test/found";
+import { getByCss } from "../../../../test/locators";
+
+// The install tip, in the real frame on a phone: when the device's way and the
+// settings show it, and what each of its buttons does. The pages are stand-ins.
+
+const IPHONE =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+const IOS_CHROME =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0.0.0 Mobile/15E148 Safari/604.1";
+const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8)";
+const ANDROID_CHROME =
+  "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
+const ANDROID_FIREFOX = "Mozilla/5.0 (Android 14; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0";
+const COMPUTER = "Mozilla/5.0 (X11; Linux x86_64)";
+const TIMELINE = appUrls.timeline(TEST_GROUP.id);
+const SETUP = appUrls.setup(TEST_GROUP.id, "profile");
+const WELCOME = appUrls.welcome(TEST_GROUP.id);
+const CACHE = `caretook:settings:${TEST_USER.id}`;
+const KNOWN = `${CACHE}:known`;
+const DISMISSED = `${CACHE}:install-tip`;
+
+/** A stand-in at every group path, with a link to each page the tests go to. */
+const PAGES: DeviceRoute = {
+  path: "/app/groups/:groupId/*",
+  id: "pages",
+  module: {
+    default: () => (
+      <>
+        <Link to={TIMELINE} data-go="timeline">
+          To the timeline
+        </Link>
+        <Link to={SETUP} data-go="setup">
+          To setup
+        </Link>
+      </>
+    ),
+  },
+};
+
+/** This device's browser; the pointer is a finger, as on a phone. */
+const device = (userAgent: string) =>
+  Object.defineProperties(navigator, {
+    userAgent: { configurable: true, get: () => userAgent },
+    // Not the test browser's own brand.
+    userAgentData: { configurable: true, get: () => undefined },
+  });
+
+/** The browser's install prompt, offered: what it was asked, and how to answer it. */
+const offerPrompt = () => {
+  const prompt = vi.fn(() => Promise.resolve());
+  let answer: (outcome: "accepted" | "dismissed") => void = () => undefined;
+  const userChoice = new Promise<{ outcome: "accepted" | "dismissed" }>((resolve) => {
+    answer = (outcome) => resolve({ outcome });
+  });
+  window.dispatchEvent(Object.assign(new Event("beforeinstallprompt"), { prompt, userChoice }));
+  return { prompt, answer };
+};
+
+const open = async (url: string = TIMELINE) => {
+  const opened = await renderWithDevice({ route: PAGES, url, frame: true });
+  // The tip's code is a chunk of its own: it listens for the device's way once it runs.
+  await expect.poll(() => installListeners.size).toBeGreaterThan(0);
+  return opened;
+};
+
+const tip = (way?: "prompt" | "ios" | "chrome" | "menu") =>
+  getByCss(`[role=alertdialog]${way ? `[data-install-tip="${way}"]` : "[data-install-tip]"}`);
+/** Tips queued, shown or not yet drawn: none once the hook has run means none will show. */
+const tips = () => queue.visibleToasts.filter(({ content }) => content.data?.["data-install-tip"]);
+const button = (key: "install" | "never") =>
+  tip().getByRole("button", { name: textOf(frame)(`install.${key}`), exact: true });
+const pressX = () => userEvent.click(tip().getByRole("button", { name: "Dismiss", exact: true }));
+const go = (to: "timeline" | "setup") => userEvent.click(getByCss(`[data-go="${to}"]`));
+const pending = () =>
+  JSON.parse(localStorage.getItem(`caretook:settings-pending:${TEST_USER.id}`) ?? "null") as unknown;
+
+let stopWatching = () => {};
+
+beforeEach(() => {
+  localStorage.clear();
+  forgetSettings();
+  localStorage.setItem(CACHE, "{}");
+  localStorage.setItem(KNOWN, "true");
+  const media = window.matchMedia.bind(window);
+  vi.spyOn(window, "matchMedia").mockImplementation((q) =>
+    q.includes("pointer: coarse") ? { ...media(q), matches: true } : media(q),
+  );
+  stopWatching = watchInstall(window);
+});
+afterEach(() => {
+  stopWatching();
+  resetInstall();
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(navigator, "userAgent");
+  Reflect.deleteProperty(navigator, "userAgentData");
+});
+
+describe("shows", () => {
+  test("for the browser's prompt, with Install and Never", async () => {
+    device(ANDROID);
+    offerPrompt();
+    await open();
+    await expect.element(tip("prompt")).toBeVisible();
+    await expect.element(button("install")).toBeVisible();
+    await expect.element(button("never")).toBeVisible();
+  });
+
+  test("for iOS, with Never and no Install", async () => {
+    device(IPHONE);
+    await open();
+    await expect.element(tip("ios")).toBeVisible();
+    await expect.element(button("never")).toBeVisible();
+    expect(button("install").elements()).toEqual([]);
+  });
+
+  test.each([
+    ["Chrome", ANDROID_CHROME, "chrome"],
+    ["Firefox", ANDROID_FIREFOX, "menu"],
+  ] as const)(
+    "on Android with no prompt, %s's steps, then the prompt once offered",
+    async (_, agent, way) => {
+      device(agent);
+      await open();
+      await expect.element(tip(way)).toBeVisible();
+      const steps = installSteps(way, textOf(setup)).join(" ");
+      const words = textOf(frame)("install.steps", { steps });
+      await expect.element(tip(way).getByText(words, { exact: true })).toBeVisible();
+      expect(button("install").elements()).toEqual([]);
+      offerPrompt();
+      await expect.element(tip("prompt")).toBeVisible();
+      await expect.element(button("install")).toBeVisible();
+    },
+  );
+});
+
+// Each shows once what kept it away has changed, so it was that.
+describe("doesn't show", () => {
+  test("on a device that can't install", async () => {
+    device(COMPUTER);
+    await open();
+    expect(tips()).toEqual([]);
+    device(IPHONE);
+    resetInstall();
+    await expect.element(tip("ios")).toBeVisible();
+  });
+
+  test("in iOS Chrome", async () => {
+    device(IOS_CHROME);
+    await open();
+    expect(tips()).toEqual([]);
+    device(IPHONE);
+    resetInstall();
+    await expect.element(tip("ios")).toBeVisible();
+  });
+
+  test("before the settings are known", async () => {
+    device(IPHONE);
+    localStorage.removeItem(KNOWN);
+    await open();
+    expect(tips()).toEqual([]);
+    localStorage.setItem(KNOWN, "true");
+    cacheSettings(TEST_USER.id, { easyMode: "easy" });
+    await expect.element(tip()).toBeVisible();
+  });
+
+  test("once the account has said never", async () => {
+    device(IPHONE);
+    localStorage.setItem(CACHE, JSON.stringify({ installTip: "never" }));
+    await open();
+    expect(tips()).toEqual([]);
+    cacheSettings(TEST_USER.id, { installTip: undefined });
+    await expect.element(tip()).toBeVisible();
+  });
+
+  test.each([SETUP, WELCOME])("on %s", async (url) => {
+    device(IPHONE);
+    await open(url);
+    expect(tips()).toEqual([]);
+    await go("timeline");
+    await expect.element(tip()).toBeVisible();
+  });
+});
+
+describe("goes", () => {
+  test("over a setup page, and comes back after it", async () => {
+    device(IPHONE);
+    await open();
+    await expect.element(tip()).toBeVisible();
+    await go("setup");
+    await expect.element(tip()).not.toBeInTheDocument();
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
+    await go("timeline");
+    await expect.element(tip()).toBeVisible();
+  });
+
+  test("once the app is installed, without counting as dismissed", async () => {
+    device(ANDROID);
+    offerPrompt();
+    await open();
+    await expect.element(tip()).toBeVisible();
+    window.dispatchEvent(new Event("appinstalled"));
+    await expect.element(tip()).not.toBeInTheDocument();
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
+  });
+
+  test("when never is said on another device", async () => {
+    device(IPHONE);
+    await open();
+    await expect.element(tip()).toBeVisible();
+    cacheSettings(TEST_USER.id, { installTip: "never" });
+    await expect.element(tip()).not.toBeInTheDocument();
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
+  });
+});
+
+describe("its buttons", () => {
+  test("Install calls the prompt, and isn't a dismissal", async () => {
+    device(ANDROID);
+    const { prompt } = offerPrompt();
+    await open();
+    await userEvent.click(button("install"));
+    expect(prompt).toHaveBeenCalledOnce();
+    await expect.element(tip()).not.toBeInTheDocument();
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
+  });
+
+  test("Install keeps it away while the prompt is unanswered", async () => {
+    device(ANDROID);
+    offerPrompt();
+    const opened = await open();
+    await userEvent.click(button("install"));
+    await expect.element(tip()).not.toBeInTheDocument();
+    await go("setup");
+    await expect.poll(opened.location).toBe(SETUP);
+    await go("timeline");
+    await expect.poll(opened.location).toBe(TIMELINE);
+    await opened.settle();
+    expect(tips()).toEqual([]);
+    // A new prompt, not asked yet, shows it: only the unanswered one kept it away.
+    offerPrompt();
+    await expect.element(tip("prompt")).toBeVisible();
+  });
+
+  test("refusing the prompt Install opened counts as the x: no steps come after it", async () => {
+    device(ANDROID_CHROME);
+    const { answer } = offerPrompt();
+    const opened = await open();
+    await userEvent.click(button("install"));
+    await expect.element(tip()).not.toBeInTheDocument();
+    answer("dismissed");
+    // The prompt is dropped, so the way is the browser's steps now.
+    await expect.poll(currentInstallWay).toBe("chrome");
+    await opened.settle();
+    expect(tips()).toEqual([]);
+    expect(localStorage.getItem(DISMISSED)).not.toBeNull();
+    await opened.screen.unmount();
+    localStorage.removeItem(DISMISSED);
+    await open();
+    await expect.element(tip("chrome")).toBeVisible();
+  });
+
+  test("accepting it isn't a dismissal", async () => {
+    device(ANDROID_CHROME);
+    const { answer } = offerPrompt();
+    await open();
+    await userEvent.click(button("install"));
+    answer("accepted");
+    await expect.poll(currentInstallWay).toBeNull();
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
+  });
+
+  test("Never is pending in the settings", async () => {
+    device(IPHONE);
+    await open();
+    await userEvent.click(button("never"));
+    await expect.poll(pending).toEqual({ installTip: "never" });
+    await expect.element(tip()).not.toBeInTheDocument();
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
+  });
+
+  test("the x keeps it away on a remount, until the key is cleared", async () => {
+    device(IPHONE);
+    const first = await open();
+    await pressX();
+    await expect.poll(() => localStorage.getItem(DISMISSED)).not.toBeNull();
+    expect(pending()).toBeNull();
+    await first.screen.unmount();
+    const second = await open();
+    expect(tips()).toEqual([]);
+    await second.screen.unmount();
+    localStorage.removeItem(DISMISSED);
+    await open();
+    await expect.element(tip()).toBeVisible();
+  });
+
+  test("an x pressed just before leaving for a setup page still counts", async () => {
+    device(IPHONE);
+    await open();
+    const x = await found(() => tip().getByRole("button", { name: "Dismiss", exact: true }).element());
+    const link = await found(() => document.querySelector<HTMLElement>('[data-go="setup"]'));
+    (x as HTMLElement).click();
+    link.click();
+    await expect.element(tip()).not.toBeInTheDocument();
+    await expect.poll(() => localStorage.getItem(DISMISSED)).not.toBeNull();
+  });
+
+  test("an x pressed just before the page goes still counts", async () => {
+    device(IPHONE);
+    await open();
+    const x = await found(() => tip().getByRole("button", { name: "Dismiss", exact: true }).element());
+    (x as HTMLElement).click();
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
+    window.dispatchEvent(new PageTransitionEvent("pagehide"));
+    expect(localStorage.getItem(DISMISSED)).not.toBeNull();
+  });
+
+  test("a page going without an x isn't a dismissal", async () => {
+    device(IPHONE);
+    await open();
+    await expect.element(tip()).toBeVisible();
+    window.dispatchEvent(new PageTransitionEvent("pagehide"));
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
+  });
+
+  test("the x holds on this page when storage refuses it, until sign-out", async () => {
+    device(IPHONE);
+    const set = localStorage.setItem.bind(localStorage);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation((key, value) => {
+      if (key === DISMISSED) throw new DOMException("full", "QuotaExceededError");
+      set(key, value);
+    });
+    const first = await open();
+    await pressX();
+    await expect.element(tip()).not.toBeInTheDocument();
+    await first.screen.unmount();
+    const second = await open();
+    expect(tips()).toEqual([]);
+    await second.screen.unmount();
+    forgetSettings();
+    localStorage.setItem(CACHE, "{}");
+    localStorage.setItem(KNOWN, "true");
+    await open();
+    await expect.element(tip()).toBeVisible();
+  });
+});
+
+test.each([appUrls.setupInstall(TEST_GROUP.id), appUrls.welcomeInstall(TEST_GROUP.id)])(
+  "opening %s counts as seen",
+  async (url) => {
+    device(IPHONE);
+    const opened = await open(url);
+    expect(tips()).toEqual([]);
+    expect(localStorage.getItem(DISMISSED)).not.toBeNull();
+    await go("timeline");
+    await expect.poll(opened.location).toBe(TIMELINE);
+    await opened.settle();
+    expect(tips()).toEqual([]);
+    await expect.element(page.getByRole("link", { name: "To setup" })).toBeVisible();
+  },
+);
+
+test("a prompt refused on an install page brings no tip after it", async () => {
+  device(ANDROID_CHROME);
+  const { answer } = offerPrompt();
+  const opened = await open(appUrls.setupInstall(TEST_GROUP.id));
+  // What the page's Install button calls (the page here is a stand-in).
+  promptInstall();
+  answer("dismissed");
+  await expect.poll(currentInstallWay).toBe("chrome");
+  await go("timeline");
+  await expect.poll(opened.location).toBe(TIMELINE);
+  await opened.settle();
+  expect(tips()).toEqual([]);
+});

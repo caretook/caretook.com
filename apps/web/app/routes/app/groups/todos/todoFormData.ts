@@ -41,14 +41,18 @@ const idsOf = (form: FormData, name: string) => [
 
 /**
  * The form as a create or update. A time without a day is kept, so the
- * schema can say so. `entryIds` (a new todo's) only when the form sent the
+ * schema can say so. The assignee (both fields, so one replaces the other)
+ * only when the form sent it: a new todo's always does, an edit's when it was
+ * changed there. `entryIds` (a new todo's) only when the form sent the
  * list; `addEntryIds` and `removeEntryIds` (an edit's own changes) only
  * when there are some.
  */
 export const todoFromForm = (form: FormData): TodoInput => ({
   title: formString(form, FIELD.title),
-  assigneeId: value(form, FIELD.assigneeId),
-  assigneeName: value(form, FIELD.assigneeName),
+  // Neither field: not changed, so an edit leaves the assignee alone.
+  ...(form.has(FIELD.assigneeId) || form.has(FIELD.assigneeName)
+    ? { assigneeId: value(form, FIELD.assigneeId), assigneeName: value(form, FIELD.assigneeName) }
+    : {}),
   dueOn: value(form, FIELD.dueOn),
   dueTime: value(form, FIELD.dueTime),
   providerId: value(form, FIELD.providerId),

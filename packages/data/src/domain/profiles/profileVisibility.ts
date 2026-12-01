@@ -99,6 +99,10 @@ export const visibleSharedFields = (share: SharedContact): SharedField[] =>
 /** Whether the share shows anything at all. */
 export const sharesAnything = (share: SharedContact) => visibleSharedFields(share).length > 0;
 
+/** Whether someone's contact details hold anything: a phone, a contact email or an address. */
+export const hasContactDetails = (contact: ContactValues) =>
+  sharesAnything(sharedContact(contact, SHARED_FIELDS));
+
 /**
  * Only members sharing a phone can be emergency contacts or the primary
  * contact: the list never shows someone with no number.

@@ -26,6 +26,8 @@ const ALLOWED = [
   `${base}/welcome`,
   `${base}/welcome/`,
   `${base}/welcome/jot`,
+  `${base}/welcome/install`,
+  `${base}/welcome/install/`,
 ];
 
 const REFUSED = [
@@ -52,6 +54,8 @@ const REFUSED = [
   `${base}/welcomes`,
   `${base}/welcome/other`,
   `${base}/setup/jot`,
+  `${base}/setup/install`,
+  `${base}/welcome/install/x`,
   `${base}/jot/other`,
   `${base}/jot/words/x`,
   `${base}/timelines`,

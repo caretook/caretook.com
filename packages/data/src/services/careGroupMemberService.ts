@@ -18,6 +18,7 @@ import { getService } from "./baseService";
 import { removeForMember as removeCalendarSettings } from "./calendarSettingService";
 import { revokeForMember } from "./connectorGrantService";
 import { disconnectForMember as disconnectGoogle } from "./googleConnectionService";
+import { withTransactionTwice } from "./runTwice";
 import { releaseAssignee } from "./todoService";
 
 export const schemaName = careGroupMemberModel.schemaName;
@@ -175,9 +176,13 @@ export const leaveSteps = async (
   return revokeInvitesOf(groupId, userId, tx);
 };
 
-/** Remove a member. Owners can only be removed by an owner (or themselves). */
+/**
+ * Remove a member. Owners can only be removed by an owner (or themselves).
+ * Run again if a deadlock undid it: a write of several todos can lock one
+ * before the membership of another's assignee (`holdMember`).
+ */
 export const remove = (ctx: ServiceContext, id: string) =>
-  withTransaction(async (tx) => {
+  withTransactionTwice(ctx, async (tx) => {
     const target = await getTarget(ctx, id, tx);
     if (isError(target)) return target;
 
@@ -201,7 +206,7 @@ export const remove = (ctx: ServiceContext, id: string) =>
     const left = await leaveSteps(tx, { groupId: target.groupId, userId: target.userId, keepName: true });
     if (left) return left;
     return removed;
-  }, ctx);
+  });
 
 /** The actor leaves `groupId`. The last owner must hand over ownership first. */
 export const leave = async (ctx: ServiceContext, groupId: string) => {

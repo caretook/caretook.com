@@ -4,14 +4,24 @@ import { ORPCError } from "@orpc/client";
 import { DrizzleAppSchema, wrapPowerSyncWithDrizzle } from "@powersync/drizzle-driver";
 import { PowerSyncDatabase } from "@powersync/web";
 import { authClient } from "../auth/auth-client";
+import { inTurn } from "../auth/deviceTurn";
 import { forgetUserData } from "../auth/forgetUserData";
 import { clearChangesKept } from "../auth/keptChanges";
 import { writeKept } from "../auth/keptMark";
 import { localCopyFate } from "../auth/localCopyRules";
-import { askAfterRefusal } from "../auth/session";
+import { askAfterRefusal, wiping } from "../auth/session";
 import { sessionChanged } from "../auth/sessionEpoch";
-import { holdCopy, releaseCopy, takeOverSync } from "./copyHold";
-import { isOthersCopy, isTokenOf, leaving, nextOwner, OWNER_KEY, readOwner, uploadFor } from "./ownCopy";
+import { holdCopy, releaseCopy, startWipe, takeOverSync } from "./copyHold";
+import {
+  isOthersCopy,
+  isTaken,
+  isTokenOf,
+  leaving,
+  nextOwner,
+  OWNER_KEY,
+  readOwner,
+  uploadFor,
+} from "./ownCopy";
 import { releaseSyncLocksWhenCached } from "./pageCache";
 import { dropSearchTables } from "../search/searchTables.sync";
 import { drizzleSchema, powerSyncSchema } from "./schema";
@@ -74,6 +84,15 @@ const connectorFor = (userId: string): PowerSyncBackendConnector => ({
 
 const DB_FILENAME = "caretook.sqlite";
 
+/**
+ * The file's turn: the Web Lock `open` holds from its owner read until the
+ * owner is written, and `clear` from its last check to its end, so neither
+ * comes between the other's steps. A sign-out holds the device's turn around
+ * it (auth/deviceTurn.ts), so nothing holding this one waits for that one, nor
+ * for this one again.
+ */
+const FILE_TURN = "caretook:file";
+
 type DatabaseOptions = { dbFilename: string; enableMultiTabs?: boolean; useWebWorker?: boolean };
 
 /** Component tests only (`setTestDatabaseFile`): a file of their own, in the page, never connected. */
@@ -111,19 +130,8 @@ const writeOwner = (userId: string | null) => {
   }
 };
 
-/**
- * Open the local database for `userId` and start syncing. If the file holds
- * someone else's data (or we can't tell whose), it's wiped first, with the
- * previous user's localStorage keys (`forgetUserData`): a shared device never
- * shows one person another's care data. That includes a copy kept for its
- * owner after their session ended (`closeKept`); the owner's own sign-in
- * reopens it, and its waiting changes upload. The opener's own unsent settings
- * changes are spared: a session that ended with nothing waiting wiped the owner
- * but kept those for them (auth/keptChanges.ts).
- */
-export const open = async (userId: string): Promise<SyncDb> => {
-  const powersync = createDatabase();
-  await powersync.init();
+/** Make the file `userId`'s, wiped first if it's someone else's. In the file's turn. */
+const takeFile = async (powersync: AbstractPowerSyncDatabase, userId: string) => {
   const owner = readOwner();
   if (owner === leaving(userId)) writeOwner(userId);
   else if (owner !== userId && localCopyFate({ reason: "otherUser", waiting: 0 }) === "wipe") {
@@ -140,6 +148,22 @@ export const open = async (userId: string): Promise<SyncDb> => {
   writeKept(null);
   // Their own settings changes are theirs again too.
   clearChangesKept();
+};
+
+/**
+ * Open the local database for `userId` and start syncing. If the file holds
+ * someone else's data (or we can't tell whose), it's wiped first, with the
+ * previous user's localStorage keys (`forgetUserData`): a shared device never
+ * shows one person another's care data. That includes a copy kept for its
+ * owner after their session ended (`closeKept`); the owner's own sign-in
+ * reopens it, and its waiting changes upload. The opener's own unsent settings
+ * changes are spared: a session that ended with nothing waiting wiped the owner
+ * but kept those for them (auth/keptChanges.ts).
+ */
+export const open = async (userId: string): Promise<SyncDb> => {
+  const powersync = createDatabase();
+  await powersync.init();
+  await inTurn(() => takeFile(powersync, userId), FILE_TURN);
   const syncs = !testDatabase && powersyncUrl();
   if (!testDatabase && !syncs) console.warn("VITE_POWERSYNC_URL is not set: the timeline won't sync.");
   holdCopy(powersync, userId, async () => {
@@ -170,11 +194,13 @@ export const countWaiting = async (db: SyncDb | null): Promise<number> => {
  * close the database without clearing it, keeping its owner, and mark it
  * kept (`writeKept`) so it expires if nobody comes back for it. A stale tab
  * doesn't mark the next person's: they're using it, and it would be wiped at
- * the limit with their unsent changes.
+ * the limit with their unsent changes. With nothing open the tab is `userId`'s,
+ * whose session it is; with nobody known, whatever is there is marked.
  */
-export const closeKept = async (db: SyncDb | null) => {
+export const closeKept = async (db: SyncDb | null, userId?: string | null) => {
   await closeHandle(db);
-  if (!db || nextOwner(db.userId) === null) writeKept(Date.now());
+  const whose = db?.userId ?? userId;
+  if (!whose || nextOwner(whose) === null) writeKept(Date.now());
 };
 
 /**
@@ -182,10 +208,13 @@ export const closeKept = async (db: SyncDb | null) => {
  * file, its owner and any kept mark stay (a stale tab handing over, B-296).
  */
 export const closeHandle = async (db: SyncDb | null) => {
-  if (!db) return;
-  await db.powersync.disconnect();
-  await db.powersync.close();
-  releaseCopy(db.powersync);
+  if (db) await letGo(db.powersync);
+};
+
+const letGo = async (powersync: AbstractPowerSyncDatabase) => {
+  await powersync.disconnect();
+  await powersync.close();
+  releaseCopy(powersync);
 };
 
 /**
@@ -206,16 +235,38 @@ const deleteOpfsFile = () =>
     .then((dir) => dir.removeEntry(DB_FILENAME, { recursive: true }))
     .catch(() => undefined);
 
-/** Stop syncing and delete everything stored locally (sign-out). */
-export const clear = async (db: SyncDb | null) => {
+/**
+ * Stop syncing and delete everything stored locally (sign-out), of `whose`
+ * (`isTaken`; as `wiping` says, else the file's owner now). Once the file is
+ * someone else's (they signed in on another tab, with no turn of the device
+ * kept from them) it's only closed, and nothing stored is touched: false.
+ * The last check and the clear are two steps, so an `open` waits for both
+ * (`FILE_TURN`); without Web Locks, one between them still loses its rows.
+ */
+export const clear = async (db: SyncDb | null, whose = wiping.whose ?? [readOwner()]): Promise<boolean> => {
   const powersync = db?.powersync ?? createDatabase();
-  // The file goes whoever's it is by now, and with it every connection.
-  releaseCopy(powersync);
+  const taken = () => isTaken(whose);
+  const spare = () => letGo(powersync).then(() => false);
+  startWipe(powersync, taken);
+  if (taken()) return spare();
+  // Nobody's meanwhile, so another tab's open wipes it itself before it's theirs.
+  const owner = readOwner();
+  if (owner !== null && !owner.startsWith(leaving(""))) writeOwner(leaving(owner));
+  await powersync.init();
+  if (taken()) return spare();
   await dropSearchTables(powersync).catch((e: unknown) => console.warn("Couldn't drop the search index", e));
-  await powersync.disconnectAndClear();
-  await purgeFreedPages(powersync);
-  await powersync.close();
-  writeOwner(null);
-  writeKept(null);
-  await deleteOpfsFile();
+  return inTurn(async () => {
+    if (taken()) return spare();
+    // From here the file goes, and with it every connection.
+    releaseCopy(powersync);
+    await powersync.disconnectAndClear();
+    await purgeFreedPages(powersync);
+    await powersync.close();
+    // Opened for someone else since: the owner and the file are theirs.
+    if (taken()) return false;
+    writeOwner(null);
+    writeKept(null);
+    await deleteOpfsFile();
+    return true;
+  }, FILE_TURN);
 };

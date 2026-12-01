@@ -10,11 +10,15 @@ import {
   canCompleteTodo,
   completionOnly,
   doneOrder,
+  isOwnTodoClaim,
   localTime,
   repeatColumnsFor,
   todoOrder,
   todoRepeatText,
   todoState,
+  UNDO_NEXT_METADATA,
+  undoNextMetadata,
+  undoNextOf,
 } from "./todoRules";
 
 const LA = "America/Los_Angeles";
@@ -317,5 +321,33 @@ describe("repeats", () => {
     const before = { title: "Bins", repeatRule: WEEKLY, repeatStartsOn: "2026-11-16", repeatId: USER };
     expect(completionOnly(before, { repeatRule: null })).toBe(false);
     expect(completionOnly(before, { repeatRule: WEEKLY, doneAt: "x" })).toBe(true);
+  });
+});
+
+describe("isOwnTodoClaim", () => {
+  it("is true only for the member on it, who took it themselves", () => {
+    expect(isOwnTodoClaim({ assigneeId: USER, claimed: true }, USER)).toBe(true);
+  });
+
+  it.each([
+    ["another member's claim", { assigneeId: OTHER, claimed: true }, USER],
+    ["no assignee (their account is gone)", { assigneeId: null, claimed: true }, USER],
+    ["a todo assigned to me", { assigneeId: USER, claimed: false }, USER],
+    ["nobody signed in", { assigneeId: null, claimed: true }, null],
+  ])("is false for %s", (_what, row, userId) => {
+    expect(isOwnTodoClaim(row, userId)).toBe(false);
+  });
+});
+
+describe("the undo-next flag", () => {
+  it("names the reopened todo, or nothing in an older client's", () => {
+    expect(undoNextOf(undoNextMetadata(USER))).toEqual({ reopenedId: USER });
+    expect(undoNextOf(UNDO_NEXT_METADATA)).toEqual({ reopenedId: null });
+    for (const other of [null, undefined, "", "todo:tickNext", `${UNDO_NEXT_METADATA}Else`])
+      expect(undoNextOf(other)).toBeNull();
+  });
+
+  it("fits the upload's metadata limit", () => {
+    expect(undoNextMetadata(USER).length).toBeLessThanOrEqual(64);
   });
 });

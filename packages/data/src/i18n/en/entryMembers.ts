@@ -58,4 +58,32 @@ export const entryMembers = defineNamespace("entryMembers", {
     confirmMessage: "This can't be undone.",
     confirm: "Remove",
   },
+  // The sheet that lists everyone on a note or event.
+  sheet: {
+    list: {
+      title: "People",
+      label: "Who's on it",
+      provider: "Provider",
+      remove: "Remove {{name}}",
+      confirmTitle: "Remove “{{name}}”?",
+    },
+    // What one person does there: the button on their row, and the step it opens.
+    roles: {
+      button: "Role",
+      buttonLabel: "Role: {{name}}",
+      addTitle: "Add {{name}}",
+      title: "{{name}}'s roles",
+      pick: "Roles (pick any)",
+      fills: "{{role}} is needed: {{name}} fills it.",
+      add: "Add",
+      save: "Save",
+      back: "Back",
+    },
+    // The roles an event needs someone in: ticked, and filled on the spot.
+    needs: {
+      title: "Roles needed",
+      fill: "Fill it",
+      fillLabel: "Fill it: {{role}}",
+    },
+  },
 });

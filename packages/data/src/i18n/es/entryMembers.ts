@@ -55,5 +55,30 @@ export default {
       confirmMessage: "Esto no se puede deshacer.",
       confirm: "Quitar",
     },
+    sheet: {
+      list: {
+        title: "Personas",
+        label: "Quiénes participan",
+        provider: "Profesional de salud",
+        remove: "Quitar a {{name}}",
+        confirmTitle: "¿Quitar a “{{name}}”?",
+      },
+      roles: {
+        button: "Rol",
+        buttonLabel: "Rol: {{name}}",
+        addTitle: "Agregar a {{name}}",
+        title: "Roles de {{name}}",
+        pick: "Roles (elige los que quieras)",
+        fills: "{{role}}: se necesita a alguien y {{name}} se encarga.",
+        add: "Agregar",
+        save: "Guardar",
+        back: "Volver",
+      },
+      needs: {
+        title: "Roles necesarios",
+        fill: "Asignar",
+        fillLabel: "Asignar: {{role}}",
+      },
+    },
   },
 } satisfies Translation<typeof entryMembers>;

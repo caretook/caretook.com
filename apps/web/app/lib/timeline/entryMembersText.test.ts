@@ -36,14 +36,15 @@ describe("peopleLine", () => {
       "Going Mark Vale · Driver Judy Lark",
     );
     expect(peopleLine(event, [named("with", "Aunt May"), named("with", "Mark Vale")], reader)).toBe(
-      "With Aunt May, Mark Vale",
+      "Going Aunt May, Mark Vale",
     );
   });
 
   it("a name typed twice in one role shows once", () => {
     expect(peopleLine(event, [named("with", "Aunt May"), named("with", "aunt may")], reader)).toBe(
-      "With Aunt May",
+      "Going Aunt May",
     );
+    expect(peopleLine(event, [member("with", JUDY), member("going", JUDY)], reader)).toBe("Going Judy Lark");
   });
 
   it("nothing with no one to name: no rows, or the default Gave and Measured", () => {

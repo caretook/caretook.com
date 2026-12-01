@@ -157,6 +157,8 @@ export default {
         badParent: "la tarea en la que va ya no existe, se repite o ya está en el tercer nivel",
         openSubtasks: "le quedan subtareas sin hacer; márcalas primero",
         repeatWithSubtasks: "una subtarea, o una tarea con subtareas, no se puede repetir",
+        claimDone: "ya está completada",
+        notClaimed: "solo puedes dejar una tarea de la que te encargaste por tu cuenta",
         readOnlyTable: "no se puede cambiar desde este dispositivo",
         notFound: "ya no existe",
         immutable: "no se puede pasar a otro grupo ni a otra persona",

@@ -1,9 +1,10 @@
 import type { EntryPerson, PeopledEntry } from "@caretook/data/domain";
+import type { EntryMemberRole } from "@caretook/data/schema";
 import type { EntryMemberRow } from "~/lib/timeline/entryMembers.sync";
 import type { EntryNeedRow } from "~/lib/timeline/entryNeeds.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
-import { openRoles, peopleOf } from "@caretook/data/domain";
+import { openRoles, peopleOf, readRole } from "@caretook/data/domain";
 import { useCallback, useMemo } from "react";
 import { useGroup } from "~/lib/app-shell/group";
 import { useWords } from "~/lib/i18n/useWords";
@@ -39,11 +40,17 @@ export function useGroupPeople() {
   return { members, fresh, meId, nameOf, nameOfMember };
 }
 
+/** A needed role nobody fills: the role it reads as, and the stored need a claim names. */
+export type OpenNeed = { role: EntryMemberRole; stored: EntryMemberRole };
+
 /**
  * The people on an entry, live, by role, with the group's members and each
- * person's name on screen. `withNeeds` also reads the roles it needs: `needed`
- * are those marked, `open` those nobody fills (empty until the needs, the
- * people and the members are all read, so a filled one never flashes as open).
+ * person's name on screen. `withNeeds` also reads the roles it needs:
+ * `needed` are those marked, by the role read (to show) and as stored (what a
+ * claim may name). `open` are those nobody fills, one per role read, and
+ * `openWithout` the stored ones nobody would fill less some rows (both empty
+ * until the needs, the people and the members are all read, so a filled one
+ * never flashes as open).
  */
 export function useEntryPeople({ id, kind, details, createdBy }: EntryOfPeople, withNeeds = false) {
   const { members, fresh, meId, nameOf, nameOfMember } = useGroupPeople();
@@ -57,15 +64,27 @@ export function useEntryPeople({ id, kind, details, createdBy }: EntryOfPeople, 
     const ids = new Set(members.map((m) => m.user_id));
     return peopleOf({ kind, details, createdBy: createdBy ?? meId }, rows.map(toEntryMemberLink), ids);
   }, [rows, members, fresh, kind, details, createdBy, meId]);
-  const needed = useMemo(
-    () => new Set(withNeeds && needsRead ? needs.map(({ role }) => role) : []),
-    [needs, needsRead, withNeeds],
+  const needed = useMemo(() => {
+    const stored = withNeeds && needsRead ? needs.map(({ role }) => role) : [];
+    return { read: new Set(stored.map((role) => readRole(kind, role))), stored: new Set(stored) };
+  }, [needs, needsRead, withNeeds, kind]);
+  const openWithout = useCallback(
+    (linkIds: readonly string[]) => {
+      if (!withNeeds || !fresh || !peopleRead || !needsRead) return [];
+      const ids = new Set(members.map((m) => m.user_id));
+      const entry = { kind, details, createdBy: createdBy ?? meId };
+      const links = rows.filter((row) => !linkIds.includes(row.id)).map(toEntryMemberLink);
+      return openRoles(entry, needs, links, ids);
+    },
+    [withNeeds, needs, needsRead, rows, peopleRead, members, fresh, kind, details, createdBy, meId],
   );
   const open = useMemo(() => {
-    if (!withNeeds || !fresh || !peopleRead || !needsRead) return [];
-    const ids = new Set(members.map((m) => m.user_id));
-    const entry = { kind, details, createdBy: createdBy ?? meId };
-    return openRoles(entry, needs, rows.map(toEntryMemberLink), ids);
-  }, [withNeeds, needs, needsRead, rows, peopleRead, members, fresh, kind, details, createdBy, meId]);
-  return { rows, roles, needed, open, members, meId, nameOf, nameOfMember };
+    const byRole = new Map<EntryMemberRole, OpenNeed>();
+    for (const stored of openWithout([])) {
+      const role = readRole(kind, stored);
+      if (!byRole.has(role)) byRole.set(role, { role, stored });
+    }
+    return [...byRole.values()];
+  }, [openWithout, kind]);
+  return { rows, roles, needed, open, openWithout, members, meId, nameOf, nameOfMember };
 }

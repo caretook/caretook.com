@@ -181,6 +181,61 @@ describe("me.updatePreferences, the setup record", () => {
   });
 });
 
+describe("me.updatePreferences, the install tip", () => {
+  it("returns a saved never from me.get, through later saves, and only to its own account", async () => {
+    const mine = await createUser("install-tip");
+    const other = await createUser("install-tip-other");
+    const api = clientFor(mine.ctx.authUser);
+    expect((await api.me.get()).installTip).toBeUndefined();
+
+    expect((await api.me.updatePreferences({ installTip: "never" })).installTip).toBe("never");
+    expect((await api.me.get()).installTip).toBe("never");
+
+    expect((await api.me.updatePreferences({ timelineView: "cards" })).installTip).toBe("never");
+    expect((await api.me.get()).installTip).toBe("never");
+    expect((await clientFor(other.ctx.authUser).me.get()).installTip).toBeUndefined();
+  });
+});
+
+describe("me.get, whether you have contact details", () => {
+  const none = { phones: [], contactEmail: null, address: null };
+
+  it.each([
+    ["a phone", { phones: [{ label: "Mobile", number: "555 010 7731" }] }, "7731"],
+    ["an email", { contactEmail: "reach.me@example.com" }, "reach.me"],
+    ["an address", { address: "7 Check Lane" }, "Check Lane"],
+  ])(
+    "says yes with only %s, never its value, to its own account alone, and no once cleared",
+    async (...row) => {
+      const [name, details, value] = row;
+      const mine = await createUser(`has-contact-${name.replace(/\W/g, "")}`);
+      const other = await createUser("has-contact-other");
+      const api = clientFor(mine.ctx.authUser);
+      expect((await api.me.get()).hasContactDetails).toBe(false);
+
+      expect((await api.me.updateContact(details)).hasContactDetails).toBe(true);
+      const me = await api.me.get();
+      expect(me.hasContactDetails).toBe(true);
+      expect(JSON.stringify(me)).not.toContain(value);
+      expect((await clientFor(other.ctx.authUser).me.get()).hasContactDetails).toBe(false);
+
+      expect((await api.me.updateContact(none)).hasContactDetails).toBe(false);
+      expect((await api.me.get()).hasContactDetails).toBe(false);
+    },
+  );
+
+  it("can't be set as a preference", async () => {
+    const { ctx } = await createUser("has-contact-set");
+    const api = clientFor(ctx.authUser);
+    await expect(api.me.updatePreferences({ hasContactDetails: true } as never)).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
+    const me = await api.me.get();
+    expect(me.hasContactDetails).toBe(false);
+    expect(me.preferences).toEqual({});
+  });
+});
+
 describe("me.updatePreferences at the same moment", () => {
   it("keeps every change on a first save", async () => {
     const { ctx } = await createUser("first-save");

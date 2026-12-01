@@ -111,8 +111,8 @@ export const TIMELINE_ERRORS = {
     message: "Couldn't take the member off the event",
     statusCode: 500,
   },
-  "timelineEntryMemberModel:removeBlankNames": {
-    message: "Couldn't remove the blank names",
+  "timelineEntryMemberModel:removeForRelog": {
+    message: "Couldn't take the deleted dose's people off it",
     statusCode: 500,
   },
   "entryNeedService:invalid": {

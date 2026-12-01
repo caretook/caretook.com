@@ -319,10 +319,16 @@ describe("a run's progress", () => {
       setTimer: (fn) => timers.push(fn) - 1,
       clearTimer: (i) => void (timers[/** @type {number} */ (i)] = () => {}),
     });
-    const mod = (/** @type {string} */ f, state = "passed", project = "unit") => ({
+    const mod = (
+      /** @type {string} */ f,
+      state = "passed",
+      project = "unit",
+      /** @type {any[]} */ tests = [],
+    ) => ({
       moduleId: `/w/${f}`,
       project: { name: project },
       state: () => state,
+      children: { allTests: () => tests },
     });
     return { r, written, timers, exits, lines, mod, read: () => written["r/c.progress.json"] };
   }
@@ -339,6 +345,35 @@ describe("a run's progress", () => {
     expect(hungFiles(t.read())).toEqual([]);
     t.timers.forEach((fn) => fn());
     expect(t.exits).toEqual([]);
+  });
+
+  it("keeps each failed test's first message and stack, under the report's name for it", () => {
+    const t = reporter();
+    const top = { type: "module" };
+    const suite = { type: "suite", name: "a sheet", parent: top };
+    const test = (
+      /** @type {object} */ parent,
+      /** @type {string} */ name,
+      /** @type {object} */ result,
+    ) => ({
+      type: "test",
+      name,
+      parent,
+      result: () => result,
+    });
+    const error = (/** @type {string} */ m) => ({ message: m, stack: `Error: STACK_TRACE_ERROR (${m})` });
+    const tests = [
+      test(suite, "saves", { state: "failed", errors: [error("one"), error("later")] }),
+      test(top, "opens", { state: "failed", errors: [{ message: "thrown text" }] }),
+      test(top, "passes on a retry", { state: "passed", errors: [error("stale")] }),
+      test(top, "is skipped", { state: "skipped", errors: undefined }),
+    ];
+    t.r.onTestModuleStart(t.mod("a.test.ts"));
+    t.r.onTestModuleEnd(t.mod("a.test.ts", "failed", "unit", tests));
+    expect(t.read().failureDetails).toEqual([
+      { file: "a.test.ts", name: "a sheet saves", message: "one", stack: "Error: STACK_TRACE_ERROR (one)" },
+      { file: "a.test.ts", name: "opens", message: "thrown text", stack: "" },
+    ]);
   });
 
   it("a file past its limit is named and the run stopped; a killed run's unfinished file is hung", () => {

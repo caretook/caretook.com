@@ -7,6 +7,7 @@ vi.mock("../core/rpc", () => ({ rpc: { me: api } }));
 
 const {
   cachedSettings,
+  contactDetailsSaver,
   forgetSettings,
   loadSettings,
   saveSettings,
@@ -284,6 +285,74 @@ describe("the language", () => {
     expect(await Promise.all([first, second])).toEqual(["saved", "pending"]);
     expect(pending()).toEqual({ language: "en" });
     expect(cachedSettings(USER).language).toBe("en");
+  });
+});
+
+describe("whether the account has contact details", () => {
+  const KEY = `caretook:settings:${USER}`;
+
+  it("is unknown until the server says, kept offline, and kept when an older server doesn't say", async () => {
+    store.set(KEY, JSON.stringify(serverSettings("rows")));
+    expect(cachedSettings(USER).hasContactDetails).toBeUndefined();
+    api.get.mockResolvedValueOnce({ ...serverSettings("rows"), hasContactDetails: true });
+    await loadSettings(request, USER);
+    await vi.waitFor(() => expect(cachedSettings(USER).hasContactDetails).toBe(true));
+    api.get.mockRejectedValueOnce(offline());
+    expect((await loadSettings(request, USER)).hasContactDetails).toBe(true);
+    await settled();
+    api.get.mockResolvedValueOnce(serverSettings("cards"));
+    await loadSettings(request, USER);
+    await vi.waitFor(() => expect(cachedSettings(USER).timelineView).toBe("cards"));
+    expect(cachedSettings(USER).hasContactDetails).toBe(true);
+  });
+
+  it("set by a save here, is never pending, and an answer read before the save doesn't undo it", async () => {
+    store.set(KEY, JSON.stringify(serverSettings("rows")));
+    let answer!: (value: unknown) => void;
+    api.get.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await loadSettings(request, USER);
+    contactDetailsSaver(USER)(true);
+    expect(cachedSettings(USER).hasContactDetails).toBe(true);
+    expect(pending()).toBeNull();
+    answer({ ...serverSettings("cards"), hasContactDetails: false });
+    await vi.waitFor(() => expect(cachedSettings(USER).timelineView).toBe("cards"));
+    expect(cachedSettings(USER).hasContactDetails).toBe(true);
+    expect(api.updatePreferences).not.toHaveBeenCalled();
+  });
+
+  it("isn't kept by a save answered after a sign-out, nor makes a cache of defaults", () => {
+    store.set(KEY, JSON.stringify(serverSettings("rows")));
+    const saved = contactDetailsSaver(USER);
+    forgetSettings();
+    saved(true);
+    expect(cached()).toBeNull();
+    contactDetailsSaver(USER)(true);
+    expect(cached()).toBeNull();
+  });
+});
+
+describe("never showing the install tip", () => {
+  it("saved offline, is pending and read back at once", async () => {
+    expect(cachedSettings(USER).installTip).toBeUndefined();
+    api.updatePreferences.mockRejectedValue(offline());
+    expect(await saveSettings(USER, { installTip: "never" })).toBe("pending");
+    expect(pending()).toEqual({ installTip: "never" });
+    expect(cachedSettings(USER).installTip).toBe("never");
+  });
+
+  it("once sent, is no longer pending, and still read back", async () => {
+    api.updatePreferences.mockResolvedValue({});
+    expect(await saveSettings(USER, { installTip: "never" })).toBe("saved");
+    expect(sent()).toEqual([{ installTip: "never" }]);
+    expect(pending()).toBeNull();
+    expect(cachedSettings(USER).installTip).toBe("never");
+  });
+
+  it("said on another device, reaches this one's cache with the server's answer", async () => {
+    api.get.mockResolvedValue({ ...serverSettings("rows"), installTip: "never" });
+    expect((await loadSettings(request, USER)).installTip).toBe("never");
+    expect(cached()).toMatchObject({ installTip: "never" });
+    expect(pending()).toBeNull();
   });
 });
 

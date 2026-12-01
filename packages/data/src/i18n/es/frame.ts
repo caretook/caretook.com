@@ -70,6 +70,12 @@ export default {
       ready: "Hay una nueva versión lista",
       reload: "Recargar",
     },
+    install: {
+      prompt: "¿Quieres poner Caretook en tu pantalla de inicio?",
+      steps: "Pon Caretook en tu pantalla de inicio: {{steps}}",
+      install: "Instalar",
+      never: "No volver a mostrar",
+    },
     pull: {
       pull: "Desliza hacia abajo para actualizar",
       release: "Suelta para actualizar",

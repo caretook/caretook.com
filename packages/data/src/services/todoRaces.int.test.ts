@@ -1,12 +1,12 @@
-import type { TodoCreateInput, Tx } from "../db";
+import type { TodoCreateInput } from "../db";
 
 import { sql } from "drizzle-orm";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createWorld, ok } from "../../test/fixtures";
+import { racing } from "../../test/racing";
 import { SYSTEM_USER } from "../constants";
-import { getDb, withTransaction } from "../db";
+import { getDb } from "../db";
 import { nextTodoId } from "../db/schema/appointments/series";
-import { isError } from "../errors";
 import { todoModel } from "../models";
 import { todoService } from ".";
 
@@ -52,44 +52,6 @@ const setup = async () => {
   const row = async (id: string) =>
     ok(await todoModel.getById(id, { authUser: SYSTEM_USER, includeDeleted: true }));
   return { u, addTodo, chain, openIn, row };
-};
-
-/** Sessions in this test database waiting on a lock (a row another transaction holds). */
-const lockWaiters = async () => {
-  const res = await getDb().execute<{ n: number }>(
-    sql`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`,
-  );
-  return res.rows[0]?.n ?? 0;
-};
-
-/**
- * The interleaving: `first` runs in a transaction held open; `second` starts
- * on another connection then, and once it waits on a lock, the first
- * commits and the second finishes after it.
- */
-const racing = async <A, B>(first: (tx: Tx) => Promise<A>, second: () => Promise<B>) => {
-  let release = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
-  let ran = () => {};
-  const firstRan = new Promise<void>((resolve) => (ran = resolve));
-  const committed = withTransaction(async (tx) => {
-    const res = await first(tx);
-    ran();
-    if (!isError(res)) await held;
-    return res;
-  });
-  try {
-    await firstRan;
-    const later = second();
-    await vi.waitFor(async () => expect(await lockWaiters()).toBeGreaterThan(0), {
-      timeout: 10_000,
-      interval: 10,
-    });
-    release();
-    return { first: await committed, second: await later };
-  } finally {
-    release();
-  }
 };
 
 describe("two ticks at once (B-384)", () => {

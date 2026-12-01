@@ -1,5 +1,6 @@
 import type { GuideGroup } from "../connectors/connectGuide";
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow, careGroupMembers, careGroups } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
 import { useLiveQuery } from "../sync/index";
@@ -11,10 +12,7 @@ import { readRows } from "../timeline/timeline.sync";
 // it, online, through `careGroup.update`. `connectors_read_only` is their
 // read-only choice, read and changed the same way.
 
-export type AssistantsSwitchRow = {
-  connectors_enabled: number | null;
-  connectors_read_only: number | null;
-};
+export type AssistantsSwitchRow = DeviceRow<typeof careGroups, "connectors_enabled" | "connectors_read_only">;
 
 export const assistantsSwitchQuery = (groupId: string): LocalQuery => ({
   sql: `SELECT connectors_enabled, connectors_read_only FROM care_group WHERE id = ? LIMIT 1`,
@@ -32,7 +30,8 @@ export function useAssistantsSetting(groupId: string, initial: AssistantsSwitchR
   return { enabled: !!rows[0]?.connectors_enabled, readOnly: !!rows[0]?.connectors_read_only };
 }
 
-export type MyAssistantsGroupRow = { role: string | null; connectors_enabled: number | null };
+export type MyAssistantsGroupRow = DeviceRow<typeof careGroupMembers, "role"> &
+  DeviceRow<typeof careGroups, "connectors_enabled">;
 
 /** Every group `userId` is in on the device: their role and the group's switch (Settings → Devices' guide). */
 export const myAssistantsGroupsQuery = (userId: string): LocalQuery => ({

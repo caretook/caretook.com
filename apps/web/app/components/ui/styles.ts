@@ -63,3 +63,9 @@ export const navLinkClass = (current: boolean) =>
   `${buttonClass({ variant: "ghost", size: "sm" })} gap-1.5 ${
     current ? "bg-(--nav-current-fill) text-(--nav-current-ink) hover:bg-(--nav-current-fill)" : ""
   }`.trim();
+
+/**
+ * A panel that spans past its centred `Sheet`'s side padding, to an even 8px
+ * from the sheet's edges. Outside one it keeps its container's width.
+ */
+export const SHEET_BLEED = "mx-[calc(0.5rem-var(--sheet-inset,0.5rem))]";

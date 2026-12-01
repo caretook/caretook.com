@@ -1,0 +1,106 @@
+import { useEffect, useLayoutEffect, useRef } from "react";
+
+/** A write of this device's user taking what `key` names (`claimed`) or giving it back. */
+type Move<Key extends string> = { key: Key; claimed: boolean };
+
+/**
+ * The moves and focus of taking something and giving it back. The control
+ * that was pressed goes with the write, so focus moves to the one that takes
+ * its place: the first of `targets` there is, else the `region` itself. Focus
+ * the user has since moved elsewhere stays there.
+ *
+ * A write shows in a later render, and Undo may be pressed before that. The
+ * rows then already look as Undo leaves them, yet are from before either
+ * write. So each write waits in `moves` until rows show it, in order: a key's
+ * second is shown only once its first has been.
+ */
+export function useClaimMoves<Key extends string>({
+  shows,
+  targets,
+  onGone,
+}: {
+  /** Whether the rendered rows look as this write leaves them. */
+  shows: (key: Key, claimed: boolean) => boolean;
+  /** Where focus goes after a write, by selector in the region, the first choice first. */
+  targets: (key: Key) => readonly string[];
+  /**
+   * The region is about to go (still in the page) before its rows showed a
+   * write, and focus goes with it: a list whose filter drops the row moves
+   * focus on from here.
+   */
+  onGone?: (region: HTMLElement) => void;
+}) {
+  const region = useRef<HTMLDivElement>(null);
+  const moves = useRef<Move<Key>[]>([]);
+
+  const isShown = ({ key, claimed }: Move<Key>) => shows(key, claimed);
+
+  /** Drop the writes the rows show; whether there were any. A write shown shows every one before it. */
+  const settle = () => {
+    let any = false;
+    for (;;) {
+      const left = moves.current;
+      const isNext = ({ key }: Move<Key>, i: number) => left.findIndex((move) => move.key === key) === i;
+      const last = left.reduce((at, move, i) => (isShown(move) && isNext(move, i) ? i : at), -1);
+      if (last < 0) return any;
+      moves.current = left.slice(last + 1);
+      any = true;
+    }
+  };
+
+  /** Focus what stands for the move now, unless the user has moved focus elsewhere. */
+  const focus = ({ key }: Move<Key>) => {
+    const within = region.current;
+    const at = document.activeElement;
+    const free = !at || at === document.body || within?.contains(at) || at.closest("[data-toast-region]");
+    if (!within || !free) {
+      moves.current = [];
+      return;
+    }
+    const next = targets(key)
+      .map((selector) => within.querySelector<HTMLElement>(selector))
+      .find((el) => el !== null);
+    const to = next ?? within;
+    to.focus({ preventScroll: true });
+    if (!moves.current.length) return;
+    // Rows still to come may take `to` away (focus then goes to nothing). To another control, it's the user's.
+    const left = ({ relatedTarget }: FocusEvent) => {
+      if (relatedTarget) moves.current = [];
+    };
+    to.addEventListener("focusout", left, { once: true });
+  };
+
+  // The write shows in a later render, so each one looks.
+  const look = useRef<(stored?: Move<Key>) => void>(() => undefined);
+  useEffect(() => {
+    look.current = (stored) => {
+      const last = moves.current.at(-1);
+      const shown = settle();
+      // `stored` on rows that show no write yet, and may never (both in one render): they look right already.
+      if (last && isShown(last) && (shown || last === stored)) focus(last);
+    };
+    look.current();
+  });
+
+  const gone = useRef<() => void>(() => undefined);
+  useLayoutEffect(() => {
+    gone.current = () => {
+      const within = region.current;
+      const at = document.activeElement;
+      const free = !at || at === document.body || within?.contains(at);
+      if (within && free && moves.current.length) onGone?.(within);
+    };
+  });
+  useLayoutEffect(() => () => gone.current(), []);
+
+  /** Run `write`, a claim or a release of `key`, and see to focus; whether it was stored. */
+  const move = async (key: Key, claimed: boolean, write: () => Promise<{ ok: boolean }>) => {
+    const made = { key, claimed };
+    moves.current.push(made);
+    const res = await write();
+    if (res.ok) look.current(made);
+    else moves.current = moves.current.filter((m) => m !== made);
+    return res.ok;
+  };
+  return { region, move };
+}

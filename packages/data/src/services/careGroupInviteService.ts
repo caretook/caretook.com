@@ -7,9 +7,16 @@ import type { JoinMailer } from "./joinRequestService";
 import type { ServiceContext, ServiceSelectArgs } from "./types";
 
 import { randomBytes, randomUUID } from "node:crypto";
-import { DEFAULT_PAGE_SIZE, isManagerRole, isOwnerRole, SYSTEM_USER } from "../constants";
+import { DEFAULT_PAGE_SIZE, isManagerRole, isOwnerRole, isStaff, SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
-import { CONSENT_VERSION, emailMatches, INVITE_TTL_DAYS, inviteState, linkRoleAllowed } from "../db/schema";
+import {
+  CONSENT_VERSION,
+  emailKey,
+  emailMatches,
+  INVITE_TTL_DAYS,
+  inviteState,
+  linkRoleAllowed,
+} from "../db/schema";
 import { isError, newError } from "../errors";
 import { careGroupConsentModel, careGroupInviteModel, careGroupMemberModel, userModel } from "../models";
 import { isSystemUser } from "../permissions";
@@ -118,6 +125,19 @@ const ensureMayInviteRole = async (ctx: ServiceContext, groupId: string, role: G
   return isOwnerRole(mine) ? null : newError({ code: "careGroupInviteService:ownerOnly" });
 };
 
+/**
+ * `staffOwner` when `email` delivers to a staff account's inbox (an alias of
+ * its address too, as `accept` would match it), a disabled account included.
+ */
+const staffAddressRefusal = async (email: string, tx: Tx) => {
+  const account = await userModel.getWhole({
+    ...system(tx),
+    filter: { emailKey: { type: "eq", value: emailKey(email) } },
+  });
+  if (isError(account)) return account;
+  return isStaff(account?.roleNames) ? newError({ code: "careGroupInviteService:staffOwner" }) : null;
+};
+
 export type InviteCreateData = {
   groupId: string;
   email: string;
@@ -137,7 +157,8 @@ export type InviteCreateData = {
  * Refused while `signup.emailInvites` is off, unless `staffInvite` is set: the
  * staff owner invites (groupAdminService.inviteOwner and
  * staffGroupService.createWithOwnerInvite) aren't members' invites, so the
- * switch doesn't apply to them. The API never sets it.
+ * switch doesn't apply to them, and they're refused to a staff account's
+ * address (`staffOwner`). The API never sets it.
  */
 export const createEmail = (
   ctx: ServiceContext,
@@ -156,6 +177,11 @@ export const createEmail = (
     if (isError(held)) return held;
     const refused = await ensureMayInviteRole(ctx, data.groupId, data.role, tx);
     if (refused) return refused;
+
+    if (opts.staffInvite) {
+      const staff = await staffAddressRefusal(data.email, tx);
+      if (staff) return staff;
+    }
 
     // Nothing to invite: they're in already, or an invite is waiting.
     const existing = await userModel.getWhole({
@@ -521,6 +547,7 @@ const requested = (invite: CareGroupInviteModel, request: { id: string } | null)
  * through `joinMail`. The accounts and the group are held before the invite
  * (`lockForJoin`). An account without a current legal acceptance must
  * give `legal`, recorded in the same transaction (`legalRequired` otherwise).
+ * A staff account can't join by a staff owner invite (`staffOwner`).
  */
 export const accept = (
   ctx: ServiceContext,
@@ -567,6 +594,9 @@ export const accept = (
     if (state !== "usable") return newError({ code: "careGroupInviteService:unusable", meta: { state } });
     const closed = await kindRefusal(invite);
     if (closed) return closed;
+    // Read from the account's row: it may have been made staff since the invite, or the session, began.
+    if (!current && isStaffOwnerInvite(invite) && isStaff(user.roleNames))
+      return newError({ code: "careGroupInviteService:staffOwner" });
     const refused = await ensureLegal(userId, legal, tx);
     if (refused) return refused;
 

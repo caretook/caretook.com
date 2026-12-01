@@ -49,6 +49,17 @@ export type PeopledEntry = { kind: string; details?: unknown; createdBy: string 
 export const rolesForEntry = ({ kind, details }: Omit<PeopledEntry, "createdBy">) =>
   rolesFor(kind, { doseGiven: (details as { status?: unknown } | null | undefined)?.status === "given" });
 
+/**
+ * The role a stored role reads as: an event's With is Going, any other is
+ * itself. Rows and needs keep the role they were stored with.
+ */
+export const readRole = <Role extends string>(kind: string, role: Role): Role | "going" =>
+  kind === "event" && role === "with" ? "going" : role;
+
+/** The roles offered for a new choice: those that fit the entry, less any that reads as another. */
+export const offeredRoles = (entry: Omit<PeopledEntry, "createdBy">): readonly EntryMemberRole[] =>
+  rolesForEntry(entry).filter((role) => readRole(entry.kind, role) === role);
+
 /** A row naming someone on an entry, as these rules read it. */
 export type EntryMemberLink = {
   id: string;
@@ -72,9 +83,10 @@ const keyOf = ({ userId, name }: Pick<EntryMemberLink, "userId" | "name">) =>
   userId ? `user:${userId.toLowerCase()}` : `name:${(name ?? "").trim().toLowerCase()}`;
 
 /**
- * An entry's people by role, in display order; roles nobody holds are left
- * out, and so is a row whose role doesn't fit the entry (a Gave on a dose no
- * longer given). Gave and Measured are the logger's until a row names someone.
+ * An entry's people by the role their rows read as (`readRole`), in display
+ * order, each once with every row of theirs. Roles nobody holds are left out,
+ * and so is a row whose role doesn't fit the entry (a Gave on a dose no longer
+ * given). Gave and Measured are the logger's until a row names someone.
  * `memberIds` are the group's current members; leave it out until they're
  * known, and no one reads as a former member.
  */
@@ -91,10 +103,10 @@ export const peopleOf = (
     const typed = name?.trim();
     return typed ? { type: "name" as const, name: typed, linkIds } : { type: "someone" as const, linkIds };
   };
-  return rolesForEntry(entry).flatMap((role) => {
+  return offeredRoles(entry).flatMap((role) => {
     const people = new Map<string, EntryPerson>();
     for (const link of links) {
-      if (link.role !== role) continue;
+      if (readRole(entry.kind, link.role) !== role) continue;
       const key = keyOf(link);
       const seen = people.get(key);
       if (seen) seen.linkIds.push(link.id);
@@ -110,8 +122,9 @@ export const peopleOf = (
 export type EntryNeed = { role: string };
 
 /**
- * The needed roles nobody holds yet, in display order. A current member or a
- * typed name fills one; a former member and a name blanked by a delete don't.
+ * The needed roles nobody holds yet, as stored (a claim names a stored need),
+ * in display order. A current member or a typed name fills one, in any role
+ * that reads the same; a former member and a name blanked by a delete don't.
  * Until the members are known (`memberIds`), any member's row fills one.
  */
 export const openRoles = (
@@ -125,5 +138,7 @@ export const openRoles = (
       .filter(({ people }) => people.some(({ type }) => type === "member" || type === "name"))
       .map(({ role }) => role),
   );
-  return rolesForEntry(entry).filter((role) => needs.some((need) => need.role === role) && !filled.has(role));
+  return rolesForEntry(entry).filter(
+    (role) => needs.some((need) => need.role === role) && !filled.has(readRole(entry.kind, role)),
+  );
 };

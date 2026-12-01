@@ -1,16 +1,14 @@
-import type { ComponentType } from "react";
+import { useSyncExternalStore } from "react";
+import { STANDALONE_QUERY } from "~/lib/app-shell/installWatch";
+import { LayoutChunk, layoutChunk, startChunk } from "./layoutChunk";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { optionalChunk } from "~/lib/app-shell/optionalChunk";
-
-/** The installed app (opened from the home screen), which has no reload control of its own. */
-export const STANDALONE_QUERY = "(display-mode: standalone)";
+export { STANDALONE_QUERY };
 
 /** The gesture and its indicator (PullToRefreshView.tsx): off the first load of a browser tab, which never uses them. */
-const loadView = () => optionalChunk(() => import("./PullToRefreshView"));
+const loadView = layoutChunk((chunks) => chunks.pullToRefresh());
 
 // The installed app starts loading it with the layout's own code, before the page is there to pull.
-if (typeof window !== "undefined" && window.matchMedia(STANDALONE_QUERY).matches) loadView().catch(() => {});
+startChunk(loadView, () => window.matchMedia(STANDALONE_QUERY).matches);
 
 const subscribeStandalone = (onChange: () => void) => {
   const query = window.matchMedia(STANDALONE_QUERY);
@@ -32,16 +30,5 @@ const useStandalone = () =>
  * goes on without it.
  */
 export function PullToRefresh() {
-  const standalone = useStandalone();
-  const [View, setView] = useState<ComponentType | null>(null);
-  useEffect(() => {
-    if (!standalone) return;
-    let live = true;
-    loadView().then(
-      (m) => live && setView(() => m.PullToRefreshView),
-      () => {},
-    );
-    return () => void (live = false);
-  }, [standalone]);
-  return standalone && View ? <View /> : null;
+  return <LayoutChunk on={useStandalone()} load={loadView} props={{}} />;
 }

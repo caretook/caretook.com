@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
-import { toast } from "~/components/ui";
+import { clearToasts, toast } from "~/components/ui";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { renderWithDevice } from "../../../../test/device";
 import { fx, TEST_GROUP } from "../../../../test/fixtures";
@@ -93,6 +93,8 @@ describe("the Jot circle", () => {
       await userEvent.click(circle());
       await expect.element(page.getByRole("dialog", { name: JOT })).toBeVisible();
       await wide.screen.unmount();
+      // It never times out, and toasts stack: the next width measures its own alone.
+      clearToasts();
     }
   });
 

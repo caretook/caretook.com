@@ -2,7 +2,8 @@ import type { FocusEvent, RefObject } from "react";
 
 import { X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { IconButton, SURFACE } from "~/components/ui";
+import { flushSync } from "react-dom";
+import { IconButton, SHEET_BLEED, SURFACE } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { dismissTips, takeTipsFocus } from "~/lib/assistant/quickEntryTips";
 import { QuickEntryHelpLink } from "./QuickEntryHelpLink";
@@ -11,7 +12,43 @@ import { QuickEntryHelpLink } from "./QuickEntryHelpLink";
 const GESTURE_MS = 1000;
 
 /**
- * When the tips panel shows: from a real focus of the field (a press on it,
+ * Opening the tips on request (the ? button): whether they
+ * were asked for, in the panel with this `id`. Whoever shows the ? holds it:
+ * the quick entry sheet for its header, else the box. None for a reader.
+ * Opening them focuses `field`, ready to type.
+ */
+export function useQuickEntryAsk(field: RefObject<HTMLTextAreaElement | null>) {
+  const { canLog } = useGroup();
+  const [asking, setAsking] = useState(false);
+  const asked = asking && canLog;
+  const id = useId();
+  return {
+    asked,
+    id,
+    /**
+     * The ? button: open it, the field focused, or close it. The focus is in
+     * the tap's own handler, for iOS's keyboard (`openQuickEntry`), and after
+     * the render, so it never counts as one of the automatic tips' focuses.
+     */
+    toggle: () => {
+      flushSync(() => setAsking(!asked));
+      if (!asked) field.current?.focus();
+    },
+    /** The panel's X. Focus stays where it is, or goes back to ? if it was in the panel. */
+    close: () => {
+      // The ? is the button that names the open panel.
+      if (document.getElementById(id)?.contains(document.activeElement))
+        document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(id)}"]`)?.focus();
+      setAsking(false);
+    },
+    /** Not asked for, as the sheet opens anew. */
+    reset: () => setAsking(false),
+  };
+}
+export type QuickEntryAsk = ReturnType<typeof useQuickEntryAsk>;
+
+/**
+ * When the tips panel shows by itself: from a real focus of the field (a press on it,
  * or Tab), on the user's first `TIPS_FOCUSES` of them, until focus leaves
  * the field's wrapper (the X is inside it). A focus the app makes (autofocus,
  * Add an entry, the refocus after Save, a sheet or Suggestions closing) never
@@ -19,21 +56,25 @@ const GESTURE_MS = 1000;
  * so a card or the names take its place, and it's back when they go. Spread
  * `field` on the textarea and `area` on the wrapper.
  *
- * `ask` (the box's ? button, `button` its ref) opens it on request: whatever
- * was spent or dismissed, with a line typed too, until ? or its Close. It takes
- * the automatic one's place and neither counts as a focus nor touches what's
- * stored; a real focus while it's open counts as none either. None for a reader.
+ * Asked for (`useQuickEntryAsk`), it shows whatever was spent or dismissed,
+ * with a line typed too, until ? or its Close. It takes the automatic one's
+ * place and neither counts as a focus nor touches what's stored; a real focus
+ * while it's open counts as none either.
+ *
+ * `stays` (the sheet, where it's in the flow): losing focus leaves it. The
+ * centred card would shrink as a press on its Close moved focus, and Close
+ * would slide away from under the pointer.
  */
 export function useQuickEntryTips(
   field: RefObject<HTMLTextAreaElement | null>,
-  button: RefObject<HTMLButtonElement | null>,
+  asked: boolean,
   idle: boolean,
+  stays: boolean,
 ) {
-  const { userId, canLog } = useGroup();
+  const { userId } = useGroup();
   const [on, setOn] = useState(false);
-  const [asking, setAsking] = useState(false);
-  const asked = asking && canLog;
-  const askedId = useId();
+  // Asking takes its place, for good: closing the asked-for one doesn't bring it back.
+  if (asked && on) setOn(false);
   const pressedAt = useRef(-Infinity);
   const tabbedAt = useRef(-Infinity);
   useEffect(() => {
@@ -59,7 +100,7 @@ export function useQuickEntryTips(
     },
     area: {
       onBlur: (e: FocusEvent<HTMLElement>) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setOn(false);
+        if (!stays && !e.currentTarget.contains(e.relatedTarget)) setOn(false);
       },
     },
     /** The X: gone for good, and focus stays in the box. */
@@ -68,32 +109,24 @@ export function useQuickEntryTips(
       field.current?.focus();
       setOn(false);
     },
-    asked,
-    askedId,
-    /** The ? button: open it, or close it. */
-    ask: () => {
-      setAsking(!asked);
-      setOn(false);
-    },
-    /** The asked-for panel's X. Focus stays where it is, or goes back to ? if it was in the panel. */
-    close: () => {
-      if (document.getElementById(askedId)?.contains(document.activeElement)) button.current?.focus();
-      setAsking(false);
-    },
   };
 }
 
-/** Where and how each showing sits: over the page, in the flow, or in the flow with a line typed. */
+/**
+ * Where and how each showing sits: over the page, in the flow, or in the flow
+ * with a line typed. In the flow it spans past a sheet's padding, and is no
+ * taller than the sheet has room for under its title and field.
+ */
 const PLACE = {
-  auto: "absolute top-full right-0 left-0 z-20 mt-1 max-h-[50dvh]",
-  asked: "relative max-h-[50dvh]",
-  askedTyped: "relative max-h-40",
+  over: "absolute top-full right-0 left-0 z-20 mt-1 max-h-[50dvh]",
+  flow: `relative max-h-[max(5rem,min(50dvh,calc(var(--sheet-height,100dvh)-11.5rem)))] ${SHEET_BLEED}`,
+  flowTyped: `relative max-h-40 ${SHEET_BLEED}`,
 };
 
 /**
  * "Why don't you try": the six example lines (`quickEntryExamples`, naming
- * the group's own provider and medication), the two shorthands and the
- * commas, floating under the field (inside its `relative` wrapper) so nothing
+ * the group's own provider and medication), the two shorthands, the
+ * commas and, with `hint`, the keyboard's microphone, floating under the field (inside its `relative` wrapper) so nothing
  * below moves; at phone width it scrolls inside itself. A press on it never
  * takes focus from the field. Its words are hidden from screen readers: the
  * box's description says the same (`quickEntryRules`). The cheat sheet's
@@ -101,19 +134,26 @@ const PLACE = {
  * click alone). It fades in like the
  * kit's overlays (`motion-overlay`; none under reduced motion).
  *
- * `asked` (opened by ?): in the flow, so it covers neither ? nor the cards,
- * and short once a line is `typed`, so the first card stays in view under it.
- * Its words are read by screen readers, and its X only closes it.
+ * `inFlow` (always when asked for, and in the quick entry sheet): it covers
+ * neither ? nor the cards, and is short once a line is `typed`, so the first
+ * card stays in view under it.
+ *
+ * `asked` (opened by ?): its words are read by screen readers, and its X only closes it.
  */
 export function QuickEntryTips({
   examples,
   id,
+  hint,
   asked = false,
+  inFlow = asked,
   typed = false,
   onClose,
 }: {
   examples: readonly string[];
   id?: string;
+  /** The line about the keyboard's microphone, where it has one and nothing beside the box says so. */
+  hint?: string;
+  inFlow?: boolean;
   asked?: boolean;
   typed?: boolean;
   /** The X: for good when it showed by itself, a plain close when `asked`. */
@@ -130,7 +170,7 @@ export function QuickEntryTips({
   return (
     <div
       id={id}
-      className={`${SURFACE} motion-overlay ${PLACE[!asked ? "auto" : typed ? "askedTyped" : "asked"]} overflow-y-auto p-3`}
+      className={`${SURFACE} motion-overlay ${PLACE[!inFlow ? "over" : typed ? "flowTyped" : "flow"]} overflow-y-auto p-3`}
       data-quick-tips-panel=""
       data-entering={entering ? "" : undefined}
       role="presentation"
@@ -150,6 +190,7 @@ export function QuickEntryTips({
             <span className="font-mono">n:</span> for a note, <span className="font-mono">e:</span> for an
             event. Commas log several at once.
           </p>
+          {hint && <p className="text-muted">{hint}</p>}
         </div>
         <IconButton label={asked ? "Close" : "Hide these tips for good"} icon={X} onPress={onClose} hitArea />
       </div>

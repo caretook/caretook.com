@@ -1,3 +1,4 @@
+import { getLocalTimeZone } from "@internationalized/date";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyLanguage } from "../i18n/language";
 import { localeFor } from "../i18n/locale";
@@ -14,6 +15,12 @@ afterEach(() => vi.useRealTimers());
 const at = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000).toISOString();
 /** `Intl` puts narrow no-break spaces in: not what's tested. */
 const plain = (text: string | null) => text?.replace(/[\u00a0\u202f]/g, " ");
+
+describe("localTimeZone", () => {
+  it("is the zone @internationalized/date, which the date fields use, calls local", () => {
+    expect(f.localTimeZone()).toBe(getLocalTimeZone());
+  });
+});
 
 describe("in English", () => {
   it("writes a day", () => {

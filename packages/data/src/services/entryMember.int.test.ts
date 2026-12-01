@@ -240,7 +240,7 @@ describe("replays and repeats", () => {
     const rows = await w.rowsOf(entry.id);
     expect(rows).toHaveLength(2);
     expect(peopleOf(entry, rows)).toEqual([
-      { role: "with", people: [{ type: "name", name: "Aunt May", linkIds: rows.map((r) => r.id) }] },
+      { role: "going", people: [{ type: "name", name: "Aunt May", linkIds: rows.map((r) => r.id) }] },
     ]);
   });
 });

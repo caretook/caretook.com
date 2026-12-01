@@ -1,6 +1,6 @@
 // A Vitest setup file for every project: skips quarantined tests, or under
-// CARETOOK_QUARANTINE=run every test but those. The list arrives through
-// `provide` (vitest.config.ts), so this also runs in the browser project.
+// CARETOOK_QUARANTINE=run every test but those; a listed test of a file in `runFiles` runs. The
+// lists arrive through `provide` (vitest.config.ts), so this also runs in the browser project.
 import { beforeEach, inject } from "vitest";
 
 import { skipsTest } from "./lists.mjs";
@@ -13,9 +13,10 @@ function fullName(/** @type {any} */ task) {
   return names.join(" ");
 }
 
-const { entries, mode } = /** @type {any} */ (inject(/** @type {never} */ ("caretookQuarantine")));
+const { entries, mode, runFiles } = /** @type {any} */ (inject(/** @type {never} */ ("caretookQuarantine")));
 
 if (entries.length || mode === "run")
   beforeEach((context) => {
-    if (skipsTest(entries, context.task.file.filepath, fullName(context.task), mode)) context.skip();
+    if (skipsTest(entries, context.task.file.filepath, fullName(context.task), mode, runFiles))
+      context.skip();
   });

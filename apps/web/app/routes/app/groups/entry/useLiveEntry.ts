@@ -124,6 +124,8 @@ export type LiveEntry = {
   dismissProvidersLost: () => void;
   /** Drops one of a draft's providers before it's saved. */
   dropProvider: (providerId: string) => void;
+  /** Puts a dropped one back: with the draft, or linked when the draft was saved meanwhile. */
+  restoreProvider: (providerId: string) => Promise<ActionResult>;
   /** A new entry's repeat, chosen but not saved yet (a draft saves it as a series); null for none. */
   repeat: { choice: RepeatChoice; rule: string } | null;
   /**
@@ -150,6 +152,10 @@ export type LiveEntry = {
   /** "Only this visit" chosen from the ⋯ menu: this page's edits stop asking. */
   onlyThisVisit: () => void;
 };
+
+/** The router's own state on the browser's history entry. */
+type HistoryEntry = { idx?: number };
+const historyEntry = () => window.history.state as HistoryEntry | null;
 
 /**
  * A live entry's state and writes: the stored entry (live), or a draft that
@@ -203,7 +209,8 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
   const [withProviders, setWithProviders] = useState(data.withProviders);
   const providersRef = useRef(data.withProviders);
   const droppedRef = useRef<string[]>([]);
-  // What was changed on this page while it's a draft: the entry's too, if it turns out to be stored already.
+  // What was changed on this page while it's a draft and isn't in the row its first save writes (its
+  // entry's too, if it turns out to be stored already).
   const typedRef = useRef<Parameters<typeof updateEntry>[2]>({});
   const saving = useRef<Promise<boolean> | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -258,6 +265,12 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
   // Saved, its URL still to become the entry's own.
   const renaming = useRef(false);
   const router = useContext(UNSAFE_DataRouterContext)?.router;
+  // The place in the browser's history being renamed, and the one a step back stands on while a sheet
+  // holds it: the router steps forward again, a moment later.
+  const historyIdx = useRef<number>(undefined);
+  const steppedTo = useRef<{ entry: HistoryEntry; href: string } | null>(null);
+  /** Stops waiting for the browser to be on this page's place again, to rename it. */
+  const forget = useRef<(() => void) | null>(null);
 
   /**
    * Replaces the draft's URL with the entry's own, if this page is the one
@@ -273,6 +286,8 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     if ([...blockers.values()].some((b) => b.state !== "unblocked")) return;
     const to = appUrls.entry(groupId, draft.id);
     if (now.pathname === to) return void (renaming.current = false);
+    historyIdx.current = historyEntry()?.idx;
+    steppedTo.current = null;
     void navigate(to, { replace: true, state: samePageState(now.pathname, savedState) });
   }, [draft, groupId, navigate, router, savedState]);
 
@@ -284,11 +299,37 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
   useEffect(
     () =>
       // After the router's own turn: a navigation started inside it is undone by the rest of it.
-      router?.subscribe(() => {
-        if (renaming.current) setTimeout(rename);
+      router?.subscribe(({ location: now, blockers }) => {
+        if (!renaming.current) return;
+        const entry = historyEntry();
+        const { href } = window.location;
+        if (now.pathname !== appUrls.entry(groupId, draft.id)) {
+          const held = [...blockers.values()].some((b) => b.state === "blocked");
+          if (held && entry && entry.idx !== historyIdx.current) steppedTo.current = { entry, href };
+        } else if (steppedTo.current && entry && entry.idx === steppedTo.current.entry.idx) {
+          // The replace landed on the page stepped back to: that page's entry is put back, and
+          // this one's is renamed once the browser is on it again.
+          window.history.replaceState(steppedTo.current.entry, "", steppedTo.current.href);
+          steppedTo.current = null;
+          const renamed = { ...entry, idx: historyIdx.current };
+          forget.current?.();
+          const onPop = () => {
+            // Another step came first: that entry is another page's.
+            if (historyEntry()?.idx !== renamed.idx) return;
+            forget.current?.();
+            window.history.replaceState(renamed, "", href);
+          };
+          window.addEventListener("popstate", onPop);
+          forget.current = () => {
+            window.removeEventListener("popstate", onPop);
+            forget.current = null;
+          };
+        }
+        setTimeout(rename);
       }),
-    [router, rename],
+    [draft, groupId, router, rename],
   );
+  useEffect(() => () => forget.current?.(), []);
 
   /**
    * A draft's first save (B-693): its URL becomes the entry's own (replaced, so
@@ -303,8 +344,27 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     rename();
   }, [draft, rename]);
 
-  /** The draft's entry is stored already: what was changed on this page goes to it, and it takes its URL. */
-  const adopt = useCallback(async () => {
+  /** Runs a write of the whole page: once done, only what's changed after it was built is left to write. */
+  const writing = useCallback(async <R extends { ok: boolean }>(write: () => Promise<R>) => {
+    const typed = typedRef.current;
+    const dropped = droppedRef.current;
+    typedRef.current = {};
+    droppedRef.current = [];
+    let ok = false;
+    try {
+      const res = await write();
+      ok = res.ok;
+      return res;
+    } finally {
+      if (!ok) {
+        typedRef.current = { ...typed, ...typedRef.current };
+        droppedRef.current = [...dropped, ...droppedRef.current];
+      }
+    }
+  }, []);
+
+  /** What was changed on this page goes to its stored entry, and then it's saved. Resolves to a refusal's message. */
+  const catchUp = useCallback(async () => {
     const db = getSync();
     let error: string | null = null;
     // Until nothing is left: more can be typed while this writes.
@@ -312,7 +372,10 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
       if (Object.keys(typedRef.current).length) {
         const patch = typedRef.current;
         typedRef.current = {};
-        const res = await updateEntry(db, draft.id, patch, { detach: true });
+        const res = await updateEntry(db, draft.id, patch, { detach: true }).catch((cause: unknown) => {
+          typedRef.current = { ...patch, ...typedRef.current };
+          throw cause;
+        });
         if (!res.ok) error = res.error;
         continue;
       }
@@ -334,23 +397,40 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
       if (made === forbidden) setRepeatLost((lost) => (lost === "no" ? "said" : lost));
       else if (!made.ok) error = made.error;
     }
-    setSaveError(error);
     saved.current = true;
+    return error;
+  }, [draft, groupId, startSeries]);
+
+  /** The draft's entry is stored already: what was changed on this page goes to it, and it takes its URL. */
+  const adopt = useCallback(async () => {
+    setSaveError(await catchUp());
     renaming.current = true;
     rename();
     return true;
-  }, [draft, groupId, startSeries, rename]);
+  }, [catchUp, rename]);
+
+  /** The first save's rows are written: a draft's later changes go to them (a stored entry's are written as made). */
+  const written = useCallback(async () => {
+    const error = isNew ? await catchUp() : null;
+    if (error) setSaveError(error);
+    saved.current = true;
+    if (isNew) savedDraft();
+    return true;
+  }, [isNew, catchUp, savedDraft]);
 
   const firstSave = useCallback(async (): Promise<boolean> => {
     // Saved by an earlier showing of this page (quick entry's draft keeps its id).
     if (isNew && (await readEntryRows(getSync(), draft.id, groupId)).length) return adopt();
     if (!canHaveNoteDocument(draft.kind)) return false;
-    if (repeatRef.current) {
-      const made = await startSeries(repeatRef.current, {
-        schedule: scheduleRef.current,
-        title: titleRef.current,
-        place: placeRef.current,
-      });
+    const rule = repeatRef.current;
+    if (rule) {
+      const made = await writing(() =>
+        startSeries(rule, {
+          schedule: scheduleRef.current,
+          title: titleRef.current,
+          place: placeRef.current,
+        }),
+      );
       // Refused for the role: saved below as the single event an Easy helper may add (a viewer may not).
       const notTheirs = made === forbidden;
       if (!notTheirs) {
@@ -359,12 +439,10 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
           return false;
         }
         setSaveError(null);
-        saved.current = true;
         repeatRef.current = null;
         setRepeat(null);
         setRepeatLost("no");
-        if (isNew) savedDraft();
-        return true;
+        return written();
       }
     }
     const input: MaterializeInput = {
@@ -378,14 +456,13 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
       endsAt: draft.kind === "event" ? scheduleRef.current.endsAt : null,
       place: draft.kind === "event" ? placeRef.current : null,
     };
-    const res = await materializeLiveEntry(getSync(), input);
+    const res = await writing(() => materializeLiveEntry(getSync(), input));
     if (!res.ok) {
       setSaveError(res.error);
       return false;
     }
     setSaveError(null);
-    saved.current = true;
-    if (repeatRef.current) {
+    if (rule && repeatRef.current) {
       // The event is single now, whatever the role is next; said even if the role's change isn't on screen yet.
       repeatRef.current = null;
       setRepeat(null);
@@ -405,9 +482,8 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
       }
       if (!linked.ok) setSaveError(linked.error);
     }
-    if (isNew) savedDraft();
-    return true;
-  }, [draft, groupId, isNew, adopt, startSeries, savedDraft]);
+    return written();
+  }, [draft, groupId, isNew, adopt, startSeries, writing, written]);
 
   const save = useCallback(async (): Promise<boolean> => {
     if (saved.current) return true;
@@ -544,6 +620,24 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     droppedRef.current.push(providerId);
   };
 
+  const restoreProvider = async (providerId: string): Promise<ActionResult> => {
+    const undrop = () => {
+      droppedRef.current = droppedRef.current.filter((id) => id !== providerId);
+    };
+    undrop();
+    if (!providersRef.current.includes(providerId)) {
+      providersRef.current = [...providersRef.current, providerId];
+      setWithProviders(providersRef.current);
+    }
+    // A save under way may have passed it by, or unlink it, or refused, put back what it was to drop.
+    while (saving.current) await saving.current.catch(() => false);
+    // Dropped again meanwhile.
+    if (!providersRef.current.includes(providerId)) return { ok: true };
+    undrop();
+    const isStored = saved.current || (await readEntryRows(getSync(), draft.id, groupId)).length > 0;
+    return isStored ? linkProvider(getSync(), draft.id, providerId) : { ok: true };
+  };
+
   const entry: LiveEntry["entry"] = {
     id: draft.id,
     kind,
@@ -618,6 +712,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     providersLost: providersLost === "said" && canWrite && !canSetUp && !deleted,
     dismissProvidersLost: () => setProvidersLost("away"),
     dropProvider,
+    restoreProvider,
     repeat,
     repeatLost: repeatLost === "said" && canWrite && !canSetUp && !deleted,
     dismissRepeatLost: () => setRepeatLost("away"),

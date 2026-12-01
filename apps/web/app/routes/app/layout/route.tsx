@@ -4,7 +4,7 @@ import type { GroupContext } from "~/lib/app-shell/groupContext";
 
 import { common, frame } from "@caretook/data/i18n";
 import { useLayoutEffect } from "react";
-import { isRouteErrorResponse, Link, Outlet, useLocation, useParams, useRouteLoaderData } from "react-router";
+import { isRouteErrorResponse, Link, Outlet, useLocation, useRouteLoaderData } from "react-router";
 import { Search } from "lucide-react";
 import { FullLogo } from "~/components/brand";
 import { useOfferQuickEntry } from "~/lib/assistant/quickEntryOpen";
@@ -19,17 +19,23 @@ import { isFirstSyncPending } from "~/lib/sync/firstSync";
 import { holdPage, requireSession, sessionContext } from "~/lib/auth/session";
 import { Announcement } from "./Announcement";
 import { GroupMenu } from "./GroupMenu";
+import { LayoutChunk, layoutChunk } from "./layoutChunk";
 import { JotButton } from "./JotButton";
 import { OfflineBanner } from "./OfflineBanner";
 import { PullToRefresh } from "./PullToRefresh";
 import { SectionNav, TabBar } from "./SectionNav";
 import { SyncIndicator } from "./SyncIndicator";
-import { useSeveralGroups, useEasyFrame } from "./useEasyFrame";
+import { useEasyFrame } from "./useEasyFrame";
+import { useFrameGroup } from "./useFrameGroup";
 import { useUpdateNotice } from "./useUpdateNotice";
+import { TwoFactorNotice } from "./TwoFactorNotice";
 import { UserMenu } from "./UserMenu";
 import { useScrolledDown } from "./useScrolledDown";
 
 // Shared by web + native. Do not export a server `loader` or `action` from /app routes.
+
+/** The install tip's hook (`useInstallTip`), off the first load. */
+const loadInstallTip = layoutChunk((chunks) => chunks.installTip());
 
 /** The run of a save refused because someone else has signed in: its context, which the run after it shares. */
 let refused: unknown;
@@ -73,7 +79,8 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  * - header `search`: the magnifier that opens the group's search, on group routes;
  * - header `status`: `SyncIndicator`;
  * - header `user`: `UserMenu`;
- * - `announcement`: staff's banner (`Announcement`), when there is one;
+ * - `announcement`: staff's banner (`Announcement`), when there is one, then
+ *   `TwoFactorNotice`, for someone who must turn on two-factor sign-in;
  * - the outlet;
  * - `TabBar` (phones) under the outlet, on group routes, with the Jot circle;
  * - from `sm`, the Jot button fixed lower right (`JotButton place="corner"`:
@@ -83,6 +90,7 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  *   Jot circle, button or keys;
  * - the toast region (`ToastRegion`, every screen's toasts), and `useUpdateNotice`,
  *   which toasts "A new version is ready" when a new service worker waits;
+ * - `InstallTip` (lazy): `useInstallTip`, a toast on how to install the app, on a phone;
  * - `PullToRefresh`: in the installed app, a pull down from the top reloads.
  *
  * The header stays at the top of the screen (fixed, over an in-flow spacer of
@@ -92,10 +100,15 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  * their `top`. Its controls keep their size, each with a 44px hit area
  * (`hitArea`) that fits the compact height, so they stay as easy to tap.
  *
- * Screens outside a group (`/app`, `/app/settings`) get the header without a
- * group menu, sections or tab bar. So does a timeline in easy mode
- * (`useEasyFrame`), which keeps the search magnifier and has a reduced user
- * menu.
+ * The account's settings pages (`/app/settings` and under it) keep the header
+ * and tab bar of the group last opened on this device, while it's still theirs
+ * (`useFrameGroup`), with no section current and no Jot (circle, corner button
+ * or keys: its sheet lives in the group layout). With no such group, and on
+ * the other screens outside a group (`/app`, New care group), the header has
+ * no group menu, sections, search or tab bar. A timeline in easy mode, and
+ * every group and settings page for an easy role (`useEasyFrame`), has no
+ * group menu, sections or tab bar either, but keeps the search magnifier and
+ * has a reduced user menu.
  */
 export default function AppLayout({ loaderData }: Route.ComponentProps) {
   const t = useText(frame);
@@ -104,12 +117,12 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
   useLayoutEffect(() => holdPage(user.id), [user.id]);
   useSavedLanguage(user.id);
   useUpdateNotice();
-  const { groupId } = useParams();
   const { pathname } = useLocation();
+  // The route's group or, on the settings pages, the remembered one.
+  const { groupId, rows } = useFrameGroup(user.id, pathname);
   // Easy mode's timeline: only the mark, the sync status and a reduced user menu.
-  const easy = useEasyFrame(user.id, groupId, pathname);
+  const easy = useEasyFrame(user.id, groupId, pathname, rows);
   const groupFrame = groupId && !easy ? groupId : undefined;
-  const severalGroups = useSeveralGroups(user.id);
   // Quick entry's sheet lives in the group layout: only a group that loaded has one.
   // Offered only to a member who can log: a Viewer gets no Jot button, tab or keys.
   const quickEntry = !!useRouteLoaderData<GroupContext>("group")?.canLog && !!groupFrame;
@@ -134,7 +147,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
           >
             <FullLogo wordHiddenBelow={groupId ? "sm" : undefined} />
           </Link>
-          {groupFrame && <GroupMenu groupId={groupFrame} />}
+          {groupFrame && <GroupMenu groupId={groupFrame} rows={rows} />}
         </div>
         <div data-region="sections" className="hidden items-center sm:flex">
           {groupFrame && <SectionNav groupId={groupFrame} pathname={pathname} />}
@@ -148,16 +161,18 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
           <SyncIndicator />
         </div>
         <div data-region="user" className="flex items-center">
-          <UserMenu user={user} easy={easy} severalGroups={severalGroups} />
+          <UserMenu user={user} easy={easy} severalGroups={rows.length > 1} />
         </div>
       </header>
       <div data-region="announcement" className="print:hidden">
         <Announcement pathname={pathname} />
+        <TwoFactorNotice key={user.id} user={user} pathname={pathname} />
       </div>
       <OfflineBanner />
       <Outlet />
       {groupFrame && <TabBar groupId={groupFrame} pathname={pathname} jot={quickEntry} />}
       {quickEntry && <JotButton place="corner" />}
+      <LayoutChunk on load={loadInstallTip} props={{ userId: user.id }} />
       <PullToRefresh />
       <ToastRegion />
     </>

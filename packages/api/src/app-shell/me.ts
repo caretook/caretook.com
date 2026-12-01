@@ -6,16 +6,18 @@ import {
   resolveDaySummaryMode,
   resolveEasyModeSetting,
   resolveGroupSetup,
+  resolveInstallTip,
   resolveLanguagePreference,
   resolveProvidersView,
   resolveSetupDismissed,
   resolveTagsView,
   resolveTimelineView,
   resolveUnits,
+  userContactService,
   userPreferencesZSchema,
   userService,
 } from "@caretook/data";
-import { twoFactorRequirement } from "@caretook/data/domain";
+import { hasContactDetails, twoFactorRequirement } from "@caretook/data/domain";
 import { z } from "zod";
 import { unwrap } from "../errors";
 import { authedProcedure } from "../procedures";
@@ -45,9 +47,13 @@ export const me = {
       daySummary: resolveDaySummaryMode(user.preferences),
       /** The language you chose; left out until you choose one. */
       language: resolveLanguagePreference(user.preferences),
+      /** "never" once you said not to show the install tip again; left out until then. */
+      installTip: resolveInstallTip(user.preferences),
       setupDismissed: resolveSetupDismissed(user.preferences),
       /** Each care group's setup record, per group id; none is `{}`. */
       groupSetup: resolveGroupSetup(user.preferences),
+      /** Whether your own contact details hold anything; never what they are, and not a preference. */
+      hasContactDetails: hasContactDetails(unwrap(await userContactService.get(context))),
     };
   }),
 
@@ -67,6 +73,7 @@ export const me = {
       easyMode: resolveEasyModeSetting(preferences),
       daySummary: resolveDaySummaryMode(preferences),
       language: resolveLanguagePreference(preferences),
+      installTip: resolveInstallTip(preferences),
     };
   }),
 

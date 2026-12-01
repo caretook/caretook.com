@@ -1,5 +1,12 @@
 import { z } from "zod";
+import { ANNOUNCEMENT_TONES } from "../../../domain/admin/announcementRules";
 import { LINK_MAX_USES_LIMIT, LINK_TTL_DEFAULT_DAYS, LINK_TTL_MAX_DAYS } from "../care-groups/inviteRules";
+
+export {
+  activeAnnouncement,
+  ANNOUNCEMENT_TONES,
+  type AnnouncementTone,
+} from "../../../domain/admin/announcementRules";
 
 // The app settings registry: everything staff can change without
 // a deploy. Pure and client-safe: the settings service validates with it,
@@ -35,8 +42,6 @@ export const allowlistEntryZ = z
     message: "Use a full address or an @domain",
   });
 
-export const ANNOUNCEMENT_TONES = ["info", "warning"] as const;
-export type AnnouncementTone = (typeof ANNOUNCEMENT_TONES)[number];
 export const ANNOUNCEMENT_MAX = 280;
 
 /** The `/app` banner: its text, its tone, and when it stops showing (none: until it's cleared). */
@@ -206,20 +211,3 @@ export const linkLimits = (values: {
   maxUses: values.maxUses,
 });
 export type LinkLimits = ReturnType<typeof linkLimits>;
-
-/**
- * The announcement while it's showing: none once `endsAt` has passed (an end
- * time is exclusive), and none when there's no text. Used by
- * `public.announcement` and by the device's banner rule.
- */
-export const activeAnnouncement = <A extends Pick<Announcement, "text" | "endsAt">>(
-  announcement: A | null | undefined,
-  now: number,
-): A | null => {
-  if (!announcement?.text.trim()) return null;
-  if (announcement.endsAt) {
-    const ends = Date.parse(announcement.endsAt);
-    if (Number.isNaN(ends) || ends <= now) return null;
-  }
-  return announcement;
-};
