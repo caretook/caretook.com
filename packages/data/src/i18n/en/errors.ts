@@ -248,6 +248,11 @@ export const errors = defineNamespace("errors", {
       wrongRole: "That role doesn't fit this kind of entry",
       notMember: "That person isn't in this care group",
     },
+    entryNeedService: {
+      invalid: "The need on the event is invalid",
+      entryNotFound: "That event is gone. It may have been deleted.",
+      wrongRole: "That role can't be needed on this kind of entry",
+    },
   },
   validation: {
     bloodPressureOrder: "The bottom number must be lower than the top one.",
