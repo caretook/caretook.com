@@ -165,7 +165,7 @@ describe("a provider event, from the new-event page", () => {
       await jot("saw Dr. Alvarez", "event");
       await tap();
       await titled("Dr. Elena Alvarez");
-      expect(chips()).toEqual(["Dr. Elena Alvarez"]);
+      await expect.poll(chips).toEqual(["Dr. Elena Alvarez"]);
       await landed(device);
       expect(device.location()).toBe(NEW_EVENT);
       expect(await entries(device)).toEqual([]);
@@ -202,6 +202,9 @@ describe("a provider event, from the new-event page", () => {
       const device = await onNew(NEW_EVENT);
       await userEvent.click(await found<HTMLElement>(field));
       await userEvent.keyboard("Haircut");
+      // Leaves a title or place, which saves it; the text saved as it was typed.
+      if (field !== EDITOR) await userEvent.keyboard("{Tab}");
+      await saved(device);
       await jot("saw Dr. Alvarez", "event");
       await save();
       await titled("Dr. Elena Alvarez");
@@ -246,11 +249,11 @@ describe("a provider event, from the new-event page", () => {
     await jot("saw Dr. Lee", "event");
     await save();
     await titled("Dr. Sandra Lee");
-    expect(chips()).toEqual(["Dr. Sandra Lee"]);
+    await expect.poll(chips).toEqual(["Dr. Sandra Lee"]);
     await landed(device);
     await go(-1);
     await titled("Dr. Elena Alvarez");
-    expect(chips()).toEqual(["Dr. Elena Alvarez"]);
+    await expect.poll(chips).toEqual(["Dr. Elena Alvarez"]);
     expect(await entries(device)).toEqual([]);
     await back(device, HOME);
   });
