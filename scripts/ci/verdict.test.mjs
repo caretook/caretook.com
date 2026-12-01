@@ -555,6 +555,74 @@ describe("a failed test's message", () => {
     expect(JSON.stringify(unitVerdict(ok))).not.toContain("message");
   });
 
+  const A = "a.test.ts";
+  const STACK = "Error: STACK_TRACE_ERROR\n    at new m (locators.js:1:1748)";
+  const failed = (fullName = "taps", stack = STACK) =>
+    report([{ status: "failed", fullName, failureMessages: [stack] }]);
+  const detail = (message = "locator.click: Timeout", stack = STACK, name = "taps") => ({
+    file: A,
+    name,
+    message,
+    stack,
+  });
+
+  it("is the detail's message, then its stack, ANSI stripped", () => {
+    const failureDetails = [detail("\x1b[2mlocator.click: Timeout 300ms exceeded.\x1b[22m\n")];
+    expect(summarizeVitest(failed(), "/w", { failureDetails }).tests).toEqual([
+      { file: A, name: "taps", message: `locator.click: Timeout 300ms exceeded.\n${STACK}` },
+    ]);
+  });
+
+  it("says a message its stack opens with once, keeping the error's name", () => {
+    const stack = "AssertionError: \x1b[31mexpected 1 to be 2\x1b[39m\n    at x.ts:1:1";
+    expect(failureMessage([stack], detail("expected 1 to be 2", stack))).toBe(
+      "expected 1 to be 2\nAssertionError\n    at x.ts:1:1",
+    );
+    // A frame that happens to hold the message isn't its opening.
+    expect(failureMessage([STACK], detail("locators.js"))).toBe(`locators.js\n${STACK}`);
+    expect(failureMessage(["thrown"], detail("thrown", ""))).toBe("thrown");
+  });
+
+  it("caps the message and stack together, cutting the stack first", () => {
+    const message = "m".repeat(MAX_MESSAGE - 20);
+    const both = failureMessage([STACK], detail(message, STACK.repeat(20)));
+    expect(both).toHaveLength(MAX_MESSAGE);
+    expect(both?.startsWith(`${message}\nError: `)).toBe(true);
+    const full = "m".repeat(MAX_MESSAGE);
+    expect(failureMessage([], detail(full, `TimeoutError: ${full}\n at x`))).toBe(full);
+    expect(failureMessage([], detail(`${full}m`))).toBe(`${"m".repeat(MAX_MESSAGE - 1)}…`);
+  });
+
+  it("without a detail of the test's, or of a message, is Vitest's", () => {
+    const of = (/** @type {any} */ progress) => summarizeVitest(failed(), "/w", progress).tests[0]?.message;
+    const others = [detail("no", STACK, "other"), { ...detail("no"), file: "b.test.ts" }];
+    for (const progress of [undefined, null, {}, { failureDetails: "x" }, { failureDetails: others }])
+      expect(of(progress)).toBe(STACK);
+    expect(of({ failureDetails: [detail("  ")] })).toBe(STACK);
+  });
+
+  it("is its own project's, where two projects ran the file", () => {
+    const failureDetails = [detail("ours", "Error: one"), detail("theirs", "Error: two")];
+    const message = (/** @type {string} */ stack) =>
+      summarizeVitest(failed("taps", stack), "/w", { failureDetails }).tests[0]?.message;
+    expect(message("Error: two")).toBe("theirs\nError: two");
+    expect(message("Error: one")).toBe("ours\nError: one");
+    expect(message("Error: neither")).toBe("ours\nError: one");
+  });
+
+  it("comes from the progress file beside the report, before and after the rerun", () => {
+    /** @type {Record<string, unknown>} */ const files = {
+      "r/c.json": failed(),
+      "r/c.progress.json": { failureDetails: [detail("first")] },
+      "r/c.rerun.json": failed(),
+      "r/c.rerun.progress.json": { failureDetails: [detail("again")] },
+    };
+    const s = summarizeJob(["r/c.json"], "/w", (p) => files[p] ?? null);
+    const test = { file: A, name: "taps", message: `first\n${STACK}` };
+    expect(s.tests).toEqual([test]);
+    expect(s.rerun?.tests).toEqual([test]);
+  });
+
   it("reaches the verdict's failures, what still failed after the rerun, and its flakes", () => {
     const one = { file: "a.test.ts", name: "breaks", message: "expected 812 to be below 500" };
     const two = { file: "b.test.ts", name: "breaks", message: "timed out in 5000ms" };
