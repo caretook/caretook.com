@@ -72,6 +72,25 @@ export const showTitleChips = ({
 }): boolean => editable && isUnnamedEvent(kind, title) && typed.trim() === "";
 
 /**
+ * The field a page opened by quick entry's save puts the cursor in: the one
+ * with nothing in it, the title first. An unnamed event's title field is
+ * empty ("Event" isn't shown in it). Null when both are filled.
+ */
+export const landingField = ({
+  kind,
+  title,
+  hasText,
+}: {
+  kind: TimelineEntryKind;
+  title: string | null;
+  /** Whether its document has text. */
+  hasText: boolean;
+}): "title" | "text" | null => {
+  if (!title?.trim() || isUnnamedEvent(kind, title)) return "title";
+  return hasText ? null : "text";
+};
+
+/**
  * A new event's page opened from quick entry (its draft in history state):
  * the draft's title, time, all day, place and providers, on top of
  * `?provider=`'s. Anything else (a stored entry, a note, no draft) is the
