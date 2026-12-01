@@ -29,6 +29,18 @@ export const needsQuery = (entryId: string): LocalQuery => ({
   params: [entryId],
 });
 
+/** A need, with the entry it's on. */
+export type WindowNeedRow = EntryNeedRow & DeviceRow<typeof timelineEntryNeeds, "entry_id">;
+
+/** The needs of the entries in `window` (a `… FROM timeline_entry WHERE …` tail of live ones), oldest first. */
+export const windowNeedsQuery = (window: LocalQuery): LocalQuery => ({
+  sql: `SELECT n.id, n.role, n.entry_id FROM timeline_entry_need n
+        JOIN timeline_entry e ON e.id = n.entry_id AND e.group_id = n.group_id
+        WHERE n.entry_id IN (SELECT id ${window.sql}) AND n.role IS NOT NULL
+        ORDER BY n.created_at, n.id`,
+  params: window.params,
+});
+
 const wrongRole = refuse("That role can't be needed on this kind of entry");
 
 /**
