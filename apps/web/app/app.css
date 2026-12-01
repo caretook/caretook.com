@@ -349,6 +349,12 @@ fieldset:disabled :is(.input, .select, .textarea) {
   }
 }
 
+/* Over an open sheet (`z-50`), the toast rises above it; a menu opened there
+   (React Aria's own, far higher) stays above the toast (B-1325). */
+body:has([data-sheet="overlay"]) [data-toast-region] {
+  z-index: 60;
+}
+
 /* The room a toast takes at a page's end (B-1266): on phones, while one
    shows, the body gets enough padding for the page's last control to scroll
    0.5rem above it, and the same is kept clear when focus or a script scrolls
@@ -368,6 +374,16 @@ fieldset:disabled :is(.input, .select, .textarea) {
   }
   body:has([data-toast-region]) {
     padding-bottom: var(--toast-room);
+    /* A full sheet fills the screen and scrolls itself; with the tab bar under
+       it, the toast still sits above the bar's place. */
+    --sheet-toast-room: var(--toast-room);
+  }
+  body:has([data-toast-region]):has([data-tab-bar]) {
+    --sheet-toast-room: calc(var(--toast-room) + var(--tab-bar-height));
+  }
+  body:has([data-toast-region]) [data-placement="full"] > [data-sheet="panel"] {
+    padding-bottom: var(--sheet-toast-room);
+    scroll-padding-bottom: var(--sheet-toast-room);
   }
 }
 
