@@ -1,6 +1,6 @@
 import type { DeviceRoute } from "../../../../test/device";
 
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { useRevalidator } from "react-router";
 import { describe, expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -32,7 +32,7 @@ let reload: () => Promise<void>;
 let onScreen: unknown;
 function ReloadProbe({ loaded }: { loaded: unknown }) {
   const { revalidate } = useRevalidator();
-  useEffect(() => {
+  useLayoutEffect(() => {
     onScreen = loaded;
   }, [loaded]);
   useEffect(() => {
