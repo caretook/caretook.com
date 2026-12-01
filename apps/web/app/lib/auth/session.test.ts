@@ -362,7 +362,7 @@ describe("endSession: the server ended the session", () => {
   it("keeps the copy for its owner when changes wait to upload", async () => {
     sync.countWaiting.mockResolvedValue(2);
     expect(await endSession()).toBe("keep");
-    expect(sync.closeSync).toHaveBeenCalledWith({ keep: true });
+    expect(sync.closeSync).toHaveBeenCalledWith({ keep: true, userId: USER.id });
     expect(forget).toHaveBeenCalledWith({ keepPending: true });
     expect(localStorage.getItem("caretook:session-user")).toBeNull();
   });
@@ -377,7 +377,7 @@ describe("endSession: the server ended the session", () => {
   it("is what a signed-out answer does for a cached user", async () => {
     sync.countWaiting.mockResolvedValue(1);
     expect(await redirectOf(requireSession(request()))).toBe("/sign-in");
-    expect(sync.closeSync).toHaveBeenCalledWith({ keep: true });
+    expect(sync.closeSync).toHaveBeenCalledWith({ keep: true, userId: USER.id });
   });
 });
 
