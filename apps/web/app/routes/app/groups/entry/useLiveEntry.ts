@@ -265,7 +265,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
   const savedDraft = useCallback(() => {
     toast({ message: draft.kind === "event" ? "Event saved" : "Note saved" });
     // Left while it was being saved: the URL is another page's now.
-    void navigate(appUrls.entry(groupId, draft.id), { replace: true, state: savedState });
+    if (here.current) void navigate(appUrls.entry(groupId, draft.id), { replace: true, state: savedState });
   }, [draft, groupId, navigate, savedState]);
 
   const save = useCallback((): Promise<boolean> => {

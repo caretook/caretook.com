@@ -42,6 +42,7 @@ function Nav() {
   }, [navigate, location]);
   return null;
 }
+let slow: Promise<void> = Promise.resolve();
 const EntryPage = entryRoute.default;
 const ROUTES: DeviceRoute[] = [
   {
@@ -56,6 +57,11 @@ const ROUTES: DeviceRoute[] = [
         </>
       ),
     },
+  },
+  {
+    path: "/app/groups/:groupId/slow",
+    id: "slow",
+    module: { clientLoader: () => slow.then(() => null), default: () => <p data-slow>Slow</p> },
   },
   PROBE,
 ];
@@ -275,6 +281,24 @@ describe("a provider event, from the new-event page", () => {
     await expect.poll(() => entries(device)).toMatchObject([{ title: "Haircut" }]);
     await device.settle();
     expect(device.location()).toBe(HOME);
+  });
+
+  test("a draft saved while the page it's left for still loads: that page opens", async () => {
+    const device = await onNew(NEW_EVENT);
+    let load = () => {};
+    slow = new Promise<void>((resolve) => (load = resolve));
+    const { write, release } = heldSave(device);
+    await userEvent.click(await found(TITLE));
+    await userEvent.keyboard("Haircut{Tab}");
+    await waitUntil(() => write.mock.calls.length === 1, "the draft's save");
+    const to = `/app/groups/${TEST_GROUP.id}/slow`;
+    void go(to);
+    release();
+    await expect.poll(() => entries(device)).toMatchObject([{ title: "Haircut" }]);
+    await device.db.powersync.getAll("SELECT 1");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    load();
+    await expect.poll(() => device.location()).toBe(to);
   });
 
   test("a second from Jot's own draft opens too, and Back opens the first as Jot filled it", async () => {
