@@ -265,6 +265,8 @@ export default {
         entryNotFound: "Ese registro ya no está. Es posible que se haya eliminado.",
         wrongRole: "Ese papel no corresponde a este tipo de registro",
         notMember: "Esa persona no está en este grupo de cuidado",
+        taken: "Otra persona ya se encarga de esto",
+        notNeeded: "Ya no se necesita a nadie para esto",
       },
       entryNeedService: {
         invalid: "Lo que se necesita en el evento no es válido",
