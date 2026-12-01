@@ -1,9 +1,10 @@
 import type { DeviceRoute } from "../../../../../../test/device";
 import type { RecordInput, UndoOutcome } from "../../../../../lib/app-shell/recentActions";
 
+import { Link } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { userEvent } from "vitest/browser";
-import { groupSettings } from "@caretook/data/i18n";
+import { page, userEvent } from "vitest/browser";
+import { frame, groupSettings } from "@caretook/data/i18n";
 import { renderWithDevice } from "../../../../../../test/device";
 import { fx, TEST_GROUP } from "../../../../../../test/fixtures";
 import { fixClock, found, TEST_NOW } from "../../../../../../test/found";
@@ -21,7 +22,8 @@ import * as recentPage from "./route";
 // The Recent actions page in group settings: this group's actions newest
 // first, each with how long ago and Undo; a failed undo leaves a row and a
 // toast to try again. Other groups', quick entry's lines' and those past
-// their 30 minutes aren't listed.
+// their 30 minutes aren't listed. The page has no loader of its own: for a group
+// that isn't on the device, the group layout's loader shows the /app 404.
 
 const BASE = "/app/groups/:groupId/settings";
 const ROUTES: DeviceRoute[] = [
@@ -138,5 +140,47 @@ describe("Recent actions", () => {
     await expect.poll(empty).toBe(text.empty);
     expect(attempt).toHaveBeenCalledTimes(2);
     expect(recentActions(TEST_GROUP.id)).toEqual([]);
+  });
+});
+
+describe("a group that isn't on the device", () => {
+  const RECENT = appUrls.groupSettings(OTHER_GROUP, "recent");
+  const notFound = () =>
+    page.getByRole("heading", { level: 1, name: frame.text.error.notFoundTitle, exact: true });
+  /** The /app 404, with a way back and none of the page. */
+  const expectNotFound = async () => {
+    await expect.element(notFound()).toBeVisible();
+    await expect
+      .element(page.getByRole("link", { name: frame.text.error.back }))
+      .toHaveAttribute("href", appUrls.home());
+    expect(rows()).toEqual([]);
+    expect(empty()).toBeNull();
+  };
+
+  test("a first load is Not found, listing none of the group's actions", async () => {
+    record("Done: Another group's", { groupId: OTHER_GROUP });
+    const device = await renderWithDevice({ route: ROUTES, url: RECENT, role: "caretaker" });
+    await expectNotFound();
+    expect(device.location()).toBe(RECENT);
+  });
+
+  test("a group whose rows are here but you're not in is Not found", async () => {
+    record("Note deleted");
+    const url = appUrls.groupSettings(TEST_GROUP.id, "recent");
+    const device = await renderWithDevice({ route: ROUTES, url, role: null });
+    await expectNotFound();
+    expect(device.location()).toBe(url);
+  });
+
+  test("a link from your own group is Not found", async () => {
+    record("Done: Another group's", { groupId: OTHER_GROUP });
+    const linking: DeviceRoute = {
+      path: "/app/groups/:groupId/timeline",
+      module: { default: () => <Link to={RECENT}>Other group</Link> },
+    };
+    const url = appUrls.timeline(TEST_GROUP.id);
+    await renderWithDevice({ route: [...ROUTES, linking], url, role: "caretaker" });
+    await userEvent.click(page.getByRole("link", { name: "Other group" }));
+    await expectNotFound();
   });
 });
