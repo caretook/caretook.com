@@ -9,12 +9,13 @@ import type { EntryRow } from "~/lib/timeline/timeline.sync";
 import type { EntryPageData } from "./loadEntry";
 
 import { canHaveNoteDocument } from "@caretook/data/schema";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { UNSAFE_DataRouterContext, useLocation, useNavigate } from "react-router";
 import { toast } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { isLiveEntryKind, savedTitle, shouldMaterialize } from "~/lib/live-notes/liveEntry";
+import { samePageState } from "~/lib/core/samePage";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { cancelEvent, uncancelEvent } from "~/lib/appointments/appointments.sync";
 import { draftTiming } from "~/lib/appointments/repeatChoice";
@@ -249,12 +250,42 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     [draft, groupId, recipient],
   );
 
-  // Whether this page is still the one shown.
-  const here = useRef(false);
+  // The history entry this page is shown for; null once it's gone.
+  const shown = useRef<string | null>(null);
+  // Saved, its URL still to become the entry's own.
+  const renaming = useRef(false);
+  const router = useContext(UNSAFE_DataRouterContext)?.router;
+
+  /**
+   * Replaces the draft's URL with the entry's own, if this page is the one
+   * shown and no navigation is under way (loading, or held by a sheet, which
+   * this one would cancel), by the router's own state: a render may be behind
+   * it. Otherwise asked again when either changes: a navigation that completes
+   * takes the page away, one called off leaves it to be renamed.
+   */
+  const rename = useCallback(() => {
+    if (!renaming.current || !router) return;
+    const { location: now, navigation, blockers } = router.state;
+    if (shown.current !== now.key || navigation.state !== "idle") return;
+    if ([...blockers.values()].some((b) => b.state !== "unblocked")) return;
+    const to = appUrls.entry(groupId, draft.id);
+    if (now.pathname === to) return void (renaming.current = false);
+    void navigate(to, { replace: true, state: samePageState(now.pathname, savedState) });
+  }, [draft, groupId, navigate, router, savedState]);
+
   useEffect(() => {
-    here.current = true;
-    return () => void (here.current = false);
-  }, []);
+    shown.current = location.key;
+    rename();
+    return () => void (shown.current = null);
+  }, [location.key, rename]);
+  useEffect(
+    () =>
+      // After the router's own turn: a navigation started inside it is undone by the rest of it.
+      router?.subscribe(() => {
+        if (renaming.current) setTimeout(rename);
+      }),
+    [router, rename],
+  );
 
   /**
    * A draft's first save (B-693): its URL becomes the entry's own (replaced, so
@@ -265,8 +296,19 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
   const savedDraft = useCallback(() => {
     toast({ message: draft.kind === "event" ? "Event saved" : "Note saved" });
     // Left while it was being saved: the URL is another page's now.
-    if (here.current) void navigate(appUrls.entry(groupId, draft.id), { replace: true, state: savedState });
-  }, [draft, groupId, navigate, savedState]);
+    renaming.current = true;
+    rename();
+  }, [draft, rename]);
+
+  // Back to a draft that keeps its id (quick entry's), left while it was being saved: it's the stored
+  // entry, so it takes that URL, and its changes are the entry's.
+  const storedBefore = isNew && !!live;
+  useEffect(() => {
+    if (!storedBefore || saved.current || saving.current) return;
+    saved.current = true;
+    renaming.current = true;
+    rename();
+  }, [storedBefore, rename]);
 
   const save = useCallback((): Promise<boolean> => {
     if (saved.current) return Promise.resolve(true);

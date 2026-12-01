@@ -3,10 +3,12 @@ import type { Blocker, BlockerFunction } from "react-router";
 
 import { useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { UNSAFE_DataRouterContext, UNSAFE_DataRouterNavigationContext, useBlocker } from "react-router";
+import { isSamePage } from "~/lib/core/samePage";
 
 // A sheet's exit, owned here so none of its callers change. A dismissal
 // (Close, Escape, a tap outside) plays the exit and then tells the caller; a
-// navigation that changes the path is held for the exit and then let go.
+// navigation that changes the path is held for the exit and then let go (not
+// one that only renames the page: `isSamePage`).
 // Under "reduce motion" nothing is held. The router takes one blocker at a
 // time and sheets stack, so only the topmost open sheet holds.
 
@@ -158,9 +160,10 @@ export function useSheetExit({
     [setPhase, setAsking, wouldAsk],
   );
   const shouldHold = useCallback<BlockerFunction>(
-    ({ currentLocation, nextLocation }) =>
+    ({ currentLocation, nextLocation, historyAction }) =>
       phaseRef.current !== "gone" &&
       currentLocation.pathname !== nextLocation.pathname &&
+      !isSamePage(currentLocation.pathname, nextLocation, historyAction) &&
       (animates() || leavingLoses()),
     [leavingLoses],
   );
@@ -245,6 +248,17 @@ export function NavigationHold({
     },
     [router, onReleased],
   );
+  // A navigation that completes drops whatever is held, even one that only
+  // renamed the page: what was held while it loaded is held still.
+  useEffect(() => {
+    if (!router) return;
+    let { location, blockers } = router.state;
+    return router.subscribe((next) => {
+      if (next.location !== location && isSamePage(location.pathname, next.location, next.historyAction))
+        for (const [key, held] of blockers) if (held.state === "blocked") next.blockers.set(key, held);
+      ({ location, blockers } = next);
+    });
+  }, [router]);
   const blocker = useBlocker(shouldHold);
   useEffect(() => {
     if (blocker.state === "blocked") onHeld(blocker);
