@@ -53,7 +53,7 @@ describe("balanceShards", () => {
     expect(shards.flat().sort()).toEqual(Object.keys(SECONDS).sort());
   });
 
-  it.each([4, 5, 6])("%i shards from a durations table differ by at most the largest file", (count) => {
+  it.each([4, 5, 6, 7, 8])("%i shards from a durations table differ by at most the largest file", (count) => {
     const shards = balanceShards(ITEMS, count);
     expect(shards).toHaveLength(count);
     const totals = shards.map((keys) => total(keys, SECONDS));
@@ -197,7 +197,7 @@ describe("shardSpecs (the sequencer's shard step)", () => {
     expect(readDurations(new URL("./no-such-durations.json", import.meta.url))).toEqual({});
   });
 
-  it("CI's six component shards split the committed table within its largest file", () => {
+  it("CI's eight component shards split the committed table within its largest file", () => {
     expect(COMPONENT_JOBS).toEqual([
       "components-1",
       "components-2",
@@ -205,6 +205,8 @@ describe("shardSpecs (the sequencer's shard step)", () => {
       "components-4",
       "components-5",
       "components-6",
+      "components-7",
+      "components-8",
     ]);
     const items = tableItems(isComponents);
     const seconds = Object.fromEntries(items.map((i) => [i.key, i.seconds]));
