@@ -2,10 +2,12 @@ import type { FakeGoogleCalendar, GoogleCalendarClient, GoogleCalendarSession } 
 
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
+import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createUser, createWorld, ok, system } from "../../test/fixtures";
 import { getDb, withTransaction } from "../db";
 import {
+  calendarSyncJobSchema as job,
   googleCalendarConnectionSchema as connection,
   googleEndedAccessSchema as ended,
   googleOauthStateSchema as oauthState,
@@ -125,6 +127,69 @@ const refusedAfter = (who: Who, groupId: string, also: () => Promise<unknown> | 
     ok(await careGroupMemberService.leave(who.ctx, groupId));
     await also();
   });
+
+/** The account's lock, which a connect's reread takes first. */
+const REREAD = /from "user".* for no key update$/s;
+
+/**
+ * The fake, with the answer to the connect's COMMIT lost: the next COMMIT
+ * after its `method` call rejects. "done": it committed first. "underway": it
+ * commits once something waits for it (the reread), or at `land`. "never": it
+ * rolls back instead. `since` runs before the answer is lost; with
+ * `rereadFails`, the reread rejects too.
+ */
+const losingCommit = (
+  method: "createCalendar" | "listWindow",
+  commit: "done" | "underway" | "never",
+  {
+    rereadFails = false,
+    since = () => Promise.resolve(),
+  }: { rereadFails?: boolean; since?: () => Promise<unknown> } = {},
+) => {
+  type Query = (this: pg.PoolClient, ...args: unknown[]) => unknown;
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- called with its own client below
+  const query = pg.Client.prototype.query as unknown as Query;
+  const lost = () => Promise.reject(new Error("Connection terminated unexpectedly"));
+  let armed = false;
+  let held: (() => Promise<unknown>) | null = null;
+  const land = async () => {
+    const commitHeld = held;
+    held = null;
+    await commitHeld?.();
+  };
+  const mock = vi.spyOn(pg.Client.prototype, "query") as unknown as {
+    mockImplementation: (fn: Query) => void;
+  };
+  mock.mockImplementation(function (...args) {
+    const [config] = args as [string | { text?: string }];
+    const text = (typeof config === "string" ? config : config.text) ?? "";
+    if (armed && text === "commit") {
+      armed = false;
+      if (commit !== "underway")
+        return Promise.resolve(query.call(this, commit === "done" ? "commit" : "rollback"))
+          .then(since)
+          .then(lost);
+      // Out of the pool, with its transaction open, until it lands.
+      const release = this.release.bind(this);
+      this.release = () => undefined;
+      const rest = this as { query: unknown };
+      rest.query = () => Promise.resolve();
+      held = async () => {
+        delete rest.query;
+        await query.call(this, "commit");
+        release();
+      };
+      return lost();
+    }
+    if (!REREAD.test(text)) return query.apply(this, args);
+    if (rereadFails) return lost();
+    const rows = query.apply(this, args);
+    void land();
+    return rows;
+  });
+  const client = actingIn(method, () => Promise.resolve((armed = true)));
+  return { client, land };
+};
 
 /** A cleanup row of the member's, with a calendar to delete unless told otherwise. */
 const queue = async (who: Who, refreshToken: string, calendarId?: string) =>
@@ -267,6 +332,115 @@ describe("a first connect that fails", () => {
     expect(google.calendars()).toEqual([]);
     expect(logged).toEqual([]);
   });
+});
+
+describe("a first connect whose commit's answer is lost", () => {
+  const liveOf = async (who: Who, groupId: string) => {
+    const rows = await getDb().select().from(connection).where(eq(connection.userId, who.user.id));
+    return rows.filter((row) => row.groupId === groupId && !row.disconnectedAt);
+  };
+
+  it.each(["done", "underway"] as const)("is connected, as a plain one, when it's %s", async (commit) => {
+    const { who, groupId } = await setup();
+    const back = await consent(who, groupId);
+    const { client, land } = losingCommit("createCalendar", commit);
+    const done = await complete(who, back, client);
+    await land();
+    const [row] = await liveOf(who, groupId);
+    expect(google.calendars().map(({ id }) => id)).toEqual([row!.calendarId]);
+    expect(google.revoked()).toEqual([]);
+    expect(ok(done)).toEqual({ groupId, connectionId: row!.id, calendarName: row!.calendarName });
+    expect(googleToken.openGoogleToken(row!.refreshTokenSealed!, row!.id)).toBe(NEW);
+    expect(await getDb().select().from(job).where(eq(job.connectionId, row!.id))).toHaveLength(1);
+    expect(await statesOf(who)).toEqual([]);
+  });
+
+  it("leaves nothing when it didn't commit", async () => {
+    const { who, groupId } = await setup();
+    const back = await consent(who, groupId);
+    const { client } = losingCommit("createCalendar", "never");
+    expect(codeOf(await complete(who, back, client))).toBe("db:transaction");
+    expect(await liveOf(who, groupId)).toEqual([]);
+    expect(google.calendars()).toEqual([]);
+    expect(google.revoked()).toEqual([NEW]);
+  });
+
+  it("leaves nothing when it committed and the member disconnected since", async () => {
+    const { who, groupId } = await setup();
+    const back = await consent(who, groupId);
+    const { client } = losingCommit("createCalendar", "done", {
+      since: () => googleConnectionService.disconnect(who.ctx, groupId).then(ok),
+    });
+    expect(codeOf(await complete(who, back, client))).toBe("db:transaction");
+    expect(await liveOf(who, groupId)).toEqual([]);
+    expect(google.calendars()).toEqual([]);
+    expect(google.revoked()).toContain(NEW);
+  });
+
+  it.each(["done", "underway"] as const)(
+    "reports its error and ends nothing when it's %s and can't be reread",
+    async (commit) => {
+      const { who, groupId } = await setup();
+      const back = await consent(who, groupId);
+      const { client, land } = losingCommit("createCalendar", commit, { rereadFails: true });
+      const done = await complete(who, back, client);
+      await land();
+      expect(codeOf(done)).toBe("db:transaction");
+      const [row] = await liveOf(who, groupId);
+      expect(google.calendars().map(({ id }) => id)).toEqual([row!.calendarId]);
+      expect(google.revoked()).toEqual([]);
+      expect(await works(NEW)).toBe(true);
+      expect(await statesOf(who)).toEqual([]);
+    },
+  );
+
+  it("that can't be reread and didn't commit leaves its calendar and its grant", async () => {
+    const { who, groupId } = await setup();
+    const back = await consent(who, groupId);
+    const { client } = losingCommit("createCalendar", "never", { rereadFails: true });
+    expect(codeOf(await complete(who, back, client))).toBe("db:transaction");
+    expect(await liveOf(who, groupId)).toEqual([]);
+    expect(google.calendars()).toHaveLength(1);
+    expect(google.revoked()).toEqual([]);
+  });
+
+  it("isn't asked about after a refusal, which can't have committed", async () => {
+    const { who, groupId } = await setup();
+    const back = await consent(who, groupId);
+    // Every reread fails, and the member goes as the calendar is made.
+    losingCommit("createCalendar", "done", { rereadFails: true });
+    const done = await complete(who, back, refusedAfter(who, groupId));
+    expect(codeOf(done)).toBe("googleConnectionService:notMember");
+    expect(google.calendars()).toEqual([]);
+    expect(google.revoked()).toEqual([NEW]);
+  });
+});
+
+describe("a reconnect whose commit's answer is lost", () => {
+  it.each([
+    ["done", null],
+    ["done", "revoked"],
+    ["underway", null],
+    ["underway", "revoked"],
+  ] as const)(
+    "keeps its calendar and its new token when it's %s (stopped: %s)",
+    async (commit, lastError) => {
+      const { who, groupId } = await setup();
+      const conn = await connect(who, groupId, OLD);
+      await getDb().update(connection).set({ lastError }).where(eq(connection.id, conn.id));
+      const back = await consent(who, groupId);
+      const { client, land } = losingCommit("listWindow", commit);
+      const done = await complete(who, back, client);
+      await land();
+      const row = await rowOf(conn.id);
+      expect(google.revoked()).toEqual([]);
+      expect(await works(NEW)).toBe(true);
+      expect(google.calendars().map(({ id }) => id)).toEqual([conn.calendarId]);
+      expect(row).toMatchObject({ disconnectedAt: null, lastError: null });
+      expect(googleToken.openGoogleToken(row.refreshTokenSealed!, conn.id)).toBe(NEW);
+      expect(ok(done).connectionId).toBe(conn.id);
+    },
+  );
 });
 
 describe("a reconnect", () => {
