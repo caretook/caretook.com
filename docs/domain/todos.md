@@ -53,10 +53,10 @@ PRD: `tasks`. **Not entries:** completing one writes none.
 - **Sheets:** `todos/new` (`appUrls.newTodo`), `todos/:todoId/edit` (`TodoForm`; `TodoLinkFields`: a `LinkToBox`, chips; posts `providerId`, `medicationId`, `entryIds`; edit: `addEntryIds`, `removeEntryIds`, the assignee only if changed there). They close to their opener (`TODO_SHEET_STATE`); a save from the Planner's Add menu (`PLANNER_TODO_STATE`) lands on Todos. `todos/new` prefills a link or due day from `TODO_PREFILL_PARAMS`, quick entry's draft from history state.
 - **One todo menu** (`TodoMenu`, B-1022): writers' ⋯ (Edit, Reopen once done, Delete) on `list`-look rows and the page header.
 - **The todo page** (`routes/app/groups/todo/`), banded: `TodoHeader` (writers' `TodoMenu`), Details, Linked to (shared displays; writers' `LinkToBox`, Remove; a deleted provider or medication is `RemovedLinkRow`), Status (`TodoCompletion`), Notes (`useTodoNotes`, live); missing or deleted: 404.
-- **Claim** (`TodoClaim`, outside the barrel: the shell never loads it): "I'll take it", my chip with ×, else its children. `useClaimMoves` (`members/claim`): focus and Undo order of every claim.
+- **Claim** (`TodoClaim`, not in the barrel the shell loads): "I'll take it", my chip with ×, else its children. `useClaimMoves`: every claim's focus and Undo.
 - **The tick** (`TodoTick`, `useTodoTick`) everywhere. **Easy roles:** the Planner (read-only), a todo's page (no edit or delete); they tick only their own.
-- **Links and backlinks:** **Link to box** (`LinkToBox`; `linkSearch.sync.ts`, pure `linkOptions.ts`): site search's device index, `compareHits` order, linked ones out; type chips, a type word (`linkTypeWord`). Else `linkSuggestions`. `LinkedTodos` (provider, medication pages): open ones; writers' `TodoQuickAdd`.
-- **An entry's Todos** (`entry/EntryTodos.tsx`): open, done (newest 20); writers' quick add, Link a todo, Remove.
+- **Links and backlinks:** **Link to box** (`LinkToBox`; `linkSearch.sync.ts`, pure `linkOptions.ts`): site search's device index, `compareHits` order, linked ones out; type chips, a type word (`linkTypeWord`). Empty or a type word: `linkSuggestions`. `LinkedTodos` (provider, medication pages): open ones; writers' `TodoQuickAdd`.
+- **An entry's Todos** (`entry/EntryTodos.tsx`): open, done (newest 20); writers' add, link, Remove.
 
 ## Seeds and checks
 
