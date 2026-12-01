@@ -32,6 +32,8 @@ const SECOND: Person = {
 let server: { user: Person; session: string } | "offline";
 /** The server's answers wait for this. */
 let held: Promise<unknown>;
+/** The loaders under the layout wait for this. */
+let loading: Promise<unknown>;
 /** Who each loader and action under the layout ran as. */
 let ranAs: string[];
 let db: SyncDb;
@@ -49,9 +51,10 @@ const answer = async () => {
 
 const run =
   (what: string) =>
-  ({ context }: { context: Readonly<RouterContextProvider> }) => {
+  async ({ context }: { context: Readonly<RouterContextProvider> }) => {
     const { user } = context.get(sessionContext);
     ranAs.push(`${what}:${user.id === FIRST.id ? "first" : "second"}`);
+    await loading;
     return null;
   };
 
@@ -82,7 +85,7 @@ function Page() {
 
 const SignIn = () => <Link to={TIMELINE}>Open the app</Link>;
 
-const open = async () => {
+const open = async (at = TIMELINE) => {
   const Stub = createRoutesStub(
     [
       {
@@ -116,7 +119,7 @@ const open = async () => {
     ],
     new RouterContextProvider(),
   );
-  await render(<Stub initialEntries={[TIMELINE]} />);
+  await render(<Stub initialEntries={[at]} />);
 };
 
 const menuOf = (user: Person) => page.getByRole("button", { name: `Account menu for ${user.name}` });
@@ -144,6 +147,7 @@ const expectLeft = async () => {
 beforeEach(async () => {
   server = { user: FIRST, session: "s1" };
   held = Promise.resolve();
+  loading = Promise.resolve();
   ranAs = [];
   load.mockReset();
   pageLoad.replace = load;
@@ -160,6 +164,7 @@ beforeEach(async () => {
     enableMultiTabs: false,
     useWebWorker: false,
   });
+  // Not an owner: an owner still setting up is sent to setup's first page.
   db = await openTestDatabase(FIRST.id);
   await syncDown(
     db,
@@ -167,7 +172,7 @@ beforeEach(async () => {
       fx.user({ id: FIRST.id, name: FIRST.name }),
       fx.group(),
       fx.recipient(),
-      fx.member({ userId: FIRST.id, role: "owner" }),
+      fx.member({ userId: FIRST.id, role: "viewer" }),
     ]),
   );
   await installTestDatabase(db);
@@ -399,5 +404,153 @@ describe("another tab makes the device's file someone else's, with nothing done 
     localStorage.removeItem(OWNER_KEY);
     window.dispatchEvent(new StorageEvent("storage", { key: OWNER_KEY, newValue: null }));
     await expectStayed();
+  });
+});
+
+describe("another tab makes the file someone else's while this page is still loading", () => {
+  /** The page's own loader waits for this: the database is open, the frame not up yet. */
+  let mount: () => void;
+  let connects: number;
+  const setOwner = (owner: string | null, { heard = true } = {}) => {
+    if (owner === null) localStorage.removeItem(OWNER_KEY);
+    else localStorage.setItem(OWNER_KEY, owner);
+    if (heard) hear();
+  };
+  const hear = () => window.dispatchEvent(new StorageEvent("storage", { key: OWNER_KEY }));
+  const queued = async () => (await db.powersync.get<{ n: number }>("SELECT count(*) AS n FROM ps_crud")).n;
+  const hold = () =>
+    holdCopy(db.powersync, FIRST.id, () => {
+      connects++;
+      return Promise.resolve();
+    });
+  /** The page loads: the first person's database is open and held, and the frame waits for `mount`. */
+  const loadPage = async (at?: string) => {
+    sessionChanged();
+    loading = new Promise<void>((resolve) => (mount = resolve));
+    await open(at);
+    await expect.poll(() => ranAs).toEqual(["timeline:first"]);
+    expect(document.querySelector("main")).toBeNull();
+  };
+  /** Whether the second person's row was ever on a page that isn't blank. */
+  const watchRows = () => {
+    let seen = false;
+    const look = () => (seen ||= !document.body.hidden && document.body.innerText.includes("Second"));
+    const observer = new MutationObserver(look);
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+    return () => (observer.disconnect(), seen);
+  };
+  const expectStayed = async () => {
+    await expect.element(menuOf(FIRST)).toBeVisible();
+    expect(load).not.toHaveBeenCalled();
+    expect(document.body.hidden).toBe(false);
+    expect(db.powersync.closed).toBe(false);
+  };
+
+  beforeEach(async () => {
+    await cleanup();
+    connects = 0;
+    localStorage.setItem(OWNER_KEY, FIRST.id);
+    hold();
+  });
+  afterEach(() => {
+    loading = Promise.resolve();
+  });
+
+  for (const heard of [true, false])
+    test(`${heard ? "already heard of" : "not heard of until later"}: the frame leaves as it mounts, once`, async () => {
+      await loadPage();
+      await syncDown(
+        db,
+        flattenFixtures([fx.recipient({ name: "Second Person", preferredName: "Second Person" })]),
+      );
+      otherTabSignsIn();
+      const realClose = db.powersync.close.bind(db.powersync);
+      let queuedAtClose = -1;
+      const close = vi.spyOn(db.powersync, "close").mockImplementation(async (...how) => {
+        // The change again, as it's leaving already.
+        hear();
+        queuedAtClose = await queued();
+        await realClose(...how);
+      });
+      setOwner(SECOND.id, { heard });
+      expect(load).not.toHaveBeenCalled();
+      const sawRows = watchRows();
+      mount();
+      await expectLeft();
+      expect(sawRows()).toBe(false);
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(localStorage.getItem(OWNER_KEY)).toBe(SECOND.id);
+      expect(localStorage.getItem(KEPT_KEY)).toBeNull();
+      expect(queuedAtClose).toBe(0);
+      expect(connects).toBe(1);
+    });
+
+  test("while it's being wiped for them, only once the wipe ends", async () => {
+    await loadPage();
+    otherTabSignsIn();
+    setOwner(`leaving:${FIRST.id}`);
+    mount();
+    await expectStayed();
+    setOwner(SECOND.id);
+    await expectLeft();
+  });
+
+  test("the same person, in two tabs: the page stays", async () => {
+    await loadPage();
+    setOwner(FIRST.id);
+    mount();
+    await expectStayed();
+  });
+
+  test("theirs again before the frame is up: the page stays, and syncs", async () => {
+    await loadPage();
+    setOwner(SECOND.id);
+    setOwner(FIRST.id);
+    mount();
+    await expectStayed();
+    expect(connects).toBe(2);
+  });
+
+  test("an unknown owner: the page stays", async () => {
+    await loadPage();
+    setOwner(null);
+    mount();
+    await expectStayed();
+  });
+
+  test("an owner that couldn't be stored as it opened: the page stays, or it would load without end", async () => {
+    releaseCopy(db.powersync);
+    localStorage.setItem(OWNER_KEY, SECOND.id);
+    hold();
+    await loadPage();
+    mount();
+    await expectStayed();
+  });
+
+  test("a copy let go of: the page stays", async () => {
+    releaseCopy(db.powersync);
+    setOwner(SECOND.id);
+    await loadPage();
+    mount();
+    await expectStayed();
+  });
+
+  test("the error page instead of the frame: it stays, showing nobody", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    localStorage.setItem(OWNER_KEY, SECOND.id);
+    sessionChanged();
+    await open("/app/broken");
+    await expect.element(page.getByRole("link").first()).toBeVisible();
+    expect(load).not.toHaveBeenCalled();
+    expect(document.body.hidden).toBe(false);
+  });
+
+  test("a page with no frame: it stays", async () => {
+    setOwner(SECOND.id);
+    await open("/sign-in");
+    await expect.element(page.getByRole("link", { name: "Open the app" })).toBeVisible();
+    expect(load).not.toHaveBeenCalled();
+    expect(document.body.hidden).toBe(false);
   });
 });
