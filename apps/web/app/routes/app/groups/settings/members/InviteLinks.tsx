@@ -20,6 +20,7 @@ import {
 } from "~/components/ui";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { checkSessionNow } from "~/lib/auth/session";
+import { twoFactorRefusal } from "~/lib/core/api";
 import { rpc } from "~/lib/core/rpc";
 import { roleDescription, roleLabel } from "../groupSettings";
 import { FOR_USER_FIELD } from "./forUser";
@@ -229,17 +230,20 @@ export function InviteLinks({
   );
 }
 
+/** What a link whose URL couldn't be fetched says, unless the refusal has words of its own. */
+const LINK_NOT_LOADED = "Couldn't load this link. Reload the page to try again.";
+
 /**
  * An active link's URL, fetched once it's on screen (`invite.copyLink`), so
  * Copy and Share run straight from the tap: browsers allow the share sheet
  * and the clipboard only within a tap. The call names the user; refused as
  * signed out, it asks who is signed in (once, not each time), and someone
- * else's session replaces the page.
+ * else's session replaces the page. `failed` is what to say when it can't be fetched.
  */
 const useLinkUrl = (userId: string, link: LinkRow) => {
   const active = linkActive(link);
   const [url, setUrl] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const asked = useRef(false);
   useEffect(() => {
     if (!active) return;
@@ -253,7 +257,7 @@ const useLinkUrl = (userId: string, link: LinkRow) => {
       },
       (e: unknown) => {
         if (!live) return;
-        setFailed(true);
+        setFailed(twoFactorRefusal(e) ?? LINK_NOT_LOADED);
         if (asked.current || !(e instanceof ORPCError) || e.code !== "UNAUTHORIZED") return;
         asked.current = true;
         void checkSessionNow(userId);
@@ -366,7 +370,7 @@ function InviteLink({
           />
         </div>
       )}
-      {failed && <Message tone="error">Couldn't load this link. Reload the page to try again.</Message>}
+      {failed && <Message tone="error">{failed}</Message>}
     </ListRow>
   );
 }
