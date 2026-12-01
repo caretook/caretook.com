@@ -1,0 +1,47 @@
+import type { Route } from "./+types/route";
+
+import { Button, Page, PageHeader } from "~/components/ui";
+import { appUrls } from "~/lib/app-shell/appUrls";
+import { timelineWelcome } from "~/lib/app-shell/gettingStarted";
+import { useGroup } from "~/lib/app-shell/group";
+import { setupOpened } from "~/lib/app-shell/groupSetup";
+import { cachedSettings, saveSettings } from "~/lib/app-shell/me";
+import { useWords } from "~/lib/i18n/useWords";
+import { requireInvited } from "./requireInvited";
+
+// Shared by web + native; client-only. `/app/groups/:groupId/welcome`: what a
+// member who didn't set the group up can do, by role, then Next: to Try Jot
+// for a role that logs, else the Timeline. Opening it records `opened` for the
+// group on the account (offline, it's pending), as the setup pages do.
+
+export const meta = () => [{ title: "Welcome · Caretook" }];
+
+export async function clientLoader({ context }: Route.ClientLoaderArgs) {
+  const { id, userId } = await requireInvited(context);
+  if (!setupOpened(cachedSettings(userId).groupSetup, id))
+    void saveSettings(userId, { groupSetup: { [id]: { opened: true } } }).catch(() => undefined);
+  return null;
+}
+
+export { shouldRevalidate } from "~/lib/core/revalidate";
+
+export default function Welcome() {
+  const { id, displayName, role, canLog } = useGroup();
+  const words = useWords();
+  return (
+    <Page data-welcome-page="">
+      <PageHeader title={`Welcome to ${displayName}'s care group`} />
+      {/* The loader sends the person who sets the group up away. */}
+      <p data-welcome-text="">{timelineWelcome({ role, setsUp: false }, words)}</p>
+      <div className="flex justify-end pt-2">
+        <Button
+          to={canLog ? appUrls.welcomeJot(id) : appUrls.timeline(id)}
+          variant="primary"
+          data-welcome-next=""
+        >
+          Next
+        </Button>
+      </div>
+    </Page>
+  );
+}
