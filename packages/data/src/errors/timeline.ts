@@ -87,12 +87,28 @@ export const TIMELINE_ERRORS = {
     message: "A person's entry must be in its care group, and their row can't change",
     statusCode: 400,
   },
+  "entryMemberService:taken": {
+    message: "Someone else already has this",
+    statusCode: 409,
+  },
+  "entryMemberService:notNeeded": {
+    message: "Nobody is needed for this anymore",
+    statusCode: 409,
+  },
   "timelineEntryMemberModel:lockEntry": {
     message: "Couldn't lock the entry",
     statusCode: 500,
   },
   "timelineEntryMemberModel:restoreName": {
     message: "Couldn't put the name back",
+    statusCode: 500,
+  },
+  "timelineEntryMemberModel:claimRow": {
+    message: "Couldn't put the member on the event",
+    statusCode: 500,
+  },
+  "timelineEntryMemberModel:removeOwnClaim": {
+    message: "Couldn't take the member off the event",
     statusCode: 500,
   },
   "timelineEntryMemberModel:removeBlankNames": {

@@ -1,9 +1,9 @@
-import type { TimelineEntryMember, Tx } from "../../db";
+import type { TimelineEntryMember, TimelineEntryMemberInsert, Tx } from "../../db";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, exists, sql } from "drizzle-orm";
 import { dbMayFail } from "../../db";
-import { timelineEntryMemberSchema, timelineEntrySchema } from "../../db/schema";
-import { isError } from "../../errors";
+import { careGroupMemberSchema, timelineEntryMemberSchema, timelineEntrySchema } from "../../db/schema";
+import { isError, newError } from "../../errors";
 import * as baseModel from "../base";
 
 export const schemaName = "timelineEntryMemberSchema";
@@ -28,6 +28,68 @@ export const lockEntry = async (entryId: string, tx: Tx) => {
   );
   if (isError(rows)) return rows;
   return rows[0]?.deletedAt === null;
+};
+
+/**
+ * Lock an entry `FOR NO KEY UPDATE` for the rest of `tx`, so one claim at a
+ * time decides, and none while a person is being linked or a need marked
+ * (`lockEntry`). A claim's first lock: upgrading from a share lock would
+ * deadlock two claims. Whether the entry is live. No permission scope: the
+ * caller has checked the actor sees it.
+ */
+export const lockEntryForClaim = async (entryId: string, tx: Tx) => {
+  const t = timelineEntrySchema;
+  const rows = await dbMayFail(
+    () => tx.select({ deletedAt: t.deletedAt }).from(t).where(eq(t.id, entryId)).for("no key update"),
+    "timelineEntryMemberModel:lockEntry",
+  );
+  if (isError(rows)) return rows;
+  return rows[0]?.deletedAt === null;
+};
+
+/**
+ * Put the actor on an entry, as their own claim. No permission scope: the
+ * caller has checked, under `lockEntryForClaim`, that they're a member and
+ * that the role is open.
+ */
+export const claimRow = async (
+  data: Required<Pick<TimelineEntryMemberInsert, "id" | "groupId" | "entryId" | "role">>,
+  actorId: string,
+  tx: Tx,
+) => {
+  const rows = await dbMayFail(
+    () =>
+      tx
+        .insert(timelineEntryMemberSchema)
+        .values({ ...data, userId: actorId, claimed: true, createdBy: actorId, updatedBy: actorId })
+        .returning(),
+    "timelineEntryMemberModel:claimRow",
+  );
+  if (isError(rows)) return rows;
+  return rows[0] ? dbToModel(rows[0]) : newError({ code: "timelineEntryMemberModel:claimRow" });
+};
+
+/**
+ * Take the actor off an entry: only a row that names them, that they claimed,
+ * in a group they're still in. The whole rule is in the SQL; no ids when
+ * there was nothing of theirs to remove.
+ */
+export const removeOwnClaim = async (id: string, actorId: string, tx: Tx) => {
+  const t = timelineEntryMemberSchema;
+  const m = careGroupMemberSchema;
+  const membership = tx
+    .select({ one: sql`1` })
+    .from(m)
+    .where(and(eq(m.groupId, t.groupId), eq(m.userId, actorId)));
+  const rows = await dbMayFail(
+    () =>
+      tx
+        .delete(t)
+        .where(and(eq(t.id, id), eq(t.userId, actorId), eq(t.claimed, true), exists(membership)))
+        .returning({ id: t.id }),
+    "timelineEntryMemberModel:removeOwnClaim",
+  );
+  return isError(rows) ? rows : { ids: rows.map((r) => r.id) };
 };
 
 /**

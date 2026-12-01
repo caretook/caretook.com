@@ -77,7 +77,8 @@ export type TimelineEntryMember = TimelineEntryMemberSelect;
 
 /**
  * Put a person on an entry: a member or a typed name, exactly one. `id`, when
- * given (a device's upload), must be the derived one for a member.
+ * given (a device's upload), must be the derived one for a member. `claimed`
+ * (a member's only) keeps on a copy that they took the role themselves.
  */
 export const entryMemberLinkZSchema = z
   .strictObject({
@@ -87,10 +88,15 @@ export const entryMemberLinkZSchema = z
     role: z.enum(ENTRY_MEMBER_ROLES),
     userId: z.uuid().nullish(),
     name: z.string().trim().min(1).max(ENTRY_MEMBER_LIMITS.name).nullish(),
+    claimed: z.boolean().optional(),
   })
   .refine((v) => (v.userId == null) !== (v.name == null), {
     path: ["person"],
     error: "A link has a member or a name",
+  })
+  .refine((v) => !v.claimed || v.userId != null, {
+    path: ["claimed"],
+    error: "Only a member can have claimed a role",
   })
   .refine((v) => !v.id || !v.userId || v.id.toLowerCase() === entryMemberId(v.entryId, v.role, v.userId), {
     path: ["id"],
