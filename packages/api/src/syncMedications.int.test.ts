@@ -1125,7 +1125,7 @@ describe("the last answers of an interval Med time", () => {
   });
 
   it("goes on through a dose since, as the full history does", async () => {
-    const w = await world([...DOSES, ["A", "11T00:30"], ["B", "11T03:00"]]);
+    const w = await world([...DOSES, ["A", "11T00:30"], ["B", "11T02:00"]]);
     expect(w.rounds()).toEqual(w.fullRounds());
     expect(w.rounds()).toContainEqual(["A", "2026-03-11T04:30:00.000Z", "overdue", null]);
   });
