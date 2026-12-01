@@ -1,26 +1,13 @@
 import { describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
-import { at, fx, TEST_GROUP } from "../../../../../test/fixtures";
+import { at, fx, TEST_GROUP, todo } from "../../../../../test/fixtures";
 import { timelineMedicationsQuery } from "~/lib/medications/medicationTimeline.sync";
 import { timelineLinksQuery } from "~/lib/providers/providers.sync";
 import { historyQuery } from "~/lib/timeline/timeline.sync";
 import { jumpBound } from "~/lib/timeline/timelineJump";
 import { jumpNotice } from "~/lib/timeline/timelineJumpText";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
-import {
-  button,
-  dismissWelcomeInSettings,
-  EARLIER_OWNER,
-  frames,
-  invitedHere,
-  openTimeline,
-  rows,
-  rowWith,
-  tapAt,
-  TIMELINE_URL,
-  welcomeCard,
-  world,
-} from "./timelineWorld";
+import { button, frames, openTimeline, rows, rowWith, tapAt, TIMELINE_URL, world } from "./timelineWorld";
 import { found, stopsMoving, waitUntil } from "../../../../../test/found";
 
 // Opening the timeline on a day (`?day=`): the bounded window, its notice,
@@ -39,6 +26,7 @@ const headings = () => [...document.querySelectorAll("[data-day-header] h3")].ma
 const headingIds = () => [...document.querySelectorAll("[data-day-header] h3")].map((h) => h.id);
 const notice = () => document.querySelector("[data-jump-notice]")?.textContent ?? null;
 const backToToday = () => document.querySelector<HTMLAnchorElement>("a[data-back-to-today]");
+const todayCard = () => document.querySelector<HTMLElement>("[data-today-card]");
 const probe = () => document.querySelector("h1")?.textContent?.startsWith("Entry page") ?? false;
 
 /** A note on each of a few far days, and a symptom alone on one of them. */
@@ -110,27 +98,22 @@ describe("opening the timeline on a day", () => {
     expect(scrollY).toBeGreaterThan(0);
   });
 
-  // B-779: with nothing today, the welcome comes in above the landing once the group's facts are known.
+  // B-779: with nothing today, the Today card comes in above the landing when a todo due today does.
   const quietToday = () =>
     Array.from({ length: 60 }, (_, i) =>
       fx.note({ occurredAt: at(daysAgo(1 + Math.floor(i / 3), 8 + (i % 3) * 2)), text: `Older note ${i}` }),
     );
 
   test("with no entries today, a fresh load still ends with the day's heading at the top", async () => {
-    // Until the earlier owner syncs in, you look like the one who set the group up: no welcome.
-    const device = await openTimeline({
-      fixtures: [invitedHere("owner"), ...quietToday()],
-      role: null,
-      query: `?day=${key(5)}`,
-    });
+    const device = await openTimeline({ fixtures: quietToday(), query: `?day=${key(5)}` });
     const heading = await found(() => document.getElementById(`day-${key(5)}`));
     await expect.poll(() => Math.round(heading.getBoundingClientRect().top)).toBeLessThan(40);
+    await waitUntil(() => !todayCard(), "no Today card");
     await stopsMoving(() => heading);
-    expect(welcomeCard()).toBeNull();
     const y = scrollY;
 
-    await device.sync([EARLIER_OWNER]);
-    const card = await found(welcomeCard);
+    await device.sync([todo({ title: "Pick up the walker", dueOn: key(0) })]);
+    const card = await found(todayCard);
     expect(card.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // The page above the day grew, and the hold scrolled after it.
     await expect.poll(() => scrollY).toBeGreaterThanOrEqual(y + card.offsetHeight);
@@ -141,20 +124,17 @@ describe("opening the timeline on a day", () => {
   });
 
   test("a scroll after the landing wins over the hold when the page above changes", async () => {
-    await openTimeline({
-      fixtures: [EARLIER_OWNER, invitedHere(), ...quietToday()],
-      role: null,
-      query: `?day=${key(5)}`,
-    });
+    const walker = todo({ title: "Pick up the walker", dueOn: key(0) });
+    const device = await openTimeline({ fixtures: [walker, ...quietToday()], query: `?day=${key(5)}` });
     const heading = await found(() => document.getElementById(`day-${key(5)}`));
-    await found(welcomeCard);
+    await found(todayCard);
     await expect.poll(() => Math.round(heading.getBoundingClientRect().top)).toBeLessThan(40);
     window.scrollTo(0, scrollY + 200);
     await stopsMoving(() => heading);
     const y = Math.round(scrollY);
-    // Dismissed in settings (say, on another device): the welcome goes, and the page above the day shrinks.
-    dismissWelcomeInSettings();
-    await waitUntil(() => !welcomeCard(), "the welcome to go");
+    // The todo goes (deleted on another device), the Today card with it: the page above the day shrinks.
+    await device.unsync([walker]);
+    await waitUntil(() => !todayCard(), "the Today card to go");
     await frames(3);
     expect(Math.abs(Math.round(scrollY) - y)).toBeLessThanOrEqual(2);
   });
