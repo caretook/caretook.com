@@ -6,8 +6,9 @@ import { formString } from "~/lib/core/form";
 import { safeRedirect } from "~/lib/core/redirect";
 import { pendingEntries, readChangesKept } from "~/lib/auth/keptChanges";
 import { confirmedSessionId, cookieSession, signOutOnServer } from "~/lib/auth/pendingSignOut";
-import { cachedSessionUser, wipeDevice } from "~/lib/auth/session";
+import { cachedSessionUser, DEVICE_TURN, wipeDevice } from "~/lib/auth/session";
 import { sessionChanged } from "~/lib/auth/sessionEpoch";
+import { NETWORK_ANSWER_MS, withTimeout } from "~/lib/auth/sessionRules";
 import { readItem } from "~/lib/auth/storedItem";
 import { syncUserId } from "~/lib/sync";
 
@@ -46,31 +47,95 @@ const isSignedIn = async (userId: string) => {
   return session !== "unknown" && session.userId === userId;
 };
 
-// POST-only (a GET link could be triggered by any page). Shared by web + native.
-// An optional `redirectTo` (a same-site path) is where to go next, e.g. back to
-// an invite that's for another account; by default, sign-in.
-export async function clientAction({ request }: Route.ClientActionArgs) {
-  const form = await request.formData().catch(() => new FormData());
+/**
+ * Who has signed in on this device, another tab's check says, since this was
+ * called: someone other than `userId`. Null for nobody, or for a sign-out
+ * that's nobody's in particular. Told by the session too: the device may
+ * have held a copy of theirs all along.
+ */
+const signedInSince = (userId: string | null) => {
+  const before = confirmedSessionId();
+  return () => {
+    const next = cachedSessionUser()?.id ?? null;
+    return userId && next !== userId && confirmedSessionId() !== before ? next : null;
+  };
+};
+
+/** Forget all the device keeps under `userId`'s name: whoever is here now isn't them, so no wipe comes. */
+const forgetOnly = (userId: string) => {
+  try {
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith("caretook:") && key.split(":").includes(userId)) localStorage.removeItem(key);
+  } catch {
+    // Storage unavailable: nothing is kept.
+  }
+};
+
+/**
+ * Wait for this device's turn (no other tab's sign-out under way) and keep it
+ * until the returned function is called. Another tab's session check waits
+ * for it before it opens the local database. Without Web Locks, or with no
+ * turn within a few seconds, the sign-out goes on as if it had one.
+ */
+const takeTurn = async () => {
+  let release = () => undefined as void;
+  const kept = new Promise<void>((resolve) => (release = resolve));
+  const waiting = new AbortController();
+  const granted = new Promise<void>((resolve) => {
+    if (!navigator.locks) return resolve();
+    const turn = () => {
+      resolve();
+      return kept;
+    };
+    // Aborted, or refused: on without it.
+    navigator.locks.request(DEVICE_TURN, { signal: waiting.signal }, turn).catch(() => resolve());
+  });
+  await withTimeout(granted, NETWORK_ANSWER_MS, () => waiting.abort());
+  return release;
+};
+
+/** The sign-out, in its turn; resolves where to go next. `hadSession` is the device's session when it was asked for. */
+const signOutOf = async (form: FormData, userId: string | null, hadSession: string | null) => {
   const next = safeRedirect(formString(form, "redirectTo"), "/sign-in");
-  const userId = signingOut(form);
   // A stale tab's: nothing on the device is this person's any more (the other
   // one's open wipes what was), and the session isn't theirs to end.
   // Home's session check asks the server and loads the page afresh; a page
   // outside /app says itself who is signed in now.
   const outside = form.has("redirectTo");
-  if (userId && isOthersDevice(userId) && !(outside && (await isSignedIn(userId)))) {
-    sessionChanged();
-    throw redirect(outside ? next : appUrls.home());
+  const since = signedInSince(userId);
+  if (userId && isOthersDevice(userId)) {
+    const theirs = outside && (await isSignedIn(userId));
+    // Answered for a person whose place someone has taken since.
+    const taken = since() !== null;
+    if (!theirs || taken) {
+      if (taken) forgetOnly(userId);
+      sessionChanged();
+      return outside ? next : appUrls.home();
+    }
   }
   // Wipe the device's copy of the care data first: it may be a shared device.
   // Changes not uploaded yet are lost: the account menu asks first when any wait (B-290).
-  // The session's id is read first: the wipe forgets it.
-  const sessionId = confirmedSessionId();
-  await wipeDevice();
+  // The session's id is read first: the wipe forgets it (another tab's too, while this one waited).
+  const sessionId = confirmedSessionId() ?? hadSession;
+  await wipeDevice(since);
   // Offline, the server's half is left pending (for this session) and
   // finished the next time the app reaches it, before any session check
   // (lib/auth/pendingSignOut). Named, so a cookie already someone else's stays.
   await signOutOnServer(sessionId, userId || null);
+  return next;
+};
+
+// POST-only (a GET link could be triggered by any page). Shared by web + native.
+// An optional `redirectTo` (a same-site path) is where to go next, e.g. back to
+// an invite that's for another account; by default, sign-in.
+export async function clientAction({ request }: Route.ClientActionArgs) {
+  const form = await request.formData().catch(() => new FormData());
+  const userId = signingOut(form);
+  const hadSession = confirmedSessionId();
+  // Kept until the server has heard too: another tab of theirs that asks before
+  // then would be told they're signed in, and open a copy after the wipe.
+  const release = await takeTurn();
+  const next = await signOutOf(form, userId, hadSession).finally(release);
   throw redirect(next);
 }
 
