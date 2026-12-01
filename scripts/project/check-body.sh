@@ -19,7 +19,9 @@
 # A test step that fails reruns only its failed files, once, one at a time. A
 # pass there passes the step and names the files as flakes. No rerun after an
 # unhandled error (no file owns it) or past CARETOOK_CHECK_RERUN_MAX failed files
-# (20: that many is a real break).
+# (20: that many is a real break). Nor of a component file whose tests (three or
+# more) all failed the same way (not by a timeout), a real break too: the other failed files still
+# rerun, and the check fails with the first run's code.
 # $RISA_CHECK_STATE, a directory, when set, gets the current `step` and the
 # `failed` and `flaky` files, one per line; `times`, each step's seconds once it
 # ends (`<seconds> <step>` lines: typegen, static, unit, integration, components,
@@ -84,10 +86,11 @@ static() {
 # $targets; on a failure, the rerun of the failed files alone. STEP "tests" is a
 # mixed run: its failed files name the step.
 tests() {
-  local name=$1 json="$work/first.json" again="$work/again.json" out="$work/out.log" code=0 f
+  local name=$1 messages="$work/messages-$1.json" json="$work/first.json" again="$work/again.json" out="$work/out.log" code=0 f
   begin "$name"
+  CARETOOK_CHECK_MESSAGES="$messages" \
   pnpm exec vitest run ${selection[@]+"${selection[@]}"} "${projects[@]}" ${targets[@]+"${targets[@]}"} \
-    --reporter=default --reporter=json --outputFile.json="$json" 2>&1 | tee "$out" || code=$?
+    --reporter="$here/check-failed.mjs" --reporter=default --reporter=json --outputFile.json="$json" 2>&1 | tee "$out" || code=$?
   [[ -z $state ]] || node "$here/check-failed.mjs" --slowest "$json" >> "$state/slowest" || true
   ((code)) || return 0
   local failed=() still=() flaky=()
@@ -100,12 +103,25 @@ tests() {
   if ((${#failed[@]} > ${CARETOOK_CHECK_RERUN_MAX:-20})); then
     echo "$name: ${#failed[@]} files failed, so no rerun"; record failed "${failed[@]}"; exit "$code"
   fi
+  local whole=() rest=()
+  while IFS= read -r f; do [[ -z $f ]] || whole+=("$f"); done < <(node "$here/check-failed.mjs" --whole "$messages")
+  if ((${#whole[@]})); then
+    for f in "${failed[@]}"; do
+      [[ " ${whole[*]} " == *" $f "* ]] || rest+=("$f")
+    done
+    echo "$name: all its tests failed the same way, so no rerun: ${whole[*]}"
+    record failed "${whole[@]}"
+    ((${#rest[@]})) || exit "$code"
+    failed=("${rest[@]}")
+  fi
   echo "$name: rerunning the ${#failed[@]} failed file(s) alone: ${failed[*]}"
   local recode=0
   pnpm exec vitest run --no-file-parallelism "${projects[@]}" "${failed[@]}" \
     --reporter=default --reporter=json --outputFile.json="$again" 2>&1 | tee "$out" || recode=$?
   if ((recode == 0)); then
-    echo "$name: passed alone, logged as flaky: ${failed[*]}"; record flaky "${failed[@]}"; return 0
+    echo "$name: passed alone, logged as flaky: ${failed[*]}"; record flaky "${failed[@]}"
+    ((${#whole[@]} == 0)) || exit "$code"
+    return 0
   fi
   while IFS= read -r f; do [[ -z $f ]] || still+=("$f"); done < <(node "$here/check-failed.mjs" "$again")
   # A rerun that failed and names no file proves nothing: every file still counts.
@@ -116,6 +132,7 @@ tests() {
   record failed "${still[@]}"
   record flaky ${flaky[@]+"${flaky[@]}"}
   echo "$name: failed again: ${still[*]}"
+  ((${#whole[@]} == 0)) || exit "$code"
   exit "$recode"
 }
 
