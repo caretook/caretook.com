@@ -205,6 +205,11 @@ export const SYNC_WRITERS = {
     if (!r.ok) return r;
     return m.entryNeeds.addNeed(db, ctx.eventId, "driver");
   }),
+  // A new role of the group's own.
+  // Its name is sync-matrix.mjs's `matrixRoleName`, spelled out: this runs in the page.
+  group_role: own("groupRoles.addGroupRole", (m, db, ctx) =>
+    m.groupRoles.addGroupRole(db, { groupId: ctx.groupId, name: `${ctx.tag} matrix role` }),
+  ),
 };
 
 /** What every writer's `ctx` starts from (`ids`: `matrixContext`'s, for the ids made up front). */
@@ -259,6 +264,7 @@ export const matrixIds = (ids) => ({
   recordTag: ids.record_tag,
   entryMember: ids.timeline_entry_member,
   entryNeed: ids.timeline_entry_need,
+  groupRole: ids.group_role,
 });
 
 /** What `cleanupSql` doesn't remove: the note's own live document (materializeLiveEntry writes it). */

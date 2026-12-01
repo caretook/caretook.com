@@ -16,6 +16,7 @@ import {
   entryNeedId,
   entryProviderId,
   entryTodoId,
+  groupRoleId,
   recordTagId,
   tagId,
   tagKey,
@@ -780,6 +781,21 @@ export const entryNeed = (
     groupId,
     entryId,
     role,
+    createdAt: created,
+    updatedAt: created,
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+};
+
+/** One of the group's own roles (its derived id). */
+export const groupRole = (name = "Interpreter", v: Partial<Values<"groupRoles">> = {}) => {
+  const created = hoursAgo(24);
+  return row("groupRoles", {
+    id: groupRoleId(v.groupId ?? groupId, name),
+    groupId,
+    name,
     createdAt: created,
     updatedAt: created,
     createdBy: TEST_USER.id,
