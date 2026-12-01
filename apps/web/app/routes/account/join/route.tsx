@@ -36,7 +36,9 @@ import { LEGAL_REQUIRED_MESSAGE } from "@caretook/data/domain";
 // The page may be stale: someone signed in from another tab since it was shown
 // signed out. Create care group then makes nothing, and the page loads again
 // to say who is signed in. The form refused that way is kept, hidden, as it
-// was filled in, until they're signed out again: coming back to the tab asks.
+// was filled in but for the passwords, which never wait under another's
+// session, until they're signed out again: coming back to the tab asks. A
+// server error then keeps the page as it was, and the next return asks again.
 
 export const meta = () => [
   { title: "Start a care group · Caretook" },
@@ -66,25 +68,43 @@ const signedIn = async ({ fresh }: { fresh: boolean }): Promise<{ email: string 
 
 const isNetworkError = (e: unknown) => e instanceof TypeError;
 
-export async function clientLoader({ params }: Route.ClientLoaderArgs) {
+type JoinData = {
+  code: string;
+  preview: CodePreview | null;
+  user: { email: string } | null;
+  /** Whether the server said who is signed in, if anyone. */
+  asked: boolean;
+  /** The server failed on a reload: the code is as the page last had it. */
+  failed: boolean;
+};
+
+/** What the page shows while its form is mounted, on screen or behind a cover. */
+let formPage: JoinData | undefined;
+
+export async function clientLoader({ params }: Route.ClientLoaderArgs): Promise<JoinData> {
+  // A server error on a reload mustn't take the form with it.
+  const before = formPage?.code === params.code ? formPage : undefined;
   const [preview, session] = await Promise.all([
     rpc.accessCode.preview({ code: params.code }).then(
       (found) => found as CodePreview,
       (e: unknown) => {
         if (isNetworkError(e)) return null;
         if (e instanceof ORPCError && e.code === "BAD_REQUEST") return { state: "notFound" } as const;
+        if (before) return "failed" as const;
         throw e;
       },
     ),
     signedIn({ fresh: false }),
     enterApp(),
   ]);
+  const failed = preview === "failed";
   return {
     code: params.code,
-    preview,
-    user: session === "unknown" ? null : session,
-    /** Whether the server said who is signed in, if anyone. */
+    preview: failed ? (before?.preview ?? null) : preview,
+    // No word of the code or of who is signed in: a form kept behind someone's view stays there.
+    user: session !== "unknown" ? session : failed ? (before?.user ?? null) : null,
     asked: session !== "unknown",
+    failed,
   };
 }
 
@@ -213,24 +233,24 @@ const coverFor = ({ code, preview, user }: Route.ComponentProps["loaderData"]): 
 };
 
 export default function Join({ loaderData, actionData }: Route.ComponentProps) {
-  const { code, asked } = loaderData;
-  /** The code whose form was refused under someone's session: it stays mounted behind the cover. */
+  const { code, failed } = loaderData;
+  /** The code whose form was refused under someone's session, or met a server error: kept behind the cover. */
   const [kept, setKept] = useState<string>();
-  if (actionData?.keepForm && kept !== code) setKept(code);
+  if ((actionData?.keepForm || failed) && kept !== code) setKept(code);
 
   const cover = coverFor(loaderData);
   if (cover && kept !== code) return <AuthCard title={cover.title}>{cover.body}</AuthCard>;
-  return <JoinForm key={code} actionData={actionData} cover={cover} asked={asked} />;
+  return <JoinForm key={code} actionData={actionData} cover={cover} page={loaderData} />;
 }
 
 function JoinForm({
   actionData,
   cover,
-  asked,
+  page,
 }: {
   actionData: ActionData | undefined;
   cover: Cover | null;
-  asked: boolean;
+  page: JoinData;
 }) {
   const submitOnce = useSubmitOnce();
   const busy = useNavigation().state !== "idle";
@@ -242,13 +262,28 @@ function JoinForm({
     setShown(actionData);
     if (!actionData.keepForm) setStep(stepForIssues(actionData.issues.map((i) => i.path)));
   }
-  // Refused because someone is signed in, then no word of who: nothing was made, and it can be tried again.
-  const error = actionData?.keepForm && !asked ? authMessages.offline : actionData?.error;
+  const { asked, failed } = page;
+  useLayoutEffect(() => {
+    formPage = page;
+    return () => {
+      formPage = undefined;
+    };
+  }, [page]);
+  // Refused because someone is signed in, then no word of who, or a server error: nothing was made, and it
+  // can be tried again.
+  const error = actionData?.keepForm && (!asked || failed) ? authMessages.offline : actionData?.error;
   const covered = cover !== null;
+  // The passwords never wait behind someone else's view. Shown again, the form asks for them on their step.
+  useLayoutEffect(() => {
+    if (!covered) return;
+    for (const input of accountRef.current?.querySelectorAll<HTMLInputElement>('[type="password"]') ?? [])
+      input.value = "";
+    return () => setStep("account");
+  }, [covered]);
   const { revalidate } = useRevalidator();
-  // Watched from the refusal on, while the page finds out who is signed in too. A layout effect: in place
-  // as soon as the cover shows, so coming back then isn't missed, which would leave the cover up.
-  const watching = covered || (busy && !!actionData?.keepForm);
+  // Watched from the refusal (or a server error) on, while the page finds out who is signed in too. A layout
+  // effect: in place as soon as the cover shows, so coming back then isn't missed, which would leave the cover up.
+  const watching = covered || failed || (busy && !!actionData?.keepForm);
   useLayoutEffect(() => {
     if (!watching) return;
     const onVisible = () => {

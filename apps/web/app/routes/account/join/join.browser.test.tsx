@@ -1,5 +1,7 @@
 import type { DeviceRoute } from "../../../../test/device";
 
+import { useEffect } from "react";
+import { useRevalidator } from "react-router";
 import { describe, expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { apiCalls, refusal } from "../../../../test/api";
@@ -23,8 +25,27 @@ import { labelled } from "../../../../test/required";
 // emailed link to the new group's timeline is invites.mjs's step 13.
 
 const CODE = "CARE-DEMO-0001";
+/** Loads the page's data again, as anything in the app may. */
+let reload: () => Promise<void>;
+function ReloadProbe() {
+  const { revalidate } = useRevalidator();
+  useEffect(() => {
+    reload = revalidate;
+  }, [revalidate]);
+  return null;
+}
+const joinWithReload = {
+  ...join,
+  default: (props: Parameters<typeof join.default>[0]) => (
+    <>
+      <join.default {...props} />
+      <ReloadProbe />
+    </>
+  ),
+};
+
 const ROUTES: DeviceRoute[] = [
-  { path: "/join/:code", module: join },
+  { path: "/join/:code", module: joinWithReload },
   {
     path: "/verify-email",
     module: {
@@ -39,6 +60,15 @@ const ROUTES: DeviceRoute[] = [
 
 const open = (api: Record<string, (input: unknown) => unknown>, code = CODE) =>
   renderWithDevice({ route: ROUTES, url: `/join/${code}`, role: null, api });
+
+const serverError = () =>
+  Response.json(
+    {
+      json: { defined: false, code: "INTERNAL_SERVER_ERROR", status: 500, message: "Down", data: {} },
+      meta: [],
+    },
+    { status: 500 },
+  );
 
 const usable = {
   "accessCode.preview": () => ({ state: "usable", code: CODE }),
@@ -74,6 +104,18 @@ describe("/join/:code", () => {
   test("a code the server calls malformed is not valid", async () => {
     await open({ "accessCode.preview": () => refusal("accessCodeService:invalid") }, "hello");
     await expect.element(heading()).toHaveTextContent(CLOSED_CODE.notFound.title);
+  });
+
+  test("a server error on the first load is the error page's, with no form", async () => {
+    const ErrorBoundary = () => <p data-error-page="">Something went wrong</p>;
+    await renderWithDevice({
+      route: [{ path: "/join/:code", module: { ...join, ErrorBoundary } }],
+      url: `/join/${CODE}`,
+      role: null,
+      api: { ...usable, "accessCode.preview": serverError },
+    });
+    await expect.poll(() => document.querySelector("[data-error-page]")).not.toBeNull();
+    expect(document.querySelector("[data-join-form]")).toBeNull();
   });
 
   test("offline, it says it couldn't reach Caretook and offers Try again", async () => {
@@ -269,14 +311,32 @@ describe("Create care group on a stale tab, someone signed in since the page was
     for (const path of ["/api/auth/sign-in/email", "/api/auth/sign-out"]) expect(calls.of(path)).toEqual([]);
     expect(device.location()).toBe(`/join/${CODE}`);
   };
+  const input = (name: string) =>
+    document.querySelector<HTMLInputElement>(`[data-join-form] input[name="${name}"]`);
+  const passwords = () => ["password", "confirm"].map((name) => input(name)?.value);
+  const TYPED = "a long fictional passphrase";
+  /** Never hidden: everything as it was typed. */
   const asTyped = async () => {
     await expect.poll(shownStep).toBe("recipient");
     await expect.element(field("Their name")).toHaveValue("Rose Example");
     await expect.element(field("Group name")).toHaveValue("Garden care");
     await expect.element(legalBox()).toBeChecked();
-    expect(document.querySelector<HTMLInputElement>('input[name="password"]')?.value).toBe(
-      "a long fictional passphrase",
-    );
+    expect(passwords()).toEqual([TYPED, TYPED]);
+  };
+  /** Hidden since: everything but the passwords, which the form asks for before it goes on. */
+  const askedAgain = async () => {
+    await expect.poll(shownStep).toBe("account");
+    await expect.element(field("Your name")).toHaveValue("Rose Example");
+    await expect.element(field("Email")).toHaveValue("rose.example@example.com");
+    expect(passwords()).toEqual(["", ""]);
+    await userEvent.click(page.getByRole("button", { name: "Continue" }));
+    expect(shownStep()).toBe("account");
+    expect(input("password")?.validity.valueMissing).toBe(true);
+    expect(document.activeElement).toBe(input("password"));
+    await userEvent.fill(field("Password"), TYPED);
+    await userEvent.fill(field("Password again"), TYPED);
+    await userEvent.click(page.getByRole("button", { name: "Continue" }));
+    await asTyped();
   };
   const refused = async () => {
     const opened = await filled();
@@ -291,16 +351,22 @@ describe("Create care group on a stale tab, someone signed in since the page was
       .toHaveAttribute("href", "/app/groups/new");
     await expect.element(page.getByRole("button", { name: "Create care group" })).not.toBeInTheDocument();
     expect(shownStep()).toBeUndefined();
+    // Behind their view: what was typed and the step, with no password.
+    expect(step()).toBe("recipient");
+    expect(passwords()).toEqual(["", ""]);
+    expect(input("name")?.value).toBe("Rose Example");
+    expect(input("email")?.value).toBe("rose.example@example.com");
+    expect(input("recipientName")?.value).toBe("Rose Example");
   };
 
-  test("nothing is made, and the page says who is signed in; once they're out, what was typed and the step are there", async () => {
+  test("nothing is made, and the page says who is signed in; once they're out, what was typed is there and the password is asked for", async () => {
     const opened = await refused();
     await asOther();
     nothingMade(opened);
 
     opened.world.session = () => null;
     comeBack();
-    await asTyped();
+    await askedAgain();
     nothingMade(opened);
 
     await create();
@@ -308,7 +374,7 @@ describe("Create care group on a stale tab, someone signed in since the page was
     expect(opened.calls.of("accessCode.signUp")).toHaveLength(1);
   });
 
-  test("back the moment the page says who is signed in: it's heard, and the form is as it was", async () => {
+  test("back the moment the page says who is signed in: it's heard, and the form is back", async () => {
     const opened = await filled();
     opened.world.session = () => sessionOf(OTHER_USER);
     let heard = 0;
@@ -323,7 +389,7 @@ describe("Create care group on a stale tab, someone signed in since the page was
     seen.observe(document.body, { childList: true, subtree: true, attributes: true });
     await create();
     await expect.poll(() => heard).toBe(1);
-    await asTyped();
+    await askedAgain();
     nothingMade(opened);
   });
 
@@ -353,7 +419,7 @@ describe("Create care group on a stale tab, someone signed in since the page was
     nothingMade(opened);
   });
 
-  test("the code unreachable on the way back: Try again, and then the form as it was", async () => {
+  test("the code unreachable on the way back: Try again, and then the form is back", async () => {
     const opened = await refused();
     opened.world.preview = () => {
       throw new TypeError("Failed to fetch");
@@ -365,7 +431,91 @@ describe("Create care group on a stale tab, someone signed in since the page was
     opened.world.preview = usable["accessCode.preview"];
     opened.world.session = () => null;
     await userEvent.click(page.getByRole("link", { name: "Try again" }));
+    await askedAgain();
+    nothingMade(opened);
+  });
+
+  test("a server error on the way back: the form is kept, and the next return asks again", async () => {
+    const opened = await refused();
+    opened.world.preview = serverError;
+    const asked = () => opened.calls.of("accessCode.preview").length;
+    const before = asked();
+    comeBack();
+    await expect.poll(asked).toBe(before + 1);
+    // No word of who is signed in either: still theirs, as far as the page knows.
+    opened.world.session = () => {
+      throw new TypeError("Failed to fetch");
+    };
+    await expect
+      .poll(() => {
+        comeBack();
+        return asked();
+      })
+      .toBeGreaterThan(before + 1);
+    await asOther();
+
+    opened.world.preview = usable["accessCode.preview"];
+    opened.world.session = () => null;
+    comeBack();
+    await askedAgain();
+    nothingMade(opened);
+  });
+
+  test("a server error as the page finds out who is signed in: the form says so, and the next return asks again", async () => {
+    const opened = await filled();
+    let asked = 0;
+    opened.world.session = () => (asked++ === 0 ? sessionOf(OTHER_USER) : null);
+    opened.world.preview = serverError;
+    await create();
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.offline);
     await asTyped();
+
+    opened.world.preview = usable["accessCode.preview"];
+    opened.world.session = () => sessionOf(OTHER_USER);
+    comeBack();
+    await expect.element(page.getByText(OTHER_USER.email)).toBeVisible();
+    await asOther();
+    opened.world.session = () => null;
+    comeBack();
+    await askedAgain();
+    nothingMade(opened);
+  });
+
+  test("a server error, someone else signed in: the page says who, and the form waits behind with no password", async () => {
+    const opened = await filled();
+    opened.world.session = () => sessionOf(OTHER_USER);
+    opened.world.preview = serverError;
+    await create();
+    await expect.element(page.getByText(OTHER_USER.email)).toBeVisible();
+    await asOther();
+    opened.world.session = () => null;
+    comeBack();
+    await askedAgain();
+    nothingMade(opened);
+  });
+
+  test("a form on screen, refused nothing: a reload's server error keeps it, and the next return asks again", async () => {
+    const opened = await filled();
+    opened.world.preview = serverError;
+    const asked = () => opened.calls.of("accessCode.preview").length;
+    const before = asked();
+    await reload();
+    expect(asked()).toBe(before + 1);
+    await asTyped();
+    await expect
+      .poll(() => {
+        comeBack();
+        return asked();
+      })
+      .toBeGreaterThan(before + 1);
+    await asTyped();
+
+    // Someone else signed in by then: kept behind their view, as a refused one is.
+    opened.world.preview = usable["accessCode.preview"];
+    opened.world.session = () => sessionOf(OTHER_USER);
+    comeBack();
+    await expect.element(page.getByText(OTHER_USER.email)).toBeVisible();
+    await asOther();
     nothingMade(opened);
   });
 
