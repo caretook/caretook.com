@@ -94,6 +94,13 @@ const session = (auth: OAuth2Client): GoogleCalendarSession => {
         const res = await api.calendars.insert({ requestBody: { summary, timeZone } });
         return { id: res.data.id ?? "" };
       }),
+    deleteCalendar: async (calendarId) => {
+      const res = await call(async () => {
+        await api.calendars.delete({ calendarId });
+        return true as const;
+      });
+      return typeof res === "object" && res.code === "googleCalendar:notFound" ? true : res;
+    },
     upsertEvent: (calendarId, event) =>
       call(async () => {
         const requestBody = toGoogle(event);
