@@ -18,18 +18,24 @@ import { logDose, logDoseOfNewMedication, medicationNamesQuery } from "~/lib/med
 import { doseChoicesQuery, toDoseChoices } from "~/lib/medications/medicationTimeline.sync";
 import { useMemberNames } from "~/lib/care-groups/memberNames.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
-import { doseFromForm, doseSheetOptions, NEW_MEDICATION_OPTION, quickAddFromForm } from "../doseFormData";
+import {
+  doseFromForm,
+  doseSheetOptions,
+  doseSheetRounds,
+  NEW_MEDICATION_OPTION,
+  quickAddFromForm,
+} from "../doseFormData";
 import { DoseForm } from "../DoseForm";
 import { doseSheetHome } from "~/lib/medications/medicationSheets";
 import { useCloseSheet } from "../sheet";
 import { newDoseGuard } from "../sheetGuard";
 import type { PlannedDose } from "@caretook/data/schema";
-import { doseWarnings, duePasses, isNamedPass, isPassDueNow, doseWarningText } from "@caretook/data/schema";
+import { doseWarnings, doseWarningText } from "@caretook/data/schema";
 
 // Shared by web + native. `timeline/new/dose` (`?medication=<id>&slot=08:00`
 // starts on that medication, for that slot; `?at=<ISO>` at that time): the Dose sheet, over the
-// timeline. It shows the passes due now first (`?pass=<id>` puts that one of
-// today's passes first, whatever its state), each with Given all and each
+// timeline. It shows the rounds due now first (`?pass=<id>` puts that pass's
+// round of today that matters now first, whatever its state), each with Given all and each
 // medication's Given, Skipped and Refused; then the form, offering the other
 // slots due now, then the group's current medications (the most recently
 // given first), and asking before logging a second dose for a slot or one
@@ -95,14 +101,10 @@ export default function NewDoseSheet({ loaderData, params }: Route.ComponentProp
   const nameOf = useMemberNames(params.groupId, group.userId);
   const [marking, setMarking] = useState<Marking | null>(null);
   const { due, timeZone, passes } = useDueDoses(params.groupId, loaderData.due);
-  // The pass asked for (any state), then the other named passes due now.
-  const shown = useMemo(() => {
-    const today = duePasses(due, passes).filter(isNamedPass);
-    const asked = today.filter((p) => p.passId === passId);
-    return [...asked, ...today.filter((p) => p.passId !== passId && isPassDueNow(p))];
-  }, [due, passes, passId]);
+  // The asked Med time's round (any state), then the other named rounds due now.
+  const shown = useMemo(() => doseSheetRounds(due, passes, passId), [due, passes, passId]);
   const { options, initial } = useMemo(() => {
-    const sheet = doseSheetOptions(choices, due, { medicationId, slot }, new Set(shown.map((p) => p.passId)));
+    const sheet = doseSheetOptions(choices, due, { medicationId, slot }, new Set(shown.map((p) => p.key)));
     // Only writers add a medication as they log its dose (an Easy helper logs doses of current ones).
     return group.canWrite
       ? sheet

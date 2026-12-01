@@ -30,6 +30,7 @@ import {
   medicationTitle,
   passLoggedText,
   passStateText,
+  passTimingText,
 } from "@caretook/data/schema";
 
 export type PassWithMedications = { pass: LocalPass; medications: LocalMedication[] };
@@ -39,13 +40,13 @@ export const PASSES_UNDO = "passes";
 
 /**
  * The passes in the day's order (by time, then name), each a card in the
- * medication card's style (`MedicationCard`): its name and time, today's
- * state (`today`, by pass id: Schedule's `DuePass`), who logged it so far,
- * and the current medications in it (links to their pages). The card itself
+ * medication card's style (`MedicationCard`): its name and time (an interval
+ * pass's timing), today's state (`today`, by pass id: its current round),
+ * who logged it so far, and the current medications in it (links to their pages). The card itself
  * opens nothing. Writers get, as on Schedule's `PassCard`, **Given all**
  * while any medication in it is open today (every open one, given now;
  * then Undo here), and a ⋯ menu: Edit and Delete (after a confirm that says
- * the medications keep the time). Viewers see the state with no controls.
+ * the medications keep the time or timing). Viewers see the state with no controls.
  * The writes are local, so they work offline.
  */
 export function PassList({
@@ -104,7 +105,9 @@ export function PassList({
         title={deleting ? `Delete ${deleting.name}?` : "Delete med time?"}
         message={
           deleting
-            ? `Its medications keep ${clockTime(deleting.time)} as a time of their own. Nothing else changes.`
+            ? deleting.timing
+              ? `Its medications keep their timing, ${passTimingText(deleting.timing)}. Nothing else changes.`
+              : `Its medications keep ${clockTime(deleting.time)} as a time of their own. Nothing else changes.`
             : null
         }
         confirmLabel="Delete"
@@ -166,9 +169,13 @@ function PassRow({
             <span data-pass-name>{pass.name}</span>
             <span className="text-muted font-normal">
               {" · "}
-              <time data-pass-time dateTime={pass.time}>
-                {clockTime(pass.time)}
-              </time>
+              {pass.timing ? (
+                <span data-pass-timing>{passTimingText(pass.timing)}</span>
+              ) : (
+                <time data-pass-time dateTime={pass.time}>
+                  {clockTime(pass.time)}
+                </time>
+              )}
             </span>
           </span>
           {today && (
