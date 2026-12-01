@@ -19,10 +19,10 @@ export const WHEN_PATHS = ["time", ...INTERVAL_PATHS];
 
 /**
  * When a pass is given: at a time or every few hours. Both stay mounted, so
- * switching keeps what was typed in each, and the choice always posts, an
- * edit's too: a save never sends a time without saying which it is. An edit
- * starts on the pass's own; an interval one's time starts empty, as its stored
- * one is stale.
+ * switching keeps what was typed in each, and a time posts with its choice: a
+ * save never sends one without saying which it is (an edit that changed neither
+ * sends neither: `changedForm`). An edit starts on the pass's own; an interval
+ * one's time starts empty, as its stored one is stale.
  */
 export function PassWhen({
   pass,

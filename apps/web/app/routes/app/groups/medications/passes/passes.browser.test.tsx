@@ -847,6 +847,145 @@ describe("editing when a pass is given", () => {
     expect(await storedTiming(device, "Morning")).toEqual({ time: "09:00", timing: null });
   });
 
+  describe("a sheet opened before another device's change", () => {
+    const iso = (minutes: number) => new Date(clockMoment(minutes)).toISOString();
+    const every3 = { ...every4, everyMinutes: 180 };
+    const NINE = medicationPass({ name: "Nine", time: clockAt(-60), sortOrder: 3 });
+    const IN_NINE = timed(NINE.id, "Rb");
+    type Pass = typeof COMFORT;
+    type Device = Awaited<ReturnType<typeof open>>;
+    /** Another device's save of `pass`: its row changes under the sheet, with no entry here. */
+    const elsewhere = async (device: Device, pass: Pass, row: Partial<Pass["row"]>) => {
+      await device.sync({ ...pass, row: { ...pass.row, ...row } });
+      await device.settle();
+    };
+    /** What's saved under `name`, with no entry written here. */
+    const keeps = async (device: Device, name: string, when: { time: string; timing: unknown }) => {
+      await expect.poll(FORM).toBeNull();
+      expect(await storedTiming(device, name)).toEqual(when);
+      expect(await entries(device)).toEqual([]);
+    };
+    const openEvery4 = () => openWith(COMFORT, PA, QB, ...FIRST, ...SECOND);
+    const atNine = () => openWith(NINE, IN_NINE);
+
+    test.each([
+      ["hours", every3],
+      ["anchor", { ...every4, from: "due" as const }],
+      ["start", { ...every4, startsAt: iso(-300) }],
+    ])("a rename keeps an interval's newer %s", async (_, timing) => {
+      const device = await openEvery4();
+      await edit("Comfort");
+      await elsewhere(device, COMFORT, { timing: JSON.stringify(timing) });
+      await fillForm({ name: "Ease" });
+      await keeps(device, "Ease", { time: clockAt(-360), timing });
+    });
+
+    test("a rename keeps a newer clock time", async () => {
+      const device = await atNine();
+      await edit("Nine");
+      await elsewhere(device, NINE, { time: "09:45" });
+      await fillForm({ name: "Ninish" });
+      await keeps(device, "Ninish", { time: "09:45", timing: null });
+    });
+
+    test("a rename keeps a clock one made an interval", async () => {
+      const device = await atNine();
+      await edit("Nine");
+      await elsewhere(device, NINE, { timing: JSON.stringify(every3) });
+      await fillForm({ name: "Ninish" });
+      await keeps(device, "Ninish", { time: clockAt(-60), timing: every3 });
+    });
+
+    test("a rename keeps an interval one given a clock time", async () => {
+      const device = await openEvery4();
+      await edit("Comfort");
+      await elsewhere(device, COMFORT, { time: "09:45", timing: null });
+      await fillForm({ name: "Ease" });
+      await keeps(device, "Ease", { time: "09:45", timing: null });
+    });
+
+    test("a rename keeps a newer timing's text this build can't read", async () => {
+      const device = await openEvery4();
+      await edit("Comfort");
+      const timing = JSON.stringify({ type: "lunar", phase: "full" });
+      await elsewhere(device, COMFORT, { timing });
+      await fillForm({ name: "Ease" });
+      await expect.poll(FORM).toBeNull();
+      expect((await passRows(device, "Ease"))[0]?.timing).toBe(timing);
+      expect(await entries(device)).toEqual([]);
+    });
+
+    test("an interval's choice, hours and next dose changed and put back are unchanged", async () => {
+      const device = await openEvery4();
+      await edit("Comfort");
+      await elsewhere(device, COMFORT, { timing: JSON.stringify(every3) });
+      await choose("clock");
+      await pickTime(() => input("time"), "12:15");
+      await choose("interval");
+      await userEvent.fill(input(FIELD.everyHours), "6");
+      await userEvent.fill(input(FIELD.everyHours), "4");
+      await userEvent.fill(input(FIELD.nextDoseAt), shownAt(200));
+      await userEvent.fill(input(FIELD.nextDoseAt), shownAt(130));
+      await fillForm({ name: "Ease" });
+      await keeps(device, "Ease", { time: clockAt(-360), timing: every3 });
+    });
+
+    test("a clock one's choice and time changed and put back are unchanged", async () => {
+      const device = await atNine();
+      await edit("Nine");
+      await elsewhere(device, NINE, { time: "09:45" });
+      await choose("interval");
+      await userEvent.fill(input(FIELD.everyHours), "6");
+      await choose("clock");
+      await pickTime(() => input("time"), "13:30");
+      await fillForm({ name: "Ninish", time: clockAt(-60) });
+      await keeps(device, "Ninish", { time: "09:45", timing: null });
+    });
+
+    test("the recipient's zone changing under the sheet doesn't count as a change", async () => {
+      const device = await openEvery4();
+      await edit("Comfort");
+      await elsewhere(device, COMFORT, { timing: JSON.stringify(every3) });
+      await device.sync(fx.recipient({ timeZone: "Asia/Tokyo" }));
+      await device.settle();
+      await fillForm({ name: "Ease" });
+      await keeps(device, "Ease", { time: clockAt(-360), timing: every3 });
+    });
+
+    test("a retime keeps a newer name, and writes one entry", async () => {
+      const device = await atNine();
+      await edit("Nine");
+      await elsewhere(device, NINE, { name: "Ninish" });
+      await fillForm({ time: "09:45" });
+      await expect.poll(FORM).toBeNull();
+      expect(await storedTiming(device, "Ninish")).toEqual({ time: "09:45", timing: null });
+      expect(await entries(device)).toHaveLength(1);
+    });
+
+    test("changed hours save as chosen here, the whole timing", async () => {
+      const device = await openEvery4();
+      await edit("Comfort");
+      await elsewhere(device, COMFORT, { timing: JSON.stringify({ ...every3, from: "due" }) });
+      await userEvent.fill(input(FIELD.everyHours), "6");
+      await submit();
+      await expect.poll(FORM).toBeNull();
+      const timing = { ...every4, everyMinutes: 360, startsAt: iso(-110 + 360) };
+      expect(await storedTiming(device, "Comfort")).toEqual({ time: clockAt(-360), timing });
+      expect(await entries(device)).toHaveLength(1);
+    });
+
+    test("an interval's time, shown empty, saves as picked, the stored one too", async () => {
+      const device = await openEvery4();
+      await edit("Comfort");
+      await elsewhere(device, COMFORT, { timing: JSON.stringify(every3) });
+      await choose("clock");
+      await fillForm({ time: clockAt(-360) });
+      await expect.poll(FORM).toBeNull();
+      expect(await storedTiming(device, "Comfort")).toEqual({ time: clockAt(-360), timing: null });
+      expect(await entries(device)).toHaveLength(1);
+    });
+  });
+
   test.each(["caretaker", "viewer"] as const)(
     "an interval row sorts by its current round, or its stored time with none (%s)",
     async (role) => {

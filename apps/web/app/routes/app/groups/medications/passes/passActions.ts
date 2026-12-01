@@ -1,7 +1,7 @@
 import type { IntervalAnchor, PassTiming } from "@caretook/data/schema";
 
 import { formString } from "../../../../../lib/core/form";
-import { FIELD } from "../../../../../lib/medications/medicationFormData";
+import { FIELD, instantFromInput } from "../../../../../lib/medications/medicationFormData";
 
 // The Passes screen's posts, read from the form: add, edit (rename or
 // retime), delete. Pure; web:unit tests it.
@@ -24,13 +24,13 @@ type PassWhen = { time?: string; timing?: PassTiming };
 
 export type PassAction =
   | ({ intent: "create"; name: string } & PassWhen)
-  | ({ intent: "update"; passId: string; name: string } & PassWhen)
+  | ({ intent: "update"; passId: string; name?: string } & PassWhen)
   | { intent: "remove"; passId: string };
 
 /**
  * The posted time, and the timing chosen (null at a clock time). An interval
  * comes without a time, and a post with no choice without a timing, so a save
- * keeps the one stored. Nothing is refused here: the shared schema judges it.
+ * keeps the one stored; so it does a time, or an edit's name, left out (`changedForm`). Nothing is refused here: the shared schema judges it.
  */
 const whenFromForm = (form: FormData): PassWhen => {
   const choice = formString(form, PASS_FIELD.timing);
@@ -59,7 +59,42 @@ export const passActionFromForm = (form: FormData): PassAction | null => {
   const name = formString(form, PASS_FIELD.name);
   if (intent === "create") return { intent, name, ...whenFromForm(form) };
   if (!passId) return null;
-  if (intent === "update") return { intent, passId, name, ...whenFromForm(form) };
+  if (intent === "update")
+    return { intent, passId, ...(form.has(PASS_FIELD.name) && { name }), ...whenFromForm(form) };
   if (intent === "remove") return { intent, passId };
   return null;
+};
+
+/**
+ * What an edit's form shows, compared by value: its name, and its choice with
+ * that choice's fields. Next dose at is read in `timeZone` as a moment (what's
+ * shown, not `startsAt`, an untouched interval's first dose).
+ */
+export const shownInForm = (form: FormData, timeZone: string) => {
+  const read = (field: string) => formString(form, field).trim();
+  const choice = read(PASS_FIELD.timing);
+  const when =
+    choice === "interval"
+      ? [
+          Number(read(FIELD.everyHours)),
+          read(FIELD.intervalFrom),
+          instantFromInput(read(FIELD.nextDoseAt), timeZone),
+        ]
+      : [read(PASS_FIELD.time)];
+  return { name: read(PASS_FIELD.name), when: [choice, ...when].join() };
+};
+
+/**
+ * An edit's post without what still reads as it did when the form opened (`opened`), so the
+ * save keeps the row's own, which another device may have changed since: the
+ * name, or the time and timing together.
+ */
+export const changedForm = (form: FormData, opened: ReturnType<typeof shownInForm>, timeZone: string) => {
+  const now = shownInForm(form, timeZone);
+  if (now.name === opened.name) form.delete(PASS_FIELD.name);
+  if (now.when === opened.when) {
+    form.delete(PASS_FIELD.time);
+    form.delete(PASS_FIELD.timing);
+  }
+  return form;
 };
