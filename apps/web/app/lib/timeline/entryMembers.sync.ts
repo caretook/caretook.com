@@ -2,7 +2,7 @@ import type { EntryMemberLink } from "@caretook/data/domain";
 import type { EntryMemberRole } from "@caretook/data/schema";
 import type { ActionResult, CreateResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
-import type { DeviceRow } from "../sync/schema";
+import type { careGroupMembers, DeviceRow } from "../sync/schema";
 import type { EntryFilters, EntryRow, LocalQuery } from "./timeline.sync";
 
 import { entryMemberId, entryMemberLinkZSchema } from "@caretook/data/schema";
@@ -100,7 +100,7 @@ const wrongRole = refuse("That role doesn't fit this kind of entry");
 const notMember = refuse("That person isn't in this care group");
 
 const isMember = async (db: SyncDb, groupId: string, userId: string) => {
-  const rows = await readRows<{ id: string }>(db, {
+  const rows = await readRows<DeviceRow<typeof careGroupMembers, "id">>(db, {
     sql: "SELECT id FROM care_group_member WHERE group_id = ? AND user_id = ? LIMIT 1",
     params: [groupId, userId],
   });
@@ -183,7 +183,7 @@ export const linkMember = async (
  * each uploads as a DELETE. Rows already gone are fine.
  */
 export const unlinkMember = async (db: SyncDb, linkIds: readonly string[]): Promise<ActionResult> => {
-  const rows = await readRows<{ id: string; group_id: string | null }>(db, {
+  const rows = await readRows<DeviceRow<typeof timelineEntryMembers, "id" | "group_id">>(db, {
     sql: "SELECT id, group_id FROM timeline_entry_member WHERE id IN (SELECT value FROM json_each(?))",
     params: [JSON.stringify(linkIds)],
   });
