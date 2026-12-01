@@ -28,7 +28,7 @@ export const filterAny = {
   author: "Anyone",
 } as const;
 
-export const todoWho = { everyone: "Everyone", mine: "Mine", unassigned: "Unassigned" } as const;
+export const todoWho = { everyone: "Everyone", mine: "Assigned to me", unassigned: "Needs someone" } as const;
 
 export const todoView = { tree: "In their tree", own: "On their own" } as const;
 

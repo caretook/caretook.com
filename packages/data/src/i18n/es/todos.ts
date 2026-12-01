@@ -19,10 +19,11 @@ export default {
         tagText: "No tienes tareas asignadas con la etiqueta “{{tag}}” que coincidan con “{{text}}”.",
       },
       unassigned: {
-        plain: "No hay tareas sin asignar.",
-        tag: "No hay tareas sin asignar con la etiqueta “{{tag}}”.",
-        text: "No hay tareas sin asignar que coincidan con “{{text}}”.",
-        tagText: "No hay tareas sin asignar con la etiqueta “{{tag}}” que coincidan con “{{text}}”.",
+        plain: "No hay tareas que necesiten a alguien.",
+        tag: "No hay tareas con la etiqueta “{{tag}}” que necesiten a alguien.",
+        text: "No hay tareas que coincidan con “{{text}}” y que necesiten a alguien.",
+        tagText:
+          "No hay tareas con la etiqueta “{{tag}}” que coincidan con “{{text}}” y que necesiten a alguien.",
       },
     },
     section: { overdue: "Vencidas", today: "Hoy", undated: "Sin fecha de vencimiento" },

@@ -35,6 +35,7 @@ import * as plannerRoute from "./route";
 import { PAST_END_TEXT } from "./upcomingFilters";
 import { UPCOMING_TICK_MS } from "./useUpcomingData";
 import { localDate } from "@caretook/data/domain";
+import { todoWho } from "@caretook/data/labels/filters";
 
 // The Planner on the test device (from upcoming.mjs; the section current in
 // the tab bar and the header is frame.browser.test.tsx's): the shared header on its four tabs (the heading,
@@ -150,7 +151,7 @@ describe("the header", () => {
     // clientLoader answers: wait for the Todos page before opening its Filter menu (B-776).
     await expect.poll(() => device.location()).toBe(TODOS_URL);
     await expect.poll(() => tab("Todos").getAttribute("aria-current")).toBe("page");
-    await choose("Mine");
+    await choose(todoWho.mine);
     await expect.poll(() => tab("Todos").getAttribute("href")).toBe(`${TODOS_URL}?who=mine`);
     expect(tab("Upcoming").getAttribute("href")).toBe(PLANNER_URL);
   });

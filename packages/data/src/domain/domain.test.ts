@@ -166,6 +166,7 @@ const DOMAIN_EXPORTS = [
   "prefixForms",
   "prependNoteSection",
   "readCommand",
+  "readEntryPeople",
   "readGoTo",
   "readReminderKey",
   "readRole",
