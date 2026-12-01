@@ -17,30 +17,21 @@ import * as accountDeletionService from "./accountDeletionService";
 import * as adminAuditService from "./adminAuditService";
 import { invalid } from "./invalid";
 import * as recordsDeletionService from "./recordsDeletionService";
+import { isDeadlock, runTwice } from "./runTwice";
 import { auditActorId, staffRefusal } from "./staffAccess";
 
 // Staff deletion (`users.delete`): an account, with or without the records its
 // person added, and the records alone once the account is gone. One audited
 // transaction each, with a reason: a returned error undoes all of it.
 
-/** Postgres's own code for a deadlock, which the layers above wrap in codes of theirs. */
-const isDeadlock = (res: unknown) => {
-  for (let cause = res; cause instanceof Error; cause = cause.cause)
-    if ((cause as { code?: unknown }).code === "40P01") return true;
-  return false;
-};
-
 /**
  * Run `fn` in a transaction, once more if a deadlock undid it (a tick or a
  * rollup locks todos the other way). A second one is `tryAgain`.
  */
-const runTwice = async <T>(ctx: ServiceContext, fn: (tx: Tx) => Promise<T>): Promise<T | AppError> => {
+const runDeletion = async <T>(ctx: ServiceContext, fn: (tx: Tx) => Promise<T>): Promise<T | AppError> => {
   // Never inline in the caller's transaction: what a failure undoes is this savepoint.
-  const run = () => withTransaction(fn, { tx: ctx.tx });
-  const first = await run();
-  if (!isDeadlock(first)) return first;
-  const second = await run();
-  return isDeadlock(second) ? newError({ code: "staffDeletionService:tryAgain", cause: second }) : second;
+  const res = await runTwice(() => withTransaction(fn, { tx: ctx.tx }));
+  return isDeadlock(res) ? newError({ code: "staffDeletionService:tryAgain", cause: res }) : res;
 };
 
 /** When `userId`'s account was deleted, and its id as the log has it. Null when it wasn't. */
@@ -98,7 +89,7 @@ export const deleteAccount = async (ctx: ServiceContext, input: StaffDeleteAccou
   const { reason, confirmEmail, records } = parsed.data;
   const actorId = auditActorId(ctx);
 
-  return runTwice(ctx, async (tx) => {
+  return runDeletion(ctx, async (tx) => {
     const account = await accountDeletionService.lockForDeletion(parsed.data.userId, tx);
     if (isError(account)) return account;
     const target = { userId: account.id, actorId, reason };
@@ -127,7 +118,7 @@ export const deleteRecords = async (ctx: ServiceContext, input: AccountHelpInput
   if (!parsed.success) return invalid("accountAdmin:invalid", parsed.error);
   const { reason } = parsed.data;
 
-  return runTwice(ctx, async (tx) => {
+  return runDeletion(ctx, async (tx) => {
     const locked = await accountDeletionService.lockRecordGroups(parsed.data.userId, tx);
     if (locked) return locked;
     const deletion = await deletionOf(parsed.data.userId, tx);
