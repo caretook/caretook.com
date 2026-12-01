@@ -41,6 +41,13 @@ export const entryMembers = defineNamespace("entryMembers", {
     label: "Needed",
     notSaved: "Couldn't save this event, so nothing was marked as needed.",
   },
+  // Taking a role an event needs someone in, and giving it back (each with Undo).
+  claim: {
+    button: "I'll take it",
+    label: "I'll take it: {{role}}",
+    claimed: "You've got it: {{role}}",
+    released: "You gave it up: {{role}}",
+  },
   // A role that one person holds (Gave, Measured).
   change: { button: "Change", label: "Change who: {{role}}" },
   reset: { button: "Reset", label: "Reset who: {{role}}" },
