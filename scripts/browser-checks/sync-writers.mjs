@@ -192,9 +192,8 @@ export const SYNC_WRITERS = {
   timeline_entry_member: own("entryMembers.linkMember", (m, db, ctx) =>
     m.entryMembers.linkMember(db, ctx.ids.timeline_entry, "with", { userId: ctx.userId }),
   ),
-  // An event long ago (a need is an event's), then its Driver marked as
-  // needed. The need is inserted by hand: no app module writes one yet.
-  timeline_entry_need: own("liveEntry.materializeLiveEntry, then a need on it", async (m, db, ctx) => {
+  // An event long ago (a need is an event's), then its Driver marked as needed.
+  timeline_entry_need: own("entryNeeds.addNeed, after liveEntry.materializeLiveEntry", async (m, db, ctx) => {
     const r = await m.liveEntry.materializeLiveEntry(db, {
       id: ctx.eventId,
       groupId: ctx.groupId,
@@ -204,13 +203,7 @@ export const SYNC_WRITERS = {
       timeZone: "America/Los_Angeles",
     });
     if (!r.ok) return r;
-    const now = new Date().toISOString().replace(/Z$/, "000Z");
-    await db.powersync.execute(
-      `INSERT INTO timeline_entry_need (id, group_id, entry_id, role, created_at, updated_at, created_by, updated_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [ctx.needId, ctx.groupId, ctx.eventId, "driver", now, now, ctx.userId, ctx.userId],
-    );
-    return { ok: true, id: ctx.needId };
+    return m.entryNeeds.addNeed(db, ctx.eventId, "driver");
   }),
 };
 
@@ -222,7 +215,6 @@ export const writerContext = ({ tag, groupId, recipientId, userId, recorded, ids
   userId,
   recorded,
   eventId: ids.event,
-  needId: ids.entryNeed,
   ids: {},
 });
 
