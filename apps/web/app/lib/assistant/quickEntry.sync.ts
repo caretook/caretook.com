@@ -15,7 +15,7 @@ import {
   timelineEntryContentZSchema,
 } from "@caretook/data/schema";
 import { refuse } from "../core/api";
-import { loadDueDoses, toDueDoses } from "../medications/dueDoses.sync";
+import { loadDueDoses, toDueDosesInput } from "../medications/dueDoses.sync";
 import {
   claimDoseIds,
   doseRows,
@@ -23,7 +23,6 @@ import {
   toMedication,
   toMedications,
 } from "../medications/medications.sync";
-import { toPasses } from "../medications/medicationPasses.sync";
 import { providerQuery, toProvider } from "../providers/providers.sync";
 import {
   noteDocuments,
@@ -49,7 +48,7 @@ import {
 } from "../timeline/timeline.sync";
 import type { NoteMention } from "@caretook/data/domain";
 import { encodeNoteDoc, noteDocFromText } from "@caretook/data/domain";
-import { canGiveRound, currentRound, givenAllWrites, scheduleHasPass } from "@caretook/data/schema";
+import { givenByName, scheduleHasPass } from "@caretook/data/schema";
 
 // Carrying out assistant actions (quick entry's cards) on this device: every
 // action in ONE local transaction, so a line is saved whole or not at all,
@@ -58,8 +57,8 @@ import { canGiveRound, currentRound, givenAllWrites, scheduleHasPass } from "@ca
 // `logDose`, `materializeLiveEntry`, `linkProvider`): the shared content
 // schemas, the writer role, no future time on a past-only kind, a live
 // medication or provider in the group. A pass (`givePass`) is the medication
-// strip's Given all: the doses `givenAllWrites` plans for the open slots of
-// the pass's current round, as one round. A todo (`addTodo`) is checked as
+// strip's Given all by name: the doses `givenByName` plans for the open slots
+// of the round its moment is for, as one round. A todo (`addTodo`) is checked as
 // `createTodo` checks it (`plannedTodo`) and written in the same transaction;
 // it isn't an entry. Its `eventId` is written as a link row
 // (`timeline_entry_todo`). A symptom adds its name's catalog row when the group
@@ -323,11 +322,11 @@ export const runActions = async (
 };
 
 /**
- * A pass's Given all, planned for the moment `occurredAt`: one dose per open
- * slot of the round that matters then (`currentRound`, `givenAllWrites`),
- * given then, in one round (joining one already started). Refused when the
- * pass is gone or has no medications, or nothing is left to give: the round is
- * done or too early to give (`canGiveRound`), or there's none today or tomorrow.
+ * A pass given by name at `occurredAt` (`givenByName`): one dose per open slot
+ * of the round that moment is for, given then, in one round (joining one
+ * already started). Refused when the pass is gone or has no medications, or
+ * there's nothing to give: the round is done, there's none today or tomorrow,
+ * or on an interval none is near or a dose wouldn't answer it.
  */
 const passDoses = async (
   db: SyncDb,
@@ -343,20 +342,28 @@ const passDoses = async (
   const passRow = rows.passes.find((p) => p.id === action.passId);
   if (!passRow || passRow.deleted_at || passRow.group_id !== groupId)
     return { ok: false, error: "That med time is gone. It may have been deleted.", issues: [] };
-  const due = toDueDoses(rows, at);
-  const round = currentRound(due, toPasses(rows.passes), action.passId);
+  const input = toDueDosesInput(rows, at);
+  const { round, writes: given } = givenByName(input, input.passes, action.passId);
+  const pass = input.passes.find((p) => p.id === action.passId);
   const name = passRow.name ?? "This med time";
   const hasMedications = () =>
     toMedications(rows.medications).some(
       (m) => m.status === "current" && scheduleHasPass(m.schedule, action.passId),
     );
-  if (!round && !hasMedications()) return { ok: false, error: `${name} has no medications.`, issues: [] };
-  const writes = (round && canGiveRound(round, at) ? givenAllWrites(round, at) : []).map((w) => ({
-    ...w,
-    timeZone,
-  }));
-  if (!writes.length) return { ok: false, error: `Nothing is left to give in ${name}.`, issues: [] };
-  return doseRows(db, groupId, writes);
+  // Writes first: one from due can have doses to give with no round today or tomorrow.
+  if (!given.length && !round && !hasMedications())
+    return { ok: false, error: `${name} has no medications.`, issues: [] };
+  if (!given.length) {
+    const error = pass?.timing
+      ? `Nothing in ${name} can be given at that time.`
+      : `Nothing is left to give in ${name}.`;
+    return { ok: false, error, issues: [] };
+  }
+  return doseRows(
+    db,
+    groupId,
+    given.map((w) => ({ ...w, timeZone })),
+  );
 };
 
 /**

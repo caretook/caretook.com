@@ -25,9 +25,7 @@ import {
   assistantActionZSchema,
   BAD_TODO_LINK_ISSUES,
   conditionActionZSchema,
-  canGiveRound,
   canHaveNoteDocument,
-  currentRound,
   entryEditActionZSchema,
   doseRecord,
   doseSlotIdFor,
@@ -36,7 +34,7 @@ import {
   isIntervalPassSlot,
   slotIdReach,
   FALLBACK_TIME_ZONE,
-  givenAllWrites,
+  givenByName,
   isDoseDetails,
   isSymptomDetails,
   medicationsInPass,
@@ -86,7 +84,7 @@ import type { NoteMention, NoteSectionLine } from "../domain/live-notes/noteYjs"
 // member's own AI assistant through /mcp. The whole batch is checked first
 // (the action schemas, no future time on a past-only kind against the
 // server's clock, the writer role, live and current medications, live
-// providers, a pass's open slots planned with `currentRound`/`givenAllWrites`),
+// providers, a pass's doses planned with `givenByName`),
 // then written in ONE transaction through the services, which check
 // everything again. A refusal anywhere writes nothing and names the action
 // (`meta.index`; null when it's the whole batch). Entries and todos are the
@@ -263,10 +261,10 @@ const currentMedication = async (ctx: ServiceContext, tx: Tx, groupId: string, i
 };
 
 /**
- * A pass's Given all as of `occurredAt`: its `currentRound` then, one dose per
- * slot nothing has answered yet, given then, as one round (joining one already
- * started), as the device plans it. Refused with nothing left to give, or with
- * an interval's next round too far ahead (`canGiveRound`).
+ * A pass given by name at `occurredAt` (`givenByName`): one dose per open slot
+ * of the round that moment is for, given then, as one round (joining one
+ * already started), as the device plans it. Refused with nothing to give: the
+ * round is done, or on an interval none is near or a dose wouldn't answer it.
  */
 const passDoses = async (
   ctx: ServiceContext,
@@ -311,23 +309,28 @@ const passDoses = async (
   );
   if (isError(changes)) return changes;
 
-  const due = dueDoses({
-    medications: dueMedications,
-    passes: passes.data,
-    doses,
-    lastAnswers,
-    changes,
-    now: when,
-    timeZone,
-  });
+  const { round, writes } = givenByName(
+    {
+      medications: dueMedications,
+      passes: passes.data,
+      doses,
+      lastAnswers,
+      changes,
+      now: when,
+      timeZone,
+    },
+    passes.data,
+    action.passId,
+  );
   const nothingLeft = () =>
     newError({
       code: "assistantActionService:nothingLeft",
-      // An interval's next round may still come today.
-      message: `Nothing is left to give in ${pass.name}${pass.timing ? "" : " today"}.`,
+      message: pass.timing
+        ? `Nothing in ${pass.name} can be given at that time.`
+        : `Nothing is left to give in ${pass.name} today.`,
     });
-  const planned = currentRound(due, passes.data, action.passId);
-  if (!planned) {
+  // Writes first: one from due can have doses to give with no round today or tomorrow.
+  if (!writes.length && !round) {
     const scheduled = dueMedications.flatMap((m) => {
       const schedule = normalizeSchedule(m.schedule);
       return schedule ? [{ ...m, schedule }] : [];
@@ -339,8 +342,6 @@ const passDoses = async (
       message: `${pass.name} has no medications.`,
     });
   }
-  if (!canGiveRound(planned, when)) return nothingLeft();
-  const writes = givenAllWrites(planned, when);
   if (!writes.length) return nothingLeft();
   const seen = new Set(doses.map((dose) => dose.id));
   const ids = await slotDoseIds(tx, setting, writes, pass.time, seen);
