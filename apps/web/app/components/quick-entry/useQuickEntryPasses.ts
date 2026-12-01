@@ -1,4 +1,5 @@
 import type { QuickEntryPass, DuePass } from "@caretook/data/schema";
+import type { DueAt } from "./quickEntryCards";
 
 import { useMemo } from "react";
 import {
@@ -9,7 +10,7 @@ import {
   isNamedPass,
   isPassDueNow,
 } from "@caretook/data/schema";
-import { useDueDoses } from "~/lib/medications/dueDoses.sync";
+import { toDueDosesInput, useDueDoses } from "~/lib/medications/dueDoses.sync";
 
 const NONE: never[] = [];
 
@@ -20,17 +21,19 @@ const NONE: never[] = [];
  * round's medications are open, none while it's too early to give
  * (`canGiveRound`), an interval pass at that round's time (the parser's
  * `passes`); and today's named passes due now (the one-tap chip, easy mode's
- * Now block). Nothing until the device's rows
+ * Now block). `dueAt` is the same rows as
+ * the engine reads them at any moment. Nothing until the device's rows
  * are read live (`fresh`: never the tile cache's remembered rows), so "gave
  * meds" never means a pass that only looks due.
  */
 export function useQuickEntryPasses(groupId: string): {
   passes: readonly QuickEntryPass[];
   dueNow: readonly (DuePass & { passId: string; name: string })[];
+  dueAt: DueAt | null;
 } {
-  const { due, fresh, now, passes } = useDueDoses(groupId);
+  const { due, fresh, now, passes, rows } = useDueDoses(groupId);
   return useMemo(() => {
-    if (!fresh) return { passes: NONE, dueNow: NONE };
+    if (!fresh) return { passes: NONE, dueNow: NONE, dueAt: null };
     const today = duePasses(due, passes).filter(isNamedPass);
     const quick = sortPasses(passes.filter((p) => !p.deletedAt)).map((pass): QuickEntryPass => {
       const round = currentRound(due, passes, pass.id);
@@ -43,6 +46,6 @@ export function useQuickEntryPasses(groupId: string): {
         open: round && canGiveRound(round, new Date(now)) ? round.open.length : 0,
       };
     });
-    return { passes: quick, dueNow: today.filter(isPassDueNow) };
-  }, [due, fresh, now, passes]);
+    return { passes: quick, dueNow: today.filter(isPassDueNow), dueAt: (at) => toDueDosesInput(rows, at) };
+  }, [due, fresh, now, passes, rows]);
 }

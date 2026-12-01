@@ -1,8 +1,24 @@
-import type { AssistantAction, NewItemDraft, QuickEntryPart, QuickEntryReading } from "@caretook/data/schema";
+import type {
+  AssistantAction,
+  BatchDose,
+  DueDosesInput,
+  MedicationPass,
+  NewItemDraft,
+  QuickEntryPart,
+  QuickEntryReading,
+} from "@caretook/data/schema";
 
 import type { DoseDraft, EntryDraft } from "../../lib/assistant/quickEntryDraft";
 
-import { similarSymptoms, symptomKey, symptomName } from "@caretook/data/schema";
+import { addDays, dayInZone } from "@caretook/data/domain";
+import {
+  dueDoses,
+  givenInBatch,
+  similarSymptoms,
+  symptomKey,
+  symptomName,
+  withBatchDoses,
+} from "@caretook/data/schema";
 import { appUrls } from "../../lib/app-shell/appUrls";
 import { draftState, todoDraftFor } from "../../lib/assistant/quickEntryDraft";
 import { MEDICATION_SHEET_STATE } from "../../lib/medications/medicationSheets";
@@ -147,6 +163,89 @@ export const withSymptomGates = (
       symptomDefault: { typed: symptomName(action.name), using: closest.name, others },
     };
   });
+
+/** What's due at a moment, from the device's rows (`toDueDosesInput`). */
+export type DueAt = (
+  at: Date,
+) => DueDosesInput & { passes: readonly Pick<MedicationPass, "id" | "name" | "timing" | "deletedAt">[] };
+
+/** A dose card's notice: an earlier med time on the line gives its medication too. */
+export const passGivesText = (passName: string) =>
+  `${passName.trim() || "A med time"} on this line already gives this. Saving both logs it twice.`;
+
+const givesPass = (card: QuickEntryCard) => card.reading.actions.some((a) => a.type === "givePass");
+const givesDose = (card: QuickEntryCard) =>
+  card.reading.actions.some((a) => a.type === "logDose" && a.status === "given");
+
+/**
+ * The cards with a notice (not blocking: a second dose can be meant) on each
+ * given dose of a medication an earlier med time on the line gives: Save
+ * writes both. The doses are the ones the runner writes (`givenInBatch` at
+ * each action's moment, with the line's doses so far). None when the dose is
+ * for another slot, the med time's keeping its own, nor for a med time dated
+ * before the recipient's today or a dose before yesterday, whose rows aren't
+ * all here (`dueAt`: the box's, from yesterday on; null until they're read). Pure.
+ */
+export const withPassNotices = (
+  cards: QuickEntryCard[],
+  dueAt: DueAt | null,
+  now = new Date(),
+): QuickEntryCard[] => {
+  const first = cards.findIndex(givesPass);
+  if (!dueAt || first < 0 || !cards.slice(first).some(givesDose)) return cards;
+  const { timeZone } = dueAt(now);
+  const today = dayInZone(now, timeZone);
+  // The line's doses, as its rows will be.
+  const planned: BatchDose[] = [];
+  /** The ones a med time gives, by their place in `planned`. */
+  const given: { index: number; medicationId: string; passName: string; at: number }[] = [];
+
+  /** The name of the med time giving a dose of `planned` twice (the last one planned), or null. */
+  const passGiving = (medicationId: string, at: Date) => {
+    const also = given.filter((g) => g.medicationId === medicationId);
+    if (!also.length || dayInZone(at, timeZone) < addDays(today, -1)) return null;
+    const last = new Date(Math.max(at.getTime(), ...also.map((g) => g.at)));
+    const input = dueAt(last);
+    const slotsWith = (doses: readonly BatchDose[]) => dueDoses(withBatchDoses(input, doses)).matched;
+    const answers = (slots: ReturnType<typeof slotsWith>, index: number) =>
+      slots.find((s) => s.dose?.id === `planned:${index}`);
+    const before = slotsWith(planned.slice(0, -1));
+    const after = slotsWith(planned);
+    const moved = also.find(({ index }) => {
+      const had = answers(before, index);
+      const has = answers(after, index);
+      return had && !(has && had.at === has.at);
+    });
+    if (moved) return moved.passName;
+    return answers(after, planned.length - 1) ? null : also.at(-1)!.passName;
+  };
+
+  return cards.map((card) => {
+    if (card.blocking.length || card.opensDraft) return card;
+    const notices: string[] = [];
+    for (const action of card.reading.actions) {
+      if (action.type !== "givePass" && action.type !== "logDose") continue;
+      const at = new Date(action.occurredAt);
+      if (action.type === "logDose") {
+        const { medicationId, status } = action;
+        planned.push({ occurredAt: action.occurredAt, details: { medicationId, status } });
+        const passName = status === "given" ? passGiving(medicationId, at) : null;
+        if (passName !== null) notices.push(passGivesText(passName));
+        continue;
+      }
+      const input = dueAt(at);
+      const pass = input.passes.find((p) => p.id === action.passId);
+      if (!pass || pass.deletedAt) continue;
+      const start = planned.length;
+      const { writes } = givenInBatch(input, input.passes, pass.id, planned);
+      if (dayInZone(at, timeZone) < today) continue;
+      writes.forEach(({ medicationId }, i) =>
+        given.push({ index: start + i, medicationId, passName: pass.name, at: at.getTime() }),
+      );
+    }
+    return notices.length ? { ...card, notices: [...card.notices, ...notices] } : card;
+  });
+};
 
 /** What the box remembers per card: the reading chosen, the cards removed, a refusal's message, a symptom's answer. */
 export type QuickEntryCardState = {

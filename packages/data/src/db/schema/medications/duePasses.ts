@@ -575,19 +575,12 @@ export function givenByName(
 export type BatchDose = Pick<DueDose, "occurredAt" | "details">;
 
 /**
- * `givenByName` for a batch that logs doses and gives passes in order: planned
- * with the doses the batch has planned so far (its runner adds each logged
- * one), as if they were logged (split as the reads split them, at yesterday's
- * start), then its own added to `planned`. So a dose logged before its pass is
- * given, or a round named twice, isn't written again. With nothing planned
- * yet, it's `givenByName`.
+ * What's due read with the doses a batch has planned, as if they were logged
+ * (split as the reads split them, at yesterday's start): the i-th one's id is
+ * `planned:<i>`.
  */
-export function givenInBatch(
-  input: DueDosesInput,
-  passes: Parameters<typeof givenByName>[1],
-  passId: string,
-  planned: BatchDose[],
-): ReturnType<typeof givenByName> {
+export function withBatchDoses(input: DueDosesInput, planned: readonly BatchDose[]): DueDosesInput {
+  if (!planned.length) return input;
   const from = startOfDay(addDays(dayInZone(input.now, input.timeZone), -1), input.timeZone).getTime();
   // Ids no stored dose has: its row's isn't known yet. In UTC, as the reads give
   // them: the engine orders doses by this text, and a logged one's may have an offset.
@@ -596,17 +589,27 @@ export function givenInBatch(
     occurredAt: new Date(d.occurredAt).toISOString(),
     details: d.details,
   }));
-  const given = givenByName(
-    doses.length
-      ? {
-          ...input,
-          doses: [...input.doses, ...doses.filter((d) => msOf(d.occurredAt) >= from)],
-          lastAnswers: [...input.lastAnswers, ...doses.filter((d) => msOf(d.occurredAt) < from)],
-        }
-      : input,
-    passes,
-    passId,
-  );
+  return {
+    ...input,
+    doses: [...input.doses, ...doses.filter((d) => msOf(d.occurredAt) >= from)],
+    lastAnswers: [...input.lastAnswers, ...doses.filter((d) => msOf(d.occurredAt) < from)],
+  };
+}
+
+/**
+ * `givenByName` for a batch that logs doses and gives passes in order: planned
+ * with the doses the batch has planned so far (its runner adds each logged
+ * one; `withBatchDoses`), then its own added to `planned`. So a dose logged
+ * before its pass is given, or a round named twice, isn't written again. With
+ * nothing planned yet, it's `givenByName`.
+ */
+export function givenInBatch(
+  input: DueDosesInput,
+  passes: Parameters<typeof givenByName>[1],
+  passId: string,
+  planned: BatchDose[],
+): ReturnType<typeof givenByName> {
+  const given = givenByName(withBatchDoses(input, planned), passes, passId);
   for (const write of given.writes) planned.push({ occurredAt: write.occurredAt, details: write });
   return given;
 }
