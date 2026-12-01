@@ -128,7 +128,7 @@ describe("lastAnswersQuery", () => {
     });
 
     it("are each read alone from due, as is one with an interval of its own", () => {
-      const due: PassTiming = { ...TIMING!, from: "due" };
+      const due: PassTiming = { ...TIMING, from: "due" };
       expect(answers(device(meds, both, { timing: due }))).toEqual(["a1", "a2", "b2"]);
       const own = [meds[0]!, { id: B, schedule: TIMING }];
       expect(answers(device(own, both))).toEqual(["a1", "a2", "b2"]);

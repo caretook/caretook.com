@@ -1017,7 +1017,10 @@ describe("the last answers of an interval Med time", () => {
    * Medications A and B every 4 hours in one Med time (B on an interval of its
    * own with `bAlone`), and these doses of them.
    */
-  const world = async (given: Dose[], { from = "given" as IntervalAnchor, bAlone = false } = {}) => {
+  const world = async (
+    given: Dose[],
+    { from = "given", bAlone = false }: { from?: IntervalAnchor; bAlone?: boolean } = {},
+  ) => {
     const owner = await createUser("owner");
     const { group } = await createGroup(owner, []);
     const timing = {
