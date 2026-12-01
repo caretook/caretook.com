@@ -208,7 +208,7 @@ describe("sync.upload: claiming a role", () => {
     const first = claim(u.viewer);
     expect(await outcomes(api.viewer, [first])).toEqual(["applied"]);
     const second = claim(u.easy_helper);
-    const holder = u.viewer.user.name;
+    const holder = u.viewer.user.name!;
     expect(await upload(api.easy_helper, [second])).toEqual(taken(second.id, holder));
     expect(await rows()).toMatchObject([{ id: first.id }]);
 
