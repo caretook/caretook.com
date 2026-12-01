@@ -277,14 +277,17 @@ describe("an invited member's first open", () => {
     await staysOnTimeline(await openInvited("caretaker"));
   });
 
-  test("past the window, the settings aren't waited for, and the facts are read once a page", async () => {
+  test("past the window, going to another page doesn't read the facts again", async () => {
     const reads = vi.spyOn(PowerSyncDatabase.prototype as unknown as { getAll: GetAll }, "getAll");
     const factsReads = () => reads.mock.calls.filter(([sql]) => sql.includes("AS joined_at")).length;
     const device = await openInvited("caretaker", { hours: (SETUP_WINDOW_DAYS + 1) * 24 });
     await staysOnTimeline(device);
-    expect(factsReads()).toBe(1);
+    // The redirect's read, and the nudges' live query, which stays up across the group's pages.
+    const before = factsReads();
+    expect(before).toBeGreaterThan(0);
     await userEvent.click(page.getByRole("link", { name: "To the planner" }));
     await expect.element(page.getByText("Planner page")).toBeVisible();
-    expect(factsReads()).toBe(1);
+    await device.settle();
+    expect(factsReads()).toBe(before);
   });
 });
