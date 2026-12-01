@@ -1,9 +1,11 @@
 import { getAuth } from "@caretook/auth";
 import {
+  accountAdminService,
   adminAuditLogModel,
   appSettingService,
   getDb,
   isError,
+  newError,
   notificationOutboxSchema,
   sessionSchema,
   SYSTEM_USER,
@@ -415,5 +417,120 @@ describe("an account's care group limit", () => {
     expect(await codeOf(api.setGroupLimit({ userId: randomUUID(), limit: 5, reason: "Nobody" }))).toBe(
       "NOT_FOUND",
     );
+  });
+});
+
+describe("resetting two-factor", () => {
+  /** Two-factor on for `userId`, as the plugin leaves it once a code verified, and one session. */
+  const enrol = async (userId: string) => {
+    await query(`insert into two_factor (user_id, secret, backup_codes) values ($1, 'secret', 'codes')`, [
+      userId,
+    ]);
+    await query(`update "user" set two_factor_enabled = true where id = $1`, [userId]);
+    await addSessions(userId, ["Phone"]);
+  };
+  const isOn = async (userId: string) =>
+    (
+      await query<{ on: boolean; rows: number }>(
+        `select two_factor_enabled as "on",
+           (select count(*)::int from two_factor where user_id = $1) as rows
+         from "user" where id = $1`,
+        [userId],
+      )
+    )[0];
+  /** The notices queued to `email`, whether or not they've gone out. */
+  const queuedTo = async (email: string) => {
+    await settle();
+    return query<{ subject: string }>(
+      `select * from notification_outbox where lower(recipient) = lower($1) and name = 'twoFactorChanged'`,
+      [email],
+    );
+  };
+
+  it("emails the person one notice, naming neither the staff member nor the reason", async () => {
+    const admin = await createUser("usr-2fa-admin", "admin");
+    const target = await createUser("usr-2fa-target");
+    await enrol(target.user.id);
+    const reason = "Dropped the phone in a lake";
+
+    expect(
+      await clientFor(admin.ctx.authUser).admin.users.resetTwoFactor({ userId: target.user.id, reason }),
+    ).toEqual({ revoked: 1 });
+
+    expect(await isOn(target.user.id)).toEqual({ on: false, rows: 0 });
+    const rows = await queuedTo(target.user.email);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.subject).toContain("staff");
+    const mail = await mailTo(target.user.email, "twoFactorChanged");
+    expect(mail).toHaveLength(1);
+    expect(mail[0]!.text).toContain(target.user.name);
+    const sent = JSON.stringify(mail[0]) + JSON.stringify(rows[0]);
+    for (const hidden of [admin.user.name, admin.user.email, reason]) expect(sent).not.toContain(hidden);
+    expect((await auditFor(target.user.id)).map((e) => e.action)).toEqual(["user.twoFactorReset"]);
+  });
+
+  it("cuts a name too long for the email instead of refusing the reset", async () => {
+    const admin = await createUser("usr-2fa-long-admin", "admin");
+    const target = await createUser("usr-2fa-long");
+    await enrol(target.user.id);
+    await query(`update "user" set name = $2 where id = $1`, [target.user.id, ` ${"n".repeat(150)} `]);
+
+    await clientFor(admin.ctx.authUser).admin.users.resetTwoFactor({
+      userId: target.user.id,
+      reason: "Lost phone",
+    });
+    const [mail] = await mailTo(target.user.email, "twoFactorChanged");
+    expect(mail!.text).toContain("n".repeat(100));
+    expect(mail!.text).not.toContain("n".repeat(101));
+  });
+
+  it("queues nothing when it's refused: support, two-factor off, yourself", async () => {
+    const admin = await createUser("usr-2fa-no-admin", "admin");
+    const support = await createUser("usr-2fa-no-support", "support");
+    const target = await createUser("usr-2fa-no-target");
+    const off = await createUser("usr-2fa-no-off");
+    await enrol(target.user.id);
+    await enrol(admin.user.id);
+    const reset = (by: typeof admin, userId: string) =>
+      codeOf(clientFor(by.ctx.authUser).admin.users.resetTwoFactor({ userId, reason: "Asked" }));
+
+    expect(await reset(support, target.user.id)).toBe("FORBIDDEN");
+    expect(await reset(admin, off.user.id)).toBe("CONFLICT");
+    expect(await reset(admin, admin.user.id)).not.toBe("ok");
+    for (const { user } of [target, off, admin]) expect(await queuedTo(user.email)).toEqual([]);
+    expect(await isOn(admin.user.id)).toEqual({ on: true, rows: 1 });
+  });
+
+  it("resets a disabled account and emails nothing", async () => {
+    const admin = await createUser("usr-2fa-dis-admin", "admin");
+    const target = await createUser("usr-2fa-dis");
+    await enrol(target.user.id);
+    await query(`update "user" set disabled_at = now() where id = $1`, [target.user.id]);
+
+    expect(
+      await clientFor(admin.ctx.authUser).admin.users.resetTwoFactor({
+        userId: target.user.id,
+        reason: "Asked",
+      }),
+    ).toEqual({ revoked: 1 });
+    expect(await isOn(target.user.id)).toEqual({ on: false, rows: 0 });
+    expect(await queuedTo(target.user.email)).toEqual([]);
+  });
+
+  it("changes nothing when the notice can't be queued", async () => {
+    const admin = await createUser("usr-2fa-err-admin", "admin");
+    const target = await createUser("usr-2fa-err");
+    await enrol(target.user.id);
+    const fails = () => Promise.resolve(newError({ code: "accountAdmin:query" }));
+
+    const res = await accountAdminService.resetTwoFactor(
+      admin.ctx,
+      { userId: target.user.id, reason: "Asked" },
+      { mail: { verification: fails, reset: fails, twoFactorReset: fails } },
+    );
+    expect(isError(res) && res.code).toBe("accountAdmin:query");
+    expect(await isOn(target.user.id)).toEqual({ on: true, rows: 1 });
+    expect(await sessionCount(target.user.id)).toBe(1);
+    expect(await auditFor(target.user.id)).toEqual([]);
   });
 });
