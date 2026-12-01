@@ -169,6 +169,23 @@ describe("the same person", () => {
     expect(await titles(tab)).toHaveLength(1);
   });
 
+  test("is asked again though it left before its first connection was under way", async () => {
+    const tab = await openTab("first-token");
+    let asked = 0;
+    const connector = {
+      // Never answered: the first connection is still connecting as the tab leaves.
+      fetchCredentials: () => (asked++, new Promise<null>(() => undefined)),
+      uploadData: () => Promise.reject(new Error("Not in this test")),
+    };
+    holdCopy(tab.db, FIRST, () => tab.db.connect(connector, { retryDelayMs: 50 }));
+    await expect.poll(() => asked).toBe(1);
+    setOwner(SECOND);
+    await expect.poll(() => connectionOf(tab)).toBeNull();
+    setOwner(FIRST);
+    await expect.poll(() => asked).toBe(2);
+    expect(connectionOf(tab)).not.toBeNull();
+  });
+
   test("a second tab, a reload and a sign-out elsewhere disturb nothing", async () => {
     const tab = await hold(FIRST, null);
     const connection = connectionOf(tab);
