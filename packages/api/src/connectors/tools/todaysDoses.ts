@@ -113,7 +113,9 @@ export const todaysDoses = defineTool({
     const doses = entries.flatMap((e): DueDose[] => {
       const details = e.details as DueDose["details"] | null;
       if (!details?.medicationId) return [];
-      return [{ id: e.id, occurredAt: e.occurredAt, details, createdBy: e.createdBy }];
+      // ISO, as the last answers are: the core orders doses by the text.
+      const occurredAt = new Date(e.occurredAt).toISOString();
+      return [{ id: e.id, occurredAt, details, createdBy: e.createdBy }];
     });
 
     // Each interval medication's latest answer before then: a from-given one goes on from it.

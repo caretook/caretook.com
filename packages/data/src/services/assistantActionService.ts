@@ -34,7 +34,7 @@ import {
   isIntervalPassSlot,
   slotIdReach,
   FALLBACK_TIME_ZONE,
-  givenByName,
+  givenInBatch,
   isDoseDetails,
   isSymptomDetails,
   medicationsInPass,
@@ -84,7 +84,7 @@ import type { NoteMention, NoteSectionLine } from "../domain/live-notes/noteYjs"
 // member's own AI assistant through /mcp. The whole batch is checked first
 // (the action schemas, no future time on a past-only kind against the
 // server's clock, the writer role, live and current medications, live
-// providers, a pass's doses planned with `givenByName`),
+// providers, a pass's doses planned with `givenInBatch`),
 // then written in ONE transaction through the services, which check
 // everything again. A refusal anywhere writes nothing and names the action
 // (`meta.index`; null when it's the whole batch). Entries and todos are the
@@ -169,6 +169,8 @@ type Setting = {
   now: Date;
   /** Slot ids this batch has planned: its rows aren't in Postgres yet. */
   usedDoseIds: Set<string>;
+  /** The doses this batch's passes have planned, which a later pass is planned with (`givenInBatch`). */
+  plannedDoses: DueDose[];
 };
 
 /** The content an action writes (a pass's doses and a todo are planned apart). */
@@ -261,10 +263,10 @@ const currentMedication = async (ctx: ServiceContext, tx: Tx, groupId: string, i
 };
 
 /**
- * A pass given by name at `occurredAt` (`givenByName`): one dose per open slot
+ * A pass given by name at `occurredAt` (`givenInBatch`): one dose per open slot
  * of the round that moment is for, given then, as one round (joining one
  * already started), as the device plans it. Refused with nothing to give: the
- * round is done, or on an interval none is near or a dose wouldn't answer it.
+ * round is done (or this batch has given it already), or on an interval none is near or a dose wouldn't answer it.
  */
 const passDoses = async (
   ctx: ServiceContext,
@@ -309,7 +311,7 @@ const passDoses = async (
   );
   if (isError(changes)) return changes;
 
-  const { round, writes } = givenByName(
+  const { round, writes } = givenInBatch(
     {
       medications: dueMedications,
       passes: passes.data,
@@ -321,6 +323,7 @@ const passDoses = async (
     },
     passes.data,
     action.passId,
+    setting.plannedDoses,
   );
   const nothingLeft = () =>
     newError({
@@ -912,6 +915,7 @@ const openBatch = async (
     timeZone: recipient.timeZone || FALLBACK_TIME_ZONE,
     now,
     usedDoseIds: new Set(),
+    plannedDoses: [],
   };
 };
 
