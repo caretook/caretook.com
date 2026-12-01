@@ -151,6 +151,7 @@ describe("withEventDraft", () => {
       allDay: true,
       place: "400 Example Ave",
     });
+    expect(withEventDraft(data, { ...draft, id: OTHER }).entry.id).toBe(OTHER);
     expect(next.withProviders).toEqual([OTHER, PROVIDER]);
     expect(next.heading).toBe("Dr. Elena Alvarez");
     expect(next.entryRows).toBe(data.entryRows);

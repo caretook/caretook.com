@@ -76,15 +76,17 @@ export function shouldRevalidate({
 
 export default function Entry(props: Route.ComponentProps) {
   // Another entry is another page: start fresh. The draft keeps its id when saved, so it stays.
-  return <EntryPage key={props.loaderData.entry.id} {...props} />;
+  // A new event opened from quick entry starts from its draft, in history state: another one at the same
+  // URL loads nothing (above), so its own id makes it another page. Read once per state: after sign-out
+  // nobody's copy is open, and the page leaving would lose its draft.
+  const { loaderData: loaded } = props;
+  const state: unknown = useLocation().state;
+  const loaderData = useMemo(() => withEventDraft(loaded, eventDraftFrom(state)), [loaded, state]);
+  return <EntryPage key={loaderData.entry.id} {...props} loaderData={loaderData} />;
 }
 
-function EntryPage({ loaderData: loaded, params }: Route.ComponentProps) {
+function EntryPage({ loaderData, params }: Route.ComponentProps) {
   const { groupId } = params;
-  // A new event opened from quick entry starts from its draft (history state, read once).
-  const location = useLocation();
-  const [eventDraft] = useState(() => eventDraftFrom(location.state as unknown));
-  const loaderData = useMemo(() => withEventDraft(loaded, eventDraft), [loaded, eventDraft]);
   const live = useLiveEntry(loaderData, groupId);
   const { entry, canWrite, canEditFields, deleted, saveError } = live;
   // Deleted by someone else: focus that was on what goes with it goes to the notice.

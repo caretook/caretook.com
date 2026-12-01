@@ -31,6 +31,7 @@ describe("the event draft", () => {
     });
     expect(draft).toEqual({
       kind: "event",
+      id: expect.stringMatching(/^[0-9a-f-]{36}$/) as string,
       title: "Dr. Elena Alvarez",
       occurredAt: "2026-11-25T08:00:00.000Z",
       allDay: true,
@@ -71,6 +72,8 @@ describe("the event draft", () => {
     expect(eventDraftFrom({ [QUICK_ENTRY_DRAFT]: { ...good, providerIds: [1] } })).toBeNull();
     expect(eventDraftFrom({ [QUICK_ENTRY_DRAFT]: { ...good, title: undefined } })).toBeNull();
     expect(eventDraftFrom({ [QUICK_ENTRY_DRAFT]: good })).toEqual(good);
+    expect(eventDraftFrom({ [QUICK_ENTRY_DRAFT]: { ...good, id: "new" } })).toEqual(good);
+    expect(eventDraftFrom({ [QUICK_ENTRY_DRAFT]: { ...good, id: 1 } })).toEqual(good);
   });
 });
 
