@@ -122,7 +122,7 @@ const body = (args, fail = "", extra = {}) => {
   };
 };
 
-const TSC = "--filter ./apps/* --filter ./packages/* exec tsc";
+const TSC = "--filter ./apps/* --filter ./packages/* --no-bail --no-sort exec tsc";
 const ESLINT = "exec eslint .";
 const PRETTIER = "exec prettier --check --cache .";
 const UNIT =
@@ -162,6 +162,15 @@ describe("check-body.sh", () => {
       expect(r.step).toBe(step);
       expect(afterStatic(r)).toEqual([]);
     }
+  });
+
+  it("the typecheck asks for every package, whichever fails (B-1335)", () => {
+    const tsc = body(["slice", "base"]).ran.filter((c) => c.endsWith("exec tsc"));
+    expect(tsc).toEqual([TSC]);
+    for (const flag of ["--filter ./apps/*", "--filter ./packages/*", "--no-bail", "--no-sort"])
+      expect(tsc[0]).toContain(flag);
+    const pkg = JSON.parse(readFileSync(join(HERE, "../../package.json"), "utf8"));
+    expect(pkg.scripts.typecheck).toBe("pnpm -r --no-bail --no-sort typecheck");
   });
 
   it("fails at a failing typegen and runs nothing after it", () => {
