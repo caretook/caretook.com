@@ -21,6 +21,9 @@ const WORKFLOWS = readdirSync(`${root}.github/workflows`)
   .map((f) => `.github/workflows/${f}`);
 const ACTIONS = [".github/actions/setup/action.yml"];
 
+/** Every Chromium install's command: the script bounds apt's stalls, then installs. */
+const INSTALL_CHROMIUM = "bash scripts/ci/install-chromium.sh";
+
 /** Secrets only the Actions hold: never a Vercel or server variable. */
 const CI_ONLY_SECRETS = ["VERCEL_TOKEN", "POWERSYNC_ADMIN_TOKEN", "MIGRATIONS_DATABASE_URL"];
 
@@ -176,11 +179,49 @@ describe("the deploy workflows", () => {
   it.each([1, 2, 3, 4, 5, 6, 7, 8])("runs CI's component shard %i in Chromium and reports it", (n) => {
     const job = parseYaml(read(".github/workflows/ci.yml")).jobs[`components-${n}`];
     const run = (id) => job.steps.find((s) => s.id === id).run;
-    expect(run("chromium")).toBe("pnpm exec playwright install --with-deps chromium");
+    expect(run("chromium")).toBe(INSTALL_CHROMIUM);
     // Both zones' component projects: the second zone every day for its screens (B-372).
     expect(run("test")).toContain(`--project web:components --project web:components:ny --shard=${n}/8`);
     expect(run("test")).toContain(`--outputFile.json=ci-results/components-${n}.json`);
     expect(run("report")).toContain(`ci-results/components-${n}.json`);
+  });
+
+  it.each([...WORKFLOWS, ...ACTIONS])("%s installs Chromium only through the one script", (path) => {
+    const text = read(path);
+    expect(text).not.toMatch(/playwright\s+install|--with-deps/);
+    const doc = parseYaml(text);
+    const steps = path.includes("/workflows/") ? stepsOf(doc) : doc.runs.steps;
+    const installs = steps.filter((s) => s.id === "chromium" || s.run?.includes("install-chromium"));
+    // Exactly these keys: no `if` or `continue-on-error` that would hide a failed install.
+    for (const step of installs)
+      expect(step).toEqual({ id: "chromium", name: "Install Chromium", run: INSTALL_CHROMIUM });
+    if (!path.endsWith("/ci.yml")) return;
+    const { jobs } = doc;
+    const withBrowser = Object.keys(jobs).filter((name) => /^(components|browser|zone)-?/.test(name));
+    expect(withBrowser.length).toBeGreaterThan(8);
+    for (const name of withBrowser)
+      expect(jobs[name].steps.filter((s) => s.id === "chromium")).toHaveLength(1);
+  });
+
+  it("bounds apt's stalls before the Chromium install, which still fails its job", () => {
+    const code = read("scripts/ci/install-chromium.sh")
+      .split("\n")
+      .filter((line) => line && !line.startsWith("#"));
+    expect(code[0]).toBe("set -euo pipefail");
+    const at = code.findIndex((line) => line.startsWith("sudo tee "));
+    const name = code[at].match(/\/etc\/apt\/apt\.conf\.d\/([\w-]+) /)[1];
+    // apt reads the folder in C order and the last setting wins, so ours sorts after the image's.
+    expect(name > "zz-retries").toBe(true);
+    const conf = code.slice(at + 1, code.indexOf("CONF"));
+    expect(conf).toEqual([
+      'Acquire::Retries "1";',
+      'Acquire::http::Timeout "5";',
+      'Acquire::https::Timeout "5";',
+    ]);
+    // The last command, run once: its exit code is the step's.
+    expect(code.at(-1)).toBe("exec pnpm exec playwright install --with-deps chromium");
+    expect(code.filter((line) => line.includes("playwright install"))).toHaveLength(1);
+    expect(code.join("\n")).not.toMatch(/\|\|/);
   });
 
   it("reruns through the test job, with quarantine steps that can't fail the run", () => {
