@@ -230,13 +230,19 @@ const resolveUser = async (): Promise<Resolved> => {
 let shown: string | null = null;
 let frames = 0;
 
+/** What the held copy does as a frame mounts (`holdCopy` sets it): its owner may have changed since it opened. */
+export const frameUp = { check: () => undefined as void };
+
 /**
  * The /app layout says whose it is while it's on screen; its error page, with
  * no user of its own, stands in for the frame it replaced. Returns the release.
  */
 export const holdPage = (userId?: string) => {
   frames++;
-  if (userId !== undefined) shown = userId;
+  if (userId !== undefined) {
+    shown = userId;
+    frameUp.check();
+  }
   return () => {
     frames--;
   };
@@ -259,6 +265,7 @@ const CLOSE_WAIT_MS = 1_000;
  * it can't come here again for the same change.
  */
 const leavePage = async () => {
+  if (document.body.hidden) return;
   known = null;
   document.body.hidden = true;
   document.title = "Caretook";

@@ -1,6 +1,6 @@
 import type { AbstractPowerSyncDatabase } from "@powersync/web";
 
-import { leaveFor } from "../auth/session";
+import { frameUp, leaveFor } from "../auth/session";
 import { sessionChanged } from "../auth/sessionEpoch";
 import { isOthersCopy, nextOwner, OWNER_KEY, readOwner } from "./ownCopy";
 
@@ -12,7 +12,8 @@ import { isOthersCopy, nextOwner, OWNER_KEY, readOwner } from "./ownCopy";
 // the other person's, a page that shows this one's frame leaves too, before
 // live queries show their rows under it (not sooner: a load while the file is
 // still being wiped could wipe it a second time, under them). A page with no
-// frame keeps the handle, and joins again if the file becomes this person's.
+// frame keeps the handle, and joins again if the file becomes this person's;
+// should its frame mount while the file is the other's, it leaves then.
 
 /** Thrown for a write from a tab whose file is someone else's by now. */
 export class OthersCopyError extends Error {
@@ -94,8 +95,11 @@ export const holdCopy = (
   });
 
   let joined = false;
+  // Whether the file was ever theirs here: with an owner that couldn't be
+  // stored it wasn't, and each page that left would open to leave again.
+  let wasTheirs = false;
   const join = () => {
-    joined = true;
+    joined = wasTheirs = true;
     connect().catch((e: unknown) => console.error("Couldn't connect the sync", e));
   };
   const leave = () => {
@@ -114,8 +118,13 @@ export const holdCopy = (
     if (key === OWNER_KEY || key === null) follow();
   };
   window.addEventListener?.("storage", onStorage);
+  const onFrame = () => {
+    if (wasTheirs) follow();
+  };
+  frameUp.check = onFrame;
   releases.set(powersync, () => {
     window.removeEventListener?.("storage", onStorage);
+    if (frameUp.check === onFrame) frameUp.check = () => undefined;
     stopListening?.();
     const own = powersync as Partial<AbstractPowerSyncDatabase>;
     delete own.writeLock;

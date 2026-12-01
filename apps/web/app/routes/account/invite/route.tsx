@@ -135,21 +135,21 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
   const userId = formString(form, "userId");
 
   if (intent === "decline") {
-    // Asked first: a page shown to nobody names nobody, and the server takes
-    // that decline from anyone with the link.
+    // Asked first, and said to the server, which refuses a session begun since.
     const session = await sessionNow(userId);
     if (session === "unknown") return { intent, error: authMessages.offline };
     if (session !== "theirs") return { intent };
     try {
       if (userId) await rpc.invite.decline({ token, forUser: userId }, { context: { forUser: userId } });
-      else await rpc.invite.decline({ token });
+      else await rpc.invite.decline({ token, forNobody: true });
       return { intent, declined: true };
     } catch (e) {
-      // Signed out, or someone else in, since the question.
+      // Signed out, or someone else in, since the question. A page shown to
+      // nobody was refused for a session, even one that has ended again.
       if (isSignedOut(e)) {
         const now = await sessionNow(userId);
         if (now === "unknown") return { intent, error: authMessages.offline };
-        if (now !== "theirs") return { intent };
+        if (now !== "theirs" || !userId) return { intent };
       }
       return { intent, error: apiFailure(e) };
     }
