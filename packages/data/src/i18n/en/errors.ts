@@ -232,6 +232,9 @@ export const errors = defineNamespace("errors", {
         "A subtask's parent must be a live todo in this care group that doesn't repeat, at most 3 levels deep",
       repeatWithSubtasks: "A subtask, or a todo with subtasks, can't repeat",
       openSubtasks: "This todo is done when its subtasks are. Tick those first.",
+      taken: "Someone else already has this",
+      claimDone: "This todo is already done",
+      notClaimed: "You can only take yourself off a todo you took yourself",
     },
     entryTodoService: {
       invalid: "The todo link is invalid",

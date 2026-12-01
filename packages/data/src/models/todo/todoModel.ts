@@ -34,7 +34,7 @@ export const { get, getById, list, create, update, remove, restoreOwnDelete } = 
 
 /**
  * Lock the todo `FOR UPDATE` (deleted ones too) inside `tx` and return it, or
- * null. Unscoped: todoService checks visibility and the role itself. A tick,
+ * null. Unscoped: todoService checks visibility and the role itself. An edit, tick,
  * reopen, skip, Undo or restore takes it first and decides from this row, so
  * two of them on one todo run one after the other (B-384), and the second
  * sees what the first committed.

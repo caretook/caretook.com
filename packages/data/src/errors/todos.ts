@@ -48,6 +48,18 @@ export const TODOS_ERRORS = {
     message: "This todo is done when its subtasks are. Tick those first.",
     statusCode: 409,
   },
+  "todoService:taken": {
+    message: "Someone else already has this",
+    statusCode: 409,
+  },
+  "todoService:claimDone": {
+    message: "This todo is already done",
+    statusCode: 409,
+  },
+  "todoService:notClaimed": {
+    message: "You can only take yourself off a todo you took yourself",
+    statusCode: 403,
+  },
   "entryTodoService:invalid": {
     message: "The todo link is invalid",
     statusCode: 400,

@@ -120,12 +120,12 @@ streams:
       # The group's todos, soft-deleted ones included (so deletes reach devices).
       # `via`: added through a member's AI assistant (connectors). `repeat_*`:
       # a repeating todo's rule, anchor and chain (planner-2). `parent_id`: a
-      # subtask's parent (todo-subtasks).
+      # subtask's parent (todo-subtasks). `claimed`: the assignee took it themselves.
       - >-
         SELECT id, group_id, recipient_id, title, assignee_id, assignee_name, due_on, due_time,
         done_at, done_by, provider_id, medication_id,
         deleted_at, created_at, updated_at, created_by, updated_by, via,
-        repeat_rule, repeat_starts_on, repeat_id, parent_id
+        repeat_rule, repeat_starts_on, repeat_id, parent_id, claimed
         FROM todo WHERE group_id IN my_groups
       # The recipient's conditions, soft-deleted ones included (so deletes reach devices).
       - >-

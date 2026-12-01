@@ -799,11 +799,11 @@ const planNext = async (
   const { nextOccurrence } = await import("@caretook/data/series");
   const today = await recipientToday(db, todo.recipientId);
   const passOver = new Set<string>();
-  let next = nextOccurrence(todo, today, passOver);
+  let next = nextOccurrence({ ...todo, claimed: false }, today, passOver);
   let [row] = next ? await readRows<TodoRow>(db, todoQuery(next.id)) : [];
   while (next && row && !row.deleted_at && row.done_at) {
     passOver.add(next.id);
-    next = nextOccurrence(todo, today, passOver);
+    next = nextOccurrence({ ...todo, claimed: false }, today, passOver);
     [row] = next ? await readRows<TodoRow>(db, todoQuery(next.id)) : [];
   }
   if (!next) return null;
@@ -962,7 +962,8 @@ export const reopenTodo = async (db: SyncDb, id: string): Promise<TodoWriteResul
             UNION ALL SELECT id FROM timeline_entry_todo WHERE todo_id = ? LIMIT 1`,
       params: [next.id, next.id],
     });
-    untouched = isUntouchedNext(existing, next) && !touches.length;
+    untouched =
+      isUntouchedNext({ ...existing, claimed: false }, { ...next, claimed: false }) && !touches.length;
   }
   const now = nowTimestamp();
   const rollup = await planRollup(db, { id, parentId: existing.parentId, doneAt: null, deletedAt: null });
