@@ -8,6 +8,7 @@ import { ERRORS } from "@caretook/data/errors";
 import { authMessages } from "~/lib/auth/authMessages";
 import { CLOSED_CODE } from "./joinPage";
 import * as join from "./route";
+import { OTHER_USER, sessionOf } from "../../app/settings/account/sessionWorld";
 import { labelled } from "../../../../test/required";
 
 // `/join/:code` (groups.mjs steps 1, 1b and 3, on the test device): a code
@@ -39,7 +40,11 @@ const ROUTES: DeviceRoute[] = [
 const open = (api: Record<string, (input: unknown) => unknown>, code = CODE) =>
   renderWithDevice({ route: ROUTES, url: `/join/${code}`, role: null, api });
 
-const usable = { "accessCode.preview": () => ({ state: "usable", code: CODE }) };
+const usable = {
+  "accessCode.preview": () => ({ state: "usable", code: CODE }),
+  // Asked on loading and again before signing up: nobody is signed in.
+  "/api/auth/get-session": () => null,
+};
 const heading = () => page.getByRole("heading", { level: 1 });
 const step = () => document.querySelector<HTMLElement>("[data-join-form]")?.dataset.joinForm;
 const field = (label: string) => page.getByLabelText(labelled(label));
@@ -229,5 +234,118 @@ describe("/join/:code", () => {
     }
     await expect.element(field("Their name")).toHaveValue("Rose Example");
     await expect.element(legalBox()).not.toBeChecked();
+  });
+});
+
+describe("Create care group on a stale tab, someone signed in since the page was shown signed out", () => {
+  const shownStep = () =>
+    document.querySelector<HTMLElement>("[data-join-form]:not([hidden])")?.dataset.joinForm;
+  const create = () => userEvent.click(page.getByRole("button", { name: "Create care group" }));
+  /** The person comes back to this tab from another. */
+  const comeBack = () => document.dispatchEvent(new Event("visibilitychange"));
+
+  /** Both steps filled in, signed out; `world` is what the server answers from then on. */
+  const filled = async (api: Record<string, (input: unknown) => unknown> = {}) => {
+    const calls = apiCalls();
+    const world = { session: () => null as unknown, preview: usable["accessCode.preview"] as () => unknown };
+    const device = await open(
+      calls.record({
+        "accessCode.signUp": () => ({ email: "rose.example@example.com" }),
+        "/api/auth/send-verification-email": () => ({ status: true }),
+        "accessCode.preview": () => world.preview(),
+        "/api/auth/get-session": () => world.session(),
+        ...api,
+      }),
+    );
+    await fillAccount();
+    await userEvent.fill(field("Their name"), "Rose Example");
+    await userEvent.fill(field("Group name"), "Garden care");
+    await userEvent.click(legalBox());
+    return { calls, device, world };
+  };
+  const nothingMade = ({ calls, device }: Awaited<ReturnType<typeof filled>>) => {
+    expect(calls.of("accessCode.signUp")).toEqual([]);
+    expect(calls.of("/api/auth/send-verification-email")).toEqual([]);
+    for (const path of ["/api/auth/sign-in/email", "/api/auth/sign-out"]) expect(calls.of(path)).toEqual([]);
+    expect(device.location()).toBe(`/join/${CODE}`);
+  };
+  const asTyped = async () => {
+    await expect.poll(shownStep).toBe("recipient");
+    await expect.element(field("Their name")).toHaveValue("Rose Example");
+    await expect.element(field("Group name")).toHaveValue("Garden care");
+    await expect.element(legalBox()).toBeChecked();
+    expect(document.querySelector<HTMLInputElement>('input[name="password"]')?.value).toBe(
+      "a long fictional passphrase",
+    );
+  };
+  const refused = async () => {
+    const opened = await filled();
+    opened.world.session = () => sessionOf(OTHER_USER);
+    await create();
+    await expect.element(page.getByText(OTHER_USER.email)).toBeVisible();
+    return opened;
+  };
+  const asOther = async () => {
+    await expect
+      .element(page.getByRole("link", { name: "New care group" }))
+      .toHaveAttribute("href", "/app/groups/new");
+    await expect.element(page.getByRole("button", { name: "Create care group" })).not.toBeInTheDocument();
+    expect(shownStep()).toBeUndefined();
+  };
+
+  test("nothing is made, and the page says who is signed in; once they're out, what was typed and the step are there", async () => {
+    const opened = await refused();
+    await asOther();
+    nothingMade(opened);
+
+    opened.world.session = () => null;
+    comeBack();
+    await asTyped();
+    nothingMade(opened);
+
+    await create();
+    await expect.poll(opened.device.location).toBe("/verify-email?email=rose.example%40example.com");
+    expect(opened.calls.of("accessCode.signUp")).toHaveLength(1);
+  });
+
+  test("the code unreachable on the way back: Try again, and then the form as it was", async () => {
+    const opened = await refused();
+    opened.world.preview = () => {
+      throw new TypeError("Failed to fetch");
+    };
+    comeBack();
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.offline);
+    expect(shownStep()).toBeUndefined();
+
+    opened.world.preview = usable["accessCode.preview"];
+    opened.world.session = () => null;
+    await userEvent.click(page.getByRole("link", { name: "Try again" }));
+    await asTyped();
+    nothingMade(opened);
+  });
+
+  test("refused, but then no word of who it is: the form stays as it was, and says so", async () => {
+    const opened = await filled();
+    let asked = 0;
+    opened.world.session = () => {
+      if (asked++ === 0) return sessionOf(OTHER_USER);
+      throw new TypeError("Failed to fetch");
+    };
+    await create();
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.offline);
+    await asTyped();
+    nothingMade(opened);
+  });
+
+  test("a check with no answer ends as an unreached sign-up does: offline, the account step, nothing made", async () => {
+    const opened = await filled();
+    opened.world.session = () => {
+      throw new TypeError("Failed to fetch");
+    };
+    await create();
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.offline);
+    await expect.poll(shownStep).toBe("account");
+    await expect.element(field("Email")).toHaveValue("rose.example@example.com");
+    nothingMade(opened);
   });
 });
