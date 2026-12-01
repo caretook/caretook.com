@@ -123,7 +123,8 @@ export type EntryNeed = { role: string };
 /**
  * The needed roles nobody holds yet, as stored (a claim names a stored need),
  * in display order. A current member or a typed name fills one, in any role
- * that reads the same; a former member and a name blanked by a delete don't. Until the members are known (`memberIds`), any member's row fills one.
+ * that reads the same; a former member and a name blanked by a delete don't.
+ * Until the members are known (`memberIds`), any member's row fills one.
  */
 export const openRoles = (
   entry: PeopledEntry,
