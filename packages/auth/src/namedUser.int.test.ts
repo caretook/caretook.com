@@ -188,3 +188,77 @@ describe("the session's own user, named or not", () => {
     },
   );
 });
+
+describe("a call naming nobody", () => {
+  const NOBODY = "nobody";
+  const signIn = (email: string, how: Omit<Call, "body"> = {}) =>
+    call("/sign-in/email", { named: NOBODY, ...how, body: { email, password: PASSWORD } });
+
+  it.each(["cookie", "bearer"] as const)(
+    "a sign-in under a %s session is refused and replaces nothing",
+    async (by) => {
+      const [made, now] = [await createAccount(), await createAccount()];
+      const session = await now.signIn();
+      const refused = await signIn(made.email, { [by]: session[by] });
+      expect(refused).toMatchObject({ status: 401, cookies: [] });
+      // Not a wrong password's answer: the page tells the two apart.
+      expect(JSON.parse(refused.body)).toMatchObject({ code: "UNAUTHORIZED" });
+      expect(await sessionsOf(made.id)).toEqual([]);
+      expect(await sessionsOf(now.id)).toEqual([session.token]);
+    },
+  );
+
+  it("is refused under the account's own session too", async () => {
+    const account = await createAccount();
+    const { cookie, token } = await account.signIn();
+    expect((await signIn(account.email, { cookie })).status).toBe(401);
+    expect(await sessionsOf(account.id)).toEqual([token]);
+  });
+
+  it("with no session, signs in", async () => {
+    const account = await createAccount();
+    expect((await signIn(account.email)).status).toBe(200);
+    expect(await sessionsOf(account.id)).toHaveLength(1);
+  });
+
+  it.each(["revoked", "expired"] as const)(
+    "with a %s session's cookie, its cached copy included, signs in",
+    async (how) => {
+      const [made, before] = [await createAccount(), await createAccount()];
+      const { cookie, token } = await before.signIn();
+      expect(cookie).toContain("session_data=");
+      if (how === "revoked") await endSession(token);
+      else
+        await getDb()
+          .update(sessionSchema)
+          .set({ expiresAt: new Date(Date.now() - 60_000) })
+          .where(eq(sessionSchema.token, token));
+      expect((await signIn(made.email, { cookie })).status).toBe(200);
+      expect(await sessionsOf(made.id)).toHaveLength(1);
+    },
+  );
+
+  it("grants nothing: a wrong password stays wrong, and no session is no session", async () => {
+    const account = await createAccount();
+    const wrong = await call("/sign-in/email", {
+      named: NOBODY,
+      body: { email: account.email, password: "not the password at all" },
+    });
+    expect(JSON.parse(wrong.body)).toMatchObject({ code: "INVALID_EMAIL_OR_PASSWORD" });
+    expect((await call("/list-sessions", { named: NOBODY })).status).toBe(401);
+    const { cookie, token } = await account.signIn();
+    await endSession(token);
+    expect((await call("/list-sessions", { named: NOBODY, cookie })).status).toBe(401);
+  });
+
+  it("a sign-out is refused under a session, and with none clears the cookies", async () => {
+    const account = await createAccount();
+    const { cookie, token } = await account.signIn();
+    expect(await call("/sign-out", { cookie, named: NOBODY })).toMatchObject({ status: 401, cookies: [] });
+    expect(await sessionsOf(account.id)).toEqual([token]);
+    await endSession(token);
+    const done = await call("/sign-out", { cookie, named: NOBODY });
+    expect(done.status).toBe(200);
+    expect(done.cookies.some((c) => c.includes("session_token=;"))).toBe(true);
+  });
+});
