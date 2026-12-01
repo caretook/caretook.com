@@ -16,6 +16,7 @@ import {
   wallTime,
 } from "../../../domain/assistant/quickEntryTime";
 import { findVocabulary, vocabularyWord } from "../../../domain/assistant/quickEntryVocabulary";
+import { fieldsFor, isOverCut, truncate } from "../../../domain/assistant/quickEntryFields";
 import { readRepeat } from "../../../domain/assistant/quickEntryRepeat";
 import { keepsNewItemLine, readNewItem } from "./quickEntryNewItem";
 import { IMPLYING_UNITS, UNIT_WORDS, VITAL_WORDS } from "../../../domain/assistant/quickEntryVitalWords";
@@ -990,9 +991,6 @@ const reading = (
   warnings: QuickEntryWarning[] = [],
 ): QuickEntryReading => ({ kind, label: KIND_LABELS[kind], actions: [action], confidence, warnings });
 
-const truncate = (text: string, max: number) =>
-  text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
-
 type PartState = {
   text: string;
   tokens: Token[];
@@ -1761,6 +1759,10 @@ const allDayToday = (s: PartState): ResolvedTime => ({
  * the provider's name; its place is "at <place>" (a provider's address when
  * that names one), else the first provider's address. With a contact verb or
  * a note incident it's only an alternative to the note.
+ *
+ * Words left for the title (or a typed place) too long for a title, or a line
+ * break, make it an unnamed event with the whole part as its text
+ * (`fieldsFor`); a place that long is prose, so it isn't the place.
  */
 /**
  * Visit verbs too loose to mean a visit on their own ("had a rough night",
@@ -1807,9 +1809,17 @@ const eventReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   const placeProvider = providers.find((p) => p.used.some((i) => placeIdx.includes(i)));
   const placeText = placeIdx.length ? rawOf(s.tokens, placeIdx) : null;
   const address = (p: NameMatch<QuickEntryProvider> | undefined) => p?.item.address?.trim() || null;
+  // A provider's own name in the place ("at Riverside Dialysis") isn't measured.
+  const placeOver = isOverCut(
+    rawOf(
+      s.tokens,
+      placeIdx.filter((i) => !providerUsed.has(i)),
+    ),
+  );
+  const typedPlace = placeOver ? null : placeText;
   const place = placeProvider
-    ? address(placeProvider) || placeText
-    : (placeText ?? address(providers.find((p) => address(p))));
+    ? address(placeProvider) || typedPlace
+    : (typedPlace ?? address(providers.find((p) => address(p))));
 
   const titleIdx = stripLeading(
     s.tokens,
@@ -1825,6 +1835,12 @@ const eventReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
         ? `Event with ${named}`
         : "Event"
     : capitalize(titleWords || named || s.text);
+
+  // A title made for it, or a provider's own name, isn't measured: only what was typed.
+  const fields =
+    named && !titleWords && !placeOver && !hasLineBreak(s)
+      ? { title: truncate(title, TIMELINE_LIMITS.title), text: null }
+      : eventFields(s, title, placeOver ? s.text : titleWords || s.text);
 
   const warnings: QuickEntryWarning[] = [];
   let when = eventTime(s, visit ? "past" : "future");
@@ -1858,7 +1874,7 @@ const eventReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
       "event",
       {
         type: "addEvent",
-        title: truncate(title, TIMELINE_LIMITS.title),
+        ...fields,
         occurredAt: when.at.toISOString(),
         allDay: when.allDay,
         place: place ? truncate(place, TIMELINE_LIMITS.place) : null,
@@ -1895,6 +1911,14 @@ const mentionedText = (s: PartState) => {
     text = text.replace(pattern, (_, before: string) => `${before}@${m.item.name}`);
   }
   return text;
+};
+
+const hasLineBreak = (s: PartState) => /[\r\n]/.test(s.text);
+
+/** An event's title and text: `title` when `words` are short enough, else unnamed, with all that was typed. */
+const eventFields = (s: PartState, title: string, words: string) => {
+  const { text } = fieldsFor(words, { lineBreak: hasLineBreak(s), body: mentionedText(s) });
+  return { title: text === null ? title : "Event", text };
 };
 
 /**
@@ -1936,21 +1960,27 @@ const requestsAhead = (s: PartState, ahead: boolean) => ahead && asksForAction(s
 /** Below a todo and its note: a vital or symptom on a line that only asks for one. */
 const ASKED_FOR_CONFIDENCE = 0.3;
 
+/** A note's title and text (empty when its title says it all). */
+const noteFields = (words: string, options?: Parameters<typeof fieldsFor>[1]) => {
+  const { title, text } = fieldsFor(words, options);
+  return { title, text: text ?? "" };
+};
+
 /**
  * A note: what happened, at the part's time read back (a bare weekday or
  * day of the month is the last one). A time still ahead blocks it. With
  * `now`, it's dated now whatever the line says (the note a todo line offers).
+ * Short words are its title, as typed; longer ones its text (`fieldsFor`).
  */
 const noteReading = (s: PartState, confidence: number, { now = false } = {}): QuickEntryReading => {
   const at = now ? s.context.now : s.time.past.at;
-  // The providers it names clearly are mentioned in it, and linked.
+  // The providers it names clearly are linked, and mentioned in its text (a title can't hold a mention).
   const providerIds = [...new Set(linkedProviders(s).map((m) => m.item.id))];
   return reading(
     "note",
     {
       type: "addNote",
-      title: null,
-      text: truncate(providerIds.length ? mentionedText(s) : s.text, TIMELINE_LIMITS.body),
+      ...noteFields(s.text, { lineBreak: hasLineBreak(s), body: mentionedText(s) }),
       occurredAt: at.toISOString(),
       providerIds,
     },
@@ -1960,8 +1990,8 @@ const noteReading = (s: PartState, confidence: number, { now = false } = {}): Qu
 };
 
 /**
- * An event from any text ("Save as event instead"): the text is its title, its
- * time read ahead, linked to the providers a note of it would link.
+ * An event from any text ("Save as event instead"): the text is its title
+ * (a long one, its body), its time read ahead, linked to the providers a note of it would link.
  */
 const eventFromText = (s: PartState, confidence: number): QuickEntryReading => {
   const when = eventTime(s, "future") ?? s.time.past;
@@ -1969,7 +1999,7 @@ const eventFromText = (s: PartState, confidence: number): QuickEntryReading => {
     "event",
     {
       type: "addEvent",
-      title: truncate(capitalize(s.text), TIMELINE_LIMITS.title),
+      ...eventFields(s, capitalize(s.text), s.text),
       occurredAt: when.at.toISOString(),
       allDay: when.allDay,
       place: null,
@@ -2557,7 +2587,7 @@ const mergeVitals = (parts: QuickEntryPart[]): QuickEntryPart[] => {
       };
       const note: QuickEntryReading = {
         ...prev.readings.find((r) => r.kind === "note")!,
-        actions: [{ type: "addNote", title: null, text, occurredAt: av.occurredAt, providerIds: [] }],
+        actions: [{ type: "addNote", ...noteFields(text), occurredAt: av.occurredAt, providerIds: [] }],
       };
       merged[merged.length - 1] = { text, readings: [vital, note] };
       continue;
