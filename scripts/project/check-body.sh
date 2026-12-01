@@ -20,7 +20,7 @@
 # pass there passes the step and names the files as flakes. No rerun after an
 # unhandled error (no file owns it) or past CARETOOK_CHECK_RERUN_MAX failed files
 # (20: that many is a real break). Nor of a component file whose tests (three or
-# more) all failed the same way, a real break too: the other failed files still
+# more) all failed the same way (not by a timeout), a real break too: the other failed files still
 # rerun, and the check fails with the first run's code.
 # $RISA_CHECK_STATE, a directory, when set, gets the current `step` and the
 # `failed` and `flaky` files, one per line; `times`, each step's seconds once it
@@ -82,10 +82,11 @@ static() {
 # $targets; on a failure, the rerun of the failed files alone. STEP "tests" is a
 # mixed run: its failed files name the step.
 tests() {
-  local name=$1 json="$work/first.json" again="$work/again.json" out="$work/out.log" code=0 f
+  local name=$1 messages="$work/messages-$1.json" json="$work/first.json" again="$work/again.json" out="$work/out.log" code=0 f
   begin "$name"
+  CARETOOK_CHECK_MESSAGES="$messages" \
   pnpm exec vitest run ${selection[@]+"${selection[@]}"} "${projects[@]}" ${targets[@]+"${targets[@]}"} \
-    --reporter=default --reporter=json --outputFile.json="$json" 2>&1 | tee "$out" || code=$?
+    --reporter="$here/check-failed.mjs" --reporter=default --reporter=json --outputFile.json="$json" 2>&1 | tee "$out" || code=$?
   [[ -z $state ]] || node "$here/check-failed.mjs" --slowest "$json" >> "$state/slowest" || true
   ((code)) || return 0
   local failed=() still=() flaky=()
@@ -99,7 +100,7 @@ tests() {
     echo "$name: ${#failed[@]} files failed, so no rerun"; record failed "${failed[@]}"; exit "$code"
   fi
   local whole=() rest=()
-  while IFS= read -r f; do [[ -z $f ]] || whole+=("$f"); done < <(node "$here/check-failed.mjs" --whole "$json")
+  while IFS= read -r f; do [[ -z $f ]] || whole+=("$f"); done < <(node "$here/check-failed.mjs" --whole "$messages")
   if ((${#whole[@]})); then
     for f in "${failed[@]}"; do
       [[ " ${whole[*]} " == *" $f "* ]] || rest+=("$f")

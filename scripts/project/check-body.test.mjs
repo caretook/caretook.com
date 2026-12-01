@@ -18,7 +18,14 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { failedFiles, slowestFiles, stepOf, unhandledError, wholeFailures } from "./check-failed.mjs";
+import {
+  failedFiles,
+  failureKey,
+  slowestFiles,
+  stepOf,
+  unhandledError,
+  wholeFailures,
+} from "./check-failed.mjs";
 
 const HERE = new URL(".", import.meta.url).pathname;
 let root, bin, calls, state;
@@ -45,7 +52,9 @@ if (args.includes("list") && args.includes("web:components:ny"))
     if (args.some((a) => file.includes(a))) console.log("[web:components:ny (chromium)] " + file);
 const out = args.find((a) => a.startsWith("--outputFile.json="))?.split("=")[1];
 if (!out) process.exit(0);
-if (process.env.STUB_UNHANDLED) console.log("Vitest caught 1 unhandled error during the test run");
+const unhandled =
+  process.env.STUB_UNHANDLED === "components" ? args.includes("web:components") : !!process.env.STUB_UNHANDLED;
+if (unhandled) console.log("Vitest caught 1 unhandled error during the test run");
 if (process.env.STUB_TITLE) console.log(" \u2713 scripts/x.test.mjs > the check > " + process.env.STUB_TITLE + " 12ms");
 const seen = process.env.STUB_CALLS + ".seen";
 const counts = fs.existsSync(seen) ? JSON.parse(fs.readFileSync(seen, "utf8")) : {};
@@ -69,7 +78,9 @@ for (const pair of rerun ? [] : (process.env.STUB_TIMES || "").split(",").filter
     results.push({ name: process.cwd() + "/" + file, status: "passed", startTime: 5000, endTime: 5000 + Number(secs) * 1000 });
 }
 fs.writeFileSync(out, JSON.stringify({ testResults: results }));
-process.exit(failed.length || process.env.STUB_UNHANDLED ? (rerun ? 1 : Number(process.env.STUB_CODE || 1)) : 0);
+if (!rerun && args.some((a) => a.startsWith("--reporter=") && a.endsWith("/check-failed.mjs")))
+  fs.writeFileSync(process.env.CARETOOK_CHECK_MESSAGES, JSON.stringify({ testResults: results }));
+process.exit(failed.length || unhandled ? (rerun ? 1 : Number(process.env.STUB_CODE || 1)) : 0);
 `;
 
 beforeAll(() => {
@@ -413,6 +424,28 @@ describe("check-body.sh reruns a failed test file", () => {
       expect(vitest(r).slice(1)).toEqual([alone("w.browser.test.tsx")]);
     });
 
+    it("reruns a file whose tests all timed out", () => {
+      const timeout = failedTest("Test timed out in 2000ms.\nIf this is a long-running test");
+      const r = check(["w.browser.test.tsx:1"], { "w.browser.test.tsx": [timeout, timeout, timeout] });
+      expect(r.status).toBe(0);
+      expect(r.flaky).toEqual(["w.browser.test.tsx"]);
+    });
+
+    it("leaves an unhandled error first", () => {
+      // A unit run would fail on it too, so only the components run reports it.
+      const r = check(
+        ["w.browser.test.tsx:1", "o.browser.test.tsx:1"],
+        { "w.browser.test.tsx": whole },
+        { STUB_UNHANDLED: "components" },
+      );
+      expect(r.status).toBe(3);
+      expect(r.out).toContain("components: an unhandled error, so no rerun");
+      expect(r.out).not.toContain("all its tests failed the same way");
+      expect(r.failed).toEqual(["o.browser.test.tsx", "w.browser.test.tsx"]);
+      expect(r.flaky).toEqual([]);
+      expect(vitest(r)).toHaveLength(1);
+    });
+
     it("leaves the rerun limit first", () => {
       const files = ["w.browser.test.tsx:1", "o.browser.test.tsx:1"];
       const r = check(files, { "w.browser.test.tsx": whole }, { CARETOOK_CHECK_RERUN_MAX: "1" });
@@ -453,6 +486,39 @@ describe("check-failed.mjs", () => {
     expect(failedFiles(report, "/r")).toEqual(["a.test.ts", "b.test.ts"]);
     expect(failedFiles("not json", "/r")).toEqual([]);
     expect(failedFiles("{}", "/r")).toEqual([]);
+  });
+
+  describe("failureKey, from the messages real component runs give", () => {
+    const click = (name, ms) =>
+      `locator.click: Timeout ${ms}ms exceeded.\nCall log:\n\x1b[2m  - waiting for locator('[data-vitest="true"]').contentFrame().getByRole('button', { name: '${name}', exact: true })\x1b[22m\n`;
+    const missing = (name, html) =>
+      `Cannot find element with locator: getByRole('button', { name: '${name}' })\n\nARIA tree:\n\n\nHTML:\n${html}`;
+
+    it("is the line that names the locator, whatever the page or the time left", () => {
+      expect(failureKey(click("Gone", 14898))).toContain("name: 'Gone'");
+      expect(failureKey(click("Gone", 14898))).toBe(failureKey(click("Gone", 14899)));
+      expect(failureKey(click("Gone1", 14899))).not.toBe(failureKey(click("Gone2", 14899)));
+      expect(failureKey(missing("Gone", "<p>1</p>"))).toBe(failureKey(missing("Gone", "<p>2</p>")));
+      expect(failureKey(missing("Gone1", ""))).not.toBe(failureKey(missing("Gone2", "")));
+    });
+
+    it.each([
+      'Test timed out in 2000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".',
+      'Hook timed out in 2000ms.\nIf this is a long-running hook, pass a timeout value as the last argument or configure it globally with "hookTimeout".',
+      "expect.poll() function didn't resolve in time.",
+      "Timed out in waitFor!",
+      "locator.click: Timeout 700ms exceeded.",
+      "\x1b[2mexpect(\x1b[22m\x1b[31melement\x1b[39m\x1b[2m).toBeVisible()\x1b[22m\n\nReceived element is not visible:",
+      "Error: STACK_TRACE_ERROR\n    at new m",
+    ])("is nothing for a message with no cause or locator: %j", (message) => {
+      expect(failureKey(message)).toBe("");
+    });
+
+    it("is the first line of any other message", () => {
+      expect(failureKey("expected 1 to be 9 // Object.is equality\nmore")).toBe(
+        "expected 1 to be 9 // Object.is equality",
+      );
+    });
   });
 
   describe("wholeFailures", () => {
