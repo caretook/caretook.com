@@ -96,6 +96,8 @@ describe("taking it and giving it back", () => {
   test.each<GroupRole>(["viewer", "caretaker"])("%s: Undo of each does the other", async (role) => {
     const device = await open({ role, fixtures: [NEEDS_DRIVER] });
     await userEvent.click(claimButton());
+    // The toast shows before the chip does: until then the old "I'll take it" is still there.
+    await found(X);
     await undo(claim.claimed);
     await found(CLAIM);
     expect(await rowsOf(device)).toEqual([]);
