@@ -20,9 +20,9 @@ type PlannerView = "upcoming" | "past" | "tags";
  * picks the time first, `?when=pick`; Todo, the add sheet, which closes back
  * to the tab it was opened from); then the tabs, Upcoming, Past, Todos and
  * Tags (`TabNav`), links that carry the filters each reads (Upcoming: what it
- * shows, the author, the tag and the todo view, `?subtasks=`; Past: the
- * author, the tag and the view, kept for the way back; Todos: its `?who=`
- * chip, the tag and the view). Tags carries none of theirs, and from Tags
+ * shows, the author, who (`?who=`), the tag and the todo view, `?subtasks=`;
+ * Past: the author, who, the tag and the view, kept for the way back; Todos:
+ * its `?who=`, the tag and the view). Tags carries none of theirs, and from Tags
  * the others start bare: its own filters mean nothing to them.
  *
  * `view` is the Planner list on screen (none on Todos). `bar` is the open

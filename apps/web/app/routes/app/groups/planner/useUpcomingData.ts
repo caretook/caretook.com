@@ -14,10 +14,12 @@ import type { PastRows, UpcomingRows } from "./loadUpcoming";
 import type { ContactRow, PastTextRow, RescheduledTargetRow } from "~/lib/appointments/upcomingQueries.sync";
 import type { GroupTagRow, TagRow } from "~/lib/tags/tags.sync";
 import type { TodoView } from "~/lib/todos/todoView";
+import type { TodoWho } from "~/lib/todos/todoList";
 
 import { readEntryPeople } from "@caretook/data/domain";
 import { activeTag } from "@caretook/data/schema";
 import { useMemo, useState } from "react";
+import { useGroup } from "~/lib/app-shell/group";
 import { useGroupRecordTags, useGroupTags } from "~/components/tags";
 import { matchesText, textTokens } from "~/lib/core/textFilter";
 import { localTimeZone } from "~/lib/core/format";
@@ -45,6 +47,8 @@ import {
 import { useLiveRows } from "~/lib/sync/useLiveRows";
 import { toEntryMemberLink } from "~/lib/timeline/entryMembers.sync";
 import { isUpcoming } from "~/lib/appointments/upcoming";
+import { showsTodo } from "~/lib/todos/todoList";
+import { showsEntry } from "./upcomingFilters";
 import { useCurrentRows } from "./useCurrentRows";
 import { contactsByEntry } from "./upcomingContact";
 import { pastSections, upcomingSections } from "~/lib/appointments/upcomingDays";
@@ -235,7 +239,8 @@ function useListPeople(
  * whose title, place or text and the todos whose title or assignee has every
  * word typed; Upcoming isn't paged, so it filters what it has. `filters.tag`
  * (`?tag=`) narrows events in their queries and todos here, once the group
- * is known to have it. `view` (the route's, from `?subtasks=`)
+ * is known to have it. `who` (`?who=`) narrows both by who is on them or assigned
+ * (`showsEntry`, `showsTodo`). `view` (the route's, from `?subtasks=`)
  * `own` lists each dated todo on its own (`splitTrees`), placed by its own
  * due, with a `parentOf` for its "Part of" from the tree rows.
  */
@@ -244,6 +249,7 @@ export function useUpcomingData({
   filters: asked,
   todosOnly = false,
   view = "tree",
+  who = "everyone",
   q = "",
   initial,
 }: {
@@ -253,9 +259,12 @@ export function useUpcomingData({
   todosOnly?: boolean;
   /** The todos in their tree (the default) or on their own. */
   view?: TodoView;
+  /** The Assigned to filter. */
+  who?: TodoWho;
   q?: string;
   initial: UpcomingRows;
 }): UpcomingListData {
+  const { userId } = useGroup();
   const now = useNow(UPCOMING_TICK_MS);
   const tagging = useListTags(groupId, initial, asked.tag);
   const filters = { ...asked, tag: tagging.tag?.id ?? null };
@@ -280,7 +289,12 @@ export function useUpcomingData({
     ? []
     : support
         .withPreview(toTimelineEntries(entryRows))
-        .filter((e) => inUpcomingHorizon(e, at) && matchesText(tokens, e.title, e.place, e.body));
+        .filter(
+          (e) =>
+            inUpcomingHorizon(e, at) &&
+            matchesText(tokens, e.title, e.place, e.body) &&
+            showsEntry(who, peopleOf(e), userId),
+        );
   const sections = upcomingSections(shown, at, zone);
   // The trees: the trees' one query, cut per day through
   // Upcoming's last day (`plannerDayTrees`), live: completing a todo drops it out.
@@ -288,10 +302,11 @@ export function useUpcomingData({
   const treeRows = useLiveQuery<TodoRow>(treesSql.sql, treesSql.params, initial.todoRows);
   const treeTodos = useMemo(() => toTodos(treeRows), [treeRows]);
   const { tag, todoTags } = tagging;
-  // The tag and the text pick todos; a match keeps its subtree and its ancestors as context.
+  // Who, the tag and the text pick todos; a match keeps its subtree and its ancestors as context.
   const matches =
-    tag || tokens.length
+    who !== "everyone" || tag || tokens.length
       ? (t: LocalTodo) =>
+          showsTodo(who, t, userId) &&
           (!tag || !!todoTags.get(t.id)?.some((l) => l.id === tag.id)) &&
           matchesText(tokens, t.title, t.assigneeName, t.assigneeId ? support.nameOf(t.assigneeId) : null)
       : undefined;
