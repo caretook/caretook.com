@@ -6,7 +6,7 @@
 - header `search`: search;
 - header `sections` (`sm`+): `SectionNav`; `status`: `SyncIndicator` ("Offline · N waiting"; "N not saved" links to that page); `user`: `UserMenu`;
 - **Undo:** one store, `lib/app-shell/recentActions.ts` (`recordAction`, `undoAction`, `dropAction`; `quiet`: no toast; `prompt`: after the label; toast 20 s, kept 30 min, 20/group; `forgetUserData` clears it). Deletes act at once; only your own returns (`restoreOwnDelete`). **Recent actions** (group settings; no easy roles) lists them with Undo, not quick entry lines.
-- under the header: `Announcement`, `TwoFactorNotice` (`me.twoFactor`), then `OfflineBanner` (`useSyncState`): a kit `Notice` (warning) in a zero-height anchor (no shift); grace 10 s offline, 30 s online but unsynced, 90 s on dev;
+- under the header: `Announcement`, `TwoFactorNotice` (lazy), then `OfflineBanner` (`useSyncState`): a kit `Notice` (warning) in a zero-height anchor (no shift); grace 10 s offline, 30 s online but unsynced, 90 s on dev;
 - the outlet, then `TabBar` (phones, group routes), corner Jot (from `sm`), then `ToastRegion`; `useUpdateNotice`: new version · Reload. A save answered 401 loads nothing: the layout's middleware ends the run after it.
 - **Starting up:** `root.tsx`'s `HydrateFallback` is `brand/AppLoading`, hidden 300 ms by CSS; `brand/LoadingMark` is shared with `ui/PageLoading`. First load shows its step and a `<progress>` bar from `lib/sync/startup.ts` (forward only; skipped once synced).
 - **Typeface:** Atkinson Hyperlegible Next (`app/fonts/`, preloaded).
