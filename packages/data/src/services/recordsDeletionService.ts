@@ -7,6 +7,7 @@ import { appointmentSeriesSchema as series, timelineEntrySchema as entry } from 
 import { isError } from "../errors";
 import * as accountDeletionService from "./accountDeletionService";
 import * as timelineEntryService from "./timelineEntryService";
+import { deleteTodosOf } from "./todoRecordsDeletion";
 
 // Deleting the records someone wrote, in every group they wrote them in, also
 // ones they've left. Server work, as the system, in the caller's transaction.
@@ -69,4 +70,22 @@ export const deleteEntriesOf = async (tx: Tx, { userId }: { userId: string }) =>
     after = rows.at(-1)?.id;
     if (!after) return count;
   }
+};
+
+/**
+ * Delete `userId`'s entries, then their todos, inside `tx` (an error means
+ * the caller rolls it back). Their groups are locked before the first read.
+ * Returns how many of each went, and the ids of the todos that stay emptied:
+ * the caller keeps them in its audit entry (`user.recordsDeleted`,
+ * `changes.emptied`), so the next run leaves those alone. The caller has
+ * checked who may.
+ */
+export const deleteRecordsOf = async (tx: Tx, { userId }: { userId: string }) => {
+  const locked = await accountDeletionService.lockRecordGroups(userId, tx);
+  if (locked) return locked;
+  const entries = await deleteEntriesOf(tx, { userId });
+  if (isError(entries)) return entries;
+  const todos = await deleteTodosOf(tx, { userId });
+  if (isError(todos)) return todos;
+  return { entries, todos: todos.count, emptied: todos.emptied };
 };

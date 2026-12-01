@@ -3,6 +3,7 @@ import * as Y from "yjs";
 import {
   appendNoteSection,
   buildNoteDoc,
+  emptyNoteDoc,
   encodeNoteDoc,
   fromBase64,
   isYjsUpdate,
@@ -381,5 +382,30 @@ describe("appendNoteSection", () => {
     expect(lines.slice(start, start + QUESTIONS.length).map((l) => l.replace(/^• /, ""))).toEqual(
       QUESTIONS.map((l) => l.text),
     );
+  });
+});
+
+describe("emptyNoteDoc", () => {
+  const bytesOf = (doc: Y.Doc) => new TextDecoder("latin1").decode(Y.encodeStateAsUpdate(doc));
+
+  it("leaves no words, in any shared type or waiting for an update that never came", () => {
+    const doc = noteDocFromText("Zebra crossing\n• Quokka");
+    doc.getText("other").insert(0, "Walrus");
+    doc.getMap("map").set("key", "Pelican");
+    // Its second update alone can't be applied, so it waits.
+    const far = new Y.Doc();
+    far.getText("far").insert(0, "Heron");
+    const seen = Y.encodeStateVector(far);
+    far.getText("far").insert(5, "Ibis");
+    Y.applyUpdate(doc, Y.encodeStateAsUpdate(far, seen));
+    const words = ["Zebra", "Quokka", "Walrus", "Pelican", "Ibis"];
+    for (const word of words) expect(bytesOf(doc)).toContain(word);
+
+    const copy = buildNoteDoc(encodeNoteDoc(doc));
+    emptyNoteDoc(copy);
+
+    for (const word of words) expect(bytesOf(copy)).not.toContain(word);
+    Y.applyUpdate(doc, Y.encodeStateAsUpdate(copy));
+    expect(noteText(doc)).toBe("");
   });
 });
