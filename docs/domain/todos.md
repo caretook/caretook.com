@@ -49,11 +49,11 @@
 
 ## Screens
 
-- **The Todos tab** (`routes/app/groups/todos/`, the Planner's): no Add button. "Assigned to" (`whoSection`, `?who=`); Overdue, Today, by day, No date; Done, 20 trees a page.
+- **The Todos tab** (`routes/app/groups/todos/`, the Planner's): no Add button. "Assigned to" (`whoSection`, `?who=`; on Upcoming); Overdue, Today, by day, No date; Done, 20 trees a page.
 - **Sheets:** `todos/new` (`appUrls.newTodo`), `todos/:todoId/edit` (`TodoForm`; `TodoLinkFields`: a `LinkToBox`, chips; posts `providerId`, `medicationId`, `entryIds`; edit: `addEntryIds`, `removeEntryIds`, the assignee only if changed there). They close to their opener (`TODO_SHEET_STATE`); from the Planner's Add menu (`PLANNER_TODO_STATE`) to Todos. `todos/new` prefills a link or due day from `TODO_PREFILL_PARAMS`, quick entry's draft from history state.
 - **One todo menu** (`TodoMenu`, B-1022): writers' ⋯ (Edit, Reopen once done, Delete) on `list`-look rows and the page header.
 - **The todo page** (`routes/app/groups/todo/`), banded: `TodoHeader` (writers' `TodoMenu`), Details, Linked to (shared displays; writers' `LinkToBox`, Remove; a deleted provider or medication is `RemovedLinkRow`), Status (`TodoCompletion`), Notes (`useTodoNotes`, live); missing or deleted: 404.
-- **Claim** (`TodoClaim`) wherever a row ticks, and on the page: "I'll take it", my chip with ×, else its children. `useClaimMoves`: every claim's focus and Undo. Row filtered out: `focusNearTodo`; a refused Undo toasts.
+- **Claim** (`TodoClaim`) wherever a row ticks, and on the page: "I'll take it", my chip with ×, else children. `useClaimMoves`: claim focus and Undo. Row filtered out: `focusNearTodo`/`focusNearRow`; refusals toast.
 - **The tick** (`TodoTick`, `useTodoTick`) everywhere. **Easy roles:** the Planner (read-only), a todo's page (no edit or delete); tick their own, claim open ones.
 - **Links and backlinks:** **Link to box** (`LinkToBox`; `linkSearch.sync.ts`, pure `linkOptions.ts`): site search's device index, `compareHits` order, linked ones out; type chips, a type word (`linkTypeWord`). Empty or a type word: `linkSuggestions`. `LinkedTodos` (provider, medication pages): open ones; writers' `TodoQuickAdd`.
 - **An entry's Todos** (`entry/EntryTodos.tsx`): open, done (newest 20); writers' add, link, Remove.
