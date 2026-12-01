@@ -8,6 +8,7 @@ import { apiCalls, refusal } from "../../../../test/api";
 import { renderWithDevice } from "../../../../test/device";
 import { ERRORS } from "@caretook/data/errors";
 import { authMessages } from "~/lib/auth/authMessages";
+import { sessionEpoch } from "~/lib/auth/sessionEpoch";
 import { CLOSED_CODE } from "./joinPage";
 import * as join from "./route";
 import { OTHER_USER, sessionOf } from "../../app/settings/account/sessionWorld";
@@ -180,6 +181,8 @@ describe("/join/:code", () => {
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         },
         legal: true,
+        // Refused if anyone has signed in since the question.
+        forNobody: true,
       },
     ]);
     // The confirmation link goes on to /app, which opens the only group.
@@ -372,6 +375,162 @@ describe("Create care group on a stale tab, someone signed in since the page was
     await create();
     await expect.poll(opened.device.location).toBe("/verify-email?email=rose.example%40example.com");
     expect(opened.calls.of("accessCode.signUp")).toHaveLength(1);
+  });
+
+  /** Signed in between the page's question and the call: the server refuses it, as it does any session. */
+  const refusedAtTheCall = async (then: () => unknown) => {
+    let calls = 0;
+    const opened = await filled({
+      "accessCode.signUp": () => {
+        if (calls++) return { email: "rose.example@example.com" };
+        opened.world.session = then;
+        return Response.json(
+          { json: { defined: false, code: "UNAUTHORIZED", status: 401, message: "No", data: {} }, meta: [] },
+          { status: 401 },
+        );
+      },
+    });
+    const epoch = sessionEpoch();
+    await create();
+    await expect.poll(() => sessionEpoch()).toBe(epoch + 1);
+    expect(opened.calls.of("accessCode.signUp")).toHaveLength(1);
+    expect(opened.calls.of("/api/auth/send-verification-email")).toEqual([]);
+    return opened;
+  };
+  const unreached = () => {
+    throw new TypeError("Failed to fetch");
+  };
+
+  test("someone signs in after the question: the server's refusal is handled as the question's answer", async () => {
+    const opened = await refusedAtTheCall(() => sessionOf(OTHER_USER));
+    await expect.element(page.getByText(OTHER_USER.email)).toBeVisible();
+    await asOther();
+
+    opened.world.session = () => null;
+    comeBack();
+    await askedAgain();
+    await create();
+    await expect.poll(opened.device.location).toBe("/verify-email?email=rose.example%40example.com");
+    expect(opened.calls.of("accessCode.signUp")).toHaveLength(2);
+  });
+
+  test("the server's refusal, then no word of who it is: the form as it was, and the offline message", async () => {
+    await refusedAtTheCall(unreached);
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.offline);
+    await asTyped();
+  });
+
+  /** Comes back, and waits for the page to have shown what it heard. */
+  const backHeard = async ({ calls, device }: Awaited<ReturnType<typeof filled>>) => {
+    const asked = () => calls.of("accessCode.preview").length;
+    const before = asked();
+    await reload();
+    expect(asked()).toBe(before + 1);
+    expect(device.location()).toBe(`/join/${CODE}`);
+  };
+
+  test("the code but no word of the session on the way back: still behind their view, and it goes on asking", async () => {
+    const opened = await refused();
+    opened.world.session = unreached;
+    await backHeard(opened);
+    await asOther();
+    expect(page.getByText(OTHER_USER.email).query()).not.toBeNull();
+    await backHeard(opened);
+    await asOther();
+    const asked = opened.calls.of("accessCode.preview").length;
+    comeBack();
+    await expect.poll(() => opened.calls.of("accessCode.preview").length).toBeGreaterThan(asked);
+    await asOther();
+
+    // Another person since: covered for them.
+    const third = {
+      ...OTHER_USER,
+      id: "00000000-0000-4000-8000-0000000000c3",
+      email: "ana.diaz@example.com",
+    };
+    opened.world.session = () => sessionOf(third);
+    comeBack();
+    await expect.element(page.getByText(third.email)).toBeVisible();
+    await asOther();
+
+    opened.world.session = () => null;
+    comeBack();
+    await askedAgain();
+    nothingMade(opened);
+  });
+
+  test("no word of the code or the session, then only of the code: their view again, not the form", async () => {
+    const opened = await refused();
+    opened.world.session = unreached;
+    opened.world.preview = unreached;
+    await backHeard(opened);
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.offline);
+    expect(shownStep()).toBeUndefined();
+
+    opened.world.preview = usable["accessCode.preview"];
+    await userEvent.click(page.getByRole("link", { name: "Try again" }));
+    await expect.element(page.getByText(OTHER_USER.email)).toBeVisible();
+    await asOther();
+
+    opened.world.session = () => null;
+    comeBack();
+    await askedAgain();
+    nothingMade(opened);
+  });
+
+  test("a cover that names nobody stays with no word of the session, and nobody's answer lifts it", async () => {
+    const opened = await refused();
+    opened.world.session = () => null;
+    opened.world.preview = unreached;
+    await backHeard(opened);
+    await expect.element(page.getByRole("link", { name: "Try again" })).toBeVisible();
+
+    opened.world.session = unreached;
+    opened.world.preview = usable["accessCode.preview"];
+    await backHeard(opened);
+    await expect.element(page.getByRole("link", { name: "Try again" })).toBeVisible();
+    expect(shownStep()).toBeUndefined();
+
+    opened.world.session = () => null;
+    comeBack();
+    await askedAgain();
+    nothingMade(opened);
+  });
+
+  for (const state of ["revoked", "notFound"] as const) {
+    test(`a code now ${state}, with no word of the session: it covers the form and says so`, async () => {
+      const opened = await refused();
+      opened.world.session = unreached;
+      opened.world.preview = () => ({ state });
+      await backHeard(opened);
+      await expect.element(heading()).toHaveTextContent(CLOSED_CODE[state].title);
+      expect(shownStep()).toBeUndefined();
+
+      opened.world.preview = usable["accessCode.preview"];
+      opened.world.session = () => null;
+      comeBack();
+      await askedAgain();
+      nothingMade(opened);
+    });
+  }
+
+  test("a form never covered stays on screen when the session has no answer", async () => {
+    const opened = await filled();
+    opened.world.session = unreached;
+    await backHeard(opened);
+    await asTyped();
+    nothingMade(opened);
+  });
+
+  test("a form uncovered again stays on screen when the session has no answer", async () => {
+    const opened = await refused();
+    opened.world.session = () => null;
+    comeBack();
+    await askedAgain();
+    opened.world.session = unreached;
+    await backHeard(opened);
+    await asTyped();
+    nothingMade(opened);
   });
 
   test("back the moment the page says who is signed in: it's heard, and the form is back", async () => {
