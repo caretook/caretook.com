@@ -413,7 +413,7 @@ describe("a todo that comes back open after its member left", () => {
     todo({ id: STEP_ID, title: "Boil the water", parentId: TEA_ID, ...v });
   type Shown = Awaited<ReturnType<typeof device>>;
 
-  const ways: Record<string, (claimed: boolean) => Promise<Shown>> = {
+  const ways: Record<string, (claimed: 0 | 1) => Promise<Shown>> = {
     "a reopen": async (claimed) => {
       const shown = await device([tea({ ...done, claimed })]);
       ok(await reopenTodo(shown.db, TEA_ID));
@@ -438,7 +438,7 @@ describe("a todo that comes back open after its member left", () => {
       [false, true].map((claimed) => [name, claimed ? "claimed" : "assigned", way] as const),
     ),
   )("%s (%s): theirs until the sync, then as the server let it go", async (_name, how, way) => {
-    const claimed = how === "claimed";
+    const claimed = how === "claimed" ? 1 : 0;
     const shown = await way(claimed);
     expect(await read(shown.db, TEA_ID)).toMatchObject({
       doneAt: null,
@@ -451,7 +451,7 @@ describe("a todo that comes back open after its member left", () => {
       expect(op.data.assignee_name ?? null).toBeNull();
     }
 
-    const letGo = { assigneeId: null, assigneeName: claimed ? null : "Sam Okafor", claimed: false };
+    const letGo = { assigneeId: null, assigneeName: claimed ? null : "Sam Okafor", claimed: 0 };
     await shown.sync([tea(letGo)]);
     await shown.settle();
     expect(await read(shown.db, TEA_ID)).toMatchObject({
