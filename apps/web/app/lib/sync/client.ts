@@ -194,11 +194,13 @@ export const countWaiting = async (db: SyncDb | null): Promise<number> => {
  * close the database without clearing it, keeping its owner, and mark it
  * kept (`writeKept`) so it expires if nobody comes back for it. A stale tab
  * doesn't mark the next person's: they're using it, and it would be wiped at
- * the limit with their unsent changes.
+ * the limit with their unsent changes. With nothing open the tab is `userId`'s,
+ * whose session it is; with nobody known, whatever is there is marked.
  */
-export const closeKept = async (db: SyncDb | null) => {
+export const closeKept = async (db: SyncDb | null, userId?: string | null) => {
   await closeHandle(db);
-  if (!db || nextOwner(db.userId) === null) writeKept(Date.now());
+  const whose = db?.userId ?? userId;
+  if (!whose || nextOwner(whose) === null) writeKept(Date.now());
 };
 
 /**

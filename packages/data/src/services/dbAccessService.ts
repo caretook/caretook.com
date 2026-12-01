@@ -7,6 +7,7 @@ import { ident, literal, personalAccessSql, schemaTables, scramVerifier } from "
 import { auditChanges, isStaff } from "../db/schema";
 import { isError, newError } from "../errors";
 import { userModel } from "../models";
+import { grantCaseId, grantReason } from "../utils/dbAccessArgs";
 import * as adminAuditService from "./adminAuditService";
 
 export const schemaName = userModel.schemaName;
@@ -25,7 +26,6 @@ export const PERSONAL_ROLE_PREFIX = "staff_";
 /** Written on each personal role, so `list` finds only ours. */
 const ROLE_COMMENT = "caretook personal access";
 
-export const GRANT_REASON = "Granted with pnpm db:access";
 export const REVOKE_REASON = "Revoked with pnpm db:access";
 
 /** `staff_<email as a lower-case identifier>`, within Postgres's 63 characters. */
@@ -73,24 +73,31 @@ export type GrantResult = {
 /**
  * Give the staff account at `email` a read-only LOGIN role valid for `hours`
  * (1–24) with `password`. A second grant resets the password and the expiry.
- * Non-staff, disabled and unknown accounts are refused.
+ * Non-staff, disabled and unknown accounts are refused, and so is a grant
+ * with no reason or case id: both are recorded.
  */
 export const grant = ({
   email,
   hours,
   password,
-  reason = GRANT_REASON,
+  reason,
+  caseId,
   now = new Date(),
 }: {
   email: string;
   hours: number;
   password: string;
-  reason?: string;
+  reason: string;
+  caseId: string;
   now?: Date;
 }) =>
   withTransaction(async (tx): Promise<GrantResult | ReturnType<typeof newError>> => {
     if (!Number.isInteger(hours) || hours < 1 || hours > MAX_ACCESS_HOURS)
       return newError({ code: "dbAccess:invalidHours" });
+    const checkedReason = grantReason(reason);
+    if (checkedReason === null) return newError({ code: "dbAccess:invalidReason" });
+    const checkedCaseId = grantCaseId(caseId);
+    if (checkedCaseId === null) return newError({ code: "dbAccess:invalidCaseId" });
     const user = await findStaff(tx, email);
     if (isError(user)) return user;
 
@@ -119,8 +126,13 @@ export const grant = ({
       actorId: null,
       action: "db.accessGranted",
       targetUserId: user.id,
-      reason,
-      changes: auditChanges(null, { role, hours, validUntil }, ["role", "hours", "validUntil"]),
+      reason: checkedReason,
+      changes: auditChanges(null, { role, hours, validUntil, caseId: checkedCaseId }, [
+        "role",
+        "hours",
+        "validUntil",
+        "caseId",
+      ]),
     });
     if (isError(recorded)) return recorded;
     return { userId: user.id, email: user.email, role, validUntil, password };

@@ -10,12 +10,13 @@ import {
 import { loadEnv } from "../src/utils/loadEnv";
 import { run } from "./run";
 
-// pnpm db:access grant <email> --hours N | revoke <email> | list:
+// pnpm db:access grant <email> --hours N --reason "why" --case "id" | revoke <email> | list:
 // a staff member's personal, read-only, expiring database role, recorded in
 // the audit log. Runs with MIGRATIONS_DATABASE_URL. The connection string
 // is printed once and never logged anywhere else. The rest of a grant's or
 // revoke's output can land in a public Action log, so it names neither the
-// account nor its role, which is built from the email.
+// account nor its role, which is built from the email, nor the reason or
+// the case id.
 
 const args = parseDbAccessArgs(process.argv.slice(2));
 if ("error" in args) {

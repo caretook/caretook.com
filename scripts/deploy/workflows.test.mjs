@@ -510,7 +510,7 @@ describe("the deploy workflows", () => {
 
   it.each([
     [".github/workflows/admin-grant.yml", ["email"]],
-    [".github/workflows/db-access.yml", ["email", "reason"]],
+    [".github/workflows/db-access.yml", ["email", "reason", "case"]],
   ])("%s keeps what the operator typed out of the log and the summary", (path, typed) => {
     const doc = parseYaml(read(path));
     const steps = stepsOf(doc);
@@ -519,7 +519,7 @@ describe("the deploy workflows", () => {
       doc["run-name"],
       ...[doc, ...Object.values(doc.jobs), ...steps].map((s) => [s.name, s.env, s.with, s.run]),
     ]);
-    expect(printed).not.toMatch(/inputs\.(email|reason)(?! \/\/)|inputs\s*\[|toJSON\(|github\.event\b/i);
+    expect(printed).not.toMatch(/inputs\.(email|reason|case)(?! \/\/)|inputs\s*\[|toJSON\(|github\.event\b/i);
 
     const runs = steps.map((s) => s.run ?? "").filter((run) => run.includes("pnpm"));
     expect(runs).toHaveLength(1);
@@ -536,13 +536,28 @@ describe("the deploy workflows", () => {
     ];
     expect(code.slice(0, prelude.length)).toEqual(prelude);
 
-    // pnpm prints a command with its arguments unless it's silent; nothing else uses the values.
+    // pnpm prints a command with its arguments unless it's silent; nothing else uses the values,
+    // but the check that a grant has a case id, which comes before the grant.
+    const caseCheck = 'if [[ "$case" != *[![:space:]]* ]]; then';
     const rest = code.slice(prelude.length);
     const commands = rest.filter((line) => line.includes("pnpm"));
     expect(commands.length).toBeGreaterThan(0);
     for (const line of commands) expect(line).toMatch(/\bpnpm --silent (admin:grant|db:access) /);
-    for (const line of rest.filter((l) => !commands.includes(l)))
-      expect(line).not.toMatch(/\$\{?(email|reason)\b/i);
+    if (typed.includes("case")) {
+      const at = rest.indexOf(caseCheck);
+      expect(at).toBeGreaterThan(-1);
+      expect(rest.slice(at + 1, at + 4)).toEqual([expect.stringMatching(/^echo "::error::/), "exit 1", "fi"]);
+      expect(rest.findIndex((line) => line.includes("db:access grant"))).toBeGreaterThan(at);
+      expect(commands.filter((line) => line.includes('--case "$case"'))).toEqual([
+        expect.stringContaining("db:access grant"),
+      ]);
+      const { case: input } = doc.on.workflow_dispatch.inputs;
+      expect(input.type).toBe("string");
+      // A revoke has none.
+      expect(input.required).toBeUndefined();
+    }
+    for (const line of rest.filter((l) => !commands.includes(l) && l !== caseCheck))
+      expect(line).not.toMatch(/\$\{?(email|reason|case)\b/i);
   });
 
   it("seeds staging only, and grants run in the chosen environment", () => {
