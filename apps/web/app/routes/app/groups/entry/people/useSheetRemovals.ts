@@ -10,6 +10,7 @@ import { useText } from "~/lib/i18n/useText";
 import { linkProvider, unlinkProvider } from "~/lib/providers/providers.sync";
 import { getSync } from "~/lib/sync";
 import { restoreMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
+import { focusRow } from "./sheetFocus";
 
 /** A draft's providers, not linked yet: their ids, and taking one off and putting it back. */
 export type PendingProviders = {
@@ -66,13 +67,7 @@ export function useSheetRemovals({
     const at = document.activeElement;
     if (at && !at.contains(within)) return;
     const next = left.after.find((key) => keys.includes(key)) ?? keys.at(-1);
-    const row = [...within.querySelectorAll<HTMLElement>("[data-sheet-row]")].find(
-      (el) => el.dataset.sheetRow === next,
-    );
-    const search = within.querySelector<HTMLElement>("[data-people-search]");
-    const to =
-      row?.querySelector<HTMLElement>("[data-sheet-remove]") ?? search?.querySelector("input") ?? search;
-    to?.focus();
+    focusRow(within, next, "[data-sheet-remove]");
   });
 
   const report = (res: ActionResult) => setError(res.ok ? null : res.error);
