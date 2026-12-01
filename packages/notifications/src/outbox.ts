@@ -39,8 +39,9 @@ export const PURGE_AFTER_DAYS = 30;
 export const STALE_CLAIM_MINUTES = 10;
 
 /**
- * Sign-in and account mail, sent even to a suppressed address
- * so nobody is locked out of their account. Every other notification to a
+ * Sign-in mail, account mail and account notices, sent even to a suppressed
+ * address so nobody is locked out of their account, or misses a change to its
+ * security. Every other notification to a
  * suppressed address is skipped with `last_error` = `suppressed`.
  */
 export const SUPPRESSION_EXEMPT: readonly NotificationName[] = [
@@ -49,6 +50,7 @@ export const SUPPRESSION_EXEMPT: readonly NotificationName[] = [
   "verifyEmail",
   "approveEmailChange",
   "confirmNewEmail",
+  "twoFactorChanged",
 ];
 
 const BACKOFF_BASE_MS = 60_000;
