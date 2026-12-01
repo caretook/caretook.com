@@ -141,6 +141,10 @@ export const CARE_GROUPS_ERRORS = {
     message: "The account couldn't be deleted",
     statusCode: 500,
   },
+  "recordsDeletionService:db": {
+    message: "The records couldn't be deleted",
+    statusCode: 500,
+  },
   "groupLimitService:atLimit": {
     message: "You've started as many care groups as the free plan allows. Contact us if you need more.",
     statusCode: 409,
