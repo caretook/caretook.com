@@ -243,7 +243,7 @@ describe("what's open", () => {
     await found(CLAIM);
   });
 
-  test("past and cancelled events have no claim", async () => {
+  test("a past event has no claim", async () => {
     const past = fx.event({ title: "Heart check", occurredAt: hoursAgo(5) });
     const link = entryMember(past.id, "with", { name: "Aunt May" });
     await open({ role: "viewer", fixtures: [past, entryNeed(past.id, "driver"), link] }, past.id);
