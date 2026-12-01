@@ -10,6 +10,7 @@ import type {
   HistoryPass,
   IntervalRule,
   EntryEditAction,
+  BatchDose,
   SheetDosePlanned,
   TimelineEntryCreateInput,
   TimelineEntryUpdateInput,
@@ -169,8 +170,8 @@ type Setting = {
   now: Date;
   /** Slot ids this batch has planned: its rows aren't in Postgres yet. */
   usedDoseIds: Set<string>;
-  /** The doses this batch's passes have planned, which a later pass is planned with (`givenInBatch`). */
-  plannedDoses: DueDose[];
+  /** The doses this batch has planned, logged or a pass's, which a later pass is planned with (`givenInBatch`). */
+  plannedDoses: BatchDose[];
 };
 
 /** The content an action writes (a pass's doses and a todo are planned apart). */
@@ -817,17 +818,13 @@ const planAction = async (
     );
     if (isError(planned)) return planned;
     if (planned && "logged" in planned) return [{ type: "logged", id: planned.logged }];
+    const details = { ...content.data.details, ...planned?.named };
+    setting.plannedDoses.push({ occurredAt: content.data.occurredAt, details });
     if (planned)
       return [
         {
           type: "entry",
-          input: {
-            id: planned.id,
-            groupId,
-            recipientId,
-            ...content.data,
-            details: { ...content.data.details, ...planned.named },
-          },
+          input: { id: planned.id, groupId, recipientId, ...content.data, details },
           providerIds: [],
         },
       ];
