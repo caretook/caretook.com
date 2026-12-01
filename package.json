@@ -10,7 +10,7 @@
     "dev": "pnpm --filter @caretook/web dev",
     "build": "pnpm -r build",
     "build:native": "pnpm --filter @caretook/web build:native",
-    "typecheck": "pnpm -r typecheck",
+    "typecheck": "pnpm -r --no-bail --no-sort typecheck",
     "typegen": "pnpm --filter @caretook/web typegen",
     "lint": "pnpm typegen && NODE_OPTIONS=\"${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=6144\" eslint .",
     "lint:fix": "pnpm typegen && NODE_OPTIONS=\"${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=6144\" eslint . --fix",
