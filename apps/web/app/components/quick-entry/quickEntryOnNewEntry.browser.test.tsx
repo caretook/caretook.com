@@ -4,7 +4,7 @@ import type { ComponentProps } from "react";
 
 import { useLayoutEffect } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { draftState, eventDraftFor } from "~/lib/assistant/quickEntryDraft";
@@ -137,6 +137,7 @@ afterEach(() => {
   releaseLanding();
   closeQuickEntry();
   clearUndo();
+  vi.restoreAllMocks();
 });
 
 describe("a provider event, from the new-event page", () => {
@@ -200,19 +201,18 @@ describe("a provider event, from the new-event page", () => {
 
   test("a first draft still being saved is kept, and its save leaves Jot's draft open", async () => {
     const device = await onNew(NEW_EVENT);
-    const write = device.db.writeTransaction.bind(device.db);
+    const { drizzle } = device.db;
+    const real = drizzle.transaction.bind(drizzle);
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
-    let waiting = 0;
-    device.db.writeTransaction = (async (...args: Parameters<typeof write>) => {
-      waiting++;
+    const write = vi.spyOn(drizzle, "transaction").mockImplementationOnce(async (run, config) => {
       await held;
-      return write(...args);
-    }) as typeof write;
+      return real(run, config);
+    });
     await userEvent.click(await found(TITLE));
     await userEvent.keyboard("Haircut");
     await jot("saw Dr. Alvarez", "event");
-    expect(waiting).toBe(1);
+    expect(write).toHaveBeenCalledTimes(1);
     await save();
     await titled("Dr. Elena Alvarez");
     release();
