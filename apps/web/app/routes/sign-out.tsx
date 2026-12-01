@@ -5,10 +5,10 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { formString } from "~/lib/core/form";
 import { safeRedirect } from "~/lib/core/redirect";
 import { pendingEntries, readChangesKept } from "~/lib/auth/keptChanges";
+import { inTurn } from "~/lib/auth/deviceTurn";
 import { confirmedSessionId, cookieSession, signOutOnServer } from "~/lib/auth/pendingSignOut";
-import { cachedSessionUser, DEVICE_TURN, wipeDevice } from "~/lib/auth/session";
+import { cachedSessionUser, forgetOnly, signedInSince, wipeDevice } from "~/lib/auth/session";
 import { sessionChanged } from "~/lib/auth/sessionEpoch";
-import { NETWORK_ANSWER_MS, withTimeout } from "~/lib/auth/sessionRules";
 import { readItem } from "~/lib/auth/storedItem";
 import { syncUserId } from "~/lib/sync";
 
@@ -45,53 +45,6 @@ const isOthersDevice = (userId: string) => {
 const isSignedIn = async (userId: string) => {
   const session = await cookieSession();
   return session !== "unknown" && session.userId === userId;
-};
-
-/**
- * Who has signed in on this device, another tab's check says, since this was
- * called: someone other than `userId`. Null for nobody, or for a sign-out
- * that's nobody's in particular. Told by the session too: the device may
- * have held a copy of theirs all along.
- */
-const signedInSince = (userId: string | null) => {
-  const before = confirmedSessionId();
-  return () => {
-    const next = cachedSessionUser()?.id ?? null;
-    return userId && next !== userId && confirmedSessionId() !== before ? next : null;
-  };
-};
-
-/** Forget all the device keeps under `userId`'s name: whoever is here now isn't them, so no wipe comes. */
-const forgetOnly = (userId: string) => {
-  try {
-    for (const key of Object.keys(localStorage))
-      if (key.startsWith("caretook:") && key.split(":").includes(userId)) localStorage.removeItem(key);
-  } catch {
-    // Storage unavailable: nothing is kept.
-  }
-};
-
-/**
- * Wait for this device's turn (no other tab's sign-out under way) and keep it
- * until the returned function is called. Another tab's session check waits
- * for it before it opens the local database. Without Web Locks, or with no
- * turn within a few seconds, the sign-out goes on as if it had one.
- */
-const takeTurn = async () => {
-  let release = () => undefined as void;
-  const kept = new Promise<void>((resolve) => (release = resolve));
-  const waiting = new AbortController();
-  const granted = new Promise<void>((resolve) => {
-    if (!navigator.locks) return resolve();
-    const turn = () => {
-      resolve();
-      return kept;
-    };
-    // Aborted, or refused: on without it.
-    navigator.locks.request(DEVICE_TURN, { signal: waiting.signal }, turn).catch(() => resolve());
-  });
-  await withTimeout(granted, NETWORK_ANSWER_MS, () => waiting.abort());
-  return release;
 };
 
 /** The sign-out, in its turn; resolves where to go next. `hadSession` is the device's session when it was asked for. */
@@ -134,9 +87,7 @@ export async function clientAction({ request }: Route.ClientActionArgs) {
   const hadSession = confirmedSessionId();
   // Kept until the server has heard too: another tab of theirs that asks before
   // then would be told they're signed in, and open a copy after the wipe.
-  const release = await takeTurn();
-  const next = await signOutOf(form, userId, hadSession).finally(release);
-  throw redirect(next);
+  throw redirect(await inTurn(() => signOutOf(form, userId, hadSession)));
 }
 
 export function clientLoader() {
