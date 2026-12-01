@@ -21,6 +21,9 @@ export const TWO_FACTOR_ON = "On. Signing in asks for the 6-digit code from your
 export const BACKUP_CODES_HELP =
   "Keep these backup codes somewhere safe. Each one signs you in once if you lose your phone. They won't be shown again.";
 
+/** The setup sentence's other way to add the key, only while there's a QR code to scan. */
+export const SCAN_QR = "scan the QR code or ";
+
 /** Each password step's submit button. */
 const PASSWORD_SUBMIT: Record<PasswordAction, string> = {
   enable: "Continue",
@@ -146,12 +149,10 @@ function PasswordStep({
 }
 
 /**
- * The image of `text` as a QR code, once its maker has loaded; nothing if it
- * can't (`optionalChunk`: without reloading the page, which would lose the setup).
+ * `text` as a QR code's SVG: undefined while its maker loads, null if it can't
+ * (`optionalChunk`: without reloading the page, which would lose the setup).
  */
-function QrCode({ text }: { text: string }) {
-  const t = useText(accountSettings);
-  // Undefined while it loads, which keeps its place; null when it failed.
+function useQrSvg(text: string) {
   const [svg, setSvg] = useState<string | null>();
   useEffect(() => {
     let current = true;
@@ -165,6 +166,12 @@ function QrCode({ text }: { text: string }) {
       current = false;
     };
   }, [text]);
+  return svg;
+}
+
+/** The QR code's image: its place is kept while it loads, and nothing shows if it can't. */
+function QrCode({ svg }: { svg: string | null | undefined }) {
+  const t = useText(accountSettings);
   if (svg === null) return null;
   if (svg === undefined) return <div className="size-48" />;
   return (
@@ -192,19 +199,20 @@ function SetupStep({
   onSubmit: (code: string) => void;
 }) {
   const [code, setCode] = useState("");
+  const svg = useQrSvg(step.uri);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     onSubmit(code);
   };
   return (
     <form onSubmit={submit} noValidate className="space-y-3">
-      <QrCode text={step.uri} />
+      <QrCode svg={svg} />
       <p>
         Add Caretook to your authenticator app: on this phone,{" "}
         <a href={step.uri} data-otpauth="" className={LINK}>
           open it in your authenticator app
         </a>
-        ; on another device, type this setup key.
+        ; on another device, {svg !== null && SCAN_QR}type this setup key.
       </p>
       <p data-setup-key="" className="bg-base-200 rounded-box px-3 py-2 font-mono break-all select-all">
         {step.key}
