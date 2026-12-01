@@ -38,6 +38,7 @@ const SYNC_PLUMBING = [
   "schema.ts",
   "startup.test.ts",
   "startup.ts",
+  "takenNotice.ts",
   "useLiveRows.ts",
   "useRememberedQuery.ts",
   "uploader.ts",

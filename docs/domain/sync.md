@@ -21,7 +21,7 @@
   - **One save, one transaction:** every multi-row `*.sync.ts` save, ≤ `SYNC_WRITE_LIMIT` (1000, `@caretook/data/domain`) ops; a series split: 437 (pinned).
   - **A raw query's row** is a `DeviceRow` (or `Computed`), never typed by hand; `core/handTypedRows.test.ts` lists the exceptions.
   - `schema.ts`: the Drizzle sqlite tables; `LOCAL_ONLY_TABLES` (never synced, cleared with the copy): `unsaved_change`.
-  - `uploader.ts` (`uploadQueued`) sends whole writes (`write`: the entry's `transactionId`): ≤ 100 ops, or one write ≤ the limit; one over it goes 100 at a time without `write`. A refused write's ops go in `unsaved_change` (a multi-op write shares `line_key` `write:<id>`). A `failed` write: acked up to it, tries on its first entry (`uploadTries.ts`); 5 over ≥ 2 min sets it aside whole. A whole-request 400 resends write by write. "Changes not saved": a line per `line_key` (first op's label, the refusing op's reason); Try again resends it whole (`retryUnsaved`); a failure stops it and restamps the line in order.
+  - `uploader.ts` (`uploadQueued`) sends whole writes (`write`: the entry's `transactionId`): ≤ 100 ops, or one write ≤ the limit; one over goes 100 at a time, no `write`. A refused write's ops go in `unsaved_change` (a multi-op write shares `line_key` `write:<id>`; `:taken` also toasts: `takenNotice.ts`). A `failed` write: acked up to it, tries on its first entry (`uploadTries.ts`); 5 over ≥ 2 min sets it aside whole. A whole-request 400 resends write by write. "Changes not saved": a line per `line_key` (first op's label, the refusing op's reason); Try again resends it whole (`retryUnsaved`); a failure stops it and restamps the line in order.
   - Uploads run only while the app is open.
   - `client.ts`: the database and connector, **loaded lazily**.
     - One user's data per device: owner in localStorage; another user's open wipes it.
@@ -29,7 +29,7 @@
     - `fetchCredentials` calls `/api/auth/token` (the live session: auth.md). A 401 to it or an upload asks about the session (`askAfterRefusal`): only signed out rechecks.
   - `pageCache.ts` (`releaseSyncLocksWhenCached`): a back/forward-cached page holds PowerSync 2.7's `tab-close-signal-*` and `shared-connection-*` locks; freed on `pagehide`, reload on `pageshow` (recheck on upgrade).
   - `index.ts`: `getSync`, `closeSync`, `countWaiting` (`ps_crud`), first-sync helpers, `openSync`, `useLiveQuery` (loader data keeps live rows; one watch per SQL+params; batched per frame), `useSyncState` (`waiting`, `notSaved`, `uploadFailed`).
-  - **The first sync:** `waitForFirstSync(db)` waits at most 1 s for `isFirstSyncDone(db)` (PowerSync's `hasSynced`); hook: `useFirstSyncDone()`.
+  - **The first sync:** `waitForFirstSync(db)` waits at most 1 s for `isFirstSyncDone(db)`; hook: `useFirstSyncDone()`.
     - A loader whose group isn't on the device throws `notOnDevice(db)`: a 404 after the first sync, else a 503 shown as `FirstSyncPending` (reruns loaders when it lands).
   - **Session:** `lib/auth/session.ts` `requireSession(request)`: the session check and DB open. A confirmed online check records `caretook:session-confirmed:<userId>`. `sessionOutcome` (`sessionRules.ts`):
     - A session is ok. None, 401 or 403 is **signed out**: `endSession()`, then sign-in.

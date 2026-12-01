@@ -39,6 +39,7 @@ import { LEGAL_REQUIRED_MESSAGE } from "@caretook/data/domain";
 // was filled in but for the passwords, which never wait under another's
 // session, until they're signed out again: coming back to the tab asks. A
 // server error then keeps the page as it was, and the next return asks again.
+// With no word of who is signed in, a covered form stays covered.
 
 export const meta = () => [
   { title: "Start a care group · Caretook" },
@@ -98,14 +99,18 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs): Promise<
     enterApp(),
   ]);
   const failed = preview === "failed";
-  return {
+  const asked = session !== "unknown";
+  const covered = !!before && coverFor(before) !== null;
+  const loaded: JoinData = {
     code: params.code,
     preview: failed ? (before?.preview ?? null) : preview,
-    // No word of the code or of who is signed in: a form kept behind someone's view stays there.
-    user: session !== "unknown" ? session : failed ? (before?.user ?? null) : null,
-    asked: session !== "unknown",
+    // No word of who is signed in: a form kept behind someone's view stays there.
+    user: asked ? session : failed || covered ? (before?.user ?? null) : null,
+    asked,
     failed,
   };
+  // Nor is it uncovered: a cover that named nobody stays too.
+  return !asked && covered && !coverFor(loaded) ? { ...loaded, preview: before.preview } : loaded;
 }
 
 type ActionData = {
@@ -131,14 +136,15 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
   if (form.get("legal") !== "on") {
     return { error: "", issues: [{ path: "legal", message: LEGAL_REQUIRED_MESSAGE }] };
   }
-  // Asked first: the account and group are for whoever the page was shown to, never made under another's session.
-  const now = await signedIn({ fresh: true });
-  if (now === "unknown") return { error: authMessages.offline, issues: [] };
-  if (now) {
+  const someoneIn = (): ActionData => {
     // The app's next session check asks the server.
     sessionChanged();
     return { error: "", issues: [], keepForm: true };
-  }
+  };
+  // Asked first, and said to the server, which refuses a session begun since: the account and group are for whoever the page was shown to, never made under another's session.
+  const now = await signedIn({ fresh: true });
+  if (now === "unknown") return { error: authMessages.offline, issues: [] };
+  if (now) return someoneIn();
   try {
     await rpc.accessCode.signUp({
       code: params.code,
@@ -147,8 +153,10 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
       password,
       group: group.data,
       legal: true,
+      forNobody: true,
     });
   } catch (e) {
+    if (e instanceof ORPCError && e.code === "UNAUTHORIZED") return someoneIn();
     if (isNetworkError(e)) return { error: authMessages.offline, issues: [] };
     if (e instanceof ORPCError && e.code === "TOO_MANY_REQUESTS")
       return { error: authMessages.tooManyTries, issues: [] };
@@ -177,7 +185,7 @@ export function shouldRevalidate({ actionResult, defaultShouldRevalidate }: Shou
 /** What the page shows instead of the form: none when the form is the page. */
 type Cover = { title: string; body: ReactNode };
 
-const coverFor = ({ code, preview, user }: Route.ComponentProps["loaderData"]): Cover | null => {
+const coverFor = ({ code, preview, user }: JoinData): Cover | null => {
   if (!preview) {
     return {
       title: "Start a care group",
