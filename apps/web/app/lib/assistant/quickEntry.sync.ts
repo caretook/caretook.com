@@ -1,6 +1,7 @@
 import type { AssistantAction, TimelineEntryContent } from "@caretook/data/schema";
 import type { ActionResult, FieldIssue } from "../core/api";
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow } from "../sync/schema";
 import type { MedicationRow } from "../medications/medications.sync";
 import type { ProviderRow } from "../providers/providers.sync";
 
@@ -368,12 +369,12 @@ export const removeEntries = async (db: SyncDb, ids: readonly string[]): Promise
   const live: { id: string; groupId: string; todo: boolean; mine: boolean }[] = [];
   for (const id of new Set(ids)) {
     // Any kind (doses and medication changes too), so not through `toTimelineEntry`.
-    const [row] = await readRows<{
-      id: string;
-      group_id: string | null;
-      todo: number;
-      created_by: string | null;
-    }>(db, {
+    const [row] = await readRows<
+      (
+        | DeviceRow<typeof timelineEntries, "id" | "group_id" | "created_by">
+        | DeviceRow<typeof todos, "id" | "group_id" | "created_by">
+      ) & { todo: number }
+    >(db, {
       sql: `SELECT id, group_id, 0 AS todo, created_by FROM timeline_entry WHERE id = ? AND deleted_at IS NULL
             UNION ALL SELECT id, group_id, 1 AS todo, created_by FROM todo WHERE id = ? AND deleted_at IS NULL`,
       params: [id, id],
