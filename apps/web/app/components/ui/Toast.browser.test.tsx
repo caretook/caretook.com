@@ -9,8 +9,8 @@ import { fixClock } from "../../../test/found";
 import { getByCss } from "../../../test/locators";
 import { dismissToast, Sheet, toast, TOAST_TIMEOUT, ToastRegion } from "./index";
 
-// The shared toasts (B-669): one queue, one region, one toast at a time (the
-// newest; older ones wait behind it). Reduced motion is emulated from this
+// The shared toasts (B-669): one queue, one region (toastStack.browser.test.tsx:
+// several at once). Reduced motion is emulated from this
 // file (Chrome DevTools), reset after each test.
 
 /** Chrome DevTools, for media emulation (Vitest types the session loosely). */
@@ -54,43 +54,19 @@ async function open() {
   return result;
 }
 
-/** The most toasts on screen at once while `run` runs. */
-async function mostAtOnce(run: () => Promise<void>) {
-  let most = toasts();
-  const observer = new MutationObserver(() => (most = Math.max(most, toasts())));
-  observer.observe(document.body, { subtree: true, childList: true });
-  try {
-    await run();
-  } finally {
-    observer.disconnect();
-  }
-  return most;
-}
-
 describe("the toast queue", () => {
-  test("two toasts never overlap: the newest shows, the older waits and comes back when it goes", async () => {
-    await open();
-    const most = await mostAtOnce(async () => {
-      toast({ message: "Note deleted", timeout: null });
-      await expect.element(shown("Note deleted")).toBeVisible();
-      toast({ message: "Dose logged", timeout: null });
-      await expect.element(shown("Dose logged")).toBeVisible();
-      expect(shown("Note deleted").query()).toBeNull();
-      await userEvent.click(shown("Dose logged").getByRole("button", { name: "Dismiss" }));
-      await expect.element(shown("Note deleted")).toBeVisible();
-      expect(shown("Dose logged").query()).toBeNull();
-    });
-    expect(most).toBe(1);
-  });
-
   test("dismiss removes that one; dismissToast removes a waiting one without showing it", async () => {
     await open();
-    const first = toast({ message: "Note deleted", timeout: null });
-    toast({ message: "Dose logged", timeout: null });
-    await expect.element(shown("Dose logged")).toBeVisible();
-    dismissToast(first);
-    await userEvent.click(shown("Dose logged").getByRole("button", { name: "Dismiss" }));
-    await expect.element(shown("Dose logged")).not.toBeInTheDocument();
+    const waiting = toast({ message: "Note deleted", timeout: null });
+    const rest = ["Dose logged", "Tag removed", "Event saved"];
+    for (const message of rest) toast({ message, timeout: null });
+    for (const message of rest) await expect.element(shown(message)).toBeVisible();
+    dismissToast(waiting);
+    for (const message of rest) {
+      await userEvent.click(shown(message).getByRole("button", { name: "Dismiss" }));
+      await expect.element(shown(message)).not.toBeInTheDocument();
+      expect(shown("Note deleted").query()).toBeNull();
+    }
     await expect.poll(toasts).toBe(0);
     expect(document.querySelector("[data-toast-region]")).toBeNull();
   });
@@ -190,7 +166,7 @@ describe("the toast queue", () => {
     await expect.element(shown("Saved")).toBeVisible();
     await vi.advanceTimersByTimeAsync(TOAST_TIMEOUT);
     await expect.element(shown("Saved")).not.toBeInTheDocument();
-    // The one without a timeout is back, and still stays.
+    // The one without a timeout still stays.
     await expect.element(shown("Waiting for a connection")).toBeVisible();
     await vi.advanceTimersByTimeAsync(10 * TOAST_TIMEOUT);
     await expect.element(shown("Waiting for a connection")).toBeVisible();
@@ -569,7 +545,7 @@ describe("the room a toast takes at the page's end", () => {
   const height = () => root.scrollHeight;
   const scrollToEnd = () => window.scrollTo(0, height());
   const rect = (el: Element) => el.getBoundingClientRect();
-  const toastBox = () => rect(getByCss("[data-toast]").element());
+  const toastBox = () => rect(getByCss("[data-toast]").first().element());
   /** How far the last control's bottom is above the toast's top. */
   const clearance = () => toastBox().top - rect(last().element()).bottom;
   /** Scrolled to the end, the last control is above the toast (once its new size is followed, in the next frame). */
@@ -650,7 +626,7 @@ describe("the room a toast takes at the page's end", () => {
     async ({ width, bar, y, long }) => {
       await mount({ width, bar });
       if (long) {
-        // A shorter toast over a longer one: the room the first took stays.
+        // A shorter toast over a longer one.
         await show(LONG);
       }
       window.scrollTo(0, y);

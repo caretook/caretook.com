@@ -1,3 +1,3 @@
 // How to install the app on this device: the setup's and the welcome's last page.
-// The words are apart (`installCopy.ts`), for a page or layout that needs the heading alone.
+// The steps are apart (`installCopy.ts`), for the install tip.
 export { InstallSteps } from "./InstallSteps";
