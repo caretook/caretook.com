@@ -61,6 +61,8 @@ export type MySettings = Pick<
 > & {
   /** Unset until the person chooses one: the device's own choice stands. */
   language?: Language;
+  /** Set once the person says never to show the install tip again. */
+  installTip?: "never";
 };
 /**
  * A change to some settings. `units` may name only some measures;
@@ -150,6 +152,7 @@ const without = (pending: SettingsChange, sent: SettingsChange): SettingsChange 
   if ("tagsView" in sent && same(left.tagsView, sent.tagsView)) delete left.tagsView;
   if ("easyMode" in sent && same(left.easyMode, sent.easyMode)) delete left.easyMode;
   if ("language" in sent && same(left.language, sent.language)) delete left.language;
+  if ("installTip" in sent && same(left.installTip, sent.installTip)) delete left.installTip;
   if ("daySummary" in sent && same(left.daySummary, sent.daySummary)) delete left.daySummary;
   if (left.setupDismissed && sent.setupDismissed) {
     const sentIds = new Set(sent.setupDismissed);
@@ -445,6 +448,7 @@ const refresh = async (request: Request, userId: string, sends: boolean) => {
       setupDismissed: me.setupDismissed,
       groupSetup: me.groupSetup,
       language: me.language,
+      installTip: me.installTip,
     };
     cacheSettings(userId, merge(copy, read.landed));
     markKnown(userId);

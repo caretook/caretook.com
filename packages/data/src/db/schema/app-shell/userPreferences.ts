@@ -84,6 +84,8 @@ export const userPreferencesZSchema = z.strictObject({
   daySummary: z.enum(DAY_SUMMARY_MODES).optional(),
   /** The language they chose (language.ts); unset follows the browser. */
   language: languageZSchema.optional(),
+  /** "Never show me again" on the install tip; unset shows it. Nothing unsets it. */
+  installTip: z.literal("never").optional(),
   /** The care groups whose setup card you dismissed. Only ever grows (`mergeSetupDismissed`). */
   setupDismissed: z.array(z.uuid()).max(MAX_SETUP_DISMISSED).optional(),
   /** Each care group's setup record (opened, retired nudges). Only ever grows (`mergeGroupSetup`). */
@@ -118,6 +120,12 @@ export const resolveDaySummaryMode = (prefs: UserPreferences | null | undefined)
 /** The language they chose, or undefined: the browser decides then (`resolveLanguage`). */
 export const resolveLanguagePreference = (prefs: UserPreferences | null | undefined): Language | undefined =>
   parseLanguage(prefs?.language) ?? undefined;
+
+/** Whether they said never to show the install tip; anything else reads as unset. */
+export const resolveInstallTip = (prefs: UserPreferences | null | undefined): "never" | undefined => {
+  const stored: unknown = prefs?.installTip;
+  return stored === "never" ? stored : undefined;
+};
 
 export const resolveSetupDismissed = (prefs: UserPreferences | null | undefined): string[] =>
   prefs?.setupDismissed ?? [];
