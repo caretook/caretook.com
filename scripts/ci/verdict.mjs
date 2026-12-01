@@ -15,8 +15,10 @@
 // that failed its rerun is a failure, one that passed it a flake, and one that
 // never ran (the job's time ran out) infra. On `release` the three suite runs read
 // as one (release-jobs.mjs), and the second zone only reports unless its setting is `block`.
-// Each failed test carries its first failure message (`message`, ANSI stripped,
-// capped at MAX_MESSAGE), absent when Vitest gave none: blame and filing print it.
+// Each failed test carries its first failure (`message`: its message, then its
+// stack, ANSI stripped, capped at MAX_MESSAGE together), absent when Vitest gave
+// none: blame and filing print it. Vitest's report has only the stack, so the
+// message comes from the progress file's `failureDetails`.
 // A hung file (one a test step's watchdog stopped, or left unfinished when the
 // step was killed: progress-reporter.mjs's <report>.progress.json) is a failed
 // file, listed in `failed.hung` too (absent with none); with no report, the files the run finished
@@ -43,24 +45,64 @@ const MAX_NAME = 300;
 /** A failure message's cap: enough for an assertion's numbers, small enough for a job output. */
 export const MAX_MESSAGE = 500;
 
+/** @param {string} text */
+// eslint-disable-next-line no-control-regex -- the colour codes themselves
+const plainText = (text) => text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").trim();
+
+const capped = (/** @type {string} */ text) =>
+  text.length > MAX_MESSAGE ? `${text.slice(0, MAX_MESSAGE - 1)}…` : text;
+
 /**
- * A failed test's first failure message, ANSI codes stripped and trimmed, or null.
- * @param {unknown} messages Vitest's `failureMessages`
+ * An error's message, then its stack. A stack that opens with the message (after
+ * the error's name) keeps the name and the frames: the message isn't said twice.
+ * @param {string} message @param {string} stack both plain
  */
-export function failureMessage(messages) {
+function messageThenStack(message, stack) {
+  const at = stack.indexOf(message);
+  const name = at < 0 ? null : stack.slice(0, at);
+  const rest =
+    name !== null && /^(\S+: )?$/.test(name)
+      ? `${name.replace(/: $/, "")}${stack.slice(at + message.length)}`.trim()
+      : stack;
+  // A message that fills the cap takes it all: the stack's `…` would cost its last character.
+  return rest && message.length < MAX_MESSAGE ? `${message}\n${rest}` : message;
+}
+
+/**
+ * A failed test's first failure, ANSI codes stripped and trimmed, or null: its
+ * detail's message and stack, or without a detail's message Vitest's first message.
+ * @param {unknown} messages Vitest's `failureMessages`
+ * @param {{ message: string, stack: string }} [detail]
+ */
+export function failureMessage(messages, detail) {
+  const message = plainText(detail?.message ?? "");
+  if (detail && message) return capped(messageThenStack(message, plainText(detail.stack)));
   const first = Array.isArray(messages) ? messages.find((m) => typeof m === "string" && m.trim()) : null;
   if (typeof first !== "string") return null;
-  // eslint-disable-next-line no-control-regex -- the colour codes themselves
-  const plain = first.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").trim();
-  return plain.length > MAX_MESSAGE ? `${plain.slice(0, MAX_MESSAGE - 1)}…` : plain;
+  return capped(plainText(first));
+}
+
+/**
+ * A report's failed test's detail: among those of its name (a file two projects run
+ * has one each), the one whose stack the report gives, else the first.
+ * @param {import("./progress-reporter.mjs").FailureDetail[]} details
+ * @param {string} file
+ * @param {{ fullName?: string, title?: string, failureMessages?: unknown }} a
+ */
+function detailOf(details, file, a) {
+  const name = (a.fullName || a.title || "").trim();
+  const named = details.filter((d) => d.file === file && d.name === name);
+  const first = Array.isArray(a.failureMessages) ? a.failureMessages[0] : undefined;
+  return named.find((d) => (d.stack || d.message) === first) ?? named[0];
 }
 
 /** A failed test as the verdict keeps it: its message only when it has one. */
 const failedTest = (
   /** @type {string} */ file,
   /** @type {{ fullName?: string, title?: string, failureMessages?: unknown }} */ a,
+  /** @type {import("./progress-reporter.mjs").FailureDetail[]} */ details,
 ) => {
-  const message = failureMessage(a.failureMessages);
+  const message = failureMessage(a.failureMessages, detailOf(details, file, a));
   return {
     file,
     name: (a.fullName || a.title || "(unnamed)").trim().slice(0, MAX_NAME),
@@ -73,9 +115,11 @@ const failedTest = (
  * no failed test (an import error) is still listed.
  * @param {{ testResults?: { name: string, status?: string, assertionResults?: { status: string, fullName?: string, title?: string, failureMessages?: unknown }[] }[] } | null} report
  * @param {string} root paths are made relative to it
+ * @param {any} [progress] the run's parsed progress file: its failed tests' messages
  */
-export function summarizeVitest(report, root) {
+export function summarizeVitest(report, root, progress) {
   if (!report?.testResults) return { reported: false, total: 0, files: [], tests: [], truncated: false };
+  const details = Array.isArray(progress?.failureDetails) ? progress.failureDetails : [];
   let total = 0;
   /** @type {string[]} */ const files = [];
   /** @type {{ file: string, name: string, message?: string }[]} */ const tests = [];
@@ -84,7 +128,7 @@ export function summarizeVitest(report, root) {
     total += result.assertionResults?.length ?? 0;
     const failed = (result.assertionResults ?? []).filter((a) => a.status === "failed");
     if (result.status === "failed" || failed.length) files.push(file);
-    for (const a of failed) tests.push(failedTest(file, a));
+    for (const a of failed) tests.push(failedTest(file, a, details));
   }
   return {
     reported: true,
@@ -194,8 +238,9 @@ function progressFailures(first, progress) {
  */
 export function summarizeJob(paths, root, readReport) {
   const firsts = paths.map((p) => {
-    const first = summarizeVitest(readReport(p), root);
-    const extra = progressFailures(first, readReport(progressFileOf(p)));
+    const progress = readReport(progressFileOf(p));
+    const first = summarizeVitest(readReport(p), root, progress);
+    const extra = progressFailures(first, progress);
     const files = [...new Set([...first.files, ...extra.files])];
     return {
       ...first,

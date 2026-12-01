@@ -6,6 +6,10 @@
 // cancels it with nothing reported. verdict.mjs reads the file: the files a run
 // left unfinished are its `hung` files, failed by name.
 //
+// It also records each failed test's message and stack (`failureDetails`): Vitest's
+// JSON report keeps only the stack, which for a locator's action is a bare
+// STACK_TRACE_ERROR.
+//
 // Off unless CARETOOK_CI_PROGRESS names the file. Imports only node built-ins.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, relative } from "node:path";
@@ -17,7 +21,12 @@ export const FILE_LIMIT_SECONDS = 300;
 export const progressFileOf = (/** @type {string} */ out) => out.replace(/\.json$/, ".progress.json");
 
 /**
- * @typedef {{ limitSeconds: number, started: string[], finished: string[], failed: string[], timedOut: string[] }} Progress
+ * A failed test's first error, as Vitest gave it (colours and all).
+ * @typedef {{ file: string, name: string, message: string, stack: string }} FailureDetail
+ * @typedef {{ limitSeconds: number, started: string[], finished: string[], failed: string[], timedOut: string[], failureDetails: FailureDetail[] }} Progress
+ * @typedef {{ name: string, parent: TestNode | { type: "module" }, type: string }} TestNode
+ * @typedef {TestNode & { result: () => { state: string, errors?: readonly { message?: unknown, stack?: unknown }[] } }} TestCase
+ * @typedef {{ moduleId: string, project: { name: string } }} ModuleRun
  */
 
 /**
@@ -52,8 +61,27 @@ const envLimit = () => {
 };
 
 /** One project's run of a file: its watchdog's key (two projects can run one file). */
-const runKey = (/** @type {{ moduleId: string, project: { name: string } }} */ m) =>
-  JSON.stringify([m.project.name, m.moduleId]);
+const runKey = (/** @type {ModuleRun} */ m) => JSON.stringify([m.project.name, m.moduleId]);
+
+/** A test's name as the JSON report's `fullName` has it: its describes and title, spaced. */
+function reportName(/** @type {TestNode} */ test) {
+  /** @type {string[]} */ const names = [];
+  for (let t = /** @type {any} */ (test); t && t.type !== "module"; t = t.parent) names.unshift(t.name);
+  return names.join(" ").trim();
+}
+
+const text = (/** @type {unknown} */ v) => (typeof v === "string" ? v : "");
+
+/** Each failed test's first error. @param {string} file @param {Iterable<TestCase>} tests @returns {FailureDetail[]} */
+function failuresIn(file, tests) {
+  return [...tests].flatMap((test) => {
+    const { state, errors } = test.result();
+    const error = state === "failed" && errors?.[0];
+    return error
+      ? [{ file, name: reportName(test), message: text(error.message), stack: text(error.stack) }]
+      : [];
+  });
+}
 
 export default class ProgressReporter {
   /** @param {ReporterIo} [io] */
@@ -84,6 +112,7 @@ export default class ProgressReporter {
       finished: [],
       failed: [],
       timedOut: [],
+      failureDetails: [],
     };
     /** @type {Map<string, unknown>} */ this.timers = new Map();
   }
@@ -96,7 +125,7 @@ export default class ProgressReporter {
     this.save();
   }
 
-  /** @param {{ moduleId: string, project: { name: string } }} testModule */
+  /** @param {ModuleRun} testModule */
   onTestModuleStart(testModule) {
     if (!this.path) return;
     const file = relative(this.root, testModule.moduleId);
@@ -108,7 +137,7 @@ export default class ProgressReporter {
     this.save();
   }
 
-  /** @param {{ moduleId: string, project: { name: string }, state: () => string }} testModule */
+  /** @param {ModuleRun & { state: () => string, children: { allTests: () => Iterable<TestCase> } }} testModule */
   onTestModuleEnd(testModule) {
     if (!this.path) return;
     const file = relative(this.root, testModule.moduleId);
@@ -117,6 +146,7 @@ export default class ProgressReporter {
     this.timers.delete(key);
     this.progress.finished.push(file);
     if (testModule.state() === "failed") this.progress.failed.push(file);
+    this.progress.failureDetails.push(...failuresIn(file, testModule.children.allTests()));
     this.save();
   }
 
