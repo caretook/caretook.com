@@ -5,7 +5,7 @@ import type { GoogleCalendarClient, GoogleCalendarSession } from "../google";
 import type { ServiceContext } from "./types";
 
 import { randomUUID } from "node:crypto";
-import { and, eq, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { SYSTEM_USER } from "../constants";
 import { afterCommit, dbMayFail, getDb, txOrDb, withTransaction } from "../db";
 import {
@@ -28,7 +28,7 @@ import { logError } from "../logging";
 import { careGroupMemberModel } from "../models";
 import { googleTokenKeyConfigured, openGoogleToken, sealGoogleToken } from "../utils/googleToken";
 import * as calendarSyncService from "./calendarSyncService";
-import { dropToken, endAccess, enqueue, grantUse, runFor } from "./googleCleanupService";
+import { endAccess, enqueue, purgeStates, runFor } from "./googleCleanupService";
 import { lockLive, lockMember } from "./googleRun";
 
 // A member's Google Calendar connection for one care group.
@@ -52,14 +52,19 @@ import { lockLive, lockMember } from "./googleRun";
 // whole grant, every other token of ours in it included (its OAuth docs,
 // "Token revocation", read 2026-11-30), the member's other groups' too. So:
 // - a token a connect can't keep is revoked unless that could stop a live
-//   connection (`sharesGrant`: true in doubt);
+//   connection (in doubt it isn't), another connect of the member's, or the
+//   delete of a calendar of theirs (`endAccess`); nothing of it is stored;
 // - the token of a connection that ended (disconnected, left, removed) is
 //   revoked unless another live connection is seen to share its grant; in
 //   doubt the cleanup tries again, and revokes on its last try;
-// - so is the token of a connect whose member has gone meanwhile, but at once
-//   (`endAccess`: revoked in doubt).
+// - the token of a connect whose member has gone meanwhile ends as any
+//   connect's that can't be kept, but is revoked in doubt.
+// A connect's state is marked taken until it ends, and a cleanup waits for it.
 
 type Opts = { client?: GoogleCalendarClient | null; now?: Date };
+
+/** How often a failed connect tries to delete the calendar it made. */
+const CALENDAR_DELETE_TRIES = 3;
 
 const SYSTEM = SYSTEM_USER.id;
 const dbFails = <T>(run: () => PromiseLike<T>) => dbMayFail(run, "googleConnectionService:db");
@@ -115,21 +120,23 @@ export const start = async (ctx: ServiceContext, groupId: string, opts: Opts = {
   const id = randomUUID();
   const sealed = sealGoogleToken(codeVerifier, id);
   if (!sealed) return newError({ code: "googleConnectionService:keyMissing" });
-  const saved = await dbFails(async () => {
-    const db = getDb();
-    // Old, unused Connects go as new ones start.
-    await db.delete(oauthState).where(lt(oauthState.expiresAt, now.toISOString()));
-    await db.insert(oauthState).values({
-      id,
-      userId,
-      groupId,
-      stateHash: hashState(state),
-      codeVerifierSealed: sealed,
-      expiresAt: new Date(now.getTime() + GOOGLE_OAUTH_STATE_MINUTES * 60_000).toISOString(),
-      createdBy: userId,
-      updatedBy: userId,
-    });
-  });
+  // Old, unused Connects go as new ones start.
+  const purged = await purgeStates(now);
+  if (isError(purged)) return purged;
+  const saved = await dbFails(() =>
+    getDb()
+      .insert(oauthState)
+      .values({
+        id,
+        userId,
+        groupId,
+        stateHash: hashState(state),
+        codeVerifierSealed: sealed,
+        expiresAt: new Date(now.getTime() + GOOGLE_OAUTH_STATE_MINUTES * 60_000).toISOString(),
+        createdBy: userId,
+        updatedBy: userId,
+      }),
+  );
   if (isError(saved)) return saved;
   return { url: client.authUrl({ state, codeChallenge }), groupId };
 };
@@ -144,10 +151,6 @@ export const stateGroup = async (state: string) => {
   );
   return isError(rows) ? null : (rows[0]?.groupId ?? null);
 };
-
-/** Whether revoking `session`'s token could stop a live connection of `userId`'s. Also true when it can't be told. */
-const sharesGrant = async (userId: string, session: GoogleCalendarSession | AppError, now: Date) =>
-  (await grantUse(userId, () => Promise.resolve(session), now)) !== "unshared";
 
 /**
  * Keep the connect's token, in one transaction that decides under the lock:
@@ -201,13 +204,24 @@ const keep = (
     return queued ?? { id: made.id };
   }, ctx);
 
-/** The calendar a connect pushes to: the one it has, or a new "Caretook: <recipient>". */
+/**
+ * The calendar a connect pushes to: the one it has, or a new "Caretook:
+ * <recipient>". Refused when the new session can't see the one it has: it's of
+ * another Google account, or the calendar is gone.
+ */
 const calendarOf = async (
   session: GoogleCalendarSession,
   existing: GoogleCalendarConnection | null,
   groupId: string,
+  now: Date,
 ) => {
-  if (existing) return { calendarId: existing.calendarId, calendarName: existing.calendarName };
+  if (existing) {
+    const { calendarId, calendarName } = existing;
+    const seen = await session.listWindow(calendarId, now, new Date(now.getTime() + 60_000));
+    return isError(seen) && seen.code === "googleCalendar:notFound"
+      ? newError({ code: "googleConnectionService:otherAccount" })
+      : { calendarId, calendarName };
+  }
   const recipients = await dbFails(() =>
     getDb()
       .select({
@@ -228,6 +242,17 @@ const calendarOf = async (
   return isError(made) ? made : { calendarId: made.id, calendarName };
 };
 
+/** Delete the calendar a failed connect just made, in up to `CALENDAR_DELETE_TRIES` tries. A failure is only logged. */
+const dropCalendar = async (session: GoogleCalendarSession, calendarId: string) => {
+  for (let tried = 1; ; tried++) {
+    const deleted = await session.deleteCalendar(calendarId);
+    if (!isError(deleted)) return;
+    if (tried < CALENDAR_DELETE_TRIES) continue;
+    logError("calendars: a failed connect's calendar couldn't be deleted", deleted);
+    return;
+  }
+};
+
 /** The rest of a connect, once Google gave its session. Returns the error that keeps it from holding the token. */
 const connectWith = async (
   ctx: ServiceContext,
@@ -235,44 +260,53 @@ const connectWith = async (
   existing: GoogleCalendarConnection | null,
   session: GoogleCalendarSession,
   refreshToken: string,
+  now: Date,
 ) => {
-  const calendar = await calendarOf(session, existing, groupId);
+  const calendar = await calendarOf(session, existing, groupId, now);
   if (isError(calendar)) return calendar;
   const id = existing?.id ?? randomUUID();
   const sealed = sealGoogleToken(refreshToken, id);
-  if (!sealed) return newError({ code: "googleConnectionService:keyMissing" });
-  const kept = await keep(ctx, existing, { id, userId, groupId, ...calendar, refreshTokenSealed: sealed });
-  return isError(kept) ? kept : { groupId, connectionId: id, calendarName: calendar.calendarName };
+  const kept = sealed
+    ? await keep(ctx, existing, { id, userId, groupId, ...calendar, refreshTokenSealed: sealed })
+    : newError({ code: "googleConnectionService:keyMissing" });
+  if (!isError(kept)) return { groupId, connectionId: id, calendarName: calendar.calendarName };
+  if (!existing) await dropCalendar(session, calendar.calendarId);
+  return kept;
 };
 
-/**
- * Finish connecting, from Google's callback: the state must be the actor's
- * and under 10 minutes old (it's used once either way). Seals the refresh
- * token, makes the calendar (or keeps the one a live connection has, when
- * reconnecting after an error) and queues a full push. A connect that can't
- * finish revokes the token Google just gave it (`dropToken`). One that
- * replaces a live connection's token leaves the old one alone: revoking it
- * would end the new one with it, and the disconnect's revoke ends both.
- */
-export const complete = async (
-  ctx: ServiceContext,
-  { code, state }: { code: string; state: string },
-  opts: Opts = {},
-) => {
-  const client = ready(opts.client === undefined ? getGoogleCalendarClient() : opts.client);
-  if (isError(client)) return client;
-  if (!ctx.authUser) return newError({ code: "permissions:unauthenticated" });
-  const now = opts.now ?? new Date();
+/** Work the member's queued cleanups, once what queued them has committed. A failure is only logged: the cron tries again. */
+const cleanUp = async (client: GoogleCalendarClient, userId: string, now: Date) => {
+  const ran = await runFor(userId, { client, now });
+  if (isError(ran)) logError("calendars: a Google cleanup didn't start", ran);
+};
 
-  const taken = await dbFails(() =>
+/** Mark the Connect of `state` taken, so in progress. Null when there's none, or it was taken before. */
+const take = async (state: string, by: string, now: Date) => {
+  const rows = await dbFails(() =>
     getDb()
-      .delete(oauthState)
-      .where(eq(oauthState.stateHash, hashState(state)))
+      .update(oauthState)
+      .set({ takenAt: now.toISOString(), updatedBy: by })
+      .where(and(eq(oauthState.stateHash, hashState(state)), isNull(oauthState.takenAt)))
       .returning(),
   );
-  if (isError(taken)) return taken;
-  const pending = taken[0];
-  if (!pending || !oauthStateUsable(pending, ctx.authUser.id, now)) return badState();
+  return isError(rows) ? rows : (rows[0] ?? null);
+};
+
+/** A taken Connect has ended, however it did. A failure is only logged: it counts as ended after 5 minutes. */
+const endState = async (id: string) => {
+  const gone = await dbFails(() => getDb().delete(oauthState).where(eq(oauthState.id, id)));
+  if (isError(gone)) logError("calendars: couldn't end a Google sign-in state", gone, { recordId: id });
+};
+
+/** A connect whose state is taken, to its end. */
+const finish = async (
+  ctx: ServiceContext,
+  client: GoogleCalendarClient,
+  code: string,
+  pending: GoogleOauthState,
+  now: Date,
+) => {
+  if (!ctx.authUser || !oauthStateUsable(pending, ctx.authUser.id, now)) return badState();
   const userId = await memberOf(ctx, pending.groupId);
   if (isError(userId)) return userId;
   const codeVerifier = openGoogleToken(pending.codeVerifierSealed, pending.id);
@@ -288,13 +322,45 @@ export const complete = async (
   const session = await client.refresh(refreshToken);
   const done: Awaited<ReturnType<typeof connectWith>> = isError(session)
     ? session
-    : await connectWith(ctx, pending, existing, session, refreshToken);
+    : await connectWith(ctx, pending, existing, session, refreshToken, now);
   if (!isError(done)) return done;
-  // A member who's gone holds nothing here: theirs ends as a removal's does.
-  if (done.code === "googleConnectionService:notMember")
-    await endAccess(client, { userId, refreshToken }, now, () => Promise.resolve(session));
-  else if (!(await sharesGrant(userId, session, now))) await dropToken(client, refreshToken);
+  // Calendars waiting to be deleted go first: a revoke could end the access that needs.
+  await cleanUp(client, userId, now);
+  // A member who's gone holds nothing here, so theirs is revoked in doubt too.
+  const inDoubt = done.code === "googleConnectionService:notMember";
+  const failedConnect = { userId, stateId: pending.id, refreshToken, inDoubt };
+  await endAccess(client, failedConnect, now, () => Promise.resolve(session));
   return done;
+};
+
+/**
+ * Finish connecting, from Google's callback: the state must be the actor's
+ * and under 10 minutes old (it's used once either way). Seals the refresh
+ * token, makes the calendar (or keeps the one a live connection has, when
+ * reconnecting after an error) and queues a full push. A connect that can't
+ * finish deletes the calendar it made and revokes the token Google just gave it
+ * (`endAccess`); a reconnect as another Google account can't. One that
+ * replaces a live connection's token leaves the old one alone: revoking it
+ * would end the new one with it, and the disconnect's revoke ends both.
+ */
+export const complete = async (
+  ctx: ServiceContext,
+  { code, state }: { code: string; state: string },
+  opts: Opts = {},
+) => {
+  const client = ready(opts.client === undefined ? getGoogleCalendarClient() : opts.client);
+  if (isError(client)) return client;
+  if (!ctx.authUser) return newError({ code: "permissions:unauthenticated" });
+  const now = opts.now ?? new Date();
+
+  const taken = await take(state, ctx.authUser.id, now);
+  if (isError(taken)) return taken;
+  if (!taken) return badState();
+  try {
+    return await finish(ctx, client, code, taken, now);
+  } finally {
+    await endState(taken.id);
+  }
 };
 
 const statusOf = (row: GoogleCalendarConnection | null, isConfigured: boolean): GoogleCalendarStatus =>
@@ -356,12 +422,6 @@ const forget = async (
   const calendarId = removeCalendar ? conn.calendarId : null;
   const queued = await enqueue(tx, { userId: conn.userId, refreshToken, calendarId }, { now });
   return isError(queued) ? queued : { queued: true };
-};
-
-/** Work what `forget` queued, once that has committed. A failure is only logged: the cron tries again. */
-const cleanUp = async (client: GoogleCalendarClient, userId: string, now: Date) => {
-  const ran = await runFor(userId, { client, now });
-  if (isError(ran)) logError("calendars: a Google cleanup didn't start", ran);
 };
 
 /** `cleanUp` in the background once `tx` commits. */

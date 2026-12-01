@@ -4,7 +4,7 @@ import type { AppError } from "../errors";
 import type { GoogleCalendarClient, GoogleCalendarSession } from "../google";
 
 import { randomUUID } from "node:crypto";
-import { and, eq, gt, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { SYSTEM_USER } from "../constants";
 import { dbMayFail, getDb } from "../db";
 import {
@@ -95,29 +95,35 @@ export const grantUse = async (
 };
 
 /** Revoke a token nothing here holds any more. A failure is logged, without the token. */
-export const dropToken = async (client: GoogleCalendarClient, refreshToken: string, recordId?: string) => {
+const dropToken = async (client: GoogleCalendarClient, refreshToken: string) => {
   const revoked = await client.revoke(refreshToken);
-  if (isError(revoked)) logError("calendars: Google revoke failed", revoked, recordId ? { recordId } : {});
+  if (isError(revoked)) logError("calendars: Google revoke failed", revoked);
 };
 
-/** A connection's access that ended here, to end at Google too. */
-export type EndedAccess = { userId: string; refreshToken: string; recordId?: string };
+/** A failed connect's token, its own sign-in state, and whether to revoke when a shared grant can't be ruled out. */
+export type FailedConnect = { userId: string; stateId: string; refreshToken: string; inDoubt: boolean };
 
 /**
- * Revoke the token of access that has ended, unless another live connection
- * of that member's is seen to share its grant. Call it once the end has
- * committed, with no transaction open: of two that end at once the later to
- * commit sees neither live, so they never both leave the grant standing.
+ * Revoke the token of a connect that failed, unless a live connection of the
+ * member's shares its grant, another connect of theirs is in progress, or one
+ * of their rows still has a calendar to delete. Nothing is stored, so what
+ * isn't revoked here isn't tried again. Call it with no transaction open. The
+ * checks go in the order of a row's (`endGrant`); one that can't be made
+ * holds the revoke back.
  */
 export const endAccess = async (
   client: GoogleCalendarClient,
-  { userId, refreshToken, recordId }: EndedAccess,
+  { userId, stateId, refreshToken, inDoubt }: FailedConnect,
   now: Date,
-  open = () => client.refresh(refreshToken),
+  open: () => Promise<GoogleCalendarSession | AppError>,
 ) => {
+  if (await connecting(userId, now, stateId)) return;
   // A throw is no answer. It isn't logged: it could hold the request, token included.
   const use = await grantUse(userId, open, now).catch(() => "unknown" as const);
-  if (use !== "shared") await dropToken(client, refreshToken, recordId);
+  if (use === "shared" || (use === "unknown" && !inDoubt)) return;
+  if (await calendarsLeft(userId, now)) return;
+  if (await connecting(userId, now, stateId)) return;
+  await dropToken(client, refreshToken);
 };
 
 // ---------------------------------------------------------------------------
@@ -257,8 +263,11 @@ const deleteCalendar = async ({ row, open }: Work): Promise<Outcome | null> => {
   return isError(saved) ? saved : null;
 };
 
-/** Whether the member has a connect in progress: back from Google, its access perhaps of the same grant. */
-const connecting = async (userId: string, now: Date) => {
+/**
+ * Whether the member has a connect in progress (other than that of the state
+ * `except`): back from Google, its access perhaps of the same grant.
+ */
+const connecting = async (userId: string, now: Date, except?: string) => {
   const rows = await dbFails(() =>
     getDb()
       .select({ id: oauthState.id })
@@ -267,6 +276,7 @@ const connecting = async (userId: string, now: Date) => {
         and(
           eq(oauthState.userId, userId),
           gt(oauthState.takenAt, after(now, -CONNECT_IN_PROGRESS_MINUTES * MINUTE_MS)),
+          except ? ne(oauthState.id, except) : undefined,
         ),
       )
       .limit(1),
@@ -398,7 +408,7 @@ const expire = async (now: Date) => {
 };
 
 /** Drop the expired Google sign-in states, but one taken just now: its connect is in progress. */
-const purgeStates = async (now: Date) => {
+export const purgeStates = async (now: Date) => {
   const gone = await dbFails(() =>
     getDb()
       .delete(oauthState)
