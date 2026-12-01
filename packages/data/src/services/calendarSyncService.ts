@@ -372,11 +372,14 @@ const claim = (limit: number) => {
     .orderBy(job.nextAttemptAt)
     .limit(limit)
     .for("update", { skipLocked: true });
-  return db
-    .update(job)
-    .set({ claimedAt: sql`now()`, attempts: sql`${job.attempts} + 1`, updatedBy: SYSTEM })
-    .where(inArray(job.id, candidates))
-    .returning();
+  return (
+    db
+      .update(job)
+      .set({ claimedAt: sql`now()`, attempts: sql`${job.attempts} + 1`, updatedBy: SYSTEM })
+      // An array, not IN: a plan that reruns an IN subquery locks past the limit.
+      .where(sql`${job.id} = ANY(ARRAY(${candidates}))`)
+      .returning()
+  );
 };
 
 /** The live, syncing connections a job covers, for members whose account is enabled (a disabled member's connection is kept, and resumes on re-enable). */
