@@ -1,3 +1,4 @@
+import type { EntryRole } from "@caretook/data/domain";
 import type { EntryOfPeople, useEntryPeople } from "~/components/members/people/useEntryPeople";
 import type { Someone } from "./peopleList";
 
@@ -5,6 +6,8 @@ import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { useEffect, useId, useRef } from "react";
 import { ChipGroup, FormFooter, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { roleText } from "~/lib/timeline/entryMembersText";
 import { useRoleChanges } from "./useRoleChanges";
 
 /**
@@ -32,13 +35,15 @@ export function RoleStep({
   onDone: () => void;
 }) {
   const t = useText(entryMembersText);
+  const words = useWords();
+  const roleWord = (role: EntryRole) => roleText(role, undefined, words);
   const changes = useRoleChanges({ entry, who, roles, ensureStored, onSaved: onDone });
   const { offered, held, picked, busy } = changes;
   const chipsId = useId();
   // What opened it is gone from view, and focus with it.
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => form.current?.focus(), []);
-  const fills = (role: (typeof offered)[number]) =>
+  const fills = (role: EntryRole) =>
     picked.includes(role) && !held.has(role) && open.some((need) => need.role === role);
 
   return (
@@ -60,7 +65,7 @@ export function RoleStep({
         label={t("sheet.roles.pick")}
         actions={offered.map((role) => ({
           id: role,
-          label: t(`roles.${role}`),
+          label: roleWord(role),
           pressed: picked.includes(role),
           onPress: () => changes.toggle(role),
           data: { "data-role": role },
@@ -68,7 +73,7 @@ export function RoleStep({
       />
       {offered.map((role) => (
         <Message key={role} data-role-fills={role}>
-          {fills(role) && t("sheet.roles.fills", { role: t(`roles.${role}`), name })}
+          {fills(role) && t("sheet.roles.fills", { role: roleWord(role), name })}
         </Message>
       ))}
       {changes.error && <Message tone="error">{changes.error}</Message>}

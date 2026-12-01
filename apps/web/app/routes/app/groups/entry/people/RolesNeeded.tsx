@@ -1,4 +1,4 @@
-import type { EntryMemberRole } from "@caretook/data/schema";
+import type { EntryRole } from "@caretook/data/domain";
 import type { EntryOfPeople } from "~/components/members/people/useEntryPeople";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
@@ -8,6 +8,8 @@ import { PersonPicker } from "~/components/members/people/PersonPicker";
 import { Button, CheckField, ChipList, ConfirmDialog, List, ListRow, Message } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { roleText } from "~/lib/timeline/entryMembersText";
 import { useRolesNeeded } from "./useRolesNeeded";
 
 type RolesNeededProps = {
@@ -35,13 +37,15 @@ export function RolesNeeded(props: RolesNeededProps) {
 
 function Panel({ entry, ensureStored, onUndoRefused }: RolesNeededProps) {
   const t = useText(entryMembersText);
+  const words = useWords();
+  const roleWord = (role: EntryRole) => roleText(role, undefined, words);
   const needs = useRolesNeeded(entry, ensureStored, onUndoRefused);
   const { region, members, meId, nameOf, nameOfMember, confirming } = needs;
-  const [picking, setPicking] = useState<EntryMemberRole | null>(null);
+  const [picking, setPicking] = useState<EntryRole | null>(null);
   // Unmarked meanwhile (on another device): marked again, it isn't open.
   if (picking && !needs.roles.some(({ role, needed }) => role === picking && needed)) setPicking(null);
   // Picking or Escape puts focus back on "Fill it" once the picker has gone.
-  const refocus = useRef<EntryMemberRole | null>(null);
+  const refocus = useRef<EntryRole | null>(null);
   useEffect(() => {
     if (picking || !refocus.current) return;
     const row = region.current?.querySelector(`[data-need-role=${refocus.current}]`);
@@ -54,7 +58,7 @@ function Panel({ entry, ensureStored, onUndoRefused }: RolesNeededProps) {
     <div ref={region} tabIndex={-1} className="space-y-3 outline-none" data-roles-needed="">
       <List label={t("sheet.needs.title")}>
         {needs.roles.map(({ role, needed, open, people }) => {
-          const roleName = t(`roles.${role}`);
+          const roleName = roleWord(role);
           return (
             <ListRow
               key={role}
@@ -123,7 +127,7 @@ function Panel({ entry, ensureStored, onUndoRefused }: RolesNeededProps) {
       {confirming && (
         <ConfirmDialog
           open={needs.confirmOpen}
-          title={t("remove.confirmTitle", { name: confirming.name, role: t(`roles.${confirming.role}`) })}
+          title={t("remove.confirmTitle", { name: confirming.name, role: roleWord(confirming.role) })}
           message={t("remove.confirmMessage")}
           confirmLabel={t("remove.confirm")}
           onConfirm={needs.confirm}
