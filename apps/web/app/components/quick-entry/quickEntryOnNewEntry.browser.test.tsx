@@ -95,6 +95,8 @@ const onNew = async (url: string, { state }: { state?: object } = {}) => {
     ),
     url: HOME,
     frame: true,
+    // Wide: a phone's entry page has no tab bar, so only the keys open Jot there.
+    width: 900,
     role: "caretaker",
     fixtures: [ALVAREZ, LEE],
   });
@@ -104,9 +106,15 @@ const onNew = async (url: string, { state }: { state?: object } = {}) => {
   return device;
 };
 
+/** The page's own way to Jot: its button, or the keys (from a field too). */
+const openers = {
+  button: () => userEvent.click(page.getByRole("button", { name: JOT, exact: true })),
+  keys: () => userEvent.keyboard("{Control>}k{/Control}"),
+};
+
 /** Jot opened here, with `line` typed and its card showing. */
-const jot = async (line: string, kind: string) => {
-  await userEvent.click(page.getByRole("button", { name: JOT, exact: true }));
+const jot = async (line: string, kind: string, by: keyof typeof openers = "button") => {
+  await openers[by]();
   await userEvent.fill(await found(BOX), line);
   await waitUntil(() => CARD()?.dataset.quickCard === kind, "the card");
 };
@@ -211,7 +219,7 @@ describe("a provider event, from the new-event page", () => {
     });
     await userEvent.click(await found(TITLE));
     await userEvent.keyboard("Haircut");
-    await jot("saw Dr. Alvarez", "event");
+    await jot("saw Dr. Alvarez", "event", "keys");
     expect(write).toHaveBeenCalledTimes(1);
     await save();
     await titled("Dr. Elena Alvarez");
