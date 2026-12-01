@@ -4,6 +4,7 @@ import type { Route } from "./+types/route";
 
 import { ATTESTATION_TEXT, CONSENT_TEXT, SHARED_WITH_MEMBERS } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
+import { useState } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 import { Button, CheckField, Field, LINK } from "~/components/ui/plain";
 import { accountUrls } from "~/lib/auth/accountUrls";
@@ -46,8 +47,10 @@ import { LEGAL_REQUIRED_MESSAGE } from "@caretook/data/domain";
 //
 // The page may be stale: someone else signed in, or the person out, from
 // another tab. Join and Decline carry the user it was shown to and act only
-// while the session is theirs; otherwise nothing is sent on, and the page
-// loads again to say who is signed in now.
+// while the session is theirs, and Create account only while nobody is signed
+// in; otherwise nothing is done, and the page loads again to say who is signed
+// in now. The sign-up form refused that way is kept, hidden, as it was filled
+// in, until they're signed out again.
 
 // Never leaves the person's own device: the token is in the URL.
 export const meta = () => [{ title: "Invitation · Caretook" }, { name: "robots", content: "noindex" }];
@@ -86,7 +89,16 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
   return { token, preview, user, legalNeeded };
 }
 
-type ActionData = { intent: string; error?: string; legalIssue?: string; declined?: boolean };
+type ActionData = {
+  intent: string;
+  error?: string;
+  legalIssue?: string;
+  declined?: boolean;
+  /** Create account, refused because someone is signed in. */
+  keepForm?: true;
+};
+
+const isSignedOut = (e: unknown) => e instanceof ORPCError && e.code === "UNAUTHORIZED";
 
 const isLegalRequired = (e: unknown) =>
   e instanceof ORPCError &&
@@ -122,15 +134,22 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
   const userId = formString(form, "userId");
 
   if (intent === "decline") {
-    // Asked first: the server takes a decline from anyone with the link, so
-    // the name on the call doesn't refuse one.
+    // Asked first: a page shown to nobody names nobody, and the server takes
+    // that decline from anyone with the link.
     const session = await sessionNow(userId);
     if (session === "unknown") return { intent, error: authMessages.offline };
     if (session !== "theirs") return { intent };
     try {
-      await rpc.invite.decline({ token }, { context: userId ? { forUser: userId } : {} });
+      if (userId) await rpc.invite.decline({ token, forUser: userId }, { context: { forUser: userId } });
+      else await rpc.invite.decline({ token });
       return { intent, declined: true };
     } catch (e) {
+      // Signed out, or someone else in, since the question.
+      if (isSignedOut(e)) {
+        const now = await sessionNow(userId);
+        if (now === "unknown") return { intent, error: authMessages.offline };
+        if (now !== "theirs") return { intent };
+      }
       return { intent, error: apiFailure(e) };
     }
   }
@@ -141,6 +160,10 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
     const problem = newPasswordProblem(password, formString(form, "confirm"));
     if (problem) return { intent, error: problem };
     if (form.get("legal") !== "on") return { intent, legalIssue: LEGAL_REQUIRED_MESSAGE };
+    // The new account's session would replace whoever has signed in since.
+    const session = await sessionNow("");
+    if (session === "unknown") return { intent, error: authMessages.offline };
+    if (session === "another") return { intent, keepForm: true };
     let created: { verified: boolean };
     try {
       created = await rpc.invite.signUp({
@@ -179,7 +202,7 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
         { context: { forUser: userId } },
       );
     } catch (e) {
-      if (e instanceof ORPCError && e.code === "UNAUTHORIZED") {
+      if (isSignedOut(e)) {
         const session = await sessionNow(userId);
         if (session === "another") return { intent };
         if (session === "unknown") return { intent, error: authMessages.offline };
@@ -209,6 +232,9 @@ export function shouldRevalidate({ actionResult, defaultShouldRevalidate }: Shou
 
 export default function Invite({ loaderData, actionData }: Route.ComponentProps) {
   const { token, preview, user, legalNeeded } = loaderData;
+  /** The sign-up form, refused under someone's session, stays mounted behind their view (once per result). */
+  const [kept, setKept] = useState<{ result?: ActionData; form: boolean }>({ form: false });
+  if (actionData?.keepForm && kept.result !== actionData) setKept({ result: actionData, form: true });
 
   if (actionData?.declined) {
     return (
@@ -243,36 +269,38 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
     );
   }
 
-  if (view.view === "wrongAccount") {
-    return (
-      <AuthCard title="This invitation is for another email address">
+  const { invite } = view;
+  const wrongAccount = view.view === "wrongAccount";
+  return (
+    <AuthCard title={wrongAccount ? "This invitation is for another email address" : inviteTitle(invite)}>
+      {wrongAccount ? (
         <p className="text-sm">
           You're signed in as <strong>{view.signedInAs}</strong>, but the invitation was sent to a different
           address. Sign out, then sign in or create an account with the address it was sent to.
         </p>
-        <SignOutButton token={token} userId={user?.id} />
-      </AuthCard>
-    );
-  }
-
-  return (
-    <AuthCard title={inviteTitle(view.invite)}>
-      <div className="space-y-1 text-sm">
-        <p>{invitedLine(view.invite)}</p>
-        <p className="text-muted">{roleMeaning(view.invite.role)}</p>
-      </div>
-      {view.view === "signUp" ? (
+      ) : (
+        <div className="space-y-1 text-sm">
+          <p>{invitedLine(invite)}</p>
+          <p className="text-muted">{roleMeaning(invite.role)}</p>
+        </div>
+      )}
+      {wrongAccount && <SignOutButton token={token} userId={user?.id} />}
+      {(view.view === "signUp" || kept.form) && (
         <SignUpForm
           token={token}
-          invite={view.invite}
+          invite={invite}
+          hidden={view.view !== "signUp"}
+          // Sent again, it's kept only if refused again: one that goes through takes it away.
+          onSend={() => setKept((was) => ({ ...was, form: false }))}
           error={pick(actionData, "signUp")}
           legalIssue={pickLegal(actionData, "signUp")}
         />
-      ) : (
+      )}
+      {view.view === "consent" && (
         <ConsentForm
           // A tick is one person's consent: the next one's form starts empty.
           key={user?.id}
-          invite={view.invite}
+          invite={invite}
           userId={user?.id}
           signedInAs={user?.email}
           error={pick(actionData, "accept")}
@@ -281,7 +309,9 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
         />
       )}
       {/* A link can't be declined: whoever has it just doesn't ask. */}
-      {!isLink(view.invite) && <DeclineForm userId={user?.id} error={pick(actionData, "decline")} />}
+      {!wrongAccount && !isLink(invite) && (
+        <DeclineForm userId={user?.id} error={pick(actionData, "decline")} />
+      )}
     </AuthCard>
   );
 }
@@ -308,11 +338,15 @@ function LegalBox({ error }: { error?: string }) {
 function SignUpForm({
   token,
   invite,
+  hidden,
+  onSend,
   error,
   legalIssue,
 }: {
   token: string;
   invite: UsablePreview;
+  hidden: boolean;
+  onSend: () => void;
   error?: string;
   legalIssue?: string;
 }) {
@@ -320,7 +354,16 @@ function SignUpForm({
   const busy = useNavigation().state !== "idle";
   return (
     <>
-      <Form method="post" onSubmit={submitOnce} className="space-y-1" data-invite-form="signUp">
+      <Form
+        method="post"
+        hidden={hidden}
+        onSubmit={(event) => {
+          onSend();
+          submitOnce(event);
+        }}
+        className="space-y-1"
+        data-invite-form="signUp"
+      >
         <input type="hidden" name="intent" value="signUp" />
         {isLink(invite) ? (
           <Field kind="input" label="Email" required help="We'll email you a link to confirm it.">
@@ -383,7 +426,7 @@ function SignUpForm({
           Create account
         </Button>
       </Form>
-      <p className="text-center text-sm">
+      <p className="text-center text-sm" hidden={hidden}>
         Already have a Caretook account?{" "}
         <Link to={accountUrls.signIn("password", accountUrls.invite(token))} className={LINK}>
           Sign in
