@@ -6,14 +6,14 @@ A member connects their own assistant to **the care groups they tick**: it reads
 
 - `@better-auth/oauth-provider` (`1.7.25`): PKCE S256, open dynamic registration of public clients (`/oauth2/register`, 600 a minute per IP), scopes `group:read`, `group:write`, `offline_access`; 1 h access, 30-day rotating refresh. A replayed refresh token or code revokes the family.
 - **Opaque tokens** (`disableJwtPlugin: true`). The resource is `${BETTER_AUTH_URL}/mcp`.
-- `CONNECTOR_DISABLED_PATHS` turns off client and consent admin, userinfo, end-session; `clientPrivileges`, `resourcePrivileges` refuse all. The `caretook-connectors` plugin's `SERVER_ONLY` endpoints (`/connector/verify-token`, `/connector/check-query`) 404 over HTTP.
+- `CONNECTOR_DISABLED_PATHS` turns off client, consent admin, userinfo, end-session; `clientPrivileges`, `resourcePrivileges` refuse all. The `caretook-connectors` plugin's `SERVER_ONLY` endpoints (`/connector/verify-token`, `/connector/check-query`) 404 over HTTP.
 - The plugin's 7 tables: `db/schema/auth/oauth.ts`.
 
 ## Consent (`/connect`)
 
-- Authorize sends to `/connect?…&sig=…` (signed, 10 min); signed out, `/sign-in`. It reads the session live (`getAuthUser(…, { live: true })`): it mints tokens. `connectMember` (`connect.ts`) rate-limits it.
+- Authorize sends to `/connect?…&sig=…` (signed, 10 min); signed out, `/sign-in`. It reads the session live: it mints tokens. `connectMember` (`connect.ts`) rate-limits it.
 - `ConnectConsent.tsx`: client and redirect host, a tick per group with the switch on (a lone one is), each ticked one's scope by role, the consent checkbox (`CONNECTOR_CONSENT_TEXT`, `_VERSION`; new words, new version, pinned by hash), Connect (a tick and the box), Cancel. None on: the off groups, the ask button (non-owners) or Assistants' link (owners).
-- **Server side** (`submitConnectPage`): a repeated `groupId`, a `scope:<groupId>` each; one `grantGroups` call; OAuth scopes are the union (write when any group may and the client asked); a plugin refusal revokes every new grant. **Limit:** a live connection gains a group only after one is disconnected (the plugin skips `/connect` while consent stands).
+- **Server side** (`submitConnectPage`): `forUser` must be the session's. A repeated `groupId`, a `scope:<groupId>` each; one `grantGroups` call; OAuth scopes are the union (write when any group may and the client asked); a plugin refusal revokes every new grant. **Limit:** a live connection gains a group only after one is disconnected (the plugin skips `/connect` while consent stands).
 - **Success:** `{ connected }`: "Connected to A and B" (`joinedNames`), return. **Needs JS:** CSP `form-action 'self'` blocks a cross-origin 302, so `window.location`.
 
 ## Grants (`connector_grant`, `connectorGrantService`)

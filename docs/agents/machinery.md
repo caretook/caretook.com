@@ -63,7 +63,7 @@
 - `.loops/.asks/<id>.json` (main checkout).
 - `risa ask --topic <t> --question <text> --option <a>… --recommend <a> --skeptic <id>` or `--report <text>` prints the id (a question: a PushNotification line), notifies macOS.
 - `risa ask --wait <id> [--timeout <s>]` prints the answer (exit 0; 75 at the timeout, 1 if dismissed). `asks [--json]` lists; `answer <id> <n|text>`; `asks --done <id>` dismisses.
-- **Defaults** (`asks.mjs`): a question with `--recommend` must say `--defaults` or `--waits` (neither: nothing filed; [never list](preferences.md#planning-and-slices)). A defaulting one takes its recommendation after `RISA_ASK_DEFAULT_MIN` (30) minutes, settled only by `--wait` and the dispatcher's tick (a shared lock).
+- **Defaults** (`asks.mjs`): a question with `--recommend` must say `--defaults` or `--waits` (neither: nothing filed; never list (`risa backlog prefs show`, _Planning and slices_)). A defaulting one takes its recommendation after `RISA_ASK_DEFAULT_MIN` (30) minutes, settled only by `--wait` and the dispatcher's tick (a shared lock).
 
 ## The skeptic
 

@@ -308,10 +308,19 @@ export const invite = {
     };
   }),
 
-  /** Say no. Anyone with the link may, signed in or not. */
-  decline: publicProcedure.input(z.object({ token })).handler(async ({ input }) => {
-    const declined = await careGroupInviteService.decline(input.token);
-    if (isError(declined)) unwrap(declined);
-    return { ok: true as const };
-  }),
+  /**
+   * Say no. Anyone with the link may, signed in or not. `forUser`: whom the
+   * page was shown to. It only refuses, under anyone else's session or none
+   * (an input: the procedure can't see the call's header, and a decline that
+   * names nobody looks up no session).
+   */
+  decline: publicProcedure
+    .input(z.object({ token, forUser: id.optional() }))
+    .handler(async ({ context, input }) => {
+      if (input.forUser !== undefined && (await optionalAuthUser(context))?.id !== input.forUser)
+        throw new ORPCError("UNAUTHORIZED");
+      const declined = await careGroupInviteService.decline(input.token);
+      if (isError(declined)) unwrap(declined);
+      return { ok: true as const };
+    }),
 };

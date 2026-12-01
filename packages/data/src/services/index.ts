@@ -206,6 +206,7 @@ export type { AccountExport } from "./exportService";
 import * as accountDeletionService from "./accountDeletionService";
 export { accountDeletionService };
 export * as recordsDeletionService from "./recordsDeletionService";
+export * as staffDeletionService from "./staffDeletionService";
 
 import * as entryMemberService from "./entryMemberService";
 export { entryMemberService };

@@ -4,7 +4,8 @@ import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { SettingsCard } from "~/components/settings";
-import { Button, ConfirmDialog, LINK, Message } from "~/components/ui";
+import { Button, LINK, Message } from "~/components/ui";
+import { TypedConfirmDialog } from "~/components/ui/typed";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useSyncState } from "~/lib/sync";
 import { BLOCKERS_FAILED, useDeleteAccount } from "./useDeleteAccount";
@@ -132,7 +133,7 @@ function ConfirmDelete({
   onClose: () => void;
 }) {
   return (
-    <ConfirmDialog
+    <TypedConfirmDialog
       open={open}
       title="Delete your account?"
       message={DELETE_GOES}
@@ -152,6 +153,6 @@ function ConfirmDelete({
         {waiting > 0 && <Message tone="warning">{deleteWaiting(waiting)}</Message>}
         {open && !online && <Message tone="warning">{DELETE_OFFLINE}</Message>}
       </div>
-    </ConfirmDialog>
+    </TypedConfirmDialog>
   );
 }

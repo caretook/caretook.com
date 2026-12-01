@@ -46,17 +46,18 @@ export default function Connect({ loaderData, actionData }: Route.ComponentProps
     );
   }
   if (loaderData.state === "invalid") return <ConnectInvalid />;
-  const { client, groups, offGroups } = loaderData;
+  const { userId, client, groups, offGroups } = loaderData;
   return (
     <ConnectCard title={`Connect ${client.name}`}>
       <p className="text-sm">
         <strong>{client.name}</strong> wants to use your Caretook account. When you’re done, it sends you back
         to <strong data-redirect-host="">{client.redirectHost}</strong>.
       </p>
+      {/* Keyed by user: what one ticked and agreed to is never another's. */}
       {groups.length ? (
-        <ConnectConsent groups={groups} error={actionData?.error} />
+        <ConnectConsent key={userId} userId={userId} groups={groups} error={actionData?.error} />
       ) : (
-        <NoEligibleGroups offGroups={offGroups} />
+        <NoEligibleGroups key={userId} userId={userId} offGroups={offGroups} error={actionData?.error} />
       )}
     </ConnectCard>
   );
