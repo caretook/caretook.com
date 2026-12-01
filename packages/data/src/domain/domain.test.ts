@@ -204,6 +204,7 @@ const DOMAIN_EXPORTS = [
   "spamVerdict",
   "startOfDay",
   "subtaskProgress",
+  "takesCustomRoles",
   "timeInZone",
   "toBase64",
   "toEntryRole",
