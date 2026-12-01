@@ -72,6 +72,10 @@ export const recordTagId = (tagIdValue, recordId) =>
 export const ENTRY_MEMBER_NAMESPACE = "438c7e68-25bc-41ac-b19c-38e8f617a750";
 export const entryMemberId = (entryId, role, userId) =>
   uuidV5(`${entryId.toLowerCase()}:${role}:${userId.toLowerCase()}`, ENTRY_MEMBER_NAMESPACE);
+/** packages/data's ENTRY_NEED_NAMESPACE: a need's id comes from its entry and role. */
+export const ENTRY_NEED_NAMESPACE = "f85e14fc-33b6-463d-be25-ab4efd142797";
+export const entryNeedId = (entryId, role) =>
+  uuidV5(`${entryId.toLowerCase()}:${role}`, ENTRY_NEED_NAMESPACE);
 /** The matrix's new tag, unique to the run by its tag. */
 export const matrixTagName = (tag) => `${tag} matrix tag`;
 
@@ -89,6 +93,7 @@ export const matrixContext = ({ tag, groupId, recipientId, userId }) => {
   const medication = randomUUID();
   const condition = randomUUID();
   const todo = randomUUID();
+  const event = randomUUID();
   return {
     tag,
     groupId,
@@ -114,6 +119,8 @@ export const matrixContext = ({ tag, groupId, recipientId, userId }) => {
       tag: tagId(groupId, matrixTagName(tag)),
       recordTag: recordTagId(tagId(groupId, matrixTagName(tag)), entry),
       entryMember: entryMemberId(entry, "with", userId),
+      event,
+      entryNeed: entryNeedId(event, "driver"),
     },
   };
 };
@@ -459,6 +466,20 @@ export const SYNC_MATRIX = [
         role: "with",
         user_id: ctx.userId,
         name: null,
+        claimed: 0,
+        ...audit(ctx),
+      }),
+  ),
+  // The matrix event needs a driver (its writer writes the event first).
+  device(
+    "timeline_entry_need",
+    (ctx) => ctx.ids.entryNeed,
+    (ctx) =>
+      insert("timeline_entry_need", {
+        id: ctx.ids.entryNeed,
+        group_id: ctx.groupId,
+        entry_id: ctx.ids.event,
+        role: "driver",
         ...audit(ctx),
       }),
   ),
@@ -490,12 +511,15 @@ export const cleanupSql = (ctx, recordedAt) =>
     `DELETE FROM record_tag WHERE id = '${ctx.ids.recordTag}'`,
     `DELETE FROM tag WHERE id = '${ctx.ids.tag}'`,
     `DELETE FROM timeline_entry_member WHERE id = '${ctx.ids.entryMember}'`,
+    `DELETE FROM timeline_entry_need WHERE id = '${ctx.ids.entryNeed}'`,
+    `DELETE FROM note_update WHERE document_id = '${ctx.ids.event}'`,
+    `DELETE FROM note_document WHERE id = '${ctx.ids.event}'`,
     `DELETE FROM medication_condition WHERE id = '${ctx.ids.medicationCondition}'`,
     `DELETE FROM condition_manager WHERE id = '${ctx.ids.conditionManager}'`,
     `DELETE FROM note_update WHERE document_id = '${ctx.ids.provider}'`,
     `DELETE FROM note_document WHERE id = '${ctx.ids.provider}'`,
-    // The note, and the medication's "started" entry the service wrote with it.
-    `UPDATE timeline_entry SET deleted_at = now() WHERE deleted_at IS NULL AND (id = '${ctx.ids.entry}' OR details->>'medicationId' = '${ctx.ids.medication}' OR details->>'conditionId' = '${ctx.ids.condition}')`,
+    // The note, the event, and the medication's "started" entry the service wrote with it.
+    `UPDATE timeline_entry SET deleted_at = now() WHERE deleted_at IS NULL AND (id IN ('${ctx.ids.entry}', '${ctx.ids.event}') OR details->>'medicationId' = '${ctx.ids.medication}' OR details->>'conditionId' = '${ctx.ids.condition}')`,
     ...[
       "provider",
       "medication",

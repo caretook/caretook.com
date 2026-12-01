@@ -629,8 +629,30 @@ export const timelineEntryMembers = sqliteTable(
     updatedAt: text("updated_at"),
     createdBy: text("created_by"),
     updatedBy: text("updated_by"),
+    // 1: the member took the role themselves.
+    claimed: integer("claimed"),
   },
   (t) => [index("timeline_entry_member_entry").on(t.entryId)],
+);
+
+/**
+ * The roles an event needs someone in. The id comes from the entry and role
+ * (`entryNeedId`); unmarking deletes the row. Whether one is still open is
+ * worked out (`openRoles`). Readers join live entries.
+ */
+export const timelineEntryNeeds = sqliteTable(
+  "timeline_entry_need",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    entryId: text("entry_id"),
+    role: text("role"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [index("timeline_entry_need_entry").on(t.entryId)],
 );
 
 /**
@@ -694,6 +716,7 @@ export const drizzleSchema = {
   tags,
   recordTags,
   timelineEntryMembers,
+  timelineEntryNeeds,
   unsavedChanges,
 };
 
@@ -703,7 +726,7 @@ export const drizzleSchema = {
  * for the upload through its `_metadata` column (an Undo's delete of the
  * next occurrence, B-382); so does `medication` (a pass delete's schedule
  * rewrite, B-1006) and `timeline_entry_member` (the people a reschedule
- * copies). Drizzle queries keep `drizzleSchema`.
+ * copies, and a claim). Drizzle queries keep `drizzleSchema`.
  * `unsaved_change` is local only: no stream, no upload, no sync-matrix row
  * (`LOCAL_ONLY_TABLES`, which the agreement tests skip).
  */

@@ -6,6 +6,7 @@ import {
   appointmentSeriesService,
   carePeriodService,
   entryMemberService,
+  entryNeedService,
   entryProviderService,
   entryTodoService,
   isError,
@@ -27,6 +28,7 @@ import {
   withTransaction,
 } from "@caretook/data";
 import {
+  ENTRY_MEMBER_CLAIM_METADATA,
   ENTRY_MEMBER_COPY_METADATA,
   ROLLUP_METADATA,
   TICK_NEXT_METADATA,
@@ -546,6 +548,11 @@ const medicationCondition = linkTable(
 );
 // Which todos a note or event links.
 const entryTodo = linkTable("timeline_entry_todo", "entry_id todo_id", entryTodoService);
+// The roles an event needs someone in: PUT marks one, DELETE unmarks it.
+const entryNeed = linkTable("timeline_entry_need", "entry_id role", {
+  link: entryNeedService.need,
+  unlink: entryNeedService.unneed,
+});
 
 // Live documents. Devices create a document (its id is the entry's) and
 // append Yjs updates; nothing else. Snapshots and text are the server's.
@@ -673,10 +680,12 @@ const recordTag: UploadEntry = {
 // null, so the service refuses none or both. A PATCH of `name` is a delete's
 // blanking or its Undo (`restoreName`), always applied, so neither is refused
 // whole; a PATCH of anything else is.
+// `claimed` is set on a PUT only (a writer's copy of a claim). A PUT flagged
+// as a claim is the uploader taking an open role, whoever its row names.
 const NAME_PATCH_COLUMNS = new Set(["name", "updated_at", "updated_by"]);
 
 const entryMember: UploadEntry = {
-  columns: columnsOf({ fixed: words("group_id entry_id role user_id"), content: ["name"] }),
+  columns: columnsOf({ fixed: words("group_id entry_id role user_id"), content: ["name", "claimed"] }),
   handle: async (ctx, op) => {
     if (op.op === "PATCH") {
       const columns = Object.keys(op.data ?? {});
@@ -686,18 +695,24 @@ const entryMember: UploadEntry = {
     }
     if (op.op === "DELETE") return outcome(await entryMemberService.unlink(ctx, op.id));
     const of = (column: string) => text(op.data?.[column]);
+    const place = {
+      id: op.id,
+      groupId: of("group_id") ?? "",
+      entryId: of("entry_id") ?? "",
+      // Any text: the service refuses one that isn't a role (`entryMemberService:invalid`).
+      role: of("role") as EntryMemberRole,
+    };
+    if (op.metadata === ENTRY_MEMBER_CLAIM_METADATA)
+      return outcome(await entryMemberService.claim(ctx, place));
     const copied = op.metadata === ENTRY_MEMBER_COPY_METADATA;
     return outcome(
       await entryMemberService.link(
         ctx,
         {
-          id: op.id,
-          groupId: of("group_id") ?? "",
-          entryId: of("entry_id") ?? "",
-          // Any text: `link` refuses one that isn't a role (`entryMemberService:invalid`).
-          role: of("role") as EntryMemberRole,
+          ...place,
           userId: of("user_id"),
           name: of("name"),
+          claimed: flag(op.data?.claimed) as boolean,
         },
         { copied },
       ),
@@ -788,6 +803,7 @@ export const UPLOAD_REGISTRY: ReadonlyMap<string, UploadEntry> = new Map([
   ["tag", tag],
   ["record_tag", recordTag],
   ["timeline_entry_member", entryMember],
+  ["timeline_entry_need", entryNeed],
 ]);
 
 /** One op through its table's handler; any other table is read-only. */
