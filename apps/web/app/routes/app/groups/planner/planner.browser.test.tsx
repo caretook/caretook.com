@@ -141,7 +141,7 @@ describe("the header", () => {
     ]);
   });
 
-  test("the tabs carry what each reads: Upcoming what it shows and the author, Past the author, Todos its chip", async () => {
+  test("the tabs carry what each reads: Upcoming what it shows, the author and who, Past the author, Todos its who", async () => {
     const device = await openPlanner({ url: `${PLANNER_URL}?kind=event&author=${SAM.id}` });
     expect(tab("Upcoming").getAttribute("href")).toBe(`${PLANNER_URL}?kind=event&author=${SAM.id}`);
     expect(tab("Past").getAttribute("href")).toBe(`${PAST_URL}?author=${SAM.id}`);
@@ -153,7 +153,7 @@ describe("the header", () => {
     await expect.poll(() => tab("Todos").getAttribute("aria-current")).toBe("page");
     await choose(todoWho.mine);
     await expect.poll(() => tab("Todos").getAttribute("href")).toBe(`${TODOS_URL}?who=mine`);
-    expect(tab("Upcoming").getAttribute("href")).toBe(PLANNER_URL);
+    expect(tab("Upcoming").getAttribute("href")).toBe(`${PLANNER_URL}?who=mine`);
   });
 });
 describe("the list", () => {

@@ -98,6 +98,7 @@ describe("tabSearch", () => {
       kind: "event",
       show: null,
       author: A,
+      who: null,
       tag: null,
       subtasks: null,
     });
@@ -105,6 +106,7 @@ describe("tabSearch", () => {
       kind: null,
       show: "todos",
       author: A,
+      who: null,
       tag: null,
       subtasks: null,
     });
@@ -112,6 +114,7 @@ describe("tabSearch", () => {
       kind: null,
       show: null,
       author: A,
+      who: null,
       tag: null,
       subtasks: null,
     });
@@ -119,6 +122,7 @@ describe("tabSearch", () => {
       kind: null,
       show: null,
       author: null,
+      who: null,
       tag: null,
       subtasks: null,
     });
@@ -134,6 +138,15 @@ describe("tabSearch", () => {
     });
     expect(tabSearch("?show=todos&subtasks=own", "past")).toMatchObject({ show: null, subtasks: "own" });
     expect(tabSearch("?subtasks=flat", "planner").subtasks).toBeNull();
+  });
+
+  it("carries who (?who=) to both tabs, everyone and an unknown one as none", () => {
+    for (const tab of ["planner", "past"] as const) {
+      expect(tabSearch("?who=mine", tab).who).toBe("mine");
+      expect(tabSearch("?who=unassigned&q=x", tab).who).toBe("unassigned");
+      for (const search of ["?who=everyone", "?who=nobody", ""])
+        expect(tabSearch(search, tab).who).toBeNull();
+    }
   });
 });
 
