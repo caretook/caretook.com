@@ -8,7 +8,10 @@ let loads = 0;
  */
 export const isTextLoading = () => loads > 0;
 
-/** Runs a load of a language's text, marked as one until it has finished or failed. */
+/**
+ * Runs a load of a language's text, marked as one until it has finished or failed. Also for
+ * another chunk a page does without when it fails (two-factor setup's QR code).
+ */
 export const loadingText = async <T>(load: () => Promise<T>): Promise<T> => {
   loads++;
   try {

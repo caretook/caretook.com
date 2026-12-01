@@ -1,10 +1,13 @@
 import type { FormEvent, ReactNode } from "react";
 import type { PasswordAction, TwoFactorStep } from "./useTwoFactor";
 
+import { accountSettings } from "@caretook/data/i18n";
 import { KeyRound, ShieldCheck, ShieldOff } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { SettingsCard } from "~/components/settings";
 import { Button, Field, FormFooter, LINK, Message } from "~/components/ui";
+import { loadingText } from "~/lib/i18n/textLoading";
+import { useText } from "~/lib/i18n/useText";
 import { useTwoFactor } from "./useTwoFactor";
 
 /** What the card says while two-factor sign-in is off. */
@@ -27,8 +30,8 @@ const PASSWORD_SUBMIT: Record<PasswordAction, string> = {
 
 /**
  * Two-factor sign-in: an authenticator app's code after the password or the
- * email. Off, "Turn on" asks for the password, then shows the setup key, a
- * link that opens the app and a code box; a right code turns it on and shows
+ * email. Off, "Turn on" asks for the password, then shows a QR code,
+ * a link that opens the app, the setup key and a code box; a right code turns it on and shows
  * the 10 backup codes once, as selectable text. On, new backup codes and
  * turning it off each ask for the password. Needs a connection.
  */
@@ -142,7 +145,40 @@ function PasswordStep({
   );
 }
 
-/** The setup key, the link that opens the app, and the code box that turns it on. */
+/**
+ * The image of `text` as a QR code, once its maker has loaded; nothing if it
+ * can't. `loadingText` keeps a chunk that fails to load from reloading the
+ * page, which would lose the setup.
+ */
+function QrCode({ text }: { text: string }) {
+  const t = useText(accountSettings);
+  // Undefined while it loads, which keeps its place; null when it failed.
+  const [svg, setSvg] = useState<string | null>();
+  useEffect(() => {
+    let current = true;
+    const show = (made: string | null) => {
+      if (current) setSvg(made);
+    };
+    loadingText(() => import("~/lib/core/qrSvg"))
+      .then(({ qrSvg }) => qrSvg(text))
+      .then(show, () => show(null));
+    return () => {
+      current = false;
+    };
+  }, [text]);
+  if (svg === null) return null;
+  if (svg === undefined) return <div className="size-48" />;
+  return (
+    <img
+      data-two-factor-qr=""
+      src={`data:image/svg+xml,${encodeURIComponent(svg)}`}
+      alt={t("twoFactor.qrCode")}
+      className="rounded-box size-48"
+    />
+  );
+}
+
+/** The QR code, the setup key, the link that opens the app, and the code box that turns it on. */
 function SetupStep({
   step,
   busy,
@@ -163,6 +199,7 @@ function SetupStep({
   };
   return (
     <form onSubmit={submit} noValidate className="space-y-3">
+      <QrCode text={step.uri} />
       <p>
         Add Caretook to your authenticator app: on this phone,{" "}
         <a href={step.uri} data-otpauth="" className={LINK}>
