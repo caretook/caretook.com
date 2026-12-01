@@ -36,6 +36,7 @@ import {
   partsForRole,
   pruneCardState,
   savedText,
+  withPassNotices,
   withSymptomGates,
 } from "./quickEntryCards";
 import { commandTarget, GO_TO_AHEAD, IN_NEW_TAB, READER_REFUSAL } from "./quickEntryCopy";
@@ -83,7 +84,7 @@ export function useQuickEntry({
   const group = useGroup();
   const navigate = useNavigate();
   const { pathname, search, state: pageState } = useLocation() as Location<unknown>;
-  const { medications, providers, members, passes, dueNow, symptoms } = reads;
+  const { medications, providers, members, passes, dueNow, dueAt, symptoms } = reads;
   const passLog = usePassLog(groupId);
   const [text, setTextState] = useState("");
   const [chosen, setChosen] = useState<ReadonlyMap<string, number>>(new Map());
@@ -152,11 +153,14 @@ export function useQuickEntry({
     () =>
       isCommand || reader
         ? []
-        : markDraft(
-            withSymptomGates(buildCards(parts, { chosen, removed }, titleOf), symptoms, symptomChoices),
-            { stay },
+        : withPassNotices(
+            markDraft(
+              withSymptomGates(buildCards(parts, { chosen, removed }, titleOf), symptoms, symptomChoices),
+              { stay },
+            ),
+            dueAt,
           ),
-    [isCommand, reader, parts, chosen, removed, titleOf, symptoms, symptomChoices, stay],
+    [isCommand, reader, parts, chosen, removed, titleOf, symptoms, symptomChoices, stay, dueAt],
   );
 
   /** Why a reader's line has no Save. */
