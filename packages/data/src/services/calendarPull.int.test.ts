@@ -114,11 +114,12 @@ const setup = async () => {
 
 type Member = { ctx: { authUser: { id: string } } };
 
-/** Connect `who` (start, consent at the fake, complete) and let the first push finish. */
-const connect = async (who: Member, groupId: string) => {
+/** Connect `who` (start, consent at the fake, complete) and let the first push finish. A reconnect names its `account`. */
+const connect = async (who: Member, groupId: string, account?: string) => {
   const started = ok(await googleConnectionService.start(who.ctx as never, groupId));
   const state = new URL(started.url).searchParams.get("state")!;
-  const done = ok(await googleConnectionService.complete(who.ctx as never, { code: google.grant(), state }));
+  const code = google.grant({ account });
+  const done = ok(await googleConnectionService.complete(who.ctx as never, { code, state }));
   await settled();
   return connectionRow(done.connectionId);
 };
@@ -1057,7 +1058,7 @@ describe("a pull under way", () => {
   const toPull = async () => {
     const world = await setup();
     const { caretaker, owner, group, appointment } = world;
-    const { id } = await connect(caretaker, group.id);
+    const { id } = await connect(caretaker, group.id, "pat");
     const conn = await connectionRow(id);
     await pull(conn);
     const start = plusHours(appointment.occurredAt, 2);
@@ -1210,7 +1211,7 @@ describe("a pull under way", () => {
     const client = during(
       "listChanges",
       conn.calendarId,
-      () => connect(caretaker, group.id),
+      () => connect(caretaker, group.id, "pat"),
       () => newError({ code: "googleCalendar:revoked" }),
     );
     const result = await run(conn, client);
