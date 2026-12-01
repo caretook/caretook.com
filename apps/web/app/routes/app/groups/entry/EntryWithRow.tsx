@@ -84,6 +84,8 @@ export function EntryWithRow({
   // The easy roles can't open a provider's page: their chips are names.
   const { easyRole } = useGroup();
   const [picking, setPicking] = useState(false);
+  // Closed with the row's Add as the role changes: the role back doesn't open it again.
+  if (picking && !canWrite) setPicking(false);
   const [error, setError] = useState<string | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   // Picking or Escape puts focus back on Add once the picker has gone.
