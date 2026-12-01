@@ -4,7 +4,7 @@ import type { Route } from "./+types/route";
 
 import { ATTESTATION_TEXT, CONSENT_TEXT, SHARED_WITH_MEMBERS } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 import { Button, CheckField, Field, LINK } from "~/components/ui/plain";
 import { accountUrls } from "~/lib/auth/accountUrls";
@@ -50,7 +50,8 @@ import { LEGAL_REQUIRED_MESSAGE } from "@caretook/data/domain";
 // while the session is theirs, and Create account only while nobody is signed
 // in; otherwise nothing is done, and the page loads again to say who is signed
 // in now. The sign-up form refused that way is kept, hidden, as it was filled
-// in, until they're signed out again.
+// in but for the passwords, until they're signed out again: they never wait
+// under another's session, and the form asks for them again.
 
 // Never leaves the person's own device: the token is in the URL.
 export const meta = () => [{ title: "Invitation · Caretook" }, { name: "robots", content: "noindex" }];
@@ -352,9 +353,16 @@ function SignUpForm({
 }) {
   const submitOnce = useSubmitOnce();
   const busy = useNavigation().state !== "idle";
+  const ref = useRef<HTMLFormElement>(null);
+  useLayoutEffect(() => {
+    if (!hidden) return;
+    for (const input of ref.current?.querySelectorAll<HTMLInputElement>('[type="password"]') ?? [])
+      input.value = "";
+  }, [hidden]);
   return (
     <>
       <Form
+        ref={ref}
         method="post"
         hidden={hidden}
         onSubmit={(event) => {
