@@ -49,10 +49,14 @@ const ROUND = doses(A, B, C);
 const gave = (of: typeof A, person: { userId: string } | { name: string }) =>
   entryMember(of.dose.id, "gave", person);
 
-const open = (fixtures: Fixtures = [], options: { role?: GroupRole; round?: Fixtures } = {}) =>
+const open = (
+  fixtures: Fixtures = [],
+  options: { role?: GroupRole; round?: Fixtures; height?: number } = {},
+) =>
   renderWithDevice({
     route: ROUTES,
     url: `${TIMELINE_URL}/pass/${LOG}/edit`,
+    ...(options.height && { height: options.height }),
     ...(options.role && { role: options.role }),
     fixtures: [MEMBERS, options.round ?? ROUND, fixtures],
   });
@@ -143,11 +147,10 @@ describe("Change", () => {
   });
 
   test("the one who gave every dose isn't offered again", async () => {
-    await open([gave(A, { userId: IVO.id }), gave(B, { userId: IVO.id })]);
+    // Tall enough that Change needs no scrolling to, which would close the list.
+    await open([gave(A, { userId: IVO.id }), gave(B, { userId: IVO.id })], { height: 2400 });
     await shows("Ivo Marsh");
     await openPicker();
-    // In both members' names.
-    await userEvent.keyboard("a");
     await expect.element(option("Rosa Delgado")).toBeVisible();
     expect(option("Ivo Marsh").query()).toBeNull();
   });
