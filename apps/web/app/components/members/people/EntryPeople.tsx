@@ -51,6 +51,9 @@ export function EntryPeople({
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<{ role: EntryMemberRole; person: EntryPerson } | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // Hidden as the role changes, what was open closes: the role back doesn't open it again.
+  if (!canWrite && adding) setAdding(null);
+  if (!canWrite && confirmOpen) setConfirmOpen(false);
   const choiceId = useId();
   const addButton = useRef<HTMLButtonElement>(null);
   // Picking or Escape puts focus back on Add once the picker has gone.
