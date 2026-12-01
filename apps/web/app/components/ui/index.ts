@@ -50,7 +50,7 @@ export { Badge } from "./Badge";
 export type { BadgeTone } from "./badgeClass";
 export { STATUS_TONE } from "./badgeClass";
 export { Page } from "./Page";
-export { ICON, ICON_LG, ICON_SM, LINK, TITLE_PAGE, TITLE_SECTION, TITLE_SUB } from "./styles";
+export { HIT_AREA, ICON, ICON_LG, ICON_SM, LINK, TITLE_PAGE, TITLE_SECTION, TITLE_SUB } from "./styles";
 export type { FieldKind } from "./fieldIds";
 export { Card } from "./Card";
 export { List, ListRow } from "./List";
