@@ -1,11 +1,15 @@
+const rowOf = (within: HTMLElement, key: string | undefined) =>
+  [...within.querySelectorAll<HTMLElement>("[data-sheet-row]")].find((el) => el.dataset.sheetRow === key);
+
+/** Whether the sheet's list shows that row. */
+export const hasRow = (within: HTMLElement, key: string) => !!rowOf(within, key);
+
 /**
  * Focus a control of one row of the sheet's list (`key`'s `data-sheet-row`),
  * else its ×, else the search's place.
  */
 export const focusRow = (within: HTMLElement, key: string | undefined, control: string) => {
-  const row = [...within.querySelectorAll<HTMLElement>("[data-sheet-row]")].find(
-    (el) => el.dataset.sheetRow === key,
-  );
+  const row = rowOf(within, key);
   const search = within.querySelector<HTMLElement>("[data-people-search]");
   const to =
     row?.querySelector<HTMLElement>(control) ??

@@ -67,6 +67,15 @@ export const entryMembers = defineNamespace("entryMembers", {
       remove: "Remove {{name}}",
       confirmTitle: "Remove “{{name}}”?",
     },
+    // The box above the list: anyone who can go on it.
+    search: {
+      label: "Add a member, provider or name",
+      providers: "Providers",
+      newProvider: "New provider",
+      addProvider: "Add “{{name}}” as a provider",
+      noMatch: "No one matches",
+      notSaved: "Couldn't save this entry, so nothing was linked.",
+    },
     // What one person does there: the button on their row, and the step it opens.
     roles: {
       button: "Role",

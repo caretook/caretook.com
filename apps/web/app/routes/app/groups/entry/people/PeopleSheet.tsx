@@ -12,7 +12,7 @@ import { personKey } from "./peopleList";
 import { PeopleTab } from "./PeopleTab";
 import { heldRoles } from "./roleChanges";
 import { RoleStep } from "./RoleStep";
-import { focusRow } from "./sheetFocus";
+import { focusRow, hasRow } from "./sheetFocus";
 
 type PeopleSheetProps = {
   entry: EntryOfPeople;
@@ -56,15 +56,27 @@ function OpenSheet({ entry, pending, ensureStored, needs = false, onClose }: Peo
   // They left the group meanwhile: they have an × alone.
   if (who && "userId" in who && !member) setStep(LIST);
 
-  // Back on the list, focus goes to the row whose roles these were.
+  // Back on the list, focus goes to the row whose roles these were. Someone just
+  // added has none until the write is read, so it waits on the search's place
+  // (the box would open its list), unless the user moves it.
   const list = useRef<HTMLDivElement>(null);
   const key = who && personKey(who);
   const lastKey = useRef<string | null>(null);
+  const awaited = useRef<string | null>(null);
   useLayoutEffect(() => {
     const from = lastKey.current;
     lastKey.current = key;
-    if (from && !key && list.current) focusRow(list.current, from, "[data-person-role]");
-  }, [key]);
+    const waitingFor = awaited.current;
+    awaited.current = null;
+    const within = list.current;
+    if (key || !within) return;
+    const place = within.querySelector<HTMLElement>("[data-people-search]");
+    const to = from ?? (document.activeElement === place ? waitingFor : null);
+    if (!to) return;
+    if (hasRow(within, to)) return focusRow(within, to, "[data-person-role]");
+    place?.focus();
+    awaited.current = to;
+  });
 
   const name = who && ("name" in who ? who.name : member?.name || t("person.unnamed"));
   const title = () => {
@@ -79,6 +91,7 @@ function OpenSheet({ entry, pending, ensureStored, needs = false, onClose }: Peo
           entry={entry}
           people={people}
           pending={pending}
+          ensureStored={ensureStored}
           onRoles={(someone) => setStep({ show: "roles", who: someone })}
         />
       </div>
