@@ -299,10 +299,13 @@ export const openAfterSave = (
 // The event draft: a provider event opens on the new-event page to finish
 // ---------------------------------------------------------------------------
 
-/** Whether a reading is an event with a provider (it can open as the draft). */
+/**
+ * Whether a reading is an event with a provider and no text (it can open as
+ * the draft). One with a text is written, and opens as any lone event.
+ */
 export const isDraftReading = (reading: QuickEntryReading) => {
   const [action, ...more] = reading.actions;
-  return !more.length && action?.type === "addEvent" && action.providerIds.length > 0;
+  return !more.length && action?.type === "addEvent" && action.providerIds.length > 0 && !action.text;
 };
 
 /** What a second new medication or provider in one line says: only one Add sheet can open. */
@@ -311,8 +314,8 @@ export const ONE_NEW_ITEM =
 
 /**
  * Marks the card that opens to finish (`buildCards` leaves it to this): the
- * first new medication or provider (its Add sheet), else the first event with
- * a provider (the new-event page). Any later new item is blocked (`ONE_NEW_ITEM`).
+ * first new medication or provider (its Add sheet), else the first event
+ * with a provider and no text (the new-event page). Any later new item is blocked (`ONE_NEW_ITEM`).
  */
 export const markDraft = (cards: QuickEntryCard[]): QuickEntryCard[] => {
   const newItem = cards.findIndex((c) => !!c.reading.newItem);
@@ -329,8 +332,8 @@ export const markDraft = (cards: QuickEntryCard[]): QuickEntryCard[] => {
 
 /**
  * What Save does with a line: the card that opens as the draft (or null),
- * and the rest, written as one batch. Only the first provider event opens;
- * any later one is written directly. Pure.
+ * and the rest, written as one batch. Only the first provider event without
+ * a text opens; any other is written directly. Pure.
  */
 export const draftCardOf = (cards: readonly QuickEntryCard[]) => {
   const draft = cards.find((c) => c.opensDraft) ?? null;

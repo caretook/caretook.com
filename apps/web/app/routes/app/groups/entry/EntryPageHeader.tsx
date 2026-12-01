@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import type { TitleState } from "./entryPage";
 import type { LiveEntry } from "./useLiveEntry";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import {
   CancelEventDialog,
   EntryActions,
@@ -46,6 +46,7 @@ export function EntryPageHeader({
   groupId,
   heading,
   title,
+  titleInput,
   pickDay,
   onPickTitle,
   editors,
@@ -54,6 +55,8 @@ export function EntryPageHeader({
   groupId: string;
   heading: string;
   title: TitleState;
+  /** The title input, for the page to focus too. */
+  titleInput: RefObject<HTMLInputElement | null>;
   /** Open the time chip first (`?when=pick`). */
   pickDay: boolean;
   /** A suggested title was chosen. */
@@ -75,7 +78,6 @@ export function EntryPageHeader({
   // Off the page once (the role changed), the time chip has had its arrival: it comes back closed.
   const [asksDay, setAsksDay] = useState(pickDay);
   if (asksDay && !canEditFields) setAsksDay(false);
-  const titleInput = useRef<HTMLInputElement>(null);
 
   return (
     <>
