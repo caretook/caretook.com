@@ -16,9 +16,10 @@ const failure = (e: unknown) => {
  * they last asked, and `ask`. Given `initial` (the server already loaded
  * it), it asks nothing until `ask`; otherwise it loads
  * `connector.myRequest` first (`askedAt` is undefined until then, and null
- * when they never asked or it couldn't load).
+ * when they never asked or it couldn't load). The calls name `forUser`:
+ * the server refuses them once the session is someone else's.
  */
-export const useAskOwners = (groupId: string, initial?: string | null) => {
+export const useAskOwners = (groupId: string, initial?: string | null, forUser?: string) => {
   const [askedAt, setAskedAt] = useState<string | null | undefined>(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,27 +27,27 @@ export const useAskOwners = (groupId: string, initial?: string | null) => {
   useEffect(() => {
     if (initial !== undefined) return;
     let live = true;
-    rpc.connector.myRequest({ groupId }).then(
+    rpc.connector.myRequest({ groupId }, { context: { forUser } }).then(
       (last) => live && setAskedAt(last?.requestedAt ?? null),
       () => live && setAskedAt(null),
     );
     return () => {
       live = false;
     };
-  }, [groupId, initial]);
+  }, [groupId, initial, forUser]);
 
   const ask = useCallback(async () => {
     setBusy(true);
     setError(null);
     try {
-      const request = await rpc.connector.requestEnable({ groupId });
+      const request = await rpc.connector.requestEnable({ groupId }, { context: { forUser } });
       setAskedAt(request.requestedAt);
     } catch (e) {
       setError(failure(e));
     } finally {
       setBusy(false);
     }
-  }, [groupId]);
+  }, [groupId, forUser]);
 
   return { askedAt, busy, error, ask };
 };
