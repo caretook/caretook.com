@@ -18,9 +18,9 @@ const CHANGES = {
     sentence: "Two-factor was turned off for your Caretook account.",
   },
   staffReset: {
-    subject: "Caretook staff reset your two-factor",
+    subject: "Caretook staff turned off your two-factor",
     sentence:
-      "The Caretook team reset two-factor for your account, so you were signed out everywhere and signing in no longer asks for a code.",
+      "The Caretook team turned off two-factor for your account and signed out every device, so signing in no longer asks for a code.",
   },
 } as const;
 
@@ -42,7 +42,8 @@ export const twoFactorChanged = defineNotification({
           <Paragraph>{sentence}</Paragraph>
           <ButtonLink href={link("/app/settings/account")}>Open account settings</ButtonLink>
           <Muted>
-            If this wasn't you, or you didn't expect it, write to {data.supportEmail} and we'll look into it.
+            If this wasn't you, or you didn't expect it, change your password and write to {data.supportEmail}{" "}
+            so we can look into it.
           </Muted>
         </EmailLayout>
       ),
