@@ -1,13 +1,13 @@
 // The brake list and the quarantine, and the real Vitest setup that skips what
 // the quarantine names: by default, and the other way round under
-// CARETOOK_QUARANTINE=run.
+// CARETOOK_QUARANTINE=run. A file in RISA_QUARANTINE_RUN runs its listed tests.
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   globToRegExp,
@@ -16,6 +16,7 @@ import {
   parseBrakeList,
   parseQuarantine,
   namesTest,
+  quarantineRunFiles,
   readLists,
   skipsTest,
   staleEntries,
@@ -91,6 +92,38 @@ describe("the quarantine", () => {
     expect(skipsTest([entry], entry.file, entry.name, "run")).toBe(false);
     expect(skipsTest([entry], entry.file, "another", "run")).toBe(true);
   });
+
+  it("runs a named file's listed tests, and leaves other files' skipped", () => {
+    const other = { ...entry, file: "a/c.test.ts" };
+    const skips = (/** @type {string} */ file, /** @type {string} */ name = entry.name) =>
+      skipsTest([entry, other], file, name, "", [entry.file]);
+    expect(skips(entry.file)).toBe(false);
+    expect(skips(`/repo/${entry.file}`)).toBe(false);
+    expect(skips(entry.file, "another")).toBe(false);
+    expect(skips(other.file)).toBe(true);
+    expect(skips(`/repo/${other.file}`)).toBe(true);
+    // A name is the whole repo-relative path, not the end of one.
+    expect(skipsTest([entry], entry.file, entry.name, "", ["b.test.ts"])).toBe(true);
+  });
+
+  it("ignores the named files under CARETOOK_QUARANTINE=run", () => {
+    expect(skipsTest([entry], entry.file, entry.name, "run", [entry.file])).toBe(false);
+    expect(skipsTest([entry], entry.file, "another", "run", [entry.file])).toBe(true);
+  });
+
+  it("reads RISA_QUARANTINE_RUN's files: none when empty or unset", () => {
+    expect(quarantineRunFiles({ RISA_QUARANTINE_RUN: "a/b.test.ts  a/c.test.ts " })).toEqual([
+      "a/b.test.ts",
+      "a/c.test.ts",
+    ]);
+    expect(quarantineRunFiles({ RISA_QUARANTINE_RUN: "a/b.test.ts", CI: "" })).toEqual(["a/b.test.ts"]);
+    expect(quarantineRunFiles({ RISA_QUARANTINE_RUN: " " })).toEqual([]);
+    expect(quarantineRunFiles({})).toEqual([]);
+  });
+
+  it("ignores RISA_QUARANTINE_RUN in CI", () => {
+    expect(quarantineRunFiles({ RISA_QUARANTINE_RUN: "a/b.test.ts", CI: "true" })).toEqual([]);
+  });
 });
 
 describe("stale entries", () => {
@@ -156,18 +189,21 @@ describe("the Vitest setup", () => {
   );
   writeFileSync(
     join(dir, "vitest.config.mjs"),
-    `export default { test: {
+    `import { quarantineRunFiles } from ${JSON.stringify(join(root, "scripts/ci/lists.mjs"))};
+export default { test: {
   root: ${JSON.stringify(dir)},
   globals: true,
   include: ["fixture.test.mjs"],
   setupFiles: [${JSON.stringify(join(root, "scripts/ci/quarantine-setup.mjs"))}],
-  provide: { caretookQuarantine: { entries: [{ file: "fixture.test.mjs", name: "suite listed", item: "B-1" }], mode: process.env.CARETOOK_QUARANTINE ?? "" } },
+  provide: { caretookQuarantine: { entries: [{ file: "fixture.test.mjs", name: "suite listed", item: "B-1" }], mode: process.env.CARETOOK_QUARANTINE ?? "", runFiles: quarantineRunFiles() } },
 } };
 `,
   );
 
-  const run = (/** @type {string} */ mode) => {
-    const out = join(dir, `out-${mode || "default"}.json`);
+  let runs = 0;
+  // CI unset and no named files unless `env` says so, wherever this file itself runs.
+  const run = (/** @type {string} */ mode, /** @type {Record<string, string>} */ env = {}) => {
+    const out = join(dir, `out-${++runs}.json`);
     const r = spawnSync(
       "pnpm",
       [
@@ -179,7 +215,11 @@ describe("the Vitest setup", () => {
         "--reporter=json",
         `--outputFile=${out}`,
       ],
-      { cwd: root, encoding: "utf8", env: { ...process.env, CARETOOK_QUARANTINE: mode } },
+      {
+        cwd: root,
+        encoding: "utf8",
+        env: { ...process.env, CI: "", RISA_QUARANTINE_RUN: "", CARETOOK_QUARANTINE: mode, ...env },
+      },
     );
     const report = JSON.parse(readFileSync(out, "utf8"));
     const statuses = Object.fromEntries(
@@ -201,6 +241,31 @@ describe("the Vitest setup", () => {
     expect(statuses["suite listed"]).toBe("failed");
     expect(statuses["suite other"]).not.toBe("passed");
   }, 60_000);
+
+  it("runs a listed test of a file named in RISA_QUARANTINE_RUN, beside the others", () => {
+    const { code, statuses } = run("", { RISA_QUARANTINE_RUN: "x.test.mjs fixture.test.mjs" });
+    expect(code).not.toBe(0);
+    expect(statuses["suite listed"]).toBe("failed");
+    expect(statuses["suite other"]).toBe("passed");
+  }, 60_000);
+
+  describe("in the real config", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    });
+
+    it("is handed RISA_QUARANTINE_RUN's files in every project", async () => {
+      vi.stubEnv("CI", "");
+      vi.stubEnv("RISA_QUARANTINE_RUN", "a/b.test.ts");
+      vi.resetModules();
+      const { default: config } = await import("../../vitest.config.ts");
+      const { projects } = /** @type {any} */ (config).test;
+      expect(projects.length).toBeGreaterThan(0);
+      for (const { test } of projects)
+        expect(test.provide.caretookQuarantine.runFiles, test.name).toEqual(["a/b.test.ts"]);
+    });
+  });
 
   it("is in every project of the real config, so a local check skips them too", () => {
     const text = readFileSync(join(root, "vitest.config.ts"), "utf8");
