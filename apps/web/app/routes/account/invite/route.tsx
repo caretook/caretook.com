@@ -279,11 +279,11 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
       title={
         !view
           ? "Invitation"
-          : !open
+          : view.view === "closed"
             ? view.title
             : wrongAccount
               ? "This invitation is for another email address"
-              : inviteTitle(open.invite)
+              : inviteTitle(view.invite)
       }
     >
       {view?.view === "closed" && (
