@@ -31,7 +31,7 @@ const stored = () => JSON.parse(localStorage.getItem(KEY) ?? "null") as unknown;
 const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
 const box = () => page.getByRole("textbox", { name: "What happened?" });
-const ask = () => page.getByRole("button", { name: QUICK_TIPS });
+const ask = () => page.getByRole("button", { name: QUICK_TIPS, exact: false });
 const panel = () => document.querySelector<HTMLElement>("[data-quick-tips-panel]");
 const tips = async () => page.elementLocator(await found(panel));
 const closeX = async () => (await tips()).getByRole("button", { name: "Close", exact: true });

@@ -29,7 +29,7 @@ const TIPS = "[data-quick-tips-panel]";
 
 const dialog = () => page.getByRole("dialog", { name: "Jot" });
 const box = () => page.getByRole("textbox", { name: "What happened?" });
-const ask = () => page.getByRole("button", { name: QUICK_TIPS });
+const ask = () => page.getByRole("button", { name: QUICK_TIPS, exact: false });
 const tips = () => document.querySelector<HTMLElement>(TIPS);
 const sheet = () => found(() => document.querySelector<HTMLElement>("[data-sheet=panel]"));
 const focused = () => document.activeElement === box().element();
@@ -111,7 +111,7 @@ describe("the ? in the sheet's header", () => {
     expect(i.left - t.right).toBeLessThanOrEqual(6);
     expect(Math.abs((q.top + q.bottom) / 2 - (c.top + c.bottom) / 2)).toBeLessThanOrEqual(1);
     expect(q.bottom).toBeLessThanOrEqual(rect(box().element()).top);
-    expect(page.getByRole("button", { name: QUICK_TIPS }).elements()).toHaveLength(1);
+    expect(page.getByRole("button", { name: QUICK_TIPS, exact: false }).elements()).toHaveLength(1);
     expect(document.querySelector("[data-quick-help]")).toBeNull();
 
     await userEvent.click(ask());
