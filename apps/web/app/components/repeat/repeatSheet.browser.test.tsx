@@ -77,4 +77,26 @@ describe("the repeat sheet's guard", () => {
     expect(asked()).toBe(false);
     expect(document.querySelector("[data-done]")?.textContent).toContain("FREQ=DAILY");
   });
+
+  test("a press on Done while the choice can't be saved keeps the sheet, and the focus", async () => {
+    await renderInRouter(
+      <Harness initial={{ ...defaultChoice(STARTS_ON), preset: "weekly", weekdays: [] }} />,
+    );
+    const done = page.getByRole("button", { name: "Done" });
+    await expect.element(done).toHaveAttribute("aria-disabled", "true");
+    const el = done.element() as HTMLButtonElement;
+    el.focus();
+    let presses = 0;
+    el.addEventListener("click", () => presses++);
+    // A real press, not waiting for the button to be enabled.
+    await userEvent.click(done, { force: true });
+    expect(presses).toBe(1);
+    expect(document.activeElement).toBe(el);
+    expect(sheet()).not.toBeNull();
+    expect(document.querySelector("[data-done]")?.textContent).toBe("");
+    // Still the sheet that answers: a choice that can be saved is kept.
+    await userEvent.selectOptions(repeat(), "daily");
+    await userEvent.click(done);
+    await expect.poll(() => document.querySelector("[data-done]")?.textContent).toContain("FREQ=DAILY");
+  });
 });
