@@ -4,7 +4,7 @@ import type { Route } from "./+types/route";
 
 import { newCareGroupZSchema } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Form, Link, redirect, useNavigation, useRevalidator } from "react-router";
 import { NewGroupFields, newGroupFromForm } from "~/components/groups";
 import { Button, CheckField, Field, LINK } from "~/components/ui/plain";
@@ -246,14 +246,17 @@ function JoinForm({
   const error = actionData?.keepForm && !asked ? authMessages.offline : actionData?.error;
   const covered = cover !== null;
   const { revalidate } = useRevalidator();
-  useEffect(() => {
-    if (!covered) return;
+  // Watched from the refusal on, while the page finds out who is signed in too. A layout effect: in place
+  // as soon as the cover shows, so coming back then isn't missed, which would leave the cover up.
+  const watching = covered || (busy && !!actionData?.keepForm);
+  useLayoutEffect(() => {
+    if (!watching) return;
     const onVisible = () => {
       if (document.visibilityState === "visible") void revalidate();
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [covered, revalidate]);
+  }, [watching, revalidate]);
   const issue = (path: string) => actionData?.issues.find((i) => i.path === path)?.message;
   const groupIssues = (actionData?.issues ?? [])
     .filter((i) => i.path.startsWith("group."))

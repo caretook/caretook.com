@@ -1,6 +1,6 @@
 import type { DeviceRoute } from "../../../../test/device";
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { apiCalls, refusal } from "../../../../test/api";
 import { renderWithDevice } from "../../../../test/device";
@@ -306,6 +306,51 @@ describe("Create care group on a stale tab, someone signed in since the page was
     await create();
     await expect.poll(opened.device.location).toBe("/verify-email?email=rose.example%40example.com");
     expect(opened.calls.of("accessCode.signUp")).toHaveLength(1);
+  });
+
+  test("back the moment the page says who is signed in: it's heard, and the form is as it was", async () => {
+    const opened = await filled();
+    opened.world.session = () => sessionOf(OTHER_USER);
+    let heard = 0;
+    // Runs right after the commit that covers the form, before anything React leaves for later.
+    const seen = new MutationObserver(() => {
+      if (heard || !document.querySelector("[data-join-form][hidden]")) return;
+      heard++;
+      opened.world.session = () => null;
+      comeBack();
+    });
+    onTestFinished(() => seen.disconnect());
+    seen.observe(document.body, { childList: true, subtree: true, attributes: true });
+    await create();
+    await expect.poll(() => heard).toBe(1);
+    await asTyped();
+    nothingMade(opened);
+  });
+
+  test("back while the page is still finding out who is signed in: it asks again, and the form is as it was", async () => {
+    const opened = await filled();
+    let asked = 0;
+    let answer: (session: unknown) => void = () => undefined;
+    // The action's question is answered; the reload's waits.
+    opened.world.session = () => {
+      asked++;
+      if (asked === 1) return sessionOf(OTHER_USER);
+      if (asked === 2) return new Promise((resolve) => (answer = resolve));
+      return null;
+    };
+    await create();
+    await expect.poll(() => asked).toBe(2);
+    // The reload asks before React shows the refusal, and that changes nothing to wait on: come back until heard.
+    await expect
+      .poll(() => {
+        comeBack();
+        return asked;
+      })
+      .toBeGreaterThan(2);
+    answer(sessionOf(OTHER_USER));
+    await asTyped();
+    expect(page.getByText(OTHER_USER.email).query()).toBeNull();
+    nothingMade(opened);
   });
 
   test("the code unreachable on the way back: Try again, and then the form as it was", async () => {
