@@ -46,10 +46,17 @@ const otherGroup = [
   fx.note({ groupId: OTHER_GROUP }),
 ];
 
-/** What this device knows: the account's settings (`dismissed`: the welcome's), as the server has answered. */
+/**
+ * What this device knows: the account's settings (`dismissed`: the
+ * welcome's; else its page was opened), as the server has answered.
+ */
 const settingsKnown = ({ dismissed = true } = {}) => {
   if (dismissed) dismissWelcomeInSettings();
-  else localStorage.setItem(`caretook:settings:${TEST_USER.id}`, "{}");
+  else
+    localStorage.setItem(
+      `caretook:settings:${TEST_USER.id}`,
+      JSON.stringify({ groupSetup: { [TEST_GROUP.id]: { opened: true } } }),
+    );
   localStorage.setItem(`caretook:settings:${TEST_USER.id}:known`, "true");
 };
 

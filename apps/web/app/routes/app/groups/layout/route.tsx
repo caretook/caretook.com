@@ -28,9 +28,10 @@ import { useSetupNudges } from "./useSetupNudges";
 // by `EasyRoleRedirect` when the role arrives by sync while they're on one.
 //
 // The person who sets the group up is sent to its setup pages on their first
-// open of it, from any group page (`setupRedirect`). They get its setup
-// nudges here, and other members theirs by role, over every group page but
-// the setup pages (`useSetupNudges`).
+// open of it, from any group page, and a member who just joined to the
+// welcome page (`setupRedirect`). They get its setup nudges here, and other
+// members theirs by role, over every group page but the setup and welcome
+// pages (`useSetupNudges`).
 //
 // The quick entry sheet is mounted here, once, for every group page; the
 // frame's header button opens it (`openQuickEntry`). So is the toast for a
