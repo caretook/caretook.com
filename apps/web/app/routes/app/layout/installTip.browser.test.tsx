@@ -1,0 +1,273 @@
+import type { DeviceRoute } from "../../../../test/device";
+
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { Link } from "react-router";
+import { frame } from "@caretook/data/i18n";
+import { queue } from "~/components/ui/toastQueue";
+import { appUrls } from "~/lib/app-shell/appUrls";
+import { resetInstall, watchInstall } from "~/lib/app-shell/install";
+import { installListeners } from "~/lib/app-shell/installWatch";
+import { cacheSettings } from "~/lib/app-shell/me";
+import { textOf } from "~/lib/i18n/text";
+import { renderWithDevice } from "../../../../test/device";
+import { TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
+import { found } from "../../../../test/found";
+import { getByCss } from "../../../../test/locators";
+import { forgetInstallTip } from "./useInstallTip";
+
+// The install tip, in the real frame on a phone: when the device's way and the
+// settings show it, and what each of its buttons does. The pages are stand-ins.
+
+const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)";
+const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8)";
+const COMPUTER = "Mozilla/5.0 (X11; Linux x86_64)";
+const TIMELINE = appUrls.timeline(TEST_GROUP.id);
+const SETUP = appUrls.setup(TEST_GROUP.id, "profile");
+const WELCOME = appUrls.welcome(TEST_GROUP.id);
+const CACHE = `caretook:settings:${TEST_USER.id}`;
+const KNOWN = `${CACHE}:known`;
+const DISMISSED = `${CACHE}:install-tip`;
+
+/** A stand-in at every group path, with a link to each page the tests go to. */
+const PAGES: DeviceRoute = {
+  path: "/app/groups/:groupId/*",
+  id: "pages",
+  module: {
+    default: () => (
+      <>
+        <Link to={TIMELINE} data-go="timeline">
+          To the timeline
+        </Link>
+        <Link to={SETUP} data-go="setup">
+          To setup
+        </Link>
+      </>
+    ),
+  },
+};
+
+/** This device's browser; the pointer is a finger, as on a phone. */
+const device = (userAgent: string) =>
+  Object.defineProperty(navigator, "userAgent", { configurable: true, get: () => userAgent });
+
+/** The browser's install prompt, offered. */
+const offerPrompt = () => {
+  const prompt = vi.fn(() => Promise.resolve());
+  const userChoice = new Promise<never>(() => undefined);
+  window.dispatchEvent(Object.assign(new Event("beforeinstallprompt"), { prompt, userChoice }));
+  return prompt;
+};
+
+const open = async (url: string = TIMELINE) => {
+  const opened = await renderWithDevice({ route: PAGES, url, frame: true });
+  // The tip's code is a chunk of its own: it listens for the device's way once it runs.
+  await expect.poll(() => installListeners.size).toBe(1);
+  return opened;
+};
+
+const tip = (way?: "prompt" | "ios") =>
+  getByCss(`[role=alertdialog]${way ? `[data-install-tip="${way}"]` : "[data-install-tip]"}`);
+/** Tips queued, shown or not yet drawn: none once the hook has run means none will show. */
+const tips = () => queue.visibleToasts.filter(({ content }) => content.data?.["data-install-tip"]);
+const button = (key: "install" | "never") =>
+  tip().getByRole("button", { name: textOf(frame)(`install.${key}`), exact: true });
+const pressX = () => userEvent.click(tip().getByRole("button", { name: "Dismiss", exact: true }));
+const go = (to: "timeline" | "setup") => userEvent.click(getByCss(`[data-go="${to}"]`));
+const pending = () =>
+  JSON.parse(localStorage.getItem(`caretook:settings-pending:${TEST_USER.id}`) ?? "null") as unknown;
+
+let stopWatching = () => {};
+
+beforeEach(() => {
+  localStorage.clear();
+  forgetInstallTip();
+  localStorage.setItem(CACHE, "{}");
+  localStorage.setItem(KNOWN, "true");
+  const media = window.matchMedia.bind(window);
+  vi.spyOn(window, "matchMedia").mockImplementation((q) =>
+    q.includes("pointer: coarse") ? { ...media(q), matches: true } : media(q),
+  );
+  stopWatching = watchInstall(window);
+});
+afterEach(() => {
+  stopWatching();
+  resetInstall();
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(navigator, "userAgent");
+});
+
+describe("shows", () => {
+  test("for the browser's prompt, with Install and Never", async () => {
+    device(ANDROID);
+    offerPrompt();
+    await open();
+    await expect.element(tip("prompt")).toBeVisible();
+    await expect.element(button("install")).toBeVisible();
+    await expect.element(button("never")).toBeVisible();
+  });
+
+  test("for iOS, with Never and no Install", async () => {
+    device(IPHONE);
+    await open();
+    await expect.element(tip("ios")).toBeVisible();
+    await expect.element(button("never")).toBeVisible();
+    expect(button("install").elements()).toEqual([]);
+  });
+});
+
+// Each shows once what kept it away has changed, so it was that.
+describe("doesn't show", () => {
+  test("on a device that can't install", async () => {
+    device(COMPUTER);
+    await open();
+    expect(tips()).toEqual([]);
+    device(IPHONE);
+    resetInstall();
+    await expect.element(tip("ios")).toBeVisible();
+  });
+
+  test("for a browser with only its menu", async () => {
+    device(ANDROID);
+    await open();
+    expect(tips()).toEqual([]);
+    offerPrompt();
+    await expect.element(tip("prompt")).toBeVisible();
+  });
+
+  test("before the settings are known", async () => {
+    device(IPHONE);
+    localStorage.removeItem(KNOWN);
+    await open();
+    expect(tips()).toEqual([]);
+    localStorage.setItem(KNOWN, "true");
+    cacheSettings(TEST_USER.id, { easyMode: "easy" });
+    await expect.element(tip()).toBeVisible();
+  });
+
+  test("once the account has said never", async () => {
+    device(IPHONE);
+    localStorage.setItem(CACHE, JSON.stringify({ installTip: "never" }));
+    await open();
+    expect(tips()).toEqual([]);
+    cacheSettings(TEST_USER.id, { installTip: undefined });
+    await expect.element(tip()).toBeVisible();
+  });
+
+  test.each([SETUP, WELCOME])("on %s", async (url) => {
+    device(IPHONE);
+    await open(url);
+    expect(tips()).toEqual([]);
+    await go("timeline");
+    await expect.element(tip()).toBeVisible();
+  });
+});
+
+describe("goes", () => {
+  test("over a setup page, and comes back after it", async () => {
+    device(IPHONE);
+    await open();
+    await expect.element(tip()).toBeVisible();
+    await go("setup");
+    await expect.element(tip()).not.toBeInTheDocument();
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
+    await go("timeline");
+    await expect.element(tip()).toBeVisible();
+  });
+
+  test("once the app is installed, without counting as dismissed", async () => {
+    device(ANDROID);
+    offerPrompt();
+    await open();
+    await expect.element(tip()).toBeVisible();
+    window.dispatchEvent(new Event("appinstalled"));
+    await expect.element(tip()).not.toBeInTheDocument();
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
+  });
+
+  test("when never is said on another device", async () => {
+    device(IPHONE);
+    await open();
+    await expect.element(tip()).toBeVisible();
+    cacheSettings(TEST_USER.id, { installTip: "never" });
+    await expect.element(tip()).not.toBeInTheDocument();
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
+  });
+});
+
+describe("its buttons", () => {
+  test("Install calls the prompt, and isn't a dismissal", async () => {
+    device(ANDROID);
+    const prompt = offerPrompt();
+    await open();
+    await userEvent.click(button("install"));
+    expect(prompt).toHaveBeenCalledOnce();
+    await expect.element(tip()).not.toBeInTheDocument();
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
+  });
+
+  test("Never is pending in the settings", async () => {
+    device(IPHONE);
+    await open();
+    await userEvent.click(button("never"));
+    await expect.poll(pending).toEqual({ installTip: "never" });
+    await expect.element(tip()).not.toBeInTheDocument();
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
+  });
+
+  test("the x keeps it away on a remount, until the key is cleared", async () => {
+    device(IPHONE);
+    const first = await open();
+    await pressX();
+    await expect.poll(() => localStorage.getItem(DISMISSED)).not.toBeNull();
+    expect(pending()).toBeNull();
+    await first.screen.unmount();
+    const second = await open();
+    expect(tips()).toEqual([]);
+    await second.screen.unmount();
+    localStorage.removeItem(DISMISSED);
+    await open();
+    await expect.element(tip()).toBeVisible();
+  });
+
+  test("an x pressed just before leaving for a setup page still counts", async () => {
+    device(IPHONE);
+    await open();
+    const x = await found(() => tip().getByRole("button", { name: "Dismiss", exact: true }).element());
+    const link = await found(() => document.querySelector<HTMLElement>('[data-go="setup"]'));
+    (x as HTMLElement).click();
+    link.click();
+    await expect.element(tip()).not.toBeInTheDocument();
+    await expect.poll(() => localStorage.getItem(DISMISSED)).not.toBeNull();
+  });
+
+  test("the x holds on this page when storage refuses it", async () => {
+    device(IPHONE);
+    const set = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (key === DISMISSED) throw new DOMException("full", "QuotaExceededError");
+      set.call(this, key, value);
+    });
+    const first = await open();
+    await pressX();
+    await expect.element(tip()).not.toBeInTheDocument();
+    await first.screen.unmount();
+    await open();
+    expect(tips()).toEqual([]);
+  });
+});
+
+test.each([appUrls.setupInstall(TEST_GROUP.id), appUrls.welcomeInstall(TEST_GROUP.id)])(
+  "opening %s counts as seen",
+  async (url) => {
+    device(IPHONE);
+    const opened = await open(url);
+    expect(tips()).toEqual([]);
+    expect(localStorage.getItem(DISMISSED)).not.toBeNull();
+    await go("timeline");
+    await expect.poll(opened.location).toBe(TIMELINE);
+    await opened.settle();
+    expect(tips()).toEqual([]);
+    await expect.element(page.getByRole("link", { name: "To setup" })).toBeVisible();
+  },
+);
