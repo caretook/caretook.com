@@ -62,7 +62,11 @@ static() {
   pnpm typegen
   begin static
   local names=(typecheck lint format) pids=() i code=0 failed=""
-  pnpm --filter './apps/*' --filter './packages/*' exec tsc > "$work/typecheck.log" 2>&1 & pids+=($!)
+  # Every failing package's errors in one run: --no-bail alone still skips the packages
+  # that depend on a failed one; --no-sort drops that order (tsc reads sources, not builds).
+  # --no-reporter-hide-prefix names each line's package (exec hides it by default).
+  pnpm --filter './apps/*' --filter './packages/*' --no-bail --no-sort --no-reporter-hide-prefix \
+    exec tsc > "$work/typecheck.log" 2>&1 & pids+=($!)
   # Type-aware ESLint sits at Node's default heap limit (about 4 GB), as in ci.yml.
   NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=6144" \
     pnpm exec eslint . > "$work/lint.log" 2>&1 & pids+=($!)
