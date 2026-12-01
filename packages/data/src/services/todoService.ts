@@ -632,9 +632,9 @@ export const update = (ctx: ServiceContext, id: string, input: TodoUpdateInput) 
     const parent = writer ? await liveParentOf(tx, existing.parentId) : null;
     if (isError(parent)) return parent;
     const content = parent ? { ...edited, ...clampDue(edited, parent) } : edited;
-    // A new rule or due day moves the anchor; no rule clears all three.
     const reassigned =
       content.assigneeId !== existing.assigneeId || content.assigneeName !== existing.assigneeName;
+    // A new rule or due day moves the anchor; no rule clears all three.
     const written = await write(ctx, tx, id, {
       ...content,
       ...repeatColumnsFor(id, existing, content),
