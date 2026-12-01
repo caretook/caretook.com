@@ -463,7 +463,6 @@ describe("a first connect whose commit's answer is lost", () => {
       const { who, groupId, otherGroupId } = await doubt("never");
       const before = await statesOf(who);
       expect(before).toHaveLength(1);
-      vi.mocked(pg.Client.prototype.query).mockRestore();
       const made = await connect(who, groupId, OTHER);
       expect(made).toMatchObject({ disconnectedAt: null, lastError: null });
       expect(await statesOf(who)).toEqual(before);
