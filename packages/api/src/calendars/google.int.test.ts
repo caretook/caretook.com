@@ -149,6 +149,14 @@ describe("/api/google/callback", () => {
     expect(google.calendars().map((c) => c.summary)).toEqual(["Caretook: Pat Example"]);
   });
 
+  it("says so when it's another Google account than the one connected", async () => {
+    const { owner, group } = await setup();
+    await connectThroughRoutes(owner.ctx.authUser, group.id);
+    const res = await connectThroughRoutes(owner.ctx.authUser, group.id, "1//fake-other-account");
+    expect(location(res)).toBe(`/app/groups/${group.id}/settings/calendar?google=otherAccount`);
+    expect(google.calendars()).toHaveLength(1);
+  });
+
   it("refuses an unknown, someone else's or an expired state", async () => {
     const { owner, viewer, group } = await setup();
     const code = google.grant();

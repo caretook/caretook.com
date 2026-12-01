@@ -63,7 +63,9 @@ afterAll(() => {
   setCalendarBackgroundRunner(null);
   setGoogleCalendarClient(undefined);
 });
-beforeEach(() => {
+beforeEach(async () => {
+  // The sweep takes every member's rows, so each test starts with none.
+  await getDb().delete(googleEndedAccessSchema);
   google = fakeGoogleCalendar();
   setGoogleCalendarClient(google);
   pending = [];
@@ -104,15 +106,16 @@ const setup = async () => {
   return { owner, caretaker, viewer, group, recipient, appointment, todo };
 };
 
-/** Connect `who` through the whole flow (start, consent at the fake, complete). */
+/** Connect `who` through the whole flow (start, consent at the fake, complete). A reconnect names its `account`. */
 const connect = async (
   who: { ctx: { authUser: { id: string } } },
   groupId: string,
   refreshToken?: string,
+  account?: string,
 ) => {
   const started = ok(await googleConnectionService.start(who.ctx as never, groupId));
   const state = new URL(started.url).searchParams.get("state")!;
-  const code = google.grant(refreshToken ? { refreshToken } : {});
+  const code = google.grant({ refreshToken, account });
   const done = ok(await googleConnectionService.complete(who.ctx as never, { code, state }));
   await settled();
   const [row] = await getDb()
@@ -478,7 +481,7 @@ describe("pushing", () => {
 
   it("records a refused token (Reconnect Google) and stops pushing until reconnected", async () => {
     const { owner, group, appointment } = await setup();
-    const conn = await connect(owner, group.id, "1//fake-refresh-to-revoke");
+    const conn = await connect(owner, group.id, "1//fake-refresh-to-revoke", "pat");
     google.revokeAccess("1//fake-refresh-to-revoke");
     ok(await timelineEntryService.update(owner.ctx, appointment.id, { title: "Dialysis, moved" }));
     await settled();
@@ -487,7 +490,7 @@ describe("pushing", () => {
       error: "revoked",
     });
     // Reconnecting keeps the calendar, clears the error and pushes again.
-    const again = await connect(owner, group.id);
+    const again = await connect(owner, group.id, undefined, "pat");
     expect(again.id).toBe(conn.id);
     expect(again.calendarId).toBe(conn.calendarId);
     expect(again.lastError).toBeNull();
@@ -1052,11 +1055,11 @@ describe("connecting while something else changes it", () => {
   type Who = Awaited<ReturnType<typeof setup>>["caretaker"];
 
   /** Consent given at the fake: what the callback gets. */
-  const consent = async (who: Who, groupId: string, refreshToken = NEW) => {
+  const consent = async (who: Who, groupId: string, refreshToken = NEW, account?: string) => {
     const started = ok(await googleConnectionService.start(who.ctx, groupId));
     return {
       state: new URL(started.url).searchParams.get("state")!,
-      code: google.grant({ refreshToken }),
+      code: google.grant({ refreshToken, account }),
     };
   };
   /**
@@ -1127,18 +1130,24 @@ describe("connecting while something else changes it", () => {
     ["exchangeCode", "leaves", "googleConnectionService:notMember"],
     ["refresh", "leaves", "googleConnectionService:notMember"],
   ] as const)(
-    "refuses a reconnect when, during %s, its member %s, and revokes both tokens",
+    "refuses a reconnect when, during %s, its member %s, and revokes both tokens once it ended",
     async (method, how, code) => {
       const { caretaker, group } = await setup();
-      const conn = await connect(caretaker, group.id, OLD);
-      const back = await consent(caretaker, group.id);
-      const client = actingIn(method, async () => ok(await ends[how](caretaker, group.id)));
+      const conn = await connect(caretaker, group.id, OLD, "pat");
+      const back = await consent(caretaker, group.id, NEW, "pat");
+      const client = actingIn(method, async () => {
+        ok(await ends[how](caretaker, group.id));
+        await settled();
+        expect(google.revoked()).toEqual([]);
+      });
       const done = await googleConnectionService.complete(caretaker.ctx, back, { client });
       await settled();
       expect(await heldTokens(caretaker, group.id)).toEqual([]);
       expect(await liveOf(caretaker, group.id)).toEqual([]);
       expect(await jobsOf(conn)).toEqual([]);
-      expect(google.revoked().sort()).toEqual([NEW, OLD]);
+      expect(google.revoked()).toEqual([NEW]);
+      ok(await googleCleanupService.runFor(caretaker.user.id));
+      expect(google.revoked()).toEqual([NEW, OLD]);
       expect(isError(done) && done.code).toBe(code);
     },
   );
@@ -1167,8 +1176,8 @@ describe("connecting while something else changes it", () => {
     "revokes the token a reconnect just stored when its member %s",
     async (how) => {
       const { caretaker, group } = await setup();
-      await connect(caretaker, group.id, OLD);
-      const back = await consent(caretaker, group.id);
+      await connect(caretaker, group.id, OLD, "pat");
+      const back = await consent(caretaker, group.id, NEW, "pat");
       const held = heldUntilWaitedFor((tx) =>
         googleConnectionService.complete({ ...caretaker.ctx, tx }, back),
       );
@@ -1191,8 +1200,8 @@ describe("connecting while something else changes it", () => {
 
   it("leaves the token a reconnect replaces alone at Google: revoking it would end the new one too", async () => {
     const { caretaker, group } = await setup();
-    const conn = await connect(caretaker, group.id, OLD);
-    const again = await connect(caretaker, group.id, NEW);
+    const conn = await connect(caretaker, group.id, OLD, "pat");
+    const again = await connect(caretaker, group.id, NEW, "pat");
     expect(again.id).toBe(conn.id);
     expect(await heldTokens(caretaker, group.id)).toEqual([NEW]);
     expect(google.revoked()).toEqual([]);
@@ -1231,9 +1240,11 @@ describe("connecting while something else changes it", () => {
 
   it("keeps the later token of two reconnects at once", async () => {
     const { caretaker, group } = await setup();
-    const conn = await connect(caretaker, group.id, OLD);
-    const back = await consent(caretaker, group.id);
-    const client = actingIn("exchangeCode", () => connect(caretaker, group.id, "1//fake-refresh-between"));
+    const conn = await connect(caretaker, group.id, OLD, "pat");
+    const back = await consent(caretaker, group.id, NEW, "pat");
+    const client = actingIn("exchangeCode", () =>
+      connect(caretaker, group.id, "1//fake-refresh-between", "pat"),
+    );
     ok(await googleConnectionService.complete(caretaker.ctx, back, { client }));
     await settled();
     expect((await liveOf(caretaker, group.id)).map((row) => row.id)).toEqual([conn.id]);

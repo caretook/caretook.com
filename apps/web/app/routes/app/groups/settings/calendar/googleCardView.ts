@@ -32,6 +32,10 @@ export const GOOGLE_OUTCOME_TEXT: Record<string, { tone: "success" | "error"; te
   expired: { tone: "error", text: "That Google sign-in expired. Try Connect again." },
   denied: { tone: "error", text: "Google Calendar wasn't connected: access wasn't given." },
   unavailable: { tone: "error", text: GOOGLE_UNAVAILABLE },
+  otherAccount: {
+    tone: "error",
+    text: "That Google account isn't the one connected here, or its calendar is gone. Disconnect, then connect again.",
+  },
   failed: { tone: "error", text: "Couldn't connect Google Calendar. Try again." },
 };
 

@@ -56,6 +56,8 @@ export default {
         badState: "Ese inicio de sesión de Google venció o no es tuyo. Intenta conectar de nuevo.",
         notConnected: "Google Calendar no está conectado para este grupo",
         noRefreshToken: "Google no le dio a Caretook acceso permanente. Intenta conectar de nuevo.",
+        otherAccount:
+          "Esa cuenta de Google no es la que está conectada aquí, o su calendario ya no existe. Desconecta y vuelve a conectar.",
       },
       careGroupService: {
         notFound: "No encontramos el grupo de cuidado",
