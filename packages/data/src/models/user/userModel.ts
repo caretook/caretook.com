@@ -117,12 +117,13 @@ export const getByEmail = async (email: string, args: QueryCommonArgs) => {
   return user;
 };
 
-/** What a session's AuthUser is built from: the account's role and state, and its group roles. */
+/** What a session's AuthUser is built from: the account's role, state and two-factor, and its group roles. */
 export type AuthFacts = {
   id: string;
   roleNames: PermissionRoleName[];
   disabledAt: string | null;
   groupRoles: Record<string, GroupRoleName>;
+  twoFactorEnabled: boolean;
 };
 
 /**
@@ -141,6 +142,7 @@ export const getAuthFacts = async (id: string, sessionId: string): Promise<AuthF
           id: userSchema.id,
           role: userSchema.role,
           disabledAt: userSchema.disabledAt,
+          twoFactorEnabled: userSchema.twoFactorEnabled,
           groupRoles: sql<Record<string, GroupRoleName>>`coalesce(
             jsonb_object_agg(${careGroupMemberSchema.groupId}, ${careGroupMemberSchema.role})
               filter (where ${careGroupMemberSchema.id} is not null),
@@ -163,5 +165,11 @@ export const getAuthFacts = async (id: string, sessionId: string): Promise<AuthF
   if (isError(res)) return res;
   const row = res[0];
   if (!row) return null;
-  return { id: row.id, roleNames: [row.role], disabledAt: row.disabledAt, groupRoles: row.groupRoles };
+  return {
+    id: row.id,
+    roleNames: [row.role],
+    disabledAt: row.disabledAt,
+    groupRoles: row.groupRoles,
+    twoFactorEnabled: row.twoFactorEnabled,
+  };
 };
