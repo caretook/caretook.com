@@ -90,14 +90,14 @@ describe("Try again on a set-aside write", () => {
     const { call, sent, state } = server();
     const ids = await setAside(call);
     expect(ids).toHaveLength(4);
-    const [first] = sent;
-    expect(first!.map((op) => [op.id, op.metadata])).toEqual([
+    const first = sent[0]!;
+    expect(first.map((op) => [op.id, op.metadata])).toEqual([
       [NOTE, undefined],
       [LINK, ENTRY_MEMBER_COPY_METADATA],
       [OTHER_LINK, ENTRY_MEMBER_COPY_METADATA],
       [DOSE, OWN_DOSE_COPY_METADATA],
     ]);
-    const writes = new Set(first!.map((op) => op.write));
+    const writes = new Set(first.map((op) => op.write));
     expect([...writes]).toEqual([expect.any(Number)]);
 
     // Still failing: it stays, flags and all, for the next try.
@@ -141,8 +141,12 @@ describe("Try again on a set-aside write", () => {
     });
     const first = sent[0]!;
     expect(first.map((op) => op.id)).toEqual([NOTE, LINK, OTHER_LINK, DOSE]);
-    expect(first[1]!.metadata).toBe(ENTRY_MEMBER_COPY_METADATA);
-    expect(first[3]!.metadata).toBe(OWN_DOSE_COPY_METADATA);
+    expect(first.map((op) => op.metadata)).toEqual([
+      undefined,
+      ENTRY_MEMBER_COPY_METADATA,
+      ENTRY_MEMBER_COPY_METADATA,
+      OWN_DOSE_COPY_METADATA,
+    ]);
     sent.length = 0;
     state.up = true;
     await retryUnsaved(db, ids, call);
