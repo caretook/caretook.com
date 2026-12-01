@@ -3,5 +3,6 @@
  * lazily (`layoutChunk.ts`), imports nothing: the build lists every chunk a
  * lazy import needs beside the import, and the /app shell would carry those lists.
  */
+export const installTip = () => import("./useInstallTip").then((m) => m.InstallTip);
 export const pullToRefresh = () => import("./PullToRefreshView").then((m) => m.PullToRefreshView);
 export const setupMenuStep = () => import("./SetupMenuStep").then((m) => m.SetupMenuStep);
