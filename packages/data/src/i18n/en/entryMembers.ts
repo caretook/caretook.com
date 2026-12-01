@@ -67,5 +67,11 @@ export const entryMembers = defineNamespace("entryMembers", {
       remove: "Remove {{name}}",
       confirmTitle: "Remove “{{name}}”?",
     },
+    // The roles an event needs someone in: ticked, and filled on the spot.
+    needs: {
+      title: "Roles needed",
+      fill: "Fill it",
+      fillLabel: "Fill it: {{role}}",
+    },
   },
 });

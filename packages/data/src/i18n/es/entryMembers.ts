@@ -63,6 +63,11 @@ export default {
         remove: "Quitar a {{name}}",
         confirmTitle: "¿Quitar a “{{name}}”?",
       },
+      needs: {
+        title: "Roles necesarios",
+        fill: "Asignar",
+        fillLabel: "Asignar: {{role}}",
+      },
     },
   },
 } satisfies Translation<typeof entryMembers>;
