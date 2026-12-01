@@ -4,7 +4,7 @@ import type { EntryMemberRole } from "@caretook/data/schema";
 import { createText, entryMembers, wordsOf } from "@caretook/data/i18n";
 import { describe, expect, it } from "vitest";
 import spanish from "../../../../../packages/data/src/i18n/es/entryMembers";
-import { memberText, peopleLine, personText } from "./entryMembersText";
+import { memberText, passPeopleLine, peopleLine, personText } from "./entryMembersText";
 
 // Every name is made up.
 const ME = "u-me";
@@ -86,6 +86,56 @@ describe("peopleLine", () => {
     const words = wordsOf(text, "es");
     expect(peopleLine(dose("given"), [named("gave", "Mark Vale")], reader, words)).toBe("Dado por Mark Vale");
     expect(peopleLine(event, [member("driver", JUDY)], reader, words)).toBe("Conduce: Judy Lark");
+  });
+});
+
+describe("passPeopleLine", () => {
+  /** A round: a dose per list of rows, all given and logged by Sam unless said. */
+  const round = (...doses: { status?: string; createdBy?: string; links?: EntryMemberLink[] }[]): string => {
+    const entries = doses.map(({ status = "given", createdBy = ME }, i) => ({
+      ...dose(status),
+      createdBy,
+      id: String(i),
+    }));
+    return passPeopleLine(entries, (id) => doses[Number(id)]?.links ?? [], reader);
+  };
+
+  it("one Gave on every dose shows once, a typed name in any case", () => {
+    expect(round({ links: [named("gave", "Mark Vale")] }, { links: [named("gave", "mark vale")] })).toBe(
+      "Given by Mark Vale",
+    );
+    expect(round({ links: [member("gave", JUDY)] }, { links: [member("gave", JUDY)] })).toBe(
+      "Given by Judy Lark",
+    );
+    expect(round({ links: [named("gave", "")] }, { links: [named("gave", " ")] })).toBe("Given by Someone");
+  });
+
+  it("different ones name everyone who gave one, the logger too", () => {
+    expect(round({ links: [named("gave", "Mark Vale")] }, { links: [member("gave", JUDY)] })).toBe(
+      "Given by Mark Vale, Judy Lark",
+    );
+    expect(round({}, { links: [member("gave", JUDY)] })).toBe("Given by Sam Okafor (you), Judy Lark");
+  });
+
+  it("nothing when the logger gave every given dose, stored or by default", () => {
+    expect(round()).toBe("");
+    expect(round({}, {})).toBe("");
+    expect(round({ links: [member("gave", ME)] }, {})).toBe("");
+    expect(round({ createdBy: "u-left" }, { createdBy: "u-left" })).toBe("");
+  });
+
+  it("doses two people logged name both: the row shows one logger", () => {
+    expect(round({}, { createdBy: JUDY })).toBe("Given by Sam Okafor (you), Judy Lark");
+    expect(round({ status: "refused" }, { createdBy: JUDY })).toBe("Given by Judy Lark");
+    expect(round({}, { createdBy: JUDY, links: [member("gave", ME)] })).toBe("");
+  });
+
+  it("roles in the entry's order, whichever dose has them; a dose not given has no Gave", () => {
+    const refused = { status: "refused", links: [named("assisted", "Aunt May"), named("gave", "Ann Reed")] };
+    expect(round(refused, { links: [named("with", "Aunt May"), named("gave", "Mark Vale")] })).toBe(
+      "Given by Mark Vale · Assisted Aunt May · With Aunt May",
+    );
+    expect(round(refused)).toBe("Assisted Aunt May");
   });
 });
 
