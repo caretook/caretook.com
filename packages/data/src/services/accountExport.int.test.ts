@@ -93,6 +93,9 @@ const fill = async (owner: Person, group: { id: string }, recipient: { id: strin
     .insert(schema.symptomTypeSchema)
     .values({ id: ids.symptomType, groupId, name: marker, nameKey: marker.toLowerCase(), ...by });
   await db
+    .insert(schema.groupRoleSchema)
+    .values({ id: randomUUID(), groupId, name: `Role ${marker}`, ...by });
+  await db
     .insert(schema.timelineEntryProviderSchema)
     .values({ id: randomUUID(), groupId, entryId: ids.entry, providerId: ids.provider, ...by });
   await db
@@ -249,6 +252,7 @@ describe("deleted rows", () => {
       [
         "careGroupMemberSchema",
         "careRecipientDetailsSchema",
+        "groupRoleSchema",
         "memberCalendarSettingSchema",
         "memberContactShareSchema",
         "symptomTypeSchema",
