@@ -23,7 +23,13 @@ const { VERDICT_VERSION: READER_VERSION } = await import(new URL("./ci-runs.mjs"
 const ok = { result: "success" };
 const base = { commit: "c".repeat(40), runId: "1" };
 const brakes = ["packages/api/src/sync*.test.ts"];
-const unitNeeds = (/** @type {object} */ unit) => ({ plan: ok, static: ok, "unit-1": unit, "unit-2": ok });
+const unitNeeds = (/** @type {object} */ unit) => ({
+  plan: ok,
+  static: ok,
+  build: ok,
+  "unit-1": unit,
+  "unit-2": ok,
+});
 const failing = (/** @type {object} */ summary) => ({
   result: "failure",
   outputs: {
@@ -60,14 +66,15 @@ describe("the verdict's kinds", () => {
       build: ok,
       [job]: { result: "failure", outputs: { started: "true" } },
     };
-    expect(buildVerdict({ ...base, tier: "full", needs })).toMatchObject({
-      kind: "brake",
-      brake: { jobs: [job] },
-    });
+    for (const tier of ["static", "unit", "integration", "components", "full"])
+      expect(buildVerdict({ ...base, tier, needs }), tier).toMatchObject({
+        kind: "brake",
+        brake: { jobs: [job] },
+      });
   });
 
   it("a static job that died in its setup is infra", () => {
-    const needs = { plan: ok, static: { result: "failure" } };
+    const needs = { plan: ok, build: ok, static: { result: "failure" } };
     expect(buildVerdict({ ...base, tier: "static", needs })).toMatchObject({
       kind: "infra",
       infra: { jobs: ["static"] },
@@ -100,6 +107,7 @@ describe("the verdict's kinds", () => {
   it("a brake outranks infra, and infra outranks file: the run is partial", () => {
     const needs = {
       plan: ok,
+      build: ok,
       static: { result: "failure", outputs: { started: "true" } },
       "unit-2": ok,
       "unit-1": { result: "failure" },
@@ -107,6 +115,7 @@ describe("the verdict's kinds", () => {
     expect(buildVerdict({ ...base, tier: "unit", needs }).kind).toBe("brake");
     const partial = {
       plan: ok,
+      build: ok,
       static: ok,
       "unit-2": ok,
       "unit-1": failing({ files: ["a.test.ts"], tests: [test("a.test.ts")] }),
@@ -207,7 +216,14 @@ describe("the verdict's kinds", () => {
     const v = buildVerdict({
       ...base,
       tier: "unit",
-      needs: { plan: ok, static: ok, "unit-2": ok, "unit-1": ok, integration: { result: "skipped" } },
+      needs: {
+        plan: ok,
+        build: ok,
+        static: ok,
+        "unit-2": ok,
+        "unit-1": ok,
+        integration: { result: "skipped" },
+      },
     });
     expect(v).toMatchObject({ kind: "green", tier: "unit", ranTier: "unit" });
   });
@@ -386,7 +402,14 @@ describe("the verdict", () => {
     const v = buildVerdict({
       ...base,
       tier: "unit",
-      needs: { plan: ok, static: ok, "unit-2": ok, "unit-1": ok, integration: { result: "skipped" } },
+      needs: {
+        plan: ok,
+        build: ok,
+        static: ok,
+        "unit-2": ok,
+        "unit-1": ok,
+        integration: { result: "skipped" },
+      },
     });
     expect(v).toMatchObject({ version: 1, kind: "green", tier: "unit", ranTier: "unit", narrowed: false });
   });
@@ -400,7 +423,13 @@ describe("the verdict", () => {
     const v = buildVerdict({
       ...base,
       tier: "unit",
-      needs: { plan: ok, static: ok, "unit-2": ok, "unit-1": { result: "failure", outputs: { failures } } },
+      needs: {
+        plan: ok,
+        build: ok,
+        static: ok,
+        "unit-2": ok,
+        "unit-1": { result: "failure", outputs: { failures } },
+      },
     });
     expect(v.kind).toBe("file");
     expect(v.failed).toEqual({
@@ -414,12 +443,12 @@ describe("the verdict", () => {
       buildVerdict({
         ...base,
         tier: "unit",
-        needs: { plan: ok, static: ok, "unit-2": ok, "unit-1": { result: "skipped" } },
+        needs: { plan: ok, build: ok, static: ok, "unit-2": ok, "unit-1": { result: "skipped" } },
       }).kind,
     ).toBe("infra");
     expect(
       buildVerdict({ ...base, tier: "static", needs: { plan: { result: "failure" } } }).failed.jobs,
-    ).toEqual(["plan", "static"]);
+    ).toEqual(["plan", "static", "build"]);
   });
 
   it("waits for every job the tier ran: a full run needs its components and build", () => {
@@ -456,7 +485,15 @@ describe("the verdict", () => {
       failed: { jobs: ["components-2"] },
     });
     const skipped = { ...needs, build: { result: "skipped" } };
-    expect(buildVerdict({ ...base, tier: "components", needs: skipped }).kind).toBe("green");
+    for (const tier of ["static", "unit", "integration", "components", "full"])
+      expect(buildVerdict({ ...base, tier, needs: skipped }), tier).toMatchObject({
+        kind: "infra",
+        infra: { jobs: ["build"] },
+      });
+    // A narrowed run starts no build and waits for none.
+    const narrowed = { target: base.commit, files: ["apps/web/app/x.browser.test.tsx"] };
+    const one = { plan: ok, "components-1": ok, build: { result: "skipped" } };
+    expect(buildVerdict({ ...base, tier: "components", needs: one, narrowed }).kind).toBe("green");
   });
 
   it("read a browser suite that failed as file, and one that never started as infra", () => {
