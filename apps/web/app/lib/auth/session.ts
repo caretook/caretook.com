@@ -14,6 +14,7 @@ import { sessionEpoch } from "./sessionEpoch";
 import {
   askSession,
   NETWORK_ANSWER_MS,
+  RECHECK_MS,
   sessionFreshness,
   shouldRecheck,
   withoutAnswer,
@@ -301,7 +302,8 @@ const check = () =>
  * A background recheck's answer, from wherever the user is now: signed out
  * (the device is wiped or kept already, by `resolveUser`) is a full navigation to
  * sign-in, unverified to verify-email, and someone else's session a full load of the app (`leavePage`).
- * A rate limit or no answer does nothing: the next navigation asks again.
+ * A rate limit or no answer does nothing: the next navigation, or a refused
+ * sync (`askAfterRefusal`), asks again.
  *
  * "Now" is where the navigation that asked (`going`) is headed while it's
  * still loading: the address bar changes only once its loaders are done, and
@@ -356,6 +358,26 @@ export const requireSession = async (request: Request): Promise<Session> => {
 export const checkSessionNow = async (userId: string) => {
   await inflight?.catch(() => undefined);
   await recheck(userId, window.location.href);
+};
+
+/** When a refused sync may ask again (`performance.now`): never while it's asking. */
+let askFrom = 0;
+
+/**
+ * The server refused the sync or an upload of `userId`'s copy as signed out:
+ * ask about the session, unless a check is under way, this page shows no frame
+ * of theirs, or someone else is signed in by now. Only "signed out" goes on to
+ * the recheck, which decides. Someone else's session refuses an upload too, and
+ * there the page and its unsent changes wait for a check of its own. An answer
+ * with a session holds for `RECHECK_MS`; with none, the next refusal asks.
+ */
+export const askAfterRefusal = async (userId: string) => {
+  const theirs = () => frames > 0 && shown === userId && (cachedUser()?.id ?? userId) === userId;
+  if (inflight || performance.now() < askFrom || !theirs()) return;
+  askFrom = Infinity;
+  const { kind } = await askSession(getSession).catch(() => ({ kind: "unknown" }));
+  if (kind === "signedOut" && theirs()) await recheck(userId, window.location.href);
+  askFrom = kind === "ok" ? performance.now() + RECHECK_MS : 0;
 };
 
 /**
