@@ -8,7 +8,7 @@ import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 export const QUICK_ENTRY_HELP = "What can I say?";
 
 /**
- * The link to the cheat sheet, for anyone who can log (readers have no Jot,
+ * The tips' link to the cheat sheet, for anyone who can log (readers have no Jot,
  * so no link). It closes the quick entry sheet itself: from the cheat sheet
  * the path doesn't change, so the sheet wouldn't close on its own.
  */

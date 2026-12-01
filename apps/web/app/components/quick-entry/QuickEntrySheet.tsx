@@ -1,6 +1,6 @@
 import type { RefObject } from "react";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigationType } from "react-router";
 import { Sheet } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
@@ -13,6 +13,8 @@ import {
   useQuickEntryOpen,
 } from "~/lib/assistant/quickEntryOpen";
 import { QuickEntryBox } from "./QuickEntryBox";
+import { QuickEntryHelpButton } from "./QuickEntryHelpRow";
+import { useQuickEntryAsk } from "./QuickEntryTips";
 import { JOT } from "./quickEntryCopy";
 import { focusWhenThere, useQuickEntryShortcut } from "./useQuickEntryShortcut";
 import { isSamePage } from "~/lib/core/samePage";
@@ -36,7 +38,8 @@ import { useQuickEntryWarm } from "./useQuickEntryWarm";
  * `/` and Cmd/Ctrl+K open it (`useQuickEntryShortcut`); from any opener it
  * opens with the box focused, in the opener's own handler (`openQuickEntry`),
  * so a phone's keyboard comes up with it. A centred card sized to the box
- * (`placement="center"`), above the on-screen keyboard.
+ * (`placement="center"`), above the on-screen keyboard. The ? for the tips
+ * is in its header, after the title.
  *
  * It opens on the tap: the window and its field are in the tap's own render,
  * with the box's device reads already in hand. The sheet holds them
@@ -77,14 +80,28 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
   const group = useGroup();
   const { units } = useCachedSettings(group.userId);
   const reads = useQuickEntryReads(group.id);
+  const ask = useQuickEntryAsk();
+  // It opens with the tips shut, whatever they were as it closed.
+  const [was, setWas] = useState(shown);
+  if (was !== shown) {
+    setWas(shown);
+    if (shown) ask.reset();
+  }
   return (
-    <Sheet isOpen={shown} onOpenChange={(next) => !next && closeQuickEntry()} title={JOT} placement="center">
+    <Sheet
+      isOpen={shown}
+      onOpenChange={(next) => !next && closeQuickEntry()}
+      title={JOT}
+      titleAction={<QuickEntryHelpButton ask={ask} />}
+      placement="center"
+    >
       <QuickEntryBox
         groupId={group.id}
         units={units}
         fieldRef={field}
         reads={reads}
         onSaved={closeQuickEntry}
+        ask={ask}
       />
     </Sheet>
   );

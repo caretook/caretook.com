@@ -72,7 +72,7 @@ export default {
     },
     install: {
       prompt: "¿Quieres poner Caretook en tu pantalla de inicio?",
-      ios: "Pon Caretook en tu pantalla de inicio: toca Compartir y luego Agregar a inicio.",
+      steps: "Pon Caretook en tu pantalla de inicio: {{steps}}",
       install: "Instalar",
       never: "No volver a mostrar",
     },
