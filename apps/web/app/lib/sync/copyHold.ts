@@ -1,15 +1,18 @@
 import type { AbstractPowerSyncDatabase } from "@powersync/web";
 
+import { leaveFor } from "../auth/session";
 import { sessionChanged } from "../auth/sessionEpoch";
-import { isOthersCopy, OWNER_KEY, readOwner } from "./ownCopy";
+import { isOthersCopy, nextOwner, OWNER_KEY, readOwner } from "./ownCopy";
 
 // A tab's hold on the copy it opened. Every tab of a device shares one file
 // and one sync worker, and PowerSync caches a token in each tab, answering
 // with it without asking the connector. So once another tab made the file
 // someone else's, this one takes no further part: it leaves the worker (its
-// cached token goes with it) and writes nothing more. The handle stays open
-// until the session check replaces the page, and if the file becomes this
-// person's again the tab joins again.
+// cached token goes with it) and writes nothing more. Once the file is wholly
+// the other person's, a page that shows this one's frame leaves too, before
+// live queries show their rows under it (not sooner: a load while the file is
+// still being wiped could wipe it a second time, under them). A page with no
+// frame keeps the handle, and joins again if the file becomes this person's.
 
 /** Thrown for a write from a tab whose file is someone else's by now. */
 export class OthersCopyError extends Error {
@@ -103,6 +106,8 @@ export const holdCopy = (
   const follow = () => {
     if (joined && isOthersCopy(userId)) leave();
     else if (!joined && readOwner() === userId) join();
+    const next = nextOwner(userId);
+    if (next !== null) leaveFor(next);
   };
   // Other tabs' changes only; a null key is a cleared storage.
   const onStorage = ({ key }: StorageEvent) => {

@@ -10,7 +10,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { localTimeZone } from "~/lib/core/format";
 import { useGroup } from "~/lib/app-shell/group";
 import { offerUndo } from "~/lib/medications/passUndo";
-import { eventDraftFor, QUICK_ENTRY_DRAFT } from "~/lib/assistant/quickEntryDraft";
+import { draftState, eventDraftFor } from "~/lib/assistant/quickEntryDraft";
 import { recentLineFor, recordLine } from "~/lib/assistant/recentLines";
 import { getSync } from "~/lib/sync";
 import { inNewTab, runCommand } from "~/lib/assistant/runCommand";
@@ -242,7 +242,7 @@ export function useQuickEntry({
     const action = card.reading.actions[0];
     if (action?.type !== "addEvent") return;
     return navigate(appUrls.newEntry(groupId, "event"), {
-      state: { [QUICK_ENTRY_DRAFT]: eventDraftFor(action) },
+      state: draftState(eventDraftFor(action)),
     });
   };
 
