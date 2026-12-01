@@ -1,6 +1,6 @@
 import type { GroupRoleRow } from "./groupRoles.sync";
 
-import { ENGLISH, createText, wordsOf } from "@caretook/data/i18n";
+import { ENGLISH, createText, entryMembers, wordsOf } from "@caretook/data/i18n";
 import { GROUP_ROLE_LIMITS, groupRoleId } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import spanish from "../../../../../packages/data/src/i18n/es/entryMembers";
@@ -109,10 +109,9 @@ test("a screen reads the group's own roles A to Z in any case, and no other grou
 });
 
 describe("groupRoleFor", () => {
-  const SPANISH = wordsOf(
-    createText({ language: "es", resources: { es: { [spanish.ns]: spanish.text } } }),
-    "es",
-  );
+  const text = createText({ language: "es", english: [entryMembers] });
+  text.addResourceBundle("es", spanish.ns, spanish.text);
+  const SPANISH = wordsOf(text, "es");
   const cook: GroupRoleRow = { id: groupRoleId(groupId, "Cook"), name: "Cook" };
 
   // Each language's own words for the built-ins.
