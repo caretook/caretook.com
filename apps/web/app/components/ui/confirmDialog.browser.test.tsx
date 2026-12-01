@@ -219,22 +219,16 @@ describe("ConfirmDialog's busy", () => {
         press("busy");
         await expect.element(cancel()).toBeDisabled();
 
-        // From the field: the key itself is held back, so it never even closes.
         const closes = vi.fn();
         native()?.addEventListener("close", closes);
-        await userEvent.keyboard("{Escape}");
-        await userEvent.keyboard("{Escape}");
+        // From the field, then from the page (as once the pressed button is disabled).
+        for (const focused of [true, false]) {
+          if (!focused && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+          await userEvent.keyboard("{Escape}");
+          await userEvent.keyboard("{Escape}");
+        }
         expect(closes).not.toHaveBeenCalled();
-
-        // With focus on the page (as once the pressed button is disabled): the browser may close it.
-        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-        await userEvent.keyboard("{Escape}");
-        await userEvent.keyboard("{Escape}");
-        await expect.poll(() => native()?.matches(":modal")).toBe(true);
-        native()?.close();
-        await expect.poll(() => closes.mock.calls.length).toBeGreaterThan(0);
-        await expect.poll(() => native()?.matches(":modal")).toBe(true);
-
+        expect(native()?.matches(":modal")).toBe(true);
         await expect.element(field()).toHaveValue(WORD);
         expect(onClose).not.toHaveBeenCalled();
         expect(onKeyDown).not.toHaveBeenCalled();
@@ -248,15 +242,22 @@ describe("ConfirmDialog's busy", () => {
       },
     );
 
-    test("a browser's cancel (the back gesture) is refused", async () => {
+    test("if it closes anyway, it shows again, with what was typed", async () => {
       const onClose = vi.fn();
       await renderInRouter(<Busy typed={typed} onClose={onClose} />);
       await openIt();
-      const asks = () => native()?.dispatchEvent(new Event("cancel", { cancelable: true }));
-      expect(asks()).toBe(true);
+      await userEvent.fill(field(), WORD);
       press("busy");
       await expect.element(cancel()).toBeDisabled();
-      expect(asks()).toBe(false);
+      const closes = vi.fn();
+      native()?.addEventListener("close", closes);
+      for (const times of [1, 2]) {
+        native()?.close();
+        await expect.poll(() => closes.mock.calls.length).toBe(times);
+        await expect.poll(() => native()?.matches(":modal")).toBe(true);
+      }
+      await expect.element(field()).toHaveValue(WORD);
+      expect(onClose).not.toHaveBeenCalled();
     });
 
     test("its owner closes it while busy, and it stays closed", async () => {

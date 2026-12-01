@@ -17,9 +17,10 @@ import { useText } from "~/lib/i18n/useText";
  * - `message` explains, and `confirmDisabled` holds back the confirm button
  *   (when the action can't go ahead yet; Cancel still closes).
  * - `busy` (the action is running) keeps it open, so a refusal has somewhere
- *   to show: Cancel is disabled, and Escape and the back gesture do nothing.
- *   A browser can close it anyway (a repeated Escape skips a prevented
- *   `cancel`), so then it shows again.
+ *   to show: Cancel is disabled, and Escape and the back gesture do nothing
+ *   (`closedby`, which holds for a repeated Escape too, unlike a prevented
+ *   `cancel`). If it closes anyway (a browser without `closedby`), it shows
+ *   again.
  * - `children` (a field, such as a reason) go between the message and the
  *   buttons; `cancelLabel` renames the closing button ("Keep it" when the
  *   action itself is a cancel).
@@ -29,7 +30,7 @@ export function ConfirmDialog({
   title,
   confirmLabel,
   message,
-  confirmDisabled = false,
+  confirmDisabled,
   busy,
   cancelLabel,
   confirmVariant = "danger",
@@ -61,13 +62,9 @@ export function ConfirmDialog({
     <dialog
       ref={ref}
       className="modal"
-      onCancel={(e) => busy && e.preventDefault()}
-      onClose={(e) => (busy && open ? e.currentTarget.showModal() : onClose())}
-      onKeyDown={(e) => {
-        if (e.key !== "Escape") return;
-        e.stopPropagation();
-        if (busy) e.preventDefault();
-      }}
+      closedby={busy ? "none" : undefined}
+      onClose={busy && open ? (e) => e.currentTarget.showModal() : onClose}
+      onKeyDown={(e) => e.key === "Escape" && e.stopPropagation()}
       aria-labelledby={titleId}
       aria-describedby={message ? messageId : undefined}
     >
