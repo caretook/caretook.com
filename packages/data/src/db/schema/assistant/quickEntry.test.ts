@@ -1346,6 +1346,7 @@ describe("events", () => {
     expect(action(r)).toEqual({
       type: "addEvent",
       title: "Event with Dr. Sandra Lee",
+      text: null,
       occurredAt: at("2026-11-24T22:00:00Z"), // next Tuesday, 14:00 PST
       allDay: false,
       place: null,
@@ -1665,10 +1666,11 @@ describe("the user's lines (B-220)", () => {
   test("a contact verb with a provider is a note, with the provider's event as the alternative", () => {
     const readings = parse("called dr lee about refill")[0]!.readings;
     expect(readings.map((r) => r.kind)).toEqual(["note", "event"]);
-    // The note mentions Dr. Lee where the line names her, and links her.
+    // A short note is its title, as typed (no mention), and links Dr. Lee.
     expect(action(readings[0]!)).toMatchObject({
       type: "addNote",
-      text: "called @Dr. Sandra Lee about refill",
+      title: "called dr lee about refill",
+      text: "",
       providerIds: [LEE],
     });
     expect(action(readings[1]!)).toMatchObject({ title: "Refill", providerIds: [LEE] });
@@ -1684,12 +1686,20 @@ describe("the user's lines (B-220)", () => {
     ["urgent care", "urgent care", []],
     ["911 call", "911 call", []],
     ["Sandra said she's fine", "Sandra said she's fine", []],
-  ])("the note for %s mentions its providers", (line, text, providerIds) => {
-    const note = parse(line)
-      .flatMap((p) => p.readings)
-      .find((r) => r.kind === "note")!;
-    expect(action(note)).toMatchObject({ type: "addNote", text, providerIds });
-    expect(assistantActionZSchema.safeParse(action(note)).success).toBe(true);
+  ])("the note for %s links its providers, and a long one mentions them", (line, text, providerIds) => {
+    const note = (typed: string) =>
+      action(parse(typed).flatMap((p) => p.readings.filter((r) => r.kind === "note"))[0]!);
+    const more = " so we wrote down what was said for the rest of the family";
+    expect(note(line + more)).toMatchObject({ type: "addNote", title: null, text: text + more, providerIds });
+    // A short one is its title, as typed, and still links them.
+    expect(note(line)).toMatchObject({
+      type: "addNote",
+      title: line.replace(/^n: /, ""),
+      text: "",
+      providerIds,
+    });
+    for (const typed of [line, line + more])
+      expect(assistantActionZSchema.safeParse(note(typed)).success).toBe(true);
   });
 
   test("an emergency at a named provider is a note, with the visit as the alternative", () => {
@@ -1965,7 +1975,7 @@ describe("notes", () => {
     (line) => {
       const part = parse(line)[0]!;
       expect(part.readings[0]!.kind).toBe("note");
-      expect(action(part.readings[0]!)).toMatchObject({ type: "addNote", text: part.text });
+      expect(action(part.readings[0]!)).toMatchObject({ type: "addNote", title: part.text, text: "" });
       expect(part.readings.map((r) => r.kind)).toContain("event");
     },
   );
@@ -1991,8 +2001,8 @@ describe("notes", () => {
     });
     expect(action(readings[1]!)).toEqual({
       type: "addNote",
-      title: null,
-      text: "call the pharmacy tomorrow 3pm",
+      title: "call the pharmacy tomorrow 3pm",
+      text: "",
       occurredAt: NOW.toISOString(),
       providerIds: [],
     });
@@ -2068,7 +2078,7 @@ describe("prefixes", () => {
   });
 
   test("the prefix isn't part of the text", () => {
-    expect(action(top("n: bp 130/85"))).toMatchObject({ text: "bp 130/85" });
+    expect(action(top("n: bp 130/85"))).toMatchObject({ title: "bp 130/85", text: "" });
   });
 
   describe("a kind word, with or without its colon, after an 'add' or not (B-902)", () => {
@@ -2090,11 +2100,11 @@ describe("prefixes", () => {
       ["add note slept well", "slept well"],
       ["note slept well", "slept well"],
       ["Note: ate lunch, then napped", "ate lunch, then napped"],
-    ])("%s is a note, without its cue", (line, text) => {
+    ])("%s is a note, without its cue", (line, title) => {
       expect(parse(line)).toHaveLength(1);
       const r = top(line);
       expect(r.kind).toBe("note");
-      expect(action(r)).toMatchObject({ type: "addNote", text });
+      expect(action(r)).toMatchObject({ type: "addNote", title, text: "" });
     });
 
     test("add event dentist friday 3pm is an event", () => {
@@ -2110,13 +2120,14 @@ describe("prefixes", () => {
       const r = top("add salt to diet");
       expect(r.kind).toBe("note");
       expect(r.confidence).toBeLessThan(1);
-      expect(action(r)).toMatchObject({ type: "addNote", text: "add salt to diet" });
+      expect(action(r)).toMatchObject({ type: "addNote", title: "add salt to diet", text: "" });
     });
 
     test("a kind word that only starts a word isn't a cue", () => {
       expect(top("notebook left at the clinic").kind).toBe("note");
       expect(action(top("notebook left at the clinic"))).toMatchObject({
-        text: "notebook left at the clinic",
+        title: "notebook left at the clinic",
+        text: "",
       });
     });
   });
@@ -2222,7 +2233,8 @@ describe("todos", () => {
     // A note now, with the whole line (notes are past-only).
     expect(action(readings[1]!)).toMatchObject({
       type: "addNote",
-      text: "call pharmacy friday",
+      title: "call pharmacy friday",
+      text: "",
       occurredAt: NOW.toISOString(),
     });
   });
@@ -2399,7 +2411,8 @@ describe("repeats (B-254)", () => {
     expect(assistantActionZSchema.safeParse(action(r)).success).toBe(true);
     // The note stays one tap away, dated now with the whole line.
     expect(action(parts[0]!.readings.find((x) => x.kind === "note")!)).toMatchObject({
-      text: line,
+      title: line,
+      text: "",
       occurredAt: NOW.toISOString(),
     });
   });
@@ -2484,6 +2497,145 @@ describe("whole lines", () => {
   test("nothing to read gives no parts", () => {
     expect(parse("")).toEqual([]);
     expect(parse("  , ; ")).toEqual([]);
+  });
+});
+
+describe("title or body, by length", () => {
+  const of = (line: string, kind: "note" | "event", over?: Partial<QuickEntryContext>) => {
+    const parts = parse(line, over);
+    expect(parts).toHaveLength(1);
+    const a = action(parts[0]!.readings.find((r) => r.kind === kind)!);
+    expect(assistantActionZSchema.safeParse(a).error).toBeUndefined();
+    if (a.type !== "addNote" && a.type !== "addEvent") throw new Error(`not a note or event: ${a.type}`);
+    return a;
+  };
+  /** A line of exactly `n` characters that reads as nothing but words. */
+  const words = (n: number) => `${"Walked ".repeat(200).slice(0, n - 1)}x`;
+  const LONG = "The Very Long Named Northern Springfield Family Practice Group";
+  const LONG_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const longName = (address?: string): Partial<QuickEntryContext> => ({
+    providers: [{ id: LONG_ID, name: LONG, type: "practice", ...(address ? { address } : {}) }],
+  });
+
+  test("60 characters is a title and 61 a body, for a note and an event", () => {
+    expect(of(words(60), "note")).toMatchObject({ title: words(60), text: "" });
+    expect(of(words(61), "note")).toMatchObject({ title: null, text: words(61) });
+    expect(of(`e: ${words(60)}`, "event")).toMatchObject({ title: words(60), text: null });
+    expect(of(`e: ${words(61)}`, "event")).toMatchObject({ title: "Event", text: words(61) });
+  });
+
+  test("'Make it an event' follows it too", () => {
+    expect(of(words(60), "event")).toMatchObject({ title: words(60), text: null });
+    expect(of(words(61), "event")).toMatchObject({ title: "Event", text: words(61) });
+    // "n:" offers the event of its whole text, linked and mentioned.
+    const line = "Dr. Lee said the new pills should be taken with food from now on";
+    expect(of(`n: ${line}`, "event")).toMatchObject({
+      title: "Event",
+      text: line.replace("Dr. Lee", "@Dr. Sandra Lee"),
+      providerIds: [LEE],
+    });
+    expect(of("n: ate lunch\nnapped", "event")).toMatchObject({ title: "Event", text: "ate lunch\nnapped" });
+  });
+
+  test("a note of two lines is a body", () => {
+    expect(of("n: ate lunch\nnapped", "note")).toMatchObject({ title: null, text: "ate lunch\nnapped" });
+  });
+
+  test("a body is cut only at its own limit", () => {
+    const body = words(1300);
+    expect(of(`n: ${body}`, "note").text).toBe(body);
+    const past = of(`n: ${"walked ".repeat(1500)}`, "note").text!;
+    expect(past.length).toBeLessThanOrEqual(10_000);
+    expect(past).toMatch(/…$/);
+  });
+
+  test("merged vitals' note", () => {
+    expect(of("bp 130/85, hr 72", "note")).toMatchObject({ title: "bp 130/85, hr 72", text: "" });
+    expect(of("bp 130/85, hr 72, o2 95, temp 98.6, weight 150 lb, glucose 140 mg/dl", "note")).toMatchObject({
+      title: null,
+      text: "bp 130/85, hr 72, o2 95, temp 98.6, weight 150 lb, glucose 140 mg/dl",
+    });
+  });
+
+  test("an appointment's provider, place and time aren't measured", () => {
+    const line = "appointment with Dr. Sandra Lee at the Elm Street Medical Center Friday 3pm";
+    expect(line.length).toBeGreaterThan(60);
+    expect(of(line, "event")).toMatchObject({
+      title: "Event with Dr. Sandra Lee",
+      text: null,
+      place: "the Elm Street Medical Center",
+      providerIds: [LEE],
+    });
+  });
+
+  test("a long event keeps every word, with and without 'at' in it", () => {
+    for (const line of [
+      words(300),
+      `appointment tomorrow ${words(280)}`,
+      `lunch at the house ${words(280)}`,
+      `appointment tomorrow at 3pm at the clinic where ${words(342)}`,
+    ])
+      expect(of(`e: ${line}`, "event")).toMatchObject({
+        title: "Event",
+        text: line,
+        place: null,
+        providerIds: [],
+      });
+  });
+
+  test("the 390-character one needs no 'e:', and keeps its time", () => {
+    const line = `appointment tomorrow at 3pm at the clinic where ${words(342)}`;
+    expect(line).toHaveLength(390);
+    expect(top(line).kind).toBe("event");
+    expect(of(line, "event")).toMatchObject({
+      title: "Event",
+      text: line,
+      place: null,
+      occurredAt: at("2026-11-20T23:00:00Z"),
+    });
+  });
+
+  test("a place that long gives way to the provider's address; a short one stays beside a long title", () => {
+    const line = `appointment with Dr. Alvarez at the clinic where ${words(80)}`;
+    expect(of(line, "event")).toMatchObject({
+      title: "Event",
+      text: line.replace("Dr. Alvarez", "@Dr. Elena Alvarez"),
+      place: ALV_ADDRESS,
+      providerIds: [ALV],
+    });
+    expect(of(`appointment ${words(80)} at Elm St`, "event")).toMatchObject({
+      title: "Event",
+      place: "Elm St",
+    });
+  });
+
+  test("an event of two lines naming a provider is a body, so not a draft", () => {
+    expect(of("e: Dr. Lee friday 2pm\nbring the list", "event")).toMatchObject({
+      title: "Event",
+      text: "@Dr. Sandra Lee friday 2pm\nbring the list",
+      providerIds: [LEE],
+      occurredAt: at("2026-11-20T22:00:00Z"),
+    });
+  });
+
+  test("a provider's own long name never makes it a body, as its title or its place", () => {
+    for (const address of [undefined, "12 River Rd"])
+      for (const line of [`appt with ${LONG} friday 2pm`, `${LONG} friday 2pm`, `appt at ${LONG} friday 2pm`])
+        expect(of(line, "event", longName(address)), line).toMatchObject({
+          text: null,
+          providerIds: [LONG_ID],
+        });
+    expect(of(`appt with ${LONG} friday 2pm`, "event", longName())).toMatchObject({
+      title: `Event with ${LONG}`,
+    });
+    // The longest a provider's name can be still makes a title an entry takes.
+    const name = `Northside ${"a".repeat(190)}`;
+    const providers = [{ id: LONG_ID, name, type: "practice" as const }];
+    expect(of(`appt with ${name} friday`, "event", { providers }).title).toHaveLength(200);
+  });
+
+  test("with no title words and no provider, the whole line is measured", () => {
+    expect(of("appointment friday at 3pm", "event")).toMatchObject({ title: "Event", text: null });
   });
 });
 
