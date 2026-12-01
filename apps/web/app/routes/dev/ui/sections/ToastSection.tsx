@@ -1,11 +1,11 @@
 import { Button, toast } from "~/components/ui";
 import { Example } from "../Example";
 
-// The shared toasts (B-669): one at a time, the newest; the rest wait behind it.
+// The shared toasts (B-669): the newest three, stacked; the rest wait behind them.
 export function ToastSection() {
   return (
     <>
-      <Example label="A finished action, with Undo (6 s)">
+      <Example label="A finished action, with Undo (20 s)">
         <Button onClick={() => toast({ message: "Note deleted", undo: () => {} })}>Undo toast</Button>
       </Example>
       <Example label="Background news, an action and no time limit">
@@ -21,7 +21,7 @@ export function ToastSection() {
           Reload toast
         </Button>
       </Example>
-      <Example label="A message alone (6 s)">
+      <Example label="A message alone (10 s)">
         <Button onClick={() => toast({ message: "Saved to this device" })}>Plain toast</Button>
       </Example>
     </>

@@ -3,8 +3,10 @@
 // the timeline's medication strip). Quick entry's Save offers the same Undo
 // for a whole line ("Saved 3 entries · Undo"), shown only where it was saved
 // (its `place`). The Schedule tab shows its offers as a toast instead, one
-// dose's too ("Tylenol logged", `doseUndoLabel`). One is shown at a time: an
-// offer ends at 20 s, or when a newer one comes (`endUndo`). One with other
+// dose's too ("Tylenol logged", `doseUndoLabel`). One line is shown at a time:
+// its offer ends at 20 s, or when a newer line comes (`endUndo`). An offer
+// shown as a toast (`UNDO_TOAST_PLACE`) keeps its own Undo, whatever is offered
+// after it; a line's entries end with their toast. An ended one with other
 // entries (quick entry's line) then leaves the store; one of doses alone is
 // only hidden, and stays a recent action until undone, expired or cleared.
 // A view over the recent-actions store (`lib/app-shell/recentActions.ts`):
@@ -28,6 +30,9 @@ import { activeWords } from "~/lib/i18n/useWords";
 
 /** How long Undo is offered: as long as every Undo's toast. */
 export const UNDO_MS = RECENT_UNDO_TOAST_MS;
+
+/** The `place` of an offer shown as a toast: no `PassUndoStatus` shows it. */
+export const UNDO_TOAST_PLACE = "toast";
 
 export type PassUndo = {
   /** A fresh key per round, so a status line announces each one. */
@@ -58,10 +63,10 @@ const offerOf = (action: RecentAction): PassUndo | null => {
 
 /** The offers that ended: no line shows them again, though the store may still hold their action. */
 const ended = new WeakSet<PassUndo>();
-/** The newest offer, until it ends. */
+/** The newest offer shown as a line, until it ends. */
 let latest: PassUndo | null = null;
-/** The newest offer, ended or not. */
-let newest: PassUndo | null = null;
+const isToast = (offer: PassUndo) => offer.place === UNDO_TOAST_PLACE;
+
 /** Told when an offer is hidden, which the store doesn't see. */
 const endListeners = new Set<() => void>();
 
@@ -90,7 +95,7 @@ function end(offer: PassUndo) {
 }
 
 /**
- * End an offer (its time up, a newer one made): no line shows it again. With
+ * End an offer (its time up, a newer line made): no line shows it again. With
  * other entries it leaves the store; of doses alone, its action stays there.
  */
 export function endUndo(key: string) {
@@ -100,9 +105,6 @@ export function endUndo(key: string) {
 
 /** The offer is still in the store: not undone, cleared or forgotten anywhere. */
 export const isOffered = (key: string) => offerAction(key) !== null;
-
-/** No newer offer was made since, and it's still in the store: its toast may stay, even past its time (hovered). */
-export const isStanding = (offer: PassUndo) => offer === newest && isOffered(offer.key);
 
 /**
  * Soft-delete exactly an offer's doses (and quick entry's other entries).
@@ -140,11 +142,12 @@ function undoOffer(offer: PassUndo): Promise<UndoResult> {
 
 /** Offer Undo for a round (or one dose) just logged; returns the offer. */
 export function offerUndo(round: Omit<PassUndo, "key" | "expiresAt">, now = Date.now()): PassUndo {
-  const offer: PassUndo = { ...round, key: `${now}-${round.doseIds.join(",")}`, expiresAt: now + UNDO_MS };
-  // First, so the older offer's toast is told it no longer stands (`isStanding`).
-  newest = offer;
-  if (latest) end(latest);
-  latest = offer;
+  const ids = [...round.doseIds, ...(round.entryIds ?? [])];
+  const offer: PassUndo = { ...round, key: `${now}-${ids.join(",")}`, expiresAt: now + UNDO_MS };
+  if (!isToast(offer)) {
+    if (latest) end(latest);
+    latest = offer;
+  }
   offers.add(offer);
   recordAction<PassUndo>({
     groupId: offer.groupId,
@@ -153,8 +156,9 @@ export function offerUndo(round: Omit<PassUndo, "key" | "expiresAt">, now = Date
     quiet: true,
     undo: () => undoOffer(offer),
   });
-  // Ends by itself, whether or not a line or toast shows it.
-  setTimeout(() => end(offer), UNDO_MS);
+  // Ends by itself, whether or not anything shows it; but a line's entries shown as a toast end with the
+  // toast, whose time waits while it's hovered or behind newer ones.
+  if (!(isToast(offer) && isLine(offer))) setTimeout(() => end(offer), UNDO_MS);
   return offer;
 }
 
@@ -170,13 +174,12 @@ export function undoFor(
   groupId: string,
   { now = Date.now(), place = null }: { now?: number; place?: string | null } = {},
 ): PassUndo | null {
-  const current = undoSnapshot();
-  return current &&
-    current.groupId === groupId &&
-    (current.place ?? null) === place &&
-    current.expiresAt > now
-    ? current
-    : null;
+  for (const action of recentActionsSnapshot()) {
+    const offer = offerOf(action);
+    if (!offer || ended.has(offer) || offer.groupId !== groupId || (offer.place ?? null) !== place) continue;
+    return offer.expiresAt > now ? offer : null;
+  }
+  return null;
 }
 
 /** Drop an offer from the store (its Undo used): `key`'s, ended or not; with none, the newest. */
@@ -198,7 +201,7 @@ export const subscribeUndo = (listener: () => void) => {
 let seen: readonly RecentAction[] | null = null;
 let snapshot: PassUndo | null = null;
 
-/** The offer shown now, none once it ended, for `useSyncExternalStore` (the same object until that changes). */
+/** The newest offer, a line or a toast, none once it ended, for `useSyncExternalStore` (the same object until that changes). */
 export const undoSnapshot = (): PassUndo | null => {
   const all = recentActionsSnapshot();
   if (all !== seen) {

@@ -2,7 +2,7 @@ import { frame } from "@caretook/data/i18n";
 import { useEffect, useReducer } from "react";
 import { useLocation, useParams } from "react-router";
 import { dismissToast, toast } from "~/components/ui";
-import { exitingKey } from "~/components/ui/toastQueue";
+import { isExiting } from "~/components/ui/toastQueue";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { promptInstall, useInstallWay, usePromptAsked } from "~/lib/app-shell/install";
 import { installTipDismissed, saveSettings, useCachedSettings, useSettingsKnown } from "~/lib/app-shell/me";
@@ -83,6 +83,7 @@ export function useInstallTip(userId: string) {
         },
       },
       timeout: null,
+      nudge: true,
       data: { "data-install-tip": shown },
       onClose: () => {
         if (ours) return;
@@ -92,15 +93,14 @@ export function useInstallTip(userId: string) {
     });
     // Still fading out after its x: that was a dismissal, whatever closes it now.
     const keepIfFading = () => {
-      if (!ours && exitingKey() === id) keepDismissed(userId);
+      if (!ours && isExiting(id)) keepDismissed(userId);
     };
     window.addEventListener("pagehide", keepIfFading);
     return () => {
       window.removeEventListener("pagehide", keepIfFading);
       keepIfFading();
       ours = true;
-      // One fading out closes itself: closing it again would cut its fade.
-      if (exitingKey() !== id) dismissToast(id);
+      dismissToast(id);
     };
   }, [shown, userId, t]);
 }

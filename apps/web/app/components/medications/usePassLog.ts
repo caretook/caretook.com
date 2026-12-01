@@ -2,18 +2,18 @@ import type { DoseStatus, DoseSlot, DuePass } from "@caretook/data/schema";
 
 import { createContext, useCallback, useContext, useState } from "react";
 import { dismissToast, toast } from "~/components/ui";
-import { exitingKey } from "~/components/ui/toastQueue";
 import { activeWords } from "~/lib/i18n/useWords";
 import { messageText } from "~/lib/i18n/errorText";
 import {
   clearUndo,
   doseUndoLabel,
+  endUndo,
   isOffered,
-  isStanding,
   offerUndo,
   removeOffered,
   subscribeUndo,
   UNDO_MS,
+  UNDO_TOAST_PLACE,
 } from "~/lib/medications/passUndo";
 import { getSync } from "~/lib/sync";
 import { logDose, logDoses } from "~/lib/medications/medications.sync";
@@ -23,11 +23,8 @@ import { givenAllWrites, passLoggedLabel, slotDose } from "@caretook/data/schema
 // Skipped, Refused, an as-needed Log, Given all) shows a toast, "Tylenol
 // logged · Undo" or "Morning logged · Undo", for about 20 s (`UNDO_MS`),
 // instead of a `PassUndoStatus` line. The offer still goes through
-// `passUndo.ts` (one at a time; its `place` keeps the other screens' lines
-// from showing it), and Undo through `undoPassLog`.
-
-/** The `place` of the Schedule tab's offers, so no `PassUndoStatus` shows them. */
-export const UNDO_TOAST_PLACE = "toast";
+// `passUndo.ts` (its `place` keeps the other screens' lines from showing it, and
+// each toast its own Undo beside the others'), and Undo through `undoPassLog`.
 
 const UndoToastContext = createContext(false);
 /** `value` true (the Schedule tab's Today): the logging controls under it offer Undo as a toast. */
@@ -36,9 +33,9 @@ export const useUndoToast = () => useContext(UndoToastContext);
 
 /**
  * Offer Undo for doses just logged, as a toast (the Schedule tab), or for a
- * line's entries (`entryIds`, the quick entry sheet). The toast goes when a
- * newer offer is made, wherever that one shows, or when its own leaves the
- * store (undone elsewhere, sign-out).
+ * line's entries (`entryIds`, the quick entry sheet). Each toast takes back only
+ * its own and keeps its own time, whatever is offered after it; it goes when its
+ * offer leaves the store (undone elsewhere, sign-out).
  */
 export function offerUndoToast(
   groupId: string,
@@ -56,13 +53,16 @@ export function offerUndoToast(
       void undoPassLog(offer.key, offer.doseIds, offer.entryIds).then((result) => {
         if (!result.ok) toast({ message: messageText(result.error) });
       }),
-    onClose: () => stop(),
+    onClose: () => {
+      stop();
+      // Only quick entry's line: a dose's stays a recent action.
+      if (entryIds.length) endUndo(offer.key);
+    },
   });
   stop = subscribeUndo(() => {
-    if (isStanding(offer)) return;
+    if (isOffered(offer.key)) return;
     stop();
-    // One already fading out (its Undo used) closes itself.
-    if (exitingKey() !== toastId) dismissToast(toastId);
+    dismissToast(toastId);
   });
 }
 
