@@ -44,11 +44,14 @@ export function useSheetRemovals({
   rows,
   keys,
   pending,
+  onUndoRefused,
 }: {
   entryId: string;
   rows: readonly EntryMemberRow[];
   keys: readonly string[];
   pending: PendingProviders;
+  /** An Undo pressed once the list is gone was refused: nothing here can say so. */
+  onUndoRefused?: (error: string) => void;
 }) {
   const t = useText(entryMembersText);
   const [error, setError] = useState<string | null>(null);
@@ -85,7 +88,10 @@ export function useSheetRemovals({
       ...(undo && {
         undo: () => {
           if (leaving.current === left) leaving.current = null;
-          void undo().then(report);
+          void undo().then((res) => {
+            report(res);
+            if (!res.ok && !region.current) onUndoRefused?.(res.error);
+          });
         },
       }),
       data: { [data]: "" },

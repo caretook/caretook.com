@@ -5,14 +5,15 @@ import type { PendingProviders } from "./useSheetRemovals";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useEntryPeople } from "~/components/members/people/useEntryPeople";
-import { Sheet } from "~/components/ui";
+import { FormTabs, Sheet } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { personKey } from "./peopleList";
 import { PeopleTab } from "./PeopleTab";
 import { heldRoles } from "./roleChanges";
+import { RolesNeeded } from "./RolesNeeded";
 import { RoleStep } from "./RoleStep";
-import { focusRow } from "./sheetFocus";
+import { focusRow, hasRow } from "./sheetFocus";
 
 type PeopleSheetProps = {
   entry: EntryOfPeople;
@@ -20,9 +21,11 @@ type PeopleSheetProps = {
   pending: PendingProviders;
   /** Saves a draft; resolves true once the entry is stored. */
   ensureStored: () => Promise<boolean>;
-  /** The roles it needs someone in show (an event still to come). */
+  /** It has the Roles needed tab (an event still to come); without it, there are no tabs. */
   needs?: boolean;
   onClose: () => void;
+  /** An Undo pressed once the sheet is closed was refused: its message. */
+  onUndoRefused?: (error: string) => void;
 };
 
 /** What the sheet shows, each under its own title: everyone, or one person's roles. */
@@ -46,7 +49,14 @@ export function PeopleSheet({ isOpen, ...props }: PeopleSheetProps & { isOpen: b
   return isOpen && canWrite ? <OpenSheet {...props} /> : null;
 }
 
-function OpenSheet({ entry, pending, ensureStored, needs = false, onClose }: PeopleSheetProps) {
+function OpenSheet({
+  entry,
+  pending,
+  ensureStored,
+  needs = false,
+  onClose,
+  onUndoRefused,
+}: PeopleSheetProps) {
   const t = useText(entryMembersText);
   const people = useEntryPeople(entry, needs);
   const { members, roles } = people;
@@ -56,31 +66,64 @@ function OpenSheet({ entry, pending, ensureStored, needs = false, onClose }: Peo
   // They left the group meanwhile: they have an × alone.
   if (who && "userId" in who && !member) setStep(LIST);
 
-  // Back on the list, focus goes to the row whose roles these were.
+  // Back on the list, focus goes to the row whose roles these were. Someone just
+  // added has none until the write is read, so it waits on the search's place
+  // (the box would open its list), unless the user moves it.
   const list = useRef<HTMLDivElement>(null);
   const key = who && personKey(who);
   const lastKey = useRef<string | null>(null);
+  const awaited = useRef<string | null>(null);
   useLayoutEffect(() => {
     const from = lastKey.current;
     lastKey.current = key;
-    if (from && !key && list.current) focusRow(list.current, from, "[data-person-role]");
-  }, [key]);
+    const waitingFor = awaited.current;
+    awaited.current = null;
+    const within = list.current;
+    if (key || !within) return;
+    const place = within.querySelector<HTMLElement>("[data-people-search]");
+    const to = from ?? (document.activeElement === place ? waitingFor : null);
+    if (!to) return;
+    if (hasRow(within, to)) return focusRow(within, to, "[data-person-role]");
+    place?.focus();
+    awaited.current = to;
+  });
 
   const name = who && ("name" in who ? who.name : member?.name || t("person.unnamed"));
   const title = () => {
     if (!who || !name) return t("sheet.list.title");
     return t(heldRoles(roles, who).size ? "sheet.roles.title" : "sheet.roles.addTitle", { name });
   };
+  const everyone = (
+    <PeopleTab
+      entry={entry}
+      people={people}
+      pending={pending}
+      ensureStored={ensureStored}
+      onRoles={(someone) => setStep({ show: "roles", who: someone })}
+      onUndoRefused={onUndoRefused}
+    />
+  );
   return (
     <Sheet isOpen onOpenChange={(open) => !open && onClose()} title={title()}>
       {/* Kept under the step, so going back shows it as it was. */}
       <div ref={list} hidden={!!who}>
-        <PeopleTab
-          entry={entry}
-          people={people}
-          pending={pending}
-          onRoles={(someone) => setStep({ show: "roles", who: someone })}
-        />
+        {needs ? (
+          <FormTabs
+            label={t("sheet.list.title")}
+            tabs={[
+              { id: "people", label: t("sheet.list.title"), panel: everyone },
+              {
+                id: "needs",
+                label: t("sheet.needs.title"),
+                panel: (
+                  <RolesNeeded entry={entry} ensureStored={ensureStored} onUndoRefused={onUndoRefused} />
+                ),
+              },
+            ]}
+          />
+        ) : (
+          everyone
+        )}
       </div>
       {who && name && (
         <RoleStep

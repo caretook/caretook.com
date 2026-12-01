@@ -1,6 +1,6 @@
 import type { EntryMemberRole } from "@caretook/data/schema";
 import type { Device } from "../../../../../test/device";
-import type { GroupRole } from "../../../../../test/fixtures";
+import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 
 import { entryMembers as words } from "@caretook/data/i18n";
 import { describe, expect, test } from "vitest";
@@ -11,20 +11,20 @@ import { entryMember, fx, hoursAgo, newId, TEST_GROUP, TEST_USER } from "../../.
 import { found, waitUntil } from "../../../../../test/found";
 import * as entryRoute from "./route";
 
-// The people on a stored entry (`EntryPeople`) as a role change takes their
-// controls away: the role back, Add and each × are there, with nothing open
-// and who was picked still on it. A question open at the time (removing a
-// former member) closes and removes nobody. A linked provider keeps the With
-// row, and what's in it, on the page for every role. Every name is made up.
+// The people on an entry (`EntryPeople`) as a role change takes their controls
+// away. The inline control (the edit sheets): the role back, Add and each ×
+// are there, with nothing open and who was picked still on it; a question open
+// at the time (removing a former member) closes and removes nobody. The page's
+// summary: the names stay as they are, and one's own claim keeps its ×. Every
+// name is made up.
 
 const ROSA = fx.user({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a51", name: "Rosa Delgado" });
-const DR = fx.provider({ name: "Dr. Sandra Lee" });
-const VISIT = fx.event({ title: "Heart check", occurredAt: hoursAgo(5) });
+const VISIT = fx.event({ title: "Heart check", occurredAt: hoursAgo(-24) });
 const VITAL = fx.vital({ occurredAt: hoursAgo(1) });
 const ME = fx.member({ userId: TEST_USER.id, role: "caretaker" });
 const me = (role: GroupRole) => ({ ...ME, row: { ...ME.row, role } });
-const WITH_MAY = entryMember(VISIT.id, "with", { name: "Aunt May" });
-const FORMER = entryMember(VISIT.id, "phoneSupport", { userId: newId() });
+const FORMER = entryMember(VITAL.id, "with", { userId: newId() });
+const ENTRY = { id: VITAL.id, kind: "vital", details: null, createdBy: TEST_USER.id };
 
 const { roles, person, add, remove } = words.text;
 const fill = (text: string, values: Record<string, string>) =>
@@ -38,7 +38,7 @@ const CHANGE = () => REGION()?.querySelector<HTMLButtonElement>("[data-change-pe
 const DIALOG = () => REGION()?.querySelector<HTMLDialogElement>("dialog[open]") ?? null;
 const REMOVE = () =>
   REGION()?.querySelector<HTMLButtonElement>(
-    `button[aria-label="${fill(remove.label, { name: person.former, role: roles.phoneSupport })}"]`,
+    `button[aria-label="${fill(remove.label, { name: person.former, role: roles.with })}"]`,
   ) ?? null;
 const people = () =>
   [...(REGION()?.querySelectorAll<HTMLElement>("[data-people-role]") ?? [])].map(
@@ -50,22 +50,26 @@ const become = async (device: Device, role: GroupRole) => {
   await device.sync(me(role));
   await device.settle();
 };
-const open = async () => {
-  const device = await renderWithDevice({
-    route: { path: "/app/groups/:groupId/entries/:entryId", module: entryRoute },
-    url: `/app/groups/${TEST_GROUP.id}/entries/${VISIT.id}`,
+const openVital = (...fixtures: Fixtures[]) =>
+  renderWithDevice({
+    route: {
+      path: "/app/groups/:groupId/timeline/vital",
+      module: { default: () => <EntryPeople entry={ENTRY} /> },
+    },
+    url: `/app/groups/${TEST_GROUP.id}/timeline/vital`,
     role: null,
-    fixtures: [me("caretaker"), ROSA, fx.member({ userId: ROSA.id }), DR, VISIT, fx.link(VISIT.id, DR.id)],
+    fixtures: [me("caretaker"), ROSA, fx.member({ userId: ROSA.id }), VITAL, fixtures],
   });
-  await device.sync([WITH_MAY, FORMER]);
-  await expect.poll(people).toEqual(["going", "phoneSupport"]);
+const open = async () => {
+  const device = await openVital(FORMER);
+  await expect.poll(people).toEqual(["measured", "with"]);
   return device;
 };
 const openChoice = async () => {
   await userEvent.click(await found(ADD));
   await found(CHOICE);
 };
-const openPicker = async (role: EntryMemberRole = "driver") => {
+const openPicker = async (role: EntryMemberRole = "assisted") => {
   await openChoice();
   await userEvent.click(
     page
@@ -92,7 +96,7 @@ const isClosed = () => {
 };
 const links = (device: Device) => device.query("SELECT id FROM timeline_entry_member ORDER BY id");
 
-describe("a stored entry's people, open as the role changes", () => {
+describe("the inline control, open as the role changes", () => {
   for (const role of ["viewer", "easy_helper", "easy_viewer"] as const) {
     test(`made ${role} and back: the picker is closed, the people kept, and it opens again empty`, async () => {
       const device = await open();
@@ -105,13 +109,13 @@ describe("a stored entry's people, open as the role changes", () => {
       await become(device, "caretaker");
       await found(ADD);
       isClosed();
-      expect(people()).toEqual(["going", "phoneSupport"]);
+      expect(people()).toEqual(["measured", "with"]);
 
       await openPicker();
       expect(PICKER()?.value).toBe("");
       await userEvent.keyboard("ros");
       await userEvent.click(page.getByRole("option", { name: "Rosa Delgado", exact: true }));
-      await expect.poll(people).toContain("driver");
+      await expect.poll(people).toContain("assisted");
       await expect.poll(() => focused(ADD)).toBe(true);
     });
 
@@ -140,7 +144,7 @@ describe("a stored entry's people, open as the role changes", () => {
 
       await askRemove();
       await userEvent.click(page.getByRole("dialog").getByRole("button", { name: remove.confirm }));
-      await expect.poll(people).toEqual(["going"]);
+      await expect.poll(people).toEqual(["measured"]);
     });
   }
 
@@ -160,17 +164,8 @@ describe("a stored entry's people, open as the role changes", () => {
   });
 });
 
-test("off the entry page (Gave and Measured): the role back, the picker is closed", async () => {
-  const entry = { id: VITAL.id, kind: "vital", details: null, createdBy: TEST_USER.id };
-  const device = await renderWithDevice({
-    route: {
-      path: "/app/groups/:groupId/vital",
-      module: { default: () => <EntryPeople entry={entry} /> },
-    },
-    url: `/app/groups/${TEST_GROUP.id}/vital`,
-    role: null,
-    fixtures: [me("caretaker"), VITAL],
-  });
+test("Gave and Measured: the role back, the picker is closed", async () => {
+  const device = await openVital();
   await openMeasured();
   await become(device, "viewer");
   await expect.poll(PICKER).toBeNull();
@@ -180,4 +175,36 @@ test("off the entry page (Gave and Measured): the role back, the picker is close
   expect(focused(CHANGE)).toBe(false);
   await userEvent.click(await found(CHANGE));
   expect(PICKER()?.value).toBe("");
+});
+
+describe("the page's summary", () => {
+  const chips = () => [...(REGION()?.querySelectorAll<HTMLElement>("[data-chip]") ?? [])];
+  const removable = () =>
+    chips()
+      .filter((chip) => chip.querySelector("button"))
+      .map((chip) => chip.dataset.chip);
+
+  for (const role of ["viewer", "easy_helper", "easy_viewer"] as const)
+    test(`made ${role} and back: the same names, × on one's own claim alone, and no Add`, async () => {
+      const claimed = entryMember(VISIT.id, "driver", { userId: TEST_USER.id }, { claimed: 1 });
+      const device = await renderWithDevice({
+        route: { path: "/app/groups/:groupId/entries/:entryId", module: entryRoute },
+        url: `/app/groups/${TEST_GROUP.id}/entries/${VISIT.id}`,
+        role: null,
+        fixtures: [
+          me("caretaker"),
+          ROSA,
+          fx.member({ userId: ROSA.id }),
+          VISIT,
+          entryMember(VISIT.id, "going", { userId: ROSA.id }),
+          claimed,
+        ],
+      });
+      for (const now of ["caretaker", role, "caretaker"] as const) {
+        await become(device, now);
+        await expect.poll(people).toEqual(["going", "driver"]);
+        await expect.poll(removable).toEqual([claimed.id]);
+        expect(ADD()).toBeNull();
+      }
+    });
 });

@@ -19,7 +19,8 @@ import { chipLabel } from "~/lib/providers/entryProvidersText";
 import { entryProvidersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { useLiveQuery } from "~/lib/sync";
 import { pendingProvidersQuery } from "~/lib/timeline/entryPage.sync";
-import { personRows } from "./peopleList";
+import { personKey, personRows } from "./peopleList";
+import { PeopleSearch } from "./PeopleSearch";
 import { useSheetRemovals } from "./useSheetRemovals";
 
 const NO_ROWS: ProviderRow[] = [];
@@ -66,22 +67,29 @@ function RowText({
  * Who is on an entry, as the People sheet lists them: a row per provider
  * (linked, or a draft's), then one per person with everything they do. Each
  * row's × takes them off (`useSheetRemovals`), and Role, on a member or a typed
- * name, opens what they do (`onRoles`). Above the list is the search's
- * place, where focus goes once nobody is left.
+ * name, opens what they do (`onRoles`). Above the list is the search, where
+ * focus goes once nobody is left; picking someone there opens the same.
  */
 export function PeopleTab({
   entry,
-  people: { rows, roles, members, nameOf },
+  people: entryPeople,
   pending,
+  ensureStored,
   onRoles,
+  onUndoRefused,
 }: {
   entry: EntryOfPeople;
   people: ReturnType<typeof useEntryPeople>;
   pending: PendingProviders;
+  /** Saves a draft; resolves true once the entry is stored. */
+  ensureStored: () => Promise<boolean>;
   onRoles: (who: Someone) => void;
+  /** An Undo pressed once this is gone was refused. */
+  onUndoRefused?: (error: string) => void;
 }) {
   const t = useText(entryMembersText);
   const words = useWords();
+  const { rows, roles, members, nameOf } = entryPeople;
   const providers = useSheetProviders(entry.id, pending.ids);
   const people = personRows(roles);
   const providerRows = providers.map((provider) => ({ key: `provider:${provider.id}`, provider }));
@@ -90,8 +98,15 @@ export function PeopleTab({
     rows,
     keys: [...providerRows, ...people].map(({ key }) => key),
     pending,
+    onUndoRefused,
   });
   const { confirming } = removals;
+
+  /** Someone picked in the search: a name already there as it's written there. */
+  const pick = (who: Someone) => {
+    const there = people.find(({ key }) => key === personKey(who))?.person;
+    onRoles(there?.type === "name" ? { name: there.name } : who);
+  };
 
   const removeButton = (name: string, onPress: () => void) => (
     <IconButton
@@ -111,7 +126,15 @@ export function PeopleTab({
         tabIndex={-1}
         className="outline-none"
         data-people-search=""
-      />
+      >
+        <PeopleSearch
+          entryId={entry.id}
+          people={entryPeople}
+          linked={providers.map(({ id }) => id)}
+          ensureStored={ensureStored}
+          onPerson={pick}
+        />
+      </div>
       {(providerRows.length > 0 || people.length > 0) && (
         <List label={t("sheet.list.label")}>
           {providerRows.map(({ key, provider }) => {

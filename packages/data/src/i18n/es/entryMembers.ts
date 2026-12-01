@@ -37,7 +37,6 @@ export default {
     },
     need: {
       open: "{{role}}: se necesita a alguien",
-      label: "Se necesita",
       notSaved: "No se pudo guardar este evento, así que no se marcó nada como necesario.",
     },
     claim: {
@@ -62,6 +61,14 @@ export default {
         provider: "Profesional de salud",
         remove: "Quitar a {{name}}",
         confirmTitle: "¿Quitar a “{{name}}”?",
+      },
+      search: {
+        label: "Agrega un miembro, profesional o nombre",
+        providers: "Profesionales de salud",
+        newProvider: "Nuevo profesional de salud",
+        addProvider: "Agregar “{{name}}” como profesional de salud",
+        noMatch: "Nadie coincide",
+        notSaved: "No se pudo guardar este registro, así que no se vinculó nada.",
       },
       roles: {
         button: "Rol",

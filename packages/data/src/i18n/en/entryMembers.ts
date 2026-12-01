@@ -35,10 +35,9 @@ export const entryMembers = defineNamespace("entryMembers", {
     typed: "Add “{{name}}” (not in the group)",
     notSaved: "Couldn't save this entry, so no one was added.",
   },
-  // A role an event needs someone in: its badge, and the toggles that mark one.
+  // A role an event needs someone in: its badge, and what marking one says when it fails.
   need: {
     open: "{{role}} needed",
-    label: "Needed",
     notSaved: "Couldn't save this event, so nothing was marked as needed.",
   },
   // Taking a role an event needs someone in, and giving it back (each with Undo).
@@ -66,6 +65,15 @@ export const entryMembers = defineNamespace("entryMembers", {
       provider: "Provider",
       remove: "Remove {{name}}",
       confirmTitle: "Remove “{{name}}”?",
+    },
+    // The box above the list: anyone who can go on it.
+    search: {
+      label: "Add a member, provider or name",
+      providers: "Providers",
+      newProvider: "New provider",
+      addProvider: "Add “{{name}}” as a provider",
+      noMatch: "No one matches",
+      notSaved: "Couldn't save this entry, so nothing was linked.",
     },
     // What one person does there: the button on their row, and the step it opens.
     roles: {

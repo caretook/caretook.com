@@ -18,6 +18,7 @@ import {
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { entryMembers } from "@caretook/data/i18n";
 import { Sheet } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { draftState, eventDraftFor } from "~/lib/assistant/quickEntryDraft";
@@ -26,6 +27,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { found, waitUntil } from "../../../../../test/found";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { PROBE } from "../../../../../test/probe";
+import { closeSheet } from "../providers/providerWorld";
 import * as entryRoute from "./route";
 
 // A draft's first save gives its page the entry's own URL. An open sheet is
@@ -144,6 +146,18 @@ const chips = () =>
   [...document.querySelectorAll('main header [data-region="with"] li[data-chip]')].map((li) =>
     li.textContent.trim(),
   );
+
+/** Take the draft's provider off in the People sheet, and close it. */
+const dropProvider = async () => {
+  await expect.poll(chips).toEqual(["Dr. Elena Alvarez"]);
+  await userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-people-button]")));
+  const name = entryMembers.text.sheet.list.remove.replace("{{name}}", "Dr. Elena Alvarez");
+  await userEvent.click(
+    await found(() => document.querySelector<HTMLElement>(`[role=dialog] button[aria-label="${name}"]`)),
+  );
+  await expect.poll(chips).toEqual([]);
+  await closeSheet();
+};
 
 type Device = Awaited<ReturnType<typeof renderWithDevice>>;
 
@@ -508,7 +522,7 @@ describe("Back to Jot's draft while its first save runs", () => {
 
   test("a provider dropped: the event is without them", async () => {
     const made = await back(titled);
-    await userEvent.click(page.getByRole("button", { name: /Dr. Elena Alvarez/ }));
+    await dropProvider();
     await fill(TITLE, "Yearly checkup");
     expect(await released(made)).toMatchObject([{ title: "Yearly checkup" }]);
     expect(await made.device.query("SELECT id FROM timeline_entry_provider")).toEqual([]);
@@ -853,7 +867,7 @@ describe("a change made while the draft's first save is held", () => {
 
     test("one dropped: the event is without them", async () => {
       const made = await saving(jot, "Checkup");
-      await userEvent.click(page.getByRole("button", { name: /Dr. Elena Alvarez/ }));
+      await dropProvider();
       await released(made);
       expect(await made.device.query("SELECT id FROM timeline_entry_provider")).toEqual([]);
     });

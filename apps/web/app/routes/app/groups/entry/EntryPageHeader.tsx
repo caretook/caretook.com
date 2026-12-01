@@ -41,7 +41,7 @@ const TICK_MS = 60_000;
  * Cancel or Undo cancel, then Print and Delete (at once, back to where it
  * was opened from, with the toast's Undo: `useEntryRemoval`); for viewers, Print);
  * its tags (`QuickTags`); who it was with (providers) and the people on it (with the
- * roles an event still to come needs); for writers on an event that says the
+ * roles an event still to come needs), and for writers the People button; for writers on an event that says the
  * recipient moved, a care period to start; and, for events, where it is.
  * On an upcoming series visit, the ⋯ menu's Edit, Reschedule, Cancel and
  * Delete, and a title, time or place typed here, ask Only this visit or
@@ -85,6 +85,12 @@ export function EntryPageHeader({
   // Off the page once (the role changed), the time chip has had its arrival: it comes back closed.
   const [asksDay, setAsksDay] = useState(pickDay);
   if (asksDay && !canEditFields) setAsksDay(false);
+
+  const people = {
+    entry: { id: entry.id, kind: entry.kind, createdBy: entry.createdBy },
+    ensureStored: live.ensureStored,
+    needs: entry.kind === "event" && !entry.cancelledAt && isUpcoming(entry, new Date(now)),
+  };
 
   return (
     <>
@@ -191,20 +197,16 @@ export function EntryPageHeader({
         with={
           !deleted && (
             <EntryWithRow
-              entryId={entry.id}
+              {...people}
               groupId={groupId}
               canWrite={canSetUp}
               title={currentTitle}
-              ensureStored={live.ensureStored}
-              pending={live.pendingProviders}
-              onDropPending={live.dropProvider}
-              people={
-                <EntryPeople
-                  entry={{ id: entry.id, kind: entry.kind, createdBy: entry.createdBy }}
-                  ensureStored={live.ensureStored}
-                  needs={entry.kind === "event" && !entry.cancelledAt && isUpcoming(entry, new Date(now))}
-                />
-              }
+              pending={{
+                ids: live.pendingProviders,
+                onDrop: live.dropProvider,
+                onRestore: live.restoreProvider,
+              }}
+              people={<EntryPeople summary entry={people.entry} needs={people.needs} />}
             />
           )
         }
