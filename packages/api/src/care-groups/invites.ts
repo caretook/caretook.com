@@ -245,6 +245,10 @@ export const invite = {
    * starts unverified (`verified: false`): the client sends the
    * confirmation email, and the person asks to join once confirmed. Through
    * a link, an address that already has an account gets the same answer.
+   * `forNobody`: the page was shown to nobody signed in, so any session
+   * refuses it, before anything is looked at, made or counted; a session that
+   * has ended is nobody's. Without it (a page loaded before it was sent), no
+   * session is looked up.
    */
   signUp: publicProcedure
     .input(
@@ -254,9 +258,11 @@ export const invite = {
         email: z.email().max(254),
         password: z.string().min(1).max(256),
         legal: z.literal(true),
+        forNobody: z.literal(true).optional(),
       }),
     )
     .handler(async ({ context, input }) => {
+      if (input.forNobody && (await optionalAuthUser(context))) throw new ORPCError("UNAUTHORIZED");
       const user = unwrap(
         await signUpWithTicket(
           {

@@ -191,6 +191,7 @@ describe("an email invite, signed out", () => {
         email: "avery.invited@example.com",
         password: "a long fictional passphrase",
         legal: true,
+        forNobody: true,
       },
     ]);
     expect(calls.of("/api/auth/sign-in/email")).toEqual([
@@ -794,6 +795,201 @@ describe("Create account on a stale tab, someone signed in since the page was sh
     await expect.element(field("Your name")).toHaveValue("Avery Invited");
     expect(passwords()).toEqual([TYPED, TYPED]);
     nothingMade(world);
+  });
+});
+
+describe("Create account, someone signed in between the page's check and the server's", () => {
+  const TYPED = "a long fictional passphrase";
+  const create = () => userEvent.click(page.getByRole("button", { name: "Create account" }));
+  const input = (name: string) => form("signUp")?.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+  const typedAnywhere = () =>
+    [...document.querySelectorAll("input")].some((control) => control.value === TYPED);
+  const unauthorized = () =>
+    Response.json({ code: "UNAUTHORIZED", message: "Unauthorized" }, { status: 401 });
+  let opened = 0;
+
+  type World = { session: unknown; signedIn: boolean; made: boolean; replaced: boolean };
+  /**
+   * The signed-out page, filled in and sent. `at` runs as the sign-up or the
+   * sign-in reaches the server, which answers as it would: one that names
+   * nobody is refused when `world.signedIn`. An invite of its own each time.
+   */
+  const sent = async (
+    preview: typeof emailInvite | typeof linkInvite,
+    at: { signUp?: (world: World) => void; signIn?: (world: World) => unknown },
+  ) => {
+    const path = `/invite/tok-between_${++opened}`;
+    const calls = apiCalls();
+    const world: World = { session: null, signedIn: false, made: false, replaced: false };
+    const alerts: string[] = [];
+    let naming: string | null = null;
+    const device = await renderWithDevice({
+      route: ROUTES,
+      url: path,
+      role: null,
+      api: calls.record({
+        "invite.preview": () => preview,
+        "invite.legalNeeded": () => ({ needed: false }),
+        "invite.signUp": (asked) => {
+          at.signUp?.(world);
+          if (world.signedIn && (asked as { forNobody?: true }).forNobody)
+            return refusal("permissions:unauthenticated");
+          world.made = true;
+          return { verified: preview.kind === "email" };
+        },
+        "/api/auth/sign-in/email": () => {
+          const answer = at.signIn?.(world);
+          if (answer) return answer;
+          if (world.signedIn && naming === "nobody") return unauthorized();
+          world.replaced = true;
+          world.session = sessionOf({ ...TEST_USER, email: emailInvite.email });
+          return { user: { email: emailInvite.email } };
+        },
+        "/api/auth/send-verification-email": () => ({ status: true }),
+        "/api/auth/sign-out": () => {
+          world.session = null;
+          return { success: true };
+        },
+        "/api/auth/get-session": () =>
+          world.session instanceof Response ? world.session.clone() : world.session,
+      }),
+    });
+    const answer = window.fetch.bind(window);
+    window.fetch = (asked, init) => {
+      const request = asked instanceof Request ? asked : new Request(asked, init);
+      if (new URL(request.url).pathname === "/api/auth/sign-in/email")
+        naming = request.headers.get("x-caretook-user");
+      return answer(asked, init);
+    };
+    await found(() => form("signUp"));
+    if (preview.kind === "link") await userEvent.fill(field("Email"), "joiner@example.com");
+    await fillSignUp();
+    const watch = new MutationObserver(() => {
+      for (const alert of document.querySelectorAll('[role="alert"]')) alerts.push(alert.textContent);
+    });
+    watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+    onTestFinished(() => watch.disconnect());
+    await create();
+    return { calls, device, world, alerts, path };
+  };
+  const other = (world: World) => {
+    world.signedIn = true;
+    world.session = sessionOf(OTHER_USER);
+  };
+  const noCreate = () =>
+    expect.element(page.getByRole("button", { name: "Create account" })).not.toBeInTheDocument();
+  /** The form has the same link, so what only this view has first. */
+  const readyLink = async (path: string) => {
+    await found(() => document.querySelector("[data-account-made]"));
+    await expect
+      .element(page.getByRole("link", { name: "Sign in" }))
+      .toHaveAttribute("href", `/sign-in?redirectTo=${encodeURIComponent(path)}`);
+  };
+
+  describe("at the sign-up", () => {
+    test.each([
+      ["an email invite", emailInvite, OTHER_USER.email],
+      ["a link", linkInvite, `You're signed in as ${OTHER_USER.email}.`],
+    ] as const)("%s: no account, and the form waits behind their view", async (_, preview, said) => {
+      const { calls, device, world, alerts, path } = await sent(preview, { signUp: other });
+      await expect.element(page.getByText(said)).toBeVisible();
+      await noCreate();
+      expect(world).toMatchObject({ made: false, replaced: false });
+      expect(calls.of("/api/auth/sign-in/email")).toEqual([]);
+      expect(calls.of("/api/auth/send-verification-email")).toEqual([]);
+      expect(device.location()).toBe(path);
+      expect(form("signUp")?.hidden).toBe(true);
+      expect(input("name")?.value).toBe("Avery Invited");
+      expect(typedAnywhere()).toBe(false);
+      expect(alerts).toEqual([]);
+    });
+
+    test("signed out again by the next question: the form is as it was, with no error", async () => {
+      const { calls, world, alerts } = await sent(emailInvite, { signUp: (now) => (now.signedIn = true) });
+      await expect.poll(() => calls.of("invite.preview").length).toBeGreaterThanOrEqual(2);
+      await expect.element(page.getByRole("button", { name: "Create account" })).toBeEnabled();
+      await expect.element(field("Your name")).toHaveValue("Avery Invited");
+      expect(world.made).toBe(false);
+      expect(alerts).toEqual([]);
+    });
+
+    test("with no word of who is signed in, the page says so, with no password waiting", async () => {
+      const { world } = await sent(emailInvite, {
+        signUp: (now) => {
+          now.signedIn = true;
+          now.session = Response.json({}, { status: 503 });
+        },
+      });
+      await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.offline);
+      expect(world.made).toBe(false);
+      expect(form("signUp")?.hidden).toBe(true);
+      expect(typedAnywhere()).toBe(false);
+    });
+  });
+
+  describe("at the sign-in, the account made", () => {
+    test("their session stays, the page says who, and once they're out the account is there to sign in to", async () => {
+      const { world, alerts, device, path } = await sent(emailInvite, { signIn: (now) => void other(now) });
+      await expect.element(page.getByText(OTHER_USER.email)).toBeVisible();
+      expect(world).toMatchObject({ made: true, replaced: false });
+      expect(form("signUp")).toBeNull();
+      expect(typedAnywhere()).toBe(false);
+      expect(alerts).toEqual([]);
+      expect(device.location()).toBe(path);
+
+      const owner = localStorage.getItem("caretook:sync-owner");
+      onTestFinished(() => {
+        if (owner === null) localStorage.removeItem("caretook:sync-owner");
+        else localStorage.setItem("caretook:sync-owner", owner);
+      });
+      localStorage.setItem("caretook:sync-owner", TEST_USER.id);
+      world.session = null;
+      await userEvent.click(page.getByRole("button", { name: "Sign out" }));
+      await readyLink(path);
+      await noCreate();
+      expect(form("signUp")).toBeNull();
+      expect(alerts).toEqual([]);
+    });
+
+    test("signed out again by the next question: sign in, never Create again, and no error", async () => {
+      const { world, alerts, path } = await sent(emailInvite, {
+        signIn: (now) => void (now.signedIn = true),
+      });
+      await readyLink(path);
+      await noCreate();
+      expect(world).toMatchObject({ made: true, replaced: false });
+      expect(typedAnywhere()).toBe(false);
+      expect(alerts).toEqual([]);
+    });
+
+    test("with no word of who is signed in, the page says so, with no form", async () => {
+      await sent(emailInvite, {
+        signIn: (now) => {
+          now.signedIn = true;
+          now.session = Response.json({}, { status: 503 });
+        },
+      });
+      await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.offline);
+      expect(form("signUp")).toBeNull();
+      expect(typedAnywhere()).toBe(false);
+    });
+
+    test.each([
+      [
+        "no answer",
+        () => {
+          throw new TypeError("Failed to fetch");
+        },
+        authMessages.offline,
+      ],
+      ["a server error", () => Response.json({}, { status: 503 }), authMessages.failed],
+    ] as const)("%s to it says so, and offers to sign in, never Create again", async (_, signIn, said) => {
+      const { path } = await sent(emailInvite, { signIn });
+      await expect.element(page.getByRole("alert")).toHaveTextContent(said);
+      await readyLink(path);
+      await noCreate();
+      expect(typedAnywhere()).toBe(false);
+    });
   });
 });
 

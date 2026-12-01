@@ -13,7 +13,7 @@ import { authClient } from "~/lib/auth/auth-client";
 import { cookieSession } from "~/lib/auth/pendingSignOut";
 import { sessionChanged } from "~/lib/auth/sessionEpoch";
 import { sessionOutcome } from "~/lib/auth/sessionRules";
-import { authMessages, newPasswordProblem, requestFailure } from "~/lib/auth/authMessages";
+import { authMessages, newPasswordProblem, requestFailure, unreached } from "~/lib/auth/authMessages";
 import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { formString } from "~/lib/core/form";
 import { rpc } from "~/lib/core/rpc";
@@ -51,7 +51,11 @@ import { LEGAL_REQUIRED_MESSAGE } from "@caretook/data/domain";
 // in; otherwise nothing is done, and the page loads again to say who is signed
 // in now. The sign-up form refused that way is kept, hidden, as it was filled
 // in but for the passwords, until they're signed out again: they never wait
-// under another's session, and the form asks for them again.
+// under another's session, and the form asks for them again. The server is
+// told it was shown to nobody too, and refuses the sign-up and the sign-in
+// under a session begun since the page asked. A sign-in refused, or failed,
+// after the account was made never brings the form back: the page offers to
+// sign in to the account.
 //
 // A reload that gets no answer, or finds the invite closed, keeps a mounted
 // form the same way; one that gets a server error leaves the page as it was,
@@ -61,6 +65,15 @@ import { LEGAL_REQUIRED_MESSAGE } from "@caretook/data/domain";
 export const meta = () => [{ title: "Invitation · Caretook" }, { name: "robots", content: "noindex" }];
 
 const isNetworkError = (e: unknown) => e instanceof TypeError;
+
+/**
+ * Names nobody, as `forUser` names a user: refused under any session
+ * (packages/auth namedUser.ts). Here, not in forUser.ts, which the app shell loads.
+ */
+const FOR_NOBODY = { headers: { "x-caretook-user": "nobody" } };
+
+/** Invites whose account was made here but not signed in to: never offered Create account again. */
+const accountMade = new Set<string>();
 
 /** The page while its sign-up form is mounted, on screen or hidden. */
 let formPage:
@@ -97,8 +110,10 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
   // No answer about who is signed in: the signed-out form could be shown to someone who is. Try again instead.
   if (preview?.state === "usable" && (session.kind === "unknown" || session.kind === "rateLimited"))
     preview = null;
+  const made = accountMade.has(token);
   /** The invite of the form to keep mounted, if there is one. */
-  const keep = before && (before.kept || failed || preview?.state !== "usable") ? before.invite : null;
+  const keep =
+    before && !made && (before.kept || failed || preview?.state !== "usable") ? before.invite : null;
   const account = session.kind === "ok" ? session.data.user : null;
   const user = account && { id: account.id, email: account.email, name: account.name };
   // If this read fails the box stays hidden: the server still refuses the
@@ -110,7 +125,7 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
           () => false,
         )
       : false;
-  return { token, preview, user, legalNeeded, failed, keep };
+  return { token, preview, user, legalNeeded, failed, keep, made };
 }
 
 type ActionData = {
@@ -118,6 +133,8 @@ type ActionData = {
   error?: string;
   legalIssue?: string;
   declined?: boolean;
+  /** The account was made, and signing in to it failed. */
+  made?: boolean;
 };
 
 const isSignedOut = (e: unknown) => e instanceof ORPCError && e.code === "UNAUTHORIZED";
@@ -198,8 +215,15 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
         email,
         password,
         legal: true,
+        forNobody: true,
       });
     } catch (e) {
+      if (isSignedOut(e)) {
+        // Someone signed in since the question: as when it finds them.
+        sessionChanged();
+        if (formPage?.token === token) formPage.kept = true;
+        return { intent };
+      }
       return { intent, error: apiFailure(e) };
     }
     if (!created.verified) {
@@ -211,8 +235,17 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
       throw redirect(accountUrls.verifyEmail(email, here));
     }
     // An email invite's account is verified already, so this signs straight in.
-    const { error } = await authClient.signIn.email({ email, password });
-    if (error) return { intent, error: requestFailure(error) ?? authMessages.failed };
+    const { error } = await authClient.signIn
+      .email({ email, password, fetchOptions: FOR_NOBODY })
+      .catch(unreached);
+    if (error) {
+      accountMade.add(token);
+      // Whoever is signed in now, someone else or (an answer lost) the new account, the next check asks.
+      sessionChanged();
+      // Refused for a session begun since (a wrong password has its own code): the page loads again to say whose.
+      if (error.status === 401 && error.code === "UNAUTHORIZED") return { intent };
+      return { intent, made: true, error: requestFailure(error) ?? authMessages.failed };
+    }
     sessionChanged();
     // It went through: no form to keep from here on.
     formPage = undefined;
@@ -271,7 +304,8 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
 
   const view = preview && inviteView(preview, user);
   const open = view && view.view !== "closed" ? view : null;
-  const formInvite = view?.view === "signUp" ? view.invite : keep;
+  const made = loaderData.made || !!actionData?.made;
+  const formInvite = made ? null : view?.view === "signUp" ? view.invite : keep;
   const wrongAccount = view?.view === "wrongAccount";
   // One card whatever it shows, so a kept form is never mounted afresh.
   return (
@@ -318,6 +352,17 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
         </>
       )}
       {wrongAccount && <SignOutButton token={token} userId={user?.id} />}
+      {made && view?.view === "signUp" && (
+        <>
+          {pick(actionData, "signUp") && <ErrorMessage>{pick(actionData, "signUp")}</ErrorMessage>}
+          <p data-account-made="" className="text-sm">
+            Your account is ready. Sign in to go on.
+          </p>
+          <Button to={accountUrls.signIn("password", accountUrls.invite(token))} variant="primary" block>
+            Sign in
+          </Button>
+        </>
+      )}
       {formInvite && (
         <SignUpForm
           key={token}
