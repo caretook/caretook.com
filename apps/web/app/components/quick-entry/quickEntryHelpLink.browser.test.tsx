@@ -84,9 +84,13 @@ describe("the link to the cheat sheet", () => {
     const tips = await found(panel);
     const own = page.elementLocator(tips).getByRole("link", { name: QUICK_ENTRY_HELP });
     await expect.element(own).toBeVisible();
-    // The X comes first, then the link; focus on either is still in the box.
+    // The X comes first, then the examples, then the link; focus on either is still in the box.
     await userEvent.tab();
     expect(document.activeElement).toBe(tips.querySelector("button"));
+    for (const example of tips.querySelectorAll("[data-quick-example]")) {
+      await userEvent.tab();
+      expect(document.activeElement).toBe(example);
+    }
     await userEvent.tab();
     expect(document.activeElement).toBe(own.element());
     expect(panel()).toBe(tips);

@@ -2,18 +2,20 @@ import type { FilterMenuProps, SearchFilterBarProps } from "~/components/ui";
 import type { UpcomingShow } from "./upcomingFilters";
 import type { TagsTabKind } from "./tags/tagsTabFilters";
 import type { TodoView } from "~/lib/todos/todoView";
+import type { TodoWho } from "~/lib/todos/todoList";
 
 import { MemberAvatar } from "~/components/members";
 import { clearAuthor, setAuthor, setQuery } from "~/lib/timeline/timelineFilters";
 import { setTagFilter } from "~/lib/tags/tagFilter";
+import { clearWho } from "~/lib/todos/todoList";
 import { setTodoView } from "~/lib/todos/todoView";
 import { pastTagChip, setShow, upcomingFilterSections } from "./upcomingFilters";
 import { clearTagsTabFilters, setTagsTabQuery, tagsKindSection } from "./tags/tagsTabFilters";
 
 // The Planner tabs' search and filter bars (the header puts each under the
 // tabs; it acts on the open tab only): the search box (`?q=`, which the tab
-// links never carry), and each tab's own Filter menu. Upcoming: Show, Tag
-// (when the group has tags) and Subtasks (`?subtasks=own`), and the author as an extra chip (set from
+// links never carry), and each tab's own Filter menu. Upcoming: Show, Assigned to
+// (`?who=`), Tag (when the group has tags) and Subtasks (`?subtasks=own`), and the author as an extra chip (set from
 // a card's initials). Past: By (the author), and the tag carried from
 // Upcoming as a chip. Tags: Show (the kind of record). Todos: its own (`todos/TodoFilters`).
 
@@ -35,18 +37,19 @@ const barOf = (
   filters,
 });
 
-/** Upcoming's bar: its sections, and the author's chip ("By <name>", not counted). Clear filters drops the view too. */
+/** Upcoming's bar: its sections, and the author's chip ("By <name>", not counted). Clear filters drops the view and who too. */
 export const upcomingFilterBar = (
   text: BarText,
   show: UpcomingShow,
   author: PlannerAuthor | null,
   tags: readonly Named[] = [],
   view: TodoView = "tree",
+  who: TodoWho = "everyone",
 ): SearchFilterBarProps =>
   barOf(text, (search) => ({
     label: "Filter the Planner",
-    clear: setTodoView(setTagFilter(setShow(search, "all"), null), "tree"),
-    sections: upcomingFilterSections(search, show, tags, view),
+    clear: setTodoView(setTagFilter(clearWho(setShow(search, "all")), null), "tree"),
+    sections: upcomingFilterSections(search, show, tags, view, who),
     chips: author
       ? [
           {
