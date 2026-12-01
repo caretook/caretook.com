@@ -1,8 +1,11 @@
 import type { DueDose, DueMedication } from "./dueDoses";
+import type { PassTiming } from "./medication";
 
 import { describe, expect, it } from "vitest";
 import { dueDoses } from "./dueDoses";
 import {
+  canGiveRound,
+  currentRound,
   doseSlotDay,
   doseSlotId,
   doseSlotIdFor,
@@ -10,6 +13,7 @@ import {
   givenAllWrites,
   isNamedPass,
   isPassDueNow,
+  passKeyOf,
   passLogIdFor,
   passRoundId,
   slotDose,
@@ -472,5 +476,131 @@ describe("interval doses", () => {
     expect(idOf(clock, M, "08:00", "2026-11-19T16:05:00.000Z")).toBe(
       doseSlotId(M, "2026-11-19", "08:00", "given"),
     );
+  });
+});
+
+describe("the current round", () => {
+  const COMFORT = "66666666-6666-4666-8666-666666666666";
+  const comfort = (hours: number, startsAt: Date, from: "due" | "given" = "due") => {
+    const timing: PassTiming = {
+      type: "interval",
+      everyMinutes: hours * 60,
+      from,
+      startsAt: startsAt.toISOString(),
+    };
+    return { id: COMFORT, name: "Comfort", time: "08:00", timing, sortOrder: 2 };
+  };
+  const FOUR = comfort(4, at("10:00"));
+  const IN = [
+    med("a", inPasses({ passId: COMFORT, amount: "5 mg" })),
+    med("b", inPasses({ passId: COMFORT })),
+    med("c", inPasses({ passId: MORNING })),
+  ];
+  const given = (...times: string[]) =>
+    times.flatMap((time) =>
+      ["a", "b"].map((id) =>
+        dose(id, at(time).toISOString(), { passId: COMFORT, scheduledFor: time, passLogId: LOG }),
+      ),
+    );
+  const dueAt = (now: Date, doses: DueDose[] = [], pass = FOUR) =>
+    dueDoses({ lastAnswers: [], medications: IN, passes: [...PASSES, pass], doses, now, timeZone: LA });
+  const roundAt = (now: Date, doses: DueDose[] = [], passId = COMFORT, pass = FOUR) =>
+    currentRound(dueAt(now, doses, pass), [...PASSES, pass], passId);
+  const read = (round: ReturnType<typeof roundAt>) =>
+    round && `${round.key} ${round.state} ${round.open.length}/${round.slots.length}`;
+  const key = (time: string, day?: string) => `pass:${COMFORT}@${at(time, day).toISOString()}`;
+
+  it.each([
+    ["due", "14:05"],
+    ["overdue", "15:30"],
+  ])("is the round that's %s, over an earlier done one and a later upcoming one", (state, time) => {
+    const now = at(time);
+    const due = dueAt(now, given("10:00"));
+    const all = duePasses(due, [...PASSES, FOUR]).filter((p) => p.passId === COMFORT);
+    expect(all.find((p) => p.key === key("10:00"))?.state).toBe("done");
+    expect(all.find((p) => p.key === key("18:00"))?.state).toBe("upcoming");
+    expect(read(roundAt(now, given("10:00")))).toBe(`${key("14:00")} ${state} 2/2`);
+  });
+
+  it("is the earliest round still due when an interval from given stays overdue from an earlier day", () => {
+    const pass = comfort(6, at("20:00", "2026-11-18"), "given");
+    expect(read(roundAt(at("09:00"), [], COMFORT, pass))).toBe(`${key("20:00", "2026-11-18")} overdue 2/2`);
+  });
+
+  it("is the round a partly given one still is", () => {
+    const [a] = given("14:00");
+    expect(read(roundAt(at("14:05"), [...given("10:00"), a!]))).toBe(`${key("14:00")} due 1/2`);
+  });
+
+  it("is the next round when none is due", () => {
+    expect(read(roundAt(at("12:30"), given("10:00")))).toBe(`${key("14:00")} upcoming 2/2`);
+    expect(read(roundAt(at("09:30")))).toBe(`${key("10:00")} upcoming 2/2`);
+  });
+
+  it("is tomorrow's round when today's are all done, and today's last without tomorrow's", () => {
+    const now = at("22:10");
+    const doses = given("10:00", "14:00", "18:00", "22:00");
+    expect(read(roundAt(now, doses))).toBe(`${key("02:00", "2026-11-20")} upcoming 2/2`);
+    const passes = [...PASSES, FOUR];
+    const today = currentRound({ ...dueAt(now, doses), tomorrow: [] }, passes, COMFORT);
+    expect(read(today)).toBe(`${key("22:00")} done 0/2`);
+  });
+
+  it("is a clock pass's one round of the day, whatever its state", () => {
+    const answer = dose("c", at("08:05").toISOString(), { passId: MORNING, scheduledFor: "08:00" });
+    expect(read(roundAt(at("06:00"), [], MORNING))).toBe(`pass:${MORNING} upcoming 1/1`);
+    expect(read(roundAt(at("08:10"), [], MORNING))).toBe(`pass:${MORNING} due 1/1`);
+    expect(read(roundAt(at("08:10"), [answer], MORNING))).toBe(`pass:${MORNING} done 0/1`);
+  });
+
+  it("is null for a pass with no round, or an unknown one", () => {
+    expect(roundAt(at("08:10"), [], EVENING)).toBeNull();
+    expect(roundAt(at("08:10"), [], LOG)).toBeNull();
+  });
+
+  it("every slot's passKeyOf is its round's key", () => {
+    const due = dueAt(at("14:05"));
+    for (const pass of duePasses(due, [...PASSES, FOUR])) {
+      expect(new Set(pass.slots.map(passKeyOf))).toEqual(new Set([pass.key]));
+    }
+  });
+
+  describe("canGiveRound", () => {
+    const canGive = (now: Date, doses: DueDose[] = [], passId = COMFORT, pass = FOUR) =>
+      canGiveRound(roundAt(now, doses, passId, pass)!, now);
+
+    it("is true for a round that's due, overdue or done", () => {
+      expect(canGive(at("14:00"), given("10:00"))).toBe(true);
+      expect(canGive(at("15:30"), given("10:00"))).toBe(true);
+      const now = at("22:10");
+      const doses = given("10:00", "14:00", "18:00", "22:00");
+      const done = currentRound({ ...dueAt(now, doses), tomorrow: [] }, [...PASSES, FOUR], COMFORT)!;
+      expect(done.state).toBe("done");
+      expect(canGiveRound(done, now)).toBe(true);
+    });
+
+    it("is true for an upcoming round inside its window, false outside", () => {
+      expect(canGive(at("11:59"), given("10:00"))).toBe(false);
+      expect(canGive(at("12:00"), given("10:00"))).toBe(true);
+      expect(canGive(at("10:01"), given("10:00"))).toBe(false);
+      // Every 2 hours reaches an hour.
+      const two = comfort(2, at("10:00"));
+      expect(canGive(at("08:59"), [], COMFORT, two)).toBe(false);
+      expect(canGive(at("09:00"), [], COMFORT, two)).toBe(true);
+    });
+
+    it("is false for tomorrow's round outside its window", () => {
+      expect(canGive(at("22:10"), given("10:00", "14:00", "18:00", "22:00"))).toBe(false);
+    });
+
+    it("is always true for a clock round", () => {
+      expect(canGive(at("00:05"), [], MORNING)).toBe(true);
+      expect(canGive(at("08:10"), [], MORNING)).toBe(true);
+      const round = roundAt(at("00:05"), [], MORNING)!;
+      // Its medication's own schedule, as it is now, is an interval.
+      const schedule = FOUR.timing as DueMedication["schedule"];
+      const open = round.open.map((s) => ({ ...s, medication: { ...s.medication, schedule } }));
+      expect(canGiveRound({ ...round, open }, at("00:05"))).toBe(true);
+    });
   });
 });
