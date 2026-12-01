@@ -15,6 +15,8 @@ import {
   isError,
   readOnlyByOwner,
   scopesForRole,
+  SYSTEM_USER,
+  userModel,
 } from "@caretook/data";
 import { limitSignedInRoute } from "../rateLimit";
 
@@ -57,6 +59,8 @@ export type ConnectPage =
   | { state: "invalid" }
   | {
       state: "consent";
+      /** Whom the page was loaded for; its form and its calls name them. */
+      userId: string;
       client: { name: string; redirectHost: string };
       groups: ConnectGroup[];
       /** Filled only when `groups` is empty. */
@@ -222,7 +226,13 @@ export const loadConnectPage = async (
   const groups = eligibleGroups(mine, signed.scopes);
   const off = groups.length ? [] : await offGroups(authUser, mine);
   if (isError(off)) return off;
-  return { state: "consent", client: { name: client.name, redirectHost: host }, groups, offGroups: off };
+  return {
+    state: "consent",
+    userId: authUser.id,
+    client: { name: client.name, redirectHost: host },
+    groups,
+    offGroups: off,
+  };
 };
 
 const field = (form: FormData, name: string) => {
@@ -252,8 +262,11 @@ const tickedGroups = (form: FormData) => {
  * Connect, or cancel. Connecting records a grant for each ticked group (its
  * scope, the consent version), then the plugin's consent for the union of
  * their OAuth scopes, which answers with the client's redirect and a code.
- * Cancelling answers with access denied and connects nothing. `headers` are
- * the member's request's (their session).
+ * Cancelling answers with access denied and connects nothing. The form's
+ * `forUser` is whom the page was shown to: under anyone else's session
+ * Connect is refused before any grant or code, and the page loads again for
+ * them with the same request. It only refuses, never grants; a form without
+ * one is its session's. `headers` are the member's request's (their session).
  */
 export const submitConnectPage = async (
   {
@@ -270,6 +283,16 @@ export const submitConnectPage = async (
     auth().api.oauth2Consent({ body: { ...body, oauth_query: signed.search }, headers });
 
   if (field(form, "intent") === "cancel") return { redirect: (await consent({ accept: false })).url };
+
+  // A page shown to someone else: they ticked and agreed, not whoever is signed in now.
+  const forUser = form.get("forUser");
+  if (forUser !== null && forUser !== authUser.id) {
+    const me = await userModel.getWholeById(authUser.id, { authUser: SYSTEM_USER });
+    if (isError(me)) return me;
+    return {
+      error: `You’re signed in as ${me?.name ?? "someone else"} now, so nothing was connected. Choose from your own care groups, or cancel.`,
+    };
+  }
 
   const asked = tickedGroups(form);
   if (!asked.length) return { error: "Choose a care group." };

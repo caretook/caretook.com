@@ -64,7 +64,12 @@ export function GoogleCard({ groupId, userId, online }: CalendarCardProps) {
         {view.kind === "unavailable" && <p className="text-sm">{GOOGLE_UNAVAILABLE}</p>}
         {view.kind === "connect" && (
           <div>
-            <Button variant="primary" size="sm" href={googleConnectHref(groupId)} data-google-connect="">
+            <Button
+              variant="primary"
+              size="sm"
+              href={googleConnectHref(groupId, userId)}
+              data-google-connect=""
+            >
               Connect Google Calendar
             </Button>
           </div>
@@ -84,7 +89,7 @@ export function GoogleCard({ groupId, userId, online }: CalendarCardProps) {
             )}
             <div className="flex flex-wrap gap-2">
               {view.reconnect && (
-                <Button variant="primary" size="sm" href={googleConnectHref(groupId)}>
+                <Button variant="primary" size="sm" href={googleConnectHref(groupId, userId)}>
                   Reconnect Google
                 </Button>
               )}

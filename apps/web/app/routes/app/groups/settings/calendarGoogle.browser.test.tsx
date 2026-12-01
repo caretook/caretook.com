@@ -19,7 +19,7 @@ import * as settingsLayout from "./layout/route";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { found } from "../../../../../test/found";
-import { fx, TEST_GROUP } from "../../../../../test/fixtures";
+import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 
 // The Google Calendar card on Calendar & reminders: Connect (a link to the web-only Connect route),
 // the connection's calendar and last sync, a refused token's Reconnect,
@@ -33,6 +33,9 @@ const ROUTES: DeviceRoute[] = [
   { path: BASE, module: settingsLayout, children: [{ path: `${BASE}/calendar`, module: calendar }] },
 ];
 const CALENDAR = `/app/groups/${TEST_GROUP.id}/settings/calendar`;
+
+// The user the page was loaded for: the route refuses it under anyone else's session.
+const CONNECT_HREF = `/api/google/connect?groupId=${TEST_GROUP.id}&forUser=${TEST_USER.id}`;
 
 const PUSHED_AT = "2026-11-18T17:05:00.000Z";
 const CONNECTED: GoogleStatus = {
@@ -105,7 +108,7 @@ describe("the Google Calendar card", () => {
     await open({ api: googleServer("caretaker", { connected: false, configured: true }).api });
     const connect = page.getByRole("link", { name: "Connect Google Calendar" });
     await expect.element(connect).toBeVisible();
-    expect(connect.element().getAttribute("href")).toBe(`/api/google/connect?groupId=${TEST_GROUP.id}`);
+    expect(connect.element().getAttribute("href")).toBe(CONNECT_HREF);
     await expect.poll(() => card()?.textContent).toContain(GOOGLE_EXPLAINED);
   });
 
@@ -132,7 +135,7 @@ describe("the Google Calendar card", () => {
     const error = await found(() => card()?.querySelector("[data-google-error]"));
     expect(error.textContent).toBe(GOOGLE_ERROR_TEXT.revoked);
     const reconnect = page.getByRole("link", { name: "Reconnect Google" });
-    expect(reconnect.element().getAttribute("href")).toBe(`/api/google/connect?groupId=${TEST_GROUP.id}`);
+    expect(reconnect.element().getAttribute("href")).toBe(CONNECT_HREF);
   });
 
   test("disconnects after a confirm that the calendar stays in Google", async () => {
