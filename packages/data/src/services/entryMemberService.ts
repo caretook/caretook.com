@@ -94,7 +94,8 @@ export const link = (
       return same ? visible : immutable();
     }
 
-    if (!rolesForEntry(entry).includes(role)) return newError({ code: "entryMemberService:wrongRole" });
+    if (!rolesForEntry(entry).some((one) => one === role))
+      return newError({ code: "entryMemberService:wrongRole" });
     if (userId) {
       const membership = await careGroupMemberModel.getRole(groupId, userId, { tx });
       if (isError(membership)) return membership;
@@ -193,7 +194,7 @@ export const claim = (
       return newError({ code: "entryMemberService:notNeeded" });
     const links = await listForEntry({ ...ctx, tx }, entryId);
     if (isError(links)) return links;
-    if (!openRoles(entry, needs.data, links.data, memberIds).includes(role))
+    if (!openRoles(entry, needs.data, links.data, memberIds).some((one) => one === role))
       return taken(ctx, tx, entry, role, links.data, memberIds);
     return timelineEntryMemberModel.claimRow({ id, groupId, entryId, role }, actor, tx);
   }, ctx);

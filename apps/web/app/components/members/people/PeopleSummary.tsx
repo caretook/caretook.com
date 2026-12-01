@@ -1,5 +1,4 @@
-import type { EntryPeopleRead, EntryPerson } from "@caretook/data/domain";
-import type { EntryMemberRole } from "@caretook/data/schema";
+import type { EntryPeopleRead, EntryPerson, EntryRole } from "@caretook/data/domain";
 import type { ListChip } from "~/components/ui";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
@@ -49,6 +48,7 @@ export function PeopleSummary({
   const t = useText(entryMembersText);
   const { meId, nameOf } = usePeopleNames(members);
   const { region, acted, error, act, write, claim, release } = useClaims({ entryId, read, meId, onGone });
+  const roleWord = (role: EntryRole) => t(`roles.${role}`, role);
   const { roles, open, links, needed } = read;
   // Once used, it stays though empty, to hold focus and an error.
   if (!roles.length && !open.length && !acted && !error) return null;
@@ -59,7 +59,7 @@ export function PeopleSummary({
       ? links.filter(({ id, claimed }) => claimed && person.linkIds.includes(id))
       : [];
   /** Taken off, not released: Undo puts the rows back. */
-  const remove = async (role: EntryMemberRole, person: EntryPerson, own: EntryPeopleRead["links"]) => {
+  const remove = async (role: EntryRole, person: EntryPerson, own: EntryPeopleRead["links"]) => {
     const db = getSync();
     const linkIds = own.map(({ id }) => id);
     if (!(await write(role, false, () => unlinkMember(db, linkIds)))) return;
@@ -71,7 +71,7 @@ export function PeopleSummary({
     });
   };
   /** A writer's own claim is removed, not released, where Undo couldn't claim it again. */
-  const giveBack = (role: EntryMemberRole, person: EntryPerson) => {
+  const giveBack = (role: EntryRole, person: EntryPerson) => {
     const own = ownClaims(person);
     if (!canWrite || own.some((link) => needed.stored.has(link.role))) return release(role);
     act();
@@ -79,12 +79,12 @@ export function PeopleSummary({
     region.current?.focus({ preventScroll: true });
     void remove(role, person, own);
   };
-  const chipOf = (role: EntryMemberRole, person: EntryPerson): ListChip => {
+  const chipOf = (role: EntryRole, person: EntryPerson): ListChip => {
     const label = nameOf(person);
     return {
       ...personChip(person, label, members),
       ...(ownClaims(person).length > 0 && {
-        removeLabel: t("remove.label", { name: label, role: t(`roles.${role}`) }),
+        removeLabel: t("remove.label", { name: label, role: roleWord(role) }),
         onRemove: () => giveBack(role, person),
       }),
     };
@@ -99,15 +99,15 @@ export function PeopleSummary({
     >
       {roles.map(({ role, people }) => (
         <div key={role} className="flex flex-wrap items-center gap-1.5" data-people-role={role}>
-          <span className="text-muted text-sm">{t(`roles.${role}`)}</span>
-          <ChipList label={t(`roles.${role}`)} chips={people.map((person) => chipOf(role, person))} />
+          <span className="text-muted text-sm">{roleWord(role)}</span>
+          <ChipList label={roleWord(role)} chips={people.map((person) => chipOf(role, person))} />
         </div>
       ))}
       {open.map(({ role, stored }) => (
         <div key={role} className="flex flex-wrap items-center gap-1.5" data-open-need={role}>
-          <Badge tone="info">{t("need.open", { role: t(`roles.${role}`) })}</Badge>
+          <Badge tone="info">{t("need.open", { role: roleWord(role) })}</Badge>
           <ClaimControl
-            label={t(`roles.${role}`)}
+            label={roleWord(role)}
             open
             mine={null}
             compact={compact}

@@ -3,7 +3,7 @@ import type { EntryMemberRole } from "@caretook/data/schema";
 import type { ListChip } from "~/components/ui";
 import type { EntryOfPeople } from "./useEntryPeople";
 
-import { ENTRY_DEFAULT_ROLES, offeredRoles } from "@caretook/data/domain";
+import { isDefaultRole, offeredRoles } from "@caretook/data/domain";
 import { entryMembers as entryMembersText, listWords } from "@caretook/data/i18n";
 import { UserPlus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -26,9 +26,6 @@ type Adding = null | "roles" | EntryMemberRole;
 
 /** A question before someone is taken off for good: who, from which role, and what a yes does. */
 type Confirming = { role: EntryMemberRole; people: readonly EntryPerson[]; onConfirm: () => void };
-
-/** A role that holds one person, whom the logger stands in for until someone is chosen. */
-const isSole = (role: EntryMemberRole): role is "gave" | "measured" => ENTRY_DEFAULT_ROLES.includes(role);
 
 /**
  * The people on an entry: chips grouped by role (a person in two roles is
@@ -94,7 +91,7 @@ function EditablePeople({ entry }: { entry: EntryOfPeople }) {
   }, [adding]);
 
   const fitting = offeredRoles(entry);
-  const addable = fitting.filter((role) => !isSole(role));
+  const addable = fitting.filter((role) => !isDefaultRole(role));
   const [first] = addable;
   if (!fitting.length || (!canWrite && !roles.length && !error)) return null;
 
@@ -103,7 +100,7 @@ function EditablePeople({ entry }: { entry: EntryOfPeople }) {
     setAdding(null);
   };
   const add = async (role: EntryMemberRole, person: { userId: string } | { name: string }) => {
-    const write = isSole(role) ? replaceMember : linkMember;
+    const write = isDefaultRole(role) ? replaceMember : linkMember;
     report(await write(getSync(), entry.id, role, person));
   };
   const namesOf = (people: readonly EntryPerson[]) => listWords(people.map(nameOf), words);
@@ -154,7 +151,7 @@ function EditablePeople({ entry }: { entry: EntryOfPeople }) {
   return (
     <div className="flex max-w-full flex-wrap items-center gap-1.5" data-entry-people="">
       {roles.map(({ role, people }) =>
-        isSole(role) ? (
+        isDefaultRole(role) ? (
           <SoleRole
             key={role}
             role={role}

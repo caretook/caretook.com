@@ -1,4 +1,5 @@
 import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
+import type { EntryRole } from "../../../domain/timeline/groupRoles";
 import type { ProtectedField } from "../core/columns";
 
 import { sql } from "drizzle-orm";
@@ -37,7 +38,7 @@ export const ENTRY_MEMBER_LIMITS = { name: 120 } as const;
 export const ENTRY_MEMBER_NAMESPACE = "438c7e68-25bc-41ac-b19c-38e8f617a750";
 
 /** A member's row id: the version 5 UUID of its entry, role and user. Case-insensitive in the ids. */
-export const entryMemberId = (entryId: string, role: EntryMemberRole, userId: string) =>
+export const entryMemberId = (entryId: string, role: EntryRole, userId: string) =>
   uuidV5(`${entryId.toLowerCase()}:${role}:${userId.toLowerCase()}`, ENTRY_MEMBER_NAMESPACE);
 
 export const timelineEntryMemberSchema = pgTable(
