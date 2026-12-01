@@ -1,6 +1,6 @@
 import type { AccountMailer } from "@caretook/data";
 
-import { notify } from "@caretook/notifications";
+import { getSupportEmail, notify } from "@caretook/notifications";
 import { createEmailVerificationToken } from "better-auth/api";
 import { randomInt, randomUUID } from "node:crypto";
 import { getAuth } from "./auth";
@@ -8,8 +8,9 @@ import { keyFor } from "./emails";
 
 // The auth emails staff send from an account's page:
 // the same verification and reset emails Better Auth sends, with tokens
-// made exactly as it makes them, queued in the staff action's transaction
-// (accountAdminService), so the email and its audit entry commit together.
+// made exactly as it makes them, and the notice that staff reset its
+// two-factor. Queued in the staff action's transaction (accountAdminService),
+// so the email and its audit entry commit together.
 
 const HOUR_S = 60 * 60;
 const ALPHANUMERIC = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -17,6 +18,9 @@ const ALPHANUMERIC = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012345
 /** A reset token shaped like Better Auth's own (24 letters and digits). */
 const resetToken = () =>
   Array.from({ length: 24 }, () => ALPHANUMERIC[randomInt(ALPHANUMERIC.length)]).join("");
+
+/** The longest name the notice takes: a longer one is cut, so it can't block the reset. */
+const NAME_MAX = 100;
 
 /** The mailer for `accountAdminService`, sending as `actorId`. */
 export const staffAccountMailer = (actorId: string): AccountMailer => ({
@@ -56,4 +60,19 @@ export const staffAccountMailer = (actorId: string): AccountMailer => ({
       tx,
     });
   },
+
+  // No token, and neither the staff member nor the reason.
+  twoFactorReset: (user, tx) =>
+    notify("twoFactorChanged", {
+      to: user.email,
+      actor: { id: actorId },
+      data: {
+        name: user.name?.trim().slice(0, NAME_MAX),
+        change: "staffReset",
+        supportEmail: getSupportEmail(),
+      },
+      // One reset, one notice: nothing here to key a repeat on.
+      idempotencyKey: keyFor("twoFactorChanged", randomUUID()),
+      tx,
+    }),
 });
