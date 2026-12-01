@@ -267,7 +267,7 @@ test.each([
   });
   await openPlanner({
     role: "viewer",
-    extra: visits.map(({ id }) => [entryNeed(id, "driver"), sams(id, "going")]).concat([visits]),
+    extra: visits.flatMap((visit) => [visit, entryNeed(visit.id, "driver"), sams(visit.id, "going")]),
   });
   await waitUntil(() => document.querySelectorAll("[data-claim]").length === count, "every row's claim");
   for (const table of [PEOPLE, NEEDS]) {

@@ -69,7 +69,7 @@ export function UpcomingEntryCard({
   rescheduledTo,
   openState,
   footer,
-}: EntryViewProps & UpcomingCardExtras) {
+}: Omit<EntryViewProps, "people"> & UpcomingCardExtras) {
   const t = useText(entries);
   const language = useLanguage();
   const cancelled = cancelledLabel(entry);
