@@ -5,7 +5,7 @@ import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useFetcher } from "react-router";
 import { SettingsCard } from "~/components/settings";
-import { Button, ConfirmDialog, Field, Message } from "~/components/ui";
+import { Button, ConfirmDialog, Message } from "~/components/ui";
 import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
 
 export const DELETE_GROUP_EXPLAINED =
@@ -29,21 +29,15 @@ export function DeleteGroupCard({
 }) {
   const fetcher = useFetcher<ActionResult>();
   const [open, setOpen] = useState(false);
-  const [typed, setTyped] = useState("");
   const busy = fetcher.state !== "idle";
   const failed = !busy && fetcher.data?.ok === false ? fetcher.data.error : null;
 
-  const close = () => {
+  const confirm = (typed: string) => {
     setOpen(false);
-    setTyped("");
-  };
-  const confirm = () => {
-    if (!confirmsGroupName(typed, name)) return;
     void fetcher.submit(
       { intent: "deleteGroup", confirmName: typed, [FOR_USER_FIELD]: userId },
       { method: "post" },
     );
-    close();
   };
 
   return (
@@ -67,32 +61,17 @@ export function DeleteGroupCard({
         <ConfirmDialog
           open={open}
           title={`Delete ${name}?`}
-          message="Everything in this care group is removed for every member. This can't be undone."
+          message={DELETE_GROUP_EXPLAINED}
           confirmLabel="Delete care group"
-          confirmDisabled={!confirmsGroupName(typed, name)}
+          confirmDisabled={busy}
+          typed={{
+            label: `Type ${name} to confirm`,
+            matches: (text) => confirmsGroupName(text, name),
+            name: "confirmName",
+          }}
           onConfirm={confirm}
-          onClose={close}
-        >
-          <Field kind="input" label={`Type ${name} to confirm`}>
-            {(control) => (
-              <input
-                {...control}
-                name="confirmName"
-                autoComplete="off"
-                autoCapitalize="off"
-                spellCheck={false}
-                value={typed}
-                onChange={(event) => setTyped(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    confirm();
-                  }
-                }}
-              />
-            )}
-          </Field>
-        </ConfirmDialog>
+          onClose={() => setOpen(false)}
+        />
       )}
     </SettingsCard>
   );

@@ -46,6 +46,7 @@ export const AUDIT_ACTIONS = [
   "user.setGroupLimit",
   "group.deleted",
   "user.deleted",
+  "user.recordsDeleted",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -79,6 +80,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   "user.setGroupLimit": "Changed the care group limit",
   "group.deleted": "Deleted a care group",
   "user.deleted": "Deleted an account",
+  "user.recordsDeleted": "Deleted someone's records",
 };
 
 /** A JSON value as `changes` stores it. */
