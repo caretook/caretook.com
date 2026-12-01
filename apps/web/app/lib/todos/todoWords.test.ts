@@ -39,7 +39,7 @@ describe("the todo list's and the box's words, in English and Spanish", () => {
       "No tienes tareas asignadas con la etiqueta “Urgent” que coincidan con “fax”.",
     );
     expect(emptyTodosText("everyone", "", "Urgent")).toBe("No open todos tagged “Urgent”.");
-    expect(emptyTodosText("unassigned", "", null, SPANISH)).toBe("No hay tareas sin asignar.");
+    expect(emptyTodosText("unassigned", "", null, SPANISH)).toBe("No hay tareas que necesiten a alguien.");
   });
 
   it("labels the view, the types, the choices and when a todo is due", () => {

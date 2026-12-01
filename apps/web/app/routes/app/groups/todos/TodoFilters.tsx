@@ -3,21 +3,14 @@ import type { TodoWho } from "~/lib/todos/todoList";
 import type { TodoView } from "~/lib/todos/todoView";
 
 import { setTagFilter, tagFilterSection } from "../../../../lib/tags/tagFilter";
-import {
-  clearWho,
-  DEFAULT_WHO,
-  setTodoQuery,
-  setWho,
-  TODO_WHO,
-  WHO_LABELS,
-} from "../../../../lib/todos/todoList";
+import { clearWho, setTodoQuery } from "../../../../lib/todos/todoList";
 import { setTodoView, todoViewOf, todoViewSection } from "../../../../lib/todos/todoView";
+import { whoSection } from "./whoSection";
 
 /**
  * The Todos tab's search and filter bar (the Planner's header puts it under
- * the tabs): the search box, and the Filter menu: "Assigned to": Everyone
- * (the default, no `?who=`: no count, no chip), Mine or Unassigned
- * (`?who=`, so a reload keeps it); then, when the group has tags, "Tag"
+ * the tabs): the search box, and the Filter menu: "Assigned to"
+ * (`whoSection`); then, when the group has tags, "Tag"
  * (Any, or one tag: `?tag=`); then "Subtasks" (In their tree,
  * or On their own: `?subtasks=own`). Pure (relative imports),
  * so web:unit tests it.
@@ -56,20 +49,6 @@ export const todoFilterMenu = (
   return {
     label: "Filter todos",
     clear: setTodoView(setTagFilter(clearWho(search), null), "tree"),
-    sections: [
-      {
-        id: "who",
-        title: "Assigned to",
-        current: who,
-        defaultId: DEFAULT_WHO,
-        options: TODO_WHO.map((id) => ({
-          id,
-          label: WHO_LABELS[id],
-          search: id === DEFAULT_WHO ? clearWho(search) : setWho(search, id),
-        })),
-      },
-      ...(tag ? [tag] : []),
-      todoViewSection(search, view),
-    ],
+    sections: [whoSection(search, who), ...(tag ? [tag] : []), todoViewSection(search, view)],
   };
 };
