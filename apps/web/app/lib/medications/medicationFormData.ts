@@ -5,12 +5,20 @@ import type {
   MedicationForm,
   MedicationSchedule,
   MedicationType,
+  PassLike,
   ScheduleSlot,
 } from "@caretook/data/schema";
 import type { FieldIssue } from "../core/api";
 import type { NewMedicationProviders } from "./medications.sync";
 
-import { MEDICATION_FORMS } from "@caretook/data/schema";
+import {
+  currentRound,
+  doseSlotDay,
+  intervalWindowMinutes,
+  isIntervalPassSlot,
+  MEDICATION_FORMS,
+  passKeyOf,
+} from "@caretook/data/schema";
 import { dayInZone, MEDICATION_TYPES, timeInZone, zonedInstant } from "@caretook/data/domain";
 
 import { formString } from "../core/form";
@@ -190,15 +198,23 @@ export const medicationFromForm = (form: FormData, current?: MedicationSchedule)
   };
 };
 
-/** What the Next dose at default reads of a medication's doses (`intervalAnchors`). */
+const MINUTE = 60_000;
+
+/** What the Next dose at default reads of a medication's doses (`intervalAnchors`) or a Med time's (`passIntervalAnchors`). */
 export type IntervalAnchors = {
   /** Its latest due time at or before now (ISO 8601), any schedule's. */
   lastDueAt: string | null;
-  /** Its latest answered dose's time (given, skipped or refused). */
+  /** Its latest answered dose's time (given, skipped or refused); a Med time's, its latest answered round's earliest. */
   lastAnswerAt: string | null;
-  /** An interval medication's next open dose (the one due, overdue or upcoming). */
+  /** The next open interval dose or round (the one due, overdue or upcoming). */
   nextAt: string | null;
 };
+
+/** The latest of `times` (ISO 8601) at or before `now`, or null. */
+const latestBy = (times: readonly string[], now: Date) =>
+  times
+    .filter((t) => Date.parse(t) <= now.getTime())
+    .reduce<string | null>((best, t) => (!best || Date.parse(t) > Date.parse(best) ? t : best), null);
 
 /**
  * A medication's last due time, last answer and next open interval dose, as
@@ -218,11 +234,6 @@ export const intervalAnchors = ({
   now: Date;
 }): IntervalAnchors => {
   const own = due.matched.filter((s) => s.medication.id === medicationId);
-  const nowMs = now.getTime();
-  const latest = (times: readonly string[]) =>
-    times
-      .filter((t) => new Date(t).getTime() <= nowMs)
-      .reduce<string | null>((best, t) => (!best || Date.parse(t) > Date.parse(best) ? t : best), null);
   const answers = [
     ...own.flatMap((s) => [...(s.dose ? [s.dose] : []), ...s.extra]),
     ...lastAnswers.filter((d) => d.details.medicationId === medicationId),
@@ -231,13 +242,104 @@ export const intervalAnchors = ({
   const asNeeded = due.asNeeded.find((a) => a.medication.id === medicationId)?.givenAt ?? [];
   const interval = own.filter((s) => s.medication.schedule.type === "interval");
   return {
-    lastDueAt: latest(own.map((s) => s.at)),
-    lastAnswerAt: latest([...answers, ...asNeeded]),
+    lastDueAt: latestBy(
+      own.map((s) => s.at),
+      now,
+    ),
+    lastAnswerAt: latestBy([...answers, ...asNeeded], now),
     nextAt: interval.find((s) => !s.dose && s.state !== "missed")?.at ?? null,
   };
 };
 
-const MINUTE = 60_000;
+const earliest = (times: readonly string[]) =>
+  times.reduce<string | null>((best, t) => (!best || Date.parse(t) < Date.parse(best) ? t : best), null);
+
+/**
+ * Of `answers`, the doses of one Med time's round with `dose`: those sharing
+ * its `passLogId`; without one, those naming the same pass and time within the
+ * interval's window of it, or for a clock Med time (`timing` null) the same day's.
+ */
+const sameRound = (
+  dose: DueDose,
+  answers: readonly DueDose[],
+  timing: PassLike["timing"],
+  timeZone: string,
+): DueDose[] => {
+  const { passLogId, passId, scheduledFor } = dose.details;
+  if (passLogId) return answers.filter((d) => d.details.passLogId === passLogId);
+  const dayOf = ({ occurredAt }: DueDose) =>
+    scheduledFor
+      ? doseSlotDay({ occurredAt, time: scheduledFor, timeZone })
+      : dayInZone(new Date(occurredAt), timeZone);
+  const near = (d: DueDose) =>
+    timing
+      ? Math.abs(Date.parse(d.occurredAt) - Date.parse(dose.occurredAt)) <=
+        intervalWindowMinutes(timing.everyMinutes) * MINUTE
+      : dayOf(d) === dayOf(dose);
+  return answers.filter(
+    (d) =>
+      (d.details.passId ?? null) === (passId ?? null) &&
+      (d.details.scheduledFor ?? null) === (scheduledFor ?? null) &&
+      near(d),
+  );
+};
+
+/**
+ * A Med time's last due time, last answered round and next open interval
+ * round, over every medication in it, as `dueDoses` reads them. A round
+ * counts from its earliest dose, as a from-given chain does, so a late dose of
+ * an earlier round never wins. With no round answered since yesterday, the
+ * latest of its medications' last answers from before (`lastAnswers`) tells
+ * the round.
+ */
+export const passIntervalAnchors = ({
+  due,
+  lastAnswers,
+  passId,
+  medicationIds,
+  passes,
+  now,
+}: {
+  due: DueDoses;
+  lastAnswers: readonly DueDose[];
+  passId: string;
+  /** The medications in the Med time. */
+  medicationIds: readonly string[];
+  passes: readonly Pick<PassLike, "id" | "name" | "timing">[];
+  now: Date;
+}): IntervalAnchors => {
+  const own = due.matched.filter((s) => s.passId === passId);
+  const rounds = new Map<string, string[]>();
+  for (const slot of own) {
+    if (!slot.dose) continue;
+    const key = `${passKeyOf(slot)} ${slot.day}`;
+    rounds.set(key, [...(rounds.get(key) ?? []), slot.dose.occurredAt]);
+  }
+  const answered = latestBy(
+    [...rounds.values()].flatMap((times) => earliest(times) ?? []),
+    now,
+  );
+  const lastRound = () => {
+    const answers = lastAnswers.filter((d) => medicationIds.includes(d.details.medicationId));
+    const at = latestBy(
+      answers.map((d) => d.occurredAt),
+      now,
+    );
+    const last = answers.find((d) => d.occurredAt === at);
+    const timing = passes.find((p) => p.id === passId)?.timing;
+    return last && earliest(sameRound(last, answers, timing, due.timeZone).map((d) => d.occurredAt));
+  };
+  const round = currentRound(due, passes, passId);
+  const next = round?.open.find(isIntervalPassSlot);
+  return {
+    lastDueAt: latestBy(
+      own.map((s) => s.at),
+      now,
+    ),
+    lastAnswerAt: answered ?? lastRound() ?? null,
+    nextAt: next?.at ?? null,
+  };
+};
 
 /**
  * Next dose at's default after a change of interval (or a first one): from
