@@ -15,7 +15,13 @@ import {
 } from "@caretook/data/schema";
 import { refuse } from "../core/api";
 import { loadDueDoses, toDueDoses } from "../medications/dueDoses.sync";
-import { claimDoseIds, doseRows, medicationQuery, toMedication } from "../medications/medications.sync";
+import {
+  claimDoseIds,
+  doseRows,
+  medicationQuery,
+  toMedication,
+  toMedications,
+} from "../medications/medications.sync";
 import { toPasses } from "../medications/medicationPasses.sync";
 import { providerQuery, toProvider } from "../providers/providers.sync";
 import {
@@ -42,7 +48,7 @@ import {
 } from "../timeline/timeline.sync";
 import type { NoteMention } from "@caretook/data/domain";
 import { encodeNoteDoc, noteDocFromText } from "@caretook/data/domain";
-import { duePasses, givenAllWrites } from "@caretook/data/schema";
+import { canGiveRound, currentRound, givenAllWrites, scheduleHasPass } from "@caretook/data/schema";
 
 // Carrying out assistant actions (quick entry's cards) on this device: every
 // action in ONE local transaction, so a line is saved whole or not at all,
@@ -51,8 +57,8 @@ import { duePasses, givenAllWrites } from "@caretook/data/schema";
 // `logDose`, `materializeLiveEntry`, `linkProvider`): the shared content
 // schemas, the writer role, no future time on a past-only kind, a live
 // medication or provider in the group. A pass (`givePass`) is the medication
-// strip's Given all: the doses `givenAllWrites` plans for the pass's open
-// slots on its day, as one round. A todo (`addTodo`) is checked as
+// strip's Given all: the doses `givenAllWrites` plans for the open slots of
+// the pass's current round, as one round. A todo (`addTodo`) is checked as
 // `createTodo` checks it (`plannedTodo`) and written in the same transaction;
 // it isn't an entry. Its `eventId` is written as a link row
 // (`timeline_entry_todo`). A symptom adds its name's catalog row when the group
@@ -316,10 +322,11 @@ export const runActions = async (
 };
 
 /**
- * A pass's Given all, planned for the day `occurredAt` falls on: one dose per
- * slot of the pass nothing has answered yet (`duePasses`, `givenAllWrites`),
+ * A pass's Given all, planned for the moment `occurredAt`: one dose per open
+ * slot of the round that matters then (`currentRound`, `givenAllWrites`),
  * given then, in one round (joining one already started). Refused when the
- * pass is gone or has nothing left to give.
+ * pass is gone or has no medications, or nothing is left to give: the round is
+ * done or too early to give (`canGiveRound`), or there's none today or tomorrow.
  */
 const passDoses = async (
   db: SyncDb,
@@ -330,16 +337,23 @@ const passDoses = async (
   const at = new Date(action.occurredAt);
   const future = futureRefusal("dose", action.occurredAt);
   if (future && !future.ok) return future;
-  // What's due on that day (as `loadDueDoses` reads today's).
+  // What's due then (as `loadDueDoses` reads today's).
   const rows = await loadDueDoses(db, groupId, at);
   const passRow = rows.passes.find((p) => p.id === action.passId);
   if (!passRow || passRow.deleted_at || passRow.group_id !== groupId)
     return { ok: false, error: "That med time is gone. It may have been deleted.", issues: [] };
   const due = toDueDoses(rows, at);
-  const pass = duePasses(due, toPasses(rows.passes)).find((p) => p.passId === action.passId);
+  const round = currentRound(due, toPasses(rows.passes), action.passId);
   const name = passRow.name ?? "This med time";
-  if (!pass?.slots.length) return { ok: false, error: `${name} has no medications.`, issues: [] };
-  const writes = givenAllWrites(pass, at).map((w) => ({ ...w, timeZone }));
+  const hasMedications = () =>
+    toMedications(rows.medications).some(
+      (m) => m.status === "current" && scheduleHasPass(m.schedule, action.passId),
+    );
+  if (!round && !hasMedications()) return { ok: false, error: `${name} has no medications.`, issues: [] };
+  const writes = (round && canGiveRound(round, at) ? givenAllWrites(round, at) : []).map((w) => ({
+    ...w,
+    timeZone,
+  }));
   if (!writes.length) return { ok: false, error: `Nothing is left to give in ${name}.`, issues: [] };
   return doseRows(db, groupId, writes);
 };
