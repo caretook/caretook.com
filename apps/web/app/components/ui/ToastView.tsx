@@ -41,6 +41,9 @@ import { useText } from "~/lib/i18n/useText";
  * ring. Its fill is the current nav item's tint, opaque, and it rings its
  * primary actions in dark so they read on it (app.css, `--toast-fill`).
  * On phones the page gets room at its end for it (`roomForToast`).
+ * Over an open `Sheet` it rises above it (app.css); React Aria's top-layer
+ * mark on the region keeps it from being hidden, inert or an outside press,
+ * F6 goes to it, and a used toast gives its focus back to the sheet.
  * It renders nothing on the server and while no toast is queued.
  */
 export const ToastRegionView = memo(function ToastRegionView() {
@@ -87,10 +90,30 @@ function roomForToast(region: HTMLDivElement | null) {
   fit();
   const observer = new ResizeObserver(fit);
   observer.observe(region);
+  const cameFrom = ({ relatedTarget }: FocusEvent) => {
+    if (!region.contains(relatedTarget as Node | null)) focusedBefore = relatedTarget;
+  };
+  region.addEventListener("focusin", cameFrom);
   return () => {
     observer.disconnect();
+    region.removeEventListener("focusin", cameFrom);
+    focusedBefore = null;
     root.style.removeProperty("--toast-height");
   };
+}
+
+/** What had focus before it moved into the region. */
+let focusedBefore: EventTarget | null = null;
+
+/**
+ * A toast with focus, about to go inert, over an open sheet: focus goes back
+ * to what had it in the sheet. Going inert first, the toast would lose it and
+ * the sheet take it on its dialog, so typing wouldn't go on in the field. When
+ * what had it can't take it, the dialog is where it goes.
+ */
+function focusSheet(toast: Element) {
+  if (!(focusedBefore instanceof HTMLElement) || !toast.contains(document.activeElement)) return;
+  if (focusedBefore.closest('[data-sheet="panel"]')) focusedBefore.focus({ preventScroll: true });
 }
 
 function ToastItem({ toast }: { toast: QueuedToast<ToastContent> }) {
@@ -111,6 +134,7 @@ function ToastItem({ toast }: { toast: QueuedToast<ToastContent> }) {
   useLayoutEffect(() => {
     const el = ref.current;
     if (!exiting || !el) return;
+    focusSheet(el);
     el.inert = true;
     const animations = el.getAnimations?.() ?? [];
     if (animations.length === 0) {
