@@ -54,6 +54,7 @@ packages/data/src/services/entryMemberService.ts roundtrip
 packages/data/src/models/timelineEntryMember/ roundtrip
 packages/data/src/services/entryNeedService.ts roundtrip
 packages/data/src/models/timelineEntryNeed/ roundtrip
+packages/data/src/services/groupRoleService.ts roundtrip
 packages/data/src/models/groupRole/      roundtrip
 # Who the seeded entries were with: seeds/entryMembers.test.ts checks them.
 packages/data/src/db/seeds/entryMembers.ts -
