@@ -71,7 +71,7 @@ const module: RouteModule = {
 
 const OPEN = () => document.querySelector<HTMLElement>("[data-open]");
 const SHEET = () => document.querySelector<HTMLElement>('[data-sheet="panel"]');
-const SEARCH = () => document.querySelector<HTMLElement>("[data-people-search]");
+const SEARCH = () => document.querySelector<HTMLElement>("[data-people-search] input");
 const DIALOG = () => SHEET()?.querySelector<HTMLDialogElement>("dialog[open]") ?? null;
 const TOAST = () => document.querySelector<HTMLElement>("[data-person-removed], [data-provider-removed]");
 /** The rows, each as its name and what's under it. */
@@ -283,7 +283,7 @@ describe("a draft's provider", () => {
 });
 
 describe("focus after a removal", () => {
-  test("goes to the next row's ×, the last one's, then the search's place", async () => {
+  test("goes to the next row's ×, the last one's, then the search", async () => {
     await open(GOING, MAY, fx.link(VISIT.id, LEE.id));
     await pressRemove("Dr. Sandra Lee");
     await focusedOn(REMOVE("Rosa Delgado"));
