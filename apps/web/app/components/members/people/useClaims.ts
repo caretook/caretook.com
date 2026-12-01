@@ -23,17 +23,21 @@ import { useClaimMoves } from "../claim";
  * user claimed in it; a row a writer put them on with stays, and so do they.
  * It has Undo only when that leaves a stored role they released open again.
  *
- * `attempt` runs a write here: what it refuses, or a throw, is the `error`.
+ * `write` runs a write of this user's place in a role read (taken, or given
+ * back) as one move: what it refuses, or a throw, is the `error`.
  * `acted` once either was pressed (or `act` called).
  */
 export function useClaims({
   entryId,
   read: { roles, links, openWithout },
   meId,
+  onGone,
 }: {
   entryId: string;
   read: Pick<EntryPeopleRead, "roles" | "links" | "openWithout">;
   meId: string;
+  /** The region goes with the focus in it (`useClaimMoves`). */
+  onGone?: (region: HTMLElement) => void;
 }) {
   const t = useText(entryMembersText);
   const [acted, setActed] = useState(false);
@@ -55,6 +59,7 @@ export function useClaims({
       ...(mine(role)?.linkIds.map((id) => `[data-people-role=${role}] [data-chip="${id}"] button`) ?? []),
       `[data-open-need=${role}] [data-claim]`,
     ],
+    onGone,
   });
 
   /** A refusal shows in the region. An Undo may outlive it (a list dropped the row): then in a toast. */
@@ -73,24 +78,29 @@ export function useClaims({
       return { ok: false };
     }
   };
+  const write = (role: EntryMemberRole, claimed: boolean, run: () => Promise<ActionResult>) =>
+    move(role, claimed, () => attempt(run));
   /** Claim `stored` (one) or release them, as one move of the role they read as. */
-  const write = (db: SyncDb, role: EntryMemberRole, stored: readonly EntryMemberRole[], claimed: boolean) =>
-    move(role, claimed, () =>
-      attempt(async () => {
-        for (const one of stored) {
-          const res = await (claimed ? claimRole : releaseRole)(db, entryId, one);
-          if (!res.ok) return res;
-        }
-        return { ok: true };
-      }),
-    );
+  const writeStored = (
+    db: SyncDb,
+    role: EntryMemberRole,
+    stored: readonly EntryMemberRole[],
+    claimed: boolean,
+  ) =>
+    write(role, claimed, async () => {
+      for (const one of stored) {
+        const res = await (claimed ? claimRole : releaseRole)(db, entryId, one);
+        if (!res.ok) return res;
+      }
+      return { ok: true };
+    });
   const claim = async ({ role, stored }: OpenNeed) => {
     const db = getSync();
     setActed(true);
-    if (!(await write(db, role, [stored], true))) return;
+    if (!(await writeStored(db, role, [stored], true))) return;
     toast({
       message: t("claim.claimed", { role: t(`roles.${role}`) }),
-      undo: () => void write(db, role, [stored], false),
+      undo: () => void writeStored(db, role, [stored], false),
       data: { "data-role-claimed": role },
     });
   };
@@ -101,10 +111,10 @@ export function useClaims({
     const released = ENTRY_MEMBER_ROLES.filter((one) => theirs.some((row) => row.role === one));
     // Worked out from these rows: the rendered ones lag the write.
     const again = openWithout(theirs.map(({ id }) => id)).find((one) => released.includes(one));
-    if (!(await write(db, role, released, false))) return;
+    if (!(await writeStored(db, role, released, false))) return;
     toast({
       message: t("claim.released", { role: t(`roles.${role}`) }),
-      ...(again && { undo: () => void write(db, role, [again], true) }),
+      ...(again && { undo: () => void writeStored(db, role, [again], true) }),
       data: { "data-role-released": role },
     });
   };
@@ -113,7 +123,7 @@ export function useClaims({
     acted,
     error,
     act: () => setActed(true),
-    attempt,
+    write,
     claim: (need: OpenNeed) => void claim(need),
     release: (role: EntryMemberRole) => void release(role),
   };
