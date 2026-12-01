@@ -1,11 +1,23 @@
+import type { ContextType } from "react";
+import type { RouteObject } from "react-router";
 import type { DeviceRoute } from "../../../../../test/device";
 import type { NavigateFunction } from "react-router";
 import type { Route } from "./+types/route";
 
-import { useLayoutEffect, useState } from "react";
-import { redirect, useLocation, useNavigate } from "react-router";
+import { useContext, useLayoutEffect, useState } from "react";
+import {
+  createBrowserRouter,
+  redirect,
+  RouterContextProvider,
+  RouterProvider,
+  UNSAFE_DataRouterContext,
+  UNSAFE_FrameworkContext,
+  useLocation,
+  useNavigate,
+} from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
+import { render } from "vitest-browser-react";
 import { Sheet } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { draftState, eventDraftFor } from "~/lib/assistant/quickEntryDraft";
@@ -29,7 +41,11 @@ const ALVAREZ = fx.provider({ name: "Dr. Elena Alvarez" });
 
 let go: NavigateFunction;
 let state: unknown;
+let dataRouter: ContextType<typeof UNSAFE_DataRouterContext> = null;
+let framework: ContextType<typeof UNSAFE_FrameworkContext>;
 function Nav() {
+  dataRouter = useContext(UNSAFE_DataRouterContext);
+  framework = useContext(UNSAFE_FrameworkContext);
   const navigate = useNavigate();
   const location = useLocation();
   useLayoutEffect(() => {
@@ -369,5 +385,266 @@ describe("Back to the draft's URL after such a navigation", () => {
     expect(await device.query("SELECT id FROM note_document")).toHaveLength(1);
     await go(-1);
     await at(device, HOME);
+  });
+});
+
+describe("Back to Jot's draft while its first save runs", () => {
+  const EVENT = () =>
+    eventDraftFor({
+      type: "addEvent",
+      title: "Dr. Elena Alvarez",
+      occurredAt: "2027-06-09T17:00:00.000Z",
+      providerIds: [ALVAREZ.id],
+      timeZone: "America/Los_Angeles",
+    });
+  const rows = (device: Device) =>
+    device.query<{ id: string; title: string; place: string | null; series_id: string | null }>(
+      "SELECT id, title, place, series_id FROM timeline_entry ORDER BY occurred_at",
+    );
+  const PLACE = () => document.querySelector<HTMLInputElement>("main header [data-place] input");
+  const ERROR = () => document.querySelector('main [data-tone="error"], main .alert-error');
+  const fill = async (field: () => HTMLInputElement | null, text: string) => {
+    await userEvent.fill(await found(field), text);
+    await userEvent.keyboard("{Enter}");
+  };
+  const repeatWeekly = async () => {
+    await userEvent.click(await found(() => document.querySelector("main [data-repeat-button]")));
+    const preset = () => document.querySelector('[data-repeat-field] select[name="repeat"]');
+    await userEvent.selectOptions(await found(preset), "weekly");
+    await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
+    await waitUntil(() => !document.querySelector("[data-repeat-field]"), "the repeat sheet to close");
+  };
+
+  /** Jot's draft, `first` done on it and its save held, left, and gone Back to; every write waits its turn. */
+  const back = async (first: () => Promise<void>, fails = false) => {
+    const draft = EVENT();
+    const device = await renderWithDevice({ route: ROUTES, url: HOME, role: null, fixtures: [ME, ALVAREZ] });
+    await go(NEW_EVENT, { state: draftState(draft) });
+    await found(EDITOR);
+    await device.settle();
+    const { drizzle } = device.db;
+    const real = drizzle.transaction.bind(drizzle);
+    const write = gate();
+    let failing = fails;
+    vi.spyOn(drizzle, "transaction").mockImplementation(async (run, config) => {
+      const fail = failing;
+      failing = false;
+      await write.wait();
+      if (fail) throw new Error("the disk is full");
+      return real(run, config);
+    });
+    await first();
+    await write.begun();
+    await go(HOME);
+    await found(() => document.querySelector("[data-home]"));
+    await go(-1);
+    await found(EDITOR);
+    await device.settle();
+    expect(await rows(device)).toEqual([]);
+    return { device, write, id: draft.id! };
+  };
+  /** Released: what was saved, once nothing is being written. */
+  const released = async ({ device, write }: Awaited<ReturnType<typeof back>>) => {
+    write.open();
+    await at(device, ON_ENTRY);
+    await device.settle();
+    expect(ERROR()).toBeNull();
+    expect(document.querySelector("main")?.textContent).not.toMatch(/UNIQUE|constraint/i);
+    return rows(device);
+  };
+  const documents = (device: Device, id: string) =>
+    device.query("SELECT id FROM note_document WHERE id = ?", [id]);
+  const titled = () => fill(TITLE, "Checkup");
+
+  test("a title typed", async () => {
+    const made = await back(titled);
+    await fill(TITLE, "Yearly checkup");
+    const saved = await released(made);
+    expect(saved).toEqual([{ id: made.id, title: "Yearly checkup", place: null, series_id: null }]);
+    expect(made.device.location()).toBe(appUrls.entry(TEST_GROUP.id, made.id));
+    expect(await documents(made.device, made.id)).toHaveLength(1);
+    await expect.poll(chips).toEqual(["Dr. Elena Alvarez"]);
+    await expect.poll(() => TITLE()?.value).toBe("Yearly checkup");
+  });
+
+  test("text typed", async () => {
+    const said = vi.spyOn(console, "error");
+    const made = await back(titled);
+    await userEvent.click(await found(EDITOR));
+    await userEvent.keyboard("Bring the folder");
+    const saved = await released(made);
+    expect(saved).toMatchObject([{ id: made.id, title: "Checkup" }]);
+    expect(await documents(made.device, made.id)).toHaveLength(1);
+    await expect
+      .poll(() => made.device.query("SELECT id FROM note_update WHERE document_id = ?", [made.id]))
+      .not.toEqual([]);
+    expect(EDITOR()?.textContent).toBe("Bring the folder");
+    expect(said).not.toHaveBeenCalled();
+  });
+
+  test("a place typed, then a title", async () => {
+    const made = await back(titled);
+    await fill(PLACE, "12 Elm St");
+    await fill(TITLE, "Yearly checkup");
+    expect(await released(made)).toEqual([
+      { id: made.id, title: "Yearly checkup", place: "12 Elm St", series_id: null },
+    ]);
+  });
+
+  test("a provider dropped: the event is without them", async () => {
+    const made = await back(titled);
+    await userEvent.click(page.getByRole("button", { name: /Dr. Elena Alvarez/ }));
+    await fill(TITLE, "Yearly checkup");
+    expect(await released(made)).toMatchObject([{ title: "Yearly checkup" }]);
+    expect(await made.device.query("SELECT id FROM timeline_entry_provider")).toEqual([]);
+  });
+
+  test.each([
+    ["alone", null],
+    ["and a title", "Yearly checkup"],
+  ])("a repeat picked, %s: the event is its series' first visit", async (_, title) => {
+    const made = await back(titled);
+    await repeatWeekly();
+    if (title) await fill(TITLE, title);
+    made.write.open();
+    const series = () => made.device.query<{ id: string }>("SELECT id FROM appointment_series");
+    await expect.poll(async () => (await series()).length).toBe(1);
+    const [event] = await released(made);
+    expect(event).toMatchObject({
+      id: made.id,
+      title: title ?? "Checkup",
+      series_id: (await series())[0]!.id,
+    });
+    expect(await documents(made.device, made.id)).toHaveLength(1);
+  });
+
+  test("saved as a series, and a repeat and a title on the second showing: one series, the title its visit's", async () => {
+    const made = await back(async () => {
+      await repeatWeekly();
+      await titled();
+    });
+    await repeatWeekly();
+    await fill(TITLE, "Yearly checkup");
+    const [event] = await released(made);
+    const series = await made.device.query<{ id: string }>("SELECT id FROM appointment_series");
+    expect(series).toHaveLength(1);
+    expect(event).toMatchObject({ id: made.id, title: "Yearly checkup", series_id: series[0]!.id });
+    expect(await documents(made.device, made.id)).toHaveLength(1);
+  });
+
+  test("nothing changed: it takes the entry's URL", async () => {
+    const made = await back(titled);
+    expect(await released(made)).toMatchObject([{ id: made.id, title: "Checkup" }]);
+  });
+
+  test("the first save fails: the second saves as usual", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    const made = await back(async () => {
+      await userEvent.click(await found(EDITOR));
+      await userEvent.keyboard("Bring");
+    }, true);
+    await fill(TITLE, "Yearly checkup");
+    expect(await released(made)).toMatchObject([{ id: made.id, title: "Yearly checkup" }]);
+    expect(await documents(made.device, made.id)).toHaveLength(1);
+    await expect.poll(chips).toEqual(["Dr. Elena Alvarez"]);
+    expect(said).toHaveBeenCalled();
+  });
+});
+
+describe("a save ending between a step back and its popstate, in the browser's own history", () => {
+  const start = { state: null as unknown, url: "" };
+  let router: ReturnType<typeof createBrowserRouter> | null = null;
+  beforeEach(() => {
+    start.state = window.history.state;
+    start.url = window.location.href;
+  });
+  afterEach(() => {
+    router?.dispose();
+    router = null;
+    vi.restoreAllMocks();
+    window.history.replaceState(start.state, "", start.url);
+  });
+
+  /** A new event's save held, as `saving`, in a router on `window.history`; `step` lets a held step back go. */
+  const held = async () => {
+    const device = await renderWithDevice({ route: ROUTES, url: HOME, role: null, fixtures: [ME, ALVAREZ] });
+    const routes = dataRouter!.router.routes as RouteObject[];
+    const context = framework;
+    await device.screen.unmount();
+    window.history.replaceState(null, "", HOME);
+    router = createBrowserRouter(routes, { getContext: () => new RouterContextProvider() });
+    await render(
+      <UNSAFE_FrameworkContext.Provider value={context}>
+        <RouterProvider router={router} />
+      </UNSAFE_FrameworkContext.Provider>,
+    );
+    await found(() => document.querySelector("[data-home]"));
+    const { idx } = window.history.state as { idx: number };
+    await go(NEW_EVENT, { state: plannerReturnState({ from: HOME, added: false, idx }) });
+    await found(EDITOR);
+    await device.settle();
+    const { drizzle } = device.db;
+    const real = drizzle.transaction.bind(drizzle);
+    const write = gate();
+    vi.spyOn(drizzle, "transaction").mockImplementationOnce(async (run, config) => {
+      await write.wait();
+      return real(run, config);
+    });
+    await userEvent.fill(await found(TITLE), "Haircut");
+    await userEvent.keyboard("{Tab}");
+    await write.begun();
+    const realGo = window.history.go.bind(window.history);
+    const step = gate();
+    const popped = vi.spyOn(window.history, "go").mockImplementation((n) => {
+      void step.wait().then(() => realGo(n));
+    });
+    return { device, write, step, popped };
+  };
+  const arrived = async (device: Device) => {
+    await found(() => document.querySelector("[data-home]"));
+    await device.settle();
+    expect(device.location()).toBe(HOME);
+    expect(window.location.pathname).toBe(HOME);
+    expect(router?.state).toMatchObject({ location: { pathname: HOME }, navigation: { state: "idle" } });
+    expect(await entries(device)).toMatchObject([{ title: "Haircut" }]);
+    expect(await device.query("SELECT id FROM note_document")).toHaveLength(1);
+  };
+
+  describe.each([
+    ["a step back", () => go(-1)],
+    ["the page's own Back", async () => userEvent.click(page.getByRole("link", { name: "Planner" }))],
+  ])("%s", (_, leave) => {
+    test("at once", async () => {
+      const { device, write, step, popped } = await held();
+      step.open();
+      void leave();
+      await waitUntil(() => popped.mock.calls.length > 0, "the step back");
+      write.open();
+      await arrived(device);
+    });
+
+    test("the entry's URL loading when it comes", async () => {
+      entryLoad = gate();
+      const made = await held();
+      void leave();
+      await made.step.begun();
+      await saveEnds(made);
+      await entryLoad.begun();
+      made.step.open();
+      await found(() => document.querySelector("[data-home]"));
+      entryLoad.open();
+      await arrived(made.device);
+    });
+
+    test("the entry's URL already shown when it comes", async () => {
+      const made = await held();
+      void leave();
+      await made.step.begun();
+      await saveEnds(made);
+      await at(made.device, ON_ENTRY);
+      expect(window.location.pathname).toMatch(ON_ENTRY);
+      made.step.open();
+      await arrived(made.device);
+    });
   });
 });
