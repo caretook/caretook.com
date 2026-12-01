@@ -72,17 +72,16 @@ const EXTRA = [
   recordTag(URGENT.id, FREE.id, "todoId"),
 ];
 
-type Todo = (typeof TODOS)[number];
+type Todo = { id: string };
 const todosListed = () =>
-  [...document.querySelectorAll<HTMLElement>("main [data-upcoming-list] [data-todo]")].map(
-    (el) => TODOS.find((t) => t.id === el.dataset.todo)?.title,
-  );
+  [...document.querySelectorAll<HTMLElement>("main [data-upcoming-list] [data-todo]")]
+    .map((el) => el.dataset.todo)
+    .sort();
 const lookOf = (t: Todo) =>
   document.querySelector<HTMLElement>(`main [data-todo="${t.id}"]`)?.dataset.todoLook;
-const titles = (todos: Todo[]) => todos.map((t) => t.title).sort();
 const shows = async (events: { id: string }[], todos: Todo[]) => {
   await expect.poll(titlesListed).toEqual(events.map((e) => e.id));
-  await expect.poll(() => todosListed().sort()).toEqual(titles(todos));
+  await expect.poll(todosListed).toEqual(todos.map((t) => t.id).sort());
 };
 const ALL_EVENTS = [NURSE, THERAPY, CARDIOLOGY, HOSPICE, RIDE, DENTIST, EYES_OLD, EYES_NEW];
 const MY_EVENTS = [THERAPY, DENTIST, EYES_NEW];
