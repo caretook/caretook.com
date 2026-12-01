@@ -18,10 +18,10 @@ Rules, tests: [components](components.md).
 ## Contracts
 
 - `Button`: `variant` (default `secondary`), `size`, `shape`, `block` (`buttonClass.ts`); `icon` (square unless shaped); `pressed` (toggle look), `expanded`, `controls`; `busy`+`busyLabel` (disabled, `aria-busy`); type `button`. An `aria-disabled` `<button>` takes the pointer (keeps focus, no hover look); its handler must ignore it. `to`: a router link (its props); `href`: a plain `<a>`. `buttonClass` (pure) underlies `TOOL_CIRCLE`, chips, the date field, `Menu`'s trigger. `OUTLINED`: filled on hover and press. `IconButton` `count`: corner badge; `IconButton`/`Menu` `hitArea`: 44px `HIT_AREA` (header, `Sheet` Close, rows' ⋯).
-- `Menu`'s trigger is a `buttonClass` look, `className` only outer classes; `Popover`'s takes a look or a bare string. Nav link: `navLinkClass`. Solid `danger` only in a confirm, a delete-only form, or overdue Given all.
+- `Menu`'s trigger is a `buttonClass` look, `className` only outer classes; `Popover`'s a look or a string. Nav link: `navLinkClass`. Solid `danger` only in a confirm, a delete-only form, or overdue Given all.
 - `FormFooter` (forms only): Cancel (`{ label, to }` or `{ label, onCancel }`) then submit `Button` (`submitLabel`, `busy`, `busyLabel`, `submitDisabled`, `danger`, `size`); right-aligned or `align="start"`; `status` slot.
-- `ConfirmDialog`/`useShowModal`: `confirmVariant` `danger` (default) or `primary`; waits for an open menu to close. `TypedConfirmDialog` (`ui/typed`, never in the shell; permanent deletes) adds `typed` (`{ label, matches, inputMode?, name? }`): confirm waits for `matches`; `onConfirm(text)`.
-- `ChoiceDialog` (`title`, `message`, up to three `choices` `{ id, label, tone }`, `onChoose(id)`): `ConfirmDialog`'s rules; choices stacked, then Cancel.
+- `ConfirmDialog`/`useShowModal`: `confirmVariant` `danger` (default) or `primary`; waits out an open menu; `busy` (action running): nothing closes it (`closedby`). `TypedConfirmDialog` (`ui/typed`, never in the shell) adds `typed` (`{ label, matches, inputMode?, name? }`): confirm waits for `matches`; `onConfirm(text)`.
+- `ChoiceDialog` (`title`, `message`, up to 3 `choices` `{ id, label, tone }`, `onChoose(id)`): `ConfirmDialog`'s rules; stacked, then Cancel.
 - `PageHeader` `icon`, `accent`: a soft title chip. `add`: a `label` and `to`, `onPress` or `items` (`menuLabel`); a primary `sm` icon-only `+`, last, after `actions`.
 - `Chevron` (`open`, `closed` `right`|`down`). `Collapse` (`open`, `id`, `axis` `block`|`inline`): closed is inert, hidden, mounted; the toggle keeps `aria-expanded`/`aria-controls`.
 - `Sheet` is full screen below `sm`, a centred modal from it, above the tab bar (`placement="center"`: a card below the top inset, above the keyboard); title and Close in a 44px top band, content 44px in; focus returns to its opener (a `Menu` item's button). Close, Escape, an outside tap play the exit (`useSheetExit`). The topmost sheet holds a path change for the exit (not search, hash, a submission, reduced motion); a save plays it on its caller's navigation. `guardChanges`: a changed form asks "Discard changes?" on those or Back (the user's own edits; a save skips it).
@@ -44,7 +44,7 @@ Rules, tests: [components](components.md).
 - `Loading` (`{ label, lines? }`): a spinner, or with `lines` a `Skeleton` (`aria-hidden`, `data-skeleton`).
 - `PageLoading` (`{ message, back? }`): `LoadingMark`, Go back, a slow prompt at 10 s.
 - `Badge` (`{ tone, icon? }`): one size, soft (`badgeClass`); `neutral`, `primary`, `success`, `warning`, `danger`, `info`. **Status tones** (`STATUS_TONE`): current, now `primary`; past, stopped `neutral`; overdue `danger`; due soon `warning`; done `success`.
-- `SearchFilterBar`: search (`?q=`, `lib/core/textFilter.ts`), `FilterMenu`, chips. The box refills only when `?q=` changes; typing builds on the pending location. `Highlight` (`MARK_CLASS`).
+- `SearchFilterBar`: search (`?q=`, `lib/core/textFilter.ts`), `FilterMenu`, chips. It refills only when `?q=` changes; typing builds on the pending location. `Highlight` (`MARK_CLASS`).
 
 ## Page, headings and tokens (`/app` only; marketing, print, `/admin` keep theirs)
 
