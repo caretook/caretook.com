@@ -23,3 +23,10 @@ describe("appUrls.setup", () => {
     expect(appUrls.setupJot(groupId)).toBe(`/app/groups/${groupId}/setup/jot`);
   });
 });
+
+describe("appUrls.welcome", () => {
+  it("is the welcome, with a page after it to try Jot", () => {
+    expect(appUrls.welcome("g1")).toBe("/app/groups/g1/welcome");
+    expect(appUrls.welcomeJot("g1")).toBe("/app/groups/g1/welcome/jot");
+  });
+});
