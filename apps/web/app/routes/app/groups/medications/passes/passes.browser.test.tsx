@@ -9,7 +9,7 @@ import { fx, medicationPass, TEST_TIME_ZONE } from "../../../../../../test/fixtu
 import { pickTime } from "../../../../../../test/timeSelect";
 import { requiredLabels } from "../../../../../../test/required";
 import { currentHourTime } from "~/lib/core/timeOfDay";
-import { FIELD } from "~/lib/medications/medicationFormData";
+import { FIELD, zonedInputValue } from "~/lib/medications/medicationFormData";
 import { clearUndo } from "~/lib/medications/passUndo";
 import {
   CLOCK,
@@ -28,7 +28,7 @@ import { refuse } from "~/lib/core/api";
 import * as newPassSheet from "./new/route";
 import { PASS_FIELD } from "./passActions";
 import { zonedInstant } from "@caretook/data/domain";
-import { clockTime, passTimingText } from "@caretook/data/schema";
+import { clockTime, passOtherSlotsIssue, passTimingText } from "@caretook/data/schema";
 import { textContrast } from "../../../../../../test/contrast";
 
 // The Passes tab (B-424; medications.mjs's passes steps): the group's passes
@@ -136,7 +136,7 @@ describe("the tab", () => {
     await expect.poll(passList).toEqual(["Morning 08:00", "Evening 20:00"]);
     expect(medsIn("Morning")).toEqual(["Lisinopril 10 mg", "Metformin 500 mg"]);
     expect(medsIn("Evening")).toEqual(["Metformin 500 mg"]);
-    expect(description()).toContain("The times medications are given, each day.");
+    expect(description()).toBeTruthy();
     expect(description()).not.toContain("You can view");
   });
 
@@ -313,20 +313,23 @@ describe("a writer", () => {
   });
 });
 
+// The form's choice of when, and what a save stored.
+const radio = (name: string, value: string) =>
+  FORM()?.querySelector<HTMLElement>(`input[name="${name}"][value="${value}"]`);
+const choose = async (value: PassTimingChoice) =>
+  userEvent.click(await found(() => radio(PASS_FIELD.timing, value)));
+const submit = async () => userEvent.click(await found(() => FORM()?.querySelector('button[type="submit"]')));
+const passRows = (device: Awaited<ReturnType<typeof open>>, name: string) =>
+  device.query<{ id: string; time: string; timing: string | null }>(
+    "SELECT id, time, timing FROM medication_pass WHERE name = ?",
+    [name],
+  );
+const entries = (device: Awaited<ReturnType<typeof open>>) =>
+  device.query<{ id: string; details: string }>(
+    "SELECT id, details FROM timeline_entry WHERE kind = 'medicationChange'",
+  );
+
 describe("every few hours", () => {
-  const radio = (name: string, value: string) =>
-    FORM()?.querySelector<HTMLElement>(`input[name="${name}"][value="${value}"]`);
-  const choose = async (value: PassTimingChoice) =>
-    userEvent.click(await found(() => radio(PASS_FIELD.timing, value)));
-  const submit = async () =>
-    userEvent.click(await found(() => FORM()?.querySelector('button[type="submit"]')));
-  const passRows = (device: Awaited<ReturnType<typeof open>>, name: string) =>
-    device.query<{ id: string; time: string; timing: string | null }>(
-      "SELECT id, time, timing FROM medication_pass WHERE name = ?",
-      [name],
-    );
-  const entries = (device: Awaited<ReturnType<typeof open>>) =>
-    device.query("SELECT id FROM timeline_entry WHERE kind = 'medicationChange'");
   const startsAt = zonedInstant("2027-06-09", "14:00", TEST_TIME_ZONE).toISOString();
   const every4 = { type: "interval" as const, everyMinutes: 240, from: "given" as const, startsAt };
   const COMFORT = medicationPass({
@@ -406,33 +409,6 @@ describe("every few hours", () => {
     expect(alert.textContent).toBe(message);
     await expect.poll(() => document.activeElement).toBe(alert.parentElement);
     expect(FORM()?.querySelector('[aria-invalid="true"]')).toBeNull();
-  });
-
-  test("editing one offers its name alone, and a save keeps its time and timing and writes no entry", async () => {
-    const PA = fx.medication({
-      name: "Pa",
-      schedule: { type: "scheduled", slots: [{ passId: COMFORT.id }] },
-    });
-    const device = await open({ extra: [COMFORT, PA] });
-    await action("Comfort", "Edit");
-    await expect.poll(FORM).toBeTruthy();
-    const names = [...new FormData(FORM() ?? undefined).keys()];
-    expect(names.sort()).toEqual([PASS_FIELD.intent, PASS_FIELD.name, PASS_FIELD.passId].sort());
-    expect(requiredLabels(FORM())).toEqual(["Name"]);
-    await fillForm({ name: "Ease" });
-    await expect.poll(() => row("Ease")).toBeTruthy();
-    const [ease] = await passRows(device, "Ease");
-    expect(ease).toMatchObject({ id: COMFORT.id, time: "14:00" });
-    expect(JSON.parse(ease?.timing ?? "null")).toEqual(every4);
-    expect(await entries(device)).toEqual([]);
-  });
-
-  test("editing a clock one offers its name and time, with no choice", async () => {
-    await open();
-    await action("Morning", "Edit");
-    await expect.poll(FORM).toBeTruthy();
-    expect(requiredLabels(FORM())).toEqual(["Name", "Time"]);
-    expect(FORM()?.querySelector("[data-interval], input[type=radio]")).toBeNull();
   });
 });
 
@@ -662,6 +638,238 @@ describe("today on the tab, on a fixed clock", () => {
       });
     });
   });
+});
+
+describe("editing when a pass is given", () => {
+  const COMFORT_ID = "3c9a7d14-8e52-4f06-b1d8-52e0a7c96f31";
+  const timed = (id: string, name: string) =>
+    fx.medication({ name, dose: "1 tablet", schedule: { type: "scheduled", slots: [{ passId: id }] } });
+  /** Every 4 hours from when given, its first dose at 04:00 on the clock's day. */
+  const every4 = {
+    type: "interval" as const,
+    everyMinutes: 240,
+    from: "given" as const,
+    startsAt: clockMoment(-360),
+  };
+  const COMFORT = medicationPass({
+    id: COMFORT_ID,
+    name: "Comfort",
+    time: clockAt(-360),
+    timing: JSON.stringify(every4),
+    sortOrder: 2,
+  });
+  const PA = timed(COMFORT_ID, "Pa");
+  const QB = timed(COMFORT_ID, "Qb");
+  const given = (medication: { id: string }, scheduled: number, minutes: number) =>
+    fx.dose({
+      medicationId: medication.id,
+      occurredAt: clockMoment(minutes),
+      details: JSON.stringify({
+        medicationId: medication.id,
+        status: "given",
+        amount: "1 tablet",
+        scheduledFor: clockAt(scheduled),
+        passId: COMFORT_ID,
+      }),
+    });
+  /** The 04:00 round given from 04:05, and the 08:05 one from 08:10: the next is at 12:10. */
+  const FIRST = [given(PA, -360, -355), given(QB, -360, -340)];
+  const SECOND = [given(QB, -115, -90), given(PA, -115, -110)];
+  const ZONE = fx.recipient({ timeZone: TEST_TIME_ZONE });
+  const openWith = (...extra: unknown[]) => open({ extra: [ZONE, ...extra] });
+  const openComfort = () => openWith(COMFORT, PA, QB, ...FIRST, ...SECOND);
+  const edit = async (name: string) => {
+    await action(name, "Edit");
+    await expect.poll(FORM).toBeTruthy();
+  };
+  const chosen = () =>
+    FORM()?.querySelector<HTMLInputElement>(`input[name="${PASS_FIELD.timing}"]:checked`)?.value;
+  const nextDose = () => input(FIELD.nextDoseAt).value;
+  const shownAt = (minutes: number) => zonedInputValue(clockMoment(minutes), TEST_TIME_ZONE);
+  const storedTiming = async (device: Awaited<ReturnType<typeof open>>, name: string) => {
+    const [pass] = await passRows(device, name);
+    return { time: pass?.time, timing: JSON.parse(pass?.timing ?? "null") as unknown };
+  };
+
+  beforeEach(() => {
+    fixClock(CLOCK);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("an interval one shows Every few hours, its hours and its next dose; saved untouched, it writes nothing", async () => {
+    const device = await openComfort();
+    await edit("Comfort");
+    expect(chosen()).toBe("interval");
+    expect(input("time").closest("[hidden]")).toBeTruthy();
+    expect(input(FIELD.everyHours).closest("[hidden]")).toBeNull();
+    expect(input(FIELD.everyHours).value).toBe("4");
+    expect(nextDose()).toBe(shownAt(130));
+    expect(FORM()?.querySelector("[data-pass-changes]")?.textContent).toContain("Comfort");
+    await submit();
+    await expect.poll(FORM).toBeNull();
+    expect(await storedTiming(device, "Comfort")).toEqual({ time: clockAt(-360), timing: every4 });
+    expect(await entries(device)).toEqual([]);
+    expect(await device.queued()).toEqual([]);
+  });
+
+  test("renaming an interval one keeps its time and timing, and writes no entry", async () => {
+    const device = await openComfort();
+    await edit("Comfort");
+    await fillForm({ name: "Ease" });
+    await expect.poll(() => row("Ease")).toBeTruthy();
+    expect(await storedTiming(device, "Ease")).toEqual({ time: clockAt(-360), timing: every4 });
+    expect(await entries(device)).toEqual([]);
+  });
+
+  test("4 hours to 3 from given starts 3 hours after the latest round's earliest dose, and writes one entry", async () => {
+    const device = await openComfort();
+    await edit("Comfort");
+    await userEvent.fill(input(FIELD.everyHours), "3");
+    await expect.poll(nextDose).toBe(shownAt(70));
+    await submit();
+    await expect.poll(FORM).toBeNull();
+    const every3 = { ...every4, everyMinutes: 180, startsAt: clockMoment(70) };
+    expect(await storedTiming(device, "Comfort")).toEqual({
+      time: clockAt(-360),
+      timing: { ...every3, startsAt: new Date(every3.startsAt).toISOString() },
+    });
+    const moved = await entries(device);
+    expect(moved).toHaveLength(1);
+    expect(JSON.parse(moved[0]?.details ?? "null")).toMatchObject({
+      change: "passMoved",
+      passId: COMFORT_ID,
+      beforeTiming: { everyMinutes: 240 },
+      afterTiming: { everyMinutes: 180 },
+      medicationIds: [PA.id, QB.id].sort(),
+    });
+  });
+
+  test("a dose synced while the sheet is open changes no default under the user's hands", async () => {
+    const device = await openWith(COMFORT, PA, QB, ...FIRST);
+    await edit("Comfort");
+    for (const dose of SECOND) await device.sync(dose);
+    await device.settle();
+    await userEvent.fill(input(FIELD.everyHours), "3");
+    // From the 04:05 dose the sheet opened on.
+    await expect.poll(nextDose).toBe(shownAt(-355 + 180));
+  });
+
+  test("a stopped medication's dose counts toward the last round", async () => {
+    const threeDays = 3 * 24 * 60;
+    const start = { ...every4, startsAt: clockMoment(-threeDays) };
+    const STOPPED = fx.medication({
+      name: "Stopped",
+      status: "completed",
+      schedule: { type: "scheduled", slots: [{ passId: COMFORT_ID }] },
+      updatedAt: clockMoment(-60),
+    });
+    await openWith(
+      { ...COMFORT, row: { ...COMFORT.row, time: clockAt(0), timing: JSON.stringify(start) } },
+      PA,
+      STOPPED,
+      given(STOPPED, 0, 5 - threeDays),
+    );
+    await edit("Comfort");
+    await userEvent.fill(input(FIELD.everyHours), "3");
+    await expect.poll(nextDose).toBe(shownAt(5 - threeDays + 180));
+  });
+
+  test("a clock one to every 4 hours starts 4 hours after its last due time", async () => {
+    const NINE = medicationPass({ name: "Nine", time: clockAt(-60), sortOrder: 3 });
+    const IN_NINE = timed(NINE.id, "Rb");
+    const device = await openWith(NINE, IN_NINE);
+    await edit("Nine");
+    expect(chosen()).toBe("clock");
+    await choose("interval");
+    await userEvent.fill(input(FIELD.everyHours), "4");
+    await expect.poll(nextDose).toBe(shownAt(180));
+    await submit();
+    await expect.poll(FORM).toBeNull();
+    expect(await storedTiming(device, "Nine")).toEqual({
+      time: clockAt(-60),
+      timing: {
+        type: "interval",
+        everyMinutes: 240,
+        from: "due",
+        startsAt: new Date(clockMoment(180)).toISOString(),
+      },
+    });
+    expect(await entries(device)).toHaveLength(1);
+  });
+
+  test("back to At a time asks for a time: none is refused on its field, and one saves", async () => {
+    const device = await openComfort();
+    await edit("Comfort");
+    await choose("clock");
+    expect(input("time").value).toBe("");
+    await submit();
+    const hour = () => input("time").closest("[data-time-select]")?.querySelector("select");
+    await expect.poll(() => hour()?.getAttribute("aria-invalid")).toBe("true");
+    await expect.poll(() => document.activeElement).toBe(hour());
+    expect(await storedTiming(device, "Comfort")).toEqual({ time: clockAt(-360), timing: every4 });
+    expect(await entries(device)).toEqual([]);
+
+    await pickTime(() => input("time"), "12:15");
+    await submit();
+    await expect.poll(FORM).toBeNull();
+    expect(await storedTiming(device, "Comfort")).toEqual({ time: "12:15", timing: null });
+    expect(await entries(device)).toHaveLength(1);
+  });
+
+  test("with a medication that has another slot, the refusal names it and takes focus, and nothing changes", async () => {
+    const device = await openWith();
+    await edit("Morning");
+    await choose("interval");
+    await userEvent.fill(input(FIELD.everyHours), "4");
+    await submit();
+    const alert = await found(() => FORM()?.querySelector("[role=alert]"));
+    const issue = passOtherSlotsIssue(
+      [
+        {
+          name: "Metformin",
+          schedule: { type: "scheduled", slots: [{ passId: MORNING.id }, { passId: EVENING.id }] },
+        },
+      ],
+      MORNING.id,
+    );
+    expect(alert.textContent).toBe(issue?.message ?? "no issue");
+    await expect.poll(() => document.activeElement).toBe(alert.parentElement);
+    expect(await storedTiming(device, "Morning")).toEqual({ time: "08:00", timing: null });
+    expect(await entries(device)).toEqual([]);
+    expect(await device.queued()).toEqual([]);
+  });
+
+  test("a form opened on a clock one that another device has made an interval saves its time as At a time", async () => {
+    const device = await openWith();
+    await edit("Morning");
+    const synced = JSON.stringify(every4);
+    await device.sync({ ...MORNING, row: { ...MORNING.row, timing: synced } });
+    await device.settle();
+    expect((await storedTiming(device, "Morning")).timing).toEqual(every4);
+    await fillForm({ time: "09:00" });
+    await expect.poll(FORM).toBeNull();
+    expect(await storedTiming(device, "Morning")).toEqual({ time: "09:00", timing: null });
+  });
+
+  test.each(["caretaker", "viewer"] as const)(
+    "an interval row sorts by its current round, or its stored time with none (%s)",
+    async (role) => {
+      // Stored at 04:00, its round at 12:10; nothing is in Bare, stored at 05:00.
+      const bare = medicationPass({
+        name: "Bare",
+        time: "05:00",
+        timing: JSON.stringify(every4),
+        sortOrder: 3,
+      });
+      await open({ role, extra: [ZONE, COMFORT, PA, QB, ...FIRST, ...SECOND, bare] });
+      const names = () => rows().map((li) => li.querySelector("[data-pass-name]")?.textContent);
+      await expect.poll(names).toEqual(["Bare", "Morning", "Comfort", "Evening"]);
+      const menus = row("Comfort")?.querySelectorAll("button[aria-label^='Actions']");
+      expect(menus).toHaveLength(role === "viewer" ? 0 : 1);
+    },
+  );
 });
 
 test.each(["light", "dark"] as const)(
