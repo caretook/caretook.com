@@ -1162,9 +1162,14 @@ export const logPastDoses = (
         if (isError(locked)) return locked;
       }
 
-      const read = await dosesSince(ctx, tx, groupId, startOfDay(addDays(from, -1), timeZone).toISOString());
+      const readFrom = startOfDay(addDays(from, -1), timeZone).toISOString();
+      const read = await dosesSince(ctx, tx, groupId, readFrom);
       if (isError(read)) return read;
       doses = read;
+      // The same as `past_doses` reads on from, so both list one chain.
+      const lastAnswers = await lastAnswersOf(ctx, tx, groupId, scheduled, passes.data, readFrom);
+      if (isError(lastAnswers)) return lastAnswers;
+      recordInput = { ...recordInput, lastAnswers };
     }
 
     const record = doseRecord({ ...recordInput, doses });
