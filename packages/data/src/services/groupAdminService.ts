@@ -14,6 +14,7 @@ import * as adminAuditService from "./adminAuditService";
 import * as careGroupInviteService from "./careGroupInviteService";
 import * as careGroupMemberService from "./careGroupMemberService";
 import { groupDisplayName } from "./groupNames";
+import { withTransactionTwice } from "./runTwice";
 import { auditActorId, staffRefusal } from "./staffAccess";
 import type { StaffSettableGroupRole } from "../domain/admin/groupAdminRules";
 import { GROUP_ADMIN_PAGE_SIZE, STAFF_SETTABLE_GROUP_ROLES } from "../domain/admin/groupAdminRules";
@@ -249,13 +250,16 @@ export const changeRole = (
   return setRole(ctx, input, "group.changeRole", opts);
 };
 
-/** Admins (`groups.manage`): remove a member. Removing the last owner is refused. */
+/**
+ * Admins (`groups.manage`): remove a member. Removing the last owner is
+ * refused. Run again whole if a deadlock undid it, as a member's own removal is.
+ */
 export const removeMember = (
   ctx: ServiceContext,
   input: { groupId: string; userId: string; reason: string },
   opts: { mail?: StaffGroupMailer } = {},
 ) =>
-  withTransaction(async (tx) => {
+  withTransactionTwice(ctx, async (tx) => {
     const refused = staffRefusal(ctx, "groups.manage");
     if (refused) return refused;
     const reason = reasonOf(input.reason);
@@ -291,7 +295,7 @@ export const removeMember = (
     );
     if (isError(queued)) return queued;
     return { groupId: input.groupId, userId: input.userId, queued };
-  }, ctx);
+  });
 
 /**
  * Admins (`groups.manage`): send an owner invite to `email` (the

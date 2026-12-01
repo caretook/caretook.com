@@ -31,7 +31,7 @@ const stored = () => JSON.parse(localStorage.getItem(KEY) ?? "null") as unknown;
 const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
 const box = () => page.getByRole("textbox", { name: "What happened?" });
-const ask = () => page.getByRole("button", { name: QUICK_TIPS, exact: true });
+const ask = () => page.getByRole("button", { name: QUICK_TIPS, exact: false });
 const panel = () => document.querySelector<HTMLElement>("[data-quick-tips-panel]");
 const tips = async () => page.elementLocator(await found(panel));
 const closeX = async () => (await tips()).getByRole("button", { name: "Close", exact: true });
@@ -138,16 +138,25 @@ describe("the ? button", () => {
     expect(stored()).toBeNull();
   });
 
-  test("by keyboard, Close gives focus back to ?", async () => {
+  test("opening it focuses the field when focus was elsewhere, in the press itself, and counts as no focus", async () => {
+    await openTimeline();
+    (ask().element() as HTMLElement).focus();
+    (ask().element() as HTMLElement).click();
+    // Not polled: a phone's keyboard needs it before the handler returns.
+    expect(focused()).toBe(true);
+    await expectOpen(true);
+    expect(stored()).toBeNull();
+  });
+
+  test("by keyboard, it opens with the field focused, and Close gives focus back to ?", async () => {
     store(DISMISSED);
     // On the timeline: the sheet brings focus back to its field a frame after it opens.
     await openTimeline();
     (ask().element() as HTMLElement).focus();
     await userEvent.keyboard("{Enter}");
     await expectOpen(true);
-    expect(document.activeElement).toBe(ask().element());
-    await userEvent.tab();
-    expect(document.activeElement).toBe((await closeX()).element());
+    expect(focused()).toBe(true);
+    ((await closeX()).element() as HTMLElement).focus();
     await userEvent.keyboard("{Enter}");
     await expectOpen(false);
     expect(document.activeElement).toBe(ask().element());

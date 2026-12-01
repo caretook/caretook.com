@@ -14,7 +14,7 @@ import { DICTATION_HINT } from "./QuickEntryBox";
 import { QUICK_TIPS } from "./QuickEntryHelpRow";
 import { TryJot } from "./TryJot";
 
-// The quick entry sheet's help: the ? in its header after the title, the tips
+// The quick entry sheet's help: the ? button that is its title, the tips
 // as wide as the sheet allows, and their line about the keyboard's microphone
 // where the device has one.
 
@@ -29,7 +29,7 @@ const TIPS = "[data-quick-tips-panel]";
 
 const dialog = () => page.getByRole("dialog", { name: "Jot" });
 const box = () => page.getByRole("textbox", { name: "What happened?" });
-const ask = () => page.getByRole("button", { name: QUICK_TIPS, exact: true });
+const ask = () => page.getByRole("button", { name: QUICK_TIPS, exact: false });
 const tips = () => document.querySelector<HTMLElement>(TIPS);
 const sheet = () => found(() => document.querySelector<HTMLElement>("[data-sheet=panel]"));
 const focused = () => document.activeElement === box().element();
@@ -95,18 +95,23 @@ afterEach(() => {
 });
 
 describe("the ? in the sheet's header", () => {
-  test("it comes right after the title, opens and closes the tips, and the box keeps focus", async () => {
+  test("the title and its ? are one button: it opens and closes the tips, and the box keeps focus", async () => {
     await openSheet();
-    const title = dialog().getByRole("heading", { name: "Jot", exact: true, level: 2 }).first();
     const close = dialog().getByRole("button", { name: "Close", exact: true });
-    const t = rect(title.element());
-    const q = rect(ask().element());
+    const title = ask().element();
+    const q = rect(title);
+    const icon = await found(() => title.querySelector("svg"));
+    const text = document.createRange();
+    text.selectNodeContents(title);
+    text.setEndBefore(icon);
+    const t = text.getBoundingClientRect();
+    const i = rect(icon);
     const c = rect(close.element());
-    expect(q.left - t.right).toBeGreaterThanOrEqual(0);
-    expect(q.left - t.right).toBeLessThanOrEqual(16);
+    expect(i.left - t.right).toBeGreaterThanOrEqual(0);
+    expect(i.left - t.right).toBeLessThanOrEqual(6);
     expect(Math.abs((q.top + q.bottom) / 2 - (c.top + c.bottom) / 2)).toBeLessThanOrEqual(1);
     expect(q.bottom).toBeLessThanOrEqual(rect(box().element()).top);
-    expect(page.getByRole("button", { name: QUICK_TIPS }).elements()).toHaveLength(1);
+    expect(page.getByRole("button", { name: QUICK_TIPS, exact: false }).elements()).toHaveLength(1);
     expect(document.querySelector("[data-quick-help]")).toBeNull();
 
     await userEvent.click(ask());
@@ -115,8 +120,8 @@ describe("the ? in the sheet's header", () => {
     expect(focused()).toBe(true);
     expect([...document.querySelectorAll("[data-quick-help]")].every((el) => shown.contains(el))).toBe(true);
     await stopsMoving(() => shown);
-    expect(rect(shown).top).toBeGreaterThanOrEqual(rect(title.element()).bottom);
-    expect(rect(title.element()).top).toBeGreaterThanOrEqual(rect(await sheet()).top);
+    expect(rect(shown).top).toBeGreaterThanOrEqual(rect(title).bottom);
+    expect(rect(title).top).toBeGreaterThanOrEqual(rect(await sheet()).top);
 
     await userEvent.click(ask());
     await expect.poll(tips).toBeNull();
