@@ -41,7 +41,7 @@ export type DoseSchedule = {
 export type DoseScheduleInput = {
   medications: readonly DueMedication[];
   /** The group's passes, deleted ones too: a pass slot falls at its pass's time. */
-  passes?: readonly Pick<PassLike, "id" | "name" | "time">[];
+  passes?: readonly Pick<PassLike, "id" | "name" | "time" | "timing">[];
   /** The first day, "YYYY-MM-DD" in the recipient's zone. */
   from: string;
   /** How many days, from `from`. */
