@@ -5,13 +5,22 @@ import { installListeners, installState, markInstalled, setInstall, STANDALONE_Q
 export { STANDALONE_QUERY, watchInstall, type InstallPromptEvent } from "./installWatch";
 
 /**
- * How this device can install the app: the browser's own `prompt`, the `ios`
- * Share sheet, the browser's `menu`; null when it can't, or needn't.
+ * How this device can install the app: the browser's own `prompt`, or the steps
+ * of Safari on iOS (`ios`), of Chrome on Android (`chrome`) or of any other
+ * Android browser (`menu`, which names no label: the browsers' differ, and
+ * change); null when it can't, or needn't.
  */
-export type InstallWay = "prompt" | "ios" | "menu" | null;
+export type InstallWay = "prompt" | "ios" | "chrome" | "menu" | null;
 
-/** The parts of `navigator` the rule reads; `standalone` is Safari's own. */
-export type InstallNav = DictationNav & { standalone?: boolean };
+/**
+ * The parts of `navigator` the rule reads; `standalone` is Safari's own,
+ * `brave` Brave's (its user agent is Safari's or Chrome's), `userAgentData` Chromium's.
+ */
+export type InstallNav = DictationNav & {
+  standalone?: boolean;
+  brave?: unknown;
+  userAgentData?: { brands?: readonly { brand: string }[] };
+};
 
 export type InstallDevice = {
   nav: InstallNav;
@@ -21,12 +30,28 @@ export type InstallDevice = {
   hasPrompt: boolean;
 };
 
+/** Safari's whole tail: other iOS browsers add their own name to it, and an in-app browser lacks `Version` or `Safari`. */
+const SAFARI = /\(KHTML, like Gecko\) Version\/[\d.]+ (Mobile\/\w+ )?Safari\/[\d.]+$/;
+/** Chrome's whole tail: Samsung Internet, Edge, Opera and the rest add their own name to it. */
+const CHROME = /\(KHTML, like Gecko\) Chrome\/[\d.]+ (Mobile )?Safari\/[\d.]+$/;
+/** An Android web view (`; wv`), or an app that names itself. */
+const WEB_VIEW =
+  /; wv\)|\b(FB_IAB|FBAN|FBAV|Instagram|MicroMessenger|Snapchat|Pinterest|LinkedInApp|BytedanceWebview|GSA)\b|\bLine\//;
+
+const isChrome = ({ userAgent, brave, userAgentData }: InstallNav): boolean =>
+  CHROME.test(userAgent) &&
+  !brave &&
+  (userAgentData?.brands?.some(({ brand }) => brand === "Google Chrome") ?? true);
+
 /** The way for a device as described; a Mac that passes the mobile rule is an iPad in desktop mode. */
 export function installWay({ nav, coarsePointer, standalone, target, hasPrompt }: InstallDevice): InstallWay {
   if (target === "native" || standalone || nav.standalone) return null;
   if (!canDictate(nav, coarsePointer)) return null;
+  if (/iPhone|iPad|iPod|Macintosh/i.test(nav.userAgent))
+    return SAFARI.test(nav.userAgent) && !nav.brave ? "ios" : null;
+  if (WEB_VIEW.test(nav.userAgent)) return null;
   if (hasPrompt) return "prompt";
-  return /iPhone|iPad|iPod|Macintosh/i.test(nav.userAgent) ? "ios" : "menu";
+  return isChrome(nav) ? "chrome" : "menu";
 }
 
 /**

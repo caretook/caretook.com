@@ -16,7 +16,9 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { resetInstall, watchInstall } from "~/lib/app-shell/install";
 import { TRY_JOT_TITLE, tryJotLines } from "~/components/quick-entry/quickEntryCopy";
 import * as install from "./install/route";
-import { INSTALL_NOTHING, INSTALL_STEPS, INSTALL_TITLE } from "~/components/install/installCopy";
+import { setup as setupText } from "@caretook/data/i18n";
+import { installSteps as stepsOf } from "~/components/install/installCopy";
+import { textOf } from "~/lib/i18n/text";
 import * as jot from "./jot/route";
 import * as layout from "./layout/route";
 import { SETUP_STEP_META } from "./layout/setupPages";
@@ -304,7 +306,10 @@ describe("Try Jot", () => {
   });
 });
 
-const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)";
+const IPHONE =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+const IOS_CHROME =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0.0.0 Mobile/15E148 Safari/604.1";
 const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8)";
 
 /** The browser's install prompt, offered: what it was asked, and how to answer it. */
@@ -351,12 +356,22 @@ describe("the install page", () => {
     await found(() => document.querySelector("[data-try-jot]"));
     await next();
     await expect.poll(device.location).toBe(INSTALL_PAGE);
-    await expect.element(page.getByRole("heading", { name: INSTALL_TITLE, level: 1 })).toBeVisible();
-    await expect.poll(installSteps).toEqual([...INSTALL_STEPS.ios]);
+    await expect
+      .element(page.getByRole("heading", { name: textOf(setupText)("install.title"), level: 1 }))
+      .toBeVisible();
+    await expect.poll(installSteps).toEqual(stepsOf("ios", textOf(setupText)));
     expect(shown()).toBe(GROUP_SETUP_STEPS.length);
     expect(GROUP_SETUP_STEPS.map(stepDone)).toEqual([false, false, false, false]);
     expect(document.querySelector("[data-setup-progress] p")).toBeNull();
     expect(document.querySelector("[data-setup-jot]")).toBeNull();
+    await next();
+    await expect.poll(device.location).toBe(TIMELINE);
+  });
+
+  test("in iOS Chrome, Try Jot's Next goes straight to the Timeline", async () => {
+    phone(IOS_CHROME);
+    const device = await open(JOT_PAGE, "owner");
+    await found(() => document.querySelector("[data-try-jot]"));
     await next();
     await expect.poll(device.location).toBe(TIMELINE);
   });
@@ -375,7 +390,7 @@ describe("the install page", () => {
     await expect.poll(way).toBe("none");
     observer.disconnect();
     expect(seen).not.toContain("menu");
-    expect(card()?.textContent).toBe(INSTALL_NOTHING);
+    expect(card()?.textContent).toBe(textOf(setupText)("install.nothing"));
   });
 
   test("a refused prompt leaves the browser's menu steps", async () => {
@@ -384,13 +399,13 @@ describe("the install page", () => {
     await open(INSTALL_PAGE, "owner");
     await userEvent.click(page.getByRole("button", { name: "Install", exact: true }));
     answer("dismissed");
-    await expect.poll(installSteps).toEqual([...INSTALL_STEPS.menu]);
+    await expect.poll(installSteps).toEqual(stepsOf("menu", textOf(setupText)));
     expect(document.querySelector("[data-install-button]")).toBeNull();
   });
 
   test("on a computer, opened by its URL, there's nothing to do", async () => {
     await open(INSTALL_PAGE, "owner");
-    await expect.poll(() => card()?.textContent).toBe(INSTALL_NOTHING);
+    await expect.poll(() => card()?.textContent).toBe(textOf(setupText)("install.nothing"));
   });
 });
 

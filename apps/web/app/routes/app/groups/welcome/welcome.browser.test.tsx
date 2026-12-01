@@ -4,7 +4,9 @@ import type { GroupRole } from "../../../../../test/fixtures";
 import { GROUP_ROLE_NAMES, isLoggerRole } from "@caretook/data/permissions";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { INSTALL_STEPS, INSTALL_TITLE } from "~/components/install/installCopy";
+import { setup } from "@caretook/data/i18n";
+import { installSteps as stepsOf } from "~/components/install/installCopy";
+import { textOf } from "~/lib/i18n/text";
 import { DICTATION_HINT } from "~/components/quick-entry/QuickEntryBox";
 import { TRY_JOT_TITLE } from "~/components/quick-entry/quickEntryCopy";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -142,7 +144,10 @@ describe("Try Jot", () => {
   });
 });
 
-const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)";
+const IPHONE =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+const IOS_CHROME =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0.0.0 Mobile/15E148 Safari/604.1";
 const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8)";
 
 describe("the install page", () => {
@@ -187,9 +192,18 @@ describe("the install page", () => {
     const device = await open(WELCOME, role);
     await toLast(device, role);
     await expect.poll(device.location).toBe(INSTALL_PAGE);
-    await expect.element(page.getByRole("heading", { name: INSTALL_TITLE, level: 1 })).toBeVisible();
-    await expect.poll(installSteps).toEqual([...INSTALL_STEPS.ios]);
+    await expect
+      .element(page.getByRole("heading", { name: textOf(setup)("install.title"), level: 1 }))
+      .toBeVisible();
+    await expect.poll(installSteps).toEqual(stepsOf("ios", textOf(setup)));
     await next();
+    await expect.poll(device.location).toBe(TIMELINE);
+  });
+
+  test.each(["caretaker", "viewer"] as const)("in iOS Chrome, %s never reaches it", async (role) => {
+    phone(IOS_CHROME);
+    const device = await open(WELCOME, role);
+    await toLast(device, role);
     await expect.poll(device.location).toBe(TIMELINE);
   });
 
