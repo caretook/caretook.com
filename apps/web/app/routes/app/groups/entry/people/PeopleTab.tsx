@@ -18,6 +18,7 @@ import { useWords } from "~/lib/i18n/useWords";
 import { chipLabel } from "~/lib/providers/entryProvidersText";
 import { entryProvidersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { useLiveQuery } from "~/lib/sync";
+import { roleText } from "~/lib/timeline/entryMembersText";
 import { pendingProvidersQuery } from "~/lib/timeline/entryPage.sync";
 import { personKey, personRows } from "./peopleList";
 import { PeopleSearch } from "./PeopleSearch";
@@ -188,7 +189,7 @@ export function PeopleTab({
                 <RowText
                   icon={<MemberAvatar userId={userId} name={member?.name ?? name} image={member?.image} />}
                   name={name}
-                  detail={theirs.map((role) => t(`roles.${role}`)).join(" · ")}
+                  detail={theirs.map((role) => roleText(role, undefined, words)).join(" · ")}
                   muted={person.type === "former" || person.type === "someone"}
                 />
               </ListRow>

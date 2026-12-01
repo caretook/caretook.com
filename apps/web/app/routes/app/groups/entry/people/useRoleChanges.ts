@@ -1,4 +1,4 @@
-import type { EntryMemberRole } from "@caretook/data/schema";
+import type { EntryRole } from "@caretook/data/domain";
 import type { ActionResult } from "~/lib/core/api";
 import type { EntryOfPeople, useEntryPeople } from "~/components/members/people/useEntryPeople";
 import type { Someone } from "./peopleList";
@@ -36,9 +36,9 @@ export function useRoleChanges({
   onSaved: () => void;
 }) {
   const t = useText(entryMembersText);
-  const offered = offeredRoles(entry);
+  const offered: readonly EntryRole[] = offeredRoles(entry);
   const held = heldRoles(byRole, who);
-  const [pressed, setPressed] = useState<ReadonlyMap<EntryMemberRole, boolean>>(
+  const [pressed, setPressed] = useState<ReadonlyMap<EntryRole, boolean>>(
     () => new Map(held.size ? [] : offered.slice(0, 1).map((role) => [role, true])),
   );
   const [busy, setBusy] = useState(false);
@@ -63,7 +63,7 @@ export function useRoleChanges({
     picked,
     busy,
     error,
-    toggle: (role: EntryMemberRole) => {
+    toggle: (role: EntryRole) => {
       if (!busy) setPressed(new Map(pressed).set(role, !picked.includes(role)));
     },
     save: async () => {

@@ -1,9 +1,9 @@
-import type { EntryPerson } from "@caretook/data/domain";
-import type { EntryMemberRole } from "@caretook/data/schema";
+import type { EntryPerson, EntryRole } from "@caretook/data/domain";
 import type { EntryOfPeople } from "~/components/members/people/useEntryPeople";
 import type { ActionResult } from "~/lib/core/api";
+import type { EntryNeedRow } from "~/lib/timeline/entryNeeds.sync";
 
-import { offeredRoles, readRole, rolesForEntry } from "@caretook/data/domain";
+import { offeredRoles, readRole, toEntryRole } from "@caretook/data/domain";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useClaimMoves } from "~/components/members/claim";
@@ -14,13 +14,14 @@ import { refuse } from "~/lib/core/api";
 import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
 import { linkMember, restoreMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
-import { addNeed, removeNeed } from "~/lib/timeline/entryNeeds.sync";
+import { addNeed, needsQuery, removeNeed } from "~/lib/timeline/entryNeeds.sync";
+import { readRows } from "~/lib/timeline/timeline.sync";
 
 /** What a change of who's in a role is about: the role and one of their rows (none yet for a new person). */
-type MoveKey = `${EntryMemberRole}:${string}`;
+type MoveKey = `${EntryRole}:${string}`;
 
 /** A question before someone is taken out of a role for good. */
-type Confirming = { role: EntryMemberRole; name: string; person: EntryPerson };
+type Confirming = { role: EntryRole; name: string; person: EntryPerson };
 
 /**
  * The roles an event could need, each with whether it's needed, whether that
@@ -48,20 +49,22 @@ export function useRolesNeeded(
     return res;
   };
 
-  const isOpen = (role: EntryMemberRole) => open.some((need) => need.role === role);
-  const peopleIn = (role: EntryMemberRole) => roles.find((r) => r.role === role)?.people ?? [];
+  const isOpen = (role: EntryRole) => open.some((need) => need.role === role);
+  const peopleIn = (role: EntryRole) => roles.find((r) => r.role === role)?.people ?? [];
   const partsOf = (key: MoveKey) => {
     const at = key.indexOf(":");
-    return { role: key.slice(0, at) as EntryMemberRole, linkId: key.slice(at + 1) };
+    return { role: toEntryRole(key.slice(0, at)), linkId: key.slice(at + 1) };
   };
   const { region, move } = useClaimMoves<MoveKey>({
     shows: (key, there) => {
       const { role, linkId } = partsOf(key);
+      if (!role) return true;
       const isIn = linkId ? peopleIn(role).some((p) => p.linkIds.includes(linkId)) : !isOpen(role);
       return isIn === there;
     },
     targets: (key) => {
       const { role, linkId } = partsOf(key);
+      if (!role) return [];
       const row = `[data-need-role=${role}]`;
       // Someone new is the last chip.
       const put = linkId ? `[data-chip="${linkId}"]` : "[data-chip]:last-child";
@@ -71,14 +74,21 @@ export function useRolesNeeded(
     },
   });
 
-  const mark = async (role: EntryMemberRole, on: boolean) => {
+  const mark = async (role: EntryRole, on: boolean) => {
     if (!(await ensureStored())) return setError(t("need.notSaved"));
     const db = getSync();
     if (on) return void report(await addNeed(db, entry.id, role));
-    for (const stored of rolesForEntry(entry).filter((one) => readRole(entry.kind, one) === role))
-      if (!report(await removeNeed(db, entry.id, stored)).ok) return;
+    // Read now: a need that reads as this role may have synced in since the render.
+    for (const need of await readRows<EntryNeedRow>(db, needsQuery(entry.id))) {
+      const stored = toEntryRole(need.role);
+      if (!stored || readRole(entry.kind, stored) !== role) continue;
+      const res = await removeNeed(db, entry.id, stored);
+      if (!res.ok) return void report(res);
+    }
+    // None left to take away is unmarked too.
+    setError(null);
   };
-  const fill = (role: EntryMemberRole, person: { userId: string } | { name: string }) =>
+  const fill = (role: EntryRole, person: { userId: string } | { name: string }) =>
     void move(`${role}:`, true, async () => {
       if (!(await ensureStored())) return report(refuse(t("add.notSaved")));
       const res = await linkMember(getSync(), entry.id, role, person);
