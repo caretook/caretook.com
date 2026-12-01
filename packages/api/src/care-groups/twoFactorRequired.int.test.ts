@@ -244,7 +244,7 @@ describe("careGroup.create", () => {
         expiresInDays: 7,
         maxUses: 1,
       }),
-    )!;
+    );
     await required();
     const email = newAddress();
     const signedUp = await clientFor(null).accessCode.signUp({
