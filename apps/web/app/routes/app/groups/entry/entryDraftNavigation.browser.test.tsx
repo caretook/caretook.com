@@ -138,6 +138,8 @@ const EDITOR = () => document.querySelector<HTMLElement>("main .ProseMirror");
 const FIELD = () => document.querySelector<HTMLInputElement>("[data-sheet=panel] input");
 const ASKED = () => document.querySelector("dialog[open]");
 const TOAST = () => document.querySelector('[role="alertdialog"]');
+/** An error the page shows: an alert with nothing in it says none. */
+const ERROR = () => document.querySelector('main [role="alert"]:not(:empty)');
 const chips = () =>
   [...document.querySelectorAll('main header [data-region="with"] li[data-chip]')].map((li) =>
     li.textContent.trim(),
@@ -413,7 +415,6 @@ describe("Back to Jot's draft while its first save runs", () => {
       "SELECT id, title, place, series_id FROM timeline_entry ORDER BY occurred_at",
     );
   const PLACE = () => document.querySelector<HTMLInputElement>("main header [data-place] input");
-  const ERROR = () => document.querySelector('main [data-tone="error"], main .alert-error');
   const fill = async (field: () => HTMLInputElement | null, text: string) => {
     await userEvent.fill(await found(field), text);
     await userEvent.keyboard("{Enter}");
@@ -580,7 +581,6 @@ describe("a change made while the draft's first save is held", () => {
   const rows = (device: Device) => device.query<Row>("SELECT * FROM timeline_entry ORDER BY occurred_at");
   const PLACE = () => document.querySelector<HTMLInputElement>("main header [data-place] input");
   const WHEN = () => document.querySelector<HTMLElement>('[role=dialog][aria-label="When it happened"]');
-  const ERROR = () => document.querySelector('main [role="alert"]:not(:empty)');
   const button = (text: string) =>
     [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === text);
   const fill = async (field: () => HTMLInputElement | null, text: string) => {

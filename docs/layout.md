@@ -50,7 +50,7 @@ apps/web/                 @caretook/web (React Router 8, Vite 8)
                           ui/ (the primitives, listed in domain/components.md), ui/date/ (DateTimeField), ui/tooltip/,
                           ui/plain (the light entry), entry/ (EntryBody, EntryActions, KindIcon, TimelineEntryRow,
                           EntryOpenTarget, LiveDot, OpenTodosMark),
-                          groups/ (NewGroupFields),
+                          groups/ (NewGroupFields), install/ (InstallSteps),
                           notes/ (LiveNotesEditor, EditorAvatars), providers/ (ContactActions, ProviderTypeIcon, ProviderForm,
                           ProviderListItem, ProviderRowContact),
                           medications/ (MedicationCard, MedicationForm and its fields), care-periods/ (PeriodForm,

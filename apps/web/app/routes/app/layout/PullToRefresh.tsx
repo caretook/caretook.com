@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from "react";
+import { STANDALONE_QUERY } from "~/lib/app-shell/installWatch";
 import { LayoutChunk, layoutChunk, startChunk } from "./layoutChunk";
 
-/** The installed app (opened from the home screen), which has no reload control of its own. */
-export const STANDALONE_QUERY = "(display-mode: standalone)";
+export { STANDALONE_QUERY };
 
 /** The gesture and its indicator (PullToRefreshView.tsx): off the first load of a browser tab, which never uses them. */
 const loadView = layoutChunk((chunks) => chunks.pullToRefresh());

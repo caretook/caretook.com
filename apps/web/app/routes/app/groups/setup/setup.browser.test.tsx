@@ -1,7 +1,7 @@
 import type { DeviceOptions } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 
-import { beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
 import { condition, fx, recordTag, tag, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
@@ -13,7 +13,10 @@ import * as timeline from "../timeline/route";
 import { GROUP_SETUP_STEPS, groupSetupFinished } from "~/lib/app-shell/groupSetup";
 import { readSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { resetInstall, watchInstall } from "~/lib/app-shell/install";
 import { TRY_JOT_TITLE, tryJotLines } from "~/components/quick-entry/quickEntryCopy";
+import * as install from "./install/route";
+import { INSTALL_NOTHING, INSTALL_STEPS, INSTALL_TITLE } from "~/components/install/installCopy";
 import * as jot from "./jot/route";
 import * as layout from "./layout/route";
 import { SETUP_STEP_META } from "./layout/setupPages";
@@ -26,7 +29,8 @@ import * as step from "./step/route";
 // The setup pages on the test device (offline): the providers step adds and
 // lists (with tags), the whole flow (no known allergies and a condition, a
 // medication prescribed by the provider just added, a period at a new place,
-// then Next to Try Jot and the Timeline, finished), Later lands on the Timeline with
+// then Next to Try Jot and the Timeline, finished), on a phone
+// the install page between those two, Later lands on the Timeline with
 // `opened` pending, an unknown step goes to the first, and anyone who doesn't
 // set the group up is sent to the Timeline. All names are fictional.
 
@@ -40,6 +44,7 @@ const ROUTES = [
       { path: "/app/groups/:groupId/setup/medications", module: medications },
       { path: "/app/groups/:groupId/setup/period", module: period },
       { path: "/app/groups/:groupId/setup/jot", module: jot },
+      { path: "/app/groups/:groupId/setup/install", module: install },
       { path: "/app/groups/:groupId/setup/:step?", module: step },
     ],
   },
@@ -56,6 +61,7 @@ const ROUTES = [
 const BASE = `/app/groups/${TEST_GROUP.id}`;
 const SETUP = `${BASE}/setup/providers`;
 const JOT_PAGE = `${BASE}/setup/jot`;
+const INSTALL_PAGE = `${BASE}/setup/install`;
 const TIMELINE = `${BASE}/timeline`;
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
 const OTHER_ID = "5d3e2f1a-7b6c-4d8e-9f0a-000000000042";
@@ -295,6 +301,96 @@ describe("Try Jot", () => {
     await open(appUrls.setup(TEST_GROUP.id, id), "owner");
     await found(() => document.querySelector(`[data-setup-page="${id}"]`));
     expect(document.querySelector("[data-setup-jot]")).toBeNull();
+  });
+});
+
+const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)";
+const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8)";
+
+/** The browser's install prompt, offered: what it was asked, and how to answer it. */
+function offerPrompt() {
+  const prompt = vi.fn(() => Promise.resolve());
+  let answer: (outcome: "accepted" | "dismissed") => void = () => undefined;
+  const userChoice = new Promise<{ outcome: "accepted" | "dismissed" }>((resolve) => {
+    answer = (outcome) => resolve({ outcome });
+  });
+  window.dispatchEvent(Object.assign(new Event("beforeinstallprompt"), { prompt, userChoice }));
+  return { prompt, answer };
+}
+
+describe("the install page", () => {
+  let stopWatching = () => {};
+
+  /** A phone: a coarse pointer and its browser's user agent. */
+  const phone = (userAgent: string) => {
+    const media = window.matchMedia.bind(window);
+    vi.spyOn(window, "matchMedia").mockImplementation((q) =>
+      q.includes("pointer: coarse") ? { ...media(q), matches: true } : media(q),
+    );
+    Object.defineProperty(navigator, "userAgent", { configurable: true, get: () => userAgent });
+  };
+  const card = () => document.querySelector<HTMLElement>("[data-setup-install]");
+  const way = () => card()?.dataset.setupInstall;
+  const installSteps = () =>
+    [...document.querySelectorAll("[data-install-steps] li")].map((li) => li.textContent);
+  const shown = () => document.querySelectorAll("[data-setup-step]").length;
+
+  beforeEach(() => {
+    stopWatching = watchInstall(window);
+  });
+  afterEach(() => {
+    stopWatching();
+    resetInstall();
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(navigator, "userAgent");
+  });
+
+  test("on an iPhone, Try Jot's Next reaches it with the Share steps, no step of its own; Next finishes on the Timeline", async () => {
+    phone(IPHONE);
+    const device = await open(JOT_PAGE, "owner");
+    await found(() => document.querySelector("[data-try-jot]"));
+    await next();
+    await expect.poll(device.location).toBe(INSTALL_PAGE);
+    await expect.element(page.getByRole("heading", { name: INSTALL_TITLE, level: 1 })).toBeVisible();
+    await expect.poll(installSteps).toEqual([...INSTALL_STEPS.ios]);
+    expect(shown()).toBe(GROUP_SETUP_STEPS.length);
+    expect(GROUP_SETUP_STEPS.map(stepDone)).toEqual([false, false, false, false]);
+    expect(document.querySelector("[data-setup-progress] p")).toBeNull();
+    expect(document.querySelector("[data-setup-jot]")).toBeNull();
+    await next();
+    await expect.poll(device.location).toBe(TIMELINE);
+  });
+
+  test("with a prompt, the button calls it; once installed there's nothing to do", async () => {
+    phone(ANDROID);
+    const { prompt } = offerPrompt();
+    await open(INSTALL_PAGE, "owner");
+    await userEvent.click(page.getByRole("button", { name: "Install", exact: true }));
+    expect(prompt).toHaveBeenCalledOnce();
+    // Every way shown from here on, so the menu steps can't flash past.
+    const seen: unknown[] = [];
+    const observer = new MutationObserver(() => seen.push(way(), installSteps().length));
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true });
+    window.dispatchEvent(new Event("appinstalled"));
+    await expect.poll(way).toBe("none");
+    observer.disconnect();
+    expect(seen).not.toContain("menu");
+    expect(card()?.textContent).toBe(INSTALL_NOTHING);
+  });
+
+  test("a refused prompt leaves the browser's menu steps", async () => {
+    phone(ANDROID);
+    const { answer } = offerPrompt();
+    await open(INSTALL_PAGE, "owner");
+    await userEvent.click(page.getByRole("button", { name: "Install", exact: true }));
+    answer("dismissed");
+    await expect.poll(installSteps).toEqual([...INSTALL_STEPS.menu]);
+    expect(document.querySelector("[data-install-button]")).toBeNull();
+  });
+
+  test("on a computer, opened by its URL, there's nothing to do", async () => {
+    await open(INSTALL_PAGE, "owner");
+    await expect.poll(() => card()?.textContent).toBe(INSTALL_NOTHING);
   });
 });
 

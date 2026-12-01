@@ -19,6 +19,7 @@ import { isFirstSyncPending } from "~/lib/sync/firstSync";
 import { holdPage, requireSession, sessionContext } from "~/lib/auth/session";
 import { Announcement } from "./Announcement";
 import { GroupMenu } from "./GroupMenu";
+import { LayoutChunk, layoutChunk } from "./layoutChunk";
 import { JotButton } from "./JotButton";
 import { OfflineBanner } from "./OfflineBanner";
 import { PullToRefresh } from "./PullToRefresh";
@@ -31,6 +32,9 @@ import { UserMenu } from "./UserMenu";
 import { useScrolledDown } from "./useScrolledDown";
 
 // Shared by web + native. Do not export a server `loader` or `action` from /app routes.
+
+/** The install tip's hook (`useInstallTip`), off the first load. */
+const loadInstallTip = layoutChunk((chunks) => chunks.installTip());
 
 /** The run of a save refused because someone else has signed in: its context, which the run after it shares. */
 let refused: unknown;
@@ -85,6 +89,7 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  *   Jot circle, button or keys;
  * - the toast region (`ToastRegion`, every screen's toasts), and `useUpdateNotice`,
  *   which toasts "A new version is ready" when a new service worker waits;
+ * - `InstallTip` (lazy): `useInstallTip`, a toast on how to install the app, on a phone;
  * - `PullToRefresh`: in the installed app, a pull down from the top reloads.
  *
  * The header stays at the top of the screen (fixed, over an in-flow spacer of
@@ -161,6 +166,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
       <Outlet />
       {groupFrame && <TabBar groupId={groupFrame} pathname={pathname} jot={quickEntry} />}
       {quickEntry && <JotButton place="corner" />}
+      <LayoutChunk on load={loadInstallTip} props={{ userId: user.id }} />
       <PullToRefresh />
       <ToastRegion />
     </>

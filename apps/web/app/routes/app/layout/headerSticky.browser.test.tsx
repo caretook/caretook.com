@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import { APP_HEADER } from "~/lib/app-shell/appHeader";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { TIMELINE_END_TEXT } from "~/lib/core/paging";
 import { renderWithDevice } from "../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
 import { waitUntil } from "../../../../test/found";
@@ -169,6 +170,12 @@ describe("the Timeline's day headers", () => {
     expect(onTop(link), "on top as the header starts to shrink").toBe(true);
     await expect.poll(height).toBeCloseTo(APP_HEADER.compact, 0);
     expect(onTop(link), "on top once the header is compact").toBe(true);
+
+    // The scroll also loads the older page. The tap finds the link by its names
+    // ("Show only vitals" in its day), as they were when it was asked for: that
+    // page brings the day a second one, so it's all in before the tap.
+    const older = () => document.querySelector("[data-older-entries] [role=status]");
+    await waitUntil(() => older()?.textContent === TIMELINE_END_TEXT, "every older entry");
 
     // From the top again, a real tap (which scrolls it in itself) lands on it.
     await scrollTo(0, APP_HEADER.full);

@@ -5,6 +5,7 @@ import {
   MAX_GROUP_SETUP,
   mergeGroupSetup,
   resolveGroupSetup,
+  resolveInstallTip,
   DEFAULT_TIMELINE_VIEW,
   resolveProvidersView,
   resolveTagsView,
@@ -100,5 +101,22 @@ describe("groupSetup", () => {
   it("resolves to no record when unset", () => {
     expect(resolveGroupSetup(null)).toEqual({});
     expect(resolveGroupSetup({ groupSetup: { [B]: { opened: true } } })).toEqual({ [B]: { opened: true } });
+  });
+});
+
+describe("installTip", () => {
+  it("parses never and refuses anything else", () => {
+    expect(userPreferencesZSchema.parse({ installTip: "never" })).toEqual({ installTip: "never" });
+    expect(userPreferencesZSchema.parse({})).toEqual({});
+    for (const installTip of ["later", true, null])
+      expect(userPreferencesZSchema.safeParse({ installTip }).success).toBe(false);
+  });
+
+  it("resolves to unset unless it's never, whatever is stored", () => {
+    expect(resolveInstallTip(null)).toBeUndefined();
+    expect(resolveInstallTip({})).toBeUndefined();
+    expect(resolveInstallTip({ installTip: "never" })).toBe("never");
+    for (const stored of ["later", true, null])
+      expect(resolveInstallTip({ installTip: stored as never })).toBeUndefined();
   });
 });

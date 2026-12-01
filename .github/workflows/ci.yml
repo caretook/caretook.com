@@ -312,7 +312,7 @@ jobs:
         run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/ci/install-chromium.sh
       - id: test
         name: Component tests (shard 1 of 8)
         run: >-
@@ -351,7 +351,7 @@ jobs:
         run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/ci/install-chromium.sh
       - id: test
         name: Component tests (shard 2 of 8)
         run: >-
@@ -383,7 +383,7 @@ jobs:
         run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/ci/install-chromium.sh
       - id: test
         name: Component tests (shard 3 of 8)
         run: >-
@@ -415,7 +415,7 @@ jobs:
         run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/ci/install-chromium.sh
       - id: test
         name: Component tests (shard 4 of 8)
         run: >-
@@ -447,7 +447,7 @@ jobs:
         run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/ci/install-chromium.sh
       - id: test
         name: Component tests (shard 5 of 8)
         run: >-
@@ -479,7 +479,7 @@ jobs:
         run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/ci/install-chromium.sh
       - id: test
         name: Component tests (shard 6 of 8)
         run: >-
@@ -511,7 +511,7 @@ jobs:
         run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/ci/install-chromium.sh
       - id: test
         name: Component tests (shard 7 of 8)
         run: >-
@@ -543,7 +543,7 @@ jobs:
         run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/ci/install-chromium.sh
       - id: test
         name: Component tests (shard 8 of 8)
         run: >-
@@ -624,7 +624,7 @@ jobs:
           mkdir -p .loops
       - id: chromium
         name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/ci/install-chromium.sh
       - id: stack
         name: Start the Docker stack
         run: pnpm datastore:up
@@ -696,7 +696,7 @@ jobs:
           mkdir -p .loops
       - id: chromium
         name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/ci/install-chromium.sh
       - id: stack
         name: Start the Docker stack
         run: pnpm datastore:up
@@ -768,7 +768,7 @@ jobs:
           mkdir -p .loops
       - id: chromium
         name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/ci/install-chromium.sh
       - id: stack
         name: Start the Docker stack
         run: pnpm datastore:up
@@ -841,7 +841,7 @@ jobs:
           mkdir -p .loops
       - id: chromium
         name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/ci/install-chromium.sh
       - id: stack
         name: Start the Docker stack
         run: pnpm datastore:up
@@ -911,7 +911,7 @@ jobs:
           node scripts/ci/env.mjs zone >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/ci/install-chromium.sh
       - id: test
         name: Component tests in the second zone (shard 1 of 2)
         run: >-
@@ -945,7 +945,7 @@ jobs:
           node scripts/ci/env.mjs zone >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/ci/install-chromium.sh
       - id: test
         name: Component tests in the second zone (shard 2 of 2)
         run: >-

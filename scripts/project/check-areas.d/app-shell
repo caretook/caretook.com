@@ -12,6 +12,8 @@ apps/web/app/routes/app/layout/useSignOut.ts session-end
 apps/web/app/routes/app/layout/          -
 apps/web/app/routes/app/home/            first-sync
 apps/web/app/components/shell/           first-sync
+# How to install the app: component tests (setup's and welcome's browser tests).
+apps/web/app/components/install/         -
 # Native / redirects to /app (native build only; no rule had it).
 apps/web/app/routes/native-index.tsx     sign-in phase2 roundtrip
 
