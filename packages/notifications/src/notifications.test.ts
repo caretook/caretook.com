@@ -74,6 +74,7 @@ const SAMPLES: { [N in keyof typeof NOTIFICATIONS]: Parameters<typeof renderNoti
   },
   approveEmailChange: { name: "Avery", newEmail: "avery.new@example.com", token: "eyJhbGci.approve-x.sig_1" },
   confirmNewEmail: { name: "Avery", token: "eyJhbGci.confirm-x.sig_2" },
+  twoFactorChanged: { name: "Avery", change: "on", supportEmail: "support@example.com" },
 };
 
 // Notifications whose email carries no link.
@@ -381,6 +382,53 @@ describe("email change emails", () => {
       ctx,
     );
     expect(out).toMatchObject({ code: "notify:invalidData", meta: { issues: [{ path: "newEmail" }] } });
+  });
+});
+
+describe("twoFactorChanged", () => {
+  const sample = SAMPLES.twoFactorChanged;
+  const changes = ["on", "off", "staffReset"] as const;
+  const render = async (data: typeof sample) => {
+    const out = await renderNotification("twoFactorChanged", data, ctx);
+    if ("code" in out) throw new Error(String(out.code));
+    return out;
+  };
+
+  it("gives each change its own subject and body", async () => {
+    const outs = await Promise.all(changes.map((change) => render({ ...sample, change })));
+    expect(new Set(outs.map((o) => o.subject)).size).toBe(changes.length);
+    expect(new Set(outs.map((o) => o.text)).size).toBe(changes.length);
+  });
+
+  it.each(changes)("%s links only to the account settings and names the support address", async (change) => {
+    const out = await render({ ...sample, change });
+    const link = `${APP_URL}/app/settings/account`;
+    expect(extractLinks(out.html)).toEqual([link]);
+    expect(out.text.match(/https?:\/\/[^\s\])]+/g)).toEqual([link]);
+    for (const body of [out.html, out.text]) {
+      expect(body).toContain(sample.supportEmail);
+      expect(body).not.toContain("mailto:");
+    }
+  });
+
+  it.each(changes)("%s renders with no name", async (change) => {
+    const { name: _omit, ...data } = sample;
+    const out = await render({ ...data, change });
+    expect(out.text).not.toContain("undefined");
+    expect(out.text).toContain(sample.supportEmail);
+  });
+
+  it.each([
+    ["change", "reset"],
+    ["supportEmail", "not an email"],
+  ])("refuses a bad %s", async (field, value) => {
+    const out = await renderNotification("twoFactorChanged", { ...sample, [field]: value }, ctx);
+    expect(out).toMatchObject({ code: "notify:invalidData", meta: { issues: [{ path: field }] } });
+  });
+
+  it("carries no secret and reaches a suppressed address", () => {
+    expect(NOTIFICATIONS.twoFactorChanged).not.toMatchObject({ sensitive: true });
+    expect(SUPPRESSION_EXEMPT).toContain("twoFactorChanged");
   });
 });
 

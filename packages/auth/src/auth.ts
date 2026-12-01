@@ -44,6 +44,7 @@ import { readsLiveSession } from "./liveSession";
 import { refuseOtherUser } from "./namedUser";
 import { disconnectAssistants, endAssistantsAfter } from "./sessionsEnded";
 import { twoFactorGate } from "./twoFactorGate";
+import { twoFactorNotice } from "./twoFactorNotice";
 
 // The email-OTP plugin's endpoints we don't use: a code only signs in.
 // Resets go through the emailed link, and verification through its own link.
@@ -224,13 +225,15 @@ const beforeHooks = (limits: AuthLimits, liveUser: LiveUser, breachCheck: Breach
 
 /**
  * After every endpoint: ending other or all sessions ends the account's
- * assistants too (sessionsEnded.ts), and a session made by a way in the
+ * assistants too (sessionsEnded.ts), turning two-factor on or off emails the
+ * account (twoFactorNotice.ts), and a session made by a way in the
  * two-factor plugin doesn't gate becomes a two-factor challenge
  * (twoFactorGate.ts). Before the plugins' after hooks, so the bearer plugin
  * never sees a gated session's cookie.
  */
 const afterHooks = createAuthMiddleware(async (ctx) => {
   await endAssistantsAfter(ctx);
+  twoFactorNotice(ctx);
   return twoFactorGate(ctx);
 });
 

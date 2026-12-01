@@ -66,4 +66,16 @@ export const TIMELINE_PERMISSIONS = {
     update: SYSTEM_ONLY_ENTRY,
     delete: groupEntry(WRITERS),
   },
+
+  // The roles an event needs someone in. Writers mark and unmark them (a hard
+  // delete); nothing changes a row. Write through entryNeedService, which
+  // checks the entry and the role.
+  timelineEntryNeedSchema: {
+    groupField: "groupId",
+    read: groupEntry(ANY_GROUP_ROLE),
+    list: groupEntry(ANY_GROUP_ROLE),
+    create: groupEntry(WRITERS),
+    update: SYSTEM_ONLY_ENTRY,
+    delete: groupEntry(WRITERS),
+  },
 } as const satisfies PartialPermissions;
