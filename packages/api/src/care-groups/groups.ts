@@ -19,7 +19,7 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { iso } from "../dto";
 import { unwrap } from "../errors";
-import { authedProcedure, publicProcedure, staffProcedure } from "../procedures";
+import { authedProcedure, optionalAuthUser, publicProcedure, staffProcedure } from "../procedures";
 
 // Starting care groups (invites slice 5): `careGroup.create` for anyone
 // signed in, `accessCode.*` for people starting one from a staff code, and
@@ -58,7 +58,10 @@ export const accessCode = {
    * The account isn't verified yet: the client asks for the confirmation
    * email and sends the person to /verify-email. An address that already
    * has an account gets the same answer (and an email instead), so the
-   * answer is only the address, never the new group's id.
+   * answer is only the address, never the new group's id. `forNobody`: the
+   * page was shown to nobody signed in, so it's refused under any session (an
+   * input: the procedure can't see the call's header). Without it, no session
+   * is looked up.
    */
   signUp: publicProcedure
     .input(
@@ -69,9 +72,11 @@ export const accessCode = {
         password: z.string().min(1).max(256),
         group: newCareGroupZSchema,
         legal: z.literal(true),
+        forNobody: z.literal(true).optional(),
       }),
     )
     .handler(async ({ context, input }) => {
+      if (input.forNobody && (await optionalAuthUser(context))) throw new ORPCError("UNAUTHORIZED");
       unwrap(
         await signUpWithTicket(
           {

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { optionalChunk } from "../../routes/app/settings/account/optionalChunk";
+import { optionalChunk } from "./optionalChunk";
 import { loadingText } from "../i18n/textLoading";
 import {
   GUARD_MS,

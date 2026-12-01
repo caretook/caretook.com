@@ -1,7 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
-
-/** The installed app (opened from the home screen), which has no reload control of its own. */
-export const STANDALONE_QUERY = "(display-mode: standalone)";
+import { useEffect, useState } from "react";
 
 /**
  * What a pull does, and how far it must go: `reload` is a property so tests
@@ -21,20 +18,6 @@ export type PullState = { distance: number; armed: boolean; refreshing: boolean 
 
 const IDLE: PullState = { distance: 0, armed: false, refreshing: false };
 
-const subscribeStandalone = (onChange: () => void) => {
-  const query = window.matchMedia(STANDALONE_QUERY);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-};
-
-/** True in the installed app; false in a browser tab and on the server. */
-const useStandalone = () =>
-  useSyncExternalStore(
-    subscribeStandalone,
-    () => window.matchMedia(STANDALONE_QUERY).matches,
-    () => false,
-  );
-
 /** An open sheet, modal, confirm or menu popover: a pull there belongs to it. */
 const overlayOpen = () => !!document.querySelector('dialog[open], [role="dialog"]');
 
@@ -48,18 +31,15 @@ function insideScrolled(target: EventTarget | null) {
 }
 
 /**
- * Pull down to refresh, only in the installed app (a browser tab keeps its
- * own): a one-finger drag down that starts with the page at its top, outside
+ * Pull down to refresh (mounted only in the installed app; a browser tab keeps
+ * its own): a one-finger drag down that starts with the page at its top, outside
  * any overlay and any scrolled inner list, follows the finger; let go past
  * the threshold and the page reloads. Scrolling up mid-pull, a sideways drag
- * or a second finger drops it. Outside the installed app no listener is
- * attached. Listeners are passive: the page's own scrolling is never held up.
+ * or a second finger drops it. Listeners are passive: the page's own scrolling is never held up.
  */
 export function usePullToRefresh(): PullState {
-  const standalone = useStandalone();
   const [state, setState] = useState<PullState>(IDLE);
   useEffect(() => {
-    if (!standalone) return;
     let start: { x: number; y: number } | null = null;
     let armed = false;
     const drop = () => {
@@ -102,8 +82,7 @@ export function usePullToRefresh(): PullState {
       window.removeEventListener("touchmove", onMove);
       window.removeEventListener("touchend", onEnd);
       window.removeEventListener("touchcancel", drop);
-      setState(IDLE);
     };
-  }, [standalone]);
+  }, []);
   return state;
 }

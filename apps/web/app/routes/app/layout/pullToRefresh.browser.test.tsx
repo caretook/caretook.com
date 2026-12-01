@@ -3,8 +3,9 @@ import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../test/device";
 import { fx, TEST_GROUP } from "../../../../test/fixtures";
 import { PROBE } from "../../../../test/probe";
-import { PULL_SURFACE } from "./PullToRefresh";
-import { pullRefresh, STANDALONE_QUERY } from "./usePullToRefresh";
+import { STANDALONE_QUERY } from "./PullToRefresh";
+import { PULL_SURFACE } from "./PullToRefreshView";
+import { pullRefresh } from "./usePullToRefresh";
 
 // B-1047: the installed app (display-mode standalone) has no reload control,
 // so the frame reloads on a pull down from the top of the page. The display
@@ -48,13 +49,20 @@ function tallPage() {
   });
 }
 
-const show = () =>
-  renderWithDevice({
+/** The screen; in the installed app, once the pull's code has loaded and listens. */
+async function show() {
+  const added = vi.spyOn(window, "addEventListener");
+  restores.push(() => added.mockRestore());
+  const screen = await renderWithDevice({
     route: PROBE,
     url: `/app/groups/${TEST_GROUP.id}/timeline`,
     frame: true,
     fixtures: [fx.note({ text: "Slept well" })],
   });
+  if (window.matchMedia(STANDALONE_QUERY).matches)
+    await vi.waitFor(() => expect(added.mock.calls.map(([type]) => type)).toContain("touchstart"));
+  return screen;
+}
 
 const touch = (target: Element, y: number) => new Touch({ identifier: 1, target, clientX: 200, clientY: y });
 

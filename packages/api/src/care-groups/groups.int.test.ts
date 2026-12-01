@@ -1,6 +1,9 @@
+import type { AuthUserLookup } from "../procedures";
+
 import {
   accessCodeModel,
   accessCodeRedemptionModel,
+  accountSchema,
   careGroupInviteService,
   careGroupMemberModel,
   careGroupModel,
@@ -10,13 +13,15 @@ import {
   legalAcceptanceModel,
   legalAcceptanceService,
   medicationPassModel,
+  newError,
   SYSTEM_USER,
   userModel,
 } from "@caretook/data";
 import { setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createGroup, createUser } from "../../../data/test/fixtures";
+import { createRpcHandler } from "../handler";
 import { clientFor, codesOf } from "../testing";
 import { LEGAL_VERSIONS } from "@caretook/data/domain";
 
@@ -329,6 +334,127 @@ describe("access codes", () => {
     expect((await mailTo(existing.user.email)).filter((m) => m.name === "accessCodeExistingAccount")).toEqual(
       [],
     );
+  });
+
+  describe("a sign-up for nobody signed in", () => {
+    const input = (code: string, email: string) => ({
+      code,
+      name: "New Person",
+      email,
+      password: PASSWORD,
+      group: { recipientName: "Rose Example" },
+      legal: true as const,
+    });
+    const newCode = async () => {
+      const { api } = await staff();
+      const { id, code } = await api.admin.accessCode.create({
+        label: "Nobody",
+        expiresInDays: 1,
+        maxUses: 1,
+      });
+      return { code, uses: async () => (await api.admin.accessCode.get({ id })).useCount };
+    };
+    const rpc = createRpcHandler({ prefix: "/rpc" });
+    /** The call as a browser makes it, and how often its session was asked for. */
+    const post = async (json: object, lookup: AuthUserLookup) => {
+      const asked = vi.fn(lookup);
+      const { status } = await rpc(
+        new Request("http://localhost/rpc/accessCode/signUp", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-csrf-token": "orpc" },
+          body: JSON.stringify({ json }),
+        }),
+        asked,
+        { clientIp: `203.0.113.${1 + Math.floor(Math.random() * 250)}` },
+      );
+      return { status, lookups: asked.mock.calls.length };
+    };
+
+    it("is refused under any session, making nothing and using nothing; with none it's made", async () => {
+      const { code, uses } = await newCode();
+      const email = newAddress("nobody");
+      const forNobody = { ...input(code, email), forNobody: true as const };
+      const owner = await createUser("nobody-owner");
+      await createGroup(owner);
+      const before = (await mailTo(owner.user.email)).length;
+      for (const { ctx } of [await createUser("nobody-other"), owner]) {
+        expect(await codesOf(clientFor(ctx.authUser).accessCode.signUp(forNobody))).toBe("UNAUTHORIZED:");
+      }
+      // An address that has an account, too: no email says so.
+      const taken = { ...forNobody, email: owner.user.email };
+      expect(await codesOf(clientFor(owner.ctx.authUser).accessCode.signUp(taken))).toBe("UNAUTHORIZED:");
+      expect(await mailTo(owner.user.email)).toHaveLength(before);
+      expect(await userByEmail(email)).toBeNull();
+      expect(await uses()).toBe(0);
+
+      expect(await anonymous.accessCode.signUp(forNobody)).toEqual({ email });
+      expect(await userByEmail(email)).not.toBeNull();
+      expect(await uses()).toBe(1);
+    });
+
+    it("takes only true", async () => {
+      const { code, uses } = await newCode();
+      const not = { ...input(code, newAddress("not")), forNobody: false as unknown as true };
+      expect(await codesOf(anonymous.accessCode.signUp(not))).toMatch(/^BAD_REQUEST/);
+      expect(await uses()).toBe(0);
+    });
+
+    it("through /rpc, asks the session once, and a lookup that fails makes nothing", async () => {
+      const { code, uses } = await newCode();
+      const forNobody = { ...input(code, newAddress("rpc")), forNobody: true };
+      const other = await createUser("nobody-rpc");
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      onTestFinished(() => logged.mockRestore());
+      expect(await post(forNobody, () => Promise.resolve(other.ctx.authUser))).toEqual({
+        status: 401,
+        lookups: 1,
+      });
+      expect(
+        await post(forNobody, () => Promise.resolve(newError({ code: "baseModel:create:nothingCreated" }))),
+      ).toEqual({ status: 500, lookups: 1 });
+      expect(await uses()).toBe(0);
+      expect(await post(forNobody, () => Promise.resolve(null))).toEqual({ status: 200, lookups: 1 });
+      expect(await uses()).toBe(1);
+    });
+
+    it("without it, no session is looked up", async () => {
+      const { code, uses } = await newCode();
+      const other = await createUser("nobody-plain");
+      expect(await post(input(code, newAddress("plain")), () => Promise.resolve(other.ctx.authUser))).toEqual(
+        { status: 200, lookups: 0 },
+      );
+      expect(await uses()).toBe(1);
+    });
+
+    it("a revoked session's cookie counts as nobody", async () => {
+      const { code, uses } = await newCode();
+      const { getAuth, getAuthUser } = await import("@caretook/auth");
+      const login = await createUser("nobody-revoked");
+      await getDb().$client.query(`update "user" set email_verified = true where id = $1`, [login.user.id]);
+      await getDb()
+        .insert(accountSchema)
+        .values({
+          userId: login.user.id,
+          providerId: "credential",
+          accountId: login.user.id,
+          password: await (await getAuth().$context).password.hash(PASSWORD),
+        });
+      const res = await getAuth().api.signInEmail({
+        body: { email: login.user.email, password: PASSWORD },
+        asResponse: true,
+      });
+      // The cached copy too, still fresh.
+      const set = res.headers.getSetCookie().map((line) => line.split(";")[0]!);
+      expect(set.some((pair) => /session_data=./.test(pair))).toBe(true);
+      const headers = new Headers({ cookie: set.join("; ") });
+      const forNobody = { ...input(code, newAddress("revoked-cookie")), forNobody: true };
+      const asCookie: AuthUserLookup = ({ live }) => getAuthUser(headers, { live });
+
+      expect((await post(forNobody, asCookie)).status).toBe(401);
+      await getDb().$client.query(`delete from session where user_id = $1`, [login.user.id]);
+      expect((await post(forNobody, asCookie)).status).toBe(200);
+      expect(await uses()).toBe(1);
+    });
   });
 
   it("refuses a weak password before creating anything", async () => {
