@@ -354,6 +354,16 @@ describe("nudgeStillApplies", () => {
     expect(nudgeStillApplies("help", input({ ...retiring("help"), settingsKnown: false }))).toBe(true);
   });
 
+  it("contact ends once the settings say you have contact details, for a member too; unknown ends nothing", () => {
+    const { settings } = input();
+    const member = { role: "viewer", facts: facts({ earliestMemberId: OTHER }) };
+    for (const who of [{}, member])
+      for (const has of [true, false, undefined]) {
+        const now = input({ ...who, settings: { ...settings, hasContactDetails: has } });
+        expect(nudgeStillApplies("contact", now)).toBe(!has);
+      }
+  });
+
   it("ends once retired, or when the role no longer gets it", () => {
     expect(nudgeStillApplies("help", input(retiring("help")))).toBe(false);
     const member = {

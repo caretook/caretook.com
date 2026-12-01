@@ -29,7 +29,7 @@ function TimelinePage() {
 
 const ROUTES: DeviceRoute[] = [
   { path: "/app/groups/:groupId/timeline", module: { default: TimelinePage } },
-  { path: "/app/groups/:groupId/settings/members", module: { default: () => <p>Members page</p> } },
+  { path: "/app/settings/contact", module: { default: () => <p>Contact page</p> } },
 ];
 const LIST = "connector.listMine";
 
@@ -114,11 +114,11 @@ afterEach(async () => {
 });
 
 describe("an invited member's nudges", () => {
-  test("a caretaker gets contact, whatever they share elsewhere; Open reaches Members", async () => {
+  test("a caretaker gets contact, whatever they share elsewhere; Open reaches your contact details", async () => {
     const { device } = await open({ fixtures: [otherGroup, fx.note()] });
     await userEvent.click(nudge("contact").getByRole("button", { name: "Open" }));
-    await expect.poll(device.location).toBe(appUrls.groupSettings(TEST_GROUP.id, "members"));
-    await expect.element(page.getByText("Members page")).toBeVisible();
+    await expect.poll(device.location).toBe(appUrls.settings("contact"));
+    await expect.element(page.getByText("Contact page")).toBeVisible();
     await expect.element(nudge("contact")).not.toBeInTheDocument();
   });
 

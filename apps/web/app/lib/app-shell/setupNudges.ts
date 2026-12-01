@@ -89,7 +89,12 @@ export type SetupNudgeInput = Readonly<{
   facts: SetupNudgeFacts | null;
   /** Whether the server has answered for the settings on this device (`settingsKnown`). */
   settingsKnown: boolean;
-  settings: Readonly<{ groupSetup: GroupSetup; setupDismissed: readonly string[] }>;
+  settings: Readonly<{
+    groupSetup: GroupSetup;
+    setupDismissed: readonly string[];
+    /** Whether your account's contact details hold anything (unset: unknown). */
+    hasContactDetails?: boolean;
+  }>;
   /** The nudge this device last showed for the group, or null (an id no longer offered counts as none). */
   lastNudge: string | null;
   /** A setup page is open. */
@@ -123,7 +128,12 @@ const orderFor = (setter: boolean, role: string | null | undefined) =>
  * setup step, or for help to be retired.
  */
 const nudgesLeft = (input: EligibilityInput): readonly OfferedNudge[] => {
-  const { groupId, facts, settings } = input;
+  const { groupId, settings } = input;
+  // Your account's contact details, shared with the group or not, end contact as the group's facts do.
+  const facts = input.facts && {
+    ...input.facts,
+    hasContact: input.facts.hasContact || !!settings.hasContactDetails,
+  };
   if (!facts || !input.settingsKnown) return [];
   const setter = setsUpGroup({ userId: input.userId, role: input.role, facts });
   if (setter && !setupOpened(settings.groupSetup, groupId) && !settings.setupDismissed.includes(groupId))

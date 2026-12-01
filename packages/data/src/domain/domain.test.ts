@@ -118,6 +118,7 @@ const DOMAIN_EXPORTS = [
   "foldSearchText",
   "fromBase64",
   "googleWindow",
+  "hasContactDetails",
   "highlightParts",
   "highlightRanges",
   "inheritedDue",
