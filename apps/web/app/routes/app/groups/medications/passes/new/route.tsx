@@ -35,7 +35,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   const { db } = context.get(sessionContext);
   const action = passActionFromForm(await request.formData());
   if (action?.intent !== "create") return { ok: false, error: "Nothing to do", issues: [] };
-  return createPass(db, group.id, { name: action.name, time: action.time });
+  return createPass(db, group.id, { name: action.name, time: action.time, timing: action.timing });
 }
 
 /** The sheet closes on a save, so its own loader needn't run again. */
