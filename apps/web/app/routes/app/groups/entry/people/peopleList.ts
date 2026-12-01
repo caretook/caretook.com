@@ -11,10 +11,13 @@ export type PersonRow = {
   roles: EntryMemberRole[];
 };
 
+/** Someone to put on an entry: a member, or a typed name. */
+export type Someone = { userId: string } | { name: string };
+
 /** A member (past or current) by id, a typed name in any case, and one "Someone". */
-const keyOf = (person: EntryPerson) => {
+export const personKey = (person: Someone | EntryPerson) => {
   if ("userId" in person) return `user:${person.userId.toLowerCase()}`;
-  return person.type === "name" ? `name:${person.name.toLowerCase()}` : "someone";
+  return "name" in person ? `name:${person.name.trim().toLowerCase()}` : "someone";
 };
 
 /** An entry's people by role (in display order), as one row per person, in the order they first appear. */
@@ -22,7 +25,7 @@ export const personRows = (byRole: readonly EntryPeople[]): PersonRow[] => {
   const rows = new Map<string, PersonRow>();
   for (const { role, people } of byRole)
     for (const person of people) {
-      const key = keyOf(person);
+      const key = personKey(person);
       const { person: seen, roles } = rows.get(key) ?? { person: { ...person, linkIds: [] }, roles: [] };
       rows.set(key, {
         key,

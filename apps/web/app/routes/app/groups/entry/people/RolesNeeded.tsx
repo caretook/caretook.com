@@ -1,0 +1,133 @@
+import type { EntryMemberRole } from "@caretook/data/schema";
+import type { EntryOfPeople } from "~/components/members/people/useEntryPeople";
+
+import { entryMembers as entryMembersText } from "@caretook/data/i18n";
+import { useEffect, useRef, useState } from "react";
+import { personChip } from "~/components/members/people/personChip";
+import { PersonPicker } from "~/components/members/people/PersonPicker";
+import { Button, CheckField, ChipList, ConfirmDialog, List, ListRow, Message } from "~/components/ui";
+import { useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
+import { useRolesNeeded } from "./useRolesNeeded";
+
+type RolesNeededProps = {
+  /** An event still to come. */
+  entry: EntryOfPeople;
+  /** Saves a draft; resolves true once the event is stored. */
+  ensureStored: () => Promise<boolean>;
+};
+
+/**
+ * The roles an event needs someone in (writers only): a row per role, ticked
+ * when it's needed. A ticked row shows at its end who is in the role, each
+ * with an × that takes them out of that role alone, and "Fill it" while
+ * nobody fills it (a former member doesn't), which opens a picker in its
+ * place. Unticking leaves whoever is in the role. Each change saves as it's
+ * made, a draft first.
+ */
+export function RolesNeeded(props: RolesNeededProps) {
+  const { canWrite } = useGroup();
+  // Unmounted as the role is lost: the role back opens nothing again.
+  return canWrite ? <Panel {...props} /> : null;
+}
+
+function Panel({ entry, ensureStored }: RolesNeededProps) {
+  const t = useText(entryMembersText);
+  const needs = useRolesNeeded(entry, ensureStored);
+  const { region, members, meId, nameOf, nameOfMember, confirming } = needs;
+  const [picking, setPicking] = useState<EntryMemberRole | null>(null);
+  // Unmarked meanwhile (on another device): marked again, it isn't open.
+  if (picking && !needs.roles.some(({ role, needed }) => role === picking && needed)) setPicking(null);
+  // Picking or Escape puts focus back on "Fill it" once the picker has gone.
+  const refocus = useRef<EntryMemberRole | null>(null);
+  useEffect(() => {
+    if (picking || !refocus.current) return;
+    const row = region.current?.querySelector(`[data-need-role=${refocus.current}]`);
+    refocus.current = null;
+    const to = row?.querySelector<HTMLElement>("[data-fill-need]") ?? row?.querySelector("input");
+    to?.focus();
+  }, [picking, region]);
+
+  return (
+    <div ref={region} tabIndex={-1} className="space-y-3 outline-none" data-roles-needed="">
+      <List label={t("sheet.needs.title")}>
+        {needs.roles.map(({ role, needed, open, people }) => {
+          const roleName = t(`roles.${role}`);
+          return (
+            <ListRow
+              key={role}
+              className="flex flex-wrap items-center gap-x-3 gap-y-1.5"
+              data-need-role={role}
+            >
+              <CheckField
+                label={roleName}
+                checked={needed}
+                onChange={(e) => void needs.mark(role, e.target.checked)}
+              />
+              {needed && people.length > 0 && (
+                <ChipList
+                  label={roleName}
+                  className="ml-auto justify-end"
+                  chips={people.map((person) => {
+                    const name = nameOf(person);
+                    return {
+                      ...personChip(person, name, members),
+                      removeLabel: t("remove.label", { name, role: roleName }),
+                      onRemove: () => needs.remove({ role, name, person }),
+                    };
+                  })}
+                />
+              )}
+              {needed && picking === role ? (
+                <div className="min-w-40 flex-1" data-person-picker={role}>
+                  <PersonPicker
+                    roleName={roleName}
+                    members={members}
+                    meId={meId}
+                    there={people}
+                    nameOfMember={nameOfMember}
+                    onPick={(person) => {
+                      refocus.current = role;
+                      setPicking(null);
+                      needs.fill(role, person);
+                    }}
+                    onClose={(reason) => {
+                      refocus.current = reason === "escape" ? role : null;
+                      setPicking(null);
+                    }}
+                  />
+                </div>
+              ) : (
+                needed &&
+                open && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    shape="pill"
+                    className="border-base-300 ml-auto border border-dashed"
+                    aria-label={t("sheet.needs.fillLabel", { role: roleName })}
+                    onClick={() => setPicking(role)}
+                    data-fill-need=""
+                  >
+                    {t("sheet.needs.fill")}
+                  </Button>
+                )
+              )}
+            </ListRow>
+          );
+        })}
+      </List>
+      {needs.error && <Message tone="error">{needs.error}</Message>}
+      {confirming && (
+        <ConfirmDialog
+          open={needs.confirmOpen}
+          title={t("remove.confirmTitle", { name: confirming.name, role: t(`roles.${confirming.role}`) })}
+          message={t("remove.confirmMessage")}
+          confirmLabel={t("remove.confirm")}
+          onConfirm={needs.confirm}
+          onClose={needs.cancel}
+        />
+      )}
+    </div>
+  );
+}

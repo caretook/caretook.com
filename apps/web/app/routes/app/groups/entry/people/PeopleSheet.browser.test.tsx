@@ -52,6 +52,7 @@ function Page({ loaderData, params }: { loaderData: EntryPageData; params: { gro
       <PeopleSheet
         isOpen={isOpen}
         onClose={onClose}
+        ensureStored={entry.ensureStored}
         entry={{ id: entry.entry.id, kind: entry.entry.kind, createdBy: entry.entry.createdBy }}
         pending={{
           ids: entry.pendingProviders,
