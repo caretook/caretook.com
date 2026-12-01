@@ -6,6 +6,7 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as timeline from "~/routes/app/groups/timeline/route";
 import * as home from "~/routes/app/home/route";
+import { DELETE_GROUP_EXPLAINED } from "./details/DeleteGroupCard";
 import * as details from "./details/route";
 import * as settingsIndex from "./index/route";
 import * as settingsLayout from "./layout/route";
@@ -217,6 +218,7 @@ describe("Delete care group", () => {
     });
     await userEvent.click(DELETE());
     await expect.poll(() => dialog()?.querySelector("h2")?.textContent).toContain(TEST_GROUP.name);
+    expect(dialog()?.textContent).toContain(DELETE_GROUP_EXPLAINED);
     expect(confirmButton().disabled).toBe(true);
     await userEvent.type(typeName(), TEST_GROUP.name.slice(0, -1));
     expect(confirmButton().disabled).toBe(true);
