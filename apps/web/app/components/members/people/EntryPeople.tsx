@@ -19,7 +19,9 @@ import { personChip } from "./personChip";
 import { PersonPicker } from "./PersonPicker";
 import { RoleChoice } from "./RoleChoice";
 import { SoleRole } from "./SoleRole";
+import { useClaims } from "./useClaims";
 import { useEntryPeople } from "./useEntryPeople";
+import { ClaimControl } from "../claim";
 
 /** What the adder shows: nothing, the role choice, or the picker for a role. */
 type Adding = null | "roles" | EntryMemberRole;
@@ -45,7 +47,9 @@ const STORED = () => Promise.resolve(true);
  * there are none.
  *
  * With `needs`, every role also sees "<Role> needed" for each needed role that
- * nobody fills (`openRoles`), and writers mark and unmark them in the role choice.
+ * nobody fills (`openRoles`), with "I'll take it" beside it (`ClaimControl`),
+ * and writers mark and unmark them in the role choice. Whoever took a role has
+ * an × on their own chip whatever their role, which gives it back.
  *
  * Taking off a former member or a blank name (by ×, Change or Reset) asks
  * first, the exception to "undone, not confirmed": the server only takes
@@ -73,6 +77,9 @@ export function EntryPeople({
   // Hidden as the role changes, what was open closes: the role back doesn't open it again.
   if (!canWrite && adding) setAdding(null);
   if (!canWrite && confirmOpen) setConfirmOpen(false);
+  const report = (res: { ok: boolean; error?: string }) => setError(res.ok ? null : (res.error ?? null));
+  const { region, claim, release } = useClaims({ entryId: entry.id, roles, meId, report });
+  const [released, setReleased] = useState(false);
   const choiceId = useId();
   const addButton = useRef<HTMLButtonElement>(null);
   // Picking or Escape puts focus back on Add once the picker has gone.
@@ -86,9 +93,9 @@ export function EntryPeople({
   const fitting = rolesForEntry(entry);
   const addable = fitting.filter((role) => !isSole(role));
   const [first] = addable;
-  if (!fitting.length || (!canWrite && !roles.length && !open.length)) return null;
+  // After a release it stays though empty, to hold focus and an error.
+  if (!fitting.length || (!canWrite && !roles.length && !open.length && !released && !error)) return null;
 
-  const report = (res: { ok: boolean; error?: string }) => setError(res.ok ? null : (res.error ?? null));
   const close = (focusAdd: boolean) => {
     refocus.current = focusAdd;
     setAdding(null);
@@ -134,21 +141,39 @@ export function EntryPeople({
     ask({ role, people: lost, onConfirm: () => void add(role, person) });
   };
 
+  /** Whether they're this member, by rows they claimed themselves. */
+  const isOwnClaim = (person: EntryPerson) =>
+    person.type === "member" &&
+    person.userId === meId &&
+    rows.filter((row) => person.linkIds.includes(row.id)).every((row) => row.claimed === 1);
+  /** A writer's own × removes as any other where Undo couldn't claim it again. */
+  const releases = (role: EntryMemberRole, person: EntryPerson) =>
+    isOwnClaim(person) && (!canWrite || needed.has(role));
   const chipOf = (role: EntryMemberRole, person: EntryPerson): ListChip => {
     const label = nameOf(person);
+    const onRemove = () => {
+      if (!releases(role, person)) return askRemove(role, [person]);
+      setReleased(true);
+      release(role);
+    };
     return {
       ...personChip(person, label, members),
-      ...(canWrite &&
+      ...((canWrite || isOwnClaim(person)) &&
         person.linkIds.length > 0 && {
           removeLabel: t("remove.label", { name: label, role: t(`roles.${role}`) }),
-          onRemove: () => askRemove(role, [person]),
+          onRemove,
         }),
     };
   };
   const pickingRole = adding === "roles" ? null : adding;
 
   return (
-    <div className="flex max-w-full flex-wrap items-center gap-1.5" data-entry-people="">
+    <div
+      ref={region}
+      tabIndex={released ? -1 : undefined}
+      className="flex max-w-full flex-wrap items-center gap-1.5 outline-none"
+      data-entry-people=""
+    >
       {roles.map(({ role, people }) =>
         isSole(role) ? (
           <SoleRole
@@ -174,6 +199,13 @@ export function EntryPeople({
       {open.map((role) => (
         <div key={role} className="flex flex-wrap items-center gap-1.5" data-open-need={role}>
           <Badge tone="info">{t("need.open", { role: t(`roles.${role}`) })}</Badge>
+          <ClaimControl
+            label={t(`roles.${role}`)}
+            open
+            mine={null}
+            onClaim={() => claim(role)}
+            onRelease={() => release(role)}
+          />
         </div>
       ))}
       {canWrite && first && !pickingRole && (

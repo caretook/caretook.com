@@ -49,7 +49,9 @@ const REGION = () => document.querySelector<HTMLElement>("[data-entry-people]");
 const ADD = () => REGION()?.querySelector<HTMLButtonElement>("[data-add-person]") ?? null;
 const TOGGLES = () => REGION()?.querySelector("[data-needed-choice]") ?? null;
 const needed = () =>
-  [...(REGION()?.querySelectorAll("[data-open-need]") ?? [])].map((el) => el.textContent.trim());
+  [...(REGION()?.querySelectorAll("[data-open-need]") ?? [])].map((el) =>
+    el.firstElementChild?.textContent.trim(),
+  );
 const shows = (...want: EntryMemberRole[]) => expect.poll(needed).toEqual(want.map(neededText));
 const toggle = (role: EntryMemberRole) =>
   page
@@ -147,11 +149,11 @@ describe("what fills a need", () => {
 
 describe("who may", () => {
   test.each(["viewer", "easy_helper", "easy_viewer"] as const)(
-    "%s: an open need with nobody on the event, and no toggle",
+    "%s: an open need with nobody on the event, its claim, and no toggle",
     async (role) => {
       await open({ role, fixtures: [NEEDS_DRIVER] });
       await shows("driver");
-      expect(REGION()?.querySelector("button, input")).toBeNull();
+      expect(REGION()?.querySelector("button:not([data-claim]), input")).toBeNull();
     },
   );
 

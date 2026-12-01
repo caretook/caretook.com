@@ -1,6 +1,7 @@
 import type { QuickEntryReading, UnitChoices, DuePass } from "@caretook/data/schema";
 import type { QuickEntryCard, SymptomChoice } from "./quickEntryCards";
 import type { RefObject } from "react";
+import type { Location, NavigateOptions } from "react-router";
 import type { QuickEntryReads } from "./useQuickEntryReads";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -12,7 +13,7 @@ import { localTimeZone } from "~/lib/core/format";
 import { useGroup } from "~/lib/app-shell/group";
 import { offerUndo } from "~/lib/medications/passUndo";
 import { beginLanding, releaseLanding } from "~/lib/assistant/quickEntryLanding";
-import { draftState, eventDraftFor } from "~/lib/assistant/quickEntryDraft";
+import { draftState, eventDraftFor, eventDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { recentLineFor, recordLine } from "~/lib/assistant/recentLines";
 import { getSync } from "~/lib/sync";
 import { inNewTab, runCommand } from "~/lib/assistant/runCommand";
@@ -78,7 +79,7 @@ export function useQuickEntry({
 }) {
   const group = useGroup();
   const navigate = useNavigate();
-  const { pathname, search } = useLocation();
+  const { pathname, search, state: pageState } = useLocation() as Location<unknown>;
   const { medications, providers, members, passes, dueNow, symptoms } = reads;
   const passLog = usePassLog(groupId);
   const [text, setTextState] = useState("");
@@ -240,9 +241,9 @@ export function useQuickEntry({
    * Open an entry's page, the sheet (if the box is in it) closed first: open
    * over the page, it would pull focus back from the page's field.
    */
-  const openPage = (to: string, state?: Record<string, unknown>) => {
+  const openPage = (to: string, options?: NavigateOptions) => {
     closeQuickEntry();
-    return navigate(to, { state });
+    return navigate(to, options);
   };
 
   /**
@@ -257,7 +258,15 @@ export function useQuickEntry({
     }
     const action = card.reading.actions[0];
     if (action?.type !== "addEvent") return;
-    await openPage(appUrls.newEntry(groupId, "event"), draftState(eventDraftFor(action)));
+    const to = appUrls.newEntry(groupId, "event");
+    const state = draftState(eventDraftFor(action));
+    // On the new-event page with no draft of theirs, this one takes its place (and its way back): Back would
+    // only open it empty. A draft there of their own stays a Back away.
+    const replace = `${pathname}${search}` === to && !eventDraftFrom(pageState);
+    await openPage(
+      to,
+      replace ? { replace, state: { ...(pageState as object | null), ...state } } : { state },
+    );
   };
 
   /**

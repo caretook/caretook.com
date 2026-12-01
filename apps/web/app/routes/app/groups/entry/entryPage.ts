@@ -92,7 +92,7 @@ export const landingField = ({
 
 /**
  * A new event's page opened from quick entry (its draft in history state):
- * the draft's title, time, all day, place and providers, on top of
+ * the draft's id, title, time, all day, place and providers, on top of
  * `?provider=`'s. Anything else (a stored entry, a note, no draft) is the
  * page's data as it was. Nothing is written here.
  */
@@ -104,6 +104,7 @@ export const withEventDraft = (data: EntryPageData, draft: EventDraft | null): E
         withProviders: [...new Set([...data.withProviders, ...draft.providerIds])],
         entry: {
           ...data.entry,
+          id: draft.id ?? data.entry.id,
           title: draft.title,
           occurredAt: draft.occurredAt,
           timeZone: draft.timeZone,
