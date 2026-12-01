@@ -10,7 +10,7 @@ import { TypedConfirmDialog } from "~/components/ui/typed";
 import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
 
 export const DELETE_GROUP_EXPLAINED =
-  "Deleting the care group removes everything in it for every member: the timeline, medications, providers, todos and settings. Members' assistants and Google Calendar connections stop. This can't be undone.";
+  "Deleting the care group removes everything in it for every member: the timeline, medications, providers, todos and settings. Members' assistants stop, and Caretook's calendars, anything typed into them included, are removed from the Google accounts still connected. This can't be undone.";
 
 /**
  * The owners' "Delete care group" card: a confirm that asks
