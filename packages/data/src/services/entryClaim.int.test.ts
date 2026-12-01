@@ -230,6 +230,24 @@ describe("what a claim refuses", () => {
     expect(refusal(await other.claim(other.u.easy_helper, entry.id))).toEqual(takenBy("Rosa"));
   });
 
+  it("a With that's needed, once someone is Going, saying who; until then it's claimed as With", async () => {
+    const [free, byMember, byName] = [await w.add(), await w.add(), await w.add()];
+    for (const { id } of [free, byMember, byName]) await w.need(id, "with");
+    const row = ok(await w.claim(w.u.viewer, free.id, { role: "with" }));
+    expect(row).toMatchObject({ role: "with", claimed: true });
+    expect(await w.rowsOf(free.id)).toEqual([row]);
+    expect(await w.openOn(free)).toEqual([]);
+
+    const userId = w.u.caretaker.user.id;
+    ok(await w.link(w.u.owner, { entryId: byMember.id, role: "going", userId }));
+    ok(await w.link(w.u.owner, { entryId: byName.id, role: "going", name: "Aunt May" }));
+    const tried = (id: string) => w.claim(w.u.viewer, id, { role: "with" });
+    expect(refusal(await tried(byMember.id))).toEqual(takenBy("Rosa"));
+    expect(refusal(await tried(byName.id))).toEqual(takenBy("Aunt May"));
+    for (const { id } of [byMember, byName])
+      expect(await w.rowsOf(id)).toMatchObject([{ role: "going", claimed: false }]);
+  });
+
   it("nobody who holds the role already", async () => {
     const entry = await w.open();
     const row = ok(await w.claim(w.u.viewer, entry.id));

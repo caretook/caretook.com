@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { SYSTEM_USER, isWriterRole } from "../constants";
 import { withTransaction } from "../db";
 import { ENTRY_MEMBER_LIMITS, entryMemberId, entryMemberLinkZSchema } from "../db/schema";
-import { openRoles, peopleOf, rolesForEntry } from "../domain";
+import { openRoles, peopleOf, readRole, rolesForEntry } from "../domain";
 import { isError, newError } from "../errors";
 import { careGroupMemberModel, timelineEntryMemberModel, timelineEntryModel, userModel } from "../models";
 import { rejectError } from "../permissions";
@@ -115,7 +115,10 @@ export const link = (
     });
   }, ctx);
 
-/** The role already has someone: their name, in the issues' shape, for the one refused. */
+/**
+ * The role, or another that reads the same, already has someone: their name,
+ * in the issues' shape, for the one refused.
+ */
 const taken = async (
   ctx: ServiceContext,
   tx: Tx,
@@ -124,7 +127,10 @@ const taken = async (
   links: readonly TimelineEntryMember[],
   memberIds: ReadonlySet<string>,
 ) => {
-  const people = peopleOf(entry, links, memberIds).find((one) => one.role === role)?.people ?? [];
+  const read = readRole(entry.kind, role);
+  const people = peopleOf(entry, links, memberIds)
+    .filter((one) => readRole(entry.kind, one.role) === read)
+    .flatMap((one) => one.people);
   const holder = people.find(({ type }) => type === "member" || type === "name");
   let name = holder?.type === "name" ? holder.name : null;
   if (holder?.type === "member") {

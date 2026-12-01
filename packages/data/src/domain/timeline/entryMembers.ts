@@ -49,6 +49,17 @@ export type PeopledEntry = { kind: string; details?: unknown; createdBy: string 
 export const rolesForEntry = ({ kind, details }: Omit<PeopledEntry, "createdBy">) =>
   rolesFor(kind, { doseGiven: (details as { status?: unknown } | null | undefined)?.status === "given" });
 
+/**
+ * The role a stored role reads as: an event's With is Going, any other is
+ * itself. Rows and needs keep the role they were stored with.
+ */
+export const readRole = <Role extends string>(kind: string, role: Role): Role | "going" =>
+  kind === "event" && role === "with" ? "going" : role;
+
+/** The roles offered for a new choice: those that fit the entry, less any that reads as another. */
+export const offeredRoles = (entry: Omit<PeopledEntry, "createdBy">): readonly EntryMemberRole[] =>
+  rolesForEntry(entry).filter((role) => readRole(entry.kind, role) === role);
+
 /** A row naming someone on an entry, as these rules read it. */
 export type EntryMemberLink = {
   id: string;
@@ -110,9 +121,9 @@ export const peopleOf = (
 export type EntryNeed = { role: string };
 
 /**
- * The needed roles nobody holds yet, in display order. A current member or a
- * typed name fills one; a former member and a name blanked by a delete don't.
- * Until the members are known (`memberIds`), any member's row fills one.
+ * The needed roles nobody holds yet, as stored (a claim names a stored need),
+ * in display order. A current member or a typed name fills one, in any role
+ * that reads the same; a former member and a name blanked by a delete don't. Until the members are known (`memberIds`), any member's row fills one.
  */
 export const openRoles = (
   entry: PeopledEntry,
@@ -123,7 +134,9 @@ export const openRoles = (
   const filled = new Set(
     peopleOf(entry, links, memberIds)
       .filter(({ people }) => people.some(({ type }) => type === "member" || type === "name"))
-      .map(({ role }) => role),
+      .map(({ role }) => readRole(entry.kind, role)),
   );
-  return rolesForEntry(entry).filter((role) => needs.some((need) => need.role === role) && !filled.has(role));
+  return rolesForEntry(entry).filter(
+    (role) => needs.some((need) => need.role === role) && !filled.has(readRole(entry.kind, role)),
+  );
 };
