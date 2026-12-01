@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { SettingsCard } from "~/components/settings";
 import { Button, Field, FormFooter, LINK, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-import { optionalChunk } from "./optionalChunk";
+import { optionalChunk } from "~/lib/app-shell/optionalChunk";
 import { useTwoFactor } from "./useTwoFactor";
 
 /** What the card says while two-factor sign-in is off. */
