@@ -288,11 +288,12 @@ const device = ({ role = "owner", zone = ZONE } = {}) => {
   };
 };
 
+/** An interval timing, its keys in the order the schema stores them. */
 const every = (hours: number) => ({
-  type: "interval" as const,
   everyMinutes: hours * 60,
   from: "given" as const,
   startsAt: "2026-11-18T16:30:00.000Z",
+  type: "interval" as const,
 });
 /** A timing as Postgres sends its jsonb: other key order, and spaces. */
 const postgresText = ({ type, everyMinutes, from, startsAt }: ReturnType<typeof every>) =>
