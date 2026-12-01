@@ -25,6 +25,15 @@ import { highlightRanges, snippetIfHidden } from "@caretook/data/domain";
 /** Readable lines on wide screens: the heading, the "with …" line and the text stop at about 75 characters. */
 const TEXT_CAP = "max-w-[75ch]";
 
+/** The people line (`peopleLine`, `passPeopleLine`), the same on an entry and on a round. */
+export function PeopleLine({ text, ranges }: { text: string; ranges?: readonly HighlightRange[] }) {
+  return (
+    <p className={`text-muted text-sm break-words ${TEXT_CAP}`} data-people>
+      <Highlight text={text} ranges={ranges} />
+    </p>
+  );
+}
+
 /**
  * What an entry says, the same in rows and cards: the kind (for screen
  * readers), then its heading (title or symptom name, with severity; a dose's
@@ -114,11 +123,7 @@ export function EntryBody({
     ),
     readings.length > 0 && <Readings key="readings" readings={readings} marks={marks} />,
     providers && providers.length > 0 && <WithLine key="with" providers={providers} marks={marks} />,
-    people && (
-      <p key="people" className={`text-muted text-sm break-words ${TEXT_CAP}`} data-people>
-        <Highlight text={people} ranges={marks(people)} />
-      </p>
-    ),
+    people && <PeopleLine key="people" text={people} ranges={marks(people)} />,
     medication?.note && (
       <p key="note" className={`text-muted break-words ${TEXT_CAP}`} data-medication-note>
         <Highlight text={medication.note} ranges={marks(medication.note)} />

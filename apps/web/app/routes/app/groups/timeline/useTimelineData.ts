@@ -29,7 +29,7 @@ import { useTimelineMedications } from "~/lib/medications/medicationTimeline.syn
 import { cachedRichText, toPreviews, windowDocumentsQuery } from "~/lib/live-notes/notes.sync";
 import { timelineLinksQuery } from "~/lib/providers/providers.sync";
 import { timelineMembersQuery, toEntryMemberLink } from "~/lib/timeline/entryMembers.sync";
-import { peopleLine } from "~/lib/timeline/entryMembersText";
+import { passPeopleLine, peopleLine } from "~/lib/timeline/entryMembersText";
 import { useWords } from "~/lib/i18n/useWords";
 import {
   fromLocalTimestamp,
@@ -85,6 +85,8 @@ export type TimelineData = {
   providersOf: (entryId: string) => LinkedProviderName[] | undefined;
   /** The people on an entry, as its row's line; undefined when there's no one to name (a default Gave isn't). */
   peopleLineOf: (entry: TimelineEntry) => string | undefined;
+  /** The people on a round's doses, as its row's one line; undefined when there's no one to name. */
+  passPeopleLineOf: (doses: readonly TimelineEntry[]) => string | undefined;
   /** A pass's name (deleted ones too), for a pass log's row; null when it isn't on the device. */
   passNameOf: (passId: string | null) => string | null;
   /** Where the history ends (`historyCutoff`); what's ahead is worked out at this moment. */
@@ -416,6 +418,8 @@ export function useTimelineData({
       const links = peopleByEntry.get(entry.id);
       return (links && peopleLine(entry, links, reader, words)) || undefined;
     },
+    passPeopleLineOf: (doses) =>
+      passPeopleLine(doses, (id) => peopleByEntry.get(id) ?? [], reader, words) || undefined,
     passNameOf: (id) => {
       const pass = id ? passes.find((p) => p.id === id) : undefined;
       return pass ? passLabel(pass) : null;
