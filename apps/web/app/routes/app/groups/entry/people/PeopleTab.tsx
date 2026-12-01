@@ -76,6 +76,7 @@ export function PeopleTab({
   pending,
   ensureStored,
   onRoles,
+  onUndoRefused,
 }: {
   entry: EntryOfPeople;
   people: ReturnType<typeof useEntryPeople>;
@@ -83,6 +84,8 @@ export function PeopleTab({
   /** Saves a draft; resolves true once the entry is stored. */
   ensureStored: () => Promise<boolean>;
   onRoles: (who: Someone) => void;
+  /** An Undo pressed once this is gone was refused. */
+  onUndoRefused?: (error: string) => void;
 }) {
   const t = useText(entryMembersText);
   const words = useWords();
@@ -95,6 +98,7 @@ export function PeopleTab({
     rows,
     keys: [...providerRows, ...people].map(({ key }) => key),
     pending,
+    onUndoRefused,
   });
   const { confirming } = removals;
 

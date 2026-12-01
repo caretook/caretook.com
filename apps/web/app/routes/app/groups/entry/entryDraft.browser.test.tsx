@@ -1,6 +1,7 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { EventDraft } from "~/lib/assistant/quickEntryDraft";
 
+import { entryMembers } from "@caretook/data/i18n";
 import { useNavigate } from "react-router";
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -120,12 +121,14 @@ describe("the new-event page with a quick entry draft", () => {
   test("a provider removed from the draft isn't linked", async () => {
     const device = await open(draft({ providerIds: [ALVAREZ.id, LEE.id] }));
     await expect.poll(chipNames).toEqual(["Dr. Elena Alvarez", "Dr. Sandra Lee"]);
+    await userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-people-button]")));
+    const name = entryMembers.text.sheet.list.remove.replace("{{name}}", "Dr. Sandra Lee");
     await userEvent.click(
-      await found(() =>
-        document.querySelector<HTMLElement>('main header button[aria-label="Remove Dr. Sandra Lee"]'),
-      ),
+      await found(() => document.querySelector<HTMLElement>(`[role=dialog] button[aria-label="${name}"]`)),
     );
     await expect.poll(chipNames).toEqual(["Dr. Elena Alvarez"]);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => document.querySelector("[role=dialog]")).toBeNull();
     expect(await events(device)).toEqual([]);
     await userEvent.click(await found(EDITOR));
     await userEvent.keyboard("Bring the list");

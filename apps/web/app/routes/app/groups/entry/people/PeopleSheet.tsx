@@ -5,12 +5,13 @@ import type { PendingProviders } from "./useSheetRemovals";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useEntryPeople } from "~/components/members/people/useEntryPeople";
-import { Sheet } from "~/components/ui";
+import { FormTabs, Sheet } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { personKey } from "./peopleList";
 import { PeopleTab } from "./PeopleTab";
 import { heldRoles } from "./roleChanges";
+import { RolesNeeded } from "./RolesNeeded";
 import { RoleStep } from "./RoleStep";
 import { focusRow, hasRow } from "./sheetFocus";
 
@@ -20,9 +21,11 @@ type PeopleSheetProps = {
   pending: PendingProviders;
   /** Saves a draft; resolves true once the entry is stored. */
   ensureStored: () => Promise<boolean>;
-  /** The roles it needs someone in show (an event still to come). */
+  /** It has the Roles needed tab (an event still to come); without it, there are no tabs. */
   needs?: boolean;
   onClose: () => void;
+  /** An Undo pressed once the sheet is closed was refused: its message. */
+  onUndoRefused?: (error: string) => void;
 };
 
 /** What the sheet shows, each under its own title: everyone, or one person's roles. */
@@ -46,7 +49,14 @@ export function PeopleSheet({ isOpen, ...props }: PeopleSheetProps & { isOpen: b
   return isOpen && canWrite ? <OpenSheet {...props} /> : null;
 }
 
-function OpenSheet({ entry, pending, ensureStored, needs = false, onClose }: PeopleSheetProps) {
+function OpenSheet({
+  entry,
+  pending,
+  ensureStored,
+  needs = false,
+  onClose,
+  onUndoRefused,
+}: PeopleSheetProps) {
   const t = useText(entryMembersText);
   const people = useEntryPeople(entry, needs);
   const { members, roles } = people;
@@ -83,17 +93,37 @@ function OpenSheet({ entry, pending, ensureStored, needs = false, onClose }: Peo
     if (!who || !name) return t("sheet.list.title");
     return t(heldRoles(roles, who).size ? "sheet.roles.title" : "sheet.roles.addTitle", { name });
   };
+  const everyone = (
+    <PeopleTab
+      entry={entry}
+      people={people}
+      pending={pending}
+      ensureStored={ensureStored}
+      onRoles={(someone) => setStep({ show: "roles", who: someone })}
+      onUndoRefused={onUndoRefused}
+    />
+  );
   return (
     <Sheet isOpen onOpenChange={(open) => !open && onClose()} title={title()}>
       {/* Kept under the step, so going back shows it as it was. */}
       <div ref={list} hidden={!!who}>
-        <PeopleTab
-          entry={entry}
-          people={people}
-          pending={pending}
-          ensureStored={ensureStored}
-          onRoles={(someone) => setStep({ show: "roles", who: someone })}
-        />
+        {needs ? (
+          <FormTabs
+            label={t("sheet.list.title")}
+            tabs={[
+              { id: "people", label: t("sheet.list.title"), panel: everyone },
+              {
+                id: "needs",
+                label: t("sheet.needs.title"),
+                panel: (
+                  <RolesNeeded entry={entry} ensureStored={ensureStored} onUndoRefused={onUndoRefused} />
+                ),
+              },
+            ]}
+          />
+        ) : (
+          everyone
+        )}
       </div>
       {who && name && (
         <RoleStep

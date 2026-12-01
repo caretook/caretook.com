@@ -32,7 +32,12 @@ type Confirming = { role: EntryMemberRole; name: string; person: EntryPerson };
  * Focus follows each write (`useClaimMoves`): to the chip's × once someone is
  * in, and once they're out to "Fill it", another's ×, or the checkbox.
  */
-export function useRolesNeeded(entry: EntryOfPeople, ensureStored: () => Promise<boolean>) {
+export function useRolesNeeded(
+  entry: EntryOfPeople,
+  ensureStored: () => Promise<boolean>,
+  /** An Undo pressed once the panel is gone was refused: nothing here can say so. */
+  onUndoRefused?: (error: string) => void,
+) {
   const t = useText(entryMembersText);
   const { rows, roles, needed, open, members, meId, nameOf, nameOfMember } = useEntryPeople(entry, true);
   const [error, setError] = useState<string | null>(null);
@@ -85,7 +90,11 @@ export function useRolesNeeded(entry: EntryOfPeople, ensureStored: () => Promise
     const done = await move(key, false, async () => report(await unlinkMember(getSync(), person.linkIds)));
     if (!done) return;
     const putBack = () =>
-      move(key, true, async () => report(await restoreMember(getSync(), entry.id, theirs)));
+      move(key, true, async () => {
+        const res = report(await restoreMember(getSync(), entry.id, theirs));
+        if (!res.ok && !region.current) onUndoRefused?.(res.error);
+        return res;
+      });
     toast({
       message: t("remove.removed", { name }),
       ...(!isLost(person) && { undo: () => void putBack() }),

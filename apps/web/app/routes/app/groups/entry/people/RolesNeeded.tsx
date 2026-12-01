@@ -15,6 +15,8 @@ type RolesNeededProps = {
   entry: EntryOfPeople;
   /** Saves a draft; resolves true once the event is stored. */
   ensureStored: () => Promise<boolean>;
+  /** An Undo pressed once this is gone was refused. */
+  onUndoRefused?: (error: string) => void;
 };
 
 /**
@@ -31,9 +33,9 @@ export function RolesNeeded(props: RolesNeededProps) {
   return canWrite ? <Panel {...props} /> : null;
 }
 
-function Panel({ entry, ensureStored }: RolesNeededProps) {
+function Panel({ entry, ensureStored, onUndoRefused }: RolesNeededProps) {
   const t = useText(entryMembersText);
-  const needs = useRolesNeeded(entry, ensureStored);
+  const needs = useRolesNeeded(entry, ensureStored, onUndoRefused);
   const { region, members, meId, nameOf, nameOfMember, confirming } = needs;
   const [picking, setPicking] = useState<EntryMemberRole | null>(null);
   // Unmarked meanwhile (on another device): marked again, it isn't open.
