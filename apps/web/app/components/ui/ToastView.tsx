@@ -3,7 +3,7 @@ import type { QueuedToast } from "react-aria-components";
 import type { ToastContent } from "./toastQueue";
 
 import { X } from "lucide-react";
-import { memo, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import {
   Text,
   UNSTABLE_Toast as AriaToast,
@@ -11,16 +11,17 @@ import {
   UNSTABLE_ToastList as AriaToastList,
   UNSTABLE_ToastRegion as AriaToastRegion,
 } from "react-aria-components";
-import { useKeyboardInset } from "~/lib/app-shell/keyboard";
+import { useViewportInsets } from "~/lib/app-shell/keyboard";
 import { Button } from "./Button";
 import { IconButton } from "./IconButton";
 import {
   dismissToast,
-  exitingKey,
   finishExit,
+  isExiting,
   markShown,
   queue,
   runToastAction,
+  setOnHide,
   subscribeExit,
 } from "./toastQueue";
 import { common } from "@caretook/data/i18n";
@@ -32,7 +33,9 @@ import { useText } from "~/lib/i18n/useText";
  * at the bottom, centred, above the tab bar while there is one and above the
  * on-screen keyboard while it's open (app.css, `[data-toast-region]`); hidden
  * in print. Each toast is a React Aria toast: its message an `alert`, never
- * taking focus; hovering or focusing it pauses its time. It fades in and out
+ * taking focus; hovering or focusing the region pauses the time of all of them.
+ * Up to three stack, the newest on top, so one coming moves none under a
+ * finger. A stack too tall for the screen scrolls (app.css). Each fades in and out
  * on `--motion` (at once under "reduce motion"), inert while it fades out.
  * The x stays at the top right, level with the message's first line (as tall
  * as the x: its padding); the actions share that line while they fit, else
@@ -40,21 +43,22 @@ import { useText } from "~/lib/i18n/useText";
  * Its actions are primary, but for a `secondAction`: a ghost button, with no
  * ring. Its fill is the current nav item's tint, opaque, and it rings its
  * primary actions in dark so they read on it (app.css, `--toast-fill`).
- * On phones the page gets room at its end for it (`roomForToast`).
+ * On phones the page gets room at its end for the stack (`stackRegion`), and a
+ * centred sheet moves up out of its way (app.css).
  * Over an open `Sheet` it rises above it (app.css); React Aria's top-layer
  * mark on the region keeps it from being hidden, inert or an outside press,
- * F6 goes to it, and a used toast gives its focus back to the sheet.
+ * F6 goes to it, and a used toast gives its focus back (`leaveToast`).
  * It renders nothing on the server and while no toast is queued.
  */
 export const ToastRegionView = memo(function ToastRegionView() {
-  const keyboard = useKeyboardInset();
+  const { top, bottom } = useViewportInsets();
   return (
     <AriaToastRegion
       queue={queue}
-      ref={roomForToast}
+      ref={stackRegion}
       data-toast-region=""
       className="toast toast-center z-40 print:hidden"
-      style={{ "--toast-keyboard": `${keyboard}px` } as CSSProperties}
+      style={{ "--toast-keyboard": `${bottom}px`, "--toast-panned": `${top}px` } as CSSProperties}
     >
       <AriaToastList<ToastContent> className="contents">
         {({ toast }) => <ToastItem toast={toast} />}
@@ -64,27 +68,18 @@ export const ToastRegionView = memo(function ToastRegionView() {
 });
 
 /**
- * A toast floats over the page, so while one shows on a phone the page gets
- * room at its end (app.css, from `--toast-height`) and its last control can
- * scroll clear. The region outlives a change of toast and this follows its
- * height through every resize, so a newer toast never drops the room and
- * takes it back (which would move a page scrolled to its end). For the same
- * reason a shorter toast coming after a taller one keeps the taller one's
- * room; the room goes with the last toast.
+ * The toasts float over the page, so while any show on a phone the page gets
+ * room at its end (app.css, from `--toast-height`, the whole stack's) and its
+ * last control can scroll clear. The region outlives a change of toast and
+ * this follows its height through every resize, so a newer toast never drops
+ * the room and takes it back (which would move a page scrolled to its end).
  */
-function roomForToast(region: HTMLDivElement | null) {
+function stackRegion(region: HTMLDivElement | null) {
   if (!region) return;
   const root = document.documentElement;
-  let current: Element | null = null;
-  let least = 0;
-  let height = 0;
   const fit = () => {
-    const shown = region.querySelector("[data-toast]");
-    if (shown !== current) {
-      current = shown;
-      least = height;
-    }
-    height = Math.max(least, region.getBoundingClientRect().height);
+    const { paddingTop, paddingBottom } = getComputedStyle(region);
+    const height = region.getBoundingClientRect().height - parseFloat(paddingTop) - parseFloat(paddingBottom);
     root.style.setProperty("--toast-height", `${height}px`);
   };
   fit();
@@ -94,9 +89,11 @@ function roomForToast(region: HTMLDivElement | null) {
     if (!region.contains(relatedTarget as Node | null)) focusedBefore = relatedTarget;
   };
   region.addEventListener("focusin", cameFrom);
+  setOnHide(leaveToast);
   return () => {
     observer.disconnect();
     region.removeEventListener("focusin", cameFrom);
+    setOnHide(null);
     focusedBefore = null;
     root.style.removeProperty("--toast-height");
   };
@@ -106,35 +103,54 @@ function roomForToast(region: HTMLDivElement | null) {
 let focusedBefore: EventTarget | null = null;
 
 /**
- * A toast with focus, about to go inert, over an open sheet: focus goes back
- * to what had it in the sheet. Going inert first, the toast would lose it and
- * the sheet take it on its dialog, so typing wouldn't go on in the field. When
- * what had it can't take it, the dialog is where it goes.
+ * A toast with focus, about to go: focus goes back to what had it before it
+ * moved into the region, so typing goes on there. When that can't take it, a
+ * keyboard user goes on to the next toast; else focus leaves, so the other
+ * toasts' time runs on. Over an open sheet only what's in the sheet gets it
+ * back; otherwise the sheet takes it on its dialog.
  */
-function focusSheet(toast: Element) {
-  if (!(focusedBefore instanceof HTMLElement) || !toast.contains(document.activeElement)) return;
-  if (focusedBefore.closest('[data-sheet="panel"]')) focusedBefore.focus({ preventScroll: true });
+function leaveToast(toast: Element) {
+  const at = document.activeElement;
+  if (!(at instanceof HTMLElement) || !toast.contains(at)) return;
+  const sheet = document.querySelector('[data-sheet="panel"]');
+  if (focusedBefore instanceof HTMLElement && (!sheet || focusedBefore.closest('[data-sheet="panel"]'))) {
+    focusedBefore.focus({ preventScroll: true });
+    if (document.activeElement !== at) return;
+  }
+  const next =
+    !sheet && at.matches(":focus-visible")
+      ? [...document.querySelectorAll<HTMLElement>("[data-toast]:not([inert], [data-exiting])")].find(
+          (el) => el !== toast,
+        )
+      : undefined;
+  if (next) next.focus({ preventScroll: true });
+  else at.blur();
 }
 
 function ToastItem({ toast }: { toast: QueuedToast<ToastContent> }) {
   const t = useText(common);
   const ref = useRef<HTMLDivElement>(null);
-  const exiting = useSyncExternalStore(subscribeExit, exitingKey, () => null) === toast.key;
+  const exiting = useSyncExternalStore(
+    subscribeExit,
+    () => isExiting(toast.key),
+    () => false,
+  );
   const { message, actions, data } = toast.content;
 
   useLayoutEffect(() => {
-    markShown(toast.key, true);
-    return () => {
-      markShown(toast.key, false);
-      finishExit(toast.key);
-    };
+    if (ref.current) return markShown(toast.key, ref.current);
   }, [toast.key]);
+
+  // React Aria starts its time as it appears, though the region is hovered or has focus.
+  useEffect(() => {
+    if (queue.paused) toast.timer?.pause();
+  }, [toast.timer]);
 
   // Close for good once the fade out has finished (none under reduced motion).
   useLayoutEffect(() => {
     const el = ref.current;
     if (!exiting || !el) return;
-    focusSheet(el);
+    leaveToast(el);
     el.inert = true;
     const animations = el.getAnimations?.() ?? [];
     if (animations.length === 0) {

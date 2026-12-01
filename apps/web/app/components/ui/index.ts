@@ -91,7 +91,14 @@ export { SEARCH_PLACEHOLDER, SearchFilterBar } from "./SearchFilterBar";
 export type { SearchFilterBarProps } from "./SearchFilterBar";
 // The shared toast queue (B-669); the region mounts once in the /app layout.
 export { ToastRegion } from "./Toast";
-export { clearToasts, dismissToast, toast, TOAST_TIMEOUT } from "./toastQueue";
+export {
+  clearToasts,
+  dismissToast,
+  MAX_TOASTS,
+  toast,
+  TOAST_TIMEOUT,
+  UNDO_TOAST_TIMEOUT,
+} from "./toastQueue";
 export type { ToastAction, ToastOptions } from "./toastQueue";
 // The full-page loader inside the /app frame (B-908).
 export { PAGE_LOADING_SLOW_AFTER, PageLoading } from "./PageLoading";
@@ -103,3 +110,5 @@ export type { FormTab } from "./FormTabs";
 export { tagColorClass } from "./tagLook";
 // The round swatch choice (the avatar card's colors and icons, the Tags page's colors).
 export { Swatch, SwatchGroup } from "./Swatch";
+/** A panel as wide as its centred sheet allows (Jot's tips). */
+export { SHEET_BLEED } from "./styles";

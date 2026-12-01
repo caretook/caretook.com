@@ -333,6 +333,15 @@ fieldset:disabled :is(.input, .select, .textarea) {
    button's full height while it showed, though a centred toast only meets
    that button when it is wide. */
 [data-toast-region] {
+  /* A stack taller than half the visible area (three long ones, the keyboard
+     up) scrolls, never under the screen's top. The padding is room inside the
+     scroller for shadows and focus rings; the margin takes it back. */
+  padding: 0.5rem;
+  margin-bottom: -0.5rem;
+  max-width: calc(100vw - 1rem);
+  max-height: max(6rem, calc((100dvh - var(--toast-keyboard, 0px) - var(--toast-panned, 0px)) / 2 - 1rem));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   bottom: calc(1rem + max(env(safe-area-inset-bottom, 0px), var(--toast-keyboard, 0px)));
 }
 @media (width < 40rem) {
@@ -345,7 +354,7 @@ fieldset:disabled :is(.input, .select, .textarea) {
 }
 @media (width >= 40rem) {
   [data-toast-region] {
-    max-width: calc(100vw - 2 * (1.5rem + 3.5rem + 0.5rem + env(safe-area-inset-right, 0px)));
+    max-width: calc(100vw - 2 * (1.5rem + 3.5rem + env(safe-area-inset-right, 0px)));
   }
 }
 
@@ -358,7 +367,7 @@ body:has([data-sheet="overlay"]) [data-toast-region] {
 /* The room a toast takes at a page's end (B-1266): on phones, while one
    shows, the body gets enough padding for the page's last control to scroll
    0.5rem above it, and the same is kept clear when focus or a script scrolls
-   something into view. --toast-height is the region's (ToastView measures
+   something into view. --toast-height is the stack's (ToastView measures
    it); the rest is its offset from the bottom, above, without the keyboard
    (the visual viewport pans past that), less what the tab bar's spacer
    already reserves (--tab-bar-height: the same but for its --tab-bar-gap).
@@ -384,6 +393,35 @@ body:has([data-sheet="overlay"]) [data-toast-region] {
   body:has([data-toast-region]) [data-placement="full"] > [data-sheet="panel"] {
     padding-bottom: var(--sheet-toast-room);
     scroll-padding-bottom: var(--sheet-toast-room);
+  }
+  /* A centred sheet stays where it is unless the toasts would cover it: then
+     it moves up, and shrinks (it scrolls inside) to what's left. The two
+     spacers share the space round it; the lower is at least the toasts' room,
+     less the overlay's own padding, which already clears the keyboard. */
+  body:has([data-toast-region]) [data-sheet="overlay"][data-placement="center"] {
+    --center-toast-room: calc(
+      var(--toast-height, 0px) + 0.5rem + min(1rem, env(safe-area-inset-bottom, 0px))
+    );
+    flex-direction: column;
+    &::before,
+    &::after {
+      content: "";
+      flex: 1 1 0;
+    }
+    &::after {
+      min-height: var(--center-toast-room);
+    }
+    > [data-sheet="panel"] {
+      min-height: 0;
+      flex-shrink: 1;
+    }
+  }
+  body:has([data-toast-region]):has([data-tab-bar]:not([data-keyboard-open]))
+    [data-sheet="overlay"][data-placement="center"] {
+    --center-toast-room: calc(
+      var(--toast-height, 0px) + 1rem + var(--tab-bar-bottom) + var(--tab-bar-bar) + var(--tab-bar-jot-rise) -
+        max(1rem, env(safe-area-inset-bottom, 0px))
+    );
   }
 }
 

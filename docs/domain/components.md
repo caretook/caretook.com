@@ -17,7 +17,7 @@
 - **Every menu is `ui/Menu`**: callers pass `label`, `menuLabel` (the menu's name), `items` (pure `menuModel.ts`); the trigger takes `title`, `data-*`. An item has a label, description, icon, danger tone, disabled, and `onAction` or `href` (a link's `state` goes through `linkOptions`). Sections take a title, a non-interactive `header`, `selection` (`menuitemradio`). A group (`MenuGroup`) expands in place, indented (`aria-expanded`, menu stays open, closed on each open), no flyouts.
 - **Every list's filters are `FilterMenu`** (a `TOOL_CIRCLE` button, a count, single-choice sections, Clear filters) **and `FilterMenuChips`**, in `ui/SearchFilterBar` on lists (a ✕ chip per active filter, then extras), both `{ label, sections, clear, chips? }`. Callers build every search; a section on its `defaultId` counts nothing (`filterModel.ts`); `?q=` is no filter.
 - **Use the kit** ([ui-kit](ui-kit.md#which-to-use)): `Field`, `CheckField` or `ToggleField` for a control, `Button` or `IconButton`, `Message` or `Notice`, `Card`, `List` for a list box.
-- **Toasts** (`toast()`): done actions, Undo, news, one-time nudges (`onClose`: after its fade); never errors to fix, medical facts, an action's only path or the only sign of unsynced changes.
+- **Toasts** (`toast()`): done actions, Undo, news, nudges; never errors to fix, medical facts, an action's only path or sign of unsynced changes.
 - **One entry actions menu** (`entry/EntryActions`, pure `entryActionItems(kind, { canEdit })`): Edit, Delete (symptoms, vitals); Delete only (notes, events).
 - **Hooks own state (data, callbacks, never JSX); components own markup.** Live data: hooks over `useLiveQuery`, never `getSync()` in render. Pure logic: plain modules (`web:unit`). Cache `Intl` formatters per zone.
 - **A main page's add control is the header's `+`** (`PageHeader` `add`, writers only); others go left of it.
@@ -41,5 +41,6 @@
   - On a route whose `clientLoader` calls the `api`, or before the first rows, wait on an element, since settle covers the database only: `await found(() => X()?.querySelector(…))` (`test/found.ts`: `found`, `waitUntil`, `stopsMoving`, `fixClock`, one 5 s `WAIT_TIMEOUT`) before acting, never `X()!`; `expect.poll` for values. For a `data-` hook, `getByCss(sel, { within? })` (`test/locators.ts`) is a strict retrying find.
   - **Lint (`caretook/*`, `scripts/eslint/plugin.mjs`):** `no-call-timeout`, `no-fixed-sleep`, `no-non-null-user-event`, `no-non-null-in-expect`, on `*.browser.test.tsx`, `test/` and `*World.tsx`. Exception: `// eslint-disable-next-line caretook/<rule> -- <reason>`.
   - A closed native `<dialog>` drops out of `getByRole` (assert `dialog.open`; poll `dialog[open]` after a `ConfirmDialog`). A menu popover is a `dialog`: find sheets by name.
-  - Click a row's text with `{ force: true }` (a stretched link covers it). `userEvent.hover` takes a locator.
+  - Click a row's text with `{ force: true }` (a stretched link covers it); `hover` takes a locator.
   - A `DeviceRoute` child on its parent's path needs an `id`.
+  - sr-only text in a clipped line needs `relative`.
