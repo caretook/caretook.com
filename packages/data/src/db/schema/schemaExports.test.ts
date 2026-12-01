@@ -360,6 +360,7 @@ const SCHEMA_EXPORTS = [
   "givenAllLabel",
   "givenAllWrites",
   "googleCalendarConnectionSchema",
+  "googleEndedAccessSchema",
   "googleEventLinkSchema",
   "googleOauthStateSchema",
   "hasDetailsConsent",
