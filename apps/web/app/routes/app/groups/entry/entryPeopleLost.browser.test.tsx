@@ -53,10 +53,10 @@ const become = async (device: Device, role: GroupRole) => {
 const openVital = (...fixtures: Fixtures[]) =>
   renderWithDevice({
     route: {
-      path: "/app/groups/:groupId/vital",
+      path: "/app/groups/:groupId/timeline/vital",
       module: { default: () => <EntryPeople entry={ENTRY} /> },
     },
-    url: `/app/groups/${TEST_GROUP.id}/vital`,
+    url: `/app/groups/${TEST_GROUP.id}/timeline/vital`,
     role: null,
     fixtures: [me("caretaker"), ROSA, fx.member({ userId: ROSA.id }), VITAL, fixtures],
   });
