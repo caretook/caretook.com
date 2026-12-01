@@ -37,7 +37,6 @@ export type EntryMemberRole = (typeof ENTRY_MEMBER_ROLES)[number];
 /** A role as stored: a built-in, or `custom-` and a `group_role` row's id in lowercase (`toEntryRole`). */
 export const entryRoleZSchema = z.custom<EntryRole>(
   (stored) => typeof stored === "string" && toEntryRole(stored) !== null,
-  { error: "Not a role" },
 );
 
 /** The CHECK that says the same as `entryRoleZSchema`, in the database. */

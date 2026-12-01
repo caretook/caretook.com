@@ -71,11 +71,11 @@ describe("a group's own role, where a role is taken", () => {
     expect(entryNeedId(ID, customRole(ID))).not.toBe(entryNeedId(ID, other));
   });
 
-  it("is still refused by the zod shapes", () => {
+  it("is taken by the zod shapes", () => {
     expect(entryMemberLinkZSchema.safeParse({ ...place, role: "going", name: "Judy" }).success).toBe(true);
     expect(entryNeedZSchema.safeParse({ ...place, role: "going" }).success).toBe(true);
     const role = customRole(ID);
-    expect(entryMemberLinkZSchema.safeParse({ ...place, role, name: "Judy" }).success).toBe(false);
-    expect(entryNeedZSchema.safeParse({ ...place, role }).success).toBe(false);
+    expect(entryMemberLinkZSchema.safeParse({ ...place, role, name: "Judy" }).success).toBe(true);
+    expect(entryNeedZSchema.safeParse({ ...place, role }).success).toBe(true);
   });
 });
