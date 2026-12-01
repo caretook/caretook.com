@@ -175,6 +175,9 @@ export type { ReminderGroupInputs } from "./calendarReminderService";
 // Google Calendar: no model (system-only tables).
 import * as googleConnectionService from "./googleConnectionService";
 export { googleConnectionService };
+import * as googleCleanupService from "./googleCleanupService";
+export { googleCleanupService };
+export type { CleanupSummary } from "./googleCleanupService";
 import * as calendarSyncService from "./calendarSyncService";
 export { calendarSyncService };
 export type { PushResult, SyncRunSummary, SyncTarget } from "./calendarSyncService";

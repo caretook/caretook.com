@@ -2,6 +2,7 @@ import {
   appointmentSeriesService,
   calendarPullService,
   calendarSyncService,
+  googleCleanupService,
   isError,
   logError,
 } from "@caretook/data";
@@ -11,9 +12,9 @@ import { sweepReminders } from "./reminders";
 // The calendar cron (`/api/cron/calendar`, every minute): a named, ordered
 // list of bounded steps. Each step's failure, thrown or returned, is caught
 // and logged and never stops the next. Later slices append their steps to
-// CALENDAR_STEPS in the plan's order: reminders, Google push, Google pull,
+// CALENDAR_STEPS in the plan's order: reminders, Google push, pull and cleanup,
 // then the series top-up last, so the list reads
-// [reminders, googlePush, googlePull, seriesTopUp]: insert before the top-up.
+// [reminders, googlePush, googlePull, googleCleanup, seriesTopUp]: insert before the top-up.
 
 export type CronStepContext = { now: Date };
 
@@ -48,11 +49,12 @@ export const runCronSteps = async (
   return results;
 };
 
-/** The steps, in order: reminders, Google push and pull, then the top-up. */
+/** The steps, in order: reminders, Google push, pull and cleanup, then the top-up. */
 export const CALENDAR_STEPS: readonly CronStep[] = [
   { name: "reminders", run: ({ now }) => sweepReminders(now) },
   { name: "googlePush", run: ({ now }) => calendarSyncService.sweep({ now }) },
   { name: "googlePull", run: ({ now }) => calendarPullService.pullDue({ now }) },
+  { name: "googleCleanup", run: ({ now }) => googleCleanupService.sweep({ now }) },
   { name: "seriesTopUp", run: ({ now }) => appointmentSeriesService.topUp(now) },
 ];
 
