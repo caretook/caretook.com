@@ -71,7 +71,7 @@ const page = (strict: boolean): RouteModule => {
       </>
     );
   }
-  return { ...entryRoute, default: EntryWithBack } as RouteModule;
+  return { ...entryRoute, default: EntryWithBack };
 };
 
 /** Stands in for quick entry: opens `to` in a tap, with a landing or without. */
@@ -137,7 +137,7 @@ afterEach(() => releaseLanding());
 test("beginning a landing focuses a hidden text field in the same tap, at 16 px; a second replaces it", () => {
   beginLanding();
   expect(focused()).toBe("hidden");
-  expect(getComputedStyle(document.activeElement!).fontSize).toBe("16px");
+  expect(HIDDEN()?.style.fontSize).toBe("16px");
   beginLanding();
   expect(document.querySelectorAll("[data-landing-field]")).toHaveLength(1);
   expect(focused()).toBe("hidden");
