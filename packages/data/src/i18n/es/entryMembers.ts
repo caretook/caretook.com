@@ -35,6 +35,11 @@ export default {
       typed: "Agregar “{{name}}” (no está en el grupo)",
       notSaved: "No se pudo guardar este registro, así que no se agregó a nadie.",
     },
+    need: {
+      open: "{{role}}: se necesita a alguien",
+      label: "Se necesita",
+      notSaved: "No se pudo guardar este evento, así que no se marcó nada como necesario.",
+    },
     change: { button: "Cambiar", label: "Cambiar la persona: {{role}}" },
     reset: { button: "Restablecer", label: "Restablecer la persona: {{role}}" },
     remove: {
