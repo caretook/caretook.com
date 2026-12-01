@@ -1,6 +1,6 @@
 import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
+import type { EntryRole } from "../../../domain/timeline/groupRoles";
 import type { ProtectedField } from "../core/columns";
-import type { EntryMemberRole } from "./entryMember";
 
 import { foreignKey, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
 import { z } from "zod";
@@ -18,7 +18,7 @@ import { timelineEntrySchema } from "./timelineEntry";
 export const ENTRY_NEED_NAMESPACE = "f85e14fc-33b6-463d-be25-ab4efd142797";
 
 /** A need's row id: the version 5 UUID of its entry and role. Case-insensitive in the id. */
-export const entryNeedId = (entryId: string, role: EntryMemberRole) =>
+export const entryNeedId = (entryId: string, role: EntryRole) =>
   uuidV5(`${entryId.toLowerCase()}:${role}`, ENTRY_NEED_NAMESPACE);
 
 export const timelineEntryNeedSchema = pgTable(

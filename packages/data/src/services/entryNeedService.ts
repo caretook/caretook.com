@@ -66,7 +66,7 @@ export const need = (ctx: ServiceContext, input: EntryNeedInput) =>
     const existing = await timelineEntryNeedModel.getById(id, { ...ctx, tx });
     if (isError(existing) || existing) return existing;
 
-    if (entry.kind !== "event" || !rolesForEntry(entry).includes(role))
+    if (entry.kind !== "event" || !rolesForEntry(entry).some((one) => one === role))
       return newError({ code: "entryNeedService:wrongRole" });
     return timelineEntryNeedModel.create({ ...ctx, tx, data: { id, groupId, entryId, role } });
   }, ctx);

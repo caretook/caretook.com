@@ -1,5 +1,5 @@
 import type { EntryMemberLink } from "@caretook/data/domain";
-import type { EntryMemberRole } from "@caretook/data/schema";
+import type { EntryRole } from "@caretook/data/domain";
 import type { ActionResult, CreateResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { careGroupMembers, DeviceRow } from "../sync/schema";
@@ -18,7 +18,7 @@ import {
   readRows,
   toTimelineEntry,
 } from "./timeline.sync";
-import { ENTRY_DEFAULT_ROLES, rolesForEntry } from "@caretook/data/domain";
+import { ENTRY_DEFAULT_ROLES, isDefaultRole, rolesForEntry } from "@caretook/data/domain";
 
 // The people on an entry, on this device (`timeline_entry_member`): a member
 // or a typed name, in a role. Writes queue for upload, where
@@ -130,7 +130,7 @@ export const entryMemberRow = (
   link: {
     groupId: string;
     entryId: string;
-    role: EntryMemberRole;
+    role: EntryRole;
     userId: string | null;
     name: string | null;
     /** A member's only: they took the role themselves. */
@@ -158,7 +158,7 @@ export const entryMemberRow = (
 export const linkMember = async (
   db: SyncDb,
   entryId: string,
-  role: EntryMemberRole,
+  role: EntryRole,
   person: { userId: string } | { name: string },
 ): Promise<CreateResult> => {
   const [row] = await readRows<EntryRow>(db, {
@@ -184,7 +184,7 @@ export const linkMember = async (
   );
   if (same) return { ok: true, id: same.id };
 
-  if (!rolesForEntry(entry).includes(role)) return wrongRole;
+  if (!rolesForEntry(entry).some((one) => one === role)) return wrongRole;
   if (userId && !(await isMember(db, groupId, userId))) return notMember;
 
   const added = entryMemberRow(db, { groupId, entryId, role, userId, name });
@@ -228,7 +228,7 @@ const writableEntry = async (db: SyncDb, entryId: string) => {
 type MemberDb = Pick<SyncDb["drizzle"], "select">;
 
 /** Who holds a role on an entry, read inside the write that depends on it. */
-const holders = (tx: MemberDb, entryId: string, role: EntryMemberRole) =>
+const holders = (tx: MemberDb, entryId: string, role: EntryRole) =>
   tx
     .select({
       id: timelineEntryMembers.id,
@@ -249,7 +249,7 @@ const holders = (tx: MemberDb, entryId: string, role: EntryMemberRole) =>
 export const replaceMembers = async (
   db: SyncDb,
   entryIds: readonly string[],
-  role: EntryMemberRole,
+  role: EntryRole,
   person: { userId: string } | { name: string },
 ): Promise<{ ok: true; ids: string[] } | Refusal> => {
   const checked: { entry: { id: string; groupId: string }; userId: string | null; name: string | null }[] =
@@ -260,7 +260,7 @@ export const replaceMembers = async (
     const { groupId } = entry;
     const parsed = entryMemberLinkZSchema.safeParse({ groupId, entryId, role, ...person });
     if (!parsed.success) return invalid("The person on the entry is invalid", parsed.error);
-    if (!rolesForEntry(entry).includes(role)) continue;
+    if (!rolesForEntry(entry).some((one) => one === role)) continue;
     const userId = parsed.data.userId?.toLowerCase() ?? null;
     if (userId && !(await isMember(db, groupId, userId))) return notMember;
     checked.push({ entry: { id: entryId, groupId }, userId, name: parsed.data.name ?? null });
@@ -290,7 +290,7 @@ export const replaceMembers = async (
 export const replaceMember = async (
   db: SyncDb,
   entryId: string,
-  role: EntryMemberRole,
+  role: EntryRole,
   person: { userId: string } | { name: string },
 ): Promise<CreateResult> => {
   const res = await replaceMembers(db, [entryId], role, person);
@@ -311,11 +311,11 @@ export const restoreMember = async (
   const entry = await writableEntry(db, entryId);
   if ("ok" in entry) return entry;
   const { groupId } = entry;
-  const links: (EntryMemberLink & { role: EntryMemberRole; claimed: number })[] = [];
+  const links: (EntryMemberLink & { role: EntryRole; claimed: number })[] = [];
   for (const { id, role, userId, name, claimed } of rows.map(toEntryMemberLink)) {
     const parsed = entryMemberLinkZSchema.safeParse({ id, groupId, entryId, role, userId, name });
     if (!parsed.success) return invalid("The person on the entry is invalid", parsed.error);
-    if (!rolesForEntry(entry).includes(parsed.data.role)) return wrongRole;
+    if (!rolesForEntry(entry).some((one) => one === parsed.data.role)) return wrongRole;
     if (userId && !(await isMember(db, groupId, userId))) return notMember;
     links.push({ id, role: parsed.data.role, userId, name, claimed: claimed ? 1 : 0 });
   }
@@ -326,7 +326,7 @@ export const restoreMember = async (
       const there = await holders(tx, entryId, link.role);
       if (there.some((l) => l.id === link.id)) continue;
       const taken = there.some((l) => !links.some((own) => own.id === l.id));
-      if (taken && ENTRY_DEFAULT_ROLES.includes(link.role)) continue;
+      if (taken && isDefaultRole(link.role)) continue;
       await tx.insert(timelineEntryMembers).values({ ...link, groupId, entryId, ...audit });
     }
   });

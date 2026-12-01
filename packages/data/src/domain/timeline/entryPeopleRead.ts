@@ -1,10 +1,10 @@
-import type { EntryMemberRole } from "../../db/schema/timeline/entryMember";
 import type { EntryMemberLink, EntryNeed, PeopledEntry } from "./entryMembers";
+import type { EntryRole } from "./groupRoles";
 
 import { openRoles, peopleOf, readRole } from "./entryMembers";
 
 /** A needed role nobody fills: the role it reads as, and the stored need a claim names. */
-export type OpenNeed = { role: EntryMemberRole; stored: EntryMemberRole };
+export type OpenNeed = { role: EntryRole; stored: EntryRole };
 
 /**
  * The people on an entry and the roles it still needs, from its rows.
@@ -32,7 +32,7 @@ export const readEntryPeople = <Link extends EntryMemberLink & { claimed: boolea
 }) => {
   const given = canNeed ? needs : [];
   const roles = peopleOf(entry, links, memberIds);
-  const open = new Map<EntryMemberRole, OpenNeed>();
+  const open = new Map<EntryRole, OpenNeed>();
   for (const stored of openRoles(entry, given, links, memberIds)) {
     const role = readRole(entry.kind, stored);
     if (!open.has(role)) open.set(role, { role, stored });
@@ -48,7 +48,7 @@ export const readEntryPeople = <Link extends EntryMemberLink & { claimed: boolea
       roles.some(({ people }) =>
         people.some((person) => person.type === "member" && person.userId === userId),
       ),
-    openWithout: (linkIds: readonly string[]) =>
+    openWithout: (linkIds: readonly string[]): EntryRole[] =>
       openRoles(
         entry,
         given,

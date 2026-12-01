@@ -1,4 +1,4 @@
-import type { EntryMemberRole } from "@caretook/data/schema";
+import type { EntryRole } from "@caretook/data/domain";
 import type { ActionResult, CreateResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { Filled } from "../sync/deviceRow";
@@ -48,7 +48,7 @@ const wrongRole = refuse("That role can't be needed on this kind of entry");
  * role one of an event's. Idempotent: one already marked changes nothing.
  * Returns the row's id.
  */
-export const addNeed = async (db: SyncDb, entryId: string, role: EntryMemberRole): Promise<CreateResult> => {
+export const addNeed = async (db: SyncDb, entryId: string, role: EntryRole): Promise<CreateResult> => {
   const [row] = await readRows<EntryRow>(db, {
     sql: "SELECT * FROM timeline_entry WHERE id = ? AND deleted_at IS NULL",
     params: [entryId],
@@ -60,7 +60,7 @@ export const addNeed = async (db: SyncDb, entryId: string, role: EntryMemberRole
 
   const parsed = entryNeedZSchema.safeParse({ groupId, entryId, role });
   if (!parsed.success) return invalid("The need on the event is invalid", parsed.error);
-  if (entry.kind !== "event" || !rolesForEntry(entry).includes(role)) return wrongRole;
+  if (entry.kind !== "event" || !rolesForEntry(entry).some((one) => one === role)) return wrongRole;
 
   const id = entryNeedId(entryId, role);
   const now = nowTimestamp();
@@ -77,11 +77,7 @@ export const addNeed = async (db: SyncDb, entryId: string, role: EntryMemberRole
 };
 
 /** Unmark a need (writers; a hard delete, so it uploads as a DELETE). One already gone is fine. */
-export const removeNeed = async (
-  db: SyncDb,
-  entryId: string,
-  role: EntryMemberRole,
-): Promise<ActionResult> => {
+export const removeNeed = async (db: SyncDb, entryId: string, role: EntryRole): Promise<ActionResult> => {
   const id = entryNeedId(entryId, role);
   const [need] = await readRows<DeviceRow<typeof timelineEntryNeeds, "group_id">>(db, {
     sql: "SELECT group_id FROM timeline_entry_need WHERE id = ?",
