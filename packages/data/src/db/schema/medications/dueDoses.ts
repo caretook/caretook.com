@@ -774,6 +774,11 @@ export type DoseSlotsBetweenInput = Omit<DueDosesInput, "now" | "changes" | "las
    */
   changes?: readonly ScheduleChange[];
   /**
+   * `dueDoses`' `lastAnswers`, from before `doses` begin: a from-given chain
+   * goes on from them. Left out, it's read from `doses` alone.
+   */
+  lastAnswers?: readonly DueDose[];
+  /**
    * ISO 8601 or a Date: when to settle the states (today is its day). Slots
    * are still kept up to `to`, so a range ending after it shows its later
    * slots as upcoming. Left out: settled at `to`.
@@ -801,6 +806,7 @@ export function doseSlotsBetween({
   from,
   to,
   changes = [],
+  lastAnswers = [],
   now,
   timeZone,
   overdueAfterMinutes = OVERDUE_AFTER_MINUTES,
@@ -825,7 +831,7 @@ export function doseSlotsBetween({
   if (Number.isNaN(at.getTime())) return [];
   const interval = intervalDoseSlots(taken, {
     doses,
-    lastAnswers: [],
+    lastAnswers,
     from: start,
     // The range's end is inclusive.
     to: new Date(end.getTime() + 1),

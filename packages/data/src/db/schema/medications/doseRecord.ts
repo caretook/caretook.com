@@ -43,6 +43,8 @@ export type DoseRecordInput = {
   passes?: readonly Pick<PassLike, "id" | "name" | "time" | "timing">[];
   /** Live doses from the day before `from` through `now`, any order. */
   doses: readonly DueDose[];
+  /** Each interval medication's answers from before `doses` begin, as `dueDoses`' `lastAnswers` (default none). */
+  lastAnswers?: readonly DueDose[];
   /** The group's `medicationChange` entries from two days before `from` on, deleted ones too. */
   changes?: readonly ScheduleChange[];
   /** The first day, "YYYY-MM-DD" in the recipient's zone. */
@@ -65,6 +67,7 @@ export function doseRecord({
   medications,
   passes = [],
   doses,
+  lastAnswers = [],
   changes = [],
   from,
   days,
@@ -79,6 +82,7 @@ export function doseRecord({
         medications,
         passes,
         doses,
+        lastAnswers,
         changes,
         from: startOfDay(from, timeZone),
         to: startOfDay(end, timeZone),
@@ -296,7 +300,7 @@ export function sheetDosePlan({
   /** The first day a mark may name, "YYYY-MM-DD". */
   earliestDay: string;
 }): SheetDosePlanned[] {
-  const { medications, passes, changes, now, timeZone, from } = input;
+  const { medications, passes, changes, lastAnswers = [], now, timeZone, from } = input;
   const outcomes = sheetDoseOutcomes({ record: doseRecord({ ...input, doses }), marks, now, earliestDay });
 
   const intervals = new Map(
@@ -345,7 +349,7 @@ export function sheetDosePlan({
       passes,
       changes,
       doses: given.filter((d) => !isBefore(d)),
-      lastAnswers: given.filter(isBefore),
+      lastAnswers: [...lastAnswers, ...given.filter(isBefore)],
       now,
       timeZone,
     }).matched,
