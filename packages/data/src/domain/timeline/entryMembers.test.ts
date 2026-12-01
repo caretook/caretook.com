@@ -2,7 +2,7 @@ import type { EntryMemberLink, EntryPeople } from "./entryMembers";
 
 import { describe, expect, it } from "vitest";
 import { ENTRY_MEMBER_ROLES, TIMELINE_ENTRY_KINDS } from "../../db/schema";
-import { openRoles, peopleOf, rolesFor, rolesForEntry } from "./entryMembers";
+import { offeredRoles, openRoles, peopleOf, readRole, rolesFor, rolesForEntry } from "./entryMembers";
 
 const LOGGER = "u-logger";
 const SAM = "u-sam";
@@ -43,6 +43,35 @@ describe("rolesFor", () => {
     expect(rolesForEntry(dose("given"))).toContain("gave");
     expect(rolesForEntry(dose("skipped"))).toEqual(["assisted", "with"]);
     expect(rolesForEntry(dose("refused"))).toEqual(["assisted", "with"]);
+  });
+});
+
+describe("readRole", () => {
+  it("reads an event's With as Going, and every other role of every kind as itself", () => {
+    for (const kind of [...TIMELINE_ENTRY_KINDS, "unknown"])
+      for (const role of ENTRY_MEMBER_ROLES) {
+        const folded = kind === "event" && role === "with";
+        expect(readRole(kind, role), `${kind} ${role}`).toBe(folded ? "going" : role);
+      }
+  });
+});
+
+describe("offeredRoles", () => {
+  it("offers each kind's roles, without an event's With", () => {
+    const offered = (kind: string) => offeredRoles({ kind, details: { status: "given" } });
+    expect(Object.fromEntries(TIMELINE_ENTRY_KINDS.map((kind) => [kind, offered(kind)]))).toEqual({
+      note: ["with", "phoneSupport"],
+      symptom: ["with"],
+      event: ["going", "driver", "phoneSupport"],
+      vital: ["measured", "assisted", "with"],
+      dose: ["gave", "assisted", "with"],
+      medicationChange: [],
+      conditionChange: [],
+    });
+  });
+
+  it("has no Gave for a dose not given", () => {
+    expect(offeredRoles(dose("skipped"))).toEqual(["assisted", "with"]);
   });
 });
 
@@ -132,6 +161,26 @@ describe("openRoles", () => {
     const two = needs("phoneSupport", "driver");
     expect(openRoles(event, two, [], members)).toEqual(["driver", "phoneSupport"]);
     expect(openRoles(event, two, [member("driver", SAM)], members)).toEqual(["phoneSupport"]);
+  });
+
+  it("takes With and Going on an event as one: either fills the other's need", () => {
+    for (const [need, held] of [
+      ["with", "going"],
+      ["going", "with"],
+    ] as const) {
+      expect(openRoles(event, needs(need), [member(held, SAM)], members)).toEqual([]);
+      expect(openRoles(event, needs(need), [typed(held, "Aunt May")], members)).toEqual([]);
+      expect(openRoles(event, needs(need), [member(held, "u-left")], members)).toEqual([need]);
+      expect(openRoles(event, needs(need), [typed(held, "")], members)).toEqual([need]);
+      expect(openRoles(event, needs(need), [member("driver", SAM)], members)).toEqual([need]);
+    }
+  });
+
+  it("gives With and Going as stored when both are needed, and neither once either is held", () => {
+    const both = needs("with", "going");
+    expect(openRoles(event, both, [], members)).toEqual(["going", "with"]);
+    expect(openRoles(event, both, [member("with", SAM)], members)).toEqual([]);
+    expect(openRoles(event, both, [member("going", SAM)], members)).toEqual([]);
   });
 
   it("is never open without a need, nor for a role that doesn't fit", () => {
