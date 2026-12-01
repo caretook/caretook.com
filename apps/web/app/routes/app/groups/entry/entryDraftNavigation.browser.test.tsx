@@ -681,7 +681,8 @@ describe("a change made while the draft's first save is held", () => {
     const made = await saving();
     await end();
     const saved = await released(made);
-    expect(new Date(saved!.ends_at!).getTime() - new Date(saved!.occurred_at).getTime()).toBe(3_600_000);
+    const lasts = new Date(saved!.ends_at!).getTime() - new Date(saved!.occurred_at).getTime();
+    expect(lasts).toBe(3_600_000);
     expect(await written(made.device)).toEqual(then("ends_at"));
   });
 
