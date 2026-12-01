@@ -123,7 +123,7 @@ describe("rescheduling", () => {
     const event = ops.findIndex((o) => o.op === "PUT" && o.type === "timeline_entry" && o.id === id);
     expect(event).toBeGreaterThanOrEqual(0);
     expect(event).toBeLessThan(ops.findIndex((o) => o.type === "timeline_entry_need"));
-    expect(new Set([ops[event]!, ...needs, ...people].map((o) => o.tx)).size).toBe(1);
+    expect([...needs, ...people].map((o) => o.tx)).toEqual(Array(5).fill(ops[event]?.tx));
   });
 
   test("a claim flag on a typed name, and a need whose role doesn't fit, aren't copied", async () => {
@@ -236,7 +236,7 @@ describe("this and later on a series", () => {
       [MON_23.id, res.seriesId],
       [WED_25.id, res.seriesId],
     ]);
-    expect(moved[0]!.occurred_at).toMatch(/^2026-11-23[T ]15:00/);
+    expect(moved[0]?.occurred_at).toMatch(/^2026-11-23[T ]15:00/);
     expect(await needsOf(device, MON_23.id)).toEqual(["driver"]);
   });
 });
