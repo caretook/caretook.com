@@ -16,7 +16,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { resetInstall, watchInstall } from "~/lib/app-shell/install";
 import { TRY_JOT_TITLE, tryJotLines } from "~/components/quick-entry/quickEntryCopy";
 import * as install from "./install/route";
-import { INSTALL_NOTHING, INSTALL_STEPS, INSTALL_TITLE } from "./install/installCopy";
+import { INSTALL_NOTHING, INSTALL_STEPS, INSTALL_TITLE } from "~/components/install/installCopy";
 import * as jot from "./jot/route";
 import * as layout from "./layout/route";
 import { SETUP_STEP_META } from "./layout/setupPages";
