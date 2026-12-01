@@ -20,7 +20,7 @@
 - **Preview wording** (`actionPreview`, `whenText`, `@caretook/data/schema`) is shared with connector writes.
 - **The box** (`components/quick-entry/`, `QuickEntryBox`; `useQuickEntry` state, `useQuickEntryData` live reads, `quickEntryCards.ts` card rules):
   - Enter saves, Shift+Enter a new line. A card per part: a kind badge (`[data-quick-kind]`), "Make it a note" / "Make it an event", same-kind alternatives Edit, Remove.
-  - **Edit:** vitals and symptoms open the add sheet filled in, doses the Dose sheet (history state, `quickEntryDraft.ts`). Notes and events: Edit saves that card and opens its page; a provider event opens its draft (below), writing nothing.
+  - **Edit:** vitals and symptoms open the add sheet filled in, doses the Dose sheet (history state with its owner: `draftState`). Notes and events: Edit saves it and opens its page; a provider event opens its draft (below), writing nothing.
   - A near-match symptom saves as the closest name (`withSymptomGates`; other names, "Add … as new").
 - **The tips** (`QuickEntryTips`): show by themselves on the first three focuses, until an X "for good". The ? in the help row (`QuickEntryHelpRow`, also in easy mode, none for readers) opens them on request: in flow above the cards, read by screen readers, never counted or stored, the X just Close. Lines: `quickEntryExamples`.
 - **Suggestions:** none while empty. A Sparkles button opens a Popover: the due pass, "Usual around now" (`usualAtHour`: ±60 min on ≥ 3 of the last 14 days), recent lines. While typing, "Matching names" (`completeName`: medications then providers, by word prefix) opens above the field (below, in flow, with no room); Tab completes one name, or focuses the first chip.
