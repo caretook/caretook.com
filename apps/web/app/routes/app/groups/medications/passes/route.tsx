@@ -42,7 +42,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   if (!action) return { ok: false, error: "Nothing to do", issues: [] };
   switch (action.intent) {
     case "create":
-      return createPass(db, group.id, { name: action.name, time: action.time });
+      return createPass(db, group.id, { name: action.name, time: action.time, timing: action.timing });
     case "update":
       return updatePass(db, action.passId, { name: action.name, time: action.time });
     case "remove":
