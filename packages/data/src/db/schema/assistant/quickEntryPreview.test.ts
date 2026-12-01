@@ -120,10 +120,9 @@ describe("actionPreview", () => {
       title: "Dialysis",
       occurredAt: at,
       place: "12 River Rd",
-      providerIds: [LEE],
       timeZone: "America/Los_Angeles",
     } as const;
-    expect(actionPreview({ ...event, text: "Bring the list" }, context).detail).toBe(
+    expect(actionPreview({ ...event, text: "Bring the list", providerIds: [LEE] }, context).detail).toBe(
       "Bring the list · 12 River Rd · with Dr. Sandra Lee",
     );
   });
