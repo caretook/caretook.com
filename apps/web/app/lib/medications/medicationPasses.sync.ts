@@ -1,6 +1,7 @@
 import type { MedicationPassContentInput, PassLike, PassTiming } from "@caretook/data/schema";
 import type { ActionResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow } from "../sync/schema";
 import type { LocalMedication, MedicationRow, RecipientRow } from "./medications.sync";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
@@ -39,21 +40,7 @@ import { canWrite, forbidden, fromLocalTimestamp, nowTimestamp, readRows } from 
 //   it (no change entries), each rewrite flagged (`PASS_REWRITE_METADATA`) so
 //   the server keeps its own rewrite over this device's possibly stale copy.
 
-export type PassRow = {
-  id: string;
-  group_id: string | null;
-  recipient_id: string | null;
-  name: string | null;
-  time: string | null;
-  /** JSON text; null: at its clock `time`. */
-  timing: string | null;
-  sort_order: number | null;
-  deleted_at: string | null;
-  created_at: string | null;
-  updated_at: string | null;
-  created_by: string | null;
-  updated_by: string | null;
-};
+export type PassRow = DeviceRow<typeof medicationPasses>;
 
 export type LocalPass = PassLike & {
   timing: PassTiming;

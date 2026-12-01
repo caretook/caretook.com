@@ -1,4 +1,5 @@
 import type { SyncDb } from "../sync/index";
+import type { careRecipients, DeviceRow } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
 import { useMemo } from "react";
@@ -10,19 +11,20 @@ import { readRows } from "../timeline/timeline.sync";
 // helpers, from the synced `care_recipient` row. Read-only here: profile
 // writes are online only, through `careGroup.updateRecipient`.
 
-export type RecipientProfileRow = {
-  id: string;
-  group_id: string | null;
-  name: string | null;
-  preferred_name: string | null;
-  date_of_birth: string | null;
-  time_zone: string | null;
-  code_status: string | null;
-  blood_type: string | null;
-  primary_language: string | null;
-  pronouns: string | null;
-  notes: string | null;
-};
+export type RecipientProfileRow = DeviceRow<
+  typeof careRecipients,
+  | "id"
+  | "group_id"
+  | "name"
+  | "preferred_name"
+  | "date_of_birth"
+  | "time_zone"
+  | "code_status"
+  | "blood_type"
+  | "primary_language"
+  | "pronouns"
+  | "notes"
+>;
 
 export type RecipientProfile = {
   id: string;

@@ -6,7 +6,9 @@ import type {
 } from "@caretook/data/schema";
 import type { ActionResult, Refusal } from "../core/api";
 import type { ConditionLike, ConditionState } from "./conditions";
+import type { Filled } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
 import {
@@ -55,18 +57,7 @@ import { canWrite, forbidden, nowTimestamp, readRows } from "../timeline/timelin
 // server reads that stamp (a DELETE carries no data), so every link of one
 // save lands in the save's one change entry.
 
-export type ConditionRow = {
-  id: string;
-  group_id: string | null;
-  recipient_id: string | null;
-  name: string | null;
-  status: string | null;
-  since_year: number | null;
-  since_month: number | null;
-  note: string | null;
-  diagnosed_by_id: string | null;
-  deleted_at: string | null;
-};
+export type ConditionRow = DeviceRow<typeof recipientConditions>;
 
 export type LocalCondition = ConditionLike & {
   groupId: string;
@@ -76,7 +67,7 @@ export type LocalCondition = ConditionLike & {
 };
 
 /** The recipient's id and "No known conditions". */
-export type ConditionStatusRow = { id: string; no_known_conditions_at: string | null };
+export type ConditionStatusRow = DeviceRow<typeof careRecipients, "id" | "no_known_conditions_at">;
 
 const isStatus = (value: string | null): value is ConditionStatus =>
   (CONDITION_STATUSES as readonly (string | null)[]).includes(value);
@@ -182,14 +173,16 @@ export function useCondition(
   return useMemo(() => (row ? toCondition(row) : null), [row]);
 }
 
+type ConditionNameRow = Filled<DeviceRow<typeof recipientConditions, "name">, "name">;
+
 /** A loader's read of the group's names. */
 export const loadConditionNames = (db: SyncDb, groupId: string) =>
-  readRows<{ name: string }>(db, conditionNamesQuery(groupId));
+  readRows<ConditionNameRow>(db, conditionNamesQuery(groupId));
 
 /** The group's names, live. */
-export function useConditionNames(groupId: string, initial: { name: string }[]): string[] {
+export function useConditionNames(groupId: string, initial: ConditionNameRow[]): string[] {
   const q = useMemo(() => conditionNamesQuery(groupId), [groupId]);
-  const rows = useLiveQuery<{ name: string }>(q.sql, q.params, initial);
+  const rows = useLiveQuery<ConditionNameRow>(q.sql, q.params, initial);
   return useMemo(() => rows.map((r) => r.name), [rows]);
 }
 
@@ -218,7 +211,7 @@ const liveCondition = async (db: SyncDb, id: string) => {
 
 /** The recipient's time zone: a change entry's. */
 const recipientZone = async (db: SyncDb, groupId: string) => {
-  const [row] = await readRows<{ time_zone: string | null }>(db, {
+  const [row] = await readRows<DeviceRow<typeof careRecipients, "time_zone">>(db, {
     sql: "SELECT time_zone FROM care_recipient WHERE group_id = ?",
     params: [groupId],
   });
@@ -283,15 +276,13 @@ type LocalProviderRef = ConditionProviderRef & { groupId: string | null; deleted
 const providerRefs = async (db: SyncDb, ids: readonly string[]) => {
   const unique = [...new Set(ids)];
   if (!unique.length) return new Map<string, LocalProviderRef>();
-  const rows = await readRows<{
-    id: string;
-    group_id: string | null;
-    name: string | null;
-    deleted_at: string | null;
-  }>(db, {
-    sql: `SELECT id, group_id, name, deleted_at FROM provider WHERE id IN (${unique.map(() => "?").join(", ")})`,
-    params: unique,
-  });
+  const rows = await readRows<DeviceRow<typeof providerTable, "id" | "group_id" | "name" | "deleted_at">>(
+    db,
+    {
+      sql: `SELECT id, group_id, name, deleted_at FROM provider WHERE id IN (${unique.map(() => "?").join(", ")})`,
+      params: unique,
+    },
+  );
   return new Map(
     rows.map((r) => [r.id, { id: r.id, name: r.name ?? "", groupId: r.group_id, deletedAt: r.deleted_at }]),
   );
@@ -342,7 +333,7 @@ const newProviderRows = async (db: SyncDb, groupId: string, chosen: ConditionPro
 
 /** A condition's manager links on this device. */
 const currentManagers = (db: SyncDb, conditionId: string) =>
-  readRows<{ id: string; provider_id: string }>(db, {
+  readRows<Filled<DeviceRow<typeof conditionManagers, "id" | "provider_id">, "provider_id">>(db, {
     sql: "SELECT id, provider_id FROM condition_manager WHERE condition_id = ?",
     params: [conditionId],
   });

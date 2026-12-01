@@ -65,9 +65,10 @@ apps/web/                 @caretook/web (React Router 8, Vite 8)
                           shared reads: live-notes readNoteStart, tags taggedRecordIdsQuery, medications passQuery
                           <area>/urls.ts: that area's URL builders and params; app-shell/appUrls.ts composes appUrls from them
                           (shared helpers in core/urls.ts)
-  app/lib/sync/           plumbing only: client (lazy), index, schema, pageCache, useLiveRows, firstSync, uploader
+  app/lib/sync/           plumbing only: client (lazy), index, schema, deviceRow, pageCache, useLiveRows, firstSync, uploader
   app/libLayout.test.ts   the layout guard: nothing directly under lib/, area names, the sync/ allowlist, .sync.ts in areas,
-                          device SQL only in *.sync.ts and sync/, no exceptions (rows typed DeviceRow<table, cols> from sync/schema.ts)
+                          device SQL only in *.sync.ts and sync/, no exceptions (rows typed from sync/schema.ts:
+                          DeviceRow<table, cols>, with sync/deviceRow.ts's Filled, Loose and Computed)
   app/lib/core/refusals.test.ts  device writers refuse through core/api.ts refuse/invalid and timeline.sync.ts canWrite
 packages/auth/            @caretook/auth (emails.ts: auth emails through notify)
 packages/notifications/   @caretook/notifications: registry, templates (react-email), notify + outbox, senders, cron, dev mail
