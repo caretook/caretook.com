@@ -8,6 +8,7 @@ import { sessionContext } from "~/lib/auth/session";
 import { MemberLooksProvider } from "~/lib/care-groups/useMemberLooks";
 import { easyRoleRedirect } from "~/lib/assistant/easyModeLock";
 import { setupRedirect } from "./setupRedirect";
+import { TakenToast } from "./TakenToast";
 import { useSetupNudges } from "./useSetupNudges";
 
 // Shared by web + native. `/app/groups/:groupId`: every screen about one
@@ -32,7 +33,8 @@ import { useSetupNudges } from "./useSetupNudges";
 // the setup pages (`useSetupNudges`).
 //
 // The quick entry sheet is mounted here, once, for every group page; the
-// frame's header button opens it (`openQuickEntry`).
+// frame's header button opens it (`openQuickEntry`). So is the toast for a
+// change refused because someone else already has it (`TakenToast`).
 
 export const clientMiddleware: Route.ClientMiddlewareFunction[] = [
   async ({ request, params, context }) => {
@@ -66,6 +68,7 @@ export default function GroupLayout({ loaderData }: Route.ComponentProps) {
       <MemberLooksProvider>
         <EasyRoleRedirect />
         <SetupNudges />
+        <TakenToast />
         <Outlet />
         <QuickEntrySheet />
       </MemberLooksProvider>

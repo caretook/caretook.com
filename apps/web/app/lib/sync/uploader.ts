@@ -8,6 +8,7 @@ import { OWN_DOSE_COPY_METADATA } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
 import { getTableName } from "drizzle-orm";
 import { drizzleSchema } from "./schema";
+import { notifyTaken } from "./takenNotice";
 import { localTryStore, tryCounter, tryKey } from "./uploadTries";
 
 // The device's upload (PowerSync's `uploadData`), apart from the client so a
@@ -230,7 +231,7 @@ const stillQueued = async (tx: Pick<AbstractPowerSyncDatabase, "getAll">, entrie
   return entries.every(({ clientId, id }, i) => head[i]?.id === clientId && head[i].row_id === id);
 };
 
-/** Record refused and set-aside ops in `unsaved_change`, one row each, in one transaction, in queue order (`write_seq`), each with the flag its op was sent with (`metadata`, so Try again sends it too); nothing once the file's queue is another. */
+/** Record refused and set-aside ops in `unsaved_change`, one row each, in one transaction, in queue order (`write_seq`), each with the flag its op was sent with (`metadata`, so Try again sends it too); nothing once the file's queue is another. Once they're kept, each `:taken` refusal is told to ./takenNotice. */
 const recordUnsaved = async (
   db: AbstractPowerSyncDatabase,
   batch: Batch,
@@ -267,6 +268,8 @@ const recordUnsaved = async (
         row,
       );
   });
+  for (const [, result] of unsaved)
+    if (result.status === "rejected" && result.code.endsWith(":taken")) notifyTaken(result.issues ?? []);
 };
 
 /** The result for each entry: the server answers in order, one per op. */
