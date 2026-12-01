@@ -142,7 +142,7 @@ export type DeletionTerms = { goes: readonly string[]; stays: readonly string[];
 /** What deleting someone's records takes: theirs in every group, for every member. */
 export const RECORDS_GO = [
   "The entries (notes, events, doses, vitals and symptoms) and todos they added in care groups they share or have left, for every member.",
-  "The visits made for event series they set up, whoever they're for.",
+  "The visits Caretook made for the event series they set up, for every member.",
 ] as const;
 
 /** What deleting someone's records leaves for the other members. */
@@ -170,7 +170,7 @@ export const accountDeletionTerms = (records: boolean): DeletionTerms => ({
   stays: records
     ? RECORDS_STAY
     : [
-        'In care groups they share or have left: the shared lists, and the entries and todos they added, shown to the other members as by "Former member".',
+        'In care groups they share or have left: the shared lists, and the entries and todos they added, shown to the other members as added by "Former member".',
       ],
   notes: records ? RECORDS_NOTES : [],
 });

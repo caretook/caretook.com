@@ -6,6 +6,7 @@ import { formString } from "~/lib/core/form";
 import { page, userEvent } from "vitest/browser";
 import { ADMIN_STAFF, adminFx } from "../../../../test/adminFixtures";
 import { found } from "../../../../test/found";
+import { getByCss } from "../../../../test/locators";
 import { openAdmin, postedForms } from "../adminWorld";
 import { accountDeletedMessage, deletedSearch } from "../accountDeletion";
 import { adminUrls } from "../adminUrls";
@@ -400,8 +401,9 @@ describe("Delete account", () => {
     expect(lines("stays")).toEqual(stays);
     expect(lines("notes")).toEqual(notes);
   };
-  const open = async (device: Awaited<ReturnType<typeof openUser>>["device"]) => {
-    await userEvent.click(device.screen.getByRole("button", { name: DELETE_COPY.button }));
+  // By its place: a closing dialog still has its own button of that name.
+  const open = async () => {
+    await userEvent.click(getByCss(`[data-help-action="delete"] > button`));
     await expect.poll(openDialog).not.toBeNull();
   };
 
@@ -409,7 +411,7 @@ describe("Delete account", () => {
     const { device, posts } = await openUser({
       answer: () => redirect(adminUrls.users(deletedSearch(null))),
     });
-    await open(device);
+    await open();
     await expect.element(box()).not.toBeChecked();
     await expectTerms(false);
 
@@ -434,7 +436,7 @@ describe("Delete account", () => {
     const { device, posts } = await openUser({
       answer: () => redirect(adminUrls.users(deletedSearch(records))),
     });
-    await open(device);
+    await open();
     await userEvent.click(box());
     await expectTerms(true);
     await userEvent.fill(reason(), "Asked for everything to go");
@@ -448,8 +450,8 @@ describe("Delete account", () => {
   });
 
   test("unticking takes it back, and each opening starts over", async () => {
-    const { device } = await openUser();
-    await open(device);
+    await openUser();
+    await open();
     await userEvent.click(box());
     await expectTerms(true);
     await userEvent.click(box());
@@ -459,7 +461,7 @@ describe("Delete account", () => {
     await userEvent.click(dialogButton("Cancel"));
     await expect.poll(openDialog).toBeNull();
 
-    await open(device);
+    await open();
     await expect.element(box()).not.toBeChecked();
     await expect.element(email()).toHaveValue("");
     await expectTerms(false);
@@ -470,10 +472,10 @@ describe("Delete account", () => {
       { id: group.groupId, name: "Grandma June" },
       { id: "5a7d0c00-cccc-4000-8000-000000000002", name: "Uncle Theo" },
     ];
-    const { device } = await openUser({
+    await openUser({
       answer: () => ({ ok: false, error: LAST_OWNER_MESSAGE, issues: [], groups }),
     });
-    await open(device);
+    await open();
     await userEvent.fill(reason(), "Wrote in");
     await userEvent.fill(email(), EMAIL);
     await userEvent.click(confirm());
