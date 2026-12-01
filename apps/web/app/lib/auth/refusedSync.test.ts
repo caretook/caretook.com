@@ -1,5 +1,5 @@
 import type { PowerSyncBackendConnector } from "@powersync/web";
-import type * as Session from "../auth/session";
+import type * as Session from "./session";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -47,15 +47,15 @@ vi.mock("@powersync/drizzle-driver", () => ({
   DrizzleAppSchema: class {},
   wrapPowerSyncWithDrizzle: () => ({}),
 }));
-vi.mock("./schema", () => ({ drizzleSchema: {}, powerSyncSchema: {} }));
-vi.mock("./pageCache", () => ({ releaseSyncLocksWhenCached: () => undefined }));
+vi.mock("../sync/schema", () => ({ drizzleSchema: {}, powerSyncSchema: {} }));
+vi.mock("../sync/pageCache", () => ({ releaseSyncLocksWhenCached: () => undefined }));
 vi.mock("../search/searchTables.sync", () => ({ dropSearchTables: () => Promise.resolve() }));
 vi.mock("../search/search.sync", () => ({
   startSearchIndex: () => Promise.resolve(),
   stopSearchIndex: () => Promise.resolve(),
 }));
 vi.mock("../../components/ui/toastQueue", () => ({ toast: () => "", dismissToast: () => undefined }));
-vi.mock("../auth/auth-client", () => ({
+vi.mock("./auth-client", () => ({
   authClient: {
     getSession: s.getSession,
     $fetch: () =>
@@ -142,7 +142,7 @@ beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   s.waiting = 0;
   store.set(OWNER_KEY, USER.id);
-  session = await import("../auth/session");
+  session = await import("./session");
   session.pageLoad.replace = replaced;
   s.getSession.mockReset().mockResolvedValue(signedIn(USER));
   await session.requireSession(new Request(TIMELINE));
