@@ -3,7 +3,7 @@ import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 import { beforeEach, describe, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { fx, TEST_USER } from "../../../../../test/fixtures";
 import { timelineWelcome } from "~/lib/app-shell/gettingStarted";
 import * as timeline from "./route";
 import { chooseEasyMode, EARLIER_OWNER, invitedHere, TIMELINE_URL } from "./timelineWorld";
