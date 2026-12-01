@@ -2,7 +2,8 @@ import type { TodoContent, TodoUpdateInput } from "@caretook/data/schema";
 import type { ActionResult, Refusal } from "../core/api";
 import type { NoteDocParts } from "../live-notes/noteStart.sync";
 import type { SyncDb } from "../sync/index";
-import type { DeviceRow, timelineEntries } from "../sync/schema";
+import type { Filled, Loose } from "../sync/deviceRow";
+import type { careGroupMembers, careRecipients, DeviceRow, timelineEntries } from "../sync/schema";
 import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
 
 import {
@@ -56,33 +57,12 @@ import { entryTodoRow } from "./entryTodos.sync";
 // Rows
 // ---------------------------------------------------------------------------
 
-export type TodoRow = {
-  id: string;
-  group_id: string | null;
-  recipient_id: string | null;
-  title: string | null;
-  assignee_id: string | null;
-  assignee_name: string | null;
-  due_on: string | null;
-  due_time: string | null;
-  done_at: string | null;
-  done_by: string | null;
-  provider_id: string | null;
-  medication_id: string | null;
-  deleted_at: string | null;
-  created_at: string | null;
-  updated_at: string | null;
-  created_by: string | null;
-  updated_by: string | null;
-  // Added through a member's AI assistant (connectors; optional: rows from before it synced).
-  via?: string | null;
-  // Repeating (optional: rows from before it synced): the rule, anchor and chain.
-  repeat_rule?: string | null;
-  repeat_starts_on?: string | null;
-  repeat_id?: string | null;
-  // A subtask's parent (optional: rows from before it synced).
-  parent_id?: string | null;
-};
+/** A todo's row. `Loose`: optional, as rows from before those columns synced lack them. */
+export type TodoRow = Loose<
+  DeviceRow<typeof todos>,
+  // Added through a member's AI assistant (connectors); repeating: the rule, anchor and chain; a subtask's parent.
+  "via" | "repeat_rule" | "repeat_starts_on" | "repeat_id" | "parent_id"
+>;
 
 export type LocalTodo = {
   id: string;
@@ -263,7 +243,7 @@ const liveTodo = async (db: SyncDb, id: string) => {
 };
 
 const recipientOf = async (db: SyncDb, groupId: string) => {
-  const [row] = await readRows<{ id: string }>(db, {
+  const [row] = await readRows<DeviceRow<typeof careRecipients, "id">>(db, {
     sql: "SELECT id FROM care_recipient WHERE group_id = ?",
     params: [groupId],
   });
@@ -273,7 +253,7 @@ const recipientOf = async (db: SyncDb, groupId: string) => {
 /** The assignee must be a member of the group (see `todoService`'s `checkAssignee`). */
 const assigneeRefusal = async (db: SyncDb, groupId: string, assigneeId: string | null) => {
   if (!assigneeId) return null;
-  const rows = await readRows<{ user_id: string }>(db, {
+  const rows = await readRows<Filled<DeviceRow<typeof careGroupMembers, "user_id">, "user_id">>(db, {
     sql: "SELECT user_id FROM care_group_member WHERE group_id = ? AND user_id = ?",
     params: [groupId, assigneeId],
   });
@@ -298,11 +278,9 @@ const linkRefusal = async (
     const id = links[field];
     if (!id) continue;
     const table = LINK_TABLES[field];
-    const [row] = await readRows<{
-      group_id: string | null;
-      deleted_at: string | null;
-      kind?: string | null;
-    }>(db, {
+    const [row] = await readRows<
+      Loose<DeviceRow<typeof timelineEntries, "group_id" | "deleted_at" | "kind">, "kind">
+    >(db, {
       sql: `SELECT group_id, deleted_at${table === "timeline_entry" ? ", kind" : ""} FROM ${table} WHERE id = ?`,
       params: [id],
     });
@@ -368,7 +346,7 @@ const parentRefusal = async (db: SyncDb, groupId: string, parentId: string | nul
 /** Whether the todo has a live subtask. */
 const hasLiveSubtasks = async (db: SyncDb, id: string) =>
   (
-    await readRows<{ id: string }>(db, {
+    await readRows<DeviceRow<typeof todos, "id">>(db, {
       sql: "SELECT id FROM todo WHERE parent_id = ? AND deleted_at IS NULL LIMIT 1",
       params: [id],
     })
@@ -491,14 +469,13 @@ const planRollup = async (db: SyncDb, change: TreeChange) => {
   const writes: string[] = [];
   let id = change.parentId;
   for (let depth = 0; id && depth < MAX_TODO_DEPTH; depth++) {
-    const [parent] = await readRows<{
-      parent_id: string | null;
-      done_at: string | null;
-      deleted_at: string | null;
-    }>(db, { sql: "SELECT parent_id, done_at, deleted_at FROM todo WHERE id = ?", params: [id] });
+    const [parent] = await readRows<DeviceRow<typeof todos, "parent_id" | "done_at" | "deleted_at">>(db, {
+      sql: "SELECT parent_id, done_at, deleted_at FROM todo WHERE id = ?",
+      params: [id],
+    });
     // A deleted parent (or one not on this device) stops the climb, as on the server.
     if (!parent || parent.deleted_at) break;
-    const rows = await readRows<{ id: string; done_at: string | null; deleted_at: string | null }>(db, {
+    const rows = await readRows<DeviceRow<typeof todos, "id" | "done_at" | "deleted_at">>(db, {
       sql: "SELECT id, done_at, deleted_at FROM todo WHERE parent_id = ?",
       params: [id],
     });
@@ -529,7 +506,7 @@ const KIND_LIST = NOTE_DOCUMENT_KINDS.map(() => "?").join(", ");
 const linkableEntries = async (db: SyncDb, groupId: string, ids: readonly (string | null | undefined)[]) => {
   const wanted = [...new Set(ids.filter((id): id is string => !!id))];
   if (wanted.length === 0) return [];
-  const rows = await readRows<{ id: string }>(db, {
+  const rows = await readRows<DeviceRow<typeof timelineEntries, "id">>(db, {
     sql: `SELECT id FROM timeline_entry WHERE id IN (SELECT value FROM json_each(?)) AND group_id = ?
             AND deleted_at IS NULL AND kind IN (${KIND_LIST})`,
     params: [JSON.stringify(wanted), groupId, ...NOTE_DOCUMENT_KINDS],
@@ -541,7 +518,7 @@ const linkableEntries = async (db: SyncDb, groupId: string, ids: readonly (strin
 /** The notes and events a todo links that are live (what the sheet shows and may unlink). */
 const linkedLiveEntries = async (db: SyncDb, todoId: string) =>
   (
-    await readRows<{ entry_id: string }>(db, {
+    await readRows<Filled<DeviceRow<typeof timelineEntryTodos, "entry_id">, "entry_id">>(db, {
       sql: `SELECT l.entry_id FROM timeline_entry_todo l
             JOIN timeline_entry e ON e.id = l.entry_id AND e.group_id = l.group_id
             WHERE l.todo_id = ? AND e.deleted_at IS NULL AND e.kind IN (${KIND_LIST})`,
@@ -701,13 +678,9 @@ const descendantClamps = async (
   id: string,
   due: { dueOn: string | null; dueTime: string | null },
 ) => {
-  const rows = await readRows<{
-    id: string;
-    parent_id: string;
-    due_on: string | null;
-    due_time: string | null;
-    done_at: string | null;
-  }>(db, {
+  const rows = await readRows<
+    Filled<DeviceRow<typeof todos, "id" | "parent_id" | "due_on" | "due_time" | "done_at">, "parent_id">
+  >(db, {
     sql: `WITH RECURSIVE below(id, depth) AS (
             SELECT id, 1 FROM todo WHERE parent_id = ? AND deleted_at IS NULL
             UNION ALL
@@ -736,7 +709,7 @@ const descendantClamps = async (
 
 /** The recipient's day now: a todo's days are theirs. */
 const recipientToday = async (db: SyncDb, recipientId: string) => {
-  const [row] = await readRows<{ time_zone: string | null }>(db, {
+  const [row] = await readRows<DeviceRow<typeof careRecipients, "time_zone">>(db, {
     sql: "SELECT time_zone FROM care_recipient WHERE id = ?",
     params: [recipientId],
   });
@@ -840,7 +813,7 @@ const planNext = async (
   // The ticked todo's tags go on the next, with the link ids the
   // server's copy derives, so a viewer's upload of them is a replay. Not a
   // tagging: whoever may tick carries them (a restored next may have some).
-  const tagLinks = await readRows<{ tag_id: string }>(db, {
+  const tagLinks = await readRows<Filled<DeviceRow<typeof recordTags, "tag_id">, "tag_id">>(db, {
     sql: `SELECT tag_id FROM record_tag WHERE todo_id = ?
             AND tag_id NOT IN (SELECT tag_id FROM record_tag WHERE todo_id = ?)
           ORDER BY created_at, id`,
@@ -898,7 +871,7 @@ const readyParent = async (db: SyncDb, todo: LocalTodo): Promise<ParentReady | n
   if (!todo.parentId) return null;
   const parent = await liveTodo(db, todo.parentId);
   if (!parent || parent.doneAt) return null;
-  const [open] = await readRows<{ id: string }>(db, {
+  const [open] = await readRows<DeviceRow<typeof todos, "id">>(db, {
     sql: "SELECT id FROM todo WHERE parent_id = ? AND id != ? AND deleted_at IS NULL AND done_at IS NULL LIMIT 1",
     params: [parent.id, todo.id],
   });
@@ -984,7 +957,7 @@ export const reopenTodo = async (db: SyncDb, id: string): Promise<TodoWriteResul
   if (next) {
     const { isUntouchedNext } = await import("@caretook/data/series");
     // Notes or an entry linking it (any link row: as todoService's `isTouched`) touch it too.
-    const touches = await readRows<{ id: string }>(db, {
+    const touches = await readRows<DeviceRow<typeof noteDocuments, "id">>(db, {
       sql: `SELECT id FROM note_document WHERE id = ?
             UNION ALL SELECT id FROM timeline_entry_todo WHERE todo_id = ? LIMIT 1`,
       params: [next.id, next.id],
@@ -1045,7 +1018,7 @@ export const skipTodo = async (db: SyncDb, id: string): Promise<TodoWriteResult>
  */
 const liveDescendantIds = async (db: SyncDb, id: string) =>
   (
-    await readRows<{ id: string }>(db, {
+    await readRows<DeviceRow<typeof todos, "id">>(db, {
       sql: `WITH RECURSIVE below(id, depth) AS (
               SELECT id, 1 FROM todo WHERE parent_id = ? AND deleted_at IS NULL
               UNION ALL
@@ -1093,16 +1066,19 @@ const keptTodos = async (db: SyncDb, groupId: string, title: string, ids: readon
     const content = Object.fromEntries(SCRUBBED_TODO_KEYS.map((key) => [key, row[key] ?? null]));
     return [{ id, content }];
   });
-  const docs = await readRows<{ id: string; snapshot: string | null }>(db, {
+  const docs = await readRows<DeviceRow<typeof noteDocuments, "id" | "snapshot">>(db, {
     sql: `SELECT id, snapshot FROM note_document WHERE id IN (${marks})`,
     params: [...ids],
   });
   const updates = docs.length
-    ? await readRows<{ id: string; document_id: string; data: string | null }>(db, {
-        sql: `SELECT id, document_id, data FROM note_update WHERE document_id IN (${marks})
+    ? await readRows<Filled<DeviceRow<typeof noteUpdates, "id" | "document_id" | "data">, "document_id">>(
+        db,
+        {
+          sql: `SELECT id, document_id, data FROM note_update WHERE document_id IN (${marks})
               ORDER BY created_at, id`,
-        params: [...ids],
-      })
+          params: [...ids],
+        },
+      )
     : [];
   const documents = docs.flatMap((doc) => {
     const own = updates.filter((u) => u.document_id === doc.id && u.data);
@@ -1219,7 +1195,7 @@ export const createTodoDocument = async (db: SyncDb, todoId: string): Promise<Ac
   if (!todo) return todoMissing;
   const group = await groupFor(db, todo.groupId);
   if (!isTodoWriter(group?.role)) return forbidden;
-  const existing = await readRows<{ id: string }>(db, {
+  const existing = await readRows<DeviceRow<typeof noteDocuments, "id">>(db, {
     sql: "SELECT id FROM note_document WHERE id = ?",
     params: [todoId],
   });
@@ -1412,7 +1388,8 @@ export const todoParentLinksQuery = (parentIds: readonly string[]): LocalQuery =
 });
 
 /** One row per parent with live subtasks: how many, how many are done (`subtaskProgress`), and its title. */
-export type SubtaskProgressRow = { parent_id: string; done: number; total: number; title?: string | null };
+export type SubtaskProgressRow = Filled<DeviceRow<typeof todos, "parent_id">, "parent_id"> &
+  Loose<DeviceRow<typeof todos, "title">, "title"> & { done: number; total: number };
 
 /**
  * A group's subtask progress, every parent in one query (one live query per
