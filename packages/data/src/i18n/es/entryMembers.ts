@@ -55,5 +55,14 @@ export default {
       confirmMessage: "Esto no se puede deshacer.",
       confirm: "Quitar",
     },
+    sheet: {
+      list: {
+        title: "Personas",
+        label: "Quiénes participan",
+        provider: "Profesional de salud",
+        remove: "Quitar a {{name}}",
+        confirmTitle: "¿Quitar a “{{name}}”?",
+      },
+    },
   },
 } satisfies Translation<typeof entryMembers>;
