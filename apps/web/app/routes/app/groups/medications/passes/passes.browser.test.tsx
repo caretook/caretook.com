@@ -361,7 +361,7 @@ describe("every few hours", () => {
     await expect.poll(() => input(FIELD.everyHours).getAttribute("aria-invalid")).toBe("true");
     const describedBy = input(FIELD.everyHours).getAttribute("aria-describedby")?.split(" ").pop() ?? "";
     expect(document.getElementById(describedBy)?.textContent).toBeTruthy();
-    expect(document.activeElement).toBe(input(FIELD.everyHours));
+    await expect.poll(() => document.activeElement).toBe(input(FIELD.everyHours));
     expect(FORM()?.querySelector("[role=alert]")).toBeNull();
     expect(await passRows(device, "Comfort")).toEqual([]);
   });
