@@ -76,6 +76,16 @@ describe("readEntryPeople", () => {
     expect(holds(ANA)).toBe(false);
   });
 
+  it("openWithout: the stored needs that losing some rows would leave open", () => {
+    const sam = link("driver", { userId: SAM }, true);
+    const ana = link("with", { userId: ANA }, true);
+    const { openWithout } = read([sam, ana], ["driver", "with"]);
+    expect(openWithout([])).toEqual([]);
+    expect(openWithout([sam.id])).toEqual(["driver"]);
+    expect(openWithout([sam.id, ana.id])).toEqual(["driver", "with"]);
+    expect(read([sam], ["driver"], false).openWithout([sam.id])).toEqual([]);
+  });
+
   it("holds a role by a row whose role fits the entry only", () => {
     expect(read([link("gave", { userId: SAM })]).holds(SAM)).toBe(false);
   });
